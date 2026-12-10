@@ -1,0 +1,22 @@
+# SO / editores
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+
+# Dependencias y builds
+node_modules/
+dist/
+build/
+__pycache__/
+*.pyc
+.venv/
+
+# Entorno
+.env
+.env.*
+!.env.example
+
+# Archivos temporales de Office
+~$*
