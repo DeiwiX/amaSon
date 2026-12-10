@@ -494,7 +494,7 @@ Registro único de investigación: Resuelto = respuesta suficiente para esta fas
 | **PI-109** | ¿Las siete paradas se cuentan antes de la entrega o incluyen la parada del cliente? ¿Cuándo deja de mostrarse el mapa?                                                                                                | Pendiente  |
 | **PI-110** | ¿Cómo se simula la ubicación y qué nivel de precisión se mostrará al cliente?                                                                                                                                         | Pendiente  |
 | **PI-111** | ¿Hay que gestionar averías, revisiones y mantenimiento de las diez furgonetas o únicamente sus datos?                                                                                                                 | Pendiente  |
-| PI-112     | ¿Qué excepciones legales y operativas se aplican al plazo y coste de devolución, verificación del DNI, seguimiento de trabajadores, auditoría y facturación? Validar con responsable competente antes de desarrollar. | Pendiente  |
+| **PI-112** | ¿Qué excepciones legales y operativas se aplican al plazo y coste de devolución, verificación del DNI, seguimiento de trabajadores, auditoría y facturación? Validar con responsable competente antes de desarrollar. | Pendiente  |
 
 ## 10. Contradicciones y cuestiones ambiguas
 
