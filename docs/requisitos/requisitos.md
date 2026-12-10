@@ -1,264 +1,270 @@
 # amaSón · Documento maestro de requisitos
 
-> **Versión 0.1** · Borrador de trabajo · Convertido desde `original/amaSon_Requisitos_v0.1.docx`.
-> Este Markdown es ahora la fuente viva: las nuevas versiones se editan aquí y el historial queda en git.
+> **Versión 0.3 consolidada** · Borrador de trabajo · Proyecto Scrum · Product Owner.
+> Convertido desde `original/amaSon_Requisitos_v0.3_consolidado.docx`. Sustituye a las versiones 0.1 y 0.2.
+> Este Markdown es la fuente viva: las nuevas versiones se editan aquí y el historial queda en git.
 
-
-Documento vivo de toma de requisitos basado en las reuniones con gestión y logística. Separa necesidades recopiladas, reglas de negocio, cuestiones pendientes y propuestas provisionales. No constituye un Product Backlog definitivo ni una especificación aprobada.
+Documento único de trabajo que sustituye a las versiones 0.1 y 0.2. Se han contrastado ambas, fusionado requisitos equivalentes y conservado los identificadores canónicos; el anexo recoge las equivalencias. Las propuestas y decisiones pendientes no constituyen una especificación aprobada.
 
 RF: requisito funcional · RNF: requisito no funcional · RN: regla de negocio · PI: pendiente de investigación.
 
 ## 1. Información general del proyecto
 
-| **Campo**                    | **Información**                                    |
-|------------------------------|----------------------------------------------------|
-| **Empresa**                  | amaSón                                             |
-| **Sector**                   | Comercio, paquetería y logística                   |
-| **Modelo de negocio**        | Similar a Amazon                                   |
-| **Objetivo**                 | Renovación completa del sistema de información     |
-| **Sistema actual**           | Programas antiguos y hojas de cálculo Excel        |
-| **Usuarios internos**        | Aproximadamente 50                                 |
-| **Almacenes**                | 1                                                  |
-| **Infraestructura**          | Portátiles de gama media-baja                      |
-| **Responsable de gestión**   | Enrique                                            |
-| **Responsable de logística** | Fran                                               |
-| **Plazo de entrega**         | Relativamente pronto; primera versión funcional    |
-| **Diseño**                   | Libertad de diseño y renovación completa de imagen |
-| **Pasarela de pago actual**  | Redsys                                             |
+| **Campo**                    | **Información**                                                                                                 |
+|------------------------------|-----------------------------------------------------------------------------------------------------------------|
+| **Empresa**                  | amaSón                                                                                                          |
+| **Sector**                   | Comercio, paquetería y logística                                                                                |
+| **Modelo de negocio**        | Distribuidor e intermediario mediante dropshipping; sin tienda propia. División logística con clientes propios. |
+| **Objetivo**                 | Renovación completa del sistema de información                                                                  |
+| **Sistema actual**           | Programas antiguos, Excel, Word, Google Drive y correo personal.                                                |
+| **Usuarios internos**        | Aproximadamente 50                                                                                              |
+| **Almacenes**                | 1                                                                                                               |
+| **Infraestructura**          | Portátiles de gama media-baja                                                                                   |
+| **Responsable de gestión**   | Enrique                                                                                                         |
+| **Responsable de logística** | Fran                                                                                                            |
+| **Plazo de entrega**         | Relativamente pronto; primera versión funcional                                                                 |
+| **Diseño**                   | Libertad de diseño y renovación completa de imagen                                                              |
+| **Pasarela de pago actual**  | Redsys                                                                                                          |
+| **Clientes mensuales**       | Entre 200 y 300.                                                                                                |
+| **Flota**                    | 10 furgonetas; estacionan en el almacén; reparaciones en taller externo.                                        |
+| **Departamentos de gestión** | Compras, ventas, contabilidad y administración.                                                                 |
+| **Migración**                | El equipo diseña la estructura; amaSón migra sus datos. Desarrollo con datos ficticios.                         |
+| **Prioridad de gestión**     | Correo externo con filtros y antispam, mensajería interna y gestión documental.                                 |
 
-La división logística opera como una subempresa con clientes propios. Debe distinguirse la actividad comercial de la empresa de sus servicios de paquetería.
+La actividad comercial es la distribución mediante dropshipping, sin tienda propia; la división logística atiende también a clientes propios. El alcance del portal no incluye una tienda online salvo nueva petición.
 
 ## 2. Problemas detectados
 
-| **ID**   | **Problema**                                       |
-|----------|----------------------------------------------------|
-| **P-01** | Pérdida de información y documentación.            |
-| **P-02** | Pérdida de paquetes y pedidos.                     |
-| **P-03** | Pérdida de clientes.                               |
-| **P-04** | Falta de comunicación entre departamentos.         |
-| **P-05** | Ausencia de trazabilidad de los envíos.            |
-| **P-06** | Desconocimiento de la ubicación de los vehículos.  |
-| **P-07** | Gestión de información mediante hojas de cálculo.  |
-| **P-08** | Sistemas antiguos no integrados.                   |
-| **P-09** | Planificación ineficiente de rutas.                |
-| **P-10** | Gestión deficiente de devoluciones.                |
-| **P-11** | Dificultad para estimar las fechas de entrega.     |
-| **P-12** | Falta de control sobre las operaciones logísticas. |
-| **P-13** | Imagen corporativa y software anticuados.          |
+| **ID**   | **Problema**                                                                   |
+|----------|--------------------------------------------------------------------------------|
+| **P-01** | Pérdida de información y documentación.                                        |
+| **P-02** | Pérdida de paquetes y pedidos.                                                 |
+| **P-03** | Pérdida de clientes.                                                           |
+| **P-04** | Falta de comunicación entre departamentos.                                     |
+| **P-05** | Ausencia de trazabilidad de los envíos.                                        |
+| **P-06** | Desconocimiento de la ubicación de los vehículos.                              |
+| **P-07** | Gestión de información mediante hojas de cálculo.                              |
+| **P-08** | Sistemas antiguos no integrados.                                               |
+| **P-09** | Planificación ineficiente de rutas.                                            |
+| **P-10** | Gestión deficiente de devoluciones.                                            |
+| **P-11** | Dificultad para estimar las fechas de entrega.                                 |
+| **P-12** | Falta de control sobre las operaciones logísticas.                             |
+| **P-13** | Imagen corporativa y software anticuados.                                      |
+| **P-14** | Comunicación interna dispersa en correos personales.                           |
+| **P-15** | Documentación sin estructura ni estándar común.                                |
+| **P-16** | Localización lenta de clientes, artículos y registros; altas y bajas costosas. |
+| **P-17** | Facturación manual y dificultad para controlar los pagos.                      |
 
 ## 3. Módulos del software
 
-División organizativa propuesta; no implica aplicaciones independientes.
+Mapa de áreas del sistema; los bloques funcionales concretos se organizan en el apartado 4. No implica aplicaciones independientes.
 
-| **Área**          | **Módulos**                                                        |
-|-------------------|--------------------------------------------------------------------|
-| **Gestión**       | Administración, usuarios y permisos, informes                      |
-| **Operaciones**   | Logística, almacén, rutas y flota, devoluciones                    |
-| **Canales**       | Portal de clientes, puntos de recogida, aplicación de repartidores |
-| **Transversales** | Pagos y facturación, notificaciones                                |
+| **Área**          | **Módulos**                                                                                                               |
+|-------------------|---------------------------------------------------------------------------------------------------------------------------|
+| **Gestión**       | Administración y documentación, usuarios y permisos, clientes y proveedores, compras y ventas, recursos humanos, informes |
+| **Operaciones**   | Logística, almacén, rutas y flota, devoluciones                                                                           |
+| **Canales**       | Portal de clientes, puntos de recogida, aplicación de repartidores                                                        |
+| **Transversales** | Pagos, facturación y contabilidad, correo corporativo y mensajería, notificaciones y auditoría                            |
 
 ## 4. Requisitos funcionales (RF)
 
-Inventario inicial procedente de las reuniones; los detalles no definidos se mantienen pendientes de investigación. Algunas formulaciones son interpretaciones iniciales que deben validarse.
+Inventario funcional único, organizado por módulos. Se conserva el identificador original del requisito que absorbe a los equivalentes (véase anexo). Las filas RF-136 a RF-138 son propuestas explícitamente pendientes de aprobación.
 
-### 4.1. Administración y gestión documental
+### 4.1. Información, documentación y auditoría
 
-| **ID**    | **Requisito funcional**                                                |
-|-----------|------------------------------------------------------------------------|
-| **RF-01** | Gestionar de forma centralizada la información de la empresa.          |
-| **RF-02** | Gestionar la documentación y los archivos.                             |
-| **RF-03** | Gestionar los datos y perfiles de los clientes.                        |
-| **RF-04** | Gestionar los datos y perfiles de los trabajadores.                    |
-| **RF-05** | Gestionar la información de los artículos que comercializa la empresa. |
-| **RF-06** | Incorporar la información existente en los sistemas antiguos.          |
-| **RF-07** | Generar facturas.                                                      |
-| **RF-08** | Generar albaranes.                                                     |
-| **RF-09** | Generar informes.                                                      |
-| **RF-10** | Facilitar la comunicación entre departamentos.                         |
+| **ID**     | **Requisito funcional**                                                                                                                                                                |
+|------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| **RF-01**  | Gestionar de forma centralizada la información de la empresa.                                                                                                                          |
+| **RF-06**  | Proporcionar una estructura para que amaSón migre la información de sus sistemas antiguos; el equipo utilizará datos ficticios durante el desarrollo.                                  |
+| **RF-02**  | Gestionar archivos, principalmente Excel y Word: subir, guardar, descargar y eliminar manualmente desde la aplicación.                                                                 |
+| **RF-102** | Organizar documentos por propiedades y carpetas, agrupando información relevante del cliente y vinculando archivos a clientes, pedidos, empleados y demás operaciones administrativas. |
+| **RF-103** | Buscar y localizar documentos por propiedades y relaciones con registros de negocio.                                                                                                   |
+| **RF-106** | Conservar historial de modificaciones de documentos y operaciones y auditar quién accede, consulta, modifica o elimina archivos y carpetas.                                            |
+| **RF-108** | Permitir a jefes de departamento acceder a documentos generados por otros departamentos, con alcance pendiente de validación.                                                          |
 
-### 4.2. Usuarios, roles y permisos
+### 4.2. Identidad, usuarios y permisos
 
-| **ID**    | **Requisito funcional**                                                                        |
-|-----------|------------------------------------------------------------------------------------------------|
-| **RF-11** | Gestionar diferentes tipos de usuarios.                                                        |
-| **RF-12** | Disponer de un rol de administrador.                                                           |
-| **RF-13** | Disponer de un rol de superadministrador.                                                      |
-| **RF-14** | Permitir configurar los permisos de los usuarios.                                              |
-| **RF-15** | Permitir asignar y retirar permisos.                                                           |
-| **RF-16** | Restringir el acceso a información sensible según los permisos.                                |
-| **RF-17** | Permitir que los administradores den de alta a los comercios colaboradores tras una solicitud. |
+| **ID**    | **Requisito funcional**                                                                                         |
+|-----------|-----------------------------------------------------------------------------------------------------------------|
+| **RF-11** | Gestionar tipos de usuarios, incluidos administrador y superadministrador, y los perfiles del apartado 8.       |
+| **RF-94** | Utilizar las cuentas corporativas como identidad de acceso a la aplicación y distinguir rangos de usuario.      |
+| **RF-14** | Configurar permisos por rol y departamento y concederlos o retirarlos manualmente.                              |
+| **RF-16** | Aplicar permisos a datos sensibles y documentos: consulta, modificación y eliminación según rol y departamento. |
 
-### 4.3. Gestión de pedidos y paquetería
+### 4.3. Correo corporativo y mensajería
 
-| **ID**    | **Requisito funcional**                                                |
-|-----------|------------------------------------------------------------------------|
-| **RF-18** | Registrar y gestionar pedidos.                                         |
-| **RF-19** | Permitir a los clientes contratar un servicio de envío de paquetes.    |
-| **RF-20** | Gestionar el proceso completo de envío y recepción.                    |
-| **RF-21** | Identificar individualmente los paquetes.                              |
-| **RF-22** | Permitir identificar los paquetes mediante códigos QR.                 |
-| **RF-23** | Configurar diferentes tipos de paquetería, como cartas y paquetes.     |
-| **RF-24** | Configurar los precios de los diferentes tipos de envío.               |
-| **RF-25** | Consultar la trazabilidad completa de un paquete.                      |
-| **RF-26** | Consultar el estado de los pedidos en tiempo real.                     |
-| **RF-27** | Disponer de un panel de gestión de pedidos automatizado.               |
-| **RF-28** | Estimar la fecha de entrega de un paquete.                             |
-| **RF-29** | Permitir configurar parámetros relacionados con los plazos de entrega. |
+| **ID**     | **Requisito funcional**                                                                                                                                                                     |
+|------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| **RF-93**  | Gestionar cuentas de correo corporativo integradas para facilitar la comunicación entre departamentos y con el exterior, según los permisos; mensajería interna en RF-100.                  |
+| **RF-95**  | Permitir a trabajadores con cuenta interna comunicarse exclusivamente dentro de la empresa.                                                                                                 |
+| **RF-96**  | Permitir a usuarios autorizados con correo externo recibir mensajes de cualquier remitente y enviar únicamente a clientes y proveedores dados de alta o contactos del círculo de confianza. |
+| **RF-98**  | Gestionar solicitudes de alta de clientes interesados antes de habilitar comunicaciones externas con ellos.                                                                                 |
+| **RF-99**  | Filtrar los correos externos y controlar el spam.                                                                                                                                           |
+| **RF-100** | Proporcionar mensajería interna entre trabajadores.                                                                                                                                         |
 
-### 4.4. Almacén e inventario
+### 4.4. Clientes, empleados, proveedores y actividad comercial
 
-| **ID**    | **Requisito funcional**                                    |
-|-----------|------------------------------------------------------------|
-| **RF-30** | Gestionar el almacén de la empresa.                        |
-| **RF-31** | Gestionar el inventario.                                   |
-| **RF-32** | Gestionar la recepción de paquetes en el centro logístico. |
-| **RF-33** | Gestionar la salida de paquetes del centro logístico.      |
-| **RF-34** | Gestionar los paquetes devueltos que lleguen al almacén.   |
+| **ID**     | **Requisito funcional**                                                                                                                       |
+|------------|-----------------------------------------------------------------------------------------------------------------------------------------------|
+| **RF-03**  | Dar de alta, consultar, modificar y dar de baja manualmente clientes y sus perfiles completos; campos pendientes.                             |
+| **RF-04**  | Dar de alta, consultar, modificar y dar de baja manualmente trabajadores y sus perfiles completos; campos pendientes.                         |
+| **RF-05**  | Dar de alta, consultar, modificar (incluido el precio) y dar de baja manualmente los artículos y sus datos.                                   |
+| **RF-112** | Dar de alta, consultar, modificar y dar de baja manualmente proveedores y sus datos.                                                          |
+| **RF-113** | Gestionar el catálogo de productos, las compras y las ventas de la actividad de distribución.                                                 |
+| **RF-114** | Consultar listados de clientes, proveedores y artículos con filtros seleccionables y combinables, incluidos existencia y precio de artículos. |
+| **RF-118** | Gestionar horarios, vacaciones, contratos y nóminas de los empleados; detalle por definir.                                                    |
 
-### 4.5. Gestión de vehículos y repartidores
+### 4.5. Pedidos comerciales, facturación, pagos y contabilidad
 
-| **ID**    | **Requisito funcional**                                                                        |
-|-----------|------------------------------------------------------------------------------------------------|
-| **RF-35** | Gestionar la información de la flota de vehículos.                                             |
-| **RF-36** | Asignar vehículos a los repartidores.                                                          |
-| **RF-37** | Asignar paquetes automáticamente a los repartidores.                                           |
-| **RF-38** | Tener en cuenta las características del vehículo y del paquete para realizar las asignaciones. |
-| **RF-39** | Consultar la efectividad de las entregas realizadas.                                           |
-| **RF-40** | Realizar un seguimiento de los vehículos durante el reparto.                                   |
-| **RF-41** | Detectar desviaciones respecto a la ruta asignada.                                             |
-| **RF-42** | Generar alertas cuando un repartidor se desvíe de su ruta.                                     |
-| **RF-43** | Permitir configurar los parámetros de las alertas.                                             |
+| **ID**     | **Requisito funcional**                                                                                                                                        |
+|------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| **RF-18**  | Registrar y gestionar pedidos comerciales con cliente, uno o varios artículos, precio, fecha, total e impuestos; distinguir pedido, albarán, factura y envío.  |
+| **RF-07**  | Generar albaranes vinculados a pedidos y facturas vinculadas a albaranes, manteniendo ambos documentos diferenciados.                                          |
+| **RF-122** | Permitir agrupar varios albaranes en una misma factura, según las condiciones del cliente.                                                                     |
+| **RF-123** | Generar automáticamente facturas cuando el cliente las solicite, manteniendo el control del proceso de emisión; otras automatizaciones pendientes de definir.  |
+| **RF-124** | Gestionar modalidades de pago: efectivo, tarjeta, pago a plazos y cobro acumulado.                                                                             |
+| **RF-83**  | Gestionar y registrar pagos de servicios de envío, incluidos los costes de transporte de devoluciones.                                                         |
+| **RF-85**  | Consultar el estado de los pagos y filtrar facturas pagadas y pendientes, comprobando si se ha realizado el pago.                                              |
+| **RF-86**  | Permitir a clientes especiales acumular pagos pendientes hasta final de mes o una fecha de cobro acordada.                                                     |
+| **RF-126** | Gestionar ingresos, gastos, presupuestos e impuestos; alcance contable detallado pendiente.                                                                    |
+| **RF-127** | Gestionar reclamaciones, reembolsos, cancelaciones y pagos pendientes, vinculando la documentación correspondiente; procedimiento y autorizaciones pendientes. |
 
-### 4.6. Gestión y optimización de rutas
+### 4.6. Paneles, informes e inventario
 
-| **ID**    | **Requisito funcional**                                                                        |
-|-----------|------------------------------------------------------------------------------------------------|
-| **RF-44** | Generar rutas de reparto automáticamente.                                                      |
-| **RF-45** | Optimizar las rutas para evitar desplazamientos innecesarios.                                  |
-| **RF-46** | Organizar los paquetes según las rutas de reparto.                                             |
-| **RF-47** | Incorporar recogidas de devoluciones a las rutas de reparto cuando coincidan.                  |
-| **RF-48** | Simular los desplazamientos de los vehículos para demostrar el funcionamiento del seguimiento. |
+| **ID**     | **Requisito funcional**                                                                            |
+|------------|----------------------------------------------------------------------------------------------------|
+| **RF-09**  | Generar informes.                                                                                  |
+| **RF-129** | Mostrar un panel de administración intuitivo con información relevante y acceso a las operaciones. |
+| **RF-30**  | Gestionar el almacén de la empresa.                                                                |
+| **RF-31**  | Gestionar el inventario de artículos y sus existencias, además de los paquetes.                    |
+| **RF-117** | Alertar sobre existencias bajas de artículos.                                                      |
+| **RF-32**  | Registrar entradas, salidas y recepciones de paquetes devueltos en el centro logístico.            |
 
-Inicialmente se solicita una simulación del seguimiento de vehículos; el seguimiento real se incorporaría después.
+### 4.7. Envíos, identificación y trazabilidad
 
-### 4.7. Aplicación móvil del repartidor
+| **ID**    | **Requisito funcional**                                                                                                                                                                                                              |
+|-----------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| **RF-19** | Permitir a los clientes contratar un servicio de envío de paquetes.                                                                                                                                                                  |
+| **RF-20** | Gestionar el ciclo completo de envío y recepción de paquetes, diferenciándolo del pedido comercial.                                                                                                                                  |
+| **RF-21** | Identificar individualmente los paquetes mediante QR y permitir su lectura en la aplicación móvil y en las operaciones de recogida.                                                                                                  |
+| **RF-23** | Configurar diferentes tipos de paquetería, como cartas y paquetes.                                                                                                                                                                   |
+| **RF-24** | Configurar los precios de los diferentes tipos de envío.                                                                                                                                                                             |
+| **RF-25** | Consultar la trazabilidad completa de un paquete.                                                                                                                                                                                    |
+| **RF-26** | Consultar el estado de pedidos y envíos en tiempo real: clientes registrados y no registrados (sin cuenta para seguimiento), y personal de gestión sin necesidad de ver todo el recorrido; datos visibles y verificación pendientes. |
+| **RF-27** | Disponer de un panel de gestión de pedidos automatizado.                                                                                                                                                                             |
+| **RF-28** | Calcular una fecha estimada de entrega mediante parámetros configurables y mostrarla al cliente.                                                                                                                                     |
+| **RF-88** | Notificar al cliente cambios de estado de sus pedidos y estimaciones de entrega.                                                                                                                                                     |
 
-| **ID**    | **Requisito funcional**                                            |
-|-----------|--------------------------------------------------------------------|
-| **RF-49** | Permitir al repartidor consultar sus rutas y pedidos asignados.    |
-| **RF-50** | Permitir escanear los códigos QR de los paquetes.                  |
-| **RF-51** | Registrar la recepción de paquetes.                                |
-| **RF-52** | Registrar la entrega de paquetes.                                  |
-| **RF-53** | Verificar la entrega mediante el DNI del receptor.                 |
-| **RF-54** | Recoger la firma del receptor como justificante de entrega.        |
-| **RF-55** | Recibir avisos de cancelaciones en tiempo real.                    |
-| **RF-56** | Gestionar la recogida de paquetes correspondientes a devoluciones. |
-| **RF-57** | Impedir la recogida de devoluciones cuyo envío no esté pagado.     |
+### 4.8. Flota, rutas y simulación
 
-### 4.8. Puntos físicos de recogida
+| **ID**     | **Requisito funcional**                                                                                                                                                     |
+|------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| **RF-35**  | Gestionar la información de la flota de vehículos.                                                                                                                          |
+| **RF-36**  | Asignar vehículos a los repartidores.                                                                                                                                       |
+| **RF-37**  | Asignar paquetes automáticamente a los repartidores.                                                                                                                        |
+| **RF-38**  | Tener en cuenta las características del vehículo y del paquete para realizar las asignaciones.                                                                              |
+| **RF-39**  | Consultar la efectividad de las entregas realizadas.                                                                                                                        |
+| **RF-40**  | Realizar seguimiento de vehículos durante el reparto: inicialmente simulado (RF-48); seguimiento real en una fase posterior por acordar.                                    |
+| **RF-41**  | Detectar desviaciones de ruta y alertar al personal responsable con parámetros configurables, evitando avisos repetitivos; umbral de distancia y paradas por definir.       |
+| **RF-44**  | Generar y optimizar automáticamente rutas de reparto y organizar los paquetes por ruta para evitar desplazamientos innecesarios.                                            |
+| **RF-47**  | Incorporar recogidas de devoluciones a las rutas de reparto cuando coincidan.                                                                                               |
+| **RF-48**  | Simular los desplazamientos de los vehículos para demostrar el funcionamiento del seguimiento.                                                                              |
+| **RF-132** | Permitir a administración añadir y modificar paradas asignadas, comprobar su coherencia, advertir si están fuera de ruta sin impedir el cambio y notificarlo al repartidor. |
 
-| **ID**    | **Requisito funcional**                                                 |
-|-----------|-------------------------------------------------------------------------|
-| **RF-58** | Gestionar los puntos físicos de recogida.                               |
-| **RF-59** | Dar de alta nuevos puntos de recogida.                                  |
-| **RF-60** | Activar y desactivar puntos de recogida.                                |
-| **RF-61** | Permitir a los comercios solicitar convertirse en puntos de recogida.   |
-| **RF-62** | Permitir a los administradores aprobar las solicitudes de colaboración. |
-| **RF-63** | Permitir a los clientes consultar los puntos de recogida disponibles.   |
-| **RF-64** | Permitir utilizar los puntos de recogida para enviar paquetes.          |
-| **RF-65** | Permitir utilizar los puntos de recogida para recibir paquetes.         |
-| **RF-66** | Identificar los paquetes durante su recogida.                           |
-| **RF-67** | Impedir la admisión de devoluciones cuyo envío no esté pagado.          |
+### 4.9. Aplicación del repartidor y comunicación de entrega
 
-### 4.9. Portal de clientes
+| **ID**     | **Requisito funcional**                                                                                                                    |
+|------------|--------------------------------------------------------------------------------------------------------------------------------------------|
+| **RF-49**  | Permitir al repartidor consultar sus rutas y pedidos asignados.                                                                            |
+| **RF-51**  | Registrar la recepción de paquetes.                                                                                                        |
+| **RF-52**  | Registrar la entrega desde la app móvil y verificarla mediante DNI y firma del receptor, sujeto a validación de privacidad y alternativas. |
+| **RF-55**  | Notificar al repartidor en tiempo real la cancelación de un pedido que está en reparto.                                                    |
+| **RF-56**  | Gestionar la recogida de paquetes correspondientes a devoluciones.                                                                         |
+| **RF-130** | Permitir enviar notificaciones o mensajes al repartidor desde la aplicación.                                                               |
+| **RF-131** | Permitir comunicación bidireccional entre el repartidor y el cliente para resolver dudas.                                                  |
 
-| **ID**    | **Requisito funcional**                                                |
-|-----------|------------------------------------------------------------------------|
-| **RF-68** | Permitir a los clientes consultar sus envíos.                          |
-| **RF-69** | Permitir consultar el estado de un envío sin necesidad de registrarse. |
-| **RF-70** | Permitir consultar el historial completo del cliente.                  |
-| **RF-71** | Permitir consultar las facturas del cliente.                           |
-| **RF-72** | Permitir consultar la fecha estimada de entrega.                       |
-| **RF-73** | Permitir solicitar devoluciones.                                       |
-| **RF-74** | Permitir cancelar pedidos, incluso durante su reparto.                 |
+### 4.10. Puntos físicos de recogida
 
-### 4.10. Devoluciones y cancelaciones
+| **ID**    | **Requisito funcional**                                                              |
+|-----------|--------------------------------------------------------------------------------------|
+| **RF-58** | Gestionar puntos físicos de recogida: dar de alta, activar y desactivar.             |
+| **RF-61** | Permitir a los comercios solicitar convertirse en puntos de recogida.                |
+| **RF-17** | Permitir al administrador aprobar solicitudes y dar de alta comercios colaboradores. |
+| **RF-63** | Permitir a los clientes consultar los puntos de recogida disponibles.                |
+| **RF-64** | Permitir enviar y recibir paquetes mediante puntos físicos de recogida.              |
 
-| **ID**    | **Requisito funcional**                                                        |
-|-----------|--------------------------------------------------------------------------------|
-| **RF-75** | Gestionar las devoluciones como nuevos envíos.                                 |
-| **RF-76** | Gestionar el pago del coste de envío de las devoluciones.                      |
-| **RF-77** | Habilitar la recogida de una devolución una vez realizado el pago.             |
-| **RF-78** | Controlar el plazo permitido para solicitar devoluciones.                      |
-| **RF-79** | Gestionar el traslado de las devoluciones al centro logístico.                 |
-| **RF-80** | Gestionar el envío posterior de las devoluciones a su destino correspondiente. |
-| **RF-81** | Notificar inmediatamente al repartidor la cancelación de un pedido en reparto. |
-| **RF-82** | Gestionar el retorno al almacén de los pedidos cancelados durante el reparto.  |
+### 4.11. Portal, devoluciones y cancelaciones
 
-### 4.11. Pagos y facturación
+| **ID**     | **Requisito funcional**                                                                                                                                                                                              |
+|------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| **RF-70**  | Permitir consultar el historial completo del cliente.                                                                                                                                                                |
+| **RF-71**  | Permitir consultar las facturas del cliente.                                                                                                                                                                         |
+| **RF-73**  | Permitir solicitar devoluciones.                                                                                                                                                                                     |
+| **RF-74**  | Permitir cancelar pedidos, incluso durante su reparto.                                                                                                                                                               |
+| **RF-75**  | Gestionar devoluciones como envíos independientes, desde su traslado al centro logístico hasta el destino de devolución correspondiente.                                                                             |
+| **RF-57**  | Comprobar el pago del envío de devolución y habilitar su recogida únicamente cuando proceda según las condiciones aplicables; bloquear la admisión no autorizada tanto en la app de reparto como en el punto físico. |
+| **RF-78**  | Controlar el plazo permitido para solicitar devoluciones.                                                                                                                                                            |
+| **RF-82**  | Impedir la entrega de pedidos cancelados durante el reparto y gestionar su retorno al almacén.                                                                                                                       |
+| **RF-135** | Mostrar al cliente en la simulación un mapa con la ubicación del repartidor cuando queden menos de siete paradas para su entrega.                                                                                    |
 
-| **ID**    | **Requisito funcional**                                                     |
-|-----------|-----------------------------------------------------------------------------|
-| **RF-83** | Gestionar los pagos de los servicios de envío.                              |
-| **RF-84** | Gestionar los pagos de las devoluciones.                                    |
-| **RF-85** | Consultar el estado de los pagos.                                           |
-| **RF-86** | Permitir acumular pagos pendientes para clientes especiales.                |
-| **RF-87** | Permitir establecer fechas específicas de cobro para determinados clientes. |
+### 4.12. Propuestas de ampliación pendientes de aprobación
 
-La empresa utiliza Redsys; queda pendiente confirmar cómo deberá integrarse.
+| **ID**     | **Requisito funcional**                                                                                                                                                  |
+|------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| **RF-136** | Propuesta por validar: registrar incidencias logísticas (pérdida, daño, entrega fallida), responsables, estado y resolución, con vínculo al envío. Véanse PI-21 y PI-58. |
+| **RF-137** | Propuesta por validar: registrar mantenimiento y averías de vehículos, si se incluye en el alcance (PI-111).                                                             |
+| **RF-138** | Propuesta por validar: permitir recuperar documentos o información ante pérdida accidental; mecanismo y plazos por definir (PI-74, PI-93).                               |
 
-### 4.12. Notificaciones
-
-| **ID**    | **Requisito funcional**                                                           |
-|-----------|-----------------------------------------------------------------------------------|
-| **RF-88** | Notificar a los clientes el estado de sus pedidos.                                |
-| **RF-89** | Notificar a los clientes las estimaciones de entrega.                             |
-| **RF-90** | Notificar a los repartidores las cancelaciones durante el reparto en tiempo real. |
-| **RF-91** | Notificar al personal responsable las desviaciones de las rutas.                  |
-| **RF-92** | Permitir configurar las alertas de seguimiento de vehículos.                      |
-
-Algunos requisitos se relacionan con varios módulos. Se podrán unificar posteriormente para evitar duplicidades en el Product Backlog.
+Redsys es la pasarela actual; el alcance de su integración sigue pendiente. Los RF-136 a RF-138 son propuestas añadidas en esta revisión, no requisitos aprobados.
 
 ## 5. Requisitos no funcionales (RNF)
 
-| **ID**     | **Categoría**  | **Requisito**                                                                            |
-|------------|----------------|------------------------------------------------------------------------------------------|
-| **RNF-01** | Usabilidad     | El software debe ser intuitivo.                                                          |
-| **RNF-02** | Usabilidad     | Debe ser fácilmente utilizable por empleados acostumbrados a Excel y programas antiguos. |
-| **RNF-03** | Rendimiento    | Debe funcionar correctamente en portátiles de gama media-baja.                           |
-| **RNF-04** | Capacidad      | Debe soportar aproximadamente 50 usuarios internos.                                      |
-| **RNF-05** | Seguridad      | Debe proteger la información sensible.                                                   |
-| **RNF-06** | Seguridad      | Debe controlar el acceso a la información según los permisos.                            |
-| **RNF-07** | Legalidad      | Debe cumplir la normativa aplicable.                                                     |
-| **RNF-08** | Integridad     | Debe evitar la pérdida de información y documentos.                                      |
-| **RNF-09** | Diseño         | Debe presentar una imagen moderna y renovada.                                            |
-| **RNF-10** | Documentación  | Debe disponer de un manual de usuario comprensible.                                      |
-| **RNF-11** | Compatibilidad | Debe disponer de acceso desde dispositivos móviles para las operaciones de reparto.      |
-| **RNF-12** | Rendimiento    | El seguimiento y las notificaciones críticas deben funcionar en tiempo real.             |
+| **ID**     | **Categoría**  | **Requisito**                                                                                                                                |
+|------------|----------------|----------------------------------------------------------------------------------------------------------------------------------------------|
+| **RNF-01** | Usabilidad     | Interfaz intuitiva para usuarios acostumbrados a Excel y software antiguo; filtros combinables sencillos y panel comprensible de un vistazo. |
+| **RNF-03** | Rendimiento    | Debe funcionar correctamente en portátiles de gama media-baja.                                                                               |
+| **RNF-04** | Capacidad      | Debe soportar aproximadamente 50 usuarios internos.                                                                                          |
+| **RNF-05** | Seguridad      | Proteger los datos sensibles y aplicar el control de acceso de RF-14 y RF-16.                                                                |
+| **RNF-07** | Legalidad      | Debe cumplir la normativa aplicable.                                                                                                         |
+| **RNF-08** | Integridad     | Debe evitar la pérdida de información y documentos.                                                                                          |
+| **RNF-09** | Diseño         | Debe presentar una imagen moderna y renovada.                                                                                                |
+| **RNF-10** | Documentación  | Debe disponer de un manual de usuario comprensible.                                                                                          |
+| **RNF-11** | Compatibilidad | Debe disponer de acceso desde dispositivos móviles para las operaciones de reparto.                                                          |
+| **RNF-12** | Rendimiento    | El seguimiento y las notificaciones críticas deben funcionar en tiempo real.                                                                 |
+| **RNF-13** | Auditabilidad  | Proteger la integridad del registro de auditoría de RF-106 y restringir su consulta; retención por definir.                                  |
+| **RNF-14** | Privacidad     | El mapa del cliente debe mostrar únicamente la información necesaria de su entrega; alcance y protección pendientes de definir.              |
 
-Pendiente concretar criterios medibles de aceptación.
+Pendiente concretar criterios medibles de aceptación (tiempos de respuesta, concurrencia, disponibilidad, recuperación y actualización).
 
 ## 6. Reglas de negocio (RN)
 
-| **ID**    | **Regla de negocio**                                                                                  |
-|-----------|-------------------------------------------------------------------------------------------------------|
-| **RN-01** | Un vehículo debe ser adecuado para el peso y las características del paquete asignado.                |
-| **RN-02** | La entrega debe verificarse mediante DNI y firma.                                                     |
-| **RN-03** | El cliente que solicita una devolución debe pagar su coste de envío, según lo indicado en la reunión. |
-| **RN-04** | Un repartidor no puede recoger una devolución sin que esté pagada.                                    |
-| **RN-05** | Un punto de recogida no puede aceptar una devolución sin que esté pagada.                             |
-| **RN-06** | El pago habilita el proceso de recogida de una devolución.                                            |
-| **RN-07** | Las devoluciones se gestionan como envíos independientes.                                             |
-| **RN-08** | Las devoluciones pasan por el centro logístico.                                                       |
-| **RN-09** | El plazo de devolución solicitado por la empresa es de un máximo de tres días.                        |
-| **RN-10** | Si un pedido se cancela durante el reparto, no debe entregarse y debe regresar al almacén.            |
-| **RN-11** | No es obligatorio registrarse para consultar el estado de un envío.                                   |
-| **RN-12** | Determinados clientes pueden acumular pagos hasta una fecha de cobro establecida.                     |
-| **RN-13** | Los comercios colaboradores deben ser dados de alta por un administrador tras realizar una solicitud. |
-| **RN-14** | Las alertas por desviaciones de ruta deben ser configurables.                                         |
-| **RN-15** | Un repartidor puede realizar entregas y recogidas de devoluciones en la misma ruta.                   |
+| **ID**    | **Regla de negocio**                                                                                                                                                                                     |
+|-----------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| **RN-01** | Un vehículo debe ser adecuado para el peso y las características del paquete asignado.                                                                                                                   |
+| **RN-02** | La entrega debe verificarse mediante DNI y firma.                                                                                                                                                        |
+| **RN-03** | La empresa solicita que el cliente pague el envío de devolución antes de su recogida; ni repartidor ni punto físico lo admiten sin pago cuando sea exigible. Excepciones y legalidad pendientes (RF-57). |
+| **RN-07** | Las devoluciones se gestionan como envíos independientes.                                                                                                                                                |
+| **RN-08** | Las devoluciones pasan por el centro logístico.                                                                                                                                                          |
+| **RN-09** | Plazo solicitado: máximo tres días para devolver; no aplicar como límite general sin validar derechos aplicables y excepciones (PI-55/56).                                                               |
+| **RN-10** | Si un pedido se cancela durante el reparto, no debe entregarse y debe regresar al almacén.                                                                                                               |
+| **RN-11** | No es obligatorio registrarse para consultar el estado de un envío.                                                                                                                                      |
+| **RN-12** | Determinados clientes pueden acumular pagos hasta una fecha de cobro establecida.                                                                                                                        |
+| **RN-13** | Los comercios colaboradores deben ser dados de alta por un administrador tras realizar una solicitud.                                                                                                    |
+| **RN-14** | Las alertas por desviaciones de ruta deben ser configurables.                                                                                                                                            |
+| **RN-15** | Un repartidor puede realizar entregas y recogidas de devoluciones en la misma ruta.                                                                                                                      |
+| **RN-16** | Las altas, bajas y modificaciones administrativas se realizan manualmente.                                                                                                                               |
+| **RN-17** | Los permisos se conceden y retiran manualmente, por rol y departamento.                                                                                                                                  |
+| **RN-18** | Los archivos se guardan y eliminan manualmente; no se automatizan estas operaciones.                                                                                                                     |
+| **RN-19** | El correo de los trabajadores con cuenta interna se limita a comunicaciones dentro de amaSón.                                                                                                            |
+| **RN-20** | El correo externo autorizado puede recibir mensajes de cualquier remitente, pero solo enviar a contactos autorizados o de confianza.                                                                     |
+| **RN-21** | Los clientes interesados solicitan el alta antes de habilitar comunicaciones externas con ellos.                                                                                                         |
+| **RN-22** | Un pedido puede incluir varios artículos; el flujo comercial distingue pedido, albarán, factura y pago.                                                                                                  |
+| **RN-23** | Una factura puede agrupar varios albaranes, con un periodo de hasta tres meses según el cliente (condición solicitada, pendiente de validación).                                                         |
+| **RN-24** | Los jefes de departamento deben poder acceder a documentos generados por otros departamentos; excepciones y límites pendientes.                                                                          |
+| **RN-25** | Administración puede añadir una parada fuera de la ruta, incluso tras recibir una advertencia.                                                                                                           |
+| **RN-26** | En la simulación, el mapa se muestra cuando quedan menos de siete paradas para la entrega; falta definir el cómputo y cierre de visibilidad (PI-109).                                                    |
 
-Pendiente de validación normativa: plazo y coste de devoluciones, recogida del DNI y seguimiento de trabajadores. Se recogen como peticiones, no como reglas definitivas.
+Pendiente de validación normativa: plazo y coste de devoluciones, DNI, geolocalización y auditoría de trabajadores, datos sensibles de RR. HH. y plazos de facturación. Se registran como peticiones, no como reglas definitivas ni asesoramiento legal.
 
 ## 7. Procesos principales del negocio
 
@@ -276,195 +282,288 @@ Solicitud → Comprobación de condiciones → Comprobación del pago. Si no est
 
 Cliente cancela → El sistema recibe la cancelación → Notificación inmediata al repartidor → Se impide la entrega → Retorno al almacén.
 
+### 7.4. Flujo comercial y facturación
+
+Pedido (uno o varios artículos) → Albarán → Factura (puede agrupar varios albaranes) → Pago según modalidad. Deben conservarse las relaciones entre documentos y operaciones. La gestión registra reclamaciones y reembolsos cuando corresponda.
+
+### 7.5. Modificación de ruta
+
+Administración añade o modifica parada → Sistema comprueba coherencia → Si está fuera de ruta, avisa a administración (puede continuar) → Se comunica el cambio al repartidor. En la simulación, el cliente ve el mapa cuando faltan menos de siete paradas.
+
 ## 8. Roles identificados
 
-| **Rol**                   | **Responsabilidades iniciales**                    |
-|---------------------------|----------------------------------------------------|
-| **Superadministrador**    | Administración general del sistema.                |
-| **Administrador**         | Gestión del sistema, permisos y colaboradores.     |
-| **Administrativo**        | Información, documentos, clientes y facturas.      |
-| **Empleado de logística** | Pedidos, paquetes y operaciones logísticas.        |
-| **Empleado de almacén**   | Inventario, entradas y salidas.                    |
-| **Repartidor**            | Entregas, recogidas, rutas y confirmaciones.       |
-| **Cliente registrado**    | Envíos, historial, facturas y devoluciones.        |
-| **Cliente no registrado** | Consulta del estado de un envío.                   |
-| **Comercio colaborador**  | Gestión de paquetes en puntos físicos de recogida. |
+| **Rol**                      | **Responsabilidades iniciales**                                                       |
+|------------------------------|---------------------------------------------------------------------------------------|
+| **Superadministrador**       | Administración general del sistema.                                                   |
+| **Administrador**            | Gestión del sistema, permisos y colaboradores.                                        |
+| **Administrativo**           | Información, documentos, clientes y facturas.                                         |
+| **Empleado de logística**    | Pedidos, paquetes y operaciones logísticas.                                           |
+| **Empleado de almacén**      | Inventario, entradas y salidas.                                                       |
+| **Repartidor**               | Entregas, recogidas, rutas y confirmaciones.                                          |
+| **Cliente registrado**       | Envíos, historial, facturas y devoluciones.                                           |
+| **Cliente no registrado**    | Consulta del estado de un envío.                                                      |
+| **Comercio colaborador**     | Gestión de paquetes en puntos físicos de recogida.                                    |
+| **Empleado de compras**      | Gestión de artículos, proveedores y compras.                                          |
+| **Empleado de ventas**       | Gestión de clientes y pedidos comerciales; permisos sobre albaranes por definir.      |
+| **Empleado de contabilidad** | Facturación, albaranes y operaciones económicas.                                      |
+| **Jefe de departamento**     | Acceso transversal a documentos generados por otros departamentos; alcance pendiente. |
 
-Los permisos concretos están pendientes de definir.
+Los permisos concretos siguen pendientes. Se solicita separación por departamento y rol, concesión manual y acceso transversal de los jefes a documentos generados por otros departamentos; se debe concretar su alcance.
+
+Ejemplo aportado en la reunión de gestión: ventas no necesita gestionar albaranes, mientras contabilidad sí; el acceso de consulta de ventas queda por confirmar en PI-67. No constituye una matriz de permisos aprobada.
 
 ## 9. Pendientes de investigación (PI)
 
-Registro de cuestiones para las próximas reuniones. Todas las preguntas se encuentran inicialmente pendientes.
+Registro único de investigación: Resuelto = respuesta suficiente para esta fase; Parcial = respuesta con detalles pendientes; Pendiente = sin respuesta suficiente. Las respuestas resueltas se conservan como historial, no como trabajo abierto. Los IDs fusionados figuran en el anexo.
 
 ### 9.1. Administración y gestión
 
-| **ID**    | **Cuestión pendiente**                                    | **Estado** |
-|-----------|-----------------------------------------------------------|------------|
-| **PI-01** | ¿Qué documentos y archivos se gestionan exactamente?      | Pendiente  |
-| **PI-02** | ¿Qué datos debe contener el perfil de un cliente?         | Pendiente  |
-| **PI-03** | ¿Qué datos debe contener el perfil de un trabajador?      | Pendiente  |
-| **PI-04** | ¿Qué datos se guardan de los artículos?                   | Pendiente  |
-| **PI-05** | ¿Qué información histórica debemos importar de Excel?     | Pendiente  |
-| **PI-06** | ¿Qué tipos de facturas, albaranes e informes necesitan?   | Pendiente  |
-| **PI-07** | ¿Cómo debe funcionar la comunicación entre departamentos? | Pendiente  |
-| **PI-08** | ¿Qué procesos administrativos necesitan control manual?   | Pendiente  |
+| **ID**    | **Cuestión pendiente**                                                                                                                                                                            | **Estado** |
+|-----------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|------------|
+| **PI-01** | ¿Qué documentos y archivos se gestionan exactamente? — Excel y Word; gestión de archivos integrada.                                                                                               | Resuelto   |
+| **PI-02** | ¿Qué datos debe contener el perfil de un cliente? — Solicitan todos los datos; definir campos y obligatoriedad.                                                                                   | Parcial    |
+| **PI-03** | ¿Qué datos debe contener el perfil de un trabajador? — Perfil completo; definir campos y datos de RR. HH.                                                                                         | Parcial    |
+| **PI-04** | ¿Qué datos se guardan de los artículos? — Precio, existencias y datos del artículo; concretar ficha.                                                                                              | Parcial    |
+| **PI-05** | ¿Qué información histórica, formatos y volúmenes habrá que migrar? AmaSón migra sus datos; el equipo diseña estructura y usa datos ficticios. Falta definir el conjunto de datos y su validación. | Parcial    |
+| **PI-06** | ¿Qué tipos de facturas, albaranes e informes necesitan? — Facturas básicas, agrupación de albaranes; concretar modelos e informes.                                                                | Parcial    |
+| **PI-07** | ¿Cómo debe funcionar la comunicación entre departamentos? — Correo corporativo y mensajería interna; reglas y canales por concretar.                                                              | Parcial    |
+| **PI-08** | ¿Qué procesos administrativos necesitan control manual? — Altas, bajas, modificaciones, permisos y archivos manuales; automatizar facturas solicitadas.                                           | Parcial    |
 
 ### 9.2. Pedidos y actividad comercial
 
-| **ID**    | **Cuestión pendiente**                                                        | **Estado** |
-|-----------|-------------------------------------------------------------------------------|------------|
-| **PI-09** | ¿Se necesita una tienda online completa o únicamente un portal logístico?     | Pendiente  |
-| **PI-10** | ¿Cómo se registrarán los pedidos recibidos por teléfono y correo electrónico? | Pendiente  |
-| **PI-11** | ¿Qué información debe contener cada pedido y paquete?                         | Pendiente  |
-| **PI-12** | ¿Cuáles serán los estados de un pedido?                                       | Pendiente  |
-| **PI-13** | ¿Un pedido puede contener varios paquetes?                                    | Pendiente  |
-| **PI-14** | ¿Cómo se diferencia un pedido comercial de una solicitud de envío particular? | Pendiente  |
-| **PI-15** | ¿Qué tipos de paquetería existen y cómo se calculan sus precios?              | Pendiente  |
-| **PI-16** | ¿Qué significa exactamente que la empresa se autoabastece?                    | Pendiente  |
+| **ID**    | **Cuestión pendiente**                                                                                                                                   | **Estado** |
+|-----------|----------------------------------------------------------------------------------------------------------------------------------------------------------|------------|
+| **PI-09** | ¿Se necesita una tienda online completa o únicamente un portal logístico? — Distribución mediante dropshipping; sin tienda propia.                       | Resuelto   |
+| **PI-10** | ¿Cómo se registrarán los pedidos recibidos por teléfono y correo electrónico?                                                                            | Pendiente  |
+| **PI-11** | ¿Qué información debe contener cada pedido y paquete? — Pedido comercial: cliente, artículos, precio, fecha, total e impuestos; faltan datos de paquete. | Parcial    |
+| **PI-12** | ¿Cuáles serán los estados de un pedido?                                                                                                                  | Pendiente  |
+| **PI-13** | ¿Un pedido puede contener varios paquetes?                                                                                                               | Pendiente  |
+| **PI-14** | ¿Cómo se diferencia un pedido comercial de una solicitud de envío particular?                                                                            | Pendiente  |
+| **PI-15** | ¿Qué tipos de paquetería existen (cartas, paquetes, etc.) y cómo se calculan sus tarifas de envío?                                                       | Parcial    |
+| **PI-16** | ¿Qué significa exactamente que la empresa se autoabastece?                                                                                               | Pendiente  |
 
 ### 9.3. Almacén e inventario
 
-| **ID**    | **Cuestión pendiente**                                                          | **Estado** |
-|-----------|---------------------------------------------------------------------------------|------------|
-| **PI-17** | ¿Cómo está organizado físicamente el almacén?                                   | Pendiente  |
-| **PI-18** | ¿Hay que registrar la ubicación exacta de cada paquete?                         | Pendiente  |
-| **PI-19** | ¿Cómo se realizan las entradas y salidas de mercancía?                          | Pendiente  |
-| **PI-20** | ¿Hay que gestionar el stock de artículos además de los paquetes?                | Pendiente  |
-| **PI-21** | ¿Cómo se gestionan los paquetes perdidos o dañados?                             | Pendiente  |
-| **PI-22** | ¿Cómo se realizan los inventarios?                                              | Pendiente  |
-| **PI-23** | ¿Existe realmente una cinta transportadora que deba integrarse con el software? | Pendiente  |
+| **ID**    | **Cuestión pendiente**                                                                                                    | **Estado** |
+|-----------|---------------------------------------------------------------------------------------------------------------------------|------------|
+| **PI-17** | ¿Cómo está organizado físicamente el almacén?                                                                             | Pendiente  |
+| **PI-18** | ¿Hay que registrar la ubicación exacta de cada paquete?                                                                   | Pendiente  |
+| **PI-19** | ¿Cómo se realizan las entradas y salidas de mercancía?                                                                    | Pendiente  |
+| **PI-20** | ¿Hay que gestionar el stock de artículos además de los paquetes? — Sí, stock de artículos y alertas de existencias bajas. | Resuelto   |
+| **PI-21** | ¿Cómo se gestionan los paquetes perdidos o dañados?                                                                       | Pendiente  |
+| **PI-22** | ¿Cómo se realizan los inventarios?                                                                                        | Pendiente  |
+| **PI-23** | ¿Existe realmente una cinta transportadora que deba integrarse con el software?                                           | Pendiente  |
 
 ### 9.4. Vehículos y rutas
 
-| **ID**    | **Cuestión pendiente**                                                            | **Estado** |
-|-----------|-----------------------------------------------------------------------------------|------------|
-| **PI-24** | ¿Cuántos vehículos tienen y de qué tipos?                                         | Pendiente  |
-| **PI-25** | ¿Cuál es la capacidad de carga de cada vehículo?                                  | Pendiente  |
-| **PI-26** | ¿Qué información se debe registrar de cada vehículo?                              | Pendiente  |
-| **PI-27** | ¿Cuántos repartidores existen?                                                    | Pendiente  |
-| **PI-28** | ¿Qué horarios y zonas de reparto tienen?                                          | Pendiente  |
-| **PI-29** | ¿Qué criterio debe priorizar la optimización de rutas: distancia, tiempo o coste? | Pendiente  |
-| **PI-30** | ¿Se podrán modificar manualmente las rutas automáticas?                           | Pendiente  |
-| **PI-31** | ¿Cómo se calcularán las fechas estimadas de entrega?                              | Pendiente  |
-| **PI-32** | ¿Qué indicadores se utilizarán para medir la efectividad del reparto?             | Pendiente  |
+| **ID**    | **Cuestión pendiente**                                                                                                                    | **Estado** |
+|-----------|-------------------------------------------------------------------------------------------------------------------------------------------|------------|
+| **PI-24** | ¿Cuántos vehículos tienen y de qué tipos? — 10 furgonetas.                                                                                | Resuelto   |
+| **PI-25** | ¿Cuál es la capacidad de carga de cada vehículo?                                                                                          | Pendiente  |
+| **PI-26** | ¿Qué información se debe registrar de cada vehículo?                                                                                      | Pendiente  |
+| **PI-27** | ¿Cuántos repartidores existen?                                                                                                            | Pendiente  |
+| **PI-28** | ¿Qué horarios y zonas de reparto tienen?                                                                                                  | Pendiente  |
+| **PI-29** | ¿Qué criterio debe priorizar la optimización de rutas: distancia, tiempo o coste?                                                         | Pendiente  |
+| **PI-30** | ¿Se podrán modificar manualmente las rutas automáticas? — Administración puede añadir y modificar paradas; aviso si quedan fuera de ruta. | Resuelto   |
+| **PI-31** | ¿Cómo se calcularán las fechas estimadas de entrega?                                                                                      | Pendiente  |
+| **PI-32** | ¿Qué indicadores se utilizarán para medir la efectividad del reparto?                                                                     | Pendiente  |
 
 ### 9.5. Seguimiento y simulación
 
-| **ID**    | **Cuestión pendiente**                                                                | **Estado** |
-|-----------|---------------------------------------------------------------------------------------|------------|
-| **PI-33** | ¿El seguimiento real se realizará mediante GPS del móvil o dispositivos del vehículo? | Pendiente  |
-| **PI-34** | ¿Cómo debe funcionar exactamente la simulación?                                       | Pendiente  |
-| **PI-35** | ¿Cada cuánto tiempo se actualizará la ubicación?                                      | Pendiente  |
-| **PI-36** | ¿Qué distancia de desviación debe provocar una alerta?                                | Pendiente  |
-| **PI-37** | ¿Cómo se controlarán las paradas prolongadas y los descansos autorizados?             | Pendiente  |
-| **PI-38** | ¿Quién recibirá las alertas?                                                          | Pendiente  |
-| **PI-39** | ¿Cómo debe funcionar el sistema si se pierde la conexión?                             | Pendiente  |
-| **PI-40** | ¿Qué límites de privacidad se aplicarán al seguimiento de trabajadores?               | Pendiente  |
+| **ID**    | **Cuestión pendiente**                                                                                                                         | **Estado** |
+|-----------|------------------------------------------------------------------------------------------------------------------------------------------------|------------|
+| **PI-33** | ¿El seguimiento real se realizará mediante GPS del móvil o dispositivos del vehículo?                                                          | Pendiente  |
+| **PI-34** | ¿Cómo debe funcionar exactamente la simulación? — Simulación de vehículos y mapa para cliente a menos de siete paradas; falta diseño.          | Parcial    |
+| **PI-35** | ¿Cada cuánto tiempo se actualizará la ubicación?                                                                                               | Pendiente  |
+| **PI-36** | ¿Qué umbral de desviación activa la alerta? Se mencionaron 50 km como estimación, no como valor definitivo; concretar frecuencia y tolerancia. | Parcial    |
+| **PI-37** | ¿Cómo se controlarán las paradas prolongadas y los descansos autorizados?                                                                      | Pendiente  |
+| **PI-38** | ¿Quién recibirá las alertas? — Administración recibe advertencias de nuevas paradas fuera de ruta; resto por concretar.                        | Parcial    |
+| **PI-39** | ¿Cómo debe funcionar el sistema si se pierde la conexión?                                                                                      | Pendiente  |
+| **PI-40** | ¿Qué límites de privacidad se aplicarán al seguimiento de trabajadores?                                                                        | Pendiente  |
 
 ### 9.6. Puntos de recogida
 
-| **ID**    | **Cuestión pendiente**                                              | **Estado** |
-|-----------|---------------------------------------------------------------------|------------|
-| **PI-41** | ¿Qué datos debe proporcionar un comercio para solicitar el alta?    | Pendiente  |
-| **PI-42** | ¿Quién aprueba las solicitudes y con qué criterios?                 | Pendiente  |
-| **PI-43** | ¿Cada punto tendrá capacidad máxima de almacenamiento?              | Pendiente  |
-| **PI-44** | ¿Qué horarios tendrá cada punto?                                    | Pendiente  |
-| **PI-45** | ¿Cuánto tiempo puede permanecer un paquete en un punto de recogida? | Pendiente  |
-| **PI-46** | ¿Qué sucede con los paquetes que nadie recoge?                      | Pendiente  |
-| **PI-47** | ¿Los comercios reciben una comisión por gestionar paquetes?         | Pendiente  |
-| **PI-48** | ¿Cómo se identifica al cliente que recoge el paquete?               | Pendiente  |
+| **ID**    | **Cuestión pendiente**                                                                          | **Estado** |
+|-----------|-------------------------------------------------------------------------------------------------|------------|
+| **PI-41** | ¿Qué datos debe proporcionar un comercio para solicitar el alta?                                | Pendiente  |
+| **PI-42** | El administrador aprueba las solicitudes de puntos de recogida. ¿Qué criterios y pasos utiliza? | Parcial    |
+| **PI-43** | ¿Cada punto tendrá capacidad máxima de almacenamiento?                                          | Pendiente  |
+| **PI-44** | ¿Qué horarios tendrá cada punto?                                                                | Pendiente  |
+| **PI-45** | ¿Cuánto tiempo puede permanecer un paquete en un punto de recogida?                             | Pendiente  |
+| **PI-46** | ¿Qué sucede con los paquetes que nadie recoge?                                                  | Pendiente  |
+| **PI-47** | ¿Los comercios reciben una comisión por gestionar paquetes?                                     | Pendiente  |
+| **PI-48** | ¿Cómo se identifica al cliente que recoge el paquete?                                           | Pendiente  |
 
 ### 9.7. Entregas, devoluciones e incidencias
 
-| **ID**    | **Cuestión pendiente**                                                 | **Estado** |
-|-----------|------------------------------------------------------------------------|------------|
-| **PI-49** | ¿Qué ocurre si el destinatario no está disponible?                     | Pendiente  |
-| **PI-50** | ¿Cuántos intentos de entrega se permiten?                              | Pendiente  |
-| **PI-51** | ¿Puede recibir el paquete otra persona?                                | Pendiente  |
-| **PI-52** | ¿Cómo se debe registrar el DNI del receptor?                           | Pendiente  |
-| **PI-53** | ¿Qué sucede si el cliente se niega a firmar?                           | Pendiente  |
-| **PI-54** | ¿Qué motivos de devolución existen?                                    | Pendiente  |
-| **PI-55** | ¿Desde qué momento se cuentan los tres días de devolución solicitados? | Pendiente  |
-| **PI-56** | ¿Existen excepciones al pago o al plazo de devolución?                 | Pendiente  |
-| **PI-57** | ¿Qué sucede con el dinero de un pedido cancelado?                      | Pendiente  |
-| **PI-58** | ¿Quién gestiona y resuelve las incidencias?                            | Pendiente  |
+| **ID**    | **Cuestión pendiente**                                                                                                           | **Estado** |
+|-----------|----------------------------------------------------------------------------------------------------------------------------------|------------|
+| **PI-49** | ¿Qué ocurre si el destinatario no está disponible?                                                                               | Pendiente  |
+| **PI-50** | ¿Cuántos intentos de entrega se permiten?                                                                                        | Pendiente  |
+| **PI-51** | ¿Puede recibir el paquete otra persona?                                                                                          | Pendiente  |
+| **PI-52** | ¿Cómo se debe registrar el DNI del receptor?                                                                                     | Pendiente  |
+| **PI-53** | ¿Qué sucede si el cliente se niega a firmar?                                                                                     | Pendiente  |
+| **PI-54** | ¿Qué motivos de devolución existen?                                                                                              | Pendiente  |
+| **PI-55** | ¿Desde qué momento se cuentan los tres días de devolución solicitados?                                                           | Pendiente  |
+| **PI-56** | ¿Existen excepciones al pago o al plazo de devolución?                                                                           | Pendiente  |
+| **PI-57** | ¿Qué sucede con el dinero de un pedido cancelado?                                                                                | Pendiente  |
+| **PI-58** | ¿Quién gestiona y resuelve las incidencias? — Gestión atiende reclamaciones y reembolsos; falta flujo de incidencias logísticas. | Parcial    |
 
 ### 9.8. Pagos y facturación
 
-| **ID**    | **Cuestión pendiente**                                       | **Estado** |
-|-----------|--------------------------------------------------------------|------------|
-| **PI-59** | ¿Debe integrarse Redsys en todas las operaciones de pago?    | Pendiente  |
-| **PI-60** | ¿Qué métodos de pago se aceptarán?                           | Pendiente  |
-| **PI-61** | ¿Cómo se calcula el precio de los envíos?                    | Pendiente  |
-| **PI-62** | ¿Cómo se calcula el precio de las devoluciones?              | Pendiente  |
-| **PI-63** | ¿Qué clientes pueden acumular pagos?                         | Pendiente  |
-| **PI-64** | ¿Quién puede autorizar pagos aplazados?                      | Pendiente  |
-| **PI-65** | ¿Qué sucede si un cliente no paga en la fecha acordada?      | Pendiente  |
-| **PI-66** | ¿Las facturas deben generarse automáticamente o manualmente? | Pendiente  |
+| **ID**    | **Cuestión pendiente**                                                                                                                        | **Estado** |
+|-----------|-----------------------------------------------------------------------------------------------------------------------------------------------|------------|
+| **PI-59** | ¿Debe integrarse Redsys en todas las operaciones de pago?                                                                                     | Pendiente  |
+| **PI-60** | ¿Qué métodos de pago se aceptarán? — Efectivo, tarjeta, plazos y pagos acumulados.                                                            | Resuelto   |
+| **PI-62** | ¿Cómo se calcula el precio de las devoluciones?                                                                                               | Pendiente  |
+| **PI-63** | ¿Qué clientes pueden acumular pagos? — Pago acumulado como modalidad; criterios de autorización pendientes.                                   | Parcial    |
+| **PI-64** | ¿Quién puede autorizar pagos aplazados?                                                                                                       | Pendiente  |
+| **PI-65** | ¿Qué sucede si un cliente no paga en la fecha acordada?                                                                                       | Pendiente  |
+| **PI-66** | ¿Las facturas deben generarse automáticamente o manualmente? — Automatizar generación a solicitud del cliente; concretar emisión y controles. | Parcial    |
 
 ### 9.9. Usuarios, seguridad y tecnología
 
-| **ID**    | **Cuestión pendiente**                                                   | **Estado** |
-|-----------|--------------------------------------------------------------------------|------------|
-| **PI-67** | ¿Qué permisos tendrá exactamente cada rol?                               | Pendiente  |
-| **PI-68** | ¿Cómo se registran y autentican los usuarios?                            | Pendiente  |
-| **PI-69** | ¿Cómo se recuperan las contraseñas?                                      | Pendiente  |
-| **PI-70** | ¿Qué información puede consultar un cliente no registrado?               | Pendiente  |
-| **PI-71** | ¿Cómo se verificará que ese cliente puede consultar el envío?            | Pendiente  |
-| **PI-72** | ¿Se necesita aplicación web, móvil y de escritorio, o solo dos de ellas? | Pendiente  |
-| **PI-73** | ¿Qué dispositivos utilizan los repartidores?                             | Pendiente  |
-| **PI-74** | ¿Cómo se realizarán las copias de seguridad?                             | Pendiente  |
-| **PI-75** | ¿Cuánto tiempo debe conservarse la información?                          | Pendiente  |
-| **PI-76** | ¿Cuántos usuarios externos se espera que utilicen el sistema?            | Pendiente  |
-| **PI-77** | ¿Qué canales se utilizarán para las notificaciones?                      | Pendiente  |
+| **ID**    | **Cuestión pendiente**                                                                                                                                                                                                  | **Estado** |
+|-----------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|------------|
+| **PI-67** | ¿Qué matriz de permisos tendrá cada rol y departamento? Concesión manual, acceso transversal de jefes y restricciones sobre datos sensibles; concretar consulta, modificación y eliminación, incluidas las excepciones. | Parcial    |
+| **PI-68** | ¿Cómo se registran y autentican los usuarios? — Cuenta corporativa como identidad de acceso; alta y autenticación por concretar.                                                                                        | Parcial    |
+| **PI-69** | ¿Cómo se recuperan las contraseñas?                                                                                                                                                                                     | Pendiente  |
+| **PI-70** | ¿Qué información puede consultar un cliente no registrado?                                                                                                                                                              | Pendiente  |
+| **PI-71** | ¿Cómo se verificará que ese cliente puede consultar el envío?                                                                                                                                                           | Pendiente  |
+| **PI-72** | ¿Se necesita aplicación web, móvil y de escritorio, o solo dos de ellas?                                                                                                                                                | Pendiente  |
+| **PI-73** | ¿Qué dispositivos utilizan los repartidores?                                                                                                                                                                            | Pendiente  |
+| **PI-74** | ¿Cómo se realizarán las copias de seguridad?                                                                                                                                                                            | Pendiente  |
+| **PI-75** | ¿Cuánto tiempo debe conservarse la información?                                                                                                                                                                         | Pendiente  |
+| **PI-76** | ¿Cuántos usuarios externos se espera que utilicen el sistema? — 200–300 clientes mensuales; falta concurrencia y usuarios externos totales.                                                                             | Parcial    |
+| **PI-77** | ¿Qué canales se utilizarán para las notificaciones? — Correo corporativo, mensajería y avisos al repartidor; definir canales por evento.                                                                                | Parcial    |
 
 ### 9.10. Proyecto y metodología Scrum
 
-| **ID**    | **Cuestión pendiente**                                        | **Estado** |
-|-----------|---------------------------------------------------------------|------------|
-| **PI-78** | ¿Cuál es la fecha límite de entrega?                          | Pendiente  |
-| **PI-79** | ¿Cuál es el presupuesto disponible?                           | Pendiente  |
-| **PI-80** | ¿Qué funcionalidades exactas debe incluir la primera versión? | Pendiente  |
-| **PI-81** | ¿Quién validará las funcionalidades de cada Sprint?           | Pendiente  |
-| **PI-82** | ¿Cómo se medirá el éxito del proyecto?                        | Pendiente  |
-| **PI-83** | ¿Qué criterios debe cumplir el software para ser aceptado?    | Pendiente  |
-| **PI-84** | ¿Será suficiente un manual o se necesitará formación?         | Pendiente  |
-| **PI-85** | ¿Qué elementos de la imagen corporativa deben renovarse?      | Pendiente  |
+| **ID**    | **Cuestión pendiente**                                                                                                                                                              | **Estado** |
+|-----------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|------------|
+| **PI-78** | ¿Cuál es la fecha límite de entrega?                                                                                                                                                | Pendiente  |
+| **PI-79** | ¿Cuál es el presupuesto disponible?                                                                                                                                                 | Pendiente  |
+| **PI-80** | ¿Qué funcionalidades exactas debe incluir la primera versión? — Gestión: comunicación externa, mensajería interna y archivos; logística: cliente y puntos físicos. Falta MVP común. | Parcial    |
+| **PI-81** | ¿Quién validará las funcionalidades de cada Sprint?                                                                                                                                 | Pendiente  |
+| **PI-82** | ¿Cómo se medirá el éxito del proyecto?                                                                                                                                              | Pendiente  |
+| **PI-83** | ¿Qué criterios debe cumplir el software para ser aceptado?                                                                                                                          | Pendiente  |
+| **PI-84** | Se solicita un manual; si el software es complejo puede ser necesaria formación. ¿Qué alcance tendrá cada uno?                                                                      | Parcial    |
+| **PI-85** | ¿Qué elementos de la imagen corporativa deben renovarse?                                                                                                                            | Pendiente  |
+
+### 9.11. Correo corporativo y mensajería
+
+| **ID**    | **Cuestión pendiente**                                                                                       | **Estado** |
+|-----------|--------------------------------------------------------------------------------------------------------------|------------|
+| **PI-86** | ¿Se construirá un sistema de correo real, se integrará un proveedor existente o se simulará para la entrega? | Pendiente  |
+| **PI-87** | ¿Quién crea cuentas internas y externas, y quién administra el círculo de confianza?                         | Pendiente  |
+| **PI-88** | ¿Qué reglas de filtrado, spam, adjuntos y límites debe aplicar el correo?                                    | Pendiente  |
+| **PI-89** | ¿Qué proceso de alta permite autorizar a un cliente o proveedor como contacto externo?                       | Pendiente  |
+| **PI-90** | ¿La mensajería interna es independiente del correo? ¿Incluye grupos, adjuntos, historial y avisos?           | Pendiente  |
+
+### 9.12. Documentación y permisos
+
+| **ID**    | **Cuestión pendiente**                                                                                  | **Estado** |
+|-----------|---------------------------------------------------------------------------------------------------------|------------|
+| **PI-91** | ¿Qué propiedades, estructura de carpetas, nombres y filtros deben usar los documentos?                  | Pendiente  |
+| **PI-92** | ¿Se requiere edición de archivos dentro de la aplicación o únicamente subir, descargar y eliminar?      | Pendiente  |
+| **PI-93** | ¿Qué ocurre al eliminar un archivo: papelera, recuperación, borrado definitivo y plazo de conservación? | Pendiente  |
+| **PI-94** | ¿Qué datos registra la auditoría, quién puede consultarla y durante cuánto tiempo?                      | Pendiente  |
+| **PI-96** | ¿Qué formatos, tamaños máximos, almacenamiento y versiones de archivos se necesitan?                    | Pendiente  |
+
+### 9.13. Gestión comercial y económica
+
+| **ID**     | **Cuestión pendiente**                                                                                                                                                       | **Estado** |
+|------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|------------|
+| **PI-97**  | Definir identificadores, campos obligatorios y validaciones comunes de clientes, empleados, proveedores y artículos; los detalles de cada ficha se recogen en PI-02 a PI-04. | Pendiente  |
+| **PI-98**  | ¿Qué diferencia existe entre la baja de un registro y su eliminación definitiva?                                                                                             | Pendiente  |
+| **PI-99**  | ¿Cómo se gestionan compras, ventas y proveedores en el flujo de dropshipping?                                                                                                | Pendiente  |
+| **PI-100** | ¿Cómo se calcula el stock y cuándo se considera bajo? ¿Quién recibe el aviso?                                                                                                | Pendiente  |
+| **PI-101** | ¿Qué operaciones de RR. HH. y contabilidad entran en la primera versión?                                                                                                     | Pendiente  |
+| **PI-102** | ¿Cuándo se generan los albaranes, qué ocurre con entregas parciales y cómo se agrupan facturas?                                                                              | Pendiente  |
+| **PI-103** | ¿Cómo se configura y valida el periodo de facturación de hasta tres meses según cliente, distinguiéndolo del vencimiento de pago?                                            | Pendiente  |
+| **PI-104** | ¿Cómo se registran pagos parciales, vencimientos, impuestos, reembolsos y rectificaciones?                                                                                   | Pendiente  |
+| **PI-105** | ¿Qué indicadores, filtros y acciones exactas debe incluir el panel de administración?                                                                                        | Pendiente  |
+
+### 9.14. Nuevas operaciones logísticas
+
+| **ID**     | **Cuestión pendiente**                                                                                                                                                                                                | **Estado** |
+|------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|------------|
+| **PI-106** | ¿Quién puede iniciar mensajes entre cliente, repartidor y administración? ¿Cómo se protege la información de contacto?                                                                                                | Pendiente  |
+| **PI-107** | ¿Qué ocurre si el repartidor no recibe o no confirma un cambio de ruta?                                                                                                                                               | Pendiente  |
+| **PI-108** | ¿Qué criterio define que una parada está fuera de ruta y cómo se recalculan las estimaciones?                                                                                                                         | Pendiente  |
+| **PI-109** | ¿Las siete paradas se cuentan antes de la entrega o incluyen la parada del cliente? ¿Cuándo deja de mostrarse el mapa?                                                                                                | Pendiente  |
+| **PI-110** | ¿Cómo se simula la ubicación y qué nivel de precisión se mostrará al cliente?                                                                                                                                         | Pendiente  |
+| **PI-111** | ¿Hay que gestionar averías, revisiones y mantenimiento de las diez furgonetas o únicamente sus datos?                                                                                                                 | Pendiente  |
+| **PI-112** | ¿Qué excepciones legales y operativas se aplican al plazo y coste de devolución, verificación del DNI, seguimiento de trabajadores, auditoría y facturación? Validar con responsable competente antes de desarrollar. | Pendiente  |
 
 ## 10. Contradicciones y cuestiones ambiguas
 
-| **Cuestión**             | **Información recopilada**                                                                            | **Pendiente de aclarar**                                           |
-|--------------------------|-------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------|
-| **Automatización**       | Gestión quiere control manual; logística quiere automatizar rutas, asignaciones y panel.              | Qué procesos serán manuales y cuáles automáticos.                  |
-| **Plataformas**          | Respondieron «ambos» al ofrecer tres plataformas.                                                     | Web, móvil y/o escritorio.                                         |
-| **Integraciones**        | No quieren integrar sistemas antiguos, pero utilizan Redsys.                                          | Integraciones externas necesarias.                                 |
-| **Seguimiento**          | Tiempo real, inicialmente mediante simulación.                                                        | Alcance del seguimiento en cada versión.                           |
-| **Desviaciones de ruta** | Se mencionan 50 km como estimación.                                                                   | Distancia definitiva y criterios de alerta.                        |
-| **Modelo de negocio**    | Empresa similar a Amazon; división logística con clientes propios.                                    | Si también se desarrollará el comercio electrónico completo.       |
-| **Cinta transportadora** | Se menciona un sistema de reparto inteligente de paquetes.                                            | Si debe integrarse maquinaria física o simularse la clasificación. |
-| **Primera versión**      | Gestión prioriza documentación y flujo de envíos; logística, portal de clientes y puntos de recogida. | Alcance común de la primera entrega.                               |
-| **Imagen corporativa**   | Quieren un cambio completo de imagen.                                                                 | Si incluye logotipo, identidad corporativa y página pública.       |
+| **Cuestión**             | **Información recopilada**                                                                                                                                  | **Pendiente de aclarar**                                                       |
+|--------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------|
+| **Automatización**       | Gestión: control manual de registros, permisos y archivos; generación automática de factura solicitada. Logística: rutas, asignaciones y panel automáticos. | Confirmar qué otros documentos y acciones se automatizan.                      |
+| **Plataformas**          | Respondieron «ambos» al ofrecer tres plataformas.                                                                                                           | Web, móvil y/o escritorio.                                                     |
+| **Integraciones**        | Sin integración de sistemas antiguos; Redsys y correo corporativo.                                                                                          | Confirmar proveedor de correo, pasarela de pago y alcance de integraciones.    |
+| **Seguimiento**          | Tiempo real, inicialmente mediante simulación.                                                                                                              | Alcance del seguimiento en cada versión.                                       |
+| **Desviaciones de ruta** | Se mencionan 50 km como estimación.                                                                                                                         | Distancia definitiva y criterios de alerta.                                    |
+| **Modelo de negocio**    | Distribución mediante dropshipping, sin tienda propia; logística con clientes propios.                                                                      | Definir flujo de compras y ventas y distinción entre pedido comercial y envío. |
+| **Cinta transportadora** | Se menciona un sistema de reparto inteligente de paquetes.                                                                                                  | Si debe integrarse maquinaria física o simularse la clasificación.             |
+| **Primera versión**      | Gestión: correo externo, mensajería interna, archivos. Logística: portal de clientes y puntos de recogida.                                                  | Acordar MVP compartido y orden de implementación.                              |
+| **Imagen corporativa**   | Quieren un cambio completo de imagen.                                                                                                                       | Si incluye logotipo, identidad corporativa y página pública.                   |
+| **Facturación**          | Se solicita automatizar factura a petición y agrupar albaranes hasta tres meses.                                                                            | Definir emisión, periodicidad, legalidad y relación con pagos.                 |
+| **Visibilidad del mapa** | Cliente ve ubicación simulada a menos de siete paradas.                                                                                                     | Definir conteo, privacidad, momento de cierre y transición a GPS real.         |
+| **Accesos documentales** | Permisos por rol y departamento; jefes con acceso transversal.                                                                                              | Conciliar acceso con información sensible y principio de mínimo privilegio.    |
 
 ## 11. Priorización provisional (MoSCoW)
 
-Propuesta inicial, no aprobada por el cliente.
+Propuesta de orden basada en las prioridades declaradas por gestión y logística. No es un MVP acordado ni un compromiso de entrega; debe validarse con ambos departamentos y los Developers.
 
-| **Prioridad**          | **Módulos y funcionalidades**                                                                                                                      |
-|------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------|
-| **Must have**          | Gestión de pedidos, usuarios y permisos, documentación, trazabilidad, envío y recepción, portal del cliente y puntos de recogida.                  |
-| **Should have**        | Gestión de vehículos, asignación de repartidores, optimización de rutas, devoluciones, pagos, facturación, notificaciones y aplicación de reparto. |
-| **Could have**         | Informes avanzados, análisis de efectividad y funcionalidades avanzadas de configuración.                                                          |
-| **Won’t have for now** | Seguimiento GPS real de vehículos, sustituido inicialmente por una simulación; calendario pendiente de confirmar.                                  |
+| **Prioridad**          | **Módulos y funcionalidades**                                                                                                                                                                                    |
+|------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| **Must have**          | Propuesta: correo externo con filtros y antispam, mensajería interna, gestión documental, permisos, portal de cliente y puntos de recogida; flujo mínimo de pedidos y trazabilidad necesario para que funcionen. |
+| **Should have**        | Gestión de clientes, artículos y proveedores, facturación y pagos, almacén, app de reparto, asignaciones, rutas, devoluciones, simulación y avisos de cambios de ruta.                                           |
+| **Could have**         | Informes avanzados, análisis de efectividad y automatizaciones adicionales; alcance de RR. HH. y contabilidad a priorizar con el cliente.                                                                        |
+| **Won’t have for now** | Propuesta: seguimiento GPS real sustituido inicialmente por simulación; no se ha solicitado una tienda online propia.                                                                                            |
 
 ## 12. Estado actual y próximos pasos
 
-| **Indicador**                 | **Total** |
-|-------------------------------|-----------|
-| **Requisitos funcionales**    | 92        |
-| **Requisitos no funcionales** | 12        |
-| **Reglas de negocio**         | 15        |
-| **Cuestiones por investigar** | 85        |
-| **Módulos identificados**     | 12        |
-| **Roles identificados**       | 9         |
+| **Indicador**                 | **Total**                                                           |
+|-------------------------------|---------------------------------------------------------------------|
+| **Requisitos funcionales**    | 82 requisitos recopilados + 3 propuestas por validar (85 registros) |
+| **Requisitos no funcionales** | 12                                                                  |
+| **Reglas de negocio**         | 23                                                                  |
+| **Cuestiones por investigar** | 110 registradas (incluye resueltas y parciales)                     |
+| **Módulos identificados**     | 11 bloques funcionales + propuestas                                 |
+| **Roles identificados**       | 13 perfiles iniciales                                               |
+| **Investigación: resuelto**   | 6                                                                   |
+| **Investigación: parcial**    | 22                                                                  |
+| **Investigación: pendiente**  | 82                                                                  |
 
-En próximas reuniones: actualizar los requisitos existentes, añadir nuevos, eliminar duplicidades, resolver cuestiones pendientes y detectar contradicciones. Una vez definidos y validados, elaborar las épicas, historias de usuario, criterios de aceptación y Product Backlog priorizado.
+Próximos pasos: acordar un MVP común con Enrique y Fran; cerrar matriz de permisos, alcance del correo y gestión documental, modelos de datos, facturación y validaciones legales. Refinar épicas, historias de usuario y criterios de aceptación; ordenar el Product Backlog y solicitar estimaciones a los Developers.
+
+## Anexo A. Trazabilidad de identificadores fusionados
+
+Los identificadores no incluidos en estas equivalencias conservan su significado y siguen activos. Los IDs absorbidos no deben aparecer como elementos independientes del Product Backlog. Las reglas de negocio y los RNF son restricciones de los RF, no funcionalidades adicionales. Fuentes: documentos amaSón v0.1 y v0.2 aportados; las tres propuestas nuevas y PI-112 se identifican como ampliaciones de revisión.
+
+| **ID activo ← IDs absorbidos**     | **ID activo ← IDs absorbidos** |
+|------------------------------------|--------------------------------|
+| RF-02 ← RF-101                     | RF-03 ← RF-109                 |
+| RF-04 ← RF-110                     | RF-05 ← RF-111, RF-116         |
+| RF-07 ← RF-08, RF-121              | RF-11 ← RF-12, RF-13           |
+| RF-14 ← RF-15                      | RF-16 ← RF-105                 |
+| RF-17 ← RF-62                      | RF-18 ← RF-119, RF-120         |
+| RF-21 ← RF-22, RF-50, RF-66        | RF-26 ← RF-68, RF-69, RF-128   |
+| RF-28 ← RF-29, RF-72               | RF-32 ← RF-33, RF-34           |
+| RF-41 ← RF-42, RF-43, RF-91, RF-92 | RF-44 ← RF-45, RF-46           |
+| RF-52 ← RF-53, RF-54               | RF-55 ← RF-81, RF-90           |
+| RF-57 ← RF-67, RF-77               | RF-58 ← RF-59, RF-60           |
+| RF-64 ← RF-65                      | RF-75 ← RF-79, RF-80           |
+| RF-83 ← RF-76, RF-84               | RF-85 ← RF-125                 |
+| RF-86 ← RF-87                      | RF-88 ← RF-89                  |
+| RF-93 ← RF-10                      | RF-96 ← RF-97                  |
+| RF-102 ← RF-104                    | RF-106 ← RF-107                |
+| RF-114 ← RF-115                    | RF-132 ← RF-133, RF-134        |
+| RNF-01 ← RNF-02, RNF-15            | RNF-05 ← RNF-06                |
+| RN-03 ← RN-04, RN-05, RN-06        | PI-15 ← PI-61                  |
+| PI-67 ← PI-95                      |                                |
+
+Cambios de alcance respecto a v0.1: prevalece la descripción de dropshipping y ausencia de tienda propia; la migración real corresponde a amaSón; la automatización queda limitada a los procesos expresamente acordados. Se reabren preguntas cuya respuesta era insuficiente (por ejemplo PI-05 y PI-42).
