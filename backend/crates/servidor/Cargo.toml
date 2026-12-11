@@ -1,0 +1,24 @@
+[package]
+name = "servidor"
+description = "Binario del servidor amaSón: carga la configuración, registra los módulos y arranca la API."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "amason"
+path = "src/main.rs"
+
+[dependencies]
+nucleo.workspace = true
+api.workspace = true
+axum.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+dotenvy.workspace = true
+
+[lints]
+workspace = true

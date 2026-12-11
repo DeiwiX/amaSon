@@ -1,0 +1,18 @@
+//! Capa HTTP del ERP amaSón (ADR-0003).
+//!
+//! - Rutas REST bajo `/api/v1`. Cada módulo aporta su fichero de rutas (fase 1 en adelante) y
+//!   solo se monta si el módulo está activo.
+//! - Errores en formato RFC 9457 (`application/problem+json`), traducidos desde
+//!   [`nucleo::ErrorNucleo`].
+//! - Contrato OpenAPI generado desde el código con utoipa ([`openapi::DocApi`]); el binario lo
+//!   exporta con `amason openapi` y CI comprueba que `backend/openapi/openapi.json` está al día.
+//!
+//! Este crate no contiene reglas de negocio: valida formato y llama a los servicios de los módulos.
+
+pub mod error;
+pub mod estado;
+pub mod openapi;
+pub mod rutas;
+
+pub use estado::EstadoApp;
+pub use rutas::router;

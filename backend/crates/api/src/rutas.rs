@@ -1,0 +1,92 @@
+//! Montaje del router y rutas transversales del núcleo.
+
+use axum::extract::{DefaultBodyLimit, State};
+use axum::http::StatusCode;
+use axum::response::IntoResponse;
+use axum::routing::get;
+use axum::{Json, Router};
+use nucleo::ErrorNucleo;
+use serde::Serialize;
+use tower_http::request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer};
+use tower_http::trace::TraceLayer;
+use utoipa::ToSchema;
+
+use crate::error::ErrorApi;
+use crate::estado::{EstadoApp, InfoModulo};
+
+/// Versión del servidor (la del workspace).
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// Límite de tamaño del cuerpo por defecto (10 MiB). Las subidas de documentos tendrán el suyo.
+const LIMITE_CUERPO: usize = 10 * 1024 * 1024;
+
+/// Construye el router completo de la API.
+pub fn router(estado: EstadoApp) -> Router {
+    let v1 = Router::new()
+        .route("/salud", get(salud))
+        .route("/modulos", get(modulos));
+    // Fase 1 en adelante: aquí se anidan las rutas de cada módulo activo,
+    // por ejemplo `.nest("/identidad", identidad::rutas())`.
+
+    Router::new()
+        .nest("/api/v1", v1)
+        .fallback(no_encontrado)
+        .layer(DefaultBodyLimit::max(LIMITE_CUERPO))
+        .layer(PropagateRequestIdLayer::x_request_id())
+        .layer(TraceLayer::new_for_http())
+        .layer(SetRequestIdLayer::x_request_id(MakeRequestUuid))
+        .with_state(estado)
+}
+
+/// Estado del servidor y de la base de datos.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct RespuestaSalud {
+    /// `ok` si todo responde; `degradado` si falla la BD.
+    pub estado: String,
+    pub version: String,
+    /// `ok` o `no_disponible`.
+    pub bd: String,
+}
+
+/// Comprueba que el servidor y la base de datos responden.
+#[utoipa::path(
+    get,
+    path = "/api/v1/salud",
+    tag = "nucleo",
+    responses(
+        (status = 200, description = "Servidor y BD disponibles", body = RespuestaSalud),
+        (status = 503, description = "La BD no responde", body = RespuestaSalud)
+    )
+)]
+pub async fn salud(State(estado): State<EstadoApp>) -> impl IntoResponse {
+    let bd_ok = nucleo::bd::comprobar(&estado.pool).await.is_ok();
+    let cuerpo = RespuestaSalud {
+        estado: if bd_ok { "ok" } else { "degradado" }.into(),
+        version: VERSION.into(),
+        bd: if bd_ok { "ok" } else { "no_disponible" }.into(),
+    };
+    let codigo = if bd_ok {
+        StatusCode::OK
+    } else {
+        StatusCode::SERVICE_UNAVAILABLE
+    };
+    (codigo, Json(cuerpo))
+}
+
+/// Lista los módulos activos con su versión.
+///
+/// Provisional: en la fase 1 esta ruta exigirá sesión iniciada.
+#[utoipa::path(
+    get,
+    path = "/api/v1/modulos",
+    tag = "nucleo",
+    responses((status = 200, description = "Módulos activos", body = [InfoModulo]))
+)]
+pub async fn modulos(State(estado): State<EstadoApp>) -> Json<Vec<InfoModulo>> {
+    Json(estado.modulos.as_ref().clone())
+}
+
+/// Respuesta para rutas que no existen.
+async fn no_encontrado() -> ErrorApi {
+    ErrorApi(ErrorNucleo::NoEncontrado("ruta".into()))
+}

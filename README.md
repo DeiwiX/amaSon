@@ -16,6 +16,8 @@ Proyecto gestionado con **Scrum**.
 | [Modelo de datos v0.1](docs/bd/amaSon_modelo_datos_v0.1.pdf) | Modelo de datos de la base de datos. |
 | [Enunciado BD v0.2](docs/bd/amaSon_enunciado_BD_v0.2.pdf) | Enunciado de la base de datos (vigente; la [v0.1](docs/bd/amaSon_enunciado_BD_v0.1.pdf) queda como histórico). |
 | [Backlog v0.2 (PDF)](docs/backlog/amaSon_backlog_v0.2.pdf) · [CSV](docs/backlog/amaSon_backlog_v0.2.csv) | Product Backlog alineado con requisitos v0.4: épicas e historias de usuario trazadas a RF y PI. |
+| [Decisiones de arquitectura (ADR)](docs/adr/README.md) | Decisiones técnicas del backend y su justificación. |
+| [Backend](backend/README.md) | Servidor Rust: estructura, puesta en marcha y cómo añadir un módulo. |
 | [Plan del manual de usuario](https://claude.ai/artifact/SHbMu27GXfMAV1nAcbdZdo) | Plan del manual de usuario (RNF-10); documento externo al repositorio. |
 
 ## Estructura
@@ -25,10 +27,14 @@ docs/
   requisitos/   Toma de requisitos (documento vivo) y originales .docx
   bd/           Modelo de datos y enunciado de BD (PDF + fuente/ para regenerarlos)
   backlog/      Product Backlog (PDF, CSV + fuente/ para regenerarlo)
+  adr/          Decisiones de arquitectura
+backend/        Servidor Rust (workspace de Cargo): núcleo, API y servidor
+despliegue/     Docker Compose de servicios locales y .env.example
+.github/        CI, CODEOWNERS y plantilla de PR
 tools/
   pi_sync.py    Vuelca respuestas de PI (JSON) en las filas del §9 de requisitos.md
 ```
 
 ## Estado
 
-Fase de toma de requisitos. El código se incorporará cuando se cierre el alcance de la primera versión (ver PI-80 en los requisitos).
+Requisitos en la v0.4, con algunos PI todavía abiertos. Backend en la **fase 0 (cimientos)**: núcleo, servidor y CI, sin módulos funcionales todavía. El alcance del MVP sigue ligado a PI-80.

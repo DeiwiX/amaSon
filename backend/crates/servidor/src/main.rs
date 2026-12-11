@@ -1,0 +1,136 @@
+//! Servidor amaSón.
+//!
+//! Uso:
+//! - `amason` (o `amason servir`): arranca la API.
+//! - `amason migrar`: aplica las migraciones pendientes y termina.
+//! - `amason openapi`: escribe el contrato OpenAPI por la salida estándar.
+
+use std::process::ExitCode;
+use std::sync::Arc;
+
+use api::estado::{EstadoApp, InfoModulo, PoolBd};
+use nucleo::config::{Configuracion, FormatoRegistro};
+use nucleo::eventos::BusEventos;
+use nucleo::registro::{ModuloActivo, RegistroModulos};
+use nucleo::{ErrorNucleo, Resultado, bd};
+use tracing_subscriber::EnvFilter;
+
+/// Registra los módulos compilados en el binario.
+///
+/// Cada módulo nuevo añade aquí una línea `registro.registrar(su_crate::Modulo...)?;`.
+/// Que esté registrado no significa que esté activo: eso lo decide `AMASON_MODULOS`.
+fn registrar_modulos() -> Resultado<RegistroModulos> {
+    let registro = RegistroModulos::new();
+    // Fase 1: registro.registrar(identidad::ModuloIdentidad)?;
+    Ok(registro)
+}
+
+fn iniciar_registro(formato: FormatoRegistro) {
+    let filtro = EnvFilter::try_from_env("AMASON_REGISTRO_NIVEL")
+        .unwrap_or_else(|_| EnvFilter::new("info,sqlx=warn"));
+    let base = tracing_subscriber::fmt().with_env_filter(filtro);
+    match formato {
+        FormatoRegistro::Json => base.json().init(),
+        FormatoRegistro::Texto => base.init(),
+    }
+}
+
+async fn preparar_bd(
+    cfg: &Configuracion,
+    registro: &RegistroModulos,
+    activos: &[ModuloActivo],
+) -> Resultado<PoolBd> {
+    let pool = bd::crear_pool(&cfg.bd)?;
+    if cfg.migrar_al_arrancar {
+        match bd::migrar(&pool, activos).await {
+            Ok(()) => bd::guardar_estado_modulos(&pool, &registro.registrados(), activos).await?,
+            Err(ErrorNucleo::NoDisponible(que)) => {
+                tracing::warn!(%que, "BD no disponible al arrancar; migraciones pendientes");
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(pool)
+}
+
+async fn servir(cfg: Configuracion) -> Resultado<()> {
+    let registro = registrar_modulos()?;
+    let activos = registro.resolver(&cfg.modulos_activos)?;
+    let pool = preparar_bd(&cfg, &registro, &activos).await?;
+
+    let modulos: Vec<InfoModulo> = activos
+        .iter()
+        .map(|a| InfoModulo {
+            codigo: a.descriptor.codigo.into(),
+            nombre: a.descriptor.nombre.into(),
+            version: a.descriptor.version.to_string(),
+        })
+        .collect();
+    tracing::info!(
+        modulos = ?modulos.iter().map(|m| m.codigo.as_str()).collect::<Vec<_>>(),
+        "módulos activos"
+    );
+
+    let estado = EstadoApp {
+        pool,
+        eventos: BusEventos::new(256),
+        modulos: Arc::new(modulos),
+    };
+    let oyente = tokio::net::TcpListener::bind(cfg.direccion)
+        .await
+        .map_err(|e| ErrorNucleo::NoDisponible(format!("puerto {}: {e}", cfg.direccion)))?;
+    tracing::info!(direccion = %cfg.direccion, entorno = ?cfg.entorno, "servidor amaSón escuchando");
+
+    axum::serve(oyente, api::router(estado))
+        .with_graceful_shutdown(async {
+            let _ = tokio::signal::ctrl_c().await;
+            tracing::info!("apagando servidor");
+        })
+        .await
+        .map_err(|e| ErrorNucleo::Interno(e.to_string()))
+}
+
+async fn migrar(cfg: Configuracion) -> Resultado<()> {
+    let registro = registrar_modulos()?;
+    let activos = registro.resolver(&cfg.modulos_activos)?;
+    let pool = bd::crear_pool(&cfg.bd)?;
+    bd::migrar(&pool, &activos).await?;
+    bd::guardar_estado_modulos(&pool, &registro.registrados(), &activos).await
+}
+
+async fn ejecutar(orden: &str) -> Resultado<()> {
+    if orden == "openapi" {
+        print!("{}", api::openapi::json());
+        return Ok(());
+    }
+    // Carga `.env` si existe (desarrollo local). Las variables ya definidas tienen prioridad.
+    let _ = dotenvy::dotenv();
+    let cfg = Configuracion::desde_entorno()?;
+    iniciar_registro(cfg.formato_registro);
+    match orden {
+        "servir" => servir(cfg).await,
+        "migrar" => migrar(cfg).await,
+        otra => Err(ErrorNucleo::validacion(
+            "orden",
+            format!("«{otra}» no existe; usa servir, migrar u openapi"),
+        )),
+    }
+}
+
+#[tokio::main]
+async fn main() -> ExitCode {
+    let orden = std::env::args().nth(1).unwrap_or_else(|| "servir".into());
+    match ejecutar(&orden).await {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            // Los errores de configuración se muestran completos; el detalle interno, también,
+            // porque esto solo lo ve quien arranca el servidor.
+            let detalle = match &e {
+                ErrorNucleo::Interno(d) => d.clone(),
+                otro => otro.to_string(),
+            };
+            eprintln!("amason: {detalle}");
+            ExitCode::FAILURE
+        }
+    }
+}

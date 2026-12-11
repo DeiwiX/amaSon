@@ -1,0 +1,16 @@
+# Dueños por capa y por módulo (decisiones C-15, D-05: 2 backend, 1 API, 2 frontend).
+# Quien figure aquí revisa las PR que toquen esas rutas. Gana la última regla que coincide.
+# PENDIENTE: sustituir por los usuarios de GitHub de cada integrante.
+
+*                           @DeiwiX
+
+# Backend: núcleo, servidor y módulos
+/backend/                   @DeiwiX
+# API: capa HTTP y contrato OpenAPI
+/backend/crates/api/        @DeiwiX
+/backend/openapi/           @DeiwiX
+# Frontend: Angular y Tauri
+/frontend/                  @DeiwiX
+# Requisitos y decisiones
+/docs/requisitos/           @DeiwiX
+/docs/adr/                  @DeiwiX

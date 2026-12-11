@@ -1,0 +1,65 @@
+name: Backend
+
+# Comprobaciones del backend en cada PR (decisión C-23).
+# Solo se ejecuta si cambia `backend/` o este fichero, para ahorrar minutos.
+on:
+  pull_request:
+    paths: ["backend/**", ".github/workflows/backend.yml"]
+  push:
+    branches: [main]
+    paths: ["backend/**", ".github/workflows/backend.yml"]
+
+concurrency:
+  group: backend-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  comprobar:
+    name: Formato, lint, pruebas y contrato
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      mariadb:
+        image: mariadb:lts
+        env:
+          MARIADB_DATABASE: amason_pruebas
+          MARIADB_USER: amason
+          MARIADB_PASSWORD: amason_ci
+          MARIADB_RANDOM_ROOT_PASSWORD: "yes"
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      # Credenciales de un contenedor efímero de CI, no de ninguna BD real.
+      AMASON_BD_URL_PRUEBAS: mysql://amason:amason_ci@127.0.0.1:3306/amason_pruebas
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar Rust estable
+        run: rustup toolchain install stable --profile minimal --component rustfmt,clippy && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend
+      - name: Formato
+        run: cargo fmt --all --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Pruebas
+        run: cargo test --workspace --locked
+      - name: Contrato OpenAPI al día
+        run: |
+          cargo run --quiet --locked -p servidor -- openapi > /tmp/openapi.json
+          diff -u openapi/openapi.json /tmp/openapi.json || {
+            echo "::error::backend/openapi/openapi.json no está al día. Ejecuta: cargo run -p servidor -- openapi > openapi/openapi.json"
+            exit 1
+          }

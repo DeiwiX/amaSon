@@ -1,0 +1,88 @@
+//! Conexión a MariaDB, migraciones y estado de los módulos.
+//!
+//! - Un único pool compartido (sqlx), dimensionado por configuración.
+//! - Migraciones versionadas: primero las del núcleo y luego las de cada módulo activo en orden de
+//!   dependencias. Todas comparten la tabla `_sqlx_migrations`; por eso cada fichero lleva prefijo
+//!   de fecha y hora y cada migrador ignora las migraciones de los demás.
+//! - Las consultas usan siempre parámetros (nunca texto concatenado).
+
+use std::time::Duration;
+
+use sqlx::MySqlPool;
+use sqlx::migrate::Migrator;
+use sqlx::mysql::MySqlPoolOptions;
+
+use crate::config::ConfigBd;
+use crate::errores::{ErrorNucleo, Resultado};
+use crate::modulo::DescriptorModulo;
+use crate::registro::ModuloActivo;
+
+/// Migraciones propias del núcleo.
+pub static MIGRACIONES_NUCLEO: Migrator = sqlx::migrate!("./migraciones");
+
+/// Crea el pool sin abrir conexiones todavía: el servidor arranca aunque la BD tarde en estar
+/// disponible, y `/api/v1/salud` lo refleja.
+pub fn crear_pool(cfg: &ConfigBd) -> Resultado<MySqlPool> {
+    MySqlPoolOptions::new()
+        .max_connections(cfg.max_conexiones)
+        .acquire_timeout(Duration::from_secs(cfg.segundos_espera))
+        .connect_lazy(&cfg.url)
+        .map_err(|e| ErrorNucleo::validacion("AMASON_BD_URL", e.to_string()))
+}
+
+/// Comprueba que la BD responde.
+pub async fn comprobar(pool: &MySqlPool) -> Resultado<()> {
+    sqlx::query("SELECT 1").execute(pool).await?;
+    Ok(())
+}
+
+async fn aplicar(pool: &MySqlPool, nombre: &str, migrador: &Migrator) -> Resultado<()> {
+    // Copia del migrador que ignora las migraciones aplicadas por otros módulos.
+    let mut m = Migrator::with_migrations(migrador.iter().cloned().collect());
+    m.set_ignore_missing(true);
+    m.run(pool)
+        .await
+        .map_err(|e| ErrorNucleo::Interno(format!("migraciones de {nombre}: {e}")))?;
+    tracing::info!(modulo = nombre, "migraciones aplicadas");
+    Ok(())
+}
+
+/// Aplica las migraciones del núcleo y de los módulos activos, en orden de dependencias.
+pub async fn migrar(pool: &MySqlPool, activos: &[ModuloActivo]) -> Resultado<()> {
+    aplicar(pool, "nucleo", &MIGRACIONES_NUCLEO).await?;
+    for a in activos {
+        if let Some(m) = a.modulo.migraciones() {
+            aplicar(pool, a.descriptor.codigo, m).await?;
+        }
+    }
+    Ok(())
+}
+
+/// Guarda en `nucleo_modulo` qué módulos están registrados y cuáles activos.
+/// Desactivar solo pone `activo = FALSE`; no se borra nada.
+pub async fn guardar_estado_modulos(
+    pool: &MySqlPool,
+    registrados: &[DescriptorModulo],
+    activos: &[ModuloActivo],
+) -> Resultado<()> {
+    let mut tx = pool.begin().await?;
+    sqlx::query("UPDATE nucleo_modulo SET activo = FALSE")
+        .execute(&mut *tx)
+        .await?;
+    for d in registrados {
+        let activo = activos.iter().any(|a| a.descriptor.codigo == d.codigo);
+        sqlx::query(
+            "INSERT INTO nucleo_modulo (codigo, nombre, version, activo) VALUES (?, ?, ?, ?) \
+             ON DUPLICATE KEY UPDATE nombre = VALUES(nombre), version = VALUES(version), \
+             activo = VALUES(activo)",
+        )
+        .bind(d.codigo)
+        .bind(d.nombre)
+        .bind(d.version.to_string())
+        .bind(activo)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
