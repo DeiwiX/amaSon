@@ -94,3 +94,8 @@ CREATE TABLE IF NOT EXISTS almacen_alerta_stock (
     CONSTRAINT fk_almacen_alerta_stock_atendida_por FOREIGN KEY (atendida_por) REFERENCES ident_usuario (id) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='Avisos de existencias bajas a los departamentos correspondientes (RF-117, PI-100).';
+
+
+-- Parámetros del módulo (se siembran con el módulo, RN-14)
+INSERT INTO nucleo_parametro (clave, valor, tipo, descripcion) VALUES
+ ('stock.minimo_defecto', '50', 'entero', 'Umbral de stock por defecto (PI-100).');

@@ -81,7 +81,8 @@ CREATE TABLE IF NOT EXISTS ident_rol_permiso (
     id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',
     rol_id                       BIGINT UNSIGNED NOT NULL COMMENT 'Rol.',
     permiso_id                   BIGINT UNSIGNED NOT NULL COMMENT 'Permiso.',
-    departamento_id              BIGINT UNSIGNED NULL COMMENT 'Si se informa, solo para datos de ese departamento.',
+    departamento_id              BIGINT UNSIGNED NULL COMMENT 'A quién se concede: titulares del rol en ese departamento; nulo = cualquiera.',
+    ambito                       ENUM('propio','todos') NOT NULL DEFAULT 'propio' COMMENT 'Sobre qué datos vale: los del departamento del rol o los de todos (RN-24, PI-68).',
     departamento_clave           BIGINT UNSIGNED AS (COALESCE(departamento_id,0)) PERSISTENT,
     concedido_por                BIGINT UNSIGNED NULL COMMENT 'Concesión manual (RN-17).',
     creado_en                    DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Alta del registro (UTC).',
@@ -96,6 +97,26 @@ CREATE TABLE IF NOT EXISTS ident_rol_permiso (
     CONSTRAINT fk_ident_rol_permiso_concedido_por FOREIGN KEY (concedido_por) REFERENCES ident_usuario (id) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='Permisos de cada rol, opcionalmente limitados a un departamento (matriz provisional §8; PI-67 parcial).';
+
+CREATE TABLE IF NOT EXISTS ident_sesion (
+    id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',
+    usuario_id                   BIGINT UNSIGNED NOT NULL COMMENT 'Titular.',
+    tipo                         ENUM('web','aplicacion') NOT NULL COMMENT 'Origen de la sesión.',
+    token_hash                   CHAR(64) NOT NULL COMMENT 'SHA-256 del token; nunca en claro.',
+    token_anterior_hash          CHAR(64) NULL COMMENT 'Detecta la reutilización al rotar el token de la app.',
+    creado_en                    DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Inicio (UTC).',
+    ultimo_uso_en                DATETIME(3) NULL COMMENT 'Último uso.',
+    expira_en                    DATETIME(3) NOT NULL COMMENT 'Caducidad.',
+    revocada_en                  DATETIME(3) NULL COMMENT 'Cierre o revocación.',
+    ip                           VARCHAR(45) NULL COMMENT 'Dirección de origen.',
+    agente                       VARCHAR(255) NULL COMMENT 'Navegador o aplicación.',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_ident_sesion_token_hash (token_hash),
+    KEY ix_ident_sesion_1 (usuario_id, revocada_en),
+    KEY ix_ident_sesion_2 (expira_en),
+    CONSTRAINT fk_ident_sesion_usuario_id FOREIGN KEY (usuario_id) REFERENCES ident_usuario (id) ON DELETE CASCADE ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='Sesiones abiertas (ADR-0009). El token es opaco y solo se guarda su huella.';
 
 CREATE TABLE IF NOT EXISTS ident_usuario_rol (
     id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',

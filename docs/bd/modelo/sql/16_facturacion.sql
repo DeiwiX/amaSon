@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS facturacion_factura (
     periodo_desde                DATE NULL,
     periodo_hasta                DATE NULL,
     fecha_vencimiento            DATE NOT NULL COMMENT 'Emisión + vencimiento_dias del cliente.',
-    moneda                       CHAR(3) NOT NULL DEFAULT 'EUR',
+    moneda                       CHAR(3) NOT NULL,
     base_cent                    BIGINT NOT NULL COMMENT 'Copia fija (documento fiscal).',
     impuestos_cent               BIGINT NOT NULL,
     total_cent                   BIGINT NOT NULL,
@@ -130,7 +130,7 @@ CREATE TABLE IF NOT EXISTS facturacion_pago (
     tipo                         ENUM('cobro','reembolso') NOT NULL DEFAULT 'cobro',
     momento                      DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     importe_cent                 BIGINT NOT NULL COMMENT 'Siempre positivo; el tipo da el signo.',
-    moneda                       CHAR(3) NOT NULL DEFAULT 'EUR',
+    moneda                       CHAR(3) NOT NULL,
     modalidad                    ENUM('efectivo','tarjeta','plazos','acumulado') NOT NULL,
     estado                       ENUM('pendiente','confirmado','fallido','devuelto') NOT NULL DEFAULT 'pendiente',
     referencia_redsys            VARCHAR(64) NULL,
@@ -205,19 +205,25 @@ BEGIN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'facturacion_albaran: la factura es de otro cliente';
   END IF;
 END//
--- Al facturar una línea de albarán: mismo cliente y una sola factura por albarán (RF-122)
+-- Al facturar una línea de albarán: el albarán debe estar ya ligado a esta factura (RF-122).
+-- El servicio pone facturacion_albaran.factura_id en la misma transacción, antes de insertar las líneas.
 CREATE TRIGGER facturacion_factura_linea_bi BEFORE INSERT ON facturacion_factura_linea FOR EACH ROW
 BEGIN
-  DECLARE v_albaran BIGINT UNSIGNED;
-  DECLARE v_factura BIGINT UNSIGNED;
-  IF NEW.albaran_linea_id IS NOT NULL THEN
-    SELECT a.id, a.factura_id INTO v_albaran, v_factura
-      FROM facturacion_albaran_linea al JOIN facturacion_albaran a ON a.id = al.albaran_id
-     WHERE al.id = NEW.albaran_linea_id;
-    IF v_factura IS NOT NULL AND v_factura <> NEW.factura_id THEN
-      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'facturacion_factura_linea: el albaran ya esta en otra factura';
-    END IF;
-    UPDATE facturacion_albaran SET factura_id = NEW.factura_id WHERE id = v_albaran AND factura_id IS NULL;
+  IF NEW.albaran_linea_id IS NOT NULL AND NOT EXISTS (
+       SELECT 1 FROM facturacion_albaran_linea al JOIN facturacion_albaran a ON a.id = al.albaran_id
+        WHERE al.id = NEW.albaran_linea_id AND a.factura_id = NEW.factura_id) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'facturacion_factura_linea: el albaran no esta ligado a esta factura';
+  END IF;
+END//
+-- Un pago solo se aplica a documentos de su misma moneda (no hay cambio de divisa: PI-113)
+CREATE TRIGGER facturacion_pago_aplicacion_bi BEFORE INSERT ON facturacion_pago_aplicacion FOR EACH ROW
+BEGIN
+  DECLARE v_moneda CHAR(3);
+  SELECT moneda INTO v_moneda FROM facturacion_pago WHERE id = NEW.pago_id;
+  IF (NEW.factura_id IS NOT NULL AND v_moneda <> (SELECT moneda FROM facturacion_factura WHERE id = NEW.factura_id))
+     OR (NEW.envio_id IS NOT NULL AND v_moneda <> (SELECT moneda FROM envios_envio WHERE id = NEW.envio_id))
+     OR (NEW.devolucion_id IS NOT NULL AND v_moneda <> (SELECT moneda FROM envios_devolucion WHERE id = NEW.devolucion_id)) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'facturacion_pago_aplicacion: moneda distinta de la del pago';
   END IF;
 END//
 DELIMITER ;
@@ -238,7 +244,7 @@ FROM facturacion_factura f
 LEFT JOIN facturacion_pago_aplicacion pa ON pa.factura_id = f.id
 LEFT JOIN facturacion_pago p ON p.id = pa.pago_id
 WHERE f.estado <> 'borrador'
-GROUP BY f.id;
+GROUP BY f.id, f.serie, f.numero, f.cliente_id, f.moneda, f.total_cent, f.estado, f.fecha_vencimiento;
 
 -- Resumen trimestral de IVA repercutido (PI-101)
 CREATE OR REPLACE VIEW facturacion_v_iva_trimestre AS

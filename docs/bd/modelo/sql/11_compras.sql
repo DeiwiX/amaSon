@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS compras_pedido (
     almacen_destino_id           BIGINT UNSIGNED NOT NULL COMMENT 'El proveedor envía al centro logístico (PI-99).',
     fecha                        DATE NOT NULL,
     estado                       ENUM('borrador','enviado','confirmado','recibido_parcial','recibido','cancelado') NOT NULL DEFAULT 'borrador',
-    moneda                       CHAR(3) NOT NULL DEFAULT 'EUR',
+    moneda                       CHAR(3) NOT NULL,
     creado_en                    DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Alta del registro (UTC).',
     creado_por                   BIGINT UNSIGNED NULL COMMENT 'Usuario que lo creó (sin FK: lo audita nucleo_auditoria).',
     actualizado_en               DATETIME(3) NULL COMMENT 'Última modificación (UTC).',
@@ -52,7 +52,7 @@ CREATE TABLE IF NOT EXISTS compras_factura (
     pedido_id                    BIGINT UNSIGNED NULL COMMENT 'Pedido que factura.',
     fecha                        DATE NOT NULL,
     vencimiento                  DATE NULL,
-    moneda                       CHAR(3) NOT NULL DEFAULT 'EUR',
+    moneda                       CHAR(3) NOT NULL,
     total_cent                   BIGINT NOT NULL COMMENT 'Total con IVA, tal como figura en la factura.',
     documento_id                 BIGINT UNSIGNED NULL COMMENT 'PDF recibido.',
     creado_en                    DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Alta del registro (UTC).',
@@ -84,7 +84,7 @@ CREATE TABLE IF NOT EXISTS compras_pago (
     factura_id                   BIGINT UNSIGNED NOT NULL,
     fecha                        DATE NOT NULL,
     importe_cent                 BIGINT NOT NULL,
-    moneda                       CHAR(3) NOT NULL DEFAULT 'EUR',
+    moneda                       CHAR(3) NOT NULL,
     metodo                       ENUM('transferencia','tarjeta','efectivo','domiciliacion') NOT NULL,
     referencia                   VARCHAR(80) NULL,
     creado_en                    DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Alta del registro (UTC).',
@@ -96,3 +96,11 @@ CREATE TABLE IF NOT EXISTS compras_pago (
     CONSTRAINT ck_compras_pago_1 CHECK (importe_cent > 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='Pagos a proveedores (PI-101).';
+
+
+-- Resumen trimestral de IVA soportado (PI-101)
+CREATE OR REPLACE VIEW compras_v_iva_trimestre AS
+SELECT YEAR(f.fecha) AS anio, QUARTER(f.fecha) AS trimestre, f.moneda, i.porcentaje,
+       SUM(i.base_cent) AS base_cent, SUM(i.cuota_cent) AS cuota_cent
+FROM compras_factura f JOIN compras_factura_impuesto i ON i.factura_id = f.id
+GROUP BY YEAR(f.fecha), QUARTER(f.fecha), f.moneda, i.porcentaje;

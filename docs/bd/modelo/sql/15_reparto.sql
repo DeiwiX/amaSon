@@ -185,3 +185,13 @@ CREATE TABLE IF NOT EXISTS reparto_mensaje (
     CONSTRAINT fk_reparto_mensaje_autor_usuario_id FOREIGN KEY (autor_usuario_id) REFERENCES ident_usuario (id) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='Mensajes entre cliente, repartidor y administración sobre un envío, sin mostrar datos personales; el canal se cierra al entregar (PI-106).';
+
+
+-- Parámetros del módulo (se siembran con el módulo, RN-14)
+INSERT INTO nucleo_parametro (clave, valor, tipo, descripcion) VALUES
+ ('reparto.intentos_max', '2', 'entero', 'Intentos de entrega antes de devolver al almacén (PI-49, PI-50).'),
+ ('reparto.intervalo_posicion_s', '60', 'entero', 'Cada cuántos segundos se guarda la posición (PI-35).'),
+ ('reparto.alerta_desvio_km', '50', 'decimal', 'Desvío que dispara alerta (PI-36, parcial).'),
+ ('reparto.fuera_ruta_pct', '15', 'decimal', 'Fuera de ruta si alarga más de este % (PI-108).'),
+ ('reparto.fuera_ruta_km', '5', 'decimal', 'Fuera de ruta si alarga más de estos km (PI-108).'),
+ ('reparto.cambio_estimacion_min', '30', 'entero', 'Minutos de cambio en la estimación que generan aviso.');

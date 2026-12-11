@@ -31,7 +31,7 @@ CREATE TABLE IF NOT EXISTS envios_tarifa (
     peso_desde_g                 INT UNSIGNED NOT NULL DEFAULT 0,
     peso_hasta_g                 INT UNSIGNED NULL,
     precio_cent                  BIGINT NOT NULL,
-    moneda                       CHAR(3) NOT NULL DEFAULT 'EUR',
+    moneda                       CHAR(3) NOT NULL,
     vigente_desde                DATE NOT NULL,
     vigente_hasta                DATE NULL,
     creado_en                    DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Alta del registro (UTC).',
@@ -71,7 +71,7 @@ CREATE TABLE IF NOT EXISTS envios_envio (
     punto_destino_id             BIGINT UNSIGNED NULL,
     tarifa_id                    BIGINT UNSIGNED NULL,
     precio_cent                  BIGINT NULL COMMENT 'Precio cobrado.',
-    moneda                       CHAR(3) NOT NULL DEFAULT 'EUR',
+    moneda                       CHAR(3) NOT NULL,
     pagado                       BOOLEAN NOT NULL DEFAULT FALSE COMMENT 'Copia mantenida por evento desde facturacion (pago confirmado).',
     estado_codigo                VARCHAR(30) NOT NULL COMMENT 'Estado actual (resumen de sus paquetes).',
     fecha_estimada               DATE NULL COMMENT 'Por distancia (RF-28, PI-31).',
@@ -181,7 +181,7 @@ CREATE TABLE IF NOT EXISTS envios_devolucion (
     fecha_limite                 DATE NOT NULL COMMENT 'Desde la recepción (PI-55). Ojo: 14 días para consumidores (PI-112).',
     importe_transporte_cent      BIGINT NOT NULL DEFAULT 0,
     importe_reembolso_cent       BIGINT NULL COMMENT 'Producto menos envío (PI-62).',
-    moneda                       CHAR(3) NOT NULL DEFAULT 'EUR',
+    moneda                       CHAR(3) NOT NULL,
     estado                       ENUM('solicitada','rechazada','pendiente_pago','autorizada','recogida','en_centro','finalizada') NOT NULL DEFAULT 'solicitada',
     envio_devolucion_id          BIGINT UNSIGNED NULL COMMENT 'Envío de devolución (RN-07).',
     destino                      ENUM('almacen','proveedor') NULL,
@@ -254,6 +254,9 @@ CREATE TABLE IF NOT EXISTS envios_incidencia (
   COMMENT='Paquetes perdidos o dañados y entregas fallidas, según ubicación del repartidor o del almacén (PI-21).';
 
 
+-- Parámetros del módulo (se siembran con el módulo, RN-14)
+INSERT INTO nucleo_parametro (clave, valor, tipo, descripcion) VALUES
+ ('devolucion.dias', '3', 'entero', 'Días para devolver desde la recepción (PI-55, PI-56). Provisional: PI-112 (14 días a consumidores).');
 -- Estados (PI-12) más los que pide la trazabilidad de devoluciones, puntos y cancelaciones
 INSERT INTO envios_estado (codigo, nombre, orden, es_final, visible_cliente) VALUES
  ('registrado', 'Registrado', 10, FALSE, TRUE),

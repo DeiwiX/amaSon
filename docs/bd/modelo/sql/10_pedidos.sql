@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS pedidos_pedido (
     estado                       ENUM('en_preparacion','preparado','enviado','en_reparto','recibido','problema','cancelado') NOT NULL DEFAULT 'en_preparacion' COMMENT 'PI-12 más cancelado (RF-74).',
     servicio                     ENUM('pendiente','parcial','completo') NOT NULL DEFAULT 'pendiente' COMMENT 'Entregas parciales (PI-102).',
     direccion_entrega_id         BIGINT UNSIGNED NULL,
-    moneda                       CHAR(3) NOT NULL DEFAULT 'EUR' COMMENT 'Moneda de todas sus líneas.',
+    moneda                       CHAR(3) NOT NULL COMMENT 'Moneda de todas sus líneas.',
     observaciones                VARCHAR(1000) NULL,
     creado_en                    DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Alta del registro (UTC).',
     creado_por                   BIGINT UNSIGNED NULL COMMENT 'Usuario que lo creó (sin FK: lo audita nucleo_auditoria).',

@@ -62,7 +62,7 @@ CREATE TABLE IF NOT EXISTS flota_mantenimiento (
     salida                       DATE NULL,
     kilometros                   INT UNSIGNED NULL,
     coste_cent                   BIGINT NULL,
-    moneda                       CHAR(3) NOT NULL DEFAULT 'EUR',
+    moneda                       CHAR(3) NOT NULL,
     descripcion                  TEXT NULL,
     documento_id                 BIGINT UNSIGNED NULL COMMENT 'Factura del taller.',
     creado_en                    DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Alta del registro (UTC).',
@@ -99,6 +99,9 @@ CREATE TABLE IF NOT EXISTS flota_asignacion (
   COMMENT='Qué repartidor lleva qué vehículo y cuándo (RF-36). Sin solapes: lo garantiza un disparador.';
 
 
+-- Parámetros del módulo (se siembran con el módulo, RN-14)
+INSERT INTO nucleo_parametro (clave, valor, tipo, descripcion) VALUES
+ ('flota.capacidad_kg_defecto', '500', 'decimal', 'Capacidad de carga por defecto de una furgoneta (PI-25).');
 DELIMITER //
 -- Un vehículo no puede tener dos asignaciones que se solapen (RF-43)
 CREATE TRIGGER flota_asignacion_bi BEFORE INSERT ON flota_asignacion FOR EACH ROW

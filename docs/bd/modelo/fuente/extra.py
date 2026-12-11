@@ -2,21 +2,14 @@
 
 EXTRA = {}
 
+# Nota de concurrencia: los disparadores que suman o buscan solapes leen sin bloqueo (REPEATABLE READ),
+# así que dos transacciones simultáneas podrían pasar ambas. La garantía real la da el servicio
+# bloqueando la fila padre (SELECT ... FOR UPDATE); el disparador es una red de seguridad.
+
 EXTRA["nucleo"] = """
 -- Parámetros iniciales (valores de los PI respondidos; se cambian sin tocar código, RN-14)
 INSERT INTO nucleo_parametro (clave, valor, tipo, descripcion) VALUES
  ('auditoria.retencion_dias', '365', 'entero', 'Días que se conserva la auditoría (decisión D-07).'),
- ('docs.papelera_dias', '7', 'entero', 'Días en la papelera antes del borrado definitivo (PI-93).'),
- ('stock.minimo_defecto', '50', 'entero', 'Umbral de stock por defecto (PI-100).'),
- ('devolucion.dias', '3', 'entero', 'Días para devolver desde la recepción (PI-55, PI-56). Provisional: PI-112 (14 días a consumidores).'),
- ('puntos.dias_custodia', '3', 'entero', 'Días que un punto de recogida guarda un paquete (PI-45).'),
- ('reparto.intentos_max', '2', 'entero', 'Intentos de entrega antes de devolver al almacén (PI-49, PI-50).'),
- ('reparto.intervalo_posicion_s', '60', 'entero', 'Cada cuántos segundos se guarda la posición (PI-35).'),
- ('reparto.alerta_desvio_km', '50', 'decimal', 'Desvío que dispara alerta (PI-36, parcial).'),
- ('reparto.fuera_ruta_pct', '15', 'decimal', 'Fuera de ruta si alarga más de este % (PI-108).'),
- ('reparto.fuera_ruta_km', '5', 'decimal', 'Fuera de ruta si alarga más de estos km (PI-108).'),
- ('reparto.cambio_estimacion_min', '30', 'entero', 'Minutos de cambio en la estimación que generan aviso.'),
- ('flota.capacidad_kg_defecto', '500', 'decimal', 'Capacidad de carga por defecto de una furgoneta (PI-25).'),
  ('moneda.defecto', 'EUR', 'texto', 'Moneda por defecto (ADR-0007, RNF-16).');
 """
 
@@ -51,6 +44,9 @@ INSERT INTO catalogo_tipo_impuesto (codigo, nombre, porcentaje, vigente_desde) V
 """
 
 EXTRA["envios"] = """
+-- Parámetros del módulo (se siembran con el módulo, RN-14)
+INSERT INTO nucleo_parametro (clave, valor, tipo, descripcion) VALUES
+ ('devolucion.dias', '3', 'entero', 'Días para devolver desde la recepción (PI-55, PI-56). Provisional: PI-112 (14 días a consumidores).');
 -- Estados (PI-12) más los que pide la trazabilidad de devoluciones, puntos y cancelaciones
 INSERT INTO envios_estado (codigo, nombre, orden, es_final, visible_cliente) VALUES
  ('registrado', 'Registrado', 10, FALSE, TRUE),
@@ -67,6 +63,9 @@ INSERT INTO envios_estado (codigo, nombre, orden, es_final, visible_cliente) VAL
 """
 
 EXTRA["flota"] = """
+-- Parámetros del módulo (se siembran con el módulo, RN-14)
+INSERT INTO nucleo_parametro (clave, valor, tipo, descripcion) VALUES
+ ('flota.capacidad_kg_defecto', '500', 'decimal', 'Capacidad de carga por defecto de una furgoneta (PI-25).');
 DELIMITER //
 -- Un vehículo no puede tener dos asignaciones que se solapen (RF-43)
 CREATE TRIGGER flota_asignacion_bi BEFORE INSERT ON flota_asignacion FOR EACH ROW
@@ -111,19 +110,25 @@ BEGIN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'facturacion_albaran: la factura es de otro cliente';
   END IF;
 END//
--- Al facturar una línea de albarán: mismo cliente y una sola factura por albarán (RF-122)
+-- Al facturar una línea de albarán: el albarán debe estar ya ligado a esta factura (RF-122).
+-- El servicio pone facturacion_albaran.factura_id en la misma transacción, antes de insertar las líneas.
 CREATE TRIGGER facturacion_factura_linea_bi BEFORE INSERT ON facturacion_factura_linea FOR EACH ROW
 BEGIN
-  DECLARE v_albaran BIGINT UNSIGNED;
-  DECLARE v_factura BIGINT UNSIGNED;
-  IF NEW.albaran_linea_id IS NOT NULL THEN
-    SELECT a.id, a.factura_id INTO v_albaran, v_factura
-      FROM facturacion_albaran_linea al JOIN facturacion_albaran a ON a.id = al.albaran_id
-     WHERE al.id = NEW.albaran_linea_id;
-    IF v_factura IS NOT NULL AND v_factura <> NEW.factura_id THEN
-      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'facturacion_factura_linea: el albaran ya esta en otra factura';
-    END IF;
-    UPDATE facturacion_albaran SET factura_id = NEW.factura_id WHERE id = v_albaran AND factura_id IS NULL;
+  IF NEW.albaran_linea_id IS NOT NULL AND NOT EXISTS (
+       SELECT 1 FROM facturacion_albaran_linea al JOIN facturacion_albaran a ON a.id = al.albaran_id
+        WHERE al.id = NEW.albaran_linea_id AND a.factura_id = NEW.factura_id) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'facturacion_factura_linea: el albaran no esta ligado a esta factura';
+  END IF;
+END//
+-- Un pago solo se aplica a documentos de su misma moneda (no hay cambio de divisa: PI-113)
+CREATE TRIGGER facturacion_pago_aplicacion_bi BEFORE INSERT ON facturacion_pago_aplicacion FOR EACH ROW
+BEGIN
+  DECLARE v_moneda CHAR(3);
+  SELECT moneda INTO v_moneda FROM facturacion_pago WHERE id = NEW.pago_id;
+  IF (NEW.factura_id IS NOT NULL AND v_moneda <> (SELECT moneda FROM facturacion_factura WHERE id = NEW.factura_id))
+     OR (NEW.envio_id IS NOT NULL AND v_moneda <> (SELECT moneda FROM envios_envio WHERE id = NEW.envio_id))
+     OR (NEW.devolucion_id IS NOT NULL AND v_moneda <> (SELECT moneda FROM envios_devolucion WHERE id = NEW.devolucion_id)) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'facturacion_pago_aplicacion: moneda distinta de la del pago';
   END IF;
 END//
 DELIMITER ;
@@ -144,7 +149,7 @@ FROM facturacion_factura f
 LEFT JOIN facturacion_pago_aplicacion pa ON pa.factura_id = f.id
 LEFT JOIN facturacion_pago p ON p.id = pa.pago_id
 WHERE f.estado <> 'borrador'
-GROUP BY f.id;
+GROUP BY f.id, f.serie, f.numero, f.cliente_id, f.moneda, f.total_cent, f.estado, f.fecha_vencimiento;
 
 -- Resumen trimestral de IVA repercutido (PI-101)
 CREATE OR REPLACE VIEW facturacion_v_iva_trimestre AS
@@ -153,4 +158,42 @@ SELECT YEAR(f.fecha_emision) AS anio, QUARTER(f.fecha_emision) AS trimestre, f.m
 FROM facturacion_factura f JOIN facturacion_factura_linea l ON l.factura_id = f.id
 WHERE f.estado = 'emitida'
 GROUP BY YEAR(f.fecha_emision), QUARTER(f.fecha_emision), f.moneda, l.porcentaje_impuesto;
+"""
+
+EXTRA["docs"] = """
+-- Parámetros del módulo (se siembran con el módulo, RN-14)
+INSERT INTO nucleo_parametro (clave, valor, tipo, descripcion) VALUES
+ ('docs.papelera_dias', '7', 'entero', 'Días en la papelera antes del borrado definitivo (PI-93).');
+"""
+
+EXTRA["almacen"] = """
+-- Parámetros del módulo (se siembran con el módulo, RN-14)
+INSERT INTO nucleo_parametro (clave, valor, tipo, descripcion) VALUES
+ ('stock.minimo_defecto', '50', 'entero', 'Umbral de stock por defecto (PI-100).');
+"""
+
+EXTRA["puntos"] = """
+-- Parámetros del módulo (se siembran con el módulo, RN-14)
+INSERT INTO nucleo_parametro (clave, valor, tipo, descripcion) VALUES
+ ('puntos.dias_custodia', '3', 'entero', 'Días que un punto de recogida guarda un paquete (PI-45).');
+"""
+
+EXTRA["reparto"] = """
+-- Parámetros del módulo (se siembran con el módulo, RN-14)
+INSERT INTO nucleo_parametro (clave, valor, tipo, descripcion) VALUES
+ ('reparto.intentos_max', '2', 'entero', 'Intentos de entrega antes de devolver al almacén (PI-49, PI-50).'),
+ ('reparto.intervalo_posicion_s', '60', 'entero', 'Cada cuántos segundos se guarda la posición (PI-35).'),
+ ('reparto.alerta_desvio_km', '50', 'decimal', 'Desvío que dispara alerta (PI-36, parcial).'),
+ ('reparto.fuera_ruta_pct', '15', 'decimal', 'Fuera de ruta si alarga más de este % (PI-108).'),
+ ('reparto.fuera_ruta_km', '5', 'decimal', 'Fuera de ruta si alarga más de estos km (PI-108).'),
+ ('reparto.cambio_estimacion_min', '30', 'entero', 'Minutos de cambio en la estimación que generan aviso.');
+"""
+
+EXTRA["compras"] = """
+-- Resumen trimestral de IVA soportado (PI-101)
+CREATE OR REPLACE VIEW compras_v_iva_trimestre AS
+SELECT YEAR(f.fecha) AS anio, QUARTER(f.fecha) AS trimestre, f.moneda, i.porcentaje,
+       SUM(i.base_cent) AS base_cent, SUM(i.cuota_cent) AS cuota_cent
+FROM compras_factura f JOIN compras_factura_impuesto i ON i.factura_id = f.id
+GROUP BY YEAR(f.fecha), QUARTER(f.fecha), f.moneda, i.porcentaje;
 """

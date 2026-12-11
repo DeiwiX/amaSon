@@ -82,3 +82,8 @@ CREATE TABLE IF NOT EXISTS docs_vinculo (
     CONSTRAINT fk_docs_vinculo_documento_id FOREIGN KEY (documento_id) REFERENCES docs_documento (id) ON DELETE CASCADE ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='Vincula un documento con cualquier registro de negocio (cliente, pedido, factura, empleado...).';
+
+
+-- Parámetros del módulo (se siembran con el módulo, RN-14)
+INSERT INTO nucleo_parametro (clave, valor, tipo, descripcion) VALUES
+ ('docs.papelera_dias', '7', 'entero', 'Días en la papelera antes del borrado definitivo (PI-93).');

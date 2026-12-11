@@ -41,17 +41,6 @@ CREATE TABLE IF NOT EXISTS nucleo_auditoria (
 -- Parámetros iniciales (valores de los PI respondidos; se cambian sin tocar código, RN-14)
 INSERT INTO nucleo_parametro (clave, valor, tipo, descripcion) VALUES
  ('auditoria.retencion_dias', '365', 'entero', 'Días que se conserva la auditoría (decisión D-07).'),
- ('docs.papelera_dias', '7', 'entero', 'Días en la papelera antes del borrado definitivo (PI-93).'),
- ('stock.minimo_defecto', '50', 'entero', 'Umbral de stock por defecto (PI-100).'),
- ('devolucion.dias', '3', 'entero', 'Días para devolver desde la recepción (PI-55, PI-56). Provisional: PI-112 (14 días a consumidores).'),
- ('puntos.dias_custodia', '3', 'entero', 'Días que un punto de recogida guarda un paquete (PI-45).'),
- ('reparto.intentos_max', '2', 'entero', 'Intentos de entrega antes de devolver al almacén (PI-49, PI-50).'),
- ('reparto.intervalo_posicion_s', '60', 'entero', 'Cada cuántos segundos se guarda la posición (PI-35).'),
- ('reparto.alerta_desvio_km', '50', 'decimal', 'Desvío que dispara alerta (PI-36, parcial).'),
- ('reparto.fuera_ruta_pct', '15', 'decimal', 'Fuera de ruta si alarga más de este % (PI-108).'),
- ('reparto.fuera_ruta_km', '5', 'decimal', 'Fuera de ruta si alarga más de estos km (PI-108).'),
- ('reparto.cambio_estimacion_min', '30', 'entero', 'Minutos de cambio en la estimación que generan aviso.'),
- ('flota.capacidad_kg_defecto', '500', 'decimal', 'Capacidad de carga por defecto de una furgoneta (PI-25).'),
  ('moneda.defecto', 'EUR', 'texto', 'Moneda por defecto (ADR-0007, RNF-16).');
 
 -- Módulo ident: Identidad y permisos
@@ -137,7 +126,8 @@ CREATE TABLE IF NOT EXISTS ident_rol_permiso (
     id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',
     rol_id                       BIGINT UNSIGNED NOT NULL COMMENT 'Rol.',
     permiso_id                   BIGINT UNSIGNED NOT NULL COMMENT 'Permiso.',
-    departamento_id              BIGINT UNSIGNED NULL COMMENT 'Si se informa, solo para datos de ese departamento.',
+    departamento_id              BIGINT UNSIGNED NULL COMMENT 'A quién se concede: titulares del rol en ese departamento; nulo = cualquiera.',
+    ambito                       ENUM('propio','todos') NOT NULL DEFAULT 'propio' COMMENT 'Sobre qué datos vale: los del departamento del rol o los de todos (RN-24, PI-68).',
     departamento_clave           BIGINT UNSIGNED AS (COALESCE(departamento_id,0)) PERSISTENT,
     concedido_por                BIGINT UNSIGNED NULL COMMENT 'Concesión manual (RN-17).',
     creado_en                    DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Alta del registro (UTC).',
@@ -152,6 +142,26 @@ CREATE TABLE IF NOT EXISTS ident_rol_permiso (
     CONSTRAINT fk_ident_rol_permiso_concedido_por FOREIGN KEY (concedido_por) REFERENCES ident_usuario (id) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='Permisos de cada rol, opcionalmente limitados a un departamento (matriz provisional §8; PI-67 parcial).';
+
+CREATE TABLE IF NOT EXISTS ident_sesion (
+    id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',
+    usuario_id                   BIGINT UNSIGNED NOT NULL COMMENT 'Titular.',
+    tipo                         ENUM('web','aplicacion') NOT NULL COMMENT 'Origen de la sesión.',
+    token_hash                   CHAR(64) NOT NULL COMMENT 'SHA-256 del token; nunca en claro.',
+    token_anterior_hash          CHAR(64) NULL COMMENT 'Detecta la reutilización al rotar el token de la app.',
+    creado_en                    DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Inicio (UTC).',
+    ultimo_uso_en                DATETIME(3) NULL COMMENT 'Último uso.',
+    expira_en                    DATETIME(3) NOT NULL COMMENT 'Caducidad.',
+    revocada_en                  DATETIME(3) NULL COMMENT 'Cierre o revocación.',
+    ip                           VARCHAR(45) NULL COMMENT 'Dirección de origen.',
+    agente                       VARCHAR(255) NULL COMMENT 'Navegador o aplicación.',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_ident_sesion_token_hash (token_hash),
+    KEY ix_ident_sesion_1 (usuario_id, revocada_en),
+    KEY ix_ident_sesion_2 (expira_en),
+    CONSTRAINT fk_ident_sesion_usuario_id FOREIGN KEY (usuario_id) REFERENCES ident_usuario (id) ON DELETE CASCADE ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='Sesiones abiertas (ADR-0009). El token es opaco y solo se guarda su huella.';
 
 CREATE TABLE IF NOT EXISTS ident_usuario_rol (
     id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',
@@ -280,6 +290,11 @@ CREATE TABLE IF NOT EXISTS docs_vinculo (
     CONSTRAINT fk_docs_vinculo_documento_id FOREIGN KEY (documento_id) REFERENCES docs_documento (id) ON DELETE CASCADE ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='Vincula un documento con cualquier registro de negocio (cliente, pedido, factura, empleado...).';
+
+
+-- Parámetros del módulo (se siembran con el módulo, RN-14)
+INSERT INTO nucleo_parametro (clave, valor, tipo, descripcion) VALUES
+ ('docs.papelera_dias', '7', 'entero', 'Días en la papelera antes del borrado definitivo (PI-93).');
 
 -- Módulo notif: Notificaciones
 -- Depende de: ident
@@ -685,7 +700,7 @@ CREATE TABLE IF NOT EXISTS catalogo_articulo (
     descripcion                  TEXT NULL,
     fabricante                   VARCHAR(100) NULL COMMENT 'PI-04.',
     precio_venta_cent            BIGINT NOT NULL COMMENT 'Precio actual sin IVA. Sus cambios quedan en nucleo_auditoria.',
-    moneda                       CHAR(3) NOT NULL DEFAULT 'EUR' COMMENT 'ADR-0007.',
+    moneda                       CHAR(3) NOT NULL COMMENT 'ADR-0007.',
     tipo_impuesto_id             BIGINT UNSIGNED NOT NULL,
     peso_g                       INT UNSIGNED NULL COMMENT 'Tamaño y peso (PI-04), para tarifa y vehículo (RN-01).',
     largo_mm                     INT UNSIGNED NULL,
@@ -717,7 +732,7 @@ CREATE TABLE IF NOT EXISTS catalogo_articulo_proveedor (
     proveedor_id                 BIGINT UNSIGNED NOT NULL,
     referencia_proveedor         VARCHAR(60) NULL,
     precio_compra_cent           BIGINT NOT NULL COMMENT 'Precio de compra sin IVA.',
-    moneda                       CHAR(3) NOT NULL DEFAULT 'EUR',
+    moneda                       CHAR(3) NOT NULL,
     plazo_entrega_dias           SMALLINT UNSIGNED NULL,
     preferente                   BOOLEAN NOT NULL DEFAULT FALSE COMMENT 'Proveedor al que se compra automáticamente.',
     preferente_clave             BIGINT UNSIGNED AS (IF(preferente, articulo_id, NULL)) PERSISTENT,
@@ -838,6 +853,11 @@ CREATE TABLE IF NOT EXISTS almacen_alerta_stock (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='Avisos de existencias bajas a los departamentos correspondientes (RF-117, PI-100).';
 
+
+-- Parámetros del módulo (se siembran con el módulo, RN-14)
+INSERT INTO nucleo_parametro (clave, valor, tipo, descripcion) VALUES
+ ('stock.minimo_defecto', '50', 'entero', 'Umbral de stock por defecto (PI-100).');
+
 -- Módulo pedidos: Pedidos comerciales
 -- Depende de: terceros, catalogo, ident
 -- Pedidos de venta y sus líneas.
@@ -851,7 +871,7 @@ CREATE TABLE IF NOT EXISTS pedidos_pedido (
     estado                       ENUM('en_preparacion','preparado','enviado','en_reparto','recibido','problema','cancelado') NOT NULL DEFAULT 'en_preparacion' COMMENT 'PI-12 más cancelado (RF-74).',
     servicio                     ENUM('pendiente','parcial','completo') NOT NULL DEFAULT 'pendiente' COMMENT 'Entregas parciales (PI-102).',
     direccion_entrega_id         BIGINT UNSIGNED NULL,
-    moneda                       CHAR(3) NOT NULL DEFAULT 'EUR' COMMENT 'Moneda de todas sus líneas.',
+    moneda                       CHAR(3) NOT NULL COMMENT 'Moneda de todas sus líneas.',
     observaciones                VARCHAR(1000) NULL,
     creado_en                    DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Alta del registro (UTC).',
     creado_por                   BIGINT UNSIGNED NULL COMMENT 'Usuario que lo creó (sin FK: lo audita nucleo_auditoria).',
@@ -903,7 +923,7 @@ CREATE TABLE IF NOT EXISTS compras_pedido (
     almacen_destino_id           BIGINT UNSIGNED NOT NULL COMMENT 'El proveedor envía al centro logístico (PI-99).',
     fecha                        DATE NOT NULL,
     estado                       ENUM('borrador','enviado','confirmado','recibido_parcial','recibido','cancelado') NOT NULL DEFAULT 'borrador',
-    moneda                       CHAR(3) NOT NULL DEFAULT 'EUR',
+    moneda                       CHAR(3) NOT NULL,
     creado_en                    DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Alta del registro (UTC).',
     creado_por                   BIGINT UNSIGNED NULL COMMENT 'Usuario que lo creó (sin FK: lo audita nucleo_auditoria).',
     actualizado_en               DATETIME(3) NULL COMMENT 'Última modificación (UTC).',
@@ -945,7 +965,7 @@ CREATE TABLE IF NOT EXISTS compras_factura (
     pedido_id                    BIGINT UNSIGNED NULL COMMENT 'Pedido que factura.',
     fecha                        DATE NOT NULL,
     vencimiento                  DATE NULL,
-    moneda                       CHAR(3) NOT NULL DEFAULT 'EUR',
+    moneda                       CHAR(3) NOT NULL,
     total_cent                   BIGINT NOT NULL COMMENT 'Total con IVA, tal como figura en la factura.',
     documento_id                 BIGINT UNSIGNED NULL COMMENT 'PDF recibido.',
     creado_en                    DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Alta del registro (UTC).',
@@ -977,7 +997,7 @@ CREATE TABLE IF NOT EXISTS compras_pago (
     factura_id                   BIGINT UNSIGNED NOT NULL,
     fecha                        DATE NOT NULL,
     importe_cent                 BIGINT NOT NULL,
-    moneda                       CHAR(3) NOT NULL DEFAULT 'EUR',
+    moneda                       CHAR(3) NOT NULL,
     metodo                       ENUM('transferencia','tarjeta','efectivo','domiciliacion') NOT NULL,
     referencia                   VARCHAR(80) NULL,
     creado_en                    DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Alta del registro (UTC).',
@@ -989,6 +1009,14 @@ CREATE TABLE IF NOT EXISTS compras_pago (
     CONSTRAINT ck_compras_pago_1 CHECK (importe_cent > 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='Pagos a proveedores (PI-101).';
+
+
+-- Resumen trimestral de IVA soportado (PI-101)
+CREATE OR REPLACE VIEW compras_v_iva_trimestre AS
+SELECT YEAR(f.fecha) AS anio, QUARTER(f.fecha) AS trimestre, f.moneda, i.porcentaje,
+       SUM(i.base_cent) AS base_cent, SUM(i.cuota_cent) AS cuota_cent
+FROM compras_factura f JOIN compras_factura_impuesto i ON i.factura_id = f.id
+GROUP BY YEAR(f.fecha), QUARTER(f.fecha), f.moneda, i.porcentaje;
 
 -- Módulo puntos: Puntos de recogida
 -- Depende de: terceros, ident
@@ -1008,7 +1036,7 @@ CREATE TABLE IF NOT EXISTS puntos_punto (
     capacidad_maxima             INT UNSIGNED NOT NULL COMMENT 'Paquetes a la vez (PI-43).',
     dias_custodia                TINYINT UNSIGNED NOT NULL DEFAULT 3 COMMENT 'Luego vuelve al almacén (PI-45, PI-46).',
     comision_cent                BIGINT NOT NULL DEFAULT 0 COMMENT 'Por paquete (PI-47).',
-    moneda                       CHAR(3) NOT NULL DEFAULT 'EUR',
+    moneda                       CHAR(3) NOT NULL,
     activo                       BOOLEAN NOT NULL DEFAULT TRUE COMMENT 'Activar y desactivar (RF-58).',
     estado                       ENUM('alta','baja') NOT NULL DEFAULT 'alta' COMMENT 'Baja lógica: una baja admite alta posterior (PI-98).',
     fecha_alta                   DATE NOT NULL DEFAULT (CURRENT_DATE) COMMENT 'Fecha de alta.',
@@ -1044,6 +1072,11 @@ CREATE TABLE IF NOT EXISTS puntos_horario (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='Horario de apertura de cada punto (PI-44); admite turnos partidos.';
 
+
+-- Parámetros del módulo (se siembran con el módulo, RN-14)
+INSERT INTO nucleo_parametro (clave, valor, tipo, descripcion) VALUES
+ ('puntos.dias_custodia', '3', 'entero', 'Días que un punto de recogida guarda un paquete (PI-45).');
+
 -- Módulo envios: Envíos y trazabilidad
 -- Depende de: pedidos, terceros, puntos, almacen, ident, notif
 -- Envíos, paquetes, trazabilidad, devoluciones, cancelaciones e incidencias.
@@ -1077,7 +1110,7 @@ CREATE TABLE IF NOT EXISTS envios_tarifa (
     peso_desde_g                 INT UNSIGNED NOT NULL DEFAULT 0,
     peso_hasta_g                 INT UNSIGNED NULL,
     precio_cent                  BIGINT NOT NULL,
-    moneda                       CHAR(3) NOT NULL DEFAULT 'EUR',
+    moneda                       CHAR(3) NOT NULL,
     vigente_desde                DATE NOT NULL,
     vigente_hasta                DATE NULL,
     creado_en                    DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Alta del registro (UTC).',
@@ -1117,7 +1150,7 @@ CREATE TABLE IF NOT EXISTS envios_envio (
     punto_destino_id             BIGINT UNSIGNED NULL,
     tarifa_id                    BIGINT UNSIGNED NULL,
     precio_cent                  BIGINT NULL COMMENT 'Precio cobrado.',
-    moneda                       CHAR(3) NOT NULL DEFAULT 'EUR',
+    moneda                       CHAR(3) NOT NULL,
     pagado                       BOOLEAN NOT NULL DEFAULT FALSE COMMENT 'Copia mantenida por evento desde facturacion (pago confirmado).',
     estado_codigo                VARCHAR(30) NOT NULL COMMENT 'Estado actual (resumen de sus paquetes).',
     fecha_estimada               DATE NULL COMMENT 'Por distancia (RF-28, PI-31).',
@@ -1227,7 +1260,7 @@ CREATE TABLE IF NOT EXISTS envios_devolucion (
     fecha_limite                 DATE NOT NULL COMMENT 'Desde la recepción (PI-55). Ojo: 14 días para consumidores (PI-112).',
     importe_transporte_cent      BIGINT NOT NULL DEFAULT 0,
     importe_reembolso_cent       BIGINT NULL COMMENT 'Producto menos envío (PI-62).',
-    moneda                       CHAR(3) NOT NULL DEFAULT 'EUR',
+    moneda                       CHAR(3) NOT NULL,
     estado                       ENUM('solicitada','rechazada','pendiente_pago','autorizada','recogida','en_centro','finalizada') NOT NULL DEFAULT 'solicitada',
     envio_devolucion_id          BIGINT UNSIGNED NULL COMMENT 'Envío de devolución (RN-07).',
     destino                      ENUM('almacen','proveedor') NULL,
@@ -1300,6 +1333,9 @@ CREATE TABLE IF NOT EXISTS envios_incidencia (
   COMMENT='Paquetes perdidos o dañados y entregas fallidas, según ubicación del repartidor o del almacén (PI-21).';
 
 
+-- Parámetros del módulo (se siembran con el módulo, RN-14)
+INSERT INTO nucleo_parametro (clave, valor, tipo, descripcion) VALUES
+ ('devolucion.dias', '3', 'entero', 'Días para devolver desde la recepción (PI-55, PI-56). Provisional: PI-112 (14 días a consumidores).');
 -- Estados (PI-12) más los que pide la trazabilidad de devoluciones, puntos y cancelaciones
 INSERT INTO envios_estado (codigo, nombre, orden, es_final, visible_cliente) VALUES
  ('registrado', 'Registrado', 10, FALSE, TRUE),
@@ -1378,7 +1414,7 @@ CREATE TABLE IF NOT EXISTS flota_mantenimiento (
     salida                       DATE NULL,
     kilometros                   INT UNSIGNED NULL,
     coste_cent                   BIGINT NULL,
-    moneda                       CHAR(3) NOT NULL DEFAULT 'EUR',
+    moneda                       CHAR(3) NOT NULL,
     descripcion                  TEXT NULL,
     documento_id                 BIGINT UNSIGNED NULL COMMENT 'Factura del taller.',
     creado_en                    DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Alta del registro (UTC).',
@@ -1415,6 +1451,9 @@ CREATE TABLE IF NOT EXISTS flota_asignacion (
   COMMENT='Qué repartidor lleva qué vehículo y cuándo (RF-36). Sin solapes: lo garantiza un disparador.';
 
 
+-- Parámetros del módulo (se siembran con el módulo, RN-14)
+INSERT INTO nucleo_parametro (clave, valor, tipo, descripcion) VALUES
+ ('flota.capacidad_kg_defecto', '500', 'decimal', 'Capacidad de carga por defecto de una furgoneta (PI-25).');
 DELIMITER //
 -- Un vehículo no puede tener dos asignaciones que se solapen (RF-43)
 CREATE TRIGGER flota_asignacion_bi BEFORE INSERT ON flota_asignacion FOR EACH ROW
@@ -1621,6 +1660,16 @@ CREATE TABLE IF NOT EXISTS reparto_mensaje (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='Mensajes entre cliente, repartidor y administración sobre un envío, sin mostrar datos personales; el canal se cierra al entregar (PI-106).';
 
+
+-- Parámetros del módulo (se siembran con el módulo, RN-14)
+INSERT INTO nucleo_parametro (clave, valor, tipo, descripcion) VALUES
+ ('reparto.intentos_max', '2', 'entero', 'Intentos de entrega antes de devolver al almacén (PI-49, PI-50).'),
+ ('reparto.intervalo_posicion_s', '60', 'entero', 'Cada cuántos segundos se guarda la posición (PI-35).'),
+ ('reparto.alerta_desvio_km', '50', 'decimal', 'Desvío que dispara alerta (PI-36, parcial).'),
+ ('reparto.fuera_ruta_pct', '15', 'decimal', 'Fuera de ruta si alarga más de este % (PI-108).'),
+ ('reparto.fuera_ruta_km', '5', 'decimal', 'Fuera de ruta si alarga más de estos km (PI-108).'),
+ ('reparto.cambio_estimacion_min', '30', 'entero', 'Minutos de cambio en la estimación que generan aviso.');
+
 -- Módulo facturacion: Facturación y cobros
 -- Depende de: pedidos, envios, terceros, catalogo, docs, ident
 -- Albaranes, facturas, cobros, reembolsos y reclamaciones.
@@ -1634,7 +1683,7 @@ CREATE TABLE IF NOT EXISTS facturacion_factura (
     periodo_desde                DATE NULL,
     periodo_hasta                DATE NULL,
     fecha_vencimiento            DATE NOT NULL COMMENT 'Emisión + vencimiento_dias del cliente.',
-    moneda                       CHAR(3) NOT NULL DEFAULT 'EUR',
+    moneda                       CHAR(3) NOT NULL,
     base_cent                    BIGINT NOT NULL COMMENT 'Copia fija (documento fiscal).',
     impuestos_cent               BIGINT NOT NULL,
     total_cent                   BIGINT NOT NULL,
@@ -1753,7 +1802,7 @@ CREATE TABLE IF NOT EXISTS facturacion_pago (
     tipo                         ENUM('cobro','reembolso') NOT NULL DEFAULT 'cobro',
     momento                      DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     importe_cent                 BIGINT NOT NULL COMMENT 'Siempre positivo; el tipo da el signo.',
-    moneda                       CHAR(3) NOT NULL DEFAULT 'EUR',
+    moneda                       CHAR(3) NOT NULL,
     modalidad                    ENUM('efectivo','tarjeta','plazos','acumulado') NOT NULL,
     estado                       ENUM('pendiente','confirmado','fallido','devuelto') NOT NULL DEFAULT 'pendiente',
     referencia_redsys            VARCHAR(64) NULL,
@@ -1828,19 +1877,25 @@ BEGIN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'facturacion_albaran: la factura es de otro cliente';
   END IF;
 END//
--- Al facturar una línea de albarán: mismo cliente y una sola factura por albarán (RF-122)
+-- Al facturar una línea de albarán: el albarán debe estar ya ligado a esta factura (RF-122).
+-- El servicio pone facturacion_albaran.factura_id en la misma transacción, antes de insertar las líneas.
 CREATE TRIGGER facturacion_factura_linea_bi BEFORE INSERT ON facturacion_factura_linea FOR EACH ROW
 BEGIN
-  DECLARE v_albaran BIGINT UNSIGNED;
-  DECLARE v_factura BIGINT UNSIGNED;
-  IF NEW.albaran_linea_id IS NOT NULL THEN
-    SELECT a.id, a.factura_id INTO v_albaran, v_factura
-      FROM facturacion_albaran_linea al JOIN facturacion_albaran a ON a.id = al.albaran_id
-     WHERE al.id = NEW.albaran_linea_id;
-    IF v_factura IS NOT NULL AND v_factura <> NEW.factura_id THEN
-      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'facturacion_factura_linea: el albaran ya esta en otra factura';
-    END IF;
-    UPDATE facturacion_albaran SET factura_id = NEW.factura_id WHERE id = v_albaran AND factura_id IS NULL;
+  IF NEW.albaran_linea_id IS NOT NULL AND NOT EXISTS (
+       SELECT 1 FROM facturacion_albaran_linea al JOIN facturacion_albaran a ON a.id = al.albaran_id
+        WHERE al.id = NEW.albaran_linea_id AND a.factura_id = NEW.factura_id) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'facturacion_factura_linea: el albaran no esta ligado a esta factura';
+  END IF;
+END//
+-- Un pago solo se aplica a documentos de su misma moneda (no hay cambio de divisa: PI-113)
+CREATE TRIGGER facturacion_pago_aplicacion_bi BEFORE INSERT ON facturacion_pago_aplicacion FOR EACH ROW
+BEGIN
+  DECLARE v_moneda CHAR(3);
+  SELECT moneda INTO v_moneda FROM facturacion_pago WHERE id = NEW.pago_id;
+  IF (NEW.factura_id IS NOT NULL AND v_moneda <> (SELECT moneda FROM facturacion_factura WHERE id = NEW.factura_id))
+     OR (NEW.envio_id IS NOT NULL AND v_moneda <> (SELECT moneda FROM envios_envio WHERE id = NEW.envio_id))
+     OR (NEW.devolucion_id IS NOT NULL AND v_moneda <> (SELECT moneda FROM envios_devolucion WHERE id = NEW.devolucion_id)) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'facturacion_pago_aplicacion: moneda distinta de la del pago';
   END IF;
 END//
 DELIMITER ;
@@ -1861,7 +1916,7 @@ FROM facturacion_factura f
 LEFT JOIN facturacion_pago_aplicacion pa ON pa.factura_id = f.id
 LEFT JOIN facturacion_pago p ON p.id = pa.pago_id
 WHERE f.estado <> 'borrador'
-GROUP BY f.id;
+GROUP BY f.id, f.serie, f.numero, f.cliente_id, f.moneda, f.total_cent, f.estado, f.fecha_vencimiento;
 
 -- Resumen trimestral de IVA repercutido (PI-101)
 CREATE OR REPLACE VIEW facturacion_v_iva_trimestre AS

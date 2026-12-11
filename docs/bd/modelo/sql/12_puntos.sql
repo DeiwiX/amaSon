@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS puntos_punto (
     capacidad_maxima             INT UNSIGNED NOT NULL COMMENT 'Paquetes a la vez (PI-43).',
     dias_custodia                TINYINT UNSIGNED NOT NULL DEFAULT 3 COMMENT 'Luego vuelve al almacén (PI-45, PI-46).',
     comision_cent                BIGINT NOT NULL DEFAULT 0 COMMENT 'Por paquete (PI-47).',
-    moneda                       CHAR(3) NOT NULL DEFAULT 'EUR',
+    moneda                       CHAR(3) NOT NULL,
     activo                       BOOLEAN NOT NULL DEFAULT TRUE COMMENT 'Activar y desactivar (RF-58).',
     estado                       ENUM('alta','baja') NOT NULL DEFAULT 'alta' COMMENT 'Baja lógica: una baja admite alta posterior (PI-98).',
     fecha_alta                   DATE NOT NULL DEFAULT (CURRENT_DATE) COMMENT 'Fecha de alta.',
@@ -51,3 +51,8 @@ CREATE TABLE IF NOT EXISTS puntos_horario (
     CONSTRAINT ck_puntos_horario_2 CHECK (cierre > apertura)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='Horario de apertura de cada punto (PI-44); admite turnos partidos.';
+
+
+-- Parámetros del módulo (se siembran con el módulo, RN-14)
+INSERT INTO nucleo_parametro (clave, valor, tipo, descripcion) VALUES
+ ('puntos.dias_custodia', '3', 'entero', 'Días que un punto de recogida guarda un paquete (PI-45).');

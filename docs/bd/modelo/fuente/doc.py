@@ -124,7 +124,7 @@ li("Motor <b>MariaDB 10.11 LTS</b>, tablas InnoDB, juego de caracteres <code>utf
    "Nombres en español, en minúsculas y solo ASCII: sin tildes ni eñes (ADR-0006). Cada tabla lleva el prefijo de su módulo: <code>envios_paquete</code> (ADR-0005).",
    "Clave primaria <code>id BIGINT UNSIGNED AUTO_INCREMENT</code>, salvo catálogos con clave natural (<code>nucleo_parametro</code>, <code>envios_estado</code>) y tablas de clave compuesta (<code>almacen_existencia</code>, <code>reparto_posicion</code>).",
    "Los códigos visibles (CLI-, EMP-, PRV-, ART-...) son claves alternativas únicas, no claves primarias (PI-97).",
-   "Importes en céntimos, enteros <code>BIGINT</code> con sufijo <code>_cent</code>, y una columna <code>moneda CHAR(3)</code> ISO 4217 por registro (ADR-0007, RNF-16).",
+   "Importes en céntimos, enteros <code>BIGINT</code> con sufijo <code>_cent</code>, y una columna <code>moneda CHAR(3)</code> ISO 4217 por registro, sin valor por defecto (el parámetro <code>moneda.defecto</code> lo da el servicio); las líneas heredan la moneda de su cabecera (ADR-0007, RNF-16).",
    "Fechas y horas en UTC, <code>DATETIME(3)</code>.",
    "Baja lógica en las entidades maestras: <code>estado</code> alta o baja, <code>fecha_alta</code>, <code>fecha_baja</code>, <code>motivo_baja</code>. Una baja admite volver a dar de alta; el borrado definitivo es aparte (PI-98).",
    "Columnas de control en casi todas las tablas: <code>creado_en</code>, <code>creado_por</code>, <code>actualizado_en</code>, <code>actualizado_por</code>. No llevan clave ajena: la trazabilidad completa está en <code>nucleo_auditoria</code>.",
@@ -195,16 +195,18 @@ p("Además de claves primarias, únicas y ajenas, la base de datos impide estado
 h3("Disparadores")
 li("<code>flota_asignacion</code>: un vehículo no puede tener dos asignaciones que se solapen en el tiempo.",
    "<code>facturacion_albaran_linea</code>: lo servido en albaranes no anulados no supera lo pedido (entregas parciales, PI-102) y la línea pertenece al pedido del albarán.",
-   "<code>facturacion_factura_linea</code>: un albarán va a una sola factura (RF-122); al facturar su primera línea queda ligado a ella.",
-   "<code>facturacion_albaran</code>: un albarán solo se factura al cliente de su pedido (RN-22).")
+   "<code>facturacion_albaran</code>: un albarán solo se factura al cliente de su pedido (RN-22).",
+   "<code>facturacion_factura_linea</code>: solo se factura una línea de albarán si su albarán ya está ligado a esa factura; un albarán va a una sola factura (RF-122). El servicio liga el albarán en la misma transacción.",
+   "<code>facturacion_pago_aplicacion</code>: un pago solo se aplica a facturas, envíos o devoluciones de su misma moneda (no hay cambio de divisa, PI-113).")
+note("Los disparadores solo validan: no modifican otras tablas. Los que suman cantidades o buscan solapes leen sin bloqueo, así que dos transacciones simultáneas podrían pasar las dos. La garantía real la da el servicio bloqueando la fila padre (<code>SELECT ... FOR UPDATE</code>); el disparador es una red de seguridad.")
 h3("Vistas")
 li("<code>facturacion_v_saldo</code>: cobrado, pendiente y estado de cobro de cada factura: pendiente, parcial, pagada o vencida (PI-104).",
-   "<code>facturacion_v_iva_trimestre</code>: base y cuota de IVA repercutido por trimestre y tipo (PI-101).")
+   "<code>facturacion_v_iva_trimestre</code> y <code>compras_v_iva_trimestre</code>: base y cuota de IVA repercutido y soportado por trimestre y tipo (PI-101).")
 h3("Restricciones CHECK por tabla")
 raw("<table class='ctl'><tr><th>Tabla</th><th>Condición</th></tr>" + "".join(
     f"<tr><td>{n}</td><td><code>{esc(ck)}</code></td></tr>" for n, t in TABLAS.items() for ck in t["checks"]) + "</table>")
 h3("Datos iniciales")
-p("El script carga los roles de la sección 8 de requisitos, los departamentos, los estados de envío (PI-12), los tipos de IVA y los parámetros con los valores de los PI respondidos (días de devolución, intentos de entrega, umbral de stock, papelera, retención de auditoría...).")
+p("El script carga los roles de la sección 8 de requisitos, los departamentos, los estados de envío (PI-12), los tipos de IVA y los parámetros con los valores de los PI respondidos, cada uno en el script de su módulo para que un módulo inactivo no deje parámetros (días de devolución, intentos de entrega, umbral de stock, papelera, retención de auditoría...).")
 
 h2("8. Puntos provisionales")
 p("Estas tablas dependen de puntos todavía abiertos o de propuestas no aprobadas. Su estructura puede cambiar cuando se cierren.")
