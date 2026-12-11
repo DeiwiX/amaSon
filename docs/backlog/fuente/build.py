@@ -4,8 +4,8 @@ import os, re, sys, csv, html
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import datos as D
 
-VERSION = "0.1"
-FECHA = "10 de diciembre de 2026"
+VERSION = "0.2"
+FECHA = "11 de diciembre de 2026"
 DIR = os.path.dirname(os.path.abspath(__file__))
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(DIR, "backlog.pdf")
 
@@ -50,8 +50,8 @@ def P(t): body.append(f"<p>{t}</p>")
 
 # 1 Resumen
 h2(1, "Resumen")
-P(f"Este documento es el <b>Product Backlog inicial</b> de la renovación del sistema de información de amaSón, preparado para que el Scrum Master organice el reparto de trabajo con los Developers. Se ha construido a partir del documento de requisitos vigente (<b>v0.3 consolidada</b>) y cubre los {nrf} requisitos funcionales activos en {len(HU)} historias de usuario agrupadas en {len(D.EPICAS)} épicas.")
-P("El orden atiende a la petición de los jefes de departamento: <b>primero el correo interno y la mensajería, y el panel donde el cliente ve su pedido</b>, junto con lo mínimo que necesitan para funcionar (base técnica, acceso y permisos). Después viene el resto del <i>Must have</i> de la priorización provisional del documento de requisitos (§11), y a continuación el <i>Should have</i> y el <i>Could have</i>.")
+P(f"Este documento es el <b>Product Backlog</b> de la renovación del sistema de información de amaSón, preparado para que el Scrum Master organice el reparto de trabajo con los Developers. Se ha construido a partir del documento de requisitos vigente (<b>v0.4</b>, que incorpora las respuestas a los pendientes de investigación) y cubre los {nrf} requisitos funcionales activos en {len(HU)} historias de usuario agrupadas en {len(D.EPICAS)} épicas.")
+P("El orden atiende a la petición de los jefes de departamento: <b>primero el correo interno (que es también la mensajería interna) y el panel donde el cliente ve su pedido</b>, junto con lo mínimo que necesitan para funcionar (base técnica, acceso y permisos). Después viene el resto del <i>Must have</i> de la priorización provisional del documento de requisitos (§11), y a continuación el <i>Should have</i> y el <i>Could have</i>.")
 body.append("<div class='kpis'>" + "".join(f"<div class='kpi'><div class='kv'>{v}</div><div class='kl'>{l}</div></div>" for v, l in [
     (cnt["P1"], "Prioridad 1"), (cnt["P2"], "Prioridad 2"), (cnt["P3"], "Prioridad 3"), (cnt["P4"], "Prioridad 4"),
     (cst["L"]+cst["P"], "Se pueden empezar"), (cst["B"], "Bloqueadas por PI")]) + "</div>")
@@ -61,12 +61,13 @@ P("Las estimaciones se han dejado en blanco a propósito: las ponen los Develope
 h2(2, "Antes de empezar: avisos")
 P("Conforme a las reglas del proyecto, se señalan los puntos que dependen de decisiones aún abiertas o que conviene confirmar antes del primer Sprint.")
 av = [
- ("Correo interno sin decidir la tecnología.", "El buzón de correo corporativo (RF-93, RF-95) depende de <span class='pi'>PI-86</span>: si el correo se construye, se integra con un proveedor o se simula. Mientras no haya respuesta, la prioridad 1 arranca por la <b>mensajería interna dentro de la aplicación</b> (RF-100), que no depende de esa decisión. Las historias de buzón y cuentas de correo quedan bloqueadas."),
- ("Estados del pedido sin definir.", "El panel del cliente muestra estados que aún no están acordados (<span class='pi'>PI-12</span>), ni si un pedido puede tener varios paquetes (<span class='pi'>PI-13</span>) ni cómo se distingue de un envío particular (<span class='pi'>PI-14</span>). Se avanza con una lista de estados <b>provisional</b>, marcada como tal, para sustituirla cuando se responda."),
- ("Consulta sin registro bloqueada.", "RF-26 incluye a clientes no registrados, pero qué pueden ver y cómo se les verifica está pendiente (<span class='pi'>PI-70</span>, <span class='pi'>PI-71</span>). La prioridad 1 cubre al cliente registrado."),
- ("Prioridad pendiente de validar.", "El documento de requisitos indica que la priorización es provisional y debe acordarse con gestión (Enrique), logística (Fran) y los Developers (<span class='pi'>PI-80</span>). La petición de los jefes encaja con el <i>Must have</i>, pero gestión había declarado como prioridad el <b>correo externo con filtros y antispam</b>; aquí queda en prioridad 2. Conviene confirmar si debe subir."),
- ("Base de datos.", "La subcontrata entrega el diseño hasta la normalización, sin script SQL. El equipo implementa el esquema a partir de ese diseño; la historia HU-02 recoge solo la parte que necesita la prioridad 1."),
- ("Propuestas no aprobadas.", "RF-136, RF-137 y RF-138 no entran en el backlog comprometido (véase apartado 10)."),
+ ("Qué cambia respecto a la v0.1.", "Con las respuestas de la v0.4 se han desbloqueado el correo interno y sus cuentas (<span class='pi'>PI-86</span>, <span class='pi'>PI-87</span>, <span class='pi'>PI-90</span>), el correo externo (<span class='pi'>PI-88</span>, <span class='pi'>PI-89</span>), la consulta sin registro (<span class='pi'>PI-70</span>, <span class='pi'>PI-71</span>), los estados del pedido (<span class='pi'>PI-12</span> a <span class='pi'>PI-14</span>), almacén, rutas y fecha estimada. Las cinco historias de mensajería y buzón se han fundido en cuatro de correo interno, porque no hay un sistema de mensajes aparte (RF-100)."),
+ ("El correo se simula.", "Para la entrega el correo interno y externo funciona dentro de la aplicación, sin servidor de correo real (<span class='pi'>PI-86</span>). Los avisos al cliente y al repartidor salen del propio sistema (<span class='pi'>PI-77</span>)."),
+ ("Propuestas delegadas.", "Lo que se contestó con «defínelo tú» (<span class='pi'>PI-32</span>, <span class='pi'>PI-97</span>, <span class='pi'>PI-99</span>, <span class='pi'>PI-101</span> a <span class='pi'>PI-104</span>, <span class='pi'>PI-106</span>, <span class='pi'>PI-108</span>) se usa como propuesta provisional del equipo; esas historias van como <i>Provisional</i> y conviene que el cliente las revise en la Sprint Review."),
+ ("Validación legal pendiente.", "<span class='pi'>PI-112</span> sigue Parcial. El plazo de devolución de 3 días (RN-09) choca con el desistimiento de 14 días de los consumidores, y el DNI y los datos de RR. HH. necesitan validación. Por eso siguen bloqueadas la entrega con DNI, el control del plazo de devolución, el pago antes de la recogida y RR. HH."),
+ ("Respuestas que aún dicen «en debate».", "<span class='pi'>PI-72</span> (web, móvil o escritorio) y <span class='pi'>PI-110</span> (precisión de la simulación) están marcados como resueltos, pero la respuesta dice que siguen en debate. Se tratan como abiertos. Sin respuesta quedan <span class='pi'>PI-11</span>, <span class='pi'>PI-34</span>, <span class='pi'>PI-58</span>, <span class='pi'>PI-67</span>, <span class='pi'>PI-80</span> y <span class='pi'>PI-94</span>."),
+ ("Flota y repartidores.", "Hay 15 repartidores (<span class='pi'>PI-27</span>) y 10 furgonetas: no todos pueden tener vehículo a la vez, así que la asignación es por jornada o turno. PI-33 habla de GPS del móvil, pero el alcance sigue siendo solo simulación (RF-40, RF-48)."),
+ ("Prioridad pendiente de validar.", "La priorización sigue siendo provisional hasta acordar el MVP (<span class='pi'>PI-80</span>). Gestión había pedido el <b>correo externo con filtros</b>; queda en prioridad 2 y ya está listo para empezar si se decide subirlo."),
 ]
 body.append("<div class='avisos'>" + "".join(f"<div class='av'><div class='avn'>{i}</div><div><b>{a}</b> {b}</div></div>" for i, (a, b) in enumerate(av, 1)) + "</div>")
 
@@ -78,7 +79,7 @@ body.append("<table class='ctl'><tr><th style='width:34mm'>Campo</th><th>Signifi
  f"<tr><td>{chip('sP','Provisional')}</td><td>Hay un PI parcial o pendiente; se puede avanzar con una solución provisional marcada como tal y ajustarla cuando se responda.</td></tr>"
  f"<tr><td>{chip('sB','Bloqueada')}</td><td>No conviene planificarla hasta que se responda el PI indicado.</td></tr>"
  f"<tr><td>{chip('norm','Validación normativa')}</td><td>Toca DNI, auditoría o seguimiento de trabajadores, RR. HH., devoluciones o facturación: validar con el responsable competente antes de desarrollar (PI-112).</td></tr>"
- "<tr><td><b>Requisitos</b></td><td>Identificadores activos del documento v0.3 (RF, RN, RNF) que cubre la historia.</td></tr>"
+ "<tr><td><b>Requisitos</b></td><td>Identificadores activos del documento v0.4 (RF, RN, RNF) que cubre la historia.</td></tr>"
  "<tr><td><b>Est.</b></td><td>Estimación en puntos; la completan los Developers.</td></tr></table>")
 
 # 4 Épicas
@@ -109,10 +110,10 @@ def ids(cond): return ", ".join(h["id"] for h in p1 if cond(h))
 body.append("<div class='lab2'>Frentes de trabajo propuestos para el reparto</div>")
 body.append("<table class='ctl'><tr><th style='width:42mm'>Frente</th><th>Historias</th><th style='width:58mm'>Comentario</th></tr>"
  f"<tr><td><b>A · Base y acceso</b></td><td>{ids(lambda h: h['ep'] in ('E0','E1'))}</td><td class='small'>Arranca primero: los otros dos frentes dependen de él.</td></tr>"
- f"<tr><td><b>B · Mensajería interna</b></td><td>{ids(lambda h: h['ep']=='E2' and h['st']!='B')}</td><td class='small'>Puede empezar en paralelo con usuarios de prueba.</td></tr>"
- f"<tr><td><b>C · Panel del cliente</b></td><td>{ids(lambda h: h['ep']=='E3' and h['st']!='B')}</td><td class='small'>Con estados provisionales hasta PI-12.</td></tr>"
- f"<tr><td><b>En espera de PI</b></td><td>{ids(lambda h: h['st']=='B')}</td><td class='small'>Se planifican cuando se respondan PI-86, PI-87, PI-70 y PI-71.</td></tr></table>")
-body.append("<div class='note'><b>Objetivo de Sprint sugerido:</b> «Un trabajador puede escribir a un compañero desde la aplicación y un cliente registrado puede ver sus pedidos y su estado, con datos ficticios». Es una propuesta; el objetivo y el alcance los fija el Scrum Team en la planificación según su capacidad.</div>")
+ f"<tr><td><b>B · Correo interno</b></td><td>{ids(lambda h: h['ep']=='E2' and h['st']!='B')}</td><td class='small'>Puede empezar en paralelo con usuarios de prueba.</td></tr>"
+ f"<tr><td><b>C · Panel del cliente</b></td><td>{ids(lambda h: h['ep']=='E3' and h['st']!='B')}</td><td class='small'>Con los estados acordados en PI-12.</td></tr>"
+ "</table>")
+body.append("<div class='note'><b>Objetivo de Sprint sugerido:</b> «Un trabajador puede enviar un correo interno a un compañero desde la aplicación y un cliente registrado puede ver sus pedidos y su estado, con datos ficticios». Es una propuesta; el objetivo y el alcance los fija el Scrum Team en la planificación según su capacidad.</div>")
 for h in p1: body.append(card(h, True))
 
 # 7 Resto
@@ -125,13 +126,13 @@ for eid, nom, _ in D.EPICAS:
 
 # 8 PI
 h2(8, "Cuestiones a cerrar con el cliente")
-P("PI que bloquean o condicionan las primeras prioridades, en orden de urgencia. El área que responde es una propuesta.")
+P("PI que siguen abiertos (Pendiente, Parcial o «en debate») y condicionan el backlog, en orden de urgencia. El área que responde es una propuesta.")
 rows = "".join(f"<tr><td class='pi'><b>{a}</b></td><td>{e(b)}</td><td class='small'>{e(c)}</td><td class='small'>{e(d)}</td></tr>" for a, b, c, d in D.PI_CLAVE)
 body.append(f"<table class='ctl'><tr><th style='width:15mm'>PI</th><th>Cuestión</th><th style='width:32mm'>Responde</th><th style='width:52mm'>Impacto</th></tr>{rows}</table>")
 
 # 9 DoD
 h2(9, "Definición de Hecho propuesta")
-P("Propuesta a partir de los requisitos no funcionales; el Scrum Team la acuerda y la completa cuando se respondan los criterios de aceptación del cliente (PI-83).")
+P("Propuesta a partir de los requisitos no funcionales; el Scrum Team la acuerda y la completa teniendo en cuenta que el cliente deja a criterio del equipo la validación de los Sprints y los criterios de aceptación (PI-81, PI-83).")
 body.append("<ul>" + "".join(f"<li>{e(x)}</li>" for x in D.DOD) + "</ul>")
 
 # 10 Fuera
@@ -163,10 +164,10 @@ def doc(pages):
 
 COVER = f"""<!DOCTYPE html><html lang='es'><head><meta charset='utf-8'><style>{open(os.path.join(DIR,'portada.css')).read()}</style></head><body><div class="page">
 <div class="top"><div class="logo"><i></i>amaSón</div></div><div class="rule"></div>
-<div class="title"><div class="over">Scrum · Product Backlog</div><h1>Product Backlog<br>inicial</h1>
+<div class="title"><div class="over">Scrum · Product Backlog</div><h1>Product Backlog</h1>
 <div class="sub">Épicas, historias de usuario y orden de prioridad para comenzar el reparto de trabajo del equipo.</div><div class="bar"></div></div>
 <table class="meta"><tr><td>Referencia</td><td>AMS-PB</td></tr><tr><td>Versión</td><td>{VERSION}</td></tr><tr><td>Fecha</td><td>{FECHA}</td></tr>
-<tr><td>Destinatario</td><td>Scrum Master y Developers</td></tr><tr><td>Base</td><td>Documento maestro de requisitos v0.3 consolidada</td></tr>
+<tr><td>Destinatario</td><td>Scrum Master y Developers</td></tr><tr><td>Base</td><td>Documento maestro de requisitos v0.4</td></tr>
 <tr><td>Prioridad 1</td><td>Correo interno y panel del cliente para ver su pedido, a petición de los jefes de departamento</td></tr></table>
 <div class="band"><span><span class="acc"></span><b>amaSón</b> · Renovación del sistema de información</span><span>AMS-PB · v{VERSION}</span></div></div></body></html>"""
 
