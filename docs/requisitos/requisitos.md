@@ -233,6 +233,7 @@ Redsys es la pasarela actual; el alcance de su integración sigue pendiente. Los
 | **RNF-12** | Rendimiento    | El seguimiento y las notificaciones críticas deben funcionar en tiempo real.                                                                 |
 | **RNF-13** | Auditabilidad  | Proteger la integridad del registro de auditoría de RF-106 y restringir su consulta; retención por definir.                                  |
 | **RNF-14** | Privacidad     | El mapa del cliente debe mostrar únicamente la información necesaria de su entrega; alcance y protección pendientes de definir.              |
+| **RNF-16** | Internacionalización | El sistema debe estar preparado para varios idiomas y monedas: los importes se registran con su moneda y los textos de la interfaz son traducibles. La primera versión se entrega en español y en euros; idiomas, monedas y conversión de divisas por definir (PI-113). Añadido el 11 dic 2026 a petición del Product Owner. |
 
 Pendiente concretar criterios medibles de aceptación (tiempos de respuesta, concurrencia, disponibilidad, recuperación y actualización).
 
@@ -436,6 +437,7 @@ Registro único de investigación: Resuelto = respuesta suficiente para esta fas
 | **PI-75** | ¿Cuánto tiempo debe conservarse la información? **Respuesta (11 dic 2026; prototipo, pestaña PI):** lo permitido por proteccion de datos | Resuelto |
 | **PI-76** | ¿Cuántos usuarios externos se espera que utilicen el sistema? — 200–300 clientes mensuales; falta concurrencia y usuarios externos totales. **Respuesta (11 dic 2026; prototipo, pestaña PI):** 300-500 mensuales | Resuelto |
 | **PI-77** | ¿Qué canales se utilizarán para las notificaciones? — Correo corporativo, mensajería y avisos al repartidor; definir canales por evento. **Respuesta (11 dic 2026; prototipo, pestaña PI):** desde el propio erp | Resuelto |
+| **PI-113** | ¿Qué idiomas y monedas concretos debe admitir el sistema, quién los configura y cómo se aplican los tipos de cambio en facturas y pagos? (RNF-16) | Pendiente |
 
 ### 9.10. Proyecto y metodología Scrum
 
@@ -529,16 +531,16 @@ Propuesta de orden basada en las prioridades declaradas por gestión y logístic
 | **Indicador**                 | **Total**                                                           |
 |-------------------------------|---------------------------------------------------------------------|
 | **Requisitos funcionales**    | 82 requisitos recopilados + 3 propuestas por validar (85 registros) |
-| **Requisitos no funcionales** | 12                                                                  |
+| **Requisitos no funcionales** | 13                                                                  |
 | **Reglas de negocio**         | 23                                                                  |
-| **Cuestiones por investigar** | 110 registradas; respuestas del 11 dic 2026 incorporadas                     |
+| **Cuestiones por investigar** | 111 registradas; respuestas del 11 dic 2026 incorporadas                     |
 | **Módulos identificados**     | 11 bloques funcionales + propuestas                                 |
 | **Roles identificados**       | 13 perfiles iniciales                                               |
 | **Investigación: resuelto**   | 98                                                                   |
 | **Investigación: parcial**    | 11                                                                  |
-| **Investigación: pendiente**  | 1                                                                  |
+| **Investigación: pendiente**  | 2                                                                  |
 
-Próximos pasos: acordar un MVP común con Enrique y Fran; responder PI-11, PI-34, PI-58, PI-67, PI-80 y PI-94; cerrar los parciales (PI-15, 36, 38, 42, 66, 112); validar con un asesor legal PI-112, en especial el plazo de devolución de 3 días frente al desistimiento de 14 días de los consumidores (RN-09, PI-55, PI-56); revisar si PI-72 y PI-110 siguen abiertos. Refinar épicas, historias de usuario y criterios de aceptación; ordenar el Product Backlog y solicitar estimaciones a los Developers.
+Próximos pasos: acordar un MVP común con Enrique y Fran; responder PI-11, PI-34, PI-58, PI-67, PI-80, PI-94 y PI-113; cerrar los parciales (PI-15, 36, 38, 42, 66, 112); validar con un asesor legal PI-112, en especial el plazo de devolución de 3 días frente al desistimiento de 14 días de los consumidores (RN-09, PI-55, PI-56); revisar si PI-72 y PI-110 siguen abiertos. Refinar épicas, historias de usuario y criterios de aceptación; ordenar el Product Backlog y solicitar estimaciones a los Developers.
 
 ## Anexo A. Trazabilidad de identificadores fusionados
 
