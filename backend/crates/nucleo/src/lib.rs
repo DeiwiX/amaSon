@@ -2,12 +2,13 @@
 //!
 //! Servicios transversales que usan todos los módulos funcionales:
 //! configuración ([`config`]), errores de dominio ([`errores`]), base de datos y
-//! migraciones ([`bd`]), contrato y registro de módulos ([`modulo`], [`registro`]),
+//! migraciones ([`bd`]), auditoría ([`auditoria`]), contrato y registro de módulos ([`modulo`], [`registro`]),
 //! permisos con nombre ([`permisos`]), eventos de dominio ([`eventos`]) e importes
 //! con moneda ([`importe`]).
 //!
 //! Regla de dependencias (ADR-0004): este crate no depende de ningún módulo ni de HTTP.
 
+pub mod auditoria;
 pub mod bd;
 pub mod config;
 pub mod errores;

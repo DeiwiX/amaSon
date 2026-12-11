@@ -1,17 +1,22 @@
 //! Módulo de identidad y acceso (RF-11, RF-14, RF-16, RF-94).
 //!
-//! Estado: **dominio y tablas**. Contiene las reglas que no dependen de la base de datos (política
+//! Estado: **dominio, tablas y casos de uso**. Contiene las reglas que no dependen de la base de datos (política
 //! y cifrado de contraseñas en [`contrasenas`], bloqueo por intentos fallidos en [`bloqueo`] y el
 //! modelo de permisos por rol y departamento en [`permisos`]), el catálogo inicial provisional
 //! ([`catalogo`], pendiente de PI-67) y las migraciones de las tablas `ident_*`, tomadas del
 //! modelo de datos de referencia (`docs/bd/modelo`).
 //!
-//! Faltan el repositorio, las sesiones y las rutas (ADR-0009, ADR-0010).
+//! Los casos de uso (iniciar, validar, renovar y cerrar sesión; cambiar y restablecer
+//! contraseñas; alta de usuarios) están en [`servicio`], sobre [`repositorio`] y [`tokens`].
+//! Faltan las rutas HTTP, que se montan en el crate `api` cuando se acuerde el ADR-0010.
 
 pub mod bloqueo;
 pub mod catalogo;
 pub mod contrasenas;
 pub mod permisos;
+pub mod repositorio;
+pub mod servicio;
+pub mod tokens;
 
 use nucleo::modulo::{DescriptorModulo, Modulo};
 use nucleo::permisos::Permiso;
