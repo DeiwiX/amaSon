@@ -15,7 +15,7 @@ Proyecto gestionado con **Scrum**.
 | [CLAUDE.md](CLAUDE.md) | Reglas de trabajo: leer y respetar los requisitos antes de cualquier cambio. |
 | [Modelo de datos v0.1](docs/bd/amaSon_modelo_datos_v0.1.pdf) | Modelo de datos de la base de datos. |
 | [Enunciado BD v0.2](docs/bd/amaSon_enunciado_BD_v0.2.pdf) | Enunciado de la base de datos (vigente; la [v0.1](docs/bd/amaSon_enunciado_BD_v0.1.pdf) queda como histórico). |
-| [Backlog v0.1 (PDF)](docs/backlog/amaSon_backlog_v0.1.pdf) · [CSV](docs/backlog/amaSon_backlog_v0.1.csv) | Product Backlog provisional: épicas e historias de usuario trazadas a RF y PI. |
+| [Backlog v0.2 (PDF)](docs/backlog/amaSon_backlog_v0.2.pdf) · [CSV](docs/backlog/amaSon_backlog_v0.2.csv) | Product Backlog alineado con requisitos v0.4: épicas e historias de usuario trazadas a RF y PI. |
 | [Plan del manual de usuario](https://claude.ai/artifact/SHbMu27GXfMAV1nAcbdZdo) | Plan del manual de usuario (RNF-10); documento externo al repositorio. |
 
 ## Estructura
