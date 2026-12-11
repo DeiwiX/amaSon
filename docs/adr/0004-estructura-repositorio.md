@@ -1,10 +1,11 @@
 # ADR-0004 · Estructura del repositorio y reglas de dependencias
 
-**Estado:** Aceptado (11 dic 2026; decisiones C-15, C-16, D-05, D-12)
+**Estado:** Aceptado (11 dic 2026; decisiones C-15, C-16, D-12; reparto del equipo comunicado el mismo día)
 
 ## Contexto
 
-Cinco personas trabajan en el mismo repositorio (2 backend, 1 API, 2 frontend). Hay que reducir los
+Seis personas trabajan en el mismo repositorio: una en backend y estructura (que además integra y
+fusiona), una en la API, dos en el frontend y dos en la base de datos. Hay que reducir los
 conflictos y dejar claro quién revisa qué.
 
 ## Decisión
@@ -36,7 +37,7 @@ dueño del área (CODEOWNERS), CI en verde y fusión por *squash* desde la cuent
 
 ## Alternativas
 
-- **Git Flow con `develop`:** más ceremonia de la necesaria para cinco personas.
+- **Git Flow con `develop`:** más ceremonia de la necesaria para seis personas.
 - **Una rama larga por persona:** conflictos grandes y tardíos.
 - **Repositorios separados por capa:** complica el contrato y las versiones.
 
@@ -44,4 +45,5 @@ dueño del área (CODEOWNERS), CI en verde y fusión por *squash* desde la cuent
 
 - `main` no tiene protección técnica (decisión C-14, plan gratuito): se sustituye por normas y por
   un flujo que avisa de pushes directos.
-- `CODEOWNERS` necesita los usuarios de GitHub de cada integrante (pendiente).
+- `CODEOWNERS` recoge el reparto por área. Con el plan gratuito y repositorio privado GitHub no
+  solicita las revisiones automáticamente: se piden a mano a los dueños del área.

@@ -5,7 +5,7 @@
 ## Contexto
 
 amaSón es una sola empresa con un almacén, unos 50 usuarios internos y 300–500 clientes al mes
-(§1, RNF-04, PI-76). El equipo son cinco personas. El §3 de los requisitos habla de áreas
+(§1, RNF-04, PI-76). El equipo son seis personas. El §3 de los requisitos habla de áreas
 funcionales y aclara que «no implica aplicaciones independientes». Se quiere poder repartir el
 trabajo por módulos con poco acoplamiento.
 
