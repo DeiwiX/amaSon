@@ -1,0 +1,3 @@
+# `cargo xtask <orden>` ejecuta las tareas de desarrollo del crate `xtask`.
+[alias]
+xtask = "run --quiet -p xtask --"

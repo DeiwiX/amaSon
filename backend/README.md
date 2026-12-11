@@ -4,7 +4,11 @@ Servidor del ERP: un monolito modular en Rust (Axum + sqlx) sobre MariaDB. Las d
 [`docs/adr/`](../docs/adr/README.md) y los requisitos en
 [`docs/requisitos/requisitos.md`](../docs/requisitos/requisitos.md).
 
-Estado: **fase 0 (cimientos)**. Todavía no hay módulos funcionales.
+Estado: **fase 1 en curso**. Hay cimientos (fase 0) y el módulo `ident` (identidad y acceso) con
+sus tablas y su lógica de dominio: contraseñas, bloqueo por intentos y permisos por rol y
+departamento. Faltan sus sesiones y rutas. Las tablas salen del modelo de datos de referencia
+([`docs/bd/modelo`](../docs/bd/modelo)): el esquema se cambia primero allí y después se añade una
+migración.
 
 ## Estructura
 
@@ -13,7 +17,8 @@ Estado: **fase 0 (cimientos)**. Todavía no hay módulos funcionales.
 | `crates/nucleo` | Configuración, errores, BD y migraciones, contrato y registro de módulos, permisos, eventos e importes |
 | `crates/api` | Capa HTTP: rutas `/api/v1`, errores RFC 9457 y contrato OpenAPI |
 | `crates/servidor` | Binario `amason` |
-| `modulos/<codigo>` | Un crate por módulo funcional (desde la fase 1) |
+| `modulos/<codigo>` | Un crate por módulo funcional, todos con la misma estructura |
+| `xtask` | Tareas de desarrollo: `cargo xtask nuevo-modulo` |
 | `openapi/openapi.json` | Contrato generado; CI comprueba que está al día |
 
 ## Puesta en marcha
@@ -42,13 +47,34 @@ base de datos de pruebas, nunca la proporcionada.
 
 ## Cómo añadir un módulo
 
-1. Crea el crate `modulos/<codigo>` con `src/{dominio,servicio,repositorio}.rs` y `migraciones/`, y
-   añade `"modulos/*"` a los miembros del workspace si aún no está.
-2. Implementa `nucleo::modulo::Modulo`: código, versión, dependencias, permisos `codigo.accion` y
-   migraciones. Las tablas llevan el prefijo del módulo y los ficheros de migración, fecha y hora.
-3. Regístralo en `crates/servidor/src/main.rs` (`registrar_modulos`) y monta sus rutas en
-   `crates/api/src/rutas.rs` solo si está activo.
+Todos los módulos tienen la misma estructura y se crean con una orden, desde `backend/`:
+
+```text
+cargo xtask nuevo-modulo <codigo> "<Nombre visible>" [prefijo_tablas]
+```
+
+Por ejemplo, `cargo xtask nuevo-modulo correo "Correo interno"` crea:
+
+| Fichero | Contenido |
+|---------|-----------|
+| `modulos/correo/Cargo.toml` | Crate del módulo, con las versiones y lints del workspace |
+| `modulos/correo/src/lib.rs` | Descriptor: código, versión, dependencias, permisos `correo.accion` y migraciones |
+| `modulos/correo/src/dominio.rs` | Tipos y reglas de negocio puras |
+| `modulos/correo/src/servicio.rs` | Casos de uso (permisos, transacción, eventos) |
+| `modulos/correo/src/repositorio.rs` | Único sitio con SQL del módulo |
+| `modulos/correo/migraciones/LEEME.md` | Normas de las migraciones del módulo |
+
+Además lo añade al workspace y lo registra en el servidor (líneas marcadas con `xtask:modulos`; no
+borres esas marcas). El módulo queda compilado pero **inactivo**. Después:
+
+1. Define en `lib.rs` sus permisos y de qué módulos depende.
+2. Añade sus migraciones (tablas con el prefijo del módulo, ficheros con fecha y hora).
+3. Monta sus rutas en `crates/api/src/rutas.rs` solo si está activo.
 4. Actívalo con `AMASON_MODULOS=<codigo>`, regenera el contrato y añade pruebas.
+
+El código va en minúsculas ASCII, dígitos y guion bajo, y no puede coincidir con una dependencia
+existente. Usa el mismo nombre que el módulo tiene en el modelo de datos (`ident`, `docs`,
+`pedidos`…): código del módulo, prefijo de tablas y prefijo de permisos coinciden. Para cambiar la estructura común de los módulos se edita `xtask/src/plantilla.rs`.
 
 Reglas: los módulos no saben nada de HTTP, no leen tablas de otros módulos y las reglas de negocio
 van en `servicio`, nunca en `api`. Convenciones de nombres en [ADR-0006](../docs/adr/0006-codigo-en-espanol.md).

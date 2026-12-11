@@ -17,6 +17,7 @@ respondidas por el responsable del proyecto, y plan técnico del backend v0.1.
 | [0006](0006-codigo-en-espanol.md) | Código en español sin tildes ni eñes | Aceptado |
 | [0007](0007-importes-y-textos.md) | Importes con moneda y textos traducibles | Aceptado, pendiente de requisito |
 | [0008](0008-entorno-local.md) | Entorno local, base de datos proporcionada y copias | Aceptado |
+| [0009](0009-autenticacion-y-sesiones.md) | Autenticación y sesiones | Aceptado |
+| [0010](0010-convenciones-api.md) | Convenciones de la API REST | Propuesto |
 
-Pendientes de redactar cuando se aborden: autenticación y sesiones (fase 1), matriz de permisos
-provisional (PI-67), auditoría (PI-94), almacenamiento de documentos, sincronización sin conexión.
+Pendientes de redactar cuando se aborden: matriz de permisos definitiva (PI-67), auditoría (PI-94), almacenamiento de documentos, sincronización sin conexión.

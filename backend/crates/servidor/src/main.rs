@@ -17,11 +17,13 @@ use tracing_subscriber::EnvFilter;
 
 /// Registra los módulos compilados en el binario.
 ///
-/// Cada módulo nuevo añade aquí una línea `registro.registrar(su_crate::Modulo...)?;`.
+/// Cada módulo nuevo añade aquí una línea `registro.registrar(su_crate::ModuloXxx)?;`
+/// (`cargo xtask nuevo-modulo` la escribe sola).
 /// Que esté registrado no significa que esté activo: eso lo decide `AMASON_MODULOS`.
 fn registrar_modulos() -> Resultado<RegistroModulos> {
-    let registro = RegistroModulos::new();
-    // Fase 1: registro.registrar(identidad::ModuloIdentidad)?;
+    let mut registro = RegistroModulos::new();
+    registro.registrar(ident::ModuloIdent)?;
+    // xtask:modulos (no borrar: `cargo xtask nuevo-modulo` añade aquí los módulos nuevos)
     Ok(registro)
 }
 
