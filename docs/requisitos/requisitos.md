@@ -1,7 +1,7 @@
 # amaSón · Documento maestro de requisitos
 
-> **Versión 0.3 consolidada** · Borrador de trabajo · Proyecto Scrum · Product Owner.
-> Convertido desde `original/amaSon_Requisitos_v0.3_consolidado.docx`. Sustituye a las versiones 0.1 y 0.2.
+> **Versión 0.4** · Borrador de trabajo · Proyecto Scrum · Product Owner.
+> Parte de la v0.3 consolidada (`original/amaSon_Requisitos_v0.3_consolidado.docx`) e incorpora las respuestas a los pendientes de investigación del 11 dic 2026 (§9), las propuestas provisionales delegadas al equipo y la decisión sobre la mensajería interna (RF-100). Copia en Word: `amaSon_Requisitos_v0.4.docx`.
 > Este Markdown es la fuente viva: las nuevas versiones se editan aquí y el historial queda en git.
 
 Documento único de trabajo que sustituye a las versiones 0.1 y 0.2. Se han contrastado ambas, fusionado requisitos equivalentes y conservado los identificadores canónicos; el anexo recoge las equivalencias. Las propuestas y decisiones pendientes no constituyen una especificación aprobada.
@@ -100,7 +100,7 @@ Inventario funcional único, organizado por módulos. Se conserva el identificad
 | **RF-96**  | Permitir a usuarios autorizados con correo externo recibir mensajes de cualquier remitente y enviar únicamente a clientes y proveedores dados de alta o contactos del círculo de confianza. |
 | **RF-98**  | Gestionar solicitudes de alta de clientes interesados antes de habilitar comunicaciones externas con ellos.                                                                                 |
 | **RF-99**  | Filtrar los correos externos y controlar el spam.                                                                                                                                           |
-| **RF-100** | Proporcionar mensajería interna entre trabajadores.                                                                                                                                         |
+| **RF-100** | Proporcionar la mensajería interna entre trabajadores mediante el correo corporativo interno; no hay un sistema de mensajería separado (decisión del 11 dic 2026, PI-90). |
 
 ### 4.4. Clientes, empleados, proveedores y actividad comercial
 
@@ -320,181 +320,181 @@ Registro único de investigación: Resuelto = respuesta suficiente para esta fas
 
 | **ID**    | **Cuestión pendiente**                                                                                                                                                                            | **Estado** |
 |-----------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|------------|
-| **PI-01** | ¿Qué documentos y archivos se gestionan exactamente? — Excel y Word; gestión de archivos integrada.                                                                                               | Resuelto   |
-| **PI-02** | ¿Qué datos debe contener el perfil de un cliente? — Solicitan todos los datos; definir campos y obligatoriedad.                                                                                   | Parcial    |
-| **PI-03** | ¿Qué datos debe contener el perfil de un trabajador? — Perfil completo; definir campos y datos de RR. HH.                                                                                         | Parcial    |
-| **PI-04** | ¿Qué datos se guardan de los artículos? — Precio, existencias y datos del artículo; concretar ficha.                                                                                              | Parcial    |
-| **PI-05** | ¿Qué información histórica, formatos y volúmenes habrá que migrar? AmaSón migra sus datos; el equipo diseña estructura y usa datos ficticios. Falta definir el conjunto de datos y su validación. | Parcial    |
-| **PI-06** | ¿Qué tipos de facturas, albaranes e informes necesitan? — Facturas básicas, agrupación de albaranes; concretar modelos e informes.                                                                | Parcial    |
-| **PI-07** | ¿Cómo debe funcionar la comunicación entre departamentos? — Correo corporativo y mensajería interna; reglas y canales por concretar.                                                              | Parcial    |
-| **PI-08** | ¿Qué procesos administrativos necesitan control manual? — Altas, bajas, modificaciones, permisos y archivos manuales; automatizar facturas solicitadas.                                           | Parcial    |
+| **PI-01** | ¿Qué documentos y archivos se gestionan exactamente? — Excel y Word; gestión de archivos integrada. **Respuesta (11 dic 2026; prototipo, pestaña PI):** Excel, word y docs. | Resuelto |
+| **PI-02** | ¿Qué datos debe contener el perfil de un cliente? — Solicitan todos los datos; definir campos y obligatoriedad. **Respuesta (11 dic 2026; prototipo, pestaña PI):** Nombre, apellido, correo, dni, calle, telefono, foto de perfil | Resuelto |
+| **PI-03** | ¿Qué datos debe contener el perfil de un trabajador? — Perfil completo; definir campos y datos de RR. HH. **Respuesta (11 dic 2026; prototipo, pestaña PI):** Lo mismo que el de cliente, ademas de sector y estado trabajador :alta, baja | Resuelto |
+| **PI-04** | ¿Qué datos se guardan de los artículos? — Precio, existencias y datos del artículo; concretar ficha. **Respuesta (11 dic 2026; prototipo, pestaña PI):** tamaño, descripcion, precio, fabricante etc | Resuelto |
+| **PI-05** | ¿Qué información histórica, formatos y volúmenes habrá que migrar? AmaSón migra sus datos; el equipo diseña estructura y usa datos ficticios. Falta definir el conjunto de datos y su validación. **Respuesta (11 dic 2026; prototipo, pestaña PI):** todo | Resuelto |
+| **PI-06** | ¿Qué tipos de facturas, albaranes e informes necesitan? — Facturas básicas, agrupación de albaranes; concretar modelos e informes. **Respuesta (11 dic 2026; prototipo, pestaña PI):** basicas | Resuelto |
+| **PI-07** | ¿Cómo debe funcionar la comunicación entre departamentos? — Correo corporativo y mensajería interna; reglas y canales por concretar. **Respuesta (11 dic 2026; prototipo, pestaña PI):** correo corporativo interno, para solo comunicarse con gente con correo corporativo, solo peude enviar y recibir a correo corporativo. Correo externo para poder enviar correos a gente de corporativo y RECIBIR correos externos. | Resuelto |
+| **PI-08** | ¿Qué procesos administrativos necesitan control manual? — Altas, bajas, modificaciones, permisos y archivos manuales; automatizar facturas solicitadas. **Respuesta (11 dic 2026; prototipo, pestaña PI):** todo lo de v0.3 | Resuelto |
 
 ### 9.2. Pedidos y actividad comercial
 
 | **ID**    | **Cuestión pendiente**                                                                                                                                   | **Estado** |
 |-----------|----------------------------------------------------------------------------------------------------------------------------------------------------------|------------|
 | **PI-09** | ¿Se necesita una tienda online completa o únicamente un portal logístico? — Distribución mediante dropshipping; sin tienda propia.                       | Resuelto   |
-| **PI-10** | ¿Cómo se registrarán los pedidos recibidos por teléfono y correo electrónico?                                                                            | Pendiente  |
+| **PI-10** | ¿Cómo se registrarán los pedidos recibidos por teléfono y correo electrónico? **Respuesta (11 dic 2026; prototipo, pestaña PI):** igual que los recibidos online | Resuelto |
 | **PI-11** | ¿Qué información debe contener cada pedido y paquete? — Pedido comercial: cliente, artículos, precio, fecha, total e impuestos; faltan datos de paquete. | Parcial    |
-| **PI-12** | ¿Cuáles serán los estados de un pedido?                                                                                                                  | Pendiente  |
-| **PI-13** | ¿Un pedido puede contener varios paquetes?                                                                                                               | Pendiente  |
-| **PI-14** | ¿Cómo se diferencia un pedido comercial de una solicitud de envío particular?                                                                            | Pendiente  |
-| **PI-15** | ¿Qué tipos de paquetería existen (cartas, paquetes, etc.) y cómo se calculan sus tarifas de envío?                                                       | Parcial    |
-| **PI-16** | ¿Qué significa exactamente que la empresa se autoabastece?                                                                                               | Pendiente  |
+| **PI-12** | ¿Cuáles serán los estados de un pedido? **Respuesta (11 dic 2026; prototipo, pestaña PI):** en preparacion, preparado, enviado, en reparto, recibido, problema o fallo. | Resuelto |
+| **PI-13** | ¿Un pedido puede contener varios paquetes? **Respuesta (11 dic 2026; prototipo, pestaña PI):** si | Resuelto |
+| **PI-14** | ¿Cómo se diferencia un pedido comercial de una solicitud de envío particular? **Respuesta (11 dic 2026; prototipo, pestaña PI):** por etiqueta | Resuelto |
+| **PI-15** | ¿Qué tipos de paquetería existen (cartas, paquetes, etc.) y cómo se calculan sus tarifas de envío? **Respuesta (11 dic 2026; prototipo, pestaña PI):** tarifa fija customizable, tamaños de paquete y pesos | Parcial |
+| **PI-16** | ¿Qué significa exactamente que la empresa se autoabastece? **Respuesta (11 dic 2026; prototipo, pestaña PI):** que pueden comprar stock para tener en su inventario | Resuelto |
 
 ### 9.3. Almacén e inventario
 
 | **ID**    | **Cuestión pendiente**                                                                                                    | **Estado** |
 |-----------|---------------------------------------------------------------------------------------------------------------------------|------------|
-| **PI-17** | ¿Cómo está organizado físicamente el almacén?                                                                             | Pendiente  |
-| **PI-18** | ¿Hay que registrar la ubicación exacta de cada paquete?                                                                   | Pendiente  |
-| **PI-19** | ¿Cómo se realizan las entradas y salidas de mercancía?                                                                    | Pendiente  |
-| **PI-20** | ¿Hay que gestionar el stock de artículos además de los paquetes? — Sí, stock de artículos y alertas de existencias bajas. | Resuelto   |
-| **PI-21** | ¿Cómo se gestionan los paquetes perdidos o dañados?                                                                       | Pendiente  |
-| **PI-22** | ¿Cómo se realizan los inventarios?                                                                                        | Pendiente  |
-| **PI-23** | ¿Existe realmente una cinta transportadora que deba integrarse con el software?                                           | Pendiente  |
+| **PI-17** | ¿Cómo está organizado físicamente el almacén? **Respuesta (11 dic 2026; prototipo, pestaña PI):** como un almacen normal | Resuelto |
+| **PI-18** | ¿Hay que registrar la ubicación exacta de cada paquete? **Respuesta (11 dic 2026; prototipo, pestaña PI):** dentro de lo posible | Resuelto |
+| **PI-19** | ¿Cómo se realizan las entradas y salidas de mercancía? **Respuesta (11 dic 2026; prototipo, pestaña PI):** por orden de ruta las salidas, las entradas segun envien | Resuelto |
+| **PI-20** | ¿Hay que gestionar el stock de artículos además de los paquetes? — Sí, stock de artículos y alertas de existencias bajas. **Respuesta (11 dic 2026; prototipo, pestaña PI):** si | Resuelto |
+| **PI-21** | ¿Cómo se gestionan los paquetes perdidos o dañados? **Respuesta (11 dic 2026; prototipo, pestaña PI):** se gestiona y registra la incidencia segun ubicacion emitida por el repartidor o si es en almacen. | Resuelto |
+| **PI-22** | ¿Cómo se realizan los inventarios? **Respuesta (11 dic 2026; prototipo, pestaña PI):** automatizados, escaneando qr en la entrada | Resuelto |
+| **PI-23** | ¿Existe realmente una cinta transportadora que deba integrarse con el software? **Respuesta (11 dic 2026; prototipo, pestaña PI):** supuestamente si | Resuelto |
 
 ### 9.4. Vehículos y rutas
 
 | **ID**    | **Cuestión pendiente**                                                                                                                    | **Estado** |
 |-----------|-------------------------------------------------------------------------------------------------------------------------------------------|------------|
 | **PI-24** | ¿Cuántos vehículos tienen y de qué tipos? — 10 furgonetas.                                                                                | Resuelto   |
-| **PI-25** | ¿Cuál es la capacidad de carga de cada vehículo?                                                                                          | Pendiente  |
-| **PI-26** | ¿Qué información se debe registrar de cada vehículo?                                                                                      | Pendiente  |
-| **PI-27** | ¿Cuántos repartidores existen?                                                                                                            | Pendiente  |
-| **PI-28** | ¿Qué horarios y zonas de reparto tienen?                                                                                                  | Pendiente  |
-| **PI-29** | ¿Qué criterio debe priorizar la optimización de rutas: distancia, tiempo o coste?                                                         | Pendiente  |
+| **PI-25** | ¿Cuál es la capacidad de carga de cada vehículo? **Respuesta (11 dic 2026; prototipo, pestaña PI):** 500kg | Resuelto |
+| **PI-26** | ¿Qué información se debe registrar de cada vehículo? **Respuesta (11 dic 2026; prototipo, pestaña PI):** estado, matricula, conductor asignado, localizacion, taller asignado, kms realizados | Resuelto |
+| **PI-27** | ¿Cuántos repartidores existen? **Respuesta (11 dic 2026; prototipo, pestaña PI):** 15 | Resuelto |
+| **PI-28** | ¿Qué horarios y zonas de reparto tienen? **Respuesta (11 dic 2026; prototipo, pestaña PI):** simulado | Resuelto |
+| **PI-29** | ¿Qué criterio debe priorizar la optimización de rutas: distancia, tiempo o coste? **Respuesta (11 dic 2026; prototipo, pestaña PI):** distancia y tiempo | Resuelto |
 | **PI-30** | ¿Se podrán modificar manualmente las rutas automáticas? — Administración puede añadir y modificar paradas; aviso si quedan fuera de ruta. | Resuelto   |
-| **PI-31** | ¿Cómo se calcularán las fechas estimadas de entrega?                                                                                      | Pendiente  |
-| **PI-32** | ¿Qué indicadores se utilizarán para medir la efectividad del reparto?                                                                     | Pendiente  |
+| **PI-31** | ¿Cómo se calcularán las fechas estimadas de entrega? **Respuesta (11 dic 2026; prototipo, pestaña PI):** por distancia | Resuelto |
+| **PI-32** | ¿Qué indicadores se utilizarán para medir la efectividad del reparto? **Respuesta (11 dic 2026; prototipo, pestaña PI):** tu mandas | Resuelto |
 
 ### 9.5. Seguimiento y simulación
 
 | **ID**    | **Cuestión pendiente**                                                                                                                         | **Estado** |
 |-----------|------------------------------------------------------------------------------------------------------------------------------------------------|------------|
-| **PI-33** | ¿El seguimiento real se realizará mediante GPS del móvil o dispositivos del vehículo?                                                          | Pendiente  |
+| **PI-33** | ¿El seguimiento real se realizará mediante GPS del móvil o dispositivos del vehículo? **Respuesta (11 dic 2026; prototipo, pestaña PI):** gps del movil | Resuelto |
 | **PI-34** | ¿Cómo debe funcionar exactamente la simulación? — Simulación de vehículos y mapa para cliente a menos de siete paradas; falta diseño.          | Parcial    |
-| **PI-35** | ¿Cada cuánto tiempo se actualizará la ubicación?                                                                                               | Pendiente  |
-| **PI-36** | ¿Qué umbral de desviación activa la alerta? Se mencionaron 50 km como estimación, no como valor definitivo; concretar frecuencia y tolerancia. | Parcial    |
-| **PI-37** | ¿Cómo se controlarán las paradas prolongadas y los descansos autorizados?                                                                      | Pendiente  |
-| **PI-38** | ¿Quién recibirá las alertas? — Administración recibe advertencias de nuevas paradas fuera de ruta; resto por concretar.                        | Parcial    |
-| **PI-39** | ¿Cómo debe funcionar el sistema si se pierde la conexión?                                                                                      | Pendiente  |
-| **PI-40** | ¿Qué límites de privacidad se aplicarán al seguimiento de trabajadores?                                                                        | Pendiente  |
+| **PI-35** | ¿Cada cuánto tiempo se actualizará la ubicación? **Respuesta (11 dic 2026; prototipo, pestaña PI):** 1 minuto | Resuelto |
+| **PI-36** | ¿Qué umbral de desviación activa la alerta? Se mencionaron 50 km como estimación, no como valor definitivo; concretar frecuencia y tolerancia. **Respuesta (11 dic 2026; prototipo, pestaña PI):** 50 km aprox | Parcial |
+| **PI-37** | ¿Cómo se controlarán las paradas prolongadas y los descansos autorizados? **Respuesta (11 dic 2026; prototipo, pestaña PI):** por tiempo cronometrado activado por conductor | Resuelto |
+| **PI-38** | ¿Quién recibirá las alertas? — Administración recibe advertencias de nuevas paradas fuera de ruta; resto por concretar. **Respuesta (11 dic 2026; prototipo, pestaña PI):** administracion y jefes de departamento, y kefe supremo | Parcial |
+| **PI-39** | ¿Cómo debe funcionar el sistema si se pierde la conexión? **Respuesta (11 dic 2026; prototipo, pestaña PI):** local | Resuelto |
+| **PI-40** | ¿Qué límites de privacidad se aplicarán al seguimiento de trabajadores? **Respuesta (11 dic 2026; prototipo, pestaña PI):** los posibles | Resuelto |
 
 ### 9.6. Puntos de recogida
 
 | **ID**    | **Cuestión pendiente**                                                                          | **Estado** |
 |-----------|-------------------------------------------------------------------------------------------------|------------|
-| **PI-41** | ¿Qué datos debe proporcionar un comercio para solicitar el alta?                                | Pendiente  |
-| **PI-42** | El administrador aprueba las solicitudes de puntos de recogida. ¿Qué criterios y pasos utiliza? | Parcial    |
-| **PI-43** | ¿Cada punto tendrá capacidad máxima de almacenamiento?                                          | Pendiente  |
-| **PI-44** | ¿Qué horarios tendrá cada punto?                                                                | Pendiente  |
-| **PI-45** | ¿Cuánto tiempo puede permanecer un paquete en un punto de recogida?                             | Pendiente  |
-| **PI-46** | ¿Qué sucede con los paquetes que nadie recoge?                                                  | Pendiente  |
-| **PI-47** | ¿Los comercios reciben una comisión por gestionar paquetes?                                     | Pendiente  |
-| **PI-48** | ¿Cómo se identifica al cliente que recoge el paquete?                                           | Pendiente  |
+| **PI-41** | ¿Qué datos debe proporcionar un comercio para solicitar el alta? **Respuesta (11 dic 2026; prototipo, pestaña PI):** cif, direccion, nombre, reseñas | Resuelto |
+| **PI-42** | El administrador aprueba las solicitudes de puntos de recogida. ¿Qué criterios y pasos utiliza? **Respuesta (11 dic 2026; prototipo, pestaña PI):** criterio propio segun informacion recibida | Parcial |
+| **PI-43** | ¿Cada punto tendrá capacidad máxima de almacenamiento? **Respuesta (11 dic 2026; prototipo, pestaña PI):** si | Resuelto |
+| **PI-44** | ¿Qué horarios tendrá cada punto? **Respuesta (11 dic 2026; prototipo, pestaña PI):** los propios de apertura | Resuelto |
+| **PI-45** | ¿Cuánto tiempo puede permanecer un paquete en un punto de recogida? **Respuesta (11 dic 2026; prototipo, pestaña PI):** 3 dias | Resuelto |
+| **PI-46** | ¿Qué sucede con los paquetes que nadie recoge? **Respuesta (11 dic 2026; prototipo, pestaña PI):** se devuelven a almacen | Resuelto |
+| **PI-47** | ¿Los comercios reciben una comisión por gestionar paquetes? **Respuesta (11 dic 2026; prototipo, pestaña PI):** si | Resuelto |
+| **PI-48** | ¿Cómo se identifica al cliente que recoge el paquete? **Respuesta (11 dic 2026; prototipo, pestaña PI):** dni, firma nombre | Resuelto |
 
 ### 9.7. Entregas, devoluciones e incidencias
 
 | **ID**    | **Cuestión pendiente**                                                                                                           | **Estado** |
 |-----------|----------------------------------------------------------------------------------------------------------------------------------|------------|
-| **PI-49** | ¿Qué ocurre si el destinatario no está disponible?                                                                               | Pendiente  |
-| **PI-50** | ¿Cuántos intentos de entrega se permiten?                                                                                        | Pendiente  |
-| **PI-51** | ¿Puede recibir el paquete otra persona?                                                                                          | Pendiente  |
-| **PI-52** | ¿Cómo se debe registrar el DNI del receptor?                                                                                     | Pendiente  |
-| **PI-53** | ¿Qué sucede si el cliente se niega a firmar?                                                                                     | Pendiente  |
-| **PI-54** | ¿Qué motivos de devolución existen?                                                                                              | Pendiente  |
-| **PI-55** | ¿Desde qué momento se cuentan los tres días de devolución solicitados?                                                           | Pendiente  |
-| **PI-56** | ¿Existen excepciones al pago o al plazo de devolución?                                                                           | Pendiente  |
-| **PI-57** | ¿Qué sucede con el dinero de un pedido cancelado?                                                                                | Pendiente  |
+| **PI-49** | ¿Qué ocurre si el destinatario no está disponible? **Respuesta (11 dic 2026; prototipo, pestaña PI):** se avisa a destinatario, se pregunta localizacion para dejar paquete o se devuelve a almacen o se intenta entregar de nuevo si coincide con ruta de ida o vuelta y entra dentro del horario del repartidor | Resuelto |
+| **PI-50** | ¿Cuántos intentos de entrega se permiten? **Respuesta (11 dic 2026; prototipo, pestaña PI):** 2 | Resuelto |
+| **PI-51** | ¿Puede recibir el paquete otra persona? **Respuesta (11 dic 2026; prototipo, pestaña PI):** si, con autorizacion | Resuelto |
+| **PI-52** | ¿Cómo se debe registrar el DNI del receptor? **Respuesta (11 dic 2026; prototipo, pestaña PI):** a mano o escaneado | Resuelto |
+| **PI-53** | ¿Qué sucede si el cliente se niega a firmar? **Respuesta (11 dic 2026; prototipo, pestaña PI):** no se entrega | Resuelto |
+| **PI-54** | ¿Qué motivos de devolución existen? **Respuesta (11 dic 2026; prototipo, pestaña PI):** mal funcionamiento, equivocado, viene roto, lo he encontrado mas barato | Resuelto |
+| **PI-55** | ¿Desde qué momento se cuentan los tres días de devolución solicitados? **Respuesta (11 dic 2026; prototipo, pestaña PI):** desde que se recibe | Resuelto |
+| **PI-56** | ¿Existen excepciones al pago o al plazo de devolución? **Respuesta (11 dic 2026; prototipo, pestaña PI):** no | Resuelto |
+| **PI-57** | ¿Qué sucede con el dinero de un pedido cancelado? **Respuesta (11 dic 2026; prototipo, pestaña PI):** se devuelve al comprador descontando el envio | Resuelto |
 | **PI-58** | ¿Quién gestiona y resuelve las incidencias? — Gestión atiende reclamaciones y reembolsos; falta flujo de incidencias logísticas. | Parcial    |
 
 ### 9.8. Pagos y facturación
 
 | **ID**    | **Cuestión pendiente**                                                                                                                        | **Estado** |
 |-----------|-----------------------------------------------------------------------------------------------------------------------------------------------|------------|
-| **PI-59** | ¿Debe integrarse Redsys en todas las operaciones de pago?                                                                                     | Pendiente  |
+| **PI-59** | ¿Debe integrarse Redsys en todas las operaciones de pago? **Respuesta (11 dic 2026; prototipo, pestaña PI):** si | Resuelto |
 | **PI-60** | ¿Qué métodos de pago se aceptarán? — Efectivo, tarjeta, plazos y pagos acumulados.                                                            | Resuelto   |
-| **PI-62** | ¿Cómo se calcula el precio de las devoluciones?                                                                                               | Pendiente  |
-| **PI-63** | ¿Qué clientes pueden acumular pagos? — Pago acumulado como modalidad; criterios de autorización pendientes.                                   | Parcial    |
-| **PI-64** | ¿Quién puede autorizar pagos aplazados?                                                                                                       | Pendiente  |
-| **PI-65** | ¿Qué sucede si un cliente no paga en la fecha acordada?                                                                                       | Pendiente  |
-| **PI-66** | ¿Las facturas deben generarse automáticamente o manualmente? — Automatizar generación a solicitud del cliente; concretar emisión y controles. | Parcial    |
+| **PI-62** | ¿Cómo se calcula el precio de las devoluciones? **Respuesta (11 dic 2026; prototipo, pestaña PI):** precio del producto menos el del envio | Resuelto |
+| **PI-63** | ¿Qué clientes pueden acumular pagos? — Pago acumulado como modalidad; criterios de autorización pendientes. **Respuesta (11 dic 2026; prototipo, pestaña PI):** clientes autorizados por administracion | Resuelto |
+| **PI-64** | ¿Quién puede autorizar pagos aplazados? **Respuesta (11 dic 2026; prototipo, pestaña PI):** adminstracion, super admin, jefes de departamento | Resuelto |
+| **PI-65** | ¿Qué sucede si un cliente no paga en la fecha acordada? **Respuesta (11 dic 2026; prototipo, pestaña PI):** se le avisa | Resuelto |
+| **PI-66** | ¿Las facturas deben generarse automáticamente o manualmente? — Automatizar generación a solicitud del cliente; concretar emisión y controles. **Respuesta (11 dic 2026; prototipo, pestaña PI):** automaticamente | Parcial |
 
 ### 9.9. Usuarios, seguridad y tecnología
 
 | **ID**    | **Cuestión pendiente**                                                                                                                                                                                                  | **Estado** |
 |-----------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|------------|
 | **PI-67** | ¿Qué matriz de permisos tendrá cada rol y departamento? Concesión manual, acceso transversal de jefes y restricciones sobre datos sensibles; concretar consulta, modificación y eliminación, incluidas las excepciones. | Parcial    |
-| **PI-68** | ¿Cómo se registran y autentican los usuarios? — Cuenta corporativa como identidad de acceso; alta y autenticación por concretar.                                                                                        | Parcial    |
-| **PI-69** | ¿Cómo se recuperan las contraseñas?                                                                                                                                                                                     | Pendiente  |
-| **PI-70** | ¿Qué información puede consultar un cliente no registrado?                                                                                                                                                              | Pendiente  |
-| **PI-71** | ¿Cómo se verificará que ese cliente puede consultar el envío?                                                                                                                                                           | Pendiente  |
-| **PI-72** | ¿Se necesita aplicación web, móvil y de escritorio, o solo dos de ellas?                                                                                                                                                | Pendiente  |
-| **PI-73** | ¿Qué dispositivos utilizan los repartidores?                                                                                                                                                                            | Pendiente  |
-| **PI-74** | ¿Cómo se realizarán las copias de seguridad?                                                                                                                                                                            | Pendiente  |
-| **PI-75** | ¿Cuánto tiempo debe conservarse la información?                                                                                                                                                                         | Pendiente  |
-| **PI-76** | ¿Cuántos usuarios externos se espera que utilicen el sistema? — 200–300 clientes mensuales; falta concurrencia y usuarios externos totales.                                                                             | Parcial    |
-| **PI-77** | ¿Qué canales se utilizarán para las notificaciones? — Correo corporativo, mensajería y avisos al repartidor; definir canales por evento.                                                                                | Parcial    |
+| **PI-68** | ¿Cómo se registran y autentican los usuarios? — Cuenta corporativa como identidad de acceso; alta y autenticación por concretar. **Respuesta (11 dic 2026; prototipo, pestaña PI):** alta a traves de administracion, jefatura o jefe supremo, solo ellos pueden dar de alta | Resuelto |
+| **PI-69** | ¿Cómo se recuperan las contraseñas? **Respuesta (11 dic 2026; prototipo, pestaña PI):** desde administracion | Resuelto |
+| **PI-70** | ¿Qué información puede consultar un cliente no registrado? **Respuesta (11 dic 2026; prototipo, pestaña PI):** estado de su pedido, cancelarlo, devolverlo | Resuelto |
+| **PI-71** | ¿Cómo se verificará que ese cliente puede consultar el envío? **Respuesta (11 dic 2026; prototipo, pestaña PI):** un codigo enviado a su correo con el numero de pedido y la informacion necesaria | Resuelto |
+| **PI-72** | ¿Se necesita aplicación web, móvil y de escritorio, o solo dos de ellas? **Respuesta (11 dic 2026; prototipo, pestaña PI):** movil, web o escritorio, aun estamos debatiendo esto | Resuelto |
+| **PI-73** | ¿Qué dispositivos utilizan los repartidores? **Respuesta (11 dic 2026; prototipo, pestaña PI):** moviles corporativos | Resuelto |
+| **PI-74** | ¿Cómo se realizarán las copias de seguridad? **Respuesta (11 dic 2026; prototipo, pestaña PI):** diariamente | Resuelto |
+| **PI-75** | ¿Cuánto tiempo debe conservarse la información? **Respuesta (11 dic 2026; prototipo, pestaña PI):** lo permitido por proteccion de datos | Resuelto |
+| **PI-76** | ¿Cuántos usuarios externos se espera que utilicen el sistema? — 200–300 clientes mensuales; falta concurrencia y usuarios externos totales. **Respuesta (11 dic 2026; prototipo, pestaña PI):** 300-500 mensuales | Resuelto |
+| **PI-77** | ¿Qué canales se utilizarán para las notificaciones? — Correo corporativo, mensajería y avisos al repartidor; definir canales por evento. **Respuesta (11 dic 2026; prototipo, pestaña PI):** desde el propio erp | Resuelto |
 
 ### 9.10. Proyecto y metodología Scrum
 
 | **ID**    | **Cuestión pendiente**                                                                                                                                                              | **Estado** |
 |-----------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|------------|
-| **PI-78** | ¿Cuál es la fecha límite de entrega?                                                                                                                                                | Pendiente  |
-| **PI-79** | ¿Cuál es el presupuesto disponible?                                                                                                                                                 | Pendiente  |
+| **PI-78** | ¿Cuál es la fecha límite de entrega? **Respuesta (11 dic 2026; prototipo, pestaña PI):** sin problema | Resuelto |
+| **PI-79** | ¿Cuál es el presupuesto disponible? **Respuesta (11 dic 2026; prototipo, pestaña PI):** infinito | Resuelto |
 | **PI-80** | ¿Qué funcionalidades exactas debe incluir la primera versión? — Gestión: comunicación externa, mensajería interna y archivos; logística: cliente y puntos físicos. Falta MVP común. | Parcial    |
-| **PI-81** | ¿Quién validará las funcionalidades de cada Sprint?                                                                                                                                 | Pendiente  |
-| **PI-82** | ¿Cómo se medirá el éxito del proyecto?                                                                                                                                              | Pendiente  |
-| **PI-83** | ¿Qué criterios debe cumplir el software para ser aceptado?                                                                                                                          | Pendiente  |
-| **PI-84** | Se solicita un manual; si el software es complejo puede ser necesaria formación. ¿Qué alcance tendrá cada uno?                                                                      | Parcial    |
-| **PI-85** | ¿Qué elementos de la imagen corporativa deben renovarse?                                                                                                                            | Pendiente  |
+| **PI-81** | ¿Quién validará las funcionalidades de cada Sprint? **Respuesta (11 dic 2026; prototipo, pestaña PI):** indiferente | Resuelto |
+| **PI-82** | ¿Cómo se medirá el éxito del proyecto? **Respuesta (11 dic 2026; prototipo, pestaña PI):** indiferente | Resuelto |
+| **PI-83** | ¿Qué criterios debe cumplir el software para ser aceptado? **Respuesta (11 dic 2026; prototipo, pestaña PI):** indiferente | Resuelto |
+| **PI-84** | Se solicita un manual; si el software es complejo puede ser necesaria formación. ¿Qué alcance tendrá cada uno? **Respuesta (11 dic 2026; prototipo, pestaña PI):** manual completo, totalmente explicado todo | Resuelto |
+| **PI-85** | ¿Qué elementos de la imagen corporativa deben renovarse? **Respuesta (11 dic 2026; prototipo, pestaña PI):** todos | Resuelto |
 
 ### 9.11. Correo corporativo y mensajería
 
 | **ID**    | **Cuestión pendiente**                                                                                       | **Estado** |
 |-----------|--------------------------------------------------------------------------------------------------------------|------------|
-| **PI-86** | ¿Se construirá un sistema de correo real, se integrará un proveedor existente o se simulará para la entrega? | Pendiente  |
-| **PI-87** | ¿Quién crea cuentas internas y externas, y quién administra el círculo de confianza?                         | Pendiente  |
-| **PI-88** | ¿Qué reglas de filtrado, spam, adjuntos y límites debe aplicar el correo?                                    | Pendiente  |
-| **PI-89** | ¿Qué proceso de alta permite autorizar a un cliente o proveedor como contacto externo?                       | Pendiente  |
-| **PI-90** | ¿La mensajería interna es independiente del correo? ¿Incluye grupos, adjuntos, historial y avisos?           | Pendiente  |
+| **PI-86** | ¿Se construirá un sistema de correo real, se integrará un proveedor existente o se simulará para la entrega? **Respuesta (11 dic 2026; prototipo, pestaña PI):** se simula para la entrega | Resuelto |
+| **PI-87** | ¿Quién crea cuentas internas y externas, y quién administra el círculo de confianza? **Respuesta (11 dic 2026; prototipo, pestaña PI):** administracion, autorizados y superadmin | Resuelto |
+| **PI-88** | ¿Qué reglas de filtrado, spam, adjuntos y límites debe aplicar el correo? **Respuesta (11 dic 2026; prototipo, pestaña PI):** filtros de spam de gmail por ejemplo | Resuelto |
+| **PI-89** | ¿Qué proceso de alta permite autorizar a un cliente o proveedor como contacto externo? **Respuesta (11 dic 2026; prototipo, pestaña PI):** manual por aministrascion, jefes de dept, super admin | Resuelto |
+| **PI-90** | ¿La mensajería interna es independiente del correo? ¿Incluye grupos, adjuntos, historial y avisos? **Respuesta (11 dic 2026; prototipo, pestaña PI):** no, va todo por correo. Confirmado: la mensajería interna es el correo electrónico corporativo (RF-100). | Resuelto |
 
 ### 9.12. Documentación y permisos
 
 | **ID**    | **Cuestión pendiente**                                                                                  | **Estado** |
 |-----------|---------------------------------------------------------------------------------------------------------|------------|
-| **PI-91** | ¿Qué propiedades, estructura de carpetas, nombres y filtros deben usar los documentos?                  | Pendiente  |
-| **PI-92** | ¿Se requiere edición de archivos dentro de la aplicación o únicamente subir, descargar y eliminar?      | Pendiente  |
-| **PI-93** | ¿Qué ocurre al eliminar un archivo: papelera, recuperación, borrado definitivo y plazo de conservación? | Pendiente  |
+| **PI-91** | ¿Qué propiedades, estructura de carpetas, nombres y filtros deben usar los documentos? **Respuesta (11 dic 2026; prototipo, pestaña PI):** una reconocible | Resuelto |
+| **PI-92** | ¿Se requiere edición de archivos dentro de la aplicación o únicamente subir, descargar y eliminar? **Respuesta (11 dic 2026; prototipo, pestaña PI):** si es posible editar, mejor | Resuelto |
+| **PI-93** | ¿Qué ocurre al eliminar un archivo: papelera, recuperación, borrado definitivo y plazo de conservación? **Respuesta (11 dic 2026; prototipo, pestaña PI):** plazo de recuperacion de 1 semana | Resuelto |
 | **PI-94** | ¿Qué datos registra la auditoría, quién puede consultarla y durante cuánto tiempo?                      | Pendiente  |
-| **PI-96** | ¿Qué formatos, tamaños máximos, almacenamiento y versiones de archivos se necesitan?                    | Pendiente  |
+| **PI-96** | ¿Qué formatos, tamaños máximos, almacenamiento y versiones de archivos se necesitan? **Respuesta (11 dic 2026; prototipo, pestaña PI):** todos los posibles, almacenamiento sin limte | Resuelto |
 
 ### 9.13. Gestión comercial y económica
 
 | **ID**     | **Cuestión pendiente**                                                                                                                                                       | **Estado** |
 |------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|------------|
-| **PI-97**  | Definir identificadores, campos obligatorios y validaciones comunes de clientes, empleados, proveedores y artículos; los detalles de cada ficha se recogen en PI-02 a PI-04. | Pendiente  |
-| **PI-98**  | ¿Qué diferencia existe entre la baja de un registro y su eliminación definitiva?                                                                                             | Pendiente  |
-| **PI-99**  | ¿Cómo se gestionan compras, ventas y proveedores en el flujo de dropshipping?                                                                                                | Pendiente  |
-| **PI-100** | ¿Cómo se calcula el stock y cuándo se considera bajo? ¿Quién recibe el aviso?                                                                                                | Pendiente  |
-| **PI-101** | ¿Qué operaciones de RR. HH. y contabilidad entran en la primera versión?                                                                                                     | Pendiente  |
-| **PI-102** | ¿Cuándo se generan los albaranes, qué ocurre con entregas parciales y cómo se agrupan facturas?                                                                              | Pendiente  |
-| **PI-103** | ¿Cómo se configura y valida el periodo de facturación de hasta tres meses según cliente, distinguiéndolo del vencimiento de pago?                                            | Pendiente  |
-| **PI-104** | ¿Cómo se registran pagos parciales, vencimientos, impuestos, reembolsos y rectificaciones?                                                                                   | Pendiente  |
-| **PI-105** | ¿Qué indicadores, filtros y acciones exactas debe incluir el panel de administración?                                                                                        | Pendiente  |
+| **PI-97** | Definir identificadores, campos obligatorios y validaciones comunes de clientes, empleados, proveedores y artículos; los detalles de cada ficha se recogen en PI-02 a PI-04. **Respuesta (11 dic 2026; «defínelo tú»; propuesta de Claude):** Delegado al equipo. Propuesta provisional: Identificador interno correlativo con prefijo (CLI-000123, EMP-, PRV-, ART-) más documento fiscal único (DNI/NIE/CIF) en clientes, empleados y proveedores, y SKU/EAN en artículos. Campos obligatorios comunes: nombre o razón social, documento fiscal, correo, teléfono, dirección, estado (alta/baja) y fecha de alta. Validaciones: letra de DNI/NIE y formato de CIF, correo válido, teléfono de 9 dígitos o con prefijo internacional, código postal de 5 dígitos, sin duplicados de documento fiscal ni de correo, precios ≥ 0 con dos decimales y existencias enteras ≥ 0. | Resuelto |
+| **PI-98** | ¿Qué diferencia existe entre la baja de un registro y su eliminación definitiva? **Respuesta (11 dic 2026; prototipo, pestaña PI):** baja permite alta posterior, eliminacion es definitiva | Resuelto |
+| **PI-99** | ¿Cómo se gestionan compras, ventas y proveedores en el flujo de dropshipping? **Respuesta (11 dic 2026; «defínelo tú»; propuesta de Claude):** Delegado al equipo. Propuesta provisional: amaSón vende al cliente y cada artículo tiene un proveedor preferente y un precio de compra. Al confirmar un pedido comercial, si no hay stock propio (PI-16) se genera automáticamente un pedido de compra al proveedor. El proveedor envía la mercancía al centro logístico, donde se etiqueta con QR y sale con la logística propia para mantener la trazabilidad. Se registran la factura del proveedor (compra) y la del cliente (venta); el margen es venta menos compra. | Resuelto |
+| **PI-100** | ¿Cómo se calcula el stock y cuándo se considera bajo? ¿Quién recibe el aviso? **Respuesta (11 dic 2026; prototipo, pestaña PI):** se calcula automaticamente segun entradas y salidas, se recibe el aviso en los departamentos correspondientes, menos de 50 unidades deberia considerarse bajo stock en ciertos productos, debe dejar personalizarlo. | Resuelto |
+| **PI-101** | ¿Qué operaciones de RR. HH. y contabilidad entran en la primera versión? **Respuesta (11 dic 2026; «defínelo tú»; propuesta de Claude):** Delegado al equipo. Propuesta provisional: Primera versión de RR. HH.: fichas de empleado (PI-03), alta y baja, departamento y rol, y un calendario sencillo de horarios y vacaciones; contratos y nóminas solo se archivan como documentos, sin cálculo de nóminas. Contabilidad: registro de facturas emitidas y recibidas, cobros y pagos, resumen trimestral de IVA repercutido y soportado y exportación a Excel para la gestoría; sin asientos contables completos en esta versión. | Resuelto |
+| **PI-102** | ¿Cuándo se generan los albaranes, qué ocurre con entregas parciales y cómo se agrupan facturas? **Respuesta (11 dic 2026; «defínelo tú»; propuesta de Claude):** Delegado al equipo. Propuesta provisional: El albarán se genera al salir la mercancía del almacén (de preparado a enviado), uno por cada salida. Si un pedido sale en varias veces, cada albarán recoge solo las líneas enviadas y el pedido queda como parcialmente servido. La factura agrupa los albaranes aún no facturados del mismo cliente: al momento por defecto o al cierre de su periodo de facturación (PI-103). Un albarán solo puede estar en una factura. | Resuelto |
+| **PI-103** | ¿Cómo se configura y valida el periodo de facturación de hasta tres meses según cliente, distinguiéndolo del vencimiento de pago? **Respuesta (11 dic 2026; «defínelo tú»; propuesta de Claude):** Delegado al equipo. Propuesta provisional: En la ficha del cliente se configuran dos datos distintos: el periodo de facturación (por envío, mensual, bimestral o trimestral; máximo 3 meses, RN-23) y el vencimiento en días desde la fecha de factura (por ejemplo, 30). Al cerrar el periodo el sistema prepara la factura agrupada y administración la revisa y emite (RF-123). Solo los roles que autorizan aplazados (PI-64) pueden cambiar el periodo, y el cambio queda en auditoría (RF-106). | Resuelto |
+| **PI-104** | ¿Cómo se registran pagos parciales, vencimientos, impuestos, reembolsos y rectificaciones? **Respuesta (11 dic 2026; «defínelo tú»; propuesta de Claude):** Delegado al equipo. Propuesta provisional: Cada factura tiene estado de cobro: pendiente, parcial, pagada o vencida. Se admiten varios cobros por factura (fecha, importe y método) y el saldo se calcula solo. Al vencer se avisa al cliente y a administración (PI-65). El IVA va por línea con tipo configurable (21, 10, 4 % o exento). Los reembolsos se registran vinculados a la factura y al motivo (PI-57, PI-62). Una factura emitida no se edita: se corrige con una factura rectificativa de serie propia que referencia la original. | Resuelto |
+| **PI-105** | ¿Qué indicadores, filtros y acciones exactas debe incluir el panel de administración? **Respuesta (11 dic 2026; prototipo, pestaña PI):** todos los posibles | Resuelto |
 
 ### 9.14. Nuevas operaciones logísticas
 
 | **ID**     | **Cuestión pendiente**                                                                                                                                                                                                | **Estado** |
 |------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|------------|
-| **PI-106** | ¿Quién puede iniciar mensajes entre cliente, repartidor y administración? ¿Cómo se protege la información de contacto?                                                                                                | Pendiente  |
-| **PI-107** | ¿Qué ocurre si el repartidor no recibe o no confirma un cambio de ruta?                                                                                                                                               | Pendiente  |
-| **PI-108** | ¿Qué criterio define que una parada está fuera de ruta y cómo se recalculan las estimaciones?                                                                                                                         | Pendiente  |
-| **PI-109** | ¿Las siete paradas se cuentan antes de la entrega o incluyen la parada del cliente? ¿Cuándo deja de mostrarse el mapa?                                                                                                | Pendiente  |
-| **PI-110** | ¿Cómo se simula la ubicación y qué nivel de precisión se mostrará al cliente?                                                                                                                                         | Pendiente  |
-| **PI-111** | ¿Hay que gestionar averías, revisiones y mantenimiento de las diez furgonetas o únicamente sus datos?                                                                                                                 | Pendiente  |
-| **PI-112** | ¿Qué excepciones legales y operativas se aplican al plazo y coste de devolución, verificación del DNI, seguimiento de trabajadores, auditoría y facturación? Validar con responsable competente antes de desarrollar. | Pendiente  |
+| **PI-106** | ¿Quién puede iniciar mensajes entre cliente, repartidor y administración? ¿Cómo se protege la información de contacto? **Respuesta (11 dic 2026; «defínelo tú»; propuesta de Claude):** Delegado al equipo. Propuesta provisional: El repartidor puede iniciar contacto con el cliente (aviso de llegada o ausencia) y el cliente puede escribir al repartidor solo mientras su envío está en reparto; administración puede escribir a ambos. El contacto pasa por la aplicación, que no muestra teléfonos ni correos personales: se usan canales corporativos. El canal se cierra al confirmar la entrega y los mensajes quedan asociados al envío. | Resuelto |
+| **PI-107** | ¿Qué ocurre si el repartidor no recibe o no confirma un cambio de ruta? **Respuesta (11 dic 2026; prototipo, pestaña PI):** se le avisa y se le puede llamar | Resuelto |
+| **PI-108** | ¿Qué criterio define que una parada está fuera de ruta y cómo se recalculan las estimaciones? **Respuesta (11 dic 2026; «defínelo tú»; propuesta de Claude):** Delegado al equipo. Propuesta provisional: Una parada está fuera de ruta si cae fuera de la zona asignada a la ruta o si añadirla alarga el recorrido más de un 15 % o de 5 km (valores configurables). Al añadirla se recalcula el orden de paradas y la hora estimada de las siguientes con distancia y velocidad media (PI-31); se avisa a los clientes cuya estimación cambie más de 30 minutos. | Resuelto |
+| **PI-109** | ¿Las siete paradas se cuentan antes de la entrega o incluyen la parada del cliente? ¿Cuándo deja de mostrarse el mapa? **Respuesta (11 dic 2026; prototipo, pestaña PI):** antes de la entrega. se deja de mostrar en el mapa cuando se confirma la entrega | Resuelto |
+| **PI-110** | ¿Cómo se simula la ubicación y qué nivel de precisión se mostrará al cliente? **Respuesta (11 dic 2026; prototipo, pestaña PI):** pendiente de decision | Resuelto |
+| **PI-111** | ¿Hay que gestionar averías, revisiones y mantenimiento de las diez furgonetas o únicamente sus datos? **Respuesta (11 dic 2026; prototipo, pestaña PI):** si | Resuelto |
+| **PI-112** | ¿Qué excepciones legales y operativas se aplican al plazo y coste de devolución, verificación del DNI, seguimiento de trabajadores, auditoría y facturación? Validar con responsable competente antes de desarrollar. **Respuesta (11 dic 2026; «defínelo tú»; propuesta de Claude):** Delegado al equipo. Propuesta provisional: Propuesta de trabajo que debe validar un asesor legal antes de desarrollar: (1) Devoluciones: los consumidores tienen por ley 14 días naturales de desistimiento, por lo que el plazo de 3 días (RN-09, PI-55) no puede aplicarse a ellos como límite general; el coste de devolución puede repercutirse si se informa antes de la compra. (2) DNI: dato personal mínimo; registrar solo lo necesario para acreditar la entrega e informar al receptor (RGPD). (3) Seguimiento de trabajadores: solo en horario laboral y con información previa a la plantilla. (4) Auditoría: acceso restringido y plazo de conservación definido. (5) Facturación: conservar facturas y registros al menos el plazo que exige la normativa fiscal y mercantil. | Parcial |
 
 ## 10. Contradicciones y cuestiones ambiguas
 
@@ -531,14 +531,14 @@ Propuesta de orden basada en las prioridades declaradas por gestión y logístic
 | **Requisitos funcionales**    | 82 requisitos recopilados + 3 propuestas por validar (85 registros) |
 | **Requisitos no funcionales** | 12                                                                  |
 | **Reglas de negocio**         | 23                                                                  |
-| **Cuestiones por investigar** | 110 registradas (incluye resueltas y parciales)                     |
+| **Cuestiones por investigar** | 110 registradas; respuestas del 11 dic 2026 incorporadas                     |
 | **Módulos identificados**     | 11 bloques funcionales + propuestas                                 |
 | **Roles identificados**       | 13 perfiles iniciales                                               |
-| **Investigación: resuelto**   | 6                                                                   |
-| **Investigación: parcial**    | 22                                                                  |
-| **Investigación: pendiente**  | 82                                                                  |
+| **Investigación: resuelto**   | 98                                                                   |
+| **Investigación: parcial**    | 11                                                                  |
+| **Investigación: pendiente**  | 1                                                                  |
 
-Próximos pasos: acordar un MVP común con Enrique y Fran; cerrar matriz de permisos, alcance del correo y gestión documental, modelos de datos, facturación y validaciones legales. Refinar épicas, historias de usuario y criterios de aceptación; ordenar el Product Backlog y solicitar estimaciones a los Developers.
+Próximos pasos: acordar un MVP común con Enrique y Fran; responder PI-11, PI-34, PI-58, PI-67, PI-80 y PI-94; cerrar los parciales (PI-15, 36, 38, 42, 66, 112); validar con un asesor legal PI-112, en especial el plazo de devolución de 3 días frente al desistimiento de 14 días de los consumidores (RN-09, PI-55, PI-56); revisar si PI-72 y PI-110 siguen abiertos. Refinar épicas, historias de usuario y criterios de aceptación; ordenar el Product Backlog y solicitar estimaciones a los Developers.
 
 ## Anexo A. Trazabilidad de identificadores fusionados
 
