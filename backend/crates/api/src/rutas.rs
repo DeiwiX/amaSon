@@ -22,11 +22,13 @@ const LIMITE_CUERPO: usize = 10 * 1024 * 1024;
 
 /// Construye el router completo de la API.
 pub fn router(estado: EstadoApp) -> Router {
-    let v1 = Router::new()
+    let mut v1 = Router::new()
         .route("/salud", get(salud))
         .route("/modulos", get(modulos));
-    // Fase 1 en adelante: aquí se anidan las rutas de cada módulo activo,
-    // por ejemplo `.nest("/ident", ident::rutas())`.
+    // Las rutas de cada módulo solo existen si el módulo está activo (ADR-0005).
+    if estado.modulo_activo(::ident::CODIGO) {
+        v1 = v1.nest("/ident", crate::ident::rutas());
+    }
 
     Router::new()
         .nest("/api/v1", v1)

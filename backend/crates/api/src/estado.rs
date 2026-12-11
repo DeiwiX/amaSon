@@ -24,4 +24,13 @@ pub struct EstadoApp {
     pub pool: PoolBd,
     pub eventos: BusEventos,
     pub modulos: Arc<Vec<InfoModulo>>,
+    /// Marca las cookies de sesión como `Secure` (solo HTTPS). Desactivado en desarrollo local.
+    pub cookies_seguras: bool,
+}
+
+impl EstadoApp {
+    /// Indica si un módulo está activo; sus rutas solo se montan en ese caso (ADR-0005).
+    pub fn modulo_activo(&self, codigo: &str) -> bool {
+        self.modulos.iter().any(|m| m.codigo == codigo)
+    }
 }

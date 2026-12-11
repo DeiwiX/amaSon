@@ -10,6 +10,367 @@
     "version": "1.0.0"
   },
   "paths": {
+    "/api/v1/ident/sesion": {
+      "get": {
+        "tags": [
+          "ident"
+        ],
+        "summary": "Devuelve quién ha iniciado sesión y con qué roles.",
+        "operationId": "sesion_actual",
+        "responses": {
+          "200": {
+            "description": "Sesión vigente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaSesionActual"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión, caducada o cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "ident"
+        ],
+        "summary": "Inicia sesión con correo y contraseña.",
+        "description": "La respuesta de error es siempre la misma, exista o no la cuenta y esté o no bloqueada. Tras\ncinco fallos seguidos la cuenta se bloquea quince minutos.",
+        "operationId": "iniciar_sesion",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionSesion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Sesión iniciada. En sesiones web, la cookie `amason_sesion` va en `Set-Cookie`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaSesion"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Correo o contraseña incorrectos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Cuerpo no válido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "ident"
+        ],
+        "summary": "Cierra la sesión y borra la cookie. No falla si ya estaba cerrada.",
+        "operationId": "cerrar_sesion",
+        "responses": {
+          "204": {
+            "description": "Sesión cerrada"
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/ident/sesion/cambiar-contrasena": {
+      "post": {
+        "tags": [
+          "ident"
+        ],
+        "summary": "Cambia la contraseña propia y cierra las demás sesiones del usuario.",
+        "operationId": "cambiar_contrasena",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionCambioContrasena"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Contraseña cambiada"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "La actual no es correcta o la nueva no cumple la política",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/ident/sesion/renovar": {
+      "post": {
+        "tags": [
+          "ident"
+        ],
+        "summary": "Cambia el token de la aplicación por uno nuevo y alarga la sesión.",
+        "description": "El token anterior deja de valer. Si alguien lo vuelve a presentar, la sesión se revoca.",
+        "operationId": "renovar_sesion",
+        "responses": {
+          "200": {
+            "description": "Token nuevo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaSesion"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token no válido, caducado o de una sesión web",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/ident/usuarios": {
+      "post": {
+        "tags": [
+          "ident"
+        ],
+        "summary": "Da de alta un usuario con su rol inicial (permiso `ident.usuarios_crear`).",
+        "description": "Administración puede hacerlo en cualquier departamento y jefatura solo en el suyo. El usuario\ntendrá que cambiar la contraseña en su primer acceso.",
+        "operationId": "crear_usuario",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionNuevoUsuario"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Usuario creado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaCreado"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso para esa alta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "El correo ya existe, o falta cambiar la contraseña inicial",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Dato no válido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/ident/usuarios/{id}/restablecer-contrasena": {
+      "post": {
+        "tags": [
+          "ident"
+        ],
+        "summary": "Administración fija una contraseña nueva a un usuario (permiso\n`ident.contrasenas_restablecer`). Se cierran las sesiones del usuario, que tendrá que\ncambiarla al entrar.",
+        "operationId": "restablecer_contrasena",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador del usuario",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionRestablecer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Contraseña restablecida"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El usuario no existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "La contraseña no cumple la política",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/modulos": {
       "get": {
         "tags": [
@@ -89,6 +450,102 @@
           }
         }
       },
+      "PeticionCambioContrasena": {
+        "type": "object",
+        "description": "Cambio de la contraseña propia.",
+        "required": [
+          "contrasena_actual",
+          "contrasena_nueva"
+        ],
+        "properties": {
+          "contrasena_actual": {
+            "type": "string",
+            "format": "password"
+          },
+          "contrasena_nueva": {
+            "type": "string",
+            "format": "password",
+            "description": "Entre 10 y 128 caracteres y distinta del correo."
+          }
+        }
+      },
+      "PeticionNuevoUsuario": {
+        "type": "object",
+        "description": "Alta de un usuario con su rol inicial.",
+        "required": [
+          "correo",
+          "nombre_visible",
+          "tipo",
+          "rol",
+          "contrasena_inicial"
+        ],
+        "properties": {
+          "contrasena_inicial": {
+            "type": "string",
+            "format": "password",
+            "description": "El usuario tendrá que cambiarla en su primer acceso."
+          },
+          "correo": {
+            "type": "string",
+            "example": "luis.mora@amason.example"
+          },
+          "departamento": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Código del departamento en el que tendrá el rol.",
+            "example": "VENT"
+          },
+          "nombre_visible": {
+            "type": "string"
+          },
+          "rol": {
+            "type": "string",
+            "description": "Código del rol inicial.",
+            "example": "VENTAS"
+          },
+          "tipo": {
+            "$ref": "#/components/schemas/TipoUsuarioApi"
+          }
+        }
+      },
+      "PeticionRestablecer": {
+        "type": "object",
+        "description": "Contraseña nueva que fija administración.",
+        "required": [
+          "contrasena_nueva"
+        ],
+        "properties": {
+          "contrasena_nueva": {
+            "type": "string",
+            "format": "password"
+          }
+        }
+      },
+      "PeticionSesion": {
+        "type": "object",
+        "description": "Credenciales para iniciar sesión.",
+        "required": [
+          "correo",
+          "contrasena"
+        ],
+        "properties": {
+          "contrasena": {
+            "type": "string",
+            "format": "password"
+          },
+          "correo": {
+            "type": "string",
+            "description": "Correo corporativo, o correo del cliente o del comercio.",
+            "example": "ana.ruiz@amason.example"
+          },
+          "tipo": {
+            "$ref": "#/components/schemas/TipoSesionApi",
+            "description": "Por defecto, `web`."
+          }
+        }
+      },
       "Problema": {
         "type": "object",
         "description": "Cuerpo de error común de la API (RFC 9457).",
@@ -131,6 +588,19 @@
           }
         }
       },
+      "RespuestaCreado": {
+        "type": "object",
+        "description": "Recurso recién creado.",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Identificador, como texto."
+          }
+        }
+      },
       "RespuestaSalud": {
         "type": "object",
         "description": "Estado del servidor y de la base de datos.",
@@ -152,6 +622,131 @@
             "type": "string"
           }
         }
+      },
+      "RespuestaSesion": {
+        "type": "object",
+        "description": "Sesión recién iniciada o renovada.",
+        "required": [
+          "usuario",
+          "debe_cambiar_contrasena",
+          "expira_en"
+        ],
+        "properties": {
+          "debe_cambiar_contrasena": {
+            "type": "boolean",
+            "description": "Si es `true`, solo se permite consultar o cerrar la sesión y cambiar la contraseña."
+          },
+          "expira_en": {
+            "type": "string",
+            "description": "Caducidad en UTC (ISO 8601)."
+          },
+          "token": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Token de la aplicación. En sesiones web no se envía: va en la cookie."
+          },
+          "usuario": {
+            "$ref": "#/components/schemas/UsuarioSesion"
+          }
+        }
+      },
+      "RespuestaSesionActual": {
+        "type": "object",
+        "description": "Quién ha iniciado sesión y con qué roles.",
+        "required": [
+          "usuario",
+          "correo",
+          "roles",
+          "es_superadministrador",
+          "debe_cambiar_contrasena"
+        ],
+        "properties": {
+          "correo": {
+            "type": "string"
+          },
+          "debe_cambiar_contrasena": {
+            "type": "boolean"
+          },
+          "es_superadministrador": {
+            "type": "boolean"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RolSesion"
+            }
+          },
+          "usuario": {
+            "$ref": "#/components/schemas/UsuarioSesion"
+          }
+        }
+      },
+      "RolSesion": {
+        "type": "object",
+        "description": "Rol que tiene el usuario, opcionalmente en un departamento.",
+        "required": [
+          "rol"
+        ],
+        "properties": {
+          "departamento": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rol": {
+            "type": "string"
+          }
+        }
+      },
+      "TipoSesionApi": {
+        "type": "string",
+        "description": "Clase de sesión que se pide al entrar.",
+        "enum": [
+          "web",
+          "aplicacion"
+        ]
+      },
+      "TipoUsuarioApi": {
+        "type": "string",
+        "description": "Clase de usuario.",
+        "enum": [
+          "interno",
+          "cliente",
+          "comercio"
+        ]
+      },
+      "UsuarioSesion": {
+        "type": "object",
+        "description": "Usuario de la sesión.",
+        "required": [
+          "id",
+          "nombre_visible"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Identificador, como texto."
+          },
+          "nombre_visible": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "sesion_cookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "amason_sesion",
+        "description": "Sesión web: cookie HttpOnly que fija POST /api/v1/ident/sesion."
+      },
+      "token_bearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Sesión de la aplicación: token devuelto al iniciar o renovar la sesión."
       }
     }
   },
@@ -159,6 +754,10 @@
     {
       "name": "nucleo",
       "description": "Estado del servidor y de los módulos"
+    },
+    {
+      "name": "ident",
+      "description": "Sesión, contraseñas y usuarios (propuesta, ADR-0010)"
     }
   ]
 }

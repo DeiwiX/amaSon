@@ -6,8 +6,9 @@ Servidor del ERP: un monolito modular en Rust (Axum + sqlx) sobre MariaDB. Las d
 
 Estado: **fase 1 en curso**. Hay cimientos (fase 0) y el módulo `ident` (identidad y acceso) con
 sus tablas y sus casos de uso: inicio, renovación y cierre de sesión, bloqueo por intentos, alta de
-usuarios, contraseñas y permisos por rol y departamento, todo con auditoría. Faltan sus rutas HTTP,
-pendientes de acordar las convenciones de la API (ADR-0010). Las tablas salen del modelo de datos
+usuarios, contraseñas y permisos por rol y departamento, todo con auditoría. Sus rutas HTTP
+(`/api/v1/ident/...`, en `crates/api/src/ident.rs`) son una propuesta pendiente de acordar con API y
+frontend (ADR-0010); el contrato está en `openapi/openapi.json`. Las tablas salen del modelo de datos
 de referencia ([`docs/bd/modelo`](../docs/bd/modelo)): el esquema se cambia primero allí y después
 se añade una migración.
 

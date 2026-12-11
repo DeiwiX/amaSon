@@ -1,12 +1,44 @@
 //! Contrato OpenAPI generado desde el código (ADR-0003).
 
-use utoipa::OpenApi;
+use utoipa::openapi::security::{ApiKey, ApiKeyValue, HttpAuthScheme, HttpBuilder, SecurityScheme};
+use utoipa::{Modify, OpenApi};
 
 use crate::error::Problema;
 use crate::estado::InfoModulo;
+use crate::ident;
 use crate::rutas::{self, RespuestaSalud};
 
-/// Documento OpenAPI de la API v1. Cada módulo añadirá aquí sus rutas y esquemas.
+/// Declara las dos formas de enviar la sesión (ADR-0009).
+struct Seguridad;
+
+impl Modify for Seguridad {
+    fn modify(&self, doc: &mut utoipa::openapi::OpenApi) {
+        let componentes = doc.components.get_or_insert_with(Default::default);
+        componentes.add_security_scheme(
+            "sesion_cookie",
+            SecurityScheme::ApiKey(ApiKey::Cookie(ApiKeyValue::with_description(
+                ident::COOKIE_SESION,
+                "Sesión web: cookie HttpOnly que fija POST /api/v1/ident/sesion.",
+            ))),
+        );
+        componentes.add_security_scheme(
+            "token_bearer",
+            SecurityScheme::Http(
+                HttpBuilder::new()
+                    .scheme(HttpAuthScheme::Bearer)
+                    .description(Some(
+                        "Sesión de la aplicación: token devuelto al iniciar o renovar la sesión.",
+                    ))
+                    .build(),
+            ),
+        );
+    }
+}
+
+/// Documento OpenAPI de la API v1. Cada módulo añade aquí sus rutas y esquemas.
+///
+/// Incluye las rutas de todos los módulos compilados; en un servidor concreto solo responden las
+/// de los módulos activos.
 #[derive(OpenApi)]
 #[openapi(
     info(
@@ -14,9 +46,23 @@ use crate::rutas::{self, RespuestaSalud};
         description = "API REST del ERP de amaSón. Errores en formato RFC 9457 (Problema).",
         version = "1.0.0"
     ),
-    paths(rutas::salud, rutas::modulos),
+    paths(
+        rutas::salud,
+        rutas::modulos,
+        ident::iniciar_sesion,
+        ident::sesion_actual,
+        ident::cerrar_sesion,
+        ident::renovar_sesion,
+        ident::cambiar_contrasena,
+        ident::crear_usuario,
+        ident::restablecer_contrasena
+    ),
     components(schemas(RespuestaSalud, InfoModulo, Problema)),
-    tags((name = "nucleo", description = "Estado del servidor y de los módulos"))
+    modifiers(&Seguridad),
+    tags(
+        (name = "nucleo", description = "Estado del servidor y de los módulos"),
+        (name = "ident", description = "Sesión, contraseñas y usuarios (propuesta, ADR-0010)")
+    )
 )]
 pub struct DocApi;
 

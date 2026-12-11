@@ -1,0 +1,658 @@
+//! Rutas HTTP del módulo `ident`: sesión, contraseñas y alta de usuarios.
+//!
+//! **Propuesta** pendiente de acordar con los responsables de API y frontend (ADR-0010). Aquí no
+//! hay reglas de negocio: cada manejador valida el formato, llama a [`ident::servicio`] y traduce
+//! el resultado.
+//!
+//! Cómo viaja la sesión (ADR-0009):
+//! - **Web:** cookie `amason_sesion`, `HttpOnly` y `SameSite=Strict` (y `Secure` fuera de
+//!   desarrollo). El JavaScript de la página no puede leerla.
+//! - **Aplicación:** el token va en el cuerpo de la respuesta y vuelve en la cabecera
+//!   `Authorization: Bearer <token>`.
+//!
+//! Protección frente a peticiones de otros sitios (CSRF): la cookie es `SameSite=Strict`, los
+//! cuerpos solo se aceptan como `application/json` y el servidor no habilita CORS.
+
+use std::net::SocketAddr;
+
+use axum::extract::rejection::JsonRejection;
+use axum::extract::{ConnectInfo, FromRequest, FromRequestParts, Path, Request, State};
+use axum::http::request::Parts;
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use axum::routing::post;
+use axum::{Json, Router};
+use chrono::{DateTime, SecondsFormat, Utc};
+use ident::servicio::{
+    NuevoUsuario, Origen, ServicioIdent, SesionIniciada, SesionValida, TipoSesion, TipoUsuario,
+};
+use nucleo::ErrorNucleo;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+
+use crate::error::{ErrorApi, problema};
+use crate::estado::EstadoApp;
+
+/// Nombre de la cookie de sesión web.
+pub const COOKIE_SESION: &str = "amason_sesion";
+
+/// Rutas del módulo, relativas a `/api/v1/ident`.
+pub fn rutas() -> Router<EstadoApp> {
+    Router::new()
+        .route(
+            "/sesion",
+            post(iniciar_sesion)
+                .get(sesion_actual)
+                .delete(cerrar_sesion),
+        )
+        .route("/sesion/renovar", post(renovar_sesion))
+        .route("/sesion/cambiar-contrasena", post(cambiar_contrasena))
+        .route("/usuarios", post(crear_usuario))
+        .route(
+            "/usuarios/{id}/restablecer-contrasena",
+            post(restablecer_contrasena),
+        )
+}
+
+// ---------------------------------------------------------------------------------------------
+// Extractores
+// ---------------------------------------------------------------------------------------------
+
+/// Cuerpo JSON. Si no es válido, responde con un problema RFC 9457 en lugar de texto plano.
+pub struct Cuerpo<T>(pub T);
+
+impl<S, T> FromRequest<S> for Cuerpo<T>
+where
+    S: Send + Sync,
+    T: DeserializeOwned,
+{
+    type Rejection = Response;
+
+    async fn from_request(peticion: Request, estado: &S) -> Result<Self, Self::Rejection> {
+        match Json::<T>::from_request(peticion, estado).await {
+            Ok(Json(valor)) => Ok(Cuerpo(valor)),
+            Err(rechazo) => Err(cuerpo_no_valido(&rechazo)),
+        }
+    }
+}
+
+fn cuerpo_no_valido(rechazo: &JsonRejection) -> Response {
+    problema(
+        rechazo.status(),
+        "cuerpo_no_valido",
+        &format!(
+            "El cuerpo debe ser JSON (application/json) con los campos esperados: {}",
+            rechazo.body_text()
+        ),
+        None,
+    )
+}
+
+/// Dirección y programa del cliente, para la auditoría.
+pub struct DatosCliente {
+    pub ip: Option<String>,
+    pub agente: Option<String>,
+}
+
+impl<S: Send + Sync> FromRequestParts<S> for DatosCliente {
+    type Rejection = std::convert::Infallible;
+
+    async fn from_request_parts(partes: &mut Parts, _: &S) -> Result<Self, Self::Rejection> {
+        // No se usa `X-Forwarded-For`: cualquiera puede falsificarla. Cuando haya un proxy
+        // delante se configurará de forma explícita.
+        let ip = partes
+            .extensions
+            .get::<ConnectInfo<SocketAddr>>()
+            .map(|c| c.0.ip().to_string());
+        let agente = partes
+            .headers
+            .get(header::USER_AGENT)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_string);
+        Ok(Self { ip, agente })
+    }
+}
+
+/// Busca el token en `Authorization: Bearer` y, si no está, en la cookie de sesión.
+fn token_de(cabeceras: &HeaderMap) -> Option<String> {
+    let bearer = cabeceras
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "))
+        .map(str::trim);
+    if let Some(t) = bearer.filter(|t| !t.is_empty()) {
+        return Some(t.to_string());
+    }
+    cabeceras
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(';'))
+        .filter_map(|par| par.trim().split_once('='))
+        .find(|(nombre, _)| *nombre == COOKIE_SESION)
+        .map(|(_, valor)| valor.to_string())
+}
+
+/// Sesión comprobada de la petición. Usarlo como argumento de un manejador exige haber iniciado
+/// sesión; si no, la respuesta es 401.
+pub struct SesionActual {
+    pub sesion: SesionValida,
+}
+
+impl SesionActual {
+    /// Rechaza la operación si el usuario aún no ha cambiado su contraseña inicial.
+    fn exigir_contrasena_cambiada(&self) -> Result<(), ErrorApi> {
+        if self.sesion.debe_cambiar_clave {
+            Err(ErrorApi(ErrorNucleo::Conflicto(
+                "antes de continuar debes cambiar la contraseña inicial".into(),
+            )))
+        } else {
+            Ok(())
+        }
+    }
+}
+
+impl FromRequestParts<EstadoApp> for SesionActual {
+    type Rejection = ErrorApi;
+
+    async fn from_request_parts(
+        partes: &mut Parts,
+        estado: &EstadoApp,
+    ) -> Result<Self, Self::Rejection> {
+        let token = token_de(&partes.headers).ok_or(ErrorNucleo::NoAutenticado)?;
+        let sesion = servicio(estado).validar_sesion(&token, Utc::now()).await?;
+        Ok(Self { sesion })
+    }
+}
+
+fn servicio(estado: &EstadoApp) -> ServicioIdent {
+    ServicioIdent::new(estado.pool.clone())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Tipos del contrato
+// ---------------------------------------------------------------------------------------------
+
+/// Clase de sesión que se pide al entrar.
+#[derive(Debug, Clone, Copy, Default, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum TipoSesionApi {
+    /// Navegador: la sesión viaja en una cookie.
+    #[default]
+    Web,
+    /// Aplicación móvil o de escritorio: la sesión viaja en un token renovable.
+    Aplicacion,
+}
+
+impl From<TipoSesionApi> for TipoSesion {
+    fn from(t: TipoSesionApi) -> Self {
+        match t {
+            TipoSesionApi::Web => TipoSesion::Web,
+            TipoSesionApi::Aplicacion => TipoSesion::Aplicacion,
+        }
+    }
+}
+
+/// Credenciales para iniciar sesión.
+#[derive(Deserialize, ToSchema)]
+pub struct PeticionSesion {
+    /// Correo corporativo, o correo del cliente o del comercio.
+    #[schema(example = "ana.ruiz@amason.example")]
+    pub correo: String,
+    #[schema(format = Password)]
+    pub contrasena: String,
+    /// Por defecto, `web`.
+    #[serde(default)]
+    pub tipo: TipoSesionApi,
+}
+
+/// Usuario de la sesión.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct UsuarioSesion {
+    /// Identificador, como texto.
+    pub id: String,
+    pub nombre_visible: String,
+}
+
+/// Sesión recién iniciada o renovada.
+#[derive(Serialize, ToSchema)]
+pub struct RespuestaSesion {
+    pub usuario: UsuarioSesion,
+    /// Si es `true`, solo se permite consultar o cerrar la sesión y cambiar la contraseña.
+    pub debe_cambiar_contrasena: bool,
+    /// Caducidad en UTC (ISO 8601).
+    pub expira_en: String,
+    /// Token de la aplicación. En sesiones web no se envía: va en la cookie.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub token: Option<String>,
+}
+
+/// Rol que tiene el usuario, opcionalmente en un departamento.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct RolSesion {
+    pub rol: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub departamento: Option<String>,
+}
+
+/// Quién ha iniciado sesión y con qué roles.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct RespuestaSesionActual {
+    pub usuario: UsuarioSesion,
+    pub correo: String,
+    pub roles: Vec<RolSesion>,
+    pub es_superadministrador: bool,
+    pub debe_cambiar_contrasena: bool,
+}
+
+/// Cambio de la contraseña propia.
+#[derive(Deserialize, ToSchema)]
+pub struct PeticionCambioContrasena {
+    #[schema(format = Password)]
+    pub contrasena_actual: String,
+    /// Entre 10 y 128 caracteres y distinta del correo.
+    #[schema(format = Password)]
+    pub contrasena_nueva: String,
+}
+
+/// Clase de usuario.
+#[derive(Debug, Clone, Copy, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum TipoUsuarioApi {
+    Interno,
+    Cliente,
+    Comercio,
+}
+
+impl From<TipoUsuarioApi> for TipoUsuario {
+    fn from(t: TipoUsuarioApi) -> Self {
+        match t {
+            TipoUsuarioApi::Interno => TipoUsuario::Interno,
+            TipoUsuarioApi::Cliente => TipoUsuario::Cliente,
+            TipoUsuarioApi::Comercio => TipoUsuario::Comercio,
+        }
+    }
+}
+
+/// Alta de un usuario con su rol inicial.
+#[derive(Deserialize, ToSchema)]
+pub struct PeticionNuevoUsuario {
+    #[schema(example = "luis.mora@amason.example")]
+    pub correo: String,
+    pub nombre_visible: String,
+    pub tipo: TipoUsuarioApi,
+    /// Código del rol inicial.
+    #[schema(example = "VENTAS")]
+    pub rol: String,
+    /// Código del departamento en el que tendrá el rol.
+    #[schema(example = "VENT")]
+    pub departamento: Option<String>,
+    /// El usuario tendrá que cambiarla en su primer acceso.
+    #[schema(format = Password)]
+    pub contrasena_inicial: String,
+}
+
+/// Recurso recién creado.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct RespuestaCreado {
+    /// Identificador, como texto.
+    pub id: String,
+}
+
+/// Contraseña nueva que fija administración.
+#[derive(Deserialize, ToSchema)]
+pub struct PeticionRestablecer {
+    #[schema(format = Password)]
+    pub contrasena_nueva: String,
+}
+
+// ---------------------------------------------------------------------------------------------
+// Cookie de sesión
+// ---------------------------------------------------------------------------------------------
+
+fn cookie(valor: &str, segundos: i64, segura: bool) -> Option<HeaderValue> {
+    let mut texto = format!(
+        "{COOKIE_SESION}={valor}; Path=/api; HttpOnly; SameSite=Strict; Max-Age={}",
+        segundos.max(0)
+    );
+    if segura {
+        texto.push_str("; Secure");
+    }
+    HeaderValue::from_str(&texto).ok()
+}
+
+fn respuesta_de_sesion(
+    sesion: SesionIniciada,
+    tipo: TipoSesion,
+    ahora: DateTime<Utc>,
+    cookies_seguras: bool,
+) -> Response {
+    let es_web = tipo == TipoSesion::Web;
+    let cuerpo = RespuestaSesion {
+        usuario: UsuarioSesion {
+            id: sesion.usuario_id.to_string(),
+            nombre_visible: sesion.nombre_visible.clone(),
+        },
+        debe_cambiar_contrasena: sesion.debe_cambiar_clave,
+        expira_en: sesion
+            .expira_en
+            .to_rfc3339_opts(SecondsFormat::Millis, true),
+        token: (!es_web).then(|| sesion.token.clone()),
+    };
+    let mut respuesta = Json(cuerpo).into_response();
+    let cabeceras = respuesta.headers_mut();
+    // Ni la sesión ni el token deben quedar en cachés intermedias.
+    cabeceras.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    if es_web {
+        let segundos = (sesion.expira_en - ahora).num_seconds();
+        if let Some(valor) = cookie(&sesion.token, segundos, cookies_seguras) {
+            cabeceras.insert(header::SET_COOKIE, valor);
+        }
+    }
+    respuesta
+}
+
+// ---------------------------------------------------------------------------------------------
+// Manejadores
+// ---------------------------------------------------------------------------------------------
+
+/// Inicia sesión con correo y contraseña.
+///
+/// La respuesta de error es siempre la misma, exista o no la cuenta y esté o no bloqueada. Tras
+/// cinco fallos seguidos la cuenta se bloquea quince minutos.
+#[utoipa::path(
+    post,
+    path = "/api/v1/ident/sesion",
+    tag = "ident",
+    request_body = PeticionSesion,
+    responses(
+        (status = 200, description = "Sesión iniciada. En sesiones web, la cookie `amason_sesion` va en `Set-Cookie`", body = RespuestaSesion),
+        (status = 401, description = "Correo o contraseña incorrectos", body = crate::error::Problema),
+        (status = 422, description = "Cuerpo no válido", body = crate::error::Problema)
+    )
+)]
+pub async fn iniciar_sesion(
+    State(estado): State<EstadoApp>,
+    cliente: DatosCliente,
+    Cuerpo(peticion): Cuerpo<PeticionSesion>,
+) -> Response {
+    let tipo: TipoSesion = peticion.tipo.into();
+    let ahora = Utc::now();
+    let origen = Origen {
+        tipo,
+        ip: cliente.ip.as_deref(),
+        agente: cliente.agente.as_deref(),
+    };
+    match servicio(&estado)
+        .iniciar_sesion(&peticion.correo, &peticion.contrasena, origen, ahora)
+        .await
+    {
+        Ok(sesion) => respuesta_de_sesion(sesion, tipo, ahora, estado.cookies_seguras),
+        Err(ErrorNucleo::NoAutenticado) => problema(
+            StatusCode::UNAUTHORIZED,
+            "credenciales_no_validas",
+            "Correo o contraseña incorrectos.",
+            None,
+        ),
+        Err(otro) => ErrorApi(otro).into_response(),
+    }
+}
+
+/// Devuelve quién ha iniciado sesión y con qué roles.
+#[utoipa::path(
+    get,
+    path = "/api/v1/ident/sesion",
+    tag = "ident",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    responses(
+        (status = 200, description = "Sesión vigente", body = RespuestaSesionActual),
+        (status = 401, description = "Sin sesión, caducada o cerrada", body = crate::error::Problema)
+    )
+)]
+pub async fn sesion_actual(actual: SesionActual) -> Json<RespuestaSesionActual> {
+    let s = actual.sesion;
+    Json(RespuestaSesionActual {
+        usuario: UsuarioSesion {
+            id: s.sujeto.usuario_id.to_string(),
+            nombre_visible: s.nombre_visible,
+        },
+        correo: s.login,
+        es_superadministrador: s.sujeto.es_superadministrador(),
+        roles: s
+            .sujeto
+            .roles
+            .into_iter()
+            .map(|r| RolSesion {
+                rol: r.rol,
+                departamento: r.departamento,
+            })
+            .collect(),
+        debe_cambiar_contrasena: s.debe_cambiar_clave,
+    })
+}
+
+/// Cierra la sesión y borra la cookie. No falla si ya estaba cerrada.
+#[utoipa::path(
+    delete,
+    path = "/api/v1/ident/sesion",
+    tag = "ident",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    responses((status = 204, description = "Sesión cerrada"))
+)]
+pub async fn cerrar_sesion(
+    State(estado): State<EstadoApp>,
+    cabeceras: HeaderMap,
+) -> Result<Response, ErrorApi> {
+    if let Some(token) = token_de(&cabeceras) {
+        servicio(&estado).cerrar_sesion(&token, Utc::now()).await?;
+    }
+    let mut respuesta = StatusCode::NO_CONTENT.into_response();
+    if let Some(valor) = cookie("", 0, estado.cookies_seguras) {
+        respuesta.headers_mut().insert(header::SET_COOKIE, valor);
+    }
+    Ok(respuesta)
+}
+
+/// Cambia el token de la aplicación por uno nuevo y alarga la sesión.
+///
+/// El token anterior deja de valer. Si alguien lo vuelve a presentar, la sesión se revoca.
+#[utoipa::path(
+    post,
+    path = "/api/v1/ident/sesion/renovar",
+    tag = "ident",
+    security(("token_bearer" = [])),
+    responses(
+        (status = 200, description = "Token nuevo", body = RespuestaSesion),
+        (status = 401, description = "Token no válido, caducado o de una sesión web", body = crate::error::Problema)
+    )
+)]
+pub async fn renovar_sesion(
+    State(estado): State<EstadoApp>,
+    cabeceras: HeaderMap,
+) -> Result<Response, ErrorApi> {
+    let token = token_de(&cabeceras).ok_or(ErrorNucleo::NoAutenticado)?;
+    let ahora = Utc::now();
+    let sesion = servicio(&estado).renovar_sesion(&token, ahora).await?;
+    Ok(respuesta_de_sesion(
+        sesion,
+        TipoSesion::Aplicacion,
+        ahora,
+        estado.cookies_seguras,
+    ))
+}
+
+/// Cambia la contraseña propia y cierra las demás sesiones del usuario.
+#[utoipa::path(
+    post,
+    path = "/api/v1/ident/sesion/cambiar-contrasena",
+    tag = "ident",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    request_body = PeticionCambioContrasena,
+    responses(
+        (status = 204, description = "Contraseña cambiada"),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 422, description = "La actual no es correcta o la nueva no cumple la política", body = crate::error::Problema)
+    )
+)]
+pub async fn cambiar_contrasena(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Cuerpo(peticion): Cuerpo<PeticionCambioContrasena>,
+) -> Result<StatusCode, ErrorApi> {
+    servicio(&estado)
+        .cambiar_clave(
+            &actual.sesion,
+            &peticion.contrasena_actual,
+            &peticion.contrasena_nueva,
+            Utc::now(),
+        )
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Da de alta un usuario con su rol inicial (permiso `ident.usuarios_crear`).
+///
+/// Administración puede hacerlo en cualquier departamento y jefatura solo en el suyo. El usuario
+/// tendrá que cambiar la contraseña en su primer acceso.
+#[utoipa::path(
+    post,
+    path = "/api/v1/ident/usuarios",
+    tag = "ident",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    request_body = PeticionNuevoUsuario,
+    responses(
+        (status = 201, description = "Usuario creado", body = RespuestaCreado),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso para esa alta", body = crate::error::Problema),
+        (status = 409, description = "El correo ya existe, o falta cambiar la contraseña inicial", body = crate::error::Problema),
+        (status = 422, description = "Dato no válido", body = crate::error::Problema)
+    )
+)]
+pub async fn crear_usuario(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Cuerpo(peticion): Cuerpo<PeticionNuevoUsuario>,
+) -> Result<Response, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let id = servicio(&estado)
+        .crear_usuario(
+            &actual.sesion.sujeto,
+            &NuevoUsuario {
+                login: &peticion.correo,
+                nombre_visible: &peticion.nombre_visible,
+                tipo: peticion.tipo.into(),
+                rol: &peticion.rol,
+                departamento: peticion.departamento.as_deref(),
+                clave_inicial: &peticion.contrasena_inicial,
+            },
+        )
+        .await?;
+    let cuerpo = RespuestaCreado { id: id.to_string() };
+    Ok((StatusCode::CREATED, Json(cuerpo)).into_response())
+}
+
+/// Administración fija una contraseña nueva a un usuario (permiso
+/// `ident.contrasenas_restablecer`). Se cierran las sesiones del usuario, que tendrá que
+/// cambiarla al entrar.
+#[utoipa::path(
+    post,
+    path = "/api/v1/ident/usuarios/{id}/restablecer-contrasena",
+    tag = "ident",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("id" = String, Path, description = "Identificador del usuario")),
+    request_body = PeticionRestablecer,
+    responses(
+        (status = 204, description = "Contraseña restablecida"),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "El usuario no existe", body = crate::error::Problema),
+        (status = 422, description = "La contraseña no cumple la política", body = crate::error::Problema)
+    )
+)]
+pub async fn restablecer_contrasena(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(id): Path<String>,
+    Cuerpo(peticion): Cuerpo<PeticionRestablecer>,
+) -> Result<StatusCode, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    // Un identificador que no es un número no puede existir: 404, no 400.
+    let id: u64 = id
+        .parse()
+        .map_err(|_| ErrorNucleo::NoEncontrado("usuario".into()))?;
+    servicio(&estado)
+        .restablecer_clave(
+            &actual.sesion.sujeto,
+            id,
+            &peticion.contrasena_nueva,
+            Utc::now(),
+        )
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    fn cabeceras(pares: &[(header::HeaderName, &str)]) -> HeaderMap {
+        let mut c = HeaderMap::new();
+        for (nombre, valor) in pares {
+            c.append(
+                nombre.clone(),
+                HeaderValue::from_str(valor).expect("cabecera"),
+            );
+        }
+        c
+    }
+
+    #[test]
+    fn token_de_bearer_o_de_cookie() {
+        assert_eq!(token_de(&HeaderMap::new()), None);
+        assert_eq!(
+            token_de(&cabeceras(&[(header::AUTHORIZATION, "Bearer abc")])).as_deref(),
+            Some("abc")
+        );
+        assert_eq!(
+            token_de(&cabeceras(&[(
+                header::COOKIE,
+                "otra=1; amason_sesion=xyz; mas=2"
+            )]))
+            .as_deref(),
+            Some("xyz")
+        );
+        // La cabecera de autorización tiene prioridad; un esquema distinto no cuenta.
+        assert_eq!(
+            token_de(&cabeceras(&[
+                (header::AUTHORIZATION, "Bearer abc"),
+                (header::COOKIE, "amason_sesion=xyz"),
+            ]))
+            .as_deref(),
+            Some("abc")
+        );
+        assert_eq!(
+            token_de(&cabeceras(&[(header::AUTHORIZATION, "Basic abc")])),
+            None
+        );
+        assert_eq!(
+            token_de(&cabeceras(&[(header::COOKIE, "amason_sesion_falsa=xyz")])),
+            None
+        );
+    }
+
+    #[test]
+    fn atributos_de_la_cookie() {
+        let c = cookie("tok", 60, true).expect("cookie");
+        let c = c.to_str().expect("texto");
+        assert_eq!(
+            c,
+            "amason_sesion=tok; Path=/api; HttpOnly; SameSite=Strict; Max-Age=60; Secure"
+        );
+        let local = cookie("", -5, false).expect("cookie");
+        assert_eq!(
+            local.to_str().expect("texto"),
+            "amason_sesion=; Path=/api; HttpOnly; SameSite=Strict; Max-Age=0"
+        );
+    }
+}
