@@ -49,10 +49,32 @@ pub fn estado_http(e: &ErrorNucleo) -> StatusCode {
     }
 }
 
+/// Construye una respuesta `application/problem+json`.
+pub fn problema(
+    status: StatusCode,
+    codigo: &str,
+    detalle: &str,
+    campo: Option<String>,
+) -> Response {
+    let cuerpo = Problema {
+        tipo: format!("https://amason.local/problemas/{codigo}"),
+        title: status.canonical_reason().unwrap_or("Error").to_string(),
+        status: status.as_u16(),
+        detail: detalle.to_string(),
+        codigo: codigo.to_string(),
+        campo,
+    };
+    let mut r = (status, Json(cuerpo)).into_response();
+    r.headers_mut().insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("application/problem+json"),
+    );
+    r
+}
+
 impl IntoResponse for ErrorApi {
     fn into_response(self) -> Response {
         let e = self.0;
-        let status = estado_http(&e);
         if let ErrorNucleo::Interno(detalle) = &e {
             // El detalle técnico solo va al registro, nunca al cliente.
             tracing::error!(%detalle, "error interno");
@@ -61,19 +83,6 @@ impl IntoResponse for ErrorApi {
             ErrorNucleo::Validacion { campo, .. } => Some(campo.clone()),
             _ => None,
         };
-        let cuerpo = Problema {
-            tipo: format!("https://amason.local/problemas/{}", e.codigo()),
-            title: status.canonical_reason().unwrap_or("Error").to_string(),
-            status: status.as_u16(),
-            detail: e.to_string(),
-            codigo: e.codigo().to_string(),
-            campo,
-        };
-        let mut r = (status, Json(cuerpo)).into_response();
-        r.headers_mut().insert(
-            header::CONTENT_TYPE,
-            HeaderValue::from_static("application/problem+json"),
-        );
-        r
+        problema(estado_http(&e), e.codigo(), &e.to_string(), campo)
     }
 }

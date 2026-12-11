@@ -7,11 +7,12 @@
 //! - `amason alta-superadmin <correo> "<Nombre>"`: crea el primer superadministrador de una
 //!   instalación nueva. La contraseña se lee de la entrada estándar, nunca de los argumentos.
 
+use std::net::SocketAddr;
 use std::process::ExitCode;
 use std::sync::Arc;
 
 use api::estado::{EstadoApp, InfoModulo, PoolBd};
-use nucleo::config::{Configuracion, FormatoRegistro};
+use nucleo::config::{Configuracion, Entorno, FormatoRegistro};
 use nucleo::eventos::BusEventos;
 use nucleo::registro::{ModuloActivo, RegistroModulos};
 use nucleo::{ErrorNucleo, Resultado, bd};
@@ -79,13 +80,16 @@ async fn servir(cfg: Configuracion) -> Resultado<()> {
         pool,
         eventos: BusEventos::new(256),
         modulos: Arc::new(modulos),
+        cookies_seguras: cfg.entorno != Entorno::Desarrollo,
     };
     let oyente = tokio::net::TcpListener::bind(cfg.direccion)
         .await
         .map_err(|e| ErrorNucleo::NoDisponible(format!("puerto {}: {e}", cfg.direccion)))?;
     tracing::info!(direccion = %cfg.direccion, entorno = ?cfg.entorno, "servidor amaSón escuchando");
 
-    axum::serve(oyente, api::router(estado))
+    // Con la dirección del cliente, para anotarla en la auditoría (RF-106).
+    let servicio = api::router(estado).into_make_service_with_connect_info::<SocketAddr>();
+    axum::serve(oyente, servicio)
         .with_graceful_shutdown(async {
             let _ = tokio::signal::ctrl_c().await;
             tracing::info!("apagando servidor");

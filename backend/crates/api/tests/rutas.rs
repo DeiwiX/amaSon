@@ -23,6 +23,7 @@ fn estado_sin_bd() -> EstadoApp {
             nombre: "Identidad".into(),
             version: "0.1.0".into(),
         }]),
+        cookies_seguras: true,
     }
 }
 
@@ -91,4 +92,29 @@ fn estados_http_de_errores() {
         estado_http(&E::Interno("x".into())),
         StatusCode::INTERNAL_SERVER_ERROR
     );
+}
+
+#[tokio::test]
+async fn rutas_de_ident_solo_si_el_modulo_esta_activo() {
+    // En `estado_sin_bd` el módulo activo se llama «identidad», no «ident»: sus rutas no existen.
+    let (status, _, cuerpo) = pedir("/api/v1/ident/sesion").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(cuerpo["codigo"], "no_encontrado");
+
+    // Con el módulo activo, la ruta existe y sin sesión responde 401 sin tocar la base de datos.
+    let mut estado = estado_sin_bd();
+    estado.modulos = Arc::new(vec![InfoModulo {
+        codigo: "ident".into(),
+        nombre: "Identidad y acceso".into(),
+        version: "0.1.0".into(),
+    }]);
+    let r = api::router(estado)
+        .oneshot(
+            Request::get("/api/v1/ident/sesion")
+                .body(Body::empty())
+                .expect("petición"),
+        )
+        .await
+        .expect("respuesta");
+    assert_eq!(r.status(), StatusCode::UNAUTHORIZED);
 }

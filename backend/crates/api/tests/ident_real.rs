@@ -1,0 +1,378 @@
+//! Rutas de `ident` de principio a fin, contra una MariaDB real.
+//!
+//! Solo se ejecuta si existe `AMASON_BD_URL_PRUEBAS`. Datos ficticios (RF-06); los usuarios de
+//! prueba se borran al empezar y al terminar.
+
+use std::sync::Arc;
+
+use api::estado::{EstadoApp, InfoModulo};
+use axum::Router;
+use axum::body::{Body, to_bytes};
+use axum::http::{Method, Request, StatusCode, header};
+use ident::ModuloIdent;
+use ident::servicio::ServicioIdent;
+use nucleo::bd;
+use nucleo::config::ConfigBd;
+use nucleo::eventos::BusEventos;
+use nucleo::registro::RegistroModulos;
+use serde_json::{Value, json};
+use sqlx::MySqlPool;
+use tower::ServiceExt;
+
+const CLAVE_INICIAL: &str = "clave-inicial-de-prueba";
+const CLAVE_NUEVA: &str = "otra-clave-bastante-larga";
+
+async fn limpiar(pool: &MySqlPool) {
+    for sql in [
+        "DELETE ur FROM ident_usuario_rol ur JOIN ident_usuario u ON u.id = ur.usuario_id \
+         WHERE u.login LIKE 'prueba-api-%@amason.example'",
+        "DELETE FROM ident_usuario WHERE login LIKE 'prueba-api-%@amason.example'",
+    ] {
+        sqlx::query(sql).execute(pool).await.expect("limpieza");
+    }
+}
+
+struct Respuesta {
+    status: StatusCode,
+    tipo: String,
+    cookie: Option<String>,
+    cuerpo: Value,
+}
+
+/// Cómo se identifica la petición.
+enum Con<'a> {
+    Nada,
+    Cookie(&'a str),
+    Bearer(&'a str),
+}
+
+async fn pedir(
+    app: &Router,
+    metodo: Method,
+    ruta: &str,
+    con: Con<'_>,
+    cuerpo: Option<Value>,
+) -> Respuesta {
+    let mut peticion = Request::builder().method(metodo).uri(ruta);
+    peticion = match con {
+        Con::Nada => peticion,
+        Con::Cookie(c) => peticion.header(header::COOKIE, c),
+        Con::Bearer(t) => peticion.header(header::AUTHORIZATION, format!("Bearer {t}")),
+    };
+    let peticion = match cuerpo {
+        Some(v) => peticion
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(v.to_string())),
+        None => peticion.body(Body::empty()),
+    }
+    .expect("petición");
+    let r = app.clone().oneshot(peticion).await.expect("respuesta");
+    let status = r.status();
+    let cabecera = |n: header::HeaderName| {
+        r.headers()
+            .get(n)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_string)
+    };
+    let tipo = cabecera(header::CONTENT_TYPE).unwrap_or_default();
+    let cookie = cabecera(header::SET_COOKIE);
+    let bytes = to_bytes(r.into_body(), 1 << 20).await.expect("cuerpo");
+    let cuerpo = if bytes.is_empty() {
+        Value::Null
+    } else {
+        serde_json::from_slice(&bytes).expect("JSON")
+    };
+    Respuesta {
+        status,
+        tipo,
+        cookie,
+        cuerpo,
+    }
+}
+
+/// De `amason_sesion=abc; Path=...` deja `amason_sesion=abc`, como haría el navegador.
+fn par_de_cookie(set_cookie: &str) -> String {
+    set_cookie.split(';').next().unwrap_or_default().to_string()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn sesion_contrasena_y_altas_por_http() {
+    let Ok(url) = std::env::var("AMASON_BD_URL_PRUEBAS") else {
+        eprintln!("AMASON_BD_URL_PRUEBAS no definida: prueba omitida");
+        return;
+    };
+    let pool = bd::crear_pool(&ConfigBd {
+        url,
+        max_conexiones: 3,
+        segundos_espera: 5,
+    })
+    .expect("pool");
+    let mut registro = RegistroModulos::new();
+    registro.registrar(ModuloIdent).expect("registro");
+    let activos = registro
+        .resolver(&[ident::CODIGO.to_string()])
+        .expect("resuelve");
+    bd::migrar(&pool, &activos).await.expect("migra");
+    limpiar(&pool).await;
+
+    let root = "prueba-api-root@amason.example";
+    ServicioIdent::new(pool.clone())
+        .crear_primer_superadministrador(root, "Raíz de prueba", CLAVE_INICIAL)
+        .await
+        .expect("primer superadministrador");
+
+    let app = api::router(EstadoApp {
+        pool: pool.clone(),
+        eventos: BusEventos::new(8),
+        modulos: Arc::new(vec![InfoModulo {
+            codigo: ident::CODIGO.into(),
+            nombre: "Identidad y acceso".into(),
+            version: "0.1.0".into(),
+        }]),
+        cookies_seguras: true,
+    });
+    let sesion = "/api/v1/ident/sesion";
+
+    // --- Sin sesión: 401 con el formato de problema.
+    let r = pedir(&app, Method::GET, sesion, Con::Nada, None).await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(r.tipo, "application/problem+json");
+    assert_eq!(r.cuerpo["codigo"], "no_autenticado");
+
+    // --- Credenciales incorrectas y cuerpo mal formado.
+    let r = pedir(
+        &app,
+        Method::POST,
+        sesion,
+        Con::Nada,
+        Some(json!({ "correo": root, "contrasena": "no-es-esta" })),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(r.cuerpo["codigo"], "credenciales_no_validas");
+    assert!(r.cookie.is_none());
+    let r = pedir(
+        &app,
+        Method::POST,
+        sesion,
+        Con::Nada,
+        Some(json!({ "correo": root })),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(r.tipo, "application/problem+json");
+    assert_eq!(r.cuerpo["codigo"], "cuerpo_no_valido");
+
+    // --- Inicio de sesión web: cookie protegida y sin token en el cuerpo.
+    let r = pedir(
+        &app,
+        Method::POST,
+        sesion,
+        Con::Nada,
+        Some(json!({ "correo": " Prueba-API-Root@amason.example ", "contrasena": CLAVE_INICIAL })),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["debe_cambiar_contrasena"], true);
+    assert!(r.cuerpo.get("token").is_none());
+    assert!(r.cuerpo["usuario"]["id"].is_string());
+    let set_cookie = r.cookie.expect("cookie de sesión");
+    for atributo in [
+        "HttpOnly",
+        "SameSite=Strict",
+        "Secure",
+        "Path=/api",
+        "Max-Age=28800",
+    ] {
+        assert!(
+            set_cookie.contains(atributo),
+            "falta {atributo}: {set_cookie}"
+        );
+    }
+    let cookie = par_de_cookie(&set_cookie);
+
+    let r = pedir(&app, Method::GET, sesion, Con::Cookie(&cookie), None).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.cuerpo["correo"], root);
+    assert_eq!(r.cuerpo["es_superadministrador"], true);
+    assert_eq!(r.cuerpo["roles"][0]["rol"], "SUPERADMIN");
+
+    // --- Con la contraseña inicial sin cambiar no se puede hacer nada más.
+    let alta = |correo: &str, rol: &str, departamento: &str| {
+        json!({
+            "correo": correo,
+            "nombre_visible": "Usuario de prueba",
+            "tipo": "interno",
+            "rol": rol,
+            "departamento": departamento,
+            "contrasena_inicial": CLAVE_INICIAL,
+        })
+    };
+    let usuarios = "/api/v1/ident/usuarios";
+    let jefe = "prueba-api-jefe@amason.example";
+    let r = pedir(
+        &app,
+        Method::POST,
+        usuarios,
+        Con::Cookie(&cookie),
+        Some(alta(jefe, "JEFE_DEPTO", "VENT")),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+
+    // --- Cambio de contraseña.
+    let cambiar = "/api/v1/ident/sesion/cambiar-contrasena";
+    let r = pedir(
+        &app,
+        Method::POST,
+        cambiar,
+        Con::Cookie(&cookie),
+        Some(json!({ "contrasena_actual": CLAVE_INICIAL, "contrasena_nueva": "corta" })),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(r.cuerpo["campo"], "contrasena");
+    let r = pedir(
+        &app,
+        Method::POST,
+        cambiar,
+        Con::Cookie(&cookie),
+        Some(json!({ "contrasena_actual": CLAVE_INICIAL, "contrasena_nueva": CLAVE_NUEVA })),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.cuerpo);
+
+    // --- Altas: el superadministrador crea un jefe; el jefe, solo en su departamento.
+    let r = pedir(
+        &app,
+        Method::POST,
+        usuarios,
+        Con::Cookie(&cookie),
+        Some(alta(jefe, "JEFE_DEPTO", "VENT")),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.cuerpo);
+    let jefe_id = r.cuerpo["id"].as_str().expect("id como texto").to_string();
+    let r = pedir(
+        &app,
+        Method::POST,
+        usuarios,
+        Con::Cookie(&cookie),
+        Some(alta(jefe, "JEFE_DEPTO", "VENT")),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+    let r = pedir(
+        &app,
+        Method::POST,
+        usuarios,
+        Con::Nada,
+        Some(alta("prueba-api-x@amason.example", "VENTAS", "VENT")),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+
+    // El jefe entra desde la aplicación: token en el cuerpo y sin cookie.
+    let r = pedir(
+        &app,
+        Method::POST,
+        sesion,
+        Con::Nada,
+        Some(json!({ "correo": jefe, "contrasena": CLAVE_INICIAL, "tipo": "aplicacion" })),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert!(r.cookie.is_none());
+    let token_jefe = r.cuerpo["token"].as_str().expect("token").to_string();
+    let r = pedir(
+        &app,
+        Method::POST,
+        cambiar,
+        Con::Bearer(&token_jefe),
+        Some(json!({ "contrasena_actual": CLAVE_INICIAL, "contrasena_nueva": CLAVE_NUEVA })),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+    let r = pedir(
+        &app,
+        Method::POST,
+        usuarios,
+        Con::Bearer(&token_jefe),
+        Some(alta("prueba-api-vendedor@amason.example", "VENTAS", "VENT")),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.cuerpo);
+    let vendedor_id = r.cuerpo["id"].as_str().expect("id").to_string();
+    let r = pedir(
+        &app,
+        Method::POST,
+        usuarios,
+        Con::Bearer(&token_jefe),
+        Some(alta("prueba-api-compras@amason.example", "COMPRAS", "COMP")),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    assert_eq!(r.cuerpo["codigo"], "prohibido");
+
+    // --- Restablecer contraseña: el jefe no puede; el superadministrador sí; 404 si no existe.
+    let restablecer = |id: &str| format!("/api/v1/ident/usuarios/{id}/restablecer-contrasena");
+    let nueva = Some(json!({ "contrasena_nueva": CLAVE_NUEVA }));
+    let r = pedir(
+        &app,
+        Method::POST,
+        &restablecer(&vendedor_id),
+        Con::Bearer(&token_jefe),
+        nueva.clone(),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    let r = pedir(
+        &app,
+        Method::POST,
+        &restablecer(&vendedor_id),
+        Con::Cookie(&cookie),
+        nueva.clone(),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.cuerpo);
+    for inexistente in ["0", "no-es-un-numero"] {
+        let r = pedir(
+            &app,
+            Method::POST,
+            &restablecer(inexistente),
+            Con::Cookie(&cookie),
+            nueva.clone(),
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::NOT_FOUND);
+    }
+    assert_ne!(jefe_id, vendedor_id);
+
+    // --- Renovación del token de la aplicación; el viejo deja de valer y delata la reutilización.
+    let renovar = "/api/v1/ident/sesion/renovar";
+    let r = pedir(&app, Method::POST, renovar, Con::Bearer(&token_jefe), None).await;
+    assert_eq!(r.status, StatusCode::OK);
+    let token_nuevo = r.cuerpo["token"].as_str().expect("token").to_string();
+    assert_ne!(token_nuevo, token_jefe);
+    let r = pedir(&app, Method::GET, sesion, Con::Bearer(&token_nuevo), None).await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.cuerpo["roles"][0]["departamento"], "VENT");
+    let r = pedir(&app, Method::POST, renovar, Con::Bearer(&token_jefe), None).await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+    let r = pedir(&app, Method::GET, sesion, Con::Bearer(&token_nuevo), None).await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+    // La cookie de una sesión web no se puede renovar.
+    let r = pedir(&app, Method::POST, renovar, Con::Cookie(&cookie), None).await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+
+    // --- Cierre de sesión: borra la cookie y la sesión deja de valer.
+    let r = pedir(&app, Method::DELETE, sesion, Con::Cookie(&cookie), None).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+    assert!(r.cookie.expect("borrado de cookie").contains("Max-Age=0"));
+    let r = pedir(&app, Method::GET, sesion, Con::Cookie(&cookie), None).await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+    let r = pedir(&app, Method::DELETE, sesion, Con::Nada, None).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+
+    limpiar(&pool).await;
+}

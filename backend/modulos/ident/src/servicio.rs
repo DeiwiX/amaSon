@@ -91,6 +91,8 @@ impl std::fmt::Debug for SesionIniciada {
 pub struct SesionValida {
     pub sesion_id: u64,
     pub sujeto: Sujeto,
+    pub login: String,
+    pub nombre_visible: String,
     pub debe_cambiar_clave: bool,
 }
 
@@ -321,6 +323,8 @@ impl ServicioIdent {
         Ok(SesionValida {
             sesion_id: sesion.id,
             sujeto,
+            login: usuario.login,
+            nombre_visible: usuario.nombre_visible,
             debe_cambiar_clave: usuario.debe_cambiar_clave,
         })
     }
