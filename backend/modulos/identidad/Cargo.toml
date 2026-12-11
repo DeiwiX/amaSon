@@ -1,0 +1,16 @@
+[package]
+name = "identidad"
+description = "Módulo de identidad y acceso: usuarios, roles, departamentos, permisos y contraseñas (RF-11, RF-14, RF-16, RF-94)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+nucleo.workspace = true
+argon2.workspace = true
+chrono.workspace = true
+
+[lints]
+workspace = true

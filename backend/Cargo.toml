@@ -2,8 +2,7 @@
 # Las versiones de las dependencias externas se fijan SOLO aquí.
 [workspace]
 resolver = "3"
-members = ["crates/*"]
-# Los módulos funcionales se añadirán como miembros en "modulos/*" (fase 1 en adelante).
+members = ["crates/*", "modulos/*", "xtask"]
 
 [workspace.package]
 version = "0.1.0"
@@ -15,6 +14,9 @@ publish = false
 [workspace.dependencies]
 nucleo = { path = "crates/nucleo" }
 api = { path = "crates/api" }
+# Módulos funcionales (los añade `cargo xtask nuevo-modulo`; no borrar la marca siguiente).
+identidad = { path = "modulos/identidad" }
+# xtask:modulos
 
 axum = "0.8"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal", "sync", "time"] }
@@ -28,6 +30,7 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 dotenvy = "0.15"
 utoipa = "6"
+argon2 = "0.6"
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
 
 [workspace.lints.rust]
