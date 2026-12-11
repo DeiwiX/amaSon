@@ -4,7 +4,7 @@ Este repositorio contiene la renovación del sistema de información de **amaSó
 
 ## 1. Antes de hacer cualquier cosa: lee los requisitos
 
-**Fuente de verdad:** [`docs/requisitos/requisitos.md`](docs/requisitos/requisitos.md) (versión vigente: **0.3 consolidada**).
+**Fuente de verdad:** [`docs/requisitos/requisitos.md`](docs/requisitos/requisitos.md) (versión vigente: **0.4**).
 
 Antes de proponer, diseñar, programar, documentar o modificar nada en este repositorio:
 

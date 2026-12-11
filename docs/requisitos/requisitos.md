@@ -1,7 +1,7 @@
 # amaSón · Documento maestro de requisitos
 
-> **Versión 0.3 consolidada** · Borrador de trabajo · Proyecto Scrum · Product Owner.
-> Convertido desde `original/amaSon_Requisitos_v0.3_consolidado.docx`. Sustituye a las versiones 0.1 y 0.2.
+> **Versión 0.4** · Borrador de trabajo · Proyecto Scrum · Product Owner.
+> Parte de la v0.3 consolidada (`original/amaSon_Requisitos_v0.3_consolidado.docx`) e incorpora las respuestas a los pendientes de investigación del 11 dic 2026 (§9), las propuestas provisionales delegadas al equipo y la decisión sobre la mensajería interna (RF-100). Copia en Word: `amaSon_Requisitos_v0.4.docx`.
 > Este Markdown es la fuente viva: las nuevas versiones se editan aquí y el historial queda en git.
 
 Documento único de trabajo que sustituye a las versiones 0.1 y 0.2. Se han contrastado ambas, fusionado requisitos equivalentes y conservado los identificadores canónicos; el anexo recoge las equivalencias. Las propuestas y decisiones pendientes no constituyen una especificación aprobada.
@@ -531,14 +531,14 @@ Propuesta de orden basada en las prioridades declaradas por gestión y logístic
 | **Requisitos funcionales**    | 82 requisitos recopilados + 3 propuestas por validar (85 registros) |
 | **Requisitos no funcionales** | 12                                                                  |
 | **Reglas de negocio**         | 23                                                                  |
-| **Cuestiones por investigar** | 110 registradas (incluye resueltas y parciales)                     |
+| **Cuestiones por investigar** | 110 registradas; respuestas del 11 dic 2026 incorporadas                     |
 | **Módulos identificados**     | 11 bloques funcionales + propuestas                                 |
 | **Roles identificados**       | 13 perfiles iniciales                                               |
-| **Investigación: resuelto**   | 6                                                                   |
-| **Investigación: parcial**    | 22                                                                  |
-| **Investigación: pendiente**  | 82                                                                  |
+| **Investigación: resuelto**   | 98                                                                   |
+| **Investigación: parcial**    | 11                                                                  |
+| **Investigación: pendiente**  | 1                                                                  |
 
-Próximos pasos: acordar un MVP común con Enrique y Fran; cerrar matriz de permisos, alcance del correo y gestión documental, modelos de datos, facturación y validaciones legales. Refinar épicas, historias de usuario y criterios de aceptación; ordenar el Product Backlog y solicitar estimaciones a los Developers.
+Próximos pasos: acordar un MVP común con Enrique y Fran; responder PI-11, PI-34, PI-58, PI-67, PI-80 y PI-94; cerrar los parciales (PI-15, 36, 38, 42, 66, 112); validar con un asesor legal PI-112, en especial el plazo de devolución de 3 días frente al desistimiento de 14 días de los consumidores (RN-09, PI-55, PI-56); revisar si PI-72 y PI-110 siguen abiertos. Refinar épicas, historias de usuario y criterios de aceptación; ordenar el Product Backlog y solicitar estimaciones a los Developers.
 
 ## Anexo A. Trazabilidad de identificadores fusionados
 
