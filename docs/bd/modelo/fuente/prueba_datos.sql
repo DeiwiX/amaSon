@@ -1,0 +1,32 @@
+-- Prueba de humo con datos ficticios: debe terminar sin errores salvo los 4 rechazos esperados
+INSERT INTO terceros_direccion (linea1, codigo_postal, localidad, provincia) VALUES ('Calle Falsa 1','29001','Malaga','Malaga');
+INSERT INTO terceros_cliente (codigo,tipo,nombre,documento_fiscal,email,telefono) VALUES ('CLI-000001','particular','Ana Prueba','00000000T','ana@example.test','600000000'),('CLI-000002','empresa','Otra SL','B00000000','otra@example.test','600000001');
+INSERT INTO catalogo_articulo (codigo,nombre,precio_venta_cent,tipo_impuesto_id) SELECT 'ART-000001','Caja',1250,id FROM catalogo_tipo_impuesto WHERE codigo='IVA21';
+INSERT INTO pedidos_pedido (codigo,cliente_id,canal) VALUES ('PED-1',1,'telefono');
+INSERT INTO pedidos_linea (pedido_id,linea,articulo_id,cantidad,precio_unitario_cent,tipo_impuesto_id,porcentaje_impuesto) VALUES (1,1,1,5,1250,1,21);
+INSERT INTO facturacion_albaran (codigo,pedido_id,fecha) VALUES ('ALB-1',1,CURRENT_DATE),('ALB-2',1,CURRENT_DATE);
+INSERT INTO facturacion_albaran_linea (albaran_id,pedido_linea_id,cantidad) VALUES (1,1,3);
+INSERT INTO facturacion_albaran_linea (albaran_id,pedido_linea_id,cantidad) VALUES (2,1,2);
+SELECT 'esperado ERROR: servir de mas' AS prueba;
+INSERT INTO facturacion_albaran_linea (albaran_id,pedido_linea_id,cantidad) VALUES (2,1,1);
+INSERT INTO facturacion_factura (serie,numero,cliente_id,fecha_emision,fecha_vencimiento,base_cent,impuestos_cent,total_cent,estado) VALUES ('F2026',1,1,CURRENT_DATE,CURRENT_DATE + INTERVAL 30 DAY,6250,1313,7563,'emitida'),('F2026',2,2,CURRENT_DATE,CURRENT_DATE,0,0,0,'emitida');
+INSERT INTO facturacion_factura_linea (factura_id,linea,albaran_linea_id,concepto,cantidad,precio_unitario_cent,porcentaje_impuesto,base_cent,cuota_cent) VALUES (1,1,1,'Caja',5,1250,21,6250,1313);
+-- el albaran 1 queda ligado a la factura 1 por el disparador de la linea
+SELECT 'esperado ERROR: factura de otro cliente' AS prueba;
+UPDATE facturacion_albaran SET factura_id=2 WHERE id=2;
+INSERT INTO facturacion_pago (cliente_id,importe_cent,modalidad,estado,referencia_redsys) VALUES (1,5000,'tarjeta','confirmado','R-PRUEBA-1');
+INSERT INTO facturacion_pago_aplicacion (pago_id,factura_id,importe_cent) VALUES (1,1,5000);
+SELECT factura_id,total_cent,cobrado_cent,pendiente_cent,estado_pago FROM facturacion_v_saldo;
+SELECT * FROM facturacion_v_iva_trimestre;
+SELECT 'esperado ERROR: aplicacion sin destino' AS prueba;
+INSERT INTO facturacion_pago_aplicacion (pago_id,factura_id,envio_id,importe_cent) VALUES (1,NULL,NULL,1);
+INSERT INTO ident_departamento (codigo,nombre) VALUES ('X','x') ON DUPLICATE KEY UPDATE nombre=nombre;
+INSERT INTO rrhh_empleado (codigo,nombre,apellidos,documento_identidad,email_corporativo,telefono,direccion_id,departamento_id) VALUES ('EMP-000001','Luis','Reparto','00000001R','luis@amason.test','600000002',1,(SELECT id FROM ident_departamento WHERE codigo='LOG')),('EMP-000002','Eva','Reparto','00000002W','eva@amason.test','600000003',1,(SELECT id FROM ident_departamento WHERE codigo='LOG'));
+INSERT INTO flota_vehiculo (matricula) VALUES ('0000AAA');
+INSERT INTO flota_asignacion (vehiculo_id,empleado_id,desde,hasta) VALUES (1,1,'2026-12-01','2026-12-10');
+INSERT INTO flota_asignacion (vehiculo_id,empleado_id,desde) VALUES (1,2,'2026-12-10');
+SELECT 'esperado ERROR: solape de asignacion' AS prueba;
+INSERT INTO flota_asignacion (vehiculo_id,empleado_id,desde,hasta) VALUES (1,1,'2026-12-05','2026-12-06');
+SELECT 'esperado ERROR: albaran ya en otra factura' AS prueba;
+INSERT INTO facturacion_factura_linea (factura_id,linea,albaran_linea_id,concepto,cantidad,precio_unitario_cent,porcentaje_impuesto,base_cent,cuota_cent) VALUES (2,1,1,'Caja',5,1250,21,6250,1313);
+SELECT id, factura_id FROM facturacion_albaran;

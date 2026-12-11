@@ -1,0 +1,156 @@
+"""Datos iniciales, vistas y disparadores que acompañan a cada módulo."""
+
+EXTRA = {}
+
+EXTRA["nucleo"] = """
+-- Parámetros iniciales (valores de los PI respondidos; se cambian sin tocar código, RN-14)
+INSERT INTO nucleo_parametro (clave, valor, tipo, descripcion) VALUES
+ ('auditoria.retencion_dias', '365', 'entero', 'Días que se conserva la auditoría (decisión D-07).'),
+ ('docs.papelera_dias', '7', 'entero', 'Días en la papelera antes del borrado definitivo (PI-93).'),
+ ('stock.minimo_defecto', '50', 'entero', 'Umbral de stock por defecto (PI-100).'),
+ ('devolucion.dias', '3', 'entero', 'Días para devolver desde la recepción (PI-55, PI-56). Provisional: PI-112 (14 días a consumidores).'),
+ ('puntos.dias_custodia', '3', 'entero', 'Días que un punto de recogida guarda un paquete (PI-45).'),
+ ('reparto.intentos_max', '2', 'entero', 'Intentos de entrega antes de devolver al almacén (PI-49, PI-50).'),
+ ('reparto.intervalo_posicion_s', '60', 'entero', 'Cada cuántos segundos se guarda la posición (PI-35).'),
+ ('reparto.alerta_desvio_km', '50', 'decimal', 'Desvío que dispara alerta (PI-36, parcial).'),
+ ('reparto.fuera_ruta_pct', '15', 'decimal', 'Fuera de ruta si alarga más de este % (PI-108).'),
+ ('reparto.fuera_ruta_km', '5', 'decimal', 'Fuera de ruta si alarga más de estos km (PI-108).'),
+ ('reparto.cambio_estimacion_min', '30', 'entero', 'Minutos de cambio en la estimación que generan aviso.'),
+ ('flota.capacidad_kg_defecto', '500', 'decimal', 'Capacidad de carga por defecto de una furgoneta (PI-25).'),
+ ('moneda.defecto', 'EUR', 'texto', 'Moneda por defecto (ADR-0007, RNF-16).');
+"""
+
+EXTRA["ident"] = """
+-- Roles de la sección 8 de requisitos (matriz de permisos provisional: PI-67 parcial)
+INSERT INTO ident_rol (codigo, nombre, descripcion, es_sistema) VALUES
+ ('SUPERADMIN', 'Superadministrador', 'Administración general del sistema.', TRUE),
+ ('ADMIN', 'Administrador', 'Gestión del sistema, permisos y colaboradores.', TRUE),
+ ('ADMINISTRATIVO', 'Administrativo', 'Información, documentos, clientes y facturas.', TRUE),
+ ('LOGISTICA', 'Empleado de logística', 'Pedidos, paquetes y operaciones logísticas.', TRUE),
+ ('ALMACEN', 'Empleado de almacén', 'Inventario, entradas y salidas.', TRUE),
+ ('REPARTIDOR', 'Repartidor', 'Entregas, recogidas, rutas y confirmaciones.', TRUE),
+ ('CLIENTE', 'Cliente registrado', 'Envíos, historial, facturas y devoluciones.', TRUE),
+ ('COMERCIO', 'Comercio colaborador', 'Gestión de paquetes en puntos físicos de recogida.', TRUE),
+ ('COMPRAS', 'Empleado de compras', 'Artículos, proveedores y compras.', TRUE),
+ ('VENTAS', 'Empleado de ventas', 'Clientes y pedidos comerciales.', TRUE),
+ ('CONTABILIDAD', 'Empleado de contabilidad', 'Facturación, albaranes y operaciones económicas.', TRUE),
+ ('JEFE_DEPTO', 'Jefe de departamento', 'Acceso transversal a documentos de otros departamentos (RN-24).', TRUE);
+-- El cliente no registrado no tiene cuenta: consulta con código de un solo uso (envios_codigo_consulta, PI-70/71).
+
+INSERT INTO ident_departamento (codigo, nombre) VALUES
+ ('ADM', 'Administración'), ('COMP', 'Compras'), ('VENT', 'Ventas'),
+ ('CONT', 'Contabilidad'), ('LOG', 'Logística'), ('ALM', 'Almacén'), ('RRHH', 'Recursos humanos');
+"""
+
+EXTRA["catalogo"] = """
+INSERT INTO catalogo_tipo_impuesto (codigo, nombre, porcentaje, vigente_desde) VALUES
+ ('IVA21', 'IVA general', 21.00, '2012-09-01'),
+ ('IVA10', 'IVA reducido', 10.00, '2012-09-01'),
+ ('IVA4', 'IVA superreducido', 4.00, '1995-01-01'),
+ ('EXENTO', 'Exento', 0.00, '1993-01-01');
+"""
+
+EXTRA["envios"] = """
+-- Estados (PI-12) más los que pide la trazabilidad de devoluciones, puntos y cancelaciones
+INSERT INTO envios_estado (codigo, nombre, orden, es_final, visible_cliente) VALUES
+ ('registrado', 'Registrado', 10, FALSE, TRUE),
+ ('en_preparacion', 'En preparación', 20, FALSE, TRUE),
+ ('preparado', 'Preparado', 30, FALSE, TRUE),
+ ('enviado', 'Enviado', 40, FALSE, TRUE),
+ ('en_reparto', 'En reparto', 50, FALSE, TRUE),
+ ('en_punto_recogida', 'En punto de recogida', 60, FALSE, TRUE),
+ ('recibido', 'Recibido', 70, TRUE, TRUE),
+ ('problema', 'Problema o fallo', 80, FALSE, TRUE),
+ ('devuelto_almacen', 'Devuelto al almacén', 90, FALSE, TRUE),
+ ('devuelto_remitente', 'Devuelto al remitente', 95, TRUE, TRUE),
+ ('cancelado', 'Cancelado', 99, TRUE, TRUE);
+"""
+
+EXTRA["flota"] = """
+DELIMITER //
+-- Un vehículo no puede tener dos asignaciones que se solapen (RF-43)
+CREATE TRIGGER flota_asignacion_bi BEFORE INSERT ON flota_asignacion FOR EACH ROW
+BEGIN
+  IF EXISTS (SELECT 1 FROM flota_asignacion a WHERE a.vehiculo_id = NEW.vehiculo_id
+             AND a.desde < COALESCE(NEW.hasta, '9999-12-31') AND NEW.desde < COALESCE(a.hasta, '9999-12-31')) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'flota_asignacion: el vehiculo ya esta asignado en ese periodo';
+  END IF;
+END//
+CREATE TRIGGER flota_asignacion_bu BEFORE UPDATE ON flota_asignacion FOR EACH ROW
+BEGIN
+  IF EXISTS (SELECT 1 FROM flota_asignacion a WHERE a.vehiculo_id = NEW.vehiculo_id AND a.id <> NEW.id
+             AND a.desde < COALESCE(NEW.hasta, '9999-12-31') AND NEW.desde < COALESCE(a.hasta, '9999-12-31')) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'flota_asignacion: el vehiculo ya esta asignado en ese periodo';
+  END IF;
+END//
+DELIMITER ;
+"""
+
+EXTRA["facturacion"] = """
+DELIMITER //
+-- Lo servido en albaranes no supera lo pedido (PI-102: entregas parciales sí, excesos no)
+CREATE TRIGGER facturacion_albaran_linea_bi BEFORE INSERT ON facturacion_albaran_linea FOR EACH ROW
+BEGIN
+  IF (SELECT COALESCE(SUM(al.cantidad), 0) FROM facturacion_albaran_linea al
+        JOIN facturacion_albaran a ON a.id = al.albaran_id AND a.estado <> 'anulado'
+       WHERE al.pedido_linea_id = NEW.pedido_linea_id) + NEW.cantidad
+     > (SELECT cantidad FROM pedidos_linea WHERE id = NEW.pedido_linea_id) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'facturacion_albaran_linea: se serviria mas de lo pedido';
+  END IF;
+  IF (SELECT pedido_id FROM pedidos_linea WHERE id = NEW.pedido_linea_id)
+     <> (SELECT pedido_id FROM facturacion_albaran WHERE id = NEW.albaran_id) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'facturacion_albaran_linea: la linea es de otro pedido';
+  END IF;
+END//
+-- Un albarán solo se factura al cliente de su pedido (RN-22)
+CREATE TRIGGER facturacion_albaran_bu BEFORE UPDATE ON facturacion_albaran FOR EACH ROW
+BEGIN
+  IF NEW.factura_id IS NOT NULL AND NOT (OLD.factura_id <=> NEW.factura_id) AND
+     (SELECT cliente_id FROM facturacion_factura WHERE id = NEW.factura_id)
+     <> (SELECT cliente_id FROM pedidos_pedido WHERE id = NEW.pedido_id) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'facturacion_albaran: la factura es de otro cliente';
+  END IF;
+END//
+-- Al facturar una línea de albarán: mismo cliente y una sola factura por albarán (RF-122)
+CREATE TRIGGER facturacion_factura_linea_bi BEFORE INSERT ON facturacion_factura_linea FOR EACH ROW
+BEGIN
+  DECLARE v_albaran BIGINT UNSIGNED;
+  DECLARE v_factura BIGINT UNSIGNED;
+  IF NEW.albaran_linea_id IS NOT NULL THEN
+    SELECT a.id, a.factura_id INTO v_albaran, v_factura
+      FROM facturacion_albaran_linea al JOIN facturacion_albaran a ON a.id = al.albaran_id
+     WHERE al.id = NEW.albaran_linea_id;
+    IF v_factura IS NOT NULL AND v_factura <> NEW.factura_id THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'facturacion_factura_linea: el albaran ya esta en otra factura';
+    END IF;
+    UPDATE facturacion_albaran SET factura_id = NEW.factura_id WHERE id = v_albaran AND factura_id IS NULL;
+  END IF;
+END//
+DELIMITER ;
+
+-- Saldo de cada factura: lo pendiente se calcula, no se guarda (PI-104)
+CREATE OR REPLACE VIEW facturacion_v_saldo AS
+SELECT f.id AS factura_id, f.serie, f.numero, f.cliente_id, f.moneda, f.total_cent,
+       COALESCE(SUM(CASE WHEN p.tipo = 'cobro' AND p.estado = 'confirmado' THEN pa.importe_cent ELSE 0 END), 0) AS cobrado_cent,
+       f.total_cent - COALESCE(SUM(CASE WHEN p.tipo = 'cobro' AND p.estado = 'confirmado' THEN pa.importe_cent ELSE 0 END), 0) AS pendiente_cent,
+       CASE
+         WHEN f.estado = 'anulada' THEN 'anulada'
+         WHEN COALESCE(SUM(CASE WHEN p.tipo = 'cobro' AND p.estado = 'confirmado' THEN pa.importe_cent ELSE 0 END), 0) >= f.total_cent THEN 'pagada'
+         WHEN f.fecha_vencimiento < CURRENT_DATE THEN 'vencida'
+         WHEN COALESCE(SUM(CASE WHEN p.tipo = 'cobro' AND p.estado = 'confirmado' THEN pa.importe_cent ELSE 0 END), 0) > 0 THEN 'parcial'
+         ELSE 'pendiente'
+       END AS estado_pago
+FROM facturacion_factura f
+LEFT JOIN facturacion_pago_aplicacion pa ON pa.factura_id = f.id
+LEFT JOIN facturacion_pago p ON p.id = pa.pago_id
+WHERE f.estado <> 'borrador'
+GROUP BY f.id;
+
+-- Resumen trimestral de IVA repercutido (PI-101)
+CREATE OR REPLACE VIEW facturacion_v_iva_trimestre AS
+SELECT YEAR(f.fecha_emision) AS anio, QUARTER(f.fecha_emision) AS trimestre, f.moneda,
+       l.porcentaje_impuesto, SUM(l.base_cent) AS base_cent, SUM(l.cuota_cent) AS cuota_cent
+FROM facturacion_factura f JOIN facturacion_factura_linea l ON l.factura_id = f.id
+WHERE f.estado = 'emitida'
+GROUP BY YEAR(f.fecha_emision), QUARTER(f.fecha_emision), f.moneda, l.porcentaje_impuesto;
+"""
