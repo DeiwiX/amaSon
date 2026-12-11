@@ -54,6 +54,7 @@ tabla("ident", "ident_usuario", "Cuenta de acceso: empleado (cuenta corporativa)
        "debe_cambiar_clave BOOL def=TRUE // Obliga a cambiarla en el próximo acceso.",
        "estado ENUM('activo','bloqueado','baja') def='activo' // Situación de la cuenta.",
        "intentos_fallidos SMALLINT UNSIGNED def=0 // Para bloqueo tras fallos.",
+       "bloqueado_hasta FECHAHORA? // Fin del bloqueo temporal tras 5 fallos (ADR-0009).",
        "ultimo_acceso FECHAHORA? // Último inicio de sesión."])
 
 tabla("ident", "ident_departamento", "Departamentos: compras, ventas, contabilidad, administración, logística, almacén...", "RF-14, RN-24",

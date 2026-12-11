@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS ident_usuario (
     debe_cambiar_clave           BOOLEAN NOT NULL DEFAULT TRUE COMMENT 'Obliga a cambiarla en el próximo acceso.',
     estado                       ENUM('activo','bloqueado','baja') NOT NULL DEFAULT 'activo' COMMENT 'Situación de la cuenta.',
     intentos_fallidos            SMALLINT UNSIGNED NOT NULL DEFAULT 0 COMMENT 'Para bloqueo tras fallos.',
+    bloqueado_hasta              DATETIME(3) NULL COMMENT 'Fin del bloqueo temporal tras 5 fallos (ADR-0009).',
     ultimo_acceso                DATETIME(3) NULL COMMENT 'Último inicio de sesión.',
     creado_en                    DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Alta del registro (UTC).',
     creado_por                   BIGINT UNSIGNED NULL COMMENT 'Usuario que lo creó (sin FK: lo audita nucleo_auditoria).',
