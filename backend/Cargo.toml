@@ -15,7 +15,7 @@ publish = false
 nucleo = { path = "crates/nucleo" }
 api = { path = "crates/api" }
 # Módulos funcionales (los añade `cargo xtask nuevo-modulo`; no borrar la marca siguiente).
-identidad = { path = "modulos/identidad" }
+ident = { path = "modulos/ident" }
 # xtask:modulos
 
 axum = "0.8"

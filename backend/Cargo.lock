@@ -751,12 +751,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "identidad"
+name = "ident"
 version = "0.1.0"
 dependencies = [
  "argon2",
  "chrono",
  "nucleo",
+ "sqlx",
+ "tokio",
 ]
 
 [[package]]
@@ -1247,7 +1249,7 @@ dependencies = [
  "api",
  "axum",
  "dotenvy",
- "identidad",
+ "ident",
  "nucleo",
  "tokio",
  "tracing",

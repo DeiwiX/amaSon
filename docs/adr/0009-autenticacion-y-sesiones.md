@@ -29,7 +29,7 @@ cliente: web en navegador y aplicación Android con Tauri.
 - **Protección:** bloqueo temporal tras intentos fallidos y límite de peticiones en inicio de sesión
   y en la solicitud de códigos. La respuesta no revela si el correo existe.
 - **Permisos** comprobados en cada servicio de dominio, no solo en la ruta. El modelo es rol más
-  departamento; la matriz inicial es provisional hasta cerrar PI-67 (ver `modulos/identidad`).
+  departamento; la matriz inicial es provisional hasta cerrar PI-67 (ver `modulos/ident`).
 
 Provisional, a concretar con API y frontend: duración de sesión y de tokens, número de intentos
 antes del bloqueo y formato exacto del código de cliente.
@@ -42,7 +42,8 @@ antes del bloqueo y formato exacto del código de cliente.
 
 ## Consecuencias
 
-- Hace falta almacenar sesiones y tokens: sus tablas forman parte del diseño de BD del módulo
-  `identidad`.
+- Hace falta almacenar sesiones y tokens: la tabla `ident_sesion` guarda solo el hash del token
+  (web y aplicación), con caducidad, revocación y detección de reutilización al rotarlo.
+- El superadministrador es el rol de sistema `SUPERADMIN`, no una marca del usuario.
 - El doble factor no entra en el MVP; el diseño no lo impide.
 - DNI y firma no intervienen en la autenticación; su tratamiento depende de PI-112.

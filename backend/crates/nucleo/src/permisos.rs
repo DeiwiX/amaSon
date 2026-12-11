@@ -1,7 +1,7 @@
 //! Permisos con nombre que declara cada módulo (RF-14, RF-16, RN-17).
 //!
 //! Un permiso se escribe `modulo.accion` (por ejemplo `correo.enviar`). La asignación a roles y
-//! departamentos se guarda en BD y la gestiona el módulo `identidad` (fase 1); la matriz inicial
+//! departamentos se guarda en BD y la gestiona el módulo `ident` (fase 1); la matriz inicial
 //! es provisional hasta cerrar PI-67.
 
 use crate::errores::{ErrorNucleo, Resultado};

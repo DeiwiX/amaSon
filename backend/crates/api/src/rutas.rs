@@ -26,7 +26,7 @@ pub fn router(estado: EstadoApp) -> Router {
         .route("/salud", get(salud))
         .route("/modulos", get(modulos));
     // Fase 1 en adelante: aquí se anidan las rutas de cada módulo activo,
-    // por ejemplo `.nest("/identidad", identidad::rutas())`.
+    // por ejemplo `.nest("/ident", ident::rutas())`.
 
     Router::new()
         .nest("/api/v1", v1)

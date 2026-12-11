@@ -16,7 +16,7 @@ pub struct Dependencia {
 /// Datos con los que un módulo se presenta al núcleo.
 #[derive(Debug, Clone)]
 pub struct DescriptorModulo {
-    /// Código único en minúsculas ASCII (`correo`, `identidad`). Se usa en rutas, permisos y tablas.
+    /// Código único en minúsculas ASCII (`correo`, `ident`). Se usa en rutas, permisos y tablas.
     pub codigo: &'static str,
     pub nombre: &'static str,
     pub version: Version,

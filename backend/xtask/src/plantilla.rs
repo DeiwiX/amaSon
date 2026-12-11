@@ -201,7 +201,7 @@ impl Modulo for Modulo{{Tipo}} {
             nombre: "{{nombre}}",
             version: Version::new(0, 1, 0),
             // Módulos de los que depende, con su versión mínima:
-            // Dependencia { modulo: "identidad", version_minima: Version::new(0, 1, 0) }
+            // Dependencia { modulo: "ident", version_minima: Version::new(0, 1, 0) }
             dependencias: vec![],
             permisos: vec![Permiso::new(permiso::VER, "Consultar {{nombre}}")],
         }

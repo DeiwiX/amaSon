@@ -4,9 +4,11 @@ Servidor del ERP: un monolito modular en Rust (Axum + sqlx) sobre MariaDB. Las d
 [`docs/adr/`](../docs/adr/README.md) y los requisitos en
 [`docs/requisitos/requisitos.md`](../docs/requisitos/requisitos.md).
 
-Estado: **fase 1 en curso**. Hay cimientos (fase 0) y la lógica de dominio del módulo `identidad`
-(contraseñas, bloqueo por intentos y permisos por rol y departamento). Sus tablas, sesiones y
-rutas llegan cuando esté revisado el diseño de la base de datos.
+Estado: **fase 1 en curso**. Hay cimientos (fase 0) y el módulo `ident` (identidad y acceso) con
+sus tablas y su lógica de dominio: contraseñas, bloqueo por intentos y permisos por rol y
+departamento. Faltan sus sesiones y rutas. Las tablas salen del modelo de datos de referencia
+([`docs/bd/modelo`](../docs/bd/modelo)): el esquema se cambia primero allí y después se añade una
+migración.
 
 ## Estructura
 
@@ -71,7 +73,8 @@ borres esas marcas). El módulo queda compilado pero **inactivo**. Después:
 4. Actívalo con `AMASON_MODULOS=<codigo>`, regenera el contrato y añade pruebas.
 
 El código va en minúsculas ASCII, dígitos y guion bajo, y no puede coincidir con una dependencia
-existente. Para cambiar la estructura común de los módulos se edita `xtask/src/plantilla.rs`.
+existente. Usa el mismo nombre que el módulo tiene en el modelo de datos (`ident`, `docs`,
+`pedidos`…): código del módulo, prefijo de tablas y prefijo de permisos coinciden. Para cambiar la estructura común de los módulos se edita `xtask/src/plantilla.rs`.
 
 Reglas: los módulos no saben nada de HTTP, no leen tablas de otros módulos y las reglas de negocio
 van en `servicio`, nunca en `api`. Convenciones de nombres en [ADR-0006](../docs/adr/0006-codigo-en-espanol.md).

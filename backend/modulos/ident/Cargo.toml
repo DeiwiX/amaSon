@@ -1,5 +1,5 @@
 [package]
-name = "identidad"
+name = "ident"
 description = "Módulo de identidad y acceso: usuarios, roles, departamentos, permisos y contraseñas (RF-11, RF-14, RF-16, RF-94)."
 version.workspace = true
 edition.workspace = true
@@ -11,6 +11,10 @@ publish.workspace = true
 nucleo.workspace = true
 argon2.workspace = true
 chrono.workspace = true
+sqlx.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true
 
 [lints]
 workspace = true

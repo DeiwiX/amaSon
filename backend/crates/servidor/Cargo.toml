@@ -21,7 +21,7 @@ tracing-subscriber.workspace = true
 dotenvy.workspace = true
 
 # Módulos funcionales (los añade `cargo xtask nuevo-modulo`; no borrar la marca siguiente).
-identidad.workspace = true
+ident.workspace = true
 # xtask:modulos
 
 [lints]

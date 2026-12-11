@@ -1,12 +1,12 @@
 //! Módulo de identidad y acceso (RF-11, RF-14, RF-16, RF-94).
 //!
-//! Estado: **solo dominio**. Contiene las reglas que no dependen de la base de datos: política y
-//! cifrado de contraseñas ([`contrasenas`]), bloqueo por intentos fallidos ([`bloqueo`]) y el
-//! modelo de permisos por rol y departamento ([`permisos`]), con un catálogo inicial provisional
-//! ([`catalogo`], pendiente de PI-67).
+//! Estado: **dominio y tablas**. Contiene las reglas que no dependen de la base de datos (política
+//! y cifrado de contraseñas en [`contrasenas`], bloqueo por intentos fallidos en [`bloqueo`] y el
+//! modelo de permisos por rol y departamento en [`permisos`]), el catálogo inicial provisional
+//! ([`catalogo`], pendiente de PI-67) y las migraciones de las tablas `ident_*`, tomadas del
+//! modelo de datos de referencia (`docs/bd/modelo`).
 //!
-//! Las tablas, el repositorio, las sesiones y las rutas se añadirán cuando el diseño de la base de
-//! datos esté revisado (ADR-0002, ADR-0009).
+//! Faltan el repositorio, las sesiones y las rutas (ADR-0009, ADR-0010).
 
 pub mod bloqueo;
 pub mod catalogo;
@@ -16,25 +16,29 @@ pub mod permisos;
 use nucleo::modulo::{DescriptorModulo, Modulo};
 use nucleo::permisos::Permiso;
 use nucleo::version::Version;
+use sqlx::migrate::Migrator;
 
 /// Código del módulo: prefijo de sus permisos, rutas y tablas (`ident_`).
-pub const CODIGO: &str = "identidad";
+pub const CODIGO: &str = "ident";
+
+/// Migraciones del módulo (carpeta `migraciones/`).
+static MIGRACIONES: Migrator = sqlx::migrate!("./migraciones");
 
 /// Permisos que declara el módulo.
 pub mod permiso {
-    pub const USUARIOS_VER: &str = "identidad.usuarios_ver";
-    pub const USUARIOS_CREAR: &str = "identidad.usuarios_crear";
-    pub const USUARIOS_MODIFICAR: &str = "identidad.usuarios_modificar";
-    pub const USUARIOS_DAR_BAJA: &str = "identidad.usuarios_dar_baja";
-    pub const CONTRASENAS_RESTABLECER: &str = "identidad.contrasenas_restablecer";
-    pub const PERMISOS_VER: &str = "identidad.permisos_ver";
-    pub const PERMISOS_GESTIONAR: &str = "identidad.permisos_gestionar";
+    pub const USUARIOS_VER: &str = "ident.usuarios_ver";
+    pub const USUARIOS_CREAR: &str = "ident.usuarios_crear";
+    pub const USUARIOS_MODIFICAR: &str = "ident.usuarios_modificar";
+    pub const USUARIOS_DAR_BAJA: &str = "ident.usuarios_dar_baja";
+    pub const CONTRASENAS_RESTABLECER: &str = "ident.contrasenas_restablecer";
+    pub const PERMISOS_VER: &str = "ident.permisos_ver";
+    pub const PERMISOS_GESTIONAR: &str = "ident.permisos_gestionar";
 }
 
 /// Módulo de identidad.
-pub struct ModuloIdentidad;
+pub struct ModuloIdent;
 
-impl Modulo for ModuloIdentidad {
+impl Modulo for ModuloIdent {
     fn descriptor(&self) -> DescriptorModulo {
         DescriptorModulo {
             codigo: CODIGO,
@@ -64,6 +68,10 @@ impl Modulo for ModuloIdentidad {
             ],
         }
     }
+
+    fn migraciones(&self) -> Option<&'static Migrator> {
+        Some(&MIGRACIONES)
+    }
 }
 
 #[cfg(test)]
@@ -74,7 +82,7 @@ mod pruebas {
     #[test]
     fn el_modulo_se_registra_y_activa() {
         let mut registro = RegistroModulos::new();
-        registro.registrar(ModuloIdentidad).expect("registro");
+        registro.registrar(ModuloIdent).expect("registro");
         let activos = registro
             .resolver(&[CODIGO.to_string()])
             .expect("permisos bien formados");

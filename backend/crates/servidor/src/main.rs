@@ -22,7 +22,7 @@ use tracing_subscriber::EnvFilter;
 /// Que esté registrado no significa que esté activo: eso lo decide `AMASON_MODULOS`.
 fn registrar_modulos() -> Resultado<RegistroModulos> {
     let mut registro = RegistroModulos::new();
-    registro.registrar(identidad::ModuloIdentidad)?;
+    registro.registrar(ident::ModuloIdent)?;
     // xtask:modulos (no borrar: `cargo xtask nuevo-modulo` añade aquí los módulos nuevos)
     Ok(registro)
 }

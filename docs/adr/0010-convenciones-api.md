@@ -12,7 +12,7 @@ comporten igual para que el cliente generado y las tablas del frontend sean unif
 ## Decisión
 
 - **Rutas:** `/api/v1/<modulo>/<recurso>` en plural, minúsculas y con guiones
-  (`/api/v1/pedidos/pedidos/{id}`, `/api/v1/identidad/usuarios`). Acciones que no son CRUD, como
+  (`/api/v1/pedidos/pedidos/{id}`, `/api/v1/ident/usuarios`). Acciones que no son CRUD, como
   subrecurso con verbo: `POST /api/v1/pedidos/pedidos/{id}/cancelar`.
 - **Métodos:** `GET` lee, `POST` crea o ejecuta una acción, `PATCH` modifica parcialmente,
   `DELETE` da de baja. Baja y eliminación definitiva son operaciones distintas (PI-98).
