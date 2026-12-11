@@ -4,6 +4,8 @@
 //! - `amason` (o `amason servir`): arranca la API.
 //! - `amason migrar`: aplica las migraciones pendientes y termina.
 //! - `amason openapi`: escribe el contrato OpenAPI por la salida estándar.
+//! - `amason alta-superadmin <correo> "<Nombre>"`: crea el primer superadministrador de una
+//!   instalación nueva. La contraseña se lee de la entrada estándar, nunca de los argumentos.
 
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -100,7 +102,36 @@ async fn migrar(cfg: Configuracion) -> Resultado<()> {
     bd::guardar_estado_modulos(&pool, &registro.registrados(), &activos).await
 }
 
-async fn ejecutar(orden: &str) -> Resultado<()> {
+/// Crea el primer superadministrador. La contraseña llega por la entrada estándar para que no
+/// quede en el historial de la terminal ni en la lista de procesos.
+async fn alta_superadmin(cfg: Configuracion, args: &[String]) -> Resultado<()> {
+    let [login, nombre] = args else {
+        return Err(ErrorNucleo::validacion(
+            "orden",
+            "uso: amason alta-superadmin <correo> \"<Nombre>\" (la contraseña, por la entrada estándar)",
+        ));
+    };
+    if !cfg.modulos_activos.iter().any(|m| m == ident::CODIGO) {
+        return Err(ErrorNucleo::validacion(
+            "AMASON_MODULOS",
+            "el módulo ident debe estar activo",
+        ));
+    }
+    eprintln!("Contraseña inicial (tendrá que cambiarla al entrar):");
+    let mut clave = String::new();
+    std::io::stdin()
+        .read_line(&mut clave)
+        .map_err(|e| ErrorNucleo::validacion("contrasena", e.to_string()))?;
+    let clave = clave.trim_end_matches(['\r', '\n']);
+    let pool = bd::crear_pool(&cfg.bd)?;
+    let id = ident::servicio::ServicioIdent::new(pool)
+        .crear_primer_superadministrador(login, nombre, clave)
+        .await?;
+    println!("Superadministrador creado con el identificador {id}.");
+    Ok(())
+}
+
+async fn ejecutar(orden: &str, args: &[String]) -> Resultado<()> {
     if orden == "openapi" {
         print!("{}", api::openapi::json());
         return Ok(());
@@ -112,9 +143,10 @@ async fn ejecutar(orden: &str) -> Resultado<()> {
     match orden {
         "servir" => servir(cfg).await,
         "migrar" => migrar(cfg).await,
+        "alta-superadmin" => alta_superadmin(cfg, args).await,
         otra => Err(ErrorNucleo::validacion(
             "orden",
-            format!("«{otra}» no existe; usa servir, migrar u openapi"),
+            format!("«{otra}» no existe; usa servir, migrar, openapi o alta-superadmin"),
         )),
     }
 }
@@ -122,7 +154,8 @@ async fn ejecutar(orden: &str) -> Resultado<()> {
 #[tokio::main]
 async fn main() -> ExitCode {
     let orden = std::env::args().nth(1).unwrap_or_else(|| "servir".into());
-    match ejecutar(&orden).await {
+    let args: Vec<String> = std::env::args().skip(2).collect();
+    match ejecutar(&orden, &args).await {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             // Los errores de configuración se muestran completos; el detalle interno, también,

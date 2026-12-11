@@ -5,10 +5,11 @@ Servidor del ERP: un monolito modular en Rust (Axum + sqlx) sobre MariaDB. Las d
 [`docs/requisitos/requisitos.md`](../docs/requisitos/requisitos.md).
 
 Estado: **fase 1 en curso**. Hay cimientos (fase 0) y el módulo `ident` (identidad y acceso) con
-sus tablas y su lógica de dominio: contraseñas, bloqueo por intentos y permisos por rol y
-departamento. Faltan sus sesiones y rutas. Las tablas salen del modelo de datos de referencia
-([`docs/bd/modelo`](../docs/bd/modelo)): el esquema se cambia primero allí y después se añade una
-migración.
+sus tablas y sus casos de uso: inicio, renovación y cierre de sesión, bloqueo por intentos, alta de
+usuarios, contraseñas y permisos por rol y departamento, todo con auditoría. Faltan sus rutas HTTP,
+pendientes de acordar las convenciones de la API (ADR-0010). Las tablas salen del modelo de datos
+de referencia ([`docs/bd/modelo`](../docs/bd/modelo)): el esquema se cambia primero allí y después
+se añade una migración.
 
 ## Estructura
 
@@ -37,6 +38,7 @@ Necesitas Rust estable ([rustup](https://rustup.rs)) y, para los servicios auxil
 | `cargo run -p servidor` | Arranca el servidor en `AMASON_DIRECCION` (por defecto `127.0.0.1:8080`) |
 | `cargo run -p servidor -- migrar` | Aplica las migraciones pendientes y termina |
 | `cargo run -p servidor -- openapi > openapi/openapi.json` | Regenera el contrato |
+| `cargo run -p servidor -- alta-superadmin <correo> "<Nombre>"` | Crea el primer superadministrador; pide la contraseña por la entrada estándar |
 | `cargo test --workspace` | Pruebas |
 | `cargo fmt --all` y `cargo clippy --workspace --all-targets -- -D warnings` | Formato y lint, como en CI |
 

@@ -31,6 +31,8 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 dotenvy = "0.15"
 utoipa = "6"
 argon2 = "0.6"
+sha2 = { version = "0.11", default-features = false }
+getrandom = "0.4"
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
 
 [workspace.lints.rust]
@@ -45,3 +47,11 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
+
+# El cifrado de contraseñas sin optimizar tarda segundos; con esto el inicio de sesión y las
+# pruebas van rápidos también en desarrollo.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3
