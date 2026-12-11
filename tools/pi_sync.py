@@ -5,7 +5,7 @@ s=open(md,encoding='utf-8').read();A=json.load(open(js,encoding='utf-8'))
 def clean(t):return ' '.join(str(t).replace('|','\\|').split())
 n=0
 for pid,a in A.items():
-    pat=re.compile(r'^\|\s*\*\*'+re.escape(pid)+r'\*\*\s*\|(.*)\|\s*(Resuelto|Parcial|Pendiente)\s*\|\s*$',re.M)
+    pat=re.compile(r'^\|\s*\*\*'+re.escape(pid)+r'\*\*\s*\|(.*)\|\s*(Resuelto|Parcial|Pendiente)[ \t]*\|[ \t]*$',re.M)
     m=pat.search(s)
     if not m: print('no encontrado',pid);continue
     body=re.sub(r'\s*\*\*Respuesta[^*]*\*\*.*$','',m.group(1).strip())

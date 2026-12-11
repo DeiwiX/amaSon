@@ -320,37 +320,37 @@ Registro único de investigación: Resuelto = respuesta suficiente para esta fas
 
 | **ID**    | **Cuestión pendiente**                                                                                                                                                                            | **Estado** |
 |-----------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|------------|
-| **PI-01** | ¿Qué documentos y archivos se gestionan exactamente? — Excel y Word; gestión de archivos integrada.                                                                                               | Resuelto   |
-| **PI-02** | ¿Qué datos debe contener el perfil de un cliente? — Solicitan todos los datos; definir campos y obligatoriedad.                                                                                   | Parcial    |
-| **PI-03** | ¿Qué datos debe contener el perfil de un trabajador? — Perfil completo; definir campos y datos de RR. HH.                                                                                         | Parcial    |
-| **PI-04** | ¿Qué datos se guardan de los artículos? — Precio, existencias y datos del artículo; concretar ficha.                                                                                              | Parcial    |
-| **PI-05** | ¿Qué información histórica, formatos y volúmenes habrá que migrar? AmaSón migra sus datos; el equipo diseña estructura y usa datos ficticios. Falta definir el conjunto de datos y su validación. | Parcial    |
-| **PI-06** | ¿Qué tipos de facturas, albaranes e informes necesitan? — Facturas básicas, agrupación de albaranes; concretar modelos e informes.                                                                | Parcial    |
-| **PI-07** | ¿Cómo debe funcionar la comunicación entre departamentos? — Correo corporativo y mensajería interna; reglas y canales por concretar.                                                              | Parcial    |
-| **PI-08** | ¿Qué procesos administrativos necesitan control manual? — Altas, bajas, modificaciones, permisos y archivos manuales; automatizar facturas solicitadas.                                           | Parcial    |
+| **PI-01** | ¿Qué documentos y archivos se gestionan exactamente? — Excel y Word; gestión de archivos integrada. **Respuesta (11 dic 2026; prototipo, pestaña PI):** Excel, word y docs. | Resuelto |
+| **PI-02** | ¿Qué datos debe contener el perfil de un cliente? — Solicitan todos los datos; definir campos y obligatoriedad. **Respuesta (11 dic 2026; prototipo, pestaña PI):** Nombre, apellido, correo, dni, calle, telefono, foto de perfil | Resuelto |
+| **PI-03** | ¿Qué datos debe contener el perfil de un trabajador? — Perfil completo; definir campos y datos de RR. HH. **Respuesta (11 dic 2026; prototipo, pestaña PI):** Lo mismo que el de cliente, ademas de sector y estado trabajador :alta, baja | Resuelto |
+| **PI-04** | ¿Qué datos se guardan de los artículos? — Precio, existencias y datos del artículo; concretar ficha. **Respuesta (11 dic 2026; prototipo, pestaña PI):** tamaño, descripcion, precio, fabricante etc | Resuelto |
+| **PI-05** | ¿Qué información histórica, formatos y volúmenes habrá que migrar? AmaSón migra sus datos; el equipo diseña estructura y usa datos ficticios. Falta definir el conjunto de datos y su validación. **Respuesta (11 dic 2026; prototipo, pestaña PI):** todo | Resuelto |
+| **PI-06** | ¿Qué tipos de facturas, albaranes e informes necesitan? — Facturas básicas, agrupación de albaranes; concretar modelos e informes. **Respuesta (11 dic 2026; prototipo, pestaña PI):** basicas | Resuelto |
+| **PI-07** | ¿Cómo debe funcionar la comunicación entre departamentos? — Correo corporativo y mensajería interna; reglas y canales por concretar. **Respuesta (11 dic 2026; prototipo, pestaña PI):** correo corporativo interno, para solo comunicarse con gente con correo corporativo, solo peude enviar y recibir a correo corporativo. Correo externo para poder enviar correos a gente de corporativo y RECIBIR correos externos. | Resuelto |
+| **PI-08** | ¿Qué procesos administrativos necesitan control manual? — Altas, bajas, modificaciones, permisos y archivos manuales; automatizar facturas solicitadas. **Respuesta (11 dic 2026; prototipo, pestaña PI):** todo lo de v0.3 | Resuelto |
 
 ### 9.2. Pedidos y actividad comercial
 
 | **ID**    | **Cuestión pendiente**                                                                                                                                   | **Estado** |
 |-----------|----------------------------------------------------------------------------------------------------------------------------------------------------------|------------|
 | **PI-09** | ¿Se necesita una tienda online completa o únicamente un portal logístico? — Distribución mediante dropshipping; sin tienda propia.                       | Resuelto   |
-| **PI-10** | ¿Cómo se registrarán los pedidos recibidos por teléfono y correo electrónico?                                                                            | Pendiente  |
+| **PI-10** | ¿Cómo se registrarán los pedidos recibidos por teléfono y correo electrónico? **Respuesta (11 dic 2026; prototipo, pestaña PI):** igual que los recibidos online | Resuelto |
 | **PI-11** | ¿Qué información debe contener cada pedido y paquete? — Pedido comercial: cliente, artículos, precio, fecha, total e impuestos; faltan datos de paquete. | Parcial    |
-| **PI-12** | ¿Cuáles serán los estados de un pedido?                                                                                                                  | Pendiente  |
-| **PI-13** | ¿Un pedido puede contener varios paquetes?                                                                                                               | Pendiente  |
-| **PI-14** | ¿Cómo se diferencia un pedido comercial de una solicitud de envío particular?                                                                            | Pendiente  |
-| **PI-15** | ¿Qué tipos de paquetería existen (cartas, paquetes, etc.) y cómo se calculan sus tarifas de envío?                                                       | Parcial    |
-| **PI-16** | ¿Qué significa exactamente que la empresa se autoabastece?                                                                                               | Pendiente  |
+| **PI-12** | ¿Cuáles serán los estados de un pedido? **Respuesta (11 dic 2026; prototipo, pestaña PI):** en preparacion, preparado, enviado, en reparto, recibido, problema o fallo. | Resuelto |
+| **PI-13** | ¿Un pedido puede contener varios paquetes? **Respuesta (11 dic 2026; prototipo, pestaña PI):** si | Resuelto |
+| **PI-14** | ¿Cómo se diferencia un pedido comercial de una solicitud de envío particular? **Respuesta (11 dic 2026; prototipo, pestaña PI):** por etiqueta | Resuelto |
+| **PI-15** | ¿Qué tipos de paquetería existen (cartas, paquetes, etc.) y cómo se calculan sus tarifas de envío? **Respuesta (11 dic 2026; prototipo, pestaña PI):** tarifa fija customizable, tamaños de paquete y pesos | Parcial |
+| **PI-16** | ¿Qué significa exactamente que la empresa se autoabastece? **Respuesta (11 dic 2026; prototipo, pestaña PI):** que pueden comprar stock para tener en su inventario | Resuelto |
 
 ### 9.3. Almacén e inventario
 
 | **ID**    | **Cuestión pendiente**                                                                                                    | **Estado** |
 |-----------|---------------------------------------------------------------------------------------------------------------------------|------------|
-| **PI-17** | ¿Cómo está organizado físicamente el almacén?                                                                             | Pendiente  |
-| **PI-18** | ¿Hay que registrar la ubicación exacta de cada paquete?                                                                   | Pendiente  |
-| **PI-19** | ¿Cómo se realizan las entradas y salidas de mercancía?                                                                    | Pendiente  |
-| **PI-20** | ¿Hay que gestionar el stock de artículos además de los paquetes? — Sí, stock de artículos y alertas de existencias bajas. | Resuelto   |
-| **PI-21** | ¿Cómo se gestionan los paquetes perdidos o dañados?                                                                       | Pendiente  |
+| **PI-17** | ¿Cómo está organizado físicamente el almacén? **Respuesta (11 dic 2026; prototipo, pestaña PI):** como un almacen normal | Resuelto |
+| **PI-18** | ¿Hay que registrar la ubicación exacta de cada paquete? **Respuesta (11 dic 2026; prototipo, pestaña PI):** dentro de lo posible | Resuelto |
+| **PI-19** | ¿Cómo se realizan las entradas y salidas de mercancía? **Respuesta (11 dic 2026; prototipo, pestaña PI):** por orden de ruta las salidas, las entradas segun envien | Resuelto |
+| **PI-20** | ¿Hay que gestionar el stock de artículos además de los paquetes? — Sí, stock de artículos y alertas de existencias bajas. **Respuesta (11 dic 2026; prototipo, pestaña PI):** si | Resuelto |
+| **PI-21** | ¿Cómo se gestionan los paquetes perdidos o dañados? **Respuesta (11 dic 2026; prototipo, pestaña PI):** se gestiona y registra la incidencia segun ubicacion emitida por el repartidor o si es en almacen. | Resuelto |
 | **PI-22** | ¿Cómo se realizan los inventarios?                                                                                        | Pendiente  |
 | **PI-23** | ¿Existe realmente una cinta transportadora que deba integrarse con el software?                                           | Pendiente  |
 
