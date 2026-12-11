@@ -40,3 +40,15 @@ Avisa a la persona **antes de seguir** si lo que se pide:
 
 - Rama principal: `main`. Todo cambio entra por pull request.
 - Mensajes de commit y descripciones de PR en español, citando los IDs de requisitos afectados.
+
+## 6. Convenciones del backend
+
+Decisiones registradas en [`docs/adr/`](docs/adr/README.md); guía práctica en [`backend/README.md`](backend/README.md).
+
+- **Arquitectura:** monolito modular en Rust (Axum + sqlx + MariaDB). `nucleo` no depende de módulos; los módulos no saben nada de HTTP ni leen tablas de otros módulos; `api` no contiene reglas de negocio.
+- **Nombres:** código, tablas, rutas y permisos en español sin tildes ni eñes; comentarios y textos para el usuario en español correcto.
+- **Antes de abrir una PR que toque `backend/`:** `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` y, si cambia la API, regenerar `backend/openapi/openapi.json`.
+- **Ramas:** cortas, `feature/HU-xx-descripcion`, contra `main`. `main` no tiene protección técnica: nunca se empuja directamente.
+- **Secretos:** las credenciales (por ejemplo `AMASON_BD_URL`) solo van en `.env` locales, nunca en el repositorio, en issues ni en PR.
+- **Dependencias:** se añaden solo en `backend/Cargo.toml` y se justifican en la PR (RNF-03).
+- **Decisiones:** un cambio de arquitectura necesita un ADR nuevo; lo marcado como provisional depende de un PI abierto (PI-67, PI-94, PI-112) y no se da por cerrado.

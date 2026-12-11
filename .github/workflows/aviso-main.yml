@@ -1,0 +1,29 @@
+name: Aviso de push directo a main
+
+# `main` no tiene protección técnica (decisión C-14): este flujo falla, y por tanto avisa,
+# cuando llega a `main` un commit que no viene de una pull request.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  comprobar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Comprobar que el commit viene de una PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          n=$(gh api "repos/$REPO/commits/$SHA/pulls" --jq 'length')
+          if [ "$n" -eq 0 ]; then
+            echo "::error::El commit $SHA llegó a main sin pull request. Norma del equipo: revertir y rehacer por PR."
+            exit 1
+          fi
+          echo "El commit pertenece a $n pull request(s)."

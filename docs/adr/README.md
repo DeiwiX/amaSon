@@ -1,0 +1,22 @@
+# Decisiones de arquitectura (ADR)
+
+Cada decisión relevante de arquitectura se registra en un fichero `NNNN-titulo.md` con este esquema:
+**Estado**, **Contexto**, **Decisión**, **Alternativas** y **Consecuencias**. Un ADR aceptado no se
+reescribe: si la decisión cambia, se añade otro que lo sustituye y se enlaza.
+
+Origen de las decisiones del 11 dic 2026: páginas de decisiones C-01 a C-35 y D-01 a D-12,
+respondidas por el responsable del proyecto, y plan técnico del backend v0.1.
+
+| ADR | Decisión | Estado |
+|-----|----------|--------|
+| [0001](0001-monolito-modular.md) | Monolito modular en un único servidor | Aceptado |
+| [0002](0002-rust-axum-sqlx-mariadb.md) | Rust, Axum, sqlx y MariaDB | Aceptado |
+| [0003](0003-api-rest-openapi.md) | API REST versionada con OpenAPI generado y errores RFC 9457 | Aceptado |
+| [0004](0004-estructura-repositorio.md) | Estructura del repositorio y reglas de dependencias | Aceptado |
+| [0005](0005-modulos-por-configuracion.md) | Módulos compilados y activados por configuración | Aceptado |
+| [0006](0006-codigo-en-espanol.md) | Código en español sin tildes ni eñes | Aceptado |
+| [0007](0007-importes-y-textos.md) | Importes con moneda y textos traducibles | Aceptado, pendiente de requisito |
+| [0008](0008-entorno-local.md) | Entorno local, base de datos proporcionada y copias | Aceptado |
+
+Pendientes de redactar cuando se aborden: autenticación y sesiones (fase 1), matriz de permisos
+provisional (PI-67), auditoría (PI-94), almacenamiento de documentos, sincronización sin conexión.

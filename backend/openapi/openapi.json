@@ -1,0 +1,164 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "API de amaSón",
+    "description": "API REST del ERP de amaSón. Errores en formato RFC 9457 (Problema).",
+    "license": {
+      "name": "LicenseRef-Privado",
+      "identifier": "LicenseRef-Privado"
+    },
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/v1/modulos": {
+      "get": {
+        "tags": [
+          "nucleo"
+        ],
+        "summary": "Lista los módulos activos con su versión.",
+        "description": "Provisional: en la fase 1 esta ruta exigirá sesión iniciada.",
+        "operationId": "modulos",
+        "responses": {
+          "200": {
+            "description": "Módulos activos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/InfoModulo"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/salud": {
+      "get": {
+        "tags": [
+          "nucleo"
+        ],
+        "summary": "Comprueba que el servidor y la base de datos responden.",
+        "operationId": "salud",
+        "responses": {
+          "200": {
+            "description": "Servidor y BD disponibles",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaSalud"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "La BD no responde",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaSalud"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "InfoModulo": {
+        "type": "object",
+        "description": "Información pública de un módulo activo.",
+        "required": [
+          "codigo",
+          "nombre",
+          "version"
+        ],
+        "properties": {
+          "codigo": {
+            "type": "string"
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
+      "Problema": {
+        "type": "object",
+        "description": "Cuerpo de error común de la API (RFC 9457).",
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "codigo"
+        ],
+        "properties": {
+          "campo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Campo afectado, en errores de validación."
+          },
+          "codigo": {
+            "type": "string",
+            "description": "Código estable del error (`validacion`, `prohibido`...)."
+          },
+          "detail": {
+            "type": "string",
+            "description": "Explicación para la persona usuaria."
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Código HTTP.",
+            "minimum": 0
+          },
+          "title": {
+            "type": "string",
+            "description": "Resumen corto del problema."
+          },
+          "type": {
+            "type": "string",
+            "description": "URI que identifica el tipo de problema."
+          }
+        }
+      },
+      "RespuestaSalud": {
+        "type": "object",
+        "description": "Estado del servidor y de la base de datos.",
+        "required": [
+          "estado",
+          "version",
+          "bd"
+        ],
+        "properties": {
+          "bd": {
+            "type": "string",
+            "description": "`ok` o `no_disponible`."
+          },
+          "estado": {
+            "type": "string",
+            "description": "`ok` si todo responde; `degradado` si falla la BD."
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "nucleo",
+      "description": "Estado del servidor y de los módulos"
+    }
+  ]
+}

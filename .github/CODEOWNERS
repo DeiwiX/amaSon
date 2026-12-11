@@ -1,0 +1,30 @@
+# Dueños por área (decisión C-15; reparto comunicado el 11 dic 2026).
+# Quien figure aquí revisa las PR que toquen esas rutas. Gana la última regla que coincide.
+#
+# Aviso: en un repositorio privado con el plan gratuito, GitHub no solicita la revisión
+# automáticamente a partir de este fichero. Sirve como referencia del equipo: quien abre la PR
+# pide la revisión a mano a los dueños del área. Además, cada persona necesita acceso de
+# escritura al repositorio para que GitHub la acepte como dueña.
+
+# Por defecto: estructura general del repositorio
+*                              @DeiwiX
+
+# Backend: núcleo, servidor y módulos
+/backend/                      @DeiwiX
+
+# API: capa HTTP y contrato OpenAPI
+/backend/crates/api/           @carlosroblescsanjosemlg-bit @DeiwiX
+/backend/openapi/              @carlosroblescsanjosemlg-bit @DeiwiX
+
+# Frontend: Angular y Tauri
+/frontend/                     @juanjito05 @maariaaledesmaa
+
+# Base de datos: diseño y migraciones
+/docs/bd/                      @DeiwiX @kennethdavidlopezg-dotcom @Pabloovm13
+/backend/**/migraciones/       @DeiwiX @kennethdavidlopezg-dotcom @Pabloovm13
+
+# Requisitos, decisiones, CI y despliegue
+/docs/requisitos/              @DeiwiX
+/docs/adr/                     @DeiwiX
+/.github/                      @DeiwiX
+/despliegue/                   @DeiwiX

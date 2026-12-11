@@ -1,0 +1,44 @@
+# Workspace del backend de amaSón (ADR-0001, ADR-0004).
+# Las versiones de las dependencias externas se fijan SOLO aquí.
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+# Los módulos funcionales se añadirán como miembros en "modulos/*" (fase 1 en adelante).
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "LicenseRef-Privado"
+publish = false
+
+[workspace.dependencies]
+nucleo = { path = "crates/nucleo" }
+api = { path = "crates/api" }
+
+axum = "0.8"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal", "sync", "time"] }
+tower-http = { version = "0.7", features = ["trace", "request-id", "propagate-header", "limit"] }
+tower = { version = "0.5", features = ["util"] }
+sqlx = { version = "0.9", default-features = false, features = ["mysql", "runtime-tokio", "tls-rustls", "migrate", "macros", "chrono", "json"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+dotenvy = "0.15"
+utoipa = "6"
+chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+unwrap_used = "warn"
+
+[profile.dev]
+# Compilación más ligera en portátiles modestos (RNF-03): sin información de depuración completa en dependencias.
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false

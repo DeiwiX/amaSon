@@ -1,0 +1,94 @@
+//! Pruebas de la API sin base de datos real: el pool apunta a un puerto cerrado.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use api::estado::{EstadoApp, InfoModulo};
+use axum::body::{Body, to_bytes};
+use axum::http::{Request, StatusCode, header};
+use nucleo::eventos::BusEventos;
+use sqlx::mysql::MySqlPoolOptions;
+use tower::ServiceExt;
+
+fn estado_sin_bd() -> EstadoApp {
+    let pool = MySqlPoolOptions::new()
+        .acquire_timeout(Duration::from_millis(300))
+        .connect_lazy("mysql://nadie:nada@127.0.0.1:9/inexistente")
+        .expect("URL válida");
+    EstadoApp {
+        pool,
+        eventos: BusEventos::new(8),
+        modulos: Arc::new(vec![InfoModulo {
+            codigo: "identidad".into(),
+            nombre: "Identidad".into(),
+            version: "0.1.0".into(),
+        }]),
+    }
+}
+
+async fn pedir(ruta: &str) -> (StatusCode, Option<String>, serde_json::Value) {
+    let r = api::router(estado_sin_bd())
+        .oneshot(Request::get(ruta).body(Body::empty()).expect("petición"))
+        .await
+        .expect("respuesta");
+    let tipo = r
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_string);
+    let status = r.status();
+    let bytes = to_bytes(r.into_body(), 1 << 20).await.expect("cuerpo");
+    (status, tipo, serde_json::from_slice(&bytes).expect("JSON"))
+}
+
+#[tokio::test]
+async fn salud_sin_bd_responde_503() {
+    let (status, _, cuerpo) = pedir("/api/v1/salud").await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(cuerpo["bd"], "no_disponible");
+    assert_eq!(cuerpo["estado"], "degradado");
+}
+
+#[tokio::test]
+async fn lista_modulos_activos() {
+    let (status, _, cuerpo) = pedir("/api/v1/modulos").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(cuerpo[0]["codigo"], "identidad");
+}
+
+#[tokio::test]
+async fn ruta_inexistente_devuelve_problema() {
+    let (status, tipo, cuerpo) = pedir("/api/v1/no-existe").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(tipo.as_deref(), Some("application/problem+json"));
+    assert_eq!(cuerpo["codigo"], "no_encontrado");
+    assert_eq!(cuerpo["status"], 404);
+}
+
+#[test]
+fn contrato_openapi_incluye_rutas() {
+    let json = api::openapi::json();
+    assert!(json.contains("/api/v1/salud"));
+    assert!(json.contains("Problema"));
+}
+
+#[test]
+fn estados_http_de_errores() {
+    use api::error::estado_http;
+    use nucleo::ErrorNucleo as E;
+    assert_eq!(
+        estado_http(&E::validacion("x", "y")),
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    assert_eq!(
+        estado_http(&E::Prohibido {
+            permiso: "a.b".into()
+        }),
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(estado_http(&E::NoAutenticado), StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        estado_http(&E::Interno("x".into())),
+        StatusCode::INTERNAL_SERVER_ERROR
+    );
+}

@@ -20,3 +20,15 @@ __pycache__/
 
 # Archivos temporales de Office
 ~$*
+
+# Rust
+target/
+**/*.rs.bk
+
+# Angular y Tauri
+.angular/
+frontend/**/src-tauri/gen/
+
+# Copias y volcados locales
+*.sql.gz
+*.dump

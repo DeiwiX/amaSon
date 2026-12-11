@@ -1,0 +1,54 @@
+# Servicios locales de desarrollo (decisiones C-19, C-22, D-01, D-08).
+# El backend y el frontend se ejecutan fuera de Docker, en el propio equipo.
+#
+#   docker compose --env-file .env up -d                # Mailpit + MinIO (BD proporcionada)
+#   docker compose --env-file .env --profile bd up -d   # además, una MariaDB local
+#
+# Todos los puertos se publican solo en 127.0.0.1.
+name: amason
+
+services:
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:1025:1025" # SMTP de pruebas (PI-86: el correo se simula)
+      - "127.0.0.1:8025:8025" # Bandeja web: http://localhost:8025
+
+  minio:
+    image: minio/minio:latest
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${AMASON_S3_USUARIO:?define AMASON_S3_USUARIO en .env}
+      MINIO_ROOT_PASSWORD: ${AMASON_S3_CLAVE:?define AMASON_S3_CLAVE en .env}
+    ports:
+      - "127.0.0.1:9000:9000" # API compatible con S3 (documentos, RF-02)
+      - "127.0.0.1:9001:9001" # Consola web
+    volumes:
+      - minio_datos:/data
+
+  # Solo si no se usa la MariaDB proporcionada: perfil "bd".
+  mariadb:
+    profiles: ["bd"]
+    image: mariadb:lts
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: amason_dev
+      MARIADB_USER: amason
+      MARIADB_PASSWORD: ${AMASON_BD_CLAVE_LOCAL:?define AMASON_BD_CLAVE_LOCAL en .env}
+      MARIADB_RANDOM_ROOT_PASSWORD: "yes"
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    ports:
+      - "127.0.0.1:3306:3306"
+    volumes:
+      - mariadb_datos:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  minio_datos:
+  mariadb_datos:
