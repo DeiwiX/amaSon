@@ -14,10 +14,12 @@ def sp(t): B.append(("sp", t))
 def li(*items): B.append(("li", list(items)))
 def note(t): B.append(("note", t))
 
+
 h2("1. Contexto")
-p("amaSón es una empresa de comercio, paquetería y logística. Su actividad comercial es la distribución mediante dropshipping, sin tienda online propia: vende artículos que en muchos casos sirve directamente el proveedor. Además tiene una división logística con clientes propios que le contratan envíos. Trabaja con un único almacén, que es también su centro logístico, una flota de 10 furgonetas y unos 50 trabajadores internos repartidos en los departamentos de compras, ventas, contabilidad, administración, logística y almacén. Atiende entre 200 y 300 clientes al mes.")
+p("amaSón es una empresa de comercio, paquetería y logística. Su actividad comercial es la distribución mediante dropshipping, sin tienda online propia: vende artículos que en muchos casos sirve directamente el proveedor, aunque también puede comprar stock propio. Además tiene una división logística con clientes propios que le contratan envíos. Trabaja con un almacén, que es también su centro logístico, una flota de furgonetas con 15 repartidores y unos 50 trabajadores internos repartidos en los departamentos de compras, ventas, contabilidad, administración, logística y almacén. Espera entre 300 y 500 usuarios externos al mes. [PI-16, PI-27, PI-76]")
 p("Hoy gestiona su información con programas antiguos, hojas de Excel, documentos de Word, Google Drive y correo personal. Eso le hace perder información, documentos, paquetes y clientes, y le impide saber dónde están los envíos y los vehículos. La empresa va a renovar por completo su sistema de información, y la base de datos que se describe aquí es su núcleo.")
 p("Este enunciado describe, en lenguaje natural, la realidad que la base de datos debe representar. No contiene la solución: el diseño de entidades, tablas y claves corresponde a quien lo desarrolle.")
+note("<b>Novedades de esta versión.</b> La v0.4 recoge las respuestas del cliente a los puntos de investigación. Los supuestos nuevos llevan la marca <span class='newtag'>NUEVO</span> y los que cambian respecto a la v0.3, <span class='modtag'>CAMBIA</span>. Varias partes que la v0.3 dejaba como ampliación (empleados, ubicaciones, zonas, talleres, incidencias, facturas de proveedor) pasan a formar parte del diseño.")
 
 h2("2. Qué se pide")
 p("A partir de este enunciado se pide diseñar la base de datos relacional, con los siguientes entregables:")
@@ -26,150 +28,154 @@ li("<b>Modelo entidad-relación</b>, con entidades, atributos, identificadores, 
    "<b>Normalización</b> de todas las relaciones hasta tercera forma normal como mínimo, y forma normal de Boyce-Codd cuando proceda. Se deben indicar las dependencias funcionales consideradas y justificar por escrito cualquier desnormalización (por ejemplo, copiar el precio en una línea de factura para que el documento no cambie).")
 
 h2("3. Supuestos semánticos")
-p("Cada supuesto lleva un código S-xx para poder citarlo en el diseño. Los supuestos <span class='provtag'>provisionales</span> dependen de decisiones que el cliente aún no ha tomado: deben incluirse en el diseño, pero de forma que se puedan modificar o retirar sin rehacer el resto. Las referencias entre corchetes (RF, RN, PI) remiten al documento de requisitos del cliente.")
+p("Cada supuesto lleva un código S-xx para poder citarlo en el diseño. Los supuestos <span class='provtag'>provisionales</span> dependen de decisiones que el cliente aún no ha tomado: deben incluirse en el diseño, pero de forma que se puedan modificar o retirar sin rehacer el resto. Las referencias entre corchetes (RF, RNF, RN, PI) remiten al documento de requisitos del cliente.")
 
 h3("3.1. Organización, usuarios y permisos")
-s("La empresa se organiza en departamentos, cada uno con un código y un nombre. Un departamento puede tener un jefe, que es uno de sus empleados. Los jefes de departamento pueden consultar documentos generados por otros departamentos. [RF-108, RN-24]")
-s("Cualquier persona que entre en el sistema lo hace con un usuario. Hay tres clases de usuario: los internos (empleados, que acceden con su cuenta corporativa), los clientes registrados y los comercios que actúan como punto de recogida. Cada usuario corresponde exactamente a un empleado, a un cliente o a un punto de recogida, según su clase. De cada usuario se guarda su identificador de acceso (único), su estado (activo, bloqueado o de baja) y la fecha de su último acceso. [RF-11, RF-94]")
+s("La empresa se organiza en departamentos (compras, ventas, contabilidad, administración, logística, almacén y recursos humanos), cada uno con un código y un nombre. Un departamento puede tener un jefe. Los jefes de departamento pueden consultar documentos generados por otros departamentos. [RF-108, RN-24]")
+s("~ Cualquier persona que entre en el sistema lo hace con un usuario. Hay tres clases de usuario: internos (empleados, con su cuenta corporativa), clientes registrados y comercios que actúan como punto de recogida. Un empleado, un cliente o un punto de recogida tiene como mucho un usuario, y un usuario corresponde como mucho a uno de ellos. Solo administración, jefatura o superadministración dan de alta usuarios, y la contraseña olvidada la restablece administración, obligando a cambiarla en el siguiente acceso. De cada usuario se guarda su identificador de acceso (único), su estado (activo, bloqueado o de baja), los intentos fallidos de acceso seguidos, hasta cuándo está bloqueado tras demasiados fallos y la fecha de su último acceso. [RF-11, RF-94, PI-68, PI-69]")
+s("+ Cada inicio de sesión abre una sesión (web o aplicación) del usuario, con su fecha de creación, último uso, caducidad, revocación, dirección y navegador o aplicación. El identificador de la sesión nunca se guarda en claro: solo su huella, que es única. [RF-11, RNF-05]")
 s("Existen roles predefinidos (superadministrador, administrador, administrativo, empleado de logística, de almacén, de compras, de ventas, de contabilidad, repartidor, jefe de departamento, cliente registrado, comercio colaborador) y se pueden crear más. Un usuario puede tener varios roles, cada uno opcionalmente limitado a un departamento y con un periodo de vigencia. Debe quedar registrado quién concedió cada rol. [RF-11, RF-14, RN-17]")
-s("Las acciones protegidas del sistema (consultar, crear, modificar, eliminar, aprobar o exportar un tipo de dato) forman un catálogo de permisos. Cada rol tiene un conjunto de permisos, que pueden aplicarse a todos los departamentos o solo a uno. Algunos permisos se marcan como sensibles (datos de RR. HH., DNI, pagos). [RF-14, RF-16]")
-sp("Además de los permisos de su rol, a un usuario concreto se le puede conceder o retirar un permiso de forma individual, indicando el motivo y quién lo hizo. La matriz concreta de permisos aún no está definida. [PI-67]")
-s("Toda acción relevante queda registrada en un registro de auditoría: quién, cuándo, qué acción (acceso, consulta, alta, modificación, baja, eliminación, descarga, cambio de permisos), sobre qué tipo de dato y qué registro, los valores antes y después, desde qué dirección y con qué resultado. Este registro solo admite inserciones: nadie puede modificarlo ni borrarlo. Su tiempo de conservación está pendiente. [RF-106, RNF-13, PI-94, PI-75]")
+sp("~ Las acciones protegidas del sistema forman un catálogo de permisos, cada uno con un código del tipo «módulo.acción» (por ejemplo, pedidos.consultar). Cada rol tiene un conjunto de permisos. Cada concesión puede limitarse a quienes tengan el rol en un departamento concreto, y además indica su alcance: solo sobre los datos de su propio departamento o sobre los de todos (por ejemplo, un jefe da altas solo en su departamento y un administrador en cualquiera). No se repite la misma combinación de rol, permiso y departamento. Algunos permisos se marcan como sensibles (datos de RR. HH., DNI, pagos). La matriz definitiva de permisos y los permisos por usuario o por carpeta están pendientes: de momento no se diseñan. [RF-14, RF-16, PI-67]")
+s("~ Toda acción relevante queda registrada en un registro de auditoría: quién (puede no haber usuario si es un proceso automático), cuándo, qué acción (acceso, consulta, alta, modificación, baja, eliminación, descarga, cambio de permisos, inicio de sesión o intento fallido), en qué módulo, sobre qué tipo de dato y qué registro, los valores antes y después, desde qué dirección y con qué resultado. Este registro solo admite inserciones y debe sobrevivir aunque se borre el usuario o el dato. Se conserva un año. [RF-106, RNF-13, PI-94]")
 
-h3("3.2. Empleados y recursos humanos")
-s("De cada empleado se guarda un código de empleado y su documento de identidad (ambos únicos), nombre, apellidos, correo corporativo, teléfono, dirección, departamento al que pertenece, puesto y fecha de incorporación. De los repartidores interesa además su permiso de conducir. Los empleados no se borran: se dan de baja indicando fecha y motivo. Los campos definitivos de la ficha están pendientes. [RF-04, PI-03, PI-97]")
-sp("De cada empleado se registran sus contratos (tipo, fecha de inicio y fin, jornada y documento firmado), su horario semanal (por día, con hora de inicio y fin y periodo de vigencia), sus ausencias (vacaciones, permisos, bajas, con fechas, estado y quién las aprueba) y sus nóminas (una por mes, con importe bruto, neto y documento). Son datos muy sensibles. Falta confirmar qué parte de RR. HH. entra en la primera versión. [RF-118, PI-101]")
+h3("3.2. Empleados")
+s("~ De cada empleado se guarda un código de empleado (EMP-) y su documento de identidad (ambos únicos), nombre, apellidos, correo corporativo (único), teléfono, dirección, foto, departamento y sector al que pertenece, puesto y si es repartidor; de los repartidores, su permiso de conducir. Los empleados no se borran: se dan de baja con fecha y motivo, y pueden volver a darse de alta. [RF-04, PI-03, PI-97, PI-98]")
+s("+ Cada empleado tiene un horario semanal: para cada día de la semana, uno o varios tramos con hora de inicio y fin, válidos desde una fecha (y hasta otra, si cambia). También se registran sus ausencias (vacaciones, permisos, bajas médicas u otras), con fechas de inicio y fin, estado (solicitada, aprobada o rechazada) y quién la aprobó. Los contratos y las nóminas no tienen estructura propia: se guardan como documentos del gestor documental vinculados al empleado ({S:Un documento puede vincularse}). [RF-118, PI-101]")
 
 h3("3.3. Clientes, proveedores y direcciones")
-s("Las direcciones postales (calle y número, piso, código postal, localidad, provincia, país y coordenadas) se reutilizan para clientes, proveedores, empleados, almacenes, puntos de recogida y envíos. [RF-03, RF-20]")
-s("De cada cliente se guarda un código único, si es empresa o particular, nombre o razón social, NIF (único si existe), correo y teléfono. Un cliente puede serlo de la actividad comercial, de la división logística o de ambas. Puede tener varias direcciones, cada una de un tipo (facturación, envío o recogida) y una de ellas predeterminada por tipo. Los clientes no se borran: se dan de baja. Los campos definitivos de la ficha están pendientes. [RF-03, PI-02, PI-97]")
-s("Cada cliente tiene unas condiciones de facturación y pago: cada cuántos meses se le factura (de 1 a 3, agrupando sus albaranes), su modalidad de pago habitual y si se le permite acumular pagos hasta un día de cobro acordado. En ese último caso hay que saber quién lo autorizó. [RF-86, RN-12, RN-23, PI-63, PI-64, PI-103]")
-s("De cada proveedor se guarda un código único, razón social, NIF, correo, teléfono, dirección y sus condiciones comerciales. Clientes y proveedores pueden tener varias personas de contacto (nombre, cargo, correo y teléfono). [RF-112]")
-s("Un cliente o proveedor interesado solicita el alta antes de que se le pueda escribir desde el correo externo. La solicitud guarda los datos aportados, su estado (pendiente, aprobada o rechazada), quién la revisó y cuándo, y, si se aprueba, el cliente o proveedor que se crea a partir de ella. [RF-98, RN-21, PI-89]")
+s("Las direcciones postales (calle y número, piso, código postal, localidad, provincia, país y coordenadas) se reutilizan para clientes, proveedores, empleados, almacenes, talleres, puntos de recogida y envíos. [RF-03, RF-20]")
+s("~ De cada cliente se guarda un código único (CLI-), si es empresa o particular, nombre, apellidos, NIF o DNI (único), correo (único), teléfono y foto. Un cliente puede serlo de la actividad comercial, de la división logística o de ambas. Puede tener varias direcciones, cada una de un tipo (facturación, envío o recogida) y como mucho una predeterminada por tipo. Los clientes no se borran: se dan de baja y pueden volver. [RF-03, PI-02, PI-97, PI-98]")
+s("~ Cada cliente tiene sus propias condiciones de facturación y pago, que forman parte de su ficha: periodicidad de facturación (por envío, mensual, bimestral o trimestral), días hasta el vencimiento de sus facturas, modalidad de pago habitual y, si se le permite acumular pagos, el día de cobro acordado y quién lo autorizó (administración, superadministración o jefatura). [RF-86, RN-12, RN-23, PI-63, PI-64, PI-103]")
+s("~ De cada proveedor se guarda un código único (PRV-), razón social, NIF (único), correo (único), teléfono, dirección y sus condiciones comerciales. Clientes y proveedores pueden tener varias personas de contacto (nombre, cargo, correo y teléfono); cada contacto es de un cliente o de un proveedor, nunca de los dos. [RF-112, PI-97]")
+s("Un cliente o proveedor interesado solicita el alta antes de que se le pueda escribir desde el correo externo. Los comercios que quieren ser punto de recogida usan el mismo tipo de solicitud ({S:Un comercio que quiere}). Cada solicitud indica de qué tipo es y guarda los datos aportados, su estado (pendiente, aprobada o rechazada), el motivo de la resolución, quién la revisó y cuándo, y, si se aprueba, el cliente, proveedor o punto de recogida que se crea a partir de ella. [RF-98, RN-21, PI-89]")
 
 h3("3.4. Puntos de recogida")
-s("Algunos comercios actúan como puntos físicos de recogida, donde los clientes pueden dejar y recoger paquetes. De cada punto se guarda un código, el nombre del comercio, NIF, persona de contacto, correo, teléfono, dirección y si está activo o inactivo. [RF-58, RF-63, RF-64]")
-s("Un comercio que quiere ser punto de recogida presenta una solicitud con sus datos. Un administrador la aprueba o la rechaza, indicando el motivo, y solo al aprobarla se crea el punto. [RF-61, RF-17, RN-13, PI-41, PI-42]")
-sp("De cada punto puede interesar su horario por día, su capacidad máxima de paquetes, cuántos días puede custodiar un paquete y la comisión que cobra por paquete. Ninguno de estos datos está confirmado. [PI-43, PI-44, PI-45, PI-47]")
+s("~ Algunos comercios actúan como puntos físicos de recogida, donde los clientes pueden dejar y recoger paquetes. De cada punto se guarda un código, el nombre del comercio, CIF (único), persona de contacto, correo, teléfono, dirección, su capacidad máxima de paquetes, cuántos días custodia un paquete (3 por defecto), la comisión que cobra por paquete y si está activo en este momento, además de la baja definitiva. [RF-58, RF-63, RF-64, PI-41, PI-43, PI-45, PI-47]")
+s("Un comercio que quiere ser punto de recogida presenta una solicitud de alta ({S:Un cliente o proveedor interesado}) con sus datos y su dirección. Un administrador la aprueba o la rechaza, indicando el motivo, y solo al aprobarla se crea el punto. [RF-61, RF-17, RN-13, PI-41, PI-42]")
+s("+ Cada punto tiene su propio horario: para cada día de la semana, uno o varios tramos de apertura y cierre. Los paquetes que no se recogen en el plazo de custodia vuelven al almacén. [PI-44, PI-46]")
 
 h3("3.5. Catálogo, almacén e inventario")
-s("De cada artículo se guarda una referencia interna única, nombre, descripción, precio de venta, tipo de impuesto, peso y dimensiones. Cada vez que cambia el precio debe quedar el precio anterior, la fecha y quién lo cambió. Los artículos no se borran: se dan de baja. Los campos definitivos están pendientes. [RF-05, PI-04, PI-97]")
-s("Un artículo puede servirlo uno o varios proveedores y un proveedor sirve muchos artículos. Para cada combinación interesa la referencia del proveedor, el precio de compra, el plazo de entrega y si es el proveedor preferente. [RF-113]")
-sp("En dropshipping, algunos artículos no pasan por el almacén porque los envía el proveedor directamente al cliente. Por eso cada artículo indica si se controla su stock. Falta confirmar el flujo exacto. [PI-16, PI-99]")
-s("La empresa tiene un almacén (pero el diseño debe admitir varios) con código, nombre y dirección. Para cada artículo con stock y cada almacén se conoce la cantidad disponible y la reservada para pedidos aún no servidos. [RF-30, RF-31]")
-s("Las existencias solo cambian mediante movimientos de stock: entradas, salidas, ajustes, devoluciones e inventarios. Cada movimiento tiene artículo, almacén, cantidad (positiva o negativa), fecha y hora, y, cuando procede, la línea de compra, la línea de albarán o la devolución que lo origina. [RF-31, RF-32, PI-19, PI-22]")
-s("Cada artículo puede tener un stock mínimo. Cuando sus existencias bajan de ese mínimo se genera una alerta, con la cantidad en ese momento, su estado (abierta o atendida) y quién la atendió. [RF-117, PI-100]")
-sp("El almacén puede dividirse en ubicaciones (zonas o estanterías con un código único dentro del almacén) para saber dónde está cada paquete. Falta confirmar que se necesite. [PI-17, PI-18]")
+s("~ De cada artículo se guarda una referencia interna única (ART-), código de barras si lo tiene (único), nombre, descripción, fabricante, precio de venta, tipo de impuesto, peso, dimensiones (largo, ancho y alto), si se controla su stock y su stock mínimo propio. Los cambios de precio quedan en la auditoría ({S:Toda acción relevante}). Los artículos no se borran: se dan de baja. [RF-05, PI-04, PI-97, PI-100]")
+s("Un artículo puede servirlo uno o varios proveedores y un proveedor sirve muchos artículos. Para cada combinación interesa la referencia del proveedor, el precio de compra, el plazo de entrega y si es el proveedor preferente; un artículo tiene como mucho un proveedor preferente. [RF-113]")
+s("~ Cada tipo de impuesto (IVA general, reducido, superreducido o exento) tiene un código, un porcentaje y un periodo de vigencia. [RF-18, PI-104]")
+s("~ La empresa tiene un almacén, pero el diseño debe admitir varios, con código, nombre y dirección. Dentro de cada almacén hay ubicaciones (estanterías, huecos, zonas de muelle) con un código único en ese almacén, un tipo y una capacidad. [RF-30, PI-17, PI-18]")
+s("~ Para cada artículo y cada almacén se conoce la cantidad disponible y la cantidad reservada para pedidos aún no servidos. La disponible siempre cuadra con los movimientos; la reservada no se puede calcular desde los movimientos, porque depende de los pedidos pendientes. Ninguna de las dos puede ser negativa. [RF-31, PI-97]")
+s("~ Las existencias solo cambian mediante movimientos de stock: entradas, salidas, ajustes, devoluciones e inventarios (el inventario se hace leyendo códigos QR). Cada movimiento tiene artículo, almacén, ubicación si se conoce, cantidad (positiva o negativa), fecha y hora, quién lo hizo, y qué lo origina (una línea de compra, un albarán, una devolución o un recuento). [RF-31, RF-32, PI-19, PI-22]")
+s("~ Cuando las existencias de un artículo bajan de su mínimo (50 por defecto, configurable) se genera una alerta de stock, con la cantidad en ese momento, su estado y quién la atendió. Para un artículo y almacén no puede haber dos alertas abiertas a la vez. [RF-117, PI-100]")
 
-h3("3.6. Compras, ventas y facturación")
+h3("3.6. Pedidos, compras, albaranes, facturas y pagos")
 note("Pedido comercial, albarán, factura, pago y envío son cinco conceptos distintos y deben estar en estructuras distintas, relacionadas entre sí. [RF-18, RN-22]")
-s("Un pedido comercial (de venta) tiene un número único, un cliente, fecha y hora, canal por el que llegó (teléfono, correo, portal u otro), estado, dirección de entrega, base imponible, impuestos y total. Contiene una o varias líneas; cada línea tiene un número dentro del pedido, un artículo, cantidad, precio unitario, descuento, tipo de impuesto e importe. El precio y el porcentaje de impuesto se guardan tal como eran al hacer el pedido. La lista de estados está pendiente. [RF-18, PI-10, PI-12]")
-s("Cada impuesto tiene un código, un porcentaje y un periodo de vigencia. Las modalidades de pago son efectivo, tarjeta, pago a plazos y cobro acumulado; la tarjeta pasa por la pasarela Redsys. [RF-124, PI-60, PI-59]")
-s("Al servir mercancía se emite un albarán con número único, fecha y estado, ligado a un pedido y a su cliente. Un pedido puede tener varios albaranes si se sirve en varias entregas. Cada línea de albarán indica cuánto se sirve de una línea concreta del pedido, y en total nunca se puede servir más de lo pedido. Si el transporte lo hace amaSón, el albarán se asocia al envío correspondiente. [RF-07, PI-102]")
-s("Una factura se identifica por serie y número, tiene cliente, fecha de emisión, periodo facturado, fecha de vencimiento, base, impuestos, total, estado y origen (manual o a petición del cliente). Una factura puede agrupar varios albaranes del mismo cliente (hasta tres meses), y un albarán se factura como mucho una vez. También se pueden facturar servicios de envío. [RF-07, RF-122, RF-123, RN-23, PI-66, PI-103]")
-s("Una factura emitida no se modifica. Sus líneas (concepto, cantidad, precio, impuesto e importe) se guardan como copia fija, aunque procedan de albaranes o envíos. Para corregirla se emite una factura rectificativa que apunta a la original. Se conserva el PDF emitido. [RF-07, PI-104]")
-s("Un pago lo hace un cliente en una fecha, por un importe y con una modalidad. Tiene estado (pendiente, confirmado, fallido o devuelto), la referencia de la pasarela si es con tarjeta y quién lo registró si es manual. Un mismo pago puede repartirse entre varias facturas, plazos, envíos o devoluciones, y una factura puede pagarse con varios pagos parciales. Así se sabe qué facturas están pagadas y cuáles pendientes. [RF-83, RF-85, RF-124, PI-104]")
-sp("Una factura pagada a plazos o con cobro acumulado tiene sus vencimientos: número de plazo, fecha, importe y estado (pendiente, pagado o vencido). Qué hacer si no se paga está pendiente. [RF-124, RF-86, PI-65]")
-s("Los clientes pueden presentar reclamaciones de varios tipos (reclamación, reembolso, cancelación o pago pendiente), con número único, descripción, estado, resolución y quién la resolvió. Pueden referirse a un pedido, una factura o un envío. Un reembolso puede venir de una reclamación o de una cancelación, se relaciona con el pago original y tiene importe, fecha, estado y quién lo autorizó. [RF-127, PI-57, PI-58]")
-s("Las compras a proveedor son pedidos de compra con número único, proveedor, fecha, estado, total y líneas (artículo, cantidad, precio y cantidad recibida). En dropshipping un pedido de compra suele nacer de un pedido de cliente y puede indicar que el proveedor envía directamente al cliente. [RF-113, PI-99]")
-sp("Contabilidad registra ingresos y gastos (fecha, tipo, categoría, concepto, importe, impuesto y, si procede, la factura, el pedido de compra y el justificante) y presupuestos por ejercicio, categoría y departamento. El alcance contable está pendiente. [RF-126, PI-101]")
+s("~ Un pedido comercial (de venta) tiene un código único, un cliente, fecha y hora, canal por el que llegó (portal, teléfono, correo u otro; todos se registran igual), estado (en preparación, preparado, enviado, en reparto, recibido, problema o cancelado), dirección de entrega, moneda y observaciones. Contiene una o varias líneas; cada línea tiene un número dentro del pedido, un artículo, cantidad, precio unitario, descuento, tipo de impuesto y porcentaje. El precio y el porcentaje se guardan tal como eran al hacer el pedido. Los totales del pedido no se guardan: se calculan desde las líneas. [RF-18, PI-10, PI-11, PI-12]")
+s("+ Los importes se expresan en una moneda. El sistema debe admitir varias monedas (euro por defecto): cada pedido, factura, pago, tarifa o precio guarda su moneda con el código ISO 4217 de tres letras. [RNF-16]")
+s("~ Cuando un pedido necesita mercancía que no hay en stock, se genera un pedido de compra al proveedor, con código único, proveedor, almacén de destino (el proveedor envía al centro logístico), el pedido de venta que lo origina si lo hay, fecha, estado, moneda y líneas (artículo, cantidad, precio, porcentaje de impuesto y cantidad recibida). Lo recibido nunca supera lo pedido. [RF-113, PI-16, PI-99]")
+s("+ Las facturas que emiten los proveedores también se registran: proveedor, número de la factura del proveedor (único para ese proveedor), pedido de compra si lo hay, fecha, vencimiento, moneda, total, el PDF recibido y el desglose de base y cuota por cada porcentaje de impuesto. Sus pagos se registran con fecha, importe, método y referencia. [PI-99, PI-101]")
+s("~ Por cada salida de mercancía se emite un albarán con código único, fecha y estado (emitido, entregado o anulado), ligado a un pedido y, si lo transporta amaSón, al envío correspondiente. Un pedido puede tener varios albaranes (entregas parciales). Cada línea de albarán indica cuánto se sirve de una línea concreta de ese mismo pedido, y en total nunca se puede servir más de lo pedido. [RF-07, PI-102]")
+s("~ Una factura se identifica por serie y número, tiene cliente, fecha de emisión, periodo facturado, fecha de vencimiento, moneda, base, impuestos, total, estado (borrador, emitida o anulada) y origen (automática, manual o a petición del cliente). Agrupa los albaranes del cliente según su periodicidad de facturación; un albarán va en una sola factura y del mismo cliente. También se pueden facturar servicios de envío. [RF-07, RF-122, RF-123, RN-23, PI-66, PI-103]")
+s("~ Una factura emitida no se modifica. Sus líneas (número, concepto, cantidad, precio, porcentaje, base y cuota) se guardan como copia fija, aunque procedan de albaranes o envíos. Para corregirla se emite una factura rectificativa, en su propia serie, que apunta a la original. Se conserva el PDF emitido. El estado de cobro de una factura (pendiente, parcial, pagada o vencida) no se guarda: se deduce de los pagos aplicados y del vencimiento. [RF-07, PI-104]")
+s("~ Un pago puede ser un cobro o un reembolso. Tiene cliente (si lo hay), fecha y hora, importe, moneda, modalidad (efectivo, tarjeta, plazos o cobro acumulado), estado (pendiente, confirmado, fallido o devuelto), la referencia de Redsys si es con tarjeta (obligatoria si el cobro con tarjeta está confirmado) y quién lo registró. Un pago se reparte entre varias facturas, envíos o devoluciones; cada parte va exactamente a uno de ellos. Un reembolso apunta al cobro que devuelve, a la reclamación, cancelación o devolución que lo origina y a quién lo autorizó. [RF-83, RF-85, RF-124, RF-127, PI-59, PI-57, PI-62]")
+s("Los clientes pueden presentar reclamaciones de varios tipos (reclamación, reembolso, cancelación o pago pendiente), con código único, descripción, estado, resolución, quién la resolvió y cuándo. Pueden referirse a un pedido, una factura, un envío o una incidencia. Si acaba en reembolso, este se registra como un pago de tipo reembolso ({S:Un pago puede ser}). [RF-127, PI-57, PI-58]")
 
 h3("3.7. Envíos, paquetes y trazabilidad")
-s("Los tipos de paquetería (carta, paquete…) son configurables, con peso y dimensiones máximos. El precio de un envío depende del tipo de paquete, de la modalidad (a domicilio, a punto de recogida o devolución) y, posiblemente, de tramos de peso y de zona; las tarifas tienen periodo de vigencia. La fórmula exacta está pendiente. [RF-23, RF-24, PI-15]")
-s("Un envío es la contratación de un servicio de transporte, distinto del pedido comercial. Puede ser de tipo comercial (transporta un pedido de venta), particular (un cliente de la división logística envía algo) o devolución. Tiene un código de seguimiento público y único que permite consultar su estado sin estar registrado, además de un segundo código de verificación. [RF-19, RF-20, RN-11, PI-14, PI-70, PI-71]")
-s("De cada envío se guarda el cliente que lo contrata o paga, remitente y origen (una dirección o un punto de recogida), destinatario con su teléfono y correo, destino (una dirección o un punto de recogida, siempre uno de los dos), tarifa aplicada, precio, si está pagado, estado actual, fecha de solicitud, fecha estimada de entrega, fecha real de entrega y si se ha cancelado. La fecha estimada se calcula con parámetros configurables. [RF-20, RF-26, RF-28, PI-31]")
-s("Un envío se compone de uno o varios paquetes. Cada paquete tiene un código QR único en todo el sistema, tipo, peso, dimensiones, características especiales (frágil, refrigerado…) y estado. Se sabe en todo momento si está en un almacén, en un punto de recogida (y desde cuándo) o en ruta. [RF-21, RF-31, PI-11, PI-13]")
-s("Los estados posibles de envíos y paquetes forman un catálogo configurable (solicitado, registrado, en almacén, clasificado, asignado, en reparto, entregado, intento fallido, en punto de recogida, recogido, cancelado, retorno a almacén, devuelto…), con orden, si es final y si es visible para el cliente no registrado. La lista definitiva está pendiente. [RF-25, PI-12, PI-70]")
-s("Cada cambio de estado o lectura de QR de un paquete genera un evento de trazabilidad: estado, fecha y hora, desde dónde se registró (app del repartidor, panel, punto de recogida, almacén o sistema), quién, y dónde estaba (almacén, punto, ruta o coordenadas). Este historial solo admite inserciones, y el estado actual del paquete coincide siempre con su último evento. [RF-25, RF-32, RF-51]")
-s("Cada intento de entrega o recogida de un paquete se registra con fecha, parada de la ruta y resultado (entregado, ausente, rechazado, dirección errónea u otro). [RF-52, RF-39, PI-49, PI-50]")
-sp("Una entrega se verifica con el DNI y la firma del receptor: nombre, si es el propio destinatario, tipo y número de documento, imagen de la firma y si se negó a firmar. Son datos sensibles y la forma de guardarlos está pendiente de validación legal; el diseño debe aislarlos para poder cifrarlos o restringirlos. [RF-52, RN-02, PI-51, PI-52, PI-53, PI-112]")
+sp("~ Los tipos de paquete son configurables, con peso y dimensiones máximos. El precio de un envío sale de una tarifa fija que se puede personalizar, según el tipo de paquete, la modalidad (a domicilio, a punto de recogida o devolución) y un tramo de peso; cada tarifa tiene precio, moneda y periodo de vigencia. La fórmula exacta todavía está abierta. [RF-23, RF-24, PI-15]")
+s("~ Un envío es la contratación de un servicio de transporte, distinto del pedido comercial. Se distingue por su etiqueta: comercial (transporta un pedido de venta, obligatorio en ese caso), particular (un cliente de la división logística envía algo) o devolución. Un pedido puede repartirse en varios envíos. Tiene un código de seguimiento público y único. [RF-19, RF-20, RN-11, PI-13, PI-14]")
+s("~ De cada envío se guarda el cliente que lo contrata o paga (si lo hay), remitente y origen (una dirección o un punto de recogida, como mucho uno), destinatario con su teléfono y correo, destino (una dirección o un punto de recogida, siempre exactamente uno), tarifa aplicada, precio, moneda, si está pagado, estado actual, fecha estimada de entrega (calculada por distancia) y fecha real de entrega. [RF-20, RF-26, RF-28, PI-31]")
+sp("~ Un envío se compone de uno o varios paquetes. Cada paquete tiene un código QR único en todo el sistema, tipo, peso, dimensiones, características especiales (frágil, refrigerado…) y estado. Se sabe en todo momento en qué almacén y ubicación está, o en qué punto de recogida y desde cuándo. Los datos definitivos del paquete están pendientes. [RF-21, RF-31, PI-11, PI-13, PI-18]")
+s("~ Los estados de envíos y paquetes forman un catálogo con código, nombre, orden, si es final y si lo ve el cliente: registrado, en preparación, preparado, enviado, en reparto, en punto de recogida, recibido, problema, devuelto al almacén, devuelto al remitente y cancelado. [RF-25, PI-12, PI-70]")
+s("Cada cambio de estado o lectura de QR de un paquete genera un evento de trazabilidad: estado, fecha y hora, desde dónde se registró (app del repartidor, panel, punto de recogida, almacén o sistema), quién, y dónde estaba (almacén, punto o coordenadas). Este historial solo admite inserciones, y el estado actual del paquete coincide siempre con su último evento. [RF-25, RF-32, RF-51]")
+s("+ Quien no está registrado puede consultar, cancelar o devolver un envío con un código de un solo uso que se le envía a su correo. Se guarda el envío, el correo, la huella del código (nunca el código en claro), cuándo caduca, cuándo se usó y los intentos fallidos. [PI-70, PI-71]")
+sp("+ Se registran las incidencias de los paquetes (rotura, pérdida, retraso, error de etiqueta u otra): paquete, tipo, cuándo se detectó, dónde (almacén o coordenadas), descripción, responsable, estado y resolución. El requisito de incidencias sigue redactado como propuesta. [PI-21, RF-136]")
 
 h3("3.8. Devoluciones y cancelaciones")
-s("Un cliente puede solicitar la devolución de un envío o pedido. Cada devolución tiene número único, motivo (de un catálogo), fecha de solicitud, fecha límite, si está dentro de plazo, importe del transporte, estado (solicitada, rechazada, pendiente de pago, autorizada, recogida, en centro, finalizada), destino final y quién la autorizó. [RF-73, RF-78, PI-54, PI-55, PI-62]")
-s("Una devolución autorizada genera su propio envío, de tipo devolución, que siempre pasa primero por el centro logístico. [RF-75, RN-07, RN-08]")
-s("Si el motivo de devolución exige que el cliente pague el transporte, la recogida no puede registrarse, ni por un repartidor ni en un punto de recogida, hasta que conste un pago confirmado aplicado a esa devolución. Las excepciones y el plazo de tres días están pendientes de validación legal. [RF-57, RN-03, RN-09, PI-56, PI-112]")
-s("Un cliente puede cancelar un pedido o un envío, incluso durante el reparto. La cancelación guarda la fecha, quién la pidió, el estado en ese momento, si estaba en reparto, el aviso enviado al repartidor, cuándo lo confirmó y cuándo volvió el paquete al almacén. Un envío cancelado no puede entregarse. [RF-74, RF-55, RF-82, RN-10, PI-57]")
-sp("Las incidencias logísticas (pérdida, daño, entrega fallida) se registran con paquete, descripción, responsable, estado y resolución, y pueden derivar en una reclamación. Es una propuesta aún no aprobada. [RF-136, PI-21, PI-58]")
+sp("~ Un cliente puede solicitar la devolución de un envío. Cada devolución tiene código único, el envío original, quién la pide (un usuario o, si no está registrado, su correo), motivo (mal funcionamiento, artículo equivocado, roto, más barato en otro sitio u otro), fecha de solicitud, fecha límite (contada desde la recepción; hoy 3 días sin excepciones), si el cliente debe pagar el transporte, importe del transporte, importe que se le reembolsa (el producto menos el envío), moneda, estado (solicitada, rechazada, pendiente de pago, autorizada, recogida, en centro, finalizada), destino final (almacén o proveedor) y quién la autorizó. El cliente es el del envío original. El plazo legal para consumidores está pendiente de validación. [RF-73, RF-78, PI-54, PI-55, PI-56, PI-57, PI-62, PI-112]")
+s("Una devolución autorizada genera su propio envío, de etiqueta devolución, que siempre pasa primero por el centro logístico. Un envío es como mucho el envío de vuelta de una devolución. [RF-75, RN-07, RN-08]")
+s("Si la devolución requiere que el cliente pague el transporte, la recogida no puede registrarse, ni por un repartidor ni en un punto de recogida, hasta que conste un pago confirmado aplicado a esa devolución. [RF-57, RN-03, RN-09, PI-56]")
+s("~ Un cliente puede cancelar un pedido o un envío, incluso durante el reparto. La cancelación guarda cuándo, quién la pidió (un usuario o un correo), el estado en ese momento, si estaba en reparto, la notificación enviada al repartidor, cuándo volvió el paquete al almacén y el motivo. Un envío cancelado no puede entregarse. Se avisa al cliente de la cancelación. [RF-74, RF-55, RF-82, RN-10, PI-57, PI-65]")
 
 h3("3.9. Flota, rutas y seguimiento")
-s("De cada vehículo se guarda matrícula (única), marca, modelo, carga máxima, volumen máximo, características especiales, estado (disponible, en ruta, en taller, de baja) y kilómetros. Los datos definitivos están pendientes. [RF-35, PI-25, PI-26]")
+s("~ De cada vehículo se guarda matrícula (única), marca, modelo, carga máxima (500 kg por defecto), volumen máximo, características especiales, situación (disponible, en ruta, en taller, de baja), kilómetros, taller asignado y fecha de la próxima revisión. La localización sale de sus posiciones ({S:La posición de los vehículos}). [RF-35, PI-25, PI-26]")
+sp("+ Los talleres tienen nombre, CIF, teléfono, correo y dirección. Cada mantenimiento de un vehículo (revisión, avería, ITV u otro) guarda el taller, fechas de entrada y salida, kilómetros, coste, descripción y la factura del taller como documento. El requisito de mantenimiento sigue redactado como propuesta. [PI-26, PI-111, RF-137]")
 s("Los vehículos se asignan a repartidores (empleados) durante un periodo. Un vehículo no puede estar asignado a dos repartidores a la vez, ni un repartidor tener dos vehículos a la vez. Debe constar quién hizo la asignación. [RF-36]")
-s("Una ruta es el recorrido de un día de un vehículo con un repartidor. Tiene estado (planificada, en curso, finalizada, cancelada), si se generó automáticamente, el criterio de optimización usado, distancia y duración estimadas, horas reales de inicio y fin, y un número de versión que aumenta con cada cambio. [RF-44, RF-49, PI-29]")
-s("Una ruta tiene paradas ordenadas. Cada parada es de un tipo (entrega, recogida, recogida de devolución, punto de recogida o almacén), tiene una dirección o un punto de recogida, hora estimada y real, y estado. En una parada se entregan o recogen uno o varios paquetes, y en una misma ruta puede haber entregas y recogidas de devoluciones. [RF-44, RF-47, RN-15]")
-s("La administración puede añadir o modificar paradas a mano. Si una parada queda fuera de ruta, el sistema avisa pero lo permite, y la parada queda marcada. Cada cambio se registra con su tipo, quién lo hizo, cuándo, si hubo advertencia, el aviso enviado al repartidor y cuándo lo confirmó. [RF-132, RN-25, PI-107, PI-108]")
-s("La posición de los vehículos se guarda periódicamente (vehículo, ruta, fecha y hora, coordenadas, velocidad y si la posición es simulada o real). De momento todas son simuladas, pero el diseño debe admitir posiciones GPS reales más adelante. El cliente ve el mapa cuando quedan menos de siete paradas para su entrega. [RF-40, RF-48, RF-135, RN-26, PI-33, PI-35, PI-109]")
-s("Se generan alertas de ruta (desviación, parada prolongada, cambio no confirmado) con fecha, distancia de desvío, estado, destinatario y quién la atendió. Varias detecciones del mismo episodio no deben producir alertas repetidas. Los umbrales son configurables; se mencionó 50 km como estimación. [RF-41, RN-14, PI-36, PI-37, PI-38]")
-sp("Se pueden registrar las revisiones y averías de cada vehículo en el taller externo (tipo, fechas, taller, coste, descripción y factura). Es una propuesta aún no aprobada. [RF-137, PI-111]")
-sp("El reparto puede organizarse por zonas (código, nombre y códigos postales que abarca). Falta confirmar que existan. [PI-28]")
+s("+ El reparto se organiza por zonas simuladas, cada una con un código, un nombre y los códigos postales que cubre. [PI-28]")
+s("~ Una ruta es el recorrido de un día de un vehículo con un repartidor, opcionalmente en una zona. Tiene estado (planificada, en curso, finalizada, cancelada), si se generó automáticamente, el criterio usado (distancia y tiempo), distancia y duración estimadas, horas reales de inicio y fin, y un número de versión que aumenta con cada cambio. [RF-44, RF-49, PI-29]")
+s("Una ruta tiene paradas ordenadas (sin dos paradas con el mismo orden). Cada parada es de un tipo (entrega, recogida, recogida de devolución, punto de recogida o almacén), tiene una dirección o un punto de recogida, hora estimada y real, y estado. En una parada se entregan o recogen uno o varios paquetes, y en una misma ruta puede haber entregas y recogidas. Las salidas del almacén siguen el orden de la ruta. [RF-44, RF-47, RN-15, PI-19]")
+s("~ La administración puede añadir paradas a mano. Una parada queda fuera de ruta si cae fuera de la zona o alarga el recorrido más de un 15 % o 5 km; el sistema avisa pero lo permite, y la parada queda marcada con quién la añadió. El aviso al repartidor es una notificación ({S:Las notificaciones las}); si no la confirma, se le vuelve a avisar y se le llama. [RF-132, RN-25, PI-107, PI-108]")
+s("~ Cada intento de entrega o recogida de un paquete se registra con su número de intento, fecha, parada y resultado (entregado, ausente, rechazado, negativa a firmar, dirección errónea u otro). Hay como máximo 2 intentos; después el paquete vuelve al almacén. Si el receptor se niega a firmar, no hay entrega. [RF-52, RF-39, PI-49, PI-50, PI-53]")
+sp("~ Una entrega se verifica con el nombre del receptor, si es el propio destinatario o una persona autorizada (y la autorización), el tipo de documento y su número (introducido a mano o escaneado) y la firma, que se guarda como documento. El número de documento se guarda cifrado y aparte, y la integridad de la firma se comprueba con una huella SHA-256 (no MD5). La forma de guardarlos está pendiente de validación legal. [RF-52, RN-02, PI-48, PI-51, PI-52, PI-112]")
+s("~ La posición de los vehículos se guarda cada minuto (vehículo, fecha y hora, ruta, coordenadas, velocidad y si la posición es simulada o procede del GPS del móvil). No puede haber dos posiciones del mismo vehículo en el mismo instante. Solo se registra en horario laboral. El cliente ve el mapa hasta la entrega cuando quedan menos de siete paradas. [RF-40, RF-48, RF-135, RN-26, PI-33, PI-35, PI-40, PI-109]")
+s("~ El repartidor puede pausar el cronómetro de la ruta (descanso, comida, incidencia u otra), con inicio y fin. Se generan alertas de ruta (desvío, parada prolongada, cambio no confirmado o cambio de la estimación de entrega) con fecha, valor medido, estado y quién la atendió; varias detecciones del mismo episodio no deben producir alertas repetidas. Las alertas avisan a administración, jefatura y superadministración. Los umbrales son configurables; el de desvío se ha estimado en 50 km. [RF-41, RN-14, PI-36, PI-37, PI-38]")
+s("~ El cliente y el repartidor pueden intercambiar mensajes desde la aplicación, siempre ligados a un envío: autor (cliente o repartidor), texto, fecha y cuándo se leyó. [RF-130, PI-106]")
 
 h3("3.10. Gestión documental")
 s("La empresa guarda archivos, principalmente Excel y Word, organizados en un árbol de carpetas. Cada carpeta puede tener subcarpetas y pertenece a un departamento. Dentro de una misma carpeta no puede haber dos subcarpetas con el mismo nombre. [RF-02, RF-102, PI-91]")
-s("De cada documento se guarda nombre, carpeta, departamento que lo genera, tipo de archivo, tamaño, si es sensible y su estado (activo, en papelera o eliminado), con quién y cuándo lo eliminó. Los archivos se guardan fuera de la base de datos; la base guarda su referencia. [RF-02, RN-18, PI-93, PI-96]")
-s("Cada vez que se sube un archivo nuevo sobre un documento se crea una versión numerada, con su referencia de almacenamiento, huella (hash) de integridad, tamaño, quién la subió, cuándo y un comentario. Las versiones anteriores nunca se pierden. [RF-106, RNF-08]")
-s("Un documento puede tener propiedades libres (clave y valor) para buscarlo, y puede vincularse a cualquier registro de negocio: cliente, proveedor, empleado, pedido, albarán, factura, envío, devolución, reclamación o vehículo. Un registro puede tener muchos documentos y un documento puede estar vinculado a varios registros. [RF-102, RF-103, RF-127]")
-sp("Además de los permisos por rol, se pueden dar permisos explícitos sobre una carpeta o un documento a un rol, un departamento o un usuario. [RF-16, PI-67]")
+s("~ De cada documento se guarda nombre, carpeta, departamento que lo genera, tipo de archivo, si es sensible, unas propiedades libres para buscarlo, su número de versión actual y su estado (activo, en papelera o eliminado), con quién lo mandó a la papelera y desde cuándo. Lo que lleva 7 días en la papelera se borra. Los archivos se guardan fuera de la base de datos; la base guarda su referencia. No hay límite de almacenamiento. [RF-02, RN-18, PI-92, PI-93, PI-96]")
+s("~ Cada vez que se sube un archivo nuevo sobre un documento se crea una versión numerada, con su referencia de almacenamiento (única), huella SHA-256, tamaño, quién la subió y un comentario. Las versiones anteriores nunca se pierden. [RF-106, RNF-08]")
+s("Un documento puede vincularse a cualquier registro de negocio: cliente, proveedor, empleado, pedido, albarán, factura, envío, devolución, reclamación o vehículo. Un registro puede tener muchos documentos y un documento puede estar vinculado a varios registros. [RF-102, RF-103, RF-127]")
 
-h3("3.11. Correo, mensajería y notificaciones")
-note("Falta decidir si el correo se construye, se integra con un proveedor existente o se simula [PI-86]. El supuesto S-63, sobre los mensajes de correo, debe diseñarse como un bloque que se pueda retirar si se integra un proveedor.")
-s("Hay buzones de correo corporativo, de una persona o de un departamento. Cada buzón tiene una dirección única y es interno (solo puede escribir dentro de amaSón) o externo (recibe de cualquiera, pero solo puede escribir a clientes y proveedores dados de alta o a contactos de confianza). Debe constar quién creó cada buzón. [RF-93, RF-95, RF-96, RN-19, RN-20, PI-87]")
-s("Los contactos de confianza son direcciones externas autorizadas, opcionalmente asociadas a un cliente o proveedor, con quién las añadió y si están activas. [RF-96]")
-sp("De cada correo se guarda el buzón, si es entrante o saliente, su identificador estándar, hilo, asunto, contenido (fuera de la base), fecha, bandeja (entrada, enviados, borradores, spam, papelera), puntuación de spam y si está leído; sus participantes (de, para, cc, cco) y sus adjuntos, que pueden guardarse como documentos. Los filtros antispam son reglas con condición, acción, prioridad y si están activas, globales o de un buzón. [RF-93, RF-99, PI-86, PI-88]")
-s("La mensajería interna se organiza en conversaciones (directas, de grupo, entre administración y repartidor, o entre cliente y repartidor sobre un envío concreto). Cada conversación tiene participantes, con su última lectura, y mensajes con autor, texto, fecha y, opcionalmente, un adjunto. [RF-100, RF-130, RF-131, PI-90, PI-106]")
-s("Las notificaciones avisan de un evento (cambio de estado de un envío, cancelación en reparto, cambio de ruta, alerta, stock bajo…) a un usuario o a un destino externo (correo o teléfono de alguien sin cuenta), por un canal (aplicación, correo o mensajería), con prioridad normal o crítica, fechas de envío, lectura y confirmación explícita. [RF-88, RF-55, RF-130, RNF-12, PI-77]")
+h3("3.11. Correo y notificaciones")
+note("El correo se simula dentro del sistema [PI-86] y es también la mensajería interna entre empleados [RF-100, PI-90]: no hay un chat aparte.")
+s("Hay buzones de correo corporativo, de una persona o de un departamento. Cada buzón tiene una dirección única y es interno (solo puede escribir dentro de amaSón) o externo (recibe de cualquiera, pero solo puede escribir a clientes y proveedores dados de alta o a contactos de confianza). [RF-93, RF-95, RF-96, RN-19, RN-20, PI-87]")
+s("Los contactos de confianza son direcciones externas autorizadas (únicas), opcionalmente asociadas a un cliente o proveedor, y si están activas. [RF-96]")
+s("~ De cada correo se guarda el buzón, si es entrante o saliente, su identificador estándar (único en el buzón), hilo, asunto, contenido, fecha, carpeta (entrada, enviados, borradores, spam, papelera), puntuación de spam, si está leído y si está destacado; sus participantes (de, para, cc, cco) y sus adjuntos, que se guardan como documentos del gestor documental. Las reglas de filtrado y antispam, al estilo de Gmail, tienen condición, acción, prioridad y si están activas, y son globales o de un buzón. [RF-93, RF-99, RF-100, PI-86, PI-88, PI-90]")
+s("~ Las notificaciones las envía el propio sistema y avisan de un evento (cambio de estado de un envío, cancelación en reparto, cambio de ruta, alerta, stock bajo…) a un usuario o a un destino externo (correo o teléfono de alguien sin cuenta), por un canal (aplicación, correo o mensajería), con prioridad normal o crítica, el registro al que se refieren, si requieren confirmación y fechas de envío, lectura y confirmación. [RF-88, RF-55, RF-130, RNF-12, PI-77, PI-107]")
 
 h3("3.12. Configuración")
-s("Los valores que el cliente quiere poder cambiar sin tocar el programa se guardan como parámetros (clave única, valor, tipo, módulo y descripción): días base para la fecha estimada de entrega, umbral de desviación, minutos de parada prolongada, número de paradas para mostrar el mapa (7), plazo de devolución (3 días), destinatario de los avisos de stock, etc. [RF-28, RF-41, RN-14, PI-31, PI-36, PI-55, PI-109]")
+s("~ Los valores que el cliente quiere poder cambiar sin tocar el programa se guardan como parámetros (clave única, valor, tipo y descripción): días de devolución (3), días de custodia en punto (3), intentos de entrega (2), intervalo de posición (60 s), umbral de desvío (50 km), fuera de ruta (15 % o 5 km), stock mínimo por defecto (50), días de papelera (7), retención de auditoría (365 días), capacidad por defecto de una furgoneta (500 kg) y moneda por defecto (EUR). [RF-28, RF-41, RN-14, PI-31, PI-36, PI-55, PI-109]")
 
 h2("4. Reglas generales de diseño")
-li("Los registros maestros (departamentos, roles, empleados, clientes, proveedores, puntos de recogida, artículos, tipos de paquete, vehículos) no se borran: se dan de baja con fecha y motivo. Qué diferencia hay entre baja y borrado definitivo está pendiente. [RN-16, PI-98]",
+li("~ Los registros maestros (departamentos, roles, empleados, clientes, proveedores, puntos de recogida, artículos, almacenes, tipos de paquete, vehículos, talleres, zonas) no se borran: se dan de baja con fecha y motivo y pueden volver a darse de alta. El borrado definitivo es otra operación. [RN-16, PI-98]",
    "Toda tabla debe registrar quién creó y modificó cada fila y cuándo, salvo los históricos de solo inserción (auditoría, trazabilidad de paquetes y posiciones), que solo registran la creación.",
-   "Los importes se guardan siempre como decimales exactos, nunca en coma flotante.",
-   "Los registros maestros deben tener un campo para conservar su identificador en el sistema antiguo, porque amaSón migrará sus datos más adelante. [RF-06, PI-05]",
+   "~ Los importes se guardan como números enteros en céntimos, nunca en coma flotante, y siempre con su moneda. [RNF-16]",
+   "~ Las fechas y horas se guardan en tiempo universal (UTC).",
+   "Los registros maestros deben tener un campo para conservar su identificador en el sistema antiguo, porque amaSón migrará sus datos. [RF-06, PI-05]",
    "Los datos sensibles (DNI y firma, nóminas, contratos, posiciones de los trabajadores) deben quedar en estructuras separadas para poder aplicarles permisos, cifrado y plazos de conservación propios. [RF-16, RNF-05, PI-40, PI-112]",
-   "Las listas de valores que dependen de un pendiente (estados, motivos, tipos) deben poder ampliarse sin cambiar la estructura, preferiblemente como tablas de catálogo.",
-   "Los históricos de gran volumen (auditoría, trazabilidad, posiciones) deben poder purgarse por fecha cuando se fije su plazo de conservación. [PI-75, PI-94]",
+   "~ Las listas de valores cerradas y estables (modalidades, motivos, tipos) pueden ser dominios del atributo; las que el cliente quiere configurar (estados de envío, tipos de impuesto, tipos de paquete) deben ser tablas de catálogo.",
+   "+ Los nombres de tablas y columnas van en español, en minúsculas y sin tildes ni eñes, y cada tabla lleva delante el nombre corto de su área (por ejemplo, envios_paquete).",
+   "Los históricos de gran volumen (auditoría, trazabilidad, posiciones) deben poder purgarse por fecha. [PI-75, PI-94]",
    "El sistema lo usarán unos 50 usuarios internos con portátiles de gama media-baja; las consultas frecuentes (seguimiento por código, paquetes de una ruta, facturas pendientes de un cliente, existencias de un artículo) deben poder resolverse de forma directa, sin recorrer históricos completos. [RNF-03, RNF-04]")
 
 h2("5. Restricciones que debe garantizar la base de datos")
 p("Además de las claves y la obligatoriedad que se deriven de los supuestos, el diseño debe recoger al menos las siguientes restricciones. Las que no se puedan expresar en el modelo relacional deben documentarse como restricciones adicionales.")
-li("Un usuario está ligado exactamente a un empleado, a un cliente o a un punto de recogida, según su clase. (S-02)",
-   "La suma de cantidades servidas en albaranes no supera la cantidad pedida en cada línea. (S-26)",
-   "Un albarán está en como mucho una factura, y la factura es del mismo cliente que el albarán. (S-27)",
-   "Una factura emitida no se puede modificar. (S-28)",
-   "El código QR de un paquete y el código de seguimiento de un envío son únicos. (S-35, S-37)",
-   "Un envío tiene siempre un destino, que es una dirección o un punto de recogida. (S-36)",
-   "El estado actual de un paquete coincide con su último evento de trazabilidad. (S-39)",
-   "No se registra la recogida de una devolución no autorizada ni, si requiere pago, sin pago confirmado. (S-44)",
-   "No se registra una entrega de un envío cancelado. (S-45)",
-   "Las asignaciones de vehículo no se solapan, ni por vehículo ni por repartidor. (S-48)",
-   "El peso total de los paquetes de una ruta no supera la carga máxima del vehículo, si está informada. [RN-01]",
-   "Las existencias solo cambian a través de movimientos de stock. (S-21)",
-   "Los registros de auditoría, trazabilidad y posiciones no se pueden modificar ni borrar desde la aplicación. (S-06, S-39, S-52)",
-   "Un buzón interno no envía fuera de amaSón y uno externo solo envía a contactos autorizados. (S-61) [RN-19, RN-20]")
+li("Un empleado, cliente o punto de recogida tiene como mucho un usuario. ({S:~ Cualquier persona que entre})",
+   "La suma de cantidades servidas en albaranes no anulados no supera la cantidad pedida en cada línea, y cada línea de albarán es del mismo pedido que su albarán. ({S:~ Por cada salida de mercancía})",
+   "Un albarán está en como mucho una factura, y la factura es del mismo cliente que el pedido del albarán. ({S:~ Una factura se identifica})",
+   "Una factura emitida no se puede modificar. ({S:~ Una factura emitida no})",
+   "Cada parte de un pago se aplica exactamente a una factura, un envío o una devolución; un cobro confirmado con tarjeta lleva referencia de Redsys. ({S:~ Un pago puede ser})",
+   "El código QR de un paquete y el código de seguimiento de un envío son únicos. ({S:~ Un envío es la contratación}, {S:~ Un envío se compone})",
+   "Un envío tiene exactamente un destino (dirección o punto de recogida) y como mucho un origen; un envío de etiqueta comercial lleva pedido. ({S:~ De cada envío se guarda})",
+   "El estado actual de un paquete coincide con su último evento de trazabilidad. ({S:Cada cambio de estado o lectura})",
+   "No se registra la recogida de una devolución no autorizada ni, si requiere pago, sin pago confirmado. ({S:Si la devolución requiere})",
+   "No se registra una entrega de un envío cancelado, ni más de 2 intentos por paquete. ({S:~ Un cliente puede cancelar}, {S:~ Cada intento de entrega})",
+   "Las asignaciones de vehículo no se solapan, ni por vehículo ni por repartidor. ({S:Los vehículos se asignan})",
+   "El peso total de los paquetes de una ruta no supera la carga máxima del vehículo. [RN-01]",
+   "Las existencias solo cambian a través de movimientos de stock y nunca son negativas. ({S:~ Las existencias solo cambian})",
+   "Los registros de auditoría, trazabilidad y posiciones no se pueden modificar ni borrar desde la aplicación. ({S:~ Toda acción relevante}, {S:Cada cambio de estado o lectura}, {S:~ La posición de los vehículos})",
+   "Un buzón interno no envía fuera de amaSón y uno externo solo envía a contactos autorizados. ({S:Hay buzones de correo}) [RN-19, RN-20]")
 
 h2("6. Preguntas que la base de datos debe poder responder")
 p("Sirven para comprobar el diseño: el modelo debe contener la información necesaria para responder a todas ellas.")
 li("Estado actual e historial completo de un envío a partir de su código de seguimiento, mostrando solo los estados visibles para el cliente.",
    "Paquetes que lleva hoy cada furgoneta, en orden de parada, con su repartidor.",
-   "Facturas pendientes de pago de un cliente, con lo pagado y lo pendiente de cada una.",
+   "Facturas de un cliente con lo cobrado, lo pendiente y su estado de cobro (pendiente, parcial, pagada o vencida).",
    "Albaranes de un cliente aún sin facturar en un periodo dado.",
-   "Artículos con existencias por debajo del mínimo, con su proveedor preferente.",
+   "Resumen de IVA repercutido y soportado de un trimestre, por tipo de impuesto.",
+   "Artículos con existencias por debajo del mínimo, con su proveedor preferente y los pedidos de compra en curso.",
    "Pedidos de un cliente con sus albaranes, facturas, pagos y envíos asociados.",
    "Devoluciones autorizadas pendientes de recogida y si tienen el pago confirmado.",
    "Envíos cancelados durante el reparto que aún no han vuelto al almacén.",
    "Paquetes que llevan en un punto de recogida más días de los permitidos.",
    "Efectividad del reparto por repartidor y mes: entregas a la primera, intentos fallidos y devoluciones.",
+   "Vehículos con revisión próxima y su historial de mantenimiento.",
+   "Empleados de un departamento que están de vacaciones una fecha dada.",
    "Documentos vinculados a un cliente, con su última versión.",
    "Quién ha consultado o modificado un registro concreto y cuándo.",
-   "Permisos efectivos de un usuario, combinando sus roles y sus excepciones individuales.",
-   "Alertas de ruta abiertas de hoy y a quién se han enviado.")
+   "Permisos efectivos de un usuario, combinando sus roles y el departamento al que se limita cada uno.",
+   "Alertas de ruta abiertas de hoy y a quién se han notificado.")
 
 h2("7. Ampliaciones y cambios previstos")
 p("El enunciado está vivo. La base de datos debe diseñarse para crecer sin rehacerse:")
 li("<b>Tercer responsable de departamento.</b> Falta reunirse con él. Lo que aporte llegará como una versión nueva de este enunciado, con supuestos añadidos o modificados y marcados como tales.",
-   "<b>Pendientes de investigación.</b> Los supuestos provisionales se confirmarán, cambiarán o retirarán a medida que el cliente responda. Los que más pueden cambiar la estructura son: cuántos paquetes puede tener un pedido y su relación con los envíos (PI-13, PI-14), entregas parciales y facturación de albaranes (PI-102), flujo de dropshipping (PI-16, PI-99), solución de correo (PI-86) y matriz de permisos (PI-67).",
-   "<b>Propuestas sin aprobar.</b> Incidencias logísticas (RF-136) y mantenimiento de vehículos (RF-137). Deben poder añadirse o quitarse sin afectar al resto.",
-   "<b>Campos de las fichas</b> de cliente, empleado, artículo, proveedor, paquete, vehículo y punto de recogida (PI-02, PI-03, PI-04, PI-11, PI-26, PI-41, PI-97).")
+   "<b>Pendientes de investigación.</b> Los supuestos provisionales se confirmarán, cambiarán o retirarán a medida que el cliente responda: matriz de permisos (PI-67), tarifas (PI-15), datos del paquete (PI-11), cuestiones legales de DNI, firma y plazos de devolución (PI-112), auditoría (PI-94), e incidencias y mantenimiento, todavía redactados como propuesta (RF-136, RF-137).",
+   "<b>Ampliaciones ya identificadas</b>, que no forman parte de esta versión pero el diseño no debe impedir: permisos por usuario y por carpeta (PI-67); calendario de cuotas de los pagos a plazos (RF-124, PI-65); contabilidad más allá de facturas, pagos e IVA (RF-126, PI-101).")
 p("Por eso se pide a la subcontrata:")
 li("Que cada versión del modelo tenga número y una lista de cambios respecto a la anterior.",
    "Que el modelo indique de qué supuesto procede cada entidad, relación y atributo, para localizar rápido lo afectado por un cambio.",
@@ -178,7 +184,7 @@ li("Que cada versión del modelo tenga número y una lista de cambios respecto a
 h2("8. Fuera de alcance")
 li("Tienda online propia: no existe ni se ha pedido.",
    "Migración de los datos reales: la hace amaSón; aquí solo se deja preparada la estructura y se trabaja con datos ficticios.",
-   "Seguimiento GPS real: de momento solo simulación, aunque el diseño debe admitirlo.",
+   "Seguimiento GPS real de la flota: de momento solo simulación, aunque el diseño debe admitir las posiciones del móvil del repartidor.",
    "Integración con maquinaria del almacén (cinta transportadora).",
    "Programación de la aplicación, de los algoritmos de rutas y asignación, y de la infraestructura (alojamiento, copias de seguridad, almacenamiento de ficheros).")
 
@@ -191,10 +197,12 @@ def refs(t):
         return f"<span class='refs'>[{inner}]</span>"
     return REF.sub(r, t)
 
-VERSION = "0.2"
-FECHA = "10 de diciembre de 2026"
+VERSION = "0.4"
+FECHA = "11 de diciembre de 2026"
 HIST = [("0.1", "10/12/2026", "Versión inicial a partir de los requisitos v0.3 consolidada."),
-        ("0.2", "10/12/2026", "Formato corporativo. El alcance del encargo se limita a modelo E-R, modelo relacional y normalización.")]
+        ("0.2", "10/12/2026", "Formato corporativo. El alcance del encargo se limita a modelo E-R, modelo relacional y normalización."),
+        ("0.3", "11/12/2026", "Reducción del alcance: varias partes pasan a ampliaciones."),
+        ("0.4", "11/12/2026", "Respuestas del cliente a los puntos de investigación (requisitos v0.4); vuelven al diseño empleados, ubicaciones, zonas, talleres, incidencias y facturas de proveedor.")]
 
 CSS = """
 @page { size: A4; margin: 24mm 20mm 20mm 20mm; }
@@ -213,6 +221,9 @@ li:before { content: ""; position: absolute; left: 2pt; top: 6pt; width: 4pt; he
 .sup .tx { text-align: justify; }
 .sup.prov { background: #FBF7EE; border-left: 2pt solid #C98A1B; padding-left: 4pt; }
 .provtag { display: inline-block; font-size: 6.8pt; font-weight: 700; letter-spacing: .8pt; color: #9A6510; border: 0.6pt solid #C98A1B; border-radius: 1.5pt; padding: 0 3pt; margin-right: 4pt; vertical-align: 1pt; }
+.newtag, .modtag { display: inline-block; font-size: 6.8pt; font-weight: 700; letter-spacing: .8pt; border-radius: 1.5pt; padding: 0 3pt; margin-right: 4pt; vertical-align: 1pt; }
+.newtag { color: #1E3FBF; border: 0.6pt solid #1E3FBF; }
+.modtag { color: #475569; border: 0.6pt solid #94A3B8; }
 .refs { color: #6B7280; font-size: 7.8pt; }
 .pi { color: #9A6510; font-weight: 600; }
 .note { border: 0.6pt solid #CBD2DC; border-left: 3pt solid #111A2E; background: #F5F7FA; padding: 7pt 10pt; margin: 8pt 0; page-break-inside: avoid; }
@@ -260,14 +271,39 @@ def cover_html(nsup, nprov):
 <tr><td>Referencia</td><td>AMS-BD-ENU</td></tr>
 <tr><td>Versión</td><td>{VERSION} · Borrador para revisión</td></tr>
 <tr><td>Fecha</td><td>{FECHA}</td></tr>
-<tr><td>Base</td><td>Documento maestro de requisitos v0.3 consolidada</td></tr>
+<tr><td>Base</td><td>Documento maestro de requisitos v0.4</td></tr>
 <tr><td>Destinatario</td><td>Empresa subcontratada para el diseño de la base de datos</td></tr>
 <tr><td>Contenido</td><td>{nsup} supuestos semánticos ({nprov} provisionales), reglas de diseño, restricciones, preguntas de comprobación y ampliaciones previstas</td></tr>
 </table>
 <div class="band"><span><span class="acc"></span><b>amaSón</b> · Renovación del sistema de información</span><span>Documento vivo · sujeto a nuevas versiones</span></div>
 </div></body></html>"""
 
+def resolve(text, idx):
+    def f(m):
+        k = m.group(1)
+        k = k[2:] if k[:2] in ("+ ", "~ ") else k
+        hits = [n for t, n in idx if (t[2:] if t[:2] in ("+ ", "~ ") else t).startswith(k)]
+        assert len(hits) == 1, k
+        return f'S-{hits[0]:02d}'
+    return re.sub(r'\{S:([^}]+)\}', f, text)
+
+def marca(t, tag):
+    """'+ ' = supuesto nuevo en esta versión, '~ ' = modificado."""
+    if t.startswith("+ "):
+        return tag + "<span class='newtag'>NUEVO</span>", t[2:]
+    if t.startswith("~ "):
+        return tag + "<span class='modtag'>CAMBIA</span>", t[2:]
+    return tag, t
+
 def render():
+    global B
+    idx = []
+    k = 0
+    for kind, t in B:
+        if kind in ('s', 'sp'):
+            k += 1
+            idx.append((t, k))
+    B = [(kind, [resolve(x, idx) for x in t] if isinstance(t, list) else resolve(t, idx)) for kind, t in B]
     n = 0
     body = []
     toc = []
@@ -285,9 +321,10 @@ def render():
             n += 1
             cls = "sup prov" if kind == "sp" else "sup"
             tag = "<span class='provtag'>PROVISIONAL</span>" if kind == "sp" else ""
+            tag, t = marca(t, tag)
             body.append(f"<div class='{cls}'><span class='sid'>S-{n:02d}</span><div class='tx'>{tag}{refs(t)}</div></div>")
         elif kind == "li":
-            body.append("<ul>" + "".join(f"<li>{refs(x)}</li>" for x in t) + "</ul>")
+            body.append("<ul>" + "".join("<li>{}{}</li>".format(*[(a, refs(b)) for a, b in [marca(x, "")]][0]) for x in t) + "</ul>")
         elif kind == "note":
             body.append(f"<div class='note'>{refs(t)}</div>")
     nprov = sum(1 for k, _ in B if k == "sp")
