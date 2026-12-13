@@ -16,6 +16,8 @@ nucleo = { path = "crates/nucleo" }
 api = { path = "crates/api" }
 # Módulos funcionales (los añade `cargo xtask nuevo-modulo`; no borrar la marca siguiente).
 ident = { path = "modulos/ident" }
+docs = { path = "modulos/docs" }
+terceros = { path = "modulos/terceros" }
 # xtask:modulos
 
 axum = "0.8"

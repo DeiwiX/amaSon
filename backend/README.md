@@ -15,6 +15,10 @@ frontend (ADR-0010); el contrato está en `openapi/openapi.json`. Las tablas sal
 de referencia ([`docs/bd/modelo`](../docs/bd/modelo)): el esquema se cambia primero allí y después
 se añade una migración.
 
+Los módulos `docs` (gestión documental) y `terceros` (clientes, proveedores y solicitudes de
+colaboración) tienen ya sus tablas y sus permisos, con las concesiones de la matriz aprobada;
+sus casos de uso y sus rutas están por hacer. Se activan con `AMASON_MODULOS=ident,docs,terceros`.
+
 ## Estructura
 
 | Ruta | Qué es |

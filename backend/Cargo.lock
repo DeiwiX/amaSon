@@ -317,6 +317,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "docs"
+version = "0.1.0"
+dependencies = [
+ "ident",
+ "nucleo",
+ "sqlx",
+ "tokio",
+]
+
+[[package]]
 name = "dotenvy"
 version = "0.15.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1253,9 +1263,11 @@ version = "0.1.0"
 dependencies = [
  "api",
  "axum",
+ "docs",
  "dotenvy",
  "ident",
  "nucleo",
+ "terceros",
  "tokio",
  "tracing",
  "tracing-subscriber",
@@ -1579,6 +1591,17 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "terceros"
+version = "0.1.0"
+dependencies = [
+ "docs",
+ "ident",
+ "nucleo",
+ "sqlx",
+ "tokio",
 ]
 
 [[package]]

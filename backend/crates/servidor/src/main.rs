@@ -26,6 +26,8 @@ use tracing_subscriber::EnvFilter;
 fn registrar_modulos() -> Resultado<RegistroModulos> {
     let mut registro = RegistroModulos::new();
     registro.registrar(ident::ModuloIdent)?;
+    registro.registrar(docs::ModuloDocs)?;
+    registro.registrar(terceros::ModuloTerceros)?;
     // xtask:modulos (no borrar: `cargo xtask nuevo-modulo` añade aquí los módulos nuevos)
     Ok(registro)
 }
