@@ -14,6 +14,7 @@ pub mod estado;
 pub mod ident;
 pub mod openapi;
 pub mod rutas;
+pub mod terceros;
 
 pub use estado::EstadoApp;
 pub use rutas::router;

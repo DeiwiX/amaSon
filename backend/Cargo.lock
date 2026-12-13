@@ -32,11 +32,13 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "chrono",
+ "docs",
  "ident",
  "nucleo",
  "serde",
  "serde_json",
  "sqlx",
+ "terceros",
  "tokio",
  "tower",
  "tower-http",
@@ -1597,9 +1599,11 @@ dependencies = [
 name = "terceros"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "docs",
  "ident",
  "nucleo",
+ "serde_json",
  "sqlx",
  "tokio",
 ]

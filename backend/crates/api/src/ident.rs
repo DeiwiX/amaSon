@@ -156,7 +156,7 @@ pub struct SesionActual {
 
 impl SesionActual {
     /// Rechaza la operación si el usuario aún no ha cambiado su contraseña inicial.
-    fn exigir_contrasena_cambiada(&self) -> Result<(), ErrorApi> {
+    pub(crate) fn exigir_contrasena_cambiada(&self) -> Result<(), ErrorApi> {
         if self.sesion.debe_cambiar_clave {
             Err(ErrorApi(ErrorNucleo::Conflicto(
                 "antes de continuar debes cambiar la contraseña inicial".into(),
