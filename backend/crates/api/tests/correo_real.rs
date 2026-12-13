@@ -1,7 +1,7 @@
 //! Rutas de `correo` de principio a fin, contra una MariaDB real.
 //!
 //! Solo se ejecuta si existe `AMASON_BD_URL_PRUEBAS`. Datos ficticios (RF-06); los usuarios, los
-//! buzones y los correos de prueba se borran al empezar y al terminar.
+//! buzones, los correos y las solicitudes de prueba se borran al empezar y al terminar.
 
 use std::sync::Arc;
 
@@ -26,6 +26,8 @@ const PROVEEDOR: &str = "prueba-api-correo@proveedor.example";
 
 async fn limpiar(pool: &MySqlPool) {
     for sql in [
+        "DELETE FROM terceros_solicitud WHERE email LIKE 'prueba-api-%@externo.example'",
+        "DELETE FROM terceros_proveedor WHERE email LIKE 'prueba-api-%@externo.example'",
         "DELETE m FROM correo_mensaje m JOIN correo_buzon b ON b.id = m.buzon_id \
          JOIN ident_usuario u ON u.id = b.usuario_id \
          WHERE u.login LIKE 'prueba-api-%@amason.example'",
@@ -547,6 +549,301 @@ async fn correo_entre_trabajadores_por_http() {
     .await;
     assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(r.cuerpo["campo"], "tam");
+
+    // --- Correo de fuera (PI-86): el de un no registrado no se entrega; abre una solicitud
+    //     en la cola única, con una sola pendiente por remitente (RF-98).
+    let entrada = "/api/v1/correo/entrada";
+    let solicitudes = "/api/v1/terceros/solicitudes";
+    let nueva = "prueba-api-nueva@externo.example";
+    let escribir = |email: &str, texto: &str| {
+        json!({
+            "nombre": "Empresa de Prueba, S. L.",
+            "email": email,
+            "telefono": "600 111 222",
+            "para": luis,
+            "asunto": "Queremos vender con vosotros",
+            "cuerpo": texto,
+        })
+    };
+    for texto in [
+        "Buenos días, somos una empresa nueva.",
+        "¿Habéis podido verlo?",
+    ] {
+        let r = pedir(
+            &app,
+            Method::POST,
+            entrada,
+            Con::Nada,
+            Some(escribir(nueva, texto)),
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::ACCEPTED, "{}", r.cuerpo);
+    }
+    let r = pedir(&app, Method::GET, mensajes, Con::Bearer(&t_luis), None).await;
+    assert_eq!(r.cuerpo["total"], 1, "a Luis no le llega nada (RN-20)");
+    for (cuerpo, campo) in [
+        (escribir(ana, "Hola"), "email"),
+        (escribir(nueva, "  "), "cuerpo"),
+        (escribir("sin-arroba", "Hola"), "email"),
+    ] {
+        let r = pedir(&app, Method::POST, entrada, Con::Nada, Some(cuerpo)).await;
+        assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.cuerpo);
+        assert_eq!(r.cuerpo["campo"], campo);
+    }
+
+    // --- La cola la ven y la resuelven los rangos superiores, no el resto.
+    let r = pedir(&app, Method::GET, solicitudes, Con::Bearer(&t_ana), None).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    let r = pedir(
+        &app,
+        Method::GET,
+        &format!("{solicitudes}?estado=pendiente&buscar=prueba-api-nueva"),
+        Con::Bearer(&t_jefa),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["total"], 1);
+    assert_eq!(r.cuerpo["datos"][0]["origen"], "correo");
+    assert!(r.cuerpo["datos"][0].get("texto").is_none());
+    let solicitud = r.cuerpo["datos"][0]["id"].as_str().expect("id").to_string();
+    let una = format!("{solicitudes}/{solicitud}");
+    let r = pedir(&app, Method::GET, &una, Con::Bearer(&t_jefa), None).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["email"], nueva);
+    assert_eq!(r.cuerpo["telefono"], "600111222");
+    assert_eq!(r.cuerpo["destinatario_email"], luis);
+    assert_eq!(r.cuerpo["texto"], "Buenos días, somos una empresa nueva.");
+    assert_eq!(r.cuerpo["mensajes"].as_array().map(Vec::len), Some(1));
+    assert_eq!(r.cuerpo["mensajes"][0]["autor"], "solicitante");
+    let responder = format!("{una}/responder");
+    let r = pedir(
+        &app,
+        Method::POST,
+        &responder,
+        Con::Bearer(&t_ana),
+        Some(json!({ "texto": "Hola" })),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    let r = pedir(
+        &app,
+        Method::POST,
+        &responder,
+        Con::Bearer(&t_jefa),
+        Some(json!({ "texto": "Gracias. ¿Nos enviáis vuestro CIF?" })),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.cuerpo);
+
+    // --- Hasta que se acepta, nadie puede escribirle (RN-19).
+    let r = pedir(
+        &app,
+        Method::POST,
+        mensajes,
+        Con::Bearer(&t_ana),
+        Some(enviar(vec![nueva], "Hola.")),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.cuerpo);
+
+    // --- Aceptar: da de alta al proveedor, que pasa a ser colaborador validado.
+    let aprobar = format!("{una}/aprobar");
+    let aprobacion = |tipo: &str, documento: &str| {
+        json!({
+            "tipo": tipo,
+            "documento_fiscal": documento,
+            "direccion": {
+                "linea1": "Poligono de la Prueba, nave 9",
+                "codigo_postal": "28001",
+                "localidad": "Madrid",
+                "provincia": "Madrid",
+            },
+            "motivo": "Encaja con el catálogo.",
+        })
+    };
+    let r = pedir(
+        &app,
+        Method::POST,
+        &aprobar,
+        Con::Bearer(&t_ana),
+        Some(aprobacion("proveedor", "00000000T")),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    let r = pedir(
+        &app,
+        Method::POST,
+        &aprobar,
+        Con::Bearer(&t_jefa),
+        Some(aprobacion("punto_recogida", "00000000T")),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+    let r = pedir(
+        &app,
+        Method::POST,
+        &aprobar,
+        Con::Bearer(&t_jefa),
+        Some(aprobacion("proveedor", "00000000A")),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(r.cuerpo["campo"], "documento_fiscal");
+    let r = pedir(
+        &app,
+        Method::POST,
+        &aprobar,
+        Con::Bearer(&t_jefa),
+        Some(aprobacion("proveedor", "A58818501")),
+    )
+    .await;
+    assert_eq!(
+        r.status,
+        StatusCode::CONFLICT,
+        "ese CIF ya es de otro proveedor"
+    );
+    let r = pedir(
+        &app,
+        Method::POST,
+        &aprobar,
+        Con::Bearer(&t_jefa),
+        Some(aprobacion("proveedor", "00000000T")),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["tipo"], "proveedor");
+    assert!(
+        r.cuerpo["codigo"]
+            .as_str()
+            .is_some_and(|c| c.starts_with("PRV-"))
+    );
+    let r = pedir(
+        &app,
+        Method::POST,
+        &aprobar,
+        Con::Bearer(&t_jefa),
+        Some(aprobacion("proveedor", "00000000T")),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+    let r = pedir(&app, Method::GET, &una, Con::Bearer(&t_jefa), None).await;
+    assert_eq!(r.cuerpo["estado"], "aprobada");
+    assert_eq!(r.cuerpo["tipo"], "proveedor");
+    assert_eq!(r.cuerpo["mensajes"].as_array().map(Vec::len), Some(3));
+    assert_eq!(r.cuerpo["mensajes"][2]["autor"], "amason");
+
+    // --- Ya validado: los trabajadores le escriben y su correo se entrega (RF-95, RF-96).
+    let r = pedir(
+        &app,
+        Method::POST,
+        mensajes,
+        Con::Bearer(&t_ana),
+        Some(enviar(vec![nueva], "Bienvenidos.")),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.cuerpo);
+    let r = pedir(
+        &app,
+        Method::POST,
+        entrada,
+        Con::Nada,
+        Some(escribir(nueva, "Gracias por aceptarnos.")),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::ACCEPTED, "{}", r.cuerpo);
+    let r = pedir(&app, Method::GET, mensajes, Con::Bearer(&t_luis), None).await;
+    assert_eq!(r.cuerpo["total"], 2);
+    assert_eq!(r.cuerpo["datos"][0]["de"]["correo"], nueva);
+    assert_eq!(
+        r.cuerpo["datos"][0]["de"]["nombre"],
+        "Empresa de Prueba, S. L."
+    );
+    assert_eq!(r.cuerpo["datos"][0]["leido"], false);
+
+    // --- Rechazar exige motivo; después, el remitente puede volver a solicitarlo.
+    let otra = "prueba-api-otra@externo.example";
+    let r = pedir(
+        &app,
+        Method::POST,
+        entrada,
+        Con::Nada,
+        Some(escribir(otra, "Hola, queremos colaborar.")),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::ACCEPTED, "{}", r.cuerpo);
+    let r = pedir(
+        &app,
+        Method::GET,
+        &format!("{solicitudes}?buscar=prueba-api-otra"),
+        Con::Bearer(&token_root),
+        None,
+    )
+    .await;
+    assert_eq!(r.cuerpo["total"], 1);
+    let rechazada = format!(
+        "{solicitudes}/{}",
+        r.cuerpo["datos"][0]["id"].as_str().expect("id")
+    );
+    let rechazar = format!("{rechazada}/rechazar");
+    let r = pedir(
+        &app,
+        Method::POST,
+        &rechazar,
+        Con::Bearer(&t_jefa),
+        Some(json!({ "motivo": "  " })),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(r.cuerpo["campo"], "motivo");
+    let r = pedir(
+        &app,
+        Method::POST,
+        &rechazar,
+        Con::Bearer(&t_jefa),
+        Some(json!({ "motivo": "No trabajamos ese sector." })),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.cuerpo);
+    let r = pedir(&app, Method::GET, &rechazada, Con::Bearer(&t_jefa), None).await;
+    assert_eq!(r.cuerpo["estado"], "rechazada");
+    assert_eq!(r.cuerpo["motivo_resolucion"], "No trabajamos ese sector.");
+    let r = pedir(
+        &app,
+        Method::POST,
+        &format!("{rechazada}/responder"),
+        Con::Bearer(&t_jefa),
+        Some(json!({ "texto": "Otra cosa" })),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+    let r = pedir(
+        &app,
+        Method::POST,
+        entrada,
+        Con::Nada,
+        Some(escribir(otra, "Insistimos.")),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::ACCEPTED);
+    let r = pedir(
+        &app,
+        Method::GET,
+        &format!("{solicitudes}?buscar=prueba-api-otra"),
+        Con::Bearer(&t_jefa),
+        None,
+    )
+    .await;
+    assert_eq!(r.cuerpo["total"], 2);
+    let r = pedir(
+        &app,
+        Method::GET,
+        &format!("{solicitudes}/abc"),
+        Con::Bearer(&t_jefa),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
 
     limpiar(&pool).await;
 }

@@ -14,6 +14,8 @@ use chrono::{DateTime, Utc};
 use ident::interfaz::{self, Trabajador};
 use ident::permisos::Sujeto;
 use nucleo::{ErrorNucleo, Resultado};
+use terceros::servicio::ServicioTerceros;
+use terceros::solicitudes::CorreoDeNoRegistrado;
 
 use crate::dominio::{self, Carpeta, MAXIMO_DESTINATARIOS};
 use crate::permiso;
@@ -57,6 +59,30 @@ pub struct NuevoCorreo<'a> {
     pub cuerpo: &'a str,
     /// Correo del propio buzón al que se responde: el nuevo entra en su conversación.
     pub responde_a: Option<u64>,
+}
+
+/// Correo que llega de fuera de amaSón (formulario público «Escribir a amaSón», PI-86).
+#[derive(Debug, Clone)]
+pub struct CorreoExterno<'a> {
+    /// Nombre o razón social de quien escribe.
+    pub nombre: &'a str,
+    pub email: &'a str,
+    pub telefono: Option<&'a str>,
+    /// Dirección del trabajador al que escribe.
+    pub para: &'a str,
+    pub asunto: &'a str,
+    pub cuerpo: &'a str,
+}
+
+/// Qué se ha hecho con un correo que llega de fuera.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Recepcion {
+    /// El remitente es un colaborador validado: el correo está en el buzón del trabajador.
+    Entregado,
+    /// El remitente no está registrado: el correo ha entrado en la cola de solicitudes.
+    Solicitud,
+    /// El remitente es un colaborador, pero la dirección de destino no es de ningún trabajador.
+    SinDestinatario,
 }
 
 /// Filtros y página de una carpeta.
@@ -314,7 +340,7 @@ impl ServicioCorreo {
                 momento,
                 carpeta: Carpeta::Enviados.como_texto(),
                 leido: true,
-                creado_por: actor.usuario_id,
+                creado_por: Some(actor.usuario_id),
             },
         )
         .await?;
@@ -340,7 +366,7 @@ impl ServicioCorreo {
                     momento,
                     carpeta: Carpeta::Entrada.como_texto(),
                     leido: false,
-                    creado_por: actor.usuario_id,
+                    creado_por: Some(actor.usuario_id),
                 },
             )
             .await?;
@@ -348,6 +374,90 @@ impl ServicioCorreo {
         }
         tx.commit().await?;
         Ok(enviado)
+    }
+
+    /// Recibe un correo de fuera de amaSón (RF-96, RF-98). No exige sesión.
+    ///
+    /// Si quien escribe es un colaborador validado o un contacto de confianza, el correo se
+    /// entrega al trabajador al que va dirigido. Si no está registrado, no se entrega: entra en
+    /// la cola de solicitudes de colaboración, que revisan los rangos superiores (RN-20).
+    pub async fn recibir_externo(&self, correo: &CorreoExterno<'_>) -> Resultado<Recepcion> {
+        let nombre = correo.nombre.trim();
+        if nombre.is_empty() || nombre.chars().count() > 150 {
+            return Err(ErrorNucleo::validacion(
+                "nombre",
+                "indica tu nombre, con 150 caracteres como mucho",
+            ));
+        }
+        let remitente = dominio::direccion("email", correo.email)?;
+        let para = dominio::direccion("para", correo.para)?;
+        let asunto = dominio::asunto(correo.asunto)?;
+        let cuerpo = dominio::cuerpo(correo.cuerpo)?;
+
+        let mut tx = self.pool.begin().await?;
+        if interfaz::trabajador_por_correo(&mut tx, &remitente)
+            .await?
+            .is_some()
+        {
+            return Err(ErrorNucleo::validacion(
+                "email",
+                "esa dirección es de un trabajador de amaSón",
+            ));
+        }
+        let destinatario = interfaz::trabajador_por_correo(&mut tx, &para).await?;
+        if repo::clases_de_externo(&mut tx, &remitente)
+            .await?
+            .is_empty()
+        {
+            drop(tx);
+            ServicioTerceros::new(self.pool.clone())
+                .recibir_correo_de_no_registrado(&CorreoDeNoRegistrado {
+                    nombre,
+                    email: &remitente,
+                    telefono: correo.telefono,
+                    destinatario_usuario_id: destinatario.as_ref().map(|t| t.id),
+                    destinatario_email: &para,
+                    asunto: &asunto,
+                    texto: &cuerpo,
+                })
+                .await?;
+            return Ok(Recepcion::Solicitud);
+        }
+        let Some(trabajador) = destinatario else {
+            return Ok(Recepcion::SinDestinatario);
+        };
+        let buzon = asegurar_buzon(&mut tx, &trabajador, trabajador.id).await?;
+        if !activo(&buzon) {
+            return Ok(Recepcion::SinDestinatario);
+        }
+        let message_id = nuevo_message_id()?;
+        let copia = repo::crear_mensaje(
+            &mut tx,
+            &DatosMensaje {
+                buzon_id: buzon.id,
+                sentido: ENTRANTE,
+                message_id: &message_id,
+                hilo_id: &message_id,
+                asunto: &asunto,
+                cuerpo: &cuerpo,
+                momento: Utc::now(),
+                carpeta: Carpeta::Entrada.como_texto(),
+                leido: false,
+                creado_por: None,
+            },
+        )
+        .await?;
+        repo::crear_participantes(
+            &mut tx,
+            copia,
+            &[
+                ("de", &remitente, Some(nombre)),
+                ("para", &buzon.direccion, Some(&trabajador.nombre)),
+            ],
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(Recepcion::Entregado)
     }
 
     /// Lista una carpeta del buzón, del correo más reciente al más antiguo

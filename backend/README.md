@@ -24,8 +24,12 @@ El módulo `correo` (correo corporativo y mensajería interna, RF-95 y RF-100) d
 su buzón: enviar a otros trabajadores y a colaboradores validados, carpetas de entrada, enviados y
 papelera, leído, destacado y conversaciones, en `/api/v1/correo/...`. El correo es simulado
 (PI-86): no sale nada del sistema. Depende de `puntos` (puntos de recogida), que de momento solo
-tiene sus tablas y permisos. Faltan los buzones de departamento, los adjuntos, las reglas contra
-el spam y la entrada de correo externo. Se activan con
+tiene sus tablas y permisos. El correo de fuera entra por la ruta pública
+`POST /api/v1/correo/entrada`: el de un colaborador validado se entrega y el de un remitente no
+registrado abre una solicitud de colaboración (RF-98), que administración y los jefes consultan,
+responden, aceptan o rechazan en `/api/v1/terceros/solicitudes`. Faltan los buzones de
+departamento, los adjuntos, las reglas contra el spam y el límite de peticiones de la ruta
+pública. Se activan con
 `AMASON_MODULOS=ident,docs,terceros,puntos,correo`.
 
 ## Estructura

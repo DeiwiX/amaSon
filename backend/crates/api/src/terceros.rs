@@ -19,6 +19,9 @@ use terceros::proveedores::{
     ResumenProveedor,
 };
 use terceros::servicio::ServicioTerceros;
+use terceros::solicitudes::{
+    Aprobacion, EstadoSolicitud, FiltroListado as FiltroSolicitudes, Solicitud, TipoSolicitud,
+};
 use utoipa::{IntoParams, ToSchema};
 
 use crate::error::ErrorApi;
@@ -47,6 +50,11 @@ pub fn rutas() -> Router<EstadoApp> {
                 .delete(dar_de_baja_proveedor),
         )
         .route("/proveedores/{id}/reactivar", post(reactivar_proveedor))
+        .route("/solicitudes", get(listar_solicitudes))
+        .route("/solicitudes/{id}", get(consultar_solicitud))
+        .route("/solicitudes/{id}/responder", post(responder_solicitud))
+        .route("/solicitudes/{id}/aprobar", post(aprobar_solicitud))
+        .route("/solicitudes/{id}/rechazar", post(rechazar_solicitud))
 }
 
 fn servicio(estado: &EstadoApp) -> ServicioTerceros {
@@ -893,6 +901,374 @@ pub async fn reactivar_proveedor(
     actual.exigir_contrasena_cambiada()?;
     servicio(&estado)
         .reactivar_proveedor(&actual.sesion.sujeto, id_de_un(&id, "proveedor")?)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Solicitudes de colaboración
+// ---------------------------------------------------------------------------------------------
+
+/// Estado de una solicitud.
+#[derive(Debug, Clone, Copy, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum EstadoSolicitudApi {
+    Pendiente,
+    Aprobada,
+    Rechazada,
+}
+
+/// Qué se concede al aceptar una solicitud.
+#[derive(Debug, Clone, Copy, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum TipoSolicitudApi {
+    /// Empresa que usa los servicios de amaSón.
+    Cliente,
+    /// Empresa que vende sus productos a través de amaSón.
+    Proveedor,
+    /// Comercio que quiere ser punto de recogida. Todavía no se puede aprobar.
+    PuntoRecogida,
+}
+
+/// Filtros y página de la cola de solicitudes.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ConsultaSolicitudes {
+    /// Página, empezando en 1. Por defecto, 1.
+    pub pagina: Option<u32>,
+    /// Elementos por página, entre 1 y 200. Por defecto, 50.
+    pub tam: Option<u32>,
+    pub estado: Option<EstadoSolicitudApi>,
+    /// Texto contenido en el nombre, el correo o el asunto.
+    pub buscar: Option<String>,
+}
+
+/// Mensaje de la conversación de una solicitud.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct MensajeSolicitudApi {
+    /// `solicitante` o `amason`.
+    pub autor: String,
+    /// Trabajador que respondió, como texto.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub autor_usuario_id: Option<String>,
+    pub texto: String,
+    /// En UTC (RFC 3339).
+    pub momento: String,
+}
+
+/// Solicitud de colaboración.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct SolicitudApi {
+    /// Identificador, como texto.
+    pub id: String,
+    /// `correo` (correo de un remitente no registrado) o `alta`.
+    pub origen: String,
+    /// `cliente`, `proveedor` o `punto_recogida`, cuando ya se ha decidido.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tipo: Option<String>,
+    pub nombre: String,
+    pub email: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub telefono: Option<String>,
+    /// Buzón del trabajador al que escribió.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub destinatario_email: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub asunto: Option<String>,
+    /// Texto del correo recibido. En el listado no viene.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub texto: Option<String>,
+    /// `pendiente`, `aprobada` o `rechazada`.
+    pub estado: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub motivo_resolucion: Option<String>,
+    /// Quién la resolvió, como texto.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub revisada_por: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub revisada_en: Option<String>,
+    /// En UTC (RFC 3339).
+    pub recibida_en: String,
+    /// Conversación con el solicitante. En el listado va vacía.
+    pub mensajes: Vec<MensajeSolicitudApi>,
+}
+
+fn instante(t: chrono::DateTime<chrono::Utc>) -> String {
+    t.to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+}
+
+impl From<Solicitud> for SolicitudApi {
+    fn from(s: Solicitud) -> Self {
+        Self {
+            id: s.id.to_string(),
+            origen: s.origen,
+            tipo: s.tipo,
+            nombre: s.nombre,
+            email: s.email,
+            telefono: s.telefono,
+            destinatario_email: s.destinatario_email,
+            asunto: s.asunto,
+            texto: s.texto,
+            estado: s.estado,
+            motivo_resolucion: s.motivo_resolucion,
+            revisada_por: s.revisada_por.map(|u| u.to_string()),
+            revisada_en: s.revisada_en.map(instante),
+            recibida_en: instante(s.recibida_en),
+            mensajes: s
+                .mensajes
+                .into_iter()
+                .map(|m| MensajeSolicitudApi {
+                    autor: m.autor,
+                    autor_usuario_id: m.autor_usuario_id.map(|u| u.to_string()),
+                    texto: m.texto,
+                    momento: instante(m.momento),
+                })
+                .collect(),
+        }
+    }
+}
+
+/// Página de la cola de solicitudes.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PaginaSolicitudes {
+    pub datos: Vec<SolicitudApi>,
+    pub pagina: u32,
+    pub tam: u32,
+    /// Solicitudes que cumplen el filtro, en todas las páginas.
+    pub total: u64,
+}
+
+/// Respuesta al solicitante.
+#[derive(Deserialize, ToSchema)]
+pub struct PeticionResponderSolicitud {
+    pub texto: String,
+}
+
+/// Rechazo de una solicitud.
+#[derive(Deserialize, ToSchema)]
+pub struct PeticionRechazarSolicitud {
+    /// Motivo, obligatorio (hasta 500 caracteres).
+    pub motivo: String,
+}
+
+/// Datos con los que se acepta una solicitud y se da de alta al colaborador.
+#[derive(Deserialize, ToSchema)]
+pub struct PeticionAprobarSolicitud {
+    pub tipo: TipoSolicitudApi,
+    /// Razón social. Si no se envía, el nombre con el que escribió.
+    pub nombre: Option<String>,
+    /// CIF, o DNI o NIE si es un autónomo, con su letra o dígito de control.
+    #[schema(example = "A58818501")]
+    pub documento_fiscal: String,
+    /// Si no se envía, el teléfono que dio al escribir.
+    pub telefono: Option<String>,
+    /// Domicilio o dirección de facturación.
+    pub direccion: DireccionApi,
+    /// Criterio aplicado (hasta 500 caracteres).
+    pub motivo: Option<String>,
+}
+
+/// Ficha creada al aceptar una solicitud.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct SolicitudAprobada {
+    /// `cliente` o `proveedor`.
+    pub tipo: String,
+    /// Identificador de la ficha creada, como texto.
+    pub ficha_id: String,
+    /// Código de la ficha.
+    #[schema(example = "PRV-000045")]
+    pub codigo: String,
+}
+
+/// Lista la cola de solicitudes de colaboración, de la más reciente a la más antigua
+/// (permiso `terceros.solicitudes_ver`).
+#[utoipa::path(
+    get,
+    path = "/api/v1/terceros/solicitudes",
+    tag = "terceros",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(ConsultaSolicitudes),
+    responses(
+        (status = 200, description = "Página de solicitudes, sin texto ni conversación", body = PaginaSolicitudes),
+        (status = 400, description = "Parámetros con formato no válido", body = crate::error::Problema),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 422, description = "Página o tamaño fuera de rango", body = crate::error::Problema)
+    )
+)]
+pub async fn listar_solicitudes(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Consulta(consulta): Consulta<ConsultaSolicitudes>,
+) -> Result<Json<PaginaSolicitudes>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let pagina = servicio(&estado)
+        .listar_solicitudes(
+            &actual.sesion.sujeto,
+            &FiltroSolicitudes {
+                estado: consulta.estado.map(|e| match e {
+                    EstadoSolicitudApi::Pendiente => EstadoSolicitud::Pendiente,
+                    EstadoSolicitudApi::Aprobada => EstadoSolicitud::Aprobada,
+                    EstadoSolicitudApi::Rechazada => EstadoSolicitud::Rechazada,
+                }),
+                buscar: consulta.buscar.as_deref(),
+                pagina: consulta.pagina.unwrap_or(1),
+                tam: consulta.tam.unwrap_or(50),
+            },
+        )
+        .await?;
+    Ok(Json(PaginaSolicitudes {
+        datos: pagina.datos.into_iter().map(Into::into).collect(),
+        pagina: pagina.pagina,
+        tam: pagina.tam,
+        total: pagina.total,
+    }))
+}
+
+/// Devuelve una solicitud con el correo recibido y su conversación
+/// (permiso `terceros.solicitudes_ver`).
+#[utoipa::path(
+    get,
+    path = "/api/v1/terceros/solicitudes/{id}",
+    tag = "terceros",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("id" = String, Path, description = "Identificador de la solicitud")),
+    responses(
+        (status = 200, description = "La solicitud", body = SolicitudApi),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "La solicitud no existe", body = crate::error::Problema)
+    )
+)]
+pub async fn consultar_solicitud(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(id): Path<String>,
+) -> Result<Json<SolicitudApi>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let solicitud = servicio(&estado)
+        .consultar_solicitud(&actual.sesion.sujeto, id_de_un(&id, "solicitud")?)
+        .await?;
+    Ok(Json(solicitud.into()))
+}
+
+/// Responde al solicitante dentro de una solicitud pendiente
+/// (permiso `terceros.solicitudes_resolver`).
+#[utoipa::path(
+    post,
+    path = "/api/v1/terceros/solicitudes/{id}/responder",
+    tag = "terceros",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("id" = String, Path, description = "Identificador de la solicitud")),
+    request_body = PeticionResponderSolicitud,
+    responses(
+        (status = 204, description = "Respuesta añadida a la conversación"),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "La solicitud no existe", body = crate::error::Problema),
+        (status = 409, description = "La solicitud ya está resuelta", body = crate::error::Problema),
+        (status = 422, description = "Texto vacío o demasiado largo", body = crate::error::Problema)
+    )
+)]
+pub async fn responder_solicitud(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(id): Path<String>,
+    Cuerpo(peticion): Cuerpo<PeticionResponderSolicitud>,
+) -> Result<StatusCode, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    servicio(&estado)
+        .responder_solicitud(
+            &actual.sesion.sujeto,
+            id_de_un(&id, "solicitud")?,
+            &peticion.texto,
+        )
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Acepta una solicitud pendiente y da de alta al remitente como empresa cliente o como
+/// proveedor (permiso `terceros.solicitudes_resolver`).
+///
+/// Desde ese momento es un colaborador validado y los trabajadores pueden escribirle (RF-95).
+#[utoipa::path(
+    post,
+    path = "/api/v1/terceros/solicitudes/{id}/aprobar",
+    tag = "terceros",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("id" = String, Path, description = "Identificador de la solicitud")),
+    request_body = PeticionAprobarSolicitud,
+    responses(
+        (status = 200, description = "Solicitud aceptada y ficha creada", body = SolicitudAprobada),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "La solicitud no existe", body = crate::error::Problema),
+        (status = 409, description = "Ya está resuelta, ya existe una ficha con ese documento o correo, o es un punto de recogida", body = crate::error::Problema),
+        (status = 422, description = "Algún dato no es válido; `campo` dice cuál", body = crate::error::Problema)
+    )
+)]
+pub async fn aprobar_solicitud(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(id): Path<String>,
+    Cuerpo(peticion): Cuerpo<PeticionAprobarSolicitud>,
+) -> Result<Json<SolicitudAprobada>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let alta = servicio(&estado)
+        .aprobar_solicitud(
+            &actual.sesion.sujeto,
+            id_de_un(&id, "solicitud")?,
+            &Aprobacion {
+                tipo: match peticion.tipo {
+                    TipoSolicitudApi::Cliente => TipoSolicitud::Cliente,
+                    TipoSolicitudApi::Proveedor => TipoSolicitud::Proveedor,
+                    TipoSolicitudApi::PuntoRecogida => TipoSolicitud::PuntoRecogida,
+                },
+                nombre: peticion.nombre.as_deref(),
+                documento_fiscal: &peticion.documento_fiscal,
+                telefono: peticion.telefono.as_deref(),
+                direccion: peticion.direccion.datos(),
+                motivo: peticion.motivo.as_deref(),
+            },
+        )
+        .await?;
+    Ok(Json(SolicitudAprobada {
+        tipo: alta.tipo.to_string(),
+        ficha_id: alta.ficha_id.to_string(),
+        codigo: alta.codigo,
+    }))
+}
+
+/// Rechaza una solicitud pendiente, con su motivo (permiso `terceros.solicitudes_resolver`).
+#[utoipa::path(
+    post,
+    path = "/api/v1/terceros/solicitudes/{id}/rechazar",
+    tag = "terceros",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("id" = String, Path, description = "Identificador de la solicitud")),
+    request_body = PeticionRechazarSolicitud,
+    responses(
+        (status = 204, description = "Solicitud rechazada"),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "La solicitud no existe", body = crate::error::Problema),
+        (status = 409, description = "La solicitud ya está resuelta", body = crate::error::Problema),
+        (status = 422, description = "Falta el motivo", body = crate::error::Problema)
+    )
+)]
+pub async fn rechazar_solicitud(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(id): Path<String>,
+    Cuerpo(peticion): Cuerpo<PeticionRechazarSolicitud>,
+) -> Result<StatusCode, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    servicio(&estado)
+        .rechazar_solicitud(
+            &actual.sesion.sujeto,
+            id_de_un(&id, "solicitud")?,
+            &peticion.motivo,
+        )
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }

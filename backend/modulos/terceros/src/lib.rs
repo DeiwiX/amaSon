@@ -21,6 +21,7 @@ pub mod dominio;
 pub mod proveedores;
 pub mod repositorio;
 pub mod servicio;
+pub mod solicitudes;
 
 use nucleo::modulo::{Dependencia, DescriptorModulo, Modulo};
 use nucleo::permisos::Permiso;

@@ -136,7 +136,8 @@ pub struct DatosMensaje<'a> {
     pub momento: DateTime<Utc>,
     pub carpeta: &'a str,
     pub leido: bool,
-    pub creado_por: u64,
+    /// Trabajador que lo envía; `None` si llega de fuera.
+    pub creado_por: Option<u64>,
 }
 
 /// Guarda la copia de un correo en un buzón y devuelve su identificador.
