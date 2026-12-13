@@ -30,6 +30,8 @@ export class AuthService {
   private readonly currentUser = signal<User | null>(null);
   /** Códigos de los módulos activos en el servidor; null si no se sabe (no se oculta nada). */
   private readonly modules = signal<string[] | null>(null);
+  /** Módulos que responde el simulado del navegador (versión «simulado»), no el servidor. */
+  private readonly simulated = signal<string[]>([]);
 
   readonly user = this.currentUser.asReadonly();
   readonly activeModules = this.modules.asReadonly();
@@ -63,6 +65,7 @@ export class AuthService {
 
   loadModules(): Observable<string[] | null> {
     return this.http.get<InfoModulo[]>(apiUrl(this.config, '/modulos')).pipe(
+      tap((list) => this.simulated.set(list.filter((m) => m.version === 'simulado').map((m) => m.codigo))),
       map((list) => list.map((m) => m.codigo)),
       catchError(() => of(null)),
       tap((codes) => this.modules.set(codes)),
@@ -95,6 +98,11 @@ export class AuthService {
   isModuleActive(code: string): boolean {
     const list = this.modules();
     return list === null || list.includes(code);
+  }
+
+  /** true si el módulo lo responde el simulado del navegador (desarrollo o demo), no el servidor. */
+  isModuleSimulated(code: string): boolean {
+    return this.simulated().includes(code);
   }
 
   /** El correo se ofrece si el usuario tiene el permiso y el servidor tiene el módulo. */
