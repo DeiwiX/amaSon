@@ -52,4 +52,4 @@ Decisiones registradas en [`docs/adr/`](docs/adr/README.md); guía práctica en 
 - **Ramas:** cortas, `feature/HU-xx-descripcion`, contra `main`. `main` no tiene protección técnica: nunca se empuja directamente.
 - **Secretos:** las credenciales (por ejemplo `AMASON_BD_URL`) solo van en `.env` locales, nunca en el repositorio, en issues ni en PR.
 - **Dependencias:** se añaden solo en `backend/Cargo.toml` y se justifican en la PR (RNF-03).
-- **Decisiones:** un cambio de arquitectura necesita un ADR nuevo; lo marcado como provisional depende de un PI abierto (hoy, PI-112 y PI-113) y no se da por cerrado.
+- **Decisiones:** un cambio de arquitectura necesita un ADR nuevo; lo marcado como provisional depende de un PI abierto (hoy, PI-112, PI-113 y PI-114) y no se da por cerrado.

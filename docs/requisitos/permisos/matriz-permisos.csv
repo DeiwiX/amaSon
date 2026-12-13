@@ -1,6 +1,6 @@
 ﻿Módulo;Permiso;Descripción;Sensible;Administrador;Administrativo;Jefe de departamento;Compras;Ventas;Contabilidad;Logística;Almacén;Repartidor;Cliente;Comercio;Nota
 Identidad y acceso;ident.usuarios_ver;Consultar usuarios y sus perfiles;;Todos;Todos;Su dpto.;;;;;;;;;
-Identidad y acceso;ident.usuarios_crear;Dar de alta usuarios (PI-68);;Todos;;Su dpto.;;;;;;;;;El jefe solo da altas en su departamento.
+Identidad y acceso;ident.usuarios_crear;Dar de alta usuarios (PI-68);;Todos;;Su dpto.;;;;;;;;;El jefe solo da altas en su departamento. Los clientes del portal se registran ellos mismos (PI-68).
 Identidad y acceso;ident.usuarios_modificar;Modificar datos de usuarios;;Todos;;Su dpto.;;;;;;;;;
 Identidad y acceso;ident.usuarios_dar_baja;Dar de baja y reactivar usuarios (PI-98, P-13);;Todos;;;;;;;;;;;El jefe lo solicita a administración (P-13).
 Identidad y acceso;ident.usuarios_eliminar;Eliminar definitivamente usuarios (P-08);;Todos;;;;;;;;;;;Los jefes no: las bajas de usuario son de administración (P-13).
@@ -28,8 +28,8 @@ Clientes, proveedores y solicitudes;terceros.proveedores_crear;Crear proveedores
 Clientes, proveedores y solicitudes;terceros.proveedores_modificar;Modificar proveedores;;Todos;;Su dpto.;Su dpto.;;;;;;;;
 Clientes, proveedores y solicitudes;terceros.proveedores_dar_baja;Dar de baja y reactivar proveedores (PI-98);;Todos;;Su dpto.;Su dpto.;;;;;;;;
 Clientes, proveedores y solicitudes;terceros.proveedores_eliminar;Eliminar definitivamente proveedores (PI-98, P-08);;Todos;;Su dpto.;;;;;;;;;
-Clientes, proveedores y solicitudes;terceros.solicitudes_ver;Consultar solicitudes de alta de clientes y comercios (RF-98, RN-13, RN-21);;Todos;Todos;Todos;;Todos;;;;;;;
-Clientes, proveedores y solicitudes;terceros.solicitudes_resolver;Aceptar o rechazar solicitudes de alta (RN-13, PI-89);;Todos;;Todos;;;;;;;;;PI-89: administración, jefes de departamento y superadministrador.
+Clientes, proveedores y solicitudes;terceros.solicitudes_ver;Consultar las solicitudes de colaboración, incluido el correo de remitentes no registrados (RF-98, RN-13, RN-21);;Todos;Todos;Todos;;Todos;;;;;;;
+Clientes, proveedores y solicitudes;terceros.solicitudes_resolver;Responder al solicitante y aceptar o rechazar solicitudes de colaboración (RF-98, RN-13, PI-89);;Todos;;Todos;;;;;;;;;PI-89: administración, jefes de departamento y superadministrador. Es la vía por la que los rangos superiores reciben el correo de remitentes no registrados (RN-20).
 Recursos humanos;rrhh.empleados_ver;Consultar fichas de empleado, contratos y nóminas archivados (RF-118, PI-101);Sí;Todos;;;;;;;;;;;
 Recursos humanos;rrhh.empleados_crear;Crear fichas de empleado, contratos y nóminas archivados;Sí;Todos;;;;;;;;;;;
 Recursos humanos;rrhh.empleados_modificar;Modificar fichas de empleado, contratos y nóminas archivados;Sí;Todos;;;;;;;;;;;
@@ -40,9 +40,9 @@ Recursos humanos;rrhh.horarios_gestionar;Crear y cambiar horarios;;Todos;;Su dpt
 Recursos humanos;rrhh.ausencias_ver;Consultar ausencias y sus motivos;Sí;Todos;;;;;;;;;;;Los motivos pueden incluir datos de salud.
 Recursos humanos;rrhh.ausencias_gestionar;Registrar y aprobar vacaciones y ausencias;Sí;Todos;;;;;;;;;;;
 Recursos humanos;rrhh.mi_ficha_ver;Consultar su propia ficha, horario y vacaciones;;Lo suyo;Lo suyo;Lo suyo;Lo suyo;Lo suyo;Lo suyo;Lo suyo;Lo suyo;Lo suyo;;;
-Correo corporativo (mensajería interna);correo.mi_buzon_usar;Leer y enviar correo interno desde su buzón (RF-95, RF-100, RN-19);;Lo suyo;Lo suyo;Lo suyo;Lo suyo;Lo suyo;Lo suyo;Lo suyo;Lo suyo;Lo suyo;;;
+Correo corporativo (mensajería interna);correo.mi_buzon_usar;Usar su buzón: correo con otros trabajadores y con colaboradores validados (RF-95, RF-96, RF-100, RN-19);;Lo suyo;Lo suyo;Lo suyo;Lo suyo;Lo suyo;Lo suyo;Lo suyo;Lo suyo;Lo suyo;;;Todos los trabajadores escriben a colaboradores validados y reciben sus respuestas (aclaración del 13 dic 2026).
 Correo corporativo (mensajería interna);correo.buzon_departamento_usar;Leer y enviar desde el buzón de su departamento (RF-93);;Todos;Su dpto.;Su dpto.;Su dpto.;Su dpto.;Su dpto.;Su dpto.;Su dpto.;;;;
-Correo corporativo (mensajería interna);correo.externo_usar;Recibir del exterior y enviar a clientes, proveedores y contactos de confianza (RF-96, RN-20);;Todos;;;;;;;;;;;Se concede a mano a quien se autorice (PI-87).
+Correo corporativo (mensajería interna);correo.externo_usar;Escribir a contactos del círculo de confianza que no son colaboradores (RF-96, RN-20);;Todos;;Su dpto.;;;;;;;;;Rangos superiores: administración y cada jefe con los contactos de su departamento. A otra persona se le concede a mano (PI-87).
 Correo corporativo (mensajería interna);correo.cuentas_gestionar;Crear y dar de baja buzones internos y externos (PI-87);;Todos;;;;;;;;;;;
 Correo corporativo (mensajería interna);correo.contactos_confianza_gestionar;Administrar el círculo de confianza (PI-87, PI-89);;Todos;;Su dpto.;;;;;;;;;
 Correo corporativo (mensajería interna);correo.reglas_gestionar;Configurar filtros y reglas contra el spam (RF-99, PI-88);;Todos;;;;;;;;;;;

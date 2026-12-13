@@ -35,7 +35,7 @@ Departamento responsable de los datos: El del usuario (según su rol).
 | `ident.auditoria_ver`<br>Consultar la auditoría (RF-106, PI-94, P-11) | S | Todos | — | Su dpto. | — | — | — | — | — | — | — | — |
 | `ident.parametros_gestionar`<br>Cambiar los parámetros del sistema (P-07) | S | — | — | — | — | — | — | — | — | — | — | — |
 
-- `ident.usuarios_crear`: El jefe solo da altas en su departamento.
+- `ident.usuarios_crear`: El jefe solo da altas en su departamento. Los clientes del portal se registran ellos mismos (PI-68).
 - `ident.usuarios_dar_baja`: El jefe lo solicita a administración (P-13).
 - `ident.usuarios_eliminar`: Los jefes no: las bajas de usuario son de administración (P-13).
 - `ident.roles_asignar`: El jefe solo asigna roles de empleado de su departamento (P-12).
@@ -84,11 +84,11 @@ Departamento responsable de los datos: Clientes: Ventas · Proveedores: Compras 
 | `terceros.proveedores_modificar`<br>Modificar proveedores |  | Todos | — | Su dpto. | Su dpto. | — | — | — | — | — | — | — |
 | `terceros.proveedores_dar_baja`<br>Dar de baja y reactivar proveedores (PI-98) |  | Todos | — | Su dpto. | Su dpto. | — | — | — | — | — | — | — |
 | `terceros.proveedores_eliminar`<br>Eliminar definitivamente proveedores (PI-98, P-08) |  | Todos | — | Su dpto. | — | — | — | — | — | — | — | — |
-| `terceros.solicitudes_ver`<br>Consultar solicitudes de alta de clientes y comercios (RF-98, RN-13, RN-21) |  | Todos | Todos | Todos | — | Todos | — | — | — | — | — | — |
-| `terceros.solicitudes_resolver`<br>Aceptar o rechazar solicitudes de alta (RN-13, PI-89) |  | Todos | — | Todos | — | — | — | — | — | — | — | — |
+| `terceros.solicitudes_ver`<br>Consultar las solicitudes de colaboración, incluido el correo de remitentes no registrados (RF-98, RN-13, RN-21) |  | Todos | Todos | Todos | — | Todos | — | — | — | — | — | — |
+| `terceros.solicitudes_resolver`<br>Responder al solicitante y aceptar o rechazar solicitudes de colaboración (RF-98, RN-13, PI-89) |  | Todos | — | Todos | — | — | — | — | — | — | — | — |
 
 - `terceros.clientes_condiciones_modificar`: Solo los jefes de contabilidad y de ventas.
-- `terceros.solicitudes_resolver`: PI-89: administración, jefes de departamento y superadministrador.
+- `terceros.solicitudes_resolver`: PI-89: administración, jefes de departamento y superadministrador. Es la vía por la que los rangos superiores reciben el correo de remitentes no registrados (RN-20).
 
 ## Recursos humanos (`rrhh`)
 
@@ -115,14 +115,15 @@ Departamento responsable de los datos: El del buzón. Correo simulado (PI-86).
 
 | Permiso | S | Administrador | Administrativo | Jefe de departamento | Compras | Ventas | Contabilidad | Logística | Almacén | Repartidor | Cliente | Comercio |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
-| `correo.mi_buzon_usar`<br>Leer y enviar correo interno desde su buzón (RF-95, RF-100, RN-19) |  | Lo suyo | Lo suyo | Lo suyo | Lo suyo | Lo suyo | Lo suyo | Lo suyo | Lo suyo | Lo suyo | — | — |
+| `correo.mi_buzon_usar`<br>Usar su buzón: correo con otros trabajadores y con colaboradores validados (RF-95, RF-96, RF-100, RN-19) |  | Lo suyo | Lo suyo | Lo suyo | Lo suyo | Lo suyo | Lo suyo | Lo suyo | Lo suyo | Lo suyo | — | — |
 | `correo.buzon_departamento_usar`<br>Leer y enviar desde el buzón de su departamento (RF-93) |  | Todos | Su dpto. | Su dpto. | Su dpto. | Su dpto. | Su dpto. | Su dpto. | Su dpto. | — | — | — |
-| `correo.externo_usar`<br>Recibir del exterior y enviar a clientes, proveedores y contactos de confianza (RF-96, RN-20) |  | Todos | — | — | — | — | — | — | — | — | — | — |
+| `correo.externo_usar`<br>Escribir a contactos del círculo de confianza que no son colaboradores (RF-96, RN-20) |  | Todos | — | Su dpto. | — | — | — | — | — | — | — | — |
 | `correo.cuentas_gestionar`<br>Crear y dar de baja buzones internos y externos (PI-87) |  | Todos | — | — | — | — | — | — | — | — | — | — |
 | `correo.contactos_confianza_gestionar`<br>Administrar el círculo de confianza (PI-87, PI-89) |  | Todos | — | Su dpto. | — | — | — | — | — | — | — | — |
 | `correo.reglas_gestionar`<br>Configurar filtros y reglas contra el spam (RF-99, PI-88) |  | Todos | — | — | — | — | — | — | — | — | — | — |
 
-- `correo.externo_usar`: Se concede a mano a quien se autorice (PI-87).
+- `correo.mi_buzon_usar`: Todos los trabajadores escriben a colaboradores validados y reciben sus respuestas (aclaración del 13 dic 2026).
+- `correo.externo_usar`: Rangos superiores: administración y cada jefe con los contactos de su departamento. A otra persona se le concede a mano (PI-87).
 
 ## Catálogo de artículos (`catalogo`)
 
@@ -282,6 +283,6 @@ Departamento responsable de los datos: Contabilidad. Plazos y reglas de facturac
 3. **Eliminación definitiva (P-08).** La tienen el administrador y cada jefe en su departamento. No existe para movimientos de almacén ni para facturas emitidas, que se corrigen con otro movimiento o con una rectificativa (RNF-08).
 4. **Datos sensibles (P-05).** Fichas de empleado, ausencias, pagos, DNI y firma, posición de repartidores, contraseñas, permisos y auditoría. Empiezan concedidos al mínimo; todo lo de RR. HH., DNI, firma y geolocalización sigue pendiente de validación legal (PI-112).
 5. **Recursos humanos (P-18).** Al quedar dentro de administración, sus datos los protege solo el permiso sensible: el administrativo no los ve salvo concesión expresa.
-6. **Correo externo (RF-96).** No se concede a ningún rol entero: se autoriza a mano a quien lo necesite (PI-87).
+6. **Correo con el exterior (RF-95, RF-96, RF-98).** Aclarado el 13 dic 2026: todos los trabajadores escriben a los colaboradores validados desde su buzón; el correo de remitentes no registrados entra como solicitud y lo resuelven administración y los jefes; escribir a contactos de confianza que no son colaboradores queda para los rangos superiores o para quien se autorice a mano (PI-87).
 7. **Facturas y ventas.** Ventas consulta albaranes de sus pedidos (P-09) pero no facturas ni cobros.
 8. **Prueba de entrega.** DNI y firma solo los consultan administración y el jefe de logística.
