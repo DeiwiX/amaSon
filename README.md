@@ -10,6 +10,7 @@ Proyecto gestionado con **Scrum**.
 |-----------|-------------|
 | [Requisitos (v0.4)](docs/requisitos/requisitos.md) | Documento maestro de requisitos: RF, RNF, reglas de negocio, pendientes de investigación y priorización provisional. |
 | [Requisitos v0.4 .docx](docs/requisitos/amaSon_Requisitos_v0.4.docx) | Copia en Word de la v0.4, generada desde el Markdown. |
+| [Matriz de permisos (propuesta)](docs/requisitos/permisos/matriz-permisos.md) · [CSV](docs/requisitos/permisos/matriz-permisos.csv) | Permisos por rol y módulo según las reglas del §8.1; pendiente de revisión por los jefes de departamento (PI-67). |
 | [Original v0.3 .docx](docs/requisitos/original/amaSon_Requisitos_v0.3_consolidado.docx) | Versión original de la v0.3 consolidada. |
 | [Original v0.1 .docx](docs/requisitos/original/amaSon_Requisitos_v0.1.docx) | Versión original de la v0.1 (histórico). |
 | [CLAUDE.md](CLAUDE.md) | Reglas de trabajo: leer y respetar los requisitos antes de cualquier cambio. |
