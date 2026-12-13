@@ -9,6 +9,7 @@
 //!
 //! Este crate no contiene reglas de negocio: valida formato y llama a los servicios de los módulos.
 
+pub mod correo;
 pub mod error;
 pub mod estado;
 pub mod ident;

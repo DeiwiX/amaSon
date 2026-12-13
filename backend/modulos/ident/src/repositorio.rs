@@ -1090,3 +1090,67 @@ pub async fn nombres_de_usuarios(
     consulta.push(")");
     Ok(consulta.build_query_as().fetch_all(conexion).await?)
 }
+
+// ---------------------------------------------------------------------------------------------
+// Trabajadores, para otros módulos
+// ---------------------------------------------------------------------------------------------
+
+/// Cuenta interna que no está de baja: (id, login, nombre visible).
+pub async fn trabajador_por_id(
+    conexion: &mut MySqlConnection,
+    id: u64,
+) -> Resultado<Option<(u64, String, String)>> {
+    Ok(sqlx::query_as(
+        "SELECT id, login, nombre_visible FROM ident_usuario \
+         WHERE id = ? AND tipo = 'interno' AND estado <> 'baja'",
+    )
+    .bind(id)
+    .fetch_optional(conexion)
+    .await?)
+}
+
+/// Cuenta interna que no está de baja, por su login: (id, login, nombre visible).
+pub async fn trabajador_por_login(
+    conexion: &mut MySqlConnection,
+    login: &str,
+) -> Resultado<Option<(u64, String, String)>> {
+    Ok(sqlx::query_as(
+        "SELECT id, login, nombre_visible FROM ident_usuario \
+         WHERE login = ? AND tipo = 'interno' AND estado <> 'baja'",
+    )
+    .bind(login)
+    .fetch_optional(conexion)
+    .await?)
+}
+
+/// Cuentas internas que no están de baja y cuyo nombre o login contiene el texto, por nombre.
+pub async fn buscar_trabajadores(
+    conexion: &mut MySqlConnection,
+    texto: Option<&str>,
+    limite: u32,
+) -> Resultado<Vec<(u64, String, String)>> {
+    let mut consulta = QueryBuilder::new(
+        "SELECT id, login, nombre_visible FROM ident_usuario \
+         WHERE tipo = 'interno' AND estado <> 'baja'",
+    );
+    if let Some(texto) = texto {
+        // Los comodines del usuario se buscan como texto literal.
+        let patron = format!(
+            "%{}%",
+            texto
+                .replace('\\', "\\\\")
+                .replace('%', "\\%")
+                .replace('_', "\\_")
+        );
+        consulta
+            .push(" AND (nombre_visible LIKE ")
+            .push_bind(patron.clone())
+            .push(" OR login LIKE ")
+            .push_bind(patron)
+            .push(")");
+    }
+    consulta
+        .push(" ORDER BY nombre_visible, id LIMIT ")
+        .push_bind(limite);
+    Ok(consulta.build_query_as().fetch_all(conexion).await?)
+}

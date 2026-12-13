@@ -22,3 +22,47 @@ pub async fn id_de_departamento(
 ) -> Resultado<Option<u64>> {
     repo::departamento_de_alta(conexion, codigo).await
 }
+
+/// Trabajador de amaSón: una cuenta interna que no está de baja.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Trabajador {
+    pub id: u64,
+    /// Su correo corporativo, que es también su nombre de acceso (RF-95).
+    pub correo: String,
+    pub nombre: String,
+}
+
+fn trabajador((id, correo, nombre): (u64, String, String)) -> Trabajador {
+    Trabajador { id, correo, nombre }
+}
+
+/// El trabajador con ese identificador, si existe y no está de baja.
+pub async fn trabajador_por_id(
+    conexion: &mut MySqlConnection,
+    id: u64,
+) -> Resultado<Option<Trabajador>> {
+    Ok(repo::trabajador_por_id(conexion, id).await?.map(trabajador))
+}
+
+/// El trabajador con ese correo corporativo, si existe y no está de baja.
+pub async fn trabajador_por_correo(
+    conexion: &mut MySqlConnection,
+    correo: &str,
+) -> Resultado<Option<Trabajador>> {
+    Ok(repo::trabajador_por_login(conexion, correo)
+        .await?
+        .map(trabajador))
+}
+
+/// Trabajadores cuyo nombre o correo contiene el texto, ordenados por nombre.
+pub async fn buscar_trabajadores(
+    conexion: &mut MySqlConnection,
+    texto: Option<&str>,
+    limite: u32,
+) -> Resultado<Vec<Trabajador>> {
+    Ok(repo::buscar_trabajadores(conexion, texto, limite)
+        .await?
+        .into_iter()
+        .map(trabajador)
+        .collect())
+}
