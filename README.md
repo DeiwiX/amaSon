@@ -38,4 +38,4 @@ tools/
 
 ## Estado
 
-Requisitos en la v0.4, con algunos PI todavía abiertos. Backend en la **fase 1 (identidad), en curso**: núcleo, servidor, CI, generador de módulos y el módulo `ident` con sus tablas, contraseñas y permisos; faltan sesiones y rutas. El alcance del MVP sigue ligado a PI-80.
+Requisitos en la v0.4, con algunos PI todavía abiertos. Backend en la **fase 1 (identidad), en curso**: núcleo, servidor, CI, generador de módulos y el módulo `ident` con sus tablas, sesiones, contraseñas, usuarios, roles y permisos, y sus rutas HTTP; falta la consulta de auditoría. El alcance del MVP sigue ligado a PI-80.

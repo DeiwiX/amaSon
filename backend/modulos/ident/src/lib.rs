@@ -3,12 +3,12 @@
 //! Estado: **dominio, tablas y casos de uso**. Contiene las reglas que no dependen de la base de datos (política
 //! y cifrado de contraseñas en [`contrasenas`], bloqueo por intentos fallidos en [`bloqueo`] y el
 //! modelo de permisos por rol y departamento en [`permisos`]), el catálogo inicial ([`catalogo`],
-//! según las reglas del §8.1 de los requisitos; provisional hasta cerrar PI-67) y las migraciones de las tablas `ident_*`, tomadas del
-//! modelo de datos de referencia (`docs/bd/modelo`).
+//! según las reglas del §8.1 de los requisitos y la matriz aprobada, PI-67) y las migraciones de
+//! las tablas `ident_*`, tomadas del modelo de datos de referencia (`docs/bd/modelo`).
 //!
 //! Los casos de uso de sesión, contraseñas y alta de usuarios están en [`servicio`]; el listado,
-//! las bajas y la asignación de roles, en [`gestion`]. Todos trabajan sobre [`repositorio`] y
-//! [`tokens`]. Las rutas HTTP se montan en el crate `api` (propuesta, ADR-0010).
+//! las bajas y la asignación de roles, en [`gestion`]; los roles, el catálogo de permisos y las
+//! concesiones, en [`roles`]. Todos trabajan sobre [`repositorio`] y [`tokens`]. Las rutas HTTP se montan en el crate `api` (propuesta, ADR-0010).
 
 pub mod bloqueo;
 pub mod catalogo;
@@ -16,6 +16,7 @@ pub mod contrasenas;
 pub mod gestion;
 pub mod permisos;
 pub mod repositorio;
+pub mod roles;
 pub mod servicio;
 pub mod tokens;
 
