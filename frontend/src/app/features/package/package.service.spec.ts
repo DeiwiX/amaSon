@@ -7,7 +7,7 @@ import { provideApi } from '../../core/api/provide-api';
 import { MockBackend } from '../../core/mock/mock-backend';
 import { PackageService } from './package.service';
 
-describe('Paso 1: ID del paquete', () => {
+describe('Paso 1: número de pedido', () => {
   let packages: PackageService;
 
   beforeEach(() => {
@@ -19,16 +19,16 @@ describe('Paso 1: ID del paquete', () => {
     packages = TestBed.inject(PackageService);
   });
 
-  it('acepta un paquete existente (normalizado) y lo recuerda', async () => {
-    const id = await firstValueFrom(packages.verify('  ams-2041 '));
-    expect(id).toBe('AMS-2041');
-    expect(packages.packageId()).toBe('AMS-2041');
+  it('acepta un pedido existente (normalizado) y lo recuerda', async () => {
+    const id = await firstValueFrom(packages.verify('  ped-2041 '));
+    expect(id).toBe('PED-2041');
+    expect(packages.packageId()).toBe('PED-2041');
   });
 
-  it('rechaza un paquete que no existe con un mensaje claro', async () => {
-    const err = (await firstValueFrom(packages.verify('AMS-9999')).catch((e: unknown) => e)) as ApiError;
+  it('rechaza un pedido que no existe con un mensaje claro', async () => {
+    const err = (await firstValueFrom(packages.verify('PED-9999')).catch((e: unknown) => e)) as ApiError;
     expect(err.status).toBe(404);
-    expect(err.title).toContain('paquete');
+    expect(err.title).toContain('pedido');
     expect(packages.packageId()).toBeNull();
   });
 });

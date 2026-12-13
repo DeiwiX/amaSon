@@ -6,7 +6,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { Icon } from '../../shared/icon';
 import { PACKAGE_ID_PATTERN, PackageService } from './package.service';
 
-/** Primera pantalla de la app: se pide el ID del paquete y después el usuario. */
+/** Primera pantalla de la app: seguimiento sin cuenta por número de pedido; o iniciar sesión. */
 @Component({
   selector: 'app-package-page',
   imports: [Icon, RouterLink],
@@ -18,10 +18,10 @@ export class PackagePage {
   private readonly packages = inject(PackageService);
   private readonly router = inject(Router);
 
-  /** Paquetes de prueba, solo en modo simulado (environment.development.ts). */
-  /** El seguimiento necesita el módulo de envíos del backend, que aún no existe. [PROPUESTA] */
-  protected readonly trackingAvailable = inject(AuthService).isModuleActive('envios');
+  /** Pedidos de prueba, solo con el seguimiento simulado (desarrollo y demo). */
   protected readonly demoPackages = environment.mockBackend?.demoPackages ?? [];
+  /** El seguimiento necesita el módulo de envíos del backend, o el simulado. [PROPUESTA] */
+  protected readonly trackingAvailable = inject(AuthService).isModuleActive('envios') || this.demoPackages.length > 0;
   protected readonly value = signal(this.packages.packageId() ?? '');
   protected readonly error = signal<string | null>(null);
   protected readonly loading = signal(false);
@@ -35,8 +35,8 @@ export class PackagePage {
   protected submit(e: Event): void {
     e.preventDefault();
     const id = PackageService.normalize(this.value());
-    if (!id) return this.fail('Escribe el ID del paquete.');
-    if (!PACKAGE_ID_PATTERN.test(id)) return this.fail('El ID no tiene un formato válido. Ejemplo: AMS-2041.');
+    if (!id) return this.fail('Escribe el número de pedido.');
+    if (!PACKAGE_ID_PATTERN.test(id)) return this.fail('El número no tiene un formato válido. Ejemplo: PED-2041.');
 
     this.loading.set(true);
     this.packages.verify(id).subscribe({

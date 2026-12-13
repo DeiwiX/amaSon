@@ -18,11 +18,11 @@ import {
   MessagePatch,
   SendMessageRequest,
 } from '../../features/mail/data/mail.models';
-import { MOCK_MODULES, MOCK_PACKAGES, MOCK_PASSWORD, MOCK_RECIPIENTS, MOCK_ROLES, MOCK_USERS, MockAccount, seedMessages } from './mock-data';
+import { MOCK_MODULES, MOCK_PEDIDOS, MOCK_PASSWORD, MOCK_RECIPIENTS, MOCK_ROLES, MOCK_USERS, MockAccount, seedMessages } from './mock-data';
 
-type Author = { id: string; fullName: string; email: string };
+export type Author = { id: string; fullName: string; email: string };
 
-interface MockResult {
+export interface MockResult {
   status: number;
   body?: unknown;
 }
@@ -80,16 +80,8 @@ export class MockBackend {
     }
 
     // ---- Seguimiento público [PROPUESTA: aún no está en el backend] ----
-    const pkg = route.match(/^\/packages\/([^/]+)\/exists$/);
-    if (method === 'GET' && pkg) {
-      const id = decodeURIComponent(pkg[1]).toUpperCase();
-      return MOCK_PACKAGES.includes(id) ? { status: 204 } : problem(404, 'No encontramos ningún paquete con ese ID', 'no_encontrado');
-    }
-    const trk = route.match(/^\/tracking\/([^/]+)$/);
-    if (method === 'GET' && trk) {
-      const id = decodeURIComponent(trk[1]).toUpperCase();
-      return MOCK_PACKAGES.includes(id) ? { status: 200, body: mockTracking(id) } : problem(404, 'No encontramos ningún paquete con ese ID', 'no_encontrado');
-    }
+    const pub = this.handlePublic(method, route);
+    if (pub) return pub;
 
     // ---- A partir de aquí, sesión obligatoria ----
     const user = MOCK_USERS.find((u) => u.id === this.sessionUserId) ?? null;
@@ -116,11 +108,29 @@ export class MockBackend {
       }
     }
 
+    return this.handleMail(req, route, { id: user.id, fullName: user.fullName, email: user.email }, perms);
+  }
+
+  /**
+   * Seguimiento público por número de pedido, sin cuenta ni código (decisión del Product Owner del
+   * 13 dic 2026, que sustituye al código por correo del PI-71). [PROPUESTA: aún no está en el backend]
+   */
+  handlePublic(method: string, route: string): MockResult | null {
+    const m = route.match(/^\/seguimiento\/pedidos\/([^/]+)$/);
+    if (method !== 'GET' || !m) return null;
+    const numero = decodeURIComponent(m[1]).toUpperCase().replace(/\s+/g, '');
+    const envio = MOCK_PEDIDOS[numero];
+    return envio ? { status: 200, body: mockTracking(numero, envio) } : problem(404, 'No encontramos ningún pedido con ese número', 'no_encontrado');
+  }
+
+  /** Correo interno simulado para el usuario `author`. [PROPUESTA: aún no está en el backend] */
+  handleMail(req: HttpRequest<unknown>, path: string, author: Author, perms: string[]): MockResult {
+    const method = req.method;
+    const [route] = path.split('?');
     // ---- Correo [PROPUESTA: aún no está en el backend] ----
     if (!perms.includes('correo.mi_buzon_usar') && (route.startsWith('/mail') || route.startsWith('/directory'))) {
       return problem(403, 'No tienes buzón de correo', 'prohibido');
     }
-    const author = { id: user.id, fullName: user.fullName, email: user.email };
 
     if (method === 'GET' && route === '/mail/folders') return { status: 200, body: this.folders() };
     if (method === 'GET' && route === '/mail/unread-count') return { status: 200, body: this.unreadCount() };
@@ -359,8 +369,8 @@ export class MockBackend {
   }
 }
 
-/** Seguimiento simulado: AMS-2038 en directo (5 paradas), AMS-2017 a 12 paradas, AMS-2041 en almacén. */
-function mockTracking(id: string) {
+/** Seguimiento simulado: PED-2038 en directo (5 paradas), PED-2017 a 12 paradas, PED-2041 en almacén. */
+function mockTracking(orderNumber: string, id: string) {
   const ev = (status: string, name: string, at: string, place: string | null = null) => ({ status, name, at, place, note: null });
   const events = [ev('registrado', 'Registrado', '2026-12-10T08:00:00Z'), ev('en_almacen', 'En almacén', '2026-12-10T10:00:00Z', 'Centro logístico Sevilla')];
   const onRoute = id !== 'AMS-2041';
@@ -370,6 +380,7 @@ function mockTracking(id: string) {
   const t = (Date.now() / 1000 / 60) % 1; // la furgoneta avanza un poco cada minuto
   const van: [number, number] = [37.3990 - 0.0148 * t, -5.9620 - 0.042 * t];
   return {
+    orderNumber,
     trackingCode: id,
     status: onRoute ? { code: 'en_reparto', name: 'En reparto', final: false } : { code: 'en_almacen', name: 'En almacén', final: false },
     destination: { label: '41010 Sevilla' },
@@ -388,7 +399,7 @@ function mockTracking(id: string) {
   };
 }
 
-function problem(status: number, title: string, codigo: string, errors?: Record<string, string[]>, campo?: string): MockResult {
+export function problem(status: number, title: string, codigo: string, errors?: Record<string, string[]>, campo?: string): MockResult {
   return { status, body: { type: 'about:blank', title, status, detail: title, codigo, ...(campo ? { campo } : {}), ...(errors ? { errors } : {}) } };
 }
 
@@ -431,8 +442,11 @@ export const mockBackendInterceptor: HttpInterceptorFn = (req, next): Observable
   if (!req.url.startsWith(base)) return next(req);
 
   const backend = inject(MockBackend);
-  const result = backend.handle(req, req.url.slice(base.length));
+  return mockResponse(backend, req, backend.handle(req, req.url.slice(base.length)));
+};
 
+/** Convierte la respuesta simulada en la que daría HttpClient, con la latencia del simulado. */
+export function mockResponse(backend: MockBackend, req: HttpRequest<unknown>, result: MockResult): Observable<HttpEvent<unknown>> {
   if (result.status >= 400) {
     return timer(backend.latencyMs).pipe(
       mergeMap(() =>

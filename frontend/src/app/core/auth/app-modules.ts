@@ -47,9 +47,18 @@ export const GROUP_TITLES: Record<AppModule['group'], string> = {
   administracion: 'ADMINISTRACIÓN',
 };
 
-export function visibleModules(user: User | null): AppModule[] {
+/** Opciones a las que el usuario tiene permiso, aunque su módulo aún no esté en el servidor. */
+export function permittedModules(user: User | null): AppModule[] {
   const perms = new Set(user?.permissions ?? []);
   return APP_MODULES.filter((m) => perms.has(m.permission) || (m.alsoWith ?? []).some((p) => perms.has(p)));
+}
+
+/**
+ * Opciones que se enseñan: con permiso y con su módulo activo en el servidor (GET /modulos).
+ * Si no se sabe qué módulos hay (`active` null), no se oculta ninguna por eso.
+ */
+export function visibleModules(user: User | null, active: readonly string[] | null = null): AppModule[] {
+  return permittedModules(user).filter((m) => active === null || active.includes(m.backendModule));
 }
 
 /** Usuario del listado, ya traducido para la pantalla. */

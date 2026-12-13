@@ -74,6 +74,17 @@
                   "with": "src/environments/environment.servidor.ts"
                 }
               ]
+            },
+            "demo": {
+              "optimization": false,
+              "extractLicenses": false,
+              "sourceMap": true,
+              "fileReplacements": [
+                {
+                  "replace": "src/environments/environment.ts",
+                  "with": "src/environments/environment.demo.ts"
+                }
+              ]
             }
           },
           "defaultConfiguration": "production"
@@ -89,6 +100,9 @@
             },
             "servidor": {
               "buildTarget": "amason-frontend:build:servidor"
+            },
+            "demo": {
+              "buildTarget": "amason-frontend:build:demo"
             }
           },
           "defaultConfiguration": "development",

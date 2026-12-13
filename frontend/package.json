@@ -8,7 +8,8 @@
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
     "permisos": "node scripts/permisos-desde-matriz.mjs",
-    "start:servidor": "ng serve --configuration servidor"
+    "start:servidor": "ng serve --configuration servidor",
+    "start:demo": "ng serve --configuration demo"
   },
   "private": true,
   "packageManager": "npm@12.2.0",

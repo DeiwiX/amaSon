@@ -10,7 +10,7 @@
 |---|---|
 | **Verificado en el repositorio** | Rutas, cuerpos y errores de `ident` y del núcleo en `backend/openapi/openapi.json`; sesión web por cookie `amason_sesion` (ADR-0009); listados `{datos, pagina, tam, total}` y errores RFC 9457 con `codigo` (ADR-0010); roles y departamentos de la migración inicial; matriz de permisos aprobada `docs/requisitos/permisos/matriz-permisos.csv` |
 | **PROVISIONAL** | Los permisos del usuario se deducen de sus roles con la matriz (ver §4), porque `GET /ident/sesion` no los devuelve. Depende de PI-67 |
-| **[PROPUESTA]** | Correo interno (`/mail/*`, `/directory/*`) y seguimiento público (`/packages/*`, `/tracking/*`) |
+| **[PROPUESTA]** | Correo interno (`/mail/*`, `/directory/*`) y seguimiento público por número de pedido, sin cuenta ni código (`/seguimiento/pedidos/{numero}`; decisión del 13 dic 2026 sobre el PI-71) |
 | **Pendiente** | PI-86 (correo propio, proveedor o simulado), PI-90 (adjuntos), PI-68 (alta de usuarios), PI-69 (recuperar contraseña) |
 
 **No probado contra el servidor Rust en marcha**: se ha comprobado contra el contrato, con pruebas y con el simulado. Falta una prueba real con `cargo run -p servidor` (ver §2).
@@ -21,6 +21,7 @@
 npm ci
 npm start                # simulado en memoria → http://localhost:4200
 npm run start:servidor   # servidor real por proxy → http://localhost:4200
+npm run start:demo       # servidor real + correo y seguimiento simulados → http://localhost:4200
 npm test                 # pruebas (Vitest)
 npm run permisos         # regenera los permisos desde la matriz aprobada
 ```
@@ -29,6 +30,7 @@ npm run permisos         # regenera los permisos desde la matriz aprobada
 |---|---|---|
 | `npm start` | `environment.development.ts` | **Simulado**, en memoria (`mockBackend: MOCK_SETUP`) |
 | `npm run start:servidor` | `environment.servidor.ts` | **Real**: `/api` por `proxy.conf.json` a `http://localhost:8080` |
+| `npm run start:demo` | `environment.demo.ts` | **Real** para `ident` (como `servidor`); correo y seguimiento por número de pedido **simulados** en el navegador (`core/mock/demo-backend.ts`). Solo para demostraciones **[PROVISIONAL]** |
 | `ng build` (producción) | `environment.ts` | **Real**, mismo dominio bajo `/api/v1` |
 
 - Para el servidor real, en `backend/` (detalles en `backend/README.md`): `.env` con `AMASON_BD_URL` y `AMASON_MODULOS=ident`; `cargo run -p servidor -- migrar`; la primera vez, `cargo run -p servidor -- alta-superadmin <correo> "<Nombre>"`; y `cargo run -p servidor`. El proxy hace que la cookie (`SameSite=Strict`, `Path=/api`) funcione en desarrollo.
@@ -88,7 +90,7 @@ npm run permisos         # regenera los permisos desde la matriz aprobada
 - Rutas por calles: **OSRM** (`router.project-osrm.org`), que calcula sobre datos de OpenStreetMap. El servidor las pediría y guardaría; si OSRM no responde, se dibujan líneas rectas (`live.source = 'linea'`).
 - Los servidores públicos de OSM y OSRM solo valen para desarrollo y demos, porque tienen límites de uso. En producción habría que montar OSRM propio o contratar un proveedor de teselas.
 
-**Endpoint:** `GET /tracking/{id}` (sin sesión, máximo 120 consultas por minuto por IP). Devuelve el estado, el historial visible para el cliente, el destino solo con CP y localidad, y `live` (paradas restantes, furgoneta, destino aproximado a ~100 m, recorrido pendiente y minutos estimados).
+**Endpoint:** `GET /seguimiento/pedidos/{numero}` (sin sesión, máximo 120 consultas por minuto por IP). Devuelve el número de pedido, el código del envío que lo lleva, el estado, el historial visible para el cliente, el destino solo con CP y localidad, y `live` (paradas restantes, furgoneta, destino aproximado a ~100 m, recorrido pendiente y minutos estimados).
 - [VALIDAR privacidad] Cualquiera con el ID ve la posición de la furgoneta y el recorrido. Se ocultan las demás paradas y la dirección exacta.
 
 **Paquetes de prueba del simulado:** AMS-2038 (en directo), AMS-2017 y AMS-2041.

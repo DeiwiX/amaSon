@@ -29,7 +29,11 @@ export class PanelPage {
   private readonly packages = inject(PackageService);
   private readonly route = inject(ActivatedRoute);
 
-  protected readonly total = APP_MODULES.length;
+  /** Opciones que ya existen en el servidor (las demás no se cuentan ni se enseñan). */
+  protected readonly total = computed(() => {
+    const active = this.auth.activeModules();
+    return APP_MODULES.filter((m) => active === null || active.includes(m.backendModule)).length;
+  });
   protected readonly today = new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
   protected readonly unread = signal<number | null>(null);
   protected readonly fragment = toSignal(this.route.fragment, { initialValue: null });
@@ -38,13 +42,11 @@ export class PanelPage {
     this.auth.user()?.isSuperAdmin ? ['Superadministrador'] : (this.auth.user()?.roleAssignments ?? []).map(roleLabel),
   );
   protected readonly modules = computed(() =>
-    visibleModules(this.auth.user()).map((m) => {
-      const active = this.auth.isModuleActive(m.backendModule);
-      return { ...m, active, hint: active ? 'Disponible' : 'Pendiente en el servidor' };
-    }),
+    // Solo los módulos que el servidor tiene activos; el resto no se enseña hasta que exista.
+    visibleModules(this.auth.user(), this.auth.activeModules()).map((m) => ({ ...m, active: true, hint: 'Disponible' })),
   );
   /** Porcentaje de opciones del ERP a las que tiene acceso (anillo del panel). */
-  protected readonly share = computed(() => Math.round((this.modules().length / this.total) * 100));
+  protected readonly share = computed(() => Math.round((this.modules().length / Math.max(1, this.total())) * 100));
 
   constructor() {
     if (this.auth.canUseMail()) {

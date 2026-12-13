@@ -61,10 +61,10 @@ describe('Conexión con la API (backend simulado)', () => {
 
   it('busca en la bandeja de entrada y pagina', async () => {
     await login();
-    const page = await firstValueFrom(mail.list({ folder: 'inbox', q: 'A-2041', pageSize: 10 }));
+    const page = await firstValueFrom(mail.list({ folder: 'inbox', q: 'PED-2041', pageSize: 10 }));
 
     expect(page.total).toBe(1);
-    expect(page.items[0].subject).toContain('#A-2041');
+    expect(page.items[0].subject).toContain('PED-2041');
   });
 
   it('si la sesión caduca, la siguiente petición lleva al login sin sesión local', async () => {

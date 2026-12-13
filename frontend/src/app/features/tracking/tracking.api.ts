@@ -3,8 +3,14 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { API_CONFIG, apiUrl } from '../../core/api/api-config';
 
-/** Respuesta de GET /tracking/{id} (pública, sin sesión). [PROPUESTA · VALIDAR con backend] */
+/**
+ * Respuesta de GET /seguimiento/pedidos/{numero} (pública, sin sesión ni código: decisión del
+ * Product Owner del 13 dic 2026 sobre el PI-71). [PROPUESTA · VALIDAR con backend]
+ */
 export interface Tracking {
+  /** Número del pedido comercial con el que se consulta. */
+  orderNumber: string;
+  /** Código del envío que lleva el pedido (pedido ≠ envío, RF-18). */
   trackingCode: string;
   status: { code: string; name: string; final: boolean };
   /** Solo código postal y localidad (o el punto de recogida): nunca la dirección exacta. */
@@ -33,7 +39,7 @@ export class TrackingApi {
   private readonly http = inject(HttpClient);
   private readonly config = inject(API_CONFIG);
 
-  get(code: string): Observable<Tracking> {
-    return this.http.get<Tracking>(apiUrl(this.config, `/tracking/${encodeURIComponent(code)}`));
+  get(orderNumber: string): Observable<Tracking> {
+    return this.http.get<Tracking>(apiUrl(this.config, `/seguimiento/pedidos/${encodeURIComponent(orderNumber)}`));
   }
 }

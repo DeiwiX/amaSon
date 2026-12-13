@@ -4,11 +4,11 @@ import { Observable, map, tap } from 'rxjs';
 import { API_CONFIG, apiUrl } from '../../core/api/api-config';
 
 const STORAGE_KEY = 'amason.packageId';
-/** Formato propuesto: 2–4 letras, guion opcional y 4–10 cifras (AMS-2041). [VALIDAR] */
+/** Formato propuesto del número de pedido: 2–4 letras, guion opcional y 4–10 cifras (PED-2041). [VALIDAR] */
 export const PACKAGE_ID_PATTERN = /^[A-Z]{2,4}-?\d{4,10}$/;
 
 /**
- * Paso previo al inicio de sesión: el ID del paquete.
+ * Paso previo al inicio de sesión: el número de pedido (seguimiento sin cuenta, RF-26, PI-70).
  * Se guarda en sessionStorage para que sobreviva a una recarga de la pantalla
  * de login, pero no al cerrar la pestaña. No es un dato secreto.
  */
@@ -24,11 +24,11 @@ export class PackageService {
     return raw.trim().toUpperCase().replace(/\s+/g, '');
   }
 
-  /** Comprueba en el servidor que el paquete existe y, si es así, lo recuerda. */
+  /** Comprueba en el servidor que el pedido existe y, si es así, lo recuerda. */
   verify(raw: string): Observable<string> {
     const id = PackageService.normalize(raw);
     return this.http
-      .get<void>(apiUrl(this.config, `/packages/${encodeURIComponent(id)}/exists`))
+      .get<unknown>(apiUrl(this.config, `/seguimiento/pedidos/${encodeURIComponent(id)}`))
       .pipe(
         tap(() => this.set(id)),
         map(() => id),

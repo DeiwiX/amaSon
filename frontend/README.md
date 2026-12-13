@@ -6,6 +6,7 @@ Aplicación Angular 22 del ERP de amaSón (web; más adelante, Tauri 2 para escr
 npm ci
 npm start                # con el backend simulado → http://localhost:4200
 npm run start:servidor   # con el servidor real del equipo (backend/, puerto 8080)
+npm run start:demo       # servidor real + correo y seguimiento por pedido simulados (demostraciones)
 npm test
 npm run build
 ```

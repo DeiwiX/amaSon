@@ -1,0 +1,62 @@
+import { HttpEvent, HttpInterceptorFn, HttpResponse } from '@angular/common/http';
+import { inject } from '@angular/core';
+import { Observable, map } from 'rxjs';
+import { MockBackendSetup } from '../../../environments/environment.model';
+import { API_CONFIG } from '../api/api-config';
+import { AuthService } from '../auth/auth.service';
+import { InfoModulo } from '../auth/ident.models';
+import { MockBackend, mockResponse, problem } from './mock-backend';
+import { MOCK_MODULES } from './mock-data';
+
+/**
+ * Módulos que el modo demo añade a los del servidor real. Envíos no se añade: solo se simula su
+ * seguimiento público, no la gestión interna de envíos, así que no debe salir en el menú.
+ */
+const SIMULATED = MOCK_MODULES.filter((m) => m.codigo === 'correo');
+
+/**
+ * MODO DEMO (`npm run start:demo`): todo va al servidor real del equipo salvo lo que el backend aún
+ * no tiene, que se simula en el navegador con datos ficticios:
+ *   - correo interno (/mail/*, /directory/*), con el usuario que ha iniciado sesión de verdad;
+ *   - seguimiento público por número de pedido (/seguimiento/pedidos/{numero}).
+ * GET /modulos devuelve los del servidor más el correo, para que el menú lo enseñe.
+ * Cuando el backend tenga correo o envíos, se quita su parte de aquí y se adapta el cliente.
+ * [PROVISIONAL: solo para demostraciones; nunca en producción]
+ */
+export const demoBackendInterceptor: HttpInterceptorFn = (req, next): Observable<HttpEvent<unknown>> => {
+  const base = inject(API_CONFIG).baseUrl.replace(/\/+$/, '');
+  if (!req.url.startsWith(base)) return next(req);
+  const path = req.url.slice(base.length);
+  const route = path.split('?')[0];
+  const backend = inject(MockBackend);
+
+  if (req.method === 'GET' && route === '/modulos') {
+    return next(req).pipe(
+      map((ev) => {
+        if (!(ev instanceof HttpResponse)) return ev;
+        const real = (ev.body as InfoModulo[] | null) ?? [];
+        const extra = SIMULATED.filter((s) => !real.some((m) => m.codigo === s.codigo));
+        return ev.clone({ body: [...real, ...extra] });
+      }),
+    );
+  }
+
+  const pub = backend.handlePublic(req.method, route);
+  if (pub) return mockResponse(backend, req, pub);
+
+  if (route.startsWith('/mail') || route.startsWith('/directory')) {
+    const user = inject(AuthService).user();
+    if (!user) return mockResponse(backend, req, problem(401, 'No has iniciado sesión', 'no_autenticado'));
+    const author = { id: user.id, fullName: user.fullName, email: user.email };
+    return mockResponse(backend, req, backend.handleMail(req, path, author, user.permissions));
+  }
+
+  return next(req);
+};
+
+/** Servidor real + correo y seguimiento simulados. Lo importa solo environment.demo.ts. */
+export const DEMO_SETUP: MockBackendSetup = {
+  interceptor: demoBackendInterceptor,
+  demoLogin: null,
+  demoPackages: ['PED-2038', 'PED-2017', 'PED-2041'],
+};

@@ -10,5 +10,5 @@ import { MOCK_PASSWORD } from './mock-data';
 export const MOCK_SETUP: MockBackendSetup = {
   interceptor: mockBackendInterceptor,
   demoLogin: { email: 'ernesto.cazzo@amason.es', password: MOCK_PASSWORD },
-  demoPackages: ['AMS-2038', 'AMS-2017', 'AMS-2041'],
+  demoPackages: ['PED-2038', 'PED-2017', 'PED-2041'],
 };

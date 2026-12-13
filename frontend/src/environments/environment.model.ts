@@ -10,8 +10,9 @@ export interface AppEnvironment {
   apiBaseUrl: string;
   /**
    * Backend simulado en memoria, o null para hablar con el servidor real.
-   * Solo environment.development.ts lo rellena (con MOCK_SETUP), para que el simulado
-   * no se incluya en las demás compilaciones.
+   * Solo lo rellenan environment.development.ts (todo simulado, MOCK_SETUP) y environment.demo.ts
+   * (servidor real + correo y seguimiento simulados, DEMO_SETUP), para que el simulado no se
+   * incluya en producción ni en `servidor`.
    */
   mockBackend: MockBackendSetup | null;
 }
@@ -19,8 +20,8 @@ export interface AppEnvironment {
 export interface MockBackendSetup {
   /** Interceptor que responde en lugar del servidor. */
   interceptor: HttpInterceptorFn;
-  /** Usuario de prueba para el botón «Usar el usuario de prueba» del login. */
-  demoLogin: { email: string; password: string };
-  /** Paquetes de prueba; el primero va en directo. */
+  /** Usuario de prueba para el botón «Usar el usuario de prueba» del login; null con el servidor real. */
+  demoLogin: { email: string; password: string } | null;
+  /** Números de pedido de prueba; el primero va en directo. */
   demoPackages: string[];
 }
