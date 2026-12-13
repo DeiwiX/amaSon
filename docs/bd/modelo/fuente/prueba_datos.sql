@@ -1,4 +1,4 @@
--- Prueba de humo con datos ficticios: debe terminar sin errores salvo los 7 rechazos esperados
+-- Prueba de humo con datos ficticios: debe terminar sin errores salvo los 6 rechazos esperados
 INSERT INTO terceros_direccion (linea1, codigo_postal, localidad, provincia) VALUES ('Calle Falsa 1','29001','Malaga','Malaga');
 INSERT INTO terceros_cliente (codigo,tipo,nombre,documento_fiscal,email,telefono) VALUES ('CLI-000001','particular','Ana Prueba','00000000T','ana@example.test','600000000'),('CLI-000002','empresa','Otra SL','B00000000','otra@example.test','600000001');
 INSERT INTO catalogo_articulo (codigo,nombre,precio_venta_cent,moneda,tipo_impuesto_id) SELECT 'ART-000001','Caja',1250,'EUR',id FROM catalogo_tipo_impuesto WHERE codigo='IVA21';

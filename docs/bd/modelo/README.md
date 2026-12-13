@@ -34,7 +34,7 @@ MariaDB 10.11, InnoDB, utf8mb4_unicode_ci; nombres ASCII en español con prefijo
 cd fuente
 python3 generar.py ../sql          # SQL por módulo
 ./probar.sh                        # crea amason_test en la MariaDB local y carga el esquema
-sudo mariadb amason_test --force < prueba_datos.sql   # prueba de humo: 7 rechazos esperados
+sudo mariadb amason_test --force < prueba_datos.sql   # prueba de humo: 6 rechazos esperados
 python3 doc.py && node render.js svg && node render.js pdf ../amaSon_modelo_datos_vX.pdf X   # PDF (npm i @viz-js/viz playwright)
 ```
 
