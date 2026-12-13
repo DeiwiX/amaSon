@@ -1,8 +1,8 @@
 # ADR-0011 · Modelo de permisos
 
 **Estado:** Aceptado (13 dic 2026; decisiones P-01 a P-23 del responsable del proyecto, recogidas
-en el §8.1 de los requisitos). La tabla de concesiones por rol es provisional hasta que los jefes
-de departamento revisen la matriz propuesta (PI-67).
+en el §8.1 de los requisitos). La matriz de concesiones por rol quedó aprobada el mismo día
+(PI-67 resuelto).
 
 ## Contexto
 
@@ -62,5 +62,5 @@ todos los módulos los declaren igual.
   geolocalización.
 - La eliminación definitiva por jefes aumenta el riesgo de pérdida frente a RNF-08; se compensa
   con la papelera de una semana (PI-93) y con la auditoría.
-- Si la revisión de la matriz cambia concesiones, se corrigen desde la aplicación o con una
+- Si la matriz cambia más adelante, las concesiones se corrigen desde la aplicación o con una
   migración de datos; el modelo no cambia.
