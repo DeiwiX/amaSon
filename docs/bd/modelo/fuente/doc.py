@@ -201,7 +201,7 @@ li("<code>flota_asignacion</code>: un vehículo no puede tener dos asignaciones 
 note("Los disparadores solo validan: no modifican otras tablas. Los que suman cantidades o buscan solapes leen sin bloqueo, así que dos transacciones simultáneas podrían pasar las dos. La garantía real la da el servicio bloqueando la fila padre (<code>SELECT ... FOR UPDATE</code>); el disparador es una red de seguridad.")
 h3("Vistas")
 li("<code>facturacion_v_saldo</code>: cobrado, pendiente y estado de cobro de cada factura: pendiente, parcial, pagada o vencida (PI-104).",
-   "<code>correo_v_colaborador</code>: direcciones externas a las que se puede escribir y cuyo correo se entrega: empresas cliente, proveedores, puntos de recogida y sus contactos de alta, y contactos de confianza (RF-95, RF-96; provisional, PI-114).",
+   "<code>correo_v_colaborador</code>: direcciones externas a las que se puede escribir y cuyo correo se entrega: empresas cliente, proveedores, puntos de recogida y sus contactos de alta, y contactos de confianza (RF-95, RF-96, PI-114): colaborador es la empresa que usa los servicios de amaSón, es punto de recogida o entrega, o vende sus productos a través de amaSón.",
    "<code>facturacion_v_iva_trimestre</code> y <code>compras_v_iva_trimestre</code>: base y cuota de IVA repercutido y soportado por trimestre y tipo (PI-101).")
 h3("Restricciones CHECK por tabla")
 raw("<table class='ctl'><tr><th>Tabla</th><th>Condición</th></tr>" + "".join(

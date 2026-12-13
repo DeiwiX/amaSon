@@ -201,7 +201,8 @@ GROUP BY YEAR(f.fecha), QUARTER(f.fecha), f.moneda, i.porcentaje;
 
 EXTRA["correo"] = """
 -- Direcciones externas a las que se puede escribir y cuyo correo se entrega (RF-95, RF-96, RN-19, RN-20).
--- Colaborador = empresa cliente, proveedor o comercio colaborador de alta. PROVISIONAL: PI-114.
+-- Colaborador (PI-114, definido por el usuario el 13 dic): empresa que usa los servicios de amaSón (cliente empresa),
+-- que es punto de recogida o entrega (puntos_punto) o que vende sus productos a través de amaSón (proveedor), dada de alta.
 CREATE OR REPLACE VIEW correo_v_colaborador AS
 SELECT c.email AS email, 'cliente_empresa' AS clase, c.id AS referencia_id
   FROM terceros_cliente c WHERE c.tipo = 'empresa' AND c.estado = 'alta'
