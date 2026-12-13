@@ -5,9 +5,10 @@ Servidor del ERP: un monolito modular en Rust (Axum + sqlx) sobre MariaDB. Las d
 [`docs/requisitos/requisitos.md`](../docs/requisitos/requisitos.md).
 
 Estado: **fase 1 en curso**. Hay cimientos (fase 0) y el módulo `ident` (identidad y acceso) con
-sus tablas y sus casos de uso: inicio, renovación y cierre de sesión, bloqueo por intentos, alta de
-usuarios, contraseñas y permisos por rol y departamento, todo con auditoría. Sus rutas HTTP
-(`/api/v1/ident/...`, en `crates/api/src/ident.rs`) son una propuesta pendiente de acordar con API y
+sus tablas y sus casos de uso: inicio, renovación y cierre de sesión, bloqueo por intentos, alta,
+listado, baja y reactivación de usuarios, asignación de roles con fecha de fin, contraseñas y
+permisos por rol y departamento (ADR-0011), todo con auditoría. Sus rutas HTTP
+(`/api/v1/ident/...`, en `crates/api/src/ident.rs` y `crates/api/src/ident/`) son una propuesta pendiente de acordar con API y
 frontend (ADR-0010); el contrato está en `openapi/openapi.json`. Las tablas salen del modelo de datos
 de referencia ([`docs/bd/modelo`](../docs/bd/modelo)): el esquema se cambia primero allí y después
 se añade una migración.
@@ -61,7 +62,7 @@ Por ejemplo, `cargo xtask nuevo-modulo correo "Correo interno"` crea:
 | Fichero | Contenido |
 |---------|-----------|
 | `modulos/correo/Cargo.toml` | Crate del módulo, con las versiones y lints del workspace |
-| `modulos/correo/src/lib.rs` | Descriptor: código, versión, dependencias, permisos `correo.accion` y migraciones |
+| `modulos/correo/src/lib.rs` | Descriptor: código, versión, dependencias, permisos `correo.dato_accion` y migraciones |
 | `modulos/correo/src/dominio.rs` | Tipos y reglas de negocio puras |
 | `modulos/correo/src/servicio.rs` | Casos de uso (permisos, transacción, eventos) |
 | `modulos/correo/src/repositorio.rs` | Único sitio con SQL del módulo |
@@ -70,7 +71,9 @@ Por ejemplo, `cargo xtask nuevo-modulo correo "Correo interno"` crea:
 Además lo añade al workspace y lo registra en el servidor (líneas marcadas con `xtask:modulos`; no
 borres esas marcas). El módulo queda compilado pero **inactivo**. Después:
 
-1. Define en `lib.rs` sus permisos y de qué módulos depende.
+1. Define en `lib.rs` sus permisos y de qué módulos depende. Los permisos se llaman
+   `modulo.dato_accion` (ver, crear, modificar, dar_baja, eliminar y las acciones propias) y sus
+   concesiones salen de la matriz de `docs/requisitos/permisos` (ADR-0011).
 2. Añade sus migraciones (tablas con el prefijo del módulo, ficheros con fecha y hora).
 3. Monta sus rutas en `crates/api/src/rutas.rs` solo si está activo.
 4. Actívalo con `AMASON_MODULOS=<codigo>`, regenera el contrato y añade pruebas.

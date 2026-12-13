@@ -348,6 +348,169 @@ async fn sesion_contrasena_y_altas_por_http() {
     }
     assert_ne!(jefe_id, vendedor_id);
 
+    // --- Gestión de usuarios y roles: listado, asignación con fecha de fin, baja y reactivación.
+    let r = pedir(
+        &app,
+        Method::GET,
+        "/api/v1/ident/usuarios?buscar=prueba-api-&tam=2",
+        Con::Cookie(&cookie),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["total"], 3);
+    assert_eq!(r.cuerpo["pagina"], 1);
+    assert_eq!(r.cuerpo["tam"], 2);
+    assert_eq!(r.cuerpo["datos"].as_array().map(Vec::len), Some(2));
+    assert!(r.cuerpo["datos"][0]["id"].is_string());
+    assert!(r.cuerpo["datos"][0]["roles"].is_array());
+    // El listado nunca lleva nada de la contraseña.
+    assert!(!r.cuerpo.to_string().contains("argon2"));
+    assert!(!r.cuerpo.to_string().contains("clave"));
+    let r = pedir(&app, Method::GET, usuarios, Con::Nada, None).await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+    let r = pedir(
+        &app,
+        Method::GET,
+        "/api/v1/ident/usuarios?tam=muchos",
+        Con::Cookie(&cookie),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    assert_eq!(r.tipo, "application/problem+json");
+    assert_eq!(r.cuerpo["codigo"], "consulta_no_valida");
+    let r = pedir(
+        &app,
+        Method::GET,
+        "/api/v1/ident/usuarios?tam=500",
+        Con::Cookie(&cookie),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(r.cuerpo["campo"], "tam");
+
+    let roles = format!("/api/v1/ident/usuarios/{vendedor_id}/roles");
+    let r = pedir(
+        &app,
+        Method::POST,
+        &roles,
+        Con::Cookie(&cookie),
+        Some(json!({ "rol": "ADMINISTRATIVO", "departamento": "VENT", "hasta": "mañana" })),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(r.cuerpo["campo"], "hasta");
+    let r = pedir(
+        &app,
+        Method::POST,
+        &roles,
+        Con::Cookie(&cookie),
+        Some(json!({ "rol": "ADMINISTRATIVO", "departamento": "VENT", "hasta": "2099-12-31" })),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.cuerpo);
+    let asignacion_id = r.cuerpo["id"].as_str().expect("id como texto").to_string();
+    let r = pedir(
+        &app,
+        Method::GET,
+        "/api/v1/ident/usuarios?buscar=prueba-api-vendedor&departamento=VENT&estado=activo",
+        Con::Cookie(&cookie),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["total"], 1);
+    let ficha = &r.cuerpo["datos"][0];
+    assert_eq!(ficha["id"], vendedor_id.as_str());
+    assert_eq!(ficha["correo"], "prueba-api-vendedor@amason.example");
+    assert_eq!(ficha["estado"], "activo");
+    let temporal = ficha["roles"]
+        .as_array()
+        .expect("roles")
+        .iter()
+        .find(|rol| rol["id"] == asignacion_id.as_str())
+        .expect("el rol nuevo aparece en el listado");
+    assert_eq!(temporal["rol"], "ADMINISTRATIVO");
+    assert_eq!(temporal["hasta"], "2099-12-31");
+    let asignacion = format!("{roles}/{asignacion_id}");
+    let r = pedir(
+        &app,
+        Method::DELETE,
+        &asignacion,
+        Con::Cookie(&cookie),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.cuerpo);
+    let r = pedir(
+        &app,
+        Method::DELETE,
+        &asignacion,
+        Con::Cookie(&cookie),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+
+    let ficha_vendedor = format!("{usuarios}/{vendedor_id}");
+    let r = pedir(
+        &app,
+        Method::DELETE,
+        &ficha_vendedor,
+        Con::Cookie(&cookie),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.cuerpo);
+    let r = pedir(
+        &app,
+        Method::DELETE,
+        &ficha_vendedor,
+        Con::Cookie(&cookie),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+    let r = pedir(
+        &app,
+        Method::GET,
+        "/api/v1/ident/usuarios?buscar=prueba-api-&estado=baja",
+        Con::Cookie(&cookie),
+        None,
+    )
+    .await;
+    assert_eq!(r.cuerpo["total"], 1);
+    let r = pedir(
+        &app,
+        Method::POST,
+        &format!("{ficha_vendedor}/reactivar"),
+        Con::Cookie(&cookie),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.cuerpo);
+    let r = pedir(
+        &app,
+        Method::DELETE,
+        "/api/v1/ident/usuarios/no-es-un-numero",
+        Con::Cookie(&cookie),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    // El jefe no da bajas (P-13): 403 y queda en la auditoría.
+    let r = pedir(
+        &app,
+        Method::DELETE,
+        &ficha_vendedor,
+        Con::Bearer(&token_jefe),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.cuerpo);
+
     // --- Renovación del token de la aplicación; el viejo deja de valer y delata la reutilización.
     let renovar = "/api/v1/ident/sesion/renovar";
     let r = pedir(&app, Method::POST, renovar, Con::Bearer(&token_jefe), None).await;

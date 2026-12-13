@@ -1,0 +1,120 @@
+﻿Módulo;Permiso;Descripción;Sensible;Administrador;Administrativo;Jefe de departamento;Compras;Ventas;Contabilidad;Logística;Almacén;Repartidor;Cliente;Comercio;Nota
+Identidad y acceso;ident.usuarios_ver;Consultar usuarios y sus perfiles;;Todos;Todos;Su dpto.;;;;;;;;;
+Identidad y acceso;ident.usuarios_crear;Dar de alta usuarios (PI-68);;Todos;;Su dpto.;;;;;;;;;El jefe solo da altas en su departamento.
+Identidad y acceso;ident.usuarios_modificar;Modificar datos de usuarios;;Todos;;Su dpto.;;;;;;;;;
+Identidad y acceso;ident.usuarios_dar_baja;Dar de baja y reactivar usuarios (PI-98, P-13);;Todos;;;;;;;;;;;El jefe lo solicita a administración (P-13).
+Identidad y acceso;ident.usuarios_eliminar;Eliminar definitivamente usuarios (P-08);;Todos;;;;;;;;;;;Los jefes no: las bajas de usuario son de administración (P-13).
+Identidad y acceso;ident.contrasenas_restablecer;Restablecer la contraseña de otro usuario (PI-69);Sí;Todos;;;;;;;;;;;
+Identidad y acceso;ident.roles_asignar;Asignar y retirar roles a usuarios, con fecha de fin opcional (P-12, P-19);;Todos;;Su dpto.;;;;;;;;;El jefe solo asigna roles de empleado de su departamento (P-12).
+Identidad y acceso;ident.roles_gestionar;Crear, modificar y dar de baja roles que no son de sistema (P-20);;Todos;;;;;;;;;;;
+Identidad y acceso;ident.permisos_ver;Consultar roles, departamentos y permisos;;Todos;;Su dpto.;;;;;;;;;
+Identidad y acceso;ident.permisos_gestionar;Conceder y retirar permisos a roles y departamentos (RF-14, RN-17, P-04);Sí;Todos;;;;;;;;;;;
+Identidad y acceso;ident.auditoria_ver;Consultar la auditoría (RF-106, PI-94, P-11);Sí;Todos;;Su dpto.;;;;;;;;;El jefe ve solo la actividad sobre datos de su departamento.
+Identidad y acceso;ident.parametros_gestionar;Cambiar los parámetros del sistema (P-07);Sí;;;;;;;;;;;;Solo el superadministrador.
+Documentos;docs.documentos_ver;Consultar y descargar carpetas y documentos (RF-16, RN-24);;Todos;Su dpto.;Todos;Su dpto.;Su dpto.;Su dpto.;Su dpto.;Su dpto.;;;;Los jefes consultan los de todos los departamentos (P-03).
+Documentos;docs.documentos_crear;Crear carpetas y subir documentos;;Todos;Su dpto.;Su dpto.;Su dpto.;Su dpto.;Su dpto.;Su dpto.;Su dpto.;;;;
+Documentos;docs.documentos_modificar;Editar, renombrar, mover y versionar documentos (PI-92);;Todos;Su dpto.;Su dpto.;Su dpto.;Su dpto.;Su dpto.;Su dpto.;Su dpto.;;;;Un jefe modifica los de otro departamento solo si el superadministrador le da un rol en él (P-03).
+Documentos;docs.documentos_dar_baja;Enviar a la papelera y restaurar durante una semana (PI-93);;Todos;Su dpto.;Su dpto.;Su dpto.;Su dpto.;Su dpto.;Su dpto.;Su dpto.;;;;
+Documentos;docs.documentos_eliminar;Eliminar definitivamente o vaciar la papelera antes de plazo (P-08);;Todos;;Su dpto.;;;;;;;;;
+Notificaciones;notif.mis_avisos_ver;Consultar y marcar como leídos sus propios avisos (PI-77);;Lo suyo;Lo suyo;Lo suyo;Lo suyo;Lo suyo;Lo suyo;Lo suyo;Lo suyo;Lo suyo;Lo suyo;Lo suyo;Cada usuario ve solo los suyos.
+Clientes, proveedores y solicitudes;terceros.clientes_ver;Consultar clientes (RF-17);;Todos;Todos;Todos;;Su dpto.;Todos;Todos;;;;;
+Clientes, proveedores y solicitudes;terceros.clientes_crear;Crear clientes;;Todos;Todos;Su dpto.;;Su dpto.;;;;;;;
+Clientes, proveedores y solicitudes;terceros.clientes_modificar;Modificar clientes;;Todos;Todos;Su dpto.;;Su dpto.;;;;;;;
+Clientes, proveedores y solicitudes;terceros.clientes_dar_baja;Dar de baja y reactivar clientes (PI-98);;Todos;Todos;Su dpto.;;Su dpto.;;;;;;;
+Clientes, proveedores y solicitudes;terceros.clientes_eliminar;Eliminar definitivamente clientes (PI-98, P-08);;Todos;;Su dpto.;;;;;;;;;
+Clientes, proveedores y solicitudes;terceros.clientes_condiciones_modificar;Cambiar el periodo de facturación y el vencimiento de un cliente (PI-103, P-17);;Todos;;Solo CONT y VENT;;;;;;;;;Solo los jefes de contabilidad y de ventas.
+Clientes, proveedores y solicitudes;terceros.proveedores_ver;Consultar proveedores;;Todos;Todos;Todos;Su dpto.;;Todos;;Todos;;;;
+Clientes, proveedores y solicitudes;terceros.proveedores_crear;Crear proveedores;;Todos;;Su dpto.;Su dpto.;;;;;;;;
+Clientes, proveedores y solicitudes;terceros.proveedores_modificar;Modificar proveedores;;Todos;;Su dpto.;Su dpto.;;;;;;;;
+Clientes, proveedores y solicitudes;terceros.proveedores_dar_baja;Dar de baja y reactivar proveedores (PI-98);;Todos;;Su dpto.;Su dpto.;;;;;;;;
+Clientes, proveedores y solicitudes;terceros.proveedores_eliminar;Eliminar definitivamente proveedores (PI-98, P-08);;Todos;;Su dpto.;;;;;;;;;
+Clientes, proveedores y solicitudes;terceros.solicitudes_ver;Consultar solicitudes de alta de clientes y comercios (RF-98, RN-13, RN-21);;Todos;Todos;Todos;;Todos;;;;;;;
+Clientes, proveedores y solicitudes;terceros.solicitudes_resolver;Aceptar o rechazar solicitudes de alta (RN-13, PI-89);;Todos;;Todos;;;;;;;;;PI-89: administración, jefes de departamento y superadministrador.
+Recursos humanos;rrhh.empleados_ver;Consultar fichas de empleado, contratos y nóminas archivados (RF-118, PI-101);Sí;Todos;;;;;;;;;;;
+Recursos humanos;rrhh.empleados_crear;Crear fichas de empleado, contratos y nóminas archivados;Sí;Todos;;;;;;;;;;;
+Recursos humanos;rrhh.empleados_modificar;Modificar fichas de empleado, contratos y nóminas archivados;Sí;Todos;;;;;;;;;;;
+Recursos humanos;rrhh.empleados_dar_baja;Dar de baja y reactivar fichas de empleado, contratos y nóminas archivados (PI-98);Sí;Todos;;;;;;;;;;;
+Recursos humanos;rrhh.empleados_eliminar;Eliminar definitivamente fichas de empleado, contratos y nóminas archivados (PI-98, P-08);Sí;Todos;;;;;;;;;;;
+Recursos humanos;rrhh.horarios_ver;Consultar horarios y calendario de vacaciones;;Todos;;Su dpto.;;;;;;;;;
+Recursos humanos;rrhh.horarios_gestionar;Crear y cambiar horarios;;Todos;;Su dpto.;;;;;;;;;
+Recursos humanos;rrhh.ausencias_ver;Consultar ausencias y sus motivos;Sí;Todos;;;;;;;;;;;Los motivos pueden incluir datos de salud.
+Recursos humanos;rrhh.ausencias_gestionar;Registrar y aprobar vacaciones y ausencias;Sí;Todos;;;;;;;;;;;
+Recursos humanos;rrhh.mi_ficha_ver;Consultar su propia ficha, horario y vacaciones;;Lo suyo;Lo suyo;Lo suyo;Lo suyo;Lo suyo;Lo suyo;Lo suyo;Lo suyo;Lo suyo;;;
+Correo corporativo (mensajería interna);correo.mi_buzon_usar;Leer y enviar correo interno desde su buzón (RF-95, RF-100, RN-19);;Lo suyo;Lo suyo;Lo suyo;Lo suyo;Lo suyo;Lo suyo;Lo suyo;Lo suyo;Lo suyo;;;
+Correo corporativo (mensajería interna);correo.buzon_departamento_usar;Leer y enviar desde el buzón de su departamento (RF-93);;Todos;Su dpto.;Su dpto.;Su dpto.;Su dpto.;Su dpto.;Su dpto.;Su dpto.;;;;
+Correo corporativo (mensajería interna);correo.externo_usar;Recibir del exterior y enviar a clientes, proveedores y contactos de confianza (RF-96, RN-20);;Todos;;;;;;;;;;;Se concede a mano a quien se autorice (PI-87).
+Correo corporativo (mensajería interna);correo.cuentas_gestionar;Crear y dar de baja buzones internos y externos (PI-87);;Todos;;;;;;;;;;;
+Correo corporativo (mensajería interna);correo.contactos_confianza_gestionar;Administrar el círculo de confianza (PI-87, PI-89);;Todos;;Su dpto.;;;;;;;;;
+Correo corporativo (mensajería interna);correo.reglas_gestionar;Configurar filtros y reglas contra el spam (RF-99, PI-88);;Todos;;;;;;;;;;;
+Catálogo de artículos;catalogo.articulos_ver;Consultar artículos y sus proveedores;;Todos;Todos;Todos;Su dpto.;Todos;Todos;Todos;Todos;;;;
+Catálogo de artículos;catalogo.articulos_crear;Crear artículos y sus proveedores;;Todos;;Su dpto.;Su dpto.;;;;;;;;
+Catálogo de artículos;catalogo.articulos_modificar;Modificar artículos y sus proveedores;;Todos;;Su dpto.;Su dpto.;;;;;;;;
+Catálogo de artículos;catalogo.articulos_dar_baja;Dar de baja y reactivar artículos y sus proveedores (PI-98);;Todos;;Su dpto.;Su dpto.;;;;;;;;
+Catálogo de artículos;catalogo.articulos_eliminar;Eliminar definitivamente artículos y sus proveedores (PI-98, P-08);;Todos;;Su dpto.;;;;;;;;;
+Catálogo de artículos;catalogo.impuestos_gestionar;Mantener los tipos de impuesto;;Todos;;Solo CONT;;;Todos;;;;;;
+Almacén e inventario;almacen.existencias_ver;Consultar existencias, ubicaciones y movimientos;;Todos;;Todos;Todos;Todos;Todos;Todos;Su dpto.;;;;
+Almacén e inventario;almacen.movimientos_crear;Registrar entradas, salidas y ajustes;;Todos;;Su dpto.;;;;;Su dpto.;;;;Los movimientos no se modifican ni se eliminan: se corrigen con otro movimiento (RNF-08).
+Almacén e inventario;almacen.ubicaciones_gestionar;Crear y cambiar almacenes y ubicaciones;;Todos;;Su dpto.;;;;;;;;;
+Almacén e inventario;almacen.alertas_gestionar;Configurar y atender alertas de existencias mínimas;;Todos;;Su dpto.;;;;;Su dpto.;;;;
+Pedidos comerciales;pedidos.pedidos_ver;Consultar pedidos comerciales (RF-18, RN-22);;Todos;Todos;Todos;Todos;Su dpto.;Todos;Todos;Todos;;;;
+Pedidos comerciales;pedidos.pedidos_crear;Crear pedidos comerciales;;Todos;;Su dpto.;;Su dpto.;;;;;;;
+Pedidos comerciales;pedidos.pedidos_modificar;Modificar pedidos comerciales;;Todos;;Su dpto.;;Su dpto.;;;;;;;
+Pedidos comerciales;pedidos.pedidos_dar_baja;Dar de baja y reactivar pedidos comerciales (PI-98);;Todos;;Su dpto.;;Su dpto.;;;;;;;
+Pedidos comerciales;pedidos.pedidos_eliminar;Eliminar definitivamente pedidos comerciales (PI-98, P-08);;Todos;;Su dpto.;;;;;;;;;
+Pedidos comerciales;pedidos.mis_pedidos_ver;Consultar sus propios pedidos (RF-26, RF-70);;;;;;;;;;;Lo suyo;;
+Compras a proveedores;compras.pedidos_ver;Consultar pedidos de compra;;Todos;;Todos;Su dpto.;;Todos;;Todos;;;;
+Compras a proveedores;compras.pedidos_crear;Crear pedidos de compra;;Todos;;Su dpto.;Su dpto.;;;;;;;;
+Compras a proveedores;compras.pedidos_modificar;Modificar pedidos de compra;;Todos;;Su dpto.;Su dpto.;;;;;;;;
+Compras a proveedores;compras.pedidos_dar_baja;Dar de baja y reactivar pedidos de compra (PI-98);;Todos;;Su dpto.;Su dpto.;;;;;;;;
+Compras a proveedores;compras.pedidos_eliminar;Eliminar definitivamente pedidos de compra (PI-98, P-08);;Todos;;Su dpto.;;;;;;;;;
+Compras a proveedores;compras.facturas_ver;Consultar facturas de proveedor;;Todos;;Todos;Todos;;Su dpto.;;;;;;
+Compras a proveedores;compras.facturas_gestionar;Registrar y corregir facturas de proveedor;;Todos;;Su dpto.;;;Su dpto.;;;;;;
+Compras a proveedores;compras.pagos_ver;Consultar pagos a proveedores;Sí;Todos;;Su dpto.;;;Su dpto.;;;;;;
+Compras a proveedores;compras.pagos_registrar;Registrar pagos a proveedores;Sí;Todos;;Su dpto.;;;Su dpto.;;;;;;
+Puntos físicos de recogida;puntos.puntos_ver;Consultar puntos de recogida y horarios;;Todos;Todos;Todos;;Todos;;Su dpto.;Todos;;;;
+Puntos físicos de recogida;puntos.puntos_crear;Dar de alta un comercio colaborador como punto (RN-13);;Todos;;;;;;;;;;;RN-13: lo da de alta un administrador.
+Puntos físicos de recogida;puntos.puntos_modificar;Modificar datos y horarios de un punto;;Todos;;Su dpto.;;;;Su dpto.;;;;;
+Puntos físicos de recogida;puntos.puntos_dar_baja;Dar de baja y reactivar un punto;;Todos;;;;;;;;;;;
+Puntos físicos de recogida;puntos.puntos_eliminar;Eliminar definitivamente un punto (P-08);;Todos;;Su dpto.;;;;;;;;;
+Puntos físicos de recogida;puntos.mi_punto_gestionar;Ver y registrar los paquetes de su punto: código, destinatario y estado (P-14);;;;;;;;;;;;Lo suyo;Sin teléfono, dirección ni contenido.
+Envíos, devoluciones e incidencias;envios.envios_ver;Consultar envíos y paquetes;;Todos;Todos;Todos;;Todos;Todos;Su dpto.;Todos;;;;
+Envíos, devoluciones e incidencias;envios.envios_crear;Crear envíos y paquetes;;Todos;;Su dpto.;;;;Su dpto.;;;;;
+Envíos, devoluciones e incidencias;envios.envios_modificar;Modificar envíos y paquetes;;Todos;;Su dpto.;;;;Su dpto.;;;;;
+Envíos, devoluciones e incidencias;envios.envios_dar_baja;Dar de baja y reactivar envíos y paquetes (PI-98);;Todos;;Su dpto.;;;;Su dpto.;;;;;
+Envíos, devoluciones e incidencias;envios.envios_eliminar;Eliminar definitivamente envíos y paquetes (PI-98, P-08);;Todos;;Su dpto.;;;;;;;;;
+Envíos, devoluciones e incidencias;envios.tarifas_gestionar;Mantener tipos de paquete y tarifas;;Todos;;Su dpto.;;;;;;;;;
+Envíos, devoluciones e incidencias;envios.devoluciones_gestionar;Tramitar devoluciones y cancelaciones (RN-07, RN-08, RN-10);;Todos;;Su dpto.;;;;Su dpto.;;;;;
+Envíos, devoluciones e incidencias;envios.incidencias_gestionar;Registrar y resolver incidencias;;Todos;;Su dpto.;;;;Su dpto.;Todos;;;;
+Envíos, devoluciones e incidencias;envios.mis_envios_ver;Consultar sus propios envíos y su historial (RF-26, RF-70);;;;;;;;;;;Lo suyo;;El cliente no registrado consulta con un código de un solo uso (PI-70, PI-71).
+Envíos, devoluciones e incidencias;envios.mis_envios_cancelar_devolver;Cancelar o devolver sus propios envíos (PI-70);;;;;;;;;;;Lo suyo;;Plazos y coste pendientes de validación legal (PI-112).
+Flota;flota.vehiculos_ver;Consultar vehículos y talleres;;Todos;;Todos;;;;Su dpto.;;;;;
+Flota;flota.vehiculos_crear;Crear vehículos y talleres;;Todos;;Su dpto.;;;;Su dpto.;;;;;
+Flota;flota.vehiculos_modificar;Modificar vehículos y talleres;;Todos;;Su dpto.;;;;Su dpto.;;;;;
+Flota;flota.vehiculos_dar_baja;Dar de baja y reactivar vehículos y talleres (PI-98);;Todos;;Su dpto.;;;;Su dpto.;;;;;
+Flota;flota.vehiculos_eliminar;Eliminar definitivamente vehículos y talleres (PI-98, P-08);;Todos;;Su dpto.;;;;;;;;;
+Flota;flota.mantenimientos_gestionar;Registrar mantenimientos;;Todos;;Su dpto.;;;;Su dpto.;;;;;
+Flota;flota.asignaciones_gestionar;Asignar vehículos a repartidores (RN-01);;Todos;;Su dpto.;;;;Su dpto.;;;;;
+Flota;flota.mi_vehiculo_ver;Consultar el vehículo que tiene asignado;;;;;;;;;;Lo suyo;;;
+Rutas y reparto;reparto.rutas_ver;Consultar rutas y paradas (RN-25);;Todos;;Todos;;;;Su dpto.;;;;;
+Rutas y reparto;reparto.rutas_crear;Crear rutas y paradas;;Todos;;Su dpto.;;;;Su dpto.;;;;;
+Rutas y reparto;reparto.rutas_modificar;Modificar rutas y paradas;;Todos;;Su dpto.;;;;Su dpto.;;;;;
+Rutas y reparto;reparto.rutas_dar_baja;Dar de baja y reactivar rutas y paradas (PI-98);;Todos;;Su dpto.;;;;Su dpto.;;;;;
+Rutas y reparto;reparto.rutas_eliminar;Eliminar definitivamente rutas y paradas (PI-98, P-08);;Todos;;Su dpto.;;;;;;;;;
+Rutas y reparto;reparto.zonas_gestionar;Mantener las zonas de reparto;;Todos;;Su dpto.;;;;;;;;;
+Rutas y reparto;reparto.alertas_gestionar;Configurar y atender alertas de desviación (RN-14);;Todos;;Su dpto.;;;;Su dpto.;;;;;
+Rutas y reparto;reparto.posiciones_ver;Ver la posición de los repartidores en ruta;Sí;Todos;;Su dpto.;;;;Su dpto.;;;;;Geolocalización de trabajadores: validación legal pendiente (PI-112).
+Rutas y reparto;reparto.pruebas_entrega_ver;Consultar DNI y firma de las entregas (RN-02);Sí;Todos;;Su dpto.;;;;;;;;;DNI y firma: validación legal pendiente (PI-112).
+Rutas y reparto;reparto.mis_rutas_ver;Consultar sus rutas y entregas asignadas y su historial (P-15);;;;;;;;;;Lo suyo;;;No ve las de otros repartidores.
+Rutas y reparto;reparto.mis_entregas_registrar;Registrar entregas, recogidas, intentos, pausas y mensajes de sus rutas (RN-15);;;;;;;;;;Lo suyo;;;
+Rutas y reparto;reparto.mi_seguimiento_ver;Ver el seguimiento de su envío cuando quedan menos de siete paradas (RN-26);;;;;;;;;;;Lo suyo;;
+Albaranes, facturas y cobros;facturacion.albaranes_ver;Consultar albaranes (RF-18, P-09);;Todos;Todos;Todos;;Sus pedidos;Su dpto.;;Todos;;;;Ventas consulta los de los pedidos de su departamento, sin gestionarlos (P-09).
+Albaranes, facturas y cobros;facturacion.albaranes_gestionar;Crear, corregir y anular albaranes (PI-102);;Todos;;Su dpto.;;;Su dpto.;;;;;;
+Albaranes, facturas y cobros;facturacion.facturas_ver;Consultar facturas emitidas;;Todos;Todos;Todos;;;Su dpto.;;;;;;
+Albaranes, facturas y cobros;facturacion.facturas_emitir;Emitir facturas y agrupar albaranes (RN-23);;Todos;;Su dpto.;;;Su dpto.;;;;;;
+Albaranes, facturas y cobros;facturacion.facturas_rectificar;Anular o rectificar facturas emitidas;;Todos;;Su dpto.;;;Su dpto.;;;;;;Una factura emitida no se elimina: se anula o se rectifica.
+Albaranes, facturas y cobros;facturacion.pagos_ver;Consultar cobros y saldos de clientes;Sí;Todos;;Su dpto.;;;Su dpto.;;;;;;
+Albaranes, facturas y cobros;facturacion.pagos_registrar;Registrar cobros y aplicarlos a facturas;Sí;Todos;;Su dpto.;;;Su dpto.;;;;;;
+Albaranes, facturas y cobros;facturacion.pagos_aplazados_autorizar;Autorizar pagos aplazados (RN-12, PI-64, P-17);;Todos;;Solo CONT y VENT;;;;;;;;;Solo los jefes de contabilidad y de ventas.
+Albaranes, facturas y cobros;facturacion.reclamaciones_gestionar;Registrar y seguir reclamaciones de cobro;;Todos;;Su dpto.;;;Su dpto.;;;;;;
+Albaranes, facturas y cobros;facturacion.mis_facturas_ver;Consultar y descargar sus propias facturas (RF-26);;;;;;;;;;;Lo suyo;;
+Albaranes, facturas y cobros;facturacion.mis_pagos_realizar;Pagar sus propias facturas y envíos;;;;;;;;;;;Lo suyo;;

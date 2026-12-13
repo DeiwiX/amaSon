@@ -4,9 +4,9 @@
 //! módulo escribe en ellas. Las consultas van siempre con parámetros. Todas las funciones reciben
 //! la conexión del llamante para poder ejecutarse dentro de su transacción.
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use nucleo::Resultado;
-use sqlx::MySqlConnection;
+use sqlx::{MySqlConnection, QueryBuilder};
 
 use crate::permisos::{Ambito, Concesion, RolAsignado};
 
@@ -228,27 +228,30 @@ pub async fn ids_de_rol_y_departamento(
     Ok(dep.map(|(d,)| (rol_id, Some(d))))
 }
 
-/// Asigna un rol a un usuario, opcionalmente en un departamento, vigente desde hoy.
+/// Asigna un rol a un usuario, opcionalmente en un departamento y con fecha de fin, vigente
+/// desde hoy. Devuelve el identificador de la asignación.
 pub async fn asignar_rol(
     conexion: &mut MySqlConnection,
     usuario_id: u64,
     rol_id: u64,
     departamento_id: Option<u64>,
+    hasta: Option<NaiveDate>,
     concedido_por: Option<u64>,
-) -> Resultado<()> {
-    sqlx::query(
+) -> Resultado<u64> {
+    let r = sqlx::query(
         "INSERT INTO ident_usuario_rol \
-         (usuario_id, rol_id, departamento_id, desde, concedido_por, creado_por) \
-         VALUES (?, ?, ?, UTC_DATE(), ?, ?)",
+         (usuario_id, rol_id, departamento_id, desde, hasta, concedido_por, creado_por) \
+         VALUES (?, ?, ?, UTC_DATE(), ?, ?, ?)",
     )
     .bind(usuario_id)
     .bind(rol_id)
     .bind(departamento_id)
+    .bind(hasta)
     .bind(concedido_por)
     .bind(concedido_por)
     .execute(conexion)
     .await?;
-    Ok(())
+    Ok(r.last_insert_id())
 }
 
 /// Roles vigentes hoy de un usuario, con su departamento. No incluye roles dados de baja.
@@ -432,4 +435,251 @@ pub async fn revocar_sesiones_de_usuario(
     .execute(conexion)
     .await?;
     Ok(r.rows_affected())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Gestión de usuarios y roles
+// ---------------------------------------------------------------------------------------------
+
+/// Como [`usuario_por_id`], pero bloquea la fila hasta el final de la transacción.
+pub async fn usuario_por_id_bloqueando(
+    conexion: &mut MySqlConnection,
+    id: u64,
+) -> Resultado<Option<FilaUsuario>> {
+    Ok(sqlx::query_as::<_, FilaUsuario>(
+        "SELECT id, login, tipo, nombre_visible, clave_hash, debe_cambiar_clave, \
+         estado, intentos_fallidos, bloqueado_hasta \
+         FROM ident_usuario WHERE id = ? FOR UPDATE",
+    )
+    .bind(id)
+    .fetch_optional(conexion)
+    .await?)
+}
+
+/// Cambia el estado de una cuenta (`activo` o `baja`) y limpia el bloqueo por intentos.
+pub async fn cambiar_estado_usuario(
+    conexion: &mut MySqlConnection,
+    usuario_id: u64,
+    estado: &str,
+    actualizado_por: u64,
+) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE ident_usuario SET estado = ?, intentos_fallidos = 0, bloqueado_hasta = NULL, \
+         actualizado_en = UTC_TIMESTAMP(3), actualizado_por = ? WHERE id = ?",
+    )
+    .bind(estado)
+    .bind(actualizado_por)
+    .bind(usuario_id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+/// Cuenta los usuarios activos con el rol vigente, sin contar a `salvo_usuario`. Bloquea las
+/// asignaciones leídas para que dos operaciones simultáneas no dejen el rol sin titulares.
+pub async fn contar_activos_con_rol(
+    conexion: &mut MySqlConnection,
+    rol: &str,
+    salvo_usuario: u64,
+) -> Resultado<u64> {
+    let filas: Vec<(u64,)> = sqlx::query_as(
+        "SELECT DISTINCT u.id FROM ident_usuario u \
+         JOIN ident_usuario_rol ur ON ur.usuario_id = u.id \
+         JOIN ident_rol r ON r.id = ur.rol_id \
+         WHERE r.codigo = ? AND u.estado = 'activo' AND u.id <> ? \
+           AND ur.desde <= UTC_DATE() AND (ur.hasta IS NULL OR ur.hasta >= UTC_DATE()) \
+         FOR UPDATE",
+    )
+    .bind(rol)
+    .bind(salvo_usuario)
+    .fetch_all(conexion)
+    .await?;
+    Ok(filas.len() as u64)
+}
+
+/// Filtros del listado de usuarios.
+#[derive(Debug, Clone, Default)]
+pub struct FiltroListado<'a> {
+    /// `None`: sin límite por departamento. `Some`: solo usuarios con un rol vigente en alguno.
+    pub departamentos: Option<&'a [String]>,
+    pub estado: Option<&'a str>,
+    /// Texto que debe aparecer en el nombre o en el correo.
+    pub buscar: Option<&'a str>,
+    pub limite: u32,
+    pub desplazamiento: u64,
+}
+
+/// Fila del listado de usuarios. Nunca incluye la contraseña.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaResumenUsuario {
+    pub id: u64,
+    pub login: String,
+    pub tipo: String,
+    pub nombre_visible: String,
+    pub estado: String,
+    pub ultimo_acceso: Option<DateTime<Utc>>,
+}
+
+fn condiciones_listado(consulta: &mut QueryBuilder<sqlx::MySql>, filtro: &FiltroListado<'_>) {
+    consulta.push(" WHERE 1 = 1");
+    if let Some(estado) = filtro.estado {
+        consulta.push(" AND u.estado = ").push_bind(estado);
+    }
+    if let Some(texto) = filtro.buscar {
+        // Los comodines del usuario se buscan como texto literal.
+        let patron = format!(
+            "%{}%",
+            texto
+                .replace('\\', "\\\\")
+                .replace('%', "\\%")
+                .replace('_', "\\_")
+        );
+        consulta
+            .push(" AND (u.nombre_visible LIKE ")
+            .push_bind(patron.clone())
+            .push(" OR u.login LIKE ")
+            .push_bind(patron)
+            .push(")");
+    }
+    if let Some(departamentos) = filtro.departamentos {
+        consulta.push(
+            " AND EXISTS (SELECT 1 FROM ident_usuario_rol ur \
+             JOIN ident_departamento d ON d.id = ur.departamento_id \
+             WHERE ur.usuario_id = u.id AND ur.desde <= UTC_DATE() \
+               AND (ur.hasta IS NULL OR ur.hasta >= UTC_DATE()) AND d.codigo IN (",
+        );
+        let mut lista = consulta.separated(", ");
+        for d in departamentos {
+            lista.push_bind(d.as_str());
+        }
+        consulta.push("))");
+    }
+}
+
+/// Página del listado de usuarios, ordenada por nombre, y el total que cumple el filtro.
+pub async fn listar_usuarios(
+    conexion: &mut MySqlConnection,
+    filtro: &FiltroListado<'_>,
+) -> Resultado<(Vec<FilaResumenUsuario>, u64)> {
+    // Una lista vacía de departamentos no puede devolver nada (y `IN ()` no es SQL válido).
+    if filtro.departamentos.is_some_and(<[String]>::is_empty) {
+        return Ok((Vec::new(), 0));
+    }
+    let mut cuenta = QueryBuilder::new("SELECT COUNT(*) FROM ident_usuario u");
+    condiciones_listado(&mut cuenta, filtro);
+    let (total,): (i64,) = cuenta.build_query_as().fetch_one(&mut *conexion).await?;
+
+    let mut consulta = QueryBuilder::new(
+        "SELECT u.id, u.login, CAST(u.tipo AS CHAR) AS tipo, u.nombre_visible, \
+         CAST(u.estado AS CHAR) AS estado, u.ultimo_acceso FROM ident_usuario u",
+    );
+    condiciones_listado(&mut consulta, filtro);
+    consulta
+        .push(" ORDER BY u.nombre_visible, u.id LIMIT ")
+        .push_bind(filtro.limite)
+        .push(" OFFSET ")
+        .push_bind(filtro.desplazamiento);
+    let filas = consulta
+        .build_query_as::<FilaResumenUsuario>()
+        .fetch_all(conexion)
+        .await?;
+    Ok((filas, u64::try_from(total).unwrap_or(0)))
+}
+
+/// Asignación de un rol a un usuario (`ident_usuario_rol`), con los códigos ya resueltos.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaAsignacion {
+    pub id: u64,
+    pub usuario_id: u64,
+    pub rol: String,
+    pub departamento: Option<String>,
+    pub desde: NaiveDate,
+    pub hasta: Option<NaiveDate>,
+}
+
+const SELECT_ASIGNACION: &str = "SELECT ur.id, ur.usuario_id, r.codigo AS rol, \
+     d.codigo AS departamento, ur.desde, ur.hasta \
+     FROM ident_usuario_rol ur \
+     JOIN ident_rol r ON r.id = ur.rol_id \
+     LEFT JOIN ident_departamento d ON d.id = ur.departamento_id";
+
+/// Asignaciones no caducadas de varios usuarios, para pintarlas en el listado.
+pub async fn asignaciones_de_usuarios(
+    conexion: &mut MySqlConnection,
+    usuarios: &[u64],
+) -> Resultado<Vec<FilaAsignacion>> {
+    if usuarios.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut consulta = QueryBuilder::new(SELECT_ASIGNACION);
+    consulta.push(" WHERE (ur.hasta IS NULL OR ur.hasta >= UTC_DATE()) AND ur.usuario_id IN (");
+    let mut lista = consulta.separated(", ");
+    for id in usuarios {
+        lista.push_bind(*id);
+    }
+    consulta.push(") ORDER BY ur.usuario_id, ur.id");
+    Ok(consulta
+        .build_query_as::<FilaAsignacion>()
+        .fetch_all(conexion)
+        .await?)
+}
+
+/// Una asignación por su identificador, bloqueada hasta el final de la transacción.
+pub async fn asignacion_por_id_bloqueando(
+    conexion: &mut MySqlConnection,
+    id: u64,
+) -> Resultado<Option<FilaAsignacion>> {
+    let sql = format!("{SELECT_ASIGNACION} WHERE ur.id = ? FOR UPDATE");
+    Ok(
+        sqlx::query_as::<_, FilaAsignacion>(sqlx::AssertSqlSafe(sql))
+            .bind(id)
+            .fetch_optional(conexion)
+            .await?,
+    )
+}
+
+/// Indica si el usuario ya tiene ese rol en ese departamento sin caducar.
+pub async fn existe_asignacion_vigente(
+    conexion: &mut MySqlConnection,
+    usuario_id: u64,
+    rol_id: u64,
+    departamento_id: Option<u64>,
+) -> Resultado<bool> {
+    let fila: Option<(u64,)> = sqlx::query_as(
+        "SELECT id FROM ident_usuario_rol \
+         WHERE usuario_id = ? AND rol_id = ? AND departamento_id <=> ? \
+           AND (hasta IS NULL OR hasta >= UTC_DATE()) LIMIT 1",
+    )
+    .bind(usuario_id)
+    .bind(rol_id)
+    .bind(departamento_id)
+    .fetch_optional(conexion)
+    .await?;
+    Ok(fila.is_some())
+}
+
+/// Termina una asignación con efecto inmediato: si empezó antes de hoy queda cerrada con fecha de
+/// ayer; si empezó hoy se borra la fila (el historial queda en la auditoría).
+pub async fn terminar_asignacion(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    actualizado_por: u64,
+) -> Resultado<()> {
+    let cerradas = sqlx::query(
+        "UPDATE ident_usuario_rol SET hasta = UTC_DATE() - INTERVAL 1 DAY, \
+         actualizado_en = UTC_TIMESTAMP(3), actualizado_por = ? \
+         WHERE id = ? AND desde < UTC_DATE()",
+    )
+    .bind(actualizado_por)
+    .bind(id)
+    .execute(&mut *conexion)
+    .await?
+    .rows_affected();
+    if cerradas == 0 {
+        sqlx::query("DELETE FROM ident_usuario_rol WHERE id = ?")
+            .bind(id)
+            .execute(conexion)
+            .await?;
+    }
+    Ok(())
 }

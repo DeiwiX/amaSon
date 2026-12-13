@@ -55,13 +55,18 @@ impl Modify for Seguridad {
         ident::renovar_sesion,
         ident::cambiar_contrasena,
         ident::crear_usuario,
-        ident::restablecer_contrasena
+        ident::restablecer_contrasena,
+        ident::listar_usuarios,
+        ident::dar_de_baja_usuario,
+        ident::reactivar_usuario,
+        ident::asignar_rol,
+        ident::retirar_rol
     ),
     components(schemas(RespuestaSalud, InfoModulo, Problema)),
     modifiers(&Seguridad),
     tags(
         (name = "nucleo", description = "Estado del servidor y de los módulos"),
-        (name = "ident", description = "Sesión, contraseñas y usuarios (propuesta, ADR-0010)")
+        (name = "ident", description = "Sesión, contraseñas, usuarios y roles (propuesta, ADR-0010)")
     )
 )]
 pub struct DocApi;
