@@ -48,7 +48,7 @@ Decisiones registradas en [`docs/adr/`](docs/adr/README.md); guía práctica en 
 - **Arquitectura:** monolito modular en Rust (Axum + sqlx + MariaDB). `nucleo` no depende de módulos; los módulos no saben nada de HTTP ni leen tablas de otros módulos; `api` no contiene reglas de negocio.
 - **Nombres:** código, tablas, rutas y permisos en español sin tildes ni eñes; comentarios y textos para el usuario en español correcto.
 - **Antes de abrir una PR que toque `backend/`:** `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` y, si cambia la API, regenerar `backend/openapi/openapi.json`.
-- **Módulos nuevos:** se crean con `cargo xtask nuevo-modulo <codigo> "<Nombre>"` (desde `backend/`), nunca a mano, para que todos tengan la misma estructura.
+- **Módulos nuevos:** se crean con `cargo xtask nuevo-modulo <codigo> "<Nombre>"` (desde `backend/`), nunca a mano, para que todos tengan la misma estructura. Para crear o ampliar un módulo, sigue [`docs/guia-modulos.md`](docs/guia-modulos.md).
 - **Ramas:** cortas, `feature/HU-xx-descripcion`, contra `main`. `main` no tiene protección técnica: nunca se empuja directamente.
 - **Secretos:** las credenciales (por ejemplo `AMASON_BD_URL`) solo van en `.env` locales, nunca en el repositorio, en issues ni en PR.
 - **Dependencias:** se añaden solo en `backend/Cargo.toml` y se justifican en la PR (RNF-03).

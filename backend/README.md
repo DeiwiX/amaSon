@@ -70,6 +70,9 @@ base de datos de pruebas, nunca la proporcionada.
 
 ## Cómo añadir un módulo
 
+Guía completa para el equipo (y para pedírselo a Claude, con plantilla de prompt):
+[`docs/guia-modulos.md`](../docs/guia-modulos.md).
+
 Todos los módulos tienen la misma estructura y se crean con una orden, desde `backend/`:
 
 ```text
