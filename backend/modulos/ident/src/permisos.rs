@@ -105,6 +105,28 @@ impl Sujeto {
     }
 }
 
+/// Sobre qué departamentos puede un usuario ejecutar un permiso (para filtrar listados).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Alcance {
+    /// No tiene el permiso.
+    Ninguno,
+    /// Solo sobre datos de estos departamentos (códigos, ordenados y sin repetir).
+    Departamentos(Vec<String>),
+    /// Sobre datos de cualquier departamento, y también sobre los que no tienen ninguno.
+    Todos,
+}
+
+impl Alcance {
+    /// Indica si cubre un dato del departamento indicado (`None`: el dato no tiene departamento).
+    pub fn cubre(&self, departamento: Option<&str>) -> bool {
+        match (self, departamento) {
+            (Alcance::Todos, _) => true,
+            (Alcance::Departamentos(ds), Some(d)) => ds.iter().any(|x| x == d),
+            _ => false,
+        }
+    }
+}
+
 /// Conjunto de concesiones vigentes.
 #[derive(Debug, Clone, Default)]
 pub struct MatrizPermisos {
@@ -150,6 +172,41 @@ impl MatrizPermisos {
                         }
                 })
         })
+    }
+
+    /// Departamentos sobre los que `sujeto` puede ejecutar `permiso`.
+    ///
+    /// Es más estricto que [`Self::puede`] con los datos sin departamento: solo los cubre quien
+    /// tiene el permiso con ámbito «todos» (P-02, P-12).
+    pub fn alcance(&self, sujeto: &Sujeto, permiso: &str) -> Alcance {
+        if !sujeto.activo {
+            return Alcance::Ninguno;
+        }
+        if sujeto.es_superadministrador() {
+            return Alcance::Todos;
+        }
+        let mut departamentos = std::collections::BTreeSet::new();
+        for c in self.concesiones.iter().filter(|c| c.permiso == permiso) {
+            for r in sujeto.roles.iter().filter(|r| {
+                r.rol == c.rol
+                    && c.departamento
+                        .as_deref()
+                        .is_none_or(|d| r.departamento.as_deref() == Some(d))
+            }) {
+                match (c.ambito, &r.departamento) {
+                    (Ambito::Todos, _) => return Alcance::Todos,
+                    (Ambito::DepartamentoPropio, Some(d)) => {
+                        departamentos.insert(d.clone());
+                    }
+                    (Ambito::DepartamentoPropio, None) => {}
+                }
+            }
+        }
+        if departamentos.is_empty() {
+            Alcance::Ninguno
+        } else {
+            Alcance::Departamentos(departamentos.into_iter().collect())
+        }
     }
 
     /// Como [`Self::puede`], pero devuelve el error de dominio que la API traduce a 403.
@@ -252,6 +309,42 @@ mod pruebas {
         assert!(!m.puede(&s, VER_ALBARANES, None));
         s.roles.push(RolAsignado::new("JEFE_DEPTO", Some("VENT")));
         assert!(m.puede(&s, VER_DOCUMENTOS, Some("ALM")));
+    }
+
+    #[test]
+    fn alcance_para_listados() {
+        let m = matriz();
+        let mut s = sujeto("EMPLEADO", Some("VENT"));
+        assert_eq!(
+            m.alcance(&s, VER_DOCUMENTOS),
+            Alcance::Departamentos(vec!["VENT".into()])
+        );
+        assert_eq!(m.alcance(&s, VER_ALBARANES), Alcance::Ninguno);
+        s.roles.push(RolAsignado::new("EMPLEADO", Some("COMP")));
+        let alcance = m.alcance(&s, VER_DOCUMENTOS);
+        assert_eq!(
+            alcance,
+            Alcance::Departamentos(vec!["COMP".into(), "VENT".into()])
+        );
+        assert!(alcance.cubre(Some("COMP")));
+        assert!(!alcance.cubre(Some("ALM")));
+        // Los datos sin departamento solo los cubre el ámbito «todos».
+        assert!(!alcance.cubre(None));
+        assert_eq!(
+            m.alcance(&sujeto("EMPLEADO", None), VER_DOCUMENTOS),
+            Alcance::Ninguno
+        );
+
+        let jefe = sujeto("JEFE_DEPTO", Some("VENT"));
+        assert_eq!(m.alcance(&jefe, VER_DOCUMENTOS), Alcance::Todos);
+        assert!(Alcance::Todos.cubre(None));
+        assert_eq!(
+            m.alcance(&sujeto(ROL_SUPERADMIN, None), "cualquier.permiso"),
+            Alcance::Todos
+        );
+        let mut baja = sujeto("JEFE_DEPTO", Some("VENT"));
+        baja.activo = false;
+        assert_eq!(m.alcance(&baja, VER_DOCUMENTOS), Alcance::Ninguno);
     }
 
     #[test]

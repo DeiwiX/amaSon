@@ -6,13 +6,14 @@
 //! según las reglas del §8.1 de los requisitos; provisional hasta cerrar PI-67) y las migraciones de las tablas `ident_*`, tomadas del
 //! modelo de datos de referencia (`docs/bd/modelo`).
 //!
-//! Los casos de uso (iniciar, validar, renovar y cerrar sesión; cambiar y restablecer
-//! contraseñas; alta de usuarios) están en [`servicio`], sobre [`repositorio`] y [`tokens`].
-//! Faltan las rutas HTTP, que se montan en el crate `api` cuando se acuerde el ADR-0010.
+//! Los casos de uso de sesión, contraseñas y alta de usuarios están en [`servicio`]; el listado,
+//! las bajas y la asignación de roles, en [`gestion`]. Todos trabajan sobre [`repositorio`] y
+//! [`tokens`]. Las rutas HTTP se montan en el crate `api` (propuesta, ADR-0010).
 
 pub mod bloqueo;
 pub mod catalogo;
 pub mod contrasenas;
+pub mod gestion;
 pub mod permisos;
 pub mod repositorio;
 pub mod servicio;

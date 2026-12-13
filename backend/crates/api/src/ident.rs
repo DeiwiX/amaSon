@@ -1,4 +1,5 @@
-//! Rutas HTTP del módulo `ident`: sesión, contraseñas y alta de usuarios.
+//! Rutas HTTP del módulo `ident`: sesión, contraseñas y alta de usuarios. El listado, las bajas
+//! y los roles están en [`gestion`].
 //!
 //! **Propuesta** pendiente de acordar con los responsables de API y frontend (ADR-0010). Aquí no
 //! hay reglas de negocio: cada manejador valida el formato, llama a [`ident::servicio`] y traduce
@@ -34,6 +35,9 @@ use utoipa::ToSchema;
 use crate::error::{ErrorApi, problema};
 use crate::estado::EstadoApp;
 
+mod gestion;
+pub use gestion::*;
+
 /// Nombre de la cookie de sesión web.
 pub const COOKIE_SESION: &str = "amason_sesion";
 
@@ -53,6 +57,7 @@ pub fn rutas() -> Router<EstadoApp> {
             "/usuarios/{id}/restablecer-contrasena",
             post(restablecer_contrasena),
         )
+        .merge(gestion::rutas())
 }
 
 // ---------------------------------------------------------------------------------------------
