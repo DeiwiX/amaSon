@@ -1,0 +1,53 @@
+@if (!viewport.mobile()) { <app-side-nav (logout)="logout()" /> }
+<div class="content">
+  <header>
+    @if (viewport.mobile()) { <a class="back" routerLink="/panel" aria-label="Volver al panel"><app-icon name="back" [size]="20" /></a> }
+    <div>
+      <h1>Usuarios y roles</h1>
+      <p>{{ total() }} cuentas{{ canSeeRoles ? ' · ' + roles().length + ' roles' : '' }}. Los permisos se conceden a mano por rol y departamento (RF-14).</p>
+    </div>
+  </header>
+  <main>
+    @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+
+    @if (canSeeRoles) {
+      <section class="card anim-fade-up" aria-labelledby="roles-h">
+        <h2 id="roles-h">Roles</h2>
+        <ol class="roles">
+          @for (r of roles(); track r.code) {
+            <li [class.off]="!r.active">
+              <span class="lvl">{{ r.code.slice(0, 2) }}</span>
+              <span class="r-main"><strong>{{ r.name }}</strong><span>{{ r.description }}@if (!r.active) { · de baja }</span></span>
+              <span class="bar" [attr.aria-label]="(r.permissions ?? 0) + ' permisos'"><span [style.width.%]="r.code === 'SUPERADMIN' ? 100 : ((r.permissions ?? 0) / maxPerms()) * 100"></span></span>
+              <span class="n">{{ r.code === 'SUPERADMIN' ? 'Todos' : (r.permissions ?? '—') }}</span>
+            </li>
+          }
+        </ol>
+      </section>
+    }
+
+    <section class="card anim-fade-up" aria-labelledby="users-h">
+      <div class="filters">
+        <h2 id="users-h">Cuentas</h2>
+        <label class="sr-only" for="ufilter">Filtrar</label>
+        <input id="ufilter" type="search" placeholder="Filtrar por nombre, correo o rol" (input)="filter.set($any($event.target).value)">
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Nombre</th><th>Correo</th><th>Roles</th><th>Último acceso</th><th>Estado</th></tr></thead>
+          <tbody>
+            @for (u of filtered(); track u.id) {
+              <tr [class.off]="u.status !== 'activo'">
+                <td><strong>{{ u.fullName }}</strong><span class="sub">{{ u.type }}</span></td>
+                <td class="mono">{{ u.email }}</td>
+                <td>@for (r of u.roles; track r.role + r.department) { <span class="chip">{{ label(r) }}@if (r.until) { · hasta {{ r.until }} }</span> }</td>
+                <td>{{ u.lastAccess ? (u.lastAccess | date: 'd MMM, HH:mm') : 'Nunca' }}</td>
+                <td><span class="st" [class]="'st ' + u.status">{{ u.status }}</span></td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</div>

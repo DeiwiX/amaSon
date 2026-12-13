@@ -1,0 +1,59 @@
+@if (!viewport.mobile()) { <app-side-nav (logout)="logout()" /> }
+<div class="content">
+  <header [class.m]="viewport.mobile()">
+    <div class="hello">
+      <span class="kicker">{{ today }}</span>
+      <h1>Hola, {{ firstName() }}</h1>
+      <p>{{ roleNames()[0] ?? 'Usuario' }}</p>
+    </div>
+    @if (viewport.mobile()) {
+      <button type="button" class="m-out" (click)="logout()" aria-label="Cerrar sesión"><app-icon name="logout" [size]="20" /></button>
+    }
+  </header>
+
+  <main>
+    <section class="access card anim-fade-up" aria-label="Tu acceso">
+      <div class="lvl-ring" [style.--p]="share() + '%'"><span>{{ modules().length }}</span></div>
+      <div class="access-txt">
+        <strong>{{ modules().length }} de {{ total() }} opciones del ERP</strong>
+        <div class="chips">
+          @for (r of roleNames(); track r) { <span class="chip">{{ r }}</span> }
+        </div>
+        <span class="muted">{{ auth.user()?.permissions?.length ?? 0 }} permisos según tus roles</span>
+      </div>
+    </section>
+
+    <section class="grid" aria-label="Tus módulos">
+      @if (auth.canUseMail()) {
+        <a class="tile card mail anim-fade-up" routerLink="/correo" style="--i: 0">
+          <span class="ic"><app-icon name="mail" [size]="22" /></span>
+          <span class="t-title">Correo</span>
+          <span class="t-value">{{ unread() ?? '…' }}</span>
+          <span class="t-hint">sin leer en tu bandeja</span>
+        </a>
+      }
+      @for (m of modules(); track m.id; let i = $index) {
+        <a class="tile card anim-fade-up" [id]="m.id" [class.focus]="fragment() === m.id" [class.off]="!m.active" [style.--i]="i + 1"
+           [routerLink]="m.active && m.route ? m.route : '/panel'" [fragment]="m.active && m.route ? undefined : m.id">
+          <span class="ic"><app-icon [name]="m.icon" [size]="22" /></span>
+          <span class="t-title">{{ m.title }}</span>
+          <span class="t-value">{{ m.active ? '✓' : '—' }}</span>
+          <span class="t-hint">{{ m.hint }}</span>
+          <span class="perm" title="Permiso que da acceso">{{ m.permission }}</span>
+        </a>
+      }
+      @if (modules().length === 0 && !auth.canUseMail()) {
+        <p class="muted">Tu rol todavía no tiene opciones asignadas.</p>
+      }
+    </section>
+  </main>
+
+  @if (viewport.mobile()) {
+    <nav aria-label="Menú principal" class="m-tabs">
+      <a class="tab current" aria-current="page"><app-icon name="dashboard" [size]="20" />Panel</a>
+      @if (auth.canUseMail()) { <a class="tab" routerLink="/correo"><app-icon name="mail" [size]="20" />Correo</a> }
+      @if (auth.hasPermission('ident.usuarios_ver')) { <a class="tab" routerLink="/panel/usuarios"><app-icon name="shield" [size]="20" />Usuarios</a> }
+      <button type="button" class="tab" (click)="logout()"><app-icon name="logout" [size]="20" />Salir</button>
+    </nav>
+  }
+</div>

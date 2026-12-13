@@ -1,0 +1,79 @@
+<!-- Una sola vuelta del bucle, con track por id: al cambiar de correo se recrea y se anima. -->
+@for (m of current(); track m.id) {
+  <div role="toolbar" aria-label="Acciones del mensaje" class="toolbar">
+    <button type="button" class="tool back" (click)="store.clearSelection()" aria-label="Volver a la lista"><app-icon name="back" [size]="20" [stroke]="2.4" /><span class="t-label">Volver</span></button>
+    @if (m.folderId === 'trash') {
+      <button type="button" class="tool" (click)="store.move([m.id], 'restore')" title="Restaurar"><app-icon name="restore" [size]="16" /><span class="t-label">Restaurar</span></button>
+      @if (canDelete()) { <button type="button" class="tool danger" (click)="store.deleteForever(m.id)" title="Eliminar definitivamente"><app-icon name="trash" [size]="16" /><span class="t-label">Eliminar definitivamente</span></button> }
+    } @else {
+      @if (m.folderId === 'archive') {
+        <button type="button" class="tool" (click)="store.move([m.id], 'inbox')" title="Mover a bandeja"><app-icon name="inbox" [size]="16" /><span class="t-label">Mover a bandeja</span></button>
+      } @else {
+        <button type="button" class="tool" (click)="store.move([m.id], 'archive')" title="Archivar"><app-icon name="archive" [size]="16" /><span class="t-label">Archivar</span></button>
+      }
+      <button type="button" class="tool" (click)="store.move([m.id], 'trash')" title="Eliminar"><app-icon name="trash" [size]="16" /><span class="t-label">Eliminar</span></button>
+      <button type="button" class="tool" (click)="store.markRead([m.id], false)" title="Marcar como no leído"><app-icon name="mail" [size]="16" /><span class="t-label">No leído</span></button>
+    }
+    <span class="pos">{{ position() }}</span>
+  </div>
+
+  <article class="anim-fade-up" [attr.aria-busy]="store.loadingMessage()">
+    <div class="title">
+      <h2>{{ m.subject || '(sin asunto)' }}</h2>
+      <span class="tag">{{ folderName(m) }}</span>
+    </div>
+
+    <div class="sender">
+      <span class="avatar" [class]="toneFor(m.from.email)">{{ initials(m.from.name) }}</span>
+      <div class="who">
+        <span><strong>{{ m.from.name }}</strong><span class="muted addr">&lt;{{ m.from.email }}&gt;</span></span>
+        <span class="muted small">para {{ names(m.to, me()) }}</span>
+        @if (m.cc.length) { <span class="muted small">cc {{ names(m.cc, me()) }}</span> }
+        <span class="muted small date">{{ fullDate(m.sentAt) }}</span>
+      </div>
+      <button type="button" class="star" [class.on]="m.isStarred" (click)="store.toggleStar(m.id, m.isStarred)"
+              [attr.aria-pressed]="m.isStarred" [attr.aria-label]="m.isStarred ? 'Quitar de destacados' : 'Destacar'">
+        <app-icon name="star" [size]="20" [filled]="m.isStarred" />
+      </button>
+    </div>
+
+    <!-- Texto plano: Angular lo escapa. Si el backend envía bodyHtml saneado, usar [innerHTML]. -->
+    <div class="body">{{ m.bodyText }}</div>
+
+    @if (m.attachments.length) {
+      <div class="atts">
+        <span class="label">{{ m.attachments.length === 1 ? '1 archivo adjunto' : m.attachments.length + ' archivos adjuntos' }}</span>
+        <div class="att-list">
+          @for (a of m.attachments; track a.id) {
+            <button type="button" class="att" (click)="store.downloadAttachment(a.id, a.fileName)"
+                    [attr.aria-label]="'Descargar ' + a.fileName + ', ' + fileSize(a.sizeBytes)">
+              <span class="kind" [class.pdf]="fileKind(a.fileName) === 'PDF'">{{ fileKind(a.fileName) }}</span>
+              <span class="att-text"><strong>{{ a.fileName }}</strong><span class="muted small">{{ fileSize(a.sizeBytes) }} · Descargar</span></span>
+              <app-icon name="download" />
+            </button>
+          }
+        </div>
+      </div>
+    }
+
+    @if (m.folderId !== 'trash' && canWrite()) {
+      <div class="actions">
+        <button type="button" class="outline" (click)="reply(m, false)"><app-icon name="reply" [size]="16" />Responder</button>
+        @if (m.to.length + m.cc.length > 1) {
+          <button type="button" class="outline" (click)="reply(m, true)"><app-icon name="replyAll" [size]="16" />{{ mobile() ? 'A todos' : 'Responder a todos' }}</button>
+        }
+        <button type="button" class="outline" (click)="forward(m)"><app-icon name="forward" [size]="16" />Reenviar</button>
+      </div>
+    }
+  </article>
+} @empty {
+  @if (store.loadingMessage()) {
+    <div class="placeholder"><span class="loader" aria-hidden="true"></span><span class="muted">Abriendo el correo…</span></div>
+  } @else {
+    <div class="placeholder anim-fade-in">
+      <span class="ph-ic"><app-icon name="mail" [size]="34" [stroke]="1.5" /></span>
+      <strong>Ningún mensaje seleccionado</strong>
+      <span class="muted">Elige un correo de la lista para leerlo aquí.</span>
+    </div>
+  }
+}

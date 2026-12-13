@@ -1,0 +1,23 @@
+@if (canWrite) {
+<button type="button" class="compose" (click)="store.openCompose(); picked.emit()" title="Redactar">
+  <app-icon name="pen" [stroke]="2.2" /><span class="label">Redactar</span>
+</button>
+}
+
+<nav aria-label="Carpetas" class="folders">
+  @for (f of store.folders(); track f.id; let i = $index) {
+    <button type="button" class="folder" [style.--i]="i" [class.active]="f.id === store.folderId()"
+            [class.unread]="f.unreadCount > 0" [attr.aria-current]="f.id === store.folderId() ? 'page' : null"
+            (click)="store.selectFolder(f.id); picked.emit()" [attr.title]="f.name">
+      <span class="ic"><app-icon [name]="icon(f.id)" /></span>
+      <span class="name">{{ f.name }}</span>
+      @if (f.id === 'drafts' ? f.totalCount : f.unreadCount) {
+        <span class="count">{{ f.id === 'drafts' ? f.totalCount : f.unreadCount }}</span>
+      }
+    </button>
+  } @empty {
+    @for (i of [1, 2, 3, 4, 5, 6]; track i) { <span class="folder skeleton"></span> }
+  }
+</nav>
+
+<p class="note">Correo interno: solo se puede escribir a direcciones <strong>&#64;amason.es</strong> (RN-19).</p>

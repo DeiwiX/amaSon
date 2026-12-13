@@ -1,0 +1,474 @@
+openapi: 3.1.0
+info:
+  title: amaSón ERP · API propuesta para correo y seguimiento (lo que el backend aún no tiene)
+  version: 0.2.0-propuesta
+  description: |
+    PROPUESTA del frontend para los módulos que el backend todavía no implementa:
+    seguimiento público de paquetes y correo interno. No está validada por el equipo de backend.
+
+    La sesión, los usuarios y los roles YA NO están aquí: el frontend usa el contrato real
+    del servidor, `backend/openapi/openapi.json` (módulo `ident`, sesión por cookie `amason_sesion`).
+    Si el backend implementa estos módulos, deberá adaptarlos a sus convenciones (ADR-0010:
+    snake_case, listados `{datos, pagina, tam, total}`, errores con `codigo`) y el front se ajustará.
+
+    Convenciones:
+    - Prefijo y versión en la ruta: /api/v1.
+    - JSON en camelCase (en Rust: `#[serde(rename_all = "camelCase")]`).
+    - Fechas en ISO 8601 UTC (`2026-12-11T10:42:00Z`).
+    - Identificadores como cadenas opacas (UUID o ULID) [VALIDAR].
+    - Errores en formato RFC 9457 (`application/problem+json`).
+    - Autenticación: la cookie de sesión del backend real (web) o Bearer (aplicación Tauri).
+servers:
+  - url: /api/v1
+    description: Mismo origen (web, con proxy en desarrollo)
+  - url: http://localhost:8080/api/v1
+    description: Backend local [VALIDAR puerto]
+
+tags:
+  - name: auth
+  - name: mail
+  - name: directory
+
+security:
+  - bearerAuth: []
+
+paths:
+  /seguimiento/pedidos/{numero}:
+    get:
+      tags: [auth]
+      summary: '[PROPUESTA] Seguimiento público por número de pedido (sin sesión ni código). En directo si quedan menos de 7 paradas'
+      description: |
+        Decisión del Product Owner del 13 dic 2026: basta el número de pedido, sin el código por
+        correo del PI-71 (RF-26, PI-70). Debe limitar intentos (429) para evitar enumeración.
+      security: []
+      parameters:
+        - { name: numero, in: path, required: true, schema: { type: string }, example: PED-2038 }
+      responses:
+        '200': { description: 'Número de pedido, código del envío, estado, historial y bloque live (paradas restantes, furgoneta, recorrido, minutos estimados). Ver src/app/features/tracking/tracking.api.ts' }
+        '404': { description: Pedido no encontrado (no_encontrado) }
+        '429': { description: Demasiadas consultas }
+
+  /mail/folders:
+    get:
+      tags: [mail]
+      summary: Carpetas del buzón con contadores
+      responses:
+        '200':
+          description: Carpetas
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/MailFolder' }
+
+  /mail/messages:
+    get:
+      tags: [mail]
+      summary: Listar mensajes de una carpeta (paginado, con búsqueda)
+      parameters:
+        - { name: folder, in: query, required: true, schema: { type: string, example: inbox } }
+        - { name: q, in: query, description: Texto a buscar en remitente, asunto y cuerpo, schema: { type: string } }
+        - { name: unreadOnly, in: query, schema: { type: boolean, default: false } }
+        - { name: from, in: query, description: Fecha mínima (ISO 8601), schema: { type: string, format: date-time } }
+        - { name: to, in: query, description: Fecha máxima (ISO 8601), schema: { type: string, format: date-time } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+      responses:
+        '200':
+          description: Página de mensajes, del más reciente al más antiguo
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MessagePage' }
+    post:
+      tags: [mail]
+      summary: Enviar un mensaje (solo a destinatarios internos, RN-19)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SendMessageRequest' }
+      responses:
+        '201':
+          description: Mensaje enviado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Message' }
+        '422': { $ref: '#/components/responses/Problem' }
+
+  /mail/messages/{messageId}:
+    parameters:
+      - { name: messageId, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [mail]
+      summary: Abrir un mensaje (no lo marca como leído; eso es un PATCH explícito)
+      responses:
+        '200':
+          description: Mensaje completo
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Message' }
+        '404': { $ref: '#/components/responses/Problem' }
+    patch:
+      tags: [mail]
+      summary: Marcar leído/no leído, destacar o mover a otra carpeta
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MessagePatch' }
+      responses:
+        '200':
+          description: Mensaje actualizado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MessageSummary' }
+    delete:
+      tags: [mail]
+      summary: Borrar definitivamente (solo desde la papelera)
+      responses:
+        '204': { description: Borrado }
+        '409': { $ref: '#/components/responses/Problem' }
+
+  /mail/messages/batch:
+    post:
+      tags: [mail]
+      summary: Acción sobre varios mensajes a la vez
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BatchActionRequest' }
+      responses:
+        '204': { description: Acción aplicada }
+
+  /mail/threads/{threadId}:
+    get:
+      tags: [mail]
+      summary: Conversación completa (mensaje original y respuestas)
+      parameters:
+        - { name: threadId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Mensajes del hilo en orden cronológico
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Message' }
+
+  /mail/drafts:
+    post:
+      tags: [mail]
+      summary: Guardar un borrador nuevo
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DraftRequest' }
+      responses:
+        '201':
+          description: Borrador guardado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Message' }
+
+  /mail/drafts/{draftId}:
+    put:
+      tags: [mail]
+      summary: Actualizar un borrador
+      parameters:
+        - { name: draftId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DraftRequest' }
+      responses:
+        '200':
+          description: Borrador actualizado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Message' }
+
+  /mail/attachments:
+    post:
+      tags: [mail]
+      summary: Subir un adjunto antes de enviar el mensaje [VALIDAR con PI-90]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '201':
+          description: Adjunto subido
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Attachment' }
+        '413': { $ref: '#/components/responses/Problem' }
+
+  /mail/attachments/{attachmentId}:
+    get:
+      tags: [mail]
+      summary: Descargar un adjunto
+      parameters:
+        - { name: attachmentId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Contenido del fichero
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+
+  /mail/unread-count:
+    get:
+      tags: [mail]
+      summary: No leídos totales y por carpeta (para los avisos, HU-08)
+      responses:
+        '200':
+          description: Contadores
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UnreadCount' }
+
+  /directory/recipients:
+    get:
+      tags: [directory]
+      summary: Buscar destinatarios internos (personas y departamentos)
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string, minLength: 2 } }
+        - { name: limit, in: query, schema: { type: integer, default: 10, maximum: 50 } }
+      responses:
+        '200':
+          description: Coincidencias
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Recipient' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Solo en la aplicación Tauri. En la web, la cookie amason_sesion del backend real.
+
+  responses:
+    Problem:
+      description: Error con formato RFC 9457
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+
+  schemas:
+    Problem:
+      type: object
+      required: [title, status]
+      properties:
+        type: { type: string, format: uri, example: 'https://amason.es/errors/validation' }
+        title: { type: string, example: Datos no válidos }
+        status: { type: integer, example: 422 }
+        detail: { type: string }
+        instance: { type: string }
+        code: { type: string, description: Código estable para el frontend, example: AUTH_INVALID_CREDENTIALS }
+        errors:
+          type: object
+          description: Errores por campo
+          additionalProperties:
+            type: array
+            items: { type: string }
+
+    AccountType:
+      type: string
+      enum: [employee, customer]
+
+    LoginRequest:
+      type: object
+      required: [email, password, accountType]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string, format: password, minLength: 8 }
+        accountType: { $ref: '#/components/schemas/AccountType' }
+        rememberMe: { type: boolean, default: false }
+        packageId: { type: string, description: '[VALIDAR] ID del paquete introducido en la primera pantalla', example: AMS-2041 }
+
+    AuthSession:
+      type: object
+      required: [accessToken, tokenType, expiresIn, user]
+      properties:
+        accessToken: { type: string }
+        tokenType: { type: string, enum: [Bearer] }
+        expiresIn: { type: integer, description: Segundos de vida del token de acceso, example: 900 }
+        user: { $ref: '#/components/schemas/User' }
+
+    User:
+      type: object
+      required: [id, fullName, email, accountType, roles, permissions]
+      properties:
+        id: { type: string }
+        fullName: { type: string }
+        email: { type: string, format: email }
+        accountType: { $ref: '#/components/schemas/AccountType' }
+        department: { type: [string, 'null'], example: Gestión }
+        roles: { type: array, items: { type: string }, description: Códigos de rol.codigo del modelo de datos, example: [JEFE_DEPTO, LOGISTICA] }
+        roleNames: { type: array, items: { type: string }, example: ['Jefe de departamento · Logística', 'Logística'] }
+        level: { type: integer, minimum: 0, maximum: 100, description: '[PROPUESTA] Nivel del rol más alto (rol.nivel). A más nivel, más opciones.', example: 70 }
+        position: { type: [string, 'null'], example: Jefe de logística }
+        permissions:
+          type: array
+          description: Permisos efectivos con el formato del modelo de datos, permiso.codigo = recurso.accion [VALIDAR con PI-67]
+          items: { type: string }
+          example: ['correo.consultar', 'correo.crear', 'envio.consultar', 'ruta.crear']
+
+    AccessRequest:
+      type: object
+      required: [fullName, email, department, password]
+      properties:
+        fullName: { type: string, maxLength: 120 }
+        email: { type: string, format: email, description: Debe ser del dominio corporativo }
+        department: { type: string }
+        password: { type: string, format: password, minLength: 8 }
+
+    AccessRequestReceipt:
+      type: object
+      required: [id, status]
+      properties:
+        id: { type: string }
+        status: { type: string, enum: [pending, approved, rejected] }
+
+    MailFolder:
+      type: object
+      required: [id, name, system, unreadCount, totalCount]
+      properties:
+        id: { type: string, example: inbox }
+        name: { type: string, example: Bandeja de entrada }
+        system:
+          type: boolean
+          description: true para inbox, sent, drafts, starred, archive, trash
+        unreadCount: { type: integer }
+        totalCount: { type: integer }
+
+    MailAddress:
+      type: object
+      required: [name, email]
+      properties:
+        userId: { type: [string, 'null'] }
+        name: { type: string }
+        email: { type: string, format: email }
+
+    Attachment:
+      type: object
+      required: [id, fileName, mimeType, sizeBytes]
+      properties:
+        id: { type: string }
+        fileName: { type: string }
+        mimeType: { type: string }
+        sizeBytes: { type: integer }
+
+    MessageSummary:
+      type: object
+      required: [id, threadId, folderId, from, to, subject, snippet, sentAt, isRead, isStarred, hasAttachments]
+      properties:
+        id: { type: string }
+        threadId: { type: string }
+        folderId: { type: string }
+        from: { $ref: '#/components/schemas/MailAddress' }
+        to: { type: array, items: { $ref: '#/components/schemas/MailAddress' } }
+        subject: { type: string }
+        snippet: { type: string, description: Primeros ~140 caracteres del cuerpo en texto plano }
+        sentAt: { type: string, format: date-time }
+        isRead: { type: boolean }
+        isStarred: { type: boolean }
+        hasAttachments: { type: boolean }
+
+    Message:
+      allOf:
+        - $ref: '#/components/schemas/MessageSummary'
+        - type: object
+          required: [cc, bodyText, attachments]
+          properties:
+            cc: { type: array, items: { $ref: '#/components/schemas/MailAddress' } }
+            bcc:
+              type: array
+              description: Solo visible para el remitente
+              items: { $ref: '#/components/schemas/MailAddress' }
+            bodyText: { type: string }
+            bodyHtml:
+              type: [string, 'null']
+              description: HTML ya saneado por el servidor [VALIDAR]
+            inReplyTo: { type: [string, 'null'] }
+            attachments: { type: array, items: { $ref: '#/components/schemas/Attachment' } }
+
+    MessagePage:
+      type: object
+      required: [items, page, pageSize, total]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/MessageSummary' } }
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+
+    SendMessageRequest:
+      type: object
+      required: [to, subject, bodyText]
+      properties:
+        to: { type: array, minItems: 1, items: { type: string, format: email } }
+        cc: { type: array, items: { type: string, format: email } }
+        bcc: { type: array, items: { type: string, format: email } }
+        subject: { type: string, maxLength: 255 }
+        bodyText: { type: string }
+        bodyHtml: { type: [string, 'null'] }
+        attachmentIds: { type: array, items: { type: string } }
+        inReplyTo: { type: [string, 'null'], description: Id del mensaje al que se responde }
+        draftId: { type: [string, 'null'], description: Si se envía un borrador, se elimina de Borradores }
+
+    DraftRequest:
+      type: object
+      properties:
+        to: { type: array, items: { type: string, format: email } }
+        cc: { type: array, items: { type: string, format: email } }
+        bcc: { type: array, items: { type: string, format: email } }
+        subject: { type: string }
+        bodyText: { type: string }
+        bodyHtml: { type: [string, 'null'] }
+        attachmentIds: { type: array, items: { type: string } }
+        inReplyTo: { type: [string, 'null'] }
+
+    MessagePatch:
+      type: object
+      minProperties: 1
+      properties:
+        isRead: { type: boolean }
+        isStarred: { type: boolean }
+        folderId: { type: string, description: Mover a esta carpeta (trash = papelera) }
+
+    BatchActionRequest:
+      type: object
+      required: [ids, action]
+      properties:
+        ids: { type: array, minItems: 1, maxItems: 200, items: { type: string } }
+        action: { type: string, enum: [markRead, markUnread, star, unstar, move, trash, restore] }
+        folderId: { type: string, description: Obligatorio con action=move }
+
+    UnreadCount:
+      type: object
+      required: [total, byFolder]
+      properties:
+        total: { type: integer }
+        byFolder:
+          type: object
+          additionalProperties: { type: integer }
+
+    Recipient:
+      type: object
+      required: [kind, name, email]
+      properties:
+        kind: { type: string, enum: [user, department] }
+        id: { type: string }
+        name: { type: string }
+        email: { type: string, format: email }
+        department: { type: [string, 'null'] }

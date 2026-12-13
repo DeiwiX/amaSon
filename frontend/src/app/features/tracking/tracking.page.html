@@ -1,0 +1,89 @@
+<header class="top">
+  <a class="brand" routerLink="/paquete" aria-label="Consultar otro pedido"><span class="logo"><app-icon name="logo" [size]="17" [stroke]="2.2" /></span>amaSón</a>
+  <a class="login" routerLink="/login"><app-icon name="user" [size]="16" />Iniciar sesión</a>
+</header>
+
+<main>
+  @if (error()) {
+    <section class="card empty anim-fade-up">
+      <span class="big-ic"><app-icon name="box" [size]="26" /></span>
+      <h1>{{ error() }}</h1>
+      <a class="primary" routerLink="/paquete">Probar con otro número</a>
+    </section>
+  } @else if (!data()) {
+    <section class="card sk" aria-busy="true" aria-label="Cargando seguimiento"></section>
+  } @else {
+    @let t = data()!;
+    <section class="card head anim-fade-up">
+      <div>
+        <span class="kicker">Seguimiento del pedido</span>
+        <h1 class="code">{{ t.orderNumber }}</h1>
+        <p class="dest"><app-icon name="box" [size]="15" />Envío {{ t.trackingCode }}</p>
+        <p class="dest"><app-icon name="route" [size]="15" />Destino: {{ t.destination.label || '—' }}</p>
+      </div>
+      <div class="state">
+        <span class="chip" [class]="'chip ' + t.status.code">{{ t.status.name }}</span>
+        @if (t.deliveredAt) {
+          <span class="eta">Entregado el {{ t.deliveredAt | date: "d 'de' MMMM, HH:mm" }}</span>
+        } @else if (t.live.enabled) {
+          <span class="eta">Llega en unos <strong>{{ t.live.etaMinutes }} min</strong></span>
+        } @else if (t.estimatedDelivery) {
+          <span class="eta">Entrega prevista: {{ t.estimatedDelivery | date: "EEEE d 'de' MMMM" }}</span>
+        }
+      </div>
+    </section>
+
+    <section class="card journey anim-fade-up" aria-labelledby="journey-h">
+      <h2 id="journey-h">Recorrido del paquete</h2>
+      <app-journey [tracking]="t" />
+    </section>
+
+    @if (t.live.enabled) {
+      <section class="card live anim-fade-up" aria-labelledby="live-h">
+        <div class="live-bar">
+          <span class="dot" aria-hidden="true"></span>
+          <h2 id="live-h">Seguimiento en directo</h2>
+          <span class="stops"><strong>{{ t.live.stopsRemaining }}</strong> {{ t.live.stopsRemaining === 1 ? 'parada' : 'paradas' }} hasta tu entrega</span>
+        </div>
+        <app-live-map class="map" [vehicle]="t.live.vehicle" [destination]="t.live.destination" [path]="t.live.path" [durationMs]="refreshMs" />
+        <p class="fine">
+          Posición actualizada cada {{ refreshSeconds }} s.
+          @if (t.live.source === 'linea') { Ruta aproximada (el servicio de rutas no respondió). }
+          @if (t.notification.sent) { · Te enviamos este seguimiento por {{ t.notification.channel }} el {{ t.notification.at | date: 'd/M HH:mm' }}. }
+        </p>
+      </section>
+    } @else if (t.live.stopsRemaining !== null) {
+      <section class="card wait anim-fade-up">
+        <span class="big-ic"><app-icon name="truck" [size]="24" /></span>
+        <div>
+          <h2>Tu paquete va en el reparto de hoy</h2>
+          <p>Quedan <strong>{{ t.live.stopsRemaining }} paradas</strong> antes de la tuya. Cuando queden menos de {{ t.live.threshold }}
+            activaremos el seguimiento en directo en el mapa y te lo enviaremos.</p>
+          <div class="meter" [attr.aria-label]="'Faltan ' + (t.live.stopsRemaining - t.live.threshold + 1) + ' paradas para activarlo'">
+            <span [style.width.%]="meter()"></span>
+          </div>
+        </div>
+      </section>
+    }
+
+    <section class="card timeline-card anim-fade-up" aria-labelledby="hist-h">
+      <h2 id="hist-h">Historial</h2>
+      <ol class="timeline">
+        @for (e of reversedEvents(); track $index; let first = $first) {
+          <li [class.now]="first">
+            <span class="tl-dot" aria-hidden="true"></span>
+            <div><strong>{{ e.name }}</strong>@if (e.place) { <span class="muted"> · {{ e.place }}</span> }
+              @if (e.note) { <span class="muted"> · {{ e.note }}</span> }
+              <span class="when">{{ e.at | date: "d MMM, HH:mm" }}</span></div>
+          </li>
+        }
+      </ol>
+    </section>
+
+    <p class="actions">
+      <a routerLink="/paquete">Consultar otro pedido</a>
+      <span aria-hidden="true">·</span>
+      <a routerLink="/login">¿Trabajas en amaSón o tienes cuenta? Inicia sesión</a>
+    </p>
+  }
+</main>

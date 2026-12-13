@@ -1,0 +1,87 @@
+@if (!mobile()) {
+  <div class="head">
+    <h1>{{ title() }}</h1>
+    <span class="count">{{ countLabel() }}</span>
+  </div>
+}
+
+<div role="toolbar" aria-label="Acciones sobre los seleccionados" class="toolbar">
+  @if (!mobile() || checkedIds().length) {
+    <button type="button" class="icon-btn" (click)="store.toggleAll()" [attr.aria-pressed]="store.allChecked()" aria-label="Seleccionar todos">
+      <span class="box" [class.on]="store.allChecked()">@if (store.allChecked()) { <app-icon name="check" [size]="12" [stroke]="3.5" /> }</span>
+    </button>
+  }
+  @if (checkedIds().length) {
+    <button type="button" class="icon-btn" title="Marcar como leídos" aria-label="Marcar como leídos" (click)="store.markRead(checkedIds(), true)"><app-icon name="mail" /></button>
+    @if (store.folderId() === 'trash') {
+      <button type="button" class="icon-btn" title="Restaurar" aria-label="Restaurar seleccionados" (click)="store.move(checkedIds(), 'restore')"><app-icon name="restore" /></button>
+    } @else {
+      <button type="button" class="icon-btn" title="Archivar" aria-label="Archivar seleccionados" (click)="store.move(checkedIds(), 'archive')"><app-icon name="archive" /></button>
+      <button type="button" class="icon-btn" title="Eliminar" aria-label="Mover seleccionados a la papelera" (click)="store.move(checkedIds(), 'trash')"><app-icon name="trash" /></button>
+    }
+    <span class="selected anim-fade-in">{{ checkedIds().length === 1 ? '1 seleccionado' : checkedIds().length + ' seleccionados' }}</span>
+  } @else {
+    <div role="group" aria-label="Filtrar" class="chips">
+      <button type="button" class="chip" [class.on]="!store.unreadOnly()" (click)="store.setUnreadOnly(false)">Todos</button>
+      <button type="button" class="chip" [class.on]="store.unreadOnly()" (click)="store.setUnreadOnly(true)">No leídos</button>
+    </div>
+    @if (mobile()) { <span class="count m-count">{{ countLabel() }}</span> }
+    <button type="button" class="icon-btn refresh" [class.spin]="store.loadingList()" title="Actualizar" aria-label="Actualizar" (click)="store.refresh()"><app-icon name="refresh" /></button>
+  }
+</div>
+
+<div class="rows" [attr.aria-busy]="store.loadingList()">
+  @if (store.listError(); as err) {
+    <div class="empty anim-fade-up">
+      <strong>{{ err.title }}</strong>
+      <button type="button" class="chip on" (click)="store.loadList()">Reintentar</button>
+    </div>
+  } @else if (!store.page() && store.loadingList()) {
+    @for (i of [1, 2, 3, 4, 5]; track i) { <div class="row skeleton"></div> }
+  } @else {
+    @for (m of store.items(); track m.id; let i = $index) {
+      <div class="row" [style.--i]="i" [class.unread]="!m.isRead" [class.active]="m.id === store.selectedId()" [class.checked]="store.checked().has(m.id)">
+        @if (mobile()) {
+          <!-- Móvil: el avatar sirve para seleccionar, como en Gmail. -->
+          <button type="button" class="avatar" [class]="toneFor(m.from.email)" [class.on]="store.checked().has(m.id)" (click)="store.toggleCheck(m.id)"
+                  [attr.aria-pressed]="store.checked().has(m.id)" [attr.aria-label]="'Seleccionar: ' + (m.subject || 'sin asunto')">
+            @if (store.checked().has(m.id)) { <app-icon name="check" [size]="18" [stroke]="3" class="anim-pop-in" /> } @else { {{ initials(avatarName(m)) }} }
+          </button>
+        } @else {
+          <div class="side">
+            <button type="button" class="icon-btn small" (click)="store.toggleCheck(m.id)"
+                    [attr.aria-pressed]="store.checked().has(m.id)" [attr.aria-label]="'Seleccionar: ' + (m.subject || 'sin asunto')">
+              <span class="box" [class.on]="store.checked().has(m.id)">@if (store.checked().has(m.id)) { <app-icon name="check" [size]="12" [stroke]="3.5" /> }</span>
+            </button>
+            <ng-container *ngTemplateOutlet="star; context: { $implicit: m }" />
+          </div>
+        }
+        <button type="button" class="main" (click)="store.open(m)">
+          <span class="line">
+            <span class="who" [class.draft]="m.folderId === 'drafts'">{{ who(m) }}</span>
+            <span class="meta">
+              @if (m.hasAttachments) { <app-icon name="clip" [size]="14" /> }
+              <span class="date">{{ date(m.sentAt) }}</span>
+            </span>
+          </span>
+          <span class="subject">{{ m.subject || '(sin asunto)' }}</span>
+          <span class="snippet">{{ m.snippet }}</span>
+        </button>
+        @if (mobile()) { <ng-container *ngTemplateOutlet="star; context: { $implicit: m }" /> }
+      </div>
+    } @empty {
+      <div class="empty anim-fade-up">
+        <span class="empty-ic"><app-icon name="inbox" [size]="30" [stroke]="1.6" /></span>
+        <strong>{{ store.query() ? 'Sin resultados' : store.unreadOnly() ? 'Todo leído' : 'Carpeta vacía' }}</strong>
+        <span>{{ store.query() ? 'Ningún correo coincide con «' + store.query() + '».' : 'No hay correos aquí.' }}</span>
+      </div>
+    }
+  }
+</div>
+
+<ng-template #star let-m>
+  <button type="button" class="icon-btn small star" [class.on]="m.isStarred" (click)="store.toggleStar(m.id, m.isStarred)"
+          [attr.aria-pressed]="m.isStarred" [attr.aria-label]="m.isStarred ? 'Quitar de destacados' : 'Destacar'">
+    <app-icon name="star" [size]="mobile() ? 20 : 17" [filled]="m.isStarred" />
+  </button>
+</ng-template>

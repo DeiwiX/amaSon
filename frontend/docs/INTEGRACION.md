@@ -1,0 +1,96 @@
+# Integración frontend ↔ backend · amaSón
+
+> El acceso (sesión, usuarios, roles, módulos) usa el **contrato real** del servidor:
+> `backend/openapi/openapi.json`. Correo y seguimiento siguen siendo **[PROPUESTA]**
+> (`docs/api/openapi.yaml`) porque el backend aún no tiene esos módulos.
+
+## 1. Qué es verificado y qué es propuesta
+
+| Tipo | Contenido |
+|---|---|
+| **Verificado en el repositorio** | Rutas, cuerpos y errores de `ident` y del núcleo en `backend/openapi/openapi.json`; sesión web por cookie `amason_sesion` (ADR-0009); listados `{datos, pagina, tam, total}` y errores RFC 9457 con `codigo` (ADR-0010); roles y departamentos de la migración inicial; matriz de permisos aprobada `docs/requisitos/permisos/matriz-permisos.csv` |
+| **PROVISIONAL** | Los permisos del usuario se deducen de sus roles con la matriz (ver §4), porque `GET /ident/sesion` no los devuelve. Depende de PI-67 |
+| **[PROPUESTA]** | Correo interno (`/mail/*`, `/directory/*`) y seguimiento público por número de pedido, sin cuenta ni código (`/seguimiento/pedidos/{numero}`; decisión del 13 dic 2026 sobre el PI-71) |
+| **Pendiente** | PI-86 (correo propio, proveedor o simulado), PI-90 (adjuntos), PI-68 (alta de usuarios), PI-69 (recuperar contraseña) |
+
+**No probado contra el servidor Rust en marcha**: se ha comprobado contra el contrato, con pruebas y con el simulado. Falta una prueba real con `cargo run -p servidor` (ver §2).
+
+## 2. Cómo arrancar
+
+```powershell
+npm ci
+npm start                # simulado en memoria → http://localhost:4200
+npm run start:servidor   # servidor real por proxy → http://localhost:4200
+npm run start:demo       # servidor real + correo y seguimiento simulados → http://localhost:4200
+npm test                 # pruebas (Vitest)
+npm run permisos         # regenera los permisos desde la matriz aprobada
+```
+
+| Comando | Entorno | Backend |
+|---|---|---|
+| `npm start` | `environment.development.ts` | **Simulado**, en memoria (`mockBackend: MOCK_SETUP`) |
+| `npm run start:servidor` | `environment.servidor.ts` | **Real**: `/api` por `proxy.conf.json` a `http://localhost:8080` |
+| `npm run start:demo` | `environment.demo.ts` | **Real** para `ident` (como `servidor`); correo y seguimiento por número de pedido **simulados** en el navegador (`core/mock/demo-backend.ts`). Solo para demostraciones **[PROVISIONAL]** |
+| `ng build` (producción) | `environment.ts` | **Real**, mismo dominio bajo `/api/v1` |
+
+- Para el servidor real, en `backend/` (detalles en `backend/README.md`): `.env` con `AMASON_BD_URL` y `AMASON_MODULOS=ident`; `cargo run -p servidor -- migrar`; la primera vez, `cargo run -p servidor -- alta-superadmin <correo> "<Nombre>"`; y `cargo run -p servidor`. El proxy hace que la cookie (`SameSite=Strict`, `Path=/api`) funcione en desarrollo.
+- Usuarios de prueba del simulado: en `src/app/core/mock/mock-data.ts` (`MOCK_USERS`); la contraseña es la constante `MOCK_PASSWORD`. El botón del login rellena la cuenta del administrador. `nerea.castro@amason.es` tiene que cambiar la contraseña inicial.
+- **El simulado no entra en producción ni en `servidor`**: solo lo importa `environment.development.ts` (vía `core/mock/mock-setup.ts`).
+- El simulado guarda la sesión en memoria: al recargar la página hay que volver a entrar.
+
+## 3. Estructura de la capa de conexión
+
+| Fichero | Qué hace |
+|---|---|
+| `core/auth/ident.models.ts` | Tipos del contrato real (`RespuestaSesionActual`, `Pagina<T>`, `Problema`…) |
+| `core/auth/auth.service.ts` | `POST/GET/DELETE /ident/sesion`, `cambiar-contrasena`, `GET /modulos`; usuario en una señal |
+| `core/auth/auth.interceptor.ts` | `withCredentials` en nuestra API; 401 → login; 409 con contraseña inicial → `/cambiar-contrasena` |
+| `core/auth/app-modules.ts` | Opciones del menú por permiso y `IdentApi` (`/ident/usuarios`, `/ident/roles`) |
+| `core/auth/matriz-permisos.ts` | **Generado** por `npm run permisos` desde la matriz aprobada. No se edita a mano |
+| `core/api/api-error.ts` | Traduce el `Problema` del servidor (`codigo`, `campo`) a mensajes |
+| `core/mock/` | Simulado (solo desarrollo y pruebas) |
+
+## 4. Cómo se decide lo que ve cada usuario
+
+1. Tras entrar, `GET /api/v1/ident/sesion` da los roles (`rol` + `departamento`), `es_superadministrador` y `debe_cambiar_contrasena`.
+2. **PROVISIONAL:** los permisos salen de `PERMISOS_POR_ROL` (matriz aprobada); el superadministrador tiene todos. Si el servidor añade `permisos: string[]` a esa respuesta, el front los usa directamente y la matriz deja de hacer falta. **[PROPUESTA al backend]**: añadirlo, porque solo el servidor conoce los permisos concedidos a mano (RF-14) y los de alcance por departamento.
+3. `GET /api/v1/modulos` dice qué módulos están activos. Una opción con permiso cuyo módulo no está activo aparece en el panel como «Pendiente en el servidor». El correo solo se ofrece si el módulo `correo` está activo y se tiene `correo.mi_buzon_usar`.
+4. El servidor vuelve a comprobar cada permiso (403 `prohibido`): la interfaz solo oculta, no protege.
+
+## 5. Preguntas para el backend [VALIDAR]
+
+1. ¿Podéis añadir `permisos` a `GET /ident/sesion`? (§4)
+2. CORS y orígenes de Tauri (`tauri://localhost`, `http://tauri.localhost`) para la aplicación, que usará `tipo: "aplicacion"` y Bearer.
+3. Correo interno y seguimiento público: ¿los implementáis con la propuesta de `docs/api/openapi.yaml` adaptada a vuestras convenciones?
+4. ¿Habrá protección CSRF además de `SameSite=Strict`? Si es con cabecera, el front la añadiría en el interceptor.
+
+## 6. Flujo de entrada
+
+1. `/paquete` es la primera pantalla pública (seguimiento sin cuenta, [PROPUESTA]). Si el módulo de envíos no está activo, lo avisa y ofrece iniciar sesión.
+2. `/login` ya no exige un paquete: trabajadores, clientes y comercios entran con su correo.
+3. Con la contraseña inicial, el servidor responde 409 a todo salvo la sesión: el front lleva a `/cambiar-contrasena` (10 a 128 caracteres, distinta del correo).
+
+## Versión móvil y animaciones
+
+- Por debajo de 720 px (`Viewport.mobile`) el correo cambia a la versión móvil:
+  cabecera con buscador, lista con avatares, lectura a pantalla completa,
+  redactar a pantalla completa, botón flotante y menú de carpetas lateral.
+- Las animaciones respetan `prefers-reduced-motion`.
+
+## Seguimiento público del paquete y mapas (OpenStreetMap)  [PROPUESTA · VALIDAR con backend]
+
+**Flujo:** `/paquete` → **`/seguimiento/:id`** (público, sin cuenta) → opcionalmente «Iniciar sesión» (`/login`; el ID del paquete ya está guardado).
+
+**Regla de las 7 paradas:** si el paquete va en una ruta de hoy y quedan **menos de 7 paradas pendientes** hasta la suya (incluida), se activa el **seguimiento en directo** y **se envía el aviso** con el enlace al destinatario. El umbral está en `parametro.seguimiento.umbral_paradas`. El aviso se registra una sola vez por envío en `notificacion` (`evento = 'seguimiento_en_directo'`, `canal = 'correo'`, `destino_externo` = email del destinatario).
+- [VALIDAR] El envío real del correo externo no está hecho: el correo de la plataforma es solo interno (RN-19), así que hace falta decidir con qué servicio salen los avisos a clientes.
+- Con 7 o más paradas, la página muestra cuántas quedan y una barra de progreso, y vuelve a consultar cada 30 s hasta que se activa. En directo refresca cada 4 s y, entre actualizaciones, la furgoneta se anima de forma continua por las calles del recorrido (sin saltos).
+
+**Mapas y rutas:**
+- Mapa: **Leaflet** con las teselas de **OpenStreetMap** (`tile.openstreetmap.org`), con su atribución obligatoria.
+- Rutas por calles: **OSRM** (`router.project-osrm.org`), que calcula sobre datos de OpenStreetMap. El servidor las pediría y guardaría; si OSRM no responde, se dibujan líneas rectas (`live.source = 'linea'`).
+- Los servidores públicos de OSM y OSRM solo valen para desarrollo y demos, porque tienen límites de uso. En producción habría que montar OSRM propio o contratar un proveedor de teselas.
+
+**Endpoint:** `GET /seguimiento/pedidos/{numero}` (sin sesión, máximo 120 consultas por minuto por IP). Devuelve el número de pedido, el código del envío que lo lleva, el estado, el historial visible para el cliente, el destino solo con CP y localidad, y `live` (paradas restantes, furgoneta, destino aproximado a ~100 m, recorrido pendiente y minutos estimados).
+- [VALIDAR privacidad] Cualquiera con el ID ve la posición de la furgoneta y el recorrido. Se ocultan las demás paradas y la dirección exacta.
+
+**Paquetes de prueba del simulado:** AMS-2038 (en directo), AMS-2017 y AMS-2041.

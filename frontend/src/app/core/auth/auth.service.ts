@@ -1,0 +1,144 @@
+import { HttpClient } from '@angular/common/http';
+import { Injectable, computed, inject, signal } from '@angular/core';
+import { Observable, catchError, map, of, switchMap, tap } from 'rxjs';
+import { API_CONFIG, apiUrl } from '../api/api-config';
+import { LoginRequest, User } from './auth.models';
+import { InfoModulo, PeticionSesion, RespuestaSesion, RespuestaSesionActual } from './ident.models';
+import { PERMISOS_POR_ROL, TODOS_LOS_PERMISOS } from './matriz-permisos';
+
+/** Rutas de sesión: un 401 en ellas es la respuesta esperada, no una sesión caducada. */
+export const SESSION_PATHS = ['/ident/sesion', '/modulos', '/salud'];
+
+/** Rutas públicas por prefijo (seguimiento por número de pedido, sin sesión). [PROPUESTA: aún no están en el backend] */
+export const PUBLIC_PATH_PREFIXES = ['/seguimiento/'];
+
+/**
+ * Sesión web con el backend real (ADR-0009): la identifica la cookie HttpOnly `amason_sesion`,
+ * que el navegador envía solo. El frontend nunca ve ni guarda el token.
+ *
+ *   POST   /api/v1/ident/sesion                     iniciar sesión
+ *   GET    /api/v1/ident/sesion                     quién soy (también al recargar la página)
+ *   DELETE /api/v1/ident/sesion                     cerrar sesión
+ *   POST   /api/v1/ident/sesion/cambiar-contrasena  cambiar la contraseña propia
+ *   GET    /api/v1/modulos                          módulos activos en el servidor
+ */
+@Injectable({ providedIn: 'root' })
+export class AuthService {
+  private readonly http = inject(HttpClient);
+  private readonly config = inject(API_CONFIG);
+
+  private readonly currentUser = signal<User | null>(null);
+  /** Códigos de los módulos activos en el servidor; null si no se sabe (no se oculta nada). */
+  private readonly modules = signal<string[] | null>(null);
+  /** Módulos que responde el simulado del navegador (versión «simulado»), no el servidor. */
+  private readonly simulated = signal<string[]>([]);
+
+  readonly user = this.currentUser.asReadonly();
+  readonly activeModules = this.modules.asReadonly();
+  readonly isAuthenticated = computed(() => this.currentUser() !== null);
+
+  login(request: LoginRequest): Observable<User> {
+    const body: PeticionSesion = { correo: request.email.trim(), contrasena: request.password, tipo: 'web' };
+    return this.http
+      .post<RespuestaSesion>(apiUrl(this.config, '/ident/sesion'), body)
+      .pipe(switchMap(() => this.me()));
+  }
+
+  /** Lee la sesión vigente (la cookie la identifica) y la guarda. */
+  me(): Observable<User> {
+    return this.http
+      .get<RespuestaSesionActual>(apiUrl(this.config, '/ident/sesion'))
+      .pipe(map(toUser), tap((user) => this.currentUser.set(user)));
+  }
+
+  /** Al arrancar la app: módulos activos y, si la cookie sigue valiendo, la sesión. Nunca falla. */
+  restoreSession(): Observable<boolean> {
+    return this.loadModules().pipe(
+      switchMap(() => this.me()),
+      map(() => true),
+      catchError(() => {
+        this.currentUser.set(null);
+        return of(false);
+      }),
+    );
+  }
+
+  loadModules(): Observable<string[] | null> {
+    return this.http.get<InfoModulo[]>(apiUrl(this.config, '/modulos')).pipe(
+      tap((list) => this.simulated.set(list.filter((m) => m.version === 'simulado').map((m) => m.codigo))),
+      map((list) => list.map((m) => m.codigo)),
+      catchError(() => of(null)),
+      tap((codes) => this.modules.set(codes)),
+    );
+  }
+
+  logout(): Observable<void> {
+    return this.http.delete<void>(apiUrl(this.config, '/ident/sesion')).pipe(
+      catchError(() => of(undefined)),
+      tap(() => this.clearSession()),
+      map(() => undefined),
+    );
+  }
+
+  /** Cambia la contraseña propia; el servidor cierra las demás sesiones del usuario. */
+  changePassword(current: string, next: string): Observable<User> {
+    return this.http
+      .post<void>(apiUrl(this.config, '/ident/sesion/cambiar-contrasena'), {
+        contrasena_actual: current,
+        contrasena_nueva: next,
+      })
+      .pipe(switchMap(() => this.me()));
+  }
+
+  hasPermission(permission: string): boolean {
+    return this.currentUser()?.permissions.includes(permission) ?? false;
+  }
+
+  /** true si el servidor tiene el módulo activo (o si no se ha podido saber). */
+  isModuleActive(code: string): boolean {
+    const list = this.modules();
+    return list === null || list.includes(code);
+  }
+
+  /** true si el módulo lo responde el simulado del navegador (desarrollo o demo), no el servidor. */
+  isModuleSimulated(code: string): boolean {
+    return this.simulated().includes(code);
+  }
+
+  /** El correo se ofrece si el usuario tiene el permiso y el servidor tiene el módulo. */
+  canUseMail(): boolean {
+    return this.hasPermission('correo.mi_buzon_usar') && this.isModuleActive('correo');
+  }
+
+  /** Pantalla de inicio: contraseña pendiente, correo si puede usarlo, y si no su panel. */
+  homeUrl(): string {
+    const user = this.currentUser();
+    if (!user) return '/paquete';
+    if (user.mustChangePassword) return '/cambiar-contrasena';
+    return this.canUseMail() ? '/correo' : '/panel';
+  }
+
+  /** Borra la sesión local sin llamar al servidor (p. ej. cuando el servidor responde 401). */
+  clearSession(): void {
+    this.currentUser.set(null);
+  }
+}
+
+function toUser(s: RespuestaSesionActual): User {
+  const roles = s.roles.map((r) => r.rol);
+  // PROVISIONAL: el backend aún no envía los permisos; se deducen de la matriz aprobada.
+  const permissions = s.permisos ?? (s.es_superadministrador
+    ? [...TODOS_LOS_PERMISOS]
+    : [...new Set(roles.flatMap((r) => PERMISOS_POR_ROL[r] ?? []))]);
+  return {
+    id: s.usuario.id,
+    fullName: s.usuario.nombre_visible,
+    email: s.correo,
+    roles,
+    roleAssignments: s.roles.map((r) => ({ role: r.rol, department: r.departamento ?? null })),
+    department: s.roles.find((r) => r.departamento)?.departamento ?? null,
+    isSuperAdmin: s.es_superadministrador,
+    mustChangePassword: s.debe_cambiar_contrasena,
+    permissions,
+  };
+}
