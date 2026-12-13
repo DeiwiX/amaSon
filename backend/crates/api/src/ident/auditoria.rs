@@ -1,0 +1,272 @@
+//! Ruta de consulta de la auditoría (propuesta, ADR-0010).
+//!
+//! Quién ve qué apuntes lo decide [`ident::auditoria`]; aquí solo se valida el formato de los
+//! filtros y se traduce el resultado.
+
+use axum::extract::State;
+use axum::routing::get;
+use axum::{Json, Router};
+use chrono::{DateTime, Days, NaiveDate, NaiveTime, SecondsFormat, Utc};
+use ident::auditoria::{ApunteAuditoria, FiltroConsulta};
+use nucleo::ErrorNucleo;
+use nucleo::auditoria::{Accion, ResultadoAccion};
+use serde::{Deserialize, Serialize};
+use utoipa::{IntoParams, ToSchema};
+
+use super::gestion::Consulta;
+use super::{SesionActual, servicio};
+use crate::error::ErrorApi;
+use crate::estado::EstadoApp;
+
+/// Rutas de auditoría, relativas a `/api/v1/ident`.
+pub(super) fn rutas() -> Router<EstadoApp> {
+    Router::new().route("/auditoria", get(consultar_auditoria))
+}
+
+/// Filtros y página de la consulta de auditoría.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ConsultaAuditoria {
+    /// Página, empezando en 1. Por defecto, 1.
+    pub pagina: Option<u32>,
+    /// Elementos por página, entre 1 y 200. Por defecto, 50.
+    pub tam: Option<u32>,
+    /// Desde este instante, incluido: fecha (AAAA-MM-DD, en UTC) o fecha y hora ISO 8601.
+    #[param(example = "2026-12-01")]
+    pub desde: Option<String>,
+    /// Hasta este instante: una fecha incluye el día entero; una fecha y hora queda excluida.
+    #[param(example = "2026-12-31")]
+    pub hasta: Option<String>,
+    /// Identificador del usuario que hizo la operación.
+    pub usuario: Option<String>,
+    /// Código del módulo que registró el apunte.
+    #[param(example = "ident")]
+    pub modulo: Option<String>,
+    /// `acceso`, `consulta`, `alta`, `modificacion`, `baja`, `eliminacion`, `descarga`,
+    /// `permiso`, `inicio_sesion` o `fallo_sesion`.
+    pub accion: Option<String>,
+    /// Tabla u objeto afectado.
+    #[param(example = "ident_usuario")]
+    pub entidad: Option<String>,
+    /// Identificador del registro afectado.
+    pub entidad_id: Option<String>,
+    /// Código del departamento del dato afectado.
+    #[param(example = "VENT")]
+    pub departamento: Option<String>,
+    /// `ok`, `denegado` o `error`.
+    pub resultado: Option<String>,
+}
+
+/// Quién hizo la operación.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct AutorApunte {
+    /// Identificador, como texto.
+    pub id: String,
+    /// No se envían si la cuenta ya no existe.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub correo: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub nombre_visible: Option<String>,
+}
+
+/// Apunte de auditoría.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ApunteApi {
+    /// Identificador, como texto.
+    pub id: String,
+    /// Cuándo, en UTC (ISO 8601).
+    pub momento: String,
+    /// No se envía en procesos automáticos ni cuando no se conoce al autor.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub usuario: Option<AutorApunte>,
+    pub modulo: String,
+    pub accion: String,
+    pub entidad: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub entidad_id: Option<String>,
+    /// Código del departamento del dato afectado, si lo tiene.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub departamento: Option<String>,
+    /// Estado anterior y posterior. Nunca llevan contraseñas ni tokens.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(value_type = Option<Object>)]
+    pub valores_antes: Option<serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(value_type = Option<Object>)]
+    pub valores_despues: Option<serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ip: Option<String>,
+    /// `ok`, `denegado` o `error`.
+    pub resultado: String,
+}
+
+impl From<ApunteAuditoria> for ApunteApi {
+    fn from(a: ApunteAuditoria) -> Self {
+        Self {
+            id: a.id.to_string(),
+            momento: a.momento.to_rfc3339_opts(SecondsFormat::Millis, true),
+            usuario: a.autor.map(|u| AutorApunte {
+                id: u.id.to_string(),
+                correo: u.login,
+                nombre_visible: u.nombre_visible,
+            }),
+            modulo: a.modulo,
+            accion: a.accion,
+            entidad: a.entidad,
+            entidad_id: a.entidad_id,
+            departamento: a.departamento,
+            valores_antes: a.valores_antes,
+            valores_despues: a.valores_despues,
+            ip: a.ip,
+            resultado: a.resultado,
+        }
+    }
+}
+
+/// Página de la auditoría.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PaginaAuditoria {
+    pub datos: Vec<ApunteApi>,
+    pub pagina: u32,
+    pub tam: u32,
+    /// Apuntes que cumplen el filtro, en todas las páginas.
+    pub total: u64,
+}
+
+/// Interpreta una fecha o una fecha y hora. De una fecha sola toma el inicio del día o, si
+/// `dia_entero`, el inicio del día siguiente (para que «hasta» incluya ese día).
+fn instante(campo: &str, texto: &str, dia_entero: bool) -> Result<DateTime<Utc>, ErrorNucleo> {
+    if let Ok(t) = DateTime::parse_from_rfc3339(texto) {
+        return Ok(t.with_timezone(&Utc));
+    }
+    NaiveDate::parse_from_str(texto, "%Y-%m-%d")
+        .ok()
+        .and_then(|dia| {
+            if dia_entero {
+                dia.checked_add_days(Days::new(1))
+            } else {
+                Some(dia)
+            }
+        })
+        .map(|dia| dia.and_time(NaiveTime::MIN).and_utc())
+        .ok_or_else(|| {
+            ErrorNucleo::validacion(
+                campo,
+                "debe ser una fecha AAAA-MM-DD o una fecha y hora ISO 8601",
+            )
+        })
+}
+
+/// Consulta la auditoría, del apunte más reciente al más antiguo (permiso `ident.auditoria_ver`).
+///
+/// Administración ve todos los apuntes. Un jefe ve los de datos de su departamento y los de lo
+/// que hacen quienes tienen un rol en él. Cada consulta queda, a su vez, apuntada: para que las
+/// páginas no se desplacen al avanzar, conviene fijar `hasta` en la primera petición.
+#[utoipa::path(
+    get,
+    path = "/api/v1/ident/auditoria",
+    tag = "ident",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(ConsultaAuditoria),
+    responses(
+        (status = 200, description = "Página de apuntes", body = PaginaAuditoria),
+        (status = 400, description = "Parámetros con formato no válido", body = crate::error::Problema),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso, o departamento fuera de su alcance", body = crate::error::Problema),
+        (status = 409, description = "Falta cambiar la contraseña inicial", body = crate::error::Problema),
+        (status = 422, description = "Filtro, página o tamaño no válidos", body = crate::error::Problema)
+    )
+)]
+pub async fn consultar_auditoria(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Consulta(consulta): Consulta<ConsultaAuditoria>,
+) -> Result<Json<PaginaAuditoria>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let desde = consulta
+        .desde
+        .as_deref()
+        .map(|t| instante("desde", t, false))
+        .transpose()?;
+    let hasta = consulta
+        .hasta
+        .as_deref()
+        .map(|t| instante("hasta", t, true))
+        .transpose()?;
+    let usuario_id = consulta
+        .usuario
+        .as_deref()
+        .map(|t| {
+            t.parse::<u64>()
+                .map_err(|_| ErrorNucleo::validacion("usuario", "debe ser un identificador"))
+        })
+        .transpose()?;
+    let accion = consulta
+        .accion
+        .as_deref()
+        .map(|t| {
+            Accion::desde_texto(t)
+                .ok_or_else(|| ErrorNucleo::validacion("accion", "no es una acción conocida"))
+        })
+        .transpose()?;
+    let resultado = consulta
+        .resultado
+        .as_deref()
+        .map(|t| {
+            ResultadoAccion::desde_texto(t).ok_or_else(|| {
+                ErrorNucleo::validacion("resultado", "debe ser ok, denegado o error")
+            })
+        })
+        .transpose()?;
+    let pagina = servicio(&estado)
+        .consultar_auditoria(
+            &actual.sesion.sujeto,
+            &FiltroConsulta {
+                desde,
+                hasta,
+                usuario_id,
+                modulo: consulta.modulo.as_deref(),
+                accion,
+                entidad: consulta.entidad.as_deref(),
+                entidad_id: consulta.entidad_id.as_deref(),
+                departamento: consulta.departamento.as_deref(),
+                resultado,
+                pagina: consulta.pagina.unwrap_or(1),
+                tam: consulta.tam.unwrap_or(50),
+            },
+        )
+        .await?;
+    Ok(Json(PaginaAuditoria {
+        datos: pagina.datos.into_iter().map(Into::into).collect(),
+        pagina: pagina.pagina,
+        tam: pagina.tam,
+        total: pagina.total,
+    }))
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn fechas_y_horas_de_los_filtros() {
+        let t = |texto: &str, dia_entero: bool| {
+            instante("desde", texto, dia_entero).map(|t| t.to_rfc3339())
+        };
+        assert_eq!(
+            t("2026-12-13", false).ok().as_deref(),
+            Some("2026-12-13T00:00:00+00:00")
+        );
+        // «hasta» con una fecha sola incluye el día entero.
+        assert_eq!(
+            t("2026-12-31", true).ok().as_deref(),
+            Some("2027-01-01T00:00:00+00:00")
+        );
+        assert_eq!(
+            t("2026-12-13T10:30:00+01:00", true).ok().as_deref(),
+            Some("2026-12-13T09:30:00+00:00")
+        );
+        assert!(t("ayer", false).is_err());
+        assert!(t("13/12/2026", false).is_err());
+    }
+}

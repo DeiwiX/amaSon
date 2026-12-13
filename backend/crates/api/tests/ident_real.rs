@@ -26,6 +26,7 @@ async fn limpiar(pool: &MySqlPool) {
     for sql in [
         "DELETE ur FROM ident_usuario_rol ur JOIN ident_usuario u ON u.id = ur.usuario_id \
          WHERE u.login LIKE 'prueba-api-%@amason.example'",
+        "DELETE FROM ident_rol WHERE codigo LIKE 'PRUEBA\\_API\\_%'",
         "DELETE FROM ident_usuario WHERE login LIKE 'prueba-api-%@amason.example'",
     ] {
         sqlx::query(sql).execute(pool).await.expect("limpieza");
@@ -505,6 +506,354 @@ async fn sesion_contrasena_y_altas_por_http() {
         &app,
         Method::DELETE,
         &ficha_vendedor,
+        Con::Bearer(&token_jefe),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.cuerpo);
+
+    // --- Roles, catálogo de permisos y concesiones.
+    let roles = "/api/v1/ident/roles";
+    let r = pedir(&app, Method::GET, roles, Con::Nada, None).await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+    let r = pedir(
+        &app,
+        Method::GET,
+        "/api/v1/ident/roles?estado=alta&tam=200",
+        Con::Bearer(&token_jefe),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    let sistema = r.cuerpo["datos"]
+        .as_array()
+        .expect("roles")
+        .iter()
+        .find(|rol| rol["codigo"] == "JEFE_DEPTO")
+        .expect("rol de sistema");
+    assert_eq!(sistema["es_sistema"], true);
+    assert_eq!(sistema["estado"], "alta");
+    let r = pedir(
+        &app,
+        Method::GET,
+        "/api/v1/ident/roles?estado=otra",
+        Con::Cookie(&cookie),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    let r = pedir(
+        &app,
+        Method::GET,
+        "/api/v1/ident/departamentos",
+        Con::Cookie(&cookie),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["total"], 6);
+    let r = pedir(
+        &app,
+        Method::GET,
+        "/api/v1/ident/permisos?modulo=ident&tam=5&pagina=3",
+        Con::Cookie(&cookie),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["total"], 12);
+    assert_eq!(r.cuerpo["datos"].as_array().map(Vec::len), Some(2));
+    assert!(r.cuerpo["datos"][0]["sensible"].is_boolean());
+
+    // Crear un rol: el jefe no puede (P-20); el código se valida; no se repite.
+    let rol_nuevo = json!({ "codigo": "PRUEBA_API_AUDITOR", "nombre": "Auditor de prueba" });
+    let r = pedir(
+        &app,
+        Method::POST,
+        roles,
+        Con::Bearer(&token_jefe),
+        Some(rol_nuevo.clone()),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.cuerpo);
+    let r = pedir(
+        &app,
+        Method::POST,
+        roles,
+        Con::Cookie(&cookie),
+        Some(json!({ "codigo": "con espacios", "nombre": "Auditor de prueba" })),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(r.cuerpo["campo"], "codigo");
+    let r = pedir(
+        &app,
+        Method::POST,
+        roles,
+        Con::Cookie(&cookie),
+        Some(rol_nuevo.clone()),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["id"], "PRUEBA_API_AUDITOR");
+    let r = pedir(
+        &app,
+        Method::POST,
+        roles,
+        Con::Cookie(&cookie),
+        Some(rol_nuevo),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+
+    // Modificar: el rol nuevo sí; uno de sistema, no.
+    let rol = "/api/v1/ident/roles/PRUEBA_API_AUDITOR";
+    let r = pedir(
+        &app,
+        Method::PATCH,
+        rol,
+        Con::Cookie(&cookie),
+        Some(json!({ "descripcion": "Rol ficticio de las pruebas" })),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.cuerpo);
+    let r = pedir(
+        &app,
+        Method::PATCH,
+        "/api/v1/ident/roles/VENTAS",
+        Con::Cookie(&cookie),
+        Some(json!({ "nombre": "Otro nombre" })),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+    let r = pedir(
+        &app,
+        Method::PATCH,
+        "/api/v1/ident/roles/PRUEBA_API_NO_EXISTE",
+        Con::Cookie(&cookie),
+        Some(json!({ "nombre": "Otro nombre" })),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+
+    // Conceder y retirar permisos (P-04, P-05, P-07).
+    let permisos_del_rol = format!("{rol}/permisos");
+    let ver_usuarios = json!({ "permiso": "ident.usuarios_ver", "ambito": "todos" });
+    let r = pedir(
+        &app,
+        Method::POST,
+        &permisos_del_rol,
+        Con::Bearer(&token_jefe),
+        Some(ver_usuarios.clone()),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.cuerpo);
+    let r = pedir(
+        &app,
+        Method::POST,
+        &permisos_del_rol,
+        Con::Cookie(&cookie),
+        Some(json!({ "permiso": "ident.usuarios_ver", "ambito": "universal" })),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.cuerpo);
+    let r = pedir(
+        &app,
+        Method::POST,
+        &permisos_del_rol,
+        Con::Cookie(&cookie),
+        Some(json!({ "permiso": "ident.no_existe", "ambito": "todos" })),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(r.cuerpo["campo"], "permiso");
+    let r = pedir(
+        &app,
+        Method::POST,
+        "/api/v1/ident/roles/JEFE_DEPTO/permisos",
+        Con::Cookie(&cookie),
+        Some(
+            json!({ "permiso": "ident.auditoria_ver", "departamento": "VENT", "ambito": "todos" }),
+        ),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(r.cuerpo["campo"], "ambito");
+    let r = pedir(
+        &app,
+        Method::POST,
+        "/api/v1/ident/roles/SUPERADMIN/permisos",
+        Con::Cookie(&cookie),
+        Some(ver_usuarios.clone()),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(r.cuerpo["campo"], "rol");
+    let r = pedir(
+        &app,
+        Method::POST,
+        &permisos_del_rol,
+        Con::Cookie(&cookie),
+        Some(ver_usuarios.clone()),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.cuerpo);
+    let concesion_id = r.cuerpo["id"].as_str().expect("id como texto").to_string();
+    let r = pedir(
+        &app,
+        Method::POST,
+        &permisos_del_rol,
+        Con::Cookie(&cookie),
+        Some(ver_usuarios),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+    let r = pedir(
+        &app,
+        Method::GET,
+        &permisos_del_rol,
+        Con::Bearer(&token_jefe),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["total"], 1);
+    let concedido = &r.cuerpo["datos"][0];
+    assert_eq!(concedido["id"], concesion_id.as_str());
+    assert_eq!(concedido["permiso"], "ident.usuarios_ver");
+    assert_eq!(concedido["ambito"], "todos");
+    assert_eq!(concedido["sensible"], false);
+    assert!(concedido.get("departamento").is_none());
+    let r = pedir(
+        &app,
+        Method::GET,
+        "/api/v1/ident/roles/PRUEBA_API_NO_EXISTE/permisos",
+        Con::Cookie(&cookie),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let concesion = format!("{permisos_del_rol}/{concesion_id}");
+    let r = pedir(
+        &app,
+        Method::DELETE,
+        &concesion,
+        Con::Bearer(&token_jefe),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.cuerpo);
+    let r = pedir(&app, Method::DELETE, &concesion, Con::Cookie(&cookie), None).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.cuerpo);
+    let r = pedir(&app, Method::DELETE, &concesion, Con::Cookie(&cookie), None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let r = pedir(
+        &app,
+        Method::DELETE,
+        &format!("{permisos_del_rol}/no-es-un-numero"),
+        Con::Cookie(&cookie),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+
+    // Baja y reactivación del rol; los de sistema no se dan de baja.
+    let r = pedir(&app, Method::DELETE, rol, Con::Bearer(&token_jefe), None).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.cuerpo);
+    let r = pedir(&app, Method::DELETE, rol, Con::Cookie(&cookie), None).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.cuerpo);
+    let r = pedir(&app, Method::DELETE, rol, Con::Cookie(&cookie), None).await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+    let r = pedir(
+        &app,
+        Method::GET,
+        "/api/v1/ident/roles?estado=baja",
+        Con::Cookie(&cookie),
+        None,
+    )
+    .await;
+    assert!(
+        r.cuerpo["datos"]
+            .as_array()
+            .expect("roles")
+            .iter()
+            .any(|x| x["codigo"] == "PRUEBA_API_AUDITOR"
+                && x["descripcion"] == "Rol ficticio de las pruebas")
+    );
+    let r = pedir(
+        &app,
+        Method::POST,
+        &format!("{rol}/reactivar"),
+        Con::Cookie(&cookie),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.cuerpo);
+    let r = pedir(
+        &app,
+        Method::DELETE,
+        "/api/v1/ident/roles/VENTAS",
+        Con::Cookie(&cookie),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+
+    // --- Auditoría: administración la ve entera; el jefe, la de su departamento (P-11).
+    let auditoria = "/api/v1/ident/auditoria";
+    let r = pedir(&app, Method::GET, auditoria, Con::Nada, None).await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+    let r = pedir(
+        &app,
+        Method::GET,
+        "/api/v1/ident/auditoria?modulo=ident&entidad=ident_rol&resultado=ok&tam=3",
+        Con::Cookie(&cookie),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["tam"], 3);
+    assert_eq!(r.cuerpo["datos"].as_array().map(Vec::len), Some(3));
+    let apunte = &r.cuerpo["datos"][0];
+    assert!(apunte["id"].is_string());
+    assert!(apunte["momento"].as_str().is_some_and(|m| m.ends_with('Z')));
+    assert_eq!(apunte["entidad"], "ident_rol");
+    assert_eq!(apunte["resultado"], "ok");
+    assert_eq!(apunte["usuario"]["correo"], root);
+    assert!(apunte["valores_despues"].is_object());
+    for (consulta, campo) in [
+        ("accion=inventada", "accion"),
+        ("resultado=regular", "resultado"),
+        ("desde=ayer", "desde"),
+        ("usuario=alguien", "usuario"),
+        ("desde=2026-12-31&hasta=2026-12-01", "hasta"),
+    ] {
+        let r = pedir(
+            &app,
+            Method::GET,
+            &format!("{auditoria}?{consulta}"),
+            Con::Cookie(&cookie),
+            None,
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{consulta}");
+        assert_eq!(r.cuerpo["campo"], campo, "{consulta}");
+    }
+    let r = pedir(
+        &app,
+        Method::GET,
+        "/api/v1/ident/auditoria?departamento=VENT&accion=alta&desde=2026-01-01",
+        Con::Bearer(&token_jefe),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert!(r.cuerpo["total"].as_u64().is_some_and(|n| n >= 1));
+    assert_eq!(r.cuerpo["datos"][0]["departamento"], "VENT");
+    let r = pedir(
+        &app,
+        Method::GET,
+        "/api/v1/ident/auditoria?departamento=COMP",
         Con::Bearer(&token_jefe),
         None,
     )

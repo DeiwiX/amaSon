@@ -117,6 +117,20 @@ pub struct NuevaAsignacion<'a> {
     pub hasta: Option<NaiveDate>,
 }
 
+/// Comprueba la página y el tamaño de un listado (ADR-0010).
+pub(crate) fn validar_paginacion(pagina: u32, tam: u32) -> Resultado<()> {
+    if pagina == 0 {
+        return Err(ErrorNucleo::validacion("pagina", "empieza en 1"));
+    }
+    if tam == 0 || tam > TAM_MAXIMO {
+        return Err(ErrorNucleo::validacion(
+            "tam",
+            format!("debe estar entre 1 y {TAM_MAXIMO}"),
+        ));
+    }
+    Ok(())
+}
+
 /// Departamentos en los que el usuario tiene algún rol vigente.
 fn departamentos_de(sujeto: &Sujeto) -> BTreeSet<&str> {
     sujeto
@@ -181,7 +195,7 @@ fn falta_para_asignar(
 }
 
 /// Apunta el intento denegado, confirma la transacción y devuelve el error 403.
-async fn denegar(
+pub(crate) async fn denegar(
     mut tx: sqlx::Transaction<'_, sqlx::MySql>,
     actor: &Sujeto,
     accion: Accion,
@@ -229,15 +243,7 @@ impl ServicioIdent {
         actor: &Sujeto,
         filtro: &FiltroUsuarios<'_>,
     ) -> Resultado<PaginaUsuarios> {
-        if filtro.pagina == 0 {
-            return Err(ErrorNucleo::validacion("pagina", "empieza en 1"));
-        }
-        if filtro.tam == 0 || filtro.tam > TAM_MAXIMO {
-            return Err(ErrorNucleo::validacion(
-                "tam",
-                format!("debe estar entre 1 y {TAM_MAXIMO}"),
-            ));
-        }
+        validar_paginacion(filtro.pagina, filtro.tam)?;
         let buscar = filtro.buscar.map(str::trim).filter(|t| !t.is_empty());
         if buscar.is_some_and(|t| t.chars().count() > 100) {
             return Err(ErrorNucleo::validacion(
@@ -361,11 +367,13 @@ impl ServicioIdent {
         }
         repo::cambiar_estado_usuario(&mut tx, usuario_id, ESTADO_BAJA, actor.usuario_id).await?;
         let sesiones = repo::revocar_sesiones_de_usuario(&mut tx, usuario_id, None, ahora).await?;
+        let departamento = repo::departamento_unico_de_usuario(&mut tx, usuario_id).await?;
         auditoria::registrar(
             &mut tx,
             &Apunte::new(CODIGO, Accion::Baja, "ident_usuario")
                 .con_usuario(actor.usuario_id)
                 .con_entidad_id(usuario_id)
+                .con_departamento(departamento)
                 .con_antes(json!({ "estado": usuario.estado }))
                 .con_despues(json!({ "estado": ESTADO_BAJA, "sesiones_cerradas": sesiones })),
         )
@@ -404,11 +412,13 @@ impl ServicioIdent {
             ));
         }
         repo::cambiar_estado_usuario(&mut tx, usuario_id, ESTADO_ACTIVO, actor.usuario_id).await?;
+        let departamento = repo::departamento_unico_de_usuario(&mut tx, usuario_id).await?;
         auditoria::registrar(
             &mut tx,
             &Apunte::new(CODIGO, Accion::Alta, "ident_usuario")
                 .con_usuario(actor.usuario_id)
                 .con_entidad_id(usuario_id)
+                .con_departamento(departamento)
                 .con_antes(json!({ "estado": ESTADO_BAJA }))
                 .con_despues(json!({ "estado": ESTADO_ACTIVO })),
         )
@@ -488,6 +498,7 @@ impl ServicioIdent {
             &Apunte::new(CODIGO, Accion::Permiso, "ident_usuario_rol")
                 .con_usuario(actor.usuario_id)
                 .con_entidad_id(id)
+                .con_departamento(departamento_id)
                 .con_despues(json!({ "usuario": usuario_id, "asignar": detalle })),
         )
         .await?;
@@ -562,6 +573,7 @@ impl ServicioIdent {
             &Apunte::new(CODIGO, Accion::Permiso, "ident_usuario_rol")
                 .con_usuario(actor.usuario_id)
                 .con_entidad_id(asignacion_id)
+                .con_departamento(asignacion.departamento_id)
                 .con_antes(json!({ "usuario": usuario_id, "retirar": detalle })),
         )
         .await?;
