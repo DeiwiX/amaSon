@@ -1,7 +1,7 @@
-//! Rutas HTTP de `terceros` (propuesta, ADR-0010): fichas de clientes.
+//! Rutas HTTP de `terceros` (propuesta, ADR-0010): fichas de clientes y de proveedores.
 //!
 //! Las reglas (quién puede, qué datos son obligatorios, duplicados) están en
-//! [`terceros::clientes`]; aquí solo se valida el formato y se traduce el resultado.
+//! [`terceros::clientes`] y [`terceros::proveedores`]; aquí solo se valida el formato y se traduce el resultado.
 
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
@@ -14,6 +14,10 @@ use terceros::clientes::{
     CambiosCliente, Cliente, DatosDireccion, FiltroListado, NuevoCliente, ResumenCliente,
 };
 use terceros::dominio::{EstadoFicha, TipoCliente};
+use terceros::proveedores::{
+    CambiosProveedor, FiltroListado as FiltroProveedores, NuevoProveedor, Proveedor,
+    ResumenProveedor,
+};
 use terceros::servicio::ServicioTerceros;
 use utoipa::{IntoParams, ToSchema};
 
@@ -32,6 +36,17 @@ pub fn rutas() -> Router<EstadoApp> {
                 .delete(dar_de_baja_cliente),
         )
         .route("/clientes/{id}/reactivar", post(reactivar_cliente))
+        .route(
+            "/proveedores",
+            get(listar_proveedores).post(crear_proveedor),
+        )
+        .route(
+            "/proveedores/{id}",
+            get(consultar_proveedor)
+                .patch(modificar_proveedor)
+                .delete(dar_de_baja_proveedor),
+        )
+        .route("/proveedores/{id}/reactivar", post(reactivar_proveedor))
 }
 
 fn servicio(estado: &EstadoApp) -> ServicioTerceros {
@@ -40,9 +55,13 @@ fn servicio(estado: &EstadoApp) -> ServicioTerceros {
 
 /// Un identificador que no es un número no puede existir: 404, no 400.
 fn id_de(texto: &str) -> Result<u64, ErrorApi> {
+    id_de_un(texto, "cliente")
+}
+
+fn id_de_un(texto: &str, que: &str) -> Result<u64, ErrorApi> {
     texto
         .parse()
-        .map_err(|_| ErrorApi(ErrorNucleo::NoEncontrado("cliente".into())))
+        .map_err(|_| ErrorApi(ErrorNucleo::NoEncontrado(que.into())))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -513,6 +532,367 @@ pub async fn reactivar_cliente(
     actual.exigir_contrasena_cambiada()?;
     servicio(&estado)
         .reactivar_cliente(&actual.sesion.sujeto, id_de(&id)?)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Proveedores
+// ---------------------------------------------------------------------------------------------
+
+/// Filtros y página del listado de proveedores.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ConsultaProveedores {
+    /// Página, empezando en 1. Por defecto, 1.
+    pub pagina: Option<u32>,
+    /// Elementos por página, entre 1 y 200. Por defecto, 50.
+    pub tam: Option<u32>,
+    pub estado: Option<EstadoFichaApi>,
+    /// Texto contenido en la razón social, el correo, el código o el documento fiscal.
+    pub buscar: Option<String>,
+}
+
+/// Datos para dar de alta un proveedor.
+#[derive(Deserialize, ToSchema)]
+pub struct PeticionNuevoProveedor {
+    pub razon_social: String,
+    /// CIF, o DNI o NIE si es un autónomo, con su letra o dígito de control.
+    #[schema(example = "A58818501")]
+    pub documento_fiscal: String,
+    #[schema(example = "pedidos@proveedor.example")]
+    pub email: String,
+    /// 9 dígitos, o prefijo internacional con `+`.
+    pub telefono: String,
+    /// Domicilio.
+    pub direccion: DireccionApi,
+    /// Condiciones comerciales, en texto libre (hasta 5000 caracteres).
+    pub condiciones: Option<String>,
+}
+
+/// Cambios sobre un proveedor. Lo que no se envía no se toca.
+#[derive(Deserialize, ToSchema)]
+pub struct PeticionModificarProveedor {
+    pub razon_social: Option<String>,
+    pub documento_fiscal: Option<String>,
+    pub email: Option<String>,
+    pub telefono: Option<String>,
+    /// Sustituye al domicilio.
+    pub direccion: Option<DireccionApi>,
+    /// Una cadena vacía borra las condiciones.
+    pub condiciones: Option<String>,
+}
+
+/// Proveedor recién creado.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ProveedorCreado {
+    /// Identificador, como texto.
+    pub id: String,
+    /// Código visible del proveedor.
+    #[schema(example = "PRV-000045")]
+    pub codigo: String,
+}
+
+/// Proveedor del listado.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ProveedorListado {
+    /// Identificador, como texto.
+    pub id: String,
+    #[schema(example = "PRV-000045")]
+    pub codigo: String,
+    pub razon_social: String,
+    pub email: String,
+    pub telefono: String,
+    /// `alta` o `baja`.
+    pub estado: String,
+}
+
+impl From<ResumenProveedor> for ProveedorListado {
+    fn from(p: ResumenProveedor) -> Self {
+        Self {
+            id: p.id.to_string(),
+            codigo: p.codigo,
+            razon_social: p.razon_social,
+            email: p.email,
+            telefono: p.telefono,
+            estado: p.estado,
+        }
+    }
+}
+
+/// Página del listado de proveedores.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PaginaProveedores {
+    pub datos: Vec<ProveedorListado>,
+    pub pagina: u32,
+    pub tam: u32,
+    /// Proveedores que cumplen el filtro, en todas las páginas.
+    pub total: u64,
+}
+
+/// Ficha completa de un proveedor.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ProveedorFicha {
+    /// Identificador, como texto.
+    pub id: String,
+    #[schema(example = "PRV-000045")]
+    pub codigo: String,
+    pub razon_social: String,
+    pub documento_fiscal: String,
+    pub email: String,
+    pub telefono: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub condiciones: Option<String>,
+    /// `alta` o `baja`.
+    pub estado: String,
+    /// AAAA-MM-DD.
+    pub fecha_alta: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fecha_baja: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub motivo_baja: Option<String>,
+    /// Domicilio.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub direccion: Option<DireccionApi>,
+}
+
+impl From<Proveedor> for ProveedorFicha {
+    fn from(p: Proveedor) -> Self {
+        Self {
+            id: p.id.to_string(),
+            codigo: p.codigo,
+            razon_social: p.razon_social,
+            documento_fiscal: p.documento_fiscal,
+            email: p.email,
+            telefono: p.telefono,
+            condiciones: p.condiciones,
+            estado: p.estado,
+            fecha_alta: p.fecha_alta.to_string(),
+            fecha_baja: p.fecha_baja.map(|f| f.to_string()),
+            motivo_baja: p.motivo_baja,
+            direccion: p.direccion.map(|d| DireccionApi {
+                linea1: d.linea1,
+                linea2: d.linea2,
+                codigo_postal: d.codigo_postal,
+                localidad: d.localidad,
+                provincia: d.provincia,
+                pais: Some(d.pais),
+            }),
+        }
+    }
+}
+
+/// Lista proveedores (permiso `terceros.proveedores_ver`).
+#[utoipa::path(
+    get,
+    path = "/api/v1/terceros/proveedores",
+    tag = "terceros",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(ConsultaProveedores),
+    responses(
+        (status = 200, description = "Página de proveedores, ordenados por razón social", body = PaginaProveedores),
+        (status = 400, description = "Parámetros con formato no válido", body = crate::error::Problema),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 409, description = "Falta cambiar la contraseña inicial", body = crate::error::Problema),
+        (status = 422, description = "Página o tamaño fuera de rango", body = crate::error::Problema)
+    )
+)]
+pub async fn listar_proveedores(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Consulta(consulta): Consulta<ConsultaProveedores>,
+) -> Result<Json<PaginaProveedores>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let pagina = servicio(&estado)
+        .listar_proveedores(
+            &actual.sesion.sujeto,
+            &FiltroProveedores {
+                estado: consulta.estado.map(Into::into),
+                buscar: consulta.buscar.as_deref(),
+                pagina: consulta.pagina.unwrap_or(1),
+                tam: consulta.tam.unwrap_or(50),
+            },
+        )
+        .await?;
+    Ok(Json(PaginaProveedores {
+        datos: pagina.datos.into_iter().map(Into::into).collect(),
+        pagina: pagina.pagina,
+        tam: pagina.tam,
+        total: pagina.total,
+    }))
+}
+
+/// Da de alta un proveedor con su domicilio (permiso `terceros.proveedores_crear`).
+///
+/// El documento fiscal y el correo no pueden repetirse.
+#[utoipa::path(
+    post,
+    path = "/api/v1/terceros/proveedores",
+    tag = "terceros",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    request_body = PeticionNuevoProveedor,
+    responses(
+        (status = 201, description = "Proveedor creado", body = ProveedorCreado),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 409, description = "Ya existe un proveedor con ese documento fiscal o ese correo", body = crate::error::Problema),
+        (status = 422, description = "Algún dato no es válido; `campo` dice cuál", body = crate::error::Problema)
+    )
+)]
+pub async fn crear_proveedor(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Cuerpo(peticion): Cuerpo<PeticionNuevoProveedor>,
+) -> Result<Response, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let (id, codigo) = servicio(&estado)
+        .crear_proveedor(
+            &actual.sesion.sujeto,
+            &NuevoProveedor {
+                razon_social: &peticion.razon_social,
+                documento_fiscal: &peticion.documento_fiscal,
+                email: &peticion.email,
+                telefono: &peticion.telefono,
+                direccion: peticion.direccion.datos(),
+                condiciones: peticion.condiciones.as_deref(),
+            },
+        )
+        .await?;
+    let cuerpo = ProveedorCreado {
+        id: id.to_string(),
+        codigo,
+    };
+    Ok((StatusCode::CREATED, Json(cuerpo)).into_response())
+}
+
+/// Devuelve la ficha completa de un proveedor (permiso `terceros.proveedores_ver`).
+#[utoipa::path(
+    get,
+    path = "/api/v1/terceros/proveedores/{id}",
+    tag = "terceros",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("id" = String, Path, description = "Identificador del proveedor")),
+    responses(
+        (status = 200, description = "Ficha del proveedor", body = ProveedorFicha),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "El proveedor no existe", body = crate::error::Problema)
+    )
+)]
+pub async fn consultar_proveedor(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(id): Path<String>,
+) -> Result<Json<ProveedorFicha>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let proveedor = servicio(&estado)
+        .consultar_proveedor(&actual.sesion.sujeto, id_de_un(&id, "proveedor")?)
+        .await?;
+    Ok(Json(proveedor.into()))
+}
+
+/// Modifica la ficha de un proveedor (permiso `terceros.proveedores_modificar`).
+///
+/// El código no cambia.
+#[utoipa::path(
+    patch,
+    path = "/api/v1/terceros/proveedores/{id}",
+    tag = "terceros",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("id" = String, Path, description = "Identificador del proveedor")),
+    request_body = PeticionModificarProveedor,
+    responses(
+        (status = 204, description = "Proveedor modificado"),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "El proveedor no existe", body = crate::error::Problema),
+        (status = 409, description = "Otro proveedor tiene ese documento fiscal o ese correo", body = crate::error::Problema),
+        (status = 422, description = "Algún dato no es válido, o no se envía ningún cambio", body = crate::error::Problema)
+    )
+)]
+pub async fn modificar_proveedor(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(id): Path<String>,
+    Cuerpo(peticion): Cuerpo<PeticionModificarProveedor>,
+) -> Result<StatusCode, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    servicio(&estado)
+        .modificar_proveedor(
+            &actual.sesion.sujeto,
+            id_de_un(&id, "proveedor")?,
+            &CambiosProveedor {
+                razon_social: peticion.razon_social.as_deref(),
+                documento_fiscal: peticion.documento_fiscal.as_deref(),
+                email: peticion.email.as_deref(),
+                telefono: peticion.telefono.as_deref(),
+                direccion: peticion.direccion.as_ref().map(DireccionApi::datos),
+                condiciones: peticion.condiciones.as_deref(),
+            },
+        )
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Da de baja a un proveedor (permiso `terceros.proveedores_dar_baja`).
+///
+/// La ficha se conserva y se puede reactivar. No es la eliminación definitiva.
+#[utoipa::path(
+    delete,
+    path = "/api/v1/terceros/proveedores/{id}",
+    tag = "terceros",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("id" = String, Path, description = "Identificador del proveedor"), ConsultaBaja),
+    responses(
+        (status = 204, description = "Proveedor dado de baja"),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "El proveedor no existe", body = crate::error::Problema),
+        (status = 409, description = "Ya estaba de baja", body = crate::error::Problema),
+        (status = 422, description = "Motivo demasiado largo", body = crate::error::Problema)
+    )
+)]
+pub async fn dar_de_baja_proveedor(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(id): Path<String>,
+    Consulta(consulta): Consulta<ConsultaBaja>,
+) -> Result<StatusCode, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    servicio(&estado)
+        .dar_de_baja_proveedor(
+            &actual.sesion.sujeto,
+            id_de_un(&id, "proveedor")?,
+            consulta.motivo.as_deref(),
+        )
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Reactiva a un proveedor dado de baja (permiso `terceros.proveedores_dar_baja`).
+#[utoipa::path(
+    post,
+    path = "/api/v1/terceros/proveedores/{id}/reactivar",
+    tag = "terceros",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("id" = String, Path, description = "Identificador del proveedor")),
+    responses(
+        (status = 204, description = "Proveedor reactivado"),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "El proveedor no existe", body = crate::error::Problema),
+        (status = 409, description = "El proveedor no estaba de baja", body = crate::error::Problema)
+    )
+)]
+pub async fn reactivar_proveedor(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(id): Path<String>,
+) -> Result<StatusCode, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    servicio(&estado)
+        .reactivar_proveedor(&actual.sesion.sujeto, id_de_un(&id, "proveedor")?)
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }

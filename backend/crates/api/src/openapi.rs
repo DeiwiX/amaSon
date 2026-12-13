@@ -82,7 +82,13 @@ impl Modify for Seguridad {
         terceros::consultar_cliente,
         terceros::modificar_cliente,
         terceros::dar_de_baja_cliente,
-        terceros::reactivar_cliente
+        terceros::reactivar_cliente,
+        terceros::listar_proveedores,
+        terceros::crear_proveedor,
+        terceros::consultar_proveedor,
+        terceros::modificar_proveedor,
+        terceros::dar_de_baja_proveedor,
+        terceros::reactivar_proveedor
     ),
     components(schemas(RespuestaSalud, InfoModulo, Problema)),
     modifiers(&Seguridad),

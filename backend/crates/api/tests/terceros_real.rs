@@ -1,7 +1,7 @@
 //! Rutas de `terceros` de principio a fin, contra una MariaDB real.
 //!
-//! Solo se ejecuta si existe `AMASON_BD_URL_PRUEBAS`. Datos ficticios (RF-06); los usuarios y
-//! los clientes de prueba se borran al empezar y al terminar.
+//! Solo se ejecuta si existe `AMASON_BD_URL_PRUEBAS`. Datos ficticios (RF-06); los usuarios,
+//! los clientes y los proveedores de prueba se borran al empezar y al terminar.
 
 use std::sync::Arc;
 
@@ -32,6 +32,10 @@ async fn limpiar(pool: &MySqlPool) {
          JOIN terceros_cliente c ON c.id = cd.cliente_id \
          WHERE c.email LIKE 'prueba-api-%@cliente.example'",
         "DELETE FROM terceros_cliente WHERE email LIKE 'prueba-api-%@cliente.example'",
+        "DELETE FROM terceros_proveedor WHERE email LIKE 'prueba-api-%@proveedor.example'",
+        "DELETE d FROM terceros_direccion d \
+         LEFT JOIN terceros_proveedor p ON p.direccion_id = d.id \
+         WHERE p.id IS NULL AND d.linea1 LIKE 'Poligono de la Prueba%'",
     ] {
         // La dirección no se puede borrar mientras el cliente la use: se borra después.
         let _ = sqlx::query(sql).execute(pool).await;
@@ -124,7 +128,7 @@ async fn entrar(app: &Router, correo: &str) -> String {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn clientes_por_http() {
+async fn clientes_y_proveedores_por_http() {
     let Ok(url) = std::env::var("AMASON_BD_URL_PRUEBAS") else {
         eprintln!("AMASON_BD_URL_PRUEBAS no definida: prueba omitida");
         return;
@@ -369,6 +373,143 @@ async fn clientes_por_http() {
     let r = pedir(&app, Method::POST, &reactivar, Con::Bearer(&vendedor), None).await;
     assert_eq!(r.status, StatusCode::NO_CONTENT);
     let r = pedir(&app, Method::POST, &reactivar, Con::Bearer(&vendedor), None).await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+
+    // --- Proveedores: los lleva compras; ventas no los ve.
+    let proveedores = "/api/v1/terceros/proveedores";
+    let r = pedir(&app, Method::GET, proveedores, Con::Nada, None).await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+    let alta = |documento: &str, email: &str| {
+        json!({
+            "razon_social": "Suministros de Prueba, S. A.",
+            "documento_fiscal": documento,
+            "email": email,
+            "telefono": "910 000 000",
+            "direccion": {
+                "linea1": "Poligono de la Prueba, nave 1",
+                "codigo_postal": "28001",
+                "localidad": "Madrid",
+                "provincia": "Madrid",
+            },
+            "condiciones": "Pago a 30 días.",
+        })
+    };
+    let uno = "prueba-api-uno@proveedor.example";
+    let r = pedir(
+        &app,
+        Method::POST,
+        proveedores,
+        Con::Bearer(&comprador),
+        Some(alta("A58818501", uno)),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.cuerpo);
+    let id = r.cuerpo["id"].as_str().expect("id como texto").to_string();
+    assert!(
+        r.cuerpo["codigo"]
+            .as_str()
+            .is_some_and(|c| c.starts_with("PRV-"))
+    );
+    let ficha = format!("{proveedores}/{id}");
+    let r = pedir(
+        &app,
+        Method::POST,
+        proveedores,
+        Con::Bearer(&vendedor),
+        Some(alta("00000000T", "prueba-api-otro@proveedor.example")),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    let r = pedir(
+        &app,
+        Method::POST,
+        proveedores,
+        Con::Bearer(&comprador),
+        Some(alta("A58818502", "prueba-api-otro@proveedor.example")),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(r.cuerpo["campo"], "documento_fiscal");
+    let r = pedir(
+        &app,
+        Method::POST,
+        proveedores,
+        Con::Bearer(&comprador),
+        Some(alta("00000000T", uno)),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+    let r = pedir(&app, Method::GET, &ficha, Con::Bearer(&comprador), None).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["documento_fiscal"], "A58818501");
+    assert_eq!(r.cuerpo["condiciones"], "Pago a 30 días.");
+    assert_eq!(r.cuerpo["direccion"]["pais"], "ES");
+    let r = pedir(&app, Method::GET, &ficha, Con::Bearer(&vendedor), None).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    let r = pedir(
+        &app,
+        Method::GET,
+        &format!("{proveedores}/abc"),
+        Con::Bearer(&comprador),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let r = pedir(
+        &app,
+        Method::GET,
+        &format!("{proveedores}?buscar=prueba-api-uno&estado=alta"),
+        Con::Bearer(&comprador),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["total"], 1);
+    assert_eq!(r.cuerpo["datos"][0]["id"], id);
+    assert!(r.cuerpo["datos"][0].get("documento_fiscal").is_none());
+    let r = pedir(
+        &app,
+        Method::PATCH,
+        &ficha,
+        Con::Bearer(&comprador),
+        Some(json!({ "telefono": "+34 911 222 333", "condiciones": "" })),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.cuerpo);
+    let r = pedir(
+        &app,
+        Method::DELETE,
+        &format!("{ficha}?motivo=Cierra%20el%20negocio"),
+        Con::Bearer(&comprador),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.cuerpo);
+    let r = pedir(&app, Method::GET, &ficha, Con::Bearer(&comprador), None).await;
+    assert_eq!(r.cuerpo["estado"], "baja");
+    assert_eq!(r.cuerpo["motivo_baja"], "Cierra el negocio");
+    assert_eq!(r.cuerpo["telefono"], "+34911222333");
+    assert!(r.cuerpo.get("condiciones").is_none());
+    let reactivar = format!("{ficha}/reactivar");
+    let r = pedir(&app, Method::POST, &reactivar, Con::Bearer(&vendedor), None).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    let r = pedir(
+        &app,
+        Method::POST,
+        &reactivar,
+        Con::Bearer(&comprador),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+    let r = pedir(
+        &app,
+        Method::POST,
+        &reactivar,
+        Con::Bearer(&comprador),
+        None,
+    )
+    .await;
     assert_eq!(r.status, StatusCode::CONFLICT);
 
     limpiar(&pool).await;

@@ -20,6 +20,9 @@ use crate::CODIGO;
 /// Departamento responsable de los clientes.
 pub const DEPARTAMENTO_CLIENTES: &str = "VENT";
 
+/// Departamento responsable de los proveedores.
+pub const DEPARTAMENTO_PROVEEDORES: &str = "COMP";
+
 /// Tamaño de página máximo de los listados (ADR-0010).
 pub const TAM_MAXIMO: u32 = 200;
 
