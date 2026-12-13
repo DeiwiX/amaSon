@@ -1,0 +1,518 @@
+//! Rutas HTTP de `terceros` (propuesta, ADR-0010): fichas de clientes.
+//!
+//! Las reglas (quién puede, qué datos son obligatorios, duplicados) están en
+//! [`terceros::clientes`]; aquí solo se valida el formato y se traduce el resultado.
+
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use nucleo::ErrorNucleo;
+use serde::{Deserialize, Serialize};
+use terceros::clientes::{
+    CambiosCliente, Cliente, DatosDireccion, FiltroListado, NuevoCliente, ResumenCliente,
+};
+use terceros::dominio::{EstadoFicha, TipoCliente};
+use terceros::servicio::ServicioTerceros;
+use utoipa::{IntoParams, ToSchema};
+
+use crate::error::ErrorApi;
+use crate::estado::EstadoApp;
+use crate::ident::{Consulta, Cuerpo, SesionActual};
+
+/// Rutas del módulo, relativas a `/api/v1/terceros`.
+pub fn rutas() -> Router<EstadoApp> {
+    Router::new()
+        .route("/clientes", get(listar_clientes).post(crear_cliente))
+        .route(
+            "/clientes/{id}",
+            get(consultar_cliente)
+                .patch(modificar_cliente)
+                .delete(dar_de_baja_cliente),
+        )
+        .route("/clientes/{id}/reactivar", post(reactivar_cliente))
+}
+
+fn servicio(estado: &EstadoApp) -> ServicioTerceros {
+    ServicioTerceros::new(estado.pool.clone())
+}
+
+/// Un identificador que no es un número no puede existir: 404, no 400.
+fn id_de(texto: &str) -> Result<u64, ErrorApi> {
+    texto
+        .parse()
+        .map_err(|_| ErrorApi(ErrorNucleo::NoEncontrado("cliente".into())))
+}
+
+// ---------------------------------------------------------------------------------------------
+// Tipos del contrato
+// ---------------------------------------------------------------------------------------------
+
+/// Clase de cliente.
+#[derive(Debug, Clone, Copy, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum TipoClienteApi {
+    Particular,
+    Empresa,
+}
+
+impl From<TipoClienteApi> for TipoCliente {
+    fn from(t: TipoClienteApi) -> Self {
+        match t {
+            TipoClienteApi::Particular => TipoCliente::Particular,
+            TipoClienteApi::Empresa => TipoCliente::Empresa,
+        }
+    }
+}
+
+/// Estado de una ficha.
+#[derive(Debug, Clone, Copy, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum EstadoFichaApi {
+    Alta,
+    Baja,
+}
+
+impl From<EstadoFichaApi> for EstadoFicha {
+    fn from(e: EstadoFichaApi) -> Self {
+        match e {
+            EstadoFichaApi::Alta => EstadoFicha::Alta,
+            EstadoFichaApi::Baja => EstadoFicha::Baja,
+        }
+    }
+}
+
+/// Filtros y página del listado de clientes.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ConsultaClientes {
+    /// Página, empezando en 1. Por defecto, 1.
+    pub pagina: Option<u32>,
+    /// Elementos por página, entre 1 y 200. Por defecto, 50.
+    pub tam: Option<u32>,
+    pub estado: Option<EstadoFichaApi>,
+    pub tipo: Option<TipoClienteApi>,
+    /// Texto contenido en el nombre, los apellidos, el correo, el código o el documento fiscal.
+    pub buscar: Option<String>,
+}
+
+/// Motivo opcional de una baja.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ConsultaBaja {
+    /// Motivo de la baja, hasta 255 caracteres.
+    pub motivo: Option<String>,
+}
+
+/// Dirección postal.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct DireccionApi {
+    /// Calle y número.
+    #[schema(example = "Calle de la Prueba 1")]
+    pub linea1: String,
+    /// Piso, puerta...
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub linea2: Option<String>,
+    /// En España, 5 dígitos.
+    #[schema(example = "28001")]
+    pub codigo_postal: String,
+    #[schema(example = "Madrid")]
+    pub localidad: String,
+    #[schema(example = "Madrid")]
+    pub provincia: String,
+    /// Código ISO de dos letras. España (`ES`) si no se envía.
+    #[serde(default)]
+    pub pais: Option<String>,
+}
+
+impl DireccionApi {
+    fn datos(&self) -> DatosDireccion<'_> {
+        DatosDireccion {
+            linea1: &self.linea1,
+            linea2: self.linea2.as_deref(),
+            codigo_postal: &self.codigo_postal,
+            localidad: &self.localidad,
+            provincia: &self.provincia,
+            pais: self.pais.as_deref(),
+        }
+    }
+}
+
+/// Datos para dar de alta un cliente.
+#[derive(Deserialize, ToSchema)]
+pub struct PeticionNuevoCliente {
+    pub tipo: TipoClienteApi,
+    /// Nombre, o razón social si es una empresa.
+    pub nombre: String,
+    /// Obligatorios en particulares; las empresas no los llevan.
+    pub apellidos: Option<String>,
+    /// DNI, NIE o CIF, con su letra o dígito de control.
+    #[schema(example = "12345678Z")]
+    pub documento_fiscal: String,
+    #[schema(example = "ana.lopez@cliente.example")]
+    pub email: String,
+    /// 9 dígitos, o prefijo internacional con `+`.
+    #[schema(example = "600123456")]
+    pub telefono: String,
+    /// Dirección de facturación.
+    pub direccion: DireccionApi,
+    /// Compra en la distribución. Por defecto, sí.
+    pub es_comercial: Option<bool>,
+    /// Contrata envíos. Por defecto, no.
+    pub es_logistico: Option<bool>,
+}
+
+/// Cambios sobre un cliente. Lo que no se envía no se toca.
+#[derive(Deserialize, ToSchema)]
+pub struct PeticionModificarCliente {
+    pub nombre: Option<String>,
+    pub apellidos: Option<String>,
+    pub documento_fiscal: Option<String>,
+    pub email: Option<String>,
+    pub telefono: Option<String>,
+    /// Sustituye a la dirección de facturación.
+    pub direccion: Option<DireccionApi>,
+    pub es_comercial: Option<bool>,
+    pub es_logistico: Option<bool>,
+}
+
+/// Cliente recién creado.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ClienteCreado {
+    /// Identificador, como texto.
+    pub id: String,
+    /// Código visible del cliente.
+    #[schema(example = "CLI-000123")]
+    pub codigo: String,
+}
+
+/// Cliente del listado.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ClienteListado {
+    /// Identificador, como texto.
+    pub id: String,
+    #[schema(example = "CLI-000123")]
+    pub codigo: String,
+    /// `particular` o `empresa`.
+    pub tipo: String,
+    pub nombre: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub apellidos: Option<String>,
+    pub email: String,
+    pub telefono: String,
+    /// `alta` o `baja`.
+    pub estado: String,
+}
+
+impl From<ResumenCliente> for ClienteListado {
+    fn from(c: ResumenCliente) -> Self {
+        Self {
+            id: c.id.to_string(),
+            codigo: c.codigo,
+            tipo: c.tipo,
+            nombre: c.nombre,
+            apellidos: c.apellidos,
+            email: c.email,
+            telefono: c.telefono,
+            estado: c.estado,
+        }
+    }
+}
+
+/// Página del listado de clientes.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PaginaClientes {
+    pub datos: Vec<ClienteListado>,
+    pub pagina: u32,
+    pub tam: u32,
+    /// Clientes que cumplen el filtro, en todas las páginas.
+    pub total: u64,
+}
+
+/// Ficha completa de un cliente.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ClienteFicha {
+    /// Identificador, como texto.
+    pub id: String,
+    #[schema(example = "CLI-000123")]
+    pub codigo: String,
+    /// `particular` o `empresa`.
+    pub tipo: String,
+    pub nombre: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub apellidos: Option<String>,
+    pub documento_fiscal: String,
+    pub email: String,
+    pub telefono: String,
+    pub es_comercial: bool,
+    pub es_logistico: bool,
+    /// Tiene cuenta en el portal.
+    pub tiene_cuenta: bool,
+    /// `alta` o `baja`.
+    pub estado: String,
+    /// AAAA-MM-DD.
+    pub fecha_alta: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fecha_baja: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub motivo_baja: Option<String>,
+    /// Dirección de facturación.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub direccion: Option<DireccionApi>,
+}
+
+impl From<Cliente> for ClienteFicha {
+    fn from(c: Cliente) -> Self {
+        Self {
+            id: c.id.to_string(),
+            codigo: c.codigo,
+            tipo: c.tipo,
+            nombre: c.nombre,
+            apellidos: c.apellidos,
+            documento_fiscal: c.documento_fiscal,
+            email: c.email,
+            telefono: c.telefono,
+            es_comercial: c.es_comercial,
+            es_logistico: c.es_logistico,
+            tiene_cuenta: c.tiene_cuenta,
+            estado: c.estado,
+            fecha_alta: c.fecha_alta.to_string(),
+            fecha_baja: c.fecha_baja.map(|f| f.to_string()),
+            motivo_baja: c.motivo_baja,
+            direccion: c.direccion.map(|d| DireccionApi {
+                linea1: d.linea1,
+                linea2: d.linea2,
+                codigo_postal: d.codigo_postal,
+                localidad: d.localidad,
+                provincia: d.provincia,
+                pais: Some(d.pais),
+            }),
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Manejadores
+// ---------------------------------------------------------------------------------------------
+
+/// Lista clientes (permiso `terceros.clientes_ver`).
+#[utoipa::path(
+    get,
+    path = "/api/v1/terceros/clientes",
+    tag = "terceros",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(ConsultaClientes),
+    responses(
+        (status = 200, description = "Página de clientes, ordenados por nombre", body = PaginaClientes),
+        (status = 400, description = "Parámetros con formato no válido", body = crate::error::Problema),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 409, description = "Falta cambiar la contraseña inicial", body = crate::error::Problema),
+        (status = 422, description = "Página o tamaño fuera de rango", body = crate::error::Problema)
+    )
+)]
+pub async fn listar_clientes(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Consulta(consulta): Consulta<ConsultaClientes>,
+) -> Result<Json<PaginaClientes>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let pagina = servicio(&estado)
+        .listar_clientes(
+            &actual.sesion.sujeto,
+            &FiltroListado {
+                estado: consulta.estado.map(Into::into),
+                tipo: consulta.tipo.map(Into::into),
+                buscar: consulta.buscar.as_deref(),
+                pagina: consulta.pagina.unwrap_or(1),
+                tam: consulta.tam.unwrap_or(50),
+            },
+        )
+        .await?;
+    Ok(Json(PaginaClientes {
+        datos: pagina.datos.into_iter().map(Into::into).collect(),
+        pagina: pagina.pagina,
+        tam: pagina.tam,
+        total: pagina.total,
+    }))
+}
+
+/// Da de alta un cliente con su dirección de facturación (permiso `terceros.clientes_crear`).
+///
+/// El documento fiscal y el correo no pueden repetirse.
+#[utoipa::path(
+    post,
+    path = "/api/v1/terceros/clientes",
+    tag = "terceros",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    request_body = PeticionNuevoCliente,
+    responses(
+        (status = 201, description = "Cliente creado", body = ClienteCreado),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 409, description = "Ya existe un cliente con ese documento fiscal o ese correo", body = crate::error::Problema),
+        (status = 422, description = "Algún dato no es válido; `campo` dice cuál", body = crate::error::Problema)
+    )
+)]
+pub async fn crear_cliente(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Cuerpo(peticion): Cuerpo<PeticionNuevoCliente>,
+) -> Result<Response, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let (id, codigo) = servicio(&estado)
+        .crear_cliente(
+            &actual.sesion.sujeto,
+            &NuevoCliente {
+                tipo: peticion.tipo.into(),
+                nombre: &peticion.nombre,
+                apellidos: peticion.apellidos.as_deref(),
+                documento_fiscal: &peticion.documento_fiscal,
+                email: &peticion.email,
+                telefono: &peticion.telefono,
+                direccion: peticion.direccion.datos(),
+                es_comercial: peticion.es_comercial,
+                es_logistico: peticion.es_logistico,
+            },
+        )
+        .await?;
+    let cuerpo = ClienteCreado {
+        id: id.to_string(),
+        codigo,
+    };
+    Ok((StatusCode::CREATED, Json(cuerpo)).into_response())
+}
+
+/// Devuelve la ficha completa de un cliente (permiso `terceros.clientes_ver`).
+#[utoipa::path(
+    get,
+    path = "/api/v1/terceros/clientes/{id}",
+    tag = "terceros",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("id" = String, Path, description = "Identificador del cliente")),
+    responses(
+        (status = 200, description = "Ficha del cliente", body = ClienteFicha),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "El cliente no existe", body = crate::error::Problema)
+    )
+)]
+pub async fn consultar_cliente(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(id): Path<String>,
+) -> Result<Json<ClienteFicha>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let cliente = servicio(&estado)
+        .consultar_cliente(&actual.sesion.sujeto, id_de(&id)?)
+        .await?;
+    Ok(Json(cliente.into()))
+}
+
+/// Modifica la ficha de un cliente (permiso `terceros.clientes_modificar`).
+///
+/// La clase de cliente y el código no cambian.
+#[utoipa::path(
+    patch,
+    path = "/api/v1/terceros/clientes/{id}",
+    tag = "terceros",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("id" = String, Path, description = "Identificador del cliente")),
+    request_body = PeticionModificarCliente,
+    responses(
+        (status = 204, description = "Cliente modificado"),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "El cliente no existe", body = crate::error::Problema),
+        (status = 409, description = "Otro cliente tiene ese documento fiscal o ese correo", body = crate::error::Problema),
+        (status = 422, description = "Algún dato no es válido, o no se envía ningún cambio", body = crate::error::Problema)
+    )
+)]
+pub async fn modificar_cliente(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(id): Path<String>,
+    Cuerpo(peticion): Cuerpo<PeticionModificarCliente>,
+) -> Result<StatusCode, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    servicio(&estado)
+        .modificar_cliente(
+            &actual.sesion.sujeto,
+            id_de(&id)?,
+            &CambiosCliente {
+                nombre: peticion.nombre.as_deref(),
+                apellidos: peticion.apellidos.as_deref(),
+                documento_fiscal: peticion.documento_fiscal.as_deref(),
+                email: peticion.email.as_deref(),
+                telefono: peticion.telefono.as_deref(),
+                direccion: peticion.direccion.as_ref().map(DireccionApi::datos),
+                es_comercial: peticion.es_comercial,
+                es_logistico: peticion.es_logistico,
+            },
+        )
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Da de baja a un cliente (permiso `terceros.clientes_dar_baja`).
+///
+/// La ficha se conserva y se puede reactivar. No es la eliminación definitiva.
+#[utoipa::path(
+    delete,
+    path = "/api/v1/terceros/clientes/{id}",
+    tag = "terceros",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("id" = String, Path, description = "Identificador del cliente"), ConsultaBaja),
+    responses(
+        (status = 204, description = "Cliente dado de baja"),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "El cliente no existe", body = crate::error::Problema),
+        (status = 409, description = "Ya estaba de baja", body = crate::error::Problema),
+        (status = 422, description = "Motivo demasiado largo", body = crate::error::Problema)
+    )
+)]
+pub async fn dar_de_baja_cliente(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(id): Path<String>,
+    Consulta(consulta): Consulta<ConsultaBaja>,
+) -> Result<StatusCode, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    servicio(&estado)
+        .dar_de_baja_cliente(
+            &actual.sesion.sujeto,
+            id_de(&id)?,
+            consulta.motivo.as_deref(),
+        )
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Reactiva a un cliente dado de baja (permiso `terceros.clientes_dar_baja`).
+#[utoipa::path(
+    post,
+    path = "/api/v1/terceros/clientes/{id}/reactivar",
+    tag = "terceros",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("id" = String, Path, description = "Identificador del cliente")),
+    responses(
+        (status = 204, description = "Cliente reactivado"),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "El cliente no existe", body = crate::error::Problema),
+        (status = 409, description = "El cliente no estaba de baja", body = crate::error::Problema)
+    )
+)]
+pub async fn reactivar_cliente(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(id): Path<String>,
+) -> Result<StatusCode, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    servicio(&estado)
+        .reactivar_cliente(&actual.sesion.sujeto, id_de(&id)?)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}

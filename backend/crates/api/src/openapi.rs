@@ -7,6 +7,7 @@ use crate::error::Problema;
 use crate::estado::InfoModulo;
 use crate::ident;
 use crate::rutas::{self, RespuestaSalud};
+use crate::terceros;
 
 /// Declara las dos formas de enviar la sesión (ADR-0009).
 struct Seguridad;
@@ -75,13 +76,20 @@ impl Modify for Seguridad {
         ident::listar_permisos,
         ident::consultar_auditoria,
         ident::listar_parametros,
-        ident::cambiar_parametro
+        ident::cambiar_parametro,
+        terceros::listar_clientes,
+        terceros::crear_cliente,
+        terceros::consultar_cliente,
+        terceros::modificar_cliente,
+        terceros::dar_de_baja_cliente,
+        terceros::reactivar_cliente
     ),
     components(schemas(RespuestaSalud, InfoModulo, Problema)),
     modifiers(&Seguridad),
     tags(
         (name = "nucleo", description = "Estado del servidor y de los módulos"),
-        (name = "ident", description = "Sesión, contraseñas, usuarios, roles, permisos, auditoría y parámetros (propuesta, ADR-0010)")
+        (name = "ident", description = "Sesión, contraseñas, usuarios, roles, permisos, auditoría y parámetros (propuesta, ADR-0010)"),
+        (name = "terceros", description = "Clientes, proveedores y solicitudes de colaboración (propuesta, ADR-0010)")
     )
 )]
 pub struct DocApi;

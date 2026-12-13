@@ -12,6 +12,8 @@ nucleo.workspace = true
 ident.workspace = true
 docs.workspace = true
 sqlx.workspace = true
+chrono.workspace = true
+serde_json.workspace = true
 
 [lints]
 workspace = true

@@ -17,6 +17,7 @@ pub mod bloqueo;
 pub mod catalogo;
 pub mod contrasenas;
 pub mod gestion;
+pub mod interfaz;
 pub mod parametros;
 pub mod permisos;
 pub mod repositorio;
