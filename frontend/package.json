@@ -9,7 +9,10 @@
     "test": "ng test",
     "permisos": "node scripts/permisos-desde-matriz.mjs",
     "start:servidor": "ng serve --configuration servidor",
-    "start:demo": "ng serve --configuration demo"
+    "start:demo": "ng serve --configuration demo",
+    "build:demo-local": "ng build --configuration demo-local",
+    "tauri": "tauri",
+    "ejecutables": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/ejecutables-demo.ps1"
   },
   "private": true,
   "packageManager": "npm@12.2.0",
@@ -28,6 +31,7 @@
     "@angular/build": "^22.2.5",
     "@angular/cli": "^22.2.5",
     "@angular/compiler-cli": "^22.2.0",
+    "@tauri-apps/cli": "^2.13.1",
     "@types/leaflet": "^1.9.23",
     "jsdom": "^30.0.0",
     "prettier": "^3.8.1",

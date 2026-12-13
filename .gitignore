@@ -32,3 +32,6 @@ frontend/**/src-tauri/gen/
 # Copias y volcados locales
 *.sql.gz
 *.dump
+
+# Ejecutables de demostración compilados (npm run ejecutables)
+/ejecutables/
