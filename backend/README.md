@@ -17,8 +17,8 @@ se añade una migración.
 
 Los módulos `docs` (gestión documental) y `terceros` (clientes, proveedores y solicitudes de
 colaboración) tienen ya sus tablas y sus permisos, con las concesiones de la matriz aprobada;
-`terceros` tiene ya las fichas de clientes (alta, consulta, modificación, baja y reactivación,
-en `/api/v1/terceros/clientes`); el resto de casos de uso está por hacer. Se activan con `AMASON_MODULOS=ident,docs,terceros`.
+`terceros` tiene ya las fichas de clientes y de proveedores (alta, consulta, modificación, baja y
+reactivación, en `/api/v1/terceros/clientes` y `/api/v1/terceros/proveedores`); el resto de casos de uso está por hacer. Se activan con `AMASON_MODULOS=ident,docs,terceros`.
 
 ## Estructura
 

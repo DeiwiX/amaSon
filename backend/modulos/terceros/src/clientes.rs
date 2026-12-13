@@ -44,7 +44,7 @@ pub struct DatosDireccion<'a> {
 }
 
 impl DatosDireccion<'_> {
-    fn comprobar(&self) -> Resultado<Direccion> {
+    pub(crate) fn comprobar(&self) -> Resultado<Direccion> {
         dominio::direccion(
             self.linea1,
             self.linea2,
@@ -220,7 +220,7 @@ fn duplicado(campo: &'static str) -> ErrorNucleo {
 }
 
 /// Deja a la vista solo los tres últimos caracteres del documento fiscal.
-fn enmascarar(documento: &str) -> String {
+pub(crate) fn enmascarar(documento: &str) -> String {
     let visibles = documento.len().saturating_sub(3);
     format!("{}{}", "*".repeat(visibles), &documento[visibles..])
 }

@@ -2,7 +2,7 @@
 //!
 //! Estado: **tablas y permisos**. Fichas de clientes y proveedores con sus direcciones y
 //! contactos (PI-02, PI-97), y la cola única de solicitudes de colaboración, con su conversación
-//! (RF-98, RN-13, PI-89, PI-114). Los casos de uso llegan después.
+//! (RF-98, RN-13, PI-89, PI-114).
 //!
 //! Las migraciones son copia fiel del modelo de datos de referencia
 //! (`docs/bd/modelo/sql/05_terceros.sql`) y siembran los permisos y las concesiones de las filas
@@ -18,6 +18,7 @@
 pub mod catalogo;
 pub mod clientes;
 pub mod dominio;
+pub mod proveedores;
 pub mod repositorio;
 pub mod servicio;
 
