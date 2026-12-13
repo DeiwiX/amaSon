@@ -10,7 +10,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use chrono::SecondsFormat;
 use correo::dominio::Carpeta;
-use correo::mensajes::{FiltroCarpeta, Mensaje, NuevoCorreo, Persona};
+use correo::mensajes::{CorreoExterno, FiltroCarpeta, Mensaje, NuevoCorreo, Persona};
 use correo::servicio::ServicioCorreo;
 use nucleo::ErrorNucleo;
 use serde::{Deserialize, Serialize};
@@ -23,6 +23,7 @@ use crate::ident::{Consulta, Cuerpo, SesionActual};
 /// Rutas del módulo, relativas a `/api/v1/correo`.
 pub fn rutas() -> Router<EstadoApp> {
     Router::new()
+        .route("/entrada", post(recibir_correo_externo))
         .route("/buzon", get(consultar_buzon))
         .route("/destinatarios", get(buscar_destinatarios))
         .route("/mensajes", get(listar_mensajes).post(enviar_mensaje))
@@ -139,6 +140,21 @@ pub struct PeticionEnviar {
     pub responde_a: Option<String>,
 }
 
+/// Correo que alguien de fuera escribe a un trabajador (formulario «Escribir a amaSón»).
+#[derive(Deserialize, ToSchema)]
+pub struct PeticionCorreoExterno {
+    /// Nombre o razón social de quien escribe.
+    pub nombre: String,
+    /// Su dirección de correo.
+    pub email: String,
+    pub telefono: Option<String>,
+    /// Dirección del trabajador al que escribe.
+    pub para: String,
+    #[serde(default)]
+    pub asunto: String,
+    pub cuerpo: String,
+}
+
 /// Correo recién enviado.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct MensajeEnviado {
@@ -213,6 +229,40 @@ pub struct PaginaMensajes {
 // ---------------------------------------------------------------------------------------------
 // Manejadores
 // ---------------------------------------------------------------------------------------------
+
+/// Recibe un correo de fuera de amaSón. Ruta pública: no exige sesión (PI-86).
+///
+/// El correo de un colaborador validado se entrega al trabajador al que va dirigido (RF-96). El
+/// de un remitente no registrado no se entrega: entra en la cola de solicitudes de
+/// colaboración (RF-98). La respuesta es la misma en los dos casos, para no revelar quién está
+/// registrado ni qué direcciones existen.
+#[utoipa::path(
+    post,
+    path = "/api/v1/correo/entrada",
+    tag = "correo",
+    request_body = PeticionCorreoExterno,
+    responses(
+        (status = 202, description = "Correo recibido"),
+        (status = 409, description = "El remitente ya tiene una solicitud pendiente con demasiados mensajes", body = crate::error::Problema),
+        (status = 422, description = "Algún dato no es válido; `campo` dice cuál", body = crate::error::Problema)
+    )
+)]
+pub async fn recibir_correo_externo(
+    State(estado): State<EstadoApp>,
+    Cuerpo(peticion): Cuerpo<PeticionCorreoExterno>,
+) -> Result<StatusCode, ErrorApi> {
+    servicio(&estado)
+        .recibir_externo(&CorreoExterno {
+            nombre: &peticion.nombre,
+            email: &peticion.email,
+            telefono: peticion.telefono.as_deref(),
+            para: &peticion.para,
+            asunto: &peticion.asunto,
+            cuerpo: &peticion.cuerpo,
+        })
+        .await?;
+    Ok(StatusCode::ACCEPTED)
+}
 
 /// Devuelve el buzón del trabajador: su dirección y cuántos correos tiene sin leer
 /// (permiso `correo.mi_buzon_usar`).

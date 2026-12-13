@@ -7,7 +7,7 @@
 //!
 //! Todas las funciones reciben la conexión del llamante para ejecutarse dentro de su transacción.
 
-use chrono::NaiveDate;
+use chrono::{DateTime, NaiveDate, Utc};
 use nucleo::Resultado;
 use sqlx::{MySqlConnection, QueryBuilder};
 
@@ -610,4 +610,257 @@ pub async fn listar_proveedores(
         .fetch_all(conexion)
         .await?;
     Ok((filas, u64::try_from(total).unwrap_or(0)))
+}
+
+// ---------------------------------------------------------------------------------------------
+// Solicitudes de colaboración
+// ---------------------------------------------------------------------------------------------
+
+/// Solicitud guardada.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaSolicitud {
+    pub id: u64,
+    pub origen: String,
+    pub tipo: Option<String>,
+    pub nombre: String,
+    pub documento_fiscal: Option<String>,
+    pub email: String,
+    pub telefono: Option<String>,
+    pub destinatario_email: Option<String>,
+    pub asunto: Option<String>,
+    pub texto: Option<String>,
+    pub estado: String,
+    pub motivo_resolucion: Option<String>,
+    pub revisada_por: Option<u64>,
+    pub revisada_en: Option<DateTime<Utc>>,
+    pub creado_en: DateTime<Utc>,
+}
+
+const SELECT_SOLICITUD: &str = "SELECT id, CAST(origen AS CHAR) AS origen, \
+     CAST(tipo AS CHAR) AS tipo, nombre, documento_fiscal, email, telefono, destinatario_email, \
+     asunto, texto, CAST(estado AS CHAR) AS estado, motivo_resolucion, revisada_por, \
+     revisada_en, creado_en FROM terceros_solicitud";
+
+/// Busca una solicitud. Con `bloquear`, la fila queda bloqueada hasta el final de la transacción.
+pub async fn solicitud_por_id(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    bloquear: bool,
+) -> Resultado<Option<FilaSolicitud>> {
+    let mut consulta = QueryBuilder::new(SELECT_SOLICITUD);
+    consulta.push(" WHERE id = ").push_bind(id);
+    if bloquear {
+        consulta.push(" FOR UPDATE");
+    }
+    Ok(consulta
+        .build_query_as::<FilaSolicitud>()
+        .fetch_optional(conexion)
+        .await?)
+}
+
+/// La solicitud pendiente de un remitente, si la tiene, bloqueada hasta el final de la
+/// transacción. Solo puede haber una (RF-98).
+pub async fn solicitud_pendiente_de(
+    conexion: &mut MySqlConnection,
+    email: &str,
+) -> Resultado<Option<u64>> {
+    let fila: Option<(u64,)> =
+        sqlx::query_as("SELECT id FROM terceros_solicitud WHERE pendiente_clave = ? FOR UPDATE")
+            .bind(email)
+            .fetch_optional(conexion)
+            .await?;
+    Ok(fila.map(|f| f.0))
+}
+
+/// Correo de un remitente no registrado, ya comprobado.
+#[derive(Debug, Clone)]
+pub struct DatosSolicitudDeCorreo<'a> {
+    pub nombre: &'a str,
+    pub email: &'a str,
+    pub telefono: Option<&'a str>,
+    pub destinatario_usuario_id: Option<u64>,
+    pub destinatario_email: &'a str,
+    pub asunto: &'a str,
+    pub texto: &'a str,
+}
+
+/// Abre una solicitud con el correo recibido. Devuelve `None` si el remitente ya tiene una
+/// pendiente.
+pub async fn crear_solicitud_de_correo(
+    conexion: &mut MySqlConnection,
+    d: &DatosSolicitudDeCorreo<'_>,
+) -> Resultado<Option<u64>> {
+    let r = sqlx::query(
+        "INSERT INTO terceros_solicitud (origen, nombre, email, telefono, \
+         destinatario_usuario_id, destinatario_email, asunto, texto) \
+         VALUES ('correo', ?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(d.nombre)
+    .bind(d.email)
+    .bind(d.telefono)
+    .bind(d.destinatario_usuario_id)
+    .bind(d.destinatario_email)
+    .bind(d.asunto)
+    .bind(d.texto)
+    .execute(conexion)
+    .await;
+    match r {
+        Ok(r) => Ok(Some(r.last_insert_id())),
+        Err(sqlx::Error::Database(e)) if e.is_unique_violation() => Ok(None),
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// Mensaje de la conversación de una solicitud.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaMensajeDeSolicitud {
+    pub id: u64,
+    /// `solicitante` o `amason`.
+    pub autor: String,
+    pub autor_usuario_id: Option<u64>,
+    pub texto: String,
+    pub momento: DateTime<Utc>,
+}
+
+/// Añade un mensaje a la conversación de una solicitud.
+pub async fn crear_mensaje_de_solicitud(
+    conexion: &mut MySqlConnection,
+    solicitud_id: u64,
+    autor_usuario_id: Option<u64>,
+    texto: &str,
+) -> Resultado<u64> {
+    let r = sqlx::query(
+        "INSERT INTO terceros_solicitud_mensaje (solicitud_id, autor, autor_usuario_id, texto, \
+         momento) VALUES (?, ?, ?, ?, UTC_TIMESTAMP(3))",
+    )
+    .bind(solicitud_id)
+    .bind(if autor_usuario_id.is_some() {
+        "amason"
+    } else {
+        "solicitante"
+    })
+    .bind(autor_usuario_id)
+    .bind(texto)
+    .execute(conexion)
+    .await?;
+    Ok(r.last_insert_id())
+}
+
+/// Mensajes que el solicitante ha añadido a una solicitud.
+pub async fn contar_mensajes_del_solicitante(
+    conexion: &mut MySqlConnection,
+    solicitud_id: u64,
+) -> Resultado<u64> {
+    let (n,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM terceros_solicitud_mensaje \
+         WHERE solicitud_id = ? AND autor = 'solicitante'",
+    )
+    .bind(solicitud_id)
+    .fetch_one(conexion)
+    .await?;
+    Ok(u64::try_from(n).unwrap_or(0))
+}
+
+/// Conversación de una solicitud, del mensaje más antiguo al más reciente.
+pub async fn mensajes_de_solicitud(
+    conexion: &mut MySqlConnection,
+    solicitud_id: u64,
+) -> Resultado<Vec<FilaMensajeDeSolicitud>> {
+    Ok(sqlx::query_as::<_, FilaMensajeDeSolicitud>(
+        "SELECT id, CAST(autor AS CHAR) AS autor, autor_usuario_id, texto, momento \
+         FROM terceros_solicitud_mensaje WHERE solicitud_id = ? ORDER BY momento, id",
+    )
+    .bind(solicitud_id)
+    .fetch_all(conexion)
+    .await?)
+}
+
+/// Filtros y página del listado de solicitudes.
+#[derive(Debug, Clone)]
+pub struct FiltroSolicitudes<'a> {
+    pub estado: Option<&'a str>,
+    pub buscar: Option<&'a str>,
+    pub limite: u32,
+    pub desplazamiento: u64,
+}
+
+fn condiciones_solicitudes(
+    consulta: &mut QueryBuilder<sqlx::MySql>,
+    filtro: &FiltroSolicitudes<'_>,
+) {
+    consulta.push(" WHERE 1 = 1");
+    if let Some(estado) = filtro.estado {
+        consulta
+            .push(" AND estado = ")
+            .push_bind(estado.to_string());
+    }
+    if let Some(texto) = filtro.buscar {
+        // Los comodines del usuario se buscan como texto literal.
+        let patron = format!(
+            "%{}%",
+            texto
+                .replace('\\', "\\\\")
+                .replace('%', "\\%")
+                .replace('_', "\\_")
+        );
+        consulta.push(" AND (");
+        for (i, columna) in ["nombre", "email", "asunto"].iter().enumerate() {
+            if i > 0 {
+                consulta.push(" OR ");
+            }
+            consulta
+                .push(*columna)
+                .push(" LIKE ")
+                .push_bind(patron.clone());
+        }
+        consulta.push(")");
+    }
+}
+
+/// Página de la cola de solicitudes, de la más reciente a la más antigua, y el total.
+pub async fn listar_solicitudes(
+    conexion: &mut MySqlConnection,
+    filtro: &FiltroSolicitudes<'_>,
+) -> Resultado<(Vec<FilaSolicitud>, u64)> {
+    let mut cuenta = QueryBuilder::new("SELECT COUNT(*) FROM terceros_solicitud");
+    condiciones_solicitudes(&mut cuenta, filtro);
+    let (total,): (i64,) = cuenta.build_query_as().fetch_one(&mut *conexion).await?;
+
+    let mut consulta = QueryBuilder::new(SELECT_SOLICITUD);
+    condiciones_solicitudes(&mut consulta, filtro);
+    consulta
+        .push(" ORDER BY creado_en DESC, id DESC LIMIT ")
+        .push_bind(filtro.limite)
+        .push(" OFFSET ")
+        .push_bind(filtro.desplazamiento);
+    let filas = consulta
+        .build_query_as::<FilaSolicitud>()
+        .fetch_all(conexion)
+        .await?;
+    Ok((filas, u64::try_from(total).unwrap_or(0)))
+}
+
+/// Deja resuelta una solicitud: `aprobada` (con lo que se concede) o `rechazada`.
+pub async fn resolver_solicitud(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    estado: &str,
+    tipo: Option<&str>,
+    motivo: Option<&str>,
+    por: u64,
+) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE terceros_solicitud SET estado = ?, tipo = COALESCE(?, tipo), \
+         motivo_resolucion = ?, revisada_por = ?, revisada_en = UTC_TIMESTAMP(3), \
+         actualizado_en = UTC_TIMESTAMP(3), actualizado_por = ? WHERE id = ?",
+    )
+    .bind(estado)
+    .bind(tipo)
+    .bind(motivo)
+    .bind(por)
+    .bind(por)
+    .bind(id)
+    .execute(conexion)
+    .await?;
+    Ok(())
 }
