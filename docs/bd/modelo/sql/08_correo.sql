@@ -5,7 +5,6 @@
 CREATE TABLE IF NOT EXISTS correo_buzon (
     id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',
     direccion                    VARCHAR(254) NOT NULL COMMENT 'Dirección del buzón.',
-    tipo                         ENUM('interno','externo') NOT NULL COMMENT 'Alcance.',
     usuario_id                   BIGINT UNSIGNED NULL COMMENT 'Titular...',
     departamento_id              BIGINT UNSIGNED NULL COMMENT '...o departamento.',
     estado                       ENUM('activo','suspendido','baja') NOT NULL DEFAULT 'activo' COMMENT 'Situación.',
@@ -19,7 +18,7 @@ CREATE TABLE IF NOT EXISTS correo_buzon (
     CONSTRAINT fk_correo_buzon_departamento_id FOREIGN KEY (departamento_id) REFERENCES ident_departamento (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT ck_correo_buzon_1 CHECK ((usuario_id IS NULL) <> (departamento_id IS NULL))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-  COMMENT='Buzones corporativos: internos (solo dentro de amaSón, RN-19) y externos (RN-20).';
+  COMMENT='Buzones corporativos de cada trabajador o departamento. Todos escriben a trabajadores y a colaboradores validados (correo_v_colaborador); el correo de no registrados no se entrega: entra como solicitud (terceros_solicitud) (RF-95, RF-96, RN-19, RN-20).';
 
 CREATE TABLE IF NOT EXISTS correo_contacto_confianza (
     id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',
@@ -37,7 +36,7 @@ CREATE TABLE IF NOT EXISTS correo_contacto_confianza (
     CONSTRAINT fk_correo_contacto_confianza_cliente_id FOREIGN KEY (cliente_id) REFERENCES terceros_cliente (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT fk_correo_contacto_confianza_proveedor_id FOREIGN KEY (proveedor_id) REFERENCES terceros_proveedor (id) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-  COMMENT='Direcciones externas a las que un buzón externo puede escribir, además de clientes y proveedores en alta (RN-20, PI-87, PI-89).';
+  COMMENT='Círculo de confianza: direcciones externas a las que se puede escribir, además de los colaboradores de alta (RF-96, RN-20).';
 
 CREATE TABLE IF NOT EXISTS correo_mensaje (
     id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',

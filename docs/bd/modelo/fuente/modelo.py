@@ -304,15 +304,14 @@ tabla("rrhh", "rrhh_ausencia", "Vacaciones, permisos y bajas (PI-101).", "RF-118
       checks=["hasta >= desde"], indices=["empleado_id, desde"])
 
 # ============================================================================ correo
-tabla("correo", "correo_buzon", "Buzones corporativos: internos (solo dentro de amaSón, RN-19) y externos (RN-20).", "RF-93, RF-95, RF-96, PI-07, PI-87",
+tabla("correo", "correo_buzon", "Buzones corporativos de cada trabajador o departamento. Todos escriben a trabajadores y a colaboradores validados (correo_v_colaborador); el correo de no registrados no se entrega: entra como solicitud (terceros_solicitud) (RF-95, RF-96, RN-19, RN-20).", "RF-93, RF-95, RF-96, PI-07, PI-87",
       ["direccion EMAIL uk // Dirección del buzón.",
-       "tipo ENUM('interno','externo') // Alcance.",
        "usuario_id ID? fk=ident_usuario // Titular...",
        "departamento_id ID? fk=ident_departamento // ...o departamento.",
        "estado ENUM('activo','suspendido','baja') def='activo' // Situación."],
       checks=["(usuario_id IS NULL) <> (departamento_id IS NULL)"])
 
-tabla("correo", "correo_contacto_confianza", "Direcciones externas a las que un buzón externo puede escribir, además de clientes y proveedores en alta (RN-20, PI-87, PI-89).", "RF-96",
+tabla("correo", "correo_contacto_confianza", "Círculo de confianza: direcciones externas a las que se puede escribir, además de los colaboradores de alta (RF-96, RN-20).", "RF-96",
       ["email EMAIL uk // Dirección autorizada.",
        "nombre VARCHAR(150)?",
        "cliente_id ID? fk=terceros_cliente // Si corresponde a un cliente.",
