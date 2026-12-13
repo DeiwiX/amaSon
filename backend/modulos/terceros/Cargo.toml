@@ -1,0 +1,20 @@
+[package]
+name = "terceros"
+description = "Módulo Clientes, proveedores y solicitudes del ERP amaSón."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+nucleo.workspace = true
+ident.workspace = true
+docs.workspace = true
+sqlx.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+tokio.workspace = true
