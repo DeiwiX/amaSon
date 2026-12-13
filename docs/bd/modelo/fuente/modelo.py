@@ -39,11 +39,12 @@ tabla("nucleo", "nucleo_auditoria", "Registro de auditoría de cambios y accesos
        "accion ENUM('acceso','consulta','alta','modificacion','baja','eliminacion','descarga','permiso','inicio_sesion','fallo_sesion') // Qué se hizo.",
        "entidad VARCHAR(64) // Tabla u objeto afectado.",
        "entidad_id VARCHAR(64)? // Identificador del registro afectado.",
+       "departamento_id ID? // Departamento del dato afectado, si lo tiene; lo rellena el módulo que registra. Sin FK, como usuario_id (P-11).",
        "valores_antes JSON? // Estado anterior (modificaciones).",
        "valores_despues JSON? // Estado posterior.",
        "ip VARCHAR(45)? // Dirección de origen.",
        "resultado ENUM('ok','denegado','error') def='ok' // Resultado."],
-      indices=["momento", "entidad, entidad_id", "usuario_id, momento"], solo_insercion=True)
+      indices=["momento", "entidad, entidad_id", "usuario_id, momento", "departamento_id, momento"], solo_insercion=True)
 
 # ============================================================================ ident
 tabla("ident", "ident_usuario", "Cuenta de acceso: empleado (cuenta corporativa), cliente registrado o comercio. Alta solo por administración, jefatura o superadministrador (PI-68).", "RF-11, RF-94, PI-68, PI-69",

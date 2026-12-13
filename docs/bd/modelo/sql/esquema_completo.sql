@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS nucleo_auditoria (
     accion                       ENUM('acceso','consulta','alta','modificacion','baja','eliminacion','descarga','permiso','inicio_sesion','fallo_sesion') NOT NULL COMMENT 'Qué se hizo.',
     entidad                      VARCHAR(64) NOT NULL COMMENT 'Tabla u objeto afectado.',
     entidad_id                   VARCHAR(64) NULL COMMENT 'Identificador del registro afectado.',
+    departamento_id              BIGINT UNSIGNED NULL COMMENT 'Departamento del dato afectado, si lo tiene; lo rellena el módulo que registra. Sin FK, como usuario_id (P-11).',
     valores_antes                LONGTEXT NULL COMMENT 'Estado anterior (modificaciones).' CHECK (valores_antes IS NULL OR JSON_VALID(valores_antes)),
     valores_despues              LONGTEXT NULL COMMENT 'Estado posterior.' CHECK (valores_despues IS NULL OR JSON_VALID(valores_despues)),
     ip                           VARCHAR(45) NULL COMMENT 'Dirección de origen.',
@@ -33,7 +34,8 @@ CREATE TABLE IF NOT EXISTS nucleo_auditoria (
     PRIMARY KEY (id),
     KEY ix_nucleo_auditoria_1 (momento),
     KEY ix_nucleo_auditoria_2 (entidad, entidad_id),
-    KEY ix_nucleo_auditoria_3 (usuario_id, momento)
+    KEY ix_nucleo_auditoria_3 (usuario_id, momento),
+    KEY ix_nucleo_auditoria_4 (departamento_id, momento)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='Registro de auditoría de cambios y accesos. Solo inserción; se conserva 1 año (decisión D, PI-94 pendiente).';
 
