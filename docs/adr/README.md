@@ -20,6 +20,6 @@ respondidas por el responsable del proyecto, y plan técnico del backend v0.1. L
 | [0008](0008-entorno-local.md) | Entorno local, base de datos proporcionada y copias | Aceptado |
 | [0009](0009-autenticacion-y-sesiones.md) | Autenticación y sesiones | Aceptado |
 | [0010](0010-convenciones-api.md) | Convenciones de la API REST | Propuesto |
-| [0011](0011-modelo-de-permisos.md) | Modelo de permisos por rol y departamento | Aceptado; matriz provisional (PI-67) |
+| [0011](0011-modelo-de-permisos.md) | Modelo de permisos por rol y departamento | Aceptado |
 
 Pendientes de redactar cuando se aborden: almacenamiento de documentos, sincronización sin conexión.

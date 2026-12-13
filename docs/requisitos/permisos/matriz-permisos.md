@@ -1,6 +1,6 @@
-# Matriz de permisos · propuesta para revisión
+# Matriz de permisos
 
-> **Estado: propuesta.** Desarrolla las reglas acordadas el 13 dic 2026 (requisitos §8.1, P-01 a P-23) y cierra PI-67 cuando la revisen los jefes de departamento (P-23). Hasta entonces PI-67 sigue en estado Parcial y el backend la trata como provisional.
+> **Estado: aprobada por el Product Owner el 13 dic 2026.** Desarrolla las reglas del §8.1 de los requisitos (P-01 a P-23) y cierra PI-67. Los cambios posteriores entran por PR, editando la fuente y regenerando.
 
 > Se genera desde `fuente/matriz.py`; no editar a mano. La misma tabla, para abrir con Excel, está en `matriz-permisos.csv`.
 
@@ -275,13 +275,13 @@ Departamento responsable de los datos: Contabilidad. Plazos y reglas de facturac
 - `facturacion.facturas_rectificar`: Una factura emitida no se elimina: se anula o se rectifica.
 - `facturacion.pagos_aplazados_autorizar`: Solo los jefes de contabilidad y de ventas.
 
-## Puntos que conviene mirar en la revisión
+## Criterios aplicados al rellenarla
 
-1. **Consulta entre departamentos.** P-02 deja a cada empleado en los datos de su departamento. La propuesta añade las consultas que cada puesto necesita para trabajar (por ejemplo, logística y almacén consultan pedidos; ventas consulta existencias y envíos). Confirmar que no sobra ni falta ninguna.
-2. **Jefes y datos de otros departamentos.** RN-24 y P-03 hablan de documentos. La propuesta extiende la consulta de los jefes a los datos no sensibles de los demás departamentos; modificar, solo los del suyo.
-3. **Eliminación definitiva (P-08).** La tienen el administrador y cada jefe en su departamento. No se propone para movimientos de almacén ni para facturas emitidas, que se corrigen con otro movimiento o con una rectificativa (RNF-08).
+1. **Consulta entre departamentos.** P-02 deja a cada empleado en los datos de su departamento. La matriz añade las consultas que cada puesto necesita para trabajar (por ejemplo, logística y almacén consultan pedidos; ventas consulta existencias y envíos).
+2. **Jefes y datos de otros departamentos.** RN-24 y P-03 hablan de documentos. La matriz extiende la consulta de los jefes a los datos no sensibles de los demás departamentos; modificar, solo los del suyo.
+3. **Eliminación definitiva (P-08).** La tienen el administrador y cada jefe en su departamento. No existe para movimientos de almacén ni para facturas emitidas, que se corrigen con otro movimiento o con una rectificativa (RNF-08).
 4. **Datos sensibles (P-05).** Fichas de empleado, ausencias, pagos, DNI y firma, posición de repartidores, contraseñas, permisos y auditoría. Empiezan concedidos al mínimo; todo lo de RR. HH., DNI, firma y geolocalización sigue pendiente de validación legal (PI-112).
 5. **Recursos humanos (P-18).** Al quedar dentro de administración, sus datos los protege solo el permiso sensible: el administrativo no los ve salvo concesión expresa.
 6. **Correo externo (RF-96).** No se concede a ningún rol entero: se autoriza a mano a quien lo necesite (PI-87).
-7. **Facturas y ventas.** Ventas consulta albaranes de sus pedidos (P-09) pero no facturas ni cobros; confirmar si necesita ver las facturas de sus clientes.
-8. **Prueba de entrega.** DNI y firma solo los consultan administración y el jefe de logística; confirmar si logística debe verlos para resolver incidencias.
+7. **Facturas y ventas.** Ventas consulta albaranes de sus pedidos (P-09) pero no facturas ni cobros.
+8. **Prueba de entrega.** DNI y firma solo los consultan administración y el jefe de logística.

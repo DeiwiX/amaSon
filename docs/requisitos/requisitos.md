@@ -1,7 +1,7 @@
 # amaSón · Documento maestro de requisitos
 
 > **Versión 0.4** · Borrador de trabajo · Proyecto Scrum · Product Owner.
-> Parte de la v0.3 consolidada (`original/amaSon_Requisitos_v0.3_consolidado.docx`) e incorpora las respuestas a los pendientes de investigación del 11 dic 2026 (§9), las propuestas provisionales delegadas al equipo y la decisión sobre la mensajería interna (RF-100). Copia en Word: `amaSon_Requisitos_v0.4.docx`. El 13 dic 2026 se añaden las reglas de permisos acordadas (§8.1), las respuestas a PI-67 y PI-94 y la propuesta de matriz de permisos (`permisos/matriz-permisos.md`).
+> Parte de la v0.3 consolidada (`original/amaSon_Requisitos_v0.3_consolidado.docx`) e incorpora las respuestas a los pendientes de investigación del 11 dic 2026 (§9), las propuestas provisionales delegadas al equipo y la decisión sobre la mensajería interna (RF-100). Copia en Word: `amaSon_Requisitos_v0.4.docx`. El 13 dic 2026 se añaden las reglas de permisos acordadas (§8.1), las respuestas a PI-67 y PI-94 y la matriz de permisos aprobada (`permisos/matriz-permisos.md`).
 > Este Markdown es la fuente viva: las nuevas versiones se editan aquí y el historial queda en git.
 
 Documento único de trabajo que sustituye a las versiones 0.1 y 0.2. Se han contrastado ambas, fusionado requisitos equivalentes y conservado los identificadores canónicos; el anexo recoge las equivalencias. Las propuestas y decisiones pendientes no constituyen una especificación aprobada.
@@ -309,7 +309,7 @@ Administración añade o modifica parada → Sistema comprueba coherencia → Si
 | **Empleado de contabilidad** | Facturación, albaranes y operaciones económicas.                                      |
 | **Jefe de departamento**     | Gestiona su departamento y consulta los documentos generados por los demás (§8.1). |
 
-Se solicita separación por departamento y rol, concesión manual y acceso transversal de los jefes a documentos generados por otros departamentos. Las reglas generales quedaron decididas el 13 dic 2026 (§8.1). La tabla completa de permisos por rol está propuesta en [`permisos/matriz-permisos.md`](permisos/matriz-permisos.md) y no es una matriz aprobada hasta que la revisen los jefes de departamento (PI-67).
+Se solicita separación por departamento y rol, concesión manual y acceso transversal de los jefes a documentos generados por otros departamentos. Las reglas generales quedaron decididas el 13 dic 2026 (§8.1). La tabla completa de permisos por rol está en [`permisos/matriz-permisos.md`](permisos/matriz-permisos.md), aprobada por el Product Owner el 13 dic 2026 (PI-67); los cambios posteriores entran por PR.
 
 ### 8.1. Reglas de permisos acordadas (13 dic 2026)
 
@@ -446,7 +446,7 @@ Registro único de investigación: Resuelto = respuesta suficiente para esta fas
 
 | **ID**    | **Cuestión pendiente**                                                                                                                                                                                                  | **Estado** |
 |-----------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|------------|
-| **PI-67** | ¿Qué matriz de permisos tendrá cada rol y departamento? Concesión manual, acceso transversal de jefes y restricciones sobre datos sensibles; concretar consulta, modificación y eliminación, incluidas las excepciones. **Respuesta (13 dic 2026; página de decisiones de permisos, P-01 a P-23):** reglas generales decididas y recogidas en §8.1. La tabla completa por rol y módulo está propuesta en `permisos/matriz-permisos.md`; queda pendiente de que la revisen los jefes de departamento (P-23). | Parcial |
+| **PI-67** | ¿Qué matriz de permisos tendrá cada rol y departamento? Concesión manual, acceso transversal de jefes y restricciones sobre datos sensibles; concretar consulta, modificación y eliminación, incluidas las excepciones. **Respuesta (13 dic 2026; página de decisiones de permisos, P-01 a P-23):** reglas generales decididas y recogidas en §8.1. La tabla completa por rol y módulo está en `permisos/matriz-permisos.md`, aprobada por el Product Owner el 13 dic 2026; los cambios posteriores entran por PR. | Resuelto |
 | **PI-68** | ¿Cómo se registran y autentican los usuarios? — Cuenta corporativa como identidad de acceso; alta y autenticación por concretar. **Respuesta (11 dic 2026; prototipo, pestaña PI):** alta a traves de administracion, jefatura o jefe supremo, solo ellos pueden dar de alta | Resuelto |
 | **PI-69** | ¿Cómo se recuperan las contraseñas? **Respuesta (11 dic 2026; prototipo, pestaña PI):** desde administracion | Resuelto |
 | **PI-70** | ¿Qué información puede consultar un cliente no registrado? **Respuesta (11 dic 2026; prototipo, pestaña PI):** estado de su pedido, cancelarlo, devolverlo | Resuelto |
@@ -533,7 +533,7 @@ Registro único de investigación: Resuelto = respuesta suficiente para esta fas
 | **Imagen corporativa**   | Quieren un cambio completo de imagen.                                                                                                                       | Si incluye logotipo, identidad corporativa y página pública.                   |
 | **Facturación**          | Se solicita automatizar factura a petición y agrupar albaranes hasta tres meses.                                                                            | Definir emisión, periodicidad, legalidad y relación con pagos.                 |
 | **Visibilidad del mapa** | Cliente ve ubicación simulada a menos de siete paradas.                                                                                                     | Definir conteo, privacidad, momento de cierre y transición a GPS real.         |
-| **Accesos documentales** | Permisos por rol y departamento; jefes con acceso transversal. Decidido el 13 dic 2026 (§8.1): los jefes consultan todo y modifican lo suyo; los datos sensibles quedan fuera. | Revisar con los jefes la matriz de permisos propuesta (PI-67).                 |
+| **Accesos documentales** | Permisos por rol y departamento; jefes con acceso transversal. Decidido el 13 dic 2026 (§8.1): los jefes consultan todo y modifican lo suyo; los datos sensibles quedan fuera. | Resuelto: matriz de permisos aprobada el 13 dic 2026 (PI-67).                  |
 
 ## 11. Priorización provisional (MoSCoW)
 
@@ -556,11 +556,11 @@ Propuesta de orden basada en las prioridades declaradas por gestión y logístic
 | **Cuestiones por investigar** | 111 registradas; respuestas del 11 dic 2026 incorporadas                     |
 | **Módulos identificados**     | 11 bloques funcionales + propuestas                                 |
 | **Roles identificados**       | 13 perfiles iniciales                                               |
-| **Investigación: resuelto**   | 99                                                                   |
-| **Investigación: parcial**    | 11                                                                  |
+| **Investigación: resuelto**   | 100                                                                  |
+| **Investigación: parcial**    | 10                                                                  |
 | **Investigación: pendiente**  | 1                                                                  |
 
-Próximos pasos: acordar un MVP común con Enrique y Fran; responder PI-11, PI-34, PI-58, PI-80 y PI-113; revisar con los jefes de departamento la matriz de permisos propuesta (PI-67); cerrar los parciales (PI-15, 36, 38, 42, 66, 112); validar con un asesor legal PI-112, en especial el plazo de devolución de 3 días frente al desistimiento de 14 días de los consumidores (RN-09, PI-55, PI-56); revisar si PI-72 y PI-110 siguen abiertos. Refinar épicas, historias de usuario y criterios de aceptación; ordenar el Product Backlog y solicitar estimaciones a los Developers.
+Próximos pasos: acordar un MVP común con Enrique y Fran; responder PI-11, PI-34, PI-58, PI-80 y PI-113; cerrar los parciales (PI-15, 36, 38, 42, 66, 112); validar con un asesor legal PI-112, en especial el plazo de devolución de 3 días frente al desistimiento de 14 días de los consumidores (RN-09, PI-55, PI-56); revisar si PI-72 y PI-110 siguen abiertos. Refinar épicas, historias de usuario y criterios de aceptación; ordenar el Product Backlog y solicitar estimaciones a los Developers.
 
 ## Anexo A. Trazabilidad de identificadores fusionados
 
