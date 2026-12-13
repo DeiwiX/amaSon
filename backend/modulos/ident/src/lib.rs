@@ -7,8 +7,9 @@
 //! las tablas `ident_*`, tomadas del modelo de datos de referencia (`docs/bd/modelo`).
 //!
 //! Los casos de uso de sesión, contraseñas y alta de usuarios están en [`servicio`]; el listado,
-//! las bajas y la asignación de roles, en [`gestion`]; los roles, el catálogo de permisos y las
-//! concesiones, en [`roles`]; la consulta de la auditoría, en [`auditoria`]. Todos trabajan sobre
+//! la modificación, las bajas, la eliminación y la asignación de roles, en [`gestion`]; los roles, el catálogo de permisos y las
+//! concesiones, en [`roles`]; la consulta de la auditoría, en [`auditoria`]; los parámetros del sistema, en
+//! [`parametros`]. Todos trabajan sobre
 //! [`repositorio`] y [`tokens`]. Las rutas HTTP se montan en el crate `api` (propuesta, ADR-0010).
 
 pub mod auditoria;
@@ -16,6 +17,7 @@ pub mod bloqueo;
 pub mod catalogo;
 pub mod contrasenas;
 pub mod gestion;
+pub mod parametros;
 pub mod permisos;
 pub mod repositorio;
 pub mod roles;

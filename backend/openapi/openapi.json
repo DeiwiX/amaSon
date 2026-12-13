@@ -293,6 +293,157 @@
         ]
       }
     },
+    "/api/v1/ident/parametros": {
+      "get": {
+        "tags": [
+          "ident"
+        ],
+        "summary": "Lista los parámetros del sistema (permiso `ident.parametros_gestionar`).",
+        "description": "Solo el superadministrador.",
+        "operationId": "listar_parametros",
+        "responses": {
+          "200": {
+            "description": "Parámetros, ordenados por clave",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListaParametros"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Falta cambiar la contraseña inicial",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/ident/parametros/{clave}": {
+      "patch": {
+        "tags": [
+          "ident"
+        ],
+        "summary": "Cambia el valor de un parámetro (permiso `ident.parametros_gestionar`).",
+        "description": "Solo el superadministrador. El cambio vale desde ese momento y queda en la auditoría.",
+        "operationId": "cambiar_parametro",
+        "parameters": [
+          {
+            "name": "clave",
+            "in": "path",
+            "description": "Clave del parámetro",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionCambiarParametro"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Parámetro como queda",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Parametro"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El parámetro no existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "El valor no casa con el tipo del parámetro",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/ident/permisos": {
       "get": {
         "tags": [
@@ -1576,6 +1727,172 @@
             "token_bearer": []
           }
         ]
+      },
+      "patch": {
+        "tags": [
+          "ident"
+        ],
+        "summary": "Cambia el correo o el nombre de un usuario (permiso `ident.usuarios_modificar`).",
+        "description": "Un jefe solo modifica a quienes trabajan únicamente en su departamento, y solo un\nsuperadministrador modifica a otro. La contraseña, el estado y los roles tienen sus propias\nrutas.",
+        "operationId": "modificar_usuario",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador del usuario",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionModificarUsuario"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Usuario modificado"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso sobre ese usuario",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El usuario no existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya existe otro usuario con ese correo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Correo o nombre no válidos, o no se envía ningún cambio",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/ident/usuarios/{id}/eliminar": {
+      "post": {
+        "tags": [
+          "ident"
+        ],
+        "summary": "Elimina definitivamente a un usuario (permiso `ident.usuarios_eliminar`).",
+        "description": "No tiene vuelta atrás: el usuario debe estar ya dado de baja. Si figura en otros registros\nque hay que conservar, no se elimina y se queda de baja.",
+        "operationId": "eliminar_usuario",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador del usuario",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Usuario eliminado"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El usuario no existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No está dado de baja, o figura en registros que hay que conservar",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
       }
     },
     "/api/v1/ident/usuarios/{id}/reactivar": {
@@ -2130,6 +2447,21 @@
           }
         }
       },
+      "ListaParametros": {
+        "type": "object",
+        "description": "Lista de parámetros. No se pagina: son pocos.",
+        "required": [
+          "datos"
+        ],
+        "properties": {
+          "datos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Parametro"
+            }
+          }
+        }
+      },
       "PaginaAuditoria": {
         "type": "object",
         "description": "Página de la auditoría.",
@@ -2330,6 +2662,44 @@
           }
         }
       },
+      "Parametro": {
+        "type": "object",
+        "description": "Parámetro del sistema.",
+        "required": [
+          "clave",
+          "valor",
+          "tipo"
+        ],
+        "properties": {
+          "actualizado_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Último cambio en UTC (ISO 8601). No se envía si conserva el valor inicial."
+          },
+          "clave": {
+            "type": "string",
+            "description": "Clave con el prefijo del módulo.",
+            "example": "auditoria.retencion_dias"
+          },
+          "descripcion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tipo": {
+            "type": "string",
+            "description": "`entero`, `decimal`, `texto`, `booleano` o `json`."
+          },
+          "valor": {
+            "type": "string",
+            "description": "Valor, siempre como texto.",
+            "example": "365"
+          }
+        }
+      },
       "PermisoCatalogoApi": {
         "type": "object",
         "description": "Permiso que declara un módulo.",
@@ -2421,6 +2791,20 @@
           }
         }
       },
+      "PeticionCambiarParametro": {
+        "type": "object",
+        "description": "Nuevo valor de un parámetro.",
+        "required": [
+          "valor"
+        ],
+        "properties": {
+          "valor": {
+            "type": "string",
+            "description": "Valor como texto; debe casar con el tipo del parámetro (los decimales, con punto; los\nbooleanos, `true` o `false`).",
+            "example": "365"
+          }
+        }
+      },
       "PeticionCambioContrasena": {
         "type": "object",
         "description": "Cambio de la contraseña propia.",
@@ -2478,6 +2862,26 @@
             "description": "Una cadena vacía borra la descripción."
           },
           "nombre": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "PeticionModificarUsuario": {
+        "type": "object",
+        "description": "Cambios sobre un usuario. Lo que no se envía no se toca.",
+        "properties": {
+          "correo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Correo con el que entra.",
+            "example": "ana.lopez@amason.example"
+          },
+          "nombre_visible": {
             "type": [
               "string",
               "null"
@@ -2914,7 +3318,7 @@
     },
     {
       "name": "ident",
-      "description": "Sesión, contraseñas, usuarios, roles, permisos y auditoría (propuesta, ADR-0010)"
+      "description": "Sesión, contraseñas, usuarios, roles, permisos, auditoría y parámetros (propuesta, ADR-0010)"
     }
   ]
 }

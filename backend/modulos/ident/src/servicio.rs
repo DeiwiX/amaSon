@@ -124,7 +124,7 @@ pub fn normalizar_login(login: &str) -> String {
     login.trim().to_lowercase()
 }
 
-fn validar_login(login: &str) -> Resultado<()> {
+pub(crate) fn validar_login(login: &str) -> Resultado<()> {
     let partes: Vec<&str> = login.split('@').collect();
     let valido = login.len() <= 254
         && partes.len() == 2
