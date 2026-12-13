@@ -28,7 +28,7 @@ Clientes, proveedores y solicitudes;terceros.proveedores_crear;Crear proveedores
 Clientes, proveedores y solicitudes;terceros.proveedores_modificar;Modificar proveedores;;Todos;;Su dpto.;Su dpto.;;;;;;;;
 Clientes, proveedores y solicitudes;terceros.proveedores_dar_baja;Dar de baja y reactivar proveedores (PI-98);;Todos;;Su dpto.;Su dpto.;;;;;;;;
 Clientes, proveedores y solicitudes;terceros.proveedores_eliminar;Eliminar definitivamente proveedores (PI-98, P-08);;Todos;;Su dpto.;;;;;;;;;
-Clientes, proveedores y solicitudes;terceros.solicitudes_ver;Consultar las solicitudes de colaboración, incluido el correo de remitentes no registrados (RF-98, RN-13, RN-21);;Todos;Todos;Todos;;Todos;;;;;;;
+Clientes, proveedores y solicitudes;terceros.solicitudes_ver;Consultar las solicitudes de colaboración, incluido el correo de remitentes no registrados (RF-98, RN-13, RN-21);;Todos;;Todos;;;;;;;;;"Solo administración y jefes: incluyen el correo de remitentes no registrados (RN-20; decisión del 13 dic 2026)."
 Clientes, proveedores y solicitudes;terceros.solicitudes_resolver;Responder al solicitante y aceptar o rechazar solicitudes de colaboración (RF-98, RN-13, PI-89);;Todos;;Todos;;;;;;;;;PI-89: administración, jefes de departamento y superadministrador. Es la vía por la que los rangos superiores reciben el correo de remitentes no registrados (RN-20).
 Recursos humanos;rrhh.empleados_ver;Consultar fichas de empleado, contratos y nóminas archivados (RF-118, PI-101);Sí;Todos;;;;;;;;;;;
 Recursos humanos;rrhh.empleados_crear;Crear fichas de empleado, contratos y nóminas archivados;Sí;Todos;;;;;;;;;;;

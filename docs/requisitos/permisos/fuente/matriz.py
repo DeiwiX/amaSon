@@ -77,7 +77,7 @@ MODULOS = [
         *abmb("terceros.clientes", "clientes", "AD:T AV:T JF:T VE:D CT:T LG:T", "AD:T AV:T JF:D VE:D", req="RF-17"),
         ("terceros.clientes_condiciones_modificar", "Cambiar el periodo de facturación y el vencimiento de un cliente (PI-103, P-17)", False, "AD:T JF:T[CONT,VENT]", "Solo los jefes de contabilidad y de ventas."),
         *abmb("terceros.proveedores", "proveedores", "AD:T AV:T JF:T CO:D CT:T AL:T", "AD:T JF:D CO:D"),
-        ("terceros.solicitudes_ver", "Consultar las solicitudes de colaboración, incluido el correo de remitentes no registrados (RF-98, RN-13, RN-21)", False, "AD:T AV:T JF:T VE:T", ""),
+        ("terceros.solicitudes_ver", "Consultar las solicitudes de colaboración, incluido el correo de remitentes no registrados (RF-98, RN-13, RN-21)", False, "AD:T JF:T", "Solo administración y jefes: incluyen el correo de remitentes no registrados (RN-20; decisión del 13 dic 2026)."),
         ("terceros.solicitudes_resolver", "Responder al solicitante y aceptar o rechazar solicitudes de colaboración (RF-98, RN-13, PI-89)", False, "AD:T JF:T", "PI-89: administración, jefes de departamento y superadministrador. Es la vía por la que los rangos superiores reciben el correo de remitentes no registrados (RN-20)."),
     ]),
     ("rrhh", "Recursos humanos", "El del empleado; lo gestiona administración (P-18)", "Provisional: RF-118 depende de PI-112 (validación legal).", [

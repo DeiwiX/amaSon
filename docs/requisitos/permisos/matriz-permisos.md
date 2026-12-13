@@ -84,10 +84,11 @@ Departamento responsable de los datos: Clientes: Ventas · Proveedores: Compras 
 | `terceros.proveedores_modificar`<br>Modificar proveedores |  | Todos | — | Su dpto. | Su dpto. | — | — | — | — | — | — | — |
 | `terceros.proveedores_dar_baja`<br>Dar de baja y reactivar proveedores (PI-98) |  | Todos | — | Su dpto. | Su dpto. | — | — | — | — | — | — | — |
 | `terceros.proveedores_eliminar`<br>Eliminar definitivamente proveedores (PI-98, P-08) |  | Todos | — | Su dpto. | — | — | — | — | — | — | — | — |
-| `terceros.solicitudes_ver`<br>Consultar las solicitudes de colaboración, incluido el correo de remitentes no registrados (RF-98, RN-13, RN-21) |  | Todos | Todos | Todos | — | Todos | — | — | — | — | — | — |
+| `terceros.solicitudes_ver`<br>Consultar las solicitudes de colaboración, incluido el correo de remitentes no registrados (RF-98, RN-13, RN-21) |  | Todos | — | Todos | — | — | — | — | — | — | — | — |
 | `terceros.solicitudes_resolver`<br>Responder al solicitante y aceptar o rechazar solicitudes de colaboración (RF-98, RN-13, PI-89) |  | Todos | — | Todos | — | — | — | — | — | — | — | — |
 
 - `terceros.clientes_condiciones_modificar`: Solo los jefes de contabilidad y de ventas.
+- `terceros.solicitudes_ver`: Solo administración y jefes: incluyen el correo de remitentes no registrados (RN-20; decisión del 13 dic 2026).
 - `terceros.solicitudes_resolver`: PI-89: administración, jefes de departamento y superadministrador. Es la vía por la que los rangos superiores reciben el correo de remitentes no registrados (RN-20).
 
 ## Recursos humanos (`rrhh`)
