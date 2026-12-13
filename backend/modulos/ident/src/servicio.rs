@@ -23,10 +23,10 @@ use crate::{CODIGO, contrasenas, permiso, tokens};
 
 pub use crate::repositorio::{TipoSesion, TipoUsuario};
 
-/// Roles que solo puede asignar quien gestiona permisos (provisional, PI-67).
-const ROLES_PRIVILEGIADOS: &[&str] = &["ADMIN", "JEFE_DEPTO"];
+/// Roles que solo puede asignar quien gestiona permisos (P-12).
+pub(crate) const ROLES_PRIVILEGIADOS: &[&str] = &["ADMIN", "JEFE_DEPTO"];
 
-const ESTADO_ACTIVO: &str = "activo";
+pub(crate) const ESTADO_ACTIVO: &str = "activo";
 
 /// Duración de las sesiones (provisional).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -114,7 +114,7 @@ pub struct NuevoUsuario<'a> {
 /// Casos de uso del módulo.
 #[derive(Debug, Clone)]
 pub struct ServicioIdent {
-    pool: MySqlPool,
+    pub(crate) pool: MySqlPool,
     bloqueo: PoliticaBloqueo,
     sesiones: PoliticaSesion,
 }
@@ -166,7 +166,10 @@ async fn cifrar_clave(clave: &str) -> Resultado<String> {
         .map_err(|e| ErrorNucleo::Interno(format!("cifrado de contraseña: {e}")))?
 }
 
-async fn sujeto_de(conexion: &mut MySqlConnection, usuario: &FilaUsuario) -> Resultado<Sujeto> {
+pub(crate) async fn sujeto_de(
+    conexion: &mut MySqlConnection,
+    usuario: &FilaUsuario,
+) -> Resultado<Sujeto> {
     Ok(Sujeto {
         usuario_id: usuario.id,
         activo: usuario.estado == ESTADO_ACTIVO,
@@ -485,8 +488,12 @@ impl ServicioIdent {
         } else {
             true
         };
-        let permiso_que_falta = if !matriz.puede(actor, permiso::USUARIOS_CREAR, datos.departamento)
-        {
+        // Sin departamento (clientes, comercios, superadministradores) solo da altas quien tiene
+        // el permiso para todos: un jefe solo crea empleados de su departamento (P-12).
+        let puede_crear = matriz
+            .alcance(actor, permiso::USUARIOS_CREAR)
+            .cubre(datos.departamento);
+        let permiso_que_falta = if !puede_crear {
             Some(permiso::USUARIOS_CREAR)
         } else if !puede_asignar_rol {
             Some(permiso::PERMISOS_GESTIONAR)
@@ -546,7 +553,15 @@ impl ServicioIdent {
             },
         )
         .await?;
-        repo::asignar_rol(&mut tx, id, rol_id, departamento_id, Some(actor.usuario_id)).await?;
+        repo::asignar_rol(
+            &mut tx,
+            id,
+            rol_id,
+            departamento_id,
+            None,
+            Some(actor.usuario_id),
+        )
+        .await?;
         auditoria::registrar(
             &mut tx,
             &Apunte::new(CODIGO, Accion::Alta, "ident_usuario")
@@ -663,7 +678,7 @@ impl ServicioIdent {
             },
         )
         .await?;
-        repo::asignar_rol(&mut tx, id, rol_id, None, None).await?;
+        repo::asignar_rol(&mut tx, id, rol_id, None, None, None).await?;
         auditoria::registrar(
             &mut tx,
             &Apunte::new(CODIGO, Accion::Alta, "ident_usuario")
