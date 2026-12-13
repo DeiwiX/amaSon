@@ -159,4 +159,5 @@ INSERT INTO ident_rol (codigo, nombre, descripcion, es_sistema) VALUES
 
 INSERT INTO ident_departamento (codigo, nombre) VALUES
  ('ADM', 'Administración'), ('COMP', 'Compras'), ('VENT', 'Ventas'),
- ('CONT', 'Contabilidad'), ('LOG', 'Logística'), ('ALM', 'Almacén'), ('RRHH', 'Recursos humanos');
+ ('CONT', 'Contabilidad'), ('LOG', 'Logística'), ('ALM', 'Almacén');
+-- Recursos humanos no es un departamento: queda dentro de administración (P-18, §8.1).

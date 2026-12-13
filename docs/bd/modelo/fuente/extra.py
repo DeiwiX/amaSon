@@ -32,7 +32,8 @@ INSERT INTO ident_rol (codigo, nombre, descripcion, es_sistema) VALUES
 
 INSERT INTO ident_departamento (codigo, nombre) VALUES
  ('ADM', 'Administración'), ('COMP', 'Compras'), ('VENT', 'Ventas'),
- ('CONT', 'Contabilidad'), ('LOG', 'Logística'), ('ALM', 'Almacén'), ('RRHH', 'Recursos humanos');
+ ('CONT', 'Contabilidad'), ('LOG', 'Logística'), ('ALM', 'Almacén');
+-- Recursos humanos no es un departamento: queda dentro de administración (P-18, §8.1).
 """
 
 EXTRA["catalogo"] = """
@@ -196,4 +197,26 @@ SELECT YEAR(f.fecha) AS anio, QUARTER(f.fecha) AS trimestre, f.moneda, i.porcent
        SUM(i.base_cent) AS base_cent, SUM(i.cuota_cent) AS cuota_cent
 FROM compras_factura f JOIN compras_factura_impuesto i ON i.factura_id = f.id
 GROUP BY YEAR(f.fecha), QUARTER(f.fecha), f.moneda, i.porcentaje;
+"""
+
+EXTRA["correo"] = """
+-- Direcciones externas a las que se puede escribir y cuyo correo se entrega (RF-95, RF-96, RN-19, RN-20).
+-- Colaborador (PI-114, definido por el usuario el 13 dic): empresa que usa los servicios de amaSón (cliente empresa),
+-- que es punto de recogida o entrega (puntos_punto) o que vende sus productos a través de amaSón (proveedor), dada de alta.
+CREATE OR REPLACE VIEW correo_v_colaborador AS
+SELECT c.email AS email, 'cliente_empresa' AS clase, c.id AS referencia_id
+  FROM terceros_cliente c WHERE c.tipo = 'empresa' AND c.estado = 'alta'
+UNION ALL
+SELECT p.email, 'proveedor', p.id FROM terceros_proveedor p WHERE p.estado = 'alta'
+UNION ALL
+SELECT pr.email, 'punto_recogida', pr.id FROM puntos_punto pr WHERE pr.estado = 'alta'
+UNION ALL
+SELECT k.email, 'contacto', k.id
+  FROM terceros_contacto k
+  LEFT JOIN terceros_cliente c ON c.id = k.cliente_id
+  LEFT JOIN terceros_proveedor p ON p.id = k.proveedor_id
+ WHERE k.email IS NOT NULL
+   AND ((c.id IS NOT NULL AND c.tipo = 'empresa' AND c.estado = 'alta') OR (p.id IS NOT NULL AND p.estado = 'alta'))
+UNION ALL
+SELECT t.email, 'confianza', t.id FROM correo_contacto_confianza t WHERE t.activo;
 """

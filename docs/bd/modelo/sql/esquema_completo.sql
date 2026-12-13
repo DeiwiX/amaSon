@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS nucleo_auditoria (
     accion                       ENUM('acceso','consulta','alta','modificacion','baja','eliminacion','descarga','permiso','inicio_sesion','fallo_sesion') NOT NULL COMMENT 'Qué se hizo.',
     entidad                      VARCHAR(64) NOT NULL COMMENT 'Tabla u objeto afectado.',
     entidad_id                   VARCHAR(64) NULL COMMENT 'Identificador del registro afectado.',
+    departamento_id              BIGINT UNSIGNED NULL COMMENT 'Departamento del dato afectado, si lo tiene; lo rellena el módulo que registra. Sin FK, como usuario_id (P-11).',
     valores_antes                LONGTEXT NULL COMMENT 'Estado anterior (modificaciones).' CHECK (valores_antes IS NULL OR JSON_VALID(valores_antes)),
     valores_despues              LONGTEXT NULL COMMENT 'Estado posterior.' CHECK (valores_despues IS NULL OR JSON_VALID(valores_despues)),
     ip                           VARCHAR(45) NULL COMMENT 'Dirección de origen.',
@@ -33,7 +34,8 @@ CREATE TABLE IF NOT EXISTS nucleo_auditoria (
     PRIMARY KEY (id),
     KEY ix_nucleo_auditoria_1 (momento),
     KEY ix_nucleo_auditoria_2 (entidad, entidad_id),
-    KEY ix_nucleo_auditoria_3 (usuario_id, momento)
+    KEY ix_nucleo_auditoria_3 (usuario_id, momento),
+    KEY ix_nucleo_auditoria_4 (departamento_id, momento)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='Registro de auditoría de cambios y accesos. Solo inserción; se conserva 1 año (decisión D, PI-94 pendiente).';
 
@@ -204,7 +206,8 @@ INSERT INTO ident_rol (codigo, nombre, descripcion, es_sistema) VALUES
 
 INSERT INTO ident_departamento (codigo, nombre) VALUES
  ('ADM', 'Administración'), ('COMP', 'Compras'), ('VENT', 'Ventas'),
- ('CONT', 'Contabilidad'), ('LOG', 'Logística'), ('ALM', 'Almacén'), ('RRHH', 'Recursos humanos');
+ ('CONT', 'Contabilidad'), ('LOG', 'Logística'), ('ALM', 'Almacén');
+-- Recursos humanos no es un departamento: queda dentro de administración (P-18, §8.1).
 
 -- Módulo docs: Gestión documental
 -- Depende de: ident
@@ -352,14 +355,20 @@ CREATE TABLE IF NOT EXISTS terceros_direccion (
 
 CREATE TABLE IF NOT EXISTS terceros_solicitud (
     id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',
-    tipo                         ENUM('cliente','proveedor','punto_recogida') NOT NULL COMMENT 'Qué se solicita.',
-    nombre                       VARCHAR(150) NOT NULL COMMENT 'Nombre o razón social.',
+    origen                       ENUM('correo','alta') NOT NULL DEFAULT 'correo' COMMENT 'Correo de un no registrado o solicitud de alta directa.',
+    tipo                         ENUM('cliente','proveedor','punto_recogida') NULL COMMENT 'Qué se concede; se fija al clasificar o resolver.',
+    nombre                       VARCHAR(150) NOT NULL COMMENT 'Nombre o razón social del remitente.',
     documento_fiscal             VARCHAR(15) NULL COMMENT 'DNI, NIE o CIF.',
-    email                        VARCHAR(254) NOT NULL COMMENT 'Contacto.',
+    email                        VARCHAR(254) NOT NULL COMMENT 'Correo del remitente.',
     telefono                     VARCHAR(20) NULL COMMENT 'Contacto.',
+    destinatario_usuario_id      BIGINT UNSIGNED NULL COMMENT 'Trabajador al que escribió.',
+    destinatario_email           VARCHAR(254) NULL COMMENT 'Buzón al que escribió.',
+    asunto                       VARCHAR(255) NULL COMMENT 'Asunto del correo recibido.',
+    texto                        TEXT NULL COMMENT 'Texto del correo recibido.',
     direccion_id                 BIGINT UNSIGNED NULL COMMENT 'Obligatoria para puntos de recogida.',
     datos                        LONGTEXT NULL COMMENT 'Resto de datos aportados, p. ej. reseñas del comercio (PI-41).' CHECK (datos IS NULL OR JSON_VALID(datos)),
     estado                       ENUM('pendiente','aprobada','rechazada') NOT NULL DEFAULT 'pendiente' COMMENT 'Situación.',
+    pendiente_clave              VARCHAR(254) AS (IF(estado = 'pendiente', email, NULL)) PERSISTENT,
     motivo_resolucion            VARCHAR(500) NULL COMMENT 'Criterio aplicado (PI-42).',
     revisada_por                 BIGINT UNSIGNED NULL COMMENT 'Revisor.',
     revisada_en                  DATETIME(3) NULL COMMENT 'Fecha de revisión.',
@@ -368,13 +377,31 @@ CREATE TABLE IF NOT EXISTS terceros_solicitud (
     actualizado_en               DATETIME(3) NULL COMMENT 'Última modificación (UTC).',
     actualizado_por              BIGINT UNSIGNED NULL COMMENT 'Usuario de la última modificación.',
     PRIMARY KEY (id),
+    UNIQUE KEY uk_terceros_solicitud_1 (pendiente_clave),
     KEY ix_terceros_solicitud_1 (estado, tipo),
+    CONSTRAINT fk_terceros_solicitud_destinatario_usuario_id FOREIGN KEY (destinatario_usuario_id) REFERENCES ident_usuario (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT fk_terceros_solicitud_direccion_id FOREIGN KEY (direccion_id) REFERENCES terceros_direccion (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT fk_terceros_solicitud_revisada_por FOREIGN KEY (revisada_por) REFERENCES ident_usuario (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT ck_terceros_solicitud_1 CHECK (tipo <> 'punto_recogida' OR direccion_id IS NOT NULL),
-    CONSTRAINT ck_terceros_solicitud_2 CHECK (estado = 'pendiente' OR revisada_en IS NOT NULL)
+    CONSTRAINT ck_terceros_solicitud_2 CHECK (estado <> 'aprobada' OR tipo IS NOT NULL),
+    CONSTRAINT ck_terceros_solicitud_3 CHECK (estado = 'pendiente' OR revisada_en IS NOT NULL)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-  COMMENT='Solicitudes de alta de clientes, proveedores y comercios (punto de recogida); las aprueba administración, jefatura o superadministrador.';
+  COMMENT='Cola única de solicitudes de colaboración: el correo de un remitente no registrado (formulario público «Escribir a amaSón», PI-86) y las solicitudes de alta de clientes, proveedores y comercios. Las resuelve administración, jefatura o superadministrador.';
+
+CREATE TABLE IF NOT EXISTS terceros_solicitud_mensaje (
+    id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',
+    solicitud_id                 BIGINT UNSIGNED NOT NULL COMMENT 'Solicitud.',
+    autor                        ENUM('solicitante','amason') NOT NULL COMMENT 'Quién escribe.',
+    autor_usuario_id             BIGINT UNSIGNED NULL COMMENT 'Trabajador que responde.',
+    texto                        TEXT NOT NULL COMMENT 'Mensaje.',
+    momento                      DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Cuándo (UTC).',
+    PRIMARY KEY (id),
+    KEY ix_terceros_solicitud_mensaje_1 (solicitud_id, momento),
+    CONSTRAINT fk_terceros_solicitud_mensaje_solicitud_id FOREIGN KEY (solicitud_id) REFERENCES terceros_solicitud (id) ON DELETE CASCADE ON UPDATE RESTRICT,
+    CONSTRAINT fk_terceros_solicitud_mensaje_autor_usuario_id FOREIGN KEY (autor_usuario_id) REFERENCES ident_usuario (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT ck_terceros_solicitud_mensaje_1 CHECK (autor = 'solicitante' OR autor_usuario_id IS NOT NULL)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='Conversación dentro de una solicitud: quien la resuelve puede responder al solicitante (RF-98, PI-89). El aviso del resultado sale por notif_notificacion con destino externo.';
 
 CREATE TABLE IF NOT EXISTS terceros_cliente (
     id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',
@@ -565,14 +592,72 @@ CREATE TABLE IF NOT EXISTS rrhh_ausencia (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='Vacaciones, permisos y bajas (PI-101).';
 
+-- Módulo puntos: Puntos de recogida
+-- Depende de: terceros, ident
+-- Comercios colaboradores y sus horarios.
+
+CREATE TABLE IF NOT EXISTS puntos_punto (
+    id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',
+    codigo                       VARCHAR(20) NOT NULL,
+    nombre_comercio              VARCHAR(150) NOT NULL,
+    documento_fiscal             VARCHAR(15) NOT NULL COMMENT 'CIF (PI-41).',
+    persona_contacto             VARCHAR(150) NULL,
+    email                        VARCHAR(254) NOT NULL,
+    telefono                     VARCHAR(20) NULL,
+    direccion_id                 BIGINT UNSIGNED NOT NULL,
+    solicitud_id                 BIGINT UNSIGNED NOT NULL COMMENT 'Solo se crea desde una solicitud aprobada (RN-13).',
+    usuario_id                   BIGINT UNSIGNED NULL COMMENT 'Cuenta del comercio.',
+    capacidad_maxima             INT UNSIGNED NOT NULL COMMENT 'Paquetes a la vez (PI-43).',
+    dias_custodia                TINYINT UNSIGNED NOT NULL DEFAULT 3 COMMENT 'Luego vuelve al almacén (PI-45, PI-46).',
+    comision_cent                BIGINT NOT NULL DEFAULT 0 COMMENT 'Por paquete (PI-47).',
+    moneda                       CHAR(3) NOT NULL,
+    activo                       BOOLEAN NOT NULL DEFAULT TRUE COMMENT 'Activar y desactivar (RF-58).',
+    estado                       ENUM('alta','baja') NOT NULL DEFAULT 'alta' COMMENT 'Baja lógica: una baja admite alta posterior (PI-98).',
+    fecha_alta                   DATE NOT NULL DEFAULT (CURRENT_DATE) COMMENT 'Fecha de alta.',
+    fecha_baja                   DATE NULL COMMENT 'Fecha de baja.',
+    motivo_baja                  VARCHAR(255) NULL COMMENT 'Motivo de la baja.',
+    creado_en                    DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Alta del registro (UTC).',
+    creado_por                   BIGINT UNSIGNED NULL COMMENT 'Usuario que lo creó (sin FK: lo audita nucleo_auditoria).',
+    actualizado_en               DATETIME(3) NULL COMMENT 'Última modificación (UTC).',
+    actualizado_por              BIGINT UNSIGNED NULL COMMENT 'Usuario de la última modificación.',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_puntos_punto_codigo (codigo),
+    UNIQUE KEY uk_puntos_punto_documento_fiscal (documento_fiscal),
+    UNIQUE KEY uk_puntos_punto_solicitud_id (solicitud_id),
+    UNIQUE KEY uk_puntos_punto_usuario_id (usuario_id),
+    CONSTRAINT fk_puntos_punto_direccion_id FOREIGN KEY (direccion_id) REFERENCES terceros_direccion (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT fk_puntos_punto_solicitud_id FOREIGN KEY (solicitud_id) REFERENCES terceros_solicitud (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT fk_puntos_punto_usuario_id FOREIGN KEY (usuario_id) REFERENCES ident_usuario (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT ck_puntos_punto_baja CHECK (estado = 'alta' OR fecha_baja IS NOT NULL)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='Comercio colaborador que actúa como punto de recogida (RN-13).';
+
+CREATE TABLE IF NOT EXISTS puntos_horario (
+    id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',
+    punto_id                     BIGINT UNSIGNED NOT NULL,
+    dia_semana                   TINYINT UNSIGNED NOT NULL,
+    apertura                     TIME NOT NULL,
+    cierre                       TIME NOT NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_puntos_horario_1 (punto_id, dia_semana, apertura),
+    CONSTRAINT fk_puntos_horario_punto_id FOREIGN KEY (punto_id) REFERENCES puntos_punto (id) ON DELETE CASCADE ON UPDATE RESTRICT,
+    CONSTRAINT ck_puntos_horario_1 CHECK (dia_semana BETWEEN 1 AND 7),
+    CONSTRAINT ck_puntos_horario_2 CHECK (cierre > apertura)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='Horario de apertura de cada punto (PI-44); admite turnos partidos.';
+
+
+-- Parámetros del módulo (se siembran con el módulo, RN-14)
+INSERT INTO nucleo_parametro (clave, valor, tipo, descripcion) VALUES
+ ('puntos.dias_custodia', '3', 'entero', 'Días que un punto de recogida guarda un paquete (PI-45).');
+
 -- Módulo correo: Correo corporativo
--- Depende de: ident, docs, terceros
+-- Depende de: ident, docs, terceros, puntos
 -- Correo interno y externo simulado (PI-86); también es la mensajería interna (RF-100).
 
 CREATE TABLE IF NOT EXISTS correo_buzon (
     id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',
     direccion                    VARCHAR(254) NOT NULL COMMENT 'Dirección del buzón.',
-    tipo                         ENUM('interno','externo') NOT NULL COMMENT 'Alcance.',
     usuario_id                   BIGINT UNSIGNED NULL COMMENT 'Titular...',
     departamento_id              BIGINT UNSIGNED NULL COMMENT '...o departamento.',
     estado                       ENUM('activo','suspendido','baja') NOT NULL DEFAULT 'activo' COMMENT 'Situación.',
@@ -586,7 +671,7 @@ CREATE TABLE IF NOT EXISTS correo_buzon (
     CONSTRAINT fk_correo_buzon_departamento_id FOREIGN KEY (departamento_id) REFERENCES ident_departamento (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT ck_correo_buzon_1 CHECK ((usuario_id IS NULL) <> (departamento_id IS NULL))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-  COMMENT='Buzones corporativos: internos (solo dentro de amaSón, RN-19) y externos (RN-20).';
+  COMMENT='Buzones corporativos de cada trabajador o departamento. Todos escriben a trabajadores y a colaboradores validados (correo_v_colaborador); el correo de no registrados no se entrega: entra como solicitud (terceros_solicitud) (RF-95, RF-96, RN-19, RN-20).';
 
 CREATE TABLE IF NOT EXISTS correo_contacto_confianza (
     id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',
@@ -604,7 +689,7 @@ CREATE TABLE IF NOT EXISTS correo_contacto_confianza (
     CONSTRAINT fk_correo_contacto_confianza_cliente_id FOREIGN KEY (cliente_id) REFERENCES terceros_cliente (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT fk_correo_contacto_confianza_proveedor_id FOREIGN KEY (proveedor_id) REFERENCES terceros_proveedor (id) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-  COMMENT='Direcciones externas a las que un buzón externo puede escribir, además de clientes y proveedores en alta (RN-20, PI-87, PI-89).';
+  COMMENT='Círculo de confianza: direcciones externas a las que se puede escribir, además de los colaboradores de alta (RF-96, RN-20).';
 
 CREATE TABLE IF NOT EXISTS correo_mensaje (
     id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',
@@ -670,6 +755,27 @@ CREATE TABLE IF NOT EXISTS correo_regla (
     CONSTRAINT fk_correo_regla_buzon_id FOREIGN KEY (buzon_id) REFERENCES correo_buzon (id) ON DELETE CASCADE ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='Reglas de filtrado y antispam al estilo Gmail (PI-88): globales o de un buzón.';
+
+
+-- Direcciones externas a las que se puede escribir y cuyo correo se entrega (RF-95, RF-96, RN-19, RN-20).
+-- Colaborador (PI-114, definido por el usuario el 13 dic): empresa que usa los servicios de amaSón (cliente empresa),
+-- que es punto de recogida o entrega (puntos_punto) o que vende sus productos a través de amaSón (proveedor), dada de alta.
+CREATE OR REPLACE VIEW correo_v_colaborador AS
+SELECT c.email AS email, 'cliente_empresa' AS clase, c.id AS referencia_id
+  FROM terceros_cliente c WHERE c.tipo = 'empresa' AND c.estado = 'alta'
+UNION ALL
+SELECT p.email, 'proveedor', p.id FROM terceros_proveedor p WHERE p.estado = 'alta'
+UNION ALL
+SELECT pr.email, 'punto_recogida', pr.id FROM puntos_punto pr WHERE pr.estado = 'alta'
+UNION ALL
+SELECT k.email, 'contacto', k.id
+  FROM terceros_contacto k
+  LEFT JOIN terceros_cliente c ON c.id = k.cliente_id
+  LEFT JOIN terceros_proveedor p ON p.id = k.proveedor_id
+ WHERE k.email IS NOT NULL
+   AND ((c.id IS NOT NULL AND c.tipo = 'empresa' AND c.estado = 'alta') OR (p.id IS NOT NULL AND p.estado = 'alta'))
+UNION ALL
+SELECT t.email, 'confianza', t.id FROM correo_contacto_confianza t WHERE t.activo;
 
 -- Módulo catalogo: Catálogo
 -- Depende de: terceros
@@ -1017,65 +1123,6 @@ SELECT YEAR(f.fecha) AS anio, QUARTER(f.fecha) AS trimestre, f.moneda, i.porcent
        SUM(i.base_cent) AS base_cent, SUM(i.cuota_cent) AS cuota_cent
 FROM compras_factura f JOIN compras_factura_impuesto i ON i.factura_id = f.id
 GROUP BY YEAR(f.fecha), QUARTER(f.fecha), f.moneda, i.porcentaje;
-
--- Módulo puntos: Puntos de recogida
--- Depende de: terceros, ident
--- Comercios colaboradores y sus horarios.
-
-CREATE TABLE IF NOT EXISTS puntos_punto (
-    id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',
-    codigo                       VARCHAR(20) NOT NULL,
-    nombre_comercio              VARCHAR(150) NOT NULL,
-    documento_fiscal             VARCHAR(15) NOT NULL COMMENT 'CIF (PI-41).',
-    persona_contacto             VARCHAR(150) NULL,
-    email                        VARCHAR(254) NOT NULL,
-    telefono                     VARCHAR(20) NULL,
-    direccion_id                 BIGINT UNSIGNED NOT NULL,
-    solicitud_id                 BIGINT UNSIGNED NOT NULL COMMENT 'Solo se crea desde una solicitud aprobada (RN-13).',
-    usuario_id                   BIGINT UNSIGNED NULL COMMENT 'Cuenta del comercio.',
-    capacidad_maxima             INT UNSIGNED NOT NULL COMMENT 'Paquetes a la vez (PI-43).',
-    dias_custodia                TINYINT UNSIGNED NOT NULL DEFAULT 3 COMMENT 'Luego vuelve al almacén (PI-45, PI-46).',
-    comision_cent                BIGINT NOT NULL DEFAULT 0 COMMENT 'Por paquete (PI-47).',
-    moneda                       CHAR(3) NOT NULL,
-    activo                       BOOLEAN NOT NULL DEFAULT TRUE COMMENT 'Activar y desactivar (RF-58).',
-    estado                       ENUM('alta','baja') NOT NULL DEFAULT 'alta' COMMENT 'Baja lógica: una baja admite alta posterior (PI-98).',
-    fecha_alta                   DATE NOT NULL DEFAULT (CURRENT_DATE) COMMENT 'Fecha de alta.',
-    fecha_baja                   DATE NULL COMMENT 'Fecha de baja.',
-    motivo_baja                  VARCHAR(255) NULL COMMENT 'Motivo de la baja.',
-    creado_en                    DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Alta del registro (UTC).',
-    creado_por                   BIGINT UNSIGNED NULL COMMENT 'Usuario que lo creó (sin FK: lo audita nucleo_auditoria).',
-    actualizado_en               DATETIME(3) NULL COMMENT 'Última modificación (UTC).',
-    actualizado_por              BIGINT UNSIGNED NULL COMMENT 'Usuario de la última modificación.',
-    PRIMARY KEY (id),
-    UNIQUE KEY uk_puntos_punto_codigo (codigo),
-    UNIQUE KEY uk_puntos_punto_documento_fiscal (documento_fiscal),
-    UNIQUE KEY uk_puntos_punto_solicitud_id (solicitud_id),
-    UNIQUE KEY uk_puntos_punto_usuario_id (usuario_id),
-    CONSTRAINT fk_puntos_punto_direccion_id FOREIGN KEY (direccion_id) REFERENCES terceros_direccion (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-    CONSTRAINT fk_puntos_punto_solicitud_id FOREIGN KEY (solicitud_id) REFERENCES terceros_solicitud (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-    CONSTRAINT fk_puntos_punto_usuario_id FOREIGN KEY (usuario_id) REFERENCES ident_usuario (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-    CONSTRAINT ck_puntos_punto_baja CHECK (estado = 'alta' OR fecha_baja IS NOT NULL)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-  COMMENT='Comercio colaborador que actúa como punto de recogida (RN-13).';
-
-CREATE TABLE IF NOT EXISTS puntos_horario (
-    id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',
-    punto_id                     BIGINT UNSIGNED NOT NULL,
-    dia_semana                   TINYINT UNSIGNED NOT NULL,
-    apertura                     TIME NOT NULL,
-    cierre                       TIME NOT NULL,
-    PRIMARY KEY (id),
-    UNIQUE KEY uk_puntos_horario_1 (punto_id, dia_semana, apertura),
-    CONSTRAINT fk_puntos_horario_punto_id FOREIGN KEY (punto_id) REFERENCES puntos_punto (id) ON DELETE CASCADE ON UPDATE RESTRICT,
-    CONSTRAINT ck_puntos_horario_1 CHECK (dia_semana BETWEEN 1 AND 7),
-    CONSTRAINT ck_puntos_horario_2 CHECK (cierre > apertura)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-  COMMENT='Horario de apertura de cada punto (PI-44); admite turnos partidos.';
-
-
--- Parámetros del módulo (se siembran con el módulo, RN-14)
-INSERT INTO nucleo_parametro (clave, valor, tipo, descripcion) VALUES
- ('puntos.dias_custodia', '3', 'entero', 'Días que un punto de recogida guarda un paquete (PI-45).');
 
 -- Módulo envios: Envíos y trazabilidad
 -- Depende de: pedidos, terceros, puntos, almacen, ident, notif

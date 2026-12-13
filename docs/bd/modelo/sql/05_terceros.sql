@@ -23,14 +23,20 @@ CREATE TABLE IF NOT EXISTS terceros_direccion (
 
 CREATE TABLE IF NOT EXISTS terceros_solicitud (
     id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',
-    tipo                         ENUM('cliente','proveedor','punto_recogida') NOT NULL COMMENT 'Qué se solicita.',
-    nombre                       VARCHAR(150) NOT NULL COMMENT 'Nombre o razón social.',
+    origen                       ENUM('correo','alta') NOT NULL DEFAULT 'correo' COMMENT 'Correo de un no registrado o solicitud de alta directa.',
+    tipo                         ENUM('cliente','proveedor','punto_recogida') NULL COMMENT 'Qué se concede; se fija al clasificar o resolver.',
+    nombre                       VARCHAR(150) NOT NULL COMMENT 'Nombre o razón social del remitente.',
     documento_fiscal             VARCHAR(15) NULL COMMENT 'DNI, NIE o CIF.',
-    email                        VARCHAR(254) NOT NULL COMMENT 'Contacto.',
+    email                        VARCHAR(254) NOT NULL COMMENT 'Correo del remitente.',
     telefono                     VARCHAR(20) NULL COMMENT 'Contacto.',
+    destinatario_usuario_id      BIGINT UNSIGNED NULL COMMENT 'Trabajador al que escribió.',
+    destinatario_email           VARCHAR(254) NULL COMMENT 'Buzón al que escribió.',
+    asunto                       VARCHAR(255) NULL COMMENT 'Asunto del correo recibido.',
+    texto                        TEXT NULL COMMENT 'Texto del correo recibido.',
     direccion_id                 BIGINT UNSIGNED NULL COMMENT 'Obligatoria para puntos de recogida.',
     datos                        LONGTEXT NULL COMMENT 'Resto de datos aportados, p. ej. reseñas del comercio (PI-41).' CHECK (datos IS NULL OR JSON_VALID(datos)),
     estado                       ENUM('pendiente','aprobada','rechazada') NOT NULL DEFAULT 'pendiente' COMMENT 'Situación.',
+    pendiente_clave              VARCHAR(254) AS (IF(estado = 'pendiente', email, NULL)) PERSISTENT,
     motivo_resolucion            VARCHAR(500) NULL COMMENT 'Criterio aplicado (PI-42).',
     revisada_por                 BIGINT UNSIGNED NULL COMMENT 'Revisor.',
     revisada_en                  DATETIME(3) NULL COMMENT 'Fecha de revisión.',
@@ -39,13 +45,31 @@ CREATE TABLE IF NOT EXISTS terceros_solicitud (
     actualizado_en               DATETIME(3) NULL COMMENT 'Última modificación (UTC).',
     actualizado_por              BIGINT UNSIGNED NULL COMMENT 'Usuario de la última modificación.',
     PRIMARY KEY (id),
+    UNIQUE KEY uk_terceros_solicitud_1 (pendiente_clave),
     KEY ix_terceros_solicitud_1 (estado, tipo),
+    CONSTRAINT fk_terceros_solicitud_destinatario_usuario_id FOREIGN KEY (destinatario_usuario_id) REFERENCES ident_usuario (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT fk_terceros_solicitud_direccion_id FOREIGN KEY (direccion_id) REFERENCES terceros_direccion (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT fk_terceros_solicitud_revisada_por FOREIGN KEY (revisada_por) REFERENCES ident_usuario (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT ck_terceros_solicitud_1 CHECK (tipo <> 'punto_recogida' OR direccion_id IS NOT NULL),
-    CONSTRAINT ck_terceros_solicitud_2 CHECK (estado = 'pendiente' OR revisada_en IS NOT NULL)
+    CONSTRAINT ck_terceros_solicitud_2 CHECK (estado <> 'aprobada' OR tipo IS NOT NULL),
+    CONSTRAINT ck_terceros_solicitud_3 CHECK (estado = 'pendiente' OR revisada_en IS NOT NULL)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-  COMMENT='Solicitudes de alta de clientes, proveedores y comercios (punto de recogida); las aprueba administración, jefatura o superadministrador.';
+  COMMENT='Cola única de solicitudes de colaboración: el correo de un remitente no registrado (formulario público «Escribir a amaSón», PI-86) y las solicitudes de alta de clientes, proveedores y comercios. Las resuelve administración, jefatura o superadministrador.';
+
+CREATE TABLE IF NOT EXISTS terceros_solicitud_mensaje (
+    id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',
+    solicitud_id                 BIGINT UNSIGNED NOT NULL COMMENT 'Solicitud.',
+    autor                        ENUM('solicitante','amason') NOT NULL COMMENT 'Quién escribe.',
+    autor_usuario_id             BIGINT UNSIGNED NULL COMMENT 'Trabajador que responde.',
+    texto                        TEXT NOT NULL COMMENT 'Mensaje.',
+    momento                      DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Cuándo (UTC).',
+    PRIMARY KEY (id),
+    KEY ix_terceros_solicitud_mensaje_1 (solicitud_id, momento),
+    CONSTRAINT fk_terceros_solicitud_mensaje_solicitud_id FOREIGN KEY (solicitud_id) REFERENCES terceros_solicitud (id) ON DELETE CASCADE ON UPDATE RESTRICT,
+    CONSTRAINT fk_terceros_solicitud_mensaje_autor_usuario_id FOREIGN KEY (autor_usuario_id) REFERENCES ident_usuario (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT ck_terceros_solicitud_mensaje_1 CHECK (autor = 'solicitante' OR autor_usuario_id IS NOT NULL)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='Conversación dentro de una solicitud: quien la resuelve puede responder al solicitante (RF-98, PI-89). El aviso del resultado sale por notif_notificacion con destino externo.';
 
 CREATE TABLE IF NOT EXISTS terceros_cliente (
     id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',

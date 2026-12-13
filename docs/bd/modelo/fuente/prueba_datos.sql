@@ -32,3 +32,9 @@ INSERT INTO flota_asignacion (vehiculo_id,empleado_id,desde,hasta) VALUES (1,1,'
 SELECT 'esperado ERROR: albaran no ligado a esa factura' AS prueba;
 INSERT INTO facturacion_factura_linea (factura_id,linea,albaran_linea_id,concepto,cantidad,precio_unitario_cent,porcentaje_impuesto,base_cent,cuota_cent) VALUES (2,1,1,'Caja',5,1250,21,6250,1313);
 SELECT id, factura_id FROM facturacion_albaran;
+INSERT INTO terceros_solicitud (nombre,email,asunto,texto) VALUES ('Transportes Ficticios','info@ficticios.test','Colaboración','Queremos trabajar con ustedes');
+SELECT 'esperado ERROR: segunda solicitud pendiente del mismo remitente' AS prueba;
+INSERT INTO terceros_solicitud (nombre,email,asunto,texto) VALUES ('Transportes Ficticios','info@ficticios.test','Otra vez','Hola');
+INSERT INTO terceros_solicitud_mensaje (solicitud_id,autor,texto) VALUES (1,'solicitante','Quedo a la espera');
+INSERT INTO correo_contacto_confianza (email) VALUES ('asesor@ficticio.test');
+SELECT email, clase FROM correo_v_colaborador ORDER BY email;
