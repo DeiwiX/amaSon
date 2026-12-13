@@ -1,0 +1,63 @@
+<form class="anim-slide-up" role="dialog" aria-labelledby="cmp-title" (submit)="send($event)" (keydown.escape)="close()">
+  <header>
+    @if (mobile()) {
+      <button type="button" class="hdr-btn" (click)="close()" aria-label="Cerrar y guardar borrador"><app-icon name="close" [size]="20" [stroke]="2.2" /></button>
+    }
+    <h2 id="cmp-title">{{ title() }}</h2>
+    @if (mobile()) {
+      <button type="submit" class="hdr-send" [disabled]="sending()" aria-label="Enviar"><app-icon name="send" [size]="19" [stroke]="2.2" /></button>
+    } @else {
+      <button type="button" class="hdr-btn" (click)="close()" aria-label="Cerrar y guardar borrador"><app-icon name="close" [stroke]="2.2" /></button>
+    }
+  </header>
+
+  <div class="field to">
+    <label for="cmp-to">Para</label>
+    @for (c of to(); track c.email) {
+      <span class="chip">{{ c.name }}
+        <button type="button" (click)="removeTo(c.email)" [attr.aria-label]="'Quitar a ' + c.name"><app-icon name="close" [size]="12" [stroke]="3" /></button>
+      </span>
+    }
+    <input id="cmp-to" type="text" autocomplete="off" [value]="toQuery()" (input)="onToInput($any($event.target).value)"
+           (keydown)="onToKey($event)" (blur)="commitPending()" [placeholder]="to().length ? '' : 'Nombre, departamento o correo @amason.es'"
+           role="combobox" aria-controls="cmp-suggest" [attr.aria-expanded]="suggestions().length > 0">
+    <button type="button" class="link" (click)="showCc.set(!showCc())">Cc</button>
+    @if (suggestions().length) {
+      <ul id="cmp-suggest" role="listbox" aria-label="Sugerencias de destinatarios">
+        @for (s of suggestions(); track s.email; let i = $index) {
+          <li role="option" [attr.aria-selected]="i === active()">
+            <button type="button" [class.active]="i === active()" (mousedown)="$event.preventDefault()" (click)="addRecipient(s)">
+              <span class="avatar" [class]="toneFor(s.email)">{{ initials(s.name) }}</span>
+              <span class="s-text"><strong>{{ s.name }}</strong><span>{{ s.email }}{{ s.department ? ' · ' + s.department : '' }}</span></span>
+            </button>
+          </li>
+        }
+      </ul>
+    }
+  </div>
+
+  @if (showCc()) {
+    <div class="field">
+      <label for="cmp-cc">Cc</label>
+      <input id="cmp-cc" type="text" [value]="cc()" (input)="cc.set($any($event.target).value)" placeholder="nombre@amason.es, separados por comas">
+    </div>
+  }
+
+  <div class="field">
+    <label for="cmp-subject" class="sr-only">Asunto</label>
+    <input id="cmp-subject" class="subject" type="text" [value]="subject()" (input)="subject.set($any($event.target).value)" placeholder="Asunto">
+  </div>
+
+  <label for="cmp-body" class="sr-only">Mensaje</label>
+  <textarea id="cmp-body" [value]="body()" (input)="body.set($any($event.target).value)" placeholder="Escribe tu mensaje"></textarea>
+
+  @if (error(); as err) {
+    <p role="alert" class="error">{{ err }}</p>
+  }
+
+  <footer>
+    <button type="submit" class="send" [disabled]="sending()">{{ sending() ? 'Enviando…' : 'Enviar' }}<app-icon name="send" [size]="16" [stroke]="2.2" /></button>
+    <span class="hint">{{ hint() }}</span>
+    <button type="button" class="hdr-btn grey" (click)="discard()" aria-label="Descartar borrador" title="Descartar borrador"><app-icon name="trash" /></button>
+  </footer>
+</form>

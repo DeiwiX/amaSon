@@ -1,0 +1,4 @@
+.pkg-ic { width: 56px; height: 56px; border-radius: 16px; margin-bottom: 6px; display: flex; align-items: center; justify-content: center; color: var(--orange-ink);
+  background: linear-gradient(160deg, #fff4ec, #ffd8bb); box-shadow: var(--hi), 0 8px 16px -8px rgba(242, 132, 58, 0.6); animation: pop-in 0.5s 0.1s var(--ease-spring) both; }
+.mono { font-size: 18px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.mono::placeholder { font-weight: 500; letter-spacing: 0.04em; }

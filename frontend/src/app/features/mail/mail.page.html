@@ -1,0 +1,95 @@
+@if (viewport.mobile()) {
+  <!-- ================= MÓVIL ================= -->
+  <div class="m-shell">
+    @if (!store.selectedId()) {
+      <header class="m-header">
+        <div class="m-row">
+          <button type="button" class="m-icon" (click)="drawerOpen.set(true)" aria-label="Abrir carpetas"><app-icon name="menu" [size]="22" [stroke]="2.2" /></button>
+          <h1>{{ mobileTitle() }}</h1>
+          <span class="avatar">{{ userInitials() }}</span>
+        </div>
+        <form role="search" class="m-search" (submit)="$event.preventDefault(); store.search(mq.value)">
+          <app-icon name="search" [size]="16" />
+          <label for="m-search" class="sr-only">Buscar en el correo</label>
+          <input #mq id="m-search" type="search" placeholder="Buscar en el correo" [value]="store.query()" (input)="onSearch(mq.value)">
+        </form>
+      </header>
+    }
+
+    <div class="m-body">
+      @if (store.selectedId()) {
+        <app-message-view [mobile]="true" class="anim-slide-in-right" />
+      } @else {
+        <app-message-list [mobile]="true" class="anim-fade-in" />
+      }
+    </div>
+
+    @if (!store.selectedId() && auth.hasPermission('correo.crear')) {
+      <button type="button" class="fab anim-pop-in" (click)="store.openCompose()"><app-icon name="pen" [size]="20" [stroke]="2.2" />Redactar</button>
+    }
+
+    <nav aria-label="Menú principal" class="m-tabs">
+      <a class="tab" routerLink="/panel"><app-icon name="dashboard" [size]="20" />Panel</a>
+      @if (auth.hasPermission('envio.consultar')) { <a class="tab" routerLink="/panel" fragment="envios"><app-icon name="truck" [size]="20" />Envíos</a> }
+      @else if (auth.hasPermission('paquete.consultar')) { <a class="tab" routerLink="/panel" fragment="paquetes"><app-icon name="box" [size]="20" />Paquetes</a> }
+      <a class="tab current" aria-current="page"><span class="tab-ic"><app-icon name="mail" [size]="20" [stroke]="2.2" />
+        @if (store.inboxUnread()) { <span class="tab-badge">{{ store.inboxUnread() }}</span> }</span>Correo</a>
+      <button type="button" class="tab" (click)="logout()"><app-icon name="logout" [size]="20" />Salir</button>
+    </nav>
+  </div>
+
+  @if (drawerOpen()) {
+    <div class="drawer-wrap" animate.leave="anim-fade-out">
+      <button type="button" class="backdrop anim-fade-in no-press" data-no-ripple (click)="drawerOpen.set(false)" aria-label="Cerrar carpetas"></button>
+      <aside class="drawer anim-drawer-in" role="dialog" aria-modal="true" aria-label="Carpetas" (keydown.escape)="drawerOpen.set(false)">
+        <div class="d-user">
+          <span class="logo"><app-icon name="logo" [size]="18" [stroke]="2.2" /></span>
+          <span class="d-who"><strong>{{ auth.user()?.fullName }}</strong><span>{{ auth.user()?.email }}</span></span>
+        </div>
+        <app-folder-list class="in-drawer" (picked)="drawerOpen.set(false)" />
+      </aside>
+    </div>
+  }
+} @else {
+  <!-- ================= ESCRITORIO ================= -->
+  <app-side-nav [unread]="store.inboxUnread()" [bump]="bump()" (logout)="logout()" />
+
+  <div class="content">
+    <header>
+      <span class="crumb">Operaciones / <strong>Correo</strong></span>
+      <form role="search" class="search" (submit)="$event.preventDefault(); store.search(q.value)">
+        <app-icon name="search" [size]="16" />
+        <label for="mail-search" class="sr-only">Buscar en el correo</label>
+        <input #q id="mail-search" type="search" placeholder="Buscar en el correo: remitente, asunto o texto"
+               [value]="store.query()" (input)="onSearch(q.value)">
+      </form>
+      <div class="me">
+        <button type="button" class="bell" [attr.aria-label]="store.inboxUnread() ? 'Avisos: ' + store.inboxUnread() + ' correos sin leer' : 'Avisos'">
+          <app-icon name="bell" [size]="20" />
+          @if (store.inboxUnread()) { <span class="dot"></span> }
+        </button>
+        <span class="avatar">{{ userInitials() }}</span>
+        <span class="who"><strong>{{ auth.user()?.fullName }}</strong><span>{{ auth.user()?.position ?? auth.user()?.department }}</span></span>
+      </div>
+    </header>
+
+    <main>
+      <div class="card anim-fade-up" [class.reading]="!!store.selectedId()">
+        <app-folder-list class="col-folders" />
+        <app-message-list class="col-list" />
+        <app-message-view class="col-view" />
+      </div>
+    </main>
+  </div>
+}
+
+<!-- Se recrea la ventana cada vez que cambia lo que hay que redactar (nuevo, responder…). -->
+@for (seed of composeSeeds(); track seed) {
+  <app-compose-window [mobile]="viewport.mobile()" animate.leave="anim-slide-down" />
+}
+
+@if (store.toast(); as toast) {
+  <div role="status" class="toast anim-pop-in" [class.m-toast]="viewport.mobile()" animate.leave="anim-pop-out">
+    <span>{{ toast }}</span><button type="button" (click)="store.dismissToast()">Cerrar</button>
+  </div>
+}

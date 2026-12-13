@@ -1,0 +1,34 @@
+import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
+import { IsActiveMatchOptions, RouterLink, RouterLinkActive } from '@angular/router';
+import { APP_MODULES, GROUP_TITLES, visibleModules } from '../core/auth/app-modules';
+import { AuthService } from '../core/auth/auth.service';
+import { Icon } from './icon';
+
+/**
+ * Menú lateral del ERP (escritorio). Las opciones salen de los permisos del usuario:
+ * un repartidor ve 3, un jefe de departamento una docena y el superadministrador todas.
+ */
+@Component({
+  selector: 'app-side-nav',
+  imports: [Icon, RouterLink, RouterLinkActive],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './side-nav.html',
+  styleUrl: './side-nav.css',
+})
+export class SideNav {
+  protected readonly auth = inject(AuthService);
+  readonly unread = input(0);
+  readonly bump = input(false);
+  readonly logout = output<void>();
+  /** Varias opciones van a /panel#modulo: el fragmento también cuenta para marcar la actual. */
+  protected readonly exactWithFragment: IsActiveMatchOptions = { paths: 'exact', queryParams: 'exact', fragment: 'exact', matrixParams: 'ignored' };
+
+  protected readonly groups = computed(() => {
+    const mods = visibleModules(this.auth.user());
+    return (Object.keys(GROUP_TITLES) as (keyof typeof GROUP_TITLES)[])
+      .map((id) => ({ id, title: GROUP_TITLES[id], items: mods.filter((m) => m.group === id) }))
+      .filter((g) => g.items.length);
+  });
+  protected readonly hidden = computed(() => APP_MODULES.length - visibleModules(this.auth.user()).length);
+  protected readonly roleText = computed(() => (this.auth.user()?.roleNames ?? this.auth.user()?.roles ?? []).join(', '));
+}

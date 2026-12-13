@@ -1,0 +1,123 @@
+/* ==========================================================================
+   amaSón · estilos globales
+   Tokens de la plantilla de Figma + relieve (sombras, degradados, texturas)
+   + animaciones reutilizables.
+   ========================================================================== */
+:root {
+  --navy: #10294d;
+  --navy-2: #24466f;
+  --navy-deep: #0b1f3c;
+  --orange: #ff9c55;
+  --orange-deep: #f2843a;
+  --bg: #f3f6fa;
+  --surface: #ffffff;
+  --text: #142845;
+  --text-2: #52647d;
+  --border: #dfe7f0;
+  --field-border: #d8e2ee;
+  --menu-text: #afc4df;
+  --on-navy: #bbd0e9;
+  --blue-soft: #dceaff;
+  --orange-soft: #ffe9d9;
+  --orange-ink: #793a13;
+  --green-soft: #e2eee9;
+  --green-ink: #255746;
+  --grey-soft: #eaeff5;
+
+  /* Sombras en capas: un contacto nítido + una difusa, siempre tintadas de azul marino. */
+  --sh-1: 0 1px 2px rgba(16, 41, 77, 0.08), 0 1px 1px rgba(16, 41, 77, 0.04);
+  --sh-2: 0 1px 2px rgba(16, 41, 77, 0.06), 0 4px 12px -2px rgba(16, 41, 77, 0.1);
+  --sh-card: 0 1px 2px rgba(16, 41, 77, 0.05), 0 10px 30px -12px rgba(16, 41, 77, 0.18), 0 2px 6px -2px rgba(16, 41, 77, 0.06);
+  --sh-float: 0 18px 48px -12px rgba(16, 41, 77, 0.35), 0 4px 12px rgba(16, 41, 77, 0.12);
+  --sh-inset-field: inset 0 1px 3px rgba(16, 41, 77, 0.07);
+  --hi: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  --ring: 0 0 0 3px rgba(255, 156, 85, 0.28);
+
+  /* Degradados de relieve. */
+  --grad-surface: linear-gradient(180deg, #ffffff 0%, #fbfcfe 100%);
+  --grad-raised: linear-gradient(180deg, #ffffff 0%, #f3f7fc 100%);
+  --grad-orange: linear-gradient(180deg, #ffb47f 0%, #ff9c55 52%, #f68a40 100%);
+  --grad-navy: linear-gradient(180deg, #1b3a66 0%, #10294d 100%);
+  --grad-active: linear-gradient(90deg, #d4e5fd 0%, #e8f1ff 100%);
+  --sh-orange: inset 0 1px 0 rgba(255, 255, 255, 0.5), inset 0 -2px 0 rgba(120, 50, 0, 0.08), 0 6px 14px -4px rgba(242, 132, 58, 0.55);
+  --sh-navy: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 3px 8px -2px rgba(16, 41, 77, 0.45);
+
+  /* Texturas. */
+  --tex-dots: radial-gradient(rgba(16, 41, 77, 0.07) 1px, transparent 1.2px);
+  --tex-lines: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.028) 0 2px, transparent 2px 9px);
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color: var(--text);
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background-color: var(--bg);
+  background-image: var(--tex-dots);
+  background-size: 18px 18px;
+  -webkit-font-smoothing: antialiased;
+}
+button, input, textarea, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: default; }
+:focus-visible { outline: 2px solid var(--orange); outline-offset: 1px; }
+::placeholder { color: #7a8ba1; }
+
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+/* ---------- Respuesta al pulsar ---------- */
+button, a {
+  transition: transform 0.14s var(--ease-out), box-shadow 0.2s var(--ease-out), background-color 0.2s, filter 0.2s, color 0.2s;
+}
+button:not(:disabled):active, a:active { transform: translateY(1px) scale(0.97); }
+button.no-press:active { transform: none; }
+
+/* Onda que sale del punto donde se pulsa (la crea App). */
+.ripple {
+  position: absolute; border-radius: 50%; pointer-events: none;
+  background: currentColor; opacity: 0.22; transform: scale(0);
+  animation: ripple 0.55s var(--ease-out) forwards;
+}
+@keyframes ripple { to { transform: scale(1); opacity: 0; } }
+
+/* ---------- Animaciones de entrada / salida ---------- */
+@keyframes fade-up { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes fade-out { to { opacity: 0; } }
+@keyframes pop-in { from { opacity: 0; transform: scale(0.92) translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes pop-out { to { opacity: 0; transform: scale(0.94) translateY(8px); } }
+@keyframes slide-up { from { opacity: 0.4; transform: translateY(105%); } to { opacity: 1; transform: none; } }
+@keyframes slide-down { to { opacity: 0.4; transform: translateY(105%); } }
+@keyframes slide-in-right { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
+@keyframes slide-in-left { from { transform: translateX(-100%); } to { transform: none; } }
+@keyframes slide-out-left { to { transform: translateX(-100%); } }
+@keyframes badge-bump { 0% { transform: scale(1); } 40% { transform: scale(1.3); } 100% { transform: scale(1); } }
+
+.anim-fade-up { animation: fade-up 0.34s var(--ease-out) both; }
+.anim-fade-in { animation: fade-in 0.25s ease both; }
+.anim-fade-out { animation: fade-out 0.2s ease forwards; }
+.anim-pop-in { animation: pop-in 0.32s var(--ease-spring) both; }
+.anim-pop-out { animation: pop-out 0.2s ease forwards; }
+.anim-slide-up { animation: slide-up 0.36s var(--ease-out) both; }
+.anim-slide-down { animation: slide-down 0.24s ease-in forwards; }
+.anim-slide-in-right { animation: slide-in-right 0.32s var(--ease-out) both; }
+.anim-drawer-in { animation: slide-in-left 0.3s var(--ease-out) both; }
+.anim-drawer-out { animation: slide-out-left 0.22s ease-in forwards; }
+
+/* Transición entre pantallas (View Transitions API, la activa el router). */
+::view-transition-old(root) { animation: 0.18s ease both fade-out; }
+::view-transition-new(root) { animation: 0.32s var(--ease-out) both fade-up; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after, ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) {
+    animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 1ms !important;
+  }
+  .ripple { display: none; }
+}

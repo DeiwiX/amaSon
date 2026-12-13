@@ -1,0 +1,78 @@
+import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, signal } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
+import { AuthService } from '../../core/auth/auth.service';
+import { Icon } from '../../shared/icon';
+import { SideNav } from '../../shared/side-nav';
+import { Viewport } from '../../shared/viewport';
+import { ComposeWindow } from './components/compose-window';
+import { FolderList } from './components/folder-list';
+import { MessageList } from './components/message-list';
+import { MessageView } from './components/message-view';
+import { initials } from './data/mail-format';
+import { MailStore } from './data/mail.store';
+import { PackageService } from '../package/package.service';
+
+/**
+ * Pantalla de correo.
+ * - Escritorio: menú del ERP (según permisos), cabecera con búsqueda y tres columnas.
+ * - Móvil (≤ 720 px): cabecera azul, lista o lectura a pantalla completa,
+ *   cajón de carpetas, botón flotante «Redactar» y barra de pestañas.
+ */
+@Component({
+  selector: 'app-mail-page',
+  imports: [Icon, FolderList, MessageList, MessageView, ComposeWindow, SideNav, RouterLink],
+  providers: [MailStore],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './mail.page.html',
+  styleUrl: './mail.page.css',
+})
+export class MailPage implements OnInit {
+  protected readonly store = inject(MailStore);
+  protected readonly auth = inject(AuthService);
+  protected readonly viewport = inject(Viewport);
+  private readonly router = inject(Router);
+  private readonly packages = inject(PackageService);
+  private searchTimer: ReturnType<typeof setTimeout> | undefined;
+
+  protected readonly drawerOpen = signal(false);
+  protected readonly bump = signal(false);
+  protected readonly composeSeeds = computed(() => {
+    const seed = this.store.compose();
+    return seed ? [seed] : [];
+  });
+  protected readonly userInitials = computed(() => initials(this.auth.user()?.fullName ?? ''));
+  protected readonly mobileTitle = computed(() =>
+    this.store.query() ? 'Resultados' : (this.store.currentFolder()?.name ?? 'Correo'),
+  );
+
+  constructor() {
+    // Pequeño «salto» del contador cuando cambia el número de no leídos.
+    let last = -1;
+    effect(() => {
+      const n = this.store.inboxUnread();
+      if (last >= 0 && n !== last) {
+        this.bump.set(false);
+        queueMicrotask(() => this.bump.set(true));
+        setTimeout(() => this.bump.set(false), 500);
+      }
+      last = n;
+    });
+  }
+
+  ngOnInit(): void {
+    this.store.init();
+  }
+
+  protected onSearch(value: string): void {
+    clearTimeout(this.searchTimer);
+    this.searchTimer = setTimeout(() => this.store.search(value), 300);
+  }
+
+  protected logout(): void {
+    // Al salir se vuelve al primer paso: el ID del paquete.
+    this.auth.logout().subscribe(() => {
+      this.packages.clear();
+      this.router.navigate(['/paquete']);
+    });
+  }
+}

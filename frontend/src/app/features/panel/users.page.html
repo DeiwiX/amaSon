@@ -1,0 +1,52 @@
+@if (!viewport.mobile()) { <app-side-nav (logout)="logout()" /> }
+<div class="content">
+  <header>
+    @if (viewport.mobile()) { <a class="back" routerLink="/panel" aria-label="Volver al panel"><app-icon name="back" [size]="20" /></a> }
+    <div>
+      <h1>Usuarios y roles</h1>
+      <p>{{ users().length }} cuentas · {{ roles().length }} roles. A más nivel, más permisos y más opciones en la interfaz.</p>
+    </div>
+  </header>
+  <main>
+    @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+
+    <section class="card anim-fade-up" aria-labelledby="roles-h">
+      <h2 id="roles-h">Jerarquía de roles</h2>
+      <ol class="roles">
+        @for (r of roles(); track r.code) {
+          <li>
+            <span class="lvl">{{ r.level }}</span>
+            <span class="r-main"><strong>{{ r.name }}</strong><span>{{ r.description }}</span></span>
+            <span class="bar" [attr.aria-label]="r.permissions.length + ' permisos'"><span [style.width.%]="(r.permissions.length / maxPerms()) * 100"></span></span>
+            <span class="n">{{ r.permissions.length }}</span>
+          </li>
+        }
+      </ol>
+    </section>
+
+    <section class="card anim-fade-up" aria-labelledby="users-h">
+      <div class="filters">
+        <h2 id="users-h">Cuentas</h2>
+        <label class="sr-only" for="ufilter">Filtrar</label>
+        <input id="ufilter" type="search" placeholder="Filtrar por nombre, correo, rol o departamento" (input)="filter.set($any($event.target).value)">
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Nombre</th><th>Correo</th><th>Departamento</th><th>Roles</th><th>Nivel</th><th>Estado</th></tr></thead>
+          <tbody>
+            @for (u of filtered(); track u.id) {
+              <tr [class.off]="u.status !== 'activo'">
+                <td><strong>{{ u.fullName }}</strong><span class="sub">{{ u.employeeCode ?? u.type }} @if (u.position) { · {{ u.position }} }</span></td>
+                <td class="mono">{{ u.email }}</td>
+                <td>{{ u.department ?? '—' }}</td>
+                <td>@for (r of u.roles; track r) { <span class="chip">{{ r }}</span> }</td>
+                <td><span class="lv">{{ u.level }}</span></td>
+                <td><span class="st" [class]="'st ' + u.status">{{ u.status }}</span></td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</div>

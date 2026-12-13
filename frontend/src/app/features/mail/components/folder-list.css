@@ -1,0 +1,38 @@
+:host { display: flex; flex-direction: column; gap: 16px; padding: 18px 12px; min-height: 0;
+  border-right: 1px solid var(--border); background: linear-gradient(180deg, #f8fafd 0%, #f2f6fb 100%);
+  box-shadow: inset -6px 0 12px -10px rgba(16, 41, 77, 0.18); }
+.compose { height: 48px; border: 0; border-radius: 14px; background: var(--grad-orange); color: var(--text); font-size: 14px; font-weight: 700;
+  display: flex; align-items: center; justify-content: center; gap: 8px; box-shadow: var(--sh-orange); }
+.compose:hover { filter: brightness(1.04); box-shadow: var(--sh-orange), 0 10px 18px -8px rgba(242, 132, 58, 0.6); transform: translateY(-1px); }
+.folders { display: flex; flex-direction: column; gap: 3px; }
+.folder { height: 40px; margin-left: -12px; padding: 0 12px 0 24px; border: 0; border-radius: 0 999px 999px 0; background: transparent;
+  color: var(--navy-2); font-size: 14px; font-weight: 500; display: flex; align-items: center; gap: 12px;
+  animation: fade-up 0.3s var(--ease-out) both; animation-delay: calc(var(--i, 0) * 35ms); }
+.folder:hover:not(.active) { background: rgba(255, 255, 255, 0.85); box-shadow: var(--sh-1); }
+.folder.unread { font-weight: 700; }
+.folder.active { background: var(--grad-active); color: var(--navy); font-weight: 700; box-shadow: var(--hi), 0 2px 8px -3px rgba(16, 41, 77, 0.25); }
+.ic { display: flex; transition: transform 0.25s var(--ease-spring); }
+.folder:hover .ic, .folder.active .ic { transform: scale(1.12); }
+.name { flex-grow: 1; text-align: left; }
+.count { min-width: 22px; height: 20px; padding: 0 6px; border-radius: 999px; font-size: 11px; font-weight: 700; color: var(--navy);
+  background: #fff; box-shadow: var(--sh-1); display: flex; align-items: center; justify-content: center; }
+.active .count { background: var(--grad-navy); color: #fff; box-shadow: var(--sh-navy); }
+.skeleton { margin: 4px 12px 4px 0; height: 32px; border-radius: 8px; background: linear-gradient(90deg, #eef2f7, #e3eaf3, #eef2f7); background-size: 200% 100%;
+  animation: shimmer 1.2s linear infinite; }
+@keyframes shimmer { to { background-position: -200% 0; } }
+.note { margin: auto 0 0; padding: 10px; font-size: 11px; line-height: 1.5; color: var(--text-2); border-radius: 10px;
+  background: rgba(255, 255, 255, 0.7); box-shadow: var(--sh-1); }
+
+/* Columna estrecha de escritorio: solo iconos. */
+@media (max-width: 1280px) {
+  :host(:not(.in-drawer)) { padding: 16px 8px; align-items: center; }
+  :host(:not(.in-drawer)) .label, :host(:not(.in-drawer)) .name, :host(:not(.in-drawer)) .note { display: none; }
+  :host(:not(.in-drawer)) .compose { width: 48px; }
+  :host(:not(.in-drawer)) .folder { position: relative; width: 44px; margin: 0; padding: 0; justify-content: center; border-radius: 12px; }
+  :host(:not(.in-drawer)) .count { position: absolute; top: -2px; right: -4px; min-width: 18px; height: 18px; font-size: 10px; padding: 0 4px; }
+}
+
+/* Dentro del cajón móvil. */
+:host(.in-drawer) { border-right: 0; box-shadow: none; background: transparent; padding: 14px 12px 18px; }
+:host(.in-drawer) .compose { display: none; }
+:host(.in-drawer) .folder { height: 50px; margin: 0; padding: 0 16px; border-radius: 14px; font-size: 15px; }

@@ -1,0 +1,24 @@
+:host { display: block; }
+.track { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+li { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; padding: 0 4px; }
+.node { position: relative; z-index: 1; width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  background: #fff; color: #8a9ab0; border: 2px solid #d5deea; box-sizing: border-box; transition: all 0.4s var(--ease-spring, ease); }
+.done .node { background: var(--grad-navy, #10294d); color: #fff; border-color: transparent; box-shadow: var(--sh-navy, none); }
+.now .node { background: var(--grad-orange, #ff9c55); color: var(--navy, #10294d); border-color: transparent; box-shadow: 0 0 0 6px rgba(255, 156, 85, 0.22); animation: pulse 2s infinite; }
+@keyframes pulse { 50% { box-shadow: 0 0 0 10px rgba(255, 156, 85, 0.08); } }
+.label { margin-top: 6px; font-size: 14px; font-weight: 700; color: var(--text-2, #52647d); line-height: 1.2; }
+.done .label, .now .label { color: var(--navy, #10294d); }
+.when { font-size: 12px; color: var(--text-2, #52647d); min-height: 15px; }
+.next .when { color: #8a9ab0; }
+/* Tramo entre esta etapa y la siguiente: va del centro de este nodo al centro del siguiente. */
+.seg { position: absolute; top: 20px; left: calc(50% + 26px); width: calc(100% - 52px); height: 4px; border-radius: 999px; background: #e1e7f0; }
+.fill { display: block; height: 100%; border-radius: inherit; background: var(--navy, #10294d); transition: width 0.8s var(--ease-spring, ease); }
+.van { position: absolute; top: 50%; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; background: var(--navy, #10294d); color: #fff;
+  display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 3px #fff, 0 4px 10px rgba(16, 41, 77, 0.35); transition: left 0.8s var(--ease-spring, ease); }
+.note { margin: 14px 0 0; text-align: center; font-size: 13px; color: var(--text-2, #52647d); }
+@media (max-width: 520px) {
+  .node { width: 36px; height: 36px; }
+  .seg { top: 16px; left: calc(50% + 22px); width: calc(100% - 44px); }
+  .label { font-size: 12px; }
+  .when { font-size: 11px; }
+}

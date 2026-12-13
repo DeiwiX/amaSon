@@ -1,0 +1,21 @@
+<ol class="track" [attr.aria-label]="'Recorrido del paquete: ' + current()">
+  @for (s of stages(); track s.code; let i = $index; let last = $last) {
+    <li [class]="s.state" [attr.aria-current]="s.state === 'now' ? 'step' : null">
+      <span class="node" aria-hidden="true"><app-icon [name]="s.icon" [size]="20" [stroke]="2.2" /></span>
+      <span class="label">{{ s.name }}</span>
+      <span class="when">
+        @if (s.at) { {{ s.at | date: "d MMM, HH:mm" }} }
+        @else if (s.state === 'next') { Pendiente }
+      </span>
+      @if (!last) {
+        <span class="seg" aria-hidden="true">
+          <span class="fill" [style.width.%]="segFill(i)"></span>
+          @if (vanOn() === i) {
+            <span class="van" [style.left.%]="segFill(i)"><app-icon name="truck" [size]="14" [stroke]="2.4" /></span>
+          }
+        </span>
+      }
+    </li>
+  }
+</ol>
+@if (stopsNote(); as note) { <p class="note">{{ note }}</p> }

@@ -1,0 +1,36 @@
+<section class="brand-panel" aria-hidden="true">
+  <div class="brand"><span class="logo"><app-icon name="logo" [size]="20" [stroke]="2.2" /></span>amaSón</div>
+  <div class="claim">
+    <div class="steps"><span class="step on"></span><span class="step"></span></div>
+    <h2>Empieza por tu paquete.</h2>
+    <p>Introduce su ID y sigue su recorrido, sin necesidad de cuenta.</p>
+  </div>
+</section>
+
+<main>
+  <form class="panel" (submit)="submit($event)" novalidate>
+    <span class="pkg-ic"><app-icon name="box" [size]="26" [stroke]="1.9" /></span>
+    <h1>ID del paquete</h1>
+    <p class="sub">Lo encontrarás en la etiqueta del envío o en el correo de confirmación.</p>
+
+    <label for="pkg">ID del paquete</label>
+    <input id="pkg" class="input mono" [class.invalid]="shake()" type="text" inputmode="text" autocomplete="off" autocapitalize="characters"
+           spellcheck="false" placeholder="AMS-2041" [value]="value()" (input)="onInput($any($event.target).value)"
+           [attr.aria-invalid]="!!error()" [attr.aria-describedby]="error() ? 'pkg-error' : 'pkg-hint'" autofocus>
+    <span id="pkg-hint" class="hint">Formato: letras, guion y número. Por ejemplo, AMS-2041.</span>
+
+    @if (error(); as err) { <p id="pkg-error" role="alert" class="error">{{ err }}</p> }
+
+    <button type="submit" class="primary" [disabled]="loading()">
+      @if (loading()) { <span class="spinner" aria-hidden="true"></span>Comprobando… } @else { Continuar<app-icon name="forward" [size]="18" [stroke]="2.2" /> }
+    </button>
+
+    @if (demoPackages.length) {
+      <div class="demo">
+        <strong>Modo simulado</strong>
+        <span>Paquetes de prueba: {{ demoPackages.join(', ') }} (el primero va en directo).</span>
+        <button type="button" (click)="onInput(demoPackages[0])">Usar un paquete de prueba</button>
+      </div>
+    }
+  </form>
+</main>

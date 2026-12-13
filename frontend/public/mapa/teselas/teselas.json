@@ -1,0 +1,13 @@
+{
+  "bbox": [
+    37.355,
+    -6.028,
+    37.412,
+    -5.934
+  ],
+  "minZoom": 13,
+  "maxNativeZoom": 17,
+  "tileSize": 256,
+  "pixels": 512,
+  "attribution": "\u00a9 OpenStreetMap contributors (ODbL) \u00b7 mapa amaS\u00f3n"
+}

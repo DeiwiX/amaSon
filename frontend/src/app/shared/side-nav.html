@@ -1,0 +1,27 @@
+<div class="brand"><span class="logo"><app-icon name="logo" [size]="17" [stroke]="2.2" /></span><span class="label">amaSón</span></div>
+<div class="menu">
+  <a class="item" routerLink="/panel" routerLinkActive="current" [routerLinkActiveOptions]="exactWithFragment" ariaCurrentWhenActive="page" title="Mi panel">
+    <app-icon name="dashboard" /><span class="label">Mi panel</span></a>
+  @if (auth.hasPermission('correo.consultar')) {
+    <a class="item" routerLink="/correo" routerLinkActive="current" ariaCurrentWhenActive="page" title="Correo">
+      <app-icon name="mail" /><span class="grow label">Correo</span>
+      @if (unread()) { <span class="badge" [class.bump]="bump()">{{ unread() }}</span> }</a>
+  }
+  @for (g of groups(); track g.id) {
+    <span class="section label">{{ g.title }}</span>
+    @for (m of g.items; track m.id) {
+      <a class="item" [routerLink]="m.route ?? '/panel'" [fragment]="m.route ? undefined : m.id" routerLinkActive="current"
+         [routerLinkActiveOptions]="exactWithFragment" ariaCurrentWhenActive="page" [title]="m.title"><app-icon [name]="m.icon" /><span class="label">{{ m.title }}</span></a>
+    }
+  }
+  @if (hidden() > 0) {
+    <span class="locked label" title="Opciones reservadas a roles de nivel superior"><app-icon name="lock" [size]="14" />{{ hidden() }} opciones requieren más nivel</span>
+  }
+</div>
+<div class="foot">
+  <div class="role label" [title]="roleText()">
+    <span class="lvl">{{ auth.user()?.level ?? 0 }}</span>
+    <span class="role-txt"><strong>{{ auth.user()?.roleNames?.[0] ?? auth.user()?.roles?.[0] }}</strong><span>Nivel de acceso</span></span>
+  </div>
+  <button type="button" class="item logout" (click)="logout.emit()" title="Cerrar sesión"><app-icon name="logout" /><span class="label">Cerrar sesión</span></button>
+</div>
