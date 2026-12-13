@@ -1,7 +1,7 @@
 # amaSón · Documento maestro de requisitos
 
 > **Versión 0.4** · Borrador de trabajo · Proyecto Scrum · Product Owner.
-> Parte de la v0.3 consolidada (`original/amaSon_Requisitos_v0.3_consolidado.docx`) e incorpora las respuestas a los pendientes de investigación del 11 dic 2026 (§9), las propuestas provisionales delegadas al equipo y la decisión sobre la mensajería interna (RF-100). Copia en Word: `amaSon_Requisitos_v0.4.docx`.
+> Parte de la v0.3 consolidada (`original/amaSon_Requisitos_v0.3_consolidado.docx`) e incorpora las respuestas a los pendientes de investigación del 11 dic 2026 (§9), las propuestas provisionales delegadas al equipo y la decisión sobre la mensajería interna (RF-100). Copia en Word: `amaSon_Requisitos_v0.4.docx`. El 13 dic 2026 se añaden las reglas de permisos acordadas (§8.1), las respuestas a PI-67 y PI-94 y la propuesta de matriz de permisos (`permisos/matriz-permisos.md`).
 > Este Markdown es la fuente viva: las nuevas versiones se editan aquí y el historial queda en git.
 
 Documento único de trabajo que sustituye a las versiones 0.1 y 0.2. Se han contrastado ambas, fusionado requisitos equivalentes y conservado los identificadores canónicos; el anexo recoge las equivalencias. Las propuestas y decisiones pendientes no constituyen una especificación aprobada.
@@ -80,7 +80,7 @@ Inventario funcional único, organizado por módulos. Se conserva el identificad
 | **RF-102** | Organizar documentos por propiedades y carpetas, agrupando información relevante del cliente y vinculando archivos a clientes, pedidos, empleados y demás operaciones administrativas. |
 | **RF-103** | Buscar y localizar documentos por propiedades y relaciones con registros de negocio.                                                                                                   |
 | **RF-106** | Conservar historial de modificaciones de documentos y operaciones y auditar quién accede, consulta, modifica o elimina archivos y carpetas.                                            |
-| **RF-108** | Permitir a jefes de departamento acceder a documentos generados por otros departamentos, con alcance pendiente de validación.                                                          |
+| **RF-108** | Permitir a jefes de departamento acceder a documentos generados por otros departamentos: consultan los de todos y modifican solo los del suyo, salvo que el superadministrador les dé acceso a otro departamento concreto (decisión del 13 dic 2026, §8.1). |
 
 ### 4.2. Identidad, usuarios y permisos
 
@@ -231,7 +231,7 @@ Redsys es la pasarela actual; el alcance de su integración sigue pendiente. Los
 | **RNF-10** | Documentación  | Debe disponer de un manual de usuario comprensible.                                                                                          |
 | **RNF-11** | Compatibilidad | Debe disponer de acceso desde dispositivos móviles para las operaciones de reparto.                                                          |
 | **RNF-12** | Rendimiento    | El seguimiento y las notificaciones críticas deben funcionar en tiempo real.                                                                 |
-| **RNF-13** | Auditabilidad  | Proteger la integridad del registro de auditoría de RF-106 y restringir su consulta; retención por definir.                                  |
+| **RNF-13** | Auditabilidad  | Proteger la integridad del registro de auditoría de RF-106 y restringir su consulta; retención de un año (PI-94).                                  |
 | **RNF-14** | Privacidad     | El mapa del cliente debe mostrar únicamente la información necesaria de su entrega; alcance y protección pendientes de definir.              |
 | **RNF-16** | Internacionalización | El sistema debe estar preparado para varios idiomas y monedas: los importes se registran con su moneda y los textos de la interfaz son traducibles. La primera versión se entrega en español y en euros; idiomas, monedas y conversión de divisas por definir (PI-113). Añadido el 11 dic 2026 a petición del Product Owner. |
 
@@ -261,7 +261,7 @@ Pendiente concretar criterios medibles de aceptación (tiempos de respuesta, con
 | **RN-21** | Los clientes interesados solicitan el alta antes de habilitar comunicaciones externas con ellos.                                                                                                         |
 | **RN-22** | Un pedido puede incluir varios artículos; el flujo comercial distingue pedido, albarán, factura y pago.                                                                                                  |
 | **RN-23** | Una factura puede agrupar varios albaranes, con un periodo de hasta tres meses según el cliente (condición solicitada, pendiente de validación).                                                         |
-| **RN-24** | Los jefes de departamento deben poder acceder a documentos generados por otros departamentos; excepciones y límites pendientes.                                                                          |
+| **RN-24** | Los jefes de departamento deben poder acceder a documentos generados por otros departamentos: consultan los de todos y modifican solo los del suyo; los datos sensibles quedan fuera de ese acceso (§8.1). |
 | **RN-25** | Administración puede añadir una parada fuera de la ruta, incluso tras recibir una advertencia.                                                                                                           |
 | **RN-26** | En la simulación, el mapa se muestra cuando quedan menos de siete paradas para la entrega; falta definir el cómputo y cierre de visibilidad (PI-109).                                                    |
 
@@ -305,13 +305,33 @@ Administración añade o modifica parada → Sistema comprueba coherencia → Si
 | **Cliente no registrado**    | Consulta del estado de un envío.                                                      |
 | **Comercio colaborador**     | Gestión de paquetes en puntos físicos de recogida.                                    |
 | **Empleado de compras**      | Gestión de artículos, proveedores y compras.                                          |
-| **Empleado de ventas**       | Gestión de clientes y pedidos comerciales; permisos sobre albaranes por definir.      |
+| **Empleado de ventas**       | Gestión de clientes y pedidos comerciales; consulta los albaranes de sus pedidos, sin gestionarlos. |
 | **Empleado de contabilidad** | Facturación, albaranes y operaciones económicas.                                      |
-| **Jefe de departamento**     | Acceso transversal a documentos generados por otros departamentos; alcance pendiente. |
+| **Jefe de departamento**     | Gestiona su departamento y consulta los documentos generados por los demás (§8.1). |
 
-Los permisos concretos siguen pendientes. Se solicita separación por departamento y rol, concesión manual y acceso transversal de los jefes a documentos generados por otros departamentos; se debe concretar su alcance.
+Se solicita separación por departamento y rol, concesión manual y acceso transversal de los jefes a documentos generados por otros departamentos. Las reglas generales quedaron decididas el 13 dic 2026 (§8.1). La tabla completa de permisos por rol está propuesta en [`permisos/matriz-permisos.md`](permisos/matriz-permisos.md) y no es una matriz aprobada hasta que la revisen los jefes de departamento (PI-67).
 
-Ejemplo aportado en la reunión de gestión: ventas no necesita gestionar albaranes, mientras contabilidad sí; el acceso de consulta de ventas queda por confirmar en PI-67. No constituye una matriz de permisos aprobada.
+### 8.1. Reglas de permisos acordadas (13 dic 2026)
+
+Decididas por el Product Owner en la página de decisiones de permisos (P-01 a P-23). Concretan RF-11, RF-14, RF-16, RF-108, RN-17 y RN-24.
+
+1. **Acciones (P-01).** Sobre cada tipo de dato se distinguen ver, crear, modificar, dar de baja y eliminar definitivamente (PI-98), más las acciones propias de cada módulo.
+2. **Ámbito (P-02).** Un empleado trabaja, por defecto, solo con los datos de su departamento; ver los de otro exige una concesión expresa.
+3. **Jefes de departamento (P-03).** Consultan los documentos de todos los departamentos y modifican solo los del suyo, salvo que el superadministrador les dé acceso de edición a otro departamento concreto.
+4. **Quién concede (P-04).** Solo el administrador y el superadministrador conceden y retiran permisos; un jefe lo solicita.
+5. **Datos sensibles (P-05).** Recursos humanos, DNI y firma, y datos de pago solo se ven con un permiso sensible concedido expresamente; no entran en el acceso transversal de los jefes y cada consulta queda en la auditoría. Su tratamiento sigue pendiente de validación legal (PI-112).
+6. **Sin permisos personales (P-06, P-20).** En la primera versión todo se concede por rol y departamento. Una excepción se resuelve con otro rol; el administrador puede crear roles nuevos además de los de este apartado, que no se pueden borrar.
+7. **Administrador y superadministrador (P-07).** El superadministrador lo puede todo. El administrador no puede crear ni modificar superadministradores ni cambiar los parámetros del sistema.
+8. **Eliminación definitiva (P-08).** Pueden eliminar definitivamente el superadministrador, el administrador y cada jefe en su departamento; el resto solo da de baja o envía a la papelera (PI-93, PI-98).
+9. **Ventas y albaranes (P-09).** Ventas consulta los albaranes de sus pedidos sin crearlos ni cambiarlos; contabilidad los gestiona.
+10. **Varios roles (P-10, P-19).** Una persona puede tener varios roles, cada uno en un departamento, y sus permisos se suman. Un rol puede asignarse con fecha de fin; concederlo sigue siendo manual (RN-17).
+11. **Auditoría (P-11).** El administrador y el superadministrador consultan toda la auditoría; cada jefe, la de su departamento (PI-94).
+12. **Altas y bajas de usuarios (P-12, P-13).** Un jefe da altas en su departamento y solo asigna roles de empleado (PI-68); los roles de administrador, jefe y superadministrador los asigna administración. Las bajas las da administración a solicitud del jefe.
+13. **Externos (P-14, P-15).** El comercio colaborador ve de cada paquete de su punto solo el código, el nombre del destinatario y el estado. El repartidor ve solo sus rutas y entregas asignadas.
+14. **Documentos (P-16).** Los permisos sobre documentos se dan por departamento propietario de la carpeta, no por carpeta ni por documento.
+15. **Pagos aplazados (P-17).** Los autorizan administración, el superadministrador y los jefes de contabilidad y de ventas (PI-64), que también cambian el periodo de facturación de un cliente (PI-103).
+16. **Recursos humanos (P-18).** No es un departamento aparte: queda dentro de administración y sus datos se protegen con permisos sensibles.
+17. **Efecto y control (P-21, P-22).** Un cambio de permisos o una baja surten efecto al instante. No hay doble confirmación: basta con que la operación quede en la auditoría.
 
 ## 9. Pendientes de investigación (PI)
 
@@ -418,7 +438,7 @@ Registro único de investigación: Resuelto = respuesta suficiente para esta fas
 | **PI-60** | ¿Qué métodos de pago se aceptarán? — Efectivo, tarjeta, plazos y pagos acumulados.                                                            | Resuelto   |
 | **PI-62** | ¿Cómo se calcula el precio de las devoluciones? **Respuesta (11 dic 2026; prototipo, pestaña PI):** precio del producto menos el del envio | Resuelto |
 | **PI-63** | ¿Qué clientes pueden acumular pagos? — Pago acumulado como modalidad; criterios de autorización pendientes. **Respuesta (11 dic 2026; prototipo, pestaña PI):** clientes autorizados por administracion | Resuelto |
-| **PI-64** | ¿Quién puede autorizar pagos aplazados? **Respuesta (11 dic 2026; prototipo, pestaña PI):** adminstracion, super admin, jefes de departamento | Resuelto |
+| **PI-64** | ¿Quién puede autorizar pagos aplazados? **Respuesta (11 dic 2026; prototipo, pestaña PI):** adminstracion, super admin, jefes de departamento Precisión (13 dic 2026; decisiones de permisos, P-17): de los jefes de departamento, solo los de contabilidad y de ventas. | Resuelto |
 | **PI-65** | ¿Qué sucede si un cliente no paga en la fecha acordada? **Respuesta (11 dic 2026; prototipo, pestaña PI):** se le avisa | Resuelto |
 | **PI-66** | ¿Las facturas deben generarse automáticamente o manualmente? — Automatizar generación a solicitud del cliente; concretar emisión y controles. **Respuesta (11 dic 2026; prototipo, pestaña PI):** automaticamente | Parcial |
 
@@ -426,7 +446,7 @@ Registro único de investigación: Resuelto = respuesta suficiente para esta fas
 
 | **ID**    | **Cuestión pendiente**                                                                                                                                                                                                  | **Estado** |
 |-----------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|------------|
-| **PI-67** | ¿Qué matriz de permisos tendrá cada rol y departamento? Concesión manual, acceso transversal de jefes y restricciones sobre datos sensibles; concretar consulta, modificación y eliminación, incluidas las excepciones. | Parcial    |
+| **PI-67** | ¿Qué matriz de permisos tendrá cada rol y departamento? Concesión manual, acceso transversal de jefes y restricciones sobre datos sensibles; concretar consulta, modificación y eliminación, incluidas las excepciones. **Respuesta (13 dic 2026; página de decisiones de permisos, P-01 a P-23):** reglas generales decididas y recogidas en §8.1. La tabla completa por rol y módulo está propuesta en `permisos/matriz-permisos.md`; queda pendiente de que la revisen los jefes de departamento (P-23). | Parcial |
 | **PI-68** | ¿Cómo se registran y autentican los usuarios? — Cuenta corporativa como identidad de acceso; alta y autenticación por concretar. **Respuesta (11 dic 2026; prototipo, pestaña PI):** alta a traves de administracion, jefatura o jefe supremo, solo ellos pueden dar de alta | Resuelto |
 | **PI-69** | ¿Cómo se recuperan las contraseñas? **Respuesta (11 dic 2026; prototipo, pestaña PI):** desde administracion | Resuelto |
 | **PI-70** | ¿Qué información puede consultar un cliente no registrado? **Respuesta (11 dic 2026; prototipo, pestaña PI):** estado de su pedido, cancelarlo, devolverlo | Resuelto |
@@ -469,7 +489,7 @@ Registro único de investigación: Resuelto = respuesta suficiente para esta fas
 | **PI-91** | ¿Qué propiedades, estructura de carpetas, nombres y filtros deben usar los documentos? **Respuesta (11 dic 2026; prototipo, pestaña PI):** una reconocible | Resuelto |
 | **PI-92** | ¿Se requiere edición de archivos dentro de la aplicación o únicamente subir, descargar y eliminar? **Respuesta (11 dic 2026; prototipo, pestaña PI):** si es posible editar, mejor | Resuelto |
 | **PI-93** | ¿Qué ocurre al eliminar un archivo: papelera, recuperación, borrado definitivo y plazo de conservación? **Respuesta (11 dic 2026; prototipo, pestaña PI):** plazo de recuperacion de 1 semana | Resuelto |
-| **PI-94** | ¿Qué datos registra la auditoría, quién puede consultarla y durante cuánto tiempo?                      | Pendiente  |
+| **PI-94** | ¿Qué datos registra la auditoría, quién puede consultarla y durante cuánto tiempo? **Respuesta (11 y 13 dic 2026; decisiones del Product Owner):** se registran los cambios y los accesos a documentos y datos (quién, cuándo, qué y con qué resultado) y se conservan un año. Consultan toda la auditoría el administrador y el superadministrador; cada jefe, la de su departamento (§8.1). La auditoría de la actividad de los trabajadores sigue sujeta a validación legal (PI-112). | Resuelto |
 | **PI-96** | ¿Qué formatos, tamaños máximos, almacenamiento y versiones de archivos se necesitan? **Respuesta (11 dic 2026; prototipo, pestaña PI):** todos los posibles, almacenamiento sin limte | Resuelto |
 
 ### 9.13. Gestión comercial y económica
@@ -513,7 +533,7 @@ Registro único de investigación: Resuelto = respuesta suficiente para esta fas
 | **Imagen corporativa**   | Quieren un cambio completo de imagen.                                                                                                                       | Si incluye logotipo, identidad corporativa y página pública.                   |
 | **Facturación**          | Se solicita automatizar factura a petición y agrupar albaranes hasta tres meses.                                                                            | Definir emisión, periodicidad, legalidad y relación con pagos.                 |
 | **Visibilidad del mapa** | Cliente ve ubicación simulada a menos de siete paradas.                                                                                                     | Definir conteo, privacidad, momento de cierre y transición a GPS real.         |
-| **Accesos documentales** | Permisos por rol y departamento; jefes con acceso transversal.                                                                                              | Conciliar acceso con información sensible y principio de mínimo privilegio.    |
+| **Accesos documentales** | Permisos por rol y departamento; jefes con acceso transversal. Decidido el 13 dic 2026 (§8.1): los jefes consultan todo y modifican lo suyo; los datos sensibles quedan fuera. | Revisar con los jefes la matriz de permisos propuesta (PI-67).                 |
 
 ## 11. Priorización provisional (MoSCoW)
 
@@ -536,11 +556,11 @@ Propuesta de orden basada en las prioridades declaradas por gestión y logístic
 | **Cuestiones por investigar** | 111 registradas; respuestas del 11 dic 2026 incorporadas                     |
 | **Módulos identificados**     | 11 bloques funcionales + propuestas                                 |
 | **Roles identificados**       | 13 perfiles iniciales                                               |
-| **Investigación: resuelto**   | 98                                                                   |
+| **Investigación: resuelto**   | 99                                                                   |
 | **Investigación: parcial**    | 11                                                                  |
-| **Investigación: pendiente**  | 2                                                                  |
+| **Investigación: pendiente**  | 1                                                                  |
 
-Próximos pasos: acordar un MVP común con Enrique y Fran; responder PI-11, PI-34, PI-58, PI-67, PI-80, PI-94 y PI-113; cerrar los parciales (PI-15, 36, 38, 42, 66, 112); validar con un asesor legal PI-112, en especial el plazo de devolución de 3 días frente al desistimiento de 14 días de los consumidores (RN-09, PI-55, PI-56); revisar si PI-72 y PI-110 siguen abiertos. Refinar épicas, historias de usuario y criterios de aceptación; ordenar el Product Backlog y solicitar estimaciones a los Developers.
+Próximos pasos: acordar un MVP común con Enrique y Fran; responder PI-11, PI-34, PI-58, PI-80 y PI-113; revisar con los jefes de departamento la matriz de permisos propuesta (PI-67); cerrar los parciales (PI-15, 36, 38, 42, 66, 112); validar con un asesor legal PI-112, en especial el plazo de devolución de 3 días frente al desistimiento de 14 días de los consumidores (RN-09, PI-55, PI-56); revisar si PI-72 y PI-110 siguen abiertos. Refinar épicas, historias de usuario y criterios de aceptación; ordenar el Product Backlog y solicitar estimaciones a los Developers.
 
 ## Anexo A. Trazabilidad de identificadores fusionados
 
