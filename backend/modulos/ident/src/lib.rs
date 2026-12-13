@@ -2,8 +2,8 @@
 //!
 //! Estado: **dominio, tablas y casos de uso**. Contiene las reglas que no dependen de la base de datos (política
 //! y cifrado de contraseñas en [`contrasenas`], bloqueo por intentos fallidos en [`bloqueo`] y el
-//! modelo de permisos por rol y departamento en [`permisos`]), el catálogo inicial provisional
-//! ([`catalogo`], pendiente de PI-67) y las migraciones de las tablas `ident_*`, tomadas del
+//! modelo de permisos por rol y departamento en [`permisos`]), el catálogo inicial ([`catalogo`],
+//! según las reglas del §8.1 de los requisitos; provisional hasta cerrar PI-67) y las migraciones de las tablas `ident_*`, tomadas del
 //! modelo de datos de referencia (`docs/bd/modelo`).
 //!
 //! Los casos de uso (iniciar, validar, renovar y cerrar sesión; cambiar y restablecer
@@ -29,15 +29,20 @@ pub const CODIGO: &str = "ident";
 /// Migraciones del módulo (carpeta `migraciones/`).
 static MIGRACIONES: Migrator = sqlx::migrate!("./migraciones");
 
-/// Permisos que declara el módulo.
+/// Permisos que declara el módulo, con la forma `modulo.dato_accion` (ADR-0011).
 pub mod permiso {
     pub const USUARIOS_VER: &str = "ident.usuarios_ver";
     pub const USUARIOS_CREAR: &str = "ident.usuarios_crear";
     pub const USUARIOS_MODIFICAR: &str = "ident.usuarios_modificar";
     pub const USUARIOS_DAR_BAJA: &str = "ident.usuarios_dar_baja";
+    pub const USUARIOS_ELIMINAR: &str = "ident.usuarios_eliminar";
     pub const CONTRASENAS_RESTABLECER: &str = "ident.contrasenas_restablecer";
     pub const PERMISOS_VER: &str = "ident.permisos_ver";
     pub const PERMISOS_GESTIONAR: &str = "ident.permisos_gestionar";
+    pub const ROLES_ASIGNAR: &str = "ident.roles_asignar";
+    pub const ROLES_GESTIONAR: &str = "ident.roles_gestionar";
+    pub const AUDITORIA_VER: &str = "ident.auditoria_ver";
+    pub const PARAMETROS_GESTIONAR: &str = "ident.parametros_gestionar";
 }
 
 /// Módulo de identidad.
@@ -70,6 +75,26 @@ impl Modulo for ModuloIdent {
                     permiso::PERMISOS_GESTIONAR,
                     "Conceder y retirar permisos a roles y departamentos (RF-14, RN-17)",
                 ),
+                Permiso::new(
+                    permiso::USUARIOS_ELIMINAR,
+                    "Eliminar definitivamente usuarios (PI-98)",
+                ),
+                Permiso::new(
+                    permiso::ROLES_ASIGNAR,
+                    "Asignar y retirar roles a usuarios, con fecha de fin opcional",
+                ),
+                Permiso::new(
+                    permiso::ROLES_GESTIONAR,
+                    "Crear, modificar y dar de baja roles que no son de sistema",
+                ),
+                Permiso::new(
+                    permiso::AUDITORIA_VER,
+                    "Consultar la auditoría (RF-106, PI-94)",
+                ),
+                Permiso::new(
+                    permiso::PARAMETROS_GESTIONAR,
+                    "Cambiar los parámetros del sistema",
+                ),
             ],
         }
     }
@@ -92,6 +117,6 @@ mod pruebas {
             .resolver(&[CODIGO.to_string()])
             .expect("permisos bien formados");
         assert_eq!(activos.len(), 1);
-        assert_eq!(activos[0].descriptor.permisos.len(), 7);
+        assert_eq!(activos[0].descriptor.permisos.len(), 12);
     }
 }
