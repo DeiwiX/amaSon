@@ -1,11 +1,11 @@
 import { MOCK_SETUP } from '../../core/mock/mock-setup';
 import { TestBed } from '@angular/core/testing';
-import { Router, UrlTree, provideRouter } from '@angular/router';
+import { provideRouter } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { ApiError } from '../../core/api/api-error';
 import { provideApi } from '../../core/api/provide-api';
 import { MockBackend } from '../../core/mock/mock-backend';
-import { PackageService, packageGuard } from './package.service';
+import { PackageService } from './package.service';
 
 describe('Paso 1: ID del paquete', () => {
   let packages: PackageService;
@@ -19,18 +19,10 @@ describe('Paso 1: ID del paquete', () => {
     packages = TestBed.inject(PackageService);
   });
 
-  const guard = () => TestBed.runInInjectionContext(() => packageGuard({} as never, {} as never));
-
-  it('sin paquete, el login redirige a /paquete', () => {
-    const result = guard() as UrlTree;
-    expect(TestBed.inject(Router).serializeUrl(result)).toBe('/paquete');
-  });
-
-  it('acepta un paquete existente (normalizado) y abre el paso del login', async () => {
+  it('acepta un paquete existente (normalizado) y lo recuerda', async () => {
     const id = await firstValueFrom(packages.verify('  ams-2041 '));
     expect(id).toBe('AMS-2041');
     expect(packages.packageId()).toBe('AMS-2041');
-    expect(guard()).toBe(true);
   });
 
   it('rechaza un paquete que no existe con un mensaje claro', async () => {

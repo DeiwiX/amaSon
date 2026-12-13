@@ -20,7 +20,7 @@ describe('MailPage (con backend simulado)', () => {
     backend.latencyMs = 0;
     backend.reset();
     await firstValueFrom(
-      TestBed.inject(AuthService).login({ email: 'ernesto.cazzo@amason.es', password: MOCK_PASSWORD, accountType: 'employee' }),
+      TestBed.inject(AuthService).login({ email: 'ernesto.cazzo@amason.es', password: MOCK_PASSWORD }),
     );
   });
 

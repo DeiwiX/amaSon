@@ -1,43 +1,37 @@
 import { HttpErrorResponse, HttpInterceptorFn, HttpRequest } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { Router } from '@angular/router';
-import { catchError, switchMap, throwError } from 'rxjs';
+import { catchError, throwError } from 'rxjs';
 import { API_CONFIG } from '../api/api-config';
-import { AuthService, PUBLIC_AUTH_PATHS, PUBLIC_PATH_PREFIXES } from './auth.service';
-import { TokenStore } from './token.store';
+import { AuthService, PUBLIC_PATH_PREFIXES, SESSION_PATHS } from './auth.service';
 
 /**
- * 1. Añade `Authorization: Bearer <token>` a las peticiones de NUESTRA API
- *    (nunca a dominios de terceros).
- * 2. Si el servidor responde 401, renueva el token una sola vez y repite la
- *    petición. Si la renovación falla, cierra la sesión local y lleva al login.
+ * Sesión por cookie (ADR-0009): no hay token que añadir ni que renovar en web.
+ * 1. Las peticiones a NUESTRA API van con credenciales (la cookie amason_sesion).
+ * 2. Si una petición privada responde 401, la sesión ha caducado o se ha cerrado:
+ *    se borra la sesión local y se lleva al login.
+ * 3. Si responde 409 (`conflicto`) y el usuario tiene la contraseña inicial sin cambiar, se lleva a
+ *    cambiar la contraseña, que es lo único que el servidor deja hacer hasta entonces.
  */
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const config = inject(API_CONFIG);
-  const tokens = inject(TokenStore);
+  if (!isApiRequest(req, config.baseUrl)) return next(req);
+
   const auth = inject(AuthService);
   const router = inject(Router);
+  const withCookie = req.clone({ withCredentials: true });
+  if (isSessionOrPublic(req, config.baseUrl)) return next(withCookie);
 
-  if (!isApiRequest(req, config.baseUrl) || isPublicAuthRequest(req, config.baseUrl)) {
-    return next(req);
-  }
-
-  const withToken = (token: string | null) =>
-    token ? req.clone({ setHeaders: { Authorization: `Bearer ${token}` } }) : req;
-
-  return next(withToken(tokens.accessToken())).pipe(
+  return next(withCookie).pipe(
     catchError((err: unknown) => {
-      if (!(err instanceof HttpErrorResponse) || err.status !== 401) {
-        return throwError(() => err);
+      if (err instanceof HttpErrorResponse && err.status === 401) {
+        auth.clearSession();
+        router.navigate(['/login'], { queryParams: { sessionExpired: 1 } }).catch(() => undefined);
       }
-      return auth.refresh().pipe(
-        catchError((refreshErr: unknown) => {
-          auth.clearSession();
-          router.navigate(['/login'], { queryParams: { sessionExpired: 1 } }).catch(() => undefined);
-          return throwError(() => refreshErr);
-        }),
-        switchMap((newToken) => next(withToken(newToken))),
-      );
+      if (err instanceof HttpErrorResponse && err.status === 409 && auth.user()?.mustChangePassword) {
+        router.navigate(['/cambiar-contrasena']).catch(() => undefined);
+      }
+      return throwError(() => err);
     }),
   );
 };
@@ -46,10 +40,10 @@ function isApiRequest(req: HttpRequest<unknown>, baseUrl: string): boolean {
   return req.url.startsWith(baseUrl);
 }
 
-function isPublicAuthRequest(req: HttpRequest<unknown>, baseUrl: string): boolean {
-  const path = req.url.slice(baseUrl.replace(/\/+$/, '').length);
+function isSessionOrPublic(req: HttpRequest<unknown>, baseUrl: string): boolean {
+  const path = req.url.slice(baseUrl.replace(/\/+$/, '').length).split('?')[0];
   return (
-    PUBLIC_AUTH_PATHS.some((p) => path === p || path.startsWith(`${p}?`)) ||
+    SESSION_PATHS.some((p) => path === p || path.startsWith(`${p}/`)) ||
     PUBLIC_PATH_PREFIXES.some((p) => path.startsWith(p))
   );
 }

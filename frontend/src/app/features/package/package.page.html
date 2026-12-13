@@ -21,9 +21,15 @@
 
     @if (error(); as err) { <p id="pkg-error" role="alert" class="error">{{ err }}</p> }
 
-    <button type="submit" class="primary" [disabled]="loading()">
+    @if (!trackingAvailable) {
+      <p class="notice" role="status">El seguimiento de paquetes estará disponible cuando el servidor tenga el módulo de envíos.</p>
+    }
+
+    <button type="submit" class="primary" [disabled]="loading() || !trackingAvailable">
       @if (loading()) { <span class="spinner" aria-hidden="true"></span>Comprobando… } @else { Continuar<app-icon name="forward" [size]="18" [stroke]="2.2" /> }
     </button>
+
+    <a class="login-link" routerLink="/login">¿Trabajas en amaSón o tienes cuenta? Inicia sesión</a>
 
     @if (demoPackages.length) {
       <div class="demo">

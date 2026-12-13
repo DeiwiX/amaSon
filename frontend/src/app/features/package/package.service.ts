@@ -1,6 +1,5 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
-import { CanActivateFn, Router } from '@angular/router';
 import { Observable, map, tap } from 'rxjs';
 import { API_CONFIG, apiUrl } from '../../core/api/api-config';
 
@@ -63,7 +62,3 @@ function read(): string | null {
     return null;
   }
 }
-
-/** El login solo se muestra después de introducir un ID de paquete válido. */
-export const packageGuard: CanActivateFn = () =>
-  inject(PackageService).packageId() ? true : inject(Router).createUrlTree(['/paquete']);

@@ -2,7 +2,7 @@
 <div class="menu">
   <a class="item" routerLink="/panel" routerLinkActive="current" [routerLinkActiveOptions]="exactWithFragment" ariaCurrentWhenActive="page" title="Mi panel">
     <app-icon name="dashboard" /><span class="label">Mi panel</span></a>
-  @if (auth.hasPermission('correo.consultar')) {
+  @if (auth.canUseMail()) {
     <a class="item" routerLink="/correo" routerLinkActive="current" ariaCurrentWhenActive="page" title="Correo">
       <app-icon name="mail" /><span class="grow label">Correo</span>
       @if (unread()) { <span class="badge" [class.bump]="bump()">{{ unread() }}</span> }</a>
@@ -15,13 +15,13 @@
     }
   }
   @if (hidden() > 0) {
-    <span class="locked label" title="Opciones reservadas a roles de nivel superior"><app-icon name="lock" [size]="14" />{{ hidden() }} opciones requieren más nivel</span>
+    <span class="locked label" title="Opciones que tu rol no tiene concedidas"><app-icon name="lock" [size]="14" />{{ hidden() }} opciones sin permiso</span>
   }
 </div>
 <div class="foot">
   <div class="role label" [title]="roleText()">
-    <span class="lvl">{{ auth.user()?.level ?? 0 }}</span>
-    <span class="role-txt"><strong>{{ auth.user()?.roleNames?.[0] ?? auth.user()?.roles?.[0] }}</strong><span>Nivel de acceso</span></span>
+    <span class="lvl">{{ badge() }}</span>
+    <span class="role-txt"><strong>{{ auth.user()?.isSuperAdmin ? 'Superadministrador' : roleNames()[0] }}</strong><span>{{ auth.user()?.permissions?.length ?? 0 }} permisos</span></span>
   </div>
   <button type="button" class="item logout" (click)="logout.emit()" title="Cerrar sesión"><app-icon name="logout" /><span class="label">Cerrar sesión</span></button>
 </div>

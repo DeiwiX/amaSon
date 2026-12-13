@@ -8,7 +8,8 @@ import {
 import { Injectable, inject } from '@angular/core';
 import { Observable, delay, mergeMap, of, throwError, timer } from 'rxjs';
 import { API_CONFIG } from '../api/api-config';
-import { AccessRequest, AuthSession, LoginRequest, User } from '../auth/auth.models';
+import { PeticionSesion, RespuestaSesionActual } from '../auth/ident.models';
+import { PERMISOS_POR_ROL, TODOS_LOS_PERMISOS } from '../auth/matriz-permisos';
 import {
   BatchAction,
   DraftRequest,
@@ -17,8 +18,9 @@ import {
   MessagePatch,
   SendMessageRequest,
 } from '../../features/mail/data/mail.models';
-import { visibleModules } from '../auth/app-modules';
-import { MOCK_PACKAGES, MOCK_PASSWORD, MOCK_RECIPIENTS, MOCK_ROLES, MOCK_USERS, seedMessages } from './mock-data';
+import { MOCK_MODULES, MOCK_PACKAGES, MOCK_PASSWORD, MOCK_RECIPIENTS, MOCK_ROLES, MOCK_USERS, MockAccount, seedMessages } from './mock-data';
+
+type Author = { id: string; fullName: string; email: string };
 
 interface MockResult {
   status: number;
@@ -35,86 +37,97 @@ const FOLDER_NAMES: Record<string, string> = {
 };
 
 /**
- * Backend simulado que cumple docs/api/openapi.yaml. Permite desarrollar y probar
- * el frontend sin el servidor Rust. Se activa con `mockBackend: MOCK_SETUP` (solo en environment.development.ts).
+ * Backend simulado. Sesión e identidad responden como el servidor real (backend/openapi/openapi.json:
+ * /ident/sesion, /ident/usuarios, /ident/roles, /modulos); correo y seguimiento siguen la propuesta de
+ * docs/api/openapi.yaml, porque el backend aún no tiene esos módulos. Permite trabajar sin el servidor Rust. Se activa con `mockBackend: MOCK_SETUP` (solo en environment.development.ts).
  * Estado solo en memoria: se reinicia al recargar la página.
  */
 @Injectable({ providedIn: 'root' })
 export class MockBackend {
   latencyMs = 250;
-  /** Vida del token de acceso simulado, en segundos. */
-  accessTtl = 900;
 
   private messages: Message[] = seedMessages();
-  private validTokens = new Map<string, string>(); // token → userId
-  /** Simula la cookie HttpOnly de refresco: usuario con sesión "recordada". */
-  private refreshUserId: string | null = null;
+  /** Simula la cookie HttpOnly amason_sesion: usuario con sesión abierta. */
+  private sessionUserId: string | null = null;
+  private passwords = new Map<string, string>();
   private seq = 0;
 
   reset(): void {
     this.messages = seedMessages();
-    this.validTokens.clear();
-    this.refreshUserId = null;
+    this.sessionUserId = null;
+    this.passwords.clear();
     this.seq = 0;
   }
 
-  /** Para pruebas: invalida los tokens de acceso como si hubieran caducado. */
-  expireAccessTokens(): void {
-    this.validTokens.clear();
+  /** Para pruebas: la sesión caduca, como si el servidor hubiera borrado la cookie. */
+  expireSession(): void {
+    this.sessionUserId = null;
   }
 
   handle(req: HttpRequest<unknown>, path: string): MockResult {
     const method = req.method;
     const [route] = path.split('?');
 
-    // ---- Auth pública ----
-    if (method === 'POST' && route === '/auth/login') return this.login(req.body as LoginRequest);
-    if (method === 'POST' && route === '/auth/refresh') return this.refresh();
-    if (method === 'POST' && route === '/auth/access-requests') return this.accessRequest(req.body as AccessRequest);
-    if (method === 'POST' && route === '/auth/password-recovery') return { status: 202 };
+    // ---- Públicas (núcleo) ----
+    if (method === 'GET' && route === '/modulos') return { status: 200, body: MOCK_MODULES };
+    if (method === 'GET' && route === '/salud') return { status: 200, body: { estado: 'ok' } };
 
+    // ---- Sesión (ident) ----
+    if (method === 'POST' && route === '/ident/sesion') return this.login(req.body as PeticionSesion);
+    if (method === 'DELETE' && route === '/ident/sesion') {
+      this.sessionUserId = null;
+      return { status: 204 };
+    }
+
+    // ---- Seguimiento público [PROPUESTA: aún no está en el backend] ----
     const pkg = route.match(/^\/packages\/([^/]+)\/exists$/);
     if (method === 'GET' && pkg) {
       const id = decodeURIComponent(pkg[1]).toUpperCase();
-      return MOCK_PACKAGES.includes(id) ? { status: 204 } : problem(404, 'No encontramos ningún paquete con ese ID', 'PACKAGE_NOT_FOUND');
+      return MOCK_PACKAGES.includes(id) ? { status: 204 } : problem(404, 'No encontramos ningún paquete con ese ID', 'no_encontrado');
     }
-
     const trk = route.match(/^\/tracking\/([^/]+)$/);
     if (method === 'GET' && trk) {
       const id = decodeURIComponent(trk[1]).toUpperCase();
-      return MOCK_PACKAGES.includes(id) ? { status: 200, body: mockTracking(id) } : problem(404, 'No encontramos ningún paquete con ese ID', 'PACKAGE_NOT_FOUND');
+      return MOCK_PACKAGES.includes(id) ? { status: 200, body: mockTracking(id) } : problem(404, 'No encontramos ningún paquete con ese ID', 'no_encontrado');
     }
 
-    // ---- A partir de aquí, token obligatorio ----
-    const user = this.authenticate(req);
-    if (!user) return problem(401, 'Tu sesión ha caducado', 'AUTH_TOKEN_INVALID');
+    // ---- A partir de aquí, sesión obligatoria ----
+    const user = MOCK_USERS.find((u) => u.id === this.sessionUserId) ?? null;
+    if (!user) return problem(401, 'No has iniciado sesión', 'no_autenticado');
+    const perms = permissionsOf(user);
 
-    if (method === 'POST' && route === '/auth/logout') {
-      this.refreshUserId = null;
-      this.validTokens.forEach((uid, token) => uid === user.id && this.validTokens.delete(token));
-      return { status: 204 };
+    if (method === 'GET' && route === '/ident/sesion') return { status: 200, body: this.current(user) };
+    if (method === 'POST' && route === '/ident/sesion/cambiar-contrasena') return this.changePassword(user, req.body as { contrasena_actual: string; contrasena_nueva: string });
+    // Con la contraseña inicial sin cambiar, el servidor solo deja consultar/cerrar la sesión y cambiarla.
+    if (user.mustChangePassword) return problem(409, 'Falta cambiar la contraseña inicial', 'conflicto');
+
+    if (route.startsWith('/ident/usuarios')) {
+      if (!perms.includes('ident.usuarios_ver')) return problem(403, 'No tienes permiso para esta acción', 'prohibido');
+      if (method === 'GET' && route === '/ident/usuarios') return { status: 200, body: this.users(req) };
     }
-    if (method === 'GET' && route === '/auth/me') return { status: 200, body: user };
-    if (method === 'GET' && route === '/me/dashboard') return { status: 200, body: this.dashboard(user) };
-    if (route.startsWith('/admin/')) {
-      if (!user.permissions.includes('usuario.consultar')) return problem(403, 'No tienes permiso para esta acción', 'PERMISSION_DENIED');
-      if (method === 'GET' && route === '/admin/users') return { status: 200, body: this.adminUsers() };
-      if (method === 'GET' && route === '/admin/roles') return { status: 200, body: MOCK_ROLES };
+    if (route.startsWith('/ident/roles')) {
+      if (!perms.includes('ident.permisos_ver')) return problem(403, 'No tienes permiso para esta acción', 'prohibido');
+      if (method === 'GET' && route === '/ident/roles') return { status: 200, body: page(MOCK_ROLES.map(([codigo, nombre, descripcion]) => ({ codigo, nombre, descripcion, es_sistema: true, estado: 'alta' }))) };
+      const rp = route.match(/^\/ident\/roles\/([^/]+)\/permisos$/);
+      if (method === 'GET' && rp) {
+        const code = decodeURIComponent(rp[1]);
+        if (!MOCK_ROLES.some(([c]) => c === code)) return problem(404, 'El rol no existe', 'no_encontrado');
+        return { status: 200, body: page((PERMISOS_POR_ROL[code] ?? []).map((permiso, i) => ({ id: `${code}-${i}`, permiso, sensible: false, ambito: 'todos', departamento: null }))) };
+      }
     }
 
-    if (!user.permissions.includes('correo.consultar') && (route.startsWith('/mail') || route.startsWith('/directory'))) {
-      return problem(403, 'El correo interno es solo para trabajadores', 'MAIL_FORBIDDEN');
+    // ---- Correo [PROPUESTA: aún no está en el backend] ----
+    if (!perms.includes('correo.mi_buzon_usar') && (route.startsWith('/mail') || route.startsWith('/directory'))) {
+      return problem(403, 'No tienes buzón de correo', 'prohibido');
     }
+    const author = { id: user.id, fullName: user.fullName, email: user.email };
 
     if (method === 'GET' && route === '/mail/folders') return { status: 200, body: this.folders() };
     if (method === 'GET' && route === '/mail/unread-count') return { status: 200, body: this.unreadCount() };
     if (method === 'GET' && route === '/mail/messages') return { status: 200, body: this.list(req) };
-    if (method === 'POST' && route === '/mail/messages') {
-      if (!user.permissions.includes('correo.crear')) return problem(403, 'No tienes permiso para esta acción', 'PERMISSION_DENIED');
-      return this.send(user, req.body as SendMessageRequest);
-    }
+    if (method === 'POST' && route === '/mail/messages') return this.send(author, req.body as SendMessageRequest);
     if (method === 'POST' && route === '/mail/messages/batch') return this.batch(req.body as { ids: string[]; action: BatchAction; folderId?: string });
-    if (method === 'POST' && route === '/mail/drafts') return this.saveDraft(user, req.body as DraftRequest);
+    if (method === 'POST' && route === '/mail/drafts') return this.saveDraft(author, req.body as DraftRequest);
     if (method === 'POST' && route === '/mail/attachments') {
       return { status: 201, body: { id: this.nextId('a'), fileName: 'adjunto', mimeType: 'application/octet-stream', sizeBytes: 0 } };
     }
@@ -128,21 +141,21 @@ export class MockBackend {
     const attMatch = route.match(/^\/mail\/attachments\/([^/]+)$/);
     if (attMatch && method === 'GET') {
       const att = this.messages.flatMap((m) => m.attachments).find((a) => a.id === decodeURIComponent(attMatch[1]));
-      if (!att) return problem(404, 'Adjunto no encontrado', 'MAIL_NOT_FOUND');
+      if (!att) return problem(404, 'Adjunto no encontrado', 'no_encontrado');
       return { status: 200, body: new Blob([`Archivo ficticio: ${att.fileName}`], { type: 'text/plain' }) };
     }
 
     const msgMatch = route.match(/^\/mail\/messages\/([^/]+)$/);
     if (msgMatch) {
       const m = this.messages.find((x) => x.id === decodeURIComponent(msgMatch[1]));
-      if (!m) return problem(404, 'Mensaje no encontrado', 'MAIL_NOT_FOUND');
+      if (!m) return problem(404, 'Mensaje no encontrado', 'no_encontrado');
       if (method === 'GET') return { status: 200, body: m };
       if (method === 'PATCH') {
         Object.assign(m, pickPatch(req.body as MessagePatch));
         return { status: 200, body: summary(m) };
       }
       if (method === 'DELETE') {
-        if (m.folderId !== 'trash') return problem(409, 'Solo se puede borrar definitivamente desde la papelera', 'MAIL_NOT_IN_TRASH');
+        if (m.folderId !== 'trash') return problem(409, 'Solo se puede borrar definitivamente desde la papelera', 'conflicto');
         this.messages = this.messages.filter((x) => x !== m);
         return { status: 204 };
       }
@@ -152,86 +165,64 @@ export class MockBackend {
     if (threadMatch && method === 'GET') {
       const id = decodeURIComponent(threadMatch[1]);
       const items = this.messages.filter((x) => x.threadId === id).sort((a, b) => a.sentAt.localeCompare(b.sentAt));
-      return items.length ? { status: 200, body: items } : problem(404, 'Conversación no encontrada', 'MAIL_NOT_FOUND');
+      return items.length ? { status: 200, body: items } : problem(404, 'Conversación no encontrada', 'no_encontrado');
     }
 
     const draftMatch = route.match(/^\/mail\/drafts\/([^/]+)$/);
     if (draftMatch && method === 'PUT') {
       const d = this.messages.find((x) => x.id === decodeURIComponent(draftMatch[1]) && x.folderId === 'drafts');
-      if (!d) return problem(404, 'Borrador no encontrado', 'MAIL_NOT_FOUND');
+      if (!d) return problem(404, 'Borrador no encontrado', 'no_encontrado');
       Object.assign(d, this.draftFields(req.body as DraftRequest));
       return { status: 200, body: d };
     }
 
-    return problem(404, `Ruta no simulada: ${method} ${route}`, 'MOCK_ROUTE_NOT_FOUND');
+    return problem(404, `Ruta no simulada: ${method} ${route}`, 'no_encontrado');
   }
 
-  // ---------- Auth ----------
+  // ---------- Sesión ----------
 
-  private login(body: LoginRequest): MockResult {
-    const user = MOCK_USERS.find(
-      (u) => u.email.toLowerCase() === body?.email?.toLowerCase() && u.accountType === body.accountType,
-    );
-    if (!user || body.password !== MOCK_PASSWORD) {
-      return problem(401, 'Correo o contraseña incorrectos', 'AUTH_INVALID_CREDENTIALS');
+  private login(body: PeticionSesion): MockResult {
+    const user = MOCK_USERS.find((u) => u.email.toLowerCase() === body?.correo?.trim().toLowerCase());
+    const expected = user ? this.passwords.get(user.id) ?? MOCK_PASSWORD : null;
+    // Como el servidor real: la respuesta no revela si el correo existe (ADR-0009).
+    if (!user || body.contrasena !== expected || user.status !== 'activo') {
+      return problem(401, 'Correo o contraseña incorrectos', 'no_autenticado');
     }
-    this.refreshUserId = user.id;
-    return { status: 200, body: this.session(user) };
+    this.sessionUserId = user.id;
+    const expira = new Date(Date.now() + 8 * 3600_000).toISOString();
+    return { status: 200, body: { usuario: { id: user.id, nombre_visible: user.fullName }, debe_cambiar_contrasena: user.mustChangePassword, expira_en: expira, token: null } };
   }
 
-  private refresh(): MockResult {
-    const user = MOCK_USERS.find((u) => u.id === this.refreshUserId);
-    if (!user) return problem(401, 'No hay sesión que renovar', 'AUTH_REFRESH_INVALID');
-    return { status: 200, body: this.session(user) };
-  }
-
-  private accessRequest(body: AccessRequest): MockResult {
-    const errors: Record<string, string[]> = {};
-    if (!body?.fullName?.trim()) errors['fullName'] = ['El nombre es obligatorio'];
-    if (!/@amason\.es$/i.test(body?.email ?? '')) errors['email'] = ['Usa tu correo corporativo @amason.es'];
-    if ((body?.password ?? '').length < 8) errors['password'] = ['Mínimo 8 caracteres'];
-    if (Object.keys(errors).length) return problem(422, 'Revisa los datos del formulario', 'VALIDATION_FAILED', errors);
-    if (MOCK_USERS.some((u) => u.email.toLowerCase() === body.email.toLowerCase())) {
-      return problem(409, 'Ya existe una cuenta con ese correo', 'ACCOUNT_EXISTS');
-    }
-    return { status: 202, body: { id: this.nextId('req'), status: 'pending' } };
-  }
-
-  private session(user: User): AuthSession {
-    const token = `mock.${user.id}.${++this.seq}`;
-    this.validTokens.set(token, user.id);
-    return { accessToken: token, tokenType: 'Bearer', expiresIn: this.accessTtl, user };
-  }
-
-  private authenticate(req: HttpRequest<unknown>): User | null {
-    const header = req.headers.get('Authorization') ?? '';
-    const token = header.startsWith('Bearer ') ? header.slice(7) : '';
-    const userId = this.validTokens.get(token);
-    return MOCK_USERS.find((u) => u.id === userId) ?? null;
-  }
-
-  // ---------- Panel por rol ----------
-
-  private dashboard(user: User) {
-    const values: Record<string, [number, string]> = {
-      envios: [5, 'envíos en curso'], paquetes: [1, 'en el centro logístico'], rutas: [1, 'rutas activas'], flota: [2, 'vehículos'],
-      stock: [3, 'artículos bajo mínimo'], pedidos: [1, 'pedidos abiertos'], compras: [0, 'pedidos a proveedor abiertos'],
-      facturas: [1, 'pendientes de cobro'], clientes: [3, 'clientes activos'], proveedores: [2, 'proveedores'],
-      informes: [1, 'reclamaciones por revisar'], empleados: [15, 'trabajadores en activo'], usuarios: [MOCK_USERS.length, 'cuentas activas'],
-      auditoria: [4, 'eventos registrados hoy'], configuracion: [5, 'parámetros del sistema'],
+  private current(user: MockAccount): RespuestaSesionActual {
+    return {
+      usuario: { id: user.id, nombre_visible: user.fullName },
+      correo: user.email,
+      roles: user.roles,
+      es_superadministrador: user.superadmin,
+      debe_cambiar_contrasena: user.mustChangePassword,
     };
-    const modules = visibleModules(user).map((m) => ({
-      id: m.id, title: m.title, icon: m.icon, permission: m.permission, route: m.route ?? null,
-      value: values[m.id]?.[0] ?? 0, hint: values[m.id]?.[1] ?? '',
-    }));
-    return { user, modules };
   }
 
-  private adminUsers() {
-    return MOCK_USERS.map((u) => ({
-      id: u.id, email: u.email, type: u.accountType === 'employee' ? 'interno' : 'cliente', status: 'activo', lastAccess: null,
-      employeeCode: null, fullName: u.fullName, position: u.position ?? null, department: u.department, roles: u.roles, level: u.level ?? 0,
+  private changePassword(user: MockAccount, body: { contrasena_actual: string; contrasena_nueva: string }): MockResult {
+    if (body?.contrasena_actual !== (this.passwords.get(user.id) ?? MOCK_PASSWORD)) {
+      return problem(422, 'La contraseña actual no es correcta', 'validacion', undefined, 'contrasena_actual');
+    }
+    const next = body?.contrasena_nueva ?? '';
+    if (next.length < 10 || next.length > 128 || next.toLowerCase() === user.email.toLowerCase()) {
+      return problem(422, 'La nueva contraseña no cumple la política', 'validacion', undefined, 'contrasena_nueva');
+    }
+    this.passwords.set(user.id, next);
+    user.mustChangePassword = false;
+    return { status: 204 };
+  }
+
+  private users(req: HttpRequest<unknown>) {
+    const q = (req.params.get('buscar') ?? '').toLowerCase();
+    const rows = MOCK_USERS.filter((u) => !q || `${u.fullName} ${u.email}`.toLowerCase().includes(q)).map((u) => ({
+      id: u.id, correo: u.email, nombre_visible: u.fullName, tipo: u.type, estado: u.status, ultimo_acceso: null,
+      roles: u.roles.map((r, i) => ({ id: `${u.id}-${i}`, rol: r.rol, departamento: r.departamento, desde: '2026-12-01' })),
     }));
+    return page(rows, Number(req.params.get('pagina') ?? 1), Number(req.params.get('tam') ?? 50));
   }
 
   // ---------- Correo ----------
@@ -274,7 +265,7 @@ export class MockBackend {
     };
   }
 
-  private send(user: User, body: SendMessageRequest): MockResult {
+  private send(user: Author, body: SendMessageRequest): MockResult {
     const errors: Record<string, string[]> = {};
     if (!body?.to?.length) errors['to'] = ['Añade al menos un destinatario'];
     const external = [...(body?.to ?? []), ...(body?.cc ?? []), ...(body?.bcc ?? [])].filter(
@@ -282,7 +273,7 @@ export class MockBackend {
     );
     if (external.length) errors['to'] = [`Solo se puede escribir a direcciones de amaSón (RN-19): ${external.join(', ')}`];
     if (!body?.subject?.trim()) errors['subject'] = ['El asunto es obligatorio'];
-    if (Object.keys(errors).length) return problem(422, 'Revisa el mensaje', 'VALIDATION_FAILED', errors);
+    if (Object.keys(errors).length) return problem(422, 'Revisa el mensaje', 'validacion', errors);
 
     if (body.draftId) this.messages = this.messages.filter((m) => m.id !== body.draftId);
     const replied = body.inReplyTo ? this.messages.find((m) => m.id === body.inReplyTo) : undefined;
@@ -310,7 +301,7 @@ export class MockBackend {
     return { status: 201, body: sent };
   }
 
-  private saveDraft(user: User, body: DraftRequest): MockResult {
+  private saveDraft(user: Author, body: DraftRequest): MockResult {
     const id = this.nextId('d');
     const draft: Message = {
       id,
@@ -347,7 +338,7 @@ export class MockBackend {
 
   private batch(body: { ids: string[]; action: BatchAction; folderId?: string }): MockResult {
     if (body.action === 'move' && !body.folderId) {
-      return problem(422, 'Falta la carpeta de destino', 'VALIDATION_FAILED', { folderId: ['Obligatorio con move'] });
+      return problem(422, 'Falta la carpeta de destino', 'validacion', { folderId: ['Obligatorio con move'] });
     }
     for (const m of this.messages.filter((x) => body.ids.includes(x.id))) {
       switch (body.action) {
@@ -397,8 +388,19 @@ function mockTracking(id: string) {
   };
 }
 
-function problem(status: number, title: string, code: string, errors?: Record<string, string[]>): MockResult {
-  return { status, body: { type: 'about:blank', title, status, code, ...(errors ? { errors } : {}) } };
+function problem(status: number, title: string, codigo: string, errors?: Record<string, string[]>, campo?: string): MockResult {
+  return { status, body: { type: 'about:blank', title, status, detail: title, codigo, ...(campo ? { campo } : {}), ...(errors ? { errors } : {}) } };
+}
+
+/** Listado paginado como el del backend (ADR-0010). */
+function page<T>(all: T[], pagina = 1, tam = 50) {
+  const size = Math.min(200, Math.max(1, tam));
+  return { datos: all.slice((pagina - 1) * size, pagina * size), pagina, tam: size, total: all.length };
+}
+
+function permissionsOf(user: MockAccount): string[] {
+  if (user.superadmin) return [...TODOS_LOS_PERMISOS];
+  return [...new Set(user.roles.flatMap((r) => PERMISOS_POR_ROL[r.rol] ?? []))];
 }
 
 function summary(m: Message) {
@@ -421,7 +423,7 @@ function toAddress(email: string) {
 
 /**
  * Responde a las peticiones de la API con MockBackend. Va el ÚLTIMO de la cadena,
- * para que el interceptor de auth añada el token antes, como haría con el servidor real.
+ * después del interceptor de sesión, como el servidor real.
  */
 export const mockBackendInterceptor: HttpInterceptorFn = (req, next): Observable<HttpEvent<unknown>> => {
   const config = inject(API_CONFIG);

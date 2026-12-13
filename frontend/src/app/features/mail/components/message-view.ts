@@ -23,9 +23,9 @@ export class MessageView {
     return m ? [m] : [];
   });
   protected readonly me = computed(() => this.auth.user()?.email);
-  /** Borrar definitivamente exige correo.eliminar (un repartidor, por ejemplo, no lo tiene). */
-  protected readonly canDelete = computed(() => this.auth.hasPermission('correo.eliminar'));
-  protected readonly canWrite = computed(() => this.auth.hasPermission('correo.crear'));
+  /** Con la matriz aprobada, quien usa su buzón puede escribir y borrar en él (correo.mi_buzon_usar). */
+  protected readonly canDelete = computed(() => this.auth.hasPermission('correo.mi_buzon_usar'));
+  protected readonly canWrite = computed(() => this.auth.hasPermission('correo.mi_buzon_usar'));
   protected readonly position = computed(() => {
     const items = this.store.items();
     const idx = items.findIndex((m) => m.id === this.store.selectedId());

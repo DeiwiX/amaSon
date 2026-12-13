@@ -1,11 +1,15 @@
 openapi: 3.1.0
 info:
-  title: amaSón ERP · API (núcleo de acceso y correo)
-  version: 0.1.0-propuesta
+  title: amaSón ERP · API propuesta para correo y seguimiento (lo que el backend aún no tiene)
+  version: 0.2.0-propuesta
   description: |
-    PROPUESTA de contrato entre el frontend (Angular / Tauri 2) y el backend (Rust).
-    No está validada por el equipo de backend: cada punto marcado con [VALIDAR] debe
-    acordarse antes de implementarse en el servidor.
+    PROPUESTA del frontend para los módulos que el backend todavía no implementa:
+    seguimiento público de paquetes y correo interno. No está validada por el equipo de backend.
+
+    La sesión, los usuarios y los roles YA NO están aquí: el frontend usa el contrato real
+    del servidor, `backend/openapi/openapi.json` (módulo `ident`, sesión por cookie `amason_sesion`).
+    Si el backend implementa estos módulos, deberá adaptarlos a sus convenciones (ADR-0010:
+    snake_case, listados `{datos, pagina, tam, total}`, errores con `codigo`) y el front se ajustará.
 
     Convenciones:
     - Prefijo y versión en la ruta: /api/v1.
@@ -13,8 +17,7 @@ info:
     - Fechas en ISO 8601 UTC (`2026-12-11T10:42:00Z`).
     - Identificadores como cadenas opacas (UUID o ULID) [VALIDAR].
     - Errores en formato RFC 9457 (`application/problem+json`).
-    - Autenticación: token de acceso Bearer de vida corta + token de refresco en
-      cookie HttpOnly (web) [VALIDAR para Tauri].
+    - Autenticación: la cookie de sesión del backend real (web) o Bearer (aplicación Tauri).
 servers:
   - url: /api/v1
     description: Mismo origen (web, con proxy en desarrollo)
@@ -61,138 +64,6 @@ paths:
         '204': { description: El paquete existe }
         '404': { description: No existe ningún paquete con ese ID, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
         '429': { description: Demasiados intentos }
-  /auth/login:
-    post:
-      tags: [auth]
-      summary: Iniciar sesión (trabajador o cliente)
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/LoginRequest' }
-      responses:
-        '200':
-          description: Sesión iniciada. El token de refresco llega en la cookie `amason_refresh` (HttpOnly, Secure, SameSite=Strict).
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/AuthSession' }
-        '401': { $ref: '#/components/responses/Problem' }
-        '422': { $ref: '#/components/responses/Problem' }
-        '429': { $ref: '#/components/responses/Problem' }
-
-  /auth/refresh:
-    post:
-      tags: [auth]
-      summary: Renovar el token de acceso con la cookie de refresco
-      security: []
-      responses:
-        '200':
-          description: Nuevo token de acceso (rota también la cookie de refresco).
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/AuthSession' }
-        '401': { $ref: '#/components/responses/Problem' }
-
-  /auth/logout:
-    post:
-      tags: [auth]
-      summary: Cerrar sesión e invalidar el token de refresco
-      responses:
-        '204': { description: Sesión cerrada }
-
-  /me/dashboard:
-    get:
-      tags: [auth]
-      summary: '[PROPUESTA] Panel del usuario: un resumen por cada módulo que su rol le permite ver'
-      responses:
-        '200':
-          description: Usuario y módulos visibles (el servidor filtra por permiso)
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  user: { $ref: '#/components/schemas/User' }
-                  modules:
-                    type: array
-                    items:
-                      type: object
-                      required: [id, title, permission, value, hint]
-                      properties:
-                        id: { type: string, example: rutas }
-                        title: { type: string, example: Rutas }
-                        icon: { type: string, example: route }
-                        permission: { type: string, example: ruta.consultar }
-                        route: { type: [string, 'null'] }
-                        value: { type: integer, example: 2 }
-                        hint: { type: string, example: paradas pendientes en tu ruta de hoy }
-
-  /admin/users:
-    get:
-      tags: [auth]
-      summary: '[PROPUESTA] Cuentas con sus roles y nivel. Exige usuario.consultar'
-      responses:
-        '200': { description: Lista de cuentas }
-        '403': { description: Sin permiso usuario.consultar }
-
-  /admin/roles:
-    get:
-      tags: [auth]
-      summary: '[PROPUESTA] Roles ordenados por nivel, con sus permisos. Exige usuario.consultar'
-      responses:
-        '200': { description: Lista de roles }
-        '403': { description: Sin permiso usuario.consultar }
-
-  /auth/me:
-    get:
-      tags: [auth]
-      summary: Usuario autenticado, con roles y permisos
-      responses:
-        '200':
-          description: Usuario actual
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/User' }
-        '401': { $ref: '#/components/responses/Problem' }
-
-  /auth/access-requests:
-    post:
-      tags: [auth]
-      summary: Solicitar una cuenta de trabajador (la aprueba un administrador) [VALIDAR con PI-68]
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/AccessRequest' }
-      responses:
-        '202':
-          description: Solicitud registrada, pendiente de aprobación
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/AccessRequestReceipt' }
-        '409': { $ref: '#/components/responses/Problem' }
-        '422': { $ref: '#/components/responses/Problem' }
-
-  /auth/password-recovery:
-    post:
-      tags: [auth]
-      summary: Enviar enlace de recuperación de contraseña [VALIDAR con PI-69]
-      description: Responde siempre 202, exista o no la cuenta, para no revelar qué correos están dados de alta.
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [email]
-              properties:
-                email: { type: string, format: email }
-      responses:
-        '202': { description: Petición aceptada }
-
   /mail/folders:
     get:
       tags: [mail]
@@ -400,7 +271,7 @@ components:
     bearerAuth:
       type: http
       scheme: bearer
-      bearerFormat: JWT
+      description: Solo en la aplicación Tauri. En la web, la cookie amason_sesion del backend real.
 
   responses:
     Problem:

@@ -24,14 +24,13 @@
       }
     </div>
 
-    @if (!store.selectedId() && auth.hasPermission('correo.crear')) {
+    @if (!store.selectedId() && auth.hasPermission('correo.mi_buzon_usar')) {
       <button type="button" class="fab anim-pop-in" (click)="store.openCompose()"><app-icon name="pen" [size]="20" [stroke]="2.2" />Redactar</button>
     }
 
     <nav aria-label="Menú principal" class="m-tabs">
       <a class="tab" routerLink="/panel"><app-icon name="dashboard" [size]="20" />Panel</a>
-      @if (auth.hasPermission('envio.consultar')) { <a class="tab" routerLink="/panel" fragment="envios"><app-icon name="truck" [size]="20" />Envíos</a> }
-      @else if (auth.hasPermission('paquete.consultar')) { <a class="tab" routerLink="/panel" fragment="paquetes"><app-icon name="box" [size]="20" />Paquetes</a> }
+      @if (auth.hasPermission('envios.envios_ver')) { <a class="tab" routerLink="/panel" fragment="envios"><app-icon name="truck" [size]="20" />Envíos</a> }
       <a class="tab current" aria-current="page"><span class="tab-ic"><app-icon name="mail" [size]="20" [stroke]="2.2" />
         @if (store.inboxUnread()) { <span class="tab-badge">{{ store.inboxUnread() }}</span> }</span>Correo</a>
       <button type="button" class="tab" (click)="logout()"><app-icon name="logout" [size]="20" />Salir</button>
@@ -69,7 +68,7 @@
           @if (store.inboxUnread()) { <span class="dot"></span> }
         </button>
         <span class="avatar">{{ userInitials() }}</span>
-        <span class="who"><strong>{{ auth.user()?.fullName }}</strong><span>{{ auth.user()?.position ?? auth.user()?.department }}</span></span>
+        <span class="who"><strong>{{ auth.user()?.fullName }}</strong><span>{{ roleText() }}</span></span>
       </div>
     </header>
 

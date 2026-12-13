@@ -1,4 +1,3 @@
-import { User } from '../auth/auth.models';
 import { Message, Recipient } from '../../features/mail/data/mail.models';
 
 /**
@@ -10,73 +9,60 @@ export const MOCK_PASSWORD = 'amason-demo-2026';
 /** IDs de paquete ficticios que reconoce el backend simulado. */
 export const MOCK_PACKAGES = ['AMS-2041', 'AMS-2038', 'AMS-2017'];
 
-const BASE = ['correo.consultar', 'correo.crear', 'mensajeria.consultar', 'mensajeria.crear', 'documento.consultar'];
+/**
+ * Cuentas ficticias con los roles y departamentos del backend real (ident_rol, ident_departamento).
+ * Los permisos NO se guardan aquí: salen de la matriz aprobada, igual que en el frontend.
+ */
+export interface MockAccount {
+  id: string;
+  fullName: string;
+  email: string;
+  type: 'interno' | 'cliente' | 'comercio';
+  status: 'activo' | 'bloqueado' | 'baja';
+  superadmin: boolean;
+  mustChangePassword: boolean;
+  roles: { rol: string; departamento: string | null }[];
+}
 
-/** Mismos roles y permisos (recurso.accion) que amason-db/02_datos.sql, recortados. */
-export const MOCK_USERS: User[] = [
-  {
-    id: 'u-ernesto',
-    fullName: 'Ernesto Cazzo Ruiz',
-    email: 'ernesto.cazzo@amason.es',
-    accountType: 'employee',
-    department: 'Administración',
-    position: 'Gerente',
-    roles: ['ADMIN'],
-    roleNames: ['Administrador'],
-    level: 90,
-    permissions: [...BASE, 'correo.eliminar', 'envio.consultar', 'paquete.consultar', 'ruta.consultar', 'vehiculo.consultar',
-      'stock.consultar', 'pedido.consultar', 'compra.consultar', 'factura.consultar', 'cliente.consultar', 'proveedor.consultar',
-      'informe.consultar', 'empleado.consultar', 'usuario.consultar', 'auditoria.consultar'],
-  },
-  {
-    id: 'u-lucia',
-    fullName: 'Lucía Moreno Prieto',
-    email: 'lucia.moreno@amason.es',
-    accountType: 'employee',
-    department: 'Almacén',
-    position: 'Jefa de almacén',
-    roles: ['JEFE_DEPTO', 'ALMACEN'],
-    roleNames: ['Jefe de departamento · Almacén', 'Almacén'],
-    level: 70,
-    permissions: [...BASE, 'correo.eliminar', 'paquete.consultar', 'stock.consultar', 'envio.consultar', 'informe.consultar',
-      'empleado.consultar', 'usuario.consultar'],
-  },
-  {
-    id: 'u-sergio',
-    fullName: 'Sergio Pardo Lozano',
-    email: 'sergio.pardo@amason.es',
-    accountType: 'employee',
-    department: 'Logística',
-    position: 'Repartidor',
-    roles: ['REPARTIDOR'],
-    roleNames: ['Repartidor'],
-    level: 20,
-    permissions: [...BASE, 'ruta.consultar', 'paquete.consultar', 'envio.consultar'],
-  },
-  {
-    id: 'c-001',
-    fullName: 'Laura Prueba Gómez',
-    email: 'cliente@ejemplo.test',
-    accountType: 'customer',
-    department: null,
-    position: 'Cliente',
-    roles: ['CLIENTE'],
-    roleNames: ['Cliente'],
-    level: 10,
-    permissions: ['envio.consultar', 'pedido.consultar', 'factura.consultar', 'mensajeria.consultar'],
-  },
+export const MOCK_USERS: MockAccount[] = [
+  { id: '1', fullName: 'Irene Vidal Soto', email: 'irene.vidal@amason.es', type: 'interno', status: 'activo', superadmin: true, mustChangePassword: false,
+    roles: [{ rol: 'SUPERADMIN', departamento: null }] },
+  { id: '2', fullName: 'Ernesto Cazzo Ruiz', email: 'ernesto.cazzo@amason.es', type: 'interno', status: 'activo', superadmin: false, mustChangePassword: false,
+    roles: [{ rol: 'ADMIN', departamento: 'ADM' }] },
+  { id: '3', fullName: 'Lucía Moreno Prieto', email: 'lucia.moreno@amason.es', type: 'interno', status: 'activo', superadmin: false, mustChangePassword: false,
+    roles: [{ rol: 'JEFE_DEPTO', departamento: 'ALM' }, { rol: 'ALMACEN', departamento: 'ALM' }] },
+  { id: '4', fullName: 'Sergio Pardo Lozano', email: 'sergio.pardo@amason.es', type: 'interno', status: 'activo', superadmin: false, mustChangePassword: false,
+    roles: [{ rol: 'REPARTIDOR', departamento: 'LOG' }] },
+  { id: '5', fullName: 'Nerea Castro Gil', email: 'nerea.castro@amason.es', type: 'interno', status: 'activo', superadmin: false, mustChangePassword: true,
+    roles: [{ rol: 'LOGISTICA', departamento: 'LOG' }] },
+  { id: '6', fullName: 'Tomás León Vega', email: 'tomas.leon@amason.es', type: 'interno', status: 'baja', superadmin: false, mustChangePassword: false,
+    roles: [{ rol: 'ALMACEN', departamento: 'ALM' }] },
+  { id: '7', fullName: 'Laura Prueba Gómez', email: 'cliente@ejemplo.test', type: 'cliente', status: 'activo', superadmin: false, mustChangePassword: false,
+    roles: [{ rol: 'CLIENTE', departamento: null }] },
 ];
 
-/** Resumen de la jerarquía de roles (amason-db/02_datos.sql). Solo los nombres de permiso cuentan para la barra. */
-export const MOCK_ROLES = [
-  ['SUPERADMIN', 'Superadministrador', 100, 53], ['ADMIN', 'Administrador', 90, 49], ['JEFE_DEPTO', 'Jefe de departamento', 70, 16],
-  ['CONTABILIDAD', 'Contabilidad', 50, 15], ['VENTAS', 'Ventas', 50, 15], ['COMPRAS', 'Compras', 50, 14], ['LOGISTICA', 'Logística', 40, 16],
-  ['ADMINISTRATIVO', 'Administrativo', 40, 13], ['ALMACEN', 'Almacén', 30, 12], ['REPARTIDOR', 'Repartidor', 20, 9],
-  ['COMERCIO', 'Comercio colaborador', 10, 3], ['CLIENTE', 'Cliente', 10, 6],
-].map(([code, name, level, n]) => ({
-  code: code as string, name: name as string, level: level as number, description: null,
-  permissions: Array.from({ length: n as number }, (_, i) => `permiso.${i}`),
-}));
+/** Roles del backend (migración ident_datos_iniciales). */
+export const MOCK_ROLES: [string, string, string][] = [
+  ['SUPERADMIN', 'Superadministrador', 'Administración general del sistema.'],
+  ['ADMIN', 'Administrador', 'Gestión del sistema, permisos y colaboradores.'],
+  ['ADMINISTRATIVO', 'Administrativo', 'Información, documentos, clientes y facturas.'],
+  ['LOGISTICA', 'Empleado de logística', 'Pedidos, paquetes y operaciones logísticas.'],
+  ['ALMACEN', 'Empleado de almacén', 'Inventario, entradas y salidas.'],
+  ['REPARTIDOR', 'Repartidor', 'Entregas, recogidas, rutas y confirmaciones.'],
+  ['CLIENTE', 'Cliente registrado', 'Envíos, historial, facturas y devoluciones.'],
+  ['COMERCIO', 'Comercio colaborador', 'Gestión de paquetes en puntos físicos de recogida.'],
+  ['COMPRAS', 'Empleado de compras', 'Artículos, proveedores y compras.'],
+  ['VENTAS', 'Empleado de ventas', 'Clientes y pedidos comerciales.'],
+  ['CONTABILIDAD', 'Empleado de contabilidad', 'Facturación, albaranes y operaciones económicas.'],
+  ['JEFE_DEPTO', 'Jefe de departamento', 'Acceso transversal a documentos de otros departamentos (RN-24).'],
+];
+
+/** Módulos que el simulado dice tener activos (el servidor real, de momento, solo `ident`). */
+export const MOCK_MODULES = [
+  { codigo: 'ident', nombre: 'Identidad y acceso', version: '0.1.0' },
+  { codigo: 'correo', nombre: 'Correo interno', version: 'simulado' },
+  { codigo: 'envios', nombre: 'Envíos', version: 'simulado' },
+];
 
 export const MOCK_RECIPIENTS: Recipient[] = [
   { kind: 'user', id: 'u-ernesto', name: 'Ernesto Cazzo', email: 'ernesto.cazzo@amason.es', department: 'Gestión' },

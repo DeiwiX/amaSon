@@ -3,7 +3,7 @@ import { AppEnvironment } from './environment.model';
 
 /**
  * Desarrollo sin servidor (`ng serve`): el frontend funciona solo, con datos ficticios en memoria.
- * Para usar la API local con la base de datos, `npm run start:db` (environment.localdb.ts).
+ * Para usar el servidor real del equipo, `npm run start:servidor` (environment.servidor.ts).
  * Este es el ÚNICO entorno que importa el simulado.
  */
 export const environment: AppEnvironment = {

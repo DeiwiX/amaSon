@@ -1,12 +1,13 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 import { IsActiveMatchOptions, RouterLink, RouterLinkActive } from '@angular/router';
 import { APP_MODULES, GROUP_TITLES, visibleModules } from '../core/auth/app-modules';
+import { roleLabel } from '../core/auth/auth.models';
 import { AuthService } from '../core/auth/auth.service';
 import { Icon } from './icon';
 
 /**
  * Menú lateral del ERP (escritorio). Las opciones salen de los permisos del usuario:
- * un repartidor ve 3, un jefe de departamento una docena y el superadministrador todas.
+ * un repartidor ve pocas, un jefe de departamento bastantes y el superadministrador todas.
  */
 @Component({
   selector: 'app-side-nav',
@@ -30,5 +31,8 @@ export class SideNav {
       .filter((g) => g.items.length);
   });
   protected readonly hidden = computed(() => APP_MODULES.length - visibleModules(this.auth.user()).length);
-  protected readonly roleText = computed(() => (this.auth.user()?.roleNames ?? this.auth.user()?.roles ?? []).join(', '));
+  protected readonly roleNames = computed(() => (this.auth.user()?.roleAssignments ?? []).map(roleLabel));
+  protected readonly roleText = computed(() => this.roleNames().join(', '));
+  /** Iniciales del rol principal, para la insignia del pie. */
+  protected readonly badge = computed(() => (this.auth.user()?.isSuperAdmin ? 'SA' : (this.auth.user()?.roles[0] ?? '?').slice(0, 2)));
 }

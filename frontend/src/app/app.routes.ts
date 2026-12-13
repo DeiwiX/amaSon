@@ -2,12 +2,12 @@ import { inject } from '@angular/core';
 import { Routes } from '@angular/router';
 import { authGuard, permissionGuard } from './core/auth/auth.guard';
 import { AuthService } from './core/auth/auth.service';
-import { packageGuard } from './features/package/package.service';
 
 /**
  * Flujo de entrada: 1) ID del paquete → 2) seguimiento público del paquete (sin sesión) →
  * 3) opcional: usuario y contraseña → correo (o «Mi panel» si el rol no tiene correo).
- * Las rutas exigen permisos del modelo de datos (permiso.codigo = recurso.accion).
+ * El login también se abre directamente: el backend real aún no tiene el módulo de envíos.
+ * Las rutas exigen permisos del catálogo aprobado (`modulo.dato_accion`).
  */
 export const routes: Routes = [
   {
@@ -24,15 +24,21 @@ export const routes: Routes = [
   {
     path: 'login',
     title: 'Iniciar sesión · amaSón',
-    canActivate: [packageGuard],
     loadComponent: () => import('./features/auth/login.page').then((m) => m.LoginPage),
   },
   {
     path: 'correo',
     title: 'Correo · amaSón',
     canActivate: [authGuard, permissionGuard],
-    data: { permission: 'correo.consultar' },
+    data: { permission: 'correo.mi_buzon_usar' },
     loadComponent: () => import('./features/mail/mail.page').then((m) => m.MailPage),
+  },
+  {
+    // La contraseña inicial hay que cambiarla antes de poder usar nada más (backend: 409).
+    path: 'cambiar-contrasena',
+    title: 'Cambiar la contraseña · amaSón',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/auth/change-password.page').then((m) => m.ChangePasswordPage),
   },
   {
     path: 'panel',
@@ -44,7 +50,7 @@ export const routes: Routes = [
     path: 'panel/usuarios',
     title: 'Usuarios y roles · amaSón',
     canActivate: [authGuard, permissionGuard],
-    data: { permission: 'usuario.consultar' },
+    data: { permission: 'ident.usuarios_ver' },
     loadComponent: () => import('./features/panel/users.page').then((m) => m.UsersPage),
   },
   { path: '', pathMatch: 'full', redirectTo: () => inject(AuthService).homeUrl() },

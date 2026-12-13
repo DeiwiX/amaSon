@@ -1,59 +1,16 @@
-# AmasonFrontend
+# amaSón · frontend
 
-This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 22.2.5.
+Aplicación Angular 22 del ERP de amaSón (web; más adelante, Tauri 2 para escritorio y móvil, ADR-0004).
 
-## Development server
-
-To start a local development server, run:
-
-```bash
-ng serve
+```powershell
+npm ci
+npm start                # con el backend simulado → http://localhost:4200
+npm run start:servidor   # con el servidor real del equipo (backend/, puerto 8080)
+npm test
+npm run build
 ```
 
-Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
-
-## Code scaffolding
-
-Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
-
-```bash
-ng generate component component-name
-```
-
-For a complete list of available schematics (such as `components`, `directives`, or `pipes`), run:
-
-```bash
-ng generate --help
-```
-
-## Building
-
-To build the project run:
-
-```bash
-ng build
-```
-
-This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
-
-## Running unit tests
-
-To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use the following command:
-
-```bash
-ng test
-```
-
-## Running end-to-end tests
-
-For end-to-end (e2e) testing, run:
-
-```bash
-ng e2e
-```
-
-Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
-
-## Additional Resources
-
-For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
+- Conexión con el backend, qué es real y qué es propuesta: [`docs/INTEGRACION.md`](docs/INTEGRACION.md).
+- Contrato real: [`../backend/openapi/openapi.json`](../backend/openapi/openapi.json). Propuesta para correo y seguimiento: [`docs/api/openapi.yaml`](docs/api/openapi.yaml).
+- Permisos por rol (provisional, PI-67): `npm run permisos` los genera desde [`../docs/requisitos/permisos/matriz-permisos.csv`](../docs/requisitos/permisos/matriz-permisos.csv).
+- Requisitos que cubre: RF-14, RF-16 y RNF-05 (acceso por rol y departamento), RNF-01 y RNF-03 (interfaz ligera).

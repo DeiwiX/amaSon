@@ -2,12 +2,11 @@ import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angu
 import { Router } from '@angular/router';
 import { environment } from '../../../environments/environment';
 import { toApiError } from '../../core/api/api-error';
-import { AccountType } from '../../core/auth/auth.models';
 import { AuthService } from '../../core/auth/auth.service';
 import { Icon } from '../../shared/icon';
 import { PackageService } from '../package/package.service';
 
-/** Segunda pantalla: con el paquete ya identificado, se pide el usuario. */
+/** Inicio de sesión con el backend real (POST /api/v1/ident/sesion, sesión en cookie). */
 @Component({
   selector: 'app-login-page',
   imports: [Icon],
@@ -26,17 +25,14 @@ export class LoginPage {
 
   /** Solo en modo simulado (environment.development.ts). */
   protected readonly demo = environment.mockBackend?.demoLogin ?? null;
-  protected readonly accountType = signal<AccountType>('employee');
   protected readonly email = signal('');
   protected readonly password = signal('');
-  protected readonly remember = signal(false);
   protected readonly showPassword = signal(false);
   protected readonly loading = signal(false);
   protected readonly error = signal<string | null>(null);
 
   protected fillDemo(): void {
     if (!this.demo) return;
-    this.accountType.set('employee');
     this.email.set(this.demo.email);
     this.password.set(this.demo.password);
   }
@@ -55,15 +51,10 @@ export class LoginPage {
     this.loading.set(true);
     this.error.set(null);
     this.auth
-      .login({
-        email: this.email().trim(),
-        password: this.password(),
-        accountType: this.accountType(),
-        rememberMe: this.remember(),
-        packageId: this.packages.packageId() ?? undefined,
-      })
+      .login({ email: this.email().trim(), password: this.password() })
       .subscribe({
-        next: () => this.router.navigateByUrl(this.returnUrl() || this.auth.homeUrl()),
+        next: (user) =>
+          this.router.navigateByUrl(user.mustChangePassword ? '/cambiar-contrasena' : this.returnUrl() || this.auth.homeUrl()),
         error: (err: unknown) => {
           this.loading.set(false);
           this.error.set(toApiError(err).title);

@@ -18,3 +18,6 @@
   display: flex; align-items: center; justify-content: center; }
 .check { display: flex; align-items: center; gap: 8px; font-weight: 500; }
 .check input { width: 18px; height: 18px; accent-color: var(--navy); }
+
+.link-btn { margin-top: 12px; width: 100%; padding: 10px; border: 0; background: none; color: var(--navy); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.link-btn:hover { text-decoration: underline; }

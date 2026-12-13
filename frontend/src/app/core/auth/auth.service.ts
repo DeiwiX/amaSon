@@ -1,129 +1,136 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { Observable, catchError, finalize, map, of, shareReplay, tap, throwError } from 'rxjs';
+import { Observable, catchError, map, of, switchMap, tap } from 'rxjs';
 import { API_CONFIG, apiUrl } from '../api/api-config';
-import {
-  AccessRequest,
-  AccessRequestReceipt,
-  AuthSession,
-  LoginRequest,
-  User,
-} from './auth.models';
-import { TokenStore } from './token.store';
+import { LoginRequest, User } from './auth.models';
+import { InfoModulo, PeticionSesion, RespuestaSesion, RespuestaSesionActual } from './ident.models';
+import { PERMISOS_POR_ROL, TODOS_LOS_PERMISOS } from './matriz-permisos';
 
-/** Rutas de auth que no llevan token ni deben disparar un refresco al dar 401. */
-export const PUBLIC_AUTH_PATHS = [
-  '/auth/login',
-  '/auth/refresh',
-  '/auth/access-requests',
-  '/auth/password-recovery',
-];
+/** Rutas de sesión: un 401 en ellas es la respuesta esperada, no una sesión caducada. */
+export const SESSION_PATHS = ['/ident/sesion', '/modulos', '/salud'];
 
-/** Rutas públicas por prefijo (no llevan token ni disparan refresco). */
+/** Rutas públicas por prefijo (seguimiento de paquetes, sin sesión). [PROPUESTA: aún no están en el backend] */
 export const PUBLIC_PATH_PREFIXES = ['/packages/', '/tracking/'];
 
+/**
+ * Sesión web con el backend real (ADR-0009): la identifica la cookie HttpOnly `amason_sesion`,
+ * que el navegador envía solo. El frontend nunca ve ni guarda el token.
+ *
+ *   POST   /api/v1/ident/sesion                     iniciar sesión
+ *   GET    /api/v1/ident/sesion                     quién soy (también al recargar la página)
+ *   DELETE /api/v1/ident/sesion                     cerrar sesión
+ *   POST   /api/v1/ident/sesion/cambiar-contrasena  cambiar la contraseña propia
+ *   GET    /api/v1/modulos                          módulos activos en el servidor
+ */
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly http = inject(HttpClient);
   private readonly config = inject(API_CONFIG);
-  private readonly tokens = inject(TokenStore);
 
   private readonly currentUser = signal<User | null>(null);
-  private refreshInFlight: Observable<string> | null = null;
-  /** Sube con cada sesión nueva; evita que un refresco antiguo que falla borre una sesión reciente. */
-  private sessionVersion = 0;
+  /** Códigos de los módulos activos en el servidor; null si no se sabe (no se oculta nada). */
+  private readonly modules = signal<string[] | null>(null);
 
   readonly user = this.currentUser.asReadonly();
+  readonly activeModules = this.modules.asReadonly();
   readonly isAuthenticated = computed(() => this.currentUser() !== null);
 
   login(request: LoginRequest): Observable<User> {
+    const body: PeticionSesion = { correo: request.email.trim(), contrasena: request.password, tipo: 'web' };
     return this.http
-      .post<AuthSession>(apiUrl(this.config, '/auth/login'), request, { withCredentials: true })
-      .pipe(
-        tap((session) => {
-          this.applySession(session);
-          // Un refresco que arrancó antes del login ya no sirve: el siguiente 401 pedirá uno nuevo.
-          this.refreshInFlight = null;
-        }),
-        map((session) => session.user),
-      );
+      .post<RespuestaSesion>(apiUrl(this.config, '/ident/sesion'), body)
+      .pipe(switchMap(() => this.me()));
   }
 
-  /**
-   * Pide un token nuevo con la cookie de refresco. Si varias peticiones reciben
-   * 401 a la vez, todas esperan al MISMO refresco en lugar de lanzar uno cada una.
-   */
-  refresh(): Observable<string> {
-    if (!this.refreshInFlight) {
-      const startedAt = this.sessionVersion;
-      this.refreshInFlight = this.http
-        .post<AuthSession>(apiUrl(this.config, '/auth/refresh'), null, { withCredentials: true })
-        .pipe(
-          tap((session) => this.applySession(session)),
-          map((session) => session.accessToken),
-          catchError((err: unknown) => {
-            // Si mientras tanto se inició sesión (login), no la borres.
-            if (this.sessionVersion === startedAt) this.clearSession();
-            return throwError(() => err);
-          }),
-          finalize(() => (this.refreshInFlight = null)),
-          shareReplay({ bufferSize: 1, refCount: false }),
-        );
-    }
-    return this.refreshInFlight;
+  /** Lee la sesión vigente (la cookie la identifica) y la guarda. */
+  me(): Observable<User> {
+    return this.http
+      .get<RespuestaSesionActual>(apiUrl(this.config, '/ident/sesion'))
+      .pipe(map(toUser), tap((user) => this.currentUser.set(user)));
   }
 
-  /** Al arrancar la app: si hay cookie de refresco válida, recupera la sesión sin pedir login. */
+  /** Al arrancar la app: módulos activos y, si la cookie sigue valiendo, la sesión. Nunca falla. */
   restoreSession(): Observable<boolean> {
-    return this.refresh().pipe(
+    return this.loadModules().pipe(
+      switchMap(() => this.me()),
       map(() => true),
-      catchError(() => of(false)),
+      catchError(() => {
+        this.currentUser.set(null);
+        return of(false);
+      }),
+    );
+  }
+
+  loadModules(): Observable<string[] | null> {
+    return this.http.get<InfoModulo[]>(apiUrl(this.config, '/modulos')).pipe(
+      map((list) => list.map((m) => m.codigo)),
+      catchError(() => of(null)),
+      tap((codes) => this.modules.set(codes)),
     );
   }
 
   logout(): Observable<void> {
+    return this.http.delete<void>(apiUrl(this.config, '/ident/sesion')).pipe(
+      catchError(() => of(undefined)),
+      tap(() => this.clearSession()),
+      map(() => undefined),
+    );
+  }
+
+  /** Cambia la contraseña propia; el servidor cierra las demás sesiones del usuario. */
+  changePassword(current: string, next: string): Observable<User> {
     return this.http
-      .post<void>(apiUrl(this.config, '/auth/logout'), null, { withCredentials: true })
-      .pipe(
-        catchError(() => of(undefined)),
-        finalize(() => this.clearSession()),
-        map(() => undefined),
-      );
-  }
-
-  me(): Observable<User> {
-    return this.http
-      .get<User>(apiUrl(this.config, '/auth/me'))
-      .pipe(tap((user) => this.currentUser.set(user)));
-  }
-
-  requestAccess(request: AccessRequest): Observable<AccessRequestReceipt> {
-    return this.http.post<AccessRequestReceipt>(apiUrl(this.config, '/auth/access-requests'), request);
-  }
-
-  recoverPassword(email: string): Observable<void> {
-    return this.http.post<void>(apiUrl(this.config, '/auth/password-recovery'), { email });
+      .post<void>(apiUrl(this.config, '/ident/sesion/cambiar-contrasena'), {
+        contrasena_actual: current,
+        contrasena_nueva: next,
+      })
+      .pipe(switchMap(() => this.me()));
   }
 
   hasPermission(permission: string): boolean {
     return this.currentUser()?.permissions.includes(permission) ?? false;
   }
 
-  /** Pantalla de inicio según los permisos: el correo si lo tiene; si no, su panel. */
-  homeUrl(): string {
-    if (!this.isAuthenticated()) return '/paquete';
-    return this.hasPermission('correo.consultar') ? '/correo' : '/panel';
+  /** true si el servidor tiene el módulo activo (o si no se ha podido saber). */
+  isModuleActive(code: string): boolean {
+    const list = this.modules();
+    return list === null || list.includes(code);
   }
 
-  /** Borra la sesión local sin llamar al servidor (p. ej. cuando el refresco falla). */
+  /** El correo se ofrece si el usuario tiene el permiso y el servidor tiene el módulo. */
+  canUseMail(): boolean {
+    return this.hasPermission('correo.mi_buzon_usar') && this.isModuleActive('correo');
+  }
+
+  /** Pantalla de inicio: contraseña pendiente, correo si puede usarlo, y si no su panel. */
+  homeUrl(): string {
+    const user = this.currentUser();
+    if (!user) return '/paquete';
+    if (user.mustChangePassword) return '/cambiar-contrasena';
+    return this.canUseMail() ? '/correo' : '/panel';
+  }
+
+  /** Borra la sesión local sin llamar al servidor (p. ej. cuando el servidor responde 401). */
   clearSession(): void {
-    this.tokens.clear();
     this.currentUser.set(null);
   }
+}
 
-  private applySession(session: AuthSession): void {
-    this.sessionVersion++;
-    this.tokens.set(session.accessToken, session.expiresIn);
-    this.currentUser.set(session.user);
-  }
+function toUser(s: RespuestaSesionActual): User {
+  const roles = s.roles.map((r) => r.rol);
+  // PROVISIONAL: el backend aún no envía los permisos; se deducen de la matriz aprobada.
+  const permissions = s.permisos ?? (s.es_superadministrador
+    ? [...TODOS_LOS_PERMISOS]
+    : [...new Set(roles.flatMap((r) => PERMISOS_POR_ROL[r] ?? []))]);
+  return {
+    id: s.usuario.id,
+    fullName: s.usuario.nombre_visible,
+    email: s.correo,
+    roles,
+    roleAssignments: s.roles.map((r) => ({ role: r.rol, department: r.departamento ?? null })),
+    department: s.roles.find((r) => r.departamento)?.departamento ?? null,
+    isSuperAdmin: s.es_superadministrador,
+    mustChangePassword: s.debe_cambiar_contrasena,
+    permissions,
+  };
 }

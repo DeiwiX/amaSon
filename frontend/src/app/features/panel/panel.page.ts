@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { APP_MODULES, Dashboard, DashboardApi } from '../../core/auth/app-modules';
-import { toApiError } from '../../core/api/api-error';
+import { APP_MODULES, visibleModules } from '../../core/auth/app-modules';
+import { roleLabel } from '../../core/auth/auth.models';
 import { AuthService } from '../../core/auth/auth.service';
 import { Icon } from '../../shared/icon';
 import { SideNav } from '../../shared/side-nav';
@@ -11,8 +11,9 @@ import { MailApi } from '../mail/data/mail.api';
 import { PackageService } from '../package/package.service';
 
 /**
- * «Mi panel»: lo primero que ve cada trabajador tras entrar. Muestra una tarjeta por
- * módulo al que tiene acceso, con datos reales de la BD (GET /me/dashboard).
+ * «Mi panel»: lo primero que ve cada usuario tras entrar. Una tarjeta por opción a la que tiene
+ * permiso. El backend aún no tiene un resumen con cifras (GET /me/dashboard era una propuesta),
+ * así que cada tarjeta dice si su módulo ya está activo en el servidor (GET /api/v1/modulos).
  */
 @Component({
   selector: 'app-panel-page',
@@ -24,35 +25,34 @@ import { PackageService } from '../package/package.service';
 export class PanelPage {
   protected readonly auth = inject(AuthService);
   protected readonly viewport = inject(Viewport);
-  private readonly api = inject(DashboardApi);
   private readonly router = inject(Router);
   private readonly packages = inject(PackageService);
   private readonly route = inject(ActivatedRoute);
 
   protected readonly total = APP_MODULES.length;
   protected readonly today = new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
-  protected readonly data = signal<Dashboard | null>(null);
-  protected readonly error = signal<string | null>(null);
   protected readonly unread = signal<number | null>(null);
   protected readonly fragment = toSignal(this.route.fragment, { initialValue: null });
   protected readonly firstName = computed(() => (this.auth.user()?.fullName ?? '').split(' ')[0]);
-  protected readonly visibleCount = computed(() => {
-    const perms = new Set(this.auth.user()?.permissions ?? []);
-    return APP_MODULES.filter((m) => perms.has(m.permission)).length;
-  });
-  protected readonly skeleton = computed(() => Array.from({ length: Math.max(1, this.visibleCount()) }));
+  protected readonly roleNames = computed(() =>
+    this.auth.user()?.isSuperAdmin ? ['Superadministrador'] : (this.auth.user()?.roleAssignments ?? []).map(roleLabel),
+  );
+  protected readonly modules = computed(() =>
+    visibleModules(this.auth.user()).map((m) => {
+      const active = this.auth.isModuleActive(m.backendModule);
+      return { ...m, active, hint: active ? 'Disponible' : 'Pendiente en el servidor' };
+    }),
+  );
+  /** Porcentaje de opciones del ERP a las que tiene acceso (anillo del panel). */
+  protected readonly share = computed(() => Math.round((this.modules().length / this.total) * 100));
 
   constructor() {
-    this.api.dashboard().subscribe({
-      next: (d) => this.data.set(d),
-      error: (e) => this.error.set(toApiError(e).title),
-    });
-    if (this.auth.hasPermission('correo.consultar')) {
-      inject(MailApi).unreadCount().subscribe({ next: (c) => this.unread.set(c.total), error: () => this.unread.set(0) });
+    if (this.auth.canUseMail()) {
+      inject(MailApi).unreadCount().subscribe({ next: (c) => this.unread.set(c.total), error: () => this.unread.set(null) });
     }
     effect(() => {
       const id = this.fragment();
-      if (id && this.data()) queueMicrotask(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+      if (id) queueMicrotask(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
     });
   }
 
@@ -63,4 +63,3 @@ export class PanelPage {
     });
   }
 }
-

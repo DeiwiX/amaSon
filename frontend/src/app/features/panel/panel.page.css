@@ -47,3 +47,7 @@ main { padding: 20px 32px 32px; display: flex; flex-direction: column; gap: 20px
   .t-value { font-size: 24px; }
   .perm { display: none; }
 }
+
+/* Opción con permiso cuyo módulo aún no existe en el servidor. */
+.tile.off { opacity: 0.6; }
+.tile.off .t-value { color: var(--text-2); }

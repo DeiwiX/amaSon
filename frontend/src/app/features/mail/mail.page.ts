@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
+import { roleLabel } from '../../core/auth/auth.models';
 import { AuthService } from '../../core/auth/auth.service';
 import { Icon } from '../../shared/icon';
 import { SideNav } from '../../shared/side-nav';
@@ -29,6 +30,8 @@ import { PackageService } from '../package/package.service';
 export class MailPage implements OnInit {
   protected readonly store = inject(MailStore);
   protected readonly auth = inject(AuthService);
+  /** Rol principal, p. ej. «Jefe de departamento · Almacén». */
+  protected readonly roleText = computed(() => (this.auth.user()?.isSuperAdmin ? 'Superadministrador' : roleLabel(this.auth.user()?.roleAssignments[0] ?? { role: '', department: null })));
   protected readonly viewport = inject(Viewport);
   private readonly router = inject(Router);
   private readonly packages = inject(PackageService);

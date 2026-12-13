@@ -20,8 +20,8 @@ const FOLDER_ICONS: Record<string, string> = {
 })
 export class FolderList {
   protected readonly store = inject(MailStore);
-  /** Solo los roles con correo.crear pueden redactar. */
-  protected readonly canWrite = inject(AuthService).hasPermission('correo.crear');
+  /** Redactar exige usar el buzón propio (correo.mi_buzon_usar). */
+  protected readonly canWrite = inject(AuthService).hasPermission('correo.mi_buzon_usar');
   /** Se ha elegido carpeta o «Redactar» (el cajón móvil se cierra). */
   readonly picked = output<void>();
 

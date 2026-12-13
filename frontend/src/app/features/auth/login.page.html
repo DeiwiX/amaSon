@@ -9,24 +9,20 @@
 
 <main>
   <form class="panel" (submit)="submit($event)" novalidate>
-    <div class="pkg">
-      <span class="pkg-ic"><app-icon name="box" [size]="18" /></span>
-      <span class="pkg-text"><span>Paquete</span><strong>{{ packages.packageId() }}</strong></span>
-      <button type="button" class="pkg-change" (click)="changePackage()">Cambiar</button>
-    </div>
+    @if (packages.packageId(); as pkg) {
+      <div class="pkg">
+        <span class="pkg-ic"><app-icon name="box" [size]="18" /></span>
+        <span class="pkg-text"><span>Paquete</span><strong>{{ pkg }}</strong></span>
+        <button type="button" class="pkg-change" (click)="changePackage()">Cambiar</button>
+      </div>
+    }
 
     <h1>Iniciar sesión</h1>
-    <p class="sub">Accede con tu cuenta de amaSón.</p>
+    <p class="sub">Trabajadores, clientes y comercios: entra con el correo de tu cuenta.</p>
 
     @if (sessionExpired()) {
       <p class="notice" role="status">Tu sesión ha caducado. Vuelve a iniciar sesión.</p>
     }
-
-    <div role="radiogroup" aria-label="Tipo de cuenta" class="toggle" [class.right]="accountType() === 'customer'">
-      <span class="thumb" aria-hidden="true"></span>
-      <button type="button" role="radio" [attr.aria-checked]="accountType() === 'employee'" [class.on]="accountType() === 'employee'" (click)="accountType.set('employee')">Trabajador</button>
-      <button type="button" role="radio" [attr.aria-checked]="accountType() === 'customer'" [class.on]="accountType() === 'customer'" (click)="accountType.set('customer')">Cliente</button>
-    </div>
 
     <label for="email">Correo electrónico</label>
     <input id="email" class="input" type="email" autocomplete="username" [value]="email()" (input)="email.set($any($event.target).value)" placeholder="nombre@amason.es">
@@ -36,8 +32,6 @@
       <input id="password" class="input" [type]="showPassword() ? 'text' : 'password'" autocomplete="current-password" [value]="password()" (input)="password.set($any($event.target).value)">
       <button type="button" (click)="showPassword.set(!showPassword())" [attr.aria-label]="showPassword() ? 'Ocultar contraseña' : 'Mostrar contraseña'"><app-icon name="eye" /></button>
     </div>
-
-    <label class="check"><input type="checkbox" [checked]="remember()" (change)="remember.set($any($event.target).checked)"> Recordarme</label>
 
     @if (error(); as err) { <p role="alert" class="error">{{ err }}</p> }
 
