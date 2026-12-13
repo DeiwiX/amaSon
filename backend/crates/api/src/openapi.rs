@@ -70,13 +70,14 @@ impl Modify for Seguridad {
         ident::conceder_permiso,
         ident::retirar_permiso,
         ident::listar_departamentos,
-        ident::listar_permisos
+        ident::listar_permisos,
+        ident::consultar_auditoria
     ),
     components(schemas(RespuestaSalud, InfoModulo, Problema)),
     modifiers(&Seguridad),
     tags(
         (name = "nucleo", description = "Estado del servidor y de los módulos"),
-        (name = "ident", description = "Sesión, contraseñas, usuarios, roles y permisos (propuesta, ADR-0010)")
+        (name = "ident", description = "Sesión, contraseñas, usuarios, roles, permisos y auditoría (propuesta, ADR-0010)")
     )
 )]
 pub struct DocApi;

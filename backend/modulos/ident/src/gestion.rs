@@ -367,11 +367,13 @@ impl ServicioIdent {
         }
         repo::cambiar_estado_usuario(&mut tx, usuario_id, ESTADO_BAJA, actor.usuario_id).await?;
         let sesiones = repo::revocar_sesiones_de_usuario(&mut tx, usuario_id, None, ahora).await?;
+        let departamento = repo::departamento_unico_de_usuario(&mut tx, usuario_id).await?;
         auditoria::registrar(
             &mut tx,
             &Apunte::new(CODIGO, Accion::Baja, "ident_usuario")
                 .con_usuario(actor.usuario_id)
                 .con_entidad_id(usuario_id)
+                .con_departamento(departamento)
                 .con_antes(json!({ "estado": usuario.estado }))
                 .con_despues(json!({ "estado": ESTADO_BAJA, "sesiones_cerradas": sesiones })),
         )
@@ -410,11 +412,13 @@ impl ServicioIdent {
             ));
         }
         repo::cambiar_estado_usuario(&mut tx, usuario_id, ESTADO_ACTIVO, actor.usuario_id).await?;
+        let departamento = repo::departamento_unico_de_usuario(&mut tx, usuario_id).await?;
         auditoria::registrar(
             &mut tx,
             &Apunte::new(CODIGO, Accion::Alta, "ident_usuario")
                 .con_usuario(actor.usuario_id)
                 .con_entidad_id(usuario_id)
+                .con_departamento(departamento)
                 .con_antes(json!({ "estado": ESTADO_BAJA }))
                 .con_despues(json!({ "estado": ESTADO_ACTIVO })),
         )
@@ -494,6 +498,7 @@ impl ServicioIdent {
             &Apunte::new(CODIGO, Accion::Permiso, "ident_usuario_rol")
                 .con_usuario(actor.usuario_id)
                 .con_entidad_id(id)
+                .con_departamento(departamento_id)
                 .con_despues(json!({ "usuario": usuario_id, "asignar": detalle })),
         )
         .await?;
@@ -568,6 +573,7 @@ impl ServicioIdent {
             &Apunte::new(CODIGO, Accion::Permiso, "ident_usuario_rol")
                 .con_usuario(actor.usuario_id)
                 .con_entidad_id(asignacion_id)
+                .con_departamento(asignacion.departamento_id)
                 .con_antes(json!({ "usuario": usuario_id, "retirar": detalle })),
         )
         .await?;

@@ -1,12 +1,17 @@
 //! Registro de auditoría de cambios y accesos (RF-106, RNF-08).
 //!
 //! Cada módulo anota aquí lo que hace, dentro de la misma transacción que el cambio, para que no
-//! pueda quedar un cambio sin su apunte. La tabla `nucleo_auditoria` solo admite inserciones. El
-//! plazo de conservación (un año, parámetro `auditoria.retencion_dias`) es provisional: PI-94.
+//! pueda quedar un cambio sin su apunte. La tabla `nucleo_auditoria` solo admite inserciones y
+//! los apuntes se conservan un año (parámetro `auditoria.retencion_dias`, PI-94).
+//!
+//! Cada apunte puede llevar el departamento del dato afectado, para que un jefe consulte la
+//! auditoría de su departamento (requisitos §8.1, regla 11). Quién puede consultar qué lo decide
+//! el módulo de identidad; aquí [`consultar`] solo aplica el filtro que recibe.
 //!
 //! En los apuntes nunca se guardan contraseñas, tokens ni sus hashes.
 
-use sqlx::MySqlConnection;
+use chrono::{DateTime, Utc};
+use sqlx::{MySql, MySqlConnection, QueryBuilder};
 
 use crate::errores::Resultado;
 
@@ -40,6 +45,24 @@ impl Accion {
             Accion::FalloSesion => "fallo_sesion",
         }
     }
+
+    /// Interpreta el valor guardado en la base de datos.
+    pub fn desde_texto(t: &str) -> Option<Self> {
+        [
+            Accion::Acceso,
+            Accion::Consulta,
+            Accion::Alta,
+            Accion::Modificacion,
+            Accion::Baja,
+            Accion::Eliminacion,
+            Accion::Descarga,
+            Accion::Permiso,
+            Accion::InicioSesion,
+            Accion::FalloSesion,
+        ]
+        .into_iter()
+        .find(|a| a.como_texto() == t)
+    }
 }
 
 /// Cómo terminó. Coincide con el `ENUM` de la columna `resultado`.
@@ -59,6 +82,17 @@ impl ResultadoAccion {
             ResultadoAccion::Error => "error",
         }
     }
+
+    /// Interpreta el valor guardado en la base de datos.
+    pub fn desde_texto(t: &str) -> Option<Self> {
+        [
+            ResultadoAccion::Ok,
+            ResultadoAccion::Denegado,
+            ResultadoAccion::Error,
+        ]
+        .into_iter()
+        .find(|r| r.como_texto() == t)
+    }
 }
 
 /// Un apunte de auditoría.
@@ -73,6 +107,8 @@ pub struct Apunte<'a> {
     pub entidad: &'a str,
     /// Identificador del registro afectado.
     pub entidad_id: Option<String>,
+    /// Departamento del dato afectado, si lo tiene.
+    pub departamento_id: Option<u64>,
     /// Estado anterior y posterior, sin datos secretos.
     pub valores_antes: Option<serde_json::Value>,
     pub valores_despues: Option<serde_json::Value>,
@@ -89,6 +125,7 @@ impl<'a> Apunte<'a> {
             accion,
             entidad,
             entidad_id: None,
+            departamento_id: None,
             valores_antes: None,
             valores_despues: None,
             ip: None,
@@ -103,6 +140,12 @@ impl<'a> Apunte<'a> {
 
     pub fn con_entidad_id(mut self, id: impl ToString) -> Self {
         self.entidad_id = Some(id.to_string());
+        self
+    }
+
+    /// Departamento del dato afectado (`None` si no pertenece a ninguno).
+    pub fn con_departamento(mut self, departamento_id: Option<u64>) -> Self {
+        self.departamento_id = departamento_id;
         self
     }
 
@@ -131,14 +174,16 @@ impl<'a> Apunte<'a> {
 pub async fn registrar(conexion: &mut MySqlConnection, apunte: &Apunte<'_>) -> Resultado<()> {
     sqlx::query(
         "INSERT INTO nucleo_auditoria \
-         (usuario_id, modulo, accion, entidad, entidad_id, valores_antes, valores_despues, ip, resultado) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         (usuario_id, modulo, accion, entidad, entidad_id, departamento_id, valores_antes, \
+          valores_despues, ip, resultado) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(apunte.usuario_id)
     .bind(apunte.modulo)
     .bind(apunte.accion.como_texto())
     .bind(apunte.entidad)
     .bind(apunte.entidad_id.as_deref())
+    .bind(apunte.departamento_id)
     .bind(apunte.valores_antes.as_ref().map(ToString::to_string))
     .bind(apunte.valores_despues.as_ref().map(ToString::to_string))
     .bind(apunte.ip)
@@ -146,6 +191,141 @@ pub async fn registrar(conexion: &mut MySqlConnection, apunte: &Apunte<'_>) -> R
     .execute(conexion)
     .await?;
     Ok(())
+}
+
+/// A qué apuntes se limita una consulta: los de datos de esos departamentos y los hechos por
+/// esos usuarios. Con las dos listas vacías no se ve ninguno.
+#[derive(Debug, Clone, Copy)]
+pub struct Limite<'a> {
+    pub departamentos: &'a [u64],
+    pub usuarios: &'a [u64],
+}
+
+/// Filtros y página de una consulta de auditoría. Lo que va a `None` no filtra.
+#[derive(Debug, Clone, Default)]
+pub struct FiltroAuditoria<'a> {
+    /// Desde este instante, incluido.
+    pub desde: Option<DateTime<Utc>>,
+    /// Hasta este instante, excluido.
+    pub hasta: Option<DateTime<Utc>>,
+    pub usuario_id: Option<u64>,
+    pub modulo: Option<&'a str>,
+    pub accion: Option<Accion>,
+    pub entidad: Option<&'a str>,
+    pub entidad_id: Option<&'a str>,
+    pub departamento_id: Option<u64>,
+    pub resultado: Option<ResultadoAccion>,
+    /// Si se indica, solo se devuelven los apuntes que caen dentro del límite.
+    pub limite: Option<Limite<'a>>,
+    /// Filas que se devuelven como máximo.
+    pub maximo: u32,
+    /// Filas que se saltan.
+    pub desplazamiento: u64,
+}
+
+/// Apunte leído de la tabla.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaAuditoria {
+    pub id: u64,
+    pub momento: DateTime<Utc>,
+    pub usuario_id: Option<u64>,
+    pub modulo: String,
+    pub accion: String,
+    pub entidad: String,
+    pub entidad_id: Option<String>,
+    pub departamento_id: Option<u64>,
+    /// JSON en texto, tal como se guardó.
+    pub valores_antes: Option<String>,
+    pub valores_despues: Option<String>,
+    pub ip: Option<String>,
+    pub resultado: String,
+}
+
+fn filtrar<'a>(consulta: &mut QueryBuilder<MySql>, filtro: &FiltroAuditoria<'a>) {
+    consulta.push(" WHERE 1 = 1");
+    if let Some(desde) = filtro.desde {
+        consulta.push(" AND momento >= ").push_bind(desde);
+    }
+    if let Some(hasta) = filtro.hasta {
+        consulta.push(" AND momento < ").push_bind(hasta);
+    }
+    if let Some(usuario) = filtro.usuario_id {
+        consulta.push(" AND usuario_id = ").push_bind(usuario);
+    }
+    if let Some(modulo) = filtro.modulo {
+        consulta
+            .push(" AND modulo = ")
+            .push_bind(modulo.to_string());
+    }
+    if let Some(accion) = filtro.accion {
+        consulta
+            .push(" AND accion = ")
+            .push_bind(accion.como_texto());
+    }
+    if let Some(entidad) = filtro.entidad {
+        consulta
+            .push(" AND entidad = ")
+            .push_bind(entidad.to_string());
+    }
+    if let Some(entidad_id) = filtro.entidad_id {
+        consulta
+            .push(" AND entidad_id = ")
+            .push_bind(entidad_id.to_string());
+    }
+    if let Some(departamento) = filtro.departamento_id {
+        consulta
+            .push(" AND departamento_id = ")
+            .push_bind(departamento);
+    }
+    if let Some(resultado) = filtro.resultado {
+        consulta
+            .push(" AND resultado = ")
+            .push_bind(resultado.como_texto());
+    }
+    if let Some(limite) = filtro.limite {
+        consulta.push(" AND (1 = 0");
+        for (columna, ids) in [
+            ("departamento_id", limite.departamentos),
+            ("usuario_id", limite.usuarios),
+        ] {
+            if ids.is_empty() {
+                continue;
+            }
+            consulta.push(" OR ").push(columna).push(" IN (");
+            let mut lista = consulta.separated(", ");
+            for id in ids {
+                lista.push_bind(*id);
+            }
+            consulta.push(")");
+        }
+        consulta.push(")");
+    }
+}
+
+/// Lee apuntes, del más reciente al más antiguo, y devuelve también cuántos cumplen el filtro.
+pub async fn consultar(
+    conexion: &mut MySqlConnection,
+    filtro: &FiltroAuditoria<'_>,
+) -> Resultado<(Vec<FilaAuditoria>, u64)> {
+    let mut cuenta = QueryBuilder::new("SELECT COUNT(*) FROM nucleo_auditoria");
+    filtrar(&mut cuenta, filtro);
+    let (total,): (i64,) = cuenta.build_query_as().fetch_one(&mut *conexion).await?;
+
+    let mut consulta = QueryBuilder::new(
+        "SELECT id, momento, usuario_id, modulo, accion, entidad, entidad_id, departamento_id, \
+         valores_antes, valores_despues, ip, resultado FROM nucleo_auditoria",
+    );
+    filtrar(&mut consulta, filtro);
+    consulta
+        .push(" ORDER BY momento DESC, id DESC LIMIT ")
+        .push_bind(filtro.maximo)
+        .push(" OFFSET ")
+        .push_bind(filtro.desplazamiento);
+    let filas = consulta
+        .build_query_as::<FilaAuditoria>()
+        .fetch_all(conexion)
+        .await?;
+    Ok((filas, u64::try_from(total).unwrap_or(0)))
 }
 
 #[cfg(test)]
@@ -163,5 +343,9 @@ mod pruebas {
             .con_resultado(ResultadoAccion::Denegado);
         assert_eq!(a.entidad_id.as_deref(), Some("7"));
         assert_eq!(a.resultado.como_texto(), "denegado");
+        assert_eq!(a.departamento_id, None);
+        assert_eq!(a.con_departamento(Some(3)).departamento_id, Some(3));
+        assert_eq!(Accion::desde_texto("descarga"), Some(Accion::Descarga));
+        assert_eq!(Accion::desde_texto("otra"), None);
     }
 }

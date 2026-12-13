@@ -567,6 +567,7 @@ impl ServicioIdent {
             &Apunte::new(CODIGO, Accion::Alta, "ident_usuario")
                 .con_usuario(actor.usuario_id)
                 .con_entidad_id(id)
+                .con_departamento(departamento_id)
                 .con_despues(json!({
                     "login": login,
                     "tipo": datos.tipo.como_texto(),
@@ -616,11 +617,13 @@ impl ServicioIdent {
         let hash = cifrar_clave(clave_nueva).await?;
         repo::actualizar_clave(&mut tx, usuario_id, &hash, true, actor.usuario_id).await?;
         repo::revocar_sesiones_de_usuario(&mut tx, usuario_id, None, ahora).await?;
+        let departamento = repo::departamento_unico_de_usuario(&mut tx, usuario_id).await?;
         auditoria::registrar(
             &mut tx,
             &Apunte::new(CODIGO, Accion::Modificacion, "ident_usuario")
                 .con_usuario(actor.usuario_id)
                 .con_entidad_id(usuario_id)
+                .con_departamento(departamento)
                 .con_despues(json!({ "cambio": "restablecer_contrasena" })),
         )
         .await?;

@@ -8,8 +8,10 @@
 //!
 //! Los casos de uso de sesión, contraseñas y alta de usuarios están en [`servicio`]; el listado,
 //! las bajas y la asignación de roles, en [`gestion`]; los roles, el catálogo de permisos y las
-//! concesiones, en [`roles`]. Todos trabajan sobre [`repositorio`] y [`tokens`]. Las rutas HTTP se montan en el crate `api` (propuesta, ADR-0010).
+//! concesiones, en [`roles`]; la consulta de la auditoría, en [`auditoria`]. Todos trabajan sobre
+//! [`repositorio`] y [`tokens`]. Las rutas HTTP se montan en el crate `api` (propuesta, ADR-0010).
 
+pub mod auditoria;
 pub mod bloqueo;
 pub mod catalogo;
 pub mod contrasenas;

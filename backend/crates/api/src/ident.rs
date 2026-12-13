@@ -35,8 +35,10 @@ use utoipa::ToSchema;
 use crate::error::{ErrorApi, problema};
 use crate::estado::EstadoApp;
 
+mod auditoria;
 mod gestion;
 mod roles;
+pub use auditoria::*;
 pub use gestion::*;
 pub use roles::*;
 
@@ -61,6 +63,7 @@ pub fn rutas() -> Router<EstadoApp> {
         )
         .merge(gestion::rutas())
         .merge(roles::rutas())
+        .merge(auditoria::rutas())
 }
 
 // ---------------------------------------------------------------------------------------------

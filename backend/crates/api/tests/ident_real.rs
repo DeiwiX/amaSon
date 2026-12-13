@@ -799,6 +799,67 @@ async fn sesion_contrasena_y_altas_por_http() {
     .await;
     assert_eq!(r.status, StatusCode::CONFLICT);
 
+    // --- Auditoría: administración la ve entera; el jefe, la de su departamento (P-11).
+    let auditoria = "/api/v1/ident/auditoria";
+    let r = pedir(&app, Method::GET, auditoria, Con::Nada, None).await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+    let r = pedir(
+        &app,
+        Method::GET,
+        "/api/v1/ident/auditoria?modulo=ident&entidad=ident_rol&resultado=ok&tam=3",
+        Con::Cookie(&cookie),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["tam"], 3);
+    assert_eq!(r.cuerpo["datos"].as_array().map(Vec::len), Some(3));
+    let apunte = &r.cuerpo["datos"][0];
+    assert!(apunte["id"].is_string());
+    assert!(apunte["momento"].as_str().is_some_and(|m| m.ends_with('Z')));
+    assert_eq!(apunte["entidad"], "ident_rol");
+    assert_eq!(apunte["resultado"], "ok");
+    assert_eq!(apunte["usuario"]["correo"], root);
+    assert!(apunte["valores_despues"].is_object());
+    for (consulta, campo) in [
+        ("accion=inventada", "accion"),
+        ("resultado=regular", "resultado"),
+        ("desde=ayer", "desde"),
+        ("usuario=alguien", "usuario"),
+        ("desde=2026-12-31&hasta=2026-12-01", "hasta"),
+    ] {
+        let r = pedir(
+            &app,
+            Method::GET,
+            &format!("{auditoria}?{consulta}"),
+            Con::Cookie(&cookie),
+            None,
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{consulta}");
+        assert_eq!(r.cuerpo["campo"], campo, "{consulta}");
+    }
+    let r = pedir(
+        &app,
+        Method::GET,
+        "/api/v1/ident/auditoria?departamento=VENT&accion=alta&desde=2026-01-01",
+        Con::Bearer(&token_jefe),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert!(r.cuerpo["total"].as_u64().is_some_and(|n| n >= 1));
+    assert_eq!(r.cuerpo["datos"][0]["departamento"], "VENT");
+    let r = pedir(
+        &app,
+        Method::GET,
+        "/api/v1/ident/auditoria?departamento=COMP",
+        Con::Bearer(&token_jefe),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.cuerpo);
+
     // --- Renovación del token de la aplicación; el viejo deja de valer y delata la reutilización.
     let renovar = "/api/v1/ident/sesion/renovar";
     let r = pedir(&app, Method::POST, renovar, Con::Bearer(&token_jefe), None).await;
