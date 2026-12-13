@@ -198,3 +198,24 @@ SELECT YEAR(f.fecha) AS anio, QUARTER(f.fecha) AS trimestre, f.moneda, i.porcent
 FROM compras_factura f JOIN compras_factura_impuesto i ON i.factura_id = f.id
 GROUP BY YEAR(f.fecha), QUARTER(f.fecha), f.moneda, i.porcentaje;
 """
+
+EXTRA["correo"] = """
+-- Direcciones externas a las que se puede escribir y cuyo correo se entrega (RF-95, RF-96, RN-19, RN-20).
+-- Colaborador = empresa cliente, proveedor o comercio colaborador de alta. PROVISIONAL: PI-114.
+CREATE OR REPLACE VIEW correo_v_colaborador AS
+SELECT c.email AS email, 'cliente_empresa' AS clase, c.id AS referencia_id
+  FROM terceros_cliente c WHERE c.tipo = 'empresa' AND c.estado = 'alta'
+UNION ALL
+SELECT p.email, 'proveedor', p.id FROM terceros_proveedor p WHERE p.estado = 'alta'
+UNION ALL
+SELECT pr.email, 'punto_recogida', pr.id FROM puntos_punto pr WHERE pr.estado = 'alta'
+UNION ALL
+SELECT k.email, 'contacto', k.id
+  FROM terceros_contacto k
+  LEFT JOIN terceros_cliente c ON c.id = k.cliente_id
+  LEFT JOIN terceros_proveedor p ON p.id = k.proveedor_id
+ WHERE k.email IS NOT NULL
+   AND ((c.id IS NOT NULL AND c.tipo = 'empresa' AND c.estado = 'alta') OR (p.id IS NOT NULL AND p.estado = 'alta'))
+UNION ALL
+SELECT t.email, 'confianza', t.id FROM correo_contacto_confianza t WHERE t.activo;
+"""

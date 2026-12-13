@@ -3,7 +3,7 @@
 Base de datos del ERP diseñada por el equipo sobre los requisitos **v0.4**. Es la referencia con la que se comparan las entregas de la subcontrata (ver `../revisiones/`). Sustituye como referencia al modelo v0.1/v0.2 y al enunciado v0.3, que se basaban en la v0.3.
 
 - `amaSon_modelo_datos_v1.0-borrador.pdf`: módulos y dependencias, E-R por módulo, modelo relacional, normalización, reglas, puntos provisionales y diccionario.
-- `sql/`: un script por módulo, numerado en orden de dependencias, y `esquema_completo.sql`. Incluye datos iniciales (roles, departamentos, estados, IVA, parámetros), 6 disparadores y 3 vistas.
+- `sql/`: un script por módulo, numerado en orden de dependencias, y `esquema_completo.sql`. Incluye datos iniciales (roles, departamentos, estados, IVA, parámetros), 6 disparadores y 4 vistas.
 - `fuente/`: el modelo se edita en `modelo.py` (tablas) y `extra.py` (datos iniciales, disparadores, vistas); el SQL y el PDF se generan.
 
 ## Convenciones
@@ -17,7 +17,7 @@ MariaDB 10.11, InnoDB, utf8mb4_unicode_ci; nombres ASCII en español con prefijo
 | docs, notif | ident |
 | terceros | ident, docs |
 | rrhh | ident, terceros, docs |
-| correo | ident, docs, terceros |
+| correo | ident, docs, terceros, puntos |
 | catalogo | terceros |
 | almacen | catalogo, terceros, ident |
 | pedidos | terceros, catalogo, ident |
@@ -34,7 +34,7 @@ MariaDB 10.11, InnoDB, utf8mb4_unicode_ci; nombres ASCII en español con prefijo
 cd fuente
 python3 generar.py ../sql          # SQL por módulo
 ./probar.sh                        # crea amason_test en la MariaDB local y carga el esquema
-sudo mariadb amason_test --force < prueba_datos.sql   # prueba de humo: 6 rechazos esperados
+sudo mariadb amason_test --force < prueba_datos.sql   # prueba de humo: 7 rechazos esperados
 python3 doc.py && node render.js svg && node render.js pdf ../amaSon_modelo_datos_vX.pdf X   # PDF (npm i @viz-js/viz playwright)
 ```
 

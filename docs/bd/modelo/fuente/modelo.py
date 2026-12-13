@@ -13,7 +13,7 @@ modulo("docs", "Gestión documental", ["ident"], "Carpetas, documentos y version
 modulo("notif", "Notificaciones", ["ident"], "Avisos del propio ERP a usuarios y a destinos externos.")
 modulo("terceros", "Clientes, proveedores y direcciones", ["ident", "docs"], "Terceros con los que trabaja amaSón y sus solicitudes de alta.")
 modulo("rrhh", "Empleados", ["ident", "terceros", "docs"], "Ficha del empleado, horarios y ausencias (PI-101).")
-modulo("correo", "Correo corporativo", ["ident", "docs", "terceros"], "Correo interno y externo simulado (PI-86); también es la mensajería interna (RF-100).")
+modulo("correo", "Correo corporativo", ["ident", "docs", "terceros", "puntos"], "Correo interno y externo simulado (PI-86); también es la mensajería interna (RF-100).")
 modulo("catalogo", "Catálogo", ["terceros"], "Artículos, impuestos y proveedores de cada artículo.")
 modulo("almacen", "Almacén e inventario", ["catalogo", "terceros", "ident"], "Almacenes, ubicaciones, existencias y movimientos.")
 modulo("pedidos", "Pedidos comerciales", ["terceros", "catalogo", "ident"], "Pedidos de venta y sus líneas.")
@@ -178,21 +178,38 @@ tabla("terceros", "terceros_direccion", "Direcciones postales reutilizables.", "
        "longitud COORD?"],
       checks=["pais <> 'ES' OR codigo_postal REGEXP '^[0-9]{5}$'"])
 
-tabla("terceros", "terceros_solicitud", "Solicitudes de alta de clientes, proveedores y comercios (punto de recogida); las aprueba administración, jefatura o superadministrador.", "RF-98, RF-61, RF-17, RN-13, RN-21, PI-41, PI-42, PI-89",
-      ["tipo ENUM('cliente','proveedor','punto_recogida') // Qué se solicita.",
-       "nombre VARCHAR(150) // Nombre o razón social.",
+tabla("terceros", "terceros_solicitud", "Cola única de solicitudes de colaboración: el correo de un remitente no registrado (formulario público «Escribir a amaSón», PI-86) y las solicitudes de alta de clientes, proveedores y comercios. Las resuelve administración, jefatura o superadministrador.", "RF-98, RF-61, RF-17, RN-13, RN-20, RN-21, PI-41, PI-42, PI-89",
+      ["origen ENUM('correo','alta') def='correo' // Correo de un no registrado o solicitud de alta directa.",
+       "tipo ENUM('cliente','proveedor','punto_recogida')? // Qué se concede; se fija al clasificar o resolver.",
+       "nombre VARCHAR(150) // Nombre o razón social del remitente.",
        "documento_fiscal VARCHAR(15)? // DNI, NIE o CIF.",
-       "email EMAIL // Contacto.",
+       "email EMAIL // Correo del remitente.",
        "telefono TEL? // Contacto.",
+       "destinatario_usuario_id ID? fk=ident_usuario // Trabajador al que escribió.",
+       "destinatario_email EMAIL? // Buzón al que escribió.",
+       "asunto VARCHAR(255)? // Asunto del correo recibido.",
+       "texto TEXT? // Texto del correo recibido.",
        "direccion_id ID? fk=terceros_direccion // Obligatoria para puntos de recogida.",
        "datos JSON? // Resto de datos aportados, p. ej. reseñas del comercio (PI-41).",
        "estado ENUM('pendiente','aprobada','rechazada') def='pendiente' // Situación.",
+       "pendiente_clave VARCHAR(254)? gen=(IF(estado = 'pendiente', email, NULL)) // Auxiliar: una sola solicitud pendiente por remitente (RF-98).",
        "motivo_resolucion VARCHAR(500)? // Criterio aplicado (PI-42).",
        "revisada_por ID? fk=ident_usuario // Revisor.",
        "revisada_en FECHAHORA? // Fecha de revisión."],
+      uniques=["pendiente_clave"],
       checks=["tipo <> 'punto_recogida' OR direccion_id IS NOT NULL",
+              "estado <> 'aprobada' OR tipo IS NOT NULL",
               "estado = 'pendiente' OR revisada_en IS NOT NULL"],
       indices=["estado, tipo"])
+
+tabla("terceros", "terceros_solicitud_mensaje", "Conversación dentro de una solicitud: quien la resuelve puede responder al solicitante (RF-98, PI-89). El aviso del resultado sale por notif_notificacion con destino externo.", "RF-98, PI-89",
+      ["solicitud_id ID fk=terceros_solicitud:cascade // Solicitud.",
+       "autor ENUM('solicitante','amason') // Quién escribe.",
+       "autor_usuario_id ID? fk=ident_usuario // Trabajador que responde.",
+       "texto TEXT // Mensaje.",
+       "momento FECHAHORA def=CURRENT_TIMESTAMP(3) // Cuándo (UTC)."],
+      checks=["autor = 'solicitante' OR autor_usuario_id IS NOT NULL"],
+      indices=["solicitud_id, momento"], solo_insercion=True)
 
 tabla("terceros", "terceros_cliente", "Ficha del cliente (PI-02, PI-97).", "RF-03, RF-86, PI-02, PI-97, PI-103",
       ["codigo CODIGO uk // CLI-000123 (PI-97).",
