@@ -32,9 +32,11 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "chrono",
+ "correo",
  "docs",
  "ident",
  "nucleo",
+ "puntos",
  "serde",
  "serde_json",
  "sqlx",
@@ -238,6 +240,22 @@ name = "core-foundation-sys"
 version = "0.8.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "773648b94d0e5d620f64f280777445740e61fe701025087ec8b57f45c791888b"
+
+[[package]]
+name = "correo"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "docs",
+ "getrandom 0.4.4",
+ "ident",
+ "nucleo",
+ "puntos",
+ "serde_json",
+ "sqlx",
+ "terceros",
+ "tokio",
+]
 
 [[package]]
 name = "cpufeatures"
@@ -1070,6 +1088,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "puntos"
+version = "0.1.0"
+dependencies = [
+ "docs",
+ "ident",
+ "nucleo",
+ "sqlx",
+ "terceros",
+ "tokio",
+]
+
+[[package]]
 name = "quote"
 version = "1.0.47"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1265,10 +1295,12 @@ version = "0.1.0"
 dependencies = [
  "api",
  "axum",
+ "correo",
  "docs",
  "dotenvy",
  "ident",
  "nucleo",
+ "puntos",
  "terceros",
  "tokio",
  "tracing",

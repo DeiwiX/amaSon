@@ -20,6 +20,14 @@ colaboración) tienen ya sus tablas y sus permisos, con las concesiones de la ma
 `terceros` tiene ya las fichas de clientes y de proveedores (alta, consulta, modificación, baja y
 reactivación, en `/api/v1/terceros/clientes` y `/api/v1/terceros/proveedores`); el resto de casos de uso está por hacer. Se activan con `AMASON_MODULOS=ident,docs,terceros`.
 
+El módulo `correo` (correo corporativo y mensajería interna, RF-95 y RF-100) da a cada trabajador
+su buzón: enviar a otros trabajadores y a colaboradores validados, carpetas de entrada, enviados y
+papelera, leído, destacado y conversaciones, en `/api/v1/correo/...`. El correo es simulado
+(PI-86): no sale nada del sistema. Depende de `puntos` (puntos de recogida), que de momento solo
+tiene sus tablas y permisos. Faltan los buzones de departamento, los adjuntos, las reglas contra
+el spam y la entrada de correo externo. Se activan con
+`AMASON_MODULOS=ident,docs,terceros,puntos,correo`.
+
 ## Estructura
 
 | Ruta | Qué es |

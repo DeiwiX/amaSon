@@ -24,6 +24,8 @@ dotenvy.workspace = true
 ident.workspace = true
 docs.workspace = true
 terceros.workspace = true
+puntos.workspace = true
+correo.workspace = true
 # xtask:modulos
 
 [lints]

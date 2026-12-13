@@ -1,0 +1,375 @@
+//! Acceso a datos de «Correo corporativo».
+//!
+//! Solo este fichero contiene SQL del módulo. Reglas:
+//! - Las tablas llevan el prefijo `correo_` y solo este módulo escribe en ellas.
+//! - Consultas siempre con parámetros (`.bind(...)`), nunca texto concatenado.
+//! - No se leen tablas de otros módulos: se usa su interfaz pública. La única excepción es la
+//!   vista `correo_v_colaborador`, que el modelo de datos define en este módulo.
+
+use chrono::{DateTime, Utc};
+use nucleo::Resultado;
+use sqlx::{MySqlConnection, QueryBuilder};
+
+// ---------------------------------------------------------------------------------------------
+// Buzones
+// ---------------------------------------------------------------------------------------------
+
+/// Buzón guardado.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaBuzon {
+    pub id: u64,
+    pub direccion: String,
+    pub estado: String,
+}
+
+/// Buzón personal de un usuario, si ya existe.
+pub async fn buzon_de_usuario(
+    conexion: &mut MySqlConnection,
+    usuario_id: u64,
+) -> Resultado<Option<FilaBuzon>> {
+    Ok(sqlx::query_as::<_, FilaBuzon>(
+        "SELECT id, direccion, CAST(estado AS CHAR) AS estado FROM correo_buzon \
+         WHERE usuario_id = ? ORDER BY id LIMIT 1",
+    )
+    .bind(usuario_id)
+    .fetch_optional(conexion)
+    .await?)
+}
+
+/// Crea el buzón personal de un usuario. Devuelve `None` si la dirección ya está en uso.
+pub async fn crear_buzon(
+    conexion: &mut MySqlConnection,
+    direccion: &str,
+    usuario_id: u64,
+    creado_por: u64,
+) -> Resultado<Option<u64>> {
+    let r = sqlx::query(
+        "INSERT INTO correo_buzon (direccion, usuario_id, creado_por) VALUES (?, ?, ?)",
+    )
+    .bind(direccion)
+    .bind(usuario_id)
+    .bind(creado_por)
+    .execute(conexion)
+    .await;
+    match r {
+        Ok(r) => Ok(Some(r.last_insert_id())),
+        Err(sqlx::Error::Database(e)) if e.is_unique_violation() => Ok(None),
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// Cambia la dirección de un buzón. Devuelve `false` si la dirección ya está en uso.
+pub async fn cambiar_direccion_de_buzon(
+    conexion: &mut MySqlConnection,
+    buzon_id: u64,
+    direccion: &str,
+    por: u64,
+) -> Resultado<bool> {
+    let r = sqlx::query(
+        "UPDATE correo_buzon SET direccion = ?, actualizado_en = UTC_TIMESTAMP(3), \
+         actualizado_por = ? WHERE id = ?",
+    )
+    .bind(direccion)
+    .bind(por)
+    .bind(buzon_id)
+    .execute(conexion)
+    .await;
+    match r {
+        Ok(_) => Ok(true),
+        Err(sqlx::Error::Database(e)) if e.is_unique_violation() => Ok(false),
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// Clases con las que una dirección externa figura como colaborador validado o contacto de
+/// confianza (`cliente_empresa`, `proveedor`, `punto_recogida`, `contacto`, `confianza`).
+pub async fn clases_de_externo(
+    conexion: &mut MySqlConnection,
+    email: &str,
+) -> Resultado<Vec<String>> {
+    let filas: Vec<(String,)> =
+        sqlx::query_as("SELECT CAST(clase AS CHAR) FROM correo_v_colaborador WHERE email = ?")
+            .bind(email)
+            .fetch_all(conexion)
+            .await?;
+    Ok(filas.into_iter().map(|f| f.0).collect())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Mensajes
+// ---------------------------------------------------------------------------------------------
+
+/// Copia de un correo en un buzón.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaMensaje {
+    pub id: u64,
+    pub sentido: String,
+    pub message_id: String,
+    pub hilo_id: Option<String>,
+    pub asunto: String,
+    /// En los listados, solo el comienzo.
+    pub cuerpo: String,
+    pub momento: DateTime<Utc>,
+    pub carpeta: String,
+    pub leido: bool,
+    pub destacado: bool,
+}
+
+const SELECT_MENSAJE: &str = "SELECT id, CAST(sentido AS CHAR) AS sentido, message_id, hilo_id, \
+     asunto, cuerpo, momento, CAST(carpeta AS CHAR) AS carpeta, leido, destacado \
+     FROM correo_mensaje";
+
+const SELECT_RESUMEN: &str = "SELECT id, CAST(sentido AS CHAR) AS sentido, message_id, hilo_id, \
+     asunto, LEFT(cuerpo, 600) AS cuerpo, momento, CAST(carpeta AS CHAR) AS carpeta, leido, \
+     destacado FROM correo_mensaje";
+
+/// Datos de la copia que se guarda.
+#[derive(Debug, Clone)]
+pub struct DatosMensaje<'a> {
+    pub buzon_id: u64,
+    /// `entrante` o `saliente`.
+    pub sentido: &'a str,
+    pub message_id: &'a str,
+    pub hilo_id: &'a str,
+    pub asunto: &'a str,
+    pub cuerpo: &'a str,
+    pub momento: DateTime<Utc>,
+    pub carpeta: &'a str,
+    pub leido: bool,
+    pub creado_por: u64,
+}
+
+/// Guarda la copia de un correo en un buzón y devuelve su identificador.
+pub async fn crear_mensaje(conexion: &mut MySqlConnection, d: &DatosMensaje<'_>) -> Resultado<u64> {
+    let r = sqlx::query(
+        "INSERT INTO correo_mensaje (buzon_id, sentido, message_id, hilo_id, asunto, cuerpo, \
+         momento, carpeta, leido, creado_por) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(d.buzon_id)
+    .bind(d.sentido)
+    .bind(d.message_id)
+    .bind(d.hilo_id)
+    .bind(d.asunto)
+    .bind(d.cuerpo)
+    .bind(d.momento)
+    .bind(d.carpeta)
+    .bind(d.leido)
+    .bind(d.creado_por)
+    .execute(conexion)
+    .await?;
+    Ok(r.last_insert_id())
+}
+
+/// Remitente o destinatario de un correo.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaParticipante {
+    pub mensaje_id: u64,
+    /// `de`, `para` o `cc`.
+    pub tipo: String,
+    pub email: String,
+    pub nombre: Option<String>,
+}
+
+/// Guarda el remitente y los destinatarios de una copia: (papel, dirección, nombre).
+pub async fn crear_participantes(
+    conexion: &mut MySqlConnection,
+    mensaje_id: u64,
+    participantes: &[(&str, &str, Option<&str>)],
+) -> Resultado<()> {
+    let mut consulta =
+        QueryBuilder::new("INSERT INTO correo_participante (mensaje_id, tipo, email, nombre) ");
+    consulta.push_values(participantes, |mut fila, (tipo, email, nombre)| {
+        fila.push_bind(mensaje_id)
+            .push_bind(tipo.to_string())
+            .push_bind(email.to_string())
+            .push_bind(nombre.map(str::to_string));
+    });
+    consulta.build().execute(conexion).await?;
+    Ok(())
+}
+
+/// Remitente y destinatarios de varias copias, en el orden en que se guardaron.
+pub async fn participantes(
+    conexion: &mut MySqlConnection,
+    mensajes: &[u64],
+) -> Resultado<Vec<FilaParticipante>> {
+    if mensajes.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut consulta = QueryBuilder::new(
+        "SELECT mensaje_id, CAST(tipo AS CHAR) AS tipo, email, nombre \
+         FROM correo_participante WHERE mensaje_id IN (",
+    );
+    let mut lista = consulta.separated(", ");
+    for id in mensajes {
+        lista.push_bind(*id);
+    }
+    consulta.push(") ORDER BY id");
+    Ok(consulta
+        .build_query_as::<FilaParticipante>()
+        .fetch_all(conexion)
+        .await?)
+}
+
+/// Una copia de un buzón, entera. Con `bloquear`, la fila queda bloqueada hasta el final de la
+/// transacción.
+pub async fn mensaje_de_buzon(
+    conexion: &mut MySqlConnection,
+    buzon_id: u64,
+    mensaje_id: u64,
+    bloquear: bool,
+) -> Resultado<Option<FilaMensaje>> {
+    let mut consulta = QueryBuilder::new(SELECT_MENSAJE);
+    consulta
+        .push(" WHERE id = ")
+        .push_bind(mensaje_id)
+        .push(" AND buzon_id = ")
+        .push_bind(buzon_id);
+    if bloquear {
+        consulta.push(" FOR UPDATE");
+    }
+    Ok(consulta
+        .build_query_as::<FilaMensaje>()
+        .fetch_optional(conexion)
+        .await?)
+}
+
+/// Filtros y página de una carpeta.
+#[derive(Debug, Clone)]
+pub struct FiltroMensajes<'a> {
+    pub buzon_id: u64,
+    pub carpeta: &'a str,
+    pub solo_no_leidos: bool,
+    pub buscar: Option<&'a str>,
+    pub limite: u32,
+    pub desplazamiento: u64,
+}
+
+fn condiciones_mensajes(consulta: &mut QueryBuilder<sqlx::MySql>, filtro: &FiltroMensajes<'_>) {
+    consulta
+        .push(" WHERE buzon_id = ")
+        .push_bind(filtro.buzon_id)
+        .push(" AND carpeta = ")
+        .push_bind(filtro.carpeta.to_string());
+    if filtro.solo_no_leidos {
+        consulta.push(" AND leido = FALSE");
+    }
+    if let Some(texto) = filtro.buscar {
+        // Los comodines del usuario se buscan como texto literal.
+        let patron = format!(
+            "%{}%",
+            texto
+                .replace('\\', "\\\\")
+                .replace('%', "\\%")
+                .replace('_', "\\_")
+        );
+        consulta
+            .push(" AND (asunto LIKE ")
+            .push_bind(patron.clone())
+            .push(" OR cuerpo LIKE ")
+            .push_bind(patron.clone())
+            .push(
+                " OR EXISTS (SELECT 1 FROM correo_participante p \
+                 WHERE p.mensaje_id = correo_mensaje.id AND (p.email LIKE ",
+            )
+            .push_bind(patron.clone())
+            .push(" OR p.nombre LIKE ")
+            .push_bind(patron)
+            .push(")))");
+    }
+}
+
+/// Página de una carpeta, del correo más reciente al más antiguo, y el total que cumple el filtro.
+pub async fn listar_mensajes(
+    conexion: &mut MySqlConnection,
+    filtro: &FiltroMensajes<'_>,
+) -> Resultado<(Vec<FilaMensaje>, u64)> {
+    let mut cuenta = QueryBuilder::new("SELECT COUNT(*) FROM correo_mensaje");
+    condiciones_mensajes(&mut cuenta, filtro);
+    let (total,): (i64,) = cuenta.build_query_as().fetch_one(&mut *conexion).await?;
+
+    let mut consulta = QueryBuilder::new(SELECT_RESUMEN);
+    condiciones_mensajes(&mut consulta, filtro);
+    consulta
+        .push(" ORDER BY momento DESC, id DESC LIMIT ")
+        .push_bind(filtro.limite)
+        .push(" OFFSET ")
+        .push_bind(filtro.desplazamiento);
+    let filas = consulta
+        .build_query_as::<FilaMensaje>()
+        .fetch_all(conexion)
+        .await?;
+    Ok((filas, u64::try_from(total).unwrap_or(0)))
+}
+
+/// Copias de una conversación en un buzón, de la más antigua a la más reciente, sin la papelera.
+pub async fn mensajes_de_hilo(
+    conexion: &mut MySqlConnection,
+    buzon_id: u64,
+    hilo_id: &str,
+) -> Resultado<Vec<FilaMensaje>> {
+    let mut consulta = QueryBuilder::new(SELECT_MENSAJE);
+    consulta
+        .push(" WHERE buzon_id = ")
+        .push_bind(buzon_id)
+        .push(" AND hilo_id = ")
+        .push_bind(hilo_id.to_string())
+        .push(" AND carpeta <> 'papelera' ORDER BY momento, id");
+    Ok(consulta
+        .build_query_as::<FilaMensaje>()
+        .fetch_all(conexion)
+        .await?)
+}
+
+/// Marca una copia como leída o destacada. Lo que va a `None` no se toca.
+pub async fn marcar_mensaje(
+    conexion: &mut MySqlConnection,
+    mensaje_id: u64,
+    leido: Option<bool>,
+    destacado: Option<bool>,
+    por: u64,
+) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE correo_mensaje SET leido = COALESCE(?, leido), \
+         destacado = COALESCE(?, destacado), actualizado_en = UTC_TIMESTAMP(3), \
+         actualizado_por = ? WHERE id = ?",
+    )
+    .bind(leido)
+    .bind(destacado)
+    .bind(por)
+    .bind(mensaje_id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+/// Mueve una copia a otra carpeta.
+pub async fn mover_mensaje(
+    conexion: &mut MySqlConnection,
+    mensaje_id: u64,
+    carpeta: &str,
+    por: u64,
+) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE correo_mensaje SET carpeta = ?, actualizado_en = UTC_TIMESTAMP(3), \
+         actualizado_por = ? WHERE id = ?",
+    )
+    .bind(carpeta)
+    .bind(por)
+    .bind(mensaje_id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+/// Correos sin leer en la bandeja de entrada de un buzón.
+pub async fn contar_no_leidos(conexion: &mut MySqlConnection, buzon_id: u64) -> Resultado<u64> {
+    let (n,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM correo_mensaje \
+         WHERE buzon_id = ? AND carpeta = 'entrada' AND leido = FALSE",
+    )
+    .bind(buzon_id)
+    .fetch_one(conexion)
+    .await?;
+    Ok(u64::try_from(n).unwrap_or(0))
+}

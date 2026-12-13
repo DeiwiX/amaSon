@@ -18,6 +18,8 @@ api = { path = "crates/api" }
 ident = { path = "modulos/ident" }
 docs = { path = "modulos/docs" }
 terceros = { path = "modulos/terceros" }
+puntos = { path = "modulos/puntos" }
+correo = { path = "modulos/correo" }
 # xtask:modulos
 
 axum = "0.8"

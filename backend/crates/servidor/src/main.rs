@@ -28,6 +28,8 @@ fn registrar_modulos() -> Resultado<RegistroModulos> {
     registro.registrar(ident::ModuloIdent)?;
     registro.registrar(docs::ModuloDocs)?;
     registro.registrar(terceros::ModuloTerceros)?;
+    registro.registrar(puntos::ModuloPuntos)?;
+    registro.registrar(correo::ModuloCorreo)?;
     // xtask:modulos (no borrar: `cargo xtask nuevo-modulo` añade aquí los módulos nuevos)
     Ok(registro)
 }

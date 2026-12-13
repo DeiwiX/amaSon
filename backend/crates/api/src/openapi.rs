@@ -3,6 +3,7 @@
 use utoipa::openapi::security::{ApiKey, ApiKeyValue, HttpAuthScheme, HttpBuilder, SecurityScheme};
 use utoipa::{Modify, OpenApi};
 
+use crate::correo;
 use crate::error::Problema;
 use crate::estado::InfoModulo;
 use crate::ident;
@@ -88,14 +89,24 @@ impl Modify for Seguridad {
         terceros::consultar_proveedor,
         terceros::modificar_proveedor,
         terceros::dar_de_baja_proveedor,
-        terceros::reactivar_proveedor
+        terceros::reactivar_proveedor,
+        correo::consultar_buzon,
+        correo::buscar_destinatarios,
+        correo::listar_mensajes,
+        correo::enviar_mensaje,
+        correo::leer_mensaje,
+        correo::consultar_hilo,
+        correo::marcar_mensaje,
+        correo::enviar_a_papelera,
+        correo::restaurar_mensaje
     ),
     components(schemas(RespuestaSalud, InfoModulo, Problema)),
     modifiers(&Seguridad),
     tags(
         (name = "nucleo", description = "Estado del servidor y de los módulos"),
         (name = "ident", description = "Sesión, contraseñas, usuarios, roles, permisos, auditoría y parámetros (propuesta, ADR-0010)"),
-        (name = "terceros", description = "Clientes, proveedores y solicitudes de colaboración (propuesta, ADR-0010)")
+        (name = "terceros", description = "Clientes, proveedores y solicitudes de colaboración (propuesta, ADR-0010)"),
+        (name = "correo", description = "Correo corporativo y mensajería interna: el buzón de cada trabajador (propuesta, ADR-0010)")
     )
 )]
 pub struct DocApi;

@@ -32,6 +32,9 @@ pub fn router(estado: EstadoApp) -> Router {
     if estado.modulo_activo(::terceros::CODIGO) {
         v1 = v1.nest("/terceros", crate::terceros::rutas());
     }
+    if estado.modulo_activo(::correo::CODIGO) {
+        v1 = v1.nest("/correo", crate::correo::rutas());
+    }
 
     Router::new()
         .nest("/api/v1", v1)
