@@ -102,7 +102,7 @@ Inventario funcional único, organizado por módulos. Se conserva el identificad
 | **RF-99**  | Filtrar los correos externos y controlar el spam.                                                                                                                                           |
 | **RF-100** | Proporcionar la mensajería interna entre trabajadores mediante el correo corporativo interno; no hay un sistema de mensajería separado (decisión del 11 dic 2026, PI-90). |
 
-**Colaborador y cliente del portal (aclaración del 13 dic 2026).** Un *colaborador* es un tercero externo dado de alta en el sistema como empresa cliente, proveedor o comercio colaborador, ya sea por una solicitud aceptada (RF-98) o por el alta directa del departamento responsable (RF-03, RF-112, RF-17); qué terceros cuentan como colaborador es una definición provisional (PI-114). Un *cliente del portal* es quien se registra para consultar el estado y el historial de sus pedidos (RF-26, RF-70): se registra él mismo (PI-68), no envía solicitud, no interviene en el correo y solo recibe avisos del sistema (PI-77). Como el correo es simulado (PI-86), el correo entrante de un externo se simula con un formulario público «Escribir a amaSón».
+**Colaborador y cliente del portal (aclaración del 13 dic 2026).** Una *empresa colaboradora* es una empresa que quiere utilizar los servicios de amaSón, ser punto de recogida o entrega, o vender sus productos a través de amaSón (definición del Product Owner, PI-114). Pasa a ser *colaborador validado* cuando queda dada de alta en el sistema como empresa cliente, comercio colaborador o proveedor, por una solicitud aceptada (RF-98) o por el alta directa del departamento responsable (RF-03, RF-17, RF-112). Un *cliente del portal* es quien se registra para consultar el estado y el historial de sus pedidos (RF-26, RF-70): se registra él mismo (PI-68), no envía solicitud, no interviene en el correo y solo recibe avisos del sistema (PI-77). Como el correo es simulado (PI-86), el correo entrante de un externo se simula con un formulario público «Escribir a amaSón».
 
 ### 4.4. Clientes, empleados, proveedores y actividad comercial
 
@@ -483,7 +483,7 @@ Registro único de investigación: Resuelto = respuesta suficiente para esta fas
 | **PI-88** | ¿Qué reglas de filtrado, spam, adjuntos y límites debe aplicar el correo? **Respuesta (11 dic 2026; prototipo, pestaña PI):** filtros de spam de gmail por ejemplo | Resuelto |
 | **PI-89** | ¿Qué proceso de alta permite autorizar a un cliente o proveedor como contacto externo? **Respuesta (11 dic 2026; prototipo, pestaña PI):** manual por aministrascion, jefes de dept, super admin **Precisión (13 dic 2026; Product Owner):** el correo de un remitente no registrado se convierte en una solicitud de una cola única; quien la resuelve puede responder al solicitante y este recibe un aviso con el resultado (RF-98). «Jefes de sector» son los jefes de departamento. | Resuelto |
 | **PI-90** | ¿La mensajería interna es independiente del correo? ¿Incluye grupos, adjuntos, historial y avisos? **Respuesta (11 dic 2026; prototipo, pestaña PI):** no, va todo por correo. Confirmado: la mensajería interna es el correo electrónico corporativo (RF-100). | Resuelto |
-| **PI-114** | ¿Qué terceros cuentan como «empresa colaboradora» a efectos del correo y cuáles pasan por solicitud? **Propuesta provisional (13 dic 2026; propuesta de Claude, por confirmar):** es colaborador todo tercero dado de alta como empresa cliente, proveedor o comercio colaborador, por una solicitud aceptada o por el alta directa del departamento responsable; los clientes particulares del portal no lo son. | Parcial |
+| **PI-114** | ¿Qué terceros cuentan como «empresa colaboradora» a efectos del correo y cuáles pasan por solicitud? **Respuesta (13 dic 2026; Product Owner):** es una empresa que quiere utilizar los servicios de amaSón, quiere estar como punto de recogida o entrega, o quiere poder vender sus productos a través de amaSón. En el sistema corresponde a empresa cliente, comercio colaborador y proveedor; los clientes particulares del portal no son colaboradores. | Resuelto |
 
 ### 9.12. Documentación y permisos
 
@@ -559,11 +559,11 @@ Propuesta de orden basada en las prioridades declaradas por gestión y logístic
 | **Cuestiones por investigar** | 112 registradas; respuestas del 11 dic 2026 incorporadas                     |
 | **Módulos identificados**     | 11 bloques funcionales + propuestas                                 |
 | **Roles identificados**       | 13 perfiles iniciales                                               |
-| **Investigación: resuelto**   | 100                                                                  |
-| **Investigación: parcial**    | 11                                                                  |
+| **Investigación: resuelto**   | 101                                                                  |
+| **Investigación: parcial**    | 10                                                                  |
 | **Investigación: pendiente**  | 1                                                                  |
 
-Próximos pasos: acordar un MVP común con Enrique y Fran; responder PI-11, PI-34, PI-58, PI-80 y PI-113; cerrar los parciales (PI-15, 36, 38, 42, 66, 112, 114); validar con un asesor legal PI-112, en especial el plazo de devolución de 3 días frente al desistimiento de 14 días de los consumidores (RN-09, PI-55, PI-56); revisar si PI-72 y PI-110 siguen abiertos. Refinar épicas, historias de usuario y criterios de aceptación; ordenar el Product Backlog y solicitar estimaciones a los Developers.
+Próximos pasos: acordar un MVP común con Enrique y Fran; responder PI-11, PI-34, PI-58, PI-80 y PI-113; cerrar los parciales (PI-15, 36, 38, 42, 66, 112); validar con un asesor legal PI-112, en especial el plazo de devolución de 3 días frente al desistimiento de 14 días de los consumidores (RN-09, PI-55, PI-56); revisar si PI-72 y PI-110 siguen abiertos. Refinar épicas, historias de usuario y criterios de aceptación; ordenar el Product Backlog y solicitar estimaciones a los Developers.
 
 ## Anexo A. Trazabilidad de identificadores fusionados
 
