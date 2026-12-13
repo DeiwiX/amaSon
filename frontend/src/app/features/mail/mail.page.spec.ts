@@ -47,7 +47,7 @@ describe('MailPage (con backend simulado)', () => {
     await settle();
     fixture.detectChanges();
 
-    expect(el.querySelector('app-message-view h2')?.textContent).toContain('#A-2041');
+    expect(el.querySelector('app-message-view h2')?.textContent).toContain('PED-2041');
     expect(el.querySelector('app-side-nav .badge')?.textContent?.trim()).toBe('2');
   });
 

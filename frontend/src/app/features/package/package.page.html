@@ -2,27 +2,27 @@
   <div class="brand"><span class="logo"><app-icon name="logo" [size]="20" [stroke]="2.2" /></span>amaSón</div>
   <div class="claim">
     <div class="steps"><span class="step on"></span><span class="step"></span></div>
-    <h2>Empieza por tu paquete.</h2>
-    <p>Introduce su ID y sigue su recorrido, sin necesidad de cuenta.</p>
+    <h2>Sigue tu pedido.</h2>
+    <p>Escribe el número de pedido y mira dónde está, sin necesidad de cuenta.</p>
   </div>
 </section>
 
 <main>
   <form class="panel" (submit)="submit($event)" novalidate>
     <span class="pkg-ic"><app-icon name="box" [size]="26" [stroke]="1.9" /></span>
-    <h1>ID del paquete</h1>
-    <p class="sub">Lo encontrarás en la etiqueta del envío o en el correo de confirmación.</p>
+    <h1>Número de pedido</h1>
+    <p class="sub">Lo encontrarás en el correo de confirmación del pedido.</p>
 
-    <label for="pkg">ID del paquete</label>
+    <label for="pkg">Número de pedido</label>
     <input id="pkg" class="input mono" [class.invalid]="shake()" type="text" inputmode="text" autocomplete="off" autocapitalize="characters"
-           spellcheck="false" placeholder="AMS-2041" [value]="value()" (input)="onInput($any($event.target).value)"
+           spellcheck="false" placeholder="PED-2041" [value]="value()" (input)="onInput($any($event.target).value)"
            [attr.aria-invalid]="!!error()" [attr.aria-describedby]="error() ? 'pkg-error' : 'pkg-hint'" autofocus>
-    <span id="pkg-hint" class="hint">Formato: letras, guion y número. Por ejemplo, AMS-2041.</span>
+    <span id="pkg-hint" class="hint">Formato: letras, guion y número. Por ejemplo, PED-2041.</span>
 
     @if (error(); as err) { <p id="pkg-error" role="alert" class="error">{{ err }}</p> }
 
     @if (!trackingAvailable) {
-      <p class="notice" role="status">El seguimiento de paquetes estará disponible cuando el servidor tenga el módulo de envíos.</p>
+      <p class="notice" role="status">El seguimiento de pedidos estará disponible cuando el servidor tenga el módulo de envíos.</p>
     }
 
     <button type="submit" class="primary" [disabled]="loading() || !trackingAvailable">
@@ -34,8 +34,8 @@
     @if (demoPackages.length) {
       <div class="demo">
         <strong>Modo simulado</strong>
-        <span>Paquetes de prueba: {{ demoPackages.join(', ') }} (el primero va en directo).</span>
-        <button type="button" (click)="onInput(demoPackages[0])">Usar un paquete de prueba</button>
+        <span>Pedidos de prueba: {{ demoPackages.join(', ') }} (el primero va en directo).</span>
+        <button type="button" (click)="onInput(demoPackages[0])">Usar un pedido de prueba</button>
       </div>
     }
   </form>

@@ -9,7 +9,7 @@ import { TrackingPage } from './tracking.page';
 
 const settle = () => new Promise((r) => setTimeout(r, 20));
 
-describe('Seguimiento público del paquete (backend simulado)', () => {
+describe('Seguimiento público por número de pedido (backend simulado)', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
       imports: [TrackingPage],
@@ -19,21 +19,24 @@ describe('Seguimiento público del paquete (backend simulado)', () => {
   });
 
   it('se consulta sin iniciar sesión y activa el directo con menos de 7 paradas', async () => {
-    const t = await firstValueFrom(TestBed.inject(TrackingApi).get('AMS-2038'));
+    const t = await firstValueFrom(TestBed.inject(TrackingApi).get('PED-2038'));
     expect(t.live.stopsRemaining).toBe(5);
     expect(t.live.enabled).toBe(true);
     expect(t.live.vehicle).not.toBeNull();
     expect(t.notification.sent).toBe(true);
+    expect(t.orderNumber).toBe('PED-2038');
+    expect(t.trackingCode).toBe('AMS-2038');
   });
 
   it('con 7 paradas o más muestra el aviso en lugar del mapa', async () => {
     const fixture = TestBed.createComponent(TrackingPage);
-    fixture.componentRef.setInput('id', 'AMS-2017');
+    fixture.componentRef.setInput('id', 'PED-2017');
     fixture.detectChanges();
     await settle();
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelector('.code')?.textContent).toContain('AMS-2017');
+    expect(el.querySelector('.code')?.textContent).toContain('PED-2017');
+    expect(el.textContent).toContain('Envío AMS-2017');
     expect(el.querySelector('.wait')?.textContent).toContain('12 paradas');
     expect(el.querySelector('app-live-map')).toBeNull();
     fixture.destroy();
@@ -41,14 +44,14 @@ describe('Seguimiento público del paquete (backend simulado)', () => {
 
   it('el recorrido gráfico marca la etapa actual y la furgoneta en el tramo de reparto', async () => {
     const fixture = TestBed.createComponent(TrackingPage);
-    fixture.componentRef.setInput('id', 'AMS-2041');
+    fixture.componentRef.setInput('id', 'PED-2041');
     fixture.detectChanges();
     await settle();
     fixture.detectChanges();
     const steps = [...(fixture.nativeElement as HTMLElement).querySelectorAll('app-journey li')];
     expect(steps.map((li) => li.className)).toEqual(['done', 'now', 'next', 'next']);
     expect(steps[1].textContent).toContain('En almacén');
-    fixture.componentRef.setInput('id', 'AMS-2017');
+    fixture.componentRef.setInput('id', 'PED-2017');
     fixture.detectChanges();
     await settle();
     fixture.detectChanges();
@@ -58,12 +61,12 @@ describe('Seguimiento público del paquete (backend simulado)', () => {
     fixture.destroy();
   });
 
-  it('un ID desconocido muestra el error', async () => {
+  it('un número desconocido muestra el error', async () => {
     const fixture = TestBed.createComponent(TrackingPage);
-    fixture.componentRef.setInput('id', 'AMS-9999');
+    fixture.componentRef.setInput('id', 'PED-9999');
     fixture.detectChanges();
     await settle();
     fixture.detectChanges();
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('No encontramos ningún paquete');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('No encontramos ningún pedido');
   });
 });

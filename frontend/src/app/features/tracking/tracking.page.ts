@@ -12,7 +12,7 @@ import { Tracking, TrackingApi } from './tracking.api';
 const REFRESH_MS = 4_000;
 
 /**
- * Seguimiento PÚBLICO del paquete: se llega tras introducir el ID, sin iniciar sesión.
+ * Seguimiento PÚBLICO por número de pedido (RF-26, PI-70): sin iniciar sesión ni código de verificación.
  * Si quedan menos de N paradas (parámetro seguimiento.umbral_paradas, 7 por defecto)
  * hasta la del paquete, se muestra el mapa en directo con la ruta (OSRM/OpenStreetMap).
  */
@@ -58,7 +58,7 @@ export class TrackingPage {
     clearTimeout(this.timer);
     this.api.get(id).subscribe({
       next: (t) => {
-        this.packages.remember(t.trackingCode);
+        this.packages.remember(t.orderNumber);
         this.data.set(t);
         // Mientras siga en reparto, se refresca (en directo cada 4 s; si no, cada 30 s para ver si se activa).
         if (!t.status.final && t.live.stopsRemaining !== null) {

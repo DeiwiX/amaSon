@@ -9,8 +9,8 @@ import { PERMISOS_POR_ROL, TODOS_LOS_PERMISOS } from './matriz-permisos';
 /** Rutas de sesión: un 401 en ellas es la respuesta esperada, no una sesión caducada. */
 export const SESSION_PATHS = ['/ident/sesion', '/modulos', '/salud'];
 
-/** Rutas públicas por prefijo (seguimiento de paquetes, sin sesión). [PROPUESTA: aún no están en el backend] */
-export const PUBLIC_PATH_PREFIXES = ['/packages/', '/tracking/'];
+/** Rutas públicas por prefijo (seguimiento por número de pedido, sin sesión). [PROPUESTA: aún no están en el backend] */
+export const PUBLIC_PATH_PREFIXES = ['/seguimiento/'];
 
 /**
  * Sesión web con el backend real (ADR-0009): la identifica la cookie HttpOnly `amason_sesion`,

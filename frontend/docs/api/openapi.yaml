@@ -33,37 +33,21 @@ security:
   - bearerAuth: []
 
 paths:
-  /tracking/{packageId}:
+  /seguimiento/pedidos/{numero}:
     get:
       tags: [auth]
-      summary: '[PROPUESTA] Seguimiento público del paquete (sin sesión). En directo si quedan menos de 7 paradas'
+      summary: '[PROPUESTA] Seguimiento público por número de pedido (sin sesión ni código). En directo si quedan menos de 7 paradas'
+      description: |
+        Decisión del Product Owner del 13 dic 2026: basta el número de pedido, sin el código por
+        correo del PI-71 (RF-26, PI-70). Debe limitar intentos (429) para evitar enumeración.
       security: []
       parameters:
-        - { name: packageId, in: path, required: true, schema: { type: string }, example: AMS-2038 }
+        - { name: numero, in: path, required: true, schema: { type: string }, example: PED-2038 }
       responses:
-        '200': { description: 'Estado, historial y bloque live (paradas restantes, furgoneta, recorrido OSRM, minutos estimados). Ver src/app/features/tracking/tracking.api.ts' }
-        '404': { description: Paquete no encontrado (PACKAGE_NOT_FOUND) }
+        '200': { description: 'Número de pedido, código del envío, estado, historial y bloque live (paradas restantes, furgoneta, recorrido, minutos estimados). Ver src/app/features/tracking/tracking.api.ts' }
+        '404': { description: Pedido no encontrado (no_encontrado) }
         '429': { description: Demasiadas consultas }
 
-  /packages/{packageId}/exists:
-    get:
-      tags: [auth]
-      summary: Comprueba que existe un paquete (primera pantalla de la app)
-      description: |
-        [VALIDAR] Paso previo al inicio de sesión: el usuario introduce el ID del
-        paquete y, si existe, se le pide el usuario. Público y sin datos del
-        paquete en la respuesta, para no revelar información sin sesión.
-        Debe tener limitación de intentos (429) para evitar enumeración de IDs.
-      security: []
-      parameters:
-        - name: packageId
-          in: path
-          required: true
-          schema: { type: string, pattern: '^[A-Za-z]{2,4}-?\\d{4,10}$', example: AMS-2041 }
-      responses:
-        '204': { description: El paquete existe }
-        '404': { description: No existe ningún paquete con ese ID, content: { application/problem+json: { schema: { $ref: '#/components/schemas/Problem' } } } }
-        '429': { description: Demasiados intentos }
   /mail/folders:
     get:
       tags: [mail]

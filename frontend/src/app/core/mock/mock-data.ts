@@ -7,7 +7,8 @@ import { Message, Recipient } from '../../features/mail/data/mail.models';
 export const MOCK_PASSWORD = 'amason-demo-2026';
 
 /** IDs de paquete ficticios que reconoce el backend simulado. */
-export const MOCK_PACKAGES = ['AMS-2041', 'AMS-2038', 'AMS-2017'];
+/** Pedidos de prueba y el envío que los lleva (pedido comercial ≠ envío, RF-18). */
+export const MOCK_PEDIDOS: Record<string, string> = { 'PED-2038': 'AMS-2038', 'PED-2017': 'AMS-2017', 'PED-2041': 'AMS-2041' };
 
 /**
  * Cuentas ficticias con los roles y departamentos del backend real (ident_rol, ident_departamento).
@@ -101,16 +102,16 @@ export function seedMessages(): Message[] {
     msg({
       id: 'm-1001',
       from: addr(lucia),
-      subject: 'Pedido #A-2041 preparado en el muelle 2',
-      bodyText: 'Hola Ernesto:\n\nEl pedido #A-2041 ya está preparado en el muelle 2. ¿Confirmas que sale hoy en la ruta de la tarde?\n\nUn saludo,\nLucía',
+      subject: 'Pedido PED-2041 preparado en el muelle 2',
+      bodyText: 'Hola Ernesto:\n\nEl pedido PED-2041 ya está preparado en el muelle 2. ¿Confirmas que sale hoy en la ruta de la tarde?\n\nUn saludo,\nLucía',
       sentAt: '2026-12-11T09:42:00Z',
     }),
     msg({
       id: 'm-1002',
       from: addr(daniel),
       to: [addr(logistica), addr(ernesto)],
-      subject: 'Dirección del pedido #A-2038',
-      bodyText: '¿Alguien de Gestión puede confirmar la dirección de entrega del #A-2038? El cliente ha llamado para cambiarla.',
+      subject: 'Dirección del pedido PED-2038',
+      bodyText: '¿Alguien de Gestión puede confirmar la dirección de entrega del PED-2038? El cliente ha llamado para cambiarla.',
       sentAt: '2026-12-11T09:15:00Z',
     }),
     msg({
@@ -127,8 +128,8 @@ export function seedMessages(): Message[] {
     msg({
       id: 'm-1004',
       from: addr(sergio),
-      subject: 'Re: Entrega del #A-2017 por la tarde',
-      bodyText: 'Anotado, paso el #A-2017 al final de la ruta para entregarlo después de las 16:00.',
+      subject: 'Re: Entrega del PED-2017 por la tarde',
+      bodyText: 'Anotado, paso el PED-2017 al final de la ruta para entregarlo después de las 16:00.',
       sentAt: '2026-12-08T11:10:00Z',
       isRead: true,
     }),
@@ -156,8 +157,8 @@ export function seedMessages(): Message[] {
       folderId: 'sent',
       from: addr(ernesto),
       to: [addr(sergio)],
-      subject: 'Entrega del #A-2017 por la tarde',
-      bodyText: 'Sergio, el cliente del #A-2017 pide la entrega después de las 16:00. ¿Puedes reorganizar la ruta?',
+      subject: 'Entrega del PED-2017 por la tarde',
+      bodyText: 'Sergio, el cliente del PED-2017 pide la entrega después de las 16:00. ¿Puedes reorganizar la ruta?',
       sentAt: '2026-12-08T11:04:00Z',
       threadId: 'm-1004',
       isRead: true,
