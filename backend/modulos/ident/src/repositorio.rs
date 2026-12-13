@@ -593,12 +593,13 @@ pub struct FilaAsignacion {
     pub usuario_id: u64,
     pub rol: String,
     pub departamento: Option<String>,
+    pub departamento_id: Option<u64>,
     pub desde: NaiveDate,
     pub hasta: Option<NaiveDate>,
 }
 
 const SELECT_ASIGNACION: &str = "SELECT ur.id, ur.usuario_id, r.codigo AS rol, \
-     d.codigo AS departamento, ur.desde, ur.hasta \
+     d.codigo AS departamento, ur.departamento_id, ur.desde, ur.hasta \
      FROM ident_usuario_rol ur \
      JOIN ident_rol r ON r.id = ur.rol_id \
      LEFT JOIN ident_departamento d ON d.id = ur.departamento_id";
@@ -971,4 +972,68 @@ pub async fn borrar_concesion(conexion: &mut MySqlConnection, id: u64) -> Result
         .execute(conexion)
         .await?;
     Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Apoyo a la consulta de auditoría
+// ---------------------------------------------------------------------------------------------
+
+/// Departamento del usuario si tiene roles vigentes en uno solo; `None` si no tiene o son varios.
+/// Sirve para anotar en la auditoría a qué departamento afecta un cambio sobre ese usuario.
+pub async fn departamento_unico_de_usuario(
+    conexion: &mut MySqlConnection,
+    usuario_id: u64,
+) -> Resultado<Option<u64>> {
+    let filas: Vec<(u64,)> = sqlx::query_as(
+        "SELECT DISTINCT departamento_id FROM ident_usuario_rol \
+         WHERE usuario_id = ? AND departamento_id IS NOT NULL \
+           AND desde <= UTC_DATE() AND (hasta IS NULL OR hasta >= UTC_DATE()) LIMIT 2",
+    )
+    .bind(usuario_id)
+    .fetch_all(conexion)
+    .await?;
+    Ok(match filas.as_slice() {
+        [(unico,)] => Some(*unico),
+        _ => None,
+    })
+}
+
+/// Usuarios con algún rol vigente hoy en alguno de esos departamentos.
+pub async fn usuarios_con_rol_en(
+    conexion: &mut MySqlConnection,
+    departamentos: &[u64],
+) -> Resultado<Vec<u64>> {
+    if departamentos.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut consulta = QueryBuilder::new(
+        "SELECT DISTINCT usuario_id FROM ident_usuario_rol \
+         WHERE desde <= UTC_DATE() AND (hasta IS NULL OR hasta >= UTC_DATE()) \
+           AND departamento_id IN (",
+    );
+    let mut lista = consulta.separated(", ");
+    for id in departamentos {
+        lista.push_bind(*id);
+    }
+    consulta.push(") ORDER BY usuario_id");
+    let filas: Vec<(u64,)> = consulta.build_query_as().fetch_all(conexion).await?;
+    Ok(filas.into_iter().map(|(id,)| id).collect())
+}
+
+/// Correo y nombre de varios usuarios: (id, login, nombre visible).
+pub async fn nombres_de_usuarios(
+    conexion: &mut MySqlConnection,
+    usuarios: &[u64],
+) -> Resultado<Vec<(u64, String, String)>> {
+    if usuarios.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut consulta =
+        QueryBuilder::new("SELECT id, login, nombre_visible FROM ident_usuario WHERE id IN (");
+    let mut lista = consulta.separated(", ");
+    for id in usuarios {
+        lista.push_bind(*id);
+    }
+    consulta.push(")");
+    Ok(consulta.build_query_as().fetch_all(conexion).await?)
 }
