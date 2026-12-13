@@ -62,7 +62,7 @@ fn consulta_no_valida(rechazo: &QueryRejection) -> Response {
 }
 
 /// Un identificador que no es un número no puede existir: 404, no 400.
-fn id_de(texto: &str, que: &str) -> Result<u64, ErrorApi> {
+pub(super) fn id_de(texto: &str, que: &str) -> Result<u64, ErrorApi> {
     texto
         .parse()
         .map_err(|_| ErrorApi(ErrorNucleo::NoEncontrado(que.into())))

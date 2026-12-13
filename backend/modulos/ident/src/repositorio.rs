@@ -683,3 +683,292 @@ pub async fn terminar_asignacion(
     }
     Ok(())
 }
+
+// ---------------------------------------------------------------------------------------------
+// Roles, catálogo de permisos y concesiones
+// ---------------------------------------------------------------------------------------------
+
+/// Fila de `ident_rol`.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaRol {
+    pub id: u64,
+    pub codigo: String,
+    pub nombre: String,
+    pub descripcion: Option<String>,
+    pub es_sistema: bool,
+    pub estado: String,
+}
+
+const SELECT_ROL: &str =
+    "SELECT id, codigo, nombre, descripcion, es_sistema, estado FROM ident_rol";
+
+/// Todos los roles, de alta y de baja, por código.
+pub async fn roles(conexion: &mut MySqlConnection) -> Resultado<Vec<FilaRol>> {
+    Ok(
+        sqlx::query_as::<_, FilaRol>(sqlx::AssertSqlSafe(format!("{SELECT_ROL} ORDER BY codigo")))
+            .fetch_all(conexion)
+            .await?,
+    )
+}
+
+/// Un rol por su código, bloqueado hasta el final de la transacción.
+pub async fn rol_por_codigo_bloqueando(
+    conexion: &mut MySqlConnection,
+    codigo: &str,
+) -> Resultado<Option<FilaRol>> {
+    Ok(sqlx::query_as::<_, FilaRol>(sqlx::AssertSqlSafe(format!(
+        "{SELECT_ROL} WHERE codigo = ? FOR UPDATE"
+    )))
+    .bind(codigo)
+    .fetch_optional(conexion)
+    .await?)
+}
+
+/// Crea un rol que no es de sistema. Devuelve su identificador.
+pub async fn crear_rol(
+    conexion: &mut MySqlConnection,
+    codigo: &str,
+    nombre: &str,
+    descripcion: Option<&str>,
+    creado_por: u64,
+) -> Resultado<u64> {
+    let r = sqlx::query(
+        "INSERT INTO ident_rol (codigo, nombre, descripcion, es_sistema, creado_por) \
+         VALUES (?, ?, ?, FALSE, ?)",
+    )
+    .bind(codigo)
+    .bind(nombre)
+    .bind(descripcion)
+    .bind(creado_por)
+    .execute(conexion)
+    .await?;
+    Ok(r.last_insert_id())
+}
+
+/// Cambia el nombre y la descripción de un rol.
+pub async fn modificar_rol(
+    conexion: &mut MySqlConnection,
+    rol_id: u64,
+    nombre: &str,
+    descripcion: Option<&str>,
+    actualizado_por: u64,
+) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE ident_rol SET nombre = ?, descripcion = ?, \
+         actualizado_en = UTC_TIMESTAMP(3), actualizado_por = ? WHERE id = ?",
+    )
+    .bind(nombre)
+    .bind(descripcion)
+    .bind(actualizado_por)
+    .bind(rol_id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+/// Da de baja (`alta = false`) o reactiva un rol. La baja guarda la fecha; el alta la borra.
+pub async fn cambiar_estado_rol(
+    conexion: &mut MySqlConnection,
+    rol_id: u64,
+    alta: bool,
+    actualizado_por: u64,
+) -> Resultado<()> {
+    let sql = if alta {
+        "UPDATE ident_rol SET estado = 'alta', fecha_baja = NULL, motivo_baja = NULL, \
+         actualizado_en = UTC_TIMESTAMP(3), actualizado_por = ? WHERE id = ?"
+    } else {
+        "UPDATE ident_rol SET estado = 'baja', fecha_baja = UTC_DATE(), \
+         actualizado_en = UTC_TIMESTAMP(3), actualizado_por = ? WHERE id = ?"
+    };
+    sqlx::query(sql)
+        .bind(actualizado_por)
+        .bind(rol_id)
+        .execute(conexion)
+        .await?;
+    Ok(())
+}
+
+/// Usuarios con el rol asignado y sin caducar (vigente hoy o con inicio futuro). Bloquea las
+/// asignaciones leídas para que no se asigne el rol mientras se da de baja.
+pub async fn contar_titulares_de_rol(
+    conexion: &mut MySqlConnection,
+    rol_id: u64,
+) -> Resultado<u64> {
+    let filas: Vec<(u64,)> = sqlx::query_as(
+        "SELECT DISTINCT usuario_id FROM ident_usuario_rol \
+         WHERE rol_id = ? AND (hasta IS NULL OR hasta >= UTC_DATE()) FOR UPDATE",
+    )
+    .bind(rol_id)
+    .fetch_all(conexion)
+    .await?;
+    Ok(filas.len() as u64)
+}
+
+/// Fila de `ident_departamento`.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaDepartamento {
+    pub id: u64,
+    pub codigo: String,
+    pub nombre: String,
+    pub estado: String,
+}
+
+/// Todos los departamentos, por código.
+pub async fn departamentos(conexion: &mut MySqlConnection) -> Resultado<Vec<FilaDepartamento>> {
+    Ok(sqlx::query_as::<_, FilaDepartamento>(
+        "SELECT id, codigo, nombre, estado FROM ident_departamento ORDER BY codigo",
+    )
+    .fetch_all(conexion)
+    .await?)
+}
+
+/// Fila de `ident_permiso`.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaPermiso {
+    pub id: u64,
+    pub codigo: String,
+    pub modulo: String,
+    pub descripcion: Option<String>,
+    pub sensible: bool,
+}
+
+/// Catálogo de permisos, por código; opcionalmente solo los de un módulo.
+pub async fn permisos(
+    conexion: &mut MySqlConnection,
+    modulo: Option<&str>,
+) -> Resultado<Vec<FilaPermiso>> {
+    Ok(sqlx::query_as::<_, FilaPermiso>(
+        "SELECT id, codigo, modulo, descripcion, sensible FROM ident_permiso \
+         WHERE (? IS NULL OR modulo = ?) ORDER BY codigo",
+    )
+    .bind(modulo)
+    .bind(modulo)
+    .fetch_all(conexion)
+    .await?)
+}
+
+/// Un permiso del catálogo por su código.
+pub async fn permiso_por_codigo(
+    conexion: &mut MySqlConnection,
+    codigo: &str,
+) -> Resultado<Option<FilaPermiso>> {
+    Ok(sqlx::query_as::<_, FilaPermiso>(
+        "SELECT id, codigo, modulo, descripcion, sensible FROM ident_permiso WHERE codigo = ?",
+    )
+    .bind(codigo)
+    .fetch_optional(conexion)
+    .await?)
+}
+
+/// Identificador de un departamento de alta, dado su código.
+pub async fn departamento_de_alta(
+    conexion: &mut MySqlConnection,
+    codigo: &str,
+) -> Resultado<Option<u64>> {
+    let fila: Option<(u64,)> =
+        sqlx::query_as("SELECT id FROM ident_departamento WHERE codigo = ? AND estado = 'alta'")
+            .bind(codigo)
+            .fetch_optional(conexion)
+            .await?;
+    Ok(fila.map(|(id,)| id))
+}
+
+/// Concesión de un permiso a un rol, con los códigos ya resueltos.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaConcesion {
+    pub id: u64,
+    pub rol_id: u64,
+    pub permiso: String,
+    pub sensible: bool,
+    pub departamento: Option<String>,
+    pub ambito: String,
+}
+
+const SELECT_CONCESION: &str = "SELECT rp.id, rp.rol_id, p.codigo AS permiso, p.sensible, \
+     d.codigo AS departamento, rp.ambito \
+     FROM ident_rol_permiso rp \
+     JOIN ident_permiso p ON p.id = rp.permiso_id \
+     LEFT JOIN ident_departamento d ON d.id = rp.departamento_id";
+
+/// Concesiones de un rol, por permiso y departamento.
+pub async fn concesiones_de_rol(
+    conexion: &mut MySqlConnection,
+    rol_id: u64,
+) -> Resultado<Vec<FilaConcesion>> {
+    Ok(
+        sqlx::query_as::<_, FilaConcesion>(sqlx::AssertSqlSafe(format!(
+            "{SELECT_CONCESION} WHERE rp.rol_id = ? ORDER BY p.codigo, d.codigo"
+        )))
+        .bind(rol_id)
+        .fetch_all(conexion)
+        .await?,
+    )
+}
+
+/// Una concesión por su identificador, bloqueada hasta el final de la transacción.
+pub async fn concesion_por_id_bloqueando(
+    conexion: &mut MySqlConnection,
+    id: u64,
+) -> Resultado<Option<FilaConcesion>> {
+    Ok(
+        sqlx::query_as::<_, FilaConcesion>(sqlx::AssertSqlSafe(format!(
+            "{SELECT_CONCESION} WHERE rp.id = ? FOR UPDATE"
+        )))
+        .bind(id)
+        .fetch_optional(conexion)
+        .await?,
+    )
+}
+
+/// Indica si el rol ya tiene el permiso para ese departamento (o para cualquiera, si es `None`).
+pub async fn existe_concesion(
+    conexion: &mut MySqlConnection,
+    rol_id: u64,
+    permiso_id: u64,
+    departamento_id: Option<u64>,
+) -> Resultado<bool> {
+    let fila: Option<(u64,)> = sqlx::query_as(
+        "SELECT id FROM ident_rol_permiso \
+         WHERE rol_id = ? AND permiso_id = ? AND departamento_clave = COALESCE(?, 0)",
+    )
+    .bind(rol_id)
+    .bind(permiso_id)
+    .bind(departamento_id)
+    .fetch_optional(conexion)
+    .await?;
+    Ok(fila.is_some())
+}
+
+/// Concede un permiso a un rol. Devuelve el identificador de la concesión.
+pub async fn crear_concesion(
+    conexion: &mut MySqlConnection,
+    rol_id: u64,
+    permiso_id: u64,
+    departamento_id: Option<u64>,
+    ambito: Ambito,
+    concedido_por: u64,
+) -> Resultado<u64> {
+    let r = sqlx::query(
+        "INSERT INTO ident_rol_permiso \
+         (rol_id, permiso_id, departamento_id, ambito, concedido_por, creado_por) \
+         VALUES (?, ?, ?, ?, ?, ?)",
+    )
+    .bind(rol_id)
+    .bind(permiso_id)
+    .bind(departamento_id)
+    .bind(ambito.como_texto())
+    .bind(concedido_por)
+    .bind(concedido_por)
+    .execute(conexion)
+    .await?;
+    Ok(r.last_insert_id())
+}
+
+/// Retira una concesión.
+pub async fn borrar_concesion(conexion: &mut MySqlConnection, id: u64) -> Resultado<()> {
+    sqlx::query("DELETE FROM ident_rol_permiso WHERE id = ?")
+        .bind(id)
+        .execute(conexion)
+        .await?;
+    Ok(())
+}
