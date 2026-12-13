@@ -37,9 +37,11 @@ use crate::estado::EstadoApp;
 
 mod auditoria;
 mod gestion;
+mod parametros;
 mod roles;
 pub use auditoria::*;
 pub use gestion::*;
+pub use parametros::*;
 pub use roles::*;
 
 /// Nombre de la cookie de sesión web.
@@ -64,6 +66,7 @@ pub fn rutas() -> Router<EstadoApp> {
         .merge(gestion::rutas())
         .merge(roles::rutas())
         .merge(auditoria::rutas())
+        .merge(parametros::rutas())
 }
 
 // ---------------------------------------------------------------------------------------------

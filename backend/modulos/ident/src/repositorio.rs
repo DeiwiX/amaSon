@@ -475,6 +475,59 @@ pub async fn cambiar_estado_usuario(
     Ok(())
 }
 
+/// Indica si otro usuario distinto de `salvo_usuario` tiene ya ese login.
+pub async fn existe_login_de_otro(
+    conexion: &mut MySqlConnection,
+    login: &str,
+    salvo_usuario: u64,
+) -> Resultado<bool> {
+    let fila: Option<(u64,)> =
+        sqlx::query_as("SELECT id FROM ident_usuario WHERE login = ? AND id <> ?")
+            .bind(login)
+            .bind(salvo_usuario)
+            .fetch_optional(conexion)
+            .await?;
+    Ok(fila.is_some())
+}
+
+/// Cambia el correo y el nombre visible de un usuario.
+pub async fn modificar_usuario(
+    conexion: &mut MySqlConnection,
+    usuario_id: u64,
+    login: &str,
+    nombre_visible: &str,
+    actualizado_por: u64,
+) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE ident_usuario SET login = ?, nombre_visible = ?, \
+         actualizado_en = UTC_TIMESTAMP(3), actualizado_por = ? WHERE id = ?",
+    )
+    .bind(login)
+    .bind(nombre_visible)
+    .bind(actualizado_por)
+    .bind(usuario_id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+/// Borra definitivamente a un usuario, con sus roles y sus sesiones (PI-98).
+///
+/// Devuelve `false`, sin borrar nada, si otros registros lo citan (roles o permisos que concedió,
+/// jefatura de un departamento, datos de otros módulos): esos registros no se pueden perder
+/// (RNF-08).
+pub async fn eliminar_usuario(conexion: &mut MySqlConnection, usuario_id: u64) -> Resultado<bool> {
+    let borrado = sqlx::query("DELETE FROM ident_usuario WHERE id = ?")
+        .bind(usuario_id)
+        .execute(conexion)
+        .await;
+    match borrado {
+        Ok(_) => Ok(true),
+        Err(sqlx::Error::Database(e)) if e.is_foreign_key_violation() => Ok(false),
+        Err(e) => Err(e.into()),
+    }
+}
+
 /// Cuenta los usuarios activos con el rol vigente, sin contar a `salvo_usuario`. Bloquea las
 /// asignaciones leídas para que dos operaciones simultáneas no dejen el rol sin titulares.
 pub async fn contar_activos_con_rol(

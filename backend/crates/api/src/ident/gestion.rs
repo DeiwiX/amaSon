@@ -11,7 +11,9 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use chrono::{NaiveDate, SecondsFormat, Utc};
-use ident::gestion::{EstadoUsuario, FiltroUsuarios, NuevaAsignacion, ResumenUsuario};
+use ident::gestion::{
+    CambiosUsuario, EstadoUsuario, FiltroUsuarios, NuevaAsignacion, ResumenUsuario,
+};
 use nucleo::ErrorNucleo;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -25,7 +27,11 @@ use crate::estado::EstadoApp;
 pub(super) fn rutas() -> Router<EstadoApp> {
     Router::new()
         .route("/usuarios", get(listar_usuarios))
-        .route("/usuarios/{id}", delete(dar_de_baja_usuario))
+        .route(
+            "/usuarios/{id}",
+            delete(dar_de_baja_usuario).patch(modificar_usuario),
+        )
+        .route("/usuarios/{id}/eliminar", post(eliminar_usuario))
         .route("/usuarios/{id}/reactivar", post(reactivar_usuario))
         .route("/usuarios/{id}/roles", post(asignar_rol))
         .route("/usuarios/{id}/roles/{asignacion_id}", delete(retirar_rol))
@@ -177,6 +183,15 @@ pub struct PaginaUsuarios {
     pub total: u64,
 }
 
+/// Cambios sobre un usuario. Lo que no se envía no se toca.
+#[derive(Deserialize, ToSchema)]
+pub struct PeticionModificarUsuario {
+    /// Correo con el que entra.
+    #[schema(example = "ana.lopez@amason.example")]
+    pub correo: Option<String>,
+    pub nombre_visible: Option<String>,
+}
+
 /// Rol que se asigna a un usuario.
 #[derive(Deserialize, ToSchema)]
 pub struct PeticionAsignarRol {
@@ -238,6 +253,86 @@ pub async fn listar_usuarios(
         tam: pagina.tam,
         total: pagina.total,
     }))
+}
+
+/// Cambia el correo o el nombre de un usuario (permiso `ident.usuarios_modificar`).
+///
+/// Un jefe solo modifica a quienes trabajan únicamente en su departamento, y solo un
+/// superadministrador modifica a otro. La contraseña, el estado y los roles tienen sus propias
+/// rutas.
+#[utoipa::path(
+    patch,
+    path = "/api/v1/ident/usuarios/{id}",
+    tag = "ident",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("id" = String, Path, description = "Identificador del usuario")),
+    request_body = PeticionModificarUsuario,
+    responses(
+        (status = 204, description = "Usuario modificado"),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso sobre ese usuario", body = crate::error::Problema),
+        (status = 404, description = "El usuario no existe", body = crate::error::Problema),
+        (status = 409, description = "Ya existe otro usuario con ese correo", body = crate::error::Problema),
+        (status = 422, description = "Correo o nombre no válidos, o no se envía ningún cambio", body = crate::error::Problema)
+    )
+)]
+pub async fn modificar_usuario(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(id): Path<String>,
+    Cuerpo(peticion): Cuerpo<PeticionModificarUsuario>,
+) -> Result<StatusCode, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let id = id_de(&id, "usuario")?;
+    servicio(&estado)
+        .modificar_usuario(
+            &actual.sesion.sujeto,
+            id,
+            &CambiosUsuario {
+                login: peticion.correo.as_deref(),
+                nombre_visible: peticion.nombre_visible.as_deref(),
+            },
+        )
+        .await
+        .map_err(|e| match e {
+            // El dominio llama «login» a lo que el contrato llama «correo».
+            ErrorNucleo::Validacion { campo, mensaje } if campo == "login" => {
+                ErrorNucleo::validacion("correo", mensaje)
+            }
+            otro => otro,
+        })?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Elimina definitivamente a un usuario (permiso `ident.usuarios_eliminar`).
+///
+/// No tiene vuelta atrás: el usuario debe estar ya dado de baja. Si figura en otros registros
+/// que hay que conservar, no se elimina y se queda de baja.
+#[utoipa::path(
+    post,
+    path = "/api/v1/ident/usuarios/{id}/eliminar",
+    tag = "ident",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("id" = String, Path, description = "Identificador del usuario")),
+    responses(
+        (status = 204, description = "Usuario eliminado"),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "El usuario no existe", body = crate::error::Problema),
+        (status = 409, description = "No está dado de baja, o figura en registros que hay que conservar", body = crate::error::Problema)
+    )
+)]
+pub async fn eliminar_usuario(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(id): Path<String>,
+) -> Result<StatusCode, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let id = id_de(&id, "usuario")?;
+    servicio(&estado)
+        .eliminar_usuario(&actual.sesion.sujeto, id)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Da de baja a un usuario y cierra sus sesiones (permiso `ident.usuarios_dar_baja`).

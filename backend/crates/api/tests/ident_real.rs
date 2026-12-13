@@ -860,6 +860,170 @@ async fn sesion_contrasena_y_altas_por_http() {
     .await;
     assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.cuerpo);
 
+    // --- Modificar y eliminar usuarios: correo y nombre; eliminar exige la baja previa (P-08).
+    let r = pedir(
+        &app,
+        Method::POST,
+        usuarios,
+        Con::Cookie(&cookie),
+        Some(alta(
+            "prueba-api-temporal@amason.example",
+            "COMPRAS",
+            "COMP",
+        )),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.cuerpo);
+    let temporal = format!(
+        "{usuarios}/{}",
+        r.cuerpo["id"].as_str().expect("id como texto")
+    );
+    let r = pedir(
+        &app,
+        Method::PATCH,
+        &temporal,
+        Con::Cookie(&cookie),
+        Some(json!({ "correo": "Prueba-API-Temp@amason.example", "nombre_visible": "Temporal" })),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.cuerpo);
+    let r = pedir(
+        &app,
+        Method::GET,
+        &format!("{usuarios}?buscar=prueba-api-temp@"),
+        Con::Cookie(&cookie),
+        None,
+    )
+    .await;
+    assert_eq!(r.cuerpo["total"], 1, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["datos"][0]["nombre_visible"], "Temporal");
+    let r = pedir(
+        &app,
+        Method::PATCH,
+        &temporal,
+        Con::Cookie(&cookie),
+        Some(json!({ "correo": "sin-arroba" })),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(r.cuerpo["campo"], "correo");
+    let r = pedir(
+        &app,
+        Method::PATCH,
+        &temporal,
+        Con::Cookie(&cookie),
+        Some(json!({ "correo": jefe })),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+    // El jefe de ventas no toca a alguien de compras, ni elimina a nadie.
+    let r = pedir(
+        &app,
+        Method::PATCH,
+        &temporal,
+        Con::Bearer(&token_jefe),
+        Some(json!({ "nombre_visible": "Otro" })),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    let eliminar = format!("{temporal}/eliminar");
+    let r = pedir(
+        &app,
+        Method::POST,
+        &eliminar,
+        Con::Bearer(&token_jefe),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    let r = pedir(&app, Method::POST, &eliminar, Con::Cookie(&cookie), None).await;
+    assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.cuerpo);
+    let r = pedir(&app, Method::DELETE, &temporal, Con::Cookie(&cookie), None).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+    let r = pedir(&app, Method::POST, &eliminar, Con::Cookie(&cookie), None).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.cuerpo);
+    let r = pedir(&app, Method::POST, &eliminar, Con::Cookie(&cookie), None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let r = pedir(
+        &app,
+        Method::POST,
+        &format!("{usuarios}/abc/eliminar"),
+        Con::Cookie(&cookie),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+
+    // --- Parámetros del sistema: solo el superadministrador (P-07).
+    let parametros = "/api/v1/ident/parametros";
+    let retencion = format!("{parametros}/auditoria.retencion_dias");
+    let r = pedir(
+        &app,
+        Method::GET,
+        parametros,
+        Con::Bearer(&token_jefe),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    let r = pedir(&app, Method::GET, parametros, Con::Cookie(&cookie), None).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    let inicial = r.cuerpo["datos"]
+        .as_array()
+        .and_then(|d| d.iter().find(|p| p["clave"] == "auditoria.retencion_dias"))
+        .and_then(|p| p["valor"].as_str())
+        .expect("parámetro sembrado")
+        .to_string();
+    let r = pedir(
+        &app,
+        Method::PATCH,
+        &retencion,
+        Con::Bearer(&token_jefe),
+        Some(json!({ "valor": "30" })),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    let r = pedir(
+        &app,
+        Method::PATCH,
+        &retencion,
+        Con::Cookie(&cookie),
+        Some(json!({ "valor": "mucho" })),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(r.cuerpo["campo"], "valor");
+    let r = pedir(
+        &app,
+        Method::PATCH,
+        &retencion,
+        Con::Cookie(&cookie),
+        Some(json!({ "valor": "400" })),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["valor"], "400");
+    assert_eq!(r.cuerpo["tipo"], "entero");
+    assert!(r.cuerpo["actualizado_en"].is_string());
+    let r = pedir(
+        &app,
+        Method::PATCH,
+        &retencion,
+        Con::Cookie(&cookie),
+        Some(json!({ "valor": inicial })),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK);
+    let r = pedir(
+        &app,
+        Method::PATCH,
+        &format!("{parametros}/no.existe"),
+        Con::Cookie(&cookie),
+        Some(json!({ "valor": "1" })),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+
     // --- Renovación del token de la aplicación; el viejo deja de valer y delata la reutilización.
     let renovar = "/api/v1/ident/sesion/renovar";
     let r = pedir(&app, Method::POST, renovar, Con::Bearer(&token_jefe), None).await;

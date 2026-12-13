@@ -8,6 +8,8 @@
 //!   solo él da a un jefe un rol en un departamento distinto del suyo (P-03).
 //! - Los roles pueden llevar fecha de fin (P-19) y se suman (P-10).
 //! - Nunca se deja el sistema sin un superadministrador activo.
+//! - La eliminación definitiva (P-08, PI-98) exige la baja previa y solo borra cuentas que
+//!   ningún otro registro cita, para no perder información (RNF-08).
 //!
 //! Cada operación lee los roles y las concesiones vigentes en ese momento, registra en la
 //! auditoría tanto lo hecho como lo denegado y va en una única transacción.
@@ -22,7 +24,9 @@ use sqlx::MySqlConnection;
 
 use crate::permisos::{Alcance, MatrizPermisos, ROL_SUPERADMIN, Sujeto};
 use crate::repositorio::{self as repo, FiltroListado};
-use crate::servicio::{ESTADO_ACTIVO, ROLES_PRIVILEGIADOS, ServicioIdent, sujeto_de};
+use crate::servicio::{
+    ESTADO_ACTIVO, ROLES_PRIVILEGIADOS, ServicioIdent, normalizar_login, sujeto_de, validar_login,
+};
 use crate::{CODIGO, permiso};
 
 const ESTADO_BAJA: &str = "baja";
@@ -115,6 +119,14 @@ pub struct NuevaAsignacion<'a> {
     pub departamento: Option<&'a str>,
     /// Último día de vigencia; `None` si es indefinido (P-19).
     pub hasta: Option<NaiveDate>,
+}
+
+/// Cambios en los datos de un usuario. Lo que va a `None` no se toca.
+#[derive(Debug, Clone, Default)]
+pub struct CambiosUsuario<'a> {
+    /// Correo con el que entra (RF-94).
+    pub login: Option<&'a str>,
+    pub nombre_visible: Option<&'a str>,
 }
 
 /// Comprueba la página y el tamaño de un listado (ADR-0010).
@@ -421,6 +433,162 @@ impl ServicioIdent {
                 .con_departamento(departamento)
                 .con_antes(json!({ "estado": ESTADO_BAJA }))
                 .con_despues(json!({ "estado": ESTADO_ACTIVO })),
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// Modifica el correo o el nombre de un usuario (permiso `ident.usuarios_modificar`).
+    ///
+    /// Un jefe solo modifica a quienes trabajan únicamente en su departamento (P-03) y solo un
+    /// superadministrador modifica a otro (P-07). La contraseña, el estado y los roles tienen
+    /// sus propias operaciones. El cambio de correo no cierra las sesiones abiertas.
+    pub async fn modificar_usuario(
+        &self,
+        actor: &Sujeto,
+        usuario_id: u64,
+        cambios: &CambiosUsuario<'_>,
+    ) -> Resultado<()> {
+        let mut tx = self.pool.begin().await?;
+        let matriz = MatrizPermisos::new(repo::concesiones(&mut tx).await?);
+        let (usuario, objetivo) = objetivo_bloqueado(&mut tx, usuario_id).await?;
+        let permitido = cubre_al_usuario(
+            &matriz.alcance(actor, permiso::USUARIOS_MODIFICAR),
+            &objetivo,
+        ) && (!objetivo.es_superadministrador() || actor.es_superadministrador());
+        if !permitido {
+            return Err(denegar(
+                tx,
+                actor,
+                Accion::Modificacion,
+                "ident_usuario",
+                Some(usuario_id),
+                json!({
+                    "cambia_login": cambios.login.is_some(),
+                    "cambia_nombre": cambios.nombre_visible.is_some(),
+                }),
+                permiso::USUARIOS_MODIFICAR,
+            )
+            .await);
+        }
+        if cambios.login.is_none() && cambios.nombre_visible.is_none() {
+            return Err(ErrorNucleo::validacion(
+                "nombre_visible",
+                "indica al menos un dato que cambiar",
+            ));
+        }
+        let login = match cambios.login {
+            Some(l) => {
+                let l = normalizar_login(l);
+                validar_login(&l)?;
+                l
+            }
+            None => usuario.login.clone(),
+        };
+        let nombre = match cambios.nombre_visible {
+            Some(n) => {
+                let n = n.trim();
+                if n.is_empty() || n.chars().count() > 150 {
+                    return Err(ErrorNucleo::validacion(
+                        "nombre_visible",
+                        "es obligatorio y admite hasta 150 caracteres",
+                    ));
+                }
+                n.to_string()
+            }
+            None => usuario.nombre_visible.clone(),
+        };
+        if login == usuario.login && nombre == usuario.nombre_visible {
+            return Ok(());
+        }
+        if login != usuario.login && repo::existe_login_de_otro(&mut tx, &login, usuario_id).await?
+        {
+            return Err(ErrorNucleo::Conflicto(
+                "ya existe un usuario con ese correo".into(),
+            ));
+        }
+        repo::modificar_usuario(&mut tx, usuario_id, &login, &nombre, actor.usuario_id).await?;
+        let departamento = repo::departamento_unico_de_usuario(&mut tx, usuario_id).await?;
+        auditoria::registrar(
+            &mut tx,
+            &Apunte::new(CODIGO, Accion::Modificacion, "ident_usuario")
+                .con_usuario(actor.usuario_id)
+                .con_entidad_id(usuario_id)
+                .con_departamento(departamento)
+                .con_antes(
+                    json!({ "login": usuario.login, "nombre_visible": usuario.nombre_visible }),
+                )
+                .con_despues(json!({ "login": login, "nombre_visible": nombre })),
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// Elimina definitivamente a un usuario (permiso `ident.usuarios_eliminar`; P-08, PI-98).
+    ///
+    /// No tiene vuelta atrás, así que exige que la cuenta esté ya dada de baja. Se borran la
+    /// cuenta, sus roles y sus sesiones. Si otros registros la citan (roles o permisos que
+    /// concedió, jefatura de un departamento, datos de otros módulos) no se elimina, porque esos
+    /// registros no se pueden perder (RNF-08): la cuenta se queda de baja.
+    ///
+    /// El apunte de auditoría conserva el correo y el nombre de la cuenta eliminada durante el
+    /// plazo de la auditoría (provisional, PI-112).
+    pub async fn eliminar_usuario(&self, actor: &Sujeto, usuario_id: u64) -> Resultado<()> {
+        let mut tx = self.pool.begin().await?;
+        let matriz = MatrizPermisos::new(repo::concesiones(&mut tx).await?);
+        let (usuario, objetivo) = objetivo_bloqueado(&mut tx, usuario_id).await?;
+        let permitido = cubre_al_usuario(
+            &matriz.alcance(actor, permiso::USUARIOS_ELIMINAR),
+            &objetivo,
+        ) && (!objetivo.es_superadministrador() || actor.es_superadministrador());
+        if !permitido {
+            return Err(denegar(
+                tx,
+                actor,
+                Accion::Eliminacion,
+                "ident_usuario",
+                Some(usuario_id),
+                json!({ "cambio": "eliminar" }),
+                permiso::USUARIOS_ELIMINAR,
+            )
+            .await);
+        }
+        if actor.usuario_id == usuario_id {
+            return Err(ErrorNucleo::Conflicto(
+                "no puedes eliminarte a ti mismo".into(),
+            ));
+        }
+        if usuario.estado != ESTADO_BAJA {
+            return Err(ErrorNucleo::Conflicto(
+                "antes de eliminar al usuario hay que darlo de baja".into(),
+            ));
+        }
+        let departamento = repo::departamento_unico_de_usuario(&mut tx, usuario_id).await?;
+        let roles: Vec<Value> = objetivo
+            .roles
+            .iter()
+            .map(|r| json!({ "rol": r.rol, "departamento": r.departamento }))
+            .collect();
+        if !repo::eliminar_usuario(&mut tx, usuario_id).await? {
+            return Err(ErrorNucleo::Conflicto(
+                "el usuario figura en otros registros que hay que conservar; se queda de baja"
+                    .into(),
+            ));
+        }
+        auditoria::registrar(
+            &mut tx,
+            &Apunte::new(CODIGO, Accion::Eliminacion, "ident_usuario")
+                .con_usuario(actor.usuario_id)
+                .con_entidad_id(usuario_id)
+                .con_departamento(departamento)
+                .con_antes(json!({
+                    "login": usuario.login,
+                    "nombre_visible": usuario.nombre_visible,
+                    "tipo": usuario.tipo,
+                    "roles": roles,
+                })),
         )
         .await?;
         tx.commit().await?;
