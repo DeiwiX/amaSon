@@ -186,7 +186,7 @@ pub const CODIGO: &str = "{{codigo}}";
 /// Migraciones del módulo (carpeta `migraciones/`).
 static MIGRACIONES: Migrator = sqlx::migrate!("./migraciones");
 
-/// Permisos que declara el módulo, con la forma `{{codigo}}.accion`.
+/// Permisos que declara el módulo, con la forma `{{codigo}}.dato_accion` (ADR-0011).
 pub mod permiso {
     pub const VER: &str = "{{codigo}}.ver";
 }

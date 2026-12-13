@@ -1,18 +1,21 @@
 //! Catálogo inicial **provisional** de departamentos, roles y permisos de identidad.
 //!
 //! Los códigos son los del modelo de datos de referencia (`docs/bd/modelo`): roles del §8 de los
-//! requisitos v0.4 y departamentos de la empresa. Las concesiones salen de PI-68 y PI-69. La
-//! matriz de permisos no está aprobada (PI-67, parcial): estos datos solo sirven de punto de
-//! partida y se validarán con los responsables de gestión y logística.
+//! requisitos v0.4 y departamentos de la empresa. Las concesiones aplican las reglas de permisos
+//! decididas el 13 dic 2026 (requisitos §8.1, P-01 a P-23) y coinciden con las filas `ident.*` de
+//! la matriz propuesta (`docs/requisitos/permisos/matriz-permisos.md`). La matriz no está
+//! aprobada hasta que la revisen los jefes de departamento (PI-67, parcial).
 //!
-//! La migración `ident_datos_iniciales` siembra exactamente este catálogo (lo comprueba una
-//! prueba). Una vez sembrado, los permisos se conceden y retiran a mano desde la aplicación
+//! Las migraciones `ident_datos_iniciales` e `ident_permisos_decididos` siembran exactamente este
+//! catálogo (lo comprueba una prueba). Una vez sembrado, los permisos se conceden y retiran a mano desde la aplicación
 //! (RN-17); el catálogo no se vuelve a aplicar.
 
 use crate::permiso as p;
 use crate::permisos::{Ambito, Concesion, MatrizPermisos};
 
 /// Departamentos iniciales: (código, nombre).
+///
+/// Recursos humanos no es un departamento: queda dentro de administración (P-18).
 pub const DEPARTAMENTOS: &[(&str, &str)] = &[
     ("ADM", "Administración"),
     ("COMP", "Compras"),
@@ -20,7 +23,6 @@ pub const DEPARTAMENTOS: &[(&str, &str)] = &[
     ("CONT", "Contabilidad"),
     ("LOG", "Logística"),
     ("ALM", "Almacén"),
-    ("RRHH", "Recursos humanos"),
 ];
 
 /// Roles iniciales del §8: (código, nombre, es interno).
@@ -47,7 +49,13 @@ pub const ROLES: &[(&str, &str, bool)] = &[
 /// - El superadministrador no necesita concesiones: lo puede todo (RF-11).
 /// - Altas de usuarios: administración y jefatura (PI-68); la jefatura, solo en su departamento.
 /// - Restablecer contraseñas: administración (PI-69).
-/// - Gestionar permisos: administrador (§8: «gestión del sistema, permisos y colaboradores»).
+/// - Gestionar permisos: administrador (§8: «gestión del sistema, permisos y colaboradores»; P-04).
+/// - Bajas de usuario: administración; el jefe las solicita (P-13).
+/// - Eliminación definitiva de usuarios: administrador (P-08); los jefes no, por P-13.
+/// - Roles: el administrador crea roles nuevos (P-20) y asigna cualquiera salvo el de
+///   superadministrador; el jefe asigna roles de empleado en su departamento (P-12).
+/// - Auditoría: administración, toda; cada jefe, la de su departamento (P-11).
+/// - Parámetros del sistema: sin concesiones, solo el superadministrador (P-07).
 pub fn concesiones_iniciales() -> Vec<Concesion> {
     let c = Concesion::new;
     let propio = Ambito::DepartamentoPropio;
@@ -64,6 +72,12 @@ pub fn concesiones_iniciales() -> Vec<Concesion> {
         c("JEFE_DEPTO", None, p::USUARIOS_MODIFICAR, propio),
         c("JEFE_DEPTO", None, p::PERMISOS_VER, propio),
         c("ADMINISTRATIVO", None, p::USUARIOS_VER, Ambito::Todos),
+        c("ADMIN", None, p::USUARIOS_ELIMINAR, Ambito::Todos),
+        c("ADMIN", None, p::ROLES_ASIGNAR, Ambito::Todos),
+        c("ADMIN", None, p::ROLES_GESTIONAR, Ambito::Todos),
+        c("ADMIN", None, p::AUDITORIA_VER, Ambito::Todos),
+        c("JEFE_DEPTO", None, p::ROLES_ASIGNAR, propio),
+        c("JEFE_DEPTO", None, p::AUDITORIA_VER, propio),
     ]
 }
 
@@ -133,5 +147,38 @@ mod pruebas {
         // Los roles externos no tienen ningún permiso de identidad.
         let cliente = sujeto("CLIENTE", None);
         assert!(!m.puede(&cliente, permiso::USUARIOS_VER, None));
+    }
+
+    #[test]
+    fn reglas_decididas_el_13_de_diciembre() {
+        let m = matriz_inicial();
+        let superadmin = sujeto(ROL_SUPERADMIN, None);
+        let admin = sujeto("ADMIN", Some("ADM"));
+        let jefe = sujeto("JEFE_DEPTO", Some("VENT"));
+        let vendedor = sujeto("VENTAS", Some("VENT"));
+
+        // P-13: las bajas de usuario son de administración; el jefe las solicita.
+        assert!(m.puede(&admin, permiso::USUARIOS_DAR_BAJA, Some("VENT")));
+        assert!(!m.puede(&jefe, permiso::USUARIOS_DAR_BAJA, Some("VENT")));
+        // P-08: el administrador elimina definitivamente; el jefe no elimina usuarios.
+        assert!(m.puede(&admin, permiso::USUARIOS_ELIMINAR, Some("LOG")));
+        assert!(!m.puede(&jefe, permiso::USUARIOS_ELIMINAR, Some("VENT")));
+        // P-11: auditoría completa para administración; cada jefe, la de su departamento.
+        assert!(m.puede(&admin, permiso::AUDITORIA_VER, Some("CONT")));
+        assert!(m.puede(&jefe, permiso::AUDITORIA_VER, Some("VENT")));
+        assert!(!m.puede(&jefe, permiso::AUDITORIA_VER, Some("CONT")));
+        assert!(!m.puede(&vendedor, permiso::AUDITORIA_VER, Some("VENT")));
+        // P-12 y P-20: el jefe asigna roles en su departamento; crear roles, el administrador.
+        assert!(m.puede(&jefe, permiso::ROLES_ASIGNAR, Some("VENT")));
+        assert!(!m.puede(&jefe, permiso::ROLES_ASIGNAR, Some("ALM")));
+        assert!(m.puede(&admin, permiso::ROLES_GESTIONAR, None));
+        assert!(!m.puede(&jefe, permiso::ROLES_GESTIONAR, None));
+        // P-04: solo administración concede permisos.
+        assert!(!m.puede(&jefe, permiso::PERMISOS_GESTIONAR, Some("VENT")));
+        // P-07: los parámetros del sistema, solo el superadministrador.
+        assert!(!m.puede(&admin, permiso::PARAMETROS_GESTIONAR, None));
+        assert!(m.puede(&superadmin, permiso::PARAMETROS_GESTIONAR, None));
+        // P-18: recursos humanos no es un departamento.
+        assert!(!DEPARTAMENTOS.iter().any(|d| d.0 == "RRHH"));
     }
 }

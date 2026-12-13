@@ -5,7 +5,8 @@ Cada decisión relevante de arquitectura se registra en un fichero `NNNN-titulo.
 reescribe: si la decisión cambia, se añade otro que lo sustituye y se enlaza.
 
 Origen de las decisiones del 11 dic 2026: páginas de decisiones C-01 a C-35 y D-01 a D-12,
-respondidas por el responsable del proyecto, y plan técnico del backend v0.1.
+respondidas por el responsable del proyecto, y plan técnico del backend v0.1. Las de permisos
+(P-01 a P-23) son del 13 dic 2026.
 
 | ADR | Decisión | Estado |
 |-----|----------|--------|
@@ -19,5 +20,6 @@ respondidas por el responsable del proyecto, y plan técnico del backend v0.1.
 | [0008](0008-entorno-local.md) | Entorno local, base de datos proporcionada y copias | Aceptado |
 | [0009](0009-autenticacion-y-sesiones.md) | Autenticación y sesiones | Aceptado |
 | [0010](0010-convenciones-api.md) | Convenciones de la API REST | Propuesto |
+| [0011](0011-modelo-de-permisos.md) | Modelo de permisos por rol y departamento | Aceptado; matriz provisional (PI-67) |
 
-Pendientes de redactar cuando se aborden: matriz de permisos definitiva (PI-67), auditoría (PI-94), almacenamiento de documentos, sincronización sin conexión.
+Pendientes de redactar cuando se aborden: almacenamiento de documentos, sincronización sin conexión.

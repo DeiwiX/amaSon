@@ -61,7 +61,7 @@ Por ejemplo, `cargo xtask nuevo-modulo correo "Correo interno"` crea:
 | Fichero | Contenido |
 |---------|-----------|
 | `modulos/correo/Cargo.toml` | Crate del módulo, con las versiones y lints del workspace |
-| `modulos/correo/src/lib.rs` | Descriptor: código, versión, dependencias, permisos `correo.accion` y migraciones |
+| `modulos/correo/src/lib.rs` | Descriptor: código, versión, dependencias, permisos `correo.dato_accion` y migraciones |
 | `modulos/correo/src/dominio.rs` | Tipos y reglas de negocio puras |
 | `modulos/correo/src/servicio.rs` | Casos de uso (permisos, transacción, eventos) |
 | `modulos/correo/src/repositorio.rs` | Único sitio con SQL del módulo |
@@ -70,7 +70,9 @@ Por ejemplo, `cargo xtask nuevo-modulo correo "Correo interno"` crea:
 Además lo añade al workspace y lo registra en el servidor (líneas marcadas con `xtask:modulos`; no
 borres esas marcas). El módulo queda compilado pero **inactivo**. Después:
 
-1. Define en `lib.rs` sus permisos y de qué módulos depende.
+1. Define en `lib.rs` sus permisos y de qué módulos depende. Los permisos se llaman
+   `modulo.dato_accion` (ver, crear, modificar, dar_baja, eliminar y las acciones propias) y sus
+   concesiones salen de la matriz de `docs/requisitos/permisos` (ADR-0011).
 2. Añade sus migraciones (tablas con el prefijo del módulo, ficheros con fecha y hora).
 3. Monta sus rutas en `crates/api/src/rutas.rs` solo si está activo.
 4. Actívalo con `AMASON_MODULOS=<codigo>`, regenera el contrato y añade pruebas.
