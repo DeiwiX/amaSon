@@ -272,6 +272,13 @@ correcto, con tildes. `snake_case` en funciones y módulos, `CamelCase` en tipos
 - Maestros con baja lógica (estado `alta`/`baja`, PI-98): no se borran filas al dar de baja.
 - **Una migración que ya está en `main` no se toca nunca.** Para cambiar algo, migración nueva.
 - Desactivar un módulo nunca borra tablas ni datos (RNF-08, ADR-0005).
+- **Textos e imágenes de sus pantallas (RF-139, RN-27, ADR-0012).** Si el módulo tiene pantallas,
+  la migración de datos iniciales siembra sus textos en `nucleo_contenido_texto` (clave
+  `pantalla.elemento`, `pantalla`, `valor`, `longitud_max` y `descripcion` para quien lo edite),
+  como en `modulos/ident/migraciones/20261214113710_ident_contenidos_acceso.sql`. Los marcadores
+  `{nombre}` que ponga el valor inicial son obligatorios para siempre: el editor no deja quitarlos.
+  Las imágenes, igual en `nucleo_contenido_imagen` (con `SHA2(datos, 256)` como huella). Los datos
+  de negocio no son contenidos (PI-116).
 
 ## 8. Permisos
 

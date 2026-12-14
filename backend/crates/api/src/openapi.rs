@@ -3,6 +3,7 @@
 use utoipa::openapi::security::{ApiKey, ApiKeyValue, HttpAuthScheme, HttpBuilder, SecurityScheme};
 use utoipa::{Modify, OpenApi};
 
+use crate::contenidos;
 use crate::correo;
 use crate::error::Problema;
 use crate::estado::InfoModulo;
@@ -95,6 +96,18 @@ impl Modify for Seguridad {
         terceros::responder_solicitud,
         terceros::aprobar_solicitud,
         terceros::rechazar_solicitud,
+        contenidos::obtener_contenidos,
+        contenidos::obtener_imagen,
+        contenidos::registrar_fallos,
+        contenidos::listar_pantallas,
+        contenidos::listar_textos,
+        contenidos::listar_imagenes,
+        contenidos::modificar_texto,
+        contenidos::sustituir_imagen,
+        contenidos::cambiar_texto_alternativo,
+        contenidos::consultar_historial,
+        contenidos::obtener_imagen_de_version,
+        contenidos::restaurar_version,
         correo::recibir_correo_externo,
         correo::consultar_buzon,
         correo::buscar_destinatarios,
@@ -106,12 +119,13 @@ impl Modify for Seguridad {
         correo::enviar_a_papelera,
         correo::restaurar_mensaje
     ),
-    components(schemas(RespuestaSalud, InfoModulo, Problema)),
+    components(schemas(RespuestaSalud, InfoModulo, Problema, contenidos::ImagenContenido)),
     modifiers(&Seguridad),
     tags(
         (name = "nucleo", description = "Estado del servidor y de los módulos"),
         (name = "ident", description = "Sesión, contraseñas, usuarios, roles, permisos, auditoría y parámetros (propuesta, ADR-0010)"),
         (name = "terceros", description = "Clientes, proveedores y solicitudes de colaboración (propuesta, ADR-0010)"),
+        (name = "contenidos", description = "Textos e imágenes de la aplicación guardados en la base de datos: lectura pública y gestión con historial (RF-139, RF-140, RN-27; propuesta, ADR-0010)"),
         (name = "correo", description = "Correo corporativo y mensajería interna: el buzón de cada trabajador (propuesta, ADR-0010)")
     )
 )]

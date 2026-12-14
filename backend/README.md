@@ -15,6 +15,14 @@ frontend (ADR-0010); el contrato está en `openapi/openapi.json`. Las tablas sal
 de referencia ([`docs/bd/modelo`](../docs/bd/modelo)): el esquema se cambia primero allí y después
 se añade una migración.
 
+Los **textos e imágenes de la aplicación** (RF-139, RF-140, RN-27; ADR-0012) están en tablas del
+núcleo (`nucleo_contenido_*`, lógica en `crates/nucleo/src/contenidos.rs`). La lectura es pública
+(`GET /api/v1/contenidos`, con `ETag`, y `GET /api/v1/contenidos/imagenes/{clave}`); la gestión
+(listados del editor, cambios con control de versión, historial y restauración, todo auditado) la
+decide `ident::contenidos` con el permiso `ident.contenidos_gestionar`. Cada módulo siembra en sus
+migraciones los textos de sus pantallas; resumen de las rutas para el frontend en
+[`frontend/docs/INTEGRACION.md`](../frontend/docs/INTEGRACION.md), §7.
+
 Los módulos `docs` (gestión documental) y `terceros` (clientes, proveedores y solicitudes de
 colaboración) tienen ya sus tablas y sus permisos, con las concesiones de la matriz aprobada;
 `terceros` tiene ya las fichas de clientes y de proveedores (alta, consulta, modificación, baja y

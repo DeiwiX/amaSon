@@ -25,6 +25,12 @@ pub fn router(estado: EstadoApp) -> Router {
     let mut v1 = Router::new()
         .route("/salud", get(salud))
         .route("/modulos", get(modulos));
+    // Textos e imágenes de la aplicación (RF-139): tablas del núcleo, siempre presentes. Su
+    // gestión necesita sesión y permisos, así que solo existe con `ident` activo.
+    v1 = v1.nest(
+        "/contenidos",
+        crate::contenidos::rutas(estado.modulo_activo(::ident::CODIGO)),
+    );
     // Las rutas de cada módulo solo existen si el módulo está activo (ADR-0005).
     if estado.modulo_activo(::ident::CODIGO) {
         v1 = v1.nest("/ident", crate::ident::rutas());

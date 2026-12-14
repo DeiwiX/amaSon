@@ -78,6 +78,8 @@ cambio más y también queda registrada. Todos los cambios quedan en la auditor�
 |---|---|---|
 | «El texto es demasiado largo para esta pantalla» | Supera la longitud máxima del contenido | Acórtalo; si no es posible, pide que se revise el diseño |
 | «Alguien ha cambiado este contenido mientras lo editabas» | Otra persona guardó antes | Recarga, revisa su cambio y vuelve a editar |
+| «Debe conservar los marcadores del texto» | Has borrado o añadido algo entre llaves, como `{nombre}` | Deja exactamente los marcadores que tenía el texto |
+| «El SVG lleva guiones, eventos o contenido incrustado» | El fichero SVG trae código que podría ejecutarse | Expórtalo de nuevo como SVG sencillo, o usa PNG |
 | «La imagen supera el tamaño máximo» | Más de 2 MB | Redúcela o guárdala en JPG o WebP |
 | Una pantalla muestra un texto antiguo | El equipo tenía guardada la versión anterior | Recarga la página |
 

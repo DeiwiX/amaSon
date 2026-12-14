@@ -1,7 +1,7 @@
 # Integración frontend ↔ backend · amaSón
 
-> El acceso (sesión, usuarios, roles, módulos) y el **correo** usan el **contrato real** del
-> servidor: `backend/openapi/openapi.json`. El seguimiento público sigue siendo **[PROPUESTA]**
+> El acceso (sesión, usuarios, roles, módulos), el **correo** y los **textos e imágenes de la
+> aplicación** (`/contenidos`) usan el **contrato real** del servidor: `backend/openapi/openapi.json`. El seguimiento público sigue siendo **[PROPUESTA]**
 > (`docs/api/openapi.yaml`) porque el backend aún no tiene los módulos de pedidos y envíos.
 > Actualizado el 14 dic 2026.
 
@@ -11,9 +11,8 @@
 |---|---|
 | **Verificado en el repositorio** | Rutas, cuerpos y errores de `ident`, `correo` y del núcleo en `backend/openapi/openapi.json`; el correo va por `features/mail/data/correo-servidor.ts` a `/api/v1/correo/...` cuando `GET /modulos` trae `correo` sin la marca de simulado; sesión web por cookie `amason_sesion` (ADR-0009); listados `{datos, pagina, tam, total}` y errores RFC 9457 con `codigo` (ADR-0010); roles y departamentos de la migración inicial; matriz de permisos aprobada `docs/requisitos/permisos/matriz-permisos.csv` |
 | **PROVISIONAL** | Los permisos del usuario se deducen de sus roles con la matriz (ver §4), porque `GET /ident/sesion` no los devuelve. Depende de PI-67 |
-| **[PROPUESTA]** | Textos e imágenes de la aplicación servidos desde la base de datos (`/contenidos`, RF-139, RF-140; ver §7) |
 | **[PROPUESTA]** | `/mail/*` y `/directory/*` (solo los atiende el simulado, en desarrollo y en la demo) y seguimiento público por número de pedido, sin cuenta ni código (`/seguimiento/pedidos/{numero}`; decisión del 13 dic 2026 sobre el PI-71) |
-| **Pendiente en el frontend** | Formulario público «Escribir a amaSón» (`POST /api/v1/correo/entrada`, PI-86) y pantalla de la cola de solicitudes de colaboración (`/api/v1/terceros/solicitudes`, RF-98), que el backend ya tiene; adjuntos del correo (PI-90); recuperar contraseña (PI-69) |
+| **Pendiente en el frontend** | Pasar las pantallas a claves y leer los textos e imágenes de `/api/v1/contenidos`, con su copia de respaldo y la pantalla «Contenidos» (RF-139, RF-140; el backend ya lo tiene, ver §7); formulario público «Escribir a amaSón» (`POST /api/v1/correo/entrada`, PI-86) y pantalla de la cola de solicitudes de colaboración (`/api/v1/terceros/solicitudes`, RF-98), que el backend ya tiene; adjuntos del correo (PI-90); recuperar contraseña (PI-69) |
 
 Probado contra el servidor Rust en marcha (acceso, usuarios y correo) el 13 dic 2026, además de con el contrato, las pruebas y el simulado.
 
@@ -97,24 +96,49 @@ npm run permisos         # regenera los permisos desde la matriz aprobada
 
 **Paquetes de prueba del simulado:** AMS-2038 (en directo), AMS-2017 y AMS-2041.
 
-## 7. Textos e imágenes desde la base de datos (RF-139, RF-140, RN-27) [PROPUESTA]
+## 7. Textos e imágenes desde la base de datos (RF-139, RF-140, RN-27)
 
 Requisito del 14 dic 2026: todo texto e imagen que ve el usuario se guarda en la base de datos y se
 cambia sin tocar el código. Modelo en `docs/bd/modelo` (`nucleo_contenido_*`), decisión en
-`docs/adr/0012-contenidos-en-base-de-datos.md` y rutas propuestas en `docs/api/openapi.yaml`
-(etiqueta `contenidos`). Hasta que el backend lo tenga, el frontend no lo aplica todavía.
+`docs/adr/0012-contenidos-en-base-de-datos.md`. **El backend ya lo sirve** (contrato real,
+etiqueta `contenidos` de `backend/openapi/openapi.json`); falta que el frontend lo use.
+
+**Rutas** (todas bajo `/api/v1/contenidos`; claves `pantalla.elemento`, idioma por defecto `es`):
+
+| Ruta | Sesión | Para qué |
+|---|---|---|
+| `GET /contenidos?pantalla=comun,acceso` | No | Textos (`{clave: valor}`) e imágenes (`{clave: {url, huella, texto_alternativo, ancho, alto}}`) de esas pantallas; sin `pantalla`, todas. Responde con `ETag`; con `If-None-Match` igual, **304** sin cuerpo |
+| `GET /contenidos/imagenes/{clave}?idioma=es&v=…` | No | La imagen. Usar tal cual la `url` del listado: lleva la huella en `v` y se guarda en caché un año (si la imagen cambia, cambia la `url`) |
+| `POST /contenidos/fallos` | No | `{pantalla, claves: [...], motivo: "falta" \| "sin_conexion"}` cuando se usa la copia de respaldo (RN-27). Se apunta en el registro del servidor; responde 204 |
+| `GET /contenidos/gestion/pantallas` | `ident.contenidos_gestionar` | Pantallas con cuántos textos e imágenes tiene cada una |
+| `GET /contenidos/gestion/textos?pantalla=&buscar=` | idem | Textos para el editor: `valor`, `longitud_max`, `marcadores`, `descripcion`, `version`, último cambio |
+| `GET /contenidos/gestion/imagenes?pantalla=&buscar=` | idem | Fichas de las imágenes (sin el fichero; `url` para verlo) |
+| `PUT /contenidos/textos/{clave}` | idem | `{valor, version, motivo?}`. **409** si `version` ya no es la vigente (otra persona guardó antes); **422** si queda vacío, pasa de `longitud_max` o no conserva los `marcadores` |
+| `PUT /contenidos/imagenes/{clave}?version=N&texto_alternativo=&motivo=` | idem | Sustituir la imagen: **el cuerpo es el fichero tal cual** (`fetch(url, {method: 'PUT', body: fichero, headers: {'Content-Type': fichero.type}})`), no multiparte. PNG, JPG, WebP o SVG de 2 MB como máximo; 415 si el tipo no es de imagen, 422 si no es válida |
+| `PATCH /contenidos/imagenes/{clave}` | idem | `{texto_alternativo, version, motivo?}`: solo el texto alternativo |
+| `GET /contenidos/{textos\|imagenes}/{clave}/versiones` | idem | Historial: `version_vigente` y `anteriores` (`{datos, pagina, tam, total}`, de la más reciente a la más antigua, con `sustituida_en`, `sustituida_por` y `motivo`); en imágenes, `url` de cada versión |
+| `GET /contenidos/imagenes/{clave}/versiones/{n}` | idem | Imagen de una versión anterior, para la vista previa |
+| `POST /contenidos/{textos\|imagenes}/{clave}/versiones/{n}/restaurar` | idem | `{version, motivo?}` (versión vigente que ve el editor). Es un cambio más: crea otra versión |
+
+Cada cambio se publica al guardarlo, guarda la versión anterior y queda en la auditoría
+(`GET /ident/auditoria`). Contenidos sembrados hoy: `comun.cargando`, `comun.logotipo` (el
+logotipo de `public/marca/logo.png`) y los cinco de `acceso.*`. Cada pantalla nueva siembra sus
+claves en la migración de su módulo (ver `docs/guia-modulos.md`, §7).
+
+Cómo usarlo en el frontend:
 
 - **Claves, no textos.** Las plantillas no llevan texto escrito: piden `pantalla.elemento`
   (`acceso.boton_entrar`) a un servicio de contenidos con señales, por ejemplo con una tubería
   `{{ 'acceso.titulo' | t }}` e imágenes con `[src]="img('comun.logotipo')"` y su texto alternativo.
-- **Carga.** Al arrancar se piden las pantallas `comun` y la de la ruta (`GET /contenidos?pantalla=`);
-  se guardan en caché local con su `ETag` y solo se vuelven a descargar si cambian (RNF-03).
+- **Carga.** Al arrancar se piden las pantallas `comun` y la de la ruta; se guardan en caché local
+  con su `ETag` y solo se vuelven a descargar si cambian (RNF-03). Los marcadores `{nombre}` los
+  sustituye el cliente.
 - **Respaldo (RN-27).** Si el servidor no responde o falta una clave, se usa una copia de respaldo
-  incluida en la compilación, generada desde los datos iniciales de la base de datos, y se registra
-  el fallo; nunca se muestra la clave ni una pantalla vacía.
+  incluida en la compilación, generada desde los datos iniciales de la base de datos, y se avisa
+  con `POST /contenidos/fallos`; nunca se muestra la clave ni una pantalla vacía.
 - **Simulado y ejecutables de demostración.** El simulado sirve los contenidos desde esa misma copia,
   porque los ejecutables no se conectan al servidor.
 - **Editor (RF-140).** Pantalla «Contenidos» por pantalla y clave, con vista previa, historial y
   restaurar; permiso `ident.contenidos_gestionar`, del administrador y el superadministrador
-  (PI-115, ya en la matriz).
+  (PI-115). Enviar siempre la `version` que se editó y, ante un 409, recargar y avisar.
 - **Idiomas.** El parámetro `idioma` queda preparado para RNF-16; en la primera versión solo `es` (PI-113).

@@ -180,7 +180,7 @@ impl FromRequestParts<EstadoApp> for SesionActual {
     }
 }
 
-fn servicio(estado: &EstadoApp) -> ServicioIdent {
+pub(crate) fn servicio(estado: &EstadoApp) -> ServicioIdent {
     ServicioIdent::new(estado.pool.clone())
 }
 
