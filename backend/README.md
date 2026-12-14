@@ -82,9 +82,12 @@ El módulo `notif` (avisos del propio ERP, PI-77) guarda los avisos que le dejan
 permiso sobre un departamento) dentro de su propia transacción, y cada usuario consulta, marca
 como leídos y confirma los suyos en `/api/v1/notif/avisos` (permiso `notif.mis_avisos_ver`). Los
 críticos que piden confirmación (cancelaciones y cambios de ruta, RF-55 y PI-107) no se marcan
-con «leer todos» y su confirmación queda en la auditoría. Provisional: el tiempo real (RNF-12) se
-consigue preguntando por `/api/v1/notif/avisos/resumen`, el correo a externos es simulado (PI-86)
-y el módulo que avisa pasa los textos ya resueltos hasta que haya contenidos en la BD (RF-139).
+con «leer todos» y su confirmación queda en la auditoría. El tiempo real (RNF-12) va por el canal
+WebSocket `/api/v1/eventos` (ADR-0010): envía cada aviso nuevo y el resumen cuando cambia. Los
+avisos llegan al momento si el módulo que los crea llama a `notif::interfaz::anunciar` después de
+confirmar su transacción, y si no, en la comprobación del canal cada 5 segundos. Provisional: el
+correo a externos es simulado (PI-86) y el módulo que avisa pasa los textos ya resueltos hasta
+que haya contenidos en la BD (RF-139).
 Solo depende de `ident`: `AMASON_MODULOS=ident,notif`.
 
 El módulo `puntos` (puntos físicos de recogida, RF-58) tiene sus casos de uso en

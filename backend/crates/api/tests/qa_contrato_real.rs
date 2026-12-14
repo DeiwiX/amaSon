@@ -207,6 +207,11 @@ async fn la_api_cumple_su_contrato() {
         let Some(operacion) = operaciones.get("get") else {
             continue;
         };
+        // El canal WebSocket (`/eventos`, 101) no responde 200 a un GET normal: se prueba de
+        // principio a fin en `eventos_real.rs`.
+        if operacion["responses"].get("101").is_some() {
+            continue;
+        }
         let concreta = ruta
             .replace("/clientes/{id}", &format!("/clientes/{cliente}"))
             .replace("/proveedores/{id}", &format!("/proveedores/{proveedor}"))
