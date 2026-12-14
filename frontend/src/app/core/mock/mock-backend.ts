@@ -17,9 +17,10 @@ import {
   MessagePatch,
   SendMessageRequest,
 } from '../../features/mail/data/mail.models';
-import { MOCK_MODULES, MOCK_PEDIDOS, MOCK_PASSWORD, MOCK_RECIPIENTS, MOCK_USERS, MockAccount, seedMessages } from './mock-data';
+import { MOCK_MODULES, MOCK_PEDIDOS, MOCK_PASSWORD, MOCK_RECIPIENTS, MockAccount, seedMessages } from './mock-data';
 import { MockIdent } from './mock-ident';
 import { MockPedidos } from './mock-pedidos';
+import { MockTerceros } from './mock-terceros';
 import { MockReparto } from './mock-reparto';
 import { MockRepartoEscaneo } from './mock-reparto-escaneo';
 import { refreshTomTomRoute } from './tomtom';
@@ -51,8 +52,10 @@ export class MockBackend {
   latencyMs = 250;
   /** Ruta del repartidor y autorizaciones de entrega (módulo `reparto`, simulado). */
   readonly reparto = new MockReparto();
-  /** Pedidos, artículos y clientes (módulo `pedidos`, simulado con el contrato del backend). */
-  readonly pedidos = new MockPedidos();
+  /** Clientes y proveedores (módulo `terceros`), con las reglas del servidor. */
+  readonly terceros = new MockTerceros();
+  /** Pedidos y artículos (módulo `pedidos`, simulado con el contrato del backend); los clientes son los de `terceros`. */
+  readonly pedidos = new MockPedidos(this.terceros);
   /** Roles, permisos y asignaciones (módulo `ident`), con las reglas del servidor. */
   readonly ident = new MockIdent();
 
@@ -64,7 +67,6 @@ export class MockBackend {
   private messages: StoredMessage[] = seedMailboxes();
   /** Simula la cookie HttpOnly amason_sesion: usuario con sesión abierta. */
   private sessionUserId: string | null = null;
-  private passwords = new Map<string, string>();
   private seq = 0;
   /** Hoja de ruta por bultos y lecturas de QR del repartidor (escaneo). [PROPUESTA] */
   readonly escaneo = new MockRepartoEscaneo();
@@ -72,10 +74,10 @@ export class MockBackend {
   reset(): void {
     this.messages = seedMailboxes();
     this.sessionUserId = null;
-    this.passwords.clear();
     this.seq = 0;
     this.reparto.reset();
     this.escaneo.reset();
+    this.terceros.reset();
     this.pedidos.reset();
     this.ident.reset();
   }
@@ -105,7 +107,7 @@ export class MockBackend {
     if (pub) return pub;
 
     // ---- A partir de aquí, sesión obligatoria ----
-    const user = MOCK_USERS.find((u) => u.id === this.sessionUserId) ?? null;
+    const user = this.ident.usuarios.find((u) => u.id === this.sessionUserId) ?? null;
     if (!user) return problem(401, 'No has iniciado sesión', 'no_autenticado');
     const perms = this.ident.permissionsOf(user);
 
@@ -126,6 +128,8 @@ export class MockBackend {
     if (esc) return esc;
     const rep = this.reparto.handle(method, route, req.body, perms);
     if (rep) return rep;
+    const ter = this.terceros.handle(method, route, new URLSearchParams(req.params.toString()), req.body, perms);
+    if (ter) return ter;
     const ped = this.pedidos.handle(method, route, new URLSearchParams(req.params.toString()), req.body, perms, user.id);
     if (ped) return ped;
 
@@ -220,8 +224,8 @@ export class MockBackend {
   // ---------- Sesión ----------
 
   private login(body: PeticionSesion): MockResult {
-    const user = MOCK_USERS.find((u) => u.email.toLowerCase() === body?.correo?.trim().toLowerCase());
-    const expected = user ? this.passwords.get(user.id) ?? MOCK_PASSWORD : null;
+    const user = this.ident.usuarios.find((u) => u.email.toLowerCase() === body?.correo?.trim().toLowerCase());
+    const expected = user ? this.ident.passwords.get(user.id) ?? MOCK_PASSWORD : null;
     // Como el servidor real: la respuesta no revela si el correo existe (ADR-0009).
     if (!user || body.contrasena !== expected || user.status !== 'activo') {
       return problem(401, 'Correo o contraseña incorrectos', 'no_autenticado');
@@ -243,21 +247,21 @@ export class MockBackend {
   }
 
   private changePassword(user: MockAccount, body: { contrasena_actual: string; contrasena_nueva: string }): MockResult {
-    if (body?.contrasena_actual !== (this.passwords.get(user.id) ?? MOCK_PASSWORD)) {
+    if (body?.contrasena_actual !== (this.ident.passwords.get(user.id) ?? MOCK_PASSWORD)) {
       return problem(422, 'La contraseña actual no es correcta', 'validacion', undefined, 'contrasena_actual');
     }
     const next = body?.contrasena_nueva ?? '';
     if (next.length < 10 || next.length > 128 || next.toLowerCase() === user.email.toLowerCase()) {
       return problem(422, 'La nueva contraseña no cumple la política', 'validacion', undefined, 'contrasena_nueva');
     }
-    this.passwords.set(user.id, next);
+    this.ident.passwords.set(user.id, next);
     user.mustChangePassword = false;
     return { status: 204 };
   }
 
   private users(req: HttpRequest<unknown>) {
     const q = (req.params.get('buscar') ?? '').toLowerCase();
-    const rows = this.ident.userRows(MOCK_USERS.filter((u) => !q || `${u.fullName} ${u.email}`.toLowerCase().includes(q)));
+    const rows = this.ident.userRows(this.ident.usuarios.filter((u) => !q || `${u.fullName} ${u.email}`.toLowerCase().includes(q)));
     return page(rows, Number(req.params.get('pagina') ?? 1), Number(req.params.get('tam') ?? 50));
   }
 
@@ -480,8 +484,8 @@ function withOutcome(t: ReturnType<typeof mockTracking>, o: ReturnType<MockRepar
     : { ...t, status: { code: 'incidencia', name: 'Ausente · nuevo intento', final: false }, events, live: off };
 }
 
-export function problem(status: number, title: string, codigo: string, errors?: Record<string, string[]>, campo?: string): MockResult {
-  return { status, body: { type: 'about:blank', title, status, detail: title, codigo, ...(campo ? { campo } : {}), ...(errors ? { errors } : {}) } };
+export function problem(status: number, title: string, codigo: string, errors?: Record<string, string[]>, campo?: string, detail = title): MockResult {
+  return { status, body: { type: 'about:blank', title, status, detail, codigo, ...(campo ? { campo } : {}), ...(errors ? { errors } : {}) } };
 }
 
 /** Listado paginado como el del backend (ADR-0010). */

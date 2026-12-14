@@ -25,7 +25,7 @@ npm run permisos         # regenera los permisos desde la matriz aprobada
 |---|---|---|
 | `npm start` | `environment.development.ts` | Todo simulado en memoria, con datos ficticios. No necesita servidor |
 | `npm run start:servidor` | `environment.servidor.ts` | Todo contra el servidor Rust. `proxy.conf.json` lleva `/api` a `localhost:8080` |
-| `npm run start:demo` | `environment.demo.ts` | Acceso, usuarios y roles contra el servidor real. Correo, reparto y pedidos simulados mientras el backend no tenga esos módulos |
+| `npm run start:demo` | `environment.demo.ts` | Acceso, usuarios y roles contra el servidor real. Correo, reparto, pedidos (con sus clientes) y terceros simulados mientras el backend no tenga esos módulos |
 | `npm run build` | `environment.ts` | Producción: sin simulado; la API se sirve en el mismo dominio |
 
 El simulado solo se incluye en los entornos de desarrollo y demo; **nunca llega a producción**. Para arrancar el backend, ver [`../backend/README.md`](../backend/README.md).
@@ -115,12 +115,13 @@ frontend/
         │   └── mock/        backend simulado en memoria (solo desarrollo y demo)
         ├── features/        una carpeta por área funcional
         │   ├── auth/        inicio de sesión y cambio de contraseña obligatorio
-        │   ├── panel/       panel de inicio por permisos y gestión de usuarios
+        │   ├── panel/       panel de inicio por permisos y gestión de cuentas, roles y permisos
         │   ├── mail/        correo interno (bandeja, lectura, redacción, no leídos)
         │   ├── package/     entrada pública: «introduce tu número de pedido»
         │   ├── tracking/    seguimiento público, mapa en directo, autorizar a otra persona
         │   ├── reparto/     «Mi reparto» del repartidor (paradas, entrega, firma) y escaneo de bultos
-        │   └── pedidos/     listado, detalle y alta de pedidos comerciales
+        │   ├── pedidos/     listado, detalle y alta de pedidos comerciales
+        │   └── terceros/    clientes y proveedores: listado con filtros, ficha, alta, baja
         └── shared/          piezas reutilizables: menú lateral, iconos, aviso de correo, Viewport
 ```
 
@@ -141,7 +142,7 @@ frontend/
 | `core/auth/app-modules.ts` | Catálogo de opciones del menú: permiso necesario, módulo del backend y ruta |
 | `core/auth/matriz-permisos.ts` | **Generado** desde `docs/requisitos/permisos/matriz-permisos.csv`; no se edita a mano |
 | `core/api/api-error.ts` | `toApiError()` convierte cualquier error en `{ title, fieldErrors }` para mostrarlo |
-| `core/mock/mock-backend.ts` | Simula la API: sesión, usuarios, correo, reparto y seguimiento, más `mock-pedidos.ts` para pedidos, catálogo y clientes y `mock-ident.ts` para roles, permisos y asignaciones (con las reglas del servidor) |
+| `core/mock/mock-backend.ts` | Simula la API: sesión, usuarios, correo, reparto y seguimiento, más `mock-pedidos.ts` para pedidos y catálogo, `mock-terceros.ts` para clientes y proveedores y `mock-ident.ts` para cuentas, roles, permisos y asignaciones (con las reglas del servidor) |
 | `core/mock/demo-backend.ts` | Modo demo: deja pasar al servidor real todo lo que ya existe y simula solo los módulos de `SIMULATED` |
 
 ### Pantallas y rutas
@@ -151,7 +152,9 @@ frontend/
 | `/paquete`, `/seguimiento/:id` | Seguimiento por número de pedido, con mapa | Público, sin cuenta | RF-26, PI-70, PI-71, PI-49, PI-51 |
 | `/login`, `/cambiar-contrasena` | Acceso | Público / sesión | RF-14, ADR-0009 |
 | `/panel` | Panel con las opciones del rol | Sesión | RF-14, RF-16, RNF-05 |
-| `/panel/usuarios` | Usuarios y roles: asignar y retirar roles (`ident.roles_asignar`), conceder y retirar permisos (`ident.permisos_gestionar`), crear roles (`ident.roles_gestionar`) | `ident.usuarios_ver` | RF-14, RF-16, RN-17, §8.1 |
+| `/panel/usuarios` | Usuarios y roles: alta de cuentas (`ident.usuarios_crear`), datos, contraseña, baja, reactivación y eliminación (`ident.usuarios_modificar`, `ident.contrasenas_restablecer`, `ident.usuarios_dar_baja`, `ident.usuarios_eliminar`), asignar y retirar roles (`ident.roles_asignar`), conceder y retirar permisos (`ident.permisos_gestionar`), crear roles (`ident.roles_gestionar`) | `ident.usuarios_ver` | RF-04, RF-14, RF-16, RN-17, §8.1 |
+| `/clientes` | Clientes: listado con filtros, ficha, alta, modificación, baja con motivo y reactivación (`terceros.clientes_*`) | `terceros.clientes_ver` | RF-03, RF-114, PI-97, PI-98 |
+| `/proveedores` | Proveedores (los «distribuidores» del dropshipping), en la misma pantalla (`terceros.proveedores_*`) | `terceros.proveedores_ver` | RF-112, RF-114, PI-97, PI-98 |
 | `/correo` | Correo interno y contador de no leídos | Permisos de correo | HU-08, RF-100, RNF-12 |
 | `/reparto` | Mi reparto (repartidor) | `reparto.mis_rutas_ver` | Vista repartidor, PI-49, PI-51, PI-52 |
 | `/reparto/escanear` | Escanear bultos con lector, a mano o con la cámara; ficha del bulto y entrega con documento y firma | `reparto.mis_entregas_registrar` | RF-21, RF-25, RF-49, PI-50, PI-53; DNI y firma **[PROVISIONAL, PI-112]** |
@@ -196,7 +199,8 @@ frontend/
 ## 6. Estado actual: qué es real y qué es provisional
 
 - **Real contra el servidor:** acceso, sesión, cambio de contraseña, módulos activos, usuarios y roles (módulo `ident`).
-- **Contrato tomado del backend, pero simulado** porque el servidor arrancado aún no tiene el módulo: **pedidos**, junto con el catálogo de artículos y los clientes que usa el alta.
+- **Real contra el servidor:** también clientes y proveedores (módulo `terceros`), salvo en la demo mientras los pedidos sean simulados (ver `docs/INTEGRACION.md`).
+- **Contrato tomado del backend, pero simulado** porque el servidor arrancado aún no tiene el módulo: **pedidos**, junto con el catálogo de artículos.
 - **[PROPUESTA], simulado:** correo interno y seguimiento público por número de pedido (`docs/api/openapi.yaml`); reparto, escaneo de bultos y autorización a otra persona (PI-49, PI-51, PI-52, `/reparto/mi-ruta` y `/reparto/lecturas`).
   - El correo simulado tiene un buzón por cuenta, como el módulo `correo` del servidor: lo que se envía queda en «Enviados» del remitente y llega a «Recibidos» de cada destinatario. Solo Ernesto Cazzo empieza con correos de ejemplo. Vive en memoria: se pierde al cerrar la aplicación o recargar la página.
 - **PROVISIONAL:**

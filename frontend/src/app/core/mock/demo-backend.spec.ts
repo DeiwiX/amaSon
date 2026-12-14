@@ -30,9 +30,9 @@ describe('Modo demo (servidor real + correo y seguimiento simulados)', () => {
 
   afterEach(() => ctrl.verify());
 
-  it('añade el correo, el reparto y los pedidos a los módulos del servidor, pero no la gestión de envíos', () => {
+  it('añade el correo, el reparto, los pedidos y los terceros que falten en el servidor, pero no la gestión de envíos', () => {
     const auth = TestBed.inject(AuthService);
-    expect(auth.activeModules()).toEqual(['ident', 'correo', 'reparto', 'pedidos']);
+    expect(auth.activeModules()).toEqual(['ident', 'correo', 'reparto', 'pedidos', 'terceros']);
   });
 
   it('el seguimiento por número de pedido no llega al servidor', async () => {

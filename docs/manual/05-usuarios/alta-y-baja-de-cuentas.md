@@ -1,0 +1,71 @@
+---
+id: usuarios.alta-y-baja-de-cuentas
+titulo: Dar de alta, de baja y gestionar las cuentas del personal
+roles: [Superadministrador, Administrador, Jefe de departamento]
+requisitos: [RF-04, RF-14, RNF-05]
+pi_abiertos: []
+pantallas: [usuarios]
+estado: borrador
+version_erp: "2026-12-14"
+---
+
+# Dar de alta, de baja y gestionar las cuentas del personal
+
+**Para qué sirve.** Crear la cuenta con la que un empleado nuevo (o un comercio colaborador) entra en
+el ERP, cambiar su nombre o su correo, darle una contraseña nueva si la ha olvidado y darle de baja
+cuando se va. Los **clientes del portal** no se dan de alta aquí: se registran ellos mismos (PI-68).
+La ficha laboral de recursos humanos (contrato, horario, vacaciones) todavía no está en la aplicación.
+
+**Antes de empezar.** Entra en **Usuarios y roles** (apartado «Administración»). Según tu rol (§8.1 de
+los requisitos, regla 12):
+
+| Quién | Qué puede hacer con las cuentas |
+|---|---|
+| Superadministrador | Todo, también con otros superadministradores. |
+| Administrador | Dar de alta con cualquier rol menos el de superadministrador, cambiar datos, restablecer contraseñas, dar de baja, reactivar y eliminar. |
+| Jefe de departamento | Dar de alta en **su** departamento y solo con roles de empleado, y cambiar los datos de su gente. Las bajas las pide a administración. |
+
+## Dar de alta una cuenta
+
+1. En **Cuentas**, pulsa «Nueva cuenta».
+2. Escribe el **nombre y apellidos** y el **correo con el que entrará** (el corporativo, `nombre.apellido@amason.es`).
+3. Elige la **clase de cuenta** (Empleado o Comercio colaborador), el **rol inicial** y el **departamento**.
+4. La **contraseña inicial** se genera sola; pulsa «Otra» si quieres otra distinta.
+5. Pulsa «Dar de alta».
+
+   ![Formulario «Nueva cuenta» relleno](../capturas/usuarios/06-nueva-cuenta.jpg)
+
+6. Aparecen el correo y la contraseña inicial. **Dáselos a la persona en mano o por teléfono**, no
+   por correo. Al entrar por primera vez tendrá que poner una contraseña suya.
+
+   ![Cuenta creada, con el correo y la contraseña inicial](../capturas/usuarios/07-cuenta-creada.jpg)
+
+Si la persona necesita más roles o trabaja en varios departamentos, añádeselos con «Roles» (ficha
+[Asignar roles y conceder permisos](roles-y-permisos.md)).
+
+## Cambiar los datos, la contraseña o dar de baja
+
+Pulsa «Cuenta» en la fila de la persona:
+
+![Recuadro «Cuenta de Sergio Pardo Lozano»](../capturas/usuarios/08-gestionar-una-cuenta.jpg)
+
+- **Datos de acceso**: cambia el nombre o el correo y pulsa «Guardar».
+- **Restablecer la contraseña**: genera una nueva al azar y la enseña una vez. Sus sesiones abiertas
+  se cierran y tendrá que cambiarla al entrar (PI-69).
+- **Dar de baja**: deja de poder entrar al instante y se cierran sus sesiones. La cuenta se conserva;
+  «Reactivar» la devuelve.
+- **Eliminar definitivamente**: solo con la cuenta ya de baja, y pide confirmarlo. Si la persona
+  figura en otros registros (correos, pedidos…), el sistema no la borra y la deja de baja.
+
+Tu propia cuenta no la puedes dar de baja ni restablecer desde aquí: tu contraseña se cambia en
+«Cambiar la contraseña».
+
+## Qué puede salir mal
+
+| Lo que ves | Qué significa | Qué hacer |
+|---|---|---|
+| «… (ident.permisos_gestionar)» al dar de alta | Ese rol (administrador, jefe) solo lo da administración | Elige un rol de empleado o pídelo a administración |
+| «… (ident.usuarios_crear)» | Estás dando de alta fuera de tu departamento | Elige tu departamento |
+| «ya existe un usuario con ese correo» | El correo ya tiene cuenta, quizá de baja | Busca la cuenta y reactívala |
+| «la contraseña debe tener al menos 10 caracteres» | Contraseña inicial demasiado corta | Pulsa «Otra» |
+| «es el único superadministrador activo» | No puede quedarse el sistema sin superadministrador | Da antes el rol a otra persona |

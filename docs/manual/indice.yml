@@ -29,6 +29,12 @@ capitulos:
     carpeta: 05-usuarios
     fichas:
       - { id: usuarios.roles-y-permisos, fichero: roles-y-permisos.md, titulo: "Asignar roles y conceder permisos", estado: borrador }
+      - { id: usuarios.alta-y-baja-de-cuentas, fichero: alta-y-baja-de-cuentas.md, titulo: "Dar de alta, de baja y gestionar las cuentas del personal", estado: borrador }
+  - id: terceros
+    titulo: Clientes y proveedores
+    carpeta: 08-terceros
+    fichas:
+      - { id: terceros.clientes-y-proveedores, fichero: clientes-y-proveedores.md, titulo: "Dar de alta y gestionar clientes y proveedores", estado: borrador }
   # Pendientes, según se entreguen las historias del backlog:
   - { id: acceso, titulo: "Entrar en la aplicación y cambiar la contraseña", carpeta: 03-acceso, estado: pendiente }
   - { id: panel, titulo: "Mi panel", carpeta: 04-panel, estado: pendiente }

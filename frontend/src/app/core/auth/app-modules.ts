@@ -9,6 +9,8 @@ import {
   PeticionAsignarRol,
   PeticionConcederPermiso,
   PeticionModificarRol,
+  PeticionModificarUsuario,
+  PeticionNuevoUsuario,
   PeticionNuevoRol,
   PermisoCatalogo,
   PermisoDeRol,
@@ -46,8 +48,8 @@ export const APP_MODULES: AppModule[] = [
   { id: 'pedidos', title: 'Pedidos', icon: 'cart', permission: 'pedidos.pedidos_ver', alsoWith: ['pedidos.mis_pedidos_ver'], backendModule: 'pedidos', group: 'gestion', route: '/pedidos' },
   { id: 'compras', title: 'Compras', icon: 'bag', permission: 'compras.pedidos_ver', backendModule: 'compras', group: 'gestion' },
   { id: 'facturas', title: 'Facturación', icon: 'invoice', permission: 'facturacion.facturas_ver', alsoWith: ['facturacion.mis_facturas_ver'], backendModule: 'facturacion', group: 'gestion' },
-  { id: 'clientes', title: 'Clientes', icon: 'people', permission: 'terceros.clientes_ver', backendModule: 'terceros', group: 'gestion' },
-  { id: 'proveedores', title: 'Proveedores', icon: 'factory', permission: 'terceros.proveedores_ver', backendModule: 'terceros', group: 'gestion' },
+  { id: 'clientes', title: 'Clientes', icon: 'people', permission: 'terceros.clientes_ver', backendModule: 'terceros', group: 'gestion', route: '/clientes' },
+  { id: 'proveedores', title: 'Proveedores', icon: 'factory', permission: 'terceros.proveedores_ver', backendModule: 'terceros', group: 'gestion', route: '/proveedores' },
   { id: 'empleados', title: 'Plantilla', icon: 'badge', permission: 'rrhh.empleados_ver', backendModule: 'rrhh', group: 'administracion' },
   { id: 'usuarios', title: 'Usuarios y roles', icon: 'shield', permission: 'ident.usuarios_ver', backendModule: 'ident', group: 'administracion', route: '/panel/usuarios' },
   { id: 'auditoria', title: 'Auditoría', icon: 'eye', permission: 'ident.auditoria_ver', backendModule: 'ident', group: 'administracion' },
@@ -146,6 +148,38 @@ export class IdentApi {
         })),
       })),
     );
+  }
+
+  /** POST /ident/usuarios (permiso ident.usuarios_crear). Un jefe, solo en su departamento y con roles de empleado (P-12). */
+  createUser(body: PeticionNuevoUsuario): Observable<RespuestaCreado> {
+    return this.http.post<RespuestaCreado>(apiUrl(this.config, '/ident/usuarios'), body);
+  }
+
+  /** PATCH /ident/usuarios/{id} (permiso ident.usuarios_modificar): correo o nombre. */
+  updateUser(id: string, body: PeticionModificarUsuario): Observable<void> {
+    return this.http.patch<void>(apiUrl(this.config, `/ident/usuarios/${encodeURIComponent(id)}`), body);
+  }
+
+  /** DELETE /ident/usuarios/{id} (permiso ident.usuarios_dar_baja): baja y cierre de sus sesiones. */
+  deactivateUser(id: string): Observable<void> {
+    return this.http.delete<void>(apiUrl(this.config, `/ident/usuarios/${encodeURIComponent(id)}`));
+  }
+
+  /** POST /ident/usuarios/{id}/reactivar (permiso ident.usuarios_dar_baja). */
+  reactivateUser(id: string): Observable<void> {
+    return this.http.post<void>(apiUrl(this.config, `/ident/usuarios/${encodeURIComponent(id)}/reactivar`), null);
+  }
+
+  /** POST /ident/usuarios/{id}/eliminar (permiso ident.usuarios_eliminar). Solo cuentas ya de baja (P-08). */
+  deleteUser(id: string): Observable<void> {
+    return this.http.post<void>(apiUrl(this.config, `/ident/usuarios/${encodeURIComponent(id)}/eliminar`), null);
+  }
+
+  /** POST /ident/usuarios/{id}/restablecer-contrasena (permiso ident.contrasenas_restablecer, PI-69). */
+  resetPassword(id: string, contrasenaNueva: string): Observable<void> {
+    return this.http.post<void>(apiUrl(this.config, `/ident/usuarios/${encodeURIComponent(id)}/restablecer-contrasena`), {
+      contrasena_nueva: contrasenaNueva,
+    });
   }
 
   /** GET /ident/roles (permiso ident.permisos_ver). */

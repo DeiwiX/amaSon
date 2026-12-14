@@ -91,6 +91,23 @@ export interface PeticionAsignarRol {
   hasta?: string | null;
 }
 
+/** POST /ident/usuarios: alta con su rol inicial (PI-68, P-12). */
+export interface PeticionNuevoUsuario {
+  correo: string;
+  nombre_visible: string;
+  tipo: 'interno' | 'cliente' | 'comercio';
+  rol: string;
+  departamento?: string | null;
+  /** El usuario tendrá que cambiarla en su primer acceso. */
+  contrasena_inicial: string;
+}
+
+/** PATCH /ident/usuarios/{id}. Lo que no se envía no se toca. */
+export interface PeticionModificarUsuario {
+  correo?: string | null;
+  nombre_visible?: string | null;
+}
+
 export interface RespuestaCreado {
   id: string;
 }

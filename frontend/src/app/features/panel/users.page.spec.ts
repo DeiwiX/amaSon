@@ -190,4 +190,105 @@ describe('UsersPage (QA)', () => {
     expect(el.querySelector('#roles-h')).toBeNull();
     expect(el.querySelector('button[aria-label^="Roles de"]')).toBeNull();
   });
+
+  // ---------- Cuentas: alta, datos, contraseña, baja y eliminación (RF-04, PI-68, PI-69, P-08, P-12) ----------
+
+  async function altaDe(el: HTMLElement, fixture: { detectChanges(): void; whenStable(): Promise<unknown> }, datos: { nombre: string; correo: string; rol: string; dep?: string }) {
+    [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes('Nueva cuenta'))!.click();
+    await asentar(fixture);
+    elegir(el, '#nu-nombre', datos.nombre);
+    elegir(el, '#nu-correo', datos.correo);
+    elegir(el, '#nu-rol', datos.rol);
+    if (datos.dep !== undefined) elegir(el, '#nu-dep', datos.dep);
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('app-new-user button[type="submit"]')!.click();
+    await asentar(fixture);
+  }
+
+  it('el administrador da de alta a un empleado, que entra con la contraseña inicial y debe cambiarla', async () => {
+    await entrar('ernesto.cazzo@amason.es');
+    const { fixture, el } = await montar();
+    await altaDe(el, fixture, { nombre: 'Pablo Nuevo Ruiz', correo: 'pablo.nuevo@amason.es', rol: 'VENTAS', dep: 'VENT' });
+    const clave = el.querySelector('#nu-clave-hecha')?.textContent?.trim() ?? '';
+    expect(clave.length).toBeGreaterThanOrEqual(10);
+    expect(filaDe(el, 'pablo.nuevo@amason.es').textContent).toContain('Empleado de ventas · Ventas');
+
+    const auth = TestBed.inject(AuthService);
+    await firstValueFrom(auth.logout());
+    const user = await firstValueFrom(auth.login({ email: 'pablo.nuevo@amason.es', password: clave }));
+    expect(user.mustChangePassword).toBe(true);
+  });
+
+  it('un jefe solo da altas en su departamento y con roles de empleado (P-12)', async () => {
+    await entrar('lucia.moreno@amason.es');
+    const { fixture, el } = await montar();
+    [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes('Nueva cuenta'))!.click();
+    await asentar(fixture);
+    // Lucía es jefa de Almacén: solo le salen sus departamentos.
+    const deps = [...el.querySelectorAll<HTMLOptionElement>('#nu-dep option')].map((o) => o.value).filter(Boolean);
+    expect(deps).toEqual(['ALM']);
+    elegir(el, '#nu-nombre', 'Otro Jefe');
+    elegir(el, '#nu-correo', 'otro.jefe@amason.es');
+    elegir(el, '#nu-rol', 'JEFE_DEPTO');
+    elegir(el, '#nu-dep', 'ALM');
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('app-new-user button[type="submit"]')!.click();
+    await asentar(fixture);
+    expect(el.querySelector('app-new-user [role="alert"]')?.textContent).toContain('ident.permisos_gestionar');
+  });
+
+  it('cambia los datos de una cuenta, restablece su contraseña, la da de baja y la reactiva', async () => {
+    await entrar('ernesto.cazzo@amason.es');
+    const { fixture, el } = await montar();
+    boton(el, 'Cuenta de Sergio Pardo Lozano').click();
+    await asentar(fixture);
+    elegir(el, '#ua-nombre', 'Sergio Pardo León');
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('app-user-account form button[type="submit"]')!.click();
+    await asentar(fixture);
+    expect(filaDe(el, 'sergio.pardo@amason.es').textContent).toContain('Sergio Pardo León');
+
+    [...el.querySelectorAll<HTMLButtonElement>('app-user-account button')].find((b) => b.textContent?.includes('Restablecer'))!.click();
+    await asentar(fixture);
+    const clave = el.querySelector('#ua-clave')?.textContent?.trim() ?? '';
+    expect(clave.length).toBe(14);
+
+    [...el.querySelectorAll<HTMLButtonElement>('app-user-account button')].find((b) => b.textContent?.includes('Dar de baja'))!.click();
+    await asentar(fixture);
+    expect(filaDe(el, 'sergio.pardo@amason.es').textContent).toContain('baja');
+    const auth = TestBed.inject(AuthService);
+    [...el.querySelectorAll<HTMLButtonElement>('app-user-account button')].find((b) => b.textContent?.includes('Reactivar'))!.click();
+    await asentar(fixture);
+    expect(filaDe(el, 'sergio.pardo@amason.es').textContent).toContain('activo');
+    await firstValueFrom(auth.logout());
+    const sergio = await firstValueFrom(auth.login({ email: 'sergio.pardo@amason.es', password: clave }));
+    expect(sergio.mustChangePassword).toBe(true);
+  });
+
+  it('elimina definitivamente solo cuentas de baja y tras confirmarlo (P-08)', async () => {
+    const { fixture, el } = await montar();
+    await altaDe(el, fixture, { nombre: 'Temporal Prueba', correo: 'temporal@amason.es', rol: 'ALMACEN', dep: 'ALM' });
+    boton(el, 'Cuenta de Temporal Prueba').click();
+    await asentar(fixture);
+    const btn = (t: string) => [...el.querySelectorAll<HTMLButtonElement>('app-user-account button')].find((b) => b.textContent?.includes(t));
+    expect(btn('Eliminar')).toBeUndefined();
+    btn('Dar de baja')!.click();
+    await asentar(fixture);
+    btn('Eliminar definitivamente')!.click();
+    fixture.detectChanges();
+    expect(filaDe(el, 'temporal@amason.es')).toBeDefined();
+    btn('Sí, eliminar')!.click();
+    await asentar(fixture);
+    expect(filaDe(el, 'temporal@amason.es')).toBeUndefined();
+    expect(el.querySelector('[role="status"]')?.textContent).toContain('eliminado definitivamente');
+  });
+
+  it('no deja darse de baja a uno mismo ni enseña ese botón', async () => {
+    const { fixture, el } = await montar();
+    boton(el, 'Cuenta de Irene Vidal Soto').click();
+    await asentar(fixture);
+    const textos = [...el.querySelectorAll('app-user-account button')].map((b) => b.textContent ?? '');
+    expect(textos.some((t) => t.includes('Dar de baja'))).toBe(false);
+    expect(el.querySelector('app-user-account')?.textContent).toContain('tu propia cuenta');
+  });
 });

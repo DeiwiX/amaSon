@@ -1,7 +1,6 @@
 import type {
   ArticuloListado,
   Canal,
-  ClienteListado,
   Direccion,
   EstadoPedido,
   LineaPedido,
@@ -9,10 +8,11 @@ import type {
   PedidoNuevo,
 } from '../../features/pedidos/pedidos.api';
 import { MockResult, problem } from './mock-backend';
+import { ClienteMock, MockTerceros } from './mock-terceros';
 
 /**
  * Pedidos simulados con el mismo contrato que el módulo `pedidos` del backend Rust
- * (/pedidos/pedidos, /pedidos/mis-pedidos, /catalogo/articulos, /terceros/clientes).
+ * (/pedidos/pedidos, /pedidos/mis-pedidos, /catalogo/articulos); los clientes, de MockTerceros.
  * Datos FICTICIOS (RF-06), en memoria: se pierden al recargar.
  */
 
@@ -30,21 +30,6 @@ const ARTICULOS: ArticuloListado[] = [
   impuesto: (id as string) === '6' ? 'IVA_SUPERREDUCIDO' : 'IVA_GENERAL', porcentaje_impuesto: (id as string) === '6' ? 4 : 21,
   gestiona_stock: true, estado: 'alta',
 }));
-
-interface ClienteMock extends ClienteListado {
-  direccion: Direccion;
-  /** Cuenta de acceso al portal (id de MOCK_USERS), si la tiene. */
-  usuarioId: string | null;
-}
-
-const CLIENTES: ClienteMock[] = [
-  { id: '1', codigo: 'CLI-000001', tipo: 'particular', nombre: 'Laura', apellidos: 'Prueba Gómez', email: 'cliente@ejemplo.test', telefono: '600 100 001', estado: 'alta',
-    direccion: { linea1: 'Calle Ejemplo 12, 3º B', codigo_postal: '41010', localidad: 'Sevilla', provincia: 'Sevilla', pais: 'ES' }, usuarioId: '7' },
-  { id: '2', codigo: 'CLI-000002', tipo: 'empresa', nombre: 'Taller Demo Norte', apellidos: null, email: 'taller@ejemplo.test', telefono: '600 100 002', estado: 'alta',
-    direccion: { linea1: 'Plaza Ficticia 3, bajo', codigo_postal: '41003', localidad: 'Sevilla', provincia: 'Sevilla', pais: 'ES' }, usuarioId: null },
-  { id: '3', codigo: 'CLI-000003', tipo: 'particular', nombre: 'Andrés', apellidos: 'Muestra Lara', email: 'andres@ejemplo.test', telefono: '600 100 003', estado: 'alta',
-    direccion: { linea1: 'Avenida Demo 45', codigo_postal: '41005', localidad: 'Sevilla', provincia: 'Sevilla', pais: 'ES' }, usuarioId: null },
-];
 
 const CANALES: Canal[] = ['portal', 'telefono', 'correo', 'otro'];
 const ESTADOS: EstadoPedido[] = ['en_preparacion', 'preparado', 'enviado', 'en_reparto', 'recibido', 'problema', 'cancelado'];
@@ -70,9 +55,9 @@ function linea(n: number, articuloId: string, cantidad: number, descuento = 0): 
   };
 }
 
-function ficha(id: string, codigo: string, clienteId: string, momento: string, canal: Canal, estado: EstadoPedido,
+function ficha(clientes: ClienteMock[], id: string, codigo: string, clienteId: string, momento: string, canal: Canal, estado: EstadoPedido,
   lineas: LineaPedido[], observaciones?: string): PedidoFicha {
-  const c = CLIENTES.find((x) => x.id === clienteId)!;
+  const c = clientes.find((x) => x.id === clienteId)!;
   const suma = (k: 'base' | 'impuesto' | 'total') => EUR(lineas.reduce((s, l) => s + l.importes[k].centimos, 0));
   return {
     id, codigo, cliente_id: c.id, cliente_codigo: c.codigo, cliente_nombre: [c.nombre, c.apellidos].filter(Boolean).join(' '),
@@ -83,28 +68,33 @@ function ficha(id: string, codigo: string, clienteId: string, momento: string, c
   };
 }
 
-function seed(): PedidoFicha[] {
+function seed(c: ClienteMock[]): PedidoFicha[] {
   return [
-    ficha('1', 'PED-2038', '1', '2026-12-10T09:12:00Z', 'portal', 'en_reparto', [linea(1, '1', 1), linea(2, '5', 1)]),
-    ficha('2', 'PED-2017', '3', '2026-12-09T17:40:00Z', 'telefono', 'en_reparto', [linea(1, '4', 1)]),
-    ficha('3', 'PED-2041', '1', '2026-12-11T11:05:00Z', 'portal', 'en_preparacion', [linea(1, '6', 2), linea(2, '3', 1)]),
-    ficha('4', 'PED-2029', '2', '2026-12-05T08:30:00Z', 'correo', 'recibido', [linea(1, '2', 4, 10), linea(2, '5', 4, 10)], 'Entregar en horario de taller.'),
-    ficha('5', 'PED-2033', '1', '2026-11-28T19:02:00Z', 'portal', 'recibido', [linea(1, '3', 1)]),
-    ficha('6', 'PED-2035', '3', '2026-12-07T10:15:00Z', 'portal', 'problema', [linea(1, '1', 2)], 'Dirección incompleta: falta el piso.'),
-    ficha('7', 'PED-2021', '2', '2026-11-20T12:00:00Z', 'telefono', 'cancelado', [linea(1, '4', 3)]),
+    ficha(c, '1', 'PED-2038', '1', '2026-12-10T09:12:00Z', 'portal', 'en_reparto', [linea(1, '1', 1), linea(2, '5', 1)]),
+    ficha(c, '2', 'PED-2017', '3', '2026-12-09T17:40:00Z', 'telefono', 'en_reparto', [linea(1, '4', 1)]),
+    ficha(c, '3', 'PED-2041', '1', '2026-12-11T11:05:00Z', 'portal', 'en_preparacion', [linea(1, '6', 2), linea(2, '3', 1)]),
+    ficha(c, '4', 'PED-2029', '2', '2026-12-05T08:30:00Z', 'correo', 'recibido', [linea(1, '2', 4, 10), linea(2, '5', 4, 10)], 'Entregar en horario de taller.'),
+    ficha(c, '5', 'PED-2033', '1', '2026-11-28T19:02:00Z', 'portal', 'recibido', [linea(1, '3', 1)]),
+    ficha(c, '6', 'PED-2035', '3', '2026-12-07T10:15:00Z', 'portal', 'problema', [linea(1, '1', 2)], 'Dirección incompleta: falta el piso.'),
+    ficha(c, '7', 'PED-2021', '2', '2026-11-20T12:00:00Z', 'telefono', 'cancelado', [linea(1, '4', 3)]),
   ];
 }
 
 export class MockPedidos {
-  private pedidos = seed();
+  /** Los clientes son los de `terceros`: un cliente dado de alta allí ya sale en «Nuevo pedido». */
+  private pedidos: PedidoFicha[];
   private seq = 2042;
 
+  constructor(private readonly terceros: MockTerceros = new MockTerceros()) {
+    this.pedidos = seed(terceros.clientes);
+  }
+
   reset(): void {
-    this.pedidos = seed();
+    this.pedidos = seed(this.terceros.clientes);
     this.seq = 2042;
   }
 
-  /** /pedidos/*, /catalogo/articulos y /terceros/clientes. `userId` es la cuenta con sesión. */
+  /** /pedidos/* y /catalogo/articulos. `userId` es la cuenta con sesión. */
   handle(method: string, route: string, query: URLSearchParams, body: unknown, perms: string[], userId: string): MockResult | null {
     // Como por HTTP: cada respuesta es una copia, nunca el objeto guardado.
     const r = this.route(method, route, query, body, perms, userId);
@@ -120,18 +110,10 @@ export class MockPedidos {
       const q = (query.get('buscar') ?? '').toLowerCase();
       return { status: 200, body: page(ARTICULOS.filter((a) => `${a.codigo} ${a.nombre}`.toLowerCase().includes(q)), query) };
     }
-    if (route === '/terceros/clientes' && method === 'GET') {
-      if (!has('terceros.clientes_ver') && !has('pedidos.pedidos_crear')) return deny();
-      const q = (query.get('buscar') ?? '').toLowerCase();
-      const list = CLIENTES.filter((c) => `${c.codigo} ${c.nombre} ${c.apellidos ?? ''} ${c.email}`.toLowerCase().includes(q))
-        .map(({ direccion: _d, usuarioId: _u, ...c }) => c);
-      return { status: 200, body: page(list, query) };
-    }
-
     // ---- Cliente: solo sus pedidos (HU-10, HU-11) ----
     if (route.startsWith('/pedidos/mis-pedidos')) {
       if (!has('pedidos.mis_pedidos_ver')) return deny();
-      const cliente = CLIENTES.find((c) => c.usuarioId === userId);
+      const cliente = this.terceros.clientes.find((c) => c.usuarioId === userId);
       const mios = this.pedidos.filter((p) => p.cliente_id === cliente?.id);
       const m = route.match(/^\/pedidos\/mis-pedidos\/([^/]+)$/);
       if (m && method === 'GET') {
@@ -195,7 +177,7 @@ export class MockPedidos {
 
   private create(b: PedidoNuevo): MockResult {
     const errors: Record<string, string[]> = {};
-    const cliente = CLIENTES.find((c) => c.id === b.cliente_id);
+    const cliente = this.terceros.clientes.find((c) => c.id === b.cliente_id && c.estado === 'alta');
     if (!cliente) errors['cliente_id'] = ['Elige el cliente'];
     if (!CANALES.includes(b.canal)) errors['canal'] = ['Elige el canal'];
     if (!Array.isArray(b.lineas) || !b.lineas.length) errors['lineas'] = ['Añade al menos un artículo'];
@@ -207,7 +189,7 @@ export class MockPedidos {
     if (Object.keys(errors).length) return problem(422, 'Revisa los datos del pedido', 'validacion', errors);
     const id = String(this.pedidos.length + 1);
     const codigo = `PED-${this.seq++}`;
-    this.pedidos.push(ficha(id, codigo, cliente!.id, new Date().toISOString(), b.canal, 'en_preparacion',
+    this.pedidos.push(ficha(this.terceros.clientes, id, codigo, cliente!.id, new Date().toISOString(), b.canal, 'en_preparacion',
       b.lineas.map((l, i) => linea(i + 1, l.articulo_id, l.cantidad, l.descuento_pct ?? 0)), b.observaciones?.trim() || undefined));
     return { status: 201, body: { id, codigo } };
   }

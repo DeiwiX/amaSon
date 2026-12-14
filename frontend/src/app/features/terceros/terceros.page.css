@@ -1,0 +1,7 @@
+/* Filtros del listado de clientes y proveedores (RF-114). */
+.selects { display: flex; gap: 8px; flex-wrap: wrap; }
+.filters select { height: 38px; border: 1px solid var(--field-border); border-radius: 999px; padding: 0 12px; background: #f6f8fb; box-shadow: var(--sh-inset-field); font-size: 13px; color: var(--text); }
+.st.alta { background: #e3f5e9; color: #1d6b3a; }
+@media (max-width: 720px) {
+  .filters input, .selects, .filters select { flex: 1 1 100%; }
+}

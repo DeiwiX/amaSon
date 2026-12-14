@@ -1,0 +1,57 @@
+<section class="card editor anim-fade-up" aria-labelledby="nu-h">
+  <div class="ed-head">
+    <h2 id="nu-h">Nueva cuenta</h2>
+    <button type="button" class="ghost icon-btn" (click)="closed.emit()" aria-label="Cerrar"><app-icon name="close" [size]="16" /></button>
+  </div>
+  @if (done(); as d) {
+    <p class="note" role="status">Cuenta creada. Dale estos datos a la persona en mano o por teléfono, no por correo: al entrar tendrá que poner una contraseña suya.</p>
+    <dl class="credentials">
+      <dt>Correo</dt><dd class="mono">{{ d.email }}</dd>
+      <dt>Contraseña inicial</dt><dd class="mono" id="nu-clave-hecha">{{ d.password }}</dd>
+    </dl>
+    <div class="row">
+      <button type="button" class="primary" (click)="another()">Dar de alta otra</button>
+      <button type="button" class="ghost" (click)="closed.emit()">Cerrar</button>
+    </div>
+  } @else {
+    <p class="note">Empleados y comercios colaboradores. Los clientes del portal se registran ellos mismos (PI-68). La ficha laboral de RR. HH. llegará con su módulo.</p>
+    @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+    <form class="row" (submit)="$event.preventDefault(); submit()" novalidate aria-label="Nueva cuenta">
+      <label class="field">Nombre y apellidos
+        <input id="nu-nombre" type="text" maxlength="150" autocomplete="off" [value]="name()" (input)="name.set($any($event.target).value)">
+      </label>
+      <label class="field">Correo con el que entrará
+        <input id="nu-correo" type="email" maxlength="254" autocomplete="off" placeholder="nombre.apellido@amason.es" [value]="email()" (input)="email.set($any($event.target).value)">
+      </label>
+      <label class="field">Clase de cuenta
+        <select id="nu-tipo" (change)="setType($any($event.target).value)">
+          <option value="interno" [selected]="type() === 'interno'">Empleado</option>
+          <option value="comercio" [selected]="type() === 'comercio'">Comercio colaborador</option>
+        </select>
+      </label>
+      <label class="field">Rol inicial
+        <select id="nu-rol" (change)="role.set($any($event.target).value)">
+          <option value="" [selected]="!role()">Elige un rol</option>
+          @for (r of roleOptions(); track r.code) { <option [value]="r.code" [selected]="r.code === role()">{{ r.name }}</option> }
+        </select>
+      </label>
+      @if (type() === 'interno') {
+        <label class="field">Departamento
+          <select id="nu-dep" (change)="department.set($any($event.target).value)">
+            @if (!ownDepartments()) { <option value="" [selected]="!department()">Sin departamento</option> }
+            @else { <option value="" [selected]="!department()">Elige el departamento</option> }
+            @for (d of departmentOptions(); track d.code) { <option [value]="d.code" [selected]="d.code === department()">{{ d.name }}</option> }
+          </select>
+        </label>
+      }
+      <label class="field">Contraseña inicial
+        <span class="pw">
+          <input id="nu-clave" type="text" minlength="10" maxlength="128" autocomplete="off" spellcheck="false" [value]="password()" (input)="password.set($any($event.target).value)">
+          <button type="button" class="ghost" (click)="regenerate()" title="Generar otra">Otra</button>
+        </span>
+      </label>
+      <button type="submit" class="primary" [disabled]="!ready()">Dar de alta</button>
+    </form>
+    <p class="note">Al menos 10 caracteres. Más roles y departamentos se añaden después con «Roles».</p>
+  }
+</section>

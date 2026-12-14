@@ -49,3 +49,6 @@ tr.off td { opacity: 0.55; }
 .new-role input { height: 38px; border: 1px solid var(--field-border); border-radius: 10px; padding: 0 10px; background: #fff; font-size: 13px; }
 .new-role .full { flex: 1 1 100%; margin: 0; }
 .hint { color: var(--text-2); font-size: 12px; }
+.acts { white-space: nowrap; }
+.acts .ghost + .ghost { margin-left: 6px; }
+.head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }

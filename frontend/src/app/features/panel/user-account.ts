@@ -1,0 +1,132 @@
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { Observable } from 'rxjs';
+import { toApiError } from '../../core/api/api-error';
+import { AdminUser, IdentApi } from '../../core/auth/app-modules';
+import { AuthService } from '../../core/auth/auth.service';
+import { Icon } from '../../shared/icon';
+import { scrollIntoViewOnOpen } from '../../shared/scroll-into-view';
+import { generatePassword } from './password';
+
+/**
+ * Gestión de una cuenta (RF-04, RF-14, §8.1 reglas 7, 8, 12 y 17):
+ * - ident.usuarios_modificar: cambiar el nombre o el correo con el que entra.
+ * - ident.contrasenas_restablecer: fijar una contraseña nueva, que tendrá que cambiar al entrar (PI-69).
+ * - ident.usuarios_dar_baja: dar de baja (cierra sus sesiones al instante) o reactivar.
+ * - ident.usuarios_eliminar: eliminar definitivamente una cuenta ya de baja (P-08).
+ * Sin doble confirmación en lo que se puede deshacer (P-22); eliminar sí pide confirmarlo porque no
+ * tiene vuelta atrás. Quién puede qué sobre quién lo decide el servidor.
+ * [PROVISIONAL, RF-139] Los textos están en el código hasta que el backend sirva /contenidos.
+ */
+@Component({
+  selector: 'app-user-account',
+  imports: [Icon],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './user-account.html',
+  styleUrl: './admin-panel.css',
+})
+export class UserAccount {
+  private readonly api = inject(IdentApi);
+  private readonly auth = inject(AuthService);
+
+  readonly user = input.required<AdminUser>();
+  readonly changed = output<string>();
+  /** La cuenta ya no existe (eliminada). */
+  readonly removed = output<string>();
+  readonly closed = output<void>();
+
+  protected readonly canModify = computed(() => this.auth.hasPermission('ident.usuarios_modificar'));
+  protected readonly canReset = computed(() => this.auth.hasPermission('ident.contrasenas_restablecer'));
+  protected readonly canDeactivate = computed(() => this.auth.hasPermission('ident.usuarios_dar_baja'));
+  protected readonly canDelete = computed(() => this.auth.hasPermission('ident.usuarios_eliminar'));
+  /** Solo cambia al abrir otra cuenta, no al recargar la lista. */
+  private readonly userId = computed(() => this.user().id);
+  protected readonly isSelf = computed(() => this.auth.user()?.id === this.user().id);
+
+  protected readonly name = signal('');
+  protected readonly email = signal('');
+  protected readonly newPassword = signal<string | null>(null);
+  protected readonly confirmDelete = signal(false);
+  protected readonly busy = signal(false);
+  protected readonly error = signal<string | null>(null);
+  protected readonly dirty = computed(
+    () => this.name().trim() !== this.user().fullName || this.email().trim().toLowerCase() !== this.user().email.toLowerCase(),
+  );
+
+  constructor() {
+    scrollIntoViewOnOpen();
+    // Al cambiar de cuenta (o al recargar la lista) el formulario vuelve a sus datos.
+    effect(() => {
+      const u = this.user();
+      untracked(() => {
+        this.name.set(u.fullName);
+        this.email.set(u.email);
+        this.confirmDelete.set(false);
+      });
+    });
+    effect(() => {
+      this.userId();
+      untracked(() => {
+        this.newPassword.set(null);
+        this.error.set(null);
+      });
+    });
+  }
+
+  protected save(): void {
+    if (!this.dirty() || this.busy()) return;
+    const u = this.user();
+    const body: { nombre_visible?: string; correo?: string } = {};
+    if (this.name().trim() !== u.fullName) body.nombre_visible = this.name().trim();
+    if (this.email().trim().toLowerCase() !== u.email.toLowerCase()) body.correo = this.email().trim();
+    this.run(this.api.updateUser(u.id, body), () => this.changed.emit('Datos de la cuenta guardados.'));
+  }
+
+  protected resetPassword(): void {
+    if (this.busy()) return;
+    const clave = generatePassword();
+    this.run(this.api.resetPassword(this.user().id, clave), () => {
+      this.newPassword.set(clave);
+      this.changed.emit(`Contraseña restablecida. ${this.user().fullName} tendrá que cambiarla al entrar.`);
+    });
+  }
+
+  protected deactivate(): void {
+    if (this.busy()) return;
+    this.run(this.api.deactivateUser(this.user().id), () =>
+      this.changed.emit(`${this.user().fullName} queda de baja: ya no puede entrar y sus sesiones se han cerrado.`),
+    );
+  }
+
+  protected reactivate(): void {
+    if (this.busy()) return;
+    this.run(this.api.reactivateUser(this.user().id), () => this.changed.emit(`${this.user().fullName} vuelve a estar activo.`));
+  }
+
+  protected delete(): void {
+    if (this.busy()) return;
+    if (!this.confirmDelete()) {
+      this.confirmDelete.set(true);
+      return;
+    }
+    const name = this.user().fullName;
+    this.run(this.api.deleteUser(this.user().id), () => this.removed.emit(`La cuenta de ${name} se ha eliminado definitivamente.`));
+  }
+
+  private run(op: Observable<unknown>, ok: () => void): void {
+    this.busy.set(true);
+    this.error.set(null);
+    op.subscribe({
+      next: () => {
+        this.busy.set(false);
+        ok();
+      },
+      error: (e) => {
+        this.busy.set(false);
+        this.confirmDelete.set(false);
+        const err = toApiError(e);
+        this.error.set(err.detail || err.title);
+      },
+    });
+  }
+}
+
