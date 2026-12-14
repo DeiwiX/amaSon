@@ -454,7 +454,7 @@ pub struct DatosDocumento<'a> {
 pub async fn crear_documento(
     conexion: &mut MySqlConnection,
     d: &DatosDocumento<'_>,
-    usuario: u64,
+    usuario: Option<u64>,
 ) -> Resultado<u64> {
     let r = sqlx::query(
         "INSERT INTO docs_documento (nombre, carpeta_id, departamento_id, tipo_mime, sensible, \
@@ -612,7 +612,7 @@ pub struct DatosVersion<'a> {
 pub async fn crear_version(
     conexion: &mut MySqlConnection,
     v: &DatosVersion<'_>,
-    usuario: u64,
+    usuario: Option<u64>,
 ) -> Resultado<()> {
     sqlx::query(
         "INSERT INTO docs_version (documento_id, numero, clave_objeto, hash_sha256, \

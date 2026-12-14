@@ -54,7 +54,7 @@ async fn guarda_y_lee_ficheros_de_otros_modulos() {
             nombre: "presupuesto-prueba.pdf",
             tipo_mime: Some("application/pdf"),
             contenido: b"%PDF-ficticio",
-            subido_por: autor,
+            subido_por: Some(autor),
             departamento_id: None,
         },
     )
@@ -94,7 +94,7 @@ async fn guarda_y_lee_ficheros_de_otros_modulos() {
                 nombre: "vacio.txt",
                 tipo_mime: None,
                 contenido: b"",
-                subido_por: autor,
+                subido_por: Some(autor),
                 departamento_id: None,
             },
         )

@@ -1,0 +1,25 @@
+[package]
+name = "pop3imap"
+description = "Servidor POP3 e IMAP para leer el buzón corporativo con un programa de correo (RNF-17)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+nucleo.workspace = true
+ident.workspace = true
+docs.workspace = true
+correo.workspace = true
+chrono.workspace = true
+sqlx.workspace = true
+tokio = { workspace = true, features = ["io-util"] }
+tokio-rustls.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

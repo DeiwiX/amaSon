@@ -25,7 +25,7 @@ de uso de los módulos. Ningún protocolo nuevo se salta los permisos (RF-16) ni
 | HTTP/HTTPS | API REST de todas las aplicaciones (ADR-0003, ADR-0010) | `crates/api` | HTTPS fuera del equipo de desarrollo |
 | WebSocket | Avisos y seguimiento en tiempo real (RNF-12), canal `/api/v1/eventos` (ADR-0010) | `crates/api`, módulo `notif` | Sobre HTTPS (`wss://`) |
 | SMTP | Envío de correo (RF-93) | módulo `correo` | STARTTLS o TLS fuera del equipo de desarrollo |
-| POP3/IMAP | Recepción y consulta del correo (RF-93) | módulo `correo` | TLS fuera del equipo de desarrollo |
+| POP3/IMAP | Recepción del correo de fuera (módulo `correo`, cliente) y consulta del buzón con un programa de correo (`crates/pop3imap`, servidor) (RF-93) | módulo `correo`, `crates/pop3imap` | TLS fuera del equipo de desarrollo |
 | SFTP | Subir y bajar documentos con un cliente SFTP (RF-141, PI-117) | `crates/sftp`, sobre los casos de uso de `docs` | Siempre (va sobre SSH) |
 | FTP | No se ofrece sin cifrar: enviaría la contraseña en claro. Si se pide, solo FTPS | — | — |
 | SSH | Transporte de SFTP y administración del servidor con claves (PI-118) | `crates/sftp`; sistema operativo | Siempre |
@@ -68,6 +68,6 @@ Reglas comunes:
   frente a RNF-05 y más servicios en marcha frente a RNF-03.
 - El almacenamiento de los ficheros (disco o MinIO, D-08) no cambia: SFTP es otra puerta a los
   mismos casos de uso de `docs`.
-- La implementación se reparte: WebSocket en `notif`, SMTP y POP3/IMAP en `correo`, SFTP en
-  `crates/sftp` y la consola Telnet en `servidor`.
+- La implementación se reparte: WebSocket en `notif`, SMTP y POP3/IMAP en `correo` (el servidor POP3/IMAP
+  para los programas de correo en `crates/pop3imap`), SFTP en `crates/sftp` y la consola Telnet en `servidor`.
 - La consola no la usa ningún otro componente: si deja de hacer falta, se elimina sin tocar nada más.

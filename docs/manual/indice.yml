@@ -18,6 +18,7 @@ capitulos:
     fichas:
       - { id: correo.escribir, fichero: escribir-correo.md, titulo: "Escribir un correo", estado: borrador }
       - { id: correo.leer, fichero: leer-correo.md, titulo: "Leer y responder un correo", estado: borrador }
+      - { id: correo.programa, fichero: programa-de-correo.md, titulo: "Leer el correo con Thunderbird u otro programa", estado: provisional }
   - id: documentos
     titulo: Documentos
     carpeta: 07-documentos

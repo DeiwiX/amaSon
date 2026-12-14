@@ -404,7 +404,7 @@ async fn envio_por_smtp_y_recogida_por_pop3() {
     let (puerto_pop3, pedidos) = pop3_de_prueba(correos.clone()).await;
     let mut vistos = HashSet::new();
     let resumen = servicio
-        .recoger_pop3(&servidor(puerto_pop3), &mut vistos)
+        .recoger_pop3(&servidor(puerto_pop3), &almacen, &mut vistos)
         .await
         .expect("recogida");
     assert_eq!((resumen.recogidos, resumen.omitidos), (2, 2), "{resumen:?}");
@@ -432,7 +432,7 @@ async fn envio_por_smtp_y_recogida_por_pop3() {
 
     // La pasada siguiente no vuelve a descargar lo que se dejó en el servidor.
     servicio
-        .recoger_pop3(&servidor(puerto_pop3), &mut vistos)
+        .recoger_pop3(&servidor(puerto_pop3), &almacen, &mut vistos)
         .await
         .expect("recogida");
     assert_eq!(
@@ -443,7 +443,7 @@ async fn envio_por_smtp_y_recogida_por_pop3() {
     // Si el mismo correo llega otra vez (el servidor no llegó a borrarlo), no se duplica.
     let (otro_pop3, _) = pop3_de_prueba(vec![correos[0].clone()]).await;
     let resumen = servicio
-        .recoger_pop3(&servidor(otro_pop3), &mut HashSet::new())
+        .recoger_pop3(&servidor(otro_pop3), &almacen, &mut HashSet::new())
         .await
         .expect("recogida");
     assert_eq!(resumen.recogidos, 1);

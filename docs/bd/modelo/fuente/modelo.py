@@ -351,7 +351,8 @@ tabla("correo", "correo_buzon", "Buzones corporativos de cada trabajador o depar
       ["direccion EMAIL uk // Dirección del buzón.",
        "usuario_id ID? fk=ident_usuario // Titular...",
        "departamento_id ID? fk=ident_departamento // ...o departamento.",
-       "estado ENUM('activo','suspendido','baja') def='activo' // Situación."],
+       "estado ENUM('activo','suspendido','baja') def='activo' // Situación.",
+       "siguiente_uid INT UNSIGNED def=1 // [PROPUESTA] Próximo UID IMAP del buzón (RNF-17)."],
       checks=["(usuario_id IS NULL) <> (departamento_id IS NULL)"])
 
 tabla("correo", "correo_contacto_confianza", "Círculo de confianza: direcciones externas a las que se puede escribir, además de los colaboradores de alta (RF-96, RN-20).", "RF-96",
@@ -372,7 +373,8 @@ tabla("correo", "correo_mensaje", "Copia de un correo en un buzón (simulado, PI
        "carpeta ENUM('entrada','enviados','borradores','spam','papelera','archivo') // Carpeta (PI-88).",
        "puntuacion_spam PCT? // Filtro (RF-99).",
        "leido BOOL def=FALSE",
-       "destacado BOOL def=FALSE"],
+       "destacado BOOL def=FALSE",
+       "uid_imap INT UNSIGNED? // [PROPUESTA] UID para IMAP; cambia al moverlo de carpeta (RNF-17)."],
       uniques=["buzon_id, message_id"], indices=["buzon_id, carpeta, momento", "hilo_id"])
 
 tabla("correo", "correo_participante", "Remitente y destinatarios de cada correo.", "RF-93",

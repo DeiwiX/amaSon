@@ -27,12 +27,16 @@
 pub mod borradores;
 pub mod buzones;
 pub mod catalogo;
+mod conexion;
 pub mod dominio;
 pub mod entrada;
 pub mod filtro;
+pub mod formato;
+mod imap;
 pub mod mensajes;
 mod pop3;
 pub mod reglas;
+pub mod remoto;
 pub mod repositorio;
 pub mod salida;
 pub mod servicio;
