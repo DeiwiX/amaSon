@@ -18,6 +18,7 @@ Proyecto gestionado con **Scrum**.
 | [Revisiones de la BD](docs/bd/revisiones/) | Revisiones de las entregas de la subcontrata frente al modelo de referencia. |
 | [Informe de QA](docs/qa/informe-qa.md) | Revisión de calidad del 14 dic 2026: pruebas de permisos, sesiones y correo público, y defectos abiertos. |
 | [Backlog v0.2 (PDF)](docs/backlog/amaSon_backlog_v0.2.pdf) · [CSV](docs/backlog/amaSon_backlog_v0.2.csv) | Product Backlog alineado con requisitos v0.4: épicas e historias de usuario trazadas a RF y PI. |
+| [Planning Poker](docs/backlog/planning-poker/README.md) | Estimaciones del equipo por módulo (sesión del 14 dic 2026) y registro original de la sesión. |
 | [Decisiones de arquitectura (ADR)](docs/adr/README.md) | Decisiones técnicas y su justificación (ADR-0001 a ADR-0011). |
 | [Guía de módulos](docs/guia-modulos.md) | Cómo crear o ampliar un módulo del backend, paso a paso y con plantilla de prompt para Claude. |
 | [Backend](backend/README.md) | Servidor Rust: estructura, puesta en marcha y cómo añadir un módulo. |

@@ -50,10 +50,11 @@ Avisa a la persona **antes de seguir** si lo que se pide:
 | `docs/requisitos/` | Requisitos (fuente de verdad), copia .docx, originales y matriz de permisos | este archivo |
 | `docs/adr/` | Decisiones de arquitectura | [`docs/adr/README.md`](docs/adr/README.md) |
 | `docs/bd/` | Modelo de datos de referencia (SQL por módulo + PDF) y enunciados para la subcontrata | [`docs/bd/modelo/README.md`](docs/bd/modelo/README.md) |
-| `docs/backlog/` | Product Backlog (PDF, CSV y fuente) | — |
+| `docs/backlog/` | Product Backlog (PDF, CSV y fuente) y registro del Planning Poker | [`docs/backlog/planning-poker/README.md`](docs/backlog/planning-poker/README.md) |
+| `docs/qa/` | Informe de QA y contexto de las pruebas | [`docs/qa/informe-qa.md`](docs/qa/informe-qa.md) |
 | `docs/guia-modulos.md` | Cómo crear o ampliar un módulo del backend, con plantilla de prompt | — |
 | `backend/` | Servidor Rust | [`backend/README.md`](backend/README.md) |
-| `frontend/` | Aplicación Angular, Tauri (escritorio y Android) y servidor web de demostración | [`frontend/README.md`](frontend/README.md) |
+| `frontend/` | Aplicación Angular, Tauri (escritorio, Android e iOS) y servidor web de demostración | [`frontend/README.md`](frontend/README.md) |
 | `ejecutables/` | Ejecutables de demostración ya compilados | [`ejecutables/LEEME.md`](ejecutables/LEEME.md) |
 | `despliegue/` | Docker Compose de servicios locales y `.env.example` | [`backend/README.md`](backend/README.md) |
 | `tools/` | Utilidades sueltas (`pi_sync.py`) | — |
@@ -75,7 +76,7 @@ Decisiones registradas en [`docs/adr/`](docs/adr/README.md); guía práctica en 
 
 Guía práctica en [`frontend/README.md`](frontend/README.md) y conexión con el servidor en [`frontend/docs/INTEGRACION.md`](frontend/docs/INTEGRACION.md).
 
-- **Tecnología:** Angular 22 con componentes independientes y señales; Tauri 2 para escritorio y Android. Nada de librerías de interfaz pesadas (RNF-03).
+- **Tecnología:** Angular 22 con componentes independientes y señales; Tauri 2 para escritorio, Android e iOS (proyecto de Xcode en `src-tauri/gen/apple/`, provisional por PI-72). Nada de librerías de interfaz pesadas (RNF-03).
 - **Contrato:** el único contrato real es `backend/openapi/openapi.json`. Lo que el servidor todavía no tiene va en `frontend/docs/api/openapi.yaml`, marcado como **[PROPUESTA]**, y se adapta cuando el backend lo implementa.
 - **Permisos:** `core/auth/matriz-permisos.ts` se genera con `npm run permisos` desde `docs/requisitos/permisos/matriz-permisos.csv`; no se edita a mano. La interfaz solo oculta: quien protege es el servidor (RNF-05).
 - **Simulado:** el backend simulado (`core/mock/`) solo entra en desarrollo, en la demo y en los ejecutables de demostración, nunca en la compilación de producción ni en `servidor`.

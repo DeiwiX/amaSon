@@ -35,3 +35,4 @@ npm run ejecutables:apple        # en un Mac: macOS, web e iOS; también: -- mac
 - Son demostraciones: no cierran la decisión de plataformas (PI-72 y §10 de los requisitos).
 - Al regenerarlos, actualiza la tabla de versiones de [`../ejecutables/LEEME.md`](../ejecutables/LEEME.md) y súbelos en una PR propia.
 - Requisitos para compilar: Rust (con los destinos `aarch64-linux-android` y `armv7-linux-androideabi`), C++ de Visual Studio y, para la APK, Android SDK con NDK. Los de Apple necesitan macOS con Xcode; sin Mac se compilan con el flujo «Ejecutables Apple» de GitHub Actions (`scripts/ejecutables-apple.sh`).
+- El proyecto de Xcode para iOS (`src-tauri/gen/apple/`, generado con `tauri ios init`) sí se sube al repositorio, para abrirlo en Xcode sin regenerarlo; el de Android (`gen/android/`) no. No lleva equipo de desarrollo de Apple: cada uno elige el suyo en Xcode al firmar, sin subir ese cambio. **[PROVISIONAL]** hasta cerrar la elección de plataformas (PI-72).

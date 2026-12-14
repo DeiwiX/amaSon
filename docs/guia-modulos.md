@@ -121,23 +121,25 @@ luego cada grupo de casos de uso con sus rutas).
 Un módulo solo se puede construir cuando **todos los módulos de los que depende están en `main`**.
 Dependencias según el modelo de datos:
 
-| Módulo | Depende de | Estado en `main` (14 dic 2026) |
-|---|---|---|
-| `ident` | — | Hecho (sesiones, usuarios, roles, permisos, auditoría, parámetros) |
-| `docs` | ident | Tablas y permisos; faltan casos de uso |
-| `notif` | ident | Por hacer |
-| `terceros` | ident, docs | Fichas de clientes y proveedores, cola de solicitudes |
-| `puntos` | terceros, ident | Tablas y permisos; faltan casos de uso |
-| `correo` | ident, docs, terceros, puntos | Buzón de cada trabajador, correo de fuera |
-| `rrhh` | ident, terceros, docs | Por hacer. **Ojo:** datos de RR. HH. con validación legal pendiente (PI-112) |
-| `catalogo` | terceros | Por hacer |
-| `almacen` | catalogo, terceros, ident | Por hacer (necesita `catalogo`) |
-| `pedidos` | terceros, catalogo, ident | Por hacer (necesita `catalogo`) |
-| `compras` | catalogo, terceros, almacen, pedidos, docs, ident | Por hacer |
-| `envios` | pedidos, terceros, puntos, almacen, ident, notif | Por hacer |
-| `flota` | rrhh, terceros, docs, ident | Por hacer |
-| `reparto` | flota, envios, puntos, terceros, rrhh, notif, docs, ident | Por hacer |
-| `facturacion` | pedidos, envios, terceros, catalogo, docs, ident | Por hacer |
+| Módulo | Depende de | Estado en `main` (14 dic 2026) | Estimación (SP) |
+|---|---|---|---|
+| `ident` | — | Hecho (sesiones, usuarios, roles, permisos, auditoría, parámetros) | 12,83 |
+| `docs` | ident | Tablas y permisos; faltan casos de uso | 12,00 |
+| `notif` | ident | Por hacer | 7,50 |
+| `terceros` | ident, docs | Fichas de clientes y proveedores, cola de solicitudes | 9,33 |
+| `puntos` | terceros, ident | Tablas y permisos; faltan casos de uso | 7,17 |
+| `correo` | ident, docs, terceros, puntos | Buzón de cada trabajador, correo de fuera | 8,17 |
+| `rrhh` | ident, terceros, docs | Por hacer. **Ojo:** datos de RR. HH. con validación legal pendiente (PI-112) | 15,17 |
+| `catalogo` | terceros | Por hacer | 9,00 |
+| `almacen` | catalogo, terceros, ident | Por hacer (necesita `catalogo`) | 15,17 |
+| `pedidos` | terceros, catalogo, ident | Por hacer (necesita `catalogo`) | 17,83 |
+| `compras` | catalogo, terceros, almacen, pedidos, docs, ident | Por hacer | 12,67 |
+| `envios` | pedidos, terceros, puntos, almacen, ident, notif | Por hacer | 9,83 |
+| `flota` | rrhh, terceros, docs, ident | Por hacer | 6,17 |
+| `reparto` | flota, envios, puntos, terceros, rrhh, notif, docs, ident | Por hacer | 13,17 |
+| `facturacion` | pedidos, envios, terceros, catalogo, docs, ident | Por hacer | 24,17 |
+
+Estimación: desarrollo más pruebas, en puntos de historia, del [Planning Poker del 14 dic 2026](backlog/planning-poker/README.md). Es orientativa y se revisa en el refinamiento.
 
 Comprueba el estado real con `ls backend/modulos` y el `README.md` de `backend/`: esta tabla
 envejece. **Antes de empezar, dile a DeiwiX qué módulo coges**, para que dos personas no hagan el
