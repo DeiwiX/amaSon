@@ -5,12 +5,15 @@
 //!   dependencias. Todas comparten la tabla `_sqlx_migrations`; por eso cada fichero lleva prefijo
 //!   de fecha y hora y cada migrador ignora las migraciones de los demás.
 //! - Las consultas usan siempre parámetros (nunca texto concatenado).
+//! - Cada conexión activa el modo SQL estricto, diga lo que diga el servidor: un dato que no
+//!   cabe o no es válido da error en lugar de guardarse recortado (RNF-08). También fija la
+//!   collation de la sesión en la de las tablas (`utf8mb4_unicode_ci`).
 
 use std::time::Duration;
 
-use sqlx::MySqlPool;
 use sqlx::migrate::Migrator;
 use sqlx::mysql::MySqlPoolOptions;
+use sqlx::{Executor, MySqlPool};
 
 use crate::config::ConfigBd;
 use crate::errores::{ErrorNucleo, Resultado};
@@ -20,12 +23,32 @@ use crate::registro::ModuloActivo;
 /// Migraciones propias del núcleo.
 pub static MIGRACIONES_NUCLEO: Migrator = sqlx::migrate!("./migraciones");
 
+/// Activa el modo estricto en la sesión, conservando el resto de modos del servidor.
+///
+/// Sin él, MariaDB recorta los textos largos y ajusta los valores fuera de rango con un simple
+/// aviso, y el dato se pierde sin que nadie se entere (RNF-08).
+const SQL_MODO_ESTRICTO: &str = "SET SESSION sql_mode = \
+     IF(@@SESSION.sql_mode = '', 'STRICT_ALL_TABLES', \
+     CONCAT(@@SESSION.sql_mode, ',STRICT_ALL_TABLES'))";
+
+/// Fija el juego de caracteres y la collation de la sesión en los de las tablas, para que los
+/// literales y los parámetros se comparen igual en cualquier servidor (los hay con otra collation
+/// por defecto, como `utf8mb4_uca1400_ai_ci`).
+const SQL_COLLATION: &str = "SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci";
+
 /// Crea el pool sin abrir conexiones todavía: el servidor arranca aunque la BD tarde en estar
 /// disponible, y `/api/v1/salud` lo refleja.
 pub fn crear_pool(cfg: &ConfigBd) -> Resultado<MySqlPool> {
     MySqlPoolOptions::new()
         .max_connections(cfg.max_conexiones)
         .acquire_timeout(Duration::from_secs(cfg.segundos_espera))
+        .after_connect(|conexion, _| {
+            Box::pin(async move {
+                conexion.execute(SQL_MODO_ESTRICTO).await?;
+                conexion.execute(SQL_COLLATION).await?;
+                Ok(())
+            })
+        })
         .connect_lazy(&cfg.url)
         .map_err(|e| ErrorNucleo::validacion("AMASON_BD_URL", e.to_string()))
 }
