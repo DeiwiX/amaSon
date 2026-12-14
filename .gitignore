@@ -33,5 +33,4 @@ frontend/**/src-tauri/gen/
 *.sql.gz
 *.dump
 
-# Ejecutables de demostración compilados (npm run ejecutables)
-/ejecutables/
+# Los ejecutables de demostración (ejecutables/) SÍ se suben: ver ejecutables/LEEME.md

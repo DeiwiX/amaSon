@@ -1,6 +1,6 @@
 # amaSón · frontend
 
-Aplicación Angular 22 del ERP de amaSón (web; más adelante, Tauri 2 para escritorio y móvil, ADR-0004).
+Aplicación Angular 22 del ERP de amaSón: web y, con Tauri 2 (`src-tauri/`), escritorio y Android (ADR-0004; plataformas definitivas pendientes de PI-72).
 
 ```powershell
 npm ci
@@ -12,9 +12,9 @@ npm run build
 ```
 
 - Conexión con el backend, qué es real y qué es propuesta: [`docs/INTEGRACION.md`](docs/INTEGRACION.md).
-- Contrato real: [`../backend/openapi/openapi.json`](../backend/openapi/openapi.json). Propuesta para correo y seguimiento: [`docs/api/openapi.yaml`](docs/api/openapi.yaml).
-- Permisos por rol (provisional, PI-67): `npm run permisos` los genera desde [`../docs/requisitos/permisos/matriz-permisos.csv`](../docs/requisitos/permisos/matriz-permisos.csv).
-- Requisitos que cubre: RF-14, RF-16 y RNF-05 (acceso por rol y departamento), RNF-01 y RNF-03 (interfaz ligera).
+- Contrato real: [`../backend/openapi/openapi.json`](../backend/openapi/openapi.json) (acceso, usuarios, roles y correo). Propuesta para el seguimiento público: [`docs/api/openapi.yaml`](docs/api/openapi.yaml).
+- Permisos por rol (matriz aprobada el 13 dic 2026, PI-67): `npm run permisos` los genera desde [`../docs/requisitos/permisos/matriz-permisos.csv`](../docs/requisitos/permisos/matriz-permisos.csv).
+- Requisitos que cubre: RF-14, RF-16 y RNF-05 (acceso por rol y departamento), RF-95 y RF-100 (correo), RF-26 (seguimiento sin cuenta, simulado), RNF-01 y RNF-03 (interfaz ligera).
 
 ## Ejecutables de demostración **[PROVISIONAL]**
 
@@ -22,7 +22,7 @@ npm run build
 npm run ejecutables              # los tres; también: -- escritorio, -- web, -- android
 ```
 
-| Fichero en `../ejecutables/` (no se sube) | Qué es |
+| Fichero en [`../ejecutables/`](../ejecutables/LEEME.md) (se sube al repositorio) | Qué es |
 |---|---|
 | `escritorio/amaSon-escritorio.exe` | Aplicación Tauri 2 para Windows (`src-tauri/`); necesita WebView2, incluido en Windows 11 |
 | `web/amaSon-web.exe` | Sirve la web en `127.0.0.1:4300` y abre el navegador (`ejecutable-web/`) |
@@ -30,4 +30,5 @@ npm run ejecutables              # los tres; también: -- escritorio, -- web, --
 
 - Usan la configuración `demo-local`: el backend simulado de `environment.development.ts` va dentro y **no se conectan al servidor**. Son solo para enseñar el producto; los cambios se pierden al cerrar.
 - Son demostraciones: no cierran la decisión de plataformas (PI-72 y §10 de los requisitos).
+- Al regenerarlos, actualiza la tabla de versiones de [`../ejecutables/LEEME.md`](../ejecutables/LEEME.md) y súbelos en una PR propia.
 - Requisitos para compilar: Rust (con los destinos `aarch64-linux-android` y `armv7-linux-androideabi`), C++ de Visual Studio y, para la APK, Android SDK con NDK.

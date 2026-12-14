@@ -1,19 +1,20 @@
 # Integración frontend ↔ backend · amaSón
 
-> El acceso (sesión, usuarios, roles, módulos) usa el **contrato real** del servidor:
-> `backend/openapi/openapi.json`. Correo y seguimiento siguen siendo **[PROPUESTA]**
-> (`docs/api/openapi.yaml`) porque el backend aún no tiene esos módulos.
+> El acceso (sesión, usuarios, roles, módulos) y el **correo** usan el **contrato real** del
+> servidor: `backend/openapi/openapi.json`. El seguimiento público sigue siendo **[PROPUESTA]**
+> (`docs/api/openapi.yaml`) porque el backend aún no tiene los módulos de pedidos y envíos.
+> Actualizado el 14 dic 2026.
 
 ## 1. Qué es verificado y qué es propuesta
 
 | Tipo | Contenido |
 |---|---|
-| **Verificado en el repositorio** | Rutas, cuerpos y errores de `ident` y del núcleo en `backend/openapi/openapi.json`; sesión web por cookie `amason_sesion` (ADR-0009); listados `{datos, pagina, tam, total}` y errores RFC 9457 con `codigo` (ADR-0010); roles y departamentos de la migración inicial; matriz de permisos aprobada `docs/requisitos/permisos/matriz-permisos.csv` |
+| **Verificado en el repositorio** | Rutas, cuerpos y errores de `ident`, `correo` y del núcleo en `backend/openapi/openapi.json`; el correo va por `features/mail/data/correo-servidor.ts` a `/api/v1/correo/...` cuando `GET /modulos` trae `correo` sin la marca de simulado; sesión web por cookie `amason_sesion` (ADR-0009); listados `{datos, pagina, tam, total}` y errores RFC 9457 con `codigo` (ADR-0010); roles y departamentos de la migración inicial; matriz de permisos aprobada `docs/requisitos/permisos/matriz-permisos.csv` |
 | **PROVISIONAL** | Los permisos del usuario se deducen de sus roles con la matriz (ver §4), porque `GET /ident/sesion` no los devuelve. Depende de PI-67 |
-| **[PROPUESTA]** | Correo interno (`/mail/*`, `/directory/*`) y seguimiento público por número de pedido, sin cuenta ni código (`/seguimiento/pedidos/{numero}`; decisión del 13 dic 2026 sobre el PI-71) |
-| **Pendiente** | PI-86 (correo propio, proveedor o simulado), PI-90 (adjuntos), PI-68 (alta de usuarios), PI-69 (recuperar contraseña) |
+| **[PROPUESTA]** | `/mail/*` y `/directory/*` (solo los atiende el simulado, en desarrollo y en la demo) y seguimiento público por número de pedido, sin cuenta ni código (`/seguimiento/pedidos/{numero}`; decisión del 13 dic 2026 sobre el PI-71) |
+| **Pendiente en el frontend** | Formulario público «Escribir a amaSón» (`POST /api/v1/correo/entrada`, PI-86) y pantalla de la cola de solicitudes de colaboración (`/api/v1/terceros/solicitudes`, RF-98), que el backend ya tiene; adjuntos del correo (PI-90); recuperar contraseña (PI-69) |
 
-**No probado contra el servidor Rust en marcha**: se ha comprobado contra el contrato, con pruebas y con el simulado. Falta una prueba real con `cargo run -p servidor` (ver §2).
+Probado contra el servidor Rust en marcha (acceso, usuarios y correo) el 13 dic 2026, además de con el contrato, las pruebas y el simulado.
 
 ## 2. Cómo arrancar
 
@@ -33,7 +34,7 @@ npm run permisos         # regenera los permisos desde la matriz aprobada
 | `npm run start:demo` | `environment.demo.ts` | **Real** para `ident` (como `servidor`); correo y seguimiento por número de pedido **simulados** en el navegador (`core/mock/demo-backend.ts`). Solo para demostraciones **[PROVISIONAL]** |
 | `ng build` (producción) | `environment.ts` | **Real**, mismo dominio bajo `/api/v1` |
 
-- Para el servidor real, en `backend/` (detalles en `backend/README.md`): `.env` con `AMASON_BD_URL` y `AMASON_MODULOS=ident`; `cargo run -p servidor -- migrar`; la primera vez, `cargo run -p servidor -- alta-superadmin <correo> "<Nombre>"`; y `cargo run -p servidor`. El proxy hace que la cookie (`SameSite=Strict`, `Path=/api`) funcione en desarrollo.
+- Para el servidor real, en `backend/` (detalles en `backend/README.md`): `.env` con `AMASON_BD_URL` y `AMASON_MODULOS=ident,docs,terceros,puntos,correo`; `cargo run -p servidor -- migrar`; la primera vez, `cargo run -p servidor -- alta-superadmin <correo> "<Nombre>"`; y `cargo run -p servidor`. El proxy hace que la cookie (`SameSite=Strict`, `Path=/api`) funcione en desarrollo.
 - Usuarios de prueba del simulado: en `src/app/core/mock/mock-data.ts` (`MOCK_USERS`); la contraseña es la constante `MOCK_PASSWORD`. El botón del login rellena la cuenta del administrador. `nerea.castro@amason.es` tiene que cambiar la contraseña inicial.
 - **El simulado no entra en producción ni en `servidor`**: solo lo importa `environment.development.ts` (vía `core/mock/mock-setup.ts`).
 - El simulado guarda la sesión en memoria: al recargar la página hay que volver a entrar.
@@ -61,7 +62,7 @@ npm run permisos         # regenera los permisos desde la matriz aprobada
 
 1. ¿Podéis añadir `permisos` a `GET /ident/sesion`? (§4)
 2. CORS y orígenes de Tauri (`tauri://localhost`, `http://tauri.localhost`) para la aplicación, que usará `tipo: "aplicacion"` y Bearer.
-3. Correo interno y seguimiento público: ¿los implementáis con la propuesta de `docs/api/openapi.yaml` adaptada a vuestras convenciones?
+3. Seguimiento público: ¿lo implementáis con la propuesta de `docs/api/openapi.yaml` adaptada a vuestras convenciones? (El correo ya está resuelto con `/api/v1/correo`.)
 4. ¿Habrá protección CSRF además de `SameSite=Strict`? Si es con cabecera, el front la añadiría en el interceptor.
 
 ## 6. Flujo de entrada
