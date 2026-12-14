@@ -28,12 +28,13 @@ desde `frontend/` con `npm run ejecutables` (detalles en
 
 ## Versión actual
 
-Compilados el 14 dic 2026 desde `main` en `b917d40` (PR 36, logotipo nuevo). Los cambios posteriores del backend
-no les afectan, porque no se conectan a él.
+El de escritorio, compilado el 14 dic 2026 desde `main` en `8e0af31` (tras la PR 57: integración de la
+PR 53 y protocolos de las PR 55 a 58); el web y la APK siguen siendo los de `b917d40` (PR 36, logotipo
+nuevo). Los cambios del backend no les afectan, porque no se conectan a él.
 
 | Fichero | Tamaño | SHA-256 |
 |---|---|---|
-| `amaSon-escritorio.exe` | 17,0 MB | `f233bd559b63032b2fdc706618b54433e4a0cebc0fac9fca7d4a75bd66a2bcdf` |
+| `amaSon-escritorio.exe` | 17,0 MB | `0eb8cdcb5a13f8b7b4d77fff7484488e6e54edc48c781cac2c7f2dc68ef1445f` |
 | `amaSon-web.exe` | 15,0 MB | `e3869d5baf1e32d1e2194bb5de7dea33a14b71498bf21dcfd517c3da73a566d5` |
 | `amaSon-android.apk` | 36,4 MB | `db08d1e3f609a6a8b7523061f54d78bb5154eda3082ae6a2c8ea181426667878` |
 
