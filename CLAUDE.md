@@ -51,6 +51,7 @@ Avisa a la persona **antes de seguir** si lo que se pide:
 | `docs/adr/` | Decisiones de arquitectura | [`docs/adr/README.md`](docs/adr/README.md) |
 | `docs/bd/` | Modelo de datos de referencia (SQL por módulo + PDF) y enunciados para la subcontrata | [`docs/bd/modelo/README.md`](docs/bd/modelo/README.md) |
 | `docs/backlog/` | Product Backlog (PDF, CSV y fuente) | — |
+| `docs/manual/` | Manual de usuario: fichas por tarea con capturas y capítulo de textos e imágenes (RNF-10) | [`docs/manual/README.md`](docs/manual/README.md) |
 | `docs/guia-modulos.md` | Cómo crear o ampliar un módulo del backend, con plantilla de prompt | — |
 | `backend/` | Servidor Rust | [`backend/README.md`](backend/README.md) |
 | `frontend/` | Aplicación Angular, Tauri (escritorio y Android) y servidor web de demostración | [`frontend/README.md`](frontend/README.md) |
@@ -79,6 +80,8 @@ Guía práctica en [`frontend/README.md`](frontend/README.md) y conexión con el
 - **Contrato:** el único contrato real es `backend/openapi/openapi.json`. Lo que el servidor todavía no tiene va en `frontend/docs/api/openapi.yaml`, marcado como **[PROPUESTA]**, y se adapta cuando el backend lo implementa.
 - **Permisos:** `core/auth/matriz-permisos.ts` se genera con `npm run permisos` desde `docs/requisitos/permisos/matriz-permisos.csv`; no se edita a mano. La interfaz solo oculta: quien protege es el servidor (RNF-05).
 - **Simulado:** el backend simulado (`core/mock/`) solo entra en desarrollo, en la demo y en los ejecutables de demostración, nunca en la compilación de producción ni en `servidor`.
+- **Textos e imágenes (RF-139, RN-27, ADR-0012):** ningún texto ni imagen visible se escribe en el código; se usan claves `pantalla.elemento` que se guardan en la base de datos. Hasta que el backend sirva `/contenidos`, lo nuevo se marca **[PROVISIONAL]**.
+- **Manual (RNF-10):** cada funcionalidad entregada actualiza su ficha en `docs/manual/`, con capturas hechas con datos ficticios.
 - **Antes de abrir una PR que toque `frontend/`:** `npm test` y `npm run build`.
 
 ## 8. Ejecutables de demostración

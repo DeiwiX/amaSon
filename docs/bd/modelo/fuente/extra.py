@@ -10,7 +10,19 @@ EXTRA["nucleo"] = """
 -- Parámetros iniciales (valores de los PI respondidos; se cambian sin tocar código, RN-14)
 INSERT INTO nucleo_parametro (clave, valor, tipo, descripcion) VALUES
  ('auditoria.retencion_dias', '365', 'entero', 'Días que se conserva la auditoría (decisión D-07).'),
- ('moneda.defecto', 'EUR', 'texto', 'Moneda por defecto (ADR-0007, RNF-16).');
+ ('moneda.defecto', 'EUR', 'texto', 'Moneda por defecto (ADR-0007, RNF-16).'),
+ ('contenidos.idioma_defecto', 'es', 'texto', 'Idioma de los textos e imágenes de la aplicación (RF-139, PI-113).'),
+ ('contenidos.imagen_max_bytes', '2097152', 'entero', 'Tamaño máximo de una imagen de la aplicación: 2 MB (RF-139). Provisional.');
+
+-- Ejemplo de textos de la pantalla de acceso (RF-139). Cada módulo siembra los suyos en su
+-- migración; las imágenes (logotipo, ilustraciones) las carga el servidor al instalarse.
+INSERT INTO nucleo_contenido_texto (clave, pantalla, valor, longitud_max, descripcion) VALUES
+ ('acceso.titulo', 'acceso', 'Entrar en amaSón', 40, 'Título de la pantalla de acceso.'),
+ ('acceso.campo_usuario', 'acceso', 'Correo corporativo', 40, 'Etiqueta del campo de usuario.'),
+ ('acceso.campo_clave', 'acceso', 'Contraseña', 40, 'Etiqueta del campo de contraseña.'),
+ ('acceso.boton_entrar', 'acceso', 'Entrar', 20, 'Botón para iniciar sesión.'),
+ ('acceso.error_credenciales', 'acceso', 'El usuario o la contraseña no son correctos.', 120, 'Aviso cuando falla el acceso.'),
+ ('comun.cargando', 'comun', 'Cargando…', 30, 'Aviso mientras se cargan datos, en cualquier pantalla.');
 """
 
 EXTRA["ident"] = """

@@ -8,20 +8,21 @@ Proyecto gestionado con **Scrum**.
 
 | Documento | Descripción |
 |-----------|-------------|
-| [Requisitos (v0.4)](docs/requisitos/requisitos.md) | Documento maestro de requisitos: RF, RNF, reglas de negocio, pendientes de investigación y priorización provisional. Incluye los cambios del 13 dic 2026 (permisos, correo con colaboradores y seguimiento por número de pedido). |
-| [Requisitos v0.4 .docx](docs/requisitos/amaSon_Requisitos_v0.4.docx) | Copia en Word, generada desde el Markdown (al día con él a 14 dic 2026). |
+| [Requisitos (v0.4)](docs/requisitos/requisitos.md) | Documento maestro de requisitos: RF, RNF, reglas de negocio, pendientes de investigación y priorización provisional. Incluye los cambios del 13 dic 2026 (permisos, correo con colaboradores y seguimiento por número de pedido) y del 14 dic 2026 (textos e imágenes de la aplicación en la base de datos y manual ampliado). |
+| [Requisitos v0.4 .docx](docs/requisitos/amaSon_Requisitos_v0.4.docx) | Copia en Word, generada desde el Markdown (al día con él a 14 dic 2026, con los contenidos editables). |
 | [Matriz de permisos](docs/requisitos/permisos/matriz-permisos.md) · [CSV](docs/requisitos/permisos/matriz-permisos.csv) | Permisos por rol y módulo según las reglas del §8.1, aprobada el 13 dic 2026 (PI-67). |
 | [Originales .docx](docs/requisitos/original/) | v0.3 consolidada y v0.1 (histórico). |
 | [CLAUDE.md](CLAUDE.md) | Reglas de trabajo: leer y respetar los requisitos antes de cualquier cambio, convenciones de backend, frontend y ejecutables. |
 | [Modelo de datos v1.0-borrador](docs/bd/modelo/README.md) | Base de datos de referencia sobre los requisitos v0.4: PDF, un script SQL por módulo y fuente para regenerarlo. |
 | [Enunciado BD v0.5](docs/bd/amaSon_enunciado_BD_v0.5.pdf) | Enunciado de la base de datos para la subcontrata (vigente; v0.1, v0.2 y v0.4 quedan como histórico, igual que el [modelo v0.1](docs/bd/amaSon_modelo_datos_v0.1.pdf)). |
 | [Revisiones de la BD](docs/bd/revisiones/) | Revisiones de las entregas de la subcontrata frente al modelo de referencia. |
-| [Backlog v0.2 (PDF)](docs/backlog/amaSon_backlog_v0.2.pdf) · [CSV](docs/backlog/amaSon_backlog_v0.2.csv) | Product Backlog alineado con requisitos v0.4: épicas e historias de usuario trazadas a RF y PI. |
-| [Decisiones de arquitectura (ADR)](docs/adr/README.md) | Decisiones técnicas y su justificación (ADR-0001 a ADR-0011). |
+| [Backlog v0.3 (PDF)](docs/backlog/amaSon_backlog_v0.3.pdf) · [CSV](docs/backlog/amaSon_backlog_v0.3.csv) | Product Backlog alineado con requisitos v0.4: épicas e historias de usuario trazadas a RF y PI. |
+| [Decisiones de arquitectura (ADR)](docs/adr/README.md) | Decisiones técnicas y su justificación (ADR-0001 a ADR-0012). |
 | [Guía de módulos](docs/guia-modulos.md) | Cómo crear o ampliar un módulo del backend, paso a paso y con plantilla de prompt para Claude. |
 | [Backend](backend/README.md) | Servidor Rust: estructura, puesta en marcha y cómo añadir un módulo. |
 | [Frontend](frontend/README.md) · [Integración](frontend/docs/INTEGRACION.md) | Aplicación Angular: arranque, modos (simulado, servidor real y demo) y qué partes del contrato son reales. |
 | [Ejecutables de demostración](ejecutables/LEEME.md) | Aplicación compilada para Windows (escritorio y web) y Android, con datos ficticios. |
+| [Manual de usuario](docs/manual/README.md) | Manual con capturas de cada funcionalidad y capítulo de textos e imágenes de la aplicación (RNF-10, RF-139, RF-140); primer borrador. |
 | [Plan del manual de usuario](https://claude.ai/artifact/SHbMu27GXfMAV1nAcbdZdo) | Plan del manual de usuario (RNF-10); documento externo al repositorio. |
 
 ## Estructura
@@ -32,6 +33,7 @@ docs/
   bd/           Modelo de datos de referencia (modelo/), enunciados y revisiones de la subcontrata
   backlog/      Product Backlog (PDF, CSV + fuente/ para regenerarlo)
   adr/          Decisiones de arquitectura
+  manual/       Manual de usuario: una ficha por tarea, con capturas (RNF-10)
   guia-modulos.md
 backend/        Servidor Rust (workspace de Cargo): núcleo, API, servidor, módulos y xtask
 frontend/       Aplicación Angular, Tauri 2 (src-tauri/) y servidor web de demostración (ejecutable-web/)

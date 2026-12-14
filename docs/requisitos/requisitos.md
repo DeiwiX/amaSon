@@ -1,7 +1,7 @@
 # amaSón · Documento maestro de requisitos
 
 > **Versión 0.4** · Borrador de trabajo · Proyecto Scrum · Product Owner.
-> Parte de la v0.3 consolidada (`original/amaSon_Requisitos_v0.3_consolidado.docx`) e incorpora las respuestas a los pendientes de investigación del 11 dic 2026 (§9), las propuestas provisionales delegadas al equipo y la decisión sobre la mensajería interna (RF-100). Copia en Word: `amaSon_Requisitos_v0.4.docx`. El 13 dic 2026 se añaden las reglas de permisos acordadas (§8.1), las respuestas a PI-67 y PI-94 y la matriz de permisos aprobada (`permisos/matriz-permisos.md`). Ese mismo día se aclara el funcionamiento del correo con colaboradores (RF-95, RF-96, RF-98, RN-19 a RN-21) y el registro de los clientes del portal (PI-68). También el 13 dic 2026, el seguimiento sin cuenta pasa a hacerse solo con el número de pedido (PI-71).
+> Parte de la v0.3 consolidada (`original/amaSon_Requisitos_v0.3_consolidado.docx`) e incorpora las respuestas a los pendientes de investigación del 11 dic 2026 (§9), las propuestas provisionales delegadas al equipo y la decisión sobre la mensajería interna (RF-100). Copia en Word: `amaSon_Requisitos_v0.4.docx`. El 13 dic 2026 se añaden las reglas de permisos acordadas (§8.1), las respuestas a PI-67 y PI-94 y la matriz de permisos aprobada (`permisos/matriz-permisos.md`). Ese mismo día se aclara el funcionamiento del correo con colaboradores (RF-95, RF-96, RF-98, RN-19 a RN-21) y el registro de los clientes del portal (PI-68). También el 13 dic 2026, el seguimiento sin cuenta pasa a hacerse solo con el número de pedido (PI-71). El 14 dic 2026 el Product Owner añade que todos los textos e imágenes que muestra la aplicación se guarden en la base de datos, para poder cambiarlos sin tocar el código (RF-139, RF-140, RN-27), y amplía el alcance del manual de usuario (RNF-10); el mismo día el Product Owner responde PI-115 y PI-116.
 > Este Markdown es la fuente viva: las nuevas versiones se editan aquí y el historial queda en git.
 
 Documento único de trabajo que sustituye a las versiones 0.1 y 0.2. Se han contrastado ambas, fusionado requisitos equivalentes y conservado los identificadores canónicos; el anexo recoge las equivalencias. Las propuestas y decisiones pendientes no constituyen una especificación aprobada.
@@ -81,6 +81,8 @@ Inventario funcional único, organizado por módulos. Se conserva el identificad
 | **RF-103** | Buscar y localizar documentos por propiedades y relaciones con registros de negocio.                                                                                                   |
 | **RF-106** | Conservar historial de modificaciones de documentos y operaciones y auditar quién accede, consulta, modifica o elimina archivos y carpetas.                                            |
 | **RF-108** | Permitir a jefes de departamento acceder a documentos generados por otros departamentos: consultan los de todos y modifican solo los del suyo, salvo que el superadministrador les dé acceso a otro departamento concreto (decisión del 13 dic 2026, §8.1). |
+| **RF-139** | Guardar en la base de datos todos los textos e imágenes que muestra la aplicación en sus pantallas y funcionalidades (títulos, menús, botones, etiquetas, ayudas, avisos y mensajes, logotipos, iconos e ilustraciones), identificados por pantalla y clave, de modo que puedan modificarse, actualizarse o sustituirse sin cambiar el código. Alcance según PI-116 (petición del Product Owner, 14 dic 2026). |
+| **RF-140** | Gestionar desde la aplicación los textos e imágenes de RF-139: localizarlos por pantalla, modificarlos, sustituir imágenes, ver su historial y recuperar una versión anterior; los cambios se aplican sin reinstalar la aplicación y quedan auditados (RF-106). Los gestionan el administrador y el superadministrador, y cada cambio se publica al guardarlo (PI-115, 14 dic 2026). |
 
 ### 4.2. Identidad, usuarios y permisos
 
@@ -230,12 +232,12 @@ Redsys es la pasarela actual; el alcance de su integración sigue pendiente. Los
 | **RNF-07** | Legalidad      | Debe cumplir la normativa aplicable.                                                                                                         |
 | **RNF-08** | Integridad     | Debe evitar la pérdida de información y documentos.                                                                                          |
 | **RNF-09** | Diseño         | Debe presentar una imagen moderna y renovada.                                                                                                |
-| **RNF-10** | Documentación  | Debe disponer de un manual de usuario comprensible.                                                                                          |
+| **RNF-10** | Documentación  | Debe disponer de un manual de usuario comprensible que recoja todas las funcionalidades de la aplicación, explique cómo utilizar cada una e incluya capturas de pantalla e imágenes que faciliten su comprensión. El manual explica también cómo se presentan y gestionan los textos e imágenes de la aplicación guardados en la base de datos (RF-139, RF-140). Ampliado el 14 dic 2026 a petición del Product Owner. |
 | **RNF-11** | Compatibilidad | Debe disponer de acceso desde dispositivos móviles para las operaciones de reparto.                                                          |
 | **RNF-12** | Rendimiento    | El seguimiento y las notificaciones críticas deben funcionar en tiempo real.                                                                 |
 | **RNF-13** | Auditabilidad  | Proteger la integridad del registro de auditoría de RF-106 y restringir su consulta; retención de un año (PI-94).                                  |
 | **RNF-14** | Privacidad     | El mapa del cliente debe mostrar únicamente la información necesaria de su entrega; alcance y protección pendientes de definir.              |
-| **RNF-16** | Internacionalización | El sistema debe estar preparado para varios idiomas y monedas: los importes se registran con su moneda y los textos de la interfaz son traducibles. La primera versión se entrega en español y en euros; idiomas, monedas y conversión de divisas por definir (PI-113). Añadido el 11 dic 2026 a petición del Product Owner. |
+| **RNF-16** | Internacionalización | El sistema debe estar preparado para varios idiomas y monedas: los importes se registran con su moneda y los textos de la interfaz son traducibles y se guardan por idioma en la base de datos (RF-139). La primera versión se entrega en español y en euros; idiomas, monedas y conversión de divisas por definir (PI-113). Añadido el 11 dic 2026 a petición del Product Owner. |
 
 Pendiente concretar criterios medibles de aceptación (tiempos de respuesta, concurrencia, disponibilidad, recuperación y actualización).
 
@@ -266,6 +268,7 @@ Pendiente concretar criterios medibles de aceptación (tiempos de respuesta, con
 | **RN-24** | Los jefes de departamento deben poder acceder a documentos generados por otros departamentos: consultan los de todos y modifican solo los del suyo; los datos sensibles quedan fuera de ese acceso (§8.1). |
 | **RN-25** | Administración puede añadir una parada fuera de la ruta, incluso tras recibir una advertencia.                                                                                                           |
 | **RN-26** | En la simulación, el mapa se muestra cuando quedan menos de siete paradas para la entrega; falta definir el cómputo y cierre de visibilidad (PI-109).                                                    |
+| **RN-27** | Ningún texto ni imagen que vea el usuario se escribe fijo en el código: la aplicación los lee de la base de datos por su clave. Si un contenido falta o no se puede leer, se muestra una versión de respaldo y el fallo queda registrado, nunca una pantalla vacía (14 dic 2026; RF-139, RNF-08). |
 
 Pendiente de validación normativa: plazo y coste de devoluciones, DNI, geolocalización y auditoría de trabajadores, datos sensibles de RR. HH. y plazos de facturación. Se registran como peticiones, no como reglas definitivas ni asesoramiento legal.
 
@@ -494,6 +497,8 @@ Registro único de investigación: Resuelto = respuesta suficiente para esta fas
 | **PI-93** | ¿Qué ocurre al eliminar un archivo: papelera, recuperación, borrado definitivo y plazo de conservación? **Respuesta (11 dic 2026; prototipo, pestaña PI):** plazo de recuperacion de 1 semana | Resuelto |
 | **PI-94** | ¿Qué datos registra la auditoría, quién puede consultarla y durante cuánto tiempo? **Respuesta (11 y 13 dic 2026; decisiones del Product Owner):** se registran los cambios y los accesos a documentos y datos (quién, cuándo, qué y con qué resultado) y se conservan un año. Consultan toda la auditoría el administrador y el superadministrador; cada jefe, la de su departamento (§8.1). La auditoría de la actividad de los trabajadores sigue sujeta a validación legal (PI-112). | Resuelto |
 | **PI-96** | ¿Qué formatos, tamaños máximos, almacenamiento y versiones de archivos se necesitan? **Respuesta (11 dic 2026; prototipo, pestaña PI):** todos los posibles, almacenamiento sin limte | Resuelto |
+| **PI-115** | ¿Quién puede modificar los textos e imágenes de la aplicación (RF-140), desde dónde y cómo se publican los cambios: al momento o tras revisión, y si se pueden preparar antes de una versión? **Propuesta del equipo (14 dic 2026):** los gestiona el administrador y el superadministrador desde una pantalla de «Contenidos» de la propia aplicación; cada cambio se publica al guardarlo, queda en el historial con su versión anterior y se audita. **Respuesta (14 dic 2026; Product Owner):** administrador y superadministrador, como en la propuesta. El permiso `ident.contenidos_gestionar` se añade a la matriz de permisos para el administrador. | Resuelto |
+| **PI-116** | ¿Qué abarca «todos los textos e imágenes» (RF-139)? Además de las pantallas: mensajes de error, avisos y correos automáticos, textos legales, documentos generados (facturas, albaranes, etiquetas) y el propio manual. **Propuesta del equipo (14 dic 2026):** entran todas las pantallas de todas las aplicaciones (gestión, portal, punto de recogida y repartidor), los avisos y mensajes de error que ve el usuario y las plantillas de notificaciones; los documentos con validez legal (facturas, albaranes) quedan fuera hasta PI-112, y el manual se mantiene aparte (RNF-10). Los datos de negocio (artículos, clientes, pedidos) ya están en la base de datos y no son «contenidos». **Respuesta (14 dic 2026; Product Owner):** de acuerdo con la propuesta. | Resuelto |
 
 ### 9.13. Gestión comercial y económica
 
@@ -544,8 +549,8 @@ Propuesta de orden basada en las prioridades declaradas por gestión y logístic
 
 | **Prioridad**          | **Módulos y funcionalidades**                                                                                                                                                                                    |
 |------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| **Must have**          | Propuesta: correo externo con filtros y antispam, mensajería interna, gestión documental, permisos, portal de cliente y puntos de recogida; flujo mínimo de pedidos y trazabilidad necesario para que funcionen. |
-| **Should have**        | Gestión de clientes, artículos y proveedores, facturación y pagos, almacén, app de reparto, asignaciones, rutas, devoluciones, simulación y avisos de cambios de ruta.                                           |
+| **Must have**          | Propuesta: correo externo con filtros y antispam, mensajería interna, gestión documental, permisos, portal de cliente y puntos de recogida; textos e imágenes de la interfaz guardados en la base de datos desde la primera pantalla (RF-139), porque condiciona todas las demás; flujo mínimo de pedidos y trazabilidad necesario para que funcionen. |
+| **Should have**        | Gestión de clientes, artículos y proveedores, facturación y pagos, almacén, app de reparto, asignaciones, rutas, devoluciones, simulación y avisos de cambios de ruta; pantalla de gestión de contenidos (RF-140).                                           |
 | **Could have**         | Informes avanzados, análisis de efectividad y automatizaciones adicionales; alcance de RR. HH. y contabilidad a priorizar con el cliente.                                                                        |
 | **Won’t have for now** | Propuesta: seguimiento GPS real sustituido inicialmente por simulación; no se ha solicitado una tienda online propia.                                                                                            |
 
@@ -553,13 +558,13 @@ Propuesta de orden basada en las prioridades declaradas por gestión y logístic
 
 | **Indicador**                 | **Total**                                                           |
 |-------------------------------|---------------------------------------------------------------------|
-| **Requisitos funcionales**    | 82 requisitos recopilados + 3 propuestas por validar (85 registros) |
+| **Requisitos funcionales**    | 84 requisitos recopilados + 3 propuestas por validar (87 registros) |
 | **Requisitos no funcionales** | 13                                                                  |
-| **Reglas de negocio**         | 23                                                                  |
-| **Cuestiones por investigar** | 112 registradas; respuestas del 11 dic 2026 incorporadas                     |
+| **Reglas de negocio**         | 24                                                                  |
+| **Cuestiones por investigar** | 114 registradas; respuestas del 11 dic 2026 incorporadas                     |
 | **Módulos identificados**     | 11 bloques funcionales + propuestas                                 |
 | **Roles identificados**       | 13 perfiles iniciales                                               |
-| **Investigación: resuelto**   | 101                                                                  |
+| **Investigación: resuelto**   | 103                                                                  |
 | **Investigación: parcial**    | 10                                                                  |
 | **Investigación: pendiente**  | 1                                                                  |
 
