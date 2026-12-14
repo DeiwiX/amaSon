@@ -59,7 +59,7 @@ pub struct Pagina<T> {
 
 /// Corta una lista completa por la página pedida. Los catálogos de identidad son pequeños
 /// (decenas o pocos cientos de filas), así que se paginan en memoria.
-fn paginar<T>(todos: Vec<T>, p: Paginacion) -> Resultado<Pagina<T>> {
+pub(crate) fn paginar<T>(todos: Vec<T>, p: Paginacion) -> Resultado<Pagina<T>> {
     validar_paginacion(p.pagina, p.tam)?;
     let total = todos.len() as u64;
     let saltar = (p.pagina as usize - 1).saturating_mul(p.tam as usize);

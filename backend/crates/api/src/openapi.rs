@@ -3,6 +3,7 @@
 use utoipa::openapi::security::{ApiKey, ApiKeyValue, HttpAuthScheme, HttpBuilder, SecurityScheme};
 use utoipa::{Modify, OpenApi};
 
+use crate::contenidos;
 use crate::correo;
 use crate::docs;
 use crate::error::Problema;
@@ -131,6 +132,18 @@ impl Modify for Seguridad {
         puntos::eliminar_punto,
         puntos::mi_punto,
         puntos::puntos_disponibles,
+        contenidos::obtener_contenidos,
+        contenidos::obtener_imagen,
+        contenidos::registrar_fallos,
+        contenidos::listar_pantallas,
+        contenidos::listar_textos,
+        contenidos::listar_imagenes,
+        contenidos::modificar_texto,
+        contenidos::sustituir_imagen,
+        contenidos::cambiar_texto_alternativo,
+        contenidos::consultar_historial,
+        contenidos::obtener_imagen_de_version,
+        contenidos::restaurar_version,
         correo::recibir_correo_externo,
         correo::consultar_buzon,
         correo::buscar_destinatarios,
@@ -163,13 +176,14 @@ impl Modify for Seguridad {
         notif::marcar_todos_leidos,
         notif::confirmar_aviso
     ),
-    components(schemas(RespuestaSalud, InfoModulo, Problema)),
+    components(schemas(RespuestaSalud, InfoModulo, Problema, contenidos::ImagenContenido)),
     modifiers(&Seguridad),
     tags(
         (name = "nucleo", description = "Estado del servidor y de los módulos"),
         (name = "ident", description = "Sesión, contraseñas, usuarios, roles, permisos, auditoría y parámetros (propuesta, ADR-0010)"),
         (name = "docs", description = "Gestión documental: carpetas por departamento, documentos con versiones, vínculos, búsqueda y papelera (propuesta, ADR-0010)"),
         (name = "terceros", description = "Clientes, proveedores y solicitudes de colaboración (propuesta, ADR-0010)"),
+        (name = "contenidos", description = "Textos e imágenes de la aplicación guardados en la base de datos: lectura pública y gestión con historial (RF-139, RF-140, RN-27; propuesta, ADR-0010)"),
         (name = "puntos", description = "Puntos físicos de recogida: comercios colaboradores y sus horarios (propuesta, ADR-0010)"),
         (name = "correo", description = "Correo corporativo y mensajería interna: el buzón de cada trabajador (propuesta, ADR-0010)"),
         (name = "notif", description = "Avisos del propio ERP a cada usuario: cambios de estado, cancelaciones, cambios de ruta y alertas (propuesta, ADR-0010)")
