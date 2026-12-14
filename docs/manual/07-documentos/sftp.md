@@ -2,7 +2,7 @@
 id: documentos.sftp
 titulo: Subir y bajar documentos con un programa de SFTP
 roles: [SUPERADMIN, ADMIN, ADMINISTRATIVO, JEFE_DEPTO, COMPRAS, VENTAS, CONTABILIDAD, LOGISTICA, ALMACEN]
-requisitos: [RF-141, RF-02, RF-16, RF-102, RNF-08]
+requisitos: [RF-141, RNF-17, RF-02, RF-16, RF-102, RNF-08]
 pi_abiertos: [PI-117, PI-112]
 pantallas: []
 estado: provisional

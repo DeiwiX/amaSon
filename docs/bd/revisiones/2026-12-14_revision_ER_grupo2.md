@@ -4,7 +4,7 @@ fecha: 2026-12-14
 entrega: MER_amaSon_v0.3GRUPO2.drawio (9 páginas por módulo, 65 entidades dibujadas contando las copias, sin citas a supuestos)
 base_de_la_entrega: Enunciado de la base de datos v0.3
 referencia: Modelo de datos de referencia AMS-BD-MOD v1.0-borrador y enunciado v0.6
-enunciado_para_el_grupo: amaSon_enunciado_BD_v0.6_grupo2.pdf (enunciado v0.6 completo con 27 aclaraciones sobre esta entrega)
+enunciado_para_el_grupo: amaSon_enunciado_BD_v0.6_grupo2.pdf (enunciado de modificación: 39 modificaciones M-xx sobre esta entrega, con el enunciado v0.6 en anexo)
 ---
 
 # Revisión de la entrega 1 · MER v0.3 (grupo 2)
@@ -71,4 +71,4 @@ Como en el grupo 1, faltan el modelo relacional y la normalización.
 - El grupo 2 organiza y documenta mejor el diagrama.
 - El grupo 1 trabaja mejor la notación Chen: participaciones, ternarias y citas a supuestos.
 - Los dos comparten el error de la clave de Paquete y les faltan el modelo relacional y la normalización.
-- Cada grupo recibe el enunciado v0.6 completo, con aclaraciones en recuadro tras los supuestos en los que su entrega no encaja (fuente `docs/bd/fuente/enunciado_grupo.py`). El §2 «Qué se pide» es propio de cada grupo: al grupo 2 se le piden además las condiciones de notación de G1–G4.
+- Cada grupo recibe un enunciado de modificación hecho sobre su propia entrega (fuente `docs/bd/fuente/enunciado_grupo.py`): recorre las páginas de su diagrama y dice qué tienen que modificar (M-xx), sin dar la solución, con los supuestos, reglas, restricciones y preguntas del enunciado v0.6 en anexo. Al grupo 2 se le piden además las condiciones de método de G1–G4.

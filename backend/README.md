@@ -32,7 +32,7 @@ suben tal cual en el cuerpo de la petición (hasta 100 MiB) y se guardan en el d
 `AMASON_DOCS_DIRECTORIO` (por defecto `datos/documentos`), **[PROVISIONAL]** hasta el almacén MinIO
 (D-08). Otros módulos guardan y leen sus ficheros (los adjuntos del correo) con `docs::interfaz`.
 
-**Acceso SFTP a los documentos** (`crates/sftp`, RF-141, **[PROVISIONAL]** PI-117). Cuando `docs`
+**Acceso SFTP a los documentos** (`crates/sftp`, RF-141, PI-117, ADR-0013). Cuando `docs`
 está activo, `amason` abre también un servidor SSH que solo ofrece SFTP, en
 `AMASON_SFTP_DIRECCION` (por defecto `127.0.0.1:2222`; `no` lo apaga). Se entra con el correo
 corporativo y la contraseña de la aplicación (sesión de tipo aplicación, con el mismo bloqueo por
@@ -44,6 +44,13 @@ manda a la papelera y `mkdir` directamente bajo un departamento crea una carpeta
 FTP sin cifrar (la contraseña viajaría en claro). La clave de host se genera la primera vez en
 `AMASON_SFTP_CLAVE_HOST` (por defecto `datos/sftp_clave_host`, fuera del repositorio). Para
 probarlo: `sftp -P 2222 correo@amason.example@127.0.0.1` o FileZilla/WinSCP con protocolo SFTP.
+
+**Consola Telnet de diagnóstico** (RNF-17, PI-118, ADR-0013). Con
+`AMASON_CONSOLA_TELNET=127.0.0.1:2323`, `amason servir` abre una consola de solo lectura a la que se
+entra con `telnet 127.0.0.1 2323` desde el mismo equipo: órdenes `estado`, `modulos`, `bd` (si la
+base de datos responde), `ayuda` y `salir`. Está desactivada por defecto, solo admite direcciones
+del propio equipo porque Telnet no cifra, no pide contraseñas, no muestra datos personales ni de
+negocio y ninguna orden cambia nada. El código está en `crates/servidor/src/consola.rs`.
 
 El módulo `terceros` (clientes, proveedores y solicitudes de colaboración) tiene las fichas de
 clientes y de proveedores (alta, consulta, modificación, baja y reactivación, en
