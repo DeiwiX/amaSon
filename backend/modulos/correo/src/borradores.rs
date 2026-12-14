@@ -6,13 +6,16 @@
 //! desaparece. Descartarlo es enviarlo a la papelera, de donde se puede restaurar (RNF-08).
 
 use chrono::Utc;
+use docs::almacen::Almacen;
+use docs::interfaz::{FichaDocumento, FicheroAjeno};
 use ident::interfaz;
 use ident::permisos::Sujeto;
 use nucleo::{ErrorNucleo, Resultado};
 
 use crate::dominio::{self, Carpeta, MAXIMO_CUERPO, MAXIMO_DESTINATARIOS};
 use crate::mensajes::{
-    Envio, Fallo, destinatarios, entregar, es_borrador, hilo_de_respuesta, nuevo_id_de_borrador,
+    Envio, Fallo, cargar_adjuntos, destinatarios, entregar, es_borrador, hilo_de_respuesta,
+    nuevo_id_de_borrador,
 };
 use crate::repositorio::{self as repo, DatosMensaje, FilaMensaje};
 use crate::servicio::{ServicioCorreo, buzon_para_escribir, denegar_envio, trabajador_actual};
@@ -164,7 +167,13 @@ impl ServicioCorreo {
         let cuerpo = dominio::cuerpo(&fila.cuerpo)?;
         // Si el borrador no responde a nada, su hilo es su propio identificador.
         let hilo = fila.hilo_id.clone().filter(|h| *h != fila.message_id);
+        let adjuntos: Vec<u64> = repo::adjuntos_de(&mut tx, &[fila.id])
+            .await?
+            .into_iter()
+            .map(|(_, d)| d)
+            .collect();
         let envio = Envio {
+            adjuntos: &adjuntos,
             nombre: &nombre,
             buzon: &buzon,
             asunto: &asunto,
@@ -231,5 +240,120 @@ mod pruebas {
             })
             .is_err()
         );
+    }
+}
+
+/// Tamaño máximo de los adjuntos de un correo, sumados (25 MiB). **[PROVISIONAL]** (PI-88:
+/// «como Gmail», que admite 25 MB).
+pub const MAXIMO_ADJUNTOS_BYTES: u64 = 25 * 1024 * 1024;
+/// Número máximo de adjuntos de un correo. **[PROVISIONAL]** (PI-88).
+pub const MAXIMO_ADJUNTOS: usize = 20;
+
+/// Fichero que se adjunta a un borrador.
+#[derive(Debug, Clone)]
+pub struct FicheroAdjunto<'a> {
+    pub nombre: &'a str,
+    pub tipo_mime: Option<&'a str>,
+    pub contenido: &'a [u8],
+}
+
+impl ServicioCorreo {
+    /// Adjunta un fichero a un borrador y devuelve el identificador de su documento
+    /// (permiso `correo.mi_buzon_usar`, o `correo.buzon_departamento_usar` con `buzon`).
+    ///
+    /// El fichero se guarda en la gestión documental (`correo_adjunto` → `docs_documento`); al
+    /// enviar el borrador, todas las copias enlazan el mismo documento.
+    pub async fn adjuntar(
+        &self,
+        actor: &Sujeto,
+        buzon: Option<u64>,
+        mensaje_id: u64,
+        almacen: &Almacen,
+        fichero: &FicheroAdjunto<'_>,
+    ) -> Resultado<u64> {
+        let mut tx = self.pool.begin().await?;
+        let matriz = interfaz::matriz_vigente(&mut tx).await?;
+        let yo = trabajador_actual(&mut tx, actor).await?;
+        let (buzon, _) = buzon_para_escribir(&mut tx, &matriz, actor, &yo, buzon).await?;
+        let fila = borrador_del_buzon(&mut tx, buzon.id, mensaje_id).await?;
+        let actuales = cargar_adjuntos(&mut tx, &[fila.id]).await?;
+        if actuales.len() >= MAXIMO_ADJUNTOS {
+            return Err(ErrorNucleo::validacion(
+                "adjunto",
+                format!("un correo admite hasta {MAXIMO_ADJUNTOS} adjuntos"),
+            ));
+        }
+        let ocupado: u64 = actuales.iter().map(|(_, a)| a.tamano_bytes).sum();
+        if ocupado + fichero.contenido.len() as u64 > MAXIMO_ADJUNTOS_BYTES {
+            return Err(ErrorNucleo::validacion(
+                "adjunto",
+                "los adjuntos de un correo no pueden pasar de 25 MB en total",
+            ));
+        }
+        let documento = docs::interfaz::guardar_documento(
+            &mut tx,
+            almacen,
+            &FicheroAjeno {
+                modulo: crate::CODIGO,
+                nombre: fichero.nombre,
+                tipo_mime: fichero.tipo_mime,
+                contenido: fichero.contenido,
+                subido_por: actor.usuario_id,
+                departamento_id: buzon.departamento_id,
+            },
+        )
+        .await?;
+        repo::crear_adjunto(&mut tx, fila.id, documento).await?;
+        tx.commit().await?;
+        Ok(documento)
+    }
+
+    /// Quita un adjunto de un borrador. El documento se conserva (RNF-08).
+    pub async fn quitar_adjunto(
+        &self,
+        actor: &Sujeto,
+        buzon: Option<u64>,
+        mensaje_id: u64,
+        documento_id: u64,
+    ) -> Resultado<()> {
+        let mut tx = self.pool.begin().await?;
+        let matriz = interfaz::matriz_vigente(&mut tx).await?;
+        let yo = trabajador_actual(&mut tx, actor).await?;
+        let (buzon, _) = buzon_para_escribir(&mut tx, &matriz, actor, &yo, buzon).await?;
+        let fila = borrador_del_buzon(&mut tx, buzon.id, mensaje_id).await?;
+        if !repo::quitar_adjunto(&mut tx, fila.id, documento_id).await? {
+            return Err(ErrorNucleo::NoEncontrado("adjunto".into()));
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// Descarga un adjunto de un correo del buzón (quien ve el correo ve sus adjuntos).
+    /// Comprueba la huella del fichero (RNF-08).
+    pub async fn descargar_adjunto(
+        &self,
+        actor: &Sujeto,
+        buzon: Option<u64>,
+        mensaje_id: u64,
+        documento_id: u64,
+        almacen: &Almacen,
+    ) -> Resultado<(FichaDocumento, Vec<u8>)> {
+        let mut conexion = self.pool.acquire().await?;
+        let no_existe = || ErrorNucleo::NoEncontrado("adjunto".into());
+        let buzon_id = self
+            .buzon_existente(&mut conexion, actor, buzon)
+            .await?
+            .ok_or_else(no_existe)?;
+        repo::mensaje_de_buzon(&mut conexion, buzon_id, mensaje_id, false)
+            .await?
+            .ok_or_else(no_existe)?;
+        if !repo::adjuntos_de(&mut conexion, &[mensaje_id])
+            .await?
+            .iter()
+            .any(|(_, d)| *d == documento_id)
+        {
+            return Err(no_existe());
+        }
+        docs::interfaz::contenido_documento(&mut conexion, almacen, documento_id).await
     }
 }

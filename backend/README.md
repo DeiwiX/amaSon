@@ -43,7 +43,10 @@ responden, aceptan o rechazan en `/api/v1/terceros/solicitudes`. Antes pasa el f
 `correo.umbral_spam`; el spam de un colaborador va a su carpeta de spam y el de un desconocido no
 abre solicitud. Los buzones de departamento (RF-93) los crea administración en
 `/api/v1/correo/buzones` y los usan los trabajadores del departamento con el parámetro `buzon`
-(o `desde` al escribir). Faltan los adjuntos. Se activan con
+(o `desde` al escribir). Los adjuntos se suben a un borrador
+(`POST /api/v1/correo/borradores/{id}/adjuntos`) y se guardan en la gestión documental
+(`correo_adjunto` → `docs_documento`); hasta 20 por correo y 25 MB en total **[PROVISIONAL]**
+(PI-88). Se activan con
 `AMASON_MODULOS=ident,docs,terceros,puntos,correo`.
 
 **Límite de peticiones por IP** (`crates/api/src/limite.rs`, QA-01 y QA-02). El inicio de sesión

@@ -693,3 +693,58 @@ pub async fn borrar_regla(conexion: &mut MySqlConnection, id: u64) -> Resultado<
         .await?;
     Ok(())
 }
+
+// ---------------------------------------------------------------------------------------------
+// Adjuntos (guardados en la gestión documental)
+// ---------------------------------------------------------------------------------------------
+
+/// Adjunto de una copia: (mensaje, documento).
+pub async fn adjuntos_de(
+    conexion: &mut MySqlConnection,
+    mensajes: &[u64],
+) -> Resultado<Vec<(u64, u64)>> {
+    if mensajes.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut consulta = QueryBuilder::new(
+        "SELECT mensaje_id, documento_id FROM correo_adjunto WHERE mensaje_id IN (",
+    );
+    let mut lista = consulta.separated(", ");
+    for id in mensajes {
+        lista.push_bind(*id);
+    }
+    consulta.push(") ORDER BY id");
+    Ok(consulta
+        .build_query_as::<(u64, u64)>()
+        .fetch_all(conexion)
+        .await?)
+}
+
+/// Une un documento a una copia.
+pub async fn crear_adjunto(
+    conexion: &mut MySqlConnection,
+    mensaje_id: u64,
+    documento_id: u64,
+) -> Resultado<()> {
+    sqlx::query("INSERT INTO correo_adjunto (mensaje_id, documento_id) VALUES (?, ?)")
+        .bind(mensaje_id)
+        .bind(documento_id)
+        .execute(conexion)
+        .await?;
+    Ok(())
+}
+
+/// Quita un documento de una copia. Devuelve `false` si no estaba. El documento se conserva en
+/// la gestión documental (RNF-08).
+pub async fn quitar_adjunto(
+    conexion: &mut MySqlConnection,
+    mensaje_id: u64,
+    documento_id: u64,
+) -> Resultado<bool> {
+    let r = sqlx::query("DELETE FROM correo_adjunto WHERE mensaje_id = ? AND documento_id = ?")
+        .bind(mensaje_id)
+        .bind(documento_id)
+        .execute(conexion)
+        .await?;
+    Ok(r.rows_affected() > 0)
+}
