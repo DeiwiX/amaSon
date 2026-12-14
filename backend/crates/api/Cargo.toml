@@ -11,6 +11,7 @@ publish.workspace = true
 nucleo.workspace = true
 ident.workspace = true
 terceros.workspace = true
+puntos.workspace = true
 correo.workspace = true
 docs.workspace = true
 notif.workspace = true
@@ -24,7 +25,6 @@ tracing.workspace = true
 utoipa.workspace = true
 
 [dev-dependencies]
-puntos.workspace = true
 tokio.workspace = true
 tower.workspace = true
 

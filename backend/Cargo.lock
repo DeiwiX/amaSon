@@ -1108,9 +1108,11 @@ dependencies = [
 name = "puntos"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "docs",
  "ident",
  "nucleo",
+ "serde_json",
  "sqlx",
  "terceros",
  "tokio",

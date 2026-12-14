@@ -12,12 +12,14 @@
 //! - [`dominio`]: tipos y reglas de negocio puras, sin BD ni HTTP.
 //! - [`servicio`]: casos de uso; comprueban permisos, abren la transacción y llaman al repositorio.
 //! - [`repositorio`]: consultas SQL sobre las tablas `terceros_*`, siempre con parámetros.
+//! - [`interfaz`]: lo que usan otros módulos (hoy, `puntos` para dar de alta comercios).
 //!
 //! El módulo no sabe nada de HTTP: sus rutas se montan en el crate `api`.
 
 pub mod catalogo;
 pub mod clientes;
 pub mod dominio;
+pub mod interfaz;
 pub mod proveedores;
 pub mod repositorio;
 pub mod servicio;

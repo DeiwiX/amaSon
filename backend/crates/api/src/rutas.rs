@@ -44,6 +44,9 @@ pub fn router_con_limites(estado: EstadoApp, limites: LimitesPeticiones) -> Rout
     if estado.modulo_activo(::terceros::CODIGO) {
         v1 = v1.nest("/terceros", crate::terceros::rutas());
     }
+    if estado.modulo_activo(::puntos::CODIGO) {
+        v1 = v1.nest("/puntos", crate::puntos::rutas());
+    }
     if estado.modulo_activo(::correo::CODIGO) {
         v1 = v1.nest("/correo", crate::correo::rutas(&limites));
     }

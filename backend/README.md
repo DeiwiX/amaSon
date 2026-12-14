@@ -33,8 +33,7 @@ El módulo `correo` (correo corporativo y mensajería interna, RF-95 y RF-100) d
 su buzón: enviar a otros trabajadores y a colaboradores validados, carpetas de entrada, enviados,
 borradores, archivo, spam y papelera con sus totales, leído, destacado y conversaciones, en
 `/api/v1/correo/...`. El correo es simulado
-(PI-86): no sale nada del sistema. Depende de `puntos` (puntos de recogida), que de momento solo
-tiene sus tablas y permisos. El correo de fuera entra por la ruta pública
+(PI-86): no sale nada del sistema. Depende de `puntos` (puntos de recogida). El correo de fuera entra por la ruta pública
 `POST /api/v1/correo/entrada`: el de un colaborador validado se entrega y el de un remitente no
 registrado abre una solicitud de colaboración (RF-98), que administración y los jefes consultan,
 responden, aceptan o rechazan en `/api/v1/terceros/solicitudes`. Antes pasa el filtro de spam
@@ -72,6 +71,16 @@ con «leer todos» y su confirmación queda en la auditoría. Provisional: el ti
 consigue preguntando por `/api/v1/notif/avisos/resumen`, el correo a externos es simulado (PI-86)
 y el módulo que avisa pasa los textos ya resueltos hasta que haya contenidos en la BD (RF-139).
 Solo depende de `ident`: `AMASON_MODULOS=ident,notif`.
+
+El módulo `puntos` (puntos físicos de recogida, RF-58) tiene sus casos de uso en
+`/api/v1/puntos/...`: administración acepta la solicitud de un comercio y lo da de alta como punto
+en la misma operación (RN-13), con su dirección, capacidad, días de custodia, comisión y horario
+con turnos partidos (PI-41 a PI-47); logística lo consulta, lo modifica, lo activa o lo desactiva y
+le vincula la cuenta del comercio; administración lo da de baja, lo reactiva o lo elimina (PI-98).
+El comercio ve su punto en `GET /api/v1/puntos/mi-punto` (P-14) y cualquiera puede consultar los
+puntos disponibles en la ruta pública `GET /api/v1/puntos/disponibles` (RF-63, **[PROPUESTA]**).
+Los paquetes del punto (RF-64) llegarán con `envios`. Se activa con
+`AMASON_MODULOS=ident,docs,terceros,puntos`.
 
 ## Estructura
 

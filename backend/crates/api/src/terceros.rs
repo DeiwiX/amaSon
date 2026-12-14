@@ -154,7 +154,7 @@ pub struct DireccionApi {
 }
 
 impl DireccionApi {
-    fn datos(&self) -> DatosDireccion<'_> {
+    pub(crate) fn datos(&self) -> DatosDireccion<'_> {
         DatosDireccion {
             linea1: &self.linea1,
             linea2: self.linea2.as_deref(),
@@ -926,7 +926,7 @@ pub enum TipoSolicitudApi {
     Cliente,
     /// Empresa que vende sus productos a través de amaSón.
     Proveedor,
-    /// Comercio que quiere ser punto de recogida. Todavía no se puede aprobar.
+    /// Comercio que quiere ser punto de recogida. Se acepta con `POST /api/v1/puntos/puntos`, que da de alta el punto; aquí responde 409.
     PuntoRecogida,
 }
 

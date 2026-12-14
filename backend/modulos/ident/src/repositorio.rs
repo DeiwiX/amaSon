@@ -1123,6 +1123,20 @@ pub async fn trabajador_por_login(
     .await?)
 }
 
+/// Cuenta de comercio colaborador que no está de baja: (id, login, nombre visible).
+pub async fn comercio_por_id(
+    conexion: &mut MySqlConnection,
+    id: u64,
+) -> Resultado<Option<(u64, String, String)>> {
+    Ok(sqlx::query_as(
+        "SELECT id, login, nombre_visible FROM ident_usuario \
+         WHERE id = ? AND tipo = 'comercio' AND estado <> 'baja'",
+    )
+    .bind(id)
+    .fetch_optional(conexion)
+    .await?)
+}
+
 /// Cuentas internas que no están de baja y cuyo nombre o login contiene el texto, por nombre.
 pub async fn buscar_trabajadores(
     conexion: &mut MySqlConnection,

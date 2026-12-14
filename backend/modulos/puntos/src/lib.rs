@@ -1,17 +1,29 @@
-//! Módulo de puntos de recogida (RF-58, RN-13).
+//! Módulo de puntos de recogida (RF-58, RF-17, RF-61, RF-63, RN-13; PI-41 a PI-47, PI-98, P-14).
 //!
-//! Estado: **tablas y permisos**. Comercios colaboradores que actúan como punto de recogida y
-//! sus horarios. Los casos de uso llegan después; el módulo existe ya porque el correo necesita
-//! saber qué comercios son colaboradores de alta (RF-95, PI-114).
+//! Estado: **casos de uso**. Comercios colaboradores que actúan como punto de recogida y sus
+//! horarios: alta a partir de la solicitud del comercio (RN-13), consulta, modificación,
+//! horario, activar y desactivar (RF-58), cuenta del comercio, baja, reactivación y eliminación
+//! (PI-98), la ficha del propio punto para el comercio (P-14) y la consulta pública de puntos
+//! disponibles (RF-63, propuesta). El correo usa los puntos de alta como colaboradores validados
+//! (RF-95, PI-114). Los paquetes del punto (RF-64) llegarán con el módulo de envíos.
 //!
 //! Las migraciones son copia fiel del modelo de datos de referencia
 //! (`docs/bd/modelo/sql/07_puntos.sql`) y siembran los permisos y las concesiones de las filas
 //! `puntos.*` de la matriz aprobada (PI-67), que [`catalogo`] repite para comprobarlo.
 //!
-//! El módulo no sabe nada de HTTP: sus rutas se montan en el crate `api`.
+//! Estructura común de todos los módulos (ADR-0004):
+//! - [`dominio`]: tipos y reglas de negocio puras, sin BD ni HTTP.
+//! - [`servicio`] y [`puntos`]: casos de uso; comprueban permisos, abren la transacción y llaman
+//!   al repositorio.
+//! - [`repositorio`]: consultas SQL sobre las tablas `puntos_*`, siempre con parámetros.
+//!
+//! La dirección del punto y la solicitud de la que sale son de `terceros`, y la cuenta del
+//! comercio de `ident`: se usan por su interfaz pública. El módulo no sabe nada de HTTP: sus
+//! rutas se montan en el crate `api`.
 
 pub mod catalogo;
 pub mod dominio;
+pub mod puntos;
 pub mod repositorio;
 pub mod servicio;
 
