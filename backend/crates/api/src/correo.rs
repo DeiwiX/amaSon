@@ -279,6 +279,11 @@ pub struct MensajeApi {
     pub destacado: bool,
     /// Ficheros adjuntos; se descargan con `GET /correo/mensajes/{id}/adjuntos/{documento}`.
     pub adjuntos: Vec<AdjuntoApi>,
+    /// Solo en la copia de «enviados» de un correo con destinatarios de fuera: cómo va su
+    /// envío por SMTP (`pendiente`, `enviado` o `error`). Sin servidor SMTP configurado se queda
+    /// en `pendiente` (PI-86).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub envio_externo: Option<String>,
 }
 
 /// Fichero adjunto a un correo.
@@ -318,6 +323,7 @@ impl From<Mensaje> for MensajeApi {
                     tamano_bytes: a.tamano_bytes,
                 })
                 .collect(),
+            envio_externo: m.envio_externo,
         }
     }
 }

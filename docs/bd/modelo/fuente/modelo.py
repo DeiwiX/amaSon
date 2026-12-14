@@ -387,6 +387,16 @@ tabla("correo", "correo_adjunto", "Adjuntos, guardados en la gestión documental
        "documento_id ID fk=docs_documento // Fichero."],
       uniques=["mensaje_id, documento_id"], auditoria=False)
 
+tabla("correo", "correo_salida", "Cola de envío por SMTP de los correos a direcciones de fuera (colaboradores validados y contactos de confianza): se reintenta hasta que sale, para no perder ninguno (RNF-08). [PROPUESTA] No estaba en el modelo: el envío real lo pidió el usuario el 14 dic 2026.", "RF-96, RNF-08",
+      ["mensaje_id ID uk fk=correo_mensaje:cascade // Copia en «enviados» del remitente.",
+       "destinatarios JSON // Direcciones de fuera a las que se envía.",
+       "estado ENUM('pendiente','enviado','error') def='pendiente' // Situación.",
+       "intentos SMALLINT def=0 // Intentos hechos.",
+       "proximo_intento FECHAHORA def=CURRENT_TIMESTAMP(3) // Cuándo se vuelve a intentar.",
+       "ultimo_error VARCHAR(500)? // Respuesta del servidor SMTP en el último fallo.",
+       "enviado_en FECHAHORA? // Cuándo lo aceptó el servidor SMTP."],
+      indices=["estado, proximo_intento"])
+
 tabla("correo", "correo_regla", "Reglas de filtrado y antispam al estilo Gmail (PI-88): globales o de un buzón.", "RF-99",
       ["buzon_id ID? fk=correo_buzon:cascade // Nulo = regla global.",
        "nombre VARCHAR(100)",

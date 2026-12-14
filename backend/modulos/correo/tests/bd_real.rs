@@ -62,6 +62,7 @@ async fn migra_y_siembra_permisos_y_concesiones() {
         "correo_mensaje",
         "correo_participante",
         "correo_regla",
+        "correo_salida",
         "correo_v_colaborador",
     ]
     .iter()
