@@ -28,14 +28,14 @@ desde `frontend/` con `npm run ejecutables` (detalles en
 
 ## Versión actual
 
-Compilados el 13 dic 2026 desde `main` en `6ab8d93` (PR 26). Los cambios posteriores del backend
+Compilados el 14 dic 2026 desde `main` en `b917d40` (PR 36, logotipo nuevo). Los cambios posteriores del backend
 no les afectan, porque no se conectan a él.
 
 | Fichero | Tamaño | SHA-256 |
 |---|---|---|
-| `amaSon-escritorio.exe` | 17,0 MB | `836a5e9dc6d5f546702659aa5c5227b0f3ddd3927ea0304539311f7cdc1b571e` |
-| `amaSon-web.exe` | 15,0 MB | `45646ffc8e4fe463f73d31ec554c29b0c25664992bd2d7d61228c74a8d9ed7d9` |
-| `amaSon-android.apk` | 36,3 MB | `d4919326cf01d1dd8ab47031cb075a9cded8b73d4a5bd4af16053acccd7f6a93` |
+| `amaSon-escritorio.exe` | 17,0 MB | `f233bd559b63032b2fdc706618b54433e4a0cebc0fac9fca7d4a75bd66a2bcdf` |
+| `amaSon-web.exe` | 15,0 MB | `e3869d5baf1e32d1e2194bb5de7dea33a14b71498bf21dcfd517c3da73a566d5` |
+| `amaSon-android.apk` | 36,4 MB | `db08d1e3f609a6a8b7523061f54d78bb5154eda3082ae6a2c8ea181426667878` |
 
 Los de Apple, compilados el 14 dic 2026 en GitHub Actions (macOS, flujo «Ejecutables Apple»)
 desde `b917d40` (PR 36, logotipo nuevo):
