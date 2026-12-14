@@ -12,6 +12,7 @@ use crate::estado::InfoModulo;
 use crate::ident;
 use crate::notif;
 use crate::puntos;
+use crate::pedidos;
 use crate::rutas::{self, RespuestaSalud};
 use crate::terceros;
 
@@ -188,7 +189,17 @@ impl Modify for Seguridad {
         catalogo::quitar_proveedor_de_articulo,
         catalogo::listar_impuestos,
         catalogo::crear_impuesto,
-        catalogo::modificar_impuesto
+        catalogo::modificar_impuesto,
+        pedidos::listar_pedidos,
+        pedidos::crear_pedido,
+        pedidos::consultar_pedido,
+        pedidos::modificar_pedido,
+        pedidos::cambiar_estado_pedido,
+        pedidos::cancelar_pedido,
+        pedidos::reactivar_pedido,
+        pedidos::eliminar_pedido,
+        pedidos::listar_mis_pedidos,
+        pedidos::consultar_mi_pedido
     ),
     components(schemas(RespuestaSalud, InfoModulo, Problema, contenidos::ImagenContenido)),
     modifiers(&Seguridad),
@@ -201,7 +212,8 @@ impl Modify for Seguridad {
         (name = "puntos", description = "Puntos físicos de recogida: comercios colaboradores y sus horarios (propuesta, ADR-0010)"),
         (name = "correo", description = "Correo corporativo y mensajería interna: el buzón de cada trabajador (propuesta, ADR-0010)"),
         (name = "notif", description = "Avisos del propio ERP a cada usuario: cambios de estado, cancelaciones, cambios de ruta y alertas (propuesta, ADR-0010)"),
-        (name = "catalogo", description = "Catálogo de artículos: fichas, proveedores de cada artículo y tipos de impuesto (propuesta, ADR-0010)")
+        (name = "catalogo", description = "Catálogo de artículos: fichas, proveedores de cada artículo y tipos de impuesto (propuesta, ADR-0010)"),
+        (name = "pedidos", description = "Pedidos comerciales desde la gestión y pedidos propios del panel del cliente (propuesta, ADR-0010)")
     )
 )]
 pub struct DocApi;

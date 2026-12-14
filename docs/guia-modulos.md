@@ -132,7 +132,7 @@ Dependencias según el modelo de datos:
 | `rrhh` | ident, terceros, docs | Por hacer. **Ojo:** datos de RR. HH. con validación legal pendiente (PI-112) | 15,17 |
 | `catalogo` | terceros, ident | Artículos, proveedores de cada artículo, impuestos e interfaz pública | 9,00 |
 | `almacen` | catalogo, terceros, ident | Por hacer (necesita `catalogo`) | 15,17 |
-| `pedidos` | terceros, catalogo, ident | Por hacer (necesita `catalogo`) | 17,83 |
+| `pedidos` | terceros, catalogo, ident | Pedidos comerciales, sus líneas y estados, y los pedidos propios del panel del cliente | 17,83 |
 | `compras` | catalogo, terceros, almacen, pedidos, docs, ident | Por hacer | 12,67 |
 | `envios` | pedidos, terceros, puntos, almacen, ident, notif | Por hacer | 9,83 |
 | `flota` | rrhh, terceros, docs, ident | Por hacer | 6,17 |

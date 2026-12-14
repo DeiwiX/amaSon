@@ -99,6 +99,14 @@ reactivación y eliminación definitiva, en `/api/v1/catalogo/articulos` y
 (`catalogo::interfaz`), y `terceros` ofrece la suya (`terceros::interfaz`) para clientes,
 proveedores y direcciones. Se activa con `AMASON_MODULOS=ident,docs,terceros,catalogo`.
 
+El módulo `pedidos` (RF-18, RF-26, RF-70, RF-74, RN-22) lleva los pedidos comerciales: cliente,
+canal (portal, teléfono, correo; PI-10), dirección de entrega y líneas con el precio y el impuesto
+copiados del catálogo al pedir, con sus totales. Ventas los registra, modifica mientras están en
+preparación, cambia de estado (PI-12, a mano mientras no lleguen `envios` y `reparto`), cancela,
+reactiva y elimina (solo cancelados) en `/api/v1/pedidos/pedidos`; el cliente consulta los suyos
+desde su panel en `/api/v1/pedidos/mis-pedidos`. Se activa con
+`AMASON_MODULOS=ident,docs,terceros,catalogo,pedidos`.
+
 ## Estructura
 
 | Ruta | Qué es |
