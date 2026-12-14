@@ -40,6 +40,23 @@ Avisa a la persona **antes de seguir** si lo que se pide:
 
 - Rama principal: `main`. Todo cambio entra por pull request.
 - Mensajes de commit y descripciones de PR en español, citando los IDs de requisitos afectados.
+- Lo que no esté decidido se marca en el código y en la documentación como **[PROVISIONAL]** (depende de un PI) o **[PROPUESTA]** (pendiente de acordar con otra parte del equipo), con el ID que corresponda.
+- Si un cambio deja desactualizado un documento (este archivo, `README.md`, los README de `backend/` y `frontend/`, la guía de módulos o `frontend/docs/INTEGRACION.md`), actualízalo en la misma PR.
+
+### Mapa del repositorio
+
+| Carpeta | Qué hay | Guía |
+|---------|---------|------|
+| `docs/requisitos/` | Requisitos (fuente de verdad), copia .docx, originales y matriz de permisos | este archivo |
+| `docs/adr/` | Decisiones de arquitectura | [`docs/adr/README.md`](docs/adr/README.md) |
+| `docs/bd/` | Modelo de datos de referencia (SQL por módulo + PDF) y enunciados para la subcontrata | [`docs/bd/modelo/README.md`](docs/bd/modelo/README.md) |
+| `docs/backlog/` | Product Backlog (PDF, CSV y fuente) | — |
+| `docs/guia-modulos.md` | Cómo crear o ampliar un módulo del backend, con plantilla de prompt | — |
+| `backend/` | Servidor Rust | [`backend/README.md`](backend/README.md) |
+| `frontend/` | Aplicación Angular, Tauri (escritorio y Android) y servidor web de demostración | [`frontend/README.md`](frontend/README.md) |
+| `ejecutables/` | Ejecutables de demostración ya compilados | [`ejecutables/LEEME.md`](ejecutables/LEEME.md) |
+| `despliegue/` | Docker Compose de servicios locales y `.env.example` | [`backend/README.md`](backend/README.md) |
+| `tools/` | Utilidades sueltas (`pi_sync.py`) | — |
 
 ## 6. Convenciones del backend
 
@@ -52,4 +69,20 @@ Decisiones registradas en [`docs/adr/`](docs/adr/README.md); guía práctica en 
 - **Ramas:** cortas, `feature/HU-xx-descripcion`, contra `main`. `main` no tiene protección técnica: nunca se empuja directamente.
 - **Secretos:** las credenciales (por ejemplo `AMASON_BD_URL`) solo van en `.env` locales, nunca en el repositorio, en issues ni en PR.
 - **Dependencias:** se añaden solo en `backend/Cargo.toml` y se justifican en la PR (RNF-03).
-- **Decisiones:** un cambio de arquitectura necesita un ADR nuevo; lo marcado como provisional depende de un PI abierto (hoy, PI-112 y PI-113) y no se da por cerrado.
+- **Decisiones:** un cambio de arquitectura necesita un ADR nuevo; lo marcado como provisional depende de un PI abierto y no se da por cerrado. Hoy los que más afectan al código son PI-80 (alcance del MVP), PI-112 (validación legal) y PI-113 (idiomas y monedas); la elección de plataformas (PI-72) sigue en debate.
+
+## 7. Convenciones del frontend
+
+Guía práctica en [`frontend/README.md`](frontend/README.md) y conexión con el servidor en [`frontend/docs/INTEGRACION.md`](frontend/docs/INTEGRACION.md).
+
+- **Tecnología:** Angular 22 con componentes independientes y señales; Tauri 2 para escritorio y Android. Nada de librerías de interfaz pesadas (RNF-03).
+- **Contrato:** el único contrato real es `backend/openapi/openapi.json`. Lo que el servidor todavía no tiene va en `frontend/docs/api/openapi.yaml`, marcado como **[PROPUESTA]**, y se adapta cuando el backend lo implementa.
+- **Permisos:** `core/auth/matriz-permisos.ts` se genera con `npm run permisos` desde `docs/requisitos/permisos/matriz-permisos.csv`; no se edita a mano. La interfaz solo oculta: quien protege es el servidor (RNF-05).
+- **Simulado:** el backend simulado (`core/mock/`) solo entra en desarrollo, en la demo y en los ejecutables de demostración, nunca en la compilación de producción ni en `servidor`.
+- **Antes de abrir una PR que toque `frontend/`:** `npm test` y `npm run build`.
+
+## 8. Ejecutables de demostración
+
+- Se generan con `npm run ejecutables` desde `frontend/` (Windows, PowerShell) y se guardan en `ejecutables/`, que **sí** se sube al repositorio.
+- Llevan datos ficticios y no se conectan al servidor; **no cierran la decisión de plataformas** (PI-72).
+- Al regenerarlos, actualiza la tabla de [`ejecutables/LEEME.md`](ejecutables/LEEME.md) (fecha, commit, tamaños y SHA-256) y súbelos en una PR propia, solo cuando haya algo nuevo que enseñar: cada versión añade unos 70 MB al historial.

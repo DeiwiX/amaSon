@@ -121,7 +121,7 @@ luego cada grupo de casos de uso con sus rutas).
 Un módulo solo se puede construir cuando **todos los módulos de los que depende están en `main`**.
 Dependencias según el modelo de datos:
 
-| Módulo | Depende de | Estado en `main` (13 dic 2026) |
+| Módulo | Depende de | Estado en `main` (14 dic 2026) |
 |---|---|---|
 | `ident` | — | Hecho (sesiones, usuarios, roles, permisos, auditoría, parámetros) |
 | `docs` | ident | Tablas y permisos; faltan casos de uso |
