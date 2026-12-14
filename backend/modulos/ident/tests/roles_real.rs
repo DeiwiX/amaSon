@@ -203,7 +203,7 @@ async fn roles_catalogos_y_concesiones() {
         .listar_permisos(&admin, Some("ident"), Paginacion { pagina: 2, tam: 5 })
         .await
         .expect("permisos");
-    assert_eq!((permisos.total, permisos.datos.len()), (12, 5));
+    assert_eq!((permisos.total, permisos.datos.len()), (13, 5));
     assert!(permisos.datos.iter().all(|p| p.modulo == "ident"));
     let de_admin = servicio
         .listar_concesiones(

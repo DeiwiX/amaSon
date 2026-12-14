@@ -1,6 +1,6 @@
 # Planning Poker
 
-Registro de las sesiones de estimación del equipo de desarrollo. Cada sesión se guarda tal como la entregó el equipo, en un fichero con su fecha.
+Registro de las sesiones de estimación del equipo de desarrollo. Cada sesión se guarda tal como la entregó el equipo, en un fichero con su fecha; solo se corrigen errores confirmados por el Product Owner, que se anotan abajo.
 
 | Sesión | Qué se estimó | Registro |
 |--------|---------------|----------|
@@ -40,9 +40,9 @@ Registro de las sesiones de estimación del equipo de desarrollo. Cada sesión s
 - El [Product Backlog v0.3](../amaSon_backlog_v0.3.pdf) estima por **historia de usuario** y deja la columna en blanco; esta sesión estima por **módulo del backend** (los de la [guía de módulos](../../guia-modulos.md#4-qué-módulos-hay-y-cuáles-se-pueden-hacer-ya)). Una historia puede tocar varios módulos y un módulo sirve a varias historias, así que estas cifras **no se copian** a las historias: repartirlas es tarea del equipo en el refinamiento.
 - Las estimaciones por módulo se recogen también en la tabla de módulos de la guía, para que quien coja un módulo vea su tamaño.
 
-## Puntos que conviene revisar con el equipo
+## Aclaraciones y puntos que conviene revisar con el equipo
 
-- **`puntos` no es fidelización.** El registro lo llama «Sistema de Fidelización», pero en los requisitos y en el modelo de datos `puntos` son los **puntos de recogida** en comercios colaboradores (épica E6). Los requisitos no tienen ningún programa de fidelización. Conviene confirmar que la estimación se hizo pensando en los puntos de recogida.
+- **`puntos` son los puntos de recogida.** El registro original lo llamaba «Sistema de Fidelización»; el Product Owner confirmó el 14 dic 2026 que son los **puntos de recogida** en comercios colaboradores (épica E6), y se ha corregido el título en el registro. Los requisitos no tienen ningún programa de fidelización.
 - **`correo` no envía correos reales.** El registro lo llama «Envío de Emails»; es el correo interno corporativo, que es también la mensajería interna, y se simula dentro de la aplicación (RF-100, PI-86).
 - **`ident` ya está hecho** en `main`; su estimación sirve como referencia para calibrar el resto.
 - **`rrhh`** depende de la validación legal pendiente (PI-112): la estimación puede cambiar cuando se cierre.

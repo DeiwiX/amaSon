@@ -78,6 +78,8 @@ pub fn concesiones_iniciales() -> Vec<Concesion> {
         c("ADMIN", None, p::AUDITORIA_VER, Ambito::Todos),
         c("JEFE_DEPTO", None, p::ROLES_ASIGNAR, propio),
         c("JEFE_DEPTO", None, p::AUDITORIA_VER, propio),
+        // Textos e imágenes de la aplicación (RF-140, PI-115), 14 dic 2026.
+        c("ADMIN", None, p::CONTENIDOS_GESTIONAR, Ambito::Todos),
     ]
 }
 

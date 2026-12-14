@@ -561,8 +561,8 @@ async fn sesion_contrasena_y_altas_por_http() {
     )
     .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
-    assert_eq!(r.cuerpo["total"], 12);
-    assert_eq!(r.cuerpo["datos"].as_array().map(Vec::len), Some(2));
+    assert_eq!(r.cuerpo["total"], 13);
+    assert_eq!(r.cuerpo["datos"].as_array().map(Vec::len), Some(3));
     assert!(r.cuerpo["datos"][0]["sensible"].is_boolean());
 
     // Crear un rol: el jefe no puede (P-20); el código se valida; no se repite.

@@ -50,6 +50,9 @@ pub mod permiso {
     pub const ROLES_GESTIONAR: &str = "ident.roles_gestionar";
     pub const AUDITORIA_VER: &str = "ident.auditoria_ver";
     pub const PARAMETROS_GESTIONAR: &str = "ident.parametros_gestionar";
+    /// Textos e imágenes de la aplicación (RF-140, PI-115). [PROVISIONAL] Solo existe el
+    /// permiso: el servicio de contenidos (RF-139, ADR-0012) está por hacer.
+    pub const CONTENIDOS_GESTIONAR: &str = "ident.contenidos_gestionar";
 }
 
 /// Módulo de identidad.
@@ -102,6 +105,10 @@ impl Modulo for ModuloIdent {
                     permiso::PARAMETROS_GESTIONAR,
                     "Cambiar los parámetros del sistema",
                 ),
+                Permiso::new(
+                    permiso::CONTENIDOS_GESTIONAR,
+                    "Modificar los textos e imágenes de la aplicación, ver su historial y restaurarlos (RF-140, PI-115)",
+                ),
             ],
         }
     }
@@ -124,6 +131,6 @@ mod pruebas {
             .resolver(&[CODIGO.to_string()])
             .expect("permisos bien formados");
         assert_eq!(activos.len(), 1);
-        assert_eq!(activos[0].descriptor.permisos.len(), 12);
+        assert_eq!(activos[0].descriptor.permisos.len(), 13);
     }
 }
