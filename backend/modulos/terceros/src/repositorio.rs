@@ -864,3 +864,46 @@ pub async fn resolver_solicitud(
     .await?;
     Ok(())
 }
+
+/// Anota en una solicitud la dirección y el documento fiscal del comercio que se acepta como
+/// punto de recogida (la dirección es obligatoria en ese tipo de solicitud).
+pub async fn anotar_datos_de_punto(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    direccion_id: u64,
+    documento_fiscal: &str,
+) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE terceros_solicitud SET direccion_id = ?, \
+         documento_fiscal = COALESCE(documento_fiscal, ?) WHERE id = ?",
+    )
+    .bind(direccion_id)
+    .bind(documento_fiscal)
+    .bind(id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+/// Varias direcciones por sus identificadores (las que no existen no aparecen).
+pub async fn direcciones_por_ids(
+    conexion: &mut MySqlConnection,
+    ids: &[u64],
+) -> Resultado<Vec<FilaDireccion>> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut consulta = QueryBuilder::new(
+        "SELECT id, linea1, linea2, codigo_postal, localidad, provincia, pais \
+         FROM terceros_direccion WHERE id IN (",
+    );
+    let mut lista = consulta.separated(", ");
+    for id in ids {
+        lista.push_bind(*id);
+    }
+    consulta.push(")");
+    Ok(consulta
+        .build_query_as::<FilaDireccion>()
+        .fetch_all(conexion)
+        .await?)
+}

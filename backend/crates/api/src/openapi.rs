@@ -7,6 +7,7 @@ use crate::correo;
 use crate::error::Problema;
 use crate::estado::InfoModulo;
 use crate::ident;
+use crate::puntos;
 use crate::rutas::{self, RespuestaSalud};
 use crate::terceros;
 
@@ -95,6 +96,19 @@ impl Modify for Seguridad {
         terceros::responder_solicitud,
         terceros::aprobar_solicitud,
         terceros::rechazar_solicitud,
+        puntos::listar_puntos,
+        puntos::crear_punto,
+        puntos::consultar_punto,
+        puntos::modificar_punto,
+        puntos::dar_de_baja_punto,
+        puntos::reactivar_punto,
+        puntos::activar_punto,
+        puntos::desactivar_punto,
+        puntos::vincular_cuenta,
+        puntos::desvincular_cuenta,
+        puntos::eliminar_punto,
+        puntos::mi_punto,
+        puntos::puntos_disponibles,
         correo::recibir_correo_externo,
         correo::consultar_buzon,
         correo::buscar_destinatarios,
@@ -112,6 +126,7 @@ impl Modify for Seguridad {
         (name = "nucleo", description = "Estado del servidor y de los módulos"),
         (name = "ident", description = "Sesión, contraseñas, usuarios, roles, permisos, auditoría y parámetros (propuesta, ADR-0010)"),
         (name = "terceros", description = "Clientes, proveedores y solicitudes de colaboración (propuesta, ADR-0010)"),
+        (name = "puntos", description = "Puntos físicos de recogida: comercios colaboradores y sus horarios (propuesta, ADR-0010)"),
         (name = "correo", description = "Correo corporativo y mensajería interna: el buzón de cada trabajador (propuesta, ADR-0010)")
     )
 )]

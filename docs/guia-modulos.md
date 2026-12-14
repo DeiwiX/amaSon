@@ -127,7 +127,7 @@ Dependencias según el modelo de datos:
 | `docs` | ident | Tablas y permisos; faltan casos de uso | 12,00 |
 | `notif` | ident | Por hacer | 7,50 |
 | `terceros` | ident, docs | Fichas de clientes y proveedores, cola de solicitudes | 9,33 |
-| `puntos` | terceros, ident | Tablas y permisos; faltan casos de uso | 7,17 |
+| `puntos` | terceros, ident | Hecho salvo los paquetes del punto, que llegan con `envios` (RF-64) | 7,17 |
 | `correo` | ident, docs, terceros, puntos | Buzón de cada trabajador, correo de fuera | 8,17 |
 | `rrhh` | ident, terceros, docs | Por hacer. **Ojo:** datos de RR. HH. con validación legal pendiente (PI-112) | 15,17 |
 | `catalogo` | terceros | Por hacer | 9,00 |

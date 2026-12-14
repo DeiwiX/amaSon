@@ -54,6 +54,16 @@ pub async fn trabajador_por_correo(
         .map(trabajador))
 }
 
+/// Cuenta de comercio colaborador (usuario de tipo `comercio`) que no está de baja, con su login
+/// y su nombre visible. La usa `puntos` para vincular la cuenta con la que el comercio entra a
+/// ver su punto (P-14).
+pub async fn comercio_por_id(
+    conexion: &mut MySqlConnection,
+    id: u64,
+) -> Resultado<Option<(u64, String, String)>> {
+    repo::comercio_por_id(conexion, id).await
+}
+
 /// Trabajadores cuyo nombre o correo contiene el texto, ordenados por nombre.
 pub async fn buscar_trabajadores(
     conexion: &mut MySqlConnection,
