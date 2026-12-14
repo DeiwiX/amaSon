@@ -6,7 +6,7 @@ capitulos:
     titulo: Introducción
     carpeta: 00-introduccion
     fichas:
-      - { id: introduccion.contenidos, fichero: contenidos.md, titulo: "Textos e imágenes de la aplicación", estado: provisional, pi: [PI-115, PI-116] }
+      - { id: introduccion.contenidos, fichero: contenidos.md, titulo: "Textos e imágenes de la aplicación", estado: borrador }
   - id: seguimiento
     titulo: Seguimiento de pedidos
     carpeta: 01-seguimiento

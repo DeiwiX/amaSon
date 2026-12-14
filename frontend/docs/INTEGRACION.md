@@ -115,6 +115,6 @@ cambia sin tocar el código. Modelo en `docs/bd/modelo` (`nucleo_contenido_*`), 
 - **Simulado y ejecutables de demostración.** El simulado sirve los contenidos desde esa misma copia,
   porque los ejecutables no se conectan al servidor.
 - **Editor (RF-140).** Pantalla «Contenidos» por pantalla y clave, con vista previa, historial y
-  restaurar; permiso provisional `ident.contenidos_gestionar` (PI-115), todavía fuera de la matriz
-  aprobada.
+  restaurar; permiso `ident.contenidos_gestionar`, del administrador y el superadministrador
+  (PI-115, ya en la matriz).
 - **Idiomas.** El parámetro `idioma` queda preparado para RNF-16; en la primera versión solo `es` (PI-113).

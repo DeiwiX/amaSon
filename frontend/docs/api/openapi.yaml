@@ -289,7 +289,7 @@ paths:
   /contenidos/textos/{clave}:
     put:
       tags: [contenidos]
-      summary: '[PROPUESTA] [PROVISIONAL PI-115] Modificar un texto (RF-140). Guarda la versión anterior y audita el cambio'
+      summary: '[PROPUESTA] Modificar un texto (RF-140). Guarda la versión anterior y audita el cambio'
       parameters:
         - { name: clave, in: path, required: true, schema: { type: string } }
       requestBody:
@@ -311,7 +311,7 @@ paths:
   /contenidos/imagenes/{clave}/sustituir:
     post:
       tags: [contenidos]
-      summary: '[PROPUESTA] [PROVISIONAL PI-115] Sustituir una imagen (RF-140). Tamaño máximo: parámetro contenidos.imagen_max_bytes'
+      summary: '[PROPUESTA] Sustituir una imagen (RF-140). Tamaño máximo: parámetro contenidos.imagen_max_bytes'
       parameters:
         - { name: clave, in: path, required: true, schema: { type: string } }
       requestBody:
@@ -335,7 +335,7 @@ paths:
   /contenidos/{tipo}/{clave}/versiones:
     get:
       tags: [contenidos]
-      summary: '[PROPUESTA] [PROVISIONAL PI-115] Historial de un texto o imagen; restaurar una versión es otra modificación (RF-140, RNF-08)'
+      summary: '[PROPUESTA] Historial de un texto o imagen; restaurar una versión es otra modificación (RF-140, RNF-08)'
       parameters:
         - { name: tipo, in: path, required: true, schema: { type: string, enum: [textos, imagenes] } }
         - { name: clave, in: path, required: true, schema: { type: string } }

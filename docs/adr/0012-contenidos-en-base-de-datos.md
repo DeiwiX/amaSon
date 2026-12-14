@@ -1,6 +1,6 @@
 # ADR-0012 · Textos e imágenes de la aplicación en la base de datos
 
-**Estado:** Propuesto (requisito RF-139, RF-140 y RN-27 del 14 dic 2026; quién edita y alcance pendientes: PI-115, PI-116)
+**Estado:** Aceptado (requisito RF-139, RF-140 y RN-27 del 14 dic 2026; PI-115 y PI-116 resueltos el mismo día)
 
 ## Contexto
 
@@ -29,9 +29,8 @@ por claves traducibles (RNF-16), y los documentos de negocio se guardan en MinIO
   frontend lleva una **copia de respaldo** generada desde esos datos iniciales: si falta una clave o el
   servidor no responde, la usa y registra el fallo (RN-27). Esa copia es también la que usan el
   simulado y los ejecutables de demostración.
-- [PROVISIONAL PI-115] Editan el administrador y el superadministrador desde una pantalla «Contenidos»,
-  con el permiso `ident.contenidos_gestionar`; el cambio se publica al guardar. No entra en la matriz de
-  permisos aprobada hasta que se confirme.
+- Editan el administrador y el superadministrador desde una pantalla «Contenidos», con el permiso
+  `ident.contenidos_gestionar` (en la matriz de permisos); el cambio se publica al guardar (PI-115).
 
 ## Alternativas
 
@@ -50,5 +49,5 @@ por claves traducibles (RNF-16), y los documentos de negocio se guardan en MinIO
 - Los textos de los errores que devuelve el servidor se resuelven en el cliente por su `codigo`
   (ADR-0010), que pasa a ser también una clave de contenido.
 - El manual de usuario (`docs/manual/`) cita las claves de cada pantalla y explica cómo se editan.
-- Si PI-116 deja fuera algún tipo de contenido (por ejemplo, documentos con validez legal), sus textos
-  siguen en su módulo.
+- Por PI-116, los documentos con validez legal (facturas, albaranes) quedan fuera hasta PI-112: sus
+  textos siguen en su módulo. El manual también se mantiene aparte.

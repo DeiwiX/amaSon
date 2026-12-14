@@ -57,7 +57,7 @@ CREATE TABLE IF NOT EXISTS nucleo_contenido_texto (
     UNIQUE KEY uk_nucleo_contenido_texto_1 (clave, idioma),
     KEY ix_nucleo_contenido_texto_1 (pantalla, idioma)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-  COMMENT='Textos que muestra la aplicación (títulos, menús, botones, etiquetas, ayudas, avisos), por clave e idioma. Se cambian sin tocar código (RF-139); el alcance exacto depende de PI-116.';
+  COMMENT='Textos que muestra la aplicación (títulos, menús, botones, etiquetas, ayudas, avisos), por clave e idioma. Se cambian sin tocar código (RF-139); alcance según PI-116.';
 
 CREATE TABLE IF NOT EXISTS nucleo_contenido_imagen (
     id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',

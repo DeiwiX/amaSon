@@ -40,6 +40,6 @@ python3 doc.py && node render.js svg && node render.js pdf ../amaSon_modelo_dato
 
 ## Puntos provisionales
 
-nucleo_contenido_texto, nucleo_contenido_imagen y nucleo_contenido_version (PI-115, PI-116), ident_rol_permiso (PI-67), envios_tarifa (PI-15), envios_paquete (PI-11), envios_devolucion y reparto_prueba_entrega (PI-112), envios_incidencia (RF-136, propuesta), flota_mantenimiento (RF-137, propuesta). Aplazados: permisos por usuario y carpeta (PI-67) y calendario de plazos de pago.
+ident_rol_permiso (PI-67), envios_tarifa (PI-15), envios_paquete (PI-11), envios_devolucion y reparto_prueba_entrega (PI-112), envios_incidencia (RF-136, propuesta), flota_mantenimiento (RF-137, propuesta). Aplazados: permisos por usuario y carpeta (PI-67) y calendario de plazos de pago.
 
 El backend no crea tablas de negocio en migraciones hasta que este modelo esté revisado y aprobado.

@@ -1,11 +1,11 @@
 ---
 id: introduccion.contenidos
 titulo: Textos e imágenes de la aplicación
-roles: [todos; la gestión, administrador y superadministrador (provisional, PI-115)]
+roles: [todos; la gestión, administrador y superadministrador (PI-115)]
 requisitos: [RF-139, RF-140, RN-27, RNF-10, RNF-16, RNF-08, RF-106]
-pi_abiertos: [PI-115, PI-116, PI-113]
+pi_abiertos: [PI-113]
 pantallas: [contenidos]
-estado: provisional
+estado: borrador
 version_erp: "2026-12-14"
 ---
 
@@ -41,8 +41,8 @@ que ves en la aplicación.
 
 ## Cómo se gestionan
 
-> **[PROVISIONAL · PI-115]** La pantalla «Contenidos» todavía no está construida y falta confirmar quién
-> puede usarla. Lo que sigue es la propuesta del equipo.
+> La pantalla «Contenidos» todavía no está construida: las capturas se añadirán cuando esté. Lo que
+> sigue es cómo funcionará, según lo decidido el 14 dic 2026 (PI-115, PI-116).
 
 **Quién.** El administrador y el superadministrador, con el permiso «Gestionar los textos e imágenes de
 la aplicación».
@@ -81,14 +81,13 @@ cambio más y también queda registrada. Todos los cambios quedan en la auditor�
 | «La imagen supera el tamaño máximo» | Más de 2 MB | Redúcela o guárdala en JPG o WebP |
 | Una pantalla muestra un texto antiguo | El equipo tenía guardada la versión anterior | Recarga la página |
 
-## Qué queda por decidir
+## Qué abarca
 
-- **PI-115:** quién edita, si los cambios se publican al momento o tras una revisión, y si se pueden
-  preparar antes de una versión.
-- **PI-116:** qué entra exactamente: además de las pantallas, mensajes de error, avisos y correos
-  automáticos, textos legales y documentos (facturas, albaranes). Propuesta: todo lo que ve el usuario en
-  pantalla y los avisos, sin los documentos con validez legal hasta su validación (PI-112).
-- **PI-113:** qué idiomas se añaden.
+Entran todas las pantallas de todas las aplicaciones (gestión, portal, punto de recogida y repartidor),
+los avisos y mensajes de error que ve el usuario y las plantillas de notificaciones. Quedan fuera los
+documentos con validez legal (facturas, albaranes) hasta su validación (PI-112), y este manual, que se
+mantiene aparte. Los datos de negocio (artículos, clientes, pedidos) ya están en la base de datos y no
+son «contenidos» (PI-116). Qué idiomas se añadirán está pendiente (PI-113).
 
 Detalle técnico: `docs/adr/0012-contenidos-en-base-de-datos.md` y tablas `nucleo_contenido_*` en
 `docs/bd/modelo`.

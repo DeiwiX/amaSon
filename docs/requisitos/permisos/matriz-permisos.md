@@ -14,7 +14,7 @@
 - **S** marca los permisos **sensibles** (P-05): no entran en el acceso transversal de los jefes, se conceden expresamente y cada uso queda en la auditoría.
 - Departamentos: ADM administración (incluye recursos humanos, P-18), COMP compras, VENT ventas, CONT contabilidad, LOG logística, ALM almacén.
 
-Total: 119 permisos en 15 módulos.
+Total: 120 permisos en 15 módulos.
 
 ## Identidad y acceso (`ident`)
 
@@ -34,6 +34,7 @@ Departamento responsable de los datos: El del usuario (según su rol).
 | `ident.permisos_gestionar`<br>Conceder y retirar permisos a roles y departamentos (RF-14, RN-17, P-04) | S | Todos | — | — | — | — | — | — | — | — | — | — |
 | `ident.auditoria_ver`<br>Consultar la auditoría (RF-106, PI-94, P-11) | S | Todos | — | Su dpto. | — | — | — | — | — | — | — | — |
 | `ident.parametros_gestionar`<br>Cambiar los parámetros del sistema (P-07) | S | — | — | — | — | — | — | — | — | — | — | — |
+| `ident.contenidos_gestionar`<br>Modificar los textos e imágenes de la aplicación, ver su historial y restaurarlos (RF-140, PI-115) |  | Todos | — | — | — | — | — | — | — | — | — | — |
 
 - `ident.usuarios_crear`: El jefe solo da altas en su departamento. Los clientes del portal se registran ellos mismos (PI-68).
 - `ident.usuarios_dar_baja`: El jefe lo solicita a administración (P-13).
@@ -41,6 +42,7 @@ Departamento responsable de los datos: El del usuario (según su rol).
 - `ident.roles_asignar`: El jefe solo asigna roles de empleado de su departamento (P-12).
 - `ident.auditoria_ver`: El jefe ve solo la actividad sobre datos de su departamento.
 - `ident.parametros_gestionar`: Solo el superadministrador.
+- `ident.contenidos_gestionar`: Administrador y superadministrador (PI-115, 14 dic 2026).
 
 ## Documentos (`docs`)
 
