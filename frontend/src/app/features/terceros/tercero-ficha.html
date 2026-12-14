@@ -1,0 +1,116 @@
+<section class="card editor anim-fade-up" aria-labelledby="tf-h">
+  <div class="ed-head">
+    <h2 id="tf-h">
+      @if (isNew()) { {{ isClient() ? 'Nuevo cliente' : 'Nuevo proveedor' }} }
+      @else if (ficha(); as f) { {{ f.nombre }}{{ f.apellidos ? ' ' + f.apellidos : '' }} <span class="sub-inline mono">{{ f.codigo }}</span> }
+      @else { Cargando la ficha… }
+    </h2>
+    <button type="button" class="ghost icon-btn" (click)="closed.emit()" aria-label="Cerrar"><app-icon name="close" [size]="16" /></button>
+  </div>
+  @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+
+  @if (mode() === 'editar') {
+    @let d = form();
+    <form class="grid-form" (submit)="$event.preventDefault(); save()" novalidate [attr.aria-label]="isNew() ? 'Alta' : 'Modificar la ficha'">
+      @if (isClient()) {
+        <fieldset class="full kind" [disabled]="!isNew()">
+          <legend>Clase de cliente</legend>
+          <label><input type="radio" name="tf-tipo" value="particular" [checked]="d.tipo === 'particular'" (change)="set('tipo', 'particular')"> Particular</label>
+          <label><input type="radio" name="tf-tipo" value="empresa" [checked]="d.tipo === 'empresa'" (change)="set('tipo', 'empresa')"> Empresa</label>
+          @if (!isNew()) { <span class="hint">La clase no se cambia: da de baja la ficha y crea otra.</span> }
+        </fieldset>
+      }
+      <label class="field" [class.bad]="bad('nombre') || bad('razon_social')">{{ isClient() ? (d.tipo === 'empresa' ? 'Razón social' : 'Nombre') : 'Razón social' }}
+        <input id="tf-nombre" type="text" maxlength="150" [value]="d.nombre" (input)="set('nombre', $any($event.target).value)">
+      </label>
+      @if (isClient() && d.tipo !== 'empresa') {
+        <label class="field" [class.bad]="bad('apellidos')">Apellidos
+          <input id="tf-apellidos" type="text" maxlength="150" [value]="d.apellidos ?? ''" (input)="set('apellidos', $any($event.target).value)">
+        </label>
+      }
+      <label class="field" [class.bad]="bad('documento_fiscal')">{{ isClient() ? 'DNI, NIE o CIF' : 'CIF (o DNI/NIE si es autónomo)' }}
+        <input id="tf-doc" type="text" maxlength="20" autocomplete="off" [value]="d.documento_fiscal" (input)="set('documento_fiscal', $any($event.target).value)">
+      </label>
+      <label class="field" [class.bad]="bad('email')">Correo
+        <input id="tf-email" type="email" maxlength="254" [value]="d.email" (input)="set('email', $any($event.target).value)">
+      </label>
+      <label class="field" [class.bad]="bad('telefono')">Teléfono
+        <input id="tf-tel" type="tel" maxlength="20" placeholder="600123456" [value]="d.telefono" (input)="set('telefono', $any($event.target).value)">
+      </label>
+
+      <h3 class="full">{{ isClient() ? 'Dirección de facturación' : 'Domicilio' }}</h3>
+      <label class="field wide" [class.bad]="bad('linea1')">Calle y número
+        <input id="tf-l1" type="text" maxlength="150" [value]="d.direccion.linea1" (input)="setDir('linea1', $any($event.target).value)">
+      </label>
+      <label class="field" [class.bad]="bad('linea2')">Piso, puerta… (opcional)
+        <input id="tf-l2" type="text" maxlength="150" [value]="d.direccion.linea2 ?? ''" (input)="setDir('linea2', $any($event.target).value)">
+      </label>
+      <label class="field" [class.bad]="bad('codigo_postal')">Código postal
+        <input id="tf-cp" type="text" inputmode="numeric" maxlength="10" [value]="d.direccion.codigo_postal" (input)="setDir('codigo_postal', $any($event.target).value)">
+      </label>
+      <label class="field" [class.bad]="bad('localidad')">Localidad
+        <input id="tf-loc" type="text" maxlength="100" [value]="d.direccion.localidad" (input)="setDir('localidad', $any($event.target).value)">
+      </label>
+      <label class="field" [class.bad]="bad('provincia')">Provincia
+        <input id="tf-prov" type="text" maxlength="100" [value]="d.direccion.provincia" (input)="setDir('provincia', $any($event.target).value)">
+      </label>
+      <label class="field short" [class.bad]="bad('pais')">País
+        <input id="tf-pais" type="text" maxlength="2" [value]="d.direccion.pais ?? 'ES'" (input)="setDir('pais', $any($event.target).value)">
+      </label>
+
+      @if (isClient()) {
+        <fieldset class="full kind" [class.bad]="bad('es_comercial')">
+          <legend>Qué contrata con amaSón</legend>
+          <label><input id="tf-comercial" type="checkbox" [checked]="d.es_comercial" (change)="set('es_comercial', $any($event.target).checked)"> Compra en la distribución</label>
+          <label><input id="tf-logistico" type="checkbox" [checked]="d.es_logistico" (change)="set('es_logistico', $any($event.target).checked)"> Contrata envíos</label>
+        </fieldset>
+      } @else {
+        <label class="field full" [class.bad]="bad('condiciones')">Condiciones comerciales (opcional)
+          <textarea id="tf-cond" rows="3" maxlength="5000" [value]="d.condiciones ?? ''" (input)="set('condiciones', $any($event.target).value)"></textarea>
+        </label>
+      }
+      <div class="full actions">
+        <button type="submit" class="primary" [disabled]="busy()">{{ isNew() ? 'Dar de alta' : 'Guardar cambios' }}</button>
+        <button type="button" class="ghost" (click)="cancel()">Cancelar</button>
+        <span class="hint">El documento fiscal y el correo no pueden repetirse (PI-97).</span>
+      </div>
+    </form>
+  } @else if (ficha(); as f) {
+    <dl class="ficha">
+      @if (f.tipo) { <div><dt>Clase</dt><dd>{{ f.tipo === 'empresa' ? 'Empresa' : 'Particular' }}</dd></div> }
+      <div><dt>Documento fiscal</dt><dd class="mono">{{ f.documento_fiscal }}</dd></div>
+      <div><dt>Correo</dt><dd class="mono">{{ f.email }}</dd></div>
+      <div><dt>Teléfono</dt><dd class="mono">{{ f.telefono }}</dd></div>
+      <div class="wide"><dt>{{ isClient() ? 'Dirección de facturación' : 'Domicilio' }}</dt>
+        <dd>@if (f.direccion; as a) { {{ a.linea1 }}{{ a.linea2 ? ', ' + a.linea2 : '' }} · {{ a.codigo_postal }} {{ a.localidad }} ({{ a.provincia }}){{ a.pais && a.pais !== 'ES' ? ' · ' + a.pais : '' }} } @else { Sin dirección }</dd></div>
+      @if (isClient()) {
+        <div><dt>Contrata</dt><dd>{{ f.es_comercial && f.es_logistico ? 'Compras y envíos' : f.es_logistico ? 'Envíos' : 'Compras' }}</dd></div>
+        <div><dt>Cuenta en el portal</dt><dd>{{ f.tiene_cuenta ? 'Sí' : 'No' }}</dd></div>
+      } @else {
+        <div class="wide"><dt>Condiciones comerciales</dt><dd class="pre">{{ f.condiciones || 'Sin condiciones anotadas' }}</dd></div>
+      }
+      <div><dt>Estado</dt><dd><span [class]="'st ' + (f.activo ? 'alta' : 'baja')">{{ f.activo ? 'alta' : 'baja' }}</span></dd></div>
+      <div><dt>Fecha de alta</dt><dd>{{ f.fecha_alta }}</dd></div>
+      @if (!f.activo) {
+        <div><dt>Fecha de baja</dt><dd>{{ f.fecha_baja }}</dd></div>
+        <div class="wide"><dt>Motivo de la baja</dt><dd>{{ f.motivo_baja || 'Sin motivo' }}</dd></div>
+      }
+    </dl>
+
+    @if (mode() === 'baja') {
+      <form class="row" (submit)="$event.preventDefault(); deactivate()" novalidate aria-label="Dar de baja">
+        <label class="field grow">Motivo de la baja (opcional)
+          <input id="tf-motivo" type="text" maxlength="255" [value]="motivo()" (input)="motivo.set($any($event.target).value)">
+        </label>
+        <button type="submit" class="primary" [disabled]="busy()">Confirmar la baja</button>
+        <button type="button" class="ghost" (click)="mode.set('ver')">Cancelar</button>
+      </form>
+    } @else {
+      <div class="row">
+        @if (canEdit() && f.activo) { <button type="button" class="primary" (click)="edit()">Modificar</button> }
+        @if (canDeactivate() && f.activo) { <button type="button" class="ghost danger" (click)="mode.set('baja')">Dar de baja</button> }
+        @if (canDeactivate() && !f.activo) { <button type="button" class="primary" [disabled]="busy()" (click)="reactivate()">Reactivar</button> }
+      </div>
+    }
+  }
+</section>

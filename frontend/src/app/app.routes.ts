@@ -79,6 +79,22 @@ export const routes: Routes = [
     loadComponent: () => import('./features/pedidos/pedido.page').then((m) => m.PedidoPage),
   },
   {
+    // Clientes (RF-03): listado con filtros, ficha, alta, modificación, baja y reactivación.
+    path: 'clientes',
+    title: 'Clientes · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'terceros.clientes_ver', kind: 'clientes' },
+    loadComponent: () => import('./features/terceros/terceros.page').then((m) => m.TercerosPage),
+  },
+  {
+    // Proveedores (RF-112), los «distribuidores» del dropshipping: la misma pantalla que clientes.
+    path: 'proveedores',
+    title: 'Proveedores · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'terceros.proveedores_ver', kind: 'proveedores' },
+    loadComponent: () => import('./features/terceros/terceros.page').then((m) => m.TercerosPage),
+  },
+  {
     // Gestión documental: carpetas por departamento, versiones, búsqueda y papelera (RF-02, RF-102, RF-103).
     path: 'documentos',
     title: 'Documentos · amaSón',

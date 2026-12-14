@@ -1,0 +1,53 @@
+<section class="card editor anim-fade-up" aria-labelledby="ua-h">
+  <div class="ed-head">
+    <h2 id="ua-h">Cuenta de {{ user().fullName }} <span class="sub-inline">· {{ user().status }}</span></h2>
+    <button type="button" class="ghost icon-btn" (click)="closed.emit()" aria-label="Cerrar"><app-icon name="close" [size]="16" /></button>
+  </div>
+  @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+
+  @if (canModify()) {
+    <h3>Datos de acceso</h3>
+    <form class="row" (submit)="$event.preventDefault(); save()" novalidate aria-label="Datos de la cuenta">
+      <label class="field">Nombre y apellidos
+        <input id="ua-nombre" type="text" maxlength="150" [value]="name()" (input)="name.set($any($event.target).value)">
+      </label>
+      <label class="field grow">Correo con el que entra
+        <input id="ua-correo" type="email" maxlength="254" [value]="email()" (input)="email.set($any($event.target).value)">
+      </label>
+      <button type="submit" class="primary" [disabled]="!dirty() || busy()">Guardar</button>
+    </form>
+  }
+
+  @if (canReset() && !isSelf()) {
+    <h3>Contraseña</h3>
+    @if (newPassword(); as clave) {
+      <p class="note" role="status">Contraseña nueva: <strong class="mono" id="ua-clave">{{ clave }}</strong>. Dásela en mano o por teléfono; tendrá que cambiarla al entrar y sus sesiones abiertas se han cerrado.</p>
+    } @else {
+      <div class="row">
+        <button type="button" class="ghost" [disabled]="busy()" (click)="resetPassword()">Restablecer la contraseña</button>
+        <span class="note">Se genera una al azar y tendrá que cambiarla al entrar (PI-69).</span>
+      </div>
+    }
+  }
+
+  @if ((canDeactivate() || canDelete()) && !isSelf()) {
+    <h3>Alta y baja</h3>
+    <div class="row">
+      @if (canDeactivate() && user().status !== 'baja') {
+        <button type="button" class="ghost danger" [disabled]="busy()" (click)="deactivate()">Dar de baja</button>
+        <span class="note">No podrá entrar y se cierran sus sesiones al instante. Se puede reactivar.</span>
+      }
+      @if (canDeactivate() && user().status === 'baja') {
+        <button type="button" class="primary" [disabled]="busy()" (click)="reactivate()">Reactivar</button>
+      }
+      @if (canDelete() && user().status === 'baja') {
+        <button type="button" class="ghost danger" [disabled]="busy()" (click)="delete()">{{ confirmDelete() ? 'Sí, eliminar para siempre' : 'Eliminar definitivamente' }}</button>
+        @if (confirmDelete()) {
+          <button type="button" class="ghost" (click)="confirmDelete.set(false)">Cancelar</button>
+          <span class="note">No se puede deshacer. Si figura en otros registros, el servidor la deja de baja.</span>
+        }
+      }
+    </div>
+  }
+  @if (isSelf()) { <p class="note">Es tu propia cuenta: tu contraseña la cambias desde «Cambiar la contraseña», y no puedes darte de baja.</p> }
+</section>

@@ -27,6 +27,12 @@ button { height: 38px; padding: 0 14px; border-radius: 10px; font-size: 13px; fo
 .ghost.danger { color: #8a1f1f; }
 .icon-btn { width: 34px; height: 34px; padding: 0; display: flex; align-items: center; justify-content: center; }
 button:disabled { opacity: 0.6; }
+/* Alta de cuentas: contraseña inicial y datos para dar a la persona. */
+.pw { display: flex; gap: 6px; }
+.pw input { flex: 1 1 auto; min-width: 0; font-family: ui-monospace, monospace; }
+.credentials { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 12px 0 0; padding: 12px; border-radius: 10px; background: #f6f8fb; font-size: 14px; }
+.credentials dt { color: var(--text-2); font-size: 12px; font-weight: 600; }
+.credentials dd { margin: 0; }
 @media (max-width: 720px) {
   .grants li { grid-template-columns: minmax(0, 1fr) auto; }
   .grants li > .sub { grid-column: 1; }

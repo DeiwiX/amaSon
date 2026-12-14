@@ -11,6 +11,8 @@ import { SideNav } from '../../shared/side-nav';
 import { Viewport } from '../../shared/viewport';
 import { PackageService } from '../package/package.service';
 import { RolePermissions } from './role-permissions';
+import { NewUser } from './new-user';
+import { UserAccount } from './user-account';
 import { UserRoles } from './user-roles';
 
 type RoleRow = AdminRole & { permissions: number | null };
@@ -24,13 +26,16 @@ type RoleRow = AdminRole & { permissions: number | null };
  * - ident.roles_asignar: asignar y retirar roles a una cuenta (UserRoles).
  * - ident.permisos_gestionar: conceder y retirar permisos a un rol (RolePermissions).
  * - ident.roles_gestionar: crear roles, renombrarlos y darlos de baja o reactivarlos.
+ * - ident.usuarios_crear: dar de alta cuentas de empleado o de comercio con su rol inicial (NewUser).
+ * - ident.usuarios_modificar, contrasenas_restablecer, usuarios_dar_baja y usuarios_eliminar:
+ *   datos, contraseña, baja/reactivación y eliminación de una cuenta (UserAccount; RF-04, PI-69, P-08).
  * Los cambios valen al instante (P-21): si tocan a quien está dentro, se vuelve a leer su sesión
  * para que el menú cambie sin cerrar sesión.
  * [PROVISIONAL, RF-139] Los textos están en el código hasta que el backend sirva /contenidos.
  */
 @Component({
   selector: 'app-users-page',
-  imports: [Icon, SideNav, RouterLink, DatePipe, UserRoles, RolePermissions],
+  imports: [Icon, SideNav, RouterLink, DatePipe, UserRoles, RolePermissions, NewUser, UserAccount],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './users.page.html',
   styleUrl: './users.page.css',
@@ -51,6 +56,14 @@ export class UsersPage {
   protected readonly canAssign = computed(() => this.auth.hasPermission('ident.roles_asignar'));
   protected readonly canGrant = computed(() => this.auth.hasPermission('ident.permisos_gestionar'));
   protected readonly canManageRoles = computed(() => this.auth.hasPermission('ident.roles_gestionar'));
+  protected readonly canCreateUser = computed(() => this.auth.hasPermission('ident.usuarios_crear'));
+  protected readonly canManageAccount = computed(() =>
+    ['ident.usuarios_modificar', 'ident.contrasenas_restablecer', 'ident.usuarios_dar_baja', 'ident.usuarios_eliminar'].some((p) => this.auth.hasPermission(p)),
+  );
+  protected readonly hasActions = computed(() => this.canAssign() || this.canManageAccount());
+  protected readonly newUserOpen = signal(false);
+  protected readonly accountUserId = signal<string | null>(null);
+  protected readonly accountUser = computed(() => this.users().find((u) => u.id === this.accountUserId()) ?? null);
   protected readonly catalog = signal<CatalogPermission[]>([]);
   protected readonly departments = signal<Department[]>([]);
   protected readonly notice = signal<string | null>(null);
@@ -83,11 +96,34 @@ export class UsersPage {
 
   protected editUser(id: string): void {
     this.editingRoleCode.set(null);
+    this.accountUserId.set(null);
+    this.newUserOpen.set(false);
     this.editingUserId.set(this.editingUserId() === id ? null : id);
+  }
+
+  protected editAccount(id: string): void {
+    this.editingRoleCode.set(null);
+    this.editingUserId.set(null);
+    this.newUserOpen.set(false);
+    this.accountUserId.set(this.accountUserId() === id ? null : id);
+  }
+
+  protected openNewUser(): void {
+    this.editingUserId.set(null);
+    this.editingRoleCode.set(null);
+    this.accountUserId.set(null);
+    this.newUserOpen.set(!this.newUserOpen());
+  }
+
+  protected afterRemove(message: string): void {
+    this.accountUserId.set(null);
+    this.afterChange(message);
   }
 
   protected editRole(code: string): void {
     this.editingUserId.set(null);
+    this.accountUserId.set(null);
+    this.newUserOpen.set(false);
     this.editingRoleCode.set(this.editingRoleCode() === code ? null : code);
   }
 
