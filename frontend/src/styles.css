@@ -55,6 +55,8 @@
 
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
+/* iOS: sin desplazamiento lateral; las zonas seguras (isla, barra de inicio) las respeta cada cabecera. */
+html, body { overflow-x: hidden; max-width: 100%; }
 body {
   background-color: var(--bg);
   background-image: var(--tex-dots);

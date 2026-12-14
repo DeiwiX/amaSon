@@ -1,5 +1,5 @@
 :host { display: flex; flex-direction: column; min-height: 100vh; background: var(--tex-lines), linear-gradient(180deg, #eef2f8, #f7f9fc 320px); }
-.top { height: 64px; padding: 0 24px; display: flex; align-items: center; justify-content: space-between; color: #fff;
+.top { height: calc(64px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 24px 0; display: flex; align-items: center; justify-content: space-between; color: #fff;
   background: var(--tex-lines), linear-gradient(180deg, #173560, var(--navy)); box-shadow: 0 8px 20px -12px rgba(16, 41, 77, 0.7); }
 .brand { display: flex; align-items: center; gap: 10px; color: #fff; font-weight: 700; font-size: 19px; text-decoration: none; }
 .logo { width: 30px; height: 30px; border-radius: 9px; background: var(--grad-orange); box-shadow: var(--sh-orange); color: var(--navy); display: flex; align-items: center; justify-content: center; }
