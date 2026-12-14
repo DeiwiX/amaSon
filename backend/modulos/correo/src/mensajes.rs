@@ -12,24 +12,32 @@
 
 use chrono::{DateTime, Utc};
 use ident::interfaz::{self, Trabajador};
-use ident::permisos::Sujeto;
+use ident::permisos::{MatrizPermisos, Sujeto};
+use nucleo::auditoria::{self, Accion, Apunte, ResultadoAccion};
 use nucleo::{ErrorNucleo, Resultado};
+use serde_json::json;
+use sqlx::MySqlConnection;
 use terceros::servicio::ServicioTerceros;
 use terceros::solicitudes::CorreoDeNoRegistrado;
 
 use crate::dominio::{self, Carpeta, MAXIMO_DESTINATARIOS};
-use crate::permiso;
+use crate::filtro::{self, Destino, Entrante, Regla};
 use crate::repositorio::{
-    self as repo, DatosMensaje, FilaMensaje, FilaParticipante, FiltroMensajes,
+    self as repo, DatosMensaje, FilaBuzon, FilaMensaje, FilaParticipante, FiltroMensajes,
 };
 use crate::servicio::{
     Pagina, ServicioCorreo, activo, asegurar_buzon, denegar_envio, puede_usar_su_buzon, sin_buzon,
     trabajador_actual, validar_paginacion,
 };
+use crate::{CODIGO, permiso};
 
-const SALIENTE: &str = "saliente";
+pub(crate) const SALIENTE: &str = "saliente";
 const ENTRANTE: &str = "entrante";
+/// Comienzo del identificador de un borrador: al enviarlo recibe uno nuevo.
+pub(crate) const PREFIJO_BORRADOR: &str = "<borrador-";
 const CLASE_CONFIANZA: &str = "confianza";
+/// Parámetro con el umbral del filtro de spam (RF-99).
+pub const PARAMETRO_UMBRAL: &str = "correo.umbral_spam";
 /// Resultados que devuelve como mucho la búsqueda de destinatarios.
 const MAXIMO_SUGERENCIAS: u32 = 20;
 
@@ -83,6 +91,19 @@ pub enum Recepcion {
     Solicitud,
     /// El remitente es un colaborador, pero la dirección de destino no es de ningún trabajador.
     SinDestinatario,
+    /// Es spam: si el remitente es colaborador, está en su carpeta de spam; si no, no se ha
+    /// entregado ni ha abierto solicitud (RF-99).
+    Spam,
+    /// No se entrega: lo bloquea una regla o el remitente se hace pasar por un trabajador.
+    Descartado,
+}
+
+/// Correos de una carpeta.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TotalCarpeta {
+    pub carpeta: Carpeta,
+    pub total: u64,
+    pub no_leidos: u64,
 }
 
 /// Filtros y página de una carpeta.
@@ -127,8 +148,10 @@ pub struct Mensaje {
     /// Texto completo; en los listados no viene.
     pub cuerpo: Option<String>,
     pub momento: DateTime<Utc>,
-    /// `entrada`, `enviados` o `papelera`.
+    /// `entrada`, `enviados`, `borradores`, `archivo`, `spam` o `papelera`.
     pub carpeta: String,
+    /// Es un borrador (está en «borradores» o se descartó a la papelera).
+    pub borrador: bool,
     pub leido: bool,
     pub destacado: bool,
 }
@@ -151,8 +174,10 @@ fn montar(
                     })
                     .collect()
             };
+            let borrador = f.message_id.starts_with(PREFIJO_BORRADOR);
             Mensaje {
                 id: f.id,
+                borrador,
                 hilo: f.hilo_id.unwrap_or(f.message_id),
                 saliente: f.sentido == SALIENTE,
                 de: de_tipo("de").into_iter().next(),
@@ -171,16 +196,32 @@ fn montar(
 }
 
 /// Identificador único del correo, con la forma estándar `<aleatorio@amason>`.
-fn nuevo_message_id() -> Resultado<String> {
+pub(crate) fn nuevo_message_id() -> Resultado<String> {
+    Ok(format!("<{}@amason>", aleatorio()?))
+}
+
+/// Identificador de un borrador, distinto del de cualquier correo enviado.
+pub(crate) fn nuevo_id_de_borrador() -> Resultado<String> {
+    Ok(format!("{PREFIJO_BORRADOR}{}@amason>", aleatorio()?))
+}
+
+fn aleatorio() -> Resultado<String> {
     let mut bytes = [0u8; 16];
     getrandom::fill(&mut bytes)
         .map_err(|e| ErrorNucleo::Interno(format!("sin generador de números aleatorios: {e}")))?;
-    let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
-    Ok(format!("<{hex}@amason>"))
+    Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// Indica si la copia es un borrador (esté en «borradores» o en la papelera).
+pub(crate) fn es_borrador(fila: &FilaMensaje) -> bool {
+    fila.message_id.starts_with(PREFIJO_BORRADOR)
 }
 
 /// Une «para» y «cc», normaliza las direcciones y quita las repetidas («para» gana).
-fn destinatarios(para: &[String], cc: &[String]) -> Resultado<Vec<(&'static str, String)>> {
+pub(crate) fn destinatarios(
+    para: &[String],
+    cc: &[String],
+) -> Resultado<Vec<(&'static str, String)>> {
     let mut lista: Vec<(&'static str, String)> = Vec::new();
     for (papel, direcciones) in [("para", para), ("cc", cc)] {
         for texto in direcciones {
@@ -203,6 +244,195 @@ fn destinatarios(para: &[String], cc: &[String]) -> Resultado<Vec<(&'static str,
         ));
     }
     Ok(lista)
+}
+
+/// Por qué no se ha podido enviar un correo.
+pub(crate) enum Fallo {
+    Error(ErrorNucleo),
+    /// Falta este permiso: hay que apuntar el intento (RF-106).
+    Denegado(&'static str),
+}
+
+impl From<ErrorNucleo> for Fallo {
+    fn from(e: ErrorNucleo) -> Self {
+        Fallo::Error(e)
+    }
+}
+
+/// Lo que se envía, ya validado.
+pub(crate) struct Envio<'a> {
+    pub yo: &'a Trabajador,
+    pub buzon: &'a FilaBuzon,
+    pub asunto: &'a str,
+    pub cuerpo: &'a str,
+    /// Conversación a la que pertenece; `None` si empieza una nueva.
+    pub hilo: Option<String>,
+}
+
+/// Error si el buzón no admite correo.
+pub(crate) fn exigir_activo(buzon: &FilaBuzon) -> Resultado<()> {
+    if activo(buzon) {
+        Ok(())
+    } else {
+        Err(ErrorNucleo::Conflicto(
+            "tu buzón no está activo; habla con administración".into(),
+        ))
+    }
+}
+
+/// Conversación del correo al que se responde, que tiene que estar en el buzón.
+pub(crate) async fn hilo_de_respuesta(
+    conexion: &mut MySqlConnection,
+    buzon_id: u64,
+    responde_a: Option<u64>,
+) -> Resultado<Option<String>> {
+    let Some(id) = responde_a else {
+        return Ok(None);
+    };
+    let original = repo::mensaje_de_buzon(conexion, buzon_id, id, false)
+        .await?
+        .filter(|f| !es_borrador(f))
+        .ok_or_else(|| ErrorNucleo::validacion("responde_a", "ese correo no está en tu buzón"))?;
+    Ok(Some(original.hilo_id.unwrap_or(original.message_id)))
+}
+
+/// Comprueba los destinatarios y guarda el correo: una copia en «enviados» del remitente y otra
+/// en «entrada» de cada trabajador destinatario. Devuelve el identificador de la primera.
+pub(crate) async fn entregar(
+    tx: &mut MySqlConnection,
+    matriz: &MatrizPermisos,
+    actor: &Sujeto,
+    envio: &Envio<'_>,
+    lista: Vec<(&'static str, String)>,
+) -> Result<u64, Fallo> {
+    // A quién va: trabajadores (se les entrega) o externos admitidos (queda en «enviados»).
+    let mut entregas: Vec<(&'static str, String, Option<Trabajador>)> = Vec::new();
+    for (papel, direccion) in lista {
+        if direccion == envio.buzon.direccion {
+            return Err(
+                ErrorNucleo::validacion(papel, "no puedes enviarte un correo a ti mismo").into(),
+            );
+        }
+        if let Some(t) = interfaz::trabajador_por_correo(tx, &direccion).await? {
+            entregas.push((papel, direccion, Some(t)));
+            continue;
+        }
+        let clases = repo::clases_de_externo(tx, &direccion).await?;
+        if clases.is_empty() {
+            return Err(ErrorNucleo::validacion(
+                papel,
+                format!("{direccion} no es un trabajador de amaSón ni un colaborador validado"),
+            )
+            .into());
+        }
+        let solo_confianza = clases.iter().all(|c| c == CLASE_CONFIANZA);
+        if solo_confianza && !matriz.puede(actor, permiso::EXTERNO_USAR, None) {
+            return Err(Fallo::Denegado(permiso::EXTERNO_USAR));
+        }
+        entregas.push((papel, direccion, None));
+    }
+
+    let message_id = nuevo_message_id()?;
+    let hilo = envio.hilo.clone().unwrap_or_else(|| message_id.clone());
+    let momento = Utc::now();
+    let mut participantes: Vec<(&str, &str, Option<&str>)> =
+        vec![("de", &envio.buzon.direccion, Some(&envio.yo.nombre))];
+    for (papel, direccion, trabajador) in &entregas {
+        participantes.push((
+            papel,
+            direccion,
+            trabajador.as_ref().map(|t| t.nombre.as_str()),
+        ));
+    }
+
+    let enviado = repo::crear_mensaje(
+        tx,
+        &DatosMensaje {
+            buzon_id: envio.buzon.id,
+            sentido: SALIENTE,
+            message_id: &message_id,
+            hilo_id: &hilo,
+            asunto: envio.asunto,
+            cuerpo: envio.cuerpo,
+            momento,
+            carpeta: Carpeta::Enviados.como_texto(),
+            leido: true,
+            puntuacion_spam: None,
+            creado_por: Some(actor.usuario_id),
+        },
+    )
+    .await?;
+    repo::crear_participantes(tx, enviado, &participantes).await?;
+
+    for (_, direccion, trabajador) in &entregas {
+        let Some(t) = trabajador else { continue };
+        let buzon = asegurar_buzon(tx, t, actor.usuario_id).await?;
+        if !activo(&buzon) {
+            return Err(
+                ErrorNucleo::Conflicto(format!("el buzón de {direccion} no está activo")).into(),
+            );
+        }
+        let copia = repo::crear_mensaje(
+            tx,
+            &DatosMensaje {
+                buzon_id: buzon.id,
+                sentido: ENTRANTE,
+                message_id: &message_id,
+                hilo_id: &hilo,
+                asunto: envio.asunto,
+                cuerpo: envio.cuerpo,
+                momento,
+                carpeta: Carpeta::Entrada.como_texto(),
+                leido: false,
+                puntuacion_spam: None,
+                creado_por: Some(actor.usuario_id),
+            },
+        )
+        .await?;
+        repo::crear_participantes(tx, copia, &participantes).await?;
+    }
+    Ok(enviado)
+}
+
+/// Reglas activas del filtro. Las que no se entienden se ignoran (ver [`filtro::Condicion`]).
+async fn reglas_vigentes(conexion: &mut MySqlConnection) -> Resultado<Vec<Regla>> {
+    Ok(repo::reglas_globales(conexion, true)
+        .await?
+        .into_iter()
+        .filter_map(|f| {
+            Some(Regla {
+                id: f.id,
+                condicion: filtro::Condicion::desde_json(&f.condicion)?,
+                accion: filtro::AccionRegla::desde_texto(&f.accion)?,
+                prioridad: f.prioridad,
+            })
+        })
+        .collect())
+}
+
+/// Umbral del filtro de spam (parámetro `correo.umbral_spam`).
+async fn umbral_spam(conexion: &mut MySqlConnection) -> Resultado<f64> {
+    Ok(nucleo::parametros::por_clave(conexion, PARAMETRO_UMBRAL)
+        .await?
+        .and_then(|p| p.valor.trim().parse::<f64>().ok())
+        .filter(|u| u.is_finite() && *u > 0.0)
+        .unwrap_or(filtro::UMBRAL_POR_DEFECTO))
+}
+
+/// Apunta un correo externo que no se entrega, sin su texto (PI-112), y confirma.
+async fn descartar_externo(
+    mut tx: sqlx::Transaction<'_, sqlx::MySql>,
+    datos: serde_json::Value,
+) -> Resultado<()> {
+    auditoria::registrar(
+        &mut tx,
+        &Apunte::new(CODIGO, Accion::Alta, "correo_mensaje")
+            .con_despues(json!({ "origen": "entrada", "datos": datos }))
+            .con_resultado(ResultadoAccion::Denegado),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(())
 }
 
 impl ServicioCorreo {
@@ -272,115 +502,36 @@ impl ServicioCorreo {
         let cuerpo = dominio::cuerpo(correo.cuerpo)?;
         let lista = destinatarios(correo.para, correo.cc)?;
         let mi_buzon = asegurar_buzon(&mut tx, &yo, actor.usuario_id).await?;
-        if !activo(&mi_buzon) {
-            return Err(ErrorNucleo::Conflicto(
-                "tu buzón no está activo; habla con administración".into(),
-            ));
-        }
-
-        // A quién va: trabajadores (se les entrega) o externos admitidos (queda en «enviados»).
-        let mut entregas: Vec<(&'static str, String, Option<Trabajador>)> = Vec::new();
-        for (papel, direccion) in lista {
-            if direccion == mi_buzon.direccion {
-                return Err(ErrorNucleo::validacion(
-                    papel,
-                    "no puedes enviarte un correo a ti mismo",
-                ));
-            }
-            if let Some(t) = interfaz::trabajador_por_correo(&mut tx, &direccion).await? {
-                entregas.push((papel, direccion, Some(t)));
-                continue;
-            }
-            let clases = repo::clases_de_externo(&mut tx, &direccion).await?;
-            if clases.is_empty() {
-                return Err(ErrorNucleo::validacion(
-                    papel,
-                    format!("{direccion} no es un trabajador de amaSón ni un colaborador validado"),
-                ));
-            }
-            let solo_confianza = clases.iter().all(|c| c == CLASE_CONFIANZA);
-            if solo_confianza && !matriz.puede(actor, permiso::EXTERNO_USAR, None) {
-                return Err(denegar_envio(tx, actor, permiso::EXTERNO_USAR).await);
-            }
-            entregas.push((papel, direccion, None));
-        }
-
-        let message_id = nuevo_message_id()?;
-        let hilo = match correo.responde_a {
-            None => message_id.clone(),
-            Some(id) => {
-                let original = repo::mensaje_de_buzon(&mut tx, mi_buzon.id, id, false)
-                    .await?
-                    .ok_or_else(|| {
-                        ErrorNucleo::validacion("responde_a", "ese correo no está en tu buzón")
-                    })?;
-                original.hilo_id.unwrap_or(original.message_id)
-            }
+        exigir_activo(&mi_buzon)?;
+        let hilo = hilo_de_respuesta(&mut tx, mi_buzon.id, correo.responde_a).await?;
+        let envio = Envio {
+            yo: &yo,
+            buzon: &mi_buzon,
+            asunto: &asunto,
+            cuerpo: &cuerpo,
+            hilo,
         };
-        let momento = Utc::now();
-        let mut participantes: Vec<(&str, &str, Option<&str>)> =
-            vec![("de", &mi_buzon.direccion, Some(&yo.nombre))];
-        for (papel, direccion, trabajador) in &entregas {
-            participantes.push((
-                papel,
-                direccion,
-                trabajador.as_ref().map(|t| t.nombre.as_str()),
-            ));
-        }
-
-        let enviado = repo::crear_mensaje(
-            &mut tx,
-            &DatosMensaje {
-                buzon_id: mi_buzon.id,
-                sentido: SALIENTE,
-                message_id: &message_id,
-                hilo_id: &hilo,
-                asunto: &asunto,
-                cuerpo: &cuerpo,
-                momento,
-                carpeta: Carpeta::Enviados.como_texto(),
-                leido: true,
-                creado_por: Some(actor.usuario_id),
-            },
-        )
-        .await?;
-        repo::crear_participantes(&mut tx, enviado, &participantes).await?;
-
-        for (_, direccion, trabajador) in &entregas {
-            let Some(t) = trabajador else { continue };
-            let buzon = asegurar_buzon(&mut tx, t, actor.usuario_id).await?;
-            if !activo(&buzon) {
-                return Err(ErrorNucleo::Conflicto(format!(
-                    "el buzón de {direccion} no está activo"
-                )));
+        match entregar(&mut tx, &matriz, actor, &envio, lista).await {
+            Ok(id) => {
+                tx.commit().await?;
+                Ok(id)
             }
-            let copia = repo::crear_mensaje(
-                &mut tx,
-                &DatosMensaje {
-                    buzon_id: buzon.id,
-                    sentido: ENTRANTE,
-                    message_id: &message_id,
-                    hilo_id: &hilo,
-                    asunto: &asunto,
-                    cuerpo: &cuerpo,
-                    momento,
-                    carpeta: Carpeta::Entrada.como_texto(),
-                    leido: false,
-                    creado_por: Some(actor.usuario_id),
-                },
-            )
-            .await?;
-            repo::crear_participantes(&mut tx, copia, &participantes).await?;
+            Err(Fallo::Denegado(p)) => Err(denegar_envio(tx, actor, p).await),
+            Err(Fallo::Error(e)) => Err(e),
         }
-        tx.commit().await?;
-        Ok(enviado)
     }
 
-    /// Recibe un correo de fuera de amaSón (RF-96, RF-98). No exige sesión.
+    /// Recibe un correo de fuera de amaSón (RF-96, RF-98, RF-99). No exige sesión.
     ///
-    /// Si quien escribe es un colaborador validado o un contacto de confianza, el correo se
-    /// entrega al trabajador al que va dirigido. Si no está registrado, no se entrega: entra en
-    /// la cola de solicitudes de colaboración, que revisan los rangos superiores (RN-20).
+    /// Primero pasa el filtro de spam ([`crate::filtro`]). Si quien escribe es un colaborador
+    /// validado o un contacto de confianza, el correo se entrega al trabajador al que va
+    /// dirigido, en la carpeta que decida el filtro. Si no está registrado y no es spam, no se
+    /// entrega: entra en la cola de solicitudes de colaboración, que revisan los rangos
+    /// superiores (RN-20). Lo que no se entrega queda apuntado en la auditoría, sin el texto
+    /// (PI-112).
+    ///
+    /// El resultado no se debe mostrar a quien escribe: la ruta pública responde siempre lo
+    /// mismo, para no revelar quién está registrado ni qué direcciones existen (ADR-0009).
     pub async fn recibir_externo(&self, correo: &CorreoExterno<'_>) -> Resultado<Recepcion> {
         let nombre = correo.nombre.trim();
         if nombre.is_empty() || nombre.chars().count() > 150 {
@@ -395,20 +546,50 @@ impl ServicioCorreo {
         let cuerpo = dominio::cuerpo(correo.cuerpo)?;
 
         let mut tx = self.pool.begin().await?;
+        // Nadie de fuera puede hacerse pasar por un trabajador (QA-03): se descarta sin decirlo.
         if interfaz::trabajador_por_correo(&mut tx, &remitente)
             .await?
             .is_some()
         {
-            return Err(ErrorNucleo::validacion(
-                "email",
-                "esa dirección es de un trabajador de amaSón",
-            ));
+            descartar_externo(tx, json!({ "motivo": "remitente_trabajador" })).await?;
+            return Ok(Recepcion::Descartado);
         }
+        let reglas = reglas_vigentes(&mut tx).await?;
+        let umbral = umbral_spam(&mut tx).await?;
+        let veredicto = filtro::decidir(
+            &reglas,
+            &Entrante {
+                remitente: &remitente,
+                asunto: &asunto,
+                texto: &cuerpo,
+            },
+            umbral,
+        );
         let destinatario = interfaz::trabajador_por_correo(&mut tx, &para).await?;
-        if repo::clases_de_externo(&mut tx, &remitente)
+        let registrado = !repo::clases_de_externo(&mut tx, &remitente)
             .await?
-            .is_empty()
+            .is_empty();
+
+        if veredicto.destino == Destino::Bloqueado
+            || (!registrado && veredicto.destino == Destino::Spam)
         {
+            descartar_externo(
+                tx,
+                json!({
+                    "motivo": if veredicto.destino == Destino::Bloqueado { "bloqueado" } else { "spam" },
+                    "email": remitente,
+                    "puntuacion": veredicto.puntuacion,
+                    "regla_id": veredicto.regla_id,
+                }),
+            )
+            .await?;
+            return Ok(if veredicto.destino == Destino::Bloqueado {
+                Recepcion::Descartado
+            } else {
+                Recepcion::Spam
+            });
+        }
+        if !registrado {
             drop(tx);
             ServicioTerceros::new(self.pool.clone())
                 .recibir_correo_de_no_registrado(&CorreoDeNoRegistrado {
@@ -430,6 +611,11 @@ impl ServicioCorreo {
         if !activo(&buzon) {
             return Ok(Recepcion::SinDestinatario);
         }
+        let carpeta = match veredicto.destino {
+            Destino::Spam => Carpeta::Spam,
+            Destino::Archivo => Carpeta::Archivo,
+            _ => Carpeta::Entrada,
+        };
         let message_id = nuevo_message_id()?;
         let copia = repo::crear_mensaje(
             &mut tx,
@@ -441,8 +627,9 @@ impl ServicioCorreo {
                 asunto: &asunto,
                 cuerpo: &cuerpo,
                 momento: Utc::now(),
-                carpeta: Carpeta::Entrada.como_texto(),
-                leido: false,
+                carpeta: carpeta.como_texto(),
+                leido: veredicto.leido,
+                puntuacion_spam: Some(veredicto.puntuacion),
                 creado_por: None,
             },
         )
@@ -457,7 +644,35 @@ impl ServicioCorreo {
         )
         .await?;
         tx.commit().await?;
-        Ok(Recepcion::Entregado)
+        Ok(if carpeta == Carpeta::Spam {
+            Recepcion::Spam
+        } else {
+            Recepcion::Entregado
+        })
+    }
+
+    /// Cuántos correos hay en cada carpeta del buzón, y cuántos sin leer
+    /// (permiso `correo.mi_buzon_usar`). Vienen todas las carpetas, también las vacías.
+    pub async fn totales(&self, actor: &Sujeto) -> Resultado<Vec<TotalCarpeta>> {
+        let mut conexion = self.pool.acquire().await?;
+        let filas = match self.buzon_existente(&mut conexion, actor).await? {
+            Some(buzon_id) => repo::totales_por_carpeta(&mut conexion, buzon_id).await?,
+            None => Vec::new(),
+        };
+        Ok(Carpeta::TODAS
+            .into_iter()
+            .map(|c| {
+                let (total, no_leidos) = filas
+                    .iter()
+                    .find(|f| f.0 == c.como_texto())
+                    .map_or((0, 0), |f| (f.1, f.2));
+                TotalCarpeta {
+                    carpeta: c,
+                    total,
+                    no_leidos,
+                }
+            })
+            .collect())
     }
 
     /// Lista una carpeta del buzón, del correo más reciente al más antiguo
@@ -579,6 +794,60 @@ impl ServicioCorreo {
         self.mover(actor, mensaje_id, false).await
     }
 
+    /// Mueve un correo entre la bandeja de entrada (o «enviados»), el archivo y el spam
+    /// (permiso `correo.mi_buzon_usar`).
+    ///
+    /// - Lo recibido puede ir a `entrada`, `archivo` o `spam`; sacarlo del spam es «no es spam».
+    /// - Lo enviado puede ir a `enviados` o `archivo`.
+    /// - Los borradores y lo que está en la papelera no se mueven así: se envían, se descartan
+    ///   a la papelera o se restauran.
+    pub async fn mover_a_carpeta(
+        &self,
+        actor: &Sujeto,
+        mensaje_id: u64,
+        carpeta: Carpeta,
+    ) -> Resultado<()> {
+        let mut tx = self.pool.begin().await?;
+        let fila = match self.buzon_existente(&mut tx, actor).await? {
+            Some(buzon_id) => repo::mensaje_de_buzon(&mut tx, buzon_id, mensaje_id, true).await?,
+            None => None,
+        }
+        .ok_or_else(|| ErrorNucleo::NoEncontrado("correo".into()))?;
+        let actual = Carpeta::desde_texto(&fila.carpeta);
+        if matches!(actual, Some(Carpeta::Borradores | Carpeta::Papelera)) {
+            return Err(ErrorNucleo::Conflicto(
+                "los borradores y la papelera no se mueven así".into(),
+            ));
+        }
+        let admitidas: &[Carpeta] = if fila.sentido == SALIENTE {
+            &[Carpeta::Enviados, Carpeta::Archivo]
+        } else {
+            &[Carpeta::Entrada, Carpeta::Archivo, Carpeta::Spam]
+        };
+        if !admitidas.contains(&carpeta) {
+            return Err(ErrorNucleo::validacion(
+                "carpeta",
+                format!(
+                    "este correo solo puede ir a {}",
+                    admitidas
+                        .iter()
+                        .map(|c| c.como_texto())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+            ));
+        }
+        if actual == Some(carpeta) {
+            return Err(ErrorNucleo::Conflicto(format!(
+                "el correo ya está en {}",
+                carpeta.como_texto()
+            )));
+        }
+        repo::mover_mensaje(&mut tx, fila.id, carpeta.como_texto(), actor.usuario_id).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
     async fn mover(&self, actor: &Sujeto, mensaje_id: u64, a_papelera: bool) -> Resultado<()> {
         let mut tx = self.pool.begin().await?;
         let fila = match self.buzon_existente(&mut tx, actor).await? {
@@ -596,6 +865,8 @@ impl ServicioCorreo {
         }
         let destino = if a_papelera {
             Carpeta::Papelera
+        } else if es_borrador(&fila) {
+            Carpeta::Borradores
         } else if fila.sentido == SALIENTE {
             Carpeta::Enviados
         } else {
@@ -607,7 +878,7 @@ impl ServicioCorreo {
     }
 
     /// Comprueba el permiso y devuelve el buzón del actor, si ya lo tiene.
-    async fn buzon_existente(
+    pub(crate) async fn buzon_existente(
         &self,
         conexion: &mut sqlx::MySqlConnection,
         actor: &Sujeto,

@@ -30,14 +30,18 @@ clientes y de proveedores (alta, consulta, modificación, baja y reactivación, 
 `AMASON_MODULOS=ident,docs,terceros`.
 
 El módulo `correo` (correo corporativo y mensajería interna, RF-95 y RF-100) da a cada trabajador
-su buzón: enviar a otros trabajadores y a colaboradores validados, carpetas de entrada, enviados y
-papelera, leído, destacado y conversaciones, en `/api/v1/correo/...`. El correo es simulado
+su buzón: enviar a otros trabajadores y a colaboradores validados, carpetas de entrada, enviados,
+borradores, archivo, spam y papelera con sus totales, leído, destacado y conversaciones, en
+`/api/v1/correo/...`. El correo es simulado
 (PI-86): no sale nada del sistema. Depende de `puntos` (puntos de recogida), que de momento solo
 tiene sus tablas y permisos. El correo de fuera entra por la ruta pública
 `POST /api/v1/correo/entrada`: el de un colaborador validado se entrega y el de un remitente no
 registrado abre una solicitud de colaboración (RF-98), que administración y los jefes consultan,
-responden, aceptan o rechazan en `/api/v1/terceros/solicitudes`. Faltan los buzones de
-departamento, los adjuntos y las reglas contra el spam. Se activan con
+responden, aceptan o rechazan en `/api/v1/terceros/solicitudes`. Antes pasa el filtro de spam
+(RF-99, `modulos/correo/src/filtro.rs`): reglas que gestiona administración en
+`/api/v1/correo/reglas` y una puntuación **[PROVISIONAL]** con umbral en el parámetro
+`correo.umbral_spam`; el spam de un colaborador va a su carpeta de spam y el de un desconocido no
+abre solicitud. Faltan los buzones de departamento y los adjuntos. Se activan con
 `AMASON_MODULOS=ident,docs,terceros,puntos,correo`.
 
 **Límite de peticiones por IP** (`crates/api/src/limite.rs`, QA-01 y QA-02). El inicio de sesión
