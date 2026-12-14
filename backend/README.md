@@ -32,6 +32,15 @@ departamento, los adjuntos, las reglas contra el spam y el límite de peticiones
 pública. Se activan con
 `AMASON_MODULOS=ident,docs,terceros,puntos,correo`.
 
+El módulo `catalogo` (RF-05, RF-113, RF-114) lleva las fichas de artículos con su precio de venta,
+su impuesto, su peso y medidas y su umbral de existencias bajas; los proveedores de cada artículo
+con su precio de compra y el preferente (PI-99), y los tipos de impuesto (PI-104). Alta, consulta,
+listado con filtros combinables, modificación (los cambios de precio quedan en la auditoría), baja,
+reactivación y eliminación definitiva, en `/api/v1/catalogo/articulos` y
+`/api/v1/catalogo/impuestos`. Ofrece a pedidos, almacén y compras su interfaz pública
+(`catalogo::interfaz`), y `terceros` ofrece la suya (`terceros::interfaz`) para clientes,
+proveedores y direcciones. Se activa con `AMASON_MODULOS=ident,docs,terceros,catalogo`.
+
 ## Estructura
 
 | Ruta | Qué es |

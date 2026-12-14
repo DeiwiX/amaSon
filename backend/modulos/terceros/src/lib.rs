@@ -18,6 +18,7 @@
 pub mod catalogo;
 pub mod clientes;
 pub mod dominio;
+pub mod interfaz;
 pub mod proveedores;
 pub mod repositorio;
 pub mod servicio;

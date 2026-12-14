@@ -12,6 +12,7 @@ nucleo.workspace = true
 ident.workspace = true
 terceros.workspace = true
 correo.workspace = true
+catalogo.workspace = true
 chrono.workspace = true
 axum.workspace = true
 tower-http.workspace = true

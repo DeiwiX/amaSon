@@ -3,6 +3,7 @@
 use utoipa::openapi::security::{ApiKey, ApiKeyValue, HttpAuthScheme, HttpBuilder, SecurityScheme};
 use utoipa::{Modify, OpenApi};
 
+use crate::catalogo;
 use crate::correo;
 use crate::error::Problema;
 use crate::estado::InfoModulo;
@@ -104,7 +105,20 @@ impl Modify for Seguridad {
         correo::consultar_hilo,
         correo::marcar_mensaje,
         correo::enviar_a_papelera,
-        correo::restaurar_mensaje
+        correo::restaurar_mensaje,
+        catalogo::listar_articulos,
+        catalogo::crear_articulo,
+        catalogo::consultar_articulo,
+        catalogo::modificar_articulo,
+        catalogo::dar_de_baja_articulo,
+        catalogo::reactivar_articulo,
+        catalogo::eliminar_articulo,
+        catalogo::anadir_proveedor_de_articulo,
+        catalogo::modificar_proveedor_de_articulo,
+        catalogo::quitar_proveedor_de_articulo,
+        catalogo::listar_impuestos,
+        catalogo::crear_impuesto,
+        catalogo::modificar_impuesto
     ),
     components(schemas(RespuestaSalud, InfoModulo, Problema)),
     modifiers(&Seguridad),
@@ -112,7 +126,8 @@ impl Modify for Seguridad {
         (name = "nucleo", description = "Estado del servidor y de los módulos"),
         (name = "ident", description = "Sesión, contraseñas, usuarios, roles, permisos, auditoría y parámetros (propuesta, ADR-0010)"),
         (name = "terceros", description = "Clientes, proveedores y solicitudes de colaboración (propuesta, ADR-0010)"),
-        (name = "correo", description = "Correo corporativo y mensajería interna: el buzón de cada trabajador (propuesta, ADR-0010)")
+        (name = "correo", description = "Correo corporativo y mensajería interna: el buzón de cada trabajador (propuesta, ADR-0010)"),
+        (name = "catalogo", description = "Catálogo de artículos: fichas, proveedores de cada artículo y tipos de impuesto (propuesta, ADR-0010)")
     )
 )]
 pub struct DocApi;
