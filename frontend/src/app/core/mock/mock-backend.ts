@@ -369,6 +369,34 @@ export class MockBackend {
   }
 }
 
+/** Ruta simulada de la furgoneta (Sevilla) y su velocidad real: x1, sin acelerar. */
+const VAN_ROUTE: [number, number][] = [[37.399, -5.962], [37.3935, -5.9705], [37.3891, -5.9845], [37.386, -5.993], [37.3842, -6.004]];
+const VAN_KMH = 30;
+
+/** Posición de la furgoneta en `now`, el resto de la ruta y los metros que faltan. */
+export function vanOnRoute(now: number): { van: [number, number]; rest: [number, number][]; metersLeft: number } {
+  const len = (a: [number, number], b: [number, number]) => {
+    const dy = (b[0] - a[0]) * 111_320;
+    const dx = (b[1] - a[1]) * 111_320 * Math.cos((a[0] * Math.PI) / 180);
+    return Math.hypot(dx, dy);
+  };
+  const legs = VAN_ROUTE.slice(1).map((p, i) => len(VAN_ROUTE[i], p));
+  const total = legs.reduce((a, b) => a + b, 0);
+  let d = ((now / 1000) * (VAN_KMH / 3.6)) % total;
+  for (let i = 0; i < legs.length; i++) {
+    if (d <= legs[i]) {
+      const f = d / legs[i];
+      const [a, b] = [VAN_ROUTE[i], VAN_ROUTE[i + 1]];
+      const van: [number, number] = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+      const metersLeft = legs[i] - d + legs.slice(i + 1).reduce((x, y) => x + y, 0);
+      return { van, rest: VAN_ROUTE.slice(i + 1), metersLeft };
+    }
+    d -= legs[i];
+  }
+  const last = VAN_ROUTE[VAN_ROUTE.length - 1];
+  return { van: last, rest: [last], metersLeft: 0 };
+}
+
 /** Seguimiento simulado: PED-2038 en directo (5 paradas), PED-2017 a 12 paradas, PED-2041 en almacén. */
 function mockTracking(orderNumber: string, id: string) {
   const ev = (status: string, name: string, at: string, place: string | null = null) => ({ status, name, at, place, note: null });
@@ -377,8 +405,8 @@ function mockTracking(orderNumber: string, id: string) {
   if (onRoute) events.push(ev('en_reparto', 'En reparto', '2026-12-11T08:05:00Z'));
   const remaining = id === 'AMS-2038' ? 5 : onRoute ? 12 : null;
   const live = remaining !== null && remaining < 7;
-  const t = (Date.now() / 1000 / 60) % 1; // la furgoneta avanza un poco cada minuto
-  const van: [number, number] = [37.3990 - 0.0148 * t, -5.9620 - 0.042 * t];
+  // La furgoneta recorre la ruta a velocidad real (30 km/h, x1) y vuelve a empezar al llegar.
+  const { van, rest, metersLeft } = vanOnRoute(Date.now());
   return {
     orderNumber,
     trackingCode: id,
@@ -389,10 +417,10 @@ function mockTracking(orderNumber: string, id: string) {
     events,
     live: {
       enabled: live, threshold: 7, stopsRemaining: remaining,
-      vehicle: live ? { lat: van[0], lng: van[1], speedKmh: 30, at: new Date().toISOString() } : null,
+      vehicle: live ? { lat: van[0], lng: van[1], speedKmh: VAN_KMH, at: new Date().toISOString() } : null,
       destination: live ? { lat: 37.384, lng: -6.004 } : null,
-      path: live ? [van, [37.3935, -5.9705], [37.3891, -5.9845], [37.386, -5.993], [37.3842, -6.004]] : [],
-      etaMinutes: live ? 25 : null,
+      path: live ? [van, ...rest] : [],
+      etaMinutes: live ? Math.max(1, Math.ceil(metersLeft / (VAN_KMH / 3.6) / 60)) : null,
       source: live ? 'linea' : null,
     },
     notification: live ? { sent: true, channel: 'correo', at: '2026-12-11T08:05:00Z' } : { sent: false },
