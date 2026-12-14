@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Tauri 2 fusiona este archivo con el Info.plist de la app de iOS al compilar (tauri ios build/dev),
+	     así que la clave no se pierde si se regenera gen/apple con «tauri ios init». -->
+	<key>NSCameraUsageDescription</key>
+	<string>amaSón usa la cámara para leer el código QR de los bultos.</string>
+</dict>
+</plist>

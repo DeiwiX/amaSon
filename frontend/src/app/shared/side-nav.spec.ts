@@ -38,17 +38,17 @@ describe('SideNav por rol', () => {
   });
 
   it('oculta lo que el servidor no tiene activo aunque el rol tenga permiso', async () => {
-    // El simulado declara activos ident, correo y envíos; facturación aún no existe.
+    // El simulado declara activos ident, correo, envíos y reparto; facturación y flota aún no existen.
     const { items } = await menuFor('ernesto.cazzo@amason.es');
     expect(items).not.toContain('Facturación');
-    expect(items).not.toContain('Rutas');
+    expect(items).not.toContain('Flota');
   });
 
   it('el repartidor solo ve sus opciones (matriz aprobada)', async () => {
     const { items, role } = await menuFor('sergio.pardo@amason.es');
     expect(role).toBe('Repartidor · Logística');
-    // Rutas y Flota (reparto, flota) se ocultan hasta que el servidor tenga esos módulos.
-    expect(items).toEqual(['Mi panel', 'Correo']);
+    // Flota se oculta hasta que el servidor tenga ese módulo; reparto ya está en el simulado.
+    expect(items).toEqual(['Mi panel', 'Correo', 'Rutas', 'Escanear bultos']);
   });
 
   it('el superadministrador lo ve todo', async () => {

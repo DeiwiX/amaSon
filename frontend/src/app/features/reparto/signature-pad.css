@@ -1,0 +1,11 @@
+:host { display: block; }
+.pad { position: relative; height: 180px; border: 1.5px dashed var(--field-border); border-radius: 12px; background: #fff;
+  box-shadow: var(--sh-inset-field); overflow: hidden; }
+.pad.invalid { border-color: #d14b4b; }
+.pad.off { opacity: 0.45; pointer-events: none; }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+.hint { position: absolute; inset: 0; display: grid; place-items: center; color: #8a9bb1; font-size: 14px; pointer-events: none; }
+.line { position: absolute; left: 18px; right: 18px; bottom: 38px; border-bottom: 1px solid #d6dfea; pointer-events: none; }
+.clear { position: absolute; right: 8px; bottom: 6px; border: 0; background: transparent; color: var(--navy-2); font-size: 13px;
+  font-weight: 600; padding: 6px 8px; border-radius: 8px; }
+.clear:disabled { opacity: 0.4; }

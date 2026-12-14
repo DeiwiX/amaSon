@@ -19,6 +19,7 @@ import {
   SendMessageRequest,
 } from '../../features/mail/data/mail.models';
 import { MOCK_MODULES, MOCK_PEDIDOS, MOCK_PASSWORD, MOCK_RECIPIENTS, MOCK_ROLES, MOCK_USERS, MockAccount, seedMessages } from './mock-data';
+import { MockReparto } from './mock-reparto';
 import { refreshTomTomRoute } from './tomtom';
 
 export type Author = { id: string; fullName: string; email: string };
@@ -52,12 +53,15 @@ export class MockBackend {
   private sessionUserId: string | null = null;
   private passwords = new Map<string, string>();
   private seq = 0;
+  /** Hoja de ruta y lecturas de QR del repartidor. [PROPUESTA] */
+  readonly reparto = new MockReparto();
 
   reset(): void {
     this.messages = seedMessages();
     this.sessionUserId = null;
     this.passwords.clear();
     this.seq = 0;
+    this.reparto.reset();
   }
 
   /** Para pruebas: la sesión caduca, como si el servidor hubiera borrado la cookie. */
@@ -108,6 +112,10 @@ export class MockBackend {
         return { status: 200, body: page((PERMISOS_POR_ROL[code] ?? []).map((permiso, i) => ({ id: `${code}-${i}`, permiso, sensible: false, ambito: 'todos', departamento: null }))) };
       }
     }
+
+    // ---- Reparto: hoja de ruta y escaneo de bultos [PROPUESTA: aún no está en el backend] ----
+    const rep = this.reparto.handle(method, route, req.body, user.id, perms);
+    if (rep) return rep;
 
     return this.handleMail(req, route, { id: user.id, fullName: user.fullName, email: user.email }, perms);
   }

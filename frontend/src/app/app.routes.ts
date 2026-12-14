@@ -53,6 +53,14 @@ export const routes: Routes = [
     data: { permission: 'ident.usuarios_ver' },
     loadComponent: () => import('./features/panel/users.page').then((m) => m.UsersPage),
   },
+  {
+    // Escaneo de la etiqueta (QR) de cada bulto por el repartidor (RF-21, RF-25). [PROPUESTA: simulado]
+    path: 'reparto/escanear',
+    title: 'Escanear bultos · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'reparto.mis_entregas_registrar' },
+    loadComponent: () => import('./features/reparto/escaneo.page').then((m) => m.EscaneoPage),
+  },
   { path: '', pathMatch: 'full', redirectTo: () => inject(AuthService).homeUrl() },
   { path: '**', redirectTo: '' },
 ];

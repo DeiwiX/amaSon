@@ -11,7 +11,7 @@
 |---|---|
 | **Verificado en el repositorio** | Rutas, cuerpos y errores de `ident`, `correo` y del núcleo en `backend/openapi/openapi.json`; el correo va por `features/mail/data/correo-servidor.ts` a `/api/v1/correo/...` cuando `GET /modulos` trae `correo` sin la marca de simulado; sesión web por cookie `amason_sesion` (ADR-0009); listados `{datos, pagina, tam, total}` y errores RFC 9457 con `codigo` (ADR-0010); roles y departamentos de la migración inicial; matriz de permisos aprobada `docs/requisitos/permisos/matriz-permisos.csv` |
 | **PROVISIONAL** | Los permisos del usuario se deducen de sus roles con la matriz (ver §4), porque `GET /ident/sesion` no los devuelve. Depende de PI-67 |
-| **[PROPUESTA]** | `/mail/*` y `/directory/*` (solo los atiende el simulado, en desarrollo y en la demo) y seguimiento público por número de pedido, sin cuenta ni código (`/seguimiento/pedidos/{numero}`; decisión del 13 dic 2026 sobre el PI-71) |
+| **[PROPUESTA]** | `/mail/*` y `/directory/*` (solo los atiende el simulado, en desarrollo y en la demo) seguimiento público por número de pedido, sin cuenta ni código (`/seguimiento/pedidos/{numero}`; decisión del 13 dic 2026 sobre el PI-71), y hoja de ruta y escaneo de bultos del repartidor (`/reparto/mi-ruta`, `/reparto/lecturas`, con la prueba de entrega —documento y firma— marcada **[PROVISIONAL, PI-112]**; solo en el simulado de desarrollo) |
 | **Pendiente en el frontend** | Formulario público «Escribir a amaSón» (`POST /api/v1/correo/entrada`, PI-86) y pantalla de la cola de solicitudes de colaboración (`/api/v1/terceros/solicitudes`, RF-98), que el backend ya tiene; adjuntos del correo (PI-90); recuperar contraseña (PI-69) |
 
 Probado contra el servidor Rust en marcha (acceso, usuarios y correo) el 13 dic 2026, además de con el contrato, las pruebas y el simulado.
@@ -35,7 +35,7 @@ npm run permisos         # regenera los permisos desde la matriz aprobada
 | `ng build` (producción) | `environment.ts` | **Real**, mismo dominio bajo `/api/v1` |
 
 - Para el servidor real, en `backend/` (detalles en `backend/README.md`): `.env` con `AMASON_BD_URL` y `AMASON_MODULOS=ident,docs,terceros,puntos,correo`; `cargo run -p servidor -- migrar`; la primera vez, `cargo run -p servidor -- alta-superadmin <correo> "<Nombre>"`; y `cargo run -p servidor`. El proxy hace que la cookie (`SameSite=Strict`, `Path=/api`) funcione en desarrollo.
-- Usuarios de prueba del simulado: en `src/app/core/mock/mock-data.ts` (`MOCK_USERS`); la contraseña es la constante `MOCK_PASSWORD`. El botón del login rellena la cuenta del administrador. `nerea.castro@amason.es` tiene que cambiar la contraseña inicial.
+- Usuarios de prueba del simulado: en `src/app/core/mock/mock-data.ts` (`MOCK_USERS`); la contraseña es la constante `MOCK_PASSWORD`. El botón del login rellena la cuenta del administrador. `nerea.castro@amason.es` tiene que cambiar la contraseña inicial. Para probar el escaneo de bultos (`/reparto/escanear`) entra como el repartidor `sergio.pardo@amason.es`; los códigos de su ruta son `AMS-2038-01`, `AMS-2038-02`, `AMS-2041-01` y `AMS-2017-01` (recogida).
 - **El simulado no entra en producción ni en `servidor`**: solo lo importa `environment.development.ts` (vía `core/mock/mock-setup.ts`).
 - El simulado guarda la sesión en memoria: al recargar la página hay que volver a entrar.
 

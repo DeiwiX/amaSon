@@ -1,0 +1,82 @@
+<form class="hoja anim-pop-in" role="dialog" aria-modal="true" aria-labelledby="hoja-titulo" (submit)="enviar($event)" novalidate>
+  <div class="cab">
+    <div>
+      <span class="etq">Parada {{ ficha().parada.orden }} · <span class="mono">{{ ficha().bulto.codigo_qr }}</span></span>
+      <h2 id="hoja-titulo">Confirmar entrega</h2>
+      <p class="muted">{{ ficha().parada.destinatario }} · {{ ficha().parada.direccion }}</p>
+    </div>
+    <button type="button" class="x" (click)="cancelar.emit()" aria-label="Cerrar sin registrar"><app-icon name="close" /></button>
+  </div>
+
+  <div class="cuerpo">
+    <p class="aviso">[PROVISIONAL] DNI y firma están pendientes de validación legal (PI-112).</p>
+
+    <fieldset>
+      <legend>Quién recibe</legend>
+      <div class="seg">
+        <label [class.on]="esDestinatario()"><input type="radio" name="quien" [checked]="esDestinatario()" (change)="esDestinatario.set(true)"> El destinatario</label>
+        <label [class.on]="!esDestinatario()"><input type="radio" name="quien" [checked]="!esDestinatario()" (change)="esDestinatario.set(false)"> Otra persona</label>
+      </div>
+      @if (!esDestinatario()) {
+        <label class="campo">
+          <span>Autorización del destinatario (PI-51)</span>
+          <input type="text" autocomplete="off" [value]="autorizacion()" (input)="autorizacion.set($any($event.target).value)"
+                 placeholder="Cómo consta: correo, llamada, nota…" [class.mal]="error$('autorizacion')">
+          @if (error$('autorizacion'); as e) { <small class="err">{{ e }}</small> }
+        </label>
+      }
+      <label class="campo">
+        <span>Nombre y apellidos</span>
+        <input #campoNombre type="text" autocomplete="off" autocapitalize="words" [value]="nombre()" (input)="nombre.set($any($event.target).value)"
+               [class.mal]="error$('nombre')" [attr.aria-invalid]="!!error$('nombre')">
+        @if (error$('nombre'); as e) { <small class="err">{{ e }}</small> }
+      </label>
+    </fieldset>
+
+    @if (!niegaFirmar()) {
+      <fieldset>
+        <legend>Documento de identidad</legend>
+        <div class="doc">
+          <label class="campo tipo">
+            <span>Tipo</span>
+            <select [value]="docTipo()" (change)="docTipo.set($any($event.target).value)">
+              @for (t of tipos; track t) { <option [value]="t">{{ nombresDoc[t] }}</option> }
+            </select>
+          </label>
+          <label class="campo crece">
+            <span>Número</span>
+            <input type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" [placeholder]="ejemplos[docTipo()]"
+                   [value]="docNumero()" (input)="docNumero.set($any($event.target).value.toUpperCase())"
+                   [class.mal]="error$('documento')" [attr.aria-invalid]="!!error$('documento')">
+          </label>
+        </div>
+        @if (error$('documento'); as e) { <small class="err">{{ e }}</small> }
+        <small class="muted">Compruébalo con el documento original. Solo se guarda para la prueba de entrega.</small>
+      </fieldset>
+    }
+
+    <fieldset>
+      <legend>Firma de quien recibe</legend>
+      <app-signature-pad [disabled]="niegaFirmar()" [invalid]="!!error$('firma')" (signed)="firma.set($event)" />
+      @if (error$('firma'); as e) { <small class="err">{{ e }}</small> }
+      <label class="check"><input type="checkbox" [checked]="niegaFirmar()" (change)="niegaFirmar.set($any($event.target).checked)"> El cliente se niega a firmar</label>
+      @if (niegaFirmar()) { <small class="muted">Sin firma no se entrega (PI-53): quedará como intento fallido.</small> }
+    </fieldset>
+
+    <label class="campo">
+      <span>Observaciones @if (!niegaFirmar()) { <em>(opcional)</em> }</span>
+      <textarea rows="2" maxlength="1000" [value]="observaciones()" (input)="observaciones.set($any($event.target).value)"
+                [class.mal]="error$('observaciones')" [placeholder]="niegaFirmar() ? 'Por qué no firma' : 'Por ejemplo: entregado al portero'"></textarea>
+      @if (error$('observaciones'); as e) { <small class="err">{{ e }}</small> }
+    </label>
+
+    @if (error(); as e) { <p class="error" role="alert">{{ e }}</p> }
+  </div>
+
+  <div class="pie">
+    <button type="button" class="sec" (click)="cancelar.emit()" [disabled]="enviando()">Cancelar</button>
+    <button type="submit" class="primary" [class.peligro]="niegaFirmar()" [disabled]="enviando() || (intentado() && !valido())">
+      {{ enviando() ? 'Guardando…' : niegaFirmar() ? 'Registrar intento fallido' : 'Confirmar entrega' }}
+    </button>
+  </div>
+</form>
