@@ -4,6 +4,7 @@ import { APP_MODULES, GROUP_TITLES, visibleModules } from '../core/auth/app-modu
 import { roleLabel } from '../core/auth/auth.models';
 import { AuthService } from '../core/auth/auth.service';
 import { Icon } from './icon';
+import { Logo } from './logo';
 
 /**
  * Menú lateral del ERP (escritorio). Las opciones salen de los permisos del usuario:
@@ -11,7 +12,7 @@ import { Icon } from './icon';
  */
 @Component({
   selector: 'app-side-nav',
-  imports: [Icon, RouterLink, RouterLinkActive],
+  imports: [Icon, Logo, RouterLink, RouterLinkActive],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './side-nav.html',
   styleUrl: './side-nav.css',
