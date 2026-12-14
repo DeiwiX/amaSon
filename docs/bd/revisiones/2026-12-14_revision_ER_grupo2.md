@@ -3,8 +3,8 @@ titulo: Revisión de la entrega 1 del grupo 2 (MER v0.3)
 fecha: 2026-12-14
 entrega: MER_amaSon_v0.3GRUPO2.drawio (9 páginas por módulo, 65 entidades dibujadas contando las copias, sin citas a supuestos)
 base_de_la_entrega: Enunciado de la base de datos v0.3
-referencia: Modelo de datos de referencia AMS-BD-MOD v1.0-borrador y enunciado v0.5
-enunciado_para_el_grupo: amaSon_enunciado_BD_v0.5_grupo2.pdf (enunciado v0.5 completo con 27 aclaraciones sobre esta entrega)
+referencia: Modelo de datos de referencia AMS-BD-MOD v1.0-borrador y enunciado v0.6
+enunciado_para_el_grupo: amaSon_enunciado_BD_v0.6_grupo2.pdf (enunciado v0.6 completo con 27 aclaraciones sobre esta entrega)
 ---
 
 # Revisión de la entrega 1 · MER v0.3 (grupo 2)
@@ -43,7 +43,7 @@ Como en el grupo 1, faltan el modelo relacional y la normalización.
 ## 3. Lo que falta para llegar al modelo de referencia
 
 1. **Corregir G1–G18.**
-2. **Pasar al enunciado v0.5.** Los cambios de las versiones 0.4 y 0.5 son los mismos que para el grupo 1: sesiones, horarios y ausencias, ubicaciones, facturas y pagos de proveedor, importes en céntimos con moneda, entregas parciales, código de un solo uso, incidencias, talleres, zonas, pausas, cola de solicitudes y auditoría por departamento.
+2. **Pasar al enunciado v0.6.** Los cambios de las versiones 0.4 a 0.6 son los mismos que para el grupo 1: sesiones, horarios y ausencias, ubicaciones, facturas y pagos de proveedor, importes en céntimos con moneda, entregas parciales, código de un solo uso, incidencias, talleres, zonas, pausas, cola de solicitudes, auditoría por departamento y, desde la v0.6, textos e imágenes de la aplicación en la base de datos.
 3. **Modelo relacional completo**. Aquí sí van las claves ajenas que ahora están en el E-R.
 4. **Normalización justificada hasta 3FN**.
 
@@ -71,4 +71,4 @@ Como en el grupo 1, faltan el modelo relacional y la normalización.
 - El grupo 2 organiza y documenta mejor el diagrama.
 - El grupo 1 trabaja mejor la notación Chen: participaciones, ternarias y citas a supuestos.
 - Los dos comparten el error de la clave de Paquete y les faltan el modelo relacional y la normalización.
-- Cada grupo recibe el enunciado v0.5 completo, con aclaraciones en recuadro tras los supuestos en los que su entrega no encaja (fuente `docs/bd/fuente/enunciado_grupo.py`). El §2 «Qué se pide» es propio de cada grupo: al grupo 2 se le piden además las condiciones de notación de G1–G4.
+- Cada grupo recibe el enunciado v0.6 completo, con aclaraciones en recuadro tras los supuestos en los que su entrega no encaja (fuente `docs/bd/fuente/enunciado_grupo.py`). El §2 «Qué se pide» es propio de cada grupo: al grupo 2 se le piden además las condiciones de notación de G1–G4.

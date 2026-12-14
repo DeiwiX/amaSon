@@ -3,7 +3,7 @@ titulo: Revisión de la entrega 2 de la subcontrata (grupo 1, E-R corregido)
 fecha: 2026-12-14
 entrega: amaSon_modelo_ER_corregido.drawio (notación Chen, 12 páginas, supuestos S-01..S-57)
 base_de_la_entrega: Enunciado de la base de datos v0.3
-referencia: Modelo de datos de referencia AMS-BD-MOD v1.0-borrador y enunciado v0.5
+referencia: Modelo de datos de referencia AMS-BD-MOD v1.0-borrador y enunciado v0.6
 revision_anterior: 2026-12-11_revision_ER_subcontrata.md
 ---
 
@@ -32,7 +32,7 @@ El diagrama sigue basándose en el enunciado v0.3 (S-01 a S-57). Los cambios de 
 ## 3. Lo que falta para alcanzar el modelo de referencia
 
 1. **Corregir E7, E8 y E9.**
-2. **Pasar al enunciado v0.5.** Los cambios llevan la marca NUEVO o CAMBIA respecto a la v0.4. La entrega todavía cita la v0.3, así que también deben aplicar los de la v0.4. Los que más afectan a su diagrama son estos:
+2. **Pasar al enunciado v0.6** (en su versión para el grupo 1, `amaSon_enunciado_BD_v0.6_grupo1.pdf`, con aclaraciones sobre E7, E8 y E9). La entrega todavía cita la v0.3, así que también deben aplicar los de la v0.4. Los que más afectan a su diagrama son estos:
    - Importes en céntimos con moneda (RNF-16).
    - Desaparecen Conversación y Mensaje entre usuarios: la mensajería interna es el correo. Solo queda el mensaje cliente–repartidor de un envío (RF-100, PI-106).
    - Cola única de solicitudes, con mensajes dentro de la solicitud; buzones sin interno/externo (RF-95, RF-96, RF-98).

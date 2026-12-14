@@ -6,7 +6,7 @@ ajusta. Describe el negocio, no la solución: las aclaraciones dicen qué ocurre
 realidad y qué no encajaba en la entrega, nunca cómo modelarlo.
 
 Uso: GRUPO=1|2 SALIDA=<carpeta> python3 enunciado_grupo.py
-     y después node render_enunciado.js <salida.pdf> "0.5 · grupo N" en esa carpeta.
+     y después node render_enunciado.js <salida.pdf> "0.6 · grupo N" en esa carpeta.
 """
 import html, os, importlib.util
 DIR = os.path.dirname(os.path.abspath(__file__))
