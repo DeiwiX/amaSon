@@ -193,6 +193,24 @@ pub async fn registrar(conexion: &mut MySqlConnection, apunte: &Apunte<'_>) -> R
     Ok(())
 }
 
+/// Indica si ya hay un apunte denegado de este usuario desde ese instante. Sirve para no apuntar
+/// dos veces una lectura denegada que el propio módulo ya ha registrado.
+pub async fn hay_denegado_desde(
+    conexion: &mut MySqlConnection,
+    usuario_id: u64,
+    desde: DateTime<Utc>,
+) -> Resultado<bool> {
+    let hay: i64 = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM nucleo_auditoria \
+         WHERE usuario_id = ? AND resultado = 'denegado' AND momento >= ?)",
+    )
+    .bind(usuario_id)
+    .bind(desde)
+    .fetch_one(conexion)
+    .await?;
+    Ok(hay != 0)
+}
+
 /// A qué apuntes se limita una consulta: los de datos de esos departamentos y los hechos por
 /// esos usuarios. Con las dos listas vacías no se ve ninguno.
 #[derive(Debug, Clone, Copy)]

@@ -106,8 +106,23 @@ export class MockBackend {
    * cada módulo del servidor. Del correo no se copia contenido ni destinatarios (PI-112).
    */
   private audit(method: string, route: string, result: MockResult): void {
-    if (method === 'GET' || result.status >= 300 || !this.sessionUserId) return;
-    if (route.startsWith('/ident/sesion')) return;
+    if (!this.sessionUserId) return;
+    if (method === 'GET') {
+      // Como el servidor: la lectura denegada queda apuntada con la ruta, salvo la de la auditoría,
+      // que ya apunta su propio intento (crates/api/src/denegados.rs).
+      if (result.status === 403 && route !== '/ident/auditoria') {
+        const modulo = route.split('/')[1] || 'api';
+        this.auditoria.registrar(this.sessionUserId, modulo === 'mail' ? 'correo' : modulo, 'consulta', route, { resultado: 'denegado', despues: { ruta: route } });
+      }
+      // Abrir la ficha de un cliente o proveedor queda apuntado (PI-94).
+      const ficha = route.match(/^\/terceros\/(clientes|proveedores)\/([^/]+)$/);
+      if (ficha && result.status === 200) {
+        this.auditoria.registrar(this.sessionUserId, 'terceros', 'consulta', ficha[1] === 'clientes' ? 'terceros_cliente' : 'terceros_proveedor',
+          { entidadId: decodeURIComponent(ficha[2]), departamento: ficha[1] === 'clientes' ? 'VENT' : 'COMP' });
+      }
+      return;
+    }
+    if (result.status >= 300 || route.startsWith('/ident/sesion')) return;
     const [, modulo = '', recurso = 'dato', id = null, extra = null] = route.split('/');
     const mod = modulo === 'mail' || modulo === 'directory' ? 'correo' : modulo;
     // Roles de un usuario o permisos de un rol: acción «permiso», como en el servidor.
@@ -131,6 +146,7 @@ export class MockBackend {
     // ---- Sesión (ident) ----
     if (method === 'POST' && route === '/ident/sesion') return this.login(req.body as PeticionSesion);
     if (method === 'DELETE' && route === '/ident/sesion') {
+      if (this.sessionUserId) this.auditoria.registrar(this.sessionUserId, 'ident', 'acceso', 'ident_sesion', { despues: { evento: 'cierre_sesion' } });
       this.sessionUserId = null;
       return { status: 204 };
     }

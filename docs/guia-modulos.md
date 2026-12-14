@@ -314,7 +314,11 @@ Cada caso de uso es un método de `ServicioXxx` (en `servicio.rs` o en su ficher
 4. Comprobar el permiso con el departamento responsable del dato
    (`matriz.alcance(actor, permiso).cubre(Some(departamento))`). Denegado por defecto. En
    operaciones que modifican, un intento denegado **también se apunta en la auditoría** (función
-   `denegar` de `terceros/src/servicio.rs`) y devuelve `ErrorNucleo::Prohibido`.
+   `denegar` de `terceros/src/servicio.rs`) y devuelve `ErrorNucleo::Prohibido`. En las
+   consultas (`GET`) no hace falta: la capa `crates/api/src/denegados.rs` apunta toda lectura que
+   acabe en 403, con la ruta y el permiso que faltaba (PI-94). Si una consulta abre datos
+   personales o sensibles (una ficha de cliente, un documento), apunta también la consulta que
+   sale bien (`Accion::Consulta`, sin copiar el contenido), como `consultar_cliente`.
 5. Validar los datos con funciones de `dominio` (devuelven `ErrorNucleo::validacion(campo, …)`).
 6. Comprobar duplicados y estado (`ErrorNucleo::Conflicto`) y existencia
    (`ErrorNucleo::NoEncontrado`).

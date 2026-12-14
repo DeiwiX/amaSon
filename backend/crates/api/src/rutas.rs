@@ -70,6 +70,12 @@ pub fn router_con_limites(estado: EstadoApp, limites: LimitesPeticiones) -> Rout
         v1 = v1.nest("/almacen", crate::almacen::rutas());
     }
 
+    // Las lecturas denegadas (403) quedan en la auditoría (PI-94), sea cual sea el módulo.
+    let v1 = v1.layer(axum::middleware::from_fn_with_state(
+        estado.clone(),
+        crate::denegados::apuntar_lecturas_denegadas,
+    ));
+
     Router::new()
         .nest("/api/v1", v1)
         .fallback(no_encontrado)

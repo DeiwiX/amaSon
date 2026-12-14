@@ -180,6 +180,10 @@ impl FromRequestParts<EstadoApp> for SesionActual {
     ) -> Result<Self, Self::Rejection> {
         let token = token_de(&partes.headers).ok_or(ErrorNucleo::NoAutenticado)?;
         let sesion = servicio(estado).validar_sesion(&token, Utc::now()).await?;
+        // Quién hace la petición, por si termina en una lectura denegada (crate::denegados).
+        if let Some(ranura) = partes.extensions.get::<crate::denegados::RanuraActor>() {
+            ranura.anotar(sesion.sujeto.usuario_id);
+        }
         Ok(Self { sesion })
     }
 }
