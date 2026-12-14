@@ -63,7 +63,7 @@ export class LiveMap implements OnDestroy {
       L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
         className: 'osm-tiles',
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · mapa amaSón · rutas <a href="https://project-osrm.org/">OSRM</a>',
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · mapa amaSón · rutas <a href="https://project-osrm.org/">OSRM</a> / <a href="https://www.tomtom.com/">TomTom</a>',
       }).addTo(this.map);
       // Nuestro mapa va en su propio panel: encima de las teselas OSM y debajo de la ruta y los marcadores.
       this.map.createPane('base2d').style.zIndex = '250';

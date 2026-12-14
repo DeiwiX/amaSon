@@ -16,6 +16,13 @@ npm run build
 - Permisos por rol (matriz aprobada el 13 dic 2026, PI-67): `npm run permisos` los genera desde [`../docs/requisitos/permisos/matriz-permisos.csv`](../docs/requisitos/permisos/matriz-permisos.csv).
 - Requisitos que cubre: RF-14, RF-16 y RNF-05 (acceso por rol y departamento), RF-95 y RF-100 (correo), RF-26 (seguimiento sin cuenta, simulado), RNF-01 y RNF-03 (interfaz ligera).
 
+## Ruta con tráfico real (TomTom) **[PROVISIONAL · PI-72]**
+
+En el seguimiento simulado, la furgoneta va a velocidad real (x1). Si existe `public/tomtom.local.json` con `{"key": "…"}` (copia `public/tomtom.example.json`), la ruta va por calles y la velocidad y el tiempo estimado salen de TomTom con tráfico real (una consulta cada 5 min). Sin ese archivo, línea entre paradas a 30 km/h. La furgoneta sigue siendo simulada (RF-40, RF-48).
+
+- La clave **nunca** va al repositorio: el archivo está en `.gitignore`.
+- Ojo: si el archivo existe al compilar, la clave entra en la app. Bórralo antes de generar ejecutables que se vayan a subir a `ejecutables/`.
+
 ## Ejecutables de demostración **[PROVISIONAL]**
 
 ```powershell

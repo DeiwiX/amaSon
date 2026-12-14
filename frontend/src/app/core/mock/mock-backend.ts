@@ -19,6 +19,7 @@ import {
   SendMessageRequest,
 } from '../../features/mail/data/mail.models';
 import { MOCK_MODULES, MOCK_PEDIDOS, MOCK_PASSWORD, MOCK_RECIPIENTS, MOCK_ROLES, MOCK_USERS, MockAccount, seedMessages } from './mock-data';
+import { refreshTomTomRoute } from './tomtom';
 
 export type Author = { id: string; fullName: string; email: string };
 
@@ -369,31 +370,44 @@ export class MockBackend {
   }
 }
 
-/** Ruta simulada de la furgoneta (Sevilla) y su velocidad real: x1, sin acelerar. */
-const VAN_ROUTE: [number, number][] = [[37.399, -5.962], [37.3935, -5.9705], [37.3891, -5.9845], [37.386, -5.993], [37.3842, -6.004]];
-const VAN_KMH = 30;
+/** Paradas de la ruta simulada (Sevilla). La furgoneta es siempre simulada (RF-40, RF-48). */
+const VAN_STOPS: [number, number][] = [[37.399, -5.962], [37.3935, -5.9705], [37.3891, -5.9845], [37.386, -5.993], [37.3842, -6.004]];
+
+/**
+ * Ruta y velocidad de la furgoneta. Por defecto, línea entre paradas a 30 km/h (x1, sin acelerar).
+ * [PROVISIONAL · PI-72] Con clave de TomTom, la ruta va por calles y la velocidad sale del tiempo
+ * que TomTom calcula con tráfico real (ver tomtom.ts).
+ */
+export const vanState = {
+  route: VAN_STOPS,
+  mps: 30 / 3.6,
+  since: 0,
+  source: 'linea' as 'linea' | 'tomtom',
+  trafficDelayS: 0,
+};
 
 /** Posición de la furgoneta en `now`, el resto de la ruta y los metros que faltan. */
-export function vanOnRoute(now: number): { van: [number, number]; rest: [number, number][]; metersLeft: number } {
+export function vanOnRoute(now: number, st = vanState): { van: [number, number]; rest: [number, number][]; metersLeft: number } {
+  const route = st.route;
   const len = (a: [number, number], b: [number, number]) => {
     const dy = (b[0] - a[0]) * 111_320;
     const dx = (b[1] - a[1]) * 111_320 * Math.cos((a[0] * Math.PI) / 180);
     return Math.hypot(dx, dy);
   };
-  const legs = VAN_ROUTE.slice(1).map((p, i) => len(VAN_ROUTE[i], p));
-  const total = legs.reduce((a, b) => a + b, 0);
-  let d = ((now / 1000) * (VAN_KMH / 3.6)) % total;
+  const legs = route.slice(1).map((p, i) => len(route[i], p));
+  const total = legs.reduce((a, b) => a + b, 0) || 1;
+  let d = (((now - st.since) / 1000) * st.mps) % total;
   for (let i = 0; i < legs.length; i++) {
     if (d <= legs[i]) {
-      const f = d / legs[i];
-      const [a, b] = [VAN_ROUTE[i], VAN_ROUTE[i + 1]];
+      const f = legs[i] ? d / legs[i] : 1;
+      const [a, b] = [route[i], route[i + 1]];
       const van: [number, number] = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
       const metersLeft = legs[i] - d + legs.slice(i + 1).reduce((x, y) => x + y, 0);
-      return { van, rest: VAN_ROUTE.slice(i + 1), metersLeft };
+      return { van, rest: route.slice(i + 1), metersLeft };
     }
     d -= legs[i];
   }
-  const last = VAN_ROUTE[VAN_ROUTE.length - 1];
+  const last = route[route.length - 1];
   return { van: last, rest: [last], metersLeft: 0 };
 }
 
@@ -405,7 +419,8 @@ function mockTracking(orderNumber: string, id: string) {
   if (onRoute) events.push(ev('en_reparto', 'En reparto', '2026-12-11T08:05:00Z'));
   const remaining = id === 'AMS-2038' ? 5 : onRoute ? 12 : null;
   const live = remaining !== null && remaining < 7;
-  // La furgoneta recorre la ruta a velocidad real (30 km/h, x1) y vuelve a empezar al llegar.
+  // La furgoneta recorre la ruta a velocidad real (x1) y vuelve a empezar al llegar.
+  if (live) refreshTomTomRoute(VAN_STOPS);
   const { van, rest, metersLeft } = vanOnRoute(Date.now());
   return {
     orderNumber,
@@ -417,11 +432,11 @@ function mockTracking(orderNumber: string, id: string) {
     events,
     live: {
       enabled: live, threshold: 7, stopsRemaining: remaining,
-      vehicle: live ? { lat: van[0], lng: van[1], speedKmh: VAN_KMH, at: new Date().toISOString() } : null,
+      vehicle: live ? { lat: van[0], lng: van[1], speedKmh: Math.round(vanState.mps * 3.6), at: new Date().toISOString() } : null,
       destination: live ? { lat: 37.384, lng: -6.004 } : null,
       path: live ? [van, ...rest] : [],
-      etaMinutes: live ? Math.max(1, Math.ceil(metersLeft / (VAN_KMH / 3.6) / 60)) : null,
-      source: live ? 'linea' : null,
+      etaMinutes: live ? Math.max(1, Math.ceil(metersLeft / vanState.mps / 60)) : null,
+      source: live ? vanState.source : null,
     },
     notification: live ? { sent: true, channel: 'correo', at: '2026-12-11T08:05:00Z' } : { sent: false },
   };

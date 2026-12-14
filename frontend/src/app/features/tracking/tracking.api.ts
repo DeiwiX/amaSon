@@ -29,7 +29,7 @@ export interface Tracking {
     /** Recorrido pendiente por calles [lat, lng], calculado con OSRM sobre datos de OpenStreetMap. */
     path: [number, number][];
     etaMinutes: number | null;
-    source: 'osrm' | 'linea' | null;
+    source: 'osrm' | 'tomtom' | 'linea' | null;
   };
   notification: { sent: boolean; channel?: string; at?: string };
 }
