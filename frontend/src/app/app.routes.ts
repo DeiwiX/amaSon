@@ -79,6 +79,14 @@ export const routes: Routes = [
     loadComponent: () => import('./features/pedidos/pedido.page').then((m) => m.PedidoPage),
   },
   {
+    // Gestión documental: carpetas por departamento, versiones, búsqueda y papelera (RF-02, RF-102, RF-103).
+    path: 'documentos',
+    title: 'Documentos · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'docs.documentos_ver' },
+    loadComponent: () => import('./features/docs/docs.page').then((m) => m.DocsPage),
+  },
+  {
     path: 'panel/usuarios',
     title: 'Usuarios y roles · amaSón',
     canActivate: [authGuard, permissionGuard],

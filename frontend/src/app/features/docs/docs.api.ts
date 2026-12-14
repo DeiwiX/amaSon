@@ -1,0 +1,292 @@
+import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import { Observable } from 'rxjs';
+import { API_CONFIG, apiUrl } from '../../core/api/api-config';
+
+/**
+ * Gestión documental (RF-02, RF-102, RF-103, RF-106, RF-108). Contrato real del módulo `docs` del
+ * backend Rust (backend/crates/api/src/docs.rs, /api/v1/docs/...): carpetas por departamento,
+ * documentos con versiones y vínculos, búsqueda y papelera de una semana (PI-93).
+ *
+ * Aviso: en backend/openapi/openapi.json el esquema `CarpetaApi` de docs queda tapado por el del
+ * correo (los dos se llaman igual); los tipos de aquí siguen el código del servidor.
+ */
+
+/** Estado de un documento (el de una carpeta es `activa`). */
+export type EstadoDoc = 'activo' | 'papelera';
+
+/** Carpeta (GET /docs/carpetas). */
+export interface Carpeta {
+  id: string;
+  nombre: string;
+  carpeta_padre_id?: string | null;
+  /** Código del departamento propietario (P-16). */
+  departamento?: string | null;
+  /** Ojo: en femenino, a diferencia del documento. */
+  estado: 'activa' | 'papelera';
+  en_papelera_desde?: string | null;
+  recuperable_hasta?: string | null;
+  creado_en: string;
+}
+
+export interface PasoRuta {
+  id: string;
+  nombre: string;
+}
+
+/** GET /docs/carpetas/{id}: la carpeta con sus migas de pan. */
+export interface CarpetaFicha extends Carpeta {
+  ruta: PasoRuta[];
+  subcarpetas: number;
+  documentos: number;
+}
+
+export interface DocumentoListado {
+  id: string;
+  nombre: string;
+  carpeta_id?: string | null;
+  departamento?: string | null;
+  tipo_mime: string;
+  sensible: boolean;
+  /** Propiedades libres (PI-91). */
+  propiedades?: Record<string, unknown> | null;
+  version_actual: number;
+  tamano_bytes: number;
+  estado: EstadoDoc;
+  en_papelera_desde?: string | null;
+  recuperable_hasta?: string | null;
+  creado_en: string;
+  creado_por?: string | null;
+  actualizado_en?: string | null;
+}
+
+export interface Version {
+  numero: number;
+  tamano_bytes: number;
+  hash_sha256: string;
+  subido_por?: string | null;
+  comentario?: string | null;
+  creado_en: string;
+}
+
+export interface Vinculo {
+  id: string;
+  entidad: string;
+  entidad_id: string;
+  creado_en: string;
+}
+
+export interface DocumentoFicha extends DocumentoListado {
+  /** De la más reciente a la más antigua. */
+  versiones: Version[];
+  vinculos: Vinculo[];
+}
+
+export interface Pagina<T> {
+  datos: T[];
+  pagina: number;
+  tam: number;
+  total: number;
+}
+
+export interface Papelera {
+  carpetas: Carpeta[];
+  documentos: DocumentoListado[];
+  /** Días que se conserva lo que entra en la papelera (PI-93). */
+  dias: number;
+}
+
+export interface FiltroDocumentos {
+  pagina?: number;
+  tam?: number;
+  carpeta_id?: string;
+  departamento?: string;
+  /** Texto contenido en el nombre. */
+  buscar?: string;
+  /** Tipo que empieza así (`application/pdf`, `image/`…). */
+  tipo_mime?: string;
+  entidad?: string;
+  entidad_id?: string;
+  propiedad?: string;
+  valor?: string;
+}
+
+export interface NuevoDocumento {
+  carpeta_id: string;
+  nombre: string;
+  sensible?: boolean;
+  comentario?: string;
+}
+
+/** Registros a los que se puede vincular un documento (RF-102). [PROVISIONAL] tablas de cada módulo. */
+export const ENTIDADES: { codigo: string; nombre: string }[] = [
+  { codigo: 'terceros_cliente', nombre: 'Cliente' },
+  { codigo: 'terceros_proveedor', nombre: 'Proveedor' },
+  { codigo: 'pedidos_pedido', nombre: 'Pedido' },
+  { codigo: 'rrhh_empleado', nombre: 'Empleado' },
+];
+
+/** Filtros por tipo de fichero de la búsqueda (PI-01: sobre todo Excel y Word). */
+export const TIPOS: { prefijo: string; nombre: string }[] = [
+  { prefijo: 'application/vnd.openxmlformats-officedocument.wordprocessingml', nombre: 'Word' },
+  { prefijo: 'application/vnd.openxmlformats-officedocument.spreadsheetml', nombre: 'Excel' },
+  { prefijo: 'application/pdf', nombre: 'PDF' },
+  { prefijo: 'image/', nombre: 'Imagen' },
+  { prefijo: 'text/', nombre: 'Texto' },
+];
+
+/** Tipo de un fichero para la columna «Tipo» y su icono. */
+export function tipoCorto(mime: string, nombre = ''): string {
+  const ext = nombre.includes('.') ? nombre.split('.').pop()!.toLowerCase() : '';
+  if (mime.includes('wordprocessingml') || mime === 'application/msword' || ['doc', 'docx', 'odt'].includes(ext)) return 'Word';
+  if (mime.includes('spreadsheetml') || mime === 'application/vnd.ms-excel' || ['xls', 'xlsx', 'ods', 'csv'].includes(ext)) return 'Excel';
+  if (mime === 'application/pdf' || ext === 'pdf') return 'PDF';
+  if (mime.startsWith('image/')) return 'Imagen';
+  if (mime.startsWith('text/')) return 'Texto';
+  return ext ? ext.toUpperCase() : 'Fichero';
+}
+
+/** 1536 → «1,5 KB». */
+export function formatTamano(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ['KB', 'MB', 'GB'];
+  let v = bytes / 1024;
+  let i = 0;
+  while (v >= 1024 && i < units.length - 1) {
+    v /= 1024;
+    i++;
+  }
+  return `${v.toLocaleString('es-ES', { maximumFractionDigits: 1 })} ${units[i]}`;
+}
+
+/** Tipo que se envía al subir: el del navegador o, si no lo sabe, el de la extensión. */
+export function tipoDeFichero(f: File): string {
+  if (f.type) return f.type;
+  const ext = f.name.split('.').pop()?.toLowerCase() ?? '';
+  const porExt: Record<string, string> = {
+    docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    doc: 'application/msword',
+    xls: 'application/vnd.ms-excel',
+    odt: 'application/vnd.oasis.opendocument.text',
+    ods: 'application/vnd.oasis.opendocument.spreadsheet',
+    pdf: 'application/pdf',
+    csv: 'text/csv',
+    txt: 'text/plain',
+  };
+  return porExt[ext] ?? 'application/octet-stream';
+}
+
+function params(f: Record<string, string | number | boolean | undefined | null>): HttpParams {
+  let p = new HttpParams();
+  for (const [k, v] of Object.entries(f)) if (v !== undefined && v !== null && v !== '') p = p.set(k, String(v));
+  return p;
+}
+
+@Injectable({ providedIn: 'root' })
+export class DocsApi {
+  private readonly http = inject(HttpClient);
+  private readonly config = inject(API_CONFIG);
+
+  private url(path: string): string {
+    return apiUrl(this.config, `/docs${path}`);
+  }
+
+  /** Subcarpetas de una carpeta, o las raíz (una o varias por departamento). */
+  carpetas(padreId: string | null): Observable<Carpeta[]> {
+    return this.http.get<Carpeta[]>(this.url('/carpetas'), { params: params({ padre_id: padreId }) });
+  }
+
+  carpeta(id: string): Observable<CarpetaFicha> {
+    return this.http.get<CarpetaFicha>(this.url(`/carpetas/${encodeURIComponent(id)}`));
+  }
+
+  /** Crea una carpeta; la raíz necesita departamento (docs.documentos_crear). */
+  crearCarpeta(nombre: string, padreId: string | null, departamento: string | null): Observable<{ id: string }> {
+    return this.http.post<{ id: string }>(this.url('/carpetas'), { nombre, carpeta_padre_id: padreId, departamento: padreId ? null : departamento });
+  }
+
+  renombrarCarpeta(id: string, nombre: string): Observable<unknown> {
+    return this.http.patch(this.url(`/carpetas/${encodeURIComponent(id)}`), { nombre });
+  }
+
+  /** Solo una carpeta vacía (docs.documentos_dar_baja). */
+  carpetaAPapelera(id: string): Observable<unknown> {
+    return this.http.delete(this.url(`/carpetas/${encodeURIComponent(id)}`));
+  }
+
+  restaurarCarpeta(id: string): Observable<unknown> {
+    return this.http.post(this.url(`/carpetas/${encodeURIComponent(id)}/restaurar`), null);
+  }
+
+  eliminarCarpeta(id: string): Observable<unknown> {
+    return this.http.post(this.url(`/carpetas/${encodeURIComponent(id)}/eliminar`), null);
+  }
+
+  /** Busca documentos (RF-103). */
+  documentos(f: FiltroDocumentos): Observable<Pagina<DocumentoListado>> {
+    return this.http.get<Pagina<DocumentoListado>>(this.url('/documentos'), { params: params({ ...f }) });
+  }
+
+  documento(id: string): Observable<DocumentoFicha> {
+    return this.http.get<DocumentoFicha>(this.url(`/documentos/${encodeURIComponent(id)}`));
+  }
+
+  /** Sube el fichero tal cual en el cuerpo; la ficha va en la URL (sin multipart, RNF-03). */
+  subir(d: NuevoDocumento, fichero: File): Observable<{ id: string }> {
+    return this.http.post<{ id: string }>(this.url('/documentos'), fichero, {
+      params: params({ carpeta_id: d.carpeta_id, nombre: d.nombre, sensible: d.sensible || null, comentario: d.comentario }),
+      headers: new HttpHeaders({ 'Content-Type': tipoDeFichero(fichero) }),
+    });
+  }
+
+  /** Versión nueva; las anteriores se conservan (PI-92). */
+  subirVersion(id: string, fichero: File, comentario?: string): Observable<{ numero: number }> {
+    return this.http.post<{ numero: number }>(this.url(`/documentos/${encodeURIComponent(id)}/versiones`), fichero, {
+      params: params({ comentario }),
+      headers: new HttpHeaders({ 'Content-Type': tipoDeFichero(fichero) }),
+    });
+  }
+
+  /** Contenido de la versión actual o de la indicada. */
+  descargar(id: string, version?: number): Observable<Blob> {
+    return this.http.get(this.url(`/documentos/${encodeURIComponent(id)}/contenido`), { params: params({ version }), responseType: 'blob' });
+  }
+
+  modificar(id: string, cambios: { nombre?: string; sensible?: boolean; carpeta_id?: string; propiedades?: Record<string, unknown> }): Observable<unknown> {
+    return this.http.patch(this.url(`/documentos/${encodeURIComponent(id)}`), cambios);
+  }
+
+  aPapelera(id: string): Observable<unknown> {
+    return this.http.delete(this.url(`/documentos/${encodeURIComponent(id)}`));
+  }
+
+  restaurar(id: string): Observable<unknown> {
+    return this.http.post(this.url(`/documentos/${encodeURIComponent(id)}/restaurar`), null);
+  }
+
+  /** Borra el documento y todas sus versiones; no se puede deshacer (P-08). */
+  eliminar(id: string): Observable<unknown> {
+    return this.http.post(this.url(`/documentos/${encodeURIComponent(id)}/eliminar`), null);
+  }
+
+  vincular(id: string, entidad: string, entidadId: string): Observable<{ id: string }> {
+    return this.http.post<{ id: string }>(this.url(`/documentos/${encodeURIComponent(id)}/vinculos`), { entidad, entidad_id: entidadId });
+  }
+
+  desvincular(id: string, vinculoId: string): Observable<unknown> {
+    return this.http.delete(this.url(`/documentos/${encodeURIComponent(id)}/vinculos/${encodeURIComponent(vinculoId)}`));
+  }
+
+  papelera(): Observable<Papelera> {
+    return this.http.get<Papelera>(this.url('/papelera'));
+  }
+
+  /**
+   * Vacía la papelera de los departamentos en los que se puede eliminar (P-08). Sin `todo`, solo lo
+   * que ya pasó el plazo de recuperación; con `todo`, también lo reciente. Nada se borra solo (RN-18).
+   */
+  vaciarPapelera(todo: boolean): Observable<{ documentos: number; carpetas: number }> {
+    return this.http.post<{ documentos: number; carpetas: number }>(this.url('/papelera/vaciar'), null, { params: params({ todo: todo || null }) });
+  }
+}

@@ -18,6 +18,7 @@ import {
   SendMessageRequest,
 } from '../../features/mail/data/mail.models';
 import { MOCK_MODULES, MOCK_PEDIDOS, MOCK_PASSWORD, MOCK_RECIPIENTS, MOCK_USERS, MockAccount, seedMessages } from './mock-data';
+import { MockDocs } from './mock-docs';
 import { MockIdent } from './mock-ident';
 import { MockPedidos } from './mock-pedidos';
 import { MockReparto } from './mock-reparto';
@@ -55,6 +56,8 @@ export class MockBackend {
   readonly pedidos = new MockPedidos();
   /** Roles, permisos y asignaciones (módulo `ident`), con las reglas del servidor. */
   readonly ident = new MockIdent();
+  /** Carpetas, documentos, versiones y papelera (módulo `docs`, con el contrato del backend). */
+  readonly docs = new MockDocs();
 
   /**
    * Correo de TODOS los buzones simulados. Cada mensaje es la copia de un buzón (`owner`, la dirección
@@ -78,6 +81,7 @@ export class MockBackend {
     this.escaneo.reset();
     this.pedidos.reset();
     this.ident.reset();
+    this.docs.reset();
   }
 
   /** Para pruebas: la sesión caduca, como si el servidor hubiera borrado la cookie. */
@@ -126,6 +130,13 @@ export class MockBackend {
     if (esc) return esc;
     const rep = this.reparto.handle(method, route, req.body, perms);
     if (rep) return rep;
+    const roles = this.ident.rolesOf(user);
+    const actor = {
+      id: user.id, permissions: perms, isSuperAdmin: this.ident.isSuperAdmin(user),
+      roles: roles.map((r) => r.rol), roleAssignments: roles.map((r) => ({ role: r.rol, department: r.departamento })),
+    };
+    const doc = this.docs.handle(method, route, new URLSearchParams(req.params.toString()), req.body, req.headers.get('Content-Type'), actor);
+    if (doc) return doc;
     const ped = this.pedidos.handle(method, route, new URLSearchParams(req.params.toString()), req.body, perms, user.id);
     if (ped) return ped;
 
