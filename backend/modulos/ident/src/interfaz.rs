@@ -7,7 +7,7 @@
 use nucleo::Resultado;
 use sqlx::MySqlConnection;
 
-use crate::permisos::MatrizPermisos;
+use crate::permisos::{MatrizPermisos, RolAsignado, Sujeto};
 use crate::repositorio as repo;
 
 /// Concesiones vigentes en este momento. Usa la conexión (o la transacción) del llamante.
@@ -65,4 +65,49 @@ pub async fn buscar_trabajadores(
         .into_iter()
         .map(trabajador)
         .collect())
+}
+
+/// Indica si existe una cuenta activa (ni bloqueada ni de baja) con ese identificador.
+///
+/// La usa `notif` para no dejar avisos a cuentas que no pueden leerlos.
+pub async fn usuario_activo(conexion: &mut MySqlConnection, id: u64) -> Resultado<bool> {
+    repo::usuario_activo(conexion, id).await
+}
+
+/// Cuentas activas que tienen `permiso` concedido sobre un dato de `departamento`
+/// (`None`: el dato no es de ningún departamento), ordenadas por identificador.
+///
+/// Sirve para avisar «a quien corresponda» (PI-100, RF-41) sin que el módulo que avisa tenga que
+/// conocer roles ni departamentos: recibe el aviso quien puede ver el dato. El superadministrador
+/// no se incluye aunque lo pueda todo: solo recibe avisos de grupo si tiene además un rol con el
+/// permiso concedido. **[PROPUESTA]** pendiente de confirmar con el equipo.
+pub async fn usuarios_con_permiso(
+    conexion: &mut MySqlConnection,
+    permiso: &str,
+    departamento: Option<&str>,
+) -> Resultado<Vec<u64>> {
+    let matriz = matriz_vigente(conexion).await?;
+    let filas = repo::roles_vigentes_de_activos(conexion).await?;
+    let mut usuarios = Vec::new();
+    let mut i = 0;
+    while i < filas.len() {
+        let usuario_id = filas[i].0;
+        let mut roles = Vec::new();
+        while i < filas.len() && filas[i].0 == usuario_id {
+            let (_, rol, dpto) = &filas[i];
+            if rol != crate::permisos::ROL_SUPERADMIN {
+                roles.push(RolAsignado::new(rol, dpto.as_deref()));
+            }
+            i += 1;
+        }
+        let sujeto = Sujeto {
+            usuario_id,
+            activo: true,
+            roles,
+        };
+        if !sujeto.roles.is_empty() && matriz.puede(&sujeto, permiso, departamento) {
+            usuarios.push(usuario_id);
+        }
+    }
+    Ok(usuarios)
 }

@@ -1,6 +1,6 @@
 //! Utilidades compartidas por las pruebas de QA (`qa_*_real.rs`).
 //!
-//! Montan la API con todos los módulos que hay hoy (ident, docs, terceros, puntos y correo) sobre
+//! Montan la API con todos los módulos que hay hoy (ident, docs, terceros, puntos, correo y notif) sobre
 //! la BD de `AMASON_BD_URL_PRUEBAS`. Cada prueba usa su propio prefijo en los correos
 //! (`prueba-qa-<tema>-…`) y lo borra al empezar y al terminar. Datos ficticios (RF-06).
 
@@ -24,7 +24,7 @@ use tower::ServiceExt;
 
 pub const CLAVE_INICIAL: &str = "clave-inicial-de-prueba";
 pub const CLAVE_NUEVA: &str = "otra-clave-bastante-larga";
-pub const MODULOS: [&str; 5] = ["ident", "docs", "terceros", "puntos", "correo"];
+pub const MODULOS: [&str; 6] = ["ident", "docs", "terceros", "puntos", "correo", "notif"];
 
 /// BD de pruebas y API montada. `None` si no hay `AMASON_BD_URL_PRUEBAS`.
 pub struct Entorno {
@@ -55,6 +55,7 @@ pub async fn preparar(tema: &str) -> Option<Entorno> {
         .expect("terceros");
     registro.registrar(puntos::ModuloPuntos).expect("puntos");
     registro.registrar(correo::ModuloCorreo).expect("correo");
+    registro.registrar(notif::ModuloNotif).expect("notif");
     let activos = registro
         .resolver(&MODULOS.map(str::to_string))
         .expect("resuelve");
@@ -114,6 +115,15 @@ impl Entorno {
                 "DELETE b FROM correo_buzon b JOIN ident_usuario u ON u.id = b.usuario_id \
                  WHERE u.login LIKE ?",
                 interno.as_str(),
+            ),
+            (
+                "DELETE n FROM notif_notificacion n JOIN ident_usuario u ON u.id = n.usuario_id \
+                 WHERE u.login LIKE ?",
+                interno.as_str(),
+            ),
+            (
+                "DELETE FROM notif_notificacion WHERE destino_externo LIKE ?",
+                externo.as_str(),
             ),
             (
                 "DELETE ur FROM ident_usuario_rol ur JOIN ident_usuario u ON u.id = ur.usuario_id \

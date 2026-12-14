@@ -13,6 +13,7 @@ pub mod correo;
 pub mod error;
 pub mod estado;
 pub mod ident;
+pub mod notif;
 pub mod openapi;
 pub mod rutas;
 pub mod terceros;

@@ -32,6 +32,16 @@ departamento, los adjuntos, las reglas contra el spam y el límite de peticiones
 pública. Se activan con
 `AMASON_MODULOS=ident,docs,terceros,puntos,correo`.
 
+El módulo `notif` (avisos del propio ERP, PI-77) guarda los avisos que le dejan otros módulos con
+`notif::interfaz` (a un usuario, a una dirección de quien no tiene cuenta o a quien tenga un
+permiso sobre un departamento) dentro de su propia transacción, y cada usuario consulta, marca
+como leídos y confirma los suyos en `/api/v1/notif/avisos` (permiso `notif.mis_avisos_ver`). Los
+críticos que piden confirmación (cancelaciones y cambios de ruta, RF-55 y PI-107) no se marcan
+con «leer todos» y su confirmación queda en la auditoría. Provisional: el tiempo real (RNF-12) se
+consigue preguntando por `/api/v1/notif/avisos/resumen`, el correo a externos es simulado (PI-86)
+y el módulo que avisa pasa los textos ya resueltos hasta que haya contenidos en la BD (RF-139).
+Solo depende de `ident`: `AMASON_MODULOS=ident,notif`.
+
 ## Estructura
 
 | Ruta | Qué es |
