@@ -37,8 +37,14 @@ no les afectan, porque no se conectan a él.
 | `amaSon-web.exe` | 15,0 MB | `45646ffc8e4fe463f73d31ec554c29b0c25664992bd2d7d61228c74a8d9ed7d9` |
 | `amaSon-android.apk` | 36,3 MB | `d4919326cf01d1dd8ab47031cb075a9cded8b73d4a5bd4af16053acccd7f6a93` |
 
-Los de Apple se compilan en GitHub Actions (flujo «Ejecutables Apple», necesita un Mac); su
-fecha, tamaños y SHA-256 salen en el resumen de cada ejecución.
+Los de Apple, compilados el 14 dic 2026 en GitHub Actions (macOS, flujo «Ejecutables Apple»)
+desde `6980e36` (PR 31), con el mismo frontend que los anteriores:
+
+| Fichero | Tamaño | SHA-256 |
+|---|---|---|
+| `apple/macos/amaSon-macos.zip` | 29,2 MB | `6a62b0cb1c0a40040da70ca615e8b473c56b79a2f66d368ea40177d05a2b644c` |
+| `apple/macos/amaSon-web` | 28,9 MB | `b5143157c100088c0a446a52f3803686790f63bfcc4862a39ec28d97ec91e2c7` |
+| `apple/ios/amaSon-ios.ipa` | 14,6 MB | `b884e68f6d0a1786ec1796b248c1c4eb30f13950610d1e670b48f9ebf3a192c8` |
 
 ## Al actualizarlos
 
