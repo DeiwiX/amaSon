@@ -10,6 +10,7 @@ use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use chrono::SecondsFormat;
 use correo::borradores::Borrador;
+use correo::buzones::EstadoBuzon;
 use correo::dominio::Carpeta;
 use correo::filtro::{AccionRegla, Condicion};
 use correo::mensajes::{CorreoExterno, FiltroCarpeta, Mensaje, NuevoCorreo, Persona};
@@ -40,6 +41,8 @@ pub fn rutas() -> Router<EstadoApp> {
         .route("/mensajes/{id}/mover", post(mover_mensaje))
         .route("/mensajes/{id}/hilo", get(consultar_hilo))
         .route("/carpetas", get(totales_por_carpeta))
+        .route("/buzones", get(listar_buzones).post(crear_buzon))
+        .route("/buzones/{id}", axum::routing::patch(cambiar_estado_buzon))
         .route("/borradores", post(crear_borrador))
         .route("/borradores/{id}", put(modificar_borrador))
         .route("/borradores/{id}/enviar", post(enviar_borrador))
@@ -141,10 +144,30 @@ pub struct ConsultaDestinatarios {
     pub buscar: Option<String>,
 }
 
+/// Buzón con el que se trabaja (RF-93).
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ConsultaBuzon {
+    /// Identificador de un buzón de departamento (ver `GET /correo/buzones`). Sin él, el propio.
+    pub buzon: Option<String>,
+}
+
+/// Identificador de buzón: uno que no es un número no puede existir (404).
+fn buzon_de(texto: Option<&str>) -> Result<Option<u64>, ErrorApi> {
+    texto
+        .map(|t| {
+            t.parse()
+                .map_err(|_| ErrorApi(ErrorNucleo::NoEncontrado("buzón".into())))
+        })
+        .transpose()
+}
+
 /// Filtros y página de una carpeta.
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct ConsultaMensajes {
+    /// Identificador de un buzón de departamento. Sin él, el propio (RF-93).
+    pub buzon: Option<String>,
     /// Carpeta. Por defecto, `entrada`.
     pub carpeta: Option<CarpetaApi>,
     /// `true` para ver solo los no leídos.
@@ -172,6 +195,8 @@ pub struct PeticionEnviar {
     pub cuerpo: String,
     /// Identificador del correo del propio buzón al que se responde.
     pub responde_a: Option<String>,
+    /// Buzón de departamento desde el que se escribe (RF-93). Sin él, el propio.
+    pub desde: Option<String>,
 }
 
 /// Correo que alguien de fuera escribe a un trabajador (formulario «Escribir a amaSón»).
@@ -384,6 +409,7 @@ pub async fn listar_mensajes(
         .listar_carpeta(
             &actual.sesion.sujeto,
             &FiltroCarpeta {
+                buzon: buzon_de(consulta.buzon.as_deref())?,
                 carpeta: consulta.carpeta.map_or(Carpeta::Entrada, Into::into),
                 solo_no_leidos: consulta.no_leidos.unwrap_or(false),
                 buscar: consulta.buscar.as_deref(),
@@ -443,6 +469,7 @@ pub async fn enviar_mensaje(
                 asunto: &peticion.asunto,
                 cuerpo: &peticion.cuerpo,
                 responde_a,
+                desde: buzon_de(peticion.desde.as_deref())?,
             },
         )
         .await?;
@@ -458,7 +485,7 @@ pub async fn enviar_mensaje(
     path = "/api/v1/correo/mensajes/{id}",
     tag = "correo",
     security(("sesion_cookie" = []), ("token_bearer" = [])),
-    params(("id" = String, Path, description = "Identificador del correo")),
+    params(ConsultaBuzon, ("id" = String, Path, description = "Identificador del correo")),
     responses(
         (status = 200, description = "El correo", body = MensajeApi),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
@@ -469,11 +496,16 @@ pub async fn enviar_mensaje(
 pub async fn leer_mensaje(
     State(estado): State<EstadoApp>,
     actual: SesionActual,
+    Consulta(c): Consulta<ConsultaBuzon>,
     Path(id): Path<String>,
 ) -> Result<Json<MensajeApi>, ErrorApi> {
     actual.exigir_contrasena_cambiada()?;
     let mensaje = servicio(&estado)
-        .leer(&actual.sesion.sujeto, id_de(&id)?)
+        .leer(
+            &actual.sesion.sujeto,
+            buzon_de(c.buzon.as_deref())?,
+            id_de(&id)?,
+        )
         .await?;
     Ok(Json(mensaje.into()))
 }
@@ -485,7 +517,7 @@ pub async fn leer_mensaje(
     path = "/api/v1/correo/mensajes/{id}/hilo",
     tag = "correo",
     security(("sesion_cookie" = []), ("token_bearer" = [])),
-    params(("id" = String, Path, description = "Identificador de un correo de la conversación")),
+    params(ConsultaBuzon, ("id" = String, Path, description = "Identificador de un correo de la conversación")),
     responses(
         (status = 200, description = "Correos de la conversación, con su texto", body = [MensajeApi]),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
@@ -496,11 +528,16 @@ pub async fn leer_mensaje(
 pub async fn consultar_hilo(
     State(estado): State<EstadoApp>,
     actual: SesionActual,
+    Consulta(c): Consulta<ConsultaBuzon>,
     Path(id): Path<String>,
 ) -> Result<Json<Vec<MensajeApi>>, ErrorApi> {
     actual.exigir_contrasena_cambiada()?;
     let mensajes = servicio(&estado)
-        .hilo(&actual.sesion.sujeto, id_de(&id)?)
+        .hilo(
+            &actual.sesion.sujeto,
+            buzon_de(c.buzon.as_deref())?,
+            id_de(&id)?,
+        )
         .await?;
     Ok(Json(mensajes.into_iter().map(Into::into).collect()))
 }
@@ -512,7 +549,7 @@ pub async fn consultar_hilo(
     path = "/api/v1/correo/mensajes/{id}",
     tag = "correo",
     security(("sesion_cookie" = []), ("token_bearer" = [])),
-    params(("id" = String, Path, description = "Identificador del correo")),
+    params(ConsultaBuzon, ("id" = String, Path, description = "Identificador del correo")),
     request_body = PeticionMarcar,
     responses(
         (status = 204, description = "Correo marcado"),
@@ -525,6 +562,7 @@ pub async fn consultar_hilo(
 pub async fn marcar_mensaje(
     State(estado): State<EstadoApp>,
     actual: SesionActual,
+    Consulta(c): Consulta<ConsultaBuzon>,
     Path(id): Path<String>,
     Cuerpo(peticion): Cuerpo<PeticionMarcar>,
 ) -> Result<StatusCode, ErrorApi> {
@@ -532,6 +570,7 @@ pub async fn marcar_mensaje(
     servicio(&estado)
         .marcar(
             &actual.sesion.sujeto,
+            buzon_de(c.buzon.as_deref())?,
             id_de(&id)?,
             peticion.leido,
             peticion.destacado,
@@ -548,7 +587,7 @@ pub async fn marcar_mensaje(
     path = "/api/v1/correo/mensajes/{id}",
     tag = "correo",
     security(("sesion_cookie" = []), ("token_bearer" = [])),
-    params(("id" = String, Path, description = "Identificador del correo")),
+    params(ConsultaBuzon, ("id" = String, Path, description = "Identificador del correo")),
     responses(
         (status = 204, description = "Correo en la papelera"),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
@@ -560,11 +599,16 @@ pub async fn marcar_mensaje(
 pub async fn enviar_a_papelera(
     State(estado): State<EstadoApp>,
     actual: SesionActual,
+    Consulta(c): Consulta<ConsultaBuzon>,
     Path(id): Path<String>,
 ) -> Result<StatusCode, ErrorApi> {
     actual.exigir_contrasena_cambiada()?;
     servicio(&estado)
-        .enviar_a_papelera(&actual.sesion.sujeto, id_de(&id)?)
+        .enviar_a_papelera(
+            &actual.sesion.sujeto,
+            buzon_de(c.buzon.as_deref())?,
+            id_de(&id)?,
+        )
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -575,7 +619,7 @@ pub async fn enviar_a_papelera(
     path = "/api/v1/correo/mensajes/{id}/restaurar",
     tag = "correo",
     security(("sesion_cookie" = []), ("token_bearer" = [])),
-    params(("id" = String, Path, description = "Identificador del correo")),
+    params(ConsultaBuzon, ("id" = String, Path, description = "Identificador del correo")),
     responses(
         (status = 204, description = "Correo restaurado"),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
@@ -587,11 +631,16 @@ pub async fn enviar_a_papelera(
 pub async fn restaurar_mensaje(
     State(estado): State<EstadoApp>,
     actual: SesionActual,
+    Consulta(c): Consulta<ConsultaBuzon>,
     Path(id): Path<String>,
 ) -> Result<StatusCode, ErrorApi> {
     actual.exigir_contrasena_cambiada()?;
     servicio(&estado)
-        .restaurar(&actual.sesion.sujeto, id_de(&id)?)
+        .restaurar(
+            &actual.sesion.sujeto,
+            buzon_de(c.buzon.as_deref())?,
+            id_de(&id)?,
+        )
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -622,6 +671,7 @@ pub struct PeticionMover {
     path = "/api/v1/correo/carpetas",
     tag = "correo",
     security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(ConsultaBuzon),
     responses(
         (status = 200, description = "Totales de cada carpeta", body = [TotalCarpetaApi]),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
@@ -631,9 +681,12 @@ pub struct PeticionMover {
 pub async fn totales_por_carpeta(
     State(estado): State<EstadoApp>,
     actual: SesionActual,
+    Consulta(c): Consulta<ConsultaBuzon>,
 ) -> Result<Json<Vec<TotalCarpetaApi>>, ErrorApi> {
     actual.exigir_contrasena_cambiada()?;
-    let totales = servicio(&estado).totales(&actual.sesion.sujeto).await?;
+    let totales = servicio(&estado)
+        .totales(&actual.sesion.sujeto, buzon_de(c.buzon.as_deref())?)
+        .await?;
     Ok(Json(
         totales
             .into_iter()
@@ -656,7 +709,7 @@ pub async fn totales_por_carpeta(
     path = "/api/v1/correo/mensajes/{id}/mover",
     tag = "correo",
     security(("sesion_cookie" = []), ("token_bearer" = [])),
-    params(("id" = String, Path, description = "Identificador del correo")),
+    params(ConsultaBuzon, ("id" = String, Path, description = "Identificador del correo")),
     request_body = PeticionMover,
     responses(
         (status = 204, description = "Correo movido"),
@@ -670,12 +723,18 @@ pub async fn totales_por_carpeta(
 pub async fn mover_mensaje(
     State(estado): State<EstadoApp>,
     actual: SesionActual,
+    Consulta(c): Consulta<ConsultaBuzon>,
     Path(id): Path<String>,
     Cuerpo(peticion): Cuerpo<PeticionMover>,
 ) -> Result<StatusCode, ErrorApi> {
     actual.exigir_contrasena_cambiada()?;
     servicio(&estado)
-        .mover_a_carpeta(&actual.sesion.sujeto, id_de(&id)?, peticion.carpeta.into())
+        .mover_a_carpeta(
+            &actual.sesion.sujeto,
+            buzon_de(c.buzon.as_deref())?,
+            id_de(&id)?,
+            peticion.carpeta.into(),
+        )
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -698,6 +757,9 @@ pub struct PeticionBorrador {
     /// Identificador del correo del propio buzón al que responde. Al modificar, hay que
     /// volver a enviarlo si se quiere conservar.
     pub responde_a: Option<String>,
+    /// Buzón de departamento en el que se guarda (RF-93). Sin él, el propio. Al modificar se
+    /// usa para localizar el borrador.
+    pub desde: Option<String>,
 }
 
 fn responde_a(texto: Option<&str>) -> Result<Option<u64>, ErrorApi> {
@@ -742,6 +804,7 @@ pub async fn crear_borrador(
                 asunto: &p.asunto,
                 cuerpo: &p.cuerpo,
                 responde_a: responde_a(p.responde_a.as_deref())?,
+                desde: buzon_de(p.desde.as_deref())?,
             },
         )
         .await?;
@@ -783,6 +846,7 @@ pub async fn modificar_borrador(
                 asunto: &p.asunto,
                 cuerpo: &p.cuerpo,
                 responde_a: responde_a(p.responde_a.as_deref())?,
+                desde: buzon_de(p.desde.as_deref())?,
             },
         )
         .await?;
@@ -796,7 +860,7 @@ pub async fn modificar_borrador(
     path = "/api/v1/correo/borradores/{id}/enviar",
     tag = "correo",
     security(("sesion_cookie" = []), ("token_bearer" = [])),
-    params(("id" = String, Path, description = "Identificador del borrador")),
+    params(ConsultaBuzon, ("id" = String, Path, description = "Identificador del borrador")),
     responses(
         (status = 201, description = "Correo enviado; `id` es la copia de «enviados»", body = MensajeEnviado),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
@@ -809,11 +873,16 @@ pub async fn modificar_borrador(
 pub async fn enviar_borrador(
     State(estado): State<EstadoApp>,
     actual: SesionActual,
+    Consulta(c): Consulta<ConsultaBuzon>,
     Path(id): Path<String>,
 ) -> Result<Response, ErrorApi> {
     actual.exigir_contrasena_cambiada()?;
     let id = servicio(&estado)
-        .enviar_borrador(&actual.sesion.sujeto, id_de(&id)?)
+        .enviar_borrador(
+            &actual.sesion.sujeto,
+            buzon_de(c.buzon.as_deref())?,
+            id_de(&id)?,
+        )
         .await?;
     let cuerpo = MensajeEnviado { id: id.to_string() };
     Ok((StatusCode::CREATED, Json(cuerpo)).into_response())
@@ -1095,6 +1164,159 @@ pub async fn borrar_regla(
     actual.exigir_contrasena_cambiada()?;
     servicio(&estado)
         .borrar_regla(&actual.sesion.sujeto, id_de_regla(&id)?)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Buzones de departamento (RF-93, PI-87)
+// ---------------------------------------------------------------------------------------------
+
+/// Departamento dueño de un buzón.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct DepartamentoBuzonApi {
+    pub codigo: String,
+    pub nombre: String,
+}
+
+/// Un buzón con el que puede trabajar el usuario.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct BuzonAccesibleApi {
+    /// Identificador, como texto: es el parámetro `buzon` de las demás rutas.
+    pub id: String,
+    pub direccion: String,
+    /// Ausente en el buzón personal.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub departamento: Option<DepartamentoBuzonApi>,
+    /// `activo`, `suspendido` o `baja`.
+    pub estado: String,
+    /// Correos sin leer en la bandeja de entrada.
+    pub no_leidos: u64,
+}
+
+/// Buzón de departamento nuevo.
+#[derive(Deserialize, ToSchema)]
+pub struct PeticionBuzon {
+    /// Código del departamento, por ejemplo `VENT`.
+    pub departamento: String,
+    /// Dirección del buzón, por ejemplo `ventas@amason.example`.
+    pub direccion: String,
+}
+
+/// Estado de un buzón.
+#[derive(Debug, Clone, Copy, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum EstadoBuzonApi {
+    Activo,
+    Suspendido,
+    Baja,
+}
+
+/// Cambio de estado de un buzón.
+#[derive(Deserialize, ToSchema)]
+pub struct PeticionEstadoBuzon {
+    pub estado: EstadoBuzonApi,
+}
+
+/// Buzones con los que puede trabajar el usuario: el suyo (si ya existe) y los de sus
+/// departamentos (permisos `correo.mi_buzon_usar` y `correo.buzon_departamento_usar`, RF-93).
+#[utoipa::path(
+    get,
+    path = "/api/v1/correo/buzones",
+    tag = "correo",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    responses(
+        (status = 200, description = "Buzones accesibles", body = [BuzonAccesibleApi]),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin correo corporativo", body = crate::error::Problema)
+    )
+)]
+pub async fn listar_buzones(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+) -> Result<Json<Vec<BuzonAccesibleApi>>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let buzones = servicio(&estado).mis_buzones(&actual.sesion.sujeto).await?;
+    Ok(Json(
+        buzones
+            .into_iter()
+            .map(|b| BuzonAccesibleApi {
+                id: b.id.to_string(),
+                direccion: b.direccion,
+                departamento: b.departamento.map(|d| DepartamentoBuzonApi {
+                    codigo: d.codigo,
+                    nombre: d.nombre,
+                }),
+                estado: b.estado,
+                no_leidos: b.no_leidos,
+            })
+            .collect(),
+    ))
+}
+
+/// Crea el buzón de un departamento (permiso `correo.cuentas_gestionar`, RF-93, PI-87).
+#[utoipa::path(
+    post,
+    path = "/api/v1/correo/buzones",
+    tag = "correo",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    request_body = PeticionBuzon,
+    responses(
+        (status = 201, description = "Buzón creado", body = MensajeEnviado),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 409, description = "La dirección es de un trabajador o de otro buzón", body = crate::error::Problema),
+        (status = 422, description = "Departamento o dirección no válidos", body = crate::error::Problema)
+    )
+)]
+pub async fn crear_buzon(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Cuerpo(p): Cuerpo<PeticionBuzon>,
+) -> Result<Response, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let id = servicio(&estado)
+        .crear_buzon_de_departamento(&actual.sesion.sujeto, &p.departamento, &p.direccion)
+        .await?;
+    let cuerpo = MensajeEnviado { id: id.to_string() };
+    Ok((StatusCode::CREATED, Json(cuerpo)).into_response())
+}
+
+/// Activa, suspende o da de baja un buzón, personal o de departamento
+/// (permiso `correo.cuentas_gestionar`, PI-87). Su correo se conserva (RNF-08).
+#[utoipa::path(
+    patch,
+    path = "/api/v1/correo/buzones/{id}",
+    tag = "correo",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("id" = String, Path, description = "Identificador del buzón")),
+    request_body = PeticionEstadoBuzon,
+    responses(
+        (status = 204, description = "Estado cambiado"),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "No existe", body = crate::error::Problema),
+        (status = 409, description = "Ya estaba en ese estado", body = crate::error::Problema)
+    )
+)]
+pub async fn cambiar_estado_buzon(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(id): Path<String>,
+    Cuerpo(p): Cuerpo<PeticionEstadoBuzon>,
+) -> Result<StatusCode, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let id = buzon_de(Some(&id))?.unwrap_or_default();
+    servicio(&estado)
+        .cambiar_estado_de_buzon(
+            &actual.sesion.sujeto,
+            id,
+            match p.estado {
+                EstadoBuzonApi::Activo => EstadoBuzon::Activo,
+                EstadoBuzonApi::Suspendido => EstadoBuzon::Suspendido,
+                EstadoBuzonApi::Baja => EstadoBuzon::Baja,
+            },
+        )
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }

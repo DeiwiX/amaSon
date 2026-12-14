@@ -12,15 +12,10 @@ use nucleo::{ErrorNucleo, Resultado};
 
 use crate::dominio::{self, Carpeta, MAXIMO_CUERPO, MAXIMO_DESTINATARIOS};
 use crate::mensajes::{
-    Envio, Fallo, destinatarios, entregar, es_borrador, exigir_activo, hilo_de_respuesta,
-    nuevo_id_de_borrador,
+    Envio, Fallo, destinatarios, entregar, es_borrador, hilo_de_respuesta, nuevo_id_de_borrador,
 };
-use crate::permiso;
 use crate::repositorio::{self as repo, DatosMensaje, FilaMensaje};
-use crate::servicio::{
-    ServicioCorreo, asegurar_buzon, denegar_envio, puede_usar_su_buzon, sin_buzon,
-    trabajador_actual,
-};
+use crate::servicio::{ServicioCorreo, buzon_para_escribir, denegar_envio, trabajador_actual};
 
 /// Contenido de un borrador. Todo puede ir vacío.
 #[derive(Debug, Clone, Default)]
@@ -29,8 +24,10 @@ pub struct Borrador<'a> {
     pub cc: &'a [String],
     pub asunto: &'a str,
     pub cuerpo: &'a str,
-    /// Correo del propio buzón al que responde.
+    /// Correo del buzón al que responde.
     pub responde_a: Option<u64>,
+    /// Buzón de departamento en el que se guarda; `None` = el propio (RF-93).
+    pub desde: Option<u64>,
 }
 
 /// Destinatarios de un borrador: con formato válido, sin repetir y sin exigir ninguno.
@@ -73,12 +70,8 @@ impl ServicioCorreo {
         let lista = destinatarios_de_borrador(b)?;
         let mut tx = self.pool.begin().await?;
         let matriz = interfaz::matriz_vigente(&mut tx).await?;
-        if !puede_usar_su_buzon(&matriz, actor) {
-            return Err(sin_buzon());
-        }
         let yo = trabajador_actual(&mut tx, actor).await?;
-        let buzon = asegurar_buzon(&mut tx, &yo, actor.usuario_id).await?;
-        exigir_activo(&buzon)?;
+        let (buzon, nombre) = buzon_para_escribir(&mut tx, &matriz, actor, &yo, b.desde).await?;
         let hilo = hilo_de_respuesta(&mut tx, buzon.id, b.responde_a).await?;
         let message_id = nuevo_id_de_borrador()?;
         let id = repo::crear_mensaje(
@@ -98,7 +91,7 @@ impl ServicioCorreo {
             },
         )
         .await?;
-        guardar_participantes(&mut tx, id, &buzon.direccion, &yo.nombre, &lista).await?;
+        guardar_participantes(&mut tx, id, &buzon.direccion, &nombre, &lista).await?;
         tx.commit().await?;
         Ok(id)
     }
@@ -115,11 +108,8 @@ impl ServicioCorreo {
         let lista = destinatarios_de_borrador(b)?;
         let mut tx = self.pool.begin().await?;
         let matriz = interfaz::matriz_vigente(&mut tx).await?;
-        if !puede_usar_su_buzon(&matriz, actor) {
-            return Err(sin_buzon());
-        }
         let yo = trabajador_actual(&mut tx, actor).await?;
-        let buzon = asegurar_buzon(&mut tx, &yo, actor.usuario_id).await?;
+        let (buzon, nombre) = buzon_para_escribir(&mut tx, &matriz, actor, &yo, b.desde).await?;
         let fila = borrador_del_buzon(&mut tx, buzon.id, mensaje_id).await?;
         let hilo = match b.responde_a {
             Some(_) => hilo_de_respuesta(&mut tx, buzon.id, b.responde_a).await?,
@@ -136,7 +126,7 @@ impl ServicioCorreo {
         )
         .await?;
         repo::borrar_participantes(&mut tx, fila.id).await?;
-        guardar_participantes(&mut tx, fila.id, &buzon.direccion, &yo.nombre, &lista).await?;
+        guardar_participantes(&mut tx, fila.id, &buzon.direccion, &nombre, &lista).await?;
         tx.commit().await?;
         Ok(())
     }
@@ -144,15 +134,22 @@ impl ServicioCorreo {
     /// Envía un borrador (permiso `correo.mi_buzon_usar`). Se comprueba como un correo nuevo;
     /// si algo no se admite, el borrador sigue como estaba. Devuelve el identificador de la
     /// copia que queda en «enviados».
-    pub async fn enviar_borrador(&self, actor: &Sujeto, mensaje_id: u64) -> Resultado<u64> {
+    pub async fn enviar_borrador(
+        &self,
+        actor: &Sujeto,
+        buzon: Option<u64>,
+        mensaje_id: u64,
+    ) -> Resultado<u64> {
         let mut tx = self.pool.begin().await?;
         let matriz = interfaz::matriz_vigente(&mut tx).await?;
-        if !puede_usar_su_buzon(&matriz, actor) {
-            return Err(denegar_envio(tx, actor, permiso::MI_BUZON_USAR).await);
-        }
         let yo = trabajador_actual(&mut tx, actor).await?;
-        let buzon = asegurar_buzon(&mut tx, &yo, actor.usuario_id).await?;
-        exigir_activo(&buzon)?;
+        let (buzon, nombre) = match buzon_para_escribir(&mut tx, &matriz, actor, &yo, buzon).await {
+            Ok(b) => b,
+            Err(ErrorNucleo::Prohibido { permiso }) => {
+                return Err(denegar_envio(tx, actor, &permiso).await);
+            }
+            Err(e) => return Err(e),
+        };
         let fila = borrador_del_buzon(&mut tx, buzon.id, mensaje_id).await?;
         let participantes = repo::participantes(&mut tx, &[fila.id]).await?;
         let por_papel = |papel: &str| -> Vec<String> {
@@ -168,7 +165,7 @@ impl ServicioCorreo {
         // Si el borrador no responde a nada, su hilo es su propio identificador.
         let hilo = fila.hilo_id.clone().filter(|h| *h != fila.message_id);
         let envio = Envio {
-            yo: &yo,
+            nombre: &nombre,
             buzon: &buzon,
             asunto: &asunto,
             cuerpo: &cuerpo,

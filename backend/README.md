@@ -41,8 +41,9 @@ responden, aceptan o rechazan en `/api/v1/terceros/solicitudes`. Antes pasa el f
 (RF-99, `modulos/correo/src/filtro.rs`): reglas que gestiona administración en
 `/api/v1/correo/reglas` y una puntuación **[PROVISIONAL]** con umbral en el parámetro
 `correo.umbral_spam`; el spam de un colaborador va a su carpeta de spam y el de un desconocido no
-abre solicitud. Faltan los buzones de departamento, los adjuntos y el límite de peticiones de la
-ruta pública. Se activan con
+abre solicitud. Los buzones de departamento (RF-93) los crea administración en
+`/api/v1/correo/buzones` y los usan los trabajadores del departamento con el parámetro `buzon`
+(o `desde` al escribir). Faltan los adjuntos y el límite de peticiones de la ruta pública. Se activan con
 `AMASON_MODULOS=ident,docs,terceros,puntos,correo`.
 
 ## Estructura

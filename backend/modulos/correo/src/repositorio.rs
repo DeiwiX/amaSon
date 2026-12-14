@@ -20,20 +20,146 @@ pub struct FilaBuzon {
     pub id: u64,
     pub direccion: String,
     pub estado: String,
+    /// Titular, si es personal.
+    pub usuario_id: Option<u64>,
+    /// Departamento, si es de departamento (RF-93).
+    pub departamento_id: Option<u64>,
 }
+
+const SELECT_BUZON: &str = "SELECT id, direccion, CAST(estado AS CHAR) AS estado, usuario_id, \
+     departamento_id FROM correo_buzon";
 
 /// Buzón personal de un usuario, si ya existe.
 pub async fn buzon_de_usuario(
     conexion: &mut MySqlConnection,
     usuario_id: u64,
 ) -> Resultado<Option<FilaBuzon>> {
-    Ok(sqlx::query_as::<_, FilaBuzon>(
-        "SELECT id, direccion, CAST(estado AS CHAR) AS estado FROM correo_buzon \
-         WHERE usuario_id = ? ORDER BY id LIMIT 1",
+    let mut consulta = QueryBuilder::new(SELECT_BUZON);
+    consulta
+        .push(" WHERE usuario_id = ")
+        .push_bind(usuario_id)
+        .push(" ORDER BY id LIMIT 1");
+    Ok(consulta
+        .build_query_as::<FilaBuzon>()
+        .fetch_optional(conexion)
+        .await?)
+}
+
+/// Un buzón por su identificador.
+pub async fn buzon_por_id(conexion: &mut MySqlConnection, id: u64) -> Resultado<Option<FilaBuzon>> {
+    let mut consulta = QueryBuilder::new(SELECT_BUZON);
+    consulta.push(" WHERE id = ").push_bind(id);
+    Ok(consulta
+        .build_query_as::<FilaBuzon>()
+        .fetch_optional(conexion)
+        .await?)
+}
+
+/// El buzón de departamento con esa dirección, si existe.
+pub async fn buzon_de_departamento_por_direccion(
+    conexion: &mut MySqlConnection,
+    direccion: &str,
+) -> Resultado<Option<FilaBuzon>> {
+    let mut consulta = QueryBuilder::new(SELECT_BUZON);
+    consulta
+        .push(" WHERE departamento_id IS NOT NULL AND direccion = ")
+        .push_bind(direccion.to_string());
+    Ok(consulta
+        .build_query_as::<FilaBuzon>()
+        .fetch_optional(conexion)
+        .await?)
+}
+
+/// Buzones de departamento, por dirección. Con `departamentos`, solo los de esos.
+pub async fn buzones_de_departamento(
+    conexion: &mut MySqlConnection,
+    departamentos: Option<&[u64]>,
+) -> Resultado<Vec<FilaBuzon>> {
+    let mut consulta = QueryBuilder::new(SELECT_BUZON);
+    consulta.push(" WHERE departamento_id IS NOT NULL");
+    if let Some(ids) = departamentos {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        consulta.push(" AND departamento_id IN (");
+        let mut lista = consulta.separated(", ");
+        for id in ids {
+            lista.push_bind(*id);
+        }
+        consulta.push(")");
+    }
+    consulta.push(" ORDER BY direccion");
+    Ok(consulta
+        .build_query_as::<FilaBuzon>()
+        .fetch_all(conexion)
+        .await?)
+}
+
+/// Buzones de departamento activos cuya dirección contiene el texto.
+pub async fn buscar_buzones_de_departamento(
+    conexion: &mut MySqlConnection,
+    texto: Option<&str>,
+    limite: u32,
+) -> Resultado<Vec<FilaBuzon>> {
+    let mut consulta = QueryBuilder::new(SELECT_BUZON);
+    consulta.push(" WHERE departamento_id IS NOT NULL AND estado = 'activo'");
+    if let Some(t) = texto {
+        let patron = format!(
+            "%{}%",
+            t.replace('\\', "\\\\")
+                .replace('%', "\\%")
+                .replace('_', "\\_")
+        );
+        consulta.push(" AND direccion LIKE ").push_bind(patron);
+    }
+    consulta
+        .push(" ORDER BY direccion LIMIT ")
+        .push_bind(limite);
+    Ok(consulta
+        .build_query_as::<FilaBuzon>()
+        .fetch_all(conexion)
+        .await?)
+}
+
+/// Crea un buzón de departamento. Devuelve `None` si la dirección ya está en uso.
+pub async fn crear_buzon_de_departamento(
+    conexion: &mut MySqlConnection,
+    direccion: &str,
+    departamento_id: u64,
+    creado_por: u64,
+) -> Resultado<Option<u64>> {
+    let r = sqlx::query(
+        "INSERT INTO correo_buzon (direccion, departamento_id, creado_por) VALUES (?, ?, ?)",
     )
-    .bind(usuario_id)
-    .fetch_optional(conexion)
-    .await?)
+    .bind(direccion)
+    .bind(departamento_id)
+    .bind(creado_por)
+    .execute(conexion)
+    .await;
+    match r {
+        Ok(r) => Ok(Some(r.last_insert_id())),
+        Err(sqlx::Error::Database(e)) if e.is_unique_violation() => Ok(None),
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// Cambia el estado de un buzón (`activo`, `suspendido` o `baja`).
+pub async fn cambiar_estado_de_buzon(
+    conexion: &mut MySqlConnection,
+    buzon_id: u64,
+    estado: &str,
+    por: u64,
+) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE correo_buzon SET estado = ?, actualizado_en = UTC_TIMESTAMP(3), \
+         actualizado_por = ? WHERE id = ?",
+    )
+    .bind(estado)
+    .bind(por)
+    .bind(buzon_id)
+    .execute(conexion)
+    .await?;
+    Ok(())
 }
 
 /// Crea el buzón personal de un usuario. Devuelve `None` si la dirección ya está en uso.

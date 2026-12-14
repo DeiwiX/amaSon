@@ -191,6 +191,15 @@
         "operationId": "enviar_borrador",
         "parameters": [
           {
+            "name": "buzon",
+            "in": "query",
+            "description": "Identificador de un buzón de departamento (ver `GET /correo/buzones`). Sin él, el propio.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "id",
             "in": "path",
             "description": "Identificador del borrador",
@@ -332,6 +341,218 @@
         ]
       }
     },
+    "/api/v1/correo/buzones": {
+      "get": {
+        "tags": [
+          "correo"
+        ],
+        "summary": "Buzones con los que puede trabajar el usuario: el suyo (si ya existe) y los de sus\ndepartamentos (permisos `correo.mi_buzon_usar` y `correo.buzon_departamento_usar`, RF-93).",
+        "operationId": "listar_buzones",
+        "responses": {
+          "200": {
+            "description": "Buzones accesibles",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BuzonAccesibleApi"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin correo corporativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "correo"
+        ],
+        "summary": "Crea el buzón de un departamento (permiso `correo.cuentas_gestionar`, RF-93, PI-87).",
+        "operationId": "crear_buzon",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionBuzon"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Buzón creado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MensajeEnviado"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "La dirección es de un trabajador o de otro buzón",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Departamento o dirección no válidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/correo/buzones/{id}": {
+      "patch": {
+        "tags": [
+          "correo"
+        ],
+        "summary": "Activa, suspende o da de baja un buzón, personal o de departamento\n(permiso `correo.cuentas_gestionar`, PI-87). Su correo se conserva (RNF-08).",
+        "operationId": "cambiar_estado_buzon",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador del buzón",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionEstadoBuzon"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Estado cambiado"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya estaba en ese estado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/correo/carpetas": {
       "get": {
         "tags": [
@@ -339,6 +560,17 @@
         ],
         "summary": "Cuántos correos hay en cada carpeta del buzón y cuántos sin leer\n(permiso `correo.mi_buzon_usar`). Vienen todas las carpetas, también las vacías.",
         "operationId": "totales_por_carpeta",
+        "parameters": [
+          {
+            "name": "buzon",
+            "in": "query",
+            "description": "Identificador de un buzón de departamento (ver `GET /correo/buzones`). Sin él, el propio.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Totales de cada carpeta",
@@ -511,6 +743,15 @@
         "summary": "Lista una carpeta del buzón, del correo más reciente al más antiguo\n(permiso `correo.mi_buzon_usar`).",
         "operationId": "listar_mensajes",
         "parameters": [
+          {
+            "name": "buzon",
+            "in": "query",
+            "description": "Identificador de un buzón de departamento. Sin él, el propio (RF-93).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "carpeta",
             "in": "query",
@@ -711,6 +952,15 @@
         "operationId": "leer_mensaje",
         "parameters": [
           {
+            "name": "buzon",
+            "in": "query",
+            "description": "Identificador de un buzón de departamento (ver `GET /correo/buzones`). Sin él, el propio.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "id",
             "in": "path",
             "description": "Identificador del correo",
@@ -779,6 +1029,15 @@
         "description": "No lo borra: se puede restaurar.",
         "operationId": "enviar_a_papelera",
         "parameters": [
+          {
+            "name": "buzon",
+            "in": "query",
+            "description": "Identificador de un buzón de departamento (ver `GET /correo/buzones`). Sin él, el propio.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "id",
             "in": "path",
@@ -850,6 +1109,15 @@
         "summary": "Marca un correo como leído o no leído, o como destacado o no\n(permiso `correo.mi_buzon_usar`).",
         "operationId": "marcar_mensaje",
         "parameters": [
+          {
+            "name": "buzon",
+            "in": "query",
+            "description": "Identificador de un buzón de departamento (ver `GET /correo/buzones`). Sin él, el propio.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "id",
             "in": "path",
@@ -934,6 +1202,15 @@
         "operationId": "consultar_hilo",
         "parameters": [
           {
+            "name": "buzon",
+            "in": "query",
+            "description": "Identificador de un buzón de departamento (ver `GET /correo/buzones`). Sin él, el propio.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "id",
             "in": "path",
             "description": "Identificador de un correo de la conversación",
@@ -1007,6 +1284,15 @@
         "description": "Sacar un correo del spam a la entrada es marcarlo como «no es spam». Los borradores y lo que\nestá en la papelera no se mueven así.",
         "operationId": "mover_mensaje",
         "parameters": [
+          {
+            "name": "buzon",
+            "in": "query",
+            "description": "Identificador de un buzón de departamento (ver `GET /correo/buzones`). Sin él, el propio.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "id",
             "in": "path",
@@ -1100,6 +1386,15 @@
         "summary": "Saca un correo de la papelera y lo devuelve a su carpeta (permiso `correo.mi_buzon_usar`).",
         "operationId": "restaurar_mensaje",
         "parameters": [
+          {
+            "name": "buzon",
+            "in": "query",
+            "description": "Identificador de un buzón de departamento (ver `GET /correo/buzones`). Sin él, el propio.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "id",
             "in": "path",
@@ -7084,6 +7379,46 @@
           }
         }
       },
+      "BuzonAccesibleApi": {
+        "type": "object",
+        "description": "Un buzón con el que puede trabajar el usuario.",
+        "required": [
+          "id",
+          "direccion",
+          "estado",
+          "no_leidos"
+        ],
+        "properties": {
+          "departamento": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DepartamentoBuzonApi",
+                "description": "Ausente en el buzón personal."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "direccion": {
+            "type": "string"
+          },
+          "estado": {
+            "type": "string",
+            "description": "`activo`, `suspendido` o `baja`."
+          },
+          "id": {
+            "type": "string",
+            "description": "Identificador, como texto: es el parámetro `buzon` de las demás rutas."
+          },
+          "no_leidos": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Correos sin leer en la bandeja de entrada.",
+            "minimum": 0
+          }
+        }
+      },
       "BuzonApi": {
         "type": "object",
         "description": "El buzón del trabajador.",
@@ -7361,6 +7696,22 @@
           }
         }
       },
+      "DepartamentoBuzonApi": {
+        "type": "object",
+        "description": "Departamento dueño de un buzón.",
+        "required": [
+          "codigo",
+          "nombre"
+        ],
+        "properties": {
+          "codigo": {
+            "type": "string"
+          },
+          "nombre": {
+            "type": "string"
+          }
+        }
+      },
       "DepartamentoCatalogo": {
         "type": "object",
         "description": "Departamento.",
@@ -7549,6 +7900,15 @@
             "minimum": 0
           }
         }
+      },
+      "EstadoBuzonApi": {
+        "type": "string",
+        "description": "Estado de un buzón.",
+        "enum": [
+          "activo",
+          "suspendido",
+          "baja"
+        ]
       },
       "Fichero": {
         "type": "string",
@@ -8339,6 +8699,13 @@
           "cuerpo": {
             "type": "string"
           },
+          "desde": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Buzón de departamento en el que se guarda (RF-93). Sin él, el propio. Al modificar se\nusa para localizar el borrador."
+          },
           "para": {
             "type": "array",
             "items": {
@@ -8351,6 +8718,24 @@
               "null"
             ],
             "description": "Identificador del correo del propio buzón al que responde. Al modificar, hay que\nvolver a enviarlo si se quiere conservar."
+          }
+        }
+      },
+      "PeticionBuzon": {
+        "type": "object",
+        "description": "Buzón de departamento nuevo.",
+        "required": [
+          "departamento",
+          "direccion"
+        ],
+        "properties": {
+          "departamento": {
+            "type": "string",
+            "description": "Código del departamento, por ejemplo `VENT`."
+          },
+          "direccion": {
+            "type": "string",
+            "description": "Dirección del buzón, por ejemplo `ventas@amason.example`."
           }
         }
       },
@@ -8517,6 +8902,13 @@
             "type": "string",
             "description": "Texto del correo, sin formato."
           },
+          "desde": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Buzón de departamento desde el que se escribe (RF-93). Sin él, el propio."
+          },
           "para": {
             "type": "array",
             "items": {
@@ -8530,6 +8922,18 @@
               "null"
             ],
             "description": "Identificador del correo del propio buzón al que se responde."
+          }
+        }
+      },
+      "PeticionEstadoBuzon": {
+        "type": "object",
+        "description": "Cambio de estado de un buzón.",
+        "required": [
+          "estado"
+        ],
+        "properties": {
+          "estado": {
+            "$ref": "#/components/schemas/EstadoBuzonApi"
           }
         }
       },

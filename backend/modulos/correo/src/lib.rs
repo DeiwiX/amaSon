@@ -7,8 +7,8 @@
 //! Estado: el buzón personal de cada trabajador (enviar, carpetas con sus totales, leído,
 //! destacado, archivo, papelera y conversaciones), los borradores ([`borradores`]), la entrada
 //! de correo externo con el filtro de spam ([`filtro`], RF-99) y sus reglas ([`reglas`]); lo de
-//! remitentes no registrados entra en las solicitudes (RF-98). Faltan los buzones de
-//! departamento y los adjuntos.
+//! remitentes no registrados entra en las solicitudes (RF-98), y los buzones de departamento
+//! ([`buzones`], RF-93). Faltan los adjuntos.
 //!
 //! Las migraciones son copia fiel del modelo de datos de referencia
 //! (`docs/bd/modelo/sql/08_correo.sql`) y siembran los permisos y las concesiones de las filas
@@ -23,6 +23,7 @@
 //! El módulo no sabe nada de HTTP: sus rutas se montan en el crate `api`.
 
 pub mod borradores;
+pub mod buzones;
 pub mod catalogo;
 pub mod dominio;
 pub mod filtro;

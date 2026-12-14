@@ -26,8 +26,9 @@ use crate::repositorio::{
     self as repo, DatosMensaje, FilaBuzon, FilaMensaje, FilaParticipante, FiltroMensajes,
 };
 use crate::servicio::{
-    Pagina, ServicioCorreo, activo, asegurar_buzon, denegar_envio, puede_usar_su_buzon, sin_buzon,
-    trabajador_actual, validar_paginacion,
+    Pagina, ServicioCorreo, activo, asegurar_buzon, buzon_para_escribir, denegar_envio,
+    departamento_de, elegir_buzon, puede_usar_su_buzon, sin_buzon, trabajador_actual,
+    validar_paginacion,
 };
 use crate::{CODIGO, permiso};
 
@@ -67,6 +68,8 @@ pub struct NuevoCorreo<'a> {
     pub cuerpo: &'a str,
     /// Correo del propio buzón al que se responde: el nuevo entra en su conversación.
     pub responde_a: Option<u64>,
+    /// Buzón de departamento desde el que se escribe; `None` = el propio (RF-93).
+    pub desde: Option<u64>,
 }
 
 /// Correo que llega de fuera de amaSón (formulario público «Escribir a amaSón», PI-86).
@@ -109,6 +112,8 @@ pub struct TotalCarpeta {
 /// Filtros y página de una carpeta.
 #[derive(Debug, Clone)]
 pub struct FiltroCarpeta<'a> {
+    /// Buzón de departamento; `None` = el propio (RF-93).
+    pub buzon: Option<u64>,
     pub carpeta: Carpeta,
     pub solo_no_leidos: bool,
     /// Texto contenido en el asunto, el texto o los participantes.
@@ -122,6 +127,7 @@ pub struct FiltroCarpeta<'a> {
 impl Default for FiltroCarpeta<'_> {
     fn default() -> Self {
         Self {
+            buzon: None,
             carpeta: Carpeta::Entrada,
             solo_no_leidos: false,
             buscar: None,
@@ -246,6 +252,25 @@ pub(crate) fn destinatarios(
     Ok(lista)
 }
 
+/// Destinatario de un correo.
+enum Para {
+    Trabajador(Trabajador),
+    /// Buzón de departamento, con el nombre del departamento.
+    Departamento(FilaBuzon, Option<String>),
+    /// Colaborador validado o contacto de confianza: el correo no sale del sistema (PI-86).
+    Externo,
+}
+
+impl Para {
+    fn nombre(&self) -> Option<&str> {
+        match self {
+            Para::Trabajador(t) => Some(&t.nombre),
+            Para::Departamento(_, n) => n.as_deref(),
+            Para::Externo => None,
+        }
+    }
+}
+
 /// Por qué no se ha podido enviar un correo.
 pub(crate) enum Fallo {
     Error(ErrorNucleo),
@@ -261,23 +286,13 @@ impl From<ErrorNucleo> for Fallo {
 
 /// Lo que se envía, ya validado.
 pub(crate) struct Envio<'a> {
-    pub yo: &'a Trabajador,
+    /// Nombre con el que firma el remitente.
+    pub nombre: &'a str,
     pub buzon: &'a FilaBuzon,
     pub asunto: &'a str,
     pub cuerpo: &'a str,
     /// Conversación a la que pertenece; `None` si empieza una nueva.
     pub hilo: Option<String>,
-}
-
-/// Error si el buzón no admite correo.
-pub(crate) fn exigir_activo(buzon: &FilaBuzon) -> Resultado<()> {
-    if activo(buzon) {
-        Ok(())
-    } else {
-        Err(ErrorNucleo::Conflicto(
-            "tu buzón no está activo; habla con administración".into(),
-        ))
-    }
 }
 
 /// Conversación del correo al que se responde, que tiene que estar en el buzón.
@@ -305,8 +320,9 @@ pub(crate) async fn entregar(
     envio: &Envio<'_>,
     lista: Vec<(&'static str, String)>,
 ) -> Result<u64, Fallo> {
-    // A quién va: trabajadores (se les entrega) o externos admitidos (queda en «enviados»).
-    let mut entregas: Vec<(&'static str, String, Option<Trabajador>)> = Vec::new();
+    // A quién va: trabajadores y buzones de departamento (se les entrega) o externos admitidos
+    // (queda en «enviados»).
+    let mut entregas: Vec<(&'static str, String, Para)> = Vec::new();
     for (papel, direccion) in lista {
         if direccion == envio.buzon.direccion {
             return Err(
@@ -314,7 +330,15 @@ pub(crate) async fn entregar(
             );
         }
         if let Some(t) = interfaz::trabajador_por_correo(tx, &direccion).await? {
-            entregas.push((papel, direccion, Some(t)));
+            entregas.push((papel, direccion, Para::Trabajador(t)));
+            continue;
+        }
+        if let Some(b) = repo::buzon_de_departamento_por_direccion(tx, &direccion).await? {
+            let nombre = match b.departamento_id {
+                Some(d) => departamento_de(tx, d).await?.map(|(_, n)| n),
+                None => None,
+            };
+            entregas.push((papel, direccion, Para::Departamento(b, nombre)));
             continue;
         }
         let clases = repo::clases_de_externo(tx, &direccion).await?;
@@ -329,20 +353,16 @@ pub(crate) async fn entregar(
         if solo_confianza && !matriz.puede(actor, permiso::EXTERNO_USAR, None) {
             return Err(Fallo::Denegado(permiso::EXTERNO_USAR));
         }
-        entregas.push((papel, direccion, None));
+        entregas.push((papel, direccion, Para::Externo));
     }
 
     let message_id = nuevo_message_id()?;
     let hilo = envio.hilo.clone().unwrap_or_else(|| message_id.clone());
     let momento = Utc::now();
     let mut participantes: Vec<(&str, &str, Option<&str>)> =
-        vec![("de", &envio.buzon.direccion, Some(&envio.yo.nombre))];
-    for (papel, direccion, trabajador) in &entregas {
-        participantes.push((
-            papel,
-            direccion,
-            trabajador.as_ref().map(|t| t.nombre.as_str()),
-        ));
+        vec![("de", &envio.buzon.direccion, Some(envio.nombre))];
+    for (papel, direccion, para) in &entregas {
+        participantes.push((papel, direccion, para.nombre()));
     }
 
     let enviado = repo::crear_mensaje(
@@ -364,9 +384,12 @@ pub(crate) async fn entregar(
     .await?;
     repo::crear_participantes(tx, enviado, &participantes).await?;
 
-    for (_, direccion, trabajador) in &entregas {
-        let Some(t) = trabajador else { continue };
-        let buzon = asegurar_buzon(tx, t, actor.usuario_id).await?;
+    for (_, direccion, para) in &entregas {
+        let buzon = match para {
+            Para::Trabajador(t) => asegurar_buzon(tx, t, actor.usuario_id).await?,
+            Para::Departamento(b, _) => b.clone(),
+            Para::Externo => continue,
+        };
         if !activo(&buzon) {
             return Err(
                 ErrorNucleo::Conflicto(format!("el buzón de {direccion} no está activo")).into(),
@@ -474,7 +497,7 @@ impl ServicioCorreo {
         if !puede_usar_su_buzon(&matriz, actor) {
             return Err(sin_buzon());
         }
-        Ok(
+        let mut personas: Vec<Persona> =
             interfaz::buscar_trabajadores(&mut conexion, buscar, MAXIMO_SUGERENCIAS)
                 .await?
                 .into_iter()
@@ -483,8 +506,21 @@ impl ServicioCorreo {
                     correo: t.correo.to_lowercase(),
                     nombre: Some(t.nombre),
                 })
-                .collect(),
-        )
+                .collect();
+        // Buzones de departamento (RF-93): se les escribe como a un trabajador.
+        for b in
+            repo::buscar_buzones_de_departamento(&mut conexion, buscar, MAXIMO_SUGERENCIAS).await?
+        {
+            let nombre = match b.departamento_id {
+                Some(d) => departamento_de(&mut conexion, d).await?.map(|(_, n)| n),
+                None => None,
+            };
+            personas.push(Persona {
+                correo: b.direccion,
+                nombre,
+            });
+        }
+        Ok(personas)
     }
 
     /// Envía un correo desde el buzón del trabajador (permiso `correo.mi_buzon_usar`).
@@ -494,19 +530,25 @@ impl ServicioCorreo {
     pub async fn enviar(&self, actor: &Sujeto, correo: &NuevoCorreo<'_>) -> Resultado<u64> {
         let mut tx = self.pool.begin().await?;
         let matriz = interfaz::matriz_vigente(&mut tx).await?;
-        if !puede_usar_su_buzon(&matriz, actor) {
+        if correo.desde.is_none() && !puede_usar_su_buzon(&matriz, actor) {
             return Err(denegar_envio(tx, actor, permiso::MI_BUZON_USAR).await);
         }
         let yo = trabajador_actual(&mut tx, actor).await?;
         let asunto = dominio::asunto(correo.asunto)?;
         let cuerpo = dominio::cuerpo(correo.cuerpo)?;
         let lista = destinatarios(correo.para, correo.cc)?;
-        let mi_buzon = asegurar_buzon(&mut tx, &yo, actor.usuario_id).await?;
-        exigir_activo(&mi_buzon)?;
-        let hilo = hilo_de_respuesta(&mut tx, mi_buzon.id, correo.responde_a).await?;
+        let (buzon, nombre) =
+            match buzon_para_escribir(&mut tx, &matriz, actor, &yo, correo.desde).await {
+                Ok(b) => b,
+                Err(ErrorNucleo::Prohibido { permiso }) => {
+                    return Err(denegar_envio(tx, actor, &permiso).await);
+                }
+                Err(e) => return Err(e),
+            };
+        let hilo = hilo_de_respuesta(&mut tx, buzon.id, correo.responde_a).await?;
         let envio = Envio {
-            yo: &yo,
-            buzon: &mi_buzon,
+            nombre: &nombre,
+            buzon: &buzon,
             asunto: &asunto,
             cuerpo: &cuerpo,
             hilo,
@@ -566,6 +608,10 @@ impl ServicioCorreo {
             umbral,
         );
         let destinatario = interfaz::trabajador_por_correo(&mut tx, &para).await?;
+        let departamento = match destinatario {
+            Some(_) => None,
+            None => repo::buzon_de_departamento_por_direccion(&mut tx, &para).await?,
+        };
         let registrado = !repo::clases_de_externo(&mut tx, &remitente)
             .await?
             .is_empty();
@@ -604,10 +650,17 @@ impl ServicioCorreo {
                 .await?;
             return Ok(Recepcion::Solicitud);
         }
-        let Some(trabajador) = destinatario else {
-            return Ok(Recepcion::SinDestinatario);
+        let (buzon, nombre_destino) = match (destinatario, departamento) {
+            (Some(t), _) => (asegurar_buzon(&mut tx, &t, t.id).await?, Some(t.nombre)),
+            (None, Some(b)) => {
+                let nombre = match b.departamento_id {
+                    Some(d) => departamento_de(&mut tx, d).await?.map(|(_, n)| n),
+                    None => None,
+                };
+                (b, nombre)
+            }
+            (None, None) => return Ok(Recepcion::SinDestinatario),
         };
-        let buzon = asegurar_buzon(&mut tx, &trabajador, trabajador.id).await?;
         if !activo(&buzon) {
             return Ok(Recepcion::SinDestinatario);
         }
@@ -639,7 +692,7 @@ impl ServicioCorreo {
             copia,
             &[
                 ("de", &remitente, Some(nombre)),
-                ("para", &buzon.direccion, Some(&trabajador.nombre)),
+                ("para", &buzon.direccion, nombre_destino.as_deref()),
             ],
         )
         .await?;
@@ -653,9 +706,13 @@ impl ServicioCorreo {
 
     /// Cuántos correos hay en cada carpeta del buzón, y cuántos sin leer
     /// (permiso `correo.mi_buzon_usar`). Vienen todas las carpetas, también las vacías.
-    pub async fn totales(&self, actor: &Sujeto) -> Resultado<Vec<TotalCarpeta>> {
+    pub async fn totales(
+        &self,
+        actor: &Sujeto,
+        buzon: Option<u64>,
+    ) -> Resultado<Vec<TotalCarpeta>> {
         let mut conexion = self.pool.acquire().await?;
-        let filas = match self.buzon_existente(&mut conexion, actor).await? {
+        let filas = match self.buzon_existente(&mut conexion, actor, buzon).await? {
             Some(buzon_id) => repo::totales_por_carpeta(&mut conexion, buzon_id).await?,
             None => Vec::new(),
         };
@@ -691,7 +748,10 @@ impl ServicioCorreo {
             ));
         }
         let mut conexion = self.pool.acquire().await?;
-        let Some(buzon_id) = self.buzon_existente(&mut conexion, actor).await? else {
+        let Some(buzon_id) = self
+            .buzon_existente(&mut conexion, actor, filtro.buzon)
+            .await?
+        else {
             return Ok(Pagina {
                 datos: Vec::new(),
                 pagina: filtro.pagina,
@@ -724,9 +784,14 @@ impl ServicioCorreo {
     /// Devuelve un correo del buzón, con su texto completo (permiso `correo.mi_buzon_usar`).
     ///
     /// Leerlo no lo marca como leído: eso se hace con [`Self::marcar`].
-    pub async fn leer(&self, actor: &Sujeto, mensaje_id: u64) -> Resultado<Mensaje> {
+    pub async fn leer(
+        &self,
+        actor: &Sujeto,
+        buzon: Option<u64>,
+        mensaje_id: u64,
+    ) -> Resultado<Mensaje> {
         let mut conexion = self.pool.acquire().await?;
-        let fila = match self.buzon_existente(&mut conexion, actor).await? {
+        let fila = match self.buzon_existente(&mut conexion, actor, buzon).await? {
             Some(buzon_id) => {
                 repo::mensaje_de_buzon(&mut conexion, buzon_id, mensaje_id, false).await?
             }
@@ -741,10 +806,15 @@ impl ServicioCorreo {
 
     /// Devuelve la conversación de un correo: todos los del buzón que comparten hilo, del más
     /// antiguo al más reciente y sin los de la papelera (permiso `correo.mi_buzon_usar`).
-    pub async fn hilo(&self, actor: &Sujeto, mensaje_id: u64) -> Resultado<Vec<Mensaje>> {
+    pub async fn hilo(
+        &self,
+        actor: &Sujeto,
+        buzon: Option<u64>,
+        mensaje_id: u64,
+    ) -> Resultado<Vec<Mensaje>> {
         let mut conexion = self.pool.acquire().await?;
         let buzon_id = self
-            .buzon_existente(&mut conexion, actor)
+            .buzon_existente(&mut conexion, actor, buzon)
             .await?
             .ok_or_else(|| ErrorNucleo::NoEncontrado("correo".into()))?;
         let fila = repo::mensaje_de_buzon(&mut conexion, buzon_id, mensaje_id, false)
@@ -762,6 +832,7 @@ impl ServicioCorreo {
     pub async fn marcar(
         &self,
         actor: &Sujeto,
+        buzon: Option<u64>,
         mensaje_id: u64,
         leido: Option<bool>,
         destacado: Option<bool>,
@@ -773,7 +844,7 @@ impl ServicioCorreo {
             ));
         }
         let mut tx = self.pool.begin().await?;
-        let fila = match self.buzon_existente(&mut tx, actor).await? {
+        let fila = match self.buzon_existente(&mut tx, actor, buzon).await? {
             Some(buzon_id) => repo::mensaje_de_buzon(&mut tx, buzon_id, mensaje_id, true).await?,
             None => None,
         }
@@ -784,14 +855,24 @@ impl ServicioCorreo {
     }
 
     /// Envía un correo a la papelera (permiso `correo.mi_buzon_usar`). No lo borra (RNF-08).
-    pub async fn enviar_a_papelera(&self, actor: &Sujeto, mensaje_id: u64) -> Resultado<()> {
-        self.mover(actor, mensaje_id, true).await
+    pub async fn enviar_a_papelera(
+        &self,
+        actor: &Sujeto,
+        buzon: Option<u64>,
+        mensaje_id: u64,
+    ) -> Resultado<()> {
+        self.mover(actor, buzon, mensaje_id, true).await
     }
 
     /// Saca un correo de la papelera y lo devuelve a su carpeta
     /// (permiso `correo.mi_buzon_usar`).
-    pub async fn restaurar(&self, actor: &Sujeto, mensaje_id: u64) -> Resultado<()> {
-        self.mover(actor, mensaje_id, false).await
+    pub async fn restaurar(
+        &self,
+        actor: &Sujeto,
+        buzon: Option<u64>,
+        mensaje_id: u64,
+    ) -> Resultado<()> {
+        self.mover(actor, buzon, mensaje_id, false).await
     }
 
     /// Mueve un correo entre la bandeja de entrada (o «enviados»), el archivo y el spam
@@ -804,11 +885,12 @@ impl ServicioCorreo {
     pub async fn mover_a_carpeta(
         &self,
         actor: &Sujeto,
+        buzon: Option<u64>,
         mensaje_id: u64,
         carpeta: Carpeta,
     ) -> Resultado<()> {
         let mut tx = self.pool.begin().await?;
-        let fila = match self.buzon_existente(&mut tx, actor).await? {
+        let fila = match self.buzon_existente(&mut tx, actor, buzon).await? {
             Some(buzon_id) => repo::mensaje_de_buzon(&mut tx, buzon_id, mensaje_id, true).await?,
             None => None,
         }
@@ -848,9 +930,15 @@ impl ServicioCorreo {
         Ok(())
     }
 
-    async fn mover(&self, actor: &Sujeto, mensaje_id: u64, a_papelera: bool) -> Resultado<()> {
+    async fn mover(
+        &self,
+        actor: &Sujeto,
+        buzon: Option<u64>,
+        mensaje_id: u64,
+        a_papelera: bool,
+    ) -> Resultado<()> {
         let mut tx = self.pool.begin().await?;
-        let fila = match self.buzon_existente(&mut tx, actor).await? {
+        let fila = match self.buzon_existente(&mut tx, actor, buzon).await? {
             Some(buzon_id) => repo::mensaje_de_buzon(&mut tx, buzon_id, mensaje_id, true).await?,
             None => None,
         }
@@ -877,17 +965,16 @@ impl ServicioCorreo {
         Ok(())
     }
 
-    /// Comprueba el permiso y devuelve el buzón del actor, si ya lo tiene.
+    /// Comprueba el permiso y devuelve el buzón con el que trabaja el actor (el suyo, si ya lo
+    /// tiene, o el de departamento indicado), ver [`elegir_buzon`].
     pub(crate) async fn buzon_existente(
         &self,
         conexion: &mut sqlx::MySqlConnection,
         actor: &Sujeto,
+        buzon: Option<u64>,
     ) -> Resultado<Option<u64>> {
         let matriz = interfaz::matriz_vigente(conexion).await?;
-        if !puede_usar_su_buzon(&matriz, actor) {
-            return Err(sin_buzon());
-        }
-        Ok(repo::buzon_de_usuario(conexion, actor.usuario_id)
+        Ok(elegir_buzon(conexion, &matriz, actor, buzon)
             .await?
             .map(|b| b.id))
     }
