@@ -20,6 +20,7 @@ docs = { path = "modulos/docs" }
 terceros = { path = "modulos/terceros" }
 puntos = { path = "modulos/puntos" }
 correo = { path = "modulos/correo" }
+notif = { path = "modulos/notif" }
 # xtask:modulos
 
 axum = "0.8"

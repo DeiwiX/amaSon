@@ -15,6 +15,7 @@ pub mod error;
 pub mod estado;
 pub mod ident;
 pub mod limite;
+pub mod notif;
 pub mod openapi;
 pub mod rutas;
 pub mod terceros;

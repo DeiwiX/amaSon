@@ -86,7 +86,7 @@ npm run permisos         # regenera los permisos desde la matriz aprobada
 
 **Flujo:** `/paquete` → **`/seguimiento/:id`** (público, sin cuenta) → opcionalmente «Iniciar sesión» (`/login`; el ID del paquete ya está guardado).
 
-**Regla de las 7 paradas:** si el paquete va en una ruta de hoy y quedan **menos de 7 paradas pendientes** hasta la suya (incluida), se activa el **seguimiento en directo** y **se envía el aviso** con el enlace al destinatario. El umbral está en `parametro.seguimiento.umbral_paradas`. El aviso se registra una sola vez por envío en `notificacion` (`evento = 'seguimiento_en_directo'`, `canal = 'correo'`, `destino_externo` = email del destinatario).
+**Regla de las 7 paradas:** si el paquete va en una ruta de hoy y quedan **menos de 7 paradas pendientes** hasta la suya (incluida), se activa el **seguimiento en directo** y **se envía el aviso** con el enlace al destinatario. El umbral está en `parametro.seguimiento.umbral_paradas`. El aviso se registra una sola vez por envío en `notif_notificacion` con `notif::interfaz::avisar` (`evento = 'envios.seguimiento_en_directo'`: los eventos llevan delante el módulo que avisa; `canal = 'correo'`, `destino_externo` = email del destinatario).
 - [VALIDAR] El envío real del correo externo no está hecho: el correo de la plataforma es solo interno (RN-19), así que hace falta decidir con qué servicio salen los avisos a clientes.
 - Con 7 o más paradas, la página muestra cuántas quedan y una barra de progreso, y vuelve a consultar cada 30 s hasta que se activa. En directo refresca cada 4 s y, entre actualizaciones, la furgoneta se anima de forma continua por las calles del recorrido (sin saltos).
 

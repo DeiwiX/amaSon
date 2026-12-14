@@ -8,6 +8,7 @@ use crate::docs;
 use crate::error::Problema;
 use crate::estado::InfoModulo;
 use crate::ident;
+use crate::notif;
 use crate::rutas::{self, RespuestaSalud};
 use crate::terceros;
 
@@ -140,7 +141,13 @@ impl Modify for Seguridad {
         correo::cambiar_estado_buzon,
         correo::adjuntar,
         correo::quitar_adjunto,
-        correo::descargar_adjunto
+        correo::descargar_adjunto,
+        notif::listar_avisos,
+        notif::consultar_resumen,
+        notif::consultar_aviso,
+        notif::marcar_leido,
+        notif::marcar_todos_leidos,
+        notif::confirmar_aviso
     ),
     components(schemas(RespuestaSalud, InfoModulo, Problema)),
     modifiers(&Seguridad),
@@ -149,7 +156,8 @@ impl Modify for Seguridad {
         (name = "ident", description = "Sesión, contraseñas, usuarios, roles, permisos, auditoría y parámetros (propuesta, ADR-0010)"),
         (name = "docs", description = "Gestión documental: carpetas por departamento, documentos con versiones, vínculos, búsqueda y papelera (propuesta, ADR-0010)"),
         (name = "terceros", description = "Clientes, proveedores y solicitudes de colaboración (propuesta, ADR-0010)"),
-        (name = "correo", description = "Correo corporativo y mensajería interna: el buzón de cada trabajador (propuesta, ADR-0010)")
+        (name = "correo", description = "Correo corporativo y mensajería interna: el buzón de cada trabajador (propuesta, ADR-0010)"),
+        (name = "notif", description = "Avisos del propio ERP a cada usuario: cambios de estado, cancelaciones, cambios de ruta y alertas (propuesta, ADR-0010)")
     )
 )]
 pub struct DocApi;

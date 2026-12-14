@@ -35,6 +35,7 @@ dependencies = [
  "correo",
  "docs",
  "ident",
+ "notif",
  "nucleo",
  "puntos",
  "serde",
@@ -951,6 +952,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "notif"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "ident",
+ "nucleo",
+ "serde_json",
+ "sqlx",
+ "tokio",
+]
+
+[[package]]
 name = "nu-ansi-term"
 version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1303,6 +1316,7 @@ dependencies = [
  "docs",
  "dotenvy",
  "ident",
+ "notif",
  "nucleo",
  "puntos",
  "terceros",

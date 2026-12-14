@@ -125,7 +125,7 @@ Dependencias según el modelo de datos:
 |---|---|---|---|
 | `ident` | — | Hecho (sesiones, usuarios, roles, permisos, auditoría, parámetros) | 12,83 |
 | `docs` | ident | Carpetas, documentos con versiones, vínculos, búsqueda y papelera; `docs::interfaz` para ficheros de otros módulos | 12,00 |
-| `notif` | ident | Por hacer | 7,50 |
+| `notif` | ident | Avisos de cada usuario e interfaz para que otros módulos avisen | 7,50 |
 | `terceros` | ident, docs | Fichas de clientes y proveedores, cola de solicitudes | 9,33 |
 | `puntos` | terceros, ident | Tablas y permisos; faltan casos de uso | 7,17 |
 | `correo` | ident, docs, terceros, puntos | Buzón de cada trabajador, correo de fuera | 8,17 |
