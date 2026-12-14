@@ -10800,7 +10800,7 @@
           "pedidos"
         ],
         "summary": "Cancela un pedido, también durante el reparto (permiso `pedidos.pedidos_dar_baja`; RF-74).",
-        "description": "**[PROPUESTA]** La cancelación es la baja del pedido: se puede reactivar.",
+        "description": "La cancelación es la baja del pedido: se puede reactivar.",
         "operationId": "cancelar_pedido",
         "parameters": [
           {
@@ -10967,7 +10967,7 @@
           "pedidos"
         ],
         "summary": "Pasa un pedido a otro estado (permiso `pedidos.pedidos_modificar`; PI-12).",
-        "description": "**[PROVISIONAL]** Mientras no lleguen `envios` y `reparto`, los estados se cambian a mano.\nPara cancelar se usa `/cancelar`.",
+        "description": "**[PROVISIONAL] PI-12** Mientras no lleguen `envios` y `reparto`, los estados se cambian a mano\n(aceptado por el Product Owner el 14 dic 2026).\nPara cancelar se usa `/cancelar`.",
         "operationId": "cambiar_estado_pedido",
         "parameters": [
           {

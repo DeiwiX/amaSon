@@ -643,8 +643,8 @@ impl ServicioPedidos {
 
     /// Cancela un pedido, incluso durante el reparto (permiso `pedidos.pedidos_dar_baja`; RF-74).
     ///
-    /// **[PROPUESTA]** La matriz no tiene un permiso «cancelar»: la cancelación es la baja del
-    /// pedido. El motivo queda en la auditoría.
+    /// La matriz no tiene un permiso «cancelar»: la cancelación es la baja del pedido (aceptado
+    /// por el Product Owner el 14 dic 2026). El motivo queda en la auditoría.
     pub async fn cancelar_pedido(
         &self,
         actor: &Sujeto,
