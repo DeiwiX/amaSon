@@ -154,6 +154,7 @@ frontend/
 | `/login`, `/cambiar-contrasena` | Acceso | Público / sesión | RF-14, ADR-0009 |
 | `/panel` | Panel con las opciones del rol | Sesión | RF-14, RF-16, RNF-05 |
 | `/panel/usuarios` | Usuarios y roles: alta de cuentas (`ident.usuarios_crear`), datos, contraseña, baja, reactivación y eliminación (`ident.usuarios_modificar`, `ident.contrasenas_restablecer`, `ident.usuarios_dar_baja`, `ident.usuarios_eliminar`), asignar y retirar roles (`ident.roles_asignar`), conceder y retirar permisos (`ident.permisos_gestionar`), crear roles (`ident.roles_gestionar`) | `ident.usuarios_ver` | RF-04, RF-14, RF-16, RN-17, §8.1 |
+| `/auditoria` | Auditoría: quién hizo qué y cuándo, con filtros por empleado, fechas, acción, módulo y resultado, y el detalle de antes y después (`?usuario=<id>` abre la actividad de una persona; enlace «Actividad» en Usuarios y roles). Administración ve todo y un jefe lo de su departamento: lo decide el servidor | `ident.auditoria_ver` | RF-106, RNF-13, PI-94, P-05, P-11; **[PROVISIONAL, PI-112]** |
 | `/clientes` | Clientes: listado con filtros, ficha, alta, modificación, baja con motivo y reactivación (`terceros.clientes_*`) | `terceros.clientes_ver` | RF-03, RF-114, PI-97, PI-98 |
 | `/proveedores` | Proveedores (los «distribuidores» del dropshipping), en la misma pantalla (`terceros.proveedores_*`) | `terceros.proveedores_ver` | RF-112, RF-114, PI-97, PI-98 |
 | `/correo` | Correo interno y contador de no leídos | Permisos de correo | HU-08, RF-100, RNF-12 |

@@ -53,7 +53,7 @@ export const APP_MODULES: AppModule[] = [
   { id: 'proveedores', title: 'Proveedores', icon: 'factory', permission: 'terceros.proveedores_ver', backendModule: 'terceros', group: 'gestion', route: '/proveedores' },
   { id: 'empleados', title: 'Plantilla', icon: 'badge', permission: 'rrhh.empleados_ver', backendModule: 'rrhh', group: 'administracion' },
   { id: 'usuarios', title: 'Usuarios y roles', icon: 'shield', permission: 'ident.usuarios_ver', backendModule: 'ident', group: 'administracion', route: '/panel/usuarios' },
-  { id: 'auditoria', title: 'Auditoría', icon: 'eye', permission: 'ident.auditoria_ver', backendModule: 'ident', group: 'administracion' },
+  { id: 'auditoria', title: 'Auditoría', icon: 'eye', permission: 'ident.auditoria_ver', backendModule: 'ident', group: 'administracion', route: '/auditoria' },
   { id: 'configuracion', title: 'Configuración', icon: 'gear', permission: 'ident.parametros_gestionar', backendModule: 'ident', group: 'administracion' },
 ];
 

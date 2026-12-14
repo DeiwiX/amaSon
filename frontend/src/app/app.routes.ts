@@ -103,6 +103,14 @@ export const routes: Routes = [
     loadComponent: () => import('./features/docs/docs.page').then((m) => m.DocsPage),
   },
   {
+    // Auditoría: qué hace cada empleado y cuándo (RF-106, PI-94). [PROVISIONAL, PI-112]
+    path: 'auditoria',
+    title: 'Auditoría · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'ident.auditoria_ver' },
+    loadComponent: () => import('./features/auditoria/auditoria.page').then((m) => m.AuditoriaPage),
+  },
+  {
     path: 'panel/usuarios',
     title: 'Usuarios y roles · amaSón',
     canActivate: [authGuard, permissionGuard],

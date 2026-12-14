@@ -54,13 +54,15 @@ export class UsersPage {
   protected readonly filter = signal('');
   protected readonly canSeeRoles = computed(() => this.auth.hasPermission('ident.permisos_ver'));
   protected readonly canAssign = computed(() => this.auth.hasPermission('ident.roles_asignar'));
+  /** Enlace «Actividad» de cada empleado a su auditoría (RF-106). */
+  protected readonly canAudit = computed(() => this.auth.hasPermission('ident.auditoria_ver'));
   protected readonly canGrant = computed(() => this.auth.hasPermission('ident.permisos_gestionar'));
   protected readonly canManageRoles = computed(() => this.auth.hasPermission('ident.roles_gestionar'));
   protected readonly canCreateUser = computed(() => this.auth.hasPermission('ident.usuarios_crear'));
   protected readonly canManageAccount = computed(() =>
     ['ident.usuarios_modificar', 'ident.contrasenas_restablecer', 'ident.usuarios_dar_baja', 'ident.usuarios_eliminar'].some((p) => this.auth.hasPermission(p)),
   );
-  protected readonly hasActions = computed(() => this.canAssign() || this.canManageAccount());
+  protected readonly hasActions = computed(() => this.canAssign() || this.canManageAccount() || this.canAudit());
   protected readonly newUserOpen = signal(false);
   protected readonly accountUserId = signal<string | null>(null);
   protected readonly accountUser = computed(() => this.users().find((u) => u.id === this.accountUserId()) ?? null);
