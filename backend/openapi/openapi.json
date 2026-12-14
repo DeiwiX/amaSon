@@ -10,6 +10,268 @@
     "version": "1.0.0"
   },
   "paths": {
+    "/api/v1/correo/borradores": {
+      "post": {
+        "tags": [
+          "correo"
+        ],
+        "summary": "Guarda un borrador nuevo (permiso `correo.mi_buzon_usar`).",
+        "operationId": "crear_borrador",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionBorrador"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Borrador guardado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MensajeEnviado"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin correo corporativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "El buzón no está activo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Algún dato no es válido; `campo` dice cuál",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/correo/borradores/{id}": {
+      "put": {
+        "tags": [
+          "correo"
+        ],
+        "summary": "Sustituye el contenido de un borrador (permiso `correo.mi_buzon_usar`).",
+        "operationId": "modificar_borrador",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador del borrador",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionBorrador"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Borrador guardado"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin correo corporativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No está en su buzón",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No es un borrador o está en la papelera",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Algún dato no es válido; `campo` dice cuál",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/correo/borradores/{id}/enviar": {
+      "post": {
+        "tags": [
+          "correo"
+        ],
+        "summary": "Envía un borrador (permiso `correo.mi_buzon_usar`), con las mismas reglas que un correo\nnuevo. El borrador desaparece y el correo queda en «enviados».",
+        "operationId": "enviar_borrador",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador del borrador",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Correo enviado; `id` es la copia de «enviados»",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MensajeEnviado"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin correo corporativo o sin permiso para ese destinatario",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No está en su buzón",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No es un borrador, o un buzón no está activo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Falta algo (destinatario, texto) o un destinatario no se admite",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/correo/buzon": {
       "get": {
         "tags": [
@@ -51,6 +313,58 @@
           },
           "409": {
             "description": "Falta cambiar la contraseña inicial",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/correo/carpetas": {
+      "get": {
+        "tags": [
+          "correo"
+        ],
+        "summary": "Cuántos correos hay en cada carpeta del buzón y cuántos sin leer\n(permiso `correo.mi_buzon_usar`). Vienen todas las carpetas, también las vacías.",
+        "operationId": "totales_por_carpeta",
+        "responses": {
+          "200": {
+            "description": "Totales de cada carpeta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TotalCarpetaApi"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin correo corporativo",
             "content": {
               "application/json": {
                 "schema": {
@@ -684,6 +998,100 @@
         ]
       }
     },
+    "/api/v1/correo/mensajes/{id}/mover": {
+      "post": {
+        "tags": [
+          "correo"
+        ],
+        "summary": "Mueve un correo entre la entrada (o «enviados»), el archivo y el spam\n(permiso `correo.mi_buzon_usar`).",
+        "description": "Sacar un correo del spam a la entrada es marcarlo como «no es spam». Los borradores y lo que\nestá en la papelera no se mueven así.",
+        "operationId": "mover_mensaje",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador del correo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionMover"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Correo movido"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin correo corporativo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El correo no está en su buzón",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya está en esa carpeta, o es un borrador o está en la papelera",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Ese correo no puede ir a esa carpeta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/correo/mensajes/{id}/restaurar": {
       "post": {
         "tags": [
@@ -738,6 +1146,269 @@
           },
           "409": {
             "description": "No estaba en la papelera",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/correo/reglas": {
+      "get": {
+        "tags": [
+          "correo"
+        ],
+        "summary": "Lista las reglas del filtro del correo externo, por orden de aplicación\n(permiso `correo.reglas_gestionar`, RF-99).",
+        "operationId": "listar_reglas",
+        "responses": {
+          "200": {
+            "description": "Reglas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ReglaApi"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "correo"
+        ],
+        "summary": "Crea una regla del filtro (permiso `correo.reglas_gestionar`, RF-99).",
+        "operationId": "crear_regla",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionRegla"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Regla creada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReglaCreada"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Algún dato no es válido; `campo` dice cuál",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/correo/reglas/{id}": {
+      "delete": {
+        "tags": [
+          "correo"
+        ],
+        "summary": "Borra una regla del filtro (permiso `correo.reglas_gestionar`, RF-99). Queda en la auditoría.",
+        "operationId": "borrar_regla",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la regla",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Regla borrada"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "correo"
+        ],
+        "summary": "Cambia una regla del filtro; para dejar de aplicarla sin borrarla, `activa: false`\n(permiso `correo.reglas_gestionar`, RF-99).",
+        "operationId": "modificar_regla",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la regla",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionCambiosRegla"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Regla cambiada"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Algún dato no es válido; `campo` dice cuál",
             "content": {
               "application/json": {
                 "schema": {
@@ -4563,6 +5234,17 @@
   },
   "components": {
     "schemas": {
+      "AccionReglaApi": {
+        "type": "string",
+        "description": "Qué hace una regla.",
+        "enum": [
+          "a_spam",
+          "permitir",
+          "archivar",
+          "marcar_leido",
+          "bloquear"
+        ]
+      },
       "AmbitoApi": {
         "type": "string",
         "description": "Sobre qué datos vale un permiso concedido.",
@@ -4699,6 +5381,18 @@
             "type": "string"
           }
         }
+      },
+      "CarpetaApi": {
+        "type": "string",
+        "description": "Carpeta del buzón.",
+        "enum": [
+          "entrada",
+          "enviados",
+          "borradores",
+          "archivo",
+          "spam",
+          "papelera"
+        ]
       },
       "ClienteCreado": {
         "type": "object",
@@ -4856,6 +5550,40 @@
           }
         }
       },
+      "CondicionApi": {
+        "type": "object",
+        "description": "Condición de una regla: se cumple si se cumplen todos los criterios indicados (al menos uno).",
+        "properties": {
+          "asunto": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Texto contenido en el asunto (sin distinguir mayúsculas)."
+          },
+          "dominio": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Dominio del remitente, con sus subdominios."
+          },
+          "remitente": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Dirección exacta del remitente."
+          },
+          "texto": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Texto contenido en el cuerpo (sin distinguir mayúsculas)."
+          }
+        }
+      },
       "DepartamentoCatalogo": {
         "type": "object",
         "description": "Departamento.",
@@ -4970,6 +5698,7 @@
           "extracto",
           "momento",
           "carpeta",
+          "borrador",
           "leido",
           "destacado"
         ],
@@ -4977,9 +5706,13 @@
           "asunto": {
             "type": "string"
           },
+          "borrador": {
+            "type": "boolean",
+            "description": "`true` si es un borrador (en «borradores» o descartado a la papelera)."
+          },
           "carpeta": {
             "type": "string",
-            "description": "`entrada`, `enviados` o `papelera`."
+            "description": "`entrada`, `enviados`, `borradores`, `archivo`, `spam` o `papelera`."
           },
           "cc": {
             "type": "array",
@@ -5607,6 +6340,37 @@
           }
         }
       },
+      "PeticionBorrador": {
+        "type": "object",
+        "description": "Contenido de un borrador. Todo puede ir vacío; los destinatarios se comprueban al enviarlo.",
+        "properties": {
+          "asunto": {
+            "type": "string"
+          },
+          "cc": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "cuerpo": {
+            "type": "string"
+          },
+          "para": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "responde_a": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Identificador del correo del propio buzón al que responde. Al modificar, hay que\nvolver a enviarlo si se quiere conservar."
+          }
+        }
+      },
       "PeticionCambiarParametro": {
         "type": "object",
         "description": "Nuevo valor de un parámetro.",
@@ -5637,6 +6401,51 @@
             "type": "string",
             "format": "password",
             "description": "Entre 10 y 128 caracteres y distinta del correo."
+          }
+        }
+      },
+      "PeticionCambiosRegla": {
+        "type": "object",
+        "description": "Cambios en una regla. Lo que no se envía no se toca.",
+        "properties": {
+          "accion": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AccionReglaApi"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "activa": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "condicion": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CondicionApi"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "nombre": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "prioridad": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -5905,6 +6714,19 @@
           }
         }
       },
+      "PeticionMover": {
+        "type": "object",
+        "description": "Carpeta a la que se mueve un correo.",
+        "required": [
+          "carpeta"
+        ],
+        "properties": {
+          "carpeta": {
+            "$ref": "#/components/schemas/CarpetaApi",
+            "description": "Lo recibido: `entrada`, `archivo` o `spam`. Lo enviado: `enviados` o `archivo`."
+          }
+        }
+      },
       "PeticionNuevoCliente": {
         "type": "object",
         "description": "Datos para dar de alta un cliente.",
@@ -6081,6 +6903,42 @@
           "motivo": {
             "type": "string",
             "description": "Motivo, obligatorio (hasta 500 caracteres)."
+          }
+        }
+      },
+      "PeticionRegla": {
+        "type": "object",
+        "description": "Regla nueva.",
+        "required": [
+          "nombre",
+          "condicion",
+          "accion"
+        ],
+        "properties": {
+          "accion": {
+            "$ref": "#/components/schemas/AccionReglaApi"
+          },
+          "activa": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Por defecto, `true`."
+          },
+          "condicion": {
+            "$ref": "#/components/schemas/CondicionApi"
+          },
+          "nombre": {
+            "type": "string",
+            "description": "Hasta 100 caracteres."
+          },
+          "prioridad": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Entre 0 y 1000; menor se aplica antes. Por defecto, 100."
           }
         }
       },
@@ -6297,6 +7155,77 @@
             "type": "string"
           },
           "telefono": {
+            "type": "string"
+          }
+        }
+      },
+      "ReglaApi": {
+        "type": "object",
+        "description": "Una regla del filtro.",
+        "required": [
+          "id",
+          "nombre",
+          "prioridad",
+          "activa",
+          "creada_en"
+        ],
+        "properties": {
+          "accion": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AccionReglaApi",
+                "description": "Ausente si la acción guardada no se entiende."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "activa": {
+            "type": "boolean"
+          },
+          "condicion": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CondicionApi",
+                "description": "Ausente si la condición guardada no se entiende (la regla no se aplica)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "creada_en": {
+            "type": "string",
+            "description": "En UTC (RFC 3339)."
+          },
+          "id": {
+            "type": "string"
+          },
+          "modificada_en": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "prioridad": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Orden de aplicación: menor primero."
+          }
+        }
+      },
+      "ReglaCreada": {
+        "type": "object",
+        "description": "Regla recién creada.",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
             "type": "string"
           }
         }
@@ -6637,6 +7566,30 @@
           "cliente",
           "comercio"
         ]
+      },
+      "TotalCarpetaApi": {
+        "type": "object",
+        "description": "Correos de una carpeta.",
+        "required": [
+          "carpeta",
+          "total",
+          "no_leidos"
+        ],
+        "properties": {
+          "carpeta": {
+            "$ref": "#/components/schemas/CarpetaApi"
+          },
+          "no_leidos": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
       },
       "UsuarioListado": {
         "type": "object",

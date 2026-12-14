@@ -89,7 +89,6 @@ async fn qa02_limita_la_entrada_publica_de_correo() {
 /// cuáles existen. ADR-0009 pide no revelar si un correo existe. Lo esperado: la misma respuesta
 /// en los dos casos (y descartar o marcar el intento por dentro).
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[ignore = "QA-03: la entrada pública revela si un correo es de un trabajador"]
 async fn qa03_la_entrada_no_revela_si_un_correo_es_de_un_trabajador() {
     let Some(e) = preparar("qa03").await else {
         return;

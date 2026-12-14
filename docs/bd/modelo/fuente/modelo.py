@@ -369,7 +369,7 @@ tabla("correo", "correo_mensaje", "Copia de un correo en un buzón (simulado, PI
        "asunto VARCHAR(998) def='' // Asunto.",
        "cuerpo MEDIUMTEXT // Contenido.",
        "momento FECHAHORA // Envío o recepción.",
-       "carpeta ENUM('entrada','enviados','borradores','spam','papelera') // Carpeta (PI-88).",
+       "carpeta ENUM('entrada','enviados','borradores','spam','papelera','archivo') // Carpeta (PI-88).",
        "puntuacion_spam PCT? // Filtro (RF-99).",
        "leido BOOL def=FALSE",
        "destacado BOOL def=FALSE"],

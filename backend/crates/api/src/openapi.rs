@@ -104,7 +104,16 @@ impl Modify for Seguridad {
         correo::consultar_hilo,
         correo::marcar_mensaje,
         correo::enviar_a_papelera,
-        correo::restaurar_mensaje
+        correo::restaurar_mensaje,
+        correo::mover_mensaje,
+        correo::totales_por_carpeta,
+        correo::crear_borrador,
+        correo::modificar_borrador,
+        correo::enviar_borrador,
+        correo::listar_reglas,
+        correo::crear_regla,
+        correo::modificar_regla,
+        correo::borrar_regla
     ),
     components(schemas(RespuestaSalud, InfoModulo, Problema)),
     modifiers(&Seguridad),
