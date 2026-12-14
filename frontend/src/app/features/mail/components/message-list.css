@@ -70,7 +70,7 @@ h1 { margin: 0; font-size: 20px; font-weight: 800; color: var(--navy); }
 :host(.mobile) .m-count { margin-left: 8px; }
 :host(.mobile) .row { padding-left: 4px; padding-right: 8px; gap: 10px; border-left: 0; align-items: center; }
 /* Hueco final para que el botón «Redactar» no tape el último correo. */
-:host(.mobile) .rows { padding-bottom: 88px; }
+:host(.mobile) .rows { padding-bottom: calc(88px + env(safe-area-inset-bottom)); }
 :host(.mobile) .avatar { margin-top: 0; }
 :host(.mobile) .row::before { display: none; }
 :host(.mobile) .main { padding: 14px 0; gap: 2px; }
