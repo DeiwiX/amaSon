@@ -748,3 +748,174 @@ pub async fn quitar_adjunto(
         .await?;
     Ok(r.rows_affected() > 0)
 }
+
+// ---------------------------------------------------------------------------------------------
+// Cola de envío por SMTP y correo recogido por POP3
+// ---------------------------------------------------------------------------------------------
+
+/// Correo pendiente de salir por SMTP.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaSalida {
+    pub id: u64,
+    /// Copia en «enviados» del remitente.
+    pub mensaje_id: u64,
+    /// Lista JSON de direcciones de fuera.
+    pub destinatarios: String,
+    pub intentos: i16,
+}
+
+/// Pone en la cola de salida la copia enviada de un correo con destinatarios de fuera.
+pub async fn encolar_salida(
+    conexion: &mut MySqlConnection,
+    mensaje_id: u64,
+    destinatarios: &[String],
+    momento: DateTime<Utc>,
+    creado_por: u64,
+) -> Resultado<()> {
+    sqlx::query(
+        "INSERT INTO correo_salida (mensaje_id, destinatarios, proximo_intento, creado_por) \
+         VALUES (?, ?, ?, ?)",
+    )
+    .bind(mensaje_id)
+    .bind(serde_json::Value::from(destinatarios.to_vec()).to_string())
+    .bind(momento)
+    .bind(creado_por)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+/// El siguiente correo que toca enviar, bloqueado hasta el final de la transacción. Los que ya
+/// está enviando otro proceso se saltan (`SKIP LOCKED`).
+pub async fn siguiente_salida(
+    conexion: &mut MySqlConnection,
+    ahora: DateTime<Utc>,
+) -> Resultado<Option<FilaSalida>> {
+    Ok(sqlx::query_as::<_, FilaSalida>(
+        "SELECT id, mensaje_id, destinatarios, intentos FROM correo_salida \
+         WHERE estado = 'pendiente' AND proximo_intento <= ? \
+         ORDER BY proximo_intento, id LIMIT 1 FOR UPDATE SKIP LOCKED",
+    )
+    .bind(ahora)
+    .fetch_optional(conexion)
+    .await?)
+}
+
+/// Marca un correo de la cola como aceptado por el servidor SMTP.
+pub async fn salida_enviada(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    momento: DateTime<Utc>,
+) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE correo_salida SET estado = 'enviado', intentos = intentos + 1, enviado_en = ?, \
+         ultimo_error = NULL, actualizado_en = ? WHERE id = ?",
+    )
+    .bind(momento)
+    .bind(momento)
+    .bind(id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+/// Apunta un intento fallido: se reintenta en `proximo`, o queda en `error` si es definitivo.
+pub async fn salida_fallida(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    error: &str,
+    definitivo: bool,
+    proximo: DateTime<Utc>,
+    momento: DateTime<Utc>,
+) -> Resultado<()> {
+    let error: String = error.chars().take(500).collect();
+    sqlx::query(
+        "UPDATE correo_salida SET estado = ?, intentos = intentos + 1, ultimo_error = ?, \
+         proximo_intento = ?, actualizado_en = ? WHERE id = ?",
+    )
+    .bind(if definitivo { "error" } else { "pendiente" })
+    .bind(error)
+    .bind(proximo)
+    .bind(momento)
+    .bind(id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+/// Situación del envío por SMTP de varias copias: (mensaje, estado).
+pub async fn estados_salida(
+    conexion: &mut MySqlConnection,
+    mensajes: &[u64],
+) -> Resultado<Vec<(u64, String)>> {
+    if mensajes.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut consulta = QueryBuilder::new(
+        "SELECT mensaje_id, CAST(estado AS CHAR) FROM correo_salida WHERE mensaje_id IN (",
+    );
+    let mut lista = consulta.separated(", ");
+    for id in mensajes {
+        lista.push_bind(*id);
+    }
+    consulta.push(")");
+    Ok(consulta
+        .build_query_as::<(u64, String)>()
+        .fetch_all(conexion)
+        .await?)
+}
+
+/// Una copia por su identificador, sin mirar de qué buzón es (para la cola de salida).
+pub async fn mensaje_por_id(
+    conexion: &mut MySqlConnection,
+    id: u64,
+) -> Resultado<Option<FilaMensaje>> {
+    let mut consulta = QueryBuilder::new(SELECT_MENSAJE);
+    consulta.push(" WHERE id = ").push_bind(id);
+    Ok(consulta
+        .build_query_as::<FilaMensaje>()
+        .fetch_optional(conexion)
+        .await?)
+}
+
+/// Indica si el buzón ya tiene un correo con ese identificador (correo recogido dos veces).
+pub async fn existe_message_id(
+    conexion: &mut MySqlConnection,
+    buzon_id: u64,
+    message_id: &str,
+) -> Resultado<bool> {
+    Ok(sqlx::query_scalar::<_, i64>(
+        "SELECT COUNT(*) FROM correo_mensaje WHERE buzon_id = ? AND message_id = ?",
+    )
+    .bind(buzon_id)
+    .bind(message_id)
+    .fetch_one(conexion)
+    .await?
+        > 0)
+}
+
+/// Conversación del buzón a la que pertenece alguno de esos identificadores (cabeceras
+/// `In-Reply-To` y `References` de un correo que llega de fuera).
+pub async fn hilo_de_referencias(
+    conexion: &mut MySqlConnection,
+    buzon_id: u64,
+    referencias: &[String],
+) -> Resultado<Option<String>> {
+    if referencias.is_empty() {
+        return Ok(None);
+    }
+    let mut consulta = QueryBuilder::new(
+        "SELECT COALESCE(hilo_id, message_id) FROM correo_mensaje WHERE buzon_id = ",
+    );
+    consulta.push_bind(buzon_id);
+    consulta.push(" AND message_id IN (");
+    let mut lista = consulta.separated(", ");
+    for r in referencias {
+        lista.push_bind(r.as_str());
+    }
+    consulta.push(") ORDER BY momento DESC LIMIT 1");
+    Ok(consulta
+        .build_query_scalar::<String>()
+        .fetch_optional(conexion)
+        .await?)
+}

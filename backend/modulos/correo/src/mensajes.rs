@@ -6,9 +6,9 @@
 //!   permiso `correo.externo_usar` (RN-20).
 //! - A cualquier otra dirección no se puede escribir.
 //!
-//! El correo es simulado (PI-86): entre trabajadores, el envío deja una copia en «enviados» del
-//! remitente y otra en «entrada» de cada destinatario; lo dirigido a un externo queda solo en
-//! «enviados». Nada se borra: la papelera conserva el correo (RNF-08).
+//! Entre trabajadores, el envío deja una copia en «enviados» del remitente y otra en «entrada»
+//! de cada destinatario; lo dirigido a un externo queda en «enviados» y en la cola de salida por
+//! SMTP ([`crate::salida`]). Nada se borra: la papelera conserva el correo (RNF-08).
 
 use chrono::{DateTime, Utc};
 use ident::interfaz::{self, Trabajador};
@@ -85,6 +85,16 @@ pub struct CorreoExterno<'a> {
     pub cuerpo: &'a str,
 }
 
+/// Cabeceras de un correo recogido por POP3 ([`crate::entrada`]); el formulario público no las
+/// tiene.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Cabeceras {
+    /// `Message-ID` original: evita guardar dos veces el mismo correo.
+    pub message_id: Option<String>,
+    /// `In-Reply-To` y `References`: si responde a un correo del buzón, entra en su conversación.
+    pub referencias: Vec<String>,
+}
+
 /// Qué se ha hecho con un correo que llega de fuera.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Recepcion {
@@ -99,6 +109,8 @@ pub enum Recepcion {
     Spam,
     /// No se entrega: lo bloquea una regla o el remitente se hace pasar por un trabajador.
     Descartado,
+    /// Ya estaba en el buzón: llegó dos veces con el mismo `Message-ID`.
+    Duplicado,
 }
 
 /// Correos de una carpeta.
@@ -162,6 +174,9 @@ pub struct Mensaje {
     pub destacado: bool,
     /// Ficheros adjuntos, guardados en la gestión documental.
     pub adjuntos: Vec<Adjunto>,
+    /// Si va a direcciones de fuera: situación de su envío por SMTP (`pendiente`, `enviado` o
+    /// `error`). Solo en la copia de «enviados» del remitente.
+    pub envio_externo: Option<String>,
 }
 
 /// Fichero adjunto a un correo.
@@ -205,13 +220,15 @@ async fn completar(
     let ids: Vec<u64> = filas.iter().map(|f| f.id).collect();
     let participantes = repo::participantes(conexion, &ids).await?;
     let adjuntos = cargar_adjuntos(conexion, &ids).await?;
-    Ok(montar(filas, participantes, &adjuntos, entero))
+    let salidas = repo::estados_salida(conexion, &ids).await?;
+    Ok(montar(filas, participantes, &adjuntos, &salidas, entero))
 }
 
 fn montar(
     filas: Vec<FilaMensaje>,
     participantes: Vec<FilaParticipante>,
     adjuntos: &[(u64, Adjunto)],
+    salidas: &[(u64, String)],
     entero: bool,
 ) -> Vec<Mensaje> {
     filas
@@ -233,8 +250,13 @@ fn montar(
                 .filter(|(m, _)| *m == f.id)
                 .map(|(_, a)| a.clone())
                 .collect();
+            let envio_externo = salidas
+                .iter()
+                .find(|(m, _)| *m == f.id)
+                .map(|(_, e)| e.clone());
             Mensaje {
                 adjuntos: suyos,
+                envio_externo,
                 id: f.id,
                 borrador,
                 hilo: f.hilo_id.unwrap_or(f.message_id),
@@ -310,7 +332,8 @@ enum Para {
     Trabajador(Trabajador),
     /// Buzón de departamento, con el nombre del departamento.
     Departamento(FilaBuzon, Option<String>),
-    /// Colaborador validado o contacto de confianza: el correo no sale del sistema (PI-86).
+    /// Colaborador validado o contacto de confianza: el correo sale por SMTP desde la cola de
+    /// salida; sin servidor SMTP configurado se queda en ella (PI-86).
     Externo,
 }
 
@@ -440,6 +463,15 @@ pub(crate) async fn entregar(
     repo::crear_participantes(tx, enviado, &participantes).await?;
     for documento in envio.adjuntos {
         repo::crear_adjunto(tx, enviado, *documento).await?;
+    }
+    // Lo que va a direcciones de fuera sale por SMTP desde la cola ([`crate::salida`]).
+    let externos: Vec<String> = entregas
+        .iter()
+        .filter(|(_, _, para)| matches!(para, Para::Externo))
+        .map(|(_, direccion, _)| direccion.clone())
+        .collect();
+    if !externos.is_empty() {
+        repo::encolar_salida(tx, enviado, &externos, momento, actor.usuario_id).await?;
     }
 
     for (_, direccion, para) in &entregas {
@@ -637,6 +669,18 @@ impl ServicioCorreo {
     /// El resultado no se debe mostrar a quien escribe: la ruta pública responde siempre lo
     /// mismo, para no revelar quién está registrado ni qué direcciones existen (ADR-0009).
     pub async fn recibir_externo(&self, correo: &CorreoExterno<'_>) -> Resultado<Recepcion> {
+        self.recibir_externo_con(correo, &Cabeceras::default())
+            .await
+    }
+
+    /// Como [`Self::recibir_externo`], con las cabeceras de un correo recogido por POP3: guarda
+    /// su `Message-ID` (si ya estaba, no lo repite) y lo une a la conversación a la que
+    /// responde.
+    pub async fn recibir_externo_con(
+        &self,
+        correo: &CorreoExterno<'_>,
+        cabeceras: &Cabeceras,
+    ) -> Resultado<Recepcion> {
         let nombre = correo.nombre.trim();
         if nombre.is_empty() || nombre.chars().count() > 150 {
             return Err(ErrorNucleo::validacion(
@@ -731,14 +775,28 @@ impl ServicioCorreo {
             Destino::Archivo => Carpeta::Archivo,
             _ => Carpeta::Entrada,
         };
-        let message_id = nuevo_message_id()?;
+        let message_id = match cabeceras
+            .message_id
+            .as_deref()
+            .and_then(dominio::message_id)
+        {
+            Some(m) => m,
+            None => nuevo_message_id()?,
+        };
+        if repo::existe_message_id(&mut tx, buzon.id, &message_id).await? {
+            // Ya se recogió (por ejemplo, si el servidor POP3 no llegó a borrarlo).
+            return Ok(Recepcion::Duplicado);
+        }
+        let hilo = repo::hilo_de_referencias(&mut tx, buzon.id, &cabeceras.referencias)
+            .await?
+            .unwrap_or_else(|| message_id.clone());
         let copia = repo::crear_mensaje(
             &mut tx,
             &DatosMensaje {
                 buzon_id: buzon.id,
                 sentido: ENTRANTE,
                 message_id: &message_id,
-                hilo_id: &message_id,
+                hilo_id: &hilo,
                 asunto: &asunto,
                 cuerpo: &cuerpo,
                 momento: Utc::now(),

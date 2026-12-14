@@ -81,6 +81,63 @@ impl Default for ConfigLimites {
     }
 }
 
+/// Cómo se protege la conexión con un servidor de correo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SeguridadCorreo {
+    /// Sin cifrar. Solo para el servidor de pruebas local (Mailpit).
+    Ninguna,
+    /// Empieza sin cifrar y pasa a TLS con STARTTLS (SMTP en el puerto 587).
+    StartTls,
+    /// TLS desde el principio (SMTP en el 465, POP3 en el 995).
+    Tls,
+}
+
+/// Servidor de correo (SMTP o POP3). `Debug` oculta la contraseña.
+#[derive(Clone, PartialEq, Eq)]
+pub struct ConfigServidorCorreo {
+    pub servidor: String,
+    pub puerto: u16,
+    pub seguridad: SeguridadCorreo,
+    pub usuario: Option<String>,
+    pub clave: Option<String>,
+}
+
+impl fmt::Debug for ConfigServidorCorreo {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ConfigServidorCorreo")
+            .field("servidor", &self.servidor)
+            .field("puerto", &self.puerto)
+            .field("seguridad", &self.seguridad)
+            .field("usuario", &self.usuario)
+            .field("clave", &self.clave.as_ref().map(|_| "***"))
+            .finish()
+    }
+}
+
+/// Correo con el exterior por SMTP (enviar) y POP3 (recibir).
+///
+/// **[PROPUESTA]** Lo pidió el usuario el 14 dic 2026 y choca con PI-86 («el correo se
+/// simula»): por eso es opcional. Sin `AMASON_SMTP_SERVIDOR` los correos a colaboradores se
+/// quedan en la cola sin salir; sin `AMASON_POP3_SERVIDOR` el correo de fuera solo entra por el
+/// formulario público.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConfigCorreoExterno {
+    pub smtp: Option<ConfigServidorCorreo>,
+    pub pop3: Option<ConfigServidorCorreo>,
+    /// Segundos entre dos pasadas de envío y recogida (`AMASON_CORREO_INTERVALO`).
+    pub intervalo_segundos: u64,
+}
+
+impl Default for ConfigCorreoExterno {
+    fn default() -> Self {
+        Self {
+            smtp: None,
+            pop3: None,
+            intervalo_segundos: 30,
+        }
+    }
+}
+
 /// Configuración completa del servidor.
 #[derive(Debug, Clone)]
 pub struct Configuracion {
@@ -107,6 +164,8 @@ pub struct Configuracion {
     /// desactivada, que es lo predeterminado. Solo se admiten direcciones del propio equipo
     /// porque Telnet no cifra (RNF-05, RNF-17). PI-118.
     pub consola_telnet: Option<SocketAddr>,
+    /// Envío por SMTP y recogida por POP3 del correo con el exterior.
+    pub correo_externo: ConfigCorreoExterno,
 }
 
 impl Configuracion {
@@ -247,6 +306,68 @@ impl Configuracion {
             }
         };
 
+        let servidor_correo = |prefijo: &str,
+                               puerto_defecto: u16,
+                               puerto_tls: u16|
+         -> Resultado<Option<ConfigServidorCorreo>> {
+            let clave_de = |sufijo: &str| format!("AMASON_{prefijo}_{sufijo}");
+            let Some(servidor) = leer(&clave_de("SERVIDOR")) else {
+                return Ok(None);
+            };
+            let seguridad = match leer(&clave_de("SEGURIDAD")).unwrap_or("ninguna") {
+                "ninguna" => SeguridadCorreo::Ninguna,
+                "starttls" => SeguridadCorreo::StartTls,
+                "tls" => SeguridadCorreo::Tls,
+                _ => {
+                    return Err(ErrorNucleo::validacion(
+                        clave_de("SEGURIDAD"),
+                        "debe ser ninguna, starttls o tls",
+                    ));
+                }
+            };
+            // Sin cifrar viajarían en claro la contraseña y el correo: solo con el propio equipo
+            // (Mailpit), como pide RNF-17 (ADR-0013).
+            let local = servidor.eq_ignore_ascii_case("localhost")
+                || servidor
+                    .trim_matches(['[', ']'])
+                    .parse::<std::net::IpAddr>()
+                    .is_ok_and(|ip| ip.is_loopback());
+            if seguridad == SeguridadCorreo::Ninguna && !local {
+                return Err(ErrorNucleo::validacion(
+                    clave_de("SEGURIDAD"),
+                    "sin cifrar solo con un servidor del propio equipo (127.0.0.1, ::1 o localhost); usa starttls o tls",
+                ));
+            }
+            let defecto = if seguridad == SeguridadCorreo::Tls {
+                puerto_tls
+            } else {
+                puerto_defecto
+            };
+            let puerto = u16::try_from(numero(&clave_de("PUERTO"), u64::from(defecto))?)
+                .ok()
+                .filter(|p| *p > 0)
+                .ok_or_else(|| ErrorNucleo::validacion(clave_de("PUERTO"), "puerto no válido"))?;
+            Ok(Some(ConfigServidorCorreo {
+                servidor: servidor.to_string(),
+                puerto,
+                seguridad,
+                usuario: leer(&clave_de("USUARIO")).map(str::to_string),
+                clave: leer(&clave_de("CLAVE")).map(str::to_string),
+            }))
+        };
+        let intervalo_segundos = numero("AMASON_CORREO_INTERVALO", 30)?;
+        if intervalo_segundos == 0 || intervalo_segundos > 86_400 {
+            return Err(ErrorNucleo::validacion(
+                "AMASON_CORREO_INTERVALO",
+                "debe estar entre 1 y 86400 segundos",
+            ));
+        }
+        let correo_externo = ConfigCorreoExterno {
+            smtp: servidor_correo("SMTP", 1025, 465)?,
+            pop3: servidor_correo("POP3", 1110, 995)?,
+            intervalo_segundos,
+        };
+
         Ok(Self {
             entorno,
             direccion,
@@ -263,6 +384,7 @@ impl Configuracion {
             sftp_direccion,
             sftp_clave_host,
             consola_telnet,
+            correo_externo,
         })
     }
 }
@@ -292,6 +414,31 @@ mod pruebas {
         assert_eq!(c.limites, ConfigLimites::default());
         assert_eq!(c.sftp_direccion.map(|d| d.port()), Some(2222));
         assert_eq!(c.sftp_clave_host, PathBuf::from("datos/sftp_clave_host"));
+        assert_eq!(c.correo_externo, ConfigCorreoExterno::default());
+    }
+
+    #[test]
+    fn correo_externo_configurable() {
+        let c = Configuracion::desde_mapa(&mapa(&[
+            ("AMASON_BD_URL", "mysql://h/db"),
+            ("AMASON_SMTP_SERVIDOR", "smtp.example.org"),
+            ("AMASON_SMTP_SEGURIDAD", "tls"),
+            ("AMASON_SMTP_USUARIO", "amason"),
+            ("AMASON_SMTP_CLAVE", "muy-secreta"),
+            ("AMASON_POP3_SERVIDOR", "localhost"),
+            ("AMASON_CORREO_INTERVALO", "10"),
+        ]))
+        .expect("configuración válida");
+        let smtp = c.correo_externo.smtp.clone().expect("smtp");
+        assert_eq!(smtp.puerto, 465);
+        assert_eq!(smtp.seguridad, SeguridadCorreo::Tls);
+        let pop3 = c.correo_externo.pop3.clone().expect("pop3");
+        assert_eq!(
+            (pop3.puerto, pop3.seguridad),
+            (1110, SeguridadCorreo::Ninguna)
+        );
+        assert_eq!(c.correo_externo.intervalo_segundos, 10);
+        assert!(!format!("{c:?}").contains("muy-secreta"));
     }
 
     #[test]
@@ -381,6 +528,9 @@ mod pruebas {
             ("AMASON_REGISTRO_FORMATO", "xml"),
             ("AMASON_LIMITE_SESION_MINUTO", "muchos"),
             ("AMASON_LIMITE_CORREO_ENTRADA_MINUTO", "99999999999"),
+            ("AMASON_CORREO_INTERVALO", "0"),
+            ("AMASON_SMTP_SERVIDOR", "smtp.example.org"),
+            ("AMASON_POP3_SERVIDOR", "192.168.1.10"),
         ] {
             let r = Configuracion::desde_mapa(&mapa(&[("AMASON_BD_URL", "mysql://h/db"), (k, v)]));
             assert!(r.is_err(), "{k}={v} debería rechazarse");

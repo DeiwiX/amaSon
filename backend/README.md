@@ -60,9 +60,8 @@ clientes y de proveedores (alta, consulta, modificación, baja y reactivación, 
 El módulo `correo` (correo corporativo y mensajería interna, RF-95 y RF-100) da a cada trabajador
 su buzón: enviar a otros trabajadores y a colaboradores validados, carpetas de entrada, enviados,
 borradores, archivo, spam y papelera con sus totales, leído, destacado y conversaciones, en
-`/api/v1/correo/...`. El correo es simulado
-(PI-86): no sale nada del sistema. Depende de `puntos` (puntos de recogida). El correo de fuera entra por la ruta pública
-`POST /api/v1/correo/entrada`: el de un colaborador validado se entrega y el de un remitente no
+`/api/v1/correo/...`. Depende de `puntos` (puntos de recogida). El correo de fuera entra por la ruta pública
+`POST /api/v1/correo/entrada` o por POP3 (ver más abajo): el de un colaborador validado se entrega y el de un remitente no
 registrado abre una solicitud de colaboración (RF-98), que administración y los jefes consultan,
 responden, aceptan o rechazan en `/api/v1/terceros/solicitudes`. Antes pasa el filtro de spam
 (RF-99, `modulos/correo/src/filtro.rs`): reglas que gestiona administración en
@@ -75,6 +74,36 @@ abre solicitud. Los buzones de departamento (RF-93) los crea administración en
 (`correo_adjunto` → `docs_documento`); hasta 20 por correo y 25 MB en total **[PROVISIONAL]**
 (PI-88). Se activan con
 `AMASON_MODULOS=ident,docs,terceros,puntos,correo`.
+
+**Correo con el exterior por SMTP y POP3** (`modulos/correo/src/salida.rs`, `entrada.rs` y
+`pop3.rs`). **[PROPUESTA]** Lo pidió el usuario el 14 dic 2026 y choca con PI-86 («el correo se
+simula»), así que es opcional: sin configurar, todo sigue simulado.
+
+- *Salida (SMTP).* Lo que se escribe a un colaborador validado o a un contacto de confianza deja
+  una fila en la cola `correo_salida` en la misma transacción del envío. El servidor la vacía cada
+  `AMASON_CORREO_INTERVALO` segundos (30 por defecto): arma el correo estándar (MIME, con los
+  adjuntos y el mismo `Message-ID` que en amaSón) y lo entrega a `AMASON_SMTP_SERVIDOR`. El sobre
+  solo lleva las direcciones de fuera; a los trabajadores se les entrega dentro. Si falla se
+  reintenta con espera creciente (1, 2, 4… minutos, hasta una hora; 10 intentos
+  **[PROVISIONAL]**); una respuesta 5xx lo deja en `error`. La copia de «enviados» trae
+  `envio_externo` (`pendiente`, `enviado` o `error`).
+- *Entrada (POP3).* Con `AMASON_POP3_SERVIDOR`, el servidor lee esa cuenta cada intervalo y cada
+  correo dirigido a un trabajador o a un buzón de departamento pasa por la misma entrada que el
+  formulario público: filtro de spam y reglas, buzón del trabajador si es de un colaborador y cola
+  de solicitudes si es de un desconocido. Si responde a un correo enviado desde amaSón entra en su
+  conversación; si llega dos veces no se repite. Lo recogido se borra del servidor; lo que no es
+  para amaSón, lo enviado por el propio amaSón (`Message-ID` `…@amason>`) y lo ilegible se deja
+  allí. **[PROVISIONAL]** Los adjuntos de fuera aún no se guardan (el texto avisa de cuántos
+  traía); máximo 30 MB por correo. Se usa POP3 y no IMAP: basta para vaciar una cuenta y es más
+  sencillo (RNF-03).
+- *Servidores.* `AMASON_SMTP_*` y `AMASON_POP3_*`: `SERVIDOR`, `PUERTO`, `SEGURIDAD`
+  (`ninguna`, `starttls` o `tls`), `USUARIO` y `CLAVE` (ver `despliegue/.env.example`). Sin
+  cifrar (`ninguna`) solo se admite un servidor del propio equipo: la configuración lo rechaza si
+  no (RNF-17, ADR-0013). En local,
+  Mailpit (`docker compose`) hace de los dos: SMTP en el 1025, POP3 en el 1110 y bandeja web en
+  http://localhost:8025, donde se ve lo que sale y desde donde se puede simular lo que entra
+  enviándole un correo por SMTP a una dirección de amaSón. `cargo run -p servidor -- correo` hace
+  una pasada y termina, para probar la configuración.
 
 **Límite de peticiones por IP** (`crates/api/src/limite.rs`, QA-01 y QA-02). El inicio de sesión
 (`POST /api/v1/ident/sesion`, ADR-0009) y la entrada pública de correo
@@ -98,8 +127,8 @@ críticos que piden confirmación (cancelaciones y cambios de ruta, RF-55 y PI-1
 con «leer todos» y su confirmación queda en la auditoría. El tiempo real (RNF-12) va por el canal
 WebSocket `/api/v1/eventos` (ADR-0010): envía cada aviso nuevo y el resumen cuando cambia. Los
 avisos llegan al momento si el módulo que los crea llama a `notif::interfaz::anunciar` después de
-confirmar su transacción, y si no, en la comprobación del canal cada 5 segundos. Provisional: el
-correo a externos es simulado (PI-86) y el módulo que avisa pasa los textos ya resueltos hasta
+confirmar su transacción, y si no, en la comprobación del canal cada 5 segundos. Provisional: los
+avisos a externos no salen por correo (PI-86) y el módulo que avisa pasa los textos ya resueltos hasta
 que haya contenidos en la BD (RF-139).
 Solo depende de `ident`: `AMASON_MODULOS=ident,notif`.
 
@@ -156,7 +185,7 @@ Necesitas Rust estable ([rustup](https://rustup.rs)) y, para los servicios auxil
 
 1. Copia `despliegue/.env.example` a `despliegue/.env` y a `backend/.env`, y rellena
    `AMASON_BD_URL` con los datos de la MariaDB. **No subas `.env` al repositorio.**
-2. Servicios auxiliares (correo simulado y almacenamiento de documentos):
+2. Servicios auxiliares (servidor de correo de pruebas Mailpit y almacenamiento de documentos):
    `docker compose -f ../despliegue/docker-compose.yml --env-file ../despliegue/.env up -d`.
    Añade `--profile bd` si quieres una MariaDB local en lugar de la proporcionada.
 3. Desde `backend/`:
@@ -167,6 +196,7 @@ Necesitas Rust estable ([rustup](https://rustup.rs)) y, para los servicios auxil
 | `cargo run -p servidor -- migrar` | Aplica las migraciones pendientes y termina |
 | `cargo run -p servidor -- openapi > openapi/openapi.json` | Regenera el contrato |
 | `cargo run -p servidor -- alta-superadmin <correo> "<Nombre>"` | Crea el primer superadministrador; pide la contraseña por la entrada estándar |
+| `cargo run -p servidor -- correo` | Una pasada de envío por SMTP y recogida por POP3 (con `AMASON_SMTP_*` o `AMASON_POP3_*`) |
 | `cargo test --workspace` | Pruebas |
 | `cargo fmt --all` y `cargo clippy --workspace --all-targets -- -D warnings` | Formato y lint, como en CI |
 

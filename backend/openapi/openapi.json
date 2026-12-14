@@ -15515,6 +15515,13 @@
           "destacado": {
             "type": "boolean"
           },
+          "envio_externo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Solo en la copia de «enviados» de un correo con destinatarios de fuera: cómo va su\nenvío por SMTP (`pendiente`, `enviado` o `error`). Sin servidor SMTP configurado se queda\nen `pendiente` (PI-86)."
+          },
           "extracto": {
             "type": "string",
             "description": "Comienzo del texto, en una línea."

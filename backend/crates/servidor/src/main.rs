@@ -7,15 +7,20 @@
 //! - `amason openapi`: escribe el contrato OpenAPI por la salida estándar.
 //! - `amason alta-superadmin <correo> "<Nombre>"`: crea el primer superadministrador de una
 //!   instalación nueva. La contraseña se lee de la entrada estándar, nunca de los argumentos.
+//! - `amason correo`: hace una pasada de envío por SMTP y de recogida por POP3 y termina (para
+//!   probar la configuración `AMASON_SMTP_*` y `AMASON_POP3_*`). Con `servir`, la pasada se
+//!   repite sola cada `AMASON_CORREO_INTERVALO` segundos.
 //!
 //! Con `AMASON_CONSOLA_TELNET=127.0.0.1:2323`, `servir` abre además la consola Telnet de
 //! diagnóstico de solo lectura (ver `consola.rs`, RNF-17, PI-118).
 
 mod consola;
 
+use std::collections::HashSet;
 use std::net::SocketAddr;
 use std::process::ExitCode;
 use std::sync::Arc;
+use std::time::Duration;
 
 use api::estado::{EstadoApp, InfoModulo, PoolBd};
 use nucleo::config::{Configuracion, Entorno, FormatoRegistro};
@@ -93,9 +98,18 @@ async fn servir(cfg: Configuracion) -> Resultado<()> {
     let limites = api::LimitesPeticiones::new(&cfg.limites);
     tracing::info!(limites = ?cfg.limites, "límites de peticiones por IP");
     // Ficheros de la gestión documental (provisional en disco hasta MinIO, D-08).
-    api::docs::fijar_almacen(docs::almacen::Almacen::new(
-        cfg.directorio_documentos.clone(),
-    ));
+    let almacen = docs::almacen::Almacen::new(cfg.directorio_documentos.clone());
+    api::docs::fijar_almacen(almacen.clone());
+    if cfg.modulos_activos.iter().any(|m| m == correo::CODIGO) {
+        let externo = CorreoExterno::new(&cfg, pool.clone(), almacen)?;
+        if externo.configurado() {
+            tokio::spawn(externo.repetir(cfg.correo_externo.intervalo_segundos));
+        } else {
+            tracing::info!(
+                "sin AMASON_SMTP_SERVIDOR ni AMASON_POP3_SERVIDOR: el correo con el exterior sigue simulado (PI-86)"
+            );
+        }
+    }
 
     // Acceso SFTP a la gestión documental (RF-141, PI-117), con las mismas reglas que la API.
     let sftp_activo = modulos.iter().any(|m| m.codigo == "docs");
@@ -156,6 +170,88 @@ async fn servir(cfg: Configuracion) -> Resultado<()> {
         .map_err(|e| ErrorNucleo::Interno(e.to_string()))
 }
 
+/// Envío por SMTP y recogida por POP3 del correo con el exterior (módulo `correo`).
+struct CorreoExterno {
+    servicio: correo::servicio::ServicioCorreo,
+    smtp: Option<correo::salida::EnviadorSmtp>,
+    pop3: Option<nucleo::config::ConfigServidorCorreo>,
+    almacen: docs::almacen::Almacen,
+    /// Correos que se dejan en el servidor POP3, para no descargarlos en cada pasada.
+    vistos: HashSet<String>,
+}
+
+impl CorreoExterno {
+    fn new(cfg: &Configuracion, pool: PoolBd, almacen: docs::almacen::Almacen) -> Resultado<Self> {
+        let smtp = match &cfg.correo_externo.smtp {
+            Some(c) => Some(correo::salida::EnviadorSmtp::new(c)?),
+            None => None,
+        };
+        tracing::info!(smtp = ?cfg.correo_externo.smtp, pop3 = ?cfg.correo_externo.pop3, "correo con el exterior");
+        Ok(Self {
+            servicio: correo::servicio::ServicioCorreo::new(pool),
+            smtp,
+            pop3: cfg.correo_externo.pop3.clone(),
+            almacen,
+            vistos: HashSet::new(),
+        })
+    }
+
+    fn configurado(&self) -> bool {
+        self.smtp.is_some() || self.pop3.is_some()
+    }
+
+    /// Una pasada: primero envía la cola y luego recoge. Un fallo de uno no impide el otro.
+    async fn pasada(&mut self) -> Resultado<()> {
+        let mut fallo = None;
+        if let Some(smtp) = &self.smtp {
+            match self.servicio.enviar_cola(smtp, &self.almacen).await {
+                Ok(r) if r == Default::default() => {}
+                Ok(r) => tracing::info!(resumen = ?r, "cola de salida SMTP"),
+                Err(e) => {
+                    tracing::warn!(error = %e, "fallo al enviar la cola por SMTP");
+                    fallo = Some(e);
+                }
+            }
+        }
+        if let Some(pop3) = &self.pop3 {
+            match self.servicio.recoger_pop3(pop3, &mut self.vistos).await {
+                Ok(r) if r.recogidos == 0 => {}
+                Ok(r) => tracing::info!(resumen = ?r, "correo recogido por POP3"),
+                Err(e) => {
+                    tracing::warn!(error = %e, "fallo al recoger el correo por POP3");
+                    fallo = Some(e);
+                }
+            }
+        }
+        fallo.map_or(Ok(()), Err)
+    }
+
+    async fn repetir(mut self, segundos: u64) {
+        let mut reloj = tokio::time::interval(Duration::from_secs(segundos));
+        reloj.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            reloj.tick().await;
+            let _ = self.pasada().await;
+        }
+    }
+}
+
+/// Orden `amason correo`: una pasada de envío y recogida.
+async fn correo_una_vez(cfg: Configuracion) -> Resultado<()> {
+    let pool = bd::crear_pool(&cfg.bd)?;
+    let almacen = docs::almacen::Almacen::new(cfg.directorio_documentos.clone());
+    let mut externo = CorreoExterno::new(&cfg, pool, almacen)?;
+    if !externo.configurado() {
+        return Err(ErrorNucleo::validacion(
+            "AMASON_SMTP_SERVIDOR",
+            "configura AMASON_SMTP_SERVIDOR o AMASON_POP3_SERVIDOR (ver .env.example)",
+        ));
+    }
+    externo.pasada().await?;
+    println!("Pasada de correo hecha (detalle en el registro).");
+    Ok(())
+}
+
 async fn migrar(cfg: Configuracion) -> Resultado<()> {
     let registro = registrar_modulos()?;
     let activos = registro.resolver(&cfg.modulos_activos)?;
@@ -206,9 +302,10 @@ async fn ejecutar(orden: &str, args: &[String]) -> Resultado<()> {
         "servir" => servir(cfg).await,
         "migrar" => migrar(cfg).await,
         "alta-superadmin" => alta_superadmin(cfg, args).await,
+        "correo" => correo_una_vez(cfg).await,
         otra => Err(ErrorNucleo::validacion(
             "orden",
-            format!("«{otra}» no existe; usa servir, migrar, openapi o alta-superadmin"),
+            format!("«{otra}» no existe; usa servir, migrar, openapi, alta-superadmin o correo"),
         )),
     }
 }
