@@ -4,7 +4,7 @@ fecha: 2026-12-14
 entrega: MER_amaSon_v0.3GRUPO2.drawio (9 páginas por módulo, 65 entidades dibujadas contando las copias, sin citas a supuestos)
 base_de_la_entrega: Enunciado de la base de datos v0.3
 referencia: Modelo de datos de referencia AMS-BD-MOD v1.0-borrador y enunciado v0.5
-cuaderno: amaSon_ejercicios_BD_grupo2_v1.pdf (AMS-BD-EJE v1, grupo 2, 37 ejercicios)
+enunciado_para_el_grupo: amaSon_enunciado_BD_v0.5_grupo2.pdf (enunciado v0.5 completo con 27 aclaraciones sobre esta entrega)
 ---
 
 # Revisión de la entrega 1 · MER v0.3 (grupo 2)
@@ -19,33 +19,33 @@ Como en el grupo 1, faltan el modelo relacional y la normalización.
 
 ## 2. Errores y carencias
 
-| # | Dónde | Qué está mal | Ejercicio |
-|---|---|---|---|
-| G1 | Todas las páginas | Claves ajenas como atributos del E-R. Unas veces repiten una relación dibujada; otras no tienen relación: el artículo de la línea de pedido, la dirección del almacén, el envío del albarán, el pedido de venta del de compra, la parada del intento, la ruta de la posición, la carpeta padre, el autor del mensaje. | EJ-01 |
-| G2 | Todas las relaciones | Solo hay razón (1:N, N:M), sin participación mínima. No se puede expresar un envío sin cliente (S-36), una auditoría sin usuario (S-06) ni un albarán sin envío de amaSón (S-29). | EJ-02 |
-| G3 | Varias entidades | Atributos que agrupan varios datos o esconden relaciones: «fechas», «horas», «dimensiones», «nombre/razón_social», «envío/pedido», «dirección/punto», «factura/envío/devolución», «usuario/destino», «cliente/proveedor». | EJ-03 |
-| G4 | Cliente, Proveedor, Albarán, Paquete, Repartidor | Repetidas en varias páginas con atributos distintos (Proveedor tiene NIF único y condiciones en la pág. 2 y no en la 3). Ningún elemento cita su supuesto. | EJ-04 |
-| G5 | Pág. 1 · Usuario | La nota habla de especializar Usuario en Empleado, Cliente o Punto, pero el diagrama solo une Usuario con Empleado. En el enunciado no es una jerarquía: cada uno tiene como mucho un usuario y cada usuario es como mucho de uno (S-02). | EJ-05 |
-| G6 | Pág. 1 · Usuario_rol | El departamento y quién concedió el rol son texto, no relaciones (S-04). Rol–Permiso N:M sin departamento ni alcance (S-05, cambio de la v0.5). | EJ-06, EJ-31 |
-| G7 | Pág. 2 · Solicitud_alta | Cuelga de Cliente: quien pide el alta aún no es cliente. Falta la ficha que se crea al aprobar, y «revisada_por» es texto (S-13, S-16). | EJ-07, EJ-34 |
-| G8 | Pág. 2 · Punto_recogida | Aislado: sin dirección, horario, capacidad, custodia ni comisión, y sin relación con envíos, paquetes o paradas (S-15, S-17). | EJ-08 |
-| G9 | Pág. 2 · Cliente y Proveedor | Faltan las condiciones de facturación y pago del cliente (S-11). Proveedor las resume en un atributo. La baja es una marca sin fecha ni motivo. | EJ-09 |
-| G10 | Pág. 3 · Artículo y Alerta_stock | El impuesto es un atributo del artículo: falta el tipo de impuesto con su vigencia (S-20). La alerta no está ligada al almacén (S-24). | EJ-10 |
-| G11 | Pág. 4–6 · Albarán, Devolución, Factura | Albarán y Devolución guardan el cliente, que ya se conoce por el pedido o el envío original (S-29, S-42). Factura–Albarán es N:M, pero un albarán va en una sola factura (S-30). | EJ-11, EJ-24 |
-| G12 | Pág. 6 · Envío | Origen, destino y tarifa son atributos. No hay entidades de tarifa ni de tipo de paquete (S-34, S-36). «cancelado» duplica Cancelación. El código de verificación se guarda en claro. | EJ-12, EJ-27 |
-| G13 | Pág. 6–7 · Paquete y Vehículo | El QR es la clave de Paquete y la matrícula, la de Vehículo. Si se reetiqueta un paquete o se cambia una matrícula, habría que tocar todas sus referencias (S-37, S-46). Es el mismo error que el E9 del grupo 1. | EJ-13 |
-| G14 | Pág. 6 · Intento_entrega | Falta la verificación de la entrega (receptor, documento cifrado, firma con SHA-256), que la v0.3 ya pedía. No se ve dónde queda la negativa a firmar (S-53, S-54). | EJ-14 |
-| G15 | Pág. 6 · Devolución y Cancelación | Apuntan a «envío/pedido». La devolución no está unida al envío que la devuelve (S-42, S-43, S-45). | EJ-15 |
-| G16 | Pág. 8 · Carpeta y Versión | La carpeta padre es un atributo y no se indica el algoritmo de la huella (S-58, S-60). | EJ-16 |
-| G17 | Pág. 8 · Buzón, Notificación | Buzón sin titular y con tipo interno/externo (que la v0.5 quita). Falta el círculo de confianza. Notificación sin relación con el usuario (S-62, S-63, S-65). | EJ-17, EJ-35 |
-| G18 | Pág. 8 · Conversación y Mensaje | Con la v0.4 desaparece la conversación entre usuarios: solo quedan los mensajes cliente–repartidor de un envío (S-57). Participante_conversación no tiene relaciones. | EJ-30 |
+| # | Dónde | Qué está mal |
+|---|---|---|
+| G1 | Todas las páginas | Claves ajenas como atributos del E-R. Unas veces repiten una relación dibujada; otras no tienen relación: el artículo de la línea de pedido, la dirección del almacén, el envío del albarán, el pedido de venta del de compra, la parada del intento, la ruta de la posición, la carpeta padre, el autor del mensaje. |
+| G2 | Todas las relaciones | Solo hay razón (1:N, N:M), sin participación mínima. No se puede expresar un envío sin cliente (S-36), una auditoría sin usuario (S-06) ni un albarán sin envío de amaSón (S-29). |
+| G3 | Varias entidades | Atributos que agrupan varios datos o esconden relaciones: «fechas», «horas», «dimensiones», «nombre/razón_social», «envío/pedido», «dirección/punto», «factura/envío/devolución», «usuario/destino», «cliente/proveedor». |
+| G4 | Cliente, Proveedor, Albarán, Paquete, Repartidor | Repetidas en varias páginas con atributos distintos (Proveedor tiene NIF único y condiciones en la pág. 2 y no en la 3). Ningún elemento cita su supuesto. |
+| G5 | Pág. 1 · Usuario | La nota habla de especializar Usuario en Empleado, Cliente o Punto, pero el diagrama solo une Usuario con Empleado. En el enunciado no es una jerarquía: cada uno tiene como mucho un usuario y cada usuario es como mucho de uno (S-02). |
+| G6 | Pág. 1 · Usuario_rol | El departamento y quién concedió el rol son texto, no relaciones (S-04). Rol–Permiso N:M sin departamento ni alcance (S-05, cambio de la v0.5). |
+| G7 | Pág. 2 · Solicitud_alta | Cuelga de Cliente: quien pide el alta aún no es cliente. Falta la ficha que se crea al aprobar, y «revisada_por» es texto (S-13, S-16). |
+| G8 | Pág. 2 · Punto_recogida | Aislado: sin dirección, horario, capacidad, custodia ni comisión, y sin relación con envíos, paquetes o paradas (S-15, S-17). |
+| G9 | Pág. 2 · Cliente y Proveedor | Faltan las condiciones de facturación y pago del cliente (S-11). Proveedor las resume en un atributo. La baja es una marca sin fecha ni motivo. |
+| G10 | Pág. 3 · Artículo y Alerta_stock | El impuesto es un atributo del artículo: falta el tipo de impuesto con su vigencia (S-20). La alerta no está ligada al almacén (S-24). |
+| G11 | Pág. 4–6 · Albarán, Devolución, Factura | Albarán y Devolución guardan el cliente, que ya se conoce por el pedido o el envío original (S-29, S-42). Factura–Albarán es N:M, pero un albarán va en una sola factura (S-30). |
+| G12 | Pág. 6 · Envío | Origen, destino y tarifa son atributos. No hay entidades de tarifa ni de tipo de paquete (S-34, S-36). «cancelado» duplica Cancelación. El código de verificación se guarda en claro. |
+| G13 | Pág. 6–7 · Paquete y Vehículo | El QR es la clave de Paquete y la matrícula, la de Vehículo. Si se reetiqueta un paquete o se cambia una matrícula, habría que tocar todas sus referencias (S-37, S-46). Es el mismo error que el E9 del grupo 1. |
+| G14 | Pág. 6 · Intento_entrega | Falta la verificación de la entrega (receptor, documento cifrado, firma con SHA-256), que la v0.3 ya pedía. No se ve dónde queda la negativa a firmar (S-53, S-54). |
+| G15 | Pág. 6 · Devolución y Cancelación | Apuntan a «envío/pedido». La devolución no está unida al envío que la devuelve (S-42, S-43, S-45). |
+| G16 | Pág. 8 · Carpeta y Versión | La carpeta padre es un atributo y no se indica el algoritmo de la huella (S-58, S-60). |
+| G17 | Pág. 8 · Buzón, Notificación | Buzón sin titular y con tipo interno/externo (que la v0.5 quita). Falta el círculo de confianza. Notificación sin relación con el usuario (S-62, S-63, S-65). |
+| G18 | Pág. 8 · Conversación y Mensaje | Con la v0.4 desaparece la conversación entre usuarios: solo quedan los mensajes cliente–repartidor de un envío (S-57). Participante_conversación no tiene relaciones. |
 
 ## 3. Lo que falta para llegar al modelo de referencia
 
 1. **Corregir G1–G18.**
-2. **Pasar al enunciado v0.5.** Los cambios de las versiones 0.4 y 0.5 son los mismos que para el grupo 1, en los ejercicios EJ-18 a EJ-35: sesiones, horarios y ausencias, ubicaciones, facturas y pagos de proveedor, importes en céntimos con moneda, entregas parciales, código de un solo uso, incidencias, talleres, zonas, pausas, cola de solicitudes y auditoría por departamento.
-3. **Modelo relacional completo** (EJ-36). Aquí sí van las claves ajenas que ahora están en el E-R.
-4. **Normalización justificada hasta 3FN** (EJ-37).
+2. **Pasar al enunciado v0.5.** Los cambios de las versiones 0.4 y 0.5 son los mismos que para el grupo 1: sesiones, horarios y ausencias, ubicaciones, facturas y pagos de proveedor, importes en céntimos con moneda, entregas parciales, código de un solo uso, incidencias, talleres, zonas, pausas, cola de solicitudes y auditoría por departamento.
+3. **Modelo relacional completo**. Aquí sí van las claves ajenas que ahora están en el E-R.
+4. **Normalización justificada hasta 3FN**.
 
 ## 4. Correspondencia con el modelo de referencia
 
@@ -71,4 +71,4 @@ Como en el grupo 1, faltan el modelo relacional y la normalización.
 - El grupo 2 organiza y documenta mejor el diagrama.
 - El grupo 1 trabaja mejor la notación Chen: participaciones, ternarias y citas a supuestos.
 - Los dos comparten el error de la clave de Paquete y les faltan el modelo relacional y la normalización.
-- Cada grupo tiene su cuaderno (AMS-BD-EJE v1). Los bloques 3 a 6 son comunes; el bloque 2 es propio de cada grupo.
+- Cada grupo recibe el enunciado v0.5 completo, con aclaraciones en recuadro tras los supuestos en los que su entrega no encaja (fuente `docs/bd/fuente/enunciado_grupo.py`). El §2 «Qué se pide» es propio de cada grupo: al grupo 2 se le piden además las condiciones de notación de G1–G4.
