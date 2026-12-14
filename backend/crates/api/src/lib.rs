@@ -16,6 +16,7 @@ pub mod correo;
 pub mod docs;
 pub mod error;
 pub mod estado;
+pub mod eventos;
 pub mod ident;
 pub mod limite;
 pub mod notif;

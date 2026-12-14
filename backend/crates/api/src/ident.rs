@@ -133,7 +133,7 @@ impl<S: Send + Sync> FromRequestParts<S> for DatosCliente {
 }
 
 /// Busca el token en `Authorization: Bearer` y, si no está, en la cookie de sesión.
-fn token_de(cabeceras: &HeaderMap) -> Option<String> {
+pub(crate) fn token_de(cabeceras: &HeaderMap) -> Option<String> {
     let bearer = cabeceras
         .get(header::AUTHORIZATION)
         .and_then(|v| v.to_str().ok())

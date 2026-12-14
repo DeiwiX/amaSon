@@ -7458,6 +7458,66 @@
         ]
       }
     },
+    "/api/v1/eventos": {
+      "get": {
+        "tags": [
+          "nucleo"
+        ],
+        "summary": "Abre el canal de eventos en tiempo real (WebSocket, ADR-0010, RNF-12).",
+        "description": "Exige sesión: cookie, `Authorization: Bearer` o los subprotocolos `amason` y\n`amason.token.<token>`. Los mensajes del servidor tienen la forma de `MensajeEvento`:\n`nucleo/conectado` al abrir, `notif/resumen` al abrir y cuando cambia, y `notif/aviso` por cada\naviso nuevo (con la forma de `AvisoApi`). Si la sesión deja de valer, el servidor cierra con el\ncódigo 4401. Ver `frontend/docs/INTEGRACION.md`.",
+        "operationId": "abrir_canal",
+        "responses": {
+          "101": {
+            "description": "Canal abierto; los mensajes son textos JSON con la forma de MensajeEvento",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MensajeEvento"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "La petición no pide abrir un WebSocket",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Falta cambiar la contraseña inicial",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/ident/auditoria": {
       "get": {
         "tags": [
@@ -9931,7 +9991,7 @@
           "notif"
         ],
         "summary": "Cuenta los avisos sin leer, críticos y pendientes de confirmar del usuario\n(permiso `notif.mis_avisos_ver`).",
-        "description": "Consulta ligera pensada para preguntarla cada pocos segundos y mostrar al momento los avisos\ncríticos (RNF-12). **[PROVISIONAL]** hasta decidir si el servidor los empuja.",
+        "description": "Consulta ligera pensada para preguntarla cada pocos segundos y mostrar al momento los avisos\ncríticos (RNF-12). Lo normal es recibirlo por el canal WebSocket `/api/v1/eventos`; esta ruta\nqueda para quien no pueda abrirlo.",
         "operationId": "consultar_resumen",
         "responses": {
           "200": {
@@ -15499,6 +15559,34 @@
           }
         }
       },
+      "MensajeEvento": {
+        "type": "object",
+        "description": "Mensaje del canal (ADR-0010).",
+        "required": [
+          "modulo",
+          "tipo",
+          "datos",
+          "momento"
+        ],
+        "properties": {
+          "datos": {
+            "type": "object",
+            "description": "Datos del mensaje; su forma depende de `modulo` y `tipo`."
+          },
+          "modulo": {
+            "type": "string",
+            "description": "Módulo que lo envía: `nucleo`, `notif`…"
+          },
+          "momento": {
+            "type": "string",
+            "description": "Momento del mensaje, en UTC (RFC 3339)."
+          },
+          "tipo": {
+            "type": "string",
+            "description": "Qué es: `conectado`, `resumen`, `aviso`…"
+          }
+        }
+      },
       "MensajeSolicitudApi": {
         "type": "object",
         "description": "Mensaje de la conversación de una solicitud.",
@@ -19805,7 +19893,7 @@
   "tags": [
     {
       "name": "nucleo",
-      "description": "Estado del servidor y de los módulos"
+      "description": "Estado del servidor y de los módulos, y canal de eventos en tiempo real (WebSocket)"
     },
     {
       "name": "ident",

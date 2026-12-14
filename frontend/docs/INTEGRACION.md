@@ -61,6 +61,33 @@ npm run permisos         # regenera los permisos desde la matriz aprobada
 3. `GET /api/v1/modulos` dice qué módulos están activos. Una opción con permiso cuyo módulo no está activo aparece en el panel como «Pendiente en el servidor». El correo solo se ofrece si el módulo `correo` está activo y se tiene `correo.mi_buzon_usar`.
 4. El servidor vuelve a comprobar cada permiso (403 `prohibido`): la interfaz solo oculta, no protege.
 
+## Avisos en tiempo real: canal WebSocket `/api/v1/eventos` (RNF-12, ADR-0010)
+
+Verificado en el backend (prueba `backend/crates/api/tests/eventos_real.rs`). Un único canal por pantalla abierta que envía los avisos de `notif` en cuanto se crean; sustituye a preguntar por `GET /api/v1/notif/avisos/resumen` cada pocos segundos, que queda solo como respaldo.
+
+**Abrir el canal** (misma máquina y puerto que la API, `ws://` o `wss://` según sea `http` o `https`):
+
+- Web, con la cookie de sesión: `new WebSocket("wss://<servidor>/api/v1/eventos")`; la cookie `amason_sesion` va sola.
+- Aplicación (Tauri) o cualquier cliente con token, como el navegador no deja poner `Authorization` en un WebSocket, se pasa en los subprotocolos: `new WebSocket(url, ["amason", "amason.token." + token])`. El servidor acepta el subprotocolo `amason`.
+- Sin sesión válida, la apertura falla con 401 (el navegador solo verá el evento `error` y un cierre 1006). Si falta cambiar la contraseña inicial, 409.
+
+**Mensajes** (texto JSON, del servidor al cliente; lo que envíe el cliente se ignora):
+
+```json
+{"modulo": "nucleo", "tipo": "conectado", "datos": {"usuario_id": "12"}, "momento": "2026-12-14T12:00:00.000Z"}
+{"modulo": "notif", "tipo": "resumen", "datos": {"no_leidos": 3, "criticos_no_leidos": 1, "sin_confirmar": 1, "ultimo_id": "88"}, "momento": "…"}
+{"modulo": "notif", "tipo": "aviso", "datos": { …mismo objeto que en GET /api/v1/notif/avisos… }, "momento": "…"}
+```
+
+- `resumen` llega al abrir y cada vez que cambia (aviso nuevo, leído o confirmado, también desde otra pantalla): sirve para el globo de la campana.
+- `aviso` llega por cada aviso nuevo, del más antiguo al más reciente. Si `prioridad` es `critica`, se muestra al momento aunque el usuario esté en otra pantalla; si `requiere_confirmacion`, con el botón de confirmar (`POST /api/v1/notif/avisos/{id}/confirmar`).
+- Los avisos anteriores a abrir el canal no se reenvían: se piden con `GET /api/v1/notif/avisos`.
+- Puede haber más `modulo`/`tipo` en el futuro: lo que no se conozca se ignora.
+
+**Cierre y reconexión:** si la sesión caduca, se cierra o la cuenta se bloquea, el servidor cierra con el código **4401** (se comprueba cada minuto): hay que volver a entrar o renovar la sesión y abrir otro canal. Con cualquier otro cierre (red, reinicio del servidor), reconectar con espera creciente (1 s, 2 s, 4 s… hasta 30 s) y, al reconectar, pedir `GET /api/v1/notif/avisos?no_leidos=true` para no perder nada.
+
+Los textos de los avisos (`titulo`, `cuerpo`) ya vienen resueltos del servidor; los de la interfaz alrededor (botones, rótulos) son claves de contenidos (RF-139).
+
 ## 5. Preguntas para el backend [VALIDAR]
 
 1. ¿Podéis añadir `permisos` a `GET /ident/sesion`? (§4)
