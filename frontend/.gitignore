@@ -45,3 +45,6 @@ Thumbs.db
 
 # Configuración local de Claude Code
 .claude/
+
+# Clave local de TomTom (nunca al repositorio)
+/public/tomtom.local.json
