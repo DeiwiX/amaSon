@@ -80,7 +80,7 @@ pub async fn usuario_activo(conexion: &mut MySqlConnection, id: u64) -> Resultad
 /// Sirve para avisar «a quien corresponda» (PI-100, RF-41) sin que el módulo que avisa tenga que
 /// conocer roles ni departamentos: recibe el aviso quien puede ver el dato. El superadministrador
 /// no se incluye aunque lo pueda todo: solo recibe avisos de grupo si tiene además un rol con el
-/// permiso concedido. **[PROPUESTA]** pendiente de confirmar con el equipo.
+/// permiso concedido (confirmado por el Product Owner el 14 dic 2026).
 pub async fn usuarios_con_permiso(
     conexion: &mut MySqlConnection,
     permiso: &str,

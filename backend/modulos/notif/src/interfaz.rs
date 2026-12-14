@@ -94,7 +94,7 @@ pub async fn avisar_a_usuarios(
 /// departamento): por ejemplo, el stock bajo a quien puede ver el stock de ese almacén
 /// (PI-100) o una desviación de ruta al personal responsable (RF-41).
 ///
-/// **[PROPUESTA]** El superadministrador no recibe estos avisos de grupo salvo que tenga además
+/// El superadministrador (confirmado el 14 dic 2026) no recibe estos avisos de grupo salvo que tenga además
 /// un rol con el permiso (ver `ident::interfaz::usuarios_con_permiso`).
 pub async fn avisar_a_quien_puede(
     conexion: &mut MySqlConnection,
