@@ -27,6 +27,7 @@ terceros.workspace = true
 puntos.workspace = true
 correo.workspace = true
 catalogo.workspace = true
+almacen.workspace = true
 # xtask:modulos
 
 [lints]

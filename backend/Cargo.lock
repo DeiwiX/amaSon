@@ -18,6 +18,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "57b212daf2e827b1ccdd778b7eb48ba433e58cb0e4f27b43cd6b7a608425a014"
 
 [[package]]
+name = "almacen"
+version = "0.1.0"
+dependencies = [
+ "catalogo",
+ "chrono",
+ "docs",
+ "ident",
+ "nucleo",
+ "serde_json",
+ "sqlx",
+ "terceros",
+ "tokio",
+]
+
+[[package]]
 name = "android_system_properties"
 version = "0.1.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -30,6 +45,7 @@ dependencies = [
 name = "api"
 version = "0.1.0"
 dependencies = [
+ "almacen",
  "axum",
  "catalogo",
  "chrono",
@@ -1308,6 +1324,7 @@ dependencies = [
 name = "servidor"
 version = "0.1.0"
 dependencies = [
+ "almacen",
  "api",
  "axum",
  "catalogo",

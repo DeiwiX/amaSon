@@ -154,7 +154,7 @@ pub struct DireccionApi {
 }
 
 impl DireccionApi {
-    fn datos(&self) -> DatosDireccion<'_> {
+    pub(crate) fn datos(&self) -> DatosDireccion<'_> {
         DatosDireccion {
             linea1: &self.linea1,
             linea2: self.linea2.as_deref(),

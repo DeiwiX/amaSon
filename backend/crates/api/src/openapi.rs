@@ -3,6 +3,7 @@
 use utoipa::openapi::security::{ApiKey, ApiKeyValue, HttpAuthScheme, HttpBuilder, SecurityScheme};
 use utoipa::{Modify, OpenApi};
 
+use crate::almacen;
 use crate::catalogo;
 use crate::correo;
 use crate::error::Problema;
@@ -118,7 +119,22 @@ impl Modify for Seguridad {
         catalogo::quitar_proveedor_de_articulo,
         catalogo::listar_impuestos,
         catalogo::crear_impuesto,
-        catalogo::modificar_impuesto
+        catalogo::modificar_impuesto,
+        almacen::listar_almacenes,
+        almacen::crear_almacen,
+        almacen::consultar_almacen,
+        almacen::modificar_almacen,
+        almacen::dar_de_baja_almacen,
+        almacen::reactivar_almacen,
+        almacen::crear_ubicacion,
+        almacen::modificar_ubicacion,
+        almacen::eliminar_ubicacion,
+        almacen::listar_existencias,
+        almacen::listar_movimientos,
+        almacen::registrar_movimiento,
+        almacen::listar_alertas,
+        almacen::atender_alerta,
+        almacen::fijar_umbral
     ),
     components(schemas(RespuestaSalud, InfoModulo, Problema)),
     modifiers(&Seguridad),
@@ -127,7 +143,8 @@ impl Modify for Seguridad {
         (name = "ident", description = "Sesión, contraseñas, usuarios, roles, permisos, auditoría y parámetros (propuesta, ADR-0010)"),
         (name = "terceros", description = "Clientes, proveedores y solicitudes de colaboración (propuesta, ADR-0010)"),
         (name = "correo", description = "Correo corporativo y mensajería interna: el buzón de cada trabajador (propuesta, ADR-0010)"),
-        (name = "catalogo", description = "Catálogo de artículos: fichas, proveedores de cada artículo y tipos de impuesto (propuesta, ADR-0010)")
+        (name = "catalogo", description = "Catálogo de artículos: fichas, proveedores de cada artículo y tipos de impuesto (propuesta, ADR-0010)"),
+        (name = "almacen", description = "Almacenes y ubicaciones, existencias, movimientos y alertas de existencias bajas (propuesta, ADR-0010)")
     )
 )]
 pub struct DocApi;
