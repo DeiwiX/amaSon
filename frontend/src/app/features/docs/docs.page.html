@@ -1,0 +1,359 @@
+@if (!viewport.mobile()) { <app-side-nav (logout)="logout()" /> }
+<div class="content">
+  <header>
+    @if (viewport.mobile()) { <a class="back" routerLink="/panel" aria-label="Volver al panel"><app-icon name="back" [size]="20" /></a> }
+    <div class="grow">
+      <h1>{{ vista() === 'papelera' ? 'Papelera de documentos' : 'Documentos' }}</h1>
+      <p>
+        @if (vista() === 'papelera') { Lo borrado se puede recuperar durante {{ papelera()?.dias ?? 7 }} días. Nada se elimina solo. }
+        @else { Carpetas de cada departamento con sus documentos, versiones y vínculos. }
+      </p>
+    </div>
+    @if (vista() === 'carpetas') {
+      <button type="button" class="ghost" (click)="verPapelera()"><app-icon name="trash" [size]="16" />Papelera</button>
+    } @else {
+      <button type="button" class="ghost" (click)="salirPapelera()"><app-icon name="back" [size]="16" />Volver a las carpetas</button>
+    }
+  </header>
+
+  <main>
+    @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+    @if (aviso() && !error()) { <p class="ok" role="status">{{ aviso() }}</p> }
+
+    @if (confirmacion(); as c) {
+      <div class="confirm card" role="alertdialog" aria-labelledby="confirm-t">
+        <p id="confirm-t">{{ c.texto }}</p>
+        <div class="actions">
+          <button type="button" class="ghost" (click)="confirmacion.set(null)">Cancelar</button>
+          <button type="button" [class]="c.peligro ? 'primary danger' : 'primary'" [disabled]="busy()" (click)="aceptarConfirmacion()">{{ c.boton }}</button>
+        </div>
+      </div>
+    }
+
+    @if (vista() === 'carpetas') {
+      <!-- Búsqueda en todo lo que puede ver (RF-103) -->
+      <section class="card anim-fade-up" aria-label="Buscar documentos">
+        <div class="filters">
+          <label class="field wide">Buscar en todos los documentos
+            <input type="search" placeholder="Nombre del documento" [value]="buscar()" (input)="onSearch($any($event.target).value)">
+          </label>
+          <label class="field">Tipo
+            <select (change)="setTipo($any($event.target).value)">
+              <option value="" [selected]="!tipoMime()">Todos</option>
+              @for (t of tipos; track t.prefijo) { <option [value]="t.prefijo" [selected]="t.prefijo === tipoMime()">{{ t.nombre }}</option> }
+            </select>
+          </label>
+          <button type="button" class="ghost" [disabled]="!buscando()" (click)="limpiarBusqueda()">Quitar búsqueda</button>
+        </div>
+      </section>
+
+      @if (!buscando()) {
+        <!-- Migas de pan y acciones de la carpeta -->
+        <nav class="crumbs" aria-label="Ruta de la carpeta">
+          <button type="button" class="crumb" [class.current]="!carpeta()" (click)="ir(null)"><app-icon name="archive" [size]="14" />Todas las carpetas</button>
+          @for (p of carpeta()?.ruta ?? []; track p.id; let last = $last) {
+            <span class="sep" aria-hidden="true">›</span>
+            <button type="button" class="crumb" [class.current]="last" [attr.aria-current]="last ? 'page' : null" (click)="ir(p.id)">{{ p.nombre }}</button>
+          }
+          @if (deptActual(); as d) { <span class="dept" title="Departamento propietario de la carpeta">{{ deptName[d] ?? d }}</span> }
+          <span class="grow"></span>
+          @if (carpeta() ? puede('crear', deptActual()) : deptsCrear().length) {
+            <button type="button" class="ghost" (click)="abrirFormulario('carpeta')"><app-icon name="plus" [size]="16" />Nueva carpeta</button>
+          }
+          @if (carpeta() && puede('crear', deptActual())) {
+            <button type="button" class="primary" (click)="abrirFormulario('subir')"><app-icon name="send" [size]="16" />Subir documento</button>
+          }
+          @if (carpeta() && puede('modificar', deptActual())) {
+            <button type="button" class="ghost" title="Renombrar la carpeta" (click)="abrirFormulario('renombrar-carpeta')"><app-icon name="pen" [size]="16" /><span class="sr">Renombrar</span></button>
+          }
+        </nav>
+
+        @if (formulario() === 'carpeta') {
+          <form class="card form" (submit)="$event.preventDefault(); crearCarpeta()">
+            <h2>{{ carpeta() ? 'Nueva carpeta dentro de «' + carpeta()!.nombre + '»' : 'Nueva carpeta de departamento' }}</h2>
+            <div class="row">
+              <label class="field wide" [class.invalid]="fieldErrors()['nombre']">Nombre
+                <input [value]="nombreCarpeta()" (input)="nombreCarpeta.set($any($event.target).value)" maxlength="200" placeholder="Contratos de clientes">
+                @if (fieldErrors()['nombre']?.[0]; as e) { <span class="err">{{ e }}</span> }
+              </label>
+              @if (!carpeta()) {
+                <label class="field" [class.invalid]="fieldErrors()['departamento']">Departamento
+                  <select (change)="deptCarpeta.set($any($event.target).value)">
+                    @for (d of deptsCrear(); track d) { <option [value]="d" [selected]="d === deptCarpeta()">{{ deptName[d] ?? d }}</option> }
+                  </select>
+                  @if (fieldErrors()['departamento']?.[0]; as e) { <span class="err">{{ e }}</span> }
+                </label>
+              }
+            </div>
+            <div class="actions">
+              <button type="button" class="ghost" (click)="formulario.set(null)">Cancelar</button>
+              <button type="submit" class="primary" [disabled]="busy()">Crear carpeta</button>
+            </div>
+          </form>
+        }
+
+        @if (formulario() === 'renombrar-carpeta') {
+          <form class="card form" (submit)="$event.preventDefault(); renombrarCarpeta()">
+            <h2>Renombrar la carpeta</h2>
+            <label class="field" [class.invalid]="fieldErrors()['nombre']">Nombre nuevo
+              <input [value]="nombreCarpeta()" (input)="nombreCarpeta.set($any($event.target).value)" maxlength="200">
+              @if (fieldErrors()['nombre']?.[0]; as e) { <span class="err">{{ e }}</span> }
+            </label>
+            <div class="actions">
+              <button type="button" class="ghost" (click)="formulario.set(null)">Cancelar</button>
+              <button type="submit" class="primary" [disabled]="busy()">Guardar</button>
+            </div>
+          </form>
+        }
+
+        @if (formulario() === 'subir') {
+          <form class="card form" (submit)="$event.preventDefault(); subir()">
+            <h2>Subir un documento a «{{ carpeta()?.nombre }}»</h2>
+            <div class="row">
+              <label class="field wide" [class.invalid]="fieldErrors()['fichero']">Fichero
+                <input #fileInput type="file" (change)="elegirFichero(fileInput)">
+                @if (fieldErrors()['fichero']?.[0]; as e) { <span class="err">{{ e }}</span> }
+              </label>
+              <label class="field wide" [class.invalid]="fieldErrors()['nombre']">Nombre en la aplicación
+                <input [value]="nombreDoc()" (input)="nombreDoc.set($any($event.target).value)" maxlength="255">
+                @if (fieldErrors()['nombre']?.[0]; as e) { <span class="err">{{ e }}</span> }
+              </label>
+            </div>
+            <label class="field">Comentario (opcional)
+              <input [value]="comentario()" (input)="comentario.set($any($event.target).value)" maxlength="500" placeholder="Primera versión del contrato">
+            </label>
+            <label class="check"><input type="checkbox" [checked]="sensible()" (change)="sensible.set($any($event.target).checked)">
+              Documento sensible: solo lo ven su departamento y administración</label>
+            <div class="actions">
+              <button type="button" class="ghost" (click)="formulario.set(null)">Cancelar</button>
+              <button type="submit" class="primary" [disabled]="busy()">{{ busy() ? 'Subiendo…' : 'Subir' }}</button>
+            </div>
+          </form>
+        }
+
+        <section class="card anim-fade-up" aria-labelledby="folders-h" [attr.aria-busy]="loading()">
+          <h2 id="folders-h">{{ carpeta() ? 'Subcarpetas' : 'Carpetas' }}</h2>
+          @if (!loading() && !subcarpetas().length) {
+            <p class="empty">{{ carpeta() ? 'Esta carpeta no tiene subcarpetas.' : 'Todavía no hay carpetas que puedas ver.' }}</p>
+          } @else {
+            <ul class="folders">
+              @for (c of subcarpetas(); track c.id) {
+                <li class="folder">
+                  <button type="button" class="open" (click)="ir(c.id)">
+                    <span class="ic"><app-icon name="archive" [size]="20" /></span>
+                    <span class="name">{{ c.nombre }}</span>
+                    @if (!carpeta() && c.departamento && deptName[c.departamento] !== c.nombre) { <span class="sub">{{ deptName[c.departamento] ?? c.departamento }}</span> }
+                  </button>
+                  @if (puede('dar_baja', c.departamento ?? deptActual())) {
+                    <button type="button" class="icon-btn" title="Enviar a la papelera (si está vacía)" (click)="carpetaAPapelera(c)"><app-icon name="trash" [size]="16" /></button>
+                  }
+                </li>
+              }
+            </ul>
+          }
+        </section>
+      }
+
+      @if (carpeta() || buscando()) {
+        <section class="card anim-fade-up" aria-labelledby="docs-h" [attr.aria-busy]="loading()">
+          <h2 id="docs-h">{{ total() }} {{ total() === 1 ? 'documento' : 'documentos' }}{{ buscando() ? (total() === 1 ? ' encontrado' : ' encontrados') : '' }}</h2>
+          @if (!loading() && !documentos().length) {
+            <p class="empty">{{ buscando() ? 'Ningún documento cumple la búsqueda.' : 'Esta carpeta no tiene documentos.' }}</p>
+          } @else {
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Nombre</th><th>Tipo</th>@if (!viewport.mobile()) {<th class="num">Versión</th><th class="num">Tamaño</th><th>Actualizado</th>}<th></th></tr></thead>
+                <tbody>
+                  @for (d of documentos(); track d.id) {
+                    <tr class="link" tabindex="0" [class.sel]="ficha()?.id === d.id" (click)="abrirDoc(d)" (keydown.enter)="abrirDoc(d)">
+                      <td><strong>{{ d.nombre }}</strong>
+                        @if (d.sensible) { <span class="tag" title="Solo lo ven su departamento y administración">Sensible</span> }
+                        @if (buscando() && d.departamento) { <span class="sub">{{ deptName[d.departamento] ?? d.departamento }}</span> }
+                      </td>
+                      <td><span [class]="'kind k-' + tipo(d.tipo_mime, d.nombre)">{{ tipo(d.tipo_mime, d.nombre) }}</span></td>
+                      @if (!viewport.mobile()) {
+                        <td class="num">v{{ d.version_actual }}</td>
+                        <td class="num">{{ tamano(d.tamano_bytes) }}</td>
+                        <td>{{ (d.actualizado_en ?? d.creado_en) | date: 'd MMM y, HH:mm' }}</td>
+                      }
+                      <td class="row-actions">
+                        <button type="button" class="icon-btn" title="Descargar" (click)="$event.stopPropagation(); descargar(d)"><app-icon name="download" [size]="16" /></button>
+                        @if (puede('dar_baja', d.departamento)) {
+                          <button type="button" class="icon-btn" title="Enviar a la papelera" (click)="$event.stopPropagation(); docAPapelera(d)"><app-icon name="trash" [size]="16" /></button>
+                        }
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            @if (pages() > 1) {
+              <div class="pager">
+                <button type="button" class="ghost" [disabled]="pagina() === 1" (click)="goPage(pagina() - 1)">Anterior</button>
+                <span>Página {{ pagina() }} de {{ pages() }}</span>
+                <button type="button" class="ghost" [disabled]="pagina() === pages()" (click)="goPage(pagina() + 1)">Siguiente</button>
+              </div>
+            }
+          }
+        </section>
+      }
+    } @else {
+      <!-- Papelera (PI-93) -->
+      <section class="card anim-fade-up" aria-labelledby="trash-h" [attr.aria-busy]="loading()">
+        <div class="h-row">
+          <h2 id="trash-h">En la papelera</h2>
+          @if (puedeEliminarAlgo() && ((papelera()?.documentos?.length ?? 0) + (papelera()?.carpetas?.length ?? 0)) > 0) {
+            <button type="button" class="ghost danger" (click)="vaciar()"><app-icon name="trash" [size]="16" />Vaciar la papelera</button>
+          }
+        </div>
+        @if (!loading() && !papelera()?.documentos?.length && !papelera()?.carpetas?.length) {
+          <p class="empty">La papelera está vacía.</p>
+        } @else {
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Nombre</th><th>Departamento</th>@if (!viewport.mobile()) {<th>Enviado</th>}<th>Se puede recuperar hasta</th><th></th></tr></thead>
+              <tbody>
+                @for (c of papelera()?.carpetas ?? []; track c.id) {
+                  <tr>
+                    <td><app-icon name="archive" [size]="14" /> <strong>{{ c.nombre }}</strong><span class="sub">Carpeta</span></td>
+                    <td>{{ c.departamento ? (deptName[c.departamento] ?? c.departamento) : '—' }}</td>
+                    @if (!viewport.mobile()) { <td>{{ c.en_papelera_desde | date: 'd MMM y, HH:mm' }}</td> }
+                    <td>{{ c.recuperable_hasta ? (c.recuperable_hasta | date: 'd MMM y, HH:mm') : 'Plazo cumplido' }}</td>
+                    <td class="row-actions">
+                      @if (puede('dar_baja', c.departamento)) {
+                        <button type="button" class="ghost" [disabled]="busy()" (click)="restaurarCarpeta(c)"><app-icon name="restore" [size]="14" />Recuperar</button>
+                      }
+                      @if (puede('eliminar', c.departamento)) {
+                        <button type="button" class="icon-btn danger" title="Eliminar para siempre" (click)="eliminarCarpeta(c)"><app-icon name="close" [size]="16" /></button>
+                      }
+                    </td>
+                  </tr>
+                }
+                @for (d of papelera()?.documentos ?? []; track d.id) {
+                  <tr>
+                    <td><strong>{{ d.nombre }}</strong><span class="sub">{{ tipo(d.tipo_mime, d.nombre) }} · v{{ d.version_actual }} · {{ tamano(d.tamano_bytes) }}</span></td>
+                    <td>{{ d.departamento ? (deptName[d.departamento] ?? d.departamento) : '—' }}</td>
+                    @if (!viewport.mobile()) { <td>{{ d.en_papelera_desde | date: 'd MMM y, HH:mm' }}</td> }
+                    <td>{{ d.recuperable_hasta ? (d.recuperable_hasta | date: 'd MMM y, HH:mm') : 'Plazo cumplido' }}</td>
+                    <td class="row-actions">
+                      @if (puede('dar_baja', d.departamento)) {
+                        <button type="button" class="ghost" [disabled]="busy()" (click)="restaurarDoc(d)"><app-icon name="restore" [size]="14" />Recuperar</button>
+                      }
+                      @if (puede('eliminar', d.departamento)) {
+                        <button type="button" class="icon-btn danger" title="Eliminar para siempre" (click)="eliminarDoc(d)"><app-icon name="close" [size]="16" /></button>
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </section>
+    }
+    <p class="note">También puedes subir y bajar estos documentos por SFTP con tu cuenta corporativa (RF-141). Los documentos sensibles son provisionales hasta la validación legal (PI-112).</p>
+  </main>
+</div>
+
+<!-- Ficha del documento: versiones, vínculos y cambios -->
+@if (ficha(); as f) {
+  <div class="scrim" (click)="cerrarFicha()" aria-hidden="true"></div>
+  <aside class="drawer" role="dialog" aria-labelledby="doc-h" (keydown.escape)="cerrarFicha()">
+    <div class="d-head">
+      <span [class]="'kind big k-' + tipo(f.tipo_mime, f.nombre)">{{ tipo(f.tipo_mime, f.nombre) }}</span>
+      <h2 id="doc-h">{{ f.nombre }}</h2>
+      <button type="button" class="icon-btn" aria-label="Cerrar" (click)="cerrarFicha()"><app-icon name="close" [size]="18" /></button>
+    </div>
+    <dl class="facts">
+      <dt>Departamento</dt><dd>{{ f.departamento ? (deptName[f.departamento] ?? f.departamento) : '—' }}</dd>
+      <dt>Versión actual</dt><dd>v{{ f.version_actual }} · {{ tamano(f.tamano_bytes) }}</dd>
+      <dt>Subido</dt><dd>{{ f.creado_en | date: 'd MMM y, HH:mm' }}@if (quien(f.creado_por); as q) { · {{ q }} }</dd>
+      @if (f.actualizado_en) { <dt>Último cambio</dt><dd>{{ f.actualizado_en | date: 'd MMM y, HH:mm' }}</dd> }
+    </dl>
+    <div class="actions start">
+      <button type="button" class="primary" (click)="descargar(f)"><app-icon name="download" [size]="16" />Descargar</button>
+      @if (puede('dar_baja', f.departamento)) {
+        <button type="button" class="ghost" (click)="docAPapelera(f)"><app-icon name="trash" [size]="16" />Papelera</button>
+      }
+    </div>
+
+    @if (puede('modificar', f.departamento)) {
+      <section class="d-sec">
+        <h3>Datos</h3>
+        <form class="inline" (submit)="$event.preventDefault(); guardarNombre()">
+          <label class="field grow" [class.invalid]="fieldErrors()['nombre']">Nombre
+            <input [value]="nombreEdit()" (input)="nombreEdit.set($any($event.target).value)" maxlength="255">
+            @if (fieldErrors()['nombre']?.[0]; as e) { <span class="err">{{ e }}</span> }
+          </label>
+          <button type="submit" class="ghost" [disabled]="busy() || !nombreEdit().trim() || nombreEdit().trim() === f.nombre">Guardar</button>
+        </form>
+        <label class="check"><input type="checkbox" [checked]="f.sensible" [disabled]="busy()" (change)="cambiarSensible($any($event.target).checked)">
+          Documento sensible</label>
+      </section>
+    } @else if (f.sensible) {
+      <p class="tag">Documento sensible</p>
+    }
+
+    <section class="d-sec">
+      <h3>Versiones</h3>
+      <ol class="versions">
+        @for (v of f.versiones; track v.numero) {
+          <li>
+            <span class="v-num">v{{ v.numero }}</span>
+            <span class="v-txt">
+              <strong>{{ v.creado_en | date: 'd MMM y, HH:mm' }}</strong>@if (quien(v.subido_por); as q) { · {{ q }} } · {{ tamano(v.tamano_bytes) }}
+              @if (v.comentario) { <span class="sub">{{ v.comentario }}</span> }
+            </span>
+            <button type="button" class="icon-btn" [title]="'Descargar la v' + v.numero" (click)="descargar(f, v.numero === f.version_actual ? undefined : v.numero)"><app-icon name="download" [size]="16" /></button>
+          </li>
+        }
+      </ol>
+      @if (puede('modificar', f.departamento)) {
+        <div class="upload-version">
+          <label class="field">Comentario de la versión nueva (opcional)
+            <input [value]="comentario()" (input)="comentario.set($any($event.target).value)" maxlength="500">
+          </label>
+          <label class="ghost file-btn"><app-icon name="send" [size]="16" />Subir versión nueva
+            <input #verInput type="file" class="sr" (change)="subirVersion(verInput)"></label>
+        </div>
+      }
+    </section>
+
+    <section class="d-sec">
+      <h3>Vinculado a</h3>
+      @if (!f.vinculos.length) { <p class="empty small">No está vinculado a ningún cliente, pedido ni empleado.</p> }
+      <ul class="links">
+        @for (v of f.vinculos; track v.id) {
+          <li><span>{{ entidadNombre(v.entidad) }} <span class="mono">#{{ v.entidad_id }}</span></span>
+            @if (puede('modificar', f.departamento)) {
+              <button type="button" class="icon-btn" title="Quitar el vínculo" (click)="desvincular(v.id)"><app-icon name="close" [size]="14" /></button>
+            }
+          </li>
+        }
+      </ul>
+      @if (puede('modificar', f.departamento)) {
+        <form class="inline" (submit)="$event.preventDefault(); vincular()">
+          <label class="field">Registro
+            <select (change)="entidad.set($any($event.target).value)">
+              @for (e of entidades; track e.codigo) { <option [value]="e.codigo" [selected]="e.codigo === entidad()">{{ e.nombre }}</option> }
+            </select>
+          </label>
+          <label class="field grow" [class.invalid]="fieldErrors()['entidad_id']">Número
+            <input inputmode="numeric" [value]="entidadId()" (input)="entidadId.set($any($event.target).value)" placeholder="12">
+            @if (fieldErrors()['entidad_id']?.[0]; as e) { <span class="err">{{ e }}</span> }
+          </label>
+          <button type="submit" class="ghost" [disabled]="busy()">Vincular</button>
+        </form>
+      }
+    </section>
+
+    @if (f.propiedades && (f.propiedades | keyvalue).length) {
+      <section class="d-sec">
+        <h3>Propiedades</h3>
+        <dl class="facts">
+          @for (p of f.propiedades | keyvalue; track p.key) { <dt>{{ p.key }}</dt><dd>{{ p.value }}</dd> }
+        </dl>
+      </section>
+    }
+  </aside>
+}
