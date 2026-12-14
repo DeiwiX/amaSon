@@ -1,0 +1,145 @@
+import { HttpClient } from '@angular/common/http';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { firstValueFrom } from 'rxjs';
+import { provideApi } from '../../core/api/provide-api';
+import { AuthService } from '../../core/auth/auth.service';
+import { MockBackend } from '../../core/mock/mock-backend';
+import { MOCK_PASSWORD } from '../../core/mock/mock-data';
+import { MOCK_SETUP } from '../../core/mock/mock-setup';
+import { AuditoriaApi } from './auditoria.api';
+import { AuditoriaPage, hastaEfectivo } from './auditoria.page';
+
+/** QA · Auditoría por empleado: filtros, alcance por rol y apunte de cada consulta (RF-106, PI-94, P-05, P-11). */
+describe('AuditoriaPage (QA)', () => {
+  let harness: RouterTestingHarness;
+
+  beforeEach(async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([{ path: 'auditoria', component: AuditoriaPage }]),
+        provideApi({ production: false, apiBaseUrl: '/api/v1', mockBackend: MOCK_SETUP }),
+      ],
+    });
+    TestBed.inject(MockBackend).latencyMs = 0;
+    TestBed.inject(MockBackend).reset();
+    await firstValueFrom(TestBed.inject(AuthService).loadModules());
+  });
+
+  async function entrar(email: string) {
+    await firstValueFrom(TestBed.inject(AuthService).login({ email, password: MOCK_PASSWORD }));
+  }
+
+  async function abrir(url: string, email = 'ernesto.cazzo@amason.es') {
+    await entrar(email);
+    harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl(url, AuditoriaPage);
+    await estable();
+    return harness.routeNativeElement as HTMLElement;
+  }
+
+  async function estable() {
+    for (let i = 0; i < 3; i++) {
+      harness.detectChanges();
+      await harness.fixture.whenStable();
+      await new Promise((r) => setTimeout(r, 0));
+    }
+    harness.detectChanges();
+  }
+
+  function elegir(el: HTMLElement, id: string, valor: string) {
+    const s = el.querySelector<HTMLSelectElement | HTMLInputElement>(`#${id}`)!;
+    s.value = valor;
+    s.dispatchEvent(new Event('change'));
+  }
+
+  const autores = (el: HTMLElement) => [...el.querySelectorAll('tbody tr:not(.detail) td:nth-child(2)')].map((td) => td.textContent ?? '');
+
+  it('administración ve la actividad de todos y filtra por un empleado', async () => {
+    const el = await abrir('/auditoria');
+    const todos = autores(el);
+    expect(todos.some((a) => a.includes('Lucía Moreno'))).toBe(true);
+    expect(todos.some((a) => a.includes('Sergio Pardo'))).toBe(true);
+
+    elegir(el, 'a-usuario', '3');
+    await estable();
+    const deLucia = autores(el);
+    expect(deLucia.length).toBeGreaterThan(0);
+    expect(deLucia.every((a) => a.includes('Lucía Moreno'))).toBe(true);
+    expect(el.querySelector('h1')?.textContent).toContain('Lucía Moreno');
+  });
+
+  it('filtra por tipo de acción y por resultado', async () => {
+    const el = await abrir('/auditoria');
+    elegir(el, 'a-accion', 'inicio_sesion');
+    await estable();
+    const acciones = [...el.querySelectorAll('tbody tr td:nth-child(3) strong')].map((s) => s.textContent);
+    expect(acciones.length).toBeGreaterThan(0);
+    expect(acciones.every((a) => a === 'Inicio de sesión')).toBe(true);
+
+    elegir(el, 'a-accion', '');
+    elegir(el, 'a-resultado', 'denegado');
+    await estable();
+    const resultados = [...el.querySelectorAll('tbody .st')].map((s) => s.textContent);
+    expect(resultados.length).toBeGreaterThan(0);
+    expect(resultados.every((r) => r === 'Denegado')).toBe(true);
+  });
+
+  it('abre ya filtrada con ?usuario= y el botón del autor filtra por esa persona', async () => {
+    const el = await abrir('/auditoria?usuario=4');
+    expect(autores(el).every((a) => a.includes('Sergio Pardo'))).toBe(true);
+
+    elegir(el, 'a-usuario', '');
+    await estable();
+    const boton = [...el.querySelectorAll<HTMLButtonElement>('button.link')].find((b) => b.textContent?.includes('Nerea Castro'))!;
+    boton.click();
+    await estable();
+    expect(autores(el).every((a) => a.includes('Nerea Castro'))).toBe(true);
+  });
+
+  it('el detalle enseña los valores de antes y después', async () => {
+    const el = await abrir('/auditoria?usuario=3');
+    elegir(el, 'a-accion', 'alta');
+    elegir(el, 'a-modulo', 'almacen');
+    await estable();
+    el.querySelector<HTMLButtonElement>('button[aria-label^="Detalle"]')!.click();
+    await estable();
+    const detalle = el.querySelector('tr.detail')?.textContent ?? '';
+    expect(detalle).toContain('ART-0042');
+    expect(detalle).toContain('almacen_movimiento');
+  });
+
+  it('un jefe solo ve lo de su departamento y lo que hacen sus miembros (P-11)', async () => {
+    await entrar('lucia.moreno@amason.es');
+    const p = await firstValueFrom(TestBed.inject(AuditoriaApi).consultar({ tam: 200 }));
+    expect(p.datos.length).toBeGreaterThan(0);
+    // Sergio (reparto, LOG) no es de Almacén y sus apuntes no son de datos de Almacén.
+    expect(p.datos.some((a) => a.autor?.id === '4')).toBe(false);
+    expect(p.datos.every((a) => a.departamento === 'ALM' || ['3', '6'].includes(a.autor?.id ?? ''))).toBe(true);
+  });
+
+  it('cada consulta y cada cambio quedan apuntados; sin permiso, se deniega', async () => {
+    await entrar('ernesto.cazzo@amason.es');
+    const api = TestBed.inject(AuditoriaApi);
+    await firstValueFrom(api.consultar({ usuario: '3' }));
+    await firstValueFrom(TestBed.inject(HttpClient).post('/api/v1/ident/roles', { codigo: 'AUDITOR', nombre: 'Auditor interno' }));
+    const mias = await firstValueFrom(api.consultar({ usuario: '2', tam: 200 }));
+    expect(mias.datos.some((a) => a.entidad === 'nucleo_auditoria' && a.accion === 'consulta' && a.despues?.['usuario'] === '3')).toBe(true);
+    expect(mias.datos.some((a) => a.accion === 'inicio_sesion')).toBe(true);
+    expect(mias.datos.some((a) => a.modulo === 'ident' && a.accion === 'alta' && a.entidad === 'ident_roles')).toBe(true);
+
+    await firstValueFrom(TestBed.inject(AuthService).logout());
+    await entrar('sergio.pardo@amason.es');
+    const err = await firstValueFrom(api.consultar({})).then(() => null, (e) => e);
+    expect(err?.status).toBe(403);
+  });
+
+  it('fija «hasta» al empezar la búsqueda para que las páginas no se muevan', () => {
+    const corte = '2026-12-14T21:30:00.000Z';
+    expect(hastaEfectivo('', corte)).toBe(corte);
+    expect(hastaEfectivo('2026-12-10', corte)).toBe('2026-12-10');
+    expect(hastaEfectivo('2026-12-14', corte)).toBe(corte);
+    expect(hastaEfectivo('2027-01-01', corte)).toBe(corte);
+  });
+});

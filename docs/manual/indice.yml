@@ -31,6 +31,7 @@ capitulos:
     fichas:
       - { id: usuarios.roles-y-permisos, fichero: roles-y-permisos.md, titulo: "Asignar roles y conceder permisos", estado: borrador }
       - { id: usuarios.alta-y-baja-de-cuentas, fichero: alta-y-baja-de-cuentas.md, titulo: "Dar de alta, de baja y gestionar las cuentas del personal", estado: borrador }
+      - { id: usuarios.auditoria, fichero: auditoria.md, titulo: "Consultar la auditoría y la actividad de cada empleado", estado: provisional }
   - id: terceros
     titulo: Clientes y proveedores
     carpeta: 08-terceros

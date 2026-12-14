@@ -1,0 +1,21 @@
+/* Auditoría (RF-106): filtros en rejilla, tabla de apuntes y detalle desplegable. */
+.who { color: var(--text-2); font-weight: 600; }
+.aviso { margin: 0; }
+.grid-filters { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px 12px; align-items: end; margin-bottom: 14px; }
+.field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: var(--text-2); }
+.field select, .field input { height: 36px; border: 1px solid var(--field-border); border-radius: 10px; padding: 0 10px; background: #f6f8fb; box-shadow: var(--sh-inset-field); font-size: 13px; color: var(--text); }
+.limpiar { justify-self: start; }
+.nowrap { white-space: nowrap; }
+.link { border: 0; background: none; padding: 0; font: inherit; font-weight: 700; color: var(--navy); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; text-align: left; }
+.st.ok { background: #e3f5e9; color: #1d6b3a; }
+.st.denegado, .st.error { background: #fdecec; color: #8a1f1f; }
+tr.detail td { background: #f6f8fb; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0 0 10px; font-size: 12px; }
+dt { color: var(--text-2); font-weight: 600; }
+dd { margin: 0; word-break: break-all; }
+table.changes { max-width: 720px; background: #fff; border-radius: 8px; }
+table.changes td { padding: 6px 10px; word-break: break-all; }
+.pager { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 14px; font-size: 13px; color: var(--text-2); }
+@media (max-width: 720px) {
+  .grid-filters { grid-template-columns: 1fr 1fr; }
+}

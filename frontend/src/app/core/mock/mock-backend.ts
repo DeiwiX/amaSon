@@ -18,6 +18,7 @@ import {
   SendMessageRequest,
 } from '../../features/mail/data/mail.models';
 import { MOCK_MODULES, MOCK_PEDIDOS, MOCK_PASSWORD, MOCK_RECIPIENTS, MockAccount, seedMessages } from './mock-data';
+import { MockAuditoria } from './mock-auditoria';
 import { MockDocs } from './mock-docs';
 import { MockIdent } from './mock-ident';
 import { MockPedidos } from './mock-pedidos';
@@ -59,6 +60,8 @@ export class MockBackend {
   readonly pedidos = new MockPedidos(this.terceros);
   /** Roles, permisos y asignaciones (módulo `ident`), con las reglas del servidor. */
   readonly ident = new MockIdent();
+  /** Auditoría (GET /ident/auditoria): actividad ficticia más lo que se haga en el simulado. */
+  readonly auditoria = new MockAuditoria(() => this.ident.usuarios, (u) => this.ident.rolesOf(u));
   /** Carpetas, documentos, versiones y papelera (módulo `docs`, con el contrato del backend). */
   readonly docs = new MockDocs();
 
@@ -84,6 +87,7 @@ export class MockBackend {
     this.pedidos.reset();
     this.ident.reset();
     this.docs.reset();
+    this.auditoria.reset();
   }
 
   /** Para pruebas: la sesión caduca, como si el servidor hubiera borrado la cookie. */
@@ -92,6 +96,31 @@ export class MockBackend {
   }
 
   handle(req: HttpRequest<unknown>, path: string): MockResult {
+    const result = this.route(req, path);
+    this.audit(req.method, path.split('?')[0], result);
+    return result;
+  }
+
+  /**
+   * Apunta en la auditoría simulada cada cambio que salga bien (POST, PATCH, PUT, DELETE), como hace
+   * cada módulo del servidor. Del correo no se copia contenido ni destinatarios (PI-112).
+   */
+  private audit(method: string, route: string, result: MockResult): void {
+    if (method === 'GET' || result.status >= 300 || !this.sessionUserId) return;
+    if (route.startsWith('/ident/sesion')) return;
+    const [, modulo = '', recurso = 'dato', id = null, extra = null] = route.split('/');
+    const mod = modulo === 'mail' || modulo === 'directory' ? 'correo' : modulo;
+    // Roles de un usuario o permisos de un rol: acción «permiso», como en el servidor.
+    const accion = mod === 'ident' && (extra === 'roles' || extra === 'permisos') ? 'permiso'
+      : method === 'DELETE' ? 'baja'
+      : method !== 'POST' ? 'modificacion'
+      : extra === 'eliminar' ? 'eliminacion'
+      : extra ? 'modificacion' : 'alta';
+    const entidadId = id && !['batch', 'messages', 'drafts', 'attachments'].includes(id) ? decodeURIComponent(id) : null;
+    this.auditoria.registrar(this.sessionUserId, mod, accion, `${mod}_${recurso.replace(/-/g, '_')}`, { entidadId });
+  }
+
+  private route(req: HttpRequest<unknown>, path: string): MockResult {
     const method = req.method;
     const [route] = path.split('?');
 
@@ -114,6 +143,11 @@ export class MockBackend {
     const user = this.ident.usuarios.find((u) => u.id === this.sessionUserId) ?? null;
     if (!user) return problem(401, 'No has iniciado sesión', 'no_autenticado');
     const perms = this.ident.permissionsOf(user);
+    const roles = this.ident.rolesOf(user);
+    const actor = {
+      id: user.id, permissions: perms, isSuperAdmin: this.ident.isSuperAdmin(user),
+      roles: roles.map((r) => r.rol), roleAssignments: roles.map((r) => ({ role: r.rol, department: r.departamento })),
+    };
 
     if (method === 'GET' && route === '/ident/sesion') return { status: 200, body: this.current(user) };
     if (method === 'POST' && route === '/ident/sesion/cambiar-contrasena') return this.changePassword(user, req.body as { contrasena_actual: string; contrasena_nueva: string });
@@ -124,6 +158,8 @@ export class MockBackend {
       if (!perms.includes('ident.usuarios_ver')) return problem(403, 'No tienes permiso para esta acción', 'prohibido');
       return { status: 200, body: this.users(req) };
     }
+    const aud = this.auditoria.handle(method, route, new URLSearchParams(req.params.toString()), actor);
+    if (aud) return aud;
     const ident = this.ident.handle(method, route, req.body, user, perms);
     if (ident) return ident;
 
@@ -134,11 +170,6 @@ export class MockBackend {
     if (rep) return rep;
     const ter = this.terceros.handle(method, route, new URLSearchParams(req.params.toString()), req.body, perms);
     if (ter) return ter;
-    const roles = this.ident.rolesOf(user);
-    const actor = {
-      id: user.id, permissions: perms, isSuperAdmin: this.ident.isSuperAdmin(user),
-      roles: roles.map((r) => r.rol), roleAssignments: roles.map((r) => ({ role: r.rol, department: r.departamento })),
-    };
     const doc = this.docs.handle(method, route, new URLSearchParams(req.params.toString()), req.body, req.headers.get('Content-Type'), actor);
     if (doc) return doc;
     const ped = this.pedidos.handle(method, route, new URLSearchParams(req.params.toString()), req.body, perms, user.id);
@@ -239,9 +270,12 @@ export class MockBackend {
     const expected = user ? this.ident.passwords.get(user.id) ?? MOCK_PASSWORD : null;
     // Como el servidor real: la respuesta no revela si el correo existe (ADR-0009).
     if (!user || body.contrasena !== expected || user.status !== 'activo') {
+      // Como el servidor: el intento fallido queda apuntado, sin autor si la cuenta no se conoce.
+      this.auditoria.registrar(user?.id ?? null, 'ident', 'fallo_sesion', 'ident_sesion', { resultado: 'denegado' });
       return problem(401, 'Correo o contraseña incorrectos', 'no_autenticado');
     }
     this.sessionUserId = user.id;
+    this.auditoria.registrar(user.id, 'ident', 'inicio_sesion', 'ident_sesion');
     const expira = new Date(Date.now() + 8 * 3600_000).toISOString();
     return { status: 200, body: { usuario: { id: user.id, nombre_visible: user.fullName }, debe_cambiar_contrasena: user.mustChangePassword, expira_en: expira, token: null } };
   }

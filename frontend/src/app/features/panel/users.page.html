@@ -88,6 +88,7 @@
                   <td class="acts">
                     @if (canManageAccount()) { <button type="button" class="ghost sm" (click)="editAccount(u.id)" [attr.aria-label]="'Cuenta de ' + u.fullName">Cuenta</button> }
                     @if (canAssign()) { <button type="button" class="ghost sm" (click)="editUser(u.id)" [attr.aria-label]="'Roles de ' + u.fullName">Roles</button> }
+                    @if (canAudit() && u.type !== 'cliente') { <a class="ghost sm" routerLink="/auditoria" [queryParams]="{ usuario: u.id }" [attr.aria-label]="'Actividad de ' + u.fullName">Actividad</a> }
                   </td>
                 }
               </tr>

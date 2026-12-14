@@ -1,0 +1,117 @@
+@if (!viewport.mobile()) { <app-side-nav (logout)="logout()" /> }
+<div class="content">
+  <header>
+    @if (viewport.mobile()) { <a class="back" routerLink="/panel" aria-label="Volver al panel"><app-icon name="back" [size]="20" /></a> }
+    <div>
+      <h1>{{ t.titulo }}@if (empleadoFiltrado(); as nombre) { <span class="who"> · {{ nombre }}</span> }</h1>
+      <p>{{ total() }} {{ total() === 1 ? 'apunte' : 'apuntes' }} con estos filtros, del más reciente al más antiguo.</p>
+    </div>
+  </header>
+  <main>
+    <p class="hint aviso">{{ t.aviso }}</p>
+    @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+
+    <section class="card anim-fade-up" aria-labelledby="a-h">
+      <div class="filters">
+        <h2 id="a-h">Actividad</h2>
+        <button type="button" class="ghost sm" (click)="search()" aria-label="Actualizar"><app-icon name="refresh" [size]="14" /> Actualizar</button>
+      </div>
+      <div class="grid-filters">
+        <label class="field">Empleado
+          @if (empleados().length) {
+            <select id="a-usuario" (change)="set('usuario', $any($event.target).value)">
+              <option value="" [selected]="usuario() === ''">Todos</option>
+              @for (e of empleados(); track e.id) {
+                <option [value]="e.id" [selected]="usuario() === e.id">{{ e.nombre }}</option>
+              }
+            </select>
+          } @else {
+            <select id="a-usuario" (change)="set('usuario', $any($event.target).value)">
+              <option value="" [selected]="usuario() === ''">Todos</option>
+              @if (usuario()) { <option [value]="usuario()" selected>{{ empleadoFiltrado() }}</option> }
+            </select>
+          }
+        </label>
+        <label class="field">Desde
+          <input id="a-desde" type="date" [value]="desde()" (change)="set('desde', $any($event.target).value)">
+        </label>
+        <label class="field">Hasta
+          <input id="a-hasta" type="date" [value]="hasta()" (change)="set('hasta', $any($event.target).value)">
+        </label>
+        <label class="field">Acción
+          <select id="a-accion" (change)="set('accion', $any($event.target).value)">
+            <option value="" [selected]="accion() === ''">Todas</option>
+            @for (a of acciones; track a[0]) { <option [value]="a[0]" [selected]="accion() === a[0]">{{ a[1] }}</option> }
+          </select>
+        </label>
+        <label class="field">Módulo
+          <select id="a-modulo" (change)="set('modulo', $any($event.target).value)">
+            <option value="" [selected]="modulo() === ''">Todos</option>
+            @for (m of modulos; track m[0]) { <option [value]="m[0]" [selected]="modulo() === m[0]">{{ m[1] }}</option> }
+          </select>
+        </label>
+        <label class="field">Resultado
+          <select id="a-resultado" (change)="set('resultado', $any($event.target).value)">
+            <option value="" [selected]="resultado() === ''">Todos</option>
+            @for (r of resultados; track r[0]) { <option [value]="r[0]" [selected]="resultado() === r[0]">{{ r[1] }}</option> }
+          </select>
+        </label>
+        <button type="button" class="ghost limpiar" (click)="limpiar()">Quitar filtros</button>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Cuándo</th><th>Quién</th><th>Acción</th><th>Sobre qué</th><th>Resultado</th><th><span class="sr-only">Detalle</span></th></tr></thead>
+          <tbody>
+            @for (a of rows(); track a.id) {
+              <tr [class.sel]="a.id === openId()" [class.bad]="a.resultado !== 'ok'">
+                <td class="mono nowrap">{{ cuando(a) }}</td>
+                <td>
+                  @if (a.autor; as autor) {
+                    @if (autor.id !== usuario()) {
+                      <button type="button" class="link" (click)="soloDe(a)" [title]="'Ver solo la actividad de ' + (autor.nombre ?? autor.id)">{{ autor.nombre ?? t.desconocido + ' #' + autor.id }}</button>
+                    } @else { <strong>{{ autor.nombre ?? t.desconocido + ' #' + autor.id }}</strong> }
+                    @if (autor.email) { <span class="sub mono">{{ autor.email }}</span> }
+                  } @else { <span class="sub">{{ a.accion === 'fallo_sesion' ? t.desconocido : t.sistema }}</span> }
+                </td>
+                <td><strong>{{ accionDe(a) }}</strong><span class="sub">{{ moduloDe(a) }}</span></td>
+                <td>{{ entidadDe(a) }}@if (departamentoDe(a)) { <span class="sub">{{ departamentoDe(a) }}</span> }</td>
+                <td><span [class]="'st ' + a.resultado">{{ resultadoDe(a) }}</span></td>
+                <td><button type="button" class="ghost sm" (click)="toggle(a.id)" [attr.aria-expanded]="openId() === a.id" [attr.aria-label]="'Detalle del apunte ' + a.id">Detalle</button></td>
+              </tr>
+              @if (openId() === a.id) {
+                <tr class="detail">
+                  <td colspan="6">
+                    <dl>
+                      <dt>Apunte</dt><dd class="mono">{{ a.id }} · {{ a.momento }}</dd>
+                      <dt>Objeto</dt><dd class="mono">{{ a.entidad }}{{ a.entidadId ? ' · ' + a.entidadId : '' }}</dd>
+                      @if (a.ip) { <dt>Dirección IP</dt><dd class="mono">{{ a.ip }}</dd> }
+                    </dl>
+                    @if (cambios(a).length) {
+                      <table class="changes">
+                        <thead><tr><th>Campo</th><th>Antes</th><th>Después</th></tr></thead>
+                        <tbody>
+                          @for (c of cambios(a); track c[0]) { <tr><td class="mono">{{ c[0] }}</td><td class="mono">{{ c[1] }}</td><td class="mono">{{ c[2] }}</td></tr> }
+                        </tbody>
+                      </table>
+                    } @else { <p class="hint">Sin datos de antes y después.</p> }
+                  </td>
+                </tr>
+              }
+            }
+          </tbody>
+        </table>
+        @if (loading()) { <p class="hint">Cargando…</p> }
+        @if (!loading() && !rows().length && !error()) { <p class="hint">{{ t.vacio }}</p> }
+      </div>
+
+      @if (pages() > 1) {
+        <nav class="pager" aria-label="Páginas">
+          <button type="button" class="ghost sm" [disabled]="page() <= 1 || loading()" (click)="load(page() - 1)">Anterior</button>
+          <span>Página {{ page() }} de {{ pages() }}</span>
+          <button type="button" class="ghost sm" [disabled]="page() >= pages() || loading()" (click)="load(page() + 1)">Siguiente</button>
+        </nav>
+      }
+    </section>
+  </main>
+</div>
