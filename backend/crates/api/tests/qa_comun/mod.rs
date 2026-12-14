@@ -124,6 +124,26 @@ impl Entorno {
                 externo.as_str(),
             ),
             (
+                "DELETE cd FROM terceros_cliente_direccion cd \
+                 JOIN terceros_cliente c ON c.id = cd.cliente_id WHERE c.email LIKE ?",
+                externo.as_str(),
+            ),
+            (
+                "DELETE FROM terceros_cliente WHERE email LIKE ?",
+                externo.as_str(),
+            ),
+            (
+                "DELETE FROM terceros_proveedor WHERE email LIKE ?",
+                externo.as_str(),
+            ),
+            (
+                "DELETE d FROM terceros_direccion d \
+                 LEFT JOIN terceros_cliente_direccion cd ON cd.direccion_id = d.id \
+                 LEFT JOIN terceros_proveedor p ON p.direccion_id = d.id \
+                 WHERE cd.id IS NULL AND p.id IS NULL AND d.linea1 LIKE ?",
+                "Calle QA %",
+            ),
+            (
                 "DELETE m FROM correo_mensaje m JOIN correo_buzon b ON b.id = m.buzon_id \
                  JOIN ident_usuario u ON u.id = b.usuario_id WHERE u.login LIKE ?",
                 interno.as_str(),
@@ -159,6 +179,38 @@ impl Entorno {
                 .await
                 .expect("limpieza");
         }
+    }
+
+    /// Da de alta un cliente particular ficticio y devuelve su id. `n` lo hace único.
+    pub async fn cliente(&self, token: &str, nombre: &str, n: u32) -> String {
+        let r = self
+            .pedir(
+                Method::POST,
+                "/api/v1/terceros/clientes",
+                Some(token),
+                Some(json!({
+                    "tipo": "particular",
+                    "nombre": nombre,
+                    "apellidos": "De Prueba",
+                    "documento_fiscal": dni(70_000_000 + n),
+                    "email": self.externo(&format!("cliente{n}")),
+                    "telefono": format!("91000{n:04}"),
+                    "direccion": {
+                        "linea1": format!("Calle QA {n}"),
+                        "codigo_postal": "28001",
+                        "localidad": "Madrid",
+                        "provincia": "Madrid",
+                    },
+                })),
+            )
+            .await;
+        assert_eq!(
+            r.status,
+            StatusCode::CREATED,
+            "alta de cliente: {}",
+            r.cuerpo
+        );
+        r.cuerpo["id"].as_str().expect("id").to_string()
     }
 
     /// Crea el superadministrador de la prueba, entra y devuelve su token.
@@ -309,4 +361,10 @@ pub fn permiso_de(operacion: &Value) -> Option<String> {
     let inicio = texto.find("permiso `")? + "permiso `".len();
     let fin = texto[inicio..].find('`')?;
     Some(texto[inicio..inicio + fin].to_string())
+}
+
+/// DNI ficticio con su letra de control correcta.
+pub fn dni(numero: u32) -> String {
+    const LETRAS: &[u8] = b"TRWAGMYFPDXBNJZSQVHLCKE";
+    format!("{numero:08}{}", LETRAS[(numero % 23) as usize] as char)
 }
