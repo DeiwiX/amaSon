@@ -143,6 +143,25 @@ pub async fn avisos_de_usuario(
     Ok((filas, u64::try_from(total).unwrap_or(0)))
 }
 
+/// Avisos de un usuario posteriores a `despues_de`, del más antiguo al más reciente, como mucho
+/// `limite`. Es lo que el canal de eventos envía al momento (RNF-12).
+pub async fn avisos_posteriores(
+    conexion: &mut MySqlConnection,
+    usuario_id: u64,
+    despues_de: u64,
+    limite: u32,
+) -> Resultado<Vec<FilaAviso>> {
+    Ok(sqlx::query_as::<_, FilaAviso>(sqlx::AssertSqlSafe(format!(
+        "SELECT {COLUMNAS} FROM notif_notificacion WHERE usuario_id = ? AND id > ? \
+         ORDER BY id LIMIT ?"
+    )))
+    .bind(usuario_id)
+    .bind(despues_de)
+    .bind(limite)
+    .fetch_all(conexion)
+    .await?)
+}
+
 /// Un aviso de un usuario. Con `bloquear`, la fila queda bloqueada hasta el final de la
 /// transacción. Un aviso de otro usuario no se encuentra.
 pub async fn aviso_de_usuario(

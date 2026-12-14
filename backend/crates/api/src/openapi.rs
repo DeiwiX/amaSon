@@ -10,6 +10,7 @@ use crate::correo;
 use crate::docs;
 use crate::error::Problema;
 use crate::estado::InfoModulo;
+use crate::eventos;
 use crate::ident;
 use crate::notif;
 use crate::pedidos;
@@ -58,6 +59,7 @@ impl Modify for Seguridad {
     paths(
         rutas::salud,
         rutas::modulos,
+        eventos::abrir_canal,
         ident::iniciar_sesion,
         ident::sesion_actual,
         ident::cerrar_sesion,
@@ -217,10 +219,10 @@ impl Modify for Seguridad {
         almacen::atender_alerta,
         almacen::fijar_umbral
     ),
-    components(schemas(RespuestaSalud, InfoModulo, Problema, contenidos::ImagenContenido)),
+    components(schemas(RespuestaSalud, InfoModulo, Problema, contenidos::ImagenContenido, eventos::MensajeEvento)),
     modifiers(&Seguridad),
     tags(
-        (name = "nucleo", description = "Estado del servidor y de los módulos"),
+        (name = "nucleo", description = "Estado del servidor y de los módulos, y canal de eventos en tiempo real (WebSocket)"),
         (name = "ident", description = "Sesión, contraseñas, usuarios, roles, permisos, auditoría y parámetros (propuesta, ADR-0010)"),
         (name = "docs", description = "Gestión documental: carpetas por departamento, documentos con versiones, vínculos, búsqueda y papelera (propuesta, ADR-0010)"),
         (name = "terceros", description = "Clientes, proveedores y solicitudes de colaboración (propuesta, ADR-0010)"),

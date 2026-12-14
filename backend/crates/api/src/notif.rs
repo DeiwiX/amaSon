@@ -41,6 +41,12 @@ fn id_de(texto: &str) -> Result<u64, ErrorApi> {
         .map_err(|_| ErrorApi(ErrorNucleo::NoEncontrado("aviso".into())))
 }
 
+/// Avisa a las otras pantallas abiertas del usuario de que sus avisos han cambiado (canal
+/// `/api/v1/eventos`).
+fn anunciar_cambios(estado: &EstadoApp, actual: &SesionActual) {
+    notif::interfaz::anunciar_cambios(&estado.eventos, &[actual.sesion.sujeto.usuario_id]);
+}
+
 fn momento(m: DateTime<Utc>) -> String {
     m.to_rfc3339_opts(SecondsFormat::Millis, true)
 }
@@ -240,7 +246,8 @@ pub async fn listar_avisos(
 /// (permiso `notif.mis_avisos_ver`).
 ///
 /// Consulta ligera pensada para preguntarla cada pocos segundos y mostrar al momento los avisos
-/// críticos (RNF-12). **[PROVISIONAL]** hasta decidir si el servidor los empuja.
+/// críticos (RNF-12). Lo normal es recibirlo por el canal WebSocket `/api/v1/eventos`; esta ruta
+/// queda para quien no pueda abrirlo.
 #[utoipa::path(
     get,
     path = "/api/v1/notif/avisos/resumen",
@@ -313,6 +320,7 @@ pub async fn marcar_leido(
     let aviso = servicio(&estado)
         .marcar_leido(&actual.sesion.sujeto, id_de(&id)?)
         .await?;
+    anunciar_cambios(&estado, &actual);
     Ok(Json(aviso.into()))
 }
 
@@ -339,6 +347,7 @@ pub async fn marcar_todos_leidos(
     let marcados = servicio(&estado)
         .marcar_todos_leidos(&actual.sesion.sujeto)
         .await?;
+    anunciar_cambios(&estado, &actual);
     Ok(Json(AvisosMarcados { marcados }))
 }
 
@@ -369,5 +378,6 @@ pub async fn confirmar_aviso(
     let aviso = servicio(&estado)
         .confirmar(&actual.sesion.sujeto, id_de(&id)?)
         .await?;
+    anunciar_cambios(&estado, &actual);
     Ok(Json(aviso.into()))
 }
