@@ -36,7 +36,7 @@ export interface RespuestaSesionActual {
   roles: RolSesion[];
   es_superadministrador: boolean;
   debe_cambiar_contrasena: boolean;
-  /** [PROPUESTA] Permisos efectivos. Aún no los envía el backend; si llegan, se usan en vez de la matriz. */
+  /** Permisos vigentes del usuario (`modulo.dato_accion`). Si faltan (servidor antiguo), se deducen de la matriz. */
   permisos?: string[];
 }
 
@@ -46,6 +46,53 @@ export interface Pagina<T> {
   pagina: number;
   tam: number;
   total: number;
+}
+
+/** Fila de GET /ident/permisos. */
+export interface PermisoCatalogo {
+  codigo: string;
+  modulo: string;
+  descripcion?: string | null;
+  sensible: boolean;
+}
+
+/** Fila de GET /ident/departamentos. */
+export interface DepartamentoCatalogo {
+  codigo: string;
+  nombre: string;
+  estado: 'alta' | 'baja' | string;
+}
+
+/** POST /ident/roles. */
+export interface PeticionNuevoRol {
+  codigo: string;
+  nombre: string;
+  descripcion?: string | null;
+}
+
+/** PATCH /ident/roles/{codigo}. Lo que no se envía no se toca. */
+export interface PeticionModificarRol {
+  nombre?: string | null;
+  descripcion?: string | null;
+}
+
+/** POST /ident/roles/{codigo}/permisos. */
+export interface PeticionConcederPermiso {
+  permiso: string;
+  ambito: 'propio' | 'todos';
+  departamento?: string | null;
+}
+
+/** POST /ident/usuarios/{id}/roles. */
+export interface PeticionAsignarRol {
+  rol: string;
+  departamento?: string | null;
+  /** Último día de vigencia (AAAA-MM-DD). Sin él, indefinido. */
+  hasta?: string | null;
+}
+
+export interface RespuestaCreado {
+  id: string;
 }
 
 export interface RolUsuario {

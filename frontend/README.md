@@ -141,7 +141,7 @@ frontend/
 | `core/auth/app-modules.ts` | Catálogo de opciones del menú: permiso necesario, módulo del backend y ruta |
 | `core/auth/matriz-permisos.ts` | **Generado** desde `docs/requisitos/permisos/matriz-permisos.csv`; no se edita a mano |
 | `core/api/api-error.ts` | `toApiError()` convierte cualquier error en `{ title, fieldErrors }` para mostrarlo |
-| `core/mock/mock-backend.ts` | Simula la API: sesión, usuarios, correo, reparto y seguimiento, más `mock-pedidos.ts` para pedidos, catálogo y clientes |
+| `core/mock/mock-backend.ts` | Simula la API: sesión, usuarios, correo, reparto y seguimiento, más `mock-pedidos.ts` para pedidos, catálogo y clientes y `mock-ident.ts` para roles, permisos y asignaciones (con las reglas del servidor) |
 | `core/mock/demo-backend.ts` | Modo demo: deja pasar al servidor real todo lo que ya existe y simula solo los módulos de `SIMULATED` |
 
 ### Pantallas y rutas
@@ -151,7 +151,7 @@ frontend/
 | `/paquete`, `/seguimiento/:id` | Seguimiento por número de pedido, con mapa | Público, sin cuenta | RF-26, PI-70, PI-71, PI-49, PI-51 |
 | `/login`, `/cambiar-contrasena` | Acceso | Público / sesión | RF-14, ADR-0009 |
 | `/panel` | Panel con las opciones del rol | Sesión | RF-14, RF-16, RNF-05 |
-| `/panel/usuarios` | Usuarios y roles | `ident.usuarios_ver` | RF-14, RF-16 |
+| `/panel/usuarios` | Usuarios y roles: asignar y retirar roles (`ident.roles_asignar`), conceder y retirar permisos (`ident.permisos_gestionar`), crear roles (`ident.roles_gestionar`) | `ident.usuarios_ver` | RF-14, RF-16, RN-17, §8.1 |
 | `/correo` | Correo interno y contador de no leídos | Permisos de correo | HU-08, RF-100, RNF-12 |
 | `/reparto` | Mi reparto (repartidor) | `reparto.mis_rutas_ver` | Vista repartidor, PI-49, PI-51, PI-52 |
 | `/reparto/escanear` | Escanear bultos con lector, a mano o con la cámara; ficha del bulto y entrega con documento y firma | `reparto.mis_entregas_registrar` | RF-21, RF-25, RF-49, PI-50, PI-53; DNI y firma **[PROVISIONAL, PI-112]** |
@@ -180,7 +180,7 @@ frontend/
 | **Componentes *standalone* y rutas con carga diferida** | Cada pantalla es independiente; el arranque solo descarga lo imprescindible |
 | **Sesión por cookie `HttpOnly`** (ADR-0009), sin tokens en `localStorage` | Un script malicioso no puede robar la sesión. Por eso la API se sirve en el mismo origen, con proxy en desarrollo y proxy inverso en producción |
 | **El menú y las rutas dependen de permisos y de módulos activos** (`app-modules.ts`) | RF-14, RF-16 y RNF-05: cada persona ve solo lo suyo. Un módulo que el servidor no tiene activo no aparece. **El backend vuelve a comprobar cada permiso**; el front solo oculta |
-| **Permisos generados desde la matriz aprobada** (`npm run permisos`) | Una sola fuente de verdad (el CSV de requisitos), sin copias a mano que se desincronicen. PROVISIONAL mientras `GET /ident/sesion` no devuelva los permisos (PI-67) |
+| **Permisos del servidor; la matriz, solo para lo simulado** (`npm run permisos`) | `GET /ident/sesion` envía los permisos vigentes, así que un permiso concedido a mano cambia el menú al momento (P-21). La matriz aprobada (el CSV de requisitos) se usa para los módulos simulados y como catálogo del simulado |
 | **Backend simulado por interceptor HTTP** en vez de un servidor falso aparte | No hay que instalar nada más; el simulado se queda fuera de producción gracias a los ficheros de entorno; las pantallas no saben si hablan con el real o con el simulado |
 | **Modo demo mixto** (servidor real + módulos simulados) | Permite enseñar al Product Owner funciones completas sin esperar a todos los módulos del backend, usando el acceso real |
 | **Sin librería de componentes; CSS propio con variables** | Peso mínimo (RNF-03) y aspecto sencillo, parecido a una hoja de cálculo, para usuarios acostumbrados a Excel (RNF-01): tablas con filtros arriba y acciones claras |
@@ -201,7 +201,7 @@ frontend/
   - El correo simulado tiene un buzón por cuenta, como el módulo `correo` del servidor: lo que se envía queda en «Enviados» del remitente y llega a «Recibidos» de cada destinatario. Solo Ernesto Cazzo empieza con correos de ejemplo. Vive en memoria: se pierde al cerrar la aplicación o recargar la página.
 - **PROVISIONAL:**
   - Los estados del pedido dependen de **PI-12**. El detalle todavía no muestra la fecha de cada cambio de estado.
-  - Los permisos se deducen de los roles (PI-67).
+  - En los módulos simulados (correo, reparto, pedidos…) los permisos salen de la matriz aprobada, no de lo concedido en el servidor: retirar uno de esos permisos no oculta la opción hasta que el módulo exista en el servidor.
   - Los datos de DNI y firma en la entrega tienen la **validación normativa pendiente** (PI-112); solo se guardan iniciales y el documento enmascarado.
 - **Bloqueado o pendiente:** HU-13, HU-14 y HU-15; vincular el envío al pedido, hasta que exista el módulo `envios`; GPS real, porque ahora es simulación (RF-40, RF-48).
 

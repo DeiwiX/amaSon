@@ -48,7 +48,7 @@ export class AuthService {
   me(): Observable<User> {
     return this.http
       .get<RespuestaSesionActual>(apiUrl(this.config, '/ident/sesion'))
-      .pipe(map(toUser), tap((user) => this.currentUser.set(user)));
+      .pipe(map((s) => toUser(s, this.simulated())), tap((user) => this.currentUser.set(user)));
   }
 
   /** Al arrancar la app: módulos activos y, si la cookie sigue valiendo, la sesión. Nunca falla. */
@@ -135,12 +135,19 @@ export class AuthService {
   }
 }
 
-function toUser(s: RespuestaSesionActual): User {
+/**
+ * Traduce la sesión del servidor. Los permisos son los que envía el servidor (vigentes en ese
+ * momento, P-21). Los de los módulos que responde el simulado (desarrollo y demo) no existen en el
+ * servidor y se deducen de la matriz aprobada. El superadministrador lo puede todo (P-07).
+ */
+export function toUser(s: RespuestaSesionActual, simulated: readonly string[] = []): User {
   const roles = s.roles.map((r) => r.rol);
-  // PROVISIONAL: el backend aún no envía los permisos; se deducen de la matriz aprobada.
-  const permissions = s.permisos ?? (s.es_superadministrador
+  const fromMatrix = [...new Set(roles.flatMap((r) => PERMISOS_POR_ROL[r] ?? []))];
+  const permissions = s.es_superadministrador
     ? [...TODOS_LOS_PERMISOS]
-    : [...new Set(roles.flatMap((r) => PERMISOS_POR_ROL[r] ?? []))]);
+    : s.permisos
+      ? [...new Set([...s.permisos, ...fromMatrix.filter((p) => simulated.includes(p.split('.')[0]))])]
+      : fromMatrix;
   return {
     id: s.usuario.id,
     fullName: s.usuario.nombre_visible,

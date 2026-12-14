@@ -9,7 +9,6 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, delay, mergeMap, of, throwError, timer } from 'rxjs';
 import { API_CONFIG } from '../api/api-config';
 import { PeticionSesion, RespuestaSesionActual } from '../auth/ident.models';
-import { PERMISOS_POR_ROL, TODOS_LOS_PERMISOS } from '../auth/matriz-permisos';
 import {
   BatchAction,
   DraftRequest,
@@ -18,7 +17,8 @@ import {
   MessagePatch,
   SendMessageRequest,
 } from '../../features/mail/data/mail.models';
-import { MOCK_MODULES, MOCK_PEDIDOS, MOCK_PASSWORD, MOCK_RECIPIENTS, MOCK_ROLES, MOCK_USERS, MockAccount, seedMessages } from './mock-data';
+import { MOCK_MODULES, MOCK_PEDIDOS, MOCK_PASSWORD, MOCK_RECIPIENTS, MOCK_USERS, MockAccount, seedMessages } from './mock-data';
+import { MockIdent } from './mock-ident';
 import { MockPedidos } from './mock-pedidos';
 import { MockReparto } from './mock-reparto';
 import { MockRepartoEscaneo } from './mock-reparto-escaneo';
@@ -53,6 +53,8 @@ export class MockBackend {
   readonly reparto = new MockReparto();
   /** Pedidos, artículos y clientes (módulo `pedidos`, simulado con el contrato del backend). */
   readonly pedidos = new MockPedidos();
+  /** Roles, permisos y asignaciones (módulo `ident`), con las reglas del servidor. */
+  readonly ident = new MockIdent();
 
   /**
    * Correo de TODOS los buzones simulados. Cada mensaje es la copia de un buzón (`owner`, la dirección
@@ -75,6 +77,7 @@ export class MockBackend {
     this.reparto.reset();
     this.escaneo.reset();
     this.pedidos.reset();
+    this.ident.reset();
   }
 
   /** Para pruebas: la sesión caduca, como si el servidor hubiera borrado la cookie. */
@@ -104,27 +107,19 @@ export class MockBackend {
     // ---- A partir de aquí, sesión obligatoria ----
     const user = MOCK_USERS.find((u) => u.id === this.sessionUserId) ?? null;
     if (!user) return problem(401, 'No has iniciado sesión', 'no_autenticado');
-    const perms = permissionsOf(user);
+    const perms = this.ident.permissionsOf(user);
 
     if (method === 'GET' && route === '/ident/sesion') return { status: 200, body: this.current(user) };
     if (method === 'POST' && route === '/ident/sesion/cambiar-contrasena') return this.changePassword(user, req.body as { contrasena_actual: string; contrasena_nueva: string });
     // Con la contraseña inicial sin cambiar, el servidor solo deja consultar/cerrar la sesión y cambiarla.
     if (user.mustChangePassword) return problem(409, 'Falta cambiar la contraseña inicial', 'conflicto');
 
-    if (route.startsWith('/ident/usuarios')) {
+    if (method === 'GET' && route === '/ident/usuarios') {
       if (!perms.includes('ident.usuarios_ver')) return problem(403, 'No tienes permiso para esta acción', 'prohibido');
-      if (method === 'GET' && route === '/ident/usuarios') return { status: 200, body: this.users(req) };
+      return { status: 200, body: this.users(req) };
     }
-    if (route.startsWith('/ident/roles')) {
-      if (!perms.includes('ident.permisos_ver')) return problem(403, 'No tienes permiso para esta acción', 'prohibido');
-      if (method === 'GET' && route === '/ident/roles') return { status: 200, body: page(MOCK_ROLES.map(([codigo, nombre, descripcion]) => ({ codigo, nombre, descripcion, es_sistema: true, estado: 'alta' }))) };
-      const rp = route.match(/^\/ident\/roles\/([^/]+)\/permisos$/);
-      if (method === 'GET' && rp) {
-        const code = decodeURIComponent(rp[1]);
-        if (!MOCK_ROLES.some(([c]) => c === code)) return problem(404, 'El rol no existe', 'no_encontrado');
-        return { status: 200, body: page((PERMISOS_POR_ROL[code] ?? []).map((permiso, i) => ({ id: `${code}-${i}`, permiso, sensible: false, ambito: 'todos', departamento: null }))) };
-      }
-    }
+    const ident = this.ident.handle(method, route, req.body, user, perms);
+    if (ident) return ident;
 
     // ---- Reparto: hoja de ruta, escaneo de bultos y entregas [PROPUESTA: aún no está en el backend] ----
     const esc = this.escaneo.handle(method, route, req.body, user.id, perms);
@@ -240,9 +235,10 @@ export class MockBackend {
     return {
       usuario: { id: user.id, nombre_visible: user.fullName },
       correo: user.email,
-      roles: user.roles,
-      es_superadministrador: user.superadmin,
+      roles: this.ident.rolesOf(user),
+      es_superadministrador: this.ident.isSuperAdmin(user),
       debe_cambiar_contrasena: user.mustChangePassword,
+      permisos: this.ident.permissionsOf(user),
     };
   }
 
@@ -261,10 +257,7 @@ export class MockBackend {
 
   private users(req: HttpRequest<unknown>) {
     const q = (req.params.get('buscar') ?? '').toLowerCase();
-    const rows = MOCK_USERS.filter((u) => !q || `${u.fullName} ${u.email}`.toLowerCase().includes(q)).map((u) => ({
-      id: u.id, correo: u.email, nombre_visible: u.fullName, tipo: u.type, estado: u.status, ultimo_acceso: null,
-      roles: u.roles.map((r, i) => ({ id: `${u.id}-${i}`, rol: r.rol, departamento: r.departamento, desde: '2026-12-01' })),
-    }));
+    const rows = this.ident.userRows(MOCK_USERS.filter((u) => !q || `${u.fullName} ${u.email}`.toLowerCase().includes(q)));
     return page(rows, Number(req.params.get('pagina') ?? 1), Number(req.params.get('tam') ?? 50));
   }
 
@@ -495,11 +488,6 @@ export function problem(status: number, title: string, codigo: string, errors?: 
 function page<T>(all: T[], pagina = 1, tam = 50) {
   const size = Math.min(200, Math.max(1, tam));
   return { datos: all.slice((pagina - 1) * size, pagina * size), pagina, tam: size, total: all.length };
-}
-
-function permissionsOf(user: MockAccount): string[] {
-  if (user.superadmin) return [...TODOS_LOS_PERMISOS];
-  return [...new Set(user.roles.flatMap((r) => PERMISOS_POR_ROL[r.rol] ?? []))];
 }
 
 /** Copia de un mensaje en el buzón `owner` (dirección en minúsculas). */

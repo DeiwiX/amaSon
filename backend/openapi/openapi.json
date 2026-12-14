@@ -19104,7 +19104,8 @@
           "correo",
           "roles",
           "es_superadministrador",
-          "debe_cambiar_contrasena"
+          "debe_cambiar_contrasena",
+          "permisos"
         ],
         "properties": {
           "correo": {
@@ -19115,6 +19116,13 @@
           },
           "es_superadministrador": {
             "type": "boolean"
+          },
+          "permisos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Permisos que tiene ahora (códigos `modulo.dato_accion`, ordenados), para que la interfaz\nenseñe solo lo que puede usar. El servidor vuelve a comprobarlos en cada operación. Al\nsuperadministrador se le envía el catálogo entero."
           },
           "roles": {
             "type": "array",

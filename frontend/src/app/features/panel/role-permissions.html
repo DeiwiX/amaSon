@@ -1,0 +1,79 @@
+<section class="card editor anim-fade-up" aria-labelledby="rp-h">
+  <div class="ed-head">
+    <h2 id="rp-h">Permisos de «{{ role().name }}» <span class="mono sub-inline">{{ role().code }}</span></h2>
+    <button type="button" class="ghost icon-btn" (click)="closed.emit()" aria-label="Cerrar"><app-icon name="close" [size]="16" /></button>
+  </div>
+  @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+
+  @if (canManage() && !role().system) {
+    <form class="row" (submit)="$event.preventDefault(); saveRole()" novalidate>
+      <label class="field grow">Nombre
+        <input id="rp-nombre" type="text" maxlength="80" [value]="name()" (input)="name.set($any($event.target).value)">
+      </label>
+      <label class="field grow">Descripción
+        <input id="rp-desc" type="text" maxlength="255" [value]="description()" (input)="description.set($any($event.target).value)">
+      </label>
+      <button type="submit" class="ghost" [disabled]="busy() || !name().trim()">Guardar</button>
+      @if (role().active) {
+        <button type="button" class="ghost danger" [disabled]="busy()" (click)="setActive(false)">Dar de baja</button>
+      } @else {
+        <button type="button" class="ghost" [disabled]="busy()" (click)="setActive(true)">Reactivar</button>
+      }
+    </form>
+  } @else if (role().system) {
+    <p class="note">Rol de sistema: no se renombra ni se da de baja (P-20), pero sus permisos sí se pueden cambiar.</p>
+  }
+
+  @if (isSuperAdmin()) {
+    <p class="note">El superadministrador lo puede todo y no recibe permisos uno a uno (P-07).</p>
+  } @else if (loading()) {
+    <p class="note">Cargando permisos…</p>
+  } @else {
+    @if (!groups().length) { <p class="note">Este rol no tiene ningún permiso.</p> }
+    @for (g of groups(); track g.module) {
+      <h3>{{ g.module }}</h3>
+      <ul class="grants">
+        @for (p of g.items; track p.id) {
+          <li>
+            <span class="g-main"><span class="mono">{{ p.permission }}</span>@if (p.sensitive) { <span class="chip warn">sensible</span> }
+              <span class="sub">{{ p.description ?? '' }}</span></span>
+            <span class="sub">{{ scopeLabel(p) }}</span>
+            @if (canGrant()) {
+              <button type="button" class="ghost danger" [disabled]="busy()" (click)="revoke(p)" [attr.aria-label]="'Retirar ' + p.permission">Retirar</button>
+            }
+          </li>
+        }
+      </ul>
+    }
+
+    @if (canGrant() && role().active) {
+      <form class="row grant" (submit)="$event.preventDefault(); grant()" novalidate>
+        <label class="field grow">Conceder permiso
+          <select id="rp-permiso" (change)="permission.set($any($event.target).value)">
+            <option value="" [selected]="!permission()">Elige un permiso</option>
+            @for (g of options(); track g.module) {
+              <optgroup [label]="g.module">
+                @for (p of g.items; track p.code) {
+                  <option [value]="p.code" [selected]="p.code === permission()">{{ p.code }}{{ p.sensitive ? ' (sensible)' : '' }}{{ p.description ? ' · ' + p.description : '' }}</option>
+                }
+              </optgroup>
+            }
+          </select>
+        </label>
+        <label class="field">Sobre los datos de
+          <select id="rp-ambito" (change)="scope.set($any($event.target).value)">
+            <option value="propio" [selected]="scope() === 'propio'">Su departamento</option>
+            <option value="todos" [selected]="scope() === 'todos'">Todos los departamentos</option>
+          </select>
+        </label>
+        <label class="field">Solo para quien lo tenga en
+          <select id="rp-dep" (change)="department.set($any($event.target).value)">
+            <option value="" [selected]="!department()">Cualquier departamento</option>
+            @for (d of activeDepartments(); track d.code) { <option [value]="d.code" [selected]="d.code === department()">{{ d.name }}</option> }
+          </select>
+        </label>
+        <button type="submit" class="primary" [disabled]="!permission() || busy()">Conceder</button>
+      </form>
+    }
+  }
+</section>

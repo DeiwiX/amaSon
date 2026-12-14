@@ -197,6 +197,16 @@ async fn sesion_contrasena_y_altas_por_http() {
     assert_eq!(r.cuerpo["correo"], root);
     assert_eq!(r.cuerpo["es_superadministrador"], true);
     assert_eq!(r.cuerpo["roles"][0]["rol"], "SUPERADMIN");
+    // El superadministrador recibe el catálogo entero de permisos (P-07).
+    let permisos = |c: &Value| -> Vec<String> {
+        c["permisos"]
+            .as_array()
+            .expect("lista de permisos")
+            .iter()
+            .map(|p| p.as_str().expect("código").to_string())
+            .collect()
+    };
+    assert!(permisos(&r.cuerpo).contains(&"ident.parametros_gestionar".to_string()));
 
     // --- Con la contraseña inicial sin cambiar no se puede hacer nada más.
     let alta = |correo: &str, rol: &str, departamento: &str| {
@@ -1033,6 +1043,16 @@ async fn sesion_contrasena_y_altas_por_http() {
     let r = pedir(&app, Method::GET, sesion, Con::Bearer(&token_nuevo), None).await;
     assert_eq!(r.status, StatusCode::OK);
     assert_eq!(r.cuerpo["roles"][0]["departamento"], "VENT");
+    // El jefe recibe sus permisos vigentes: asigna roles, pero no gestiona permisos (P-04, P-12).
+    let suyos = permisos(&r.cuerpo);
+    assert!(
+        suyos.contains(&"ident.roles_asignar".to_string()),
+        "{suyos:?}"
+    );
+    assert!(
+        !suyos.contains(&"ident.permisos_gestionar".to_string()),
+        "{suyos:?}"
+    );
     let r = pedir(&app, Method::POST, renovar, Con::Bearer(&token_jefe), None).await;
     assert_eq!(r.status, StatusCode::UNAUTHORIZED);
     let r = pedir(&app, Method::GET, sesion, Con::Bearer(&token_nuevo), None).await;

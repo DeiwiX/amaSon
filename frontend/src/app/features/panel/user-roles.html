@@ -1,0 +1,44 @@
+<section class="card editor anim-fade-up" aria-labelledby="ur-h">
+  <div class="ed-head">
+    <h2 id="ur-h">Roles de {{ user().fullName }}</h2>
+    <button type="button" class="ghost icon-btn" (click)="closed.emit()" aria-label="Cerrar"><app-icon name="close" [size]="16" /></button>
+  </div>
+  <p class="note">Cada rol vale en un departamento y sus permisos se suman (P-10). La fecha de fin es opcional.</p>
+  @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+
+  @if (user().roles.length) {
+    <ul class="assigned">
+      @for (r of user().roles; track r.id) {
+        <li>
+          <span><strong>{{ label(r) }}</strong><span class="sub">desde {{ r.since }}@if (r.until) { · hasta {{ r.until }} } @else { · indefinido }</span></span>
+          <button type="button" class="ghost danger" [disabled]="busy()" (click)="remove(r.id)" [attr.aria-label]="'Retirar ' + label(r)">Retirar</button>
+        </li>
+      }
+    </ul>
+  } @else {
+    <p class="note">No tiene ningún rol vigente: no puede usar nada del ERP.</p>
+  }
+
+  @if (user().status === 'baja') {
+    <p class="note">La cuenta está de baja: no se le pueden asignar roles.</p>
+  } @else {
+    <form class="row" (submit)="$event.preventDefault(); assign()" novalidate>
+      <label class="field">Rol
+        <select id="ur-rol" (change)="role.set($any($event.target).value)">
+          <option value="" [selected]="!role()">Elige un rol</option>
+          @for (r of assignable(); track r.code) { <option [value]="r.code" [selected]="r.code === role()">{{ r.name }}</option> }
+        </select>
+      </label>
+      <label class="field">Departamento
+        <select id="ur-dep" (change)="department.set($any($event.target).value)">
+          <option value="" [selected]="!department()">Sin departamento</option>
+          @for (d of activeDepartments(); track d.code) { <option [value]="d.code" [selected]="d.code === department()">{{ d.name }}</option> }
+        </select>
+      </label>
+      <label class="field">Hasta (opcional)
+        <input id="ur-hasta" type="date" [min]="today" [value]="until()" (input)="until.set($any($event.target).value)">
+      </label>
+      <button type="submit" class="primary" [disabled]="!role() || busy()">Asignar rol</button>
+    </form>
+  }
+</section>

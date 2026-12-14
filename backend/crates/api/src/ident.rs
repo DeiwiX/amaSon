@@ -262,6 +262,10 @@ pub struct RespuestaSesionActual {
     pub roles: Vec<RolSesion>,
     pub es_superadministrador: bool,
     pub debe_cambiar_contrasena: bool,
+    /// Permisos que tiene ahora (códigos `modulo.dato_accion`, ordenados), para que la interfaz
+    /// enseñe solo lo que puede usar. El servidor vuelve a comprobarlos en cada operación. Al
+    /// superadministrador se le envía el catálogo entero.
+    pub permisos: Vec<String>,
 }
 
 /// Cambio de la contraseña propia.
@@ -430,9 +434,13 @@ pub async fn iniciar_sesion(
         (status = 401, description = "Sin sesión, caducada o cerrada", body = crate::error::Problema)
     )
 )]
-pub async fn sesion_actual(actual: SesionActual) -> Json<RespuestaSesionActual> {
+pub async fn sesion_actual(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+) -> Result<Json<RespuestaSesionActual>, ErrorApi> {
     let s = actual.sesion;
-    Json(RespuestaSesionActual {
+    let permisos = servicio(&estado).permisos_efectivos(&s.sujeto).await?;
+    Ok(Json(RespuestaSesionActual {
         usuario: UsuarioSesion {
             id: s.sujeto.usuario_id.to_string(),
             nombre_visible: s.nombre_visible,
@@ -449,7 +457,8 @@ pub async fn sesion_actual(actual: SesionActual) -> Json<RespuestaSesionActual> 
             })
             .collect(),
         debe_cambiar_contrasena: s.debe_cambiar_clave,
-    })
+        permisos,
+    }))
 }
 
 /// Cierra la sesión y borra la cookie. No falla si ya estaba cerrada.
