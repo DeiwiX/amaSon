@@ -118,3 +118,94 @@ async fn rutas_de_ident_solo_si_el_modulo_esta_activo() {
         .expect("respuesta");
     assert_eq!(r.status(), StatusCode::UNAUTHORIZED);
 }
+
+/// Límite de peticiones por IP (QA-01, QA-02): cada IP tiene su cupo, el 429 es un problema con
+/// `Retry-After` y solo se limitan las rutas públicas sensibles. Sin BD: los cuerpos no válidos
+/// dan 422 antes de llegar a ella.
+#[tokio::test]
+async fn limite_de_peticiones_por_ip() {
+    use std::net::SocketAddr;
+
+    use axum::extract::ConnectInfo;
+    use axum::http::Method;
+    use nucleo::config::ConfigLimites;
+
+    let mut estado = estado_sin_bd();
+    estado.modulos = Arc::new(
+        ["ident", "correo"]
+            .iter()
+            .map(|c| InfoModulo {
+                codigo: (*c).into(),
+                nombre: (*c).into(),
+                version: "0.1.0".into(),
+            })
+            .collect(),
+    );
+    let app = api::router_con_limites(
+        estado,
+        api::LimitesPeticiones::new(&ConfigLimites {
+            sesion_por_minuto: 2,
+            correo_entrada_por_minuto: 1,
+            correo_entrada_por_hora: 10,
+        }),
+    );
+    let pedir = |metodo: Method, ruta: &str, ip: &str| {
+        let mut peticion = Request::builder()
+            .method(metodo)
+            .uri(ruta)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from("{}"))
+            .expect("petición");
+        let ip: SocketAddr = ip.parse().expect("IP");
+        peticion.extensions_mut().insert(ConnectInfo(ip));
+        app.clone().oneshot(peticion)
+    };
+    let sesion = "/api/v1/ident/sesion";
+    let entrada = "/api/v1/correo/entrada";
+
+    for _ in 0..2 {
+        let r = pedir(Method::POST, sesion, "192.0.2.1:1000")
+            .await
+            .expect("r");
+        assert_eq!(r.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    }
+    let r = pedir(Method::POST, sesion, "192.0.2.1:1001")
+        .await
+        .expect("r");
+    assert_eq!(r.status(), StatusCode::TOO_MANY_REQUESTS);
+    let espera: u64 = r.headers()[header::RETRY_AFTER]
+        .to_str()
+        .expect("texto")
+        .parse()
+        .expect("segundos");
+    assert!((1..=60).contains(&espera), "Retry-After = {espera}");
+    assert_eq!(
+        r.headers()[header::CONTENT_TYPE],
+        "application/problem+json"
+    );
+    let cuerpo = to_bytes(r.into_body(), 1 << 20).await.expect("cuerpo");
+    let cuerpo: serde_json::Value = serde_json::from_slice(&cuerpo).expect("JSON");
+    assert_eq!(cuerpo["codigo"], "demasiadas_peticiones");
+    assert_eq!(cuerpo["status"], 429);
+
+    // Otra IP tiene su propio cupo; consultar la sesión no está limitado.
+    let r = pedir(Method::POST, sesion, "192.0.2.2:1000")
+        .await
+        .expect("r");
+    assert_eq!(r.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    let r = pedir(Method::GET, sesion, "192.0.2.1:1000")
+        .await
+        .expect("r");
+    assert_eq!(r.status(), StatusCode::UNAUTHORIZED);
+
+    // La entrada de correo tiene su propio limitador.
+    let r = pedir(Method::POST, entrada, "192.0.2.1:1000")
+        .await
+        .expect("r");
+    assert_eq!(r.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    let r = pedir(Method::POST, entrada, "192.0.2.1:1000")
+        .await
+        .expect("r");
+    assert_eq!(r.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert!(r.headers().contains_key(header::RETRY_AFTER));
+}

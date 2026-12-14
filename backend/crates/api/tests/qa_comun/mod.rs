@@ -37,6 +37,12 @@ pub struct Entorno {
 }
 
 pub async fn preparar(tema: &str) -> Option<Entorno> {
+    // Sin límite de peticiones: las pruebas entran muchas veces seguidas.
+    preparar_con_limites(tema, api::LimitesPeticiones::sin_limite()).await
+}
+
+/// Como [`preparar`], con los límites de peticiones indicados (QA-01, QA-02).
+pub async fn preparar_con_limites(tema: &str, limites: api::LimitesPeticiones) -> Option<Entorno> {
     let Ok(url) = std::env::var("AMASON_BD_URL_PRUEBAS") else {
         eprintln!("AMASON_BD_URL_PRUEBAS no definida: prueba omitida");
         return None;
@@ -59,21 +65,24 @@ pub async fn preparar(tema: &str) -> Option<Entorno> {
         .resolver(&MODULOS.map(str::to_string))
         .expect("resuelve");
     bd::migrar(&pool, &activos).await.expect("migra");
-    let app = api::router(EstadoApp {
-        pool: pool.clone(),
-        eventos: BusEventos::new(8),
-        modulos: Arc::new(
-            MODULOS
-                .iter()
-                .map(|c| InfoModulo {
-                    codigo: (*c).into(),
-                    nombre: (*c).into(),
-                    version: "0.1.0".into(),
-                })
-                .collect(),
-        ),
-        cookies_seguras: true,
-    });
+    let app = api::router_con_limites(
+        EstadoApp {
+            pool: pool.clone(),
+            eventos: BusEventos::new(8),
+            modulos: Arc::new(
+                MODULOS
+                    .iter()
+                    .map(|c| InfoModulo {
+                        codigo: (*c).into(),
+                        nombre: (*c).into(),
+                        version: "0.1.0".into(),
+                    })
+                    .collect(),
+            ),
+            cookies_seguras: true,
+        },
+        limites,
+    );
     let entorno = Entorno {
         pool,
         app,

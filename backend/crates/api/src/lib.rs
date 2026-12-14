@@ -13,9 +13,11 @@ pub mod correo;
 pub mod error;
 pub mod estado;
 pub mod ident;
+pub mod limite;
 pub mod openapi;
 pub mod rutas;
 pub mod terceros;
 
 pub use estado::EstadoApp;
-pub use rutas::router;
+pub use limite::LimitesPeticiones;
+pub use rutas::{router, router_con_limites};

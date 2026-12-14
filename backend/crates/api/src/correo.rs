@@ -4,10 +4,11 @@
 //! [`correo::mensajes`]; aquí solo se valida el formato y se traduce el resultado.
 
 use axum::extract::{Path, State};
+use axum::handler::Handler;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
-use axum::{Json, Router};
+use axum::{Json, Router, middleware};
 use chrono::SecondsFormat;
 use correo::dominio::Carpeta;
 use correo::mensajes::{CorreoExterno, FiltroCarpeta, Mensaje, NuevoCorreo, Persona};
@@ -19,11 +20,17 @@ use utoipa::{IntoParams, ToSchema};
 use crate::error::ErrorApi;
 use crate::estado::EstadoApp;
 use crate::ident::{Consulta, Cuerpo, SesionActual};
+use crate::limite::{LimitesPeticiones, limitar};
 
-/// Rutas del módulo, relativas a `/api/v1/correo`.
-pub fn rutas() -> Router<EstadoApp> {
+/// Rutas del módulo, relativas a `/api/v1/correo`. La entrada pública lleva límite de
+/// peticiones por IP (RF-98, RF-99, QA-02).
+pub fn rutas(limites: &LimitesPeticiones) -> Router<EstadoApp> {
+    let limite_entrada = middleware::from_fn_with_state(limites.correo_entrada.clone(), limitar);
     Router::new()
-        .route("/entrada", post(recibir_correo_externo))
+        .route(
+            "/entrada",
+            post(recibir_correo_externo.layer(limite_entrada)),
+        )
         .route("/buzon", get(consultar_buzon))
         .route("/destinatarios", get(buscar_destinatarios))
         .route("/mensajes", get(listar_mensajes).post(enviar_mensaje))
@@ -244,7 +251,9 @@ pub struct PaginaMensajes {
     responses(
         (status = 202, description = "Correo recibido"),
         (status = 409, description = "El remitente ya tiene una solicitud pendiente con demasiados mensajes", body = crate::error::Problema),
-        (status = 422, description = "Algún dato no es válido; `campo` dice cuál", body = crate::error::Problema)
+        (status = 422, description = "Algún dato no es válido; `campo` dice cuál", body = crate::error::Problema),
+        (status = 429, description = "Demasiados correos desde la misma IP (**[PROVISIONAL]** por defecto, 5 por minuto y 30 por hora); `Retry-After` dice cuántos segundos esperar", body = crate::error::Problema,
+            headers(("Retry-After" = u64, description = "Segundos que hay que esperar antes de reintentar")))
     )
 )]
 pub async fn recibir_correo_externo(

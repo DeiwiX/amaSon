@@ -13,6 +13,7 @@ use utoipa::ToSchema;
 
 use crate::error::ErrorApi;
 use crate::estado::{EstadoApp, InfoModulo};
+use crate::limite::LimitesPeticiones;
 
 /// Versión del servidor (la del workspace).
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -20,20 +21,27 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Límite de tamaño del cuerpo por defecto (10 MiB). Las subidas de documentos tendrán el suyo.
 const LIMITE_CUERPO: usize = 10 * 1024 * 1024;
 
-/// Construye el router completo de la API.
+/// Construye el router completo de la API con los límites de peticiones por defecto
+/// (**[PROVISIONAL]**, ver [`crate::limite`]).
 pub fn router(estado: EstadoApp) -> Router {
+    router_con_limites(estado, LimitesPeticiones::default())
+}
+
+/// Construye el router completo de la API con los límites de peticiones indicados
+/// (QA-01, QA-02). El servidor los lee de la configuración; las pruebas pueden quitarlos.
+pub fn router_con_limites(estado: EstadoApp, limites: LimitesPeticiones) -> Router {
     let mut v1 = Router::new()
         .route("/salud", get(salud))
         .route("/modulos", get(modulos));
     // Las rutas de cada módulo solo existen si el módulo está activo (ADR-0005).
     if estado.modulo_activo(::ident::CODIGO) {
-        v1 = v1.nest("/ident", crate::ident::rutas());
+        v1 = v1.nest("/ident", crate::ident::rutas(&limites));
     }
     if estado.modulo_activo(::terceros::CODIGO) {
         v1 = v1.nest("/terceros", crate::terceros::rutas());
     }
     if estado.modulo_activo(::correo::CODIGO) {
-        v1 = v1.nest("/correo", crate::correo::rutas());
+        v1 = v1.nest("/correo", crate::correo::rutas(&limites));
     }
 
     Router::new()

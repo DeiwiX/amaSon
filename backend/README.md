@@ -28,9 +28,22 @@ tiene sus tablas y permisos. El correo de fuera entra por la ruta pública
 `POST /api/v1/correo/entrada`: el de un colaborador validado se entrega y el de un remitente no
 registrado abre una solicitud de colaboración (RF-98), que administración y los jefes consultan,
 responden, aceptan o rechazan en `/api/v1/terceros/solicitudes`. Faltan los buzones de
-departamento, los adjuntos, las reglas contra el spam y el límite de peticiones de la ruta
-pública. Se activan con
+departamento, los adjuntos y las reglas contra el spam. Se activan con
 `AMASON_MODULOS=ident,docs,terceros,puntos,correo`.
+
+**Límite de peticiones por IP** (`crates/api/src/limite.rs`, QA-01 y QA-02). El inicio de sesión
+(`POST /api/v1/ident/sesion`, ADR-0009) y la entrada pública de correo
+(`POST /api/v1/correo/entrada`, RF-98 y RF-99) admiten un número máximo de peticiones por IP; al
+pasarse responden `429` en formato de problema (`codigo` `demasiadas_peticiones`) con la cabecera
+`Retry-After` en segundos. **[PROVISIONAL]** Ningún requisito fija las cifras; por defecto, 10
+inicios de sesión por minuto, y 5 correos por minuto y 30 por hora. Se cambian con
+`AMASON_LIMITE_SESION_MINUTO`, `AMASON_LIMITE_CORREO_ENTRADA_MINUTO` y
+`AMASON_LIMITE_CORREO_ENTRADA_HORA` (`0` desactiva esa regla). Los contadores están en memoria: se
+reinician al reiniciar el servidor. La IP es la de la conexión (no se lee `X-Forwarded-For`), así
+que detrás de un proxy inverso todos los clientes compartirían cupo: habrá que configurarlo cuando
+se decida el despliegue. Las pruebas que montan el router sin servidor no tienen IP y comparten la
+clave «desconocida»; las que entran muchas veces usan `router_con_limites` con
+`LimitesPeticiones::sin_limite()`.
 
 ## Estructura
 

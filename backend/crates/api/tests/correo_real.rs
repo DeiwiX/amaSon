@@ -170,7 +170,8 @@ async fn correo_entre_trabajadores_por_http() {
         ),
         cookies_seguras: true,
     };
-    let app = api::router(estado(&codigos));
+    // Sin límite de peticiones: la prueba entra muchas veces seguidas (los límites, en QA-01/QA-02).
+    let app = api::router_con_limites(estado(&codigos), api::LimitesPeticiones::sin_limite());
     let buzon = "/api/v1/correo/buzon";
     let mensajes = "/api/v1/correo/mensajes";
 
