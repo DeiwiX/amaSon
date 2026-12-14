@@ -1,0 +1,103 @@
+@if (!viewport.mobile()) { <app-side-nav (logout)="logout()" /> }
+<div class="content">
+  <header>
+    <a class="back" routerLink="/pedidos" aria-label="Volver a los pedidos"><app-icon name="back" [size]="20" /></a>
+    <div class="grow">
+      <h1>Nuevo pedido</h1>
+      <p>Registra el pedido del cliente. El envío se gestiona aparte (pedido y envío son distintos).</p>
+    </div>
+  </header>
+
+  <main>
+    <form class="grid" (submit)="$event.preventDefault(); save()" novalidate>
+      <section class="card anim-fade-up" aria-labelledby="cli-h">
+        <h2 id="cli-h">Cliente</h2>
+        @if (cliente(); as c) {
+          <div class="picked">
+            <span><strong>{{ c.nombre }} {{ c.apellidos ?? '' }}</strong><span class="sub"><span class="mono">{{ c.codigo }}</span> · {{ c.email }} · {{ c.telefono }}</span></span>
+            <button type="button" class="ghost" (click)="cliente.set(null)">Cambiar</button>
+          </div>
+        } @else {
+          <label class="field" [class.invalid]="err('cliente_id')">Buscar cliente
+            <input type="search" autocomplete="off" placeholder="Nombre, código o correo (mín. 2 letras)" [value]="clienteQuery()" (input)="searchClientes($any($event.target).value)">
+            @if (err('cliente_id'); as e) { <span class="err">{{ e }}</span> }
+          </label>
+          @if (clientes().length) {
+            <ul class="results" role="listbox" aria-label="Clientes encontrados">
+              @for (c of clientes(); track c.id) {
+                <li><button type="button" (click)="pickCliente(c)"><strong>{{ c.nombre }} {{ c.apellidos ?? '' }}</strong><span class="sub mono">{{ c.codigo }} · {{ c.email }}</span></button></li>
+              }
+            </ul>
+          } @else if (clienteQuery().trim().length >= 2) {
+            <p class="note">Sin resultados.</p>
+          }
+        }
+        <div class="row">
+          <label class="field">Canal
+            <select (change)="canal.set($any($event.target).value)">
+              @for (c of canales; track c[0]) { <option [value]="c[0]" [selected]="c[0] === canal()">{{ c[1] }}</option> }
+            </select>
+          </label>
+        </div>
+      </section>
+
+      <section class="card anim-fade-up" aria-labelledby="art-h">
+        <h2 id="art-h">Artículos</h2>
+        <label class="field" [class.invalid]="err('lineas')">Añadir artículo
+          <input type="search" autocomplete="off" placeholder="Nombre o código (mín. 2 letras)" [value]="articuloQuery()" (input)="searchArticulos($any($event.target).value)">
+          @if (err('lineas'); as e) { <span class="err">{{ e }}</span> }
+        </label>
+        @if (articulos().length) {
+          <ul class="results" role="listbox" aria-label="Artículos encontrados">
+            @for (a of articulos(); track a.id) {
+              <li><button type="button" (click)="addArticulo(a)"><strong>{{ a.nombre }}</strong><span class="sub"><span class="mono">{{ a.codigo }}</span> · {{ importe(a.precio_venta) }} + {{ a.porcentaje_impuesto }} % IVA</span></button></li>
+            }
+          </ul>
+        } @else if (articuloQuery().trim().length >= 2) {
+          <p class="note">Sin resultados.</p>
+        }
+
+        @if (lineas().length) {
+          <div class="table-wrap">
+            <table class="lines">
+              <thead><tr><th>Artículo</th><th class="num">Precio</th><th class="num">Cantidad</th><th class="num">Dto. %</th><th class="num">Total</th><th><span class="sr-only">Quitar</span></th></tr></thead>
+              <tbody>
+                @for (l of lineas(); track l.articulo.id; let i = $index) {
+                  <tr>
+                    <td><strong>{{ l.articulo.nombre }}</strong><span class="sub mono">{{ l.articulo.codigo }}</span></td>
+                    <td class="num">{{ importe(l.articulo.precio_venta) }}</td>
+                    <td class="num"><input class="qty" type="number" min="1" max="9999" step="1" [attr.aria-label]="'Cantidad de ' + l.articulo.nombre" [class.bad]="err('cantidad' + i)" [value]="l.cantidad" (input)="setLinea(i, 'cantidad', $any($event.target).value)">
+                      @if (err('cantidad' + i); as e) { <span class="err">{{ e }}</span> }</td>
+                    <td class="num"><input class="qty" type="number" min="0" max="100" step="0.5" [attr.aria-label]="'Descuento de ' + l.articulo.nombre" [class.bad]="err('descuento' + i)" [value]="l.descuento" (input)="setLinea(i, 'descuento', $any($event.target).value)">
+                      @if (err('descuento' + i); as e) { <span class="err">{{ e }}</span> }</td>
+                    <td class="num"><strong>{{ importe(lineTotal(l)) }}</strong></td>
+                    <td><button type="button" class="icon-btn" [attr.aria-label]="'Quitar ' + l.articulo.nombre" (click)="removeLinea(i)"><app-icon name="trash" [size]="16" /></button></td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          <dl class="totals">
+            <dt>Base imponible</dt><dd>{{ importe(totals().base) }}</dd>
+            <dt>Impuestos</dt><dd>{{ importe(totals().impuesto) }}</dd>
+            <dt class="grand">Total estimado</dt><dd class="grand">{{ importe(totals().total) }}</dd>
+          </dl>
+        }
+      </section>
+
+      <section class="card anim-fade-up" aria-labelledby="obs-h">
+        <h2 id="obs-h">Observaciones</h2>
+        <label class="field">Notas para preparación o entrega (opcional)
+          <textarea maxlength="1000" rows="3" [value]="observaciones()" (input)="observaciones.set($any($event.target).value)"></textarea>
+        </label>
+      </section>
+
+      @if (serverError()) { <p class="error" role="alert">{{ serverError() }}</p> }
+
+      <div class="submit">
+        <a class="ghost" routerLink="/pedidos">Cancelar</a>
+        <button type="submit" class="primary" [disabled]="saving()">{{ saving() ? 'Guardando…' : 'Registrar pedido' }}</button>
+      </div>
+    </form>
+  </main>
+</div>

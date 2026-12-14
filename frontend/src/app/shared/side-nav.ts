@@ -1,8 +1,9 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { IsActiveMatchOptions, RouterLink, RouterLinkActive } from '@angular/router';
 import { APP_MODULES, GROUP_TITLES, visibleModules } from '../core/auth/app-modules';
 import { roleLabel } from '../core/auth/auth.models';
 import { AuthService } from '../core/auth/auth.service';
+import { UnreadService } from '../features/mail/data/unread.service';
 import { Icon } from './icon';
 import { Logo } from './logo';
 
@@ -19,9 +20,27 @@ import { Logo } from './logo';
 })
 export class SideNav {
   protected readonly auth = inject(AuthService);
-  readonly unread = input(0);
+  protected readonly mail = inject(UnreadService);
+  /** Si la página no lo indica, el contador sale de la consulta periódica (HU-08). */
+  readonly unread = input<number | null>(null);
   readonly bump = input(false);
   readonly logout = output<void>();
+  protected readonly unreadShown = computed(() => this.unread() ?? this.mail.count() ?? 0);
+  /** «Salto» del contador cuando llegan mensajes nuevos. */
+  protected readonly bumped = signal(false);
+  protected readonly bumpShown = computed(() => this.bump() || this.bumped());
+
+  constructor() {
+    let last: number | null = null;
+    effect(() => {
+      const n = this.unreadShown();
+      if (last !== null && n > last) {
+        this.bumped.set(true);
+        setTimeout(() => this.bumped.set(false), 500);
+      }
+      last = n;
+    });
+  }
   /** Varias opciones van a /panel#modulo: el fragmento también cuenta para marcar la actual. */
   protected readonly exactWithFragment: IsActiveMatchOptions = { paths: 'exact', queryParams: 'exact', fragment: 'exact', matrixParams: 'ignored' };
 

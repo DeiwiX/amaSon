@@ -1,0 +1,133 @@
+import { DatePipe } from '@angular/common';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
+import { Observable } from 'rxjs';
+import { toApiError } from '../../core/api/api-error';
+import { AuthService } from '../../core/auth/auth.service';
+import { Icon } from '../../shared/icon';
+import { SideNav } from '../../shared/side-nav';
+import { Viewport } from '../../shared/viewport';
+import { PackageService } from '../package/package.service';
+import { CANAL_LABELS, ESTADOS_EN_ORDEN, ESTADO_LABELS, EstadoPedido, PedidoFicha, PedidosApi, formatImporte } from './pedidos.api';
+
+/** Desde cada estado, a cuál se suele pasar después (botón principal de gestión). [PROVISIONAL · PI-12] */
+const SIGUIENTE: Partial<Record<EstadoPedido, EstadoPedido>> = {
+  en_preparacion: 'preparado',
+  preparado: 'enviado',
+  enviado: 'en_reparto',
+  en_reparto: 'recibido',
+};
+
+/**
+ * Detalle de un pedido (HU-11, RF-18, RF-26): artículos con importes, dirección de entrega,
+ * estado actual y el recorrido por los estados. El cliente solo ve lo suyo (GET /mis-pedidos/{id});
+ * gestión además puede avanzar el estado, marcar incidencia o cancelarlo.
+ * El contrato aún no da la fecha de cada cambio de estado ni los envíos del pedido: el recorrido
+ * se deduce del estado actual y el envío se consulta en el seguimiento público. [PROVISIONAL]
+ */
+@Component({
+  selector: 'app-pedido-page',
+  imports: [Icon, SideNav, RouterLink, DatePipe],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './pedido.page.html',
+  styleUrls: ['./pedidos.css', './pedido.page.css'],
+})
+export class PedidoPage {
+  /** Viene de la ruta /pedidos/:id. */
+  readonly id = input.required<string>();
+
+  protected readonly auth = inject(AuthService);
+  protected readonly viewport = inject(Viewport);
+  private readonly api = inject(PedidosApi);
+  private readonly router = inject(Router);
+  private readonly packages = inject(PackageService);
+
+  protected readonly gestion = this.auth.hasPermission('pedidos.pedidos_ver');
+  protected readonly canModify = this.auth.hasPermission('pedidos.pedidos_modificar');
+  protected readonly canCancel = this.auth.hasPermission('pedidos.pedidos_dar_baja');
+  protected readonly estadoLabel = ESTADO_LABELS;
+  protected readonly canalLabel = CANAL_LABELS;
+  protected readonly importe = formatImporte;
+
+  protected readonly pedido = signal<PedidoFicha | null>(null);
+  protected readonly error = signal<string | null>(null);
+  protected readonly actionError = signal<string | null>(null);
+  protected readonly busy = signal(false);
+  protected readonly cancelling = signal(false);
+  protected readonly motivo = signal('');
+  protected readonly toast = signal<string | null>(null);
+
+  /** Recorrido: estados hechos, el actual y los que faltan. Incidencia y cancelación se marcan aparte. */
+  protected readonly steps = computed(() => {
+    const p = this.pedido();
+    if (!p) return [];
+    const i = ESTADOS_EN_ORDEN.indexOf(p.estado);
+    return ESTADOS_EN_ORDEN.map((e, n) => ({
+      code: e,
+      label: ESTADO_LABELS[e],
+      state: i < 0 ? 'todo' : n < i ? 'done' : n === i ? 'now' : 'todo',
+    }));
+  });
+  protected readonly next = computed(() => {
+    const p = this.pedido();
+    return p ? (SIGUIENTE[p.estado] ?? null) : null;
+  });
+  protected readonly cancellable = computed(() => {
+    const e = this.pedido()?.estado;
+    return !!e && e !== 'recibido' && e !== 'cancelado';
+  });
+
+  constructor() {
+    effect(() => this.load(this.id()));
+  }
+
+  private load(id: string): void {
+    this.error.set(null);
+    (this.gestion ? this.api.get(id) : this.api.mineOne(id)).subscribe({
+      next: (p) => this.pedido.set(p),
+      error: (e) => this.error.set(toApiError(e).title),
+    });
+  }
+
+  protected advance(estado: EstadoPedido): void {
+    this.run(this.api.setEstado(this.id(), estado), `Pedido ${ESTADO_LABELS[estado].toLowerCase()}`);
+  }
+
+  protected confirmCancel(): void {
+    const m = this.motivo().trim();
+    if (!m) {
+      this.actionError.set('Indica el motivo de la cancelación');
+      return;
+    }
+    this.run(this.api.cancel(this.id(), m), 'Pedido cancelado', () => this.cancelling.set(false));
+  }
+
+  private run(req: Observable<unknown>, done: string, after?: () => void): void {
+    this.busy.set(true);
+    this.actionError.set(null);
+    req.subscribe({
+      next: () => {
+        this.busy.set(false);
+        after?.();
+        this.flash(done);
+        this.load(this.id());
+      },
+      error: (e) => {
+        this.busy.set(false);
+        this.actionError.set(toApiError(e).title);
+      },
+    });
+  }
+
+  private flash(text: string): void {
+    this.toast.set(text);
+    setTimeout(() => this.toast() === text && this.toast.set(null), 3000);
+  }
+
+  protected logout(): void {
+    this.auth.logout().subscribe(() => {
+      this.packages.clear();
+      this.router.navigate(['/paquete']);
+    });
+  }
+}

@@ -52,6 +52,7 @@
     <nav aria-label="Menú principal" class="m-tabs">
       <a class="tab current" aria-current="page"><app-icon name="dashboard" [size]="20" />Panel</a>
       @if (auth.canUseReparto()) { <a class="tab" routerLink="/reparto"><app-icon name="route" [size]="20" />Reparto</a> }
+      @if (auth.canUsePedidos()) { <a class="tab" routerLink="/pedidos"><app-icon name="cart" [size]="20" />Pedidos</a> }
       @if (auth.canUseMail()) { <a class="tab" routerLink="/correo"><app-icon name="mail" [size]="20" />Correo</a> }
       @if (auth.hasPermission('ident.usuarios_ver')) { <a class="tab" routerLink="/panel/usuarios"><app-icon name="shield" [size]="20" />Usuarios</a> }
       <button type="button" class="tab" (click)="logout()"><app-icon name="logout" [size]="20" />Salir</button>

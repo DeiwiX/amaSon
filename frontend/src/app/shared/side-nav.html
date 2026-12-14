@@ -9,7 +9,7 @@
   @if (auth.canUseMail()) {
     <a class="item" routerLink="/correo" routerLinkActive="current" ariaCurrentWhenActive="page" title="Correo">
       <app-icon name="mail" /><span class="grow label">Correo</span>
-      @if (unread()) { <span class="badge" [class.bump]="bump()">{{ unread() }}</span> }</a>
+      @if (unreadShown()) { <span class="badge" [class.bump]="bumpShown()">{{ unreadShown() }}</span> }</a>
   }
   @for (g of groups(); track g.id) {
     <span class="section label">{{ g.title }}</span>

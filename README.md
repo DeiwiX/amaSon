@@ -22,7 +22,7 @@ Proyecto gestionado con **Scrum**.
 | [Decisiones de arquitectura (ADR)](docs/adr/README.md) | Decisiones técnicas y su justificación (ADR-0001 a ADR-0012). |
 | [Guía de módulos](docs/guia-modulos.md) | Cómo crear o ampliar un módulo del backend, paso a paso y con plantilla de prompt para Claude. |
 | [Backend](backend/README.md) | Servidor Rust: estructura, puesta en marcha y cómo añadir un módulo. |
-| [Frontend](frontend/README.md) · [Integración](frontend/docs/INTEGRACION.md) | Aplicación Angular: arranque, modos (simulado, servidor real y demo) y qué partes del contrato son reales. |
+| [Frontend](frontend/README.md) · [Integración](frontend/docs/INTEGRACION.md) | Aplicación Angular: puesta en marcha, modos (simulado, servidor real y demo), tecnologías, estructura del código, decisiones y qué partes del contrato son reales. |
 | [Ejecutables de demostración](ejecutables/LEEME.md) | Aplicación compilada para Windows (escritorio y web), Android, macOS e iOS, con datos ficticios. |
 | [Manual de usuario](docs/manual/README.md) | Manual con capturas de cada funcionalidad y capítulo de textos e imágenes de la aplicación (RNF-10, RF-139, RF-140); primer borrador. |
 | [Plan del manual de usuario](https://claude.ai/artifact/SHbMu27GXfMAV1nAcbdZdo) | Plan del manual de usuario (RNF-10); documento externo al repositorio. |

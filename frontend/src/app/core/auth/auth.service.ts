@@ -110,6 +110,11 @@ export class AuthService {
     return this.hasPermission('correo.mi_buzon_usar') && this.isModuleActive('correo');
   }
 
+  /** Pedidos: gestión los ve todos y el cliente los suyos, si el servidor tiene el módulo (o se simula). */
+  canUsePedidos(): boolean {
+    return (this.hasPermission('pedidos.pedidos_ver') || this.hasPermission('pedidos.mis_pedidos_ver')) && this.isModuleActive('pedidos');
+  }
+
   /** «Mi reparto»: el repartidor registra sus entregas (DNI y firma) si el servidor tiene el módulo. */
   canUseReparto(): boolean {
     return this.hasPermission('reparto.mis_entregas_registrar') && this.isModuleActive('reparto');

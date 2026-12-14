@@ -12,8 +12,9 @@ export const authGuard: CanActivateFn = (_route, state) => {
 /** Exige un permiso concreto, p. ej. `data: { permission: 'correo.consultar' }` en la ruta. */
 export const permissionGuard: CanActivateFn = (route) => {
   const auth = inject(AuthService);
-  const needed = route.data['permission'] as string | undefined;
-  if (!needed || auth.hasPermission(needed)) return true;
+  // Un permiso, o una lista: basta con tener uno (p. ej. ver todos los pedidos o solo los suyos).
+  const needed = route.data['permission'] as string | string[] | undefined;
+  if (!needed || [needed].flat().some((p) => auth.hasPermission(p))) return true;
   // Sin permiso, a «Mi panel» (solo exige sesión, así que no hay bucles de redirección).
   return inject(Router).createUrlTree(['/panel']);
 };

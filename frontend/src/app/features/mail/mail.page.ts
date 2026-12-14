@@ -12,6 +12,7 @@ import { MessageList } from './components/message-list';
 import { MessageView } from './components/message-view';
 import { initials } from './data/mail-format';
 import { MailStore } from './data/mail.store';
+import { UnreadService } from './data/unread.service';
 import { PackageService } from '../package/package.service';
 
 /**
@@ -50,6 +51,23 @@ export class MailPage implements OnInit {
   );
 
   constructor() {
+    // HU-08: la consulta periódica descubre correo nuevo → se recarga la bandeja sin recargar la página;
+    // y lo que el correo sabe tras cada acción (leer, borrar…) se comunica al contador común.
+    const unread = inject(UnreadService);
+    let known = -1;
+    effect(() => {
+      const n = unread.count();
+      if (n !== null && known >= 0 && n > known) this.store.refresh();
+      if (n !== null) known = n;
+    });
+    effect(() => {
+      const n = this.store.inboxUnread();
+      if (this.store.folders().length) {
+        known = n;
+        unread.count.set(n);
+        unread.dismiss();
+      }
+    });
     // Pequeño «salto» del contador cuando cambia el número de no leídos.
     let last = -1;
     effect(() => {

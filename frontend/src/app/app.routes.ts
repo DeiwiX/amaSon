@@ -55,11 +55,43 @@ export const routes: Routes = [
     loadComponent: () => import('./features/reparto/reparto.page').then((m) => m.RepartoPage),
   },
   {
+    // Gestión: todos los pedidos con filtros (HU-12). Cliente: solo los suyos (HU-10).
+    path: 'pedidos',
+    title: 'Pedidos · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: ['pedidos.pedidos_ver', 'pedidos.mis_pedidos_ver'] },
+    loadComponent: () => import('./features/pedidos/pedidos.page').then((m) => m.PedidosPage),
+  },
+  {
+    // Registrar un pedido comercial (HU-09). Va antes de pedidos/:id para que «nuevo» no se tome por un id.
+    path: 'pedidos/nuevo',
+    title: 'Nuevo pedido · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'pedidos.pedidos_crear' },
+    loadComponent: () => import('./features/pedidos/pedido-nuevo.page').then((m) => m.PedidoNuevoPage),
+  },
+  {
+    // Detalle de un pedido con sus artículos y su estado (HU-11).
+    path: 'pedidos/:id',
+    title: 'Pedido · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: ['pedidos.pedidos_ver', 'pedidos.mis_pedidos_ver'] },
+    loadComponent: () => import('./features/pedidos/pedido.page').then((m) => m.PedidoPage),
+  },
+  {
     path: 'panel/usuarios',
     title: 'Usuarios y roles · amaSón',
     canActivate: [authGuard, permissionGuard],
     data: { permission: 'ident.usuarios_ver' },
     loadComponent: () => import('./features/panel/users.page').then((m) => m.UsersPage),
+  },
+  {
+    // Escaneo de la etiqueta (QR) de cada bulto por el repartidor (RF-21, RF-25). [PROPUESTA: simulado]
+    path: 'reparto/escanear',
+    title: 'Escanear bultos · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'reparto.mis_entregas_registrar' },
+    loadComponent: () => import('./features/reparto/escaneo.page').then((m) => m.EscaneoPage),
   },
   { path: '', pathMatch: 'full', redirectTo: () => inject(AuthService).homeUrl() },
   { path: '**', redirectTo: '' },

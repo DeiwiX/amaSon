@@ -47,8 +47,8 @@ describe('SideNav por rol', () => {
   it('el repartidor solo ve sus opciones (matriz aprobada)', async () => {
     const { items, role } = await menuFor('sergio.pardo@amason.es');
     expect(role).toBe('Repartidor · Logística');
-    // «Mi reparto» y Rutas salen con el módulo reparto (simulado); Flota se oculta hasta que exista.
-    expect(items).toEqual(['Mi panel', 'Mi reparto', 'Correo', 'Rutas']);
+    // «Mi reparto», Rutas y «Escanear bultos» salen con el módulo reparto (simulado); Flota se oculta hasta que exista.
+    expect(items).toEqual(['Mi panel', 'Mi reparto', 'Correo', 'Rutas', 'Escanear bultos']);
   });
 
   it('el superadministrador lo ve todo', async () => {

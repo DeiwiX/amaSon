@@ -3,6 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { API_CONFIG, apiUrl } from '../../core/api/api-config';
 import { DocType, Relation } from '../../shared/documento';
+import { MiRuta, PeticionLectura, RespuestaLectura } from './reparto.models';
 
 export { docError } from '../../shared/documento';
 export type { DocType } from '../../shared/documento';
@@ -106,5 +107,17 @@ export class RepartoApi {
 
   signature(stopId: string): Observable<Blob> {
     return this.http.get(apiUrl(this.config, `/reparto/paradas/${encodeURIComponent(stopId)}/firma`), { responseType: 'blob' });
+  }
+
+  // ---- Escaneo de bultos (pantalla /reparto/escanear). [PROPUESTA] Solo responde el simulado. ----
+
+  /** GET /reparto/mi-ruta (reparto.mis_rutas_ver): hoja de ruta por bultos. */
+  miRuta(): Observable<MiRuta> {
+    return this.http.get<MiRuta>(apiUrl(this.config, '/reparto/mi-ruta'));
+  }
+
+  /** POST /reparto/lecturas (reparto.mis_entregas_registrar): lectura del QR de un bulto. */
+  registrarLectura(peticion: PeticionLectura): Observable<RespuestaLectura> {
+    return this.http.post<RespuestaLectura>(apiUrl(this.config, '/reparto/lecturas'), peticion);
   }
 }

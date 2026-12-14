@@ -1,40 +1,60 @@
 # amaSón · frontend
 
-Aplicación Angular 22 del ERP de amaSón: web y, con Tauri 2 (`src-tauri/`), escritorio y Android (ADR-0004; plataformas definitivas pendientes de PI-72).
+Aplicación Angular 22 del ERP de amaSón: web y, con Tauri 2 (`src-tauri/`), escritorio, Android e iOS (ADR-0004; plataformas definitivas pendientes de PI-72). La aplicación habla con el backend Rust **solo por la API HTTP** (`/api/v1`) y nunca accede a la base de datos.
+
+> **Cómo leer este documento.** Se distingue entre:
+> - lo **verificado en el repositorio** (código, contrato `backend/openapi/openapi.json`, ADR);
+> - lo **confirmado en los requisitos** (`docs/requisitos/requisitos.md`, v0.4);
+> - lo **PROVISIONAL** o **[PROPUESTA]**, que depende de un PI abierto o de una decisión sin validar.
+
+---
+
+## 1. Arranque rápido
 
 ```powershell
 npm ci
-npm start                # con el backend simulado → http://localhost:4200
-npm run start:servidor   # con el servidor real del equipo (backend/, puerto 8080)
-npm run start:demo       # servidor real + correo y seguimiento por pedido simulados (demostraciones)
-npm test
-npm run build
+npm start                # todo simulado en el navegador → http://localhost:4200
+npm run start:servidor   # servidor real del equipo (backend/, 127.0.0.1:8080) por proxy
+npm run start:demo       # servidor real + módulos que aún no existen, simulados
+npm test                 # pruebas (Vitest)
+npm run build            # compilación de producción → dist/amason-frontend
+npm run permisos         # regenera los permisos desde la matriz aprobada
 ```
+
+| Comando | Entorno (`src/environments/`) | Qué es real y qué es simulado |
+|---|---|---|
+| `npm start` | `environment.development.ts` | Todo simulado en memoria, con datos ficticios. No necesita servidor |
+| `npm run start:servidor` | `environment.servidor.ts` | Todo contra el servidor Rust. `proxy.conf.json` lleva `/api` a `localhost:8080` |
+| `npm run start:demo` | `environment.demo.ts` | Acceso, usuarios y roles contra el servidor real. Correo, reparto y pedidos simulados mientras el backend no tenga esos módulos |
+| `npm run build` | `environment.ts` | Producción: sin simulado; la API se sirve en el mismo dominio |
+
+El simulado solo se incluye en los entornos de desarrollo y demo; **nunca llega a producción**. Para arrancar el backend, ver [`../backend/README.md`](../backend/README.md).
 
 - Conexión con el backend, qué es real y qué es propuesta: [`docs/INTEGRACION.md`](docs/INTEGRACION.md).
 - Contrato real: [`../backend/openapi/openapi.json`](../backend/openapi/openapi.json) (acceso, usuarios, roles y correo). Propuesta para el seguimiento público: [`docs/api/openapi.yaml`](docs/api/openapi.yaml).
 - Permisos por rol (matriz aprobada el 13 dic 2026, PI-67): `npm run permisos` los genera desde [`../docs/requisitos/permisos/matriz-permisos.csv`](../docs/requisitos/permisos/matriz-permisos.csv).
 - Requisitos que cubre: RF-14, RF-16 y RNF-05 (acceso por rol y departamento), RF-95 y RF-100 (correo), RF-26 (seguimiento sin cuenta, simulado), RNF-01 y RNF-03 (interfaz ligera).
 
-## Logotipo
+### Logotipo
 
 - Original (2048 px, tal como lo entregó el Product Owner el 14 dic 2026): [`src-tauri/logo-original.png`](src-tauri/logo-original.png). No se edita: las demás copias salen de él.
 - En la interfaz se usa siempre el componente `<app-logo [size]="…">` (`src/app/shared/logo.ts`), que pinta `public/marca/logo.png`, una versión compacta (sin el margen naranja) para que se lea a 30–45 px. **[PROVISIONAL]** RF-139, RN-27, ADR-0012: es el contenido `comun.logotipo`, que el servidor ya sirve desde la base de datos (`GET /api/v1/contenidos?pantalla=comun`, ver `docs/INTEGRACION.md` §7); falta que el componente lo lea de ahí y deje el fichero como copia de respaldo.
 - Icono de pestaña (`public/favicon.ico`) e iconos de escritorio y Android (`src-tauri/icons/`, generados desde `src-tauri/icono.png`). El fondo del icono adaptable de Android es el naranja de la marca, `#FF9C55`.
 - Para regenerarlo todo tras cambiar el original: `python scripts/logo-desde-original.py` (necesita Pillow) y `npx tauri icon src-tauri/icono.png -o src-tauri/icons`; el script explica qué ficheros sobran.
 
-## Ruta con tráfico real (TomTom) **[PROVISIONAL · PI-72]**
+### Ruta con tráfico real (TomTom) **[PROVISIONAL · PI-72]**
 
 En el seguimiento simulado, la furgoneta va a velocidad real (x1). Si existe `public/tomtom.local.json` con `{"key": "…"}` (copia `public/tomtom.example.json`), la ruta va por calles y la velocidad y el tiempo estimado salen de TomTom con tráfico real (una consulta cada 5 min), y al acercar el mapa (zoom 15+) se ven los nombres de las calles (capa de etiquetas de TomTom). Sin ese archivo, línea entre paradas a 30 km/h. La furgoneta sigue siendo simulada (RF-40, RF-48).
 
 - La clave **nunca** va al repositorio: el archivo está en `.gitignore`.
 - Ojo: si el archivo existe al compilar, la clave entra en la app. Bórralo antes de generar ejecutables que se vayan a subir a `ejecutables/`.
 
-## Ejecutables de demostración **[PROVISIONAL]**
+### Ejecutables de demostración **[PROVISIONAL]**
 
 ```powershell
 npm run ejecutables              # los tres; también: -- escritorio, -- web, -- android
 npm run ejecutables:apple        # en un Mac: macOS, web e iOS; también: -- macos, -- web, -- ios
+npm run ejecutables:android      # la APK desde un Mac o Linux (Android SDK con NDK)
 ```
 
 | Fichero en [`../ejecutables/`](../ejecutables/LEEME.md) (se sube al repositorio) | Qué es |
@@ -50,3 +70,144 @@ npm run ejecutables:apple        # en un Mac: macOS, web e iOS; también: -- mac
 - Al regenerarlos, actualiza la tabla de versiones de [`../ejecutables/LEEME.md`](../ejecutables/LEEME.md) y súbelos en una PR propia.
 - Requisitos para compilar: Rust (con los destinos `aarch64-linux-android` y `armv7-linux-androideabi`), C++ de Visual Studio y, para la APK, Android SDK con NDK. Los de Apple necesitan macOS con Xcode; sin Mac se compilan con el flujo «Ejecutables Apple» de GitHub Actions (`scripts/ejecutables-apple.sh`).
 - El proyecto de Xcode para iOS (`src-tauri/gen/apple/`, generado con `tauri ios init`) sí se sube al repositorio, para abrirlo en Xcode sin regenerarlo; el de Android (`gen/android/`) no. No lleva equipo de desarrollo de Apple: cada uno elige el suyo en Xcode al firmar, sin subir ese cambio. **[PROVISIONAL]** hasta cerrar la elección de plataformas (PI-72).
+
+---
+
+## 2. Tecnologías usadas y por qué
+
+| Tecnología | Para qué | Por qué esta |
+|---|---|---|
+| **Angular 22** (componentes *standalone*, *signals*, `OnPush`, control de flujo `@if`/`@for`/`@let`) | Toda la interfaz | Estructura clara y homogénea para un equipo que rota. Las *signals* con `OnPush` solo repintan lo que cambia, algo importante en portátiles modestos (RNF-03). Sin NgModules ni Zone.js |
+| **TypeScript 6** | Lenguaje | Los tipos del contrato (pedidos, usuarios, importes) detectan al compilar los desajustes con la API |
+| **RxJS 7.8** | Peticiones HTTP | Lo usa `HttpClient`. Solo se emplea en la frontera con la API; el estado de pantalla va en *signals* |
+| **Angular Router** con carga diferida (`loadComponent`) | Navegación y guardas por permiso | Cada pantalla se descarga cuando se abre: arranque más rápido (RNF-03) |
+| **Leaflet 1.9** | Mapa del seguimiento | Unos 40 kB, sin claves ni cuentas de pago. Alternativas como Google Maps o Mapbox piden clave y son más pesadas |
+| **OpenStreetMap** | Cartografía | Datos abiertos. En `public/mapa/teselas` hay un mapa 2D propio de Sevilla, generado a partir de OSM con la paleta de amaSón; fuera de esa zona se usan las teselas públicas de OSM |
+| **OSRM** | Ruta por calles del mapa | La ruta llega ya calculada en la respuesta (`source: 'osrm' \| 'linea'`). Si no hay ruta, se dibuja una línea recta. **El GPS es simulado** (RF-40, RF-48) |
+| **Vitest 5 + jsdom** (`ng test`) | Pruebas unitarias y de integración con el simulado | Más rápido y ligero que Karma; no necesita abrir un navegador |
+| **Prettier** | Formato | Un único estilo de código sin discusiones |
+| **CSS propio** (sin librería de componentes) | Estilos | Angular Material o Bootstrap añadirían cientos de kB. Con variables CSS en `styles.css` y CSS por componente se mantiene el peso bajo |
+
+**Presupuesto de tamaño** (`angular.json`): aviso a partir de 500 kB iniciales y error a partir de 1 MB; cada hoja de estilos de componente, máximo 20 kB. Una dependencia nueva hay que justificarla en la PR, igual que en el backend.
+
+---
+
+## 3. Estructura del código
+
+```text
+frontend/
+├── proxy.conf.json          /api → servidor Rust (127.0.0.1:8080) en desarrollo
+├── public/mapa/teselas/     mapa 2D propio de Sevilla (WebP, datos de OpenStreetMap)
+├── scripts/
+│   └── permisos-desde-matriz.mjs   genera matriz-permisos.ts desde el CSV aprobado
+├── docs/
+│   ├── INTEGRACION.md       qué del backend es real, qué es propuesta y cómo se conecta
+│   └── api/openapi.yaml     [PROPUESTA] contrato de correo y seguimiento
+└── src/
+    ├── environments/        un fichero por modo de arranque (ver §1)
+    ├── styles.css           variables de color, tipografía y utilidades comunes
+    └── app/
+        ├── app.routes.ts    todas las rutas, con su guarda y carga diferida
+        ├── app.config.ts    proveedores globales (router, HTTP, interceptores)
+        ├── core/            infraestructura, sin pantallas
+        │   ├── api/         URL base, interceptor de errores, formato de error RFC 9457
+        │   ├── auth/        sesión, guardas, permisos, catálogo de módulos del menú
+        │   └── mock/        backend simulado en memoria (solo desarrollo y demo)
+        ├── features/        una carpeta por área funcional
+        │   ├── auth/        inicio de sesión y cambio de contraseña obligatorio
+        │   ├── panel/       panel de inicio por permisos y gestión de usuarios
+        │   ├── mail/        correo interno (bandeja, lectura, redacción, no leídos)
+        │   ├── package/     entrada pública: «introduce tu número de pedido»
+        │   ├── tracking/    seguimiento público, mapa en directo, autorizar a otra persona
+        │   ├── reparto/     «Mi reparto» del repartidor (paradas, entrega, firma) y escaneo de bultos
+        │   └── pedidos/     listado, detalle y alta de pedidos comerciales
+        └── shared/          piezas reutilizables: menú lateral, iconos, aviso de correo, Viewport
+```
+
+### Cómo se organiza cada área (`features/<área>/`)
+
+- **`<área>.api.ts`**: tipos del contrato y un servicio que solo hace peticiones HTTP, sin lógica de pantalla. Ejemplo: `pedidos.api.ts`, con `list`, `get`, `create`, `setEstado`, `cancel` y `mine`.
+- **`<nombre>.page.ts/.html/.css`**: una pantalla enrutada. Guarda su estado en *signals*, deriva con `computed` y llama a la API.
+- **`components/`** (si los hay): piezas internas de esa pantalla, que reciben datos por `input()` y avisan con `output()`.
+- **`data/`** (en correo): estado compartido de la bandeja (`mail.store.ts`) y el contador global de no leídos (`unread.service.ts`).
+
+### Piezas de `core/` que conviene conocer
+
+| Fichero | Qué hace |
+|---|---|
+| `core/auth/auth.service.ts` | Usuario en sesión, módulos activos del servidor y `hasPermission()`. También los atajos `canUseMail()`, `canUseReparto()`, `canUsePedidos()` y `homeUrl()` (a qué pantalla va cada rol al entrar) |
+| `core/auth/auth.guard.ts` | `authGuard` (pide sesión) y `permissionGuard('permiso' \| ['p1','p2'])` (basta con tener uno) |
+| `core/auth/auth.interceptor.ts` | Envía la cookie de sesión. Con un 401 lleva al login; con un 409 por contraseña inicial, a cambiarla |
+| `core/auth/app-modules.ts` | Catálogo de opciones del menú: permiso necesario, módulo del backend y ruta |
+| `core/auth/matriz-permisos.ts` | **Generado** desde `docs/requisitos/permisos/matriz-permisos.csv`; no se edita a mano |
+| `core/api/api-error.ts` | `toApiError()` convierte cualquier error en `{ title, fieldErrors }` para mostrarlo |
+| `core/mock/mock-backend.ts` | Simula la API: sesión, usuarios, correo, reparto y seguimiento, más `mock-pedidos.ts` para pedidos, catálogo y clientes |
+| `core/mock/demo-backend.ts` | Modo demo: deja pasar al servidor real todo lo que ya existe y simula solo los módulos de `SIMULATED` |
+
+### Pantallas y rutas
+
+| Ruta | Pantalla | Acceso | HU / requisitos |
+|---|---|---|---|
+| `/paquete`, `/seguimiento/:id` | Seguimiento por número de pedido, con mapa | Público, sin cuenta | RF-26, PI-70, PI-71, PI-49, PI-51 |
+| `/login`, `/cambiar-contrasena` | Acceso | Público / sesión | RF-14, ADR-0009 |
+| `/panel` | Panel con las opciones del rol | Sesión | RF-14, RF-16, RNF-05 |
+| `/panel/usuarios` | Usuarios y roles | `ident.usuarios_ver` | RF-14, RF-16 |
+| `/correo` | Correo interno y contador de no leídos | Permisos de correo | HU-08, RF-100, RNF-12 |
+| `/reparto` | Mi reparto (repartidor) | `reparto.mis_rutas_ver` | Vista repartidor, PI-49, PI-51, PI-52 |
+| `/reparto/escanear` | Escanear bultos con lector, a mano o con la cámara; ficha del bulto y entrega con documento y firma | `reparto.mis_entregas_registrar` | RF-21, RF-25, RF-49, PI-50, PI-53; DNI y firma **[PROVISIONAL, PI-112]** |
+| `/pedidos` | Listado: gestión (todos) o cliente (los suyos) | `pedidos.pedidos_ver` o `pedidos.mis_pedidos_ver` | HU-10, HU-12, RF-26, RF-70 |
+| `/pedidos/:id` | Detalle con estados, importes y acciones | Igual que el listado | HU-11, RF-18 |
+| `/pedidos/nuevo` | Alta de pedido comercial | `pedidos.pedidos_crear` | HU-09, RF-18, RN-22 |
+
+---
+
+## 4. Proceso de trabajo
+
+1. **Requisitos primero.** Cada tarea parte de una HU del tablero de Trello y de sus RF, RNF, RN y PI en `docs/requisitos/requisitos.md`. Los IDs se citan en el código, en los commits y en este README.
+2. **Contrato antes que pantalla.** Si el backend ya tiene el contrato (`backend/openapi/openapi.json`, o la rama del módulo correspondiente), los tipos del `*.api.ts` se copian de ahí. Si todavía no existe, se escribe una **[PROPUESTA]** en `docs/api/openapi.yaml` y se avisa en `docs/INTEGRACION.md`.
+3. **Simulado con el mismo contrato.** El simulado responde con las mismas rutas, códigos de estado y formato de error que el servidor real: listados `{datos, pagina, tam, total}`, errores RFC 9457 e importes en céntimos. Así el front avanza sin esperar al backend, y al llegar el módulo real solo se quita de `SIMULATED`.
+4. **Pruebas.** Cada servicio o simulado nuevo lleva su `*.spec.ts`: permisos, validaciones, transiciones de estado y que el cliente solo vea lo suyo.
+5. **Comprobación en el navegador.** Antes de subir, se recorre el flujo con los usuarios ficticios de cada rol, en escritorio y en móvil.
+6. **Entrega.** `npm test` y `npm run build` sin errores. Después, commit en español citando los IDs, en una rama propia (`feature/...`), y PR contra `main`. Nunca se sube directamente a `main`.
+
+---
+
+## 5. Decisiones y su justificación
+
+| Decisión | Justificación |
+|---|---|
+| **Signals y `OnPush` en todas las pantallas**, RxJS solo en HTTP | Menos código, menos repintados y estado fácil de seguir. Encaja con RNF-03 (equipos modestos) |
+| **Componentes *standalone* y rutas con carga diferida** | Cada pantalla es independiente; el arranque solo descarga lo imprescindible |
+| **Sesión por cookie `HttpOnly`** (ADR-0009), sin tokens en `localStorage` | Un script malicioso no puede robar la sesión. Por eso la API se sirve en el mismo origen, con proxy en desarrollo y proxy inverso en producción |
+| **El menú y las rutas dependen de permisos y de módulos activos** (`app-modules.ts`) | RF-14, RF-16 y RNF-05: cada persona ve solo lo suyo. Un módulo que el servidor no tiene activo no aparece. **El backend vuelve a comprobar cada permiso**; el front solo oculta |
+| **Permisos generados desde la matriz aprobada** (`npm run permisos`) | Una sola fuente de verdad (el CSV de requisitos), sin copias a mano que se desincronicen. PROVISIONAL mientras `GET /ident/sesion` no devuelva los permisos (PI-67) |
+| **Backend simulado por interceptor HTTP** en vez de un servidor falso aparte | No hay que instalar nada más; el simulado se queda fuera de producción gracias a los ficheros de entorno; las pantallas no saben si hablan con el real o con el simulado |
+| **Modo demo mixto** (servidor real + módulos simulados) | Permite enseñar al Product Owner funciones completas sin esperar a todos los módulos del backend, usando el acceso real |
+| **Sin librería de componentes; CSS propio con variables** | Peso mínimo (RNF-03) y aspecto sencillo, parecido a una hoja de cálculo, para usuarios acostumbrados a Excel (RNF-01): tablas con filtros arriba y acciones claras |
+| **Diseño adaptable**: tablas en escritorio, tarjetas y pestañas inferiores en móvil (`shared/viewport.ts`) | El repartidor y el cliente usan el móvil; gestión, el portátil. Es la misma aplicación que luego irá en Tauri |
+| **Pedido, envío, albarán, factura y pago son cosas distintas** | RF-18 y RN-22. La pantalla de pedido no crea envíos; el seguimiento muestra el envío asociado al pedido |
+| **Importes en céntimos** (`{centimos, moneda}`) y formato `es-ES` solo al mostrar | ADR-0007: sin errores de redondeo. El total del alta es solo una **estimación**; el válido es el que calcula el servidor |
+| **Leaflet + OpenStreetMap + mapa 2D propio** | Sin claves ni costes y ligero. El mapa propio da la identidad visual de amaSón en la zona de trabajo |
+| **Contador de no leídos cada 30 s, en pausa con la pestaña oculta** | HU-08 por consulta periódica; el backend ya tiene el canal WebSocket `/api/v1/eventos` (RNF-12), pendiente de conectar aquí. No gasta red ni batería si nadie mira |
+| **Rutas, permisos y tipos del contrato en español, igual que el backend** (ADR-0006) | Rutas (`/pedidos`), permisos (`pedidos.pedidos_ver`) y campos (`cliente_id`, `importes`) coinciden con la API y la matriz, sin traducciones intermedias. **Incoherencia pendiente:** parte del código del front (por ejemplo `hasPermission` o `MailApi`) usa nombres en inglés, cuando ADR-0006 pide español; hay que decidir si se alinea o se registra una excepción para el front |
+
+---
+
+## 6. Estado actual: qué es real y qué es provisional
+
+- **Real contra el servidor:** acceso, sesión, cambio de contraseña, módulos activos, usuarios y roles (módulo `ident`).
+- **Contrato tomado del backend, pero simulado** porque el servidor arrancado aún no tiene el módulo: **pedidos**, junto con el catálogo de artículos y los clientes que usa el alta.
+- **[PROPUESTA], simulado:** correo interno y seguimiento público por número de pedido (`docs/api/openapi.yaml`); reparto, escaneo de bultos y autorización a otra persona (PI-49, PI-51, PI-52, `/reparto/mi-ruta` y `/reparto/lecturas`).
+- **PROVISIONAL:**
+  - Los estados del pedido dependen de **PI-12**. El detalle todavía no muestra la fecha de cada cambio de estado.
+  - Los permisos se deducen de los roles (PI-67).
+  - Los datos de DNI y firma en la entrega tienen la **validación normativa pendiente** (PI-112); solo se guardan iniciales y el documento enmascarado.
+- **Bloqueado o pendiente:** HU-13, HU-14 y HU-15; vincular el envío al pedido, hasta que exista el módulo `envios`; GPS real, porque ahora es simulación (RF-40, RF-48).
+
+Más detalle de la conexión con el backend: [`docs/INTEGRACION.md`](docs/INTEGRACION.md).
+
+---
+
+## 7. Requisitos que cubre
+
+RF-14, RF-16 y RNF-05 (acceso por rol y departamento) · RNF-01 y RNF-03 (interfaz sencilla y ligera) · RF-18 y RN-22 (pedido ≠ envío) · RF-26 y RF-70 (consulta y seguimiento de pedidos) · RF-100 (correo interno) y RNF-12 (rendimiento: el aviso de no leídos no consulta con la pestaña oculta) · HU-08 a HU-12 · vista repartidor.

@@ -38,6 +38,13 @@ try {
         $main = 'src-tauri\gen\android\app\src\main'
         Copy-Item 'src-tauri\android\MainActivity.kt' "$main\java\es\amason\demo\MainActivity.kt" -Force
         Copy-Item 'src-tauri\icons\android\*' "$main\res" -Recurse -Force
+        # Cámara para leer el QR de los bultos: wry pide el permiso al usarla, pero el manifiesto tiene que declararlo.
+        $manifiesto = "$main\AndroidManifest.xml"
+        $xml = Get-Content $manifiesto -Raw
+        if ($xml -notmatch 'android\.permission\.CAMERA') {
+            $permiso = "<uses-permission android:name=`"android.permission.CAMERA`" />`n    <uses-feature android:name=`"android.hardware.camera`" android:required=`"false`" />`n    <application"
+            Set-Content $manifiesto ($xml -replace '<application', $permiso) -NoNewline
+        }
         Invoke-Paso { npm.cmd run tauri -- android build --apk --target aarch64 armv7 --ci }
 
         # Firma de pruebas: vale para instalarla a mano, no para publicarla en Google Play.
