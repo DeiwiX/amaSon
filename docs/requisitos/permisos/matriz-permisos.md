@@ -124,11 +124,11 @@ Departamento responsable de los datos: El del buzón. Correo simulado (PI-86).
 | `correo.cuentas_gestionar`<br>Crear y dar de baja buzones internos y externos (PI-87) |  | Todos | — | — | — | — | — | — | — | — | — | — |
 | `correo.contactos_confianza_gestionar`<br>Administrar el círculo de confianza (PI-87, PI-89) |  | Todos | — | Su dpto. | — | — | — | — | — | — | — | — |
 | `correo.reglas_gestionar`<br>Configurar filtros y reglas contra el spam (RF-99, PI-88) |  | Todos | — | — | — | — | — | — | — | — | — | — |
-| `correo.programa_enviar`<br>Enviar desde su propio programa de correo por SMTP (RNF-17, RF-95) |  | Todos | — | — | — | — | — | — | — | — | — | — |
+| `correo.programa_enviar`<br>Enviar desde su propio programa de correo por SMTP (RNF-17, RF-95) |  | Todos | — | Su dpto. | — | — | — | — | — | — | — | — |
 
 - `correo.mi_buzon_usar`: Todos los trabajadores escriben a colaboradores validados y reciben sus respuestas (aclaración del 13 dic 2026).
 - `correo.externo_usar`: Rangos superiores: administración y cada jefe con los contactos de su departamento. A otra persona se le concede a mano (PI-87).
-- `correo.programa_enviar`: Administración y superadministración (pedido del usuario, 14 dic 2026). Los demás escriben desde la aplicación. Valen las mismas reglas de destinatarios que en la aplicación.
+- `correo.programa_enviar`: Administración, superadministración y jefes de departamento (pedido del usuario, 14 dic 2026). Los demás escriben desde la aplicación. Valen las mismas reglas de destinatarios que en la aplicación.
 
 ## Catálogo de artículos (`catalogo`)
 

@@ -14,7 +14,7 @@
 //! - **Cifrado:** la contraseña solo se acepta por una conexión cifrada (STARTTLS o TLS directo)
 //!   o desde el propio equipo (RNF-05). Sin certificado, el servidor solo escucha en 127.0.0.1.
 //! - **SMTP de envío** ([`smtp`]): solo para quien tiene `correo.programa_enviar`
-//!   (administración y superadministración, pedido del usuario el 14 dic 2026), desde su buzón
+//!   (administración, superadministración y jefes de departamento, pedido del usuario el 14 dic 2026), desde su buzón
 //!   personal y con las mismas reglas que la aplicación. La copia que el programa guarda luego en
 //!   «Enviados» por IMAP no se duplica: amaSón ya la tiene. Los demás escriben desde la
 //!   aplicación. **[PROPUESTA]** Los buzones de departamento quedan para más adelante.

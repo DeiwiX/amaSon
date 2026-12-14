@@ -1,7 +1,7 @@
 //! Envío desde el programa de correo por el SMTP de envío de amaSón, contra una MariaDB real
 //! (RNF-17, RF-95, RNF-05).
 //!
-//! Solo envía quien tiene `correo.programa_enviar` (administración y superadministración). El
+//! Solo envía quien tiene `correo.programa_enviar` (administración, superadministración y jefes de departamento). El
 //! servidor es el de verdad (`pop3imap`), en puertos libres de 127.0.0.1. Solo se ejecuta si
 //! existe `AMASON_BD_URL_PRUEBAS`. Datos ficticios (RF-06): usuarios `prueba-qa-envio-…`.
 
@@ -199,10 +199,14 @@ async fn administracion_envia_desde_su_programa_de_correo() {
     let raiz = e.interno("root");
     let admin = e.interno("admin");
     let ana = e.interno("ana");
+    let jefa = e.interno("jefa");
     e.alta(&t_raiz, &admin, "interno", "ADMIN", Some("ADM"))
         .await;
     e.alta(&t_raiz, &ana, "interno", "VENTAS", Some("VENT"))
         .await;
+    e.alta(&t_raiz, &jefa, "interno", "JEFE_DEPTO", Some("VENT"))
+        .await;
+    e.entrar(&jefa).await;
     let t_admin = e.entrar(&admin).await;
     let t_ana = e.entrar(&ana).await;
     // Abrir el buzón en la aplicación lo crea.
@@ -316,13 +320,15 @@ async fn administracion_envia_desde_su_programa_de_correo() {
     assert_eq!(contar(&e, &admin, "enviados").await, 1);
     assert!(i.imap("a5", "LOGOUT").await.contains("a5 OK"));
 
-    // --- La superadministración también puede.
-    let mut c = Cliente::conectar(puerto_smtp).await;
-    assert!(c.respuesta().await.starts_with("220"));
-    c.smtp("EHLO cliente.example").await;
-    let r = c.smtp(&auth_plain(&raiz, CLAVE_NUEVA)).await;
-    assert!(r.starts_with("235"), "{r}");
-    assert!(c.smtp("QUIT").await.starts_with("221"));
+    // --- La superadministración y los jefes de departamento también pueden.
+    for quien in [&raiz, &jefa] {
+        let mut c = Cliente::conectar(puerto_smtp).await;
+        assert!(c.respuesta().await.starts_with("220"));
+        c.smtp("EHLO cliente.example").await;
+        let r = c.smtp(&auth_plain(quien, CLAVE_NUEVA)).await;
+        assert!(r.starts_with("235"), "{quien}: {r}");
+        assert!(c.smtp("QUIT").await.starts_with("221"));
+    }
 
     limpiar_documentos(&e.pool).await;
     e.limpiar().await;

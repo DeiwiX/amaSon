@@ -122,7 +122,7 @@ nunca se acepta en claro desde otra máquina (RNF-05, ADR-0013).
   (RNF-08).
 - POP3 da la entrada; `DELE` la manda a la papelera al salir.
 - *Enviar desde el programa* (`smtp.rs`): solo con el permiso `correo.programa_enviar`
-  (administración y superadministración, pedido del usuario el 14 dic 2026); los demás escriben
+  (administración, superadministración y jefes de departamento, pedido del usuario el 14 dic 2026); los demás escriben
   desde la aplicación. Se entra con `AUTH PLAIN` o `AUTH LOGIN`, solo se envía desde la propia
   dirección y valen las mismas reglas de destinatarios que en la aplicación (RF-95, RF-96): el
   correo queda en «enviados» y, si va fuera, sale por `AMASON_SMTP_*`. La copia que el programa

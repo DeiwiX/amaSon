@@ -904,6 +904,7 @@ export const PERMISOS_POR_ROL: Readonly<Record<string, readonly string[]>> = {
     "correo.buzon_departamento_usar",
     "correo.externo_usar",
     "correo.contactos_confianza_gestionar",
+    "correo.programa_enviar",
     "catalogo.articulos_ver",
     "catalogo.articulos_crear",
     "catalogo.articulos_modificar",

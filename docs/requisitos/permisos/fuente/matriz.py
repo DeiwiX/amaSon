@@ -96,7 +96,7 @@ MODULOS = [
         ("correo.cuentas_gestionar", "Crear y dar de baja buzones internos y externos (PI-87)", False, "AD:T", ""),
         ("correo.contactos_confianza_gestionar", "Administrar el círculo de confianza (PI-87, PI-89)", False, "AD:T JF:D", ""),
         ("correo.reglas_gestionar", "Configurar filtros y reglas contra el spam (RF-99, PI-88)", False, "AD:T", ""),
-        ("correo.programa_enviar", "Enviar desde su propio programa de correo por SMTP (RNF-17, RF-95)", False, "AD:T", "Administración y superadministración (pedido del usuario, 14 dic 2026). Los demás escriben desde la aplicación. Valen las mismas reglas de destinatarios que en la aplicación."),
+        ("correo.programa_enviar", "Enviar desde su propio programa de correo por SMTP (RNF-17, RF-95)", False, "AD:T JF:D", "Administración, superadministración y jefes de departamento (pedido del usuario, 14 dic 2026). Los demás escriben desde la aplicación. Valen las mismas reglas de destinatarios que en la aplicación."),
     ]),
     ("catalogo", "Catálogo de artículos", "Compras", "", [
         *abmb("catalogo.articulos", "artículos y sus proveedores", "AD:T AV:T JF:T CO:D VE:T CT:T LG:T AL:T", "AD:T JF:D CO:D"),

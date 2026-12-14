@@ -1,7 +1,7 @@
 //! Servidor SMTP de envío (RFC 6409, sobre RFC 5321, con `AUTH` de RFC 4954 y `STARTTLS` de
 //! RFC 3207) para enviar desde el programa de correo.
 //!
-//! Solo envía quien tiene `correo.programa_enviar` (administración y superadministración,
+//! Solo envía quien tiene `correo.programa_enviar` (administración, superadministración y jefes de departamento,
 //! pedido del usuario el 14 dic 2026); los demás escriben desde la aplicación. Todo correo sale
 //! del buzón personal del que entra y pasa por las mismas reglas que en la aplicación
 //! ([`correo::remoto`]): a quién se puede escribir, copia en «enviados» y salida por SMTP si va

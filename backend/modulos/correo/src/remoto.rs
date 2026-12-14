@@ -6,7 +6,7 @@
 //! buzón personal; **[PROPUESTA]** los de departamento quedan para más adelante.
 //!
 //! Enviar desde el programa (SMTP de envío) solo lo puede quien tiene `correo.programa_enviar`
-//! (administración y superadministración, pedido del usuario el 14 dic 2026), y con las mismas
+//! (administración, superadministración y jefes de departamento, pedido del usuario el 14 dic 2026), y con las mismas
 //! reglas de destinatarios que en la aplicación ([`ServicioCorreo::enviar_desde_programa`]).
 
 use docs::almacen::Almacen;
