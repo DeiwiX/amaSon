@@ -62,6 +62,7 @@ MODULOS = [
         ("ident.permisos_gestionar", "Conceder y retirar permisos a roles y departamentos (RF-14, RN-17, P-04)", True, "AD:T", ""),
         ("ident.auditoria_ver", "Consultar la auditoría (RF-106, PI-94, P-11)", True, "AD:T JF:D", "El jefe ve solo la actividad sobre datos de su departamento."),
         ("ident.parametros_gestionar", "Cambiar los parámetros del sistema (P-07)", True, "", "Solo el superadministrador."),
+        ("ident.contenidos_gestionar", "Modificar los textos e imágenes de la aplicación, ver su historial y restaurarlos (RF-140, PI-115)", False, "AD:T", "Administrador y superadministrador (PI-115, 14 dic 2026)."),
     ]),
     ("docs", "Documentos", "El propietario de la carpeta (P-16)", "", [
         ("docs.documentos_ver", "Consultar y descargar carpetas y documentos (RF-16, RN-24)", False, "AD:T AV:D JF:T CO:D VE:D CT:D LG:D AL:D", "Los jefes consultan los de todos los departamentos (P-03)."),
