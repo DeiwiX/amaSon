@@ -1,5 +1,6 @@
 """Cuaderno de ejercicios para guiar a la subcontrata hasta el modelo de referencia.
-Genera ejercicios.html y portada_ej.html; el PDF con render_ejercicios.js."""
+Genera ejercicios.html y portada_ej.html; el PDF con render_ejercicios.js.
+Uso: GRUPO=1|2 SALIDA=<carpeta> python3 ejercicios.py (el bloque 2 es propio de cada grupo)."""
 import html, os, importlib.util
 DIR = os.path.dirname(os.path.abspath(__file__))
 _sp = importlib.util.spec_from_file_location("enunciado", os.path.join(DIR, "enunciado.py"))
@@ -7,7 +8,13 @@ E = importlib.util.module_from_spec(_sp); _sp.loader.exec_module(E)
 
 VERSION = "1"
 FECHA = "14 de diciembre de 2026"
-GRUPO = "Grupo 1"
+# Cada grupo de la subcontrata tiene su cuaderno: GRUPO=1 o GRUPO=2 (por defecto, 1).
+GRUPO_N = os.environ.get("GRUPO", "1")
+assert GRUPO_N in ("1", "2"), "GRUPO debe ser 1 o 2"
+GRUPO = f"Grupo {GRUPO_N}"
+ENTREGA = {"1": "segunda entrega (E-R corregido)", "2": "primera entrega (MER v0.3)"}[GRUPO_N]
+CONT2 = {"1": "pendientes de la revisión anterior", "2": "revisión de vuestra entrega"}[GRUPO_N]
+BASE_REV = {"1": "Revisión de la entrega 2", "2": "Revisión de la entrega 1 del grupo 2"}[GRUPO_N]
 B = []
 def h2(t): B.append(("h2", t))
 def h3(t): B.append(("h3", t))
@@ -17,32 +24,163 @@ def ej(titulo, sup, tarea, pistas=(), comprobar=()):
     B.append(("ej", (titulo, sup, tarea, list(pistas), list(comprobar))))
 
 h2("1. Cómo usar este cuaderno")
-p("Este cuaderno acompaña a la revisión de vuestra segunda entrega (E-R corregido). No contiene soluciones: cada ejercicio plantea una situación del negocio, os hace preguntas que conviene resolver antes de tocar el diagrama y termina con comprobaciones que vuestro modelo debe superar. Las referencias S-xx son los supuestos del <b>enunciado v0.5</b>, que sustituye a la v0.3 con la que habéis trabajado.")
-p("Seguid el orden de los bloques: primero lo que queda pendiente de la revisión anterior, después los cambios de las versiones 0.4 y 0.5 del enunciado y, por último, el modelo relacional y la normalización. En cada ejercicio, anotad en el diagrama de qué supuesto sale cada cambio, como ya hacéis.")
+p(f"Este cuaderno acompaña a la revisión de vuestra {ENTREGA}. No contiene soluciones: cada ejercicio plantea una situación del negocio, os hace preguntas que conviene resolver antes de tocar el diagrama y termina con comprobaciones que vuestro modelo debe superar. Las referencias S-xx son los supuestos del <b>enunciado v0.5</b>, que sustituye a la v0.3 con la que habéis trabajado.")
+p("Seguid el orden de los bloques: primero " + ("lo que queda pendiente de la revisión anterior" if GRUPO_N == "1" else "las correcciones de vuestra entrega") + ", después los cambios de las versiones 0.4 y 0.5 del enunciado y, por último, el modelo relacional y la normalización. En cada ejercicio, anotad en el diagrama de qué supuesto sale cada cambio" + (", como ya hacéis." if GRUPO_N == "1" else ".") + "")
 note("<b>Cómo entregar.</b> Una sola entrega con el E-R actualizado, el modelo relacional y la normalización, con número de versión y una lista de cambios que cite el número de cada ejercicio resuelto (EJ-xx). Si un ejercicio os parece ambiguo, señaladlo como pregunta en vez de decidir por vuestra cuenta.")
 
-h2("2. Pendientes de la revisión anterior")
-ej("La entrega que no llega a producirse", "S-53, S-54",
-   "En vuestro diagrama, la negativa del receptor a firmar es un atributo de Verificación_entrega. Releed qué ocurre en el negocio cuando el receptor se niega a firmar y revisad dónde debe quedar registrado ese hecho.",
-   ["Si el receptor no firma, ¿se ha producido la entrega?",
-    "¿Puede existir una verificación de entrega de algo que no se ha entregado?",
-    "¿Qué entidad registra cada vez que el repartidor lo intenta, salga bien o mal, y qué valores puede tomar su resultado?"],
-   ["Debe poder contarse cuántas veces un receptor se negó a firmar sin que exista ninguna verificación para esos casos.",
-    "Toda verificación debe corresponder a una entrega realmente hecha."])
-ej("Envíos sin ficha de cliente y sin precio todavía", "S-34, S-36",
-   "Revisad la participación de Envío en sus relaciones con Cliente y con Tarifa.",
-   ["Un particular que envía un paquete una sola vez, ¿tiene que estar dado de alta como cliente?",
-    "En el momento de registrar un envío, ¿se conoce ya su tarifa y su precio, o se calculan después?",
-    "Con vuestra cardinalidad actual, ¿se podría guardar un envío en cualquiera de esos dos casos?"],
-   ["El modelo debe admitir un envío sin cliente y un envío sin tarifa asignada.",
-    "Un cliente debe poder tener muchos envíos."])
-ej("La identidad del paquete", "S-37, S-39",
-   "Vuestra clave de Paquete es el código QR impreso en la etiqueta. Pensad qué pasa con todo lo que cuelga del paquete si la etiqueta se estropea y hay que reimprimirla con otro código.",
-   ["¿Un código impreso en papel puede cambiar a lo largo de la vida del paquete?",
-    "¿Qué entidades guardan referencias al paquete (eventos, intentos, paradas, incidencias…)?",
-    "Si el QR sigue siendo único, ¿qué tipo de clave es?"],
-   ["Cambiar el QR de un paquete no debe obligar a tocar ningún otro registro.",
-    "No puede haber dos paquetes con el mismo QR."])
+def seccion2_grupo1():
+    h2("2. Pendientes de la revisión anterior")
+    ej("La entrega que no llega a producirse", "S-53, S-54",
+       "En vuestro diagrama, la negativa del receptor a firmar es un atributo de Verificación_entrega. Releed qué ocurre en el negocio cuando el receptor se niega a firmar y revisad dónde debe quedar registrado ese hecho.",
+       ["Si el receptor no firma, ¿se ha producido la entrega?",
+        "¿Puede existir una verificación de entrega de algo que no se ha entregado?",
+        "¿Qué entidad registra cada vez que el repartidor lo intenta, salga bien o mal, y qué valores puede tomar su resultado?"],
+       ["Debe poder contarse cuántas veces un receptor se negó a firmar sin que exista ninguna verificación para esos casos.",
+        "Toda verificación debe corresponder a una entrega realmente hecha."])
+    ej("Envíos sin ficha de cliente y sin precio todavía", "S-34, S-36",
+       "Revisad la participación de Envío en sus relaciones con Cliente y con Tarifa.",
+       ["Un particular que envía un paquete una sola vez, ¿tiene que estar dado de alta como cliente?",
+        "En el momento de registrar un envío, ¿se conoce ya su tarifa y su precio, o se calculan después?",
+        "Con vuestra cardinalidad actual, ¿se podría guardar un envío en cualquiera de esos dos casos?"],
+       ["El modelo debe admitir un envío sin cliente y un envío sin tarifa asignada.",
+        "Un cliente debe poder tener muchos envíos."])
+    ej("La identidad del paquete", "S-37, S-39",
+       "Vuestra clave de Paquete es el código QR impreso en la etiqueta. Pensad qué pasa con todo lo que cuelga del paquete si la etiqueta se estropea y hay que reimprimirla con otro código.",
+       ["¿Un código impreso en papel puede cambiar a lo largo de la vida del paquete?",
+        "¿Qué entidades guardan referencias al paquete (eventos, intentos, paradas, incidencias…)?",
+        "Si el QR sigue siendo único, ¿qué tipo de clave es?"],
+       ["Cambiar el QR de un paquete no debe obligar a tocar ningún otro registro.",
+        "No puede haber dos paquetes con el mismo QR."])
+
+def seccion2_grupo2():
+    h2("2. Revisión de vuestra entrega")
+    p("La entrega está bien organizada por módulos y ya distingue pedido, albarán, factura, pago y envío. Las notas de la última página detectan bien varios problemas (referencias polimórficas, solapes de asignaciones), y conviene que las mantengáis. Los ejercicios de este bloque corrigen el método y lo que falta o no encaja con el enunciado; los bloques 3 y 4 añaden los cambios de las versiones 0.4 y 0.5.")
+    h3("Método y notación")
+    ej("Del modelo lógico al conceptual", "Todo el enunciado",
+       "Vuestras entidades llevan claves ajenas (FK) como atributos. Unas veces la misma referencia aparece dos veces (como atributo y como relación) y otras solo como atributo, sin relación dibujada: por ejemplo, el artículo de una línea de pedido, la dirección de un almacén, el envío de un albarán, la parada de un intento o la carpeta padre de una carpeta.",
+       ["En un diagrama entidad-relación, ¿cómo se expresa que una entidad hace referencia a otra?",
+        "¿En qué paso del trabajo aparecen las claves ajenas?",
+        "Recorred cada atributo marcado como FK: ¿qué relación lo sustituye y entre qué entidades?"],
+       ["El E-R no debe tener atributos de clave ajena.",
+        "Cada referencia entre entidades debe ser una relación dibujada, una sola vez."])
+    ej("Cardinalidad completa", "S-06, S-29, S-36",
+       "Vuestras relaciones indican solo la razón (1:N, N:M), no la participación mínima. Así no se puede leer si una relación es obligatoria u opcional.",
+       ["¿Todo envío tiene un cliente? ¿Todo albarán tiene un envío de amaSón?",
+        "¿Todo registro de auditoría tiene un usuario? ¿Y un pedido de compra, un pedido de venta?",
+        "¿Qué notación vais a usar para la participación, (mín, máx) en cada extremo u otra? Indicadla en la leyenda."],
+       ["Cada extremo de cada relación debe indicar su mínimo y su máximo.",
+        "Debe poder leerse en el diagrama qué datos son obligatorios y cuáles opcionales."])
+    ej("Un atributo, un dato", "Todo el enunciado",
+       "Varios atributos guardan más de un dato o datos de distinto tipo: «fechas», «horas», «dimensiones», «nombre/razón_social», «envío/pedido», «dirección/punto», «factura/envío/devolución», «usuario/destino» o «cliente/proveedor».",
+       ["¿Cuáles son atributos compuestos que hay que desglosar y cuáles esconden una relación con otra entidad?",
+        "Cuando algo apunta a una cosa u otra (por ejemplo, una dirección o un punto de recogida), ¿cómo lo expresáis en el E-R y cómo indicáis que debe ser exactamente una, o como mucho una?",
+        "¿Qué fechas concretas guarda un envío o una devolución, según el enunciado?"],
+       ["Ningún atributo debe tener una barra ni un nombre en plural que agrupe varios datos.",
+        "Toda alternativa entre entidades debe indicar si es exclusiva y si es obligatoria."])
+    ej("Una sola definición de cada entidad, y de dónde sale", "Todo el enunciado",
+       "Cliente, Proveedor, Albarán, Paquete y Repartidor aparecen en varias páginas y no siempre con los mismos atributos (por ejemplo, Proveedor tiene NIF único y condiciones en una página y no en otra). Además, el diagrama no indica de qué supuesto sale cada elemento.",
+       ["¿En qué página se define cada entidad y cómo marcáis las copias que solo sirven de referencia?",
+        "Si un revisor quiere comprobar una cardinalidad, ¿cómo encuentra el supuesto que la justifica?"],
+       ["Cada entidad debe definirse completa en un solo sitio.",
+        "Cada entidad, relación y atributo debe citar el supuesto S-xx del que procede."])
+    h3("Organización, usuarios y terceros")
+    ej("Quién tiene cuenta de usuario", "S-02",
+       "Vuestra nota dice que Usuario se especializa en Empleado, Cliente o Punto_recogida, pero el diagrama solo une Usuario con Empleado.",
+       ["¿Un cliente es un tipo de usuario, o un cliente puede tener (o no) un usuario?",
+        "¿Cuántos usuarios puede tener un empleado, un cliente o un punto? ¿Puede un usuario ser de dos a la vez?",
+        "¿Qué atributo de Usuario indica su clase y qué debe cuadrar con él?"],
+       ["Un empleado, un cliente o un punto de recogida debe tener como mucho un usuario.",
+        "Un usuario debe corresponder como mucho a uno de ellos."])
+    ej("La asignación de roles", "S-04",
+       "En Usuario_rol, el departamento y quién concedió el rol son atributos de texto.",
+       ["¿Departamento y «concedido_por» son datos sueltos o referencias a otras entidades?",
+        "¿Qué relación resulta entre usuario, rol y departamento? ¿Es binaria o ternaria?",
+        "¿Puede un usuario tener el mismo rol dos veces en periodos distintos?"],
+       ["Debe poder listarse quién concedió cada rol y en qué departamento.",
+        "Borrar o renombrar un departamento no debe dejar asignaciones con un texto que ya no existe."])
+    ej("Quién pide el alta", "S-13, S-16",
+       "Vuestra Solicitud_alta cuelga de Cliente mediante «solicita».",
+       ["Quien escribe a amaSón por primera vez, ¿es ya cliente?",
+        "Al aprobar la solicitud se crea una ficha: ¿de qué tipos puede ser y cómo queda ligada a la solicitud?",
+        "«revisada_por», ¿es un dato suelto o una relación?"],
+       ["Debe poder registrarse una solicitud de alguien que todavía no tiene ninguna ficha.",
+        "Desde una ficha creada debe poder saberse de qué solicitud procede."])
+    ej("El punto de recogida", "S-15, S-17, S-36, S-51",
+       "Punto_recogida está aislado: no tiene dirección, horario ni relación con envíos, paradas o paquetes.",
+       ["¿Dónde está el punto y qué datos de capacidad, custodia y comisión pide el enunciado?",
+        "¿Un punto abre igual todos los días? ¿Puede abrir dos veces el mismo día?",
+        "¿Qué entidades pueden tener un punto de recogida como origen, destino o lugar?"],
+       ["Debe poder saberse qué paquetes hay en un punto y desde cuándo.",
+        "Debe poder saberse si un punto está abierto un día y hora concretos."])
+    ej("Condiciones de los clientes y bajas", "S-10, S-11, S-12",
+       "Cliente no tiene sus condiciones de facturación y pago, Proveedor las tiene en un único atributo «condiciones» y la baja es solo una marca.",
+       ["¿Qué condiciones de facturación y pago tiene cada cliente y quién autoriza el cobro acumulado?",
+        "¿Qué hay que guardar de una baja para poder volver a dar de alta sin perder el historial?",
+        "¿Qué datos de cliente y proveedor deben ser únicos?"],
+       ["Debe poder agruparse la facturación según la periodicidad de cada cliente.",
+        "Debe poder saberse cuándo y por qué se dio de baja una ficha."])
+    h3("Catálogo, ventas y facturación")
+    ej("Impuestos y alertas de stock", "S-18, S-20, S-24",
+       "El impuesto es un atributo del artículo y la alerta de stock solo se relaciona con el artículo.",
+       ["Si el porcentaje del IVA reducido cambia, ¿cuántos artículos habría que tocar? ¿Qué entidad lo evita y qué periodo guarda?",
+        "El stock se lleva por artículo y almacén: ¿de qué es la alerta?",
+        "¿Cómo impedís dos alertas abiertas a la vez para lo mismo?"],
+       ["Un cambio de porcentaje no debe obligar a modificar ningún artículo.",
+        "No puede haber dos alertas abiertas para el mismo artículo y almacén."])
+    ej("Datos que ya se saben por otro camino", "S-29, S-30, S-42",
+       "Albarán y Devolución guardan su cliente, y Factura también, aunque sus albaranes ya lo indican.",
+       ["El cliente de un albarán, ¿puede ser distinto del de su pedido? ¿Y el de una devolución, del de su envío original?",
+        "Si un dato se puede llegar a conocer siguiendo otras relaciones, ¿qué riesgo hay en guardarlo también?",
+        "Cuando guardar un dato así sea necesario (por ejemplo, la factura), ¿qué regla debe cumplirse siempre?"],
+       ["Ningún cliente guardado debe poder contradecir al del pedido o envío del que procede.",
+        "Los albaranes de una factura deben ser del mismo cliente que la factura."])
+    h3("Envíos y reparto")
+    ej("Lo que el envío referencia", "S-34, S-36",
+       "Origen, destino y tarifa son atributos del envío, y no hay entidades para las tarifas ni para los tipos de paquete.",
+       ["¿Origen y destino son textos o direcciones y puntos de recogida que ya existen?",
+        "¿Qué determina una tarifa y cuánto tiempo está vigente? ¿Un envío guarda la tarifa, el precio o ambos? ¿Por qué?",
+        "Si un envío se cancela, ¿hace falta además un atributo «cancelado»?"],
+       ["Todo envío debe tener exactamente un destino y como mucho un origen.",
+        "Cambiar una tarifa no debe alterar el precio de los envíos ya hechos."])
+    ej("Códigos que se imprimen o se cambian", "S-37, S-46",
+       "El código QR es la clave de Paquete y la matrícula, la de Vehículo.",
+       ["¿Puede reimprimirse la etiqueta de un paquete con otro código? ¿Puede cambiar la matrícula de un vehículo?",
+        "¿Cuántas entidades guardan referencias al paquete y al vehículo?",
+        "Si el dato sigue siendo único, ¿qué tipo de clave es?"],
+       ["Cambiar el QR de un paquete o la matrícula de un vehículo no debe obligar a tocar ningún otro registro.",
+        "No puede haber dos paquetes con el mismo QR ni dos vehículos con la misma matrícula."])
+    ej("Verificar la entrega", "S-53, S-54",
+       "No hay ninguna entidad para la verificación de la entrega (receptor, documento, firma), y no está claro dónde queda la negativa a firmar.",
+       ["¿Qué datos verifican una entrega y cuáles son sensibles?",
+        "Si el receptor no firma, ¿hay entrega? ¿Dónde queda registrado?",
+        "¿Cuántas verificaciones puede tener un intento?"],
+       ["Toda verificación debe corresponder a un intento con resultado de entrega.",
+        "Debe poder contarse cuántos receptores se negaron a firmar."])
+    ej("Devoluciones y cancelaciones", "S-42, S-43, S-45",
+       "Devolución y Cancelación apuntan a «envío/pedido», y la devolución no está unida al envío que la lleva de vuelta.",
+       ["¿De qué parte una devolución: de un pedido o de un envío?",
+        "Una devolución autorizada genera su propio envío: ¿qué relación hay entre los dos y con qué participación?",
+        "Una cancelación, ¿puede ser de un pedido o de un envío? ¿Cómo lo expresáis?",
+        "¿Quién pide una devolución o cancelación si no tiene cuenta?"],
+       ["Un envío debe ser como mucho el de una devolución.",
+        "Una cancelación debe ir exactamente a un pedido o a un envío."])
+    h3("Documentos, correo y avisos")
+    ej("Árbol de carpetas y versiones", "S-58, S-59, S-60",
+       "La carpeta padre es un atributo y no se dice con qué algoritmo se calcula la huella de cada versión.",
+       ["¿Cómo se representa en el E-R que una carpeta contenga otras carpetas?",
+        "¿Qué impide dos subcarpetas con el mismo nombre en la misma carpeta?",
+        "¿Qué huella exige el enunciado? ¿Por qué no sirve cualquiera?"],
+       ["Debe poder recorrerse el árbol de carpetas de un departamento.",
+        "Cada versión debe guardar una huella que permita comprobar su integridad."])
+    ej("Buzones, círculo de confianza y notificaciones", "S-62, S-63, S-65",
+       "Buzón no está unido a ningún trabajador ni departamento, falta el círculo de confianza y Notificación no se relaciona con el usuario que la recibe.",
+       ["¿De quién es cada buzón? ¿Puede un buzón no ser de ningún trabajador?",
+        "¿Qué guarda el círculo de confianza y con qué puede asociarse?",
+        "Una notificación a alguien sin cuenta, ¿a quién se dirige? ¿Cómo lo distinguís de la que va a un usuario?"],
+       ["Dada una dirección de correo, debe poder saberse si es de un colaborador de alta o del círculo de confianza.",
+        "Debe poder listarse lo que un usuario tiene pendiente de leer o confirmar."])
+
+{"1": seccion2_grupo1, "2": seccion2_grupo2}[GRUPO_N]()
 
 h2("3. Cambios del enunciado v0.4")
 p("La v0.4 recoge las respuestas del cliente a los puntos de investigación. Varias partes que en la v0.3 eran «ampliaciones» pasan a formar parte del diseño.")
@@ -255,9 +393,9 @@ portada = f"""<!DOCTYPE html><html lang='es'><head><meta charset='utf-8'><style>
 <tr><td>Referencia</td><td>AMS-BD-EJE</td></tr>
 <tr><td>Versión</td><td>{VERSION} · {GRUPO}</td></tr>
 <tr><td>Fecha</td><td>{FECHA}</td></tr>
-<tr><td>Base</td><td>Enunciado de la base de datos v0.5 · Revisión de la entrega 2</td></tr>
+<tr><td>Base</td><td>Enunciado de la base de datos v0.5 · {BASE_REV}</td></tr>
 <tr><td>Destinatario</td><td>Empresa subcontratada para el diseño de la base de datos</td></tr>
-<tr><td>Contenido</td><td>{nej} ejercicios: pendientes de la revisión anterior, cambios de las versiones 0.4 y 0.5, modelo relacional y normalización</td></tr>
+<tr><td>Contenido</td><td>{nej} ejercicios: {CONT2}, cambios de las versiones 0.4 y 0.5, modelo relacional y normalización</td></tr>
 </table>
 <div class="band"><span><span class="acc"></span><b>amaSón</b> · Renovación del sistema de información</span><span>Documento vivo · sujeto a nuevas versiones</span></div>
 </div></body></html>"""
