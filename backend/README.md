@@ -32,6 +32,13 @@ suben tal cual en el cuerpo de la petición (hasta 100 MiB) y se guardan en el d
 `AMASON_DOCS_DIRECTORIO` (por defecto `datos/documentos`), **[PROVISIONAL]** hasta el almacén MinIO
 (D-08). Otros módulos guardan y leen sus ficheros (los adjuntos del correo) con `docs::interfaz`.
 
+**Consola Telnet de diagnóstico** (RNF-17, **[PROPUESTA]** PI-118, ADR-0013). Con
+`AMASON_CONSOLA_TELNET=127.0.0.1:2323`, `amason servir` abre una consola de solo lectura a la que se
+entra con `telnet 127.0.0.1 2323` desde el mismo equipo: órdenes `estado`, `modulos`, `bd` (si la
+base de datos responde), `ayuda` y `salir`. Está desactivada por defecto, solo admite direcciones
+del propio equipo porque Telnet no cifra, no pide contraseñas, no muestra datos personales ni de
+negocio y ninguna orden cambia nada. El código está en `crates/servidor/src/consola.rs`.
+
 El módulo `terceros` (clientes, proveedores y solicitudes de colaboración) tiene las fichas de
 clientes y de proveedores (alta, consulta, modificación, baja y reactivación, en
 `/api/v1/terceros/clientes` y `/api/v1/terceros/proveedores`). Se activan con

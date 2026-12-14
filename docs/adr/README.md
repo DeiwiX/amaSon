@@ -22,5 +22,6 @@ respondidas por el responsable del proyecto, y plan técnico del backend v0.1. L
 | [0010](0010-convenciones-api.md) | Convenciones de la API REST | Propuesto |
 | [0011](0011-modelo-de-permisos.md) | Modelo de permisos por rol y departamento | Aceptado |
 | [0012](0012-contenidos-en-base-de-datos.md) | Textos e imágenes de la aplicación en la base de datos | Aceptado |
+| [0013](0013-protocolos-de-red.md) | Protocolos de red: uso de cada uno y límites de seguridad | Propuesto |
 
 Pendientes de redactar cuando se aborden: almacenamiento de documentos, sincronización sin conexión.

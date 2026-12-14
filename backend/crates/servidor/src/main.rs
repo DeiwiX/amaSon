@@ -6,6 +6,11 @@
 //! - `amason openapi`: escribe el contrato OpenAPI por la salida estándar.
 //! - `amason alta-superadmin <correo> "<Nombre>"`: crea el primer superadministrador de una
 //!   instalación nueva. La contraseña se lee de la entrada estándar, nunca de los argumentos.
+//!
+//! Con `AMASON_CONSOLA_TELNET=127.0.0.1:2323`, `servir` abre además la consola Telnet de
+//! diagnóstico de solo lectura (ver `consola.rs`, RNF-17, PI-118).
+
+mod consola;
 
 use std::net::SocketAddr;
 use std::process::ExitCode;
@@ -90,6 +95,20 @@ async fn servir(cfg: Configuracion) -> Resultado<()> {
     api::docs::fijar_almacen(docs::almacen::Almacen::new(
         cfg.directorio_documentos.clone(),
     ));
+
+    if let Some(dir) = cfg.consola_telnet {
+        let oyente = tokio::net::TcpListener::bind(dir)
+            .await
+            .map_err(|e| ErrorNucleo::NoDisponible(format!("consola Telnet {dir}: {e}")))?;
+        let info = consola::InfoConsola {
+            version: env!("CARGO_PKG_VERSION"),
+            entorno: format!("{:?}", cfg.entorno).to_lowercase(),
+            modulos: modulos.iter().map(|m| m.codigo.clone()).collect(),
+            inicio: std::time::Instant::now(),
+        };
+        tokio::spawn(consola::atender(oyente, Arc::new(info), pool.clone()));
+        tracing::info!(direccion = %dir, "consola Telnet de diagnóstico (solo lectura) escuchando");
+    }
 
     let estado = EstadoApp {
         pool,
