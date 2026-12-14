@@ -25,7 +25,7 @@ npm run permisos         # regenera los permisos desde la matriz aprobada
 |---|---|---|
 | `npm start` | `environment.development.ts` | Todo simulado en memoria, con datos ficticios. No necesita servidor |
 | `npm run start:servidor` | `environment.servidor.ts` | Todo contra el servidor Rust. `proxy.conf.json` lleva `/api` a `localhost:8080` |
-| `npm run start:demo` | `environment.demo.ts` | Acceso, usuarios y roles contra el servidor real. Correo, reparto, pedidos (con sus clientes) y terceros simulados mientras el backend no tenga esos módulos |
+| `npm run start:demo` | `environment.demo.ts` | Acceso, usuarios y roles contra el servidor real. Correo, reparto, pedidos (con sus clientes), terceros y documentos simulados mientras el servidor no tenga esos módulos activos |
 | `npm run build` | `environment.ts` | Producción: sin simulado; la API se sirve en el mismo dominio |
 
 El simulado solo se incluye en los entornos de desarrollo y demo; **nunca llega a producción**. Para arrancar el backend, ver [`../backend/README.md`](../backend/README.md).
@@ -121,7 +121,8 @@ frontend/
         │   ├── tracking/    seguimiento público, mapa en directo, autorizar a otra persona
         │   ├── reparto/     «Mi reparto» del repartidor (paradas, entrega, firma) y escaneo de bultos
         │   ├── pedidos/     listado, detalle y alta de pedidos comerciales
-        │   └── terceros/    clientes y proveedores: listado con filtros, ficha, alta, baja
+        │   ├── terceros/    clientes y proveedores: listado con filtros, ficha, alta, baja
+        │   └── docs/        gestión documental: carpetas, versiones, búsqueda y papelera
         └── shared/          piezas reutilizables: menú lateral, iconos, aviso de correo, Viewport
 ```
 
@@ -142,7 +143,7 @@ frontend/
 | `core/auth/app-modules.ts` | Catálogo de opciones del menú: permiso necesario, módulo del backend y ruta |
 | `core/auth/matriz-permisos.ts` | **Generado** desde `docs/requisitos/permisos/matriz-permisos.csv`; no se edita a mano |
 | `core/api/api-error.ts` | `toApiError()` convierte cualquier error en `{ title, fieldErrors }` para mostrarlo |
-| `core/mock/mock-backend.ts` | Simula la API: sesión, usuarios, correo, reparto y seguimiento, más `mock-pedidos.ts` para pedidos y catálogo, `mock-terceros.ts` para clientes y proveedores y `mock-ident.ts` para cuentas, roles, permisos y asignaciones (con las reglas del servidor) |
+| `core/mock/mock-backend.ts` | Simula la API: sesión, usuarios, correo, reparto y seguimiento, más `mock-pedidos.ts` para pedidos y catálogo, `mock-terceros.ts` para clientes y proveedores, `mock-docs.ts` para la gestión documental y `mock-ident.ts` para cuentas, roles, permisos y asignaciones (con las reglas del servidor) |
 | `core/mock/demo-backend.ts` | Modo demo: deja pasar al servidor real todo lo que ya existe y simula solo los módulos de `SIMULATED` |
 
 ### Pantallas y rutas
@@ -161,6 +162,7 @@ frontend/
 | `/pedidos` | Listado: gestión (todos) o cliente (los suyos) | `pedidos.pedidos_ver` o `pedidos.mis_pedidos_ver` | HU-10, HU-12, RF-26, RF-70 |
 | `/pedidos/:id` | Detalle con estados, importes y acciones | Igual que el listado | HU-11, RF-18 |
 | `/pedidos/nuevo` | Alta de pedido comercial | `pedidos.pedidos_crear` | HU-09, RF-18, RN-22 |
+| `/documentos` | Gestión documental: carpetas por departamento, subir y descargar, versiones, vínculos, búsqueda y papelera (`?carpeta=<id>` abre una carpeta) | `docs.documentos_ver`; los botones según `docs.documentos_*` y el departamento de la carpeta | RF-02, RF-102, RF-103, RF-106, RF-108, RN-24, P-16, PI-93 |
 
 ---
 
@@ -198,7 +200,7 @@ frontend/
 
 ## 6. Estado actual: qué es real y qué es provisional
 
-- **Real contra el servidor:** acceso, sesión, cambio de contraseña, módulos activos, usuarios y roles (módulo `ident`).
+- **Real contra el servidor:** acceso, sesión, cambio de contraseña, módulos activos, usuarios y roles (módulo `ident`) y gestión documental (módulo `docs`; si el servidor no lo tiene activo, la demo lo simula).
 - **Real contra el servidor:** también clientes y proveedores (módulo `terceros`), salvo en la demo mientras los pedidos sean simulados (ver `docs/INTEGRACION.md`).
 - **Contrato tomado del backend, pero simulado** porque el servidor arrancado aún no tiene el módulo: **pedidos**, junto con el catálogo de artículos.
 - **[PROPUESTA], simulado:** correo interno y seguimiento público por número de pedido (`docs/api/openapi.yaml`); reparto, escaneo de bultos y autorización a otra persona (PI-49, PI-51, PI-52, `/reparto/mi-ruta` y `/reparto/lecturas`).
@@ -207,6 +209,7 @@ frontend/
   - Los estados del pedido dependen de **PI-12**. El detalle todavía no muestra la fecha de cada cambio de estado.
   - En los módulos simulados (correo, reparto, pedidos…) los permisos salen de la matriz aprobada, no de lo concedido en el servidor: retirar uno de esos permisos no oculta la opción hasta que el módulo exista en el servidor.
   - Los datos de DNI y firma en la entrega tienen la **validación normativa pendiente** (PI-112); solo se guardan iniciales y el documento enmascarado.
+  - Documentos: la sesión dice qué permisos tiene el usuario pero no su ámbito, así que la pantalla deduce el departamento de sus roles (`features/docs/docs-permisos.ts`): administración y superadministración, todos; el jefe consulta todos y modifica el suyo; el resto, su departamento. Solo oculta botones: decide el servidor. Los documentos sensibles siguen la regla provisional del servidor (PI-112).
 - **Bloqueado o pendiente:** HU-13, HU-14 y HU-15; vincular el envío al pedido, hasta que exista el módulo `envios`; GPS real, porque ahora es simulación (RF-40, RF-48).
 
 Más detalle de la conexión con el backend: [`docs/INTEGRACION.md`](docs/INTEGRACION.md).
