@@ -7,6 +7,7 @@
 use std::collections::HashMap;
 use std::fmt;
 use std::net::SocketAddr;
+use std::path::PathBuf;
 
 use crate::errores::{ErrorNucleo, Resultado};
 
@@ -93,6 +94,9 @@ pub struct Configuracion {
     pub migrar_al_arrancar: bool,
     /// Límites de peticiones por IP de las rutas públicas.
     pub limites: ConfigLimites,
+    /// Directorio de los ficheros de la gestión documental (`AMASON_DOCS_DIRECTORIO`).
+    /// Provisional hasta el almacén MinIO (D-08).
+    pub directorio_documentos: PathBuf,
 }
 
 impl Configuracion {
@@ -206,6 +210,8 @@ impl Configuracion {
                 por_defecto.correo_entrada_por_hora,
             )?,
         };
+        let directorio_documentos =
+            PathBuf::from(leer("AMASON_DOCS_DIRECTORIO").unwrap_or("datos/documentos"));
 
         Ok(Self {
             entorno,
@@ -219,6 +225,7 @@ impl Configuracion {
             formato_registro,
             migrar_al_arrancar,
             limites,
+            directorio_documentos,
         })
     }
 }
@@ -259,6 +266,7 @@ mod pruebas {
         assert_eq!(c.limites.sesion_por_minuto, 0);
         assert_eq!(c.limites.correo_entrada_por_minuto, 5);
         assert_eq!(c.limites.correo_entrada_por_hora, 100);
+        assert_eq!(c.directorio_documentos, PathBuf::from("datos/documentos"));
     }
 
     #[test]

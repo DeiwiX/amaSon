@@ -777,6 +777,1733 @@
         ]
       }
     },
+    "/api/v1/docs/carpetas": {
+      "get": {
+        "tags": [
+          "docs"
+        ],
+        "summary": "Lista las subcarpetas de una carpeta, o las carpetas raíz (permiso `docs.documentos_ver`).",
+        "description": "Solo aparecen las de departamentos que se pueden consultar.",
+        "operationId": "listar_carpetas",
+        "parameters": [
+          {
+            "name": "padre_id",
+            "in": "query",
+            "description": "Carpeta cuyas subcarpetas se quieren. Sin ella, las carpetas raíz.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Carpetas activas, por nombre",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CarpetaApi"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "La carpeta no existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`padre_id` no es un identificador",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "docs"
+        ],
+        "summary": "Crea una carpeta (permiso `docs.documentos_crear` sobre su departamento).",
+        "description": "Una carpeta raíz necesita el departamento propietario; una subcarpeta hereda el de la\ncarpeta que la contiene (P-16).",
+        "operationId": "crear_carpeta",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionNuevaCarpeta"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Carpeta creada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Creado"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya hay una carpeta con ese nombre en ese sitio, o la carpeta que la contendría está en la papelera",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Algún dato no es válido; `campo` dice cuál",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/docs/carpetas/{id}": {
+      "get": {
+        "tags": [
+          "docs"
+        ],
+        "summary": "Ficha de una carpeta con su ruta y lo que contiene (permiso `docs.documentos_ver`).",
+        "operationId": "consultar_carpeta",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la carpeta",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ficha de la carpeta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CarpetaFicha"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "La carpeta no existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "docs"
+        ],
+        "summary": "Envía una carpeta vacía a la papelera (permiso `docs.documentos_dar_baja`; PI-93).",
+        "operationId": "enviar_carpeta_a_papelera",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la carpeta",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Carpeta en la papelera"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "La carpeta no existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya estaba en la papelera o tiene contenido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "docs"
+        ],
+        "summary": "Renombra una carpeta o la mueve dentro de su departamento (permiso\n`docs.documentos_modificar`).",
+        "operationId": "modificar_carpeta",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la carpeta",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionModificarCarpeta"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Carpeta modificada"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "La carpeta no existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Nombre repetido, o la carpeta o el destino están en la papelera",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Algún dato no es válido, otro departamento o dentro de sí misma",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/docs/carpetas/{id}/eliminar": {
+      "post": {
+        "tags": [
+          "docs"
+        ],
+        "summary": "Elimina definitivamente una carpeta vacía de la papelera (permiso\n`docs.documentos_eliminar`; P-08).",
+        "operationId": "eliminar_carpeta",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la carpeta",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Carpeta eliminada"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "La carpeta no existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No está en la papelera o aún tiene contenido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/docs/carpetas/{id}/restaurar": {
+      "post": {
+        "tags": [
+          "docs"
+        ],
+        "summary": "Saca una carpeta de la papelera dentro del plazo (permiso `docs.documentos_dar_baja`).",
+        "operationId": "restaurar_carpeta",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la carpeta",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Carpeta restaurada"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "La carpeta no existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No está en la papelera, ha vencido el plazo o la carpeta que la contiene está en la papelera",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/docs/documentos": {
+      "get": {
+        "tags": [
+          "docs"
+        ],
+        "summary": "Busca documentos por carpeta, departamento, nombre, tipo, propiedades y vínculos (RF-103;\npermiso `docs.documentos_ver`).",
+        "description": "Solo aparecen los de departamentos que se pueden consultar, y los sensibles solo a quien\npuede verlos.",
+        "operationId": "listar_documentos",
+        "parameters": [
+          {
+            "name": "pagina",
+            "in": "query",
+            "description": "Página, empezando en 1. Por defecto, 1.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "tam",
+            "in": "query",
+            "description": "Elementos por página, entre 1 y 200. Por defecto, 50.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "carpeta_id",
+            "in": "query",
+            "description": "Solo los de esta carpeta (sin subcarpetas).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "estado",
+            "in": "query",
+            "description": "Por defecto, `activo`.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/EstadoApi"
+            }
+          },
+          {
+            "name": "departamento",
+            "in": "query",
+            "description": "Código de un departamento.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "buscar",
+            "in": "query",
+            "description": "Texto contenido en el nombre.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tipo_mime",
+            "in": "query",
+            "description": "Tipo de contenido que empieza así (`application/pdf`, `image/`…).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "entidad",
+            "in": "query",
+            "description": "Vinculados a un registro de esta tabla (va con `entidad_id`).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "entidad_id",
+            "in": "query",
+            "description": "Identificador del registro vinculado (va con `entidad`).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "propiedad",
+            "in": "query",
+            "description": "Con esta propiedad libre.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "valor",
+            "in": "query",
+            "description": "Y con este valor de la propiedad (va con `propiedad`).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página de documentos, por nombre",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginaDocumentos"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Parámetros con formato no válido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "La carpeta no existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Algún filtro no es válido; `campo` dice cuál",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "docs"
+        ],
+        "summary": "Sube un documento nuevo a una carpeta (permiso `docs.documentos_crear` sobre su\ndepartamento).",
+        "description": "El fichero va tal cual en el cuerpo, con su tipo en `Content-Type`; los datos de la ficha, en\nla URL. Se admiten todos los formatos (PI-96).",
+        "operationId": "subir_documento",
+        "parameters": [
+          {
+            "name": "carpeta_id",
+            "in": "query",
+            "description": "Carpeta en la que se guarda.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "nombre",
+            "in": "query",
+            "description": "Nombre del fichero, con su extensión.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sensible",
+            "in": "query",
+            "description": "Restringe quién lo ve (RF-16). Por defecto, no.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "comentario",
+            "in": "query",
+            "description": "Nota de la primera versión.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "propiedades",
+            "in": "query",
+            "description": "Propiedades libres como objeto JSON, por ejemplo `{\"anio\":2026}` (PI-91).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Contenido del fichero",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "$ref": "#/components/schemas/Fichero"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Documento creado con su versión 1",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Creado"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya hay un documento con ese nombre en la carpeta, o la carpeta está en la papelera",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "El fichero supera el tamaño máximo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Algún dato no es válido o el fichero está vacío; `campo` dice cuál",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/docs/documentos/{id}": {
+      "get": {
+        "tags": [
+          "docs"
+        ],
+        "summary": "Ficha de un documento con sus versiones y vínculos (permiso `docs.documentos_ver`).",
+        "description": "La consulta queda en la auditoría (PI-94).",
+        "operationId": "consultar_documento",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador del documento",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ficha del documento",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentoFicha"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El documento no existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "docs"
+        ],
+        "summary": "Envía un documento a la papelera (permiso `docs.documentos_dar_baja`; PI-93).",
+        "description": "Se puede restaurar durante el plazo del parámetro `docs.papelera_dias`.",
+        "operationId": "enviar_documento_a_papelera",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador del documento",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Documento en la papelera"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El documento no existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya estaba en la papelera",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "docs"
+        ],
+        "summary": "Cambia el nombre, la carpeta, las propiedades o la marca de sensible de un documento\n(permiso `docs.documentos_modificar`).",
+        "description": "Llevarlo a una carpeta de otro departamento exige además `docs.documentos_crear` en el de\ndestino (P-16).",
+        "operationId": "modificar_documento",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador del documento",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionModificarDocumento"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Documento modificado"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El documento no existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Nombre repetido en la carpeta, o el documento o el destino están en la papelera",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Algún dato no es válido, o no se envía ningún cambio",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/docs/documentos/{id}/contenido": {
+      "get": {
+        "tags": [
+          "docs"
+        ],
+        "summary": "Descarga la versión actual de un documento, o la indicada (permiso `docs.documentos_ver`).",
+        "description": "Se comprueba la huella del fichero (RNF-08) y la descarga queda en la auditoría (PI-94).",
+        "operationId": "descargar_documento",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador del documento",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "description": "Número de versión. Por defecto, la actual.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Contenido del fichero, con su tipo en Content-Type y su nombre en Content-Disposition",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fichero"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El documento o la versión no existen",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/docs/documentos/{id}/eliminar": {
+      "post": {
+        "tags": [
+          "docs"
+        ],
+        "summary": "Elimina definitivamente un documento de la papelera con todas sus versiones (permiso\n`docs.documentos_eliminar`; P-08). No se puede deshacer.",
+        "operationId": "eliminar_documento",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador del documento",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Documento eliminado"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El documento no existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No está en la papelera",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/docs/documentos/{id}/restaurar": {
+      "post": {
+        "tags": [
+          "docs"
+        ],
+        "summary": "Saca un documento de la papelera dentro del plazo (permiso `docs.documentos_dar_baja`).",
+        "operationId": "restaurar_documento",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador del documento",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Documento restaurado"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El documento no existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No está en la papelera, ha vencido el plazo, su carpeta está en la papelera o ya hay otro con ese nombre",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/docs/documentos/{id}/versiones": {
+      "post": {
+        "tags": [
+          "docs"
+        ],
+        "summary": "Sube una versión nueva de un documento (permiso `docs.documentos_modificar`; PI-92).",
+        "description": "Las versiones anteriores se conservan. Sin `Content-Type`, se mantiene el tipo que tenía.",
+        "operationId": "subir_version",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador del documento",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "comentario",
+            "in": "query",
+            "description": "Nota de la versión.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Contenido del fichero",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "$ref": "#/components/schemas/Fichero"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Versión creada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionCreada"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El documento no existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "El documento está en la papelera",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "El fichero supera el tamaño máximo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Algún dato no es válido o el fichero está vacío",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/docs/documentos/{id}/vinculos": {
+      "post": {
+        "tags": [
+          "docs"
+        ],
+        "summary": "Vincula un documento con un registro de negocio: cliente, pedido, empleado… (RF-102;\npermiso `docs.documentos_modificar`).",
+        "operationId": "vincular_documento",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador del documento",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionVinculo"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Vínculo creado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Creado"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El documento no existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya estaba vinculado a ese registro",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "La tabla o el identificador no son válidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/docs/documentos/{id}/vinculos/{vinculo_id}": {
+      "delete": {
+        "tags": [
+          "docs"
+        ],
+        "summary": "Quita un vínculo de un documento (permiso `docs.documentos_modificar`).",
+        "operationId": "desvincular_documento",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador del documento",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vinculo_id",
+            "in": "path",
+            "description": "Identificador del vínculo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Vínculo quitado"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El documento o el vínculo no existen",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/docs/papelera": {
+      "get": {
+        "tags": [
+          "docs"
+        ],
+        "summary": "Carpetas y documentos en la papelera de los departamentos que se pueden consultar (permiso\n`docs.documentos_ver`; PI-93).",
+        "operationId": "consultar_papelera",
+        "responses": {
+          "200": {
+            "description": "Contenido de la papelera, de lo más antiguo a lo más reciente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PapeleraApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/docs/papelera/vaciar": {
+      "post": {
+        "tags": [
+          "docs"
+        ],
+        "summary": "Vacía la papelera de los departamentos en los que se puede eliminar (permiso\n`docs.documentos_eliminar`; P-08).",
+        "description": "Sin `todo`, solo elimina lo que ya ha cumplido el plazo de recuperación. Nada se borra solo\n(RN-18): **[PROVISIONAL]** hasta aclarar PI-93.",
+        "operationId": "vaciar_papelera",
+        "parameters": [
+          {
+            "name": "todo",
+            "in": "query",
+            "description": "También lo que aún está en plazo de recuperación. Por defecto, no.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cuánto se ha eliminado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VaciadoApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/ident/auditoria": {
       "get": {
         "tags": [
@@ -4740,6 +6467,97 @@
           }
         }
       },
+      "CarpetaApi": {
+        "type": "object",
+        "description": "Carpeta.",
+        "required": [
+          "id",
+          "nombre",
+          "estado",
+          "creado_en"
+        ],
+        "properties": {
+          "carpeta_padre_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Carpeta que la contiene; sin ella, es raíz."
+          },
+          "creado_en": {
+            "type": "string"
+          },
+          "departamento": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Código del departamento propietario (P-16).",
+            "example": "VENT"
+          },
+          "en_papelera_desde": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "estado": {
+            "type": "string",
+            "description": "`activa` o `papelera`."
+          },
+          "id": {
+            "type": "string",
+            "description": "Identificador, como texto."
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "recuperable_hasta": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Hasta cuándo se puede restaurar, si está en la papelera (PI-93)."
+          }
+        }
+      },
+      "CarpetaFicha": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/CarpetaApi"
+          },
+          {
+            "type": "object",
+            "required": [
+              "ruta",
+              "subcarpetas",
+              "documentos"
+            ],
+            "properties": {
+              "documentos": {
+                "type": "integer",
+                "format": "int64",
+                "description": "Documentos activos.",
+                "minimum": 0
+              },
+              "ruta": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/PasoRutaApi"
+                },
+                "description": "De la raíz a la carpeta, ella incluida (migas de pan)."
+              },
+              "subcarpetas": {
+                "type": "integer",
+                "format": "int64",
+                "description": "Subcarpetas activas.",
+                "minimum": 0
+              }
+            }
+          }
+        ],
+        "description": "Carpeta con su ruta desde la raíz y lo que contiene."
+      },
       "ClienteCreado": {
         "type": "object",
         "description": "Cliente recién creado.",
@@ -4896,6 +6714,19 @@
           }
         }
       },
+      "Creado": {
+        "type": "object",
+        "description": "Elemento recién creado.",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Identificador, como texto."
+          }
+        }
+      },
       "DepartamentoCatalogo": {
         "type": "object",
         "description": "Departamento.",
@@ -4961,6 +6792,134 @@
             "example": "Madrid"
           }
         }
+      },
+      "DocumentoFicha": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/DocumentoListado"
+          },
+          {
+            "type": "object",
+            "required": [
+              "versiones",
+              "vinculos"
+            ],
+            "properties": {
+              "versiones": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/VersionApi"
+                },
+                "description": "De la más reciente a la más antigua."
+              },
+              "vinculos": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/VinculoApi"
+                }
+              }
+            }
+          }
+        ],
+        "description": "Ficha completa de un documento."
+      },
+      "DocumentoListado": {
+        "type": "object",
+        "description": "Documento del listado.",
+        "required": [
+          "id",
+          "nombre",
+          "tipo_mime",
+          "sensible",
+          "version_actual",
+          "tamano_bytes",
+          "estado",
+          "creado_en"
+        ],
+        "properties": {
+          "actualizado_en": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "carpeta_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "creado_en": {
+            "type": "string"
+          },
+          "creado_por": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "departamento": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Código del departamento propietario."
+          },
+          "en_papelera_desde": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "estado": {
+            "type": "string",
+            "description": "`activo` o `papelera`."
+          },
+          "id": {
+            "type": "string"
+          },
+          "nombre": {
+            "type": "string",
+            "example": "Contrato 2026.docx"
+          },
+          "propiedades": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Propiedades libres (PI-91)."
+          },
+          "recuperable_hasta": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Hasta cuándo se puede restaurar, si está en la papelera (PI-93)."
+          },
+          "sensible": {
+            "type": "boolean"
+          },
+          "tamano_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Tamaño de la versión actual.",
+            "minimum": 0
+          },
+          "tipo_mime": {
+            "type": "string",
+            "example": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+          },
+          "version_actual": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "Fichero": {
+        "type": "string",
+        "format": "binary",
+        "description": "Contenido binario de un fichero, tal cual."
       },
       "InfoModulo": {
         "type": "object",
@@ -5221,6 +7180,40 @@
           }
         }
       },
+      "PaginaDocumentos": {
+        "type": "object",
+        "description": "Página de documentos.",
+        "required": [
+          "datos",
+          "pagina",
+          "tam",
+          "total"
+        ],
+        "properties": {
+          "datos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentoListado"
+            }
+          },
+          "pagina": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "tam": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Documentos que cumplen el filtro, en todas las páginas.",
+            "minimum": 0
+          }
+        }
+      },
       "PaginaMensajes": {
         "type": "object",
         "description": "Página de una carpeta.",
@@ -5456,6 +7449,34 @@
           }
         }
       },
+      "PapeleraApi": {
+        "type": "object",
+        "description": "Contenido de la papelera.",
+        "required": [
+          "carpetas",
+          "documentos",
+          "dias"
+        ],
+        "properties": {
+          "carpetas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CarpetaApi"
+            }
+          },
+          "dias": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Días que se conserva lo que entra en la papelera (PI-93)."
+          },
+          "documentos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentoListado"
+            }
+          }
+        }
+      },
       "Parametro": {
         "type": "object",
         "description": "Parámetro del sistema.",
@@ -5491,6 +7512,22 @@
             "type": "string",
             "description": "Valor, siempre como texto.",
             "example": "365"
+          }
+        }
+      },
+      "PasoRutaApi": {
+        "type": "object",
+        "description": "Paso de la ruta de una carpeta.",
+        "required": [
+          "id",
+          "nombre"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "nombre": {
+            "type": "string"
           }
         }
       },
@@ -5799,6 +7836,25 @@
           }
         }
       },
+      "PeticionModificarCarpeta": {
+        "type": "object",
+        "description": "Cambios en una carpeta. Lo que no se envía no se toca.",
+        "properties": {
+          "carpeta_padre_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nueva carpeta que la contiene, del mismo departamento; `null` la lleva a la raíz."
+          },
+          "nombre": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "PeticionModificarCliente": {
         "type": "object",
         "description": "Cambios sobre un cliente. Lo que no se envía no se toca.",
@@ -5853,6 +7909,38 @@
           "telefono": {
             "type": [
               "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "PeticionModificarDocumento": {
+        "type": "object",
+        "description": "Cambios en un documento. Lo que no se envía no se toca.",
+        "properties": {
+          "carpeta_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Llevarlo a otra carpeta; si es de otro departamento, pasa a ser de él."
+          },
+          "nombre": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "propiedades": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Sustituye todas las propiedades; `{}` las quita."
+          },
+          "sensible": {
+            "type": [
+              "boolean",
               "null"
             ]
           }
@@ -5942,6 +8030,34 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "PeticionNuevaCarpeta": {
+        "type": "object",
+        "description": "Datos de una carpeta nueva.",
+        "required": [
+          "nombre"
+        ],
+        "properties": {
+          "carpeta_padre_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Carpeta que la contiene. Sin ella, es raíz."
+          },
+          "departamento": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Código del departamento propietario: obligatorio en una carpeta raíz.",
+            "example": "VENT"
+          },
+          "nombre": {
+            "type": "string",
+            "example": "Contratos de clientes"
           }
         }
       },
@@ -6169,6 +8285,26 @@
           "tipo": {
             "$ref": "#/components/schemas/TipoSesionApi",
             "description": "Por defecto, `web`."
+          }
+        }
+      },
+      "PeticionVinculo": {
+        "type": "object",
+        "description": "Registro de negocio al que se vincula un documento.",
+        "required": [
+          "entidad",
+          "entidad_id"
+        ],
+        "properties": {
+          "entidad": {
+            "type": "string",
+            "description": "Tabla del registro.",
+            "example": "terceros_cliente"
+          },
+          "entidad_id": {
+            "type": "string",
+            "description": "Identificador del registro, como texto.",
+            "example": "12"
           }
         }
       },
@@ -6740,6 +8876,107 @@
             "type": "string"
           }
         }
+      },
+      "VaciadoApi": {
+        "type": "object",
+        "description": "Lo eliminado al vaciar la papelera.",
+        "required": [
+          "documentos",
+          "carpetas"
+        ],
+        "properties": {
+          "carpetas": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "documentos": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "VersionApi": {
+        "type": "object",
+        "description": "Versión de un documento.",
+        "required": [
+          "numero",
+          "tamano_bytes",
+          "hash_sha256",
+          "creado_en"
+        ],
+        "properties": {
+          "comentario": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "creado_en": {
+            "type": "string"
+          },
+          "hash_sha256": {
+            "type": "string",
+            "description": "Huella SHA-256 del fichero, en hexadecimal."
+          },
+          "numero": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "subido_por": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tamano_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "VersionCreada": {
+        "type": "object",
+        "description": "Versión recién subida.",
+        "required": [
+          "numero"
+        ],
+        "properties": {
+          "numero": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "VinculoApi": {
+        "type": "object",
+        "description": "Vínculo de un documento con un registro de negocio.",
+        "required": [
+          "id",
+          "entidad",
+          "entidad_id",
+          "creado_en"
+        ],
+        "properties": {
+          "creado_en": {
+            "type": "string"
+          },
+          "entidad": {
+            "type": "string",
+            "description": "Tabla del registro.",
+            "example": "terceros_cliente"
+          },
+          "entidad_id": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        }
       }
     },
     "securitySchemes": {
@@ -6764,6 +9001,10 @@
     {
       "name": "ident",
       "description": "Sesión, contraseñas, usuarios, roles, permisos, auditoría y parámetros (propuesta, ADR-0010)"
+    },
+    {
+      "name": "docs",
+      "description": "Gestión documental: carpetas por departamento, documentos con versiones, vínculos, búsqueda y papelera (propuesta, ADR-0010)"
     },
     {
       "name": "terceros",

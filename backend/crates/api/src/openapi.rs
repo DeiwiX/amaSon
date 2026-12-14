@@ -4,6 +4,7 @@ use utoipa::openapi::security::{ApiKey, ApiKeyValue, HttpAuthScheme, HttpBuilder
 use utoipa::{Modify, OpenApi};
 
 use crate::correo;
+use crate::docs;
 use crate::error::Problema;
 use crate::estado::InfoModulo;
 use crate::ident;
@@ -78,6 +79,26 @@ impl Modify for Seguridad {
         ident::consultar_auditoria,
         ident::listar_parametros,
         ident::cambiar_parametro,
+        docs::listar_carpetas,
+        docs::crear_carpeta,
+        docs::consultar_carpeta,
+        docs::modificar_carpeta,
+        docs::enviar_carpeta_a_papelera,
+        docs::restaurar_carpeta,
+        docs::eliminar_carpeta,
+        docs::listar_documentos,
+        docs::subir_documento,
+        docs::consultar_documento,
+        docs::descargar_documento,
+        docs::subir_version,
+        docs::modificar_documento,
+        docs::enviar_documento_a_papelera,
+        docs::restaurar_documento,
+        docs::eliminar_documento,
+        docs::vincular_documento,
+        docs::desvincular_documento,
+        docs::consultar_papelera,
+        docs::vaciar_papelera,
         terceros::listar_clientes,
         terceros::crear_cliente,
         terceros::consultar_cliente,
@@ -111,6 +132,7 @@ impl Modify for Seguridad {
     tags(
         (name = "nucleo", description = "Estado del servidor y de los módulos"),
         (name = "ident", description = "Sesión, contraseñas, usuarios, roles, permisos, auditoría y parámetros (propuesta, ADR-0010)"),
+        (name = "docs", description = "Gestión documental: carpetas por departamento, documentos con versiones, vínculos, búsqueda y papelera (propuesta, ADR-0010)"),
         (name = "terceros", description = "Clientes, proveedores y solicitudes de colaboración (propuesta, ADR-0010)"),
         (name = "correo", description = "Correo corporativo y mensajería interna: el buzón de cada trabajador (propuesta, ADR-0010)")
     )
