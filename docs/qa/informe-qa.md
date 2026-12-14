@@ -1,5 +1,7 @@
 # Informe de QA · 14 dic 2026
 
+Resumen para retomar el trabajo y prompt con lo pendiente: [`contexto-y-pendiente.md`](contexto-y-pendiente.md).
+
 Revisión de calidad de lo que hay en `main` a 14 dic 2026 (commit `802f1e5`), con la batería de
 pruebas que la acompaña. Requisitos de referencia: [`requisitos.md`](../requisitos/requisitos.md)
 v0.4, [ADR-0009](../adr/0009-autenticacion-y-sesiones.md),
