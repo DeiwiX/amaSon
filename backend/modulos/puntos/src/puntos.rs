@@ -765,7 +765,7 @@ impl ServicioPuntos {
             {
                 valores_antes["direccion"] = direccion_para_auditoria(&anterior);
             }
-            terceros::interfaz::modificar_direccion(
+            terceros::interfaz::modificar_direccion_comprobada(
                 &mut tx,
                 actual.direccion_id,
                 nueva,

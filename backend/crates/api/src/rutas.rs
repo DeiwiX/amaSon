@@ -59,6 +59,9 @@ pub fn router_con_limites(estado: EstadoApp, limites: LimitesPeticiones) -> Rout
     if estado.modulo_activo(::notif::CODIGO) {
         v1 = v1.nest("/notif", crate::notif::rutas());
     }
+    if estado.modulo_activo(::catalogo::CODIGO) {
+        v1 = v1.nest("/catalogo", crate::catalogo::rutas());
+    }
 
     Router::new()
         .nest("/api/v1", v1)

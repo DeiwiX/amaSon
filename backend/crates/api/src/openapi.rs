@@ -4,6 +4,7 @@ use utoipa::openapi::security::{ApiKey, ApiKeyValue, HttpAuthScheme, HttpBuilder
 use utoipa::{Modify, OpenApi};
 
 use crate::contenidos;
+use crate::catalogo;
 use crate::correo;
 use crate::docs;
 use crate::error::Problema;
@@ -174,7 +175,20 @@ impl Modify for Seguridad {
         notif::consultar_aviso,
         notif::marcar_leido,
         notif::marcar_todos_leidos,
-        notif::confirmar_aviso
+        notif::confirmar_aviso,
+        catalogo::listar_articulos,
+        catalogo::crear_articulo,
+        catalogo::consultar_articulo,
+        catalogo::modificar_articulo,
+        catalogo::dar_de_baja_articulo,
+        catalogo::reactivar_articulo,
+        catalogo::eliminar_articulo,
+        catalogo::anadir_proveedor_de_articulo,
+        catalogo::modificar_proveedor_de_articulo,
+        catalogo::quitar_proveedor_de_articulo,
+        catalogo::listar_impuestos,
+        catalogo::crear_impuesto,
+        catalogo::modificar_impuesto
     ),
     components(schemas(RespuestaSalud, InfoModulo, Problema, contenidos::ImagenContenido)),
     modifiers(&Seguridad),
@@ -186,7 +200,8 @@ impl Modify for Seguridad {
         (name = "contenidos", description = "Textos e imágenes de la aplicación guardados en la base de datos: lectura pública y gestión con historial (RF-139, RF-140, RN-27; propuesta, ADR-0010)"),
         (name = "puntos", description = "Puntos físicos de recogida: comercios colaboradores y sus horarios (propuesta, ADR-0010)"),
         (name = "correo", description = "Correo corporativo y mensajería interna: el buzón de cada trabajador (propuesta, ADR-0010)"),
-        (name = "notif", description = "Avisos del propio ERP a cada usuario: cambios de estado, cancelaciones, cambios de ruta y alertas (propuesta, ADR-0010)")
+        (name = "notif", description = "Avisos del propio ERP a cada usuario: cambios de estado, cancelaciones, cambios de ruta y alertas (propuesta, ADR-0010)"),
+        (name = "catalogo", description = "Catálogo de artículos: fichas, proveedores de cada artículo y tipos de impuesto (propuesta, ADR-0010)")
     )
 )]
 pub struct DocApi;

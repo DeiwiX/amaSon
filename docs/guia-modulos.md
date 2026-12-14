@@ -130,7 +130,7 @@ Dependencias según el modelo de datos:
 | `puntos` | terceros, ident | Hecho salvo los paquetes del punto, que llegan con `envios` (RF-64) | 7,17 |
 | `correo` | ident, docs, terceros, puntos | Buzón de cada trabajador, correo de fuera | 8,17 |
 | `rrhh` | ident, terceros, docs | Por hacer. **Ojo:** datos de RR. HH. con validación legal pendiente (PI-112) | 15,17 |
-| `catalogo` | terceros | Por hacer | 9,00 |
+| `catalogo` | terceros, ident | Artículos, proveedores de cada artículo, impuestos e interfaz pública | 9,00 |
 | `almacen` | catalogo, terceros, ident | Por hacer (necesita `catalogo`) | 15,17 |
 | `pedidos` | terceros, catalogo, ident | Por hacer (necesita `catalogo`) | 17,83 |
 | `compras` | catalogo, terceros, almacen, pedidos, docs, ident | Por hacer | 12,67 |
