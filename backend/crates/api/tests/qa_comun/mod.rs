@@ -1,7 +1,7 @@
 //! Utilidades compartidas por las pruebas de QA (`qa_*_real.rs`).
 //!
-//! Montan la API con todos los módulos que hay hoy (ident, docs, terceros, puntos, correo y
-//! catálogo) sobre la BD de `AMASON_BD_URL_PRUEBAS`. Cada prueba usa su propio prefijo en los
+//! Montan la API con todos los módulos que hay hoy (ident, docs, terceros, puntos, correo,
+//! catálogo y pedidos) sobre la BD de `AMASON_BD_URL_PRUEBAS`. Cada prueba usa su propio prefijo en los
 //! correos (`prueba-qa-<tema>-…`) y lo borra al empezar y al terminar. Datos ficticios (RF-06).
 
 #![allow(dead_code)]
@@ -24,7 +24,9 @@ use tower::ServiceExt;
 
 pub const CLAVE_INICIAL: &str = "clave-inicial-de-prueba";
 pub const CLAVE_NUEVA: &str = "otra-clave-bastante-larga";
-pub const MODULOS: [&str; 6] = ["ident", "docs", "terceros", "puntos", "correo", "catalogo"];
+pub const MODULOS: [&str; 7] = [
+    "ident", "docs", "terceros", "puntos", "correo", "catalogo", "pedidos",
+];
 
 /// BD de pruebas y API montada. `None` si no hay `AMASON_BD_URL_PRUEBAS`.
 pub struct Entorno {
@@ -58,6 +60,7 @@ pub async fn preparar(tema: &str) -> Option<Entorno> {
     registro
         .registrar(catalogo::ModuloCatalogo)
         .expect("catalogo");
+    registro.registrar(pedidos::ModuloPedidos).expect("pedidos");
     let activos = registro
         .resolver(&MODULOS.map(str::to_string))
         .expect("resuelve");

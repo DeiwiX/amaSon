@@ -37,6 +37,7 @@ dependencies = [
  "docs",
  "ident",
  "nucleo",
+ "pedidos",
  "puntos",
  "serde",
  "serde_json",
@@ -1056,6 +1057,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "pedidos"
+version = "0.1.0"
+dependencies = [
+ "catalogo",
+ "chrono",
+ "docs",
+ "ident",
+ "nucleo",
+ "serde_json",
+ "sqlx",
+ "terceros",
+ "tokio",
+]
+
+[[package]]
 name = "percent-encoding"
 version = "2.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1316,6 +1332,7 @@ dependencies = [
  "dotenvy",
  "ident",
  "nucleo",
+ "pedidos",
  "puntos",
  "terceros",
  "tokio",
