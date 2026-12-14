@@ -83,6 +83,6 @@ Guía práctica en [`frontend/README.md`](frontend/README.md) y conexión con el
 
 ## 8. Ejecutables de demostración
 
-- Se generan con `npm run ejecutables` desde `frontend/` (Windows, PowerShell) y se guardan en `ejecutables/`, que **sí** se sube al repositorio.
+- Se generan con `npm run ejecutables` desde `frontend/` (Windows, PowerShell) y se guardan en `ejecutables/`, que **sí** se sube al repositorio. Los de Apple (`ejecutables/apple/`, macOS e iOS) necesitan un Mac: `npm run ejecutables:apple` o el flujo «Ejecutables Apple» de GitHub Actions.
 - Llevan datos ficticios y no se conectan al servidor; **no cierran la decisión de plataformas** (PI-72).
 - Al regenerarlos, actualiza la tabla de [`ejecutables/LEEME.md`](ejecutables/LEEME.md) (fecha, commit, tamaños y SHA-256) y súbelos en una PR propia, solo cuando haya algo nuevo que enseñar: cada versión añade unos 70 MB al historial.

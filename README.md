@@ -21,7 +21,7 @@ Proyecto gestionado con **Scrum**.
 | [Guía de módulos](docs/guia-modulos.md) | Cómo crear o ampliar un módulo del backend, paso a paso y con plantilla de prompt para Claude. |
 | [Backend](backend/README.md) | Servidor Rust: estructura, puesta en marcha y cómo añadir un módulo. |
 | [Frontend](frontend/README.md) · [Integración](frontend/docs/INTEGRACION.md) | Aplicación Angular: arranque, modos (simulado, servidor real y demo) y qué partes del contrato son reales. |
-| [Ejecutables de demostración](ejecutables/LEEME.md) | Aplicación compilada para Windows (escritorio y web) y Android, con datos ficticios. |
+| [Ejecutables de demostración](ejecutables/LEEME.md) | Aplicación compilada para Windows (escritorio y web), Android, macOS e iOS, con datos ficticios. |
 | [Plan del manual de usuario](https://claude.ai/artifact/SHbMu27GXfMAV1nAcbdZdo) | Plan del manual de usuario (RNF-10); documento externo al repositorio. |
 
 ## Estructura
@@ -35,7 +35,7 @@ docs/
   guia-modulos.md
 backend/        Servidor Rust (workspace de Cargo): núcleo, API, servidor, módulos y xtask
 frontend/       Aplicación Angular, Tauri 2 (src-tauri/) y servidor web de demostración (ejecutable-web/)
-ejecutables/    Ejecutables de demostración compilados (Windows y Android)
+ejecutables/    Ejecutables de demostración compilados (Windows, Android y Apple)
 despliegue/     Docker Compose de servicios locales y .env.example
 .github/        CI, CODEOWNERS y plantilla de PR
 tools/
@@ -55,4 +55,4 @@ tools/
 - **Requisitos:** v0.4. De los 112 PI activos, 101 están resueltos, 10 parciales y 1 pendiente (PI-113). El alcance del MVP sigue ligado a PI-80.
 - **Backend:** fase 1 terminada y módulos en marcha. `ident` completo (sesiones, usuarios, roles, permisos, auditoría y parámetros); `terceros` con fichas de clientes y proveedores y la cola de solicitudes de colaboración; `correo` con el buzón de cada trabajador y la entrada de correo de fuera (simulado, PI-86); `docs` y `puntos` solo con tablas y permisos. El resto de módulos del modelo de datos está por hacer (ver la [guía de módulos](docs/guia-modulos.md#4-qué-módulos-hay-y-cuáles-se-pueden-hacer-ya)).
 - **Frontend:** acceso, panel, usuarios y correo contra el servidor real; seguimiento sin cuenta por número de pedido (PI-71) todavía simulado, a falta de los módulos de pedidos y envíos.
-- **Ejecutables de demostración:** escritorio, web y Android, del 13 dic 2026. Son provisionales: la elección de plataformas (PI-72) sigue en debate.
+- **Ejecutables de demostración:** escritorio, web y Android, del 13 dic 2026; macOS e iOS (`ejecutables/apple/`), compilados en GitHub Actions. Son provisionales: la elección de plataformas (PI-72) sigue en debate.

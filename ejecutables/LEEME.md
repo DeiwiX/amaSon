@@ -9,6 +9,9 @@ desde `frontend/` con `npm run ejecutables` (detalles en
 | [`escritorio/amaSon-escritorio.exe`](escritorio/amaSon-escritorio.exe) | Aplicación Tauri 2 para Windows; necesita WebView2 (incluido en Windows 11) |
 | [`web/amaSon-web.exe`](web/amaSon-web.exe) | Sirve la web en `127.0.0.1:4300` y abre el navegador |
 | [`android/amaSon-android.apk`](android/amaSon-android.apk) | La misma aplicación para Android 8 o posterior, con firma de pruebas |
+| [`apple/macos/amaSon-macos.zip`](apple/macos/) | La aplicación Tauri 2 para macOS 11 o posterior (Apple Silicon e Intel), con firma ad hoc |
+| [`apple/macos/amaSon-web`](apple/macos/) | El ejecutable web para macOS: sirve la web en `127.0.0.1:4300` y abre el navegador |
+| [`apple/ios/amaSon-ios.ipa`](apple/ios/) | La aplicación para iOS 14 o posterior, **sin firmar** |
 
 - Llevan la configuración `demo-local`: el backend simulado va dentro y **no se conectan al
   servidor**. Los datos son ficticios y los cambios se pierden al cerrar.
@@ -16,6 +19,12 @@ desde `frontend/` con `npm run ejecutables` (detalles en
   RNF-03, RNF-11).
 - Windows puede avisar de que el programa no está firmado («Más información» → «Ejecutar de todas
   formas»). La APK pide permitir orígenes desconocidos.
+- **Apple [PROVISIONAL]:** sin cuenta de Apple Developer no hay firma ni notarización.
+  - macOS avisa de que no puede comprobar el desarrollador: clic derecho en la aplicación →
+    «Abrir», o `xattr -cr amaSon-demo.app` en Terminal.
+  - La `.ipa` no se instala tal cual: hay que firmarla al instalarla con un Apple ID (Sideloadly,
+    AltStore o Xcode). Con Apple ID gratuito caduca a los 7 días. Para TestFlight o App Store hace
+    falta la cuenta de pago (99 €/año), que depende de PI-72.
 
 ## Versión actual
 
@@ -28,7 +37,15 @@ no les afectan, porque no se conectan a él.
 | `amaSon-web.exe` | 15,0 MB | `45646ffc8e4fe463f73d31ec554c29b0c25664992bd2d7d61228c74a8d9ed7d9` |
 | `amaSon-android.apk` | 36,3 MB | `d4919326cf01d1dd8ab47031cb075a9cded8b73d4a5bd4af16053acccd7f6a93` |
 
+Los de Apple se compilan en GitHub Actions (flujo «Ejecutables Apple», necesita un Mac); su
+fecha, tamaños y SHA-256 salen en el resumen de cada ejecución.
+
 ## Al actualizarlos
+
+Apple: desde un Mac, `npm run ejecutables:apple` en `frontend/`; o, sin Mac, lanzar a mano el flujo
+«Ejecutables Apple» con «subir» marcado (o poner la etiqueta `ejecutables-apple` a la PR), que hace
+el commit en `apple/`. El resto:
+
 
 1. Desde `frontend/`, `npm run ejecutables` (sobrescribe esta carpeta).
 2. Actualiza la tabla de arriba: fecha, commit de origen, tamaños y SHA-256
