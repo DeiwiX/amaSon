@@ -1,0 +1,229 @@
+import type {
+  ArticuloListado,
+  Canal,
+  ClienteListado,
+  Direccion,
+  EstadoPedido,
+  LineaPedido,
+  PedidoFicha,
+  PedidoNuevo,
+} from '../../features/pedidos/pedidos.api';
+import { MockResult, problem } from './mock-backend';
+
+/**
+ * Pedidos simulados con el mismo contrato que el módulo `pedidos` del backend Rust
+ * (/pedidos/pedidos, /pedidos/mis-pedidos, /catalogo/articulos, /terceros/clientes).
+ * Datos FICTICIOS (RF-06), en memoria: se pierden al recargar.
+ */
+
+const EUR = (centimos: number) => ({ centimos, moneda: 'EUR' });
+
+const ARTICULOS: ArticuloListado[] = [
+  ['1', 'ART-000101', 'Auriculares inalámbricos', 3999],
+  ['2', 'ART-000102', 'Funda de portátil 15"', 1890],
+  ['3', 'ART-000103', 'Lámpara LED de escritorio', 2450],
+  ['4', 'ART-000104', 'Mochila impermeable', 4500],
+  ['5', 'ART-000105', 'Cargador USB-C 65 W', 2999],
+  ['6', 'ART-000106', 'Libro «Guía de Sevilla»', 1595],
+].map(([id, codigo, nombre, precio]) => ({
+  id: id as string, codigo: codigo as string, nombre: nombre as string, precio_venta: EUR(precio as number),
+  impuesto: (id as string) === '6' ? 'IVA_SUPERREDUCIDO' : 'IVA_GENERAL', porcentaje_impuesto: (id as string) === '6' ? 4 : 21,
+  gestiona_stock: true, estado: 'alta',
+}));
+
+interface ClienteMock extends ClienteListado {
+  direccion: Direccion;
+  /** Cuenta de acceso al portal (id de MOCK_USERS), si la tiene. */
+  usuarioId: string | null;
+}
+
+const CLIENTES: ClienteMock[] = [
+  { id: '1', codigo: 'CLI-000001', tipo: 'particular', nombre: 'Laura', apellidos: 'Prueba Gómez', email: 'cliente@ejemplo.test', telefono: '600 100 001', estado: 'alta',
+    direccion: { linea1: 'Calle Ejemplo 12, 3º B', codigo_postal: '41010', localidad: 'Sevilla', provincia: 'Sevilla', pais: 'ES' }, usuarioId: '7' },
+  { id: '2', codigo: 'CLI-000002', tipo: 'empresa', nombre: 'Taller Demo Norte', apellidos: null, email: 'taller@ejemplo.test', telefono: '600 100 002', estado: 'alta',
+    direccion: { linea1: 'Plaza Ficticia 3, bajo', codigo_postal: '41003', localidad: 'Sevilla', provincia: 'Sevilla', pais: 'ES' }, usuarioId: null },
+  { id: '3', codigo: 'CLI-000003', tipo: 'particular', nombre: 'Andrés', apellidos: 'Muestra Lara', email: 'andres@ejemplo.test', telefono: '600 100 003', estado: 'alta',
+    direccion: { linea1: 'Avenida Demo 45', codigo_postal: '41005', localidad: 'Sevilla', provincia: 'Sevilla', pais: 'ES' }, usuarioId: null },
+];
+
+const CANALES: Canal[] = ['portal', 'telefono', 'correo', 'otro'];
+const ESTADOS: EstadoPedido[] = ['en_preparacion', 'preparado', 'enviado', 'en_reparto', 'recibido', 'problema', 'cancelado'];
+/** Desde cada estado, a cuáles se puede pasar (provisional hasta PI-12). */
+const SIGUIENTES: Record<EstadoPedido, EstadoPedido[]> = {
+  en_preparacion: ['preparado', 'problema'],
+  preparado: ['enviado', 'problema'],
+  enviado: ['en_reparto', 'problema'],
+  en_reparto: ['recibido', 'problema'],
+  recibido: [],
+  problema: ['en_preparacion', 'preparado', 'enviado', 'en_reparto'],
+  cancelado: [],
+};
+
+function linea(n: number, articuloId: string, cantidad: number, descuento = 0): LineaPedido {
+  const a = ARTICULOS.find((x) => x.id === articuloId)!;
+  const base = Math.round(a.precio_venta.centimos * cantidad * (1 - descuento / 100));
+  const impuesto = Math.round((base * a.porcentaje_impuesto) / 100);
+  return {
+    linea: n, articulo_id: a.id, articulo_codigo: a.codigo, articulo_nombre: a.nombre, cantidad,
+    precio_unitario: a.precio_venta, descuento_pct: descuento, porcentaje_impuesto: a.porcentaje_impuesto,
+    importes: { base: EUR(base), impuesto: EUR(impuesto), total: EUR(base + impuesto) },
+  };
+}
+
+function ficha(id: string, codigo: string, clienteId: string, momento: string, canal: Canal, estado: EstadoPedido,
+  lineas: LineaPedido[], observaciones?: string): PedidoFicha {
+  const c = CLIENTES.find((x) => x.id === clienteId)!;
+  const suma = (k: 'base' | 'impuesto' | 'total') => EUR(lineas.reduce((s, l) => s + l.importes[k].centimos, 0));
+  return {
+    id, codigo, cliente_id: c.id, cliente_codigo: c.codigo, cliente_nombre: [c.nombre, c.apellidos].filter(Boolean).join(' '),
+    momento, canal, estado, servicio: estado === 'recibido' ? 'completo' : 'pendiente', numero_lineas: lineas.length,
+    importes: { base: suma('base'), impuesto: suma('impuesto'), total: suma('total') },
+    direccion_entrega_id: `d${c.id}`, direccion_entrega: c.direccion,
+    ...(observaciones ? { observaciones } : {}), lineas,
+  };
+}
+
+function seed(): PedidoFicha[] {
+  return [
+    ficha('1', 'PED-2038', '1', '2026-12-10T09:12:00Z', 'portal', 'en_reparto', [linea(1, '1', 1), linea(2, '5', 1)]),
+    ficha('2', 'PED-2017', '3', '2026-12-09T17:40:00Z', 'telefono', 'en_reparto', [linea(1, '4', 1)]),
+    ficha('3', 'PED-2041', '1', '2026-12-11T11:05:00Z', 'portal', 'en_preparacion', [linea(1, '6', 2), linea(2, '3', 1)]),
+    ficha('4', 'PED-2029', '2', '2026-12-05T08:30:00Z', 'correo', 'recibido', [linea(1, '2', 4, 10), linea(2, '5', 4, 10)], 'Entregar en horario de taller.'),
+    ficha('5', 'PED-2033', '1', '2026-11-28T19:02:00Z', 'portal', 'recibido', [linea(1, '3', 1)]),
+    ficha('6', 'PED-2035', '3', '2026-12-07T10:15:00Z', 'portal', 'problema', [linea(1, '1', 2)], 'Dirección incompleta: falta el piso.'),
+    ficha('7', 'PED-2021', '2', '2026-11-20T12:00:00Z', 'telefono', 'cancelado', [linea(1, '4', 3)]),
+  ];
+}
+
+export class MockPedidos {
+  private pedidos = seed();
+  private seq = 2042;
+
+  reset(): void {
+    this.pedidos = seed();
+    this.seq = 2042;
+  }
+
+  /** /pedidos/*, /catalogo/articulos y /terceros/clientes. `userId` es la cuenta con sesión. */
+  handle(method: string, route: string, query: URLSearchParams, body: unknown, perms: string[], userId: string): MockResult | null {
+    // Como por HTTP: cada respuesta es una copia, nunca el objeto guardado.
+    const r = this.route(method, route, query, body, perms, userId);
+    return r && r.body !== undefined ? { ...r, body: structuredClone(r.body) } : r;
+  }
+
+  private route(method: string, route: string, query: URLSearchParams, body: unknown, perms: string[], userId: string): MockResult | null {
+    const has = (p: string) => perms.includes(p);
+    const deny = () => problem(403, 'No tienes permiso para esta acción', 'prohibido');
+
+    if (route === '/catalogo/articulos' && method === 'GET') {
+      if (!has('catalogo.articulos_ver') && !has('pedidos.pedidos_crear')) return deny();
+      const q = (query.get('buscar') ?? '').toLowerCase();
+      return { status: 200, body: page(ARTICULOS.filter((a) => `${a.codigo} ${a.nombre}`.toLowerCase().includes(q)), query) };
+    }
+    if (route === '/terceros/clientes' && method === 'GET') {
+      if (!has('terceros.clientes_ver') && !has('pedidos.pedidos_crear')) return deny();
+      const q = (query.get('buscar') ?? '').toLowerCase();
+      const list = CLIENTES.filter((c) => `${c.codigo} ${c.nombre} ${c.apellidos ?? ''} ${c.email}`.toLowerCase().includes(q))
+        .map(({ direccion: _d, usuarioId: _u, ...c }) => c);
+      return { status: 200, body: page(list, query) };
+    }
+
+    // ---- Cliente: solo sus pedidos (HU-10, HU-11) ----
+    if (route.startsWith('/pedidos/mis-pedidos')) {
+      if (!has('pedidos.mis_pedidos_ver')) return deny();
+      const cliente = CLIENTES.find((c) => c.usuarioId === userId);
+      const mios = this.pedidos.filter((p) => p.cliente_id === cliente?.id);
+      const m = route.match(/^\/pedidos\/mis-pedidos\/([^/]+)$/);
+      if (m && method === 'GET') {
+        const p = mios.find((x) => x.id === decodeURIComponent(m[1]));
+        return p ? { status: 200, body: p } : problem(404, 'No encontramos ese pedido', 'no_encontrado');
+      }
+      if (route === '/pedidos/mis-pedidos' && method === 'GET') {
+        const estado = query.get('estado');
+        return { status: 200, body: page(sorted(mios.filter((p) => !estado || p.estado === estado)).map(resumen), query) };
+      }
+      return problem(404, 'No se ha encontrado', 'no_encontrado');
+    }
+
+    if (!route.startsWith('/pedidos/pedidos')) return null;
+
+    // ---- Gestión (HU-09, HU-12) ----
+    if (route === '/pedidos/pedidos' && method === 'GET') {
+      if (!has('pedidos.pedidos_ver')) return deny();
+      const estado = query.get('estado'), canal = query.get('canal'), q = (query.get('buscar') ?? '').toLowerCase();
+      const desde = query.get('desde'), hasta = query.get('hasta');
+      const errors: Record<string, string[]> = {};
+      if (desde && !/^\d{4}-\d{2}-\d{2}$/.test(desde)) errors['desde'] = ['Fecha no válida'];
+      if (hasta && !/^\d{4}-\d{2}-\d{2}$/.test(hasta)) errors['hasta'] = ['Fecha no válida'];
+      if (desde && hasta && desde > hasta) errors['hasta'] = ['La fecha final es anterior a la inicial'];
+      if (Object.keys(errors).length) return problem(422, 'Revisa los filtros', 'validacion', errors);
+      const list = this.pedidos.filter((p) =>
+        (!estado || p.estado === estado) && (!canal || p.canal === canal) &&
+        (!q || `${p.codigo} ${p.cliente_codigo} ${p.cliente_nombre}`.toLowerCase().includes(q)) &&
+        (!desde || p.momento.slice(0, 10) >= desde) && (!hasta || p.momento.slice(0, 10) <= hasta));
+      return { status: 200, body: page(sorted(list).map(resumen), query) };
+    }
+    if (route === '/pedidos/pedidos' && method === 'POST') {
+      if (!has('pedidos.pedidos_crear')) return deny();
+      return this.create((body ?? {}) as PedidoNuevo);
+    }
+
+    const m = route.match(/^\/pedidos\/pedidos\/([^/]+)(?:\/(estado|cancelar))?$/);
+    const p = m ? this.pedidos.find((x) => x.id === decodeURIComponent(m[1])) : undefined;
+    if (!m) return problem(404, 'No se ha encontrado', 'no_encontrado');
+    if (!p) return problem(404, 'No encontramos ese pedido', 'no_encontrado');
+    if (!m[2] && method === 'GET') return has('pedidos.pedidos_ver') ? { status: 200, body: p } : deny();
+    if (m[2] === 'estado' && method === 'POST') {
+      if (!has('pedidos.pedidos_modificar')) return deny();
+      const estado = (body as { estado?: EstadoPedido })?.estado;
+      if (!estado || !ESTADOS.includes(estado)) return problem(422, 'Estado no válido', 'validacion', { estado: ['Estado no válido'] });
+      if (!SIGUIENTES[p.estado].includes(estado)) return problem(409, `Un pedido ${p.estado.replace('_', ' ')} no puede pasar a ${estado.replace('_', ' ')}`, 'conflicto');
+      p.estado = estado;
+      p.servicio = estado === 'recibido' ? 'completo' : 'pendiente';
+      return { status: 204 };
+    }
+    if (m[2] === 'cancelar' && method === 'POST') {
+      if (!has('pedidos.pedidos_dar_baja')) return deny();
+      if (p.estado === 'recibido' || p.estado === 'cancelado') return problem(409, 'Este pedido ya no se puede cancelar', 'conflicto');
+      if (!(query.get('motivo') ?? '').trim()) return problem(422, 'Indica el motivo', 'validacion', { motivo: ['Indica el motivo de la cancelación'] });
+      p.estado = 'cancelado';
+      p.observaciones = [p.observaciones, `Cancelado: ${query.get('motivo')}`].filter(Boolean).join(' · ');
+      return { status: 204 };
+    }
+    return problem(405, 'Método no permitido', 'no_permitido');
+  }
+
+  private create(b: PedidoNuevo): MockResult {
+    const errors: Record<string, string[]> = {};
+    const cliente = CLIENTES.find((c) => c.id === b.cliente_id);
+    if (!cliente) errors['cliente_id'] = ['Elige el cliente'];
+    if (!CANALES.includes(b.canal)) errors['canal'] = ['Elige el canal'];
+    if (!Array.isArray(b.lineas) || !b.lineas.length) errors['lineas'] = ['Añade al menos un artículo'];
+    else b.lineas.forEach((l, i) => {
+      if (!ARTICULOS.some((a) => a.id === l.articulo_id)) errors[`lineas[${i}].articulo_id`] = ['El artículo no existe'];
+      if (!Number.isInteger(l.cantidad) || l.cantidad < 1 || l.cantidad > 9999) errors[`lineas[${i}].cantidad`] = ['Cantidad entre 1 y 9999'];
+      if (l.descuento_pct != null && (l.descuento_pct < 0 || l.descuento_pct > 100)) errors[`lineas[${i}].descuento_pct`] = ['Descuento entre 0 y 100'];
+    });
+    if (Object.keys(errors).length) return problem(422, 'Revisa los datos del pedido', 'validacion', errors);
+    const id = String(this.pedidos.length + 1);
+    const codigo = `PED-${this.seq++}`;
+    this.pedidos.push(ficha(id, codigo, cliente!.id, new Date().toISOString(), b.canal, 'en_preparacion',
+      b.lineas.map((l, i) => linea(i + 1, l.articulo_id, l.cantidad, l.descuento_pct ?? 0)), b.observaciones?.trim() || undefined));
+    return { status: 201, body: { id, codigo } };
+  }
+}
+
+function resumen(p: PedidoFicha) {
+  const { direccion_entrega_id: _i, direccion_entrega: _d, observaciones: _o, lineas: _l, ...r } = p;
+  return r;
+}
+
+function sorted(list: PedidoFicha[]): PedidoFicha[] {
+  return [...list].sort((a, b) => b.momento.localeCompare(a.momento));
+}
+
+function page<T>(all: T[], query: URLSearchParams) {
+  const tam = Math.min(200, Math.max(1, Number(query.get('tam')) || 50));
+  const pagina = Math.max(1, Number(query.get('pagina')) || 1);
+  return { datos: all.slice((pagina - 1) * tam, pagina * tam), pagina, tam, total: all.length };
+}

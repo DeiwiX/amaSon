@@ -1,0 +1,98 @@
+@if (!viewport.mobile()) { <app-side-nav (logout)="logout()" /> }
+<div class="content">
+  <header>
+    @if (viewport.mobile()) { <a class="back" routerLink="/panel" aria-label="Volver al panel"><app-icon name="back" [size]="20" /></a> }
+    <div class="grow">
+      <h1>{{ gestion ? 'Pedidos' : 'Mis pedidos' }}</h1>
+      <p>
+        @if (gestion) { Busca un pedido por número, cliente o fecha y consulta su estado. }
+        @else { Todos tus pedidos, del más reciente al más antiguo. }
+      </p>
+    </div>
+    @if (canCreate) { <a class="primary" routerLink="/pedidos/nuevo"><app-icon name="plus" [size]="16" />Nuevo pedido</a> }
+  </header>
+
+  <main>
+    <section class="card anim-fade-up" aria-label="Filtros">
+      <div class="filters" [class.client]="!gestion">
+        @if (gestion) {
+          <label class="field wide">Buscar
+            <input type="search" placeholder="Número de pedido o cliente" [value]="buscar()" (input)="onSearch($any($event.target).value)">
+          </label>
+        }
+        <label class="field">Estado
+          <select (change)="set('estado', $any($event.target).value)">
+            <option value="" [selected]="!estado()">Todos</option>
+            @for (e of estados; track e[0]) { <option [value]="e[0]" [selected]="e[0] === estado()">{{ e[1] }}</option> }
+          </select>
+        </label>
+        @if (gestion) {
+          <label class="field">Canal
+            <select (change)="set('canal', $any($event.target).value)">
+              <option value="" [selected]="!canal()">Todos</option>
+              @for (c of canales; track c[0]) { <option [value]="c[0]" [selected]="c[0] === canal()">{{ c[1] }}</option> }
+            </select>
+          </label>
+        }
+        <label class="field" [class.invalid]="fieldErrors()['desde']">Desde
+          <input type="date" [value]="desde()" (change)="set('desde', $any($event.target).value)">
+        </label>
+        <label class="field" [class.invalid]="dateError() || fieldErrors()['hasta']">Hasta
+          <input type="date" [value]="hasta()" (change)="set('hasta', $any($event.target).value)">
+          @if (dateError() ?? fieldErrors()['hasta']?.[0]; as e) { <span class="err">{{ e }}</span> }
+        </label>
+        <button type="button" class="ghost" [disabled]="!anyFilter()" (click)="clear()">Quitar filtros</button>
+      </div>
+    </section>
+
+    @if (error() && !dateError()) { <p class="error" role="alert">{{ error() }}</p> }
+
+    <section class="card anim-fade-up" aria-labelledby="list-h" [attr.aria-busy]="loading()">
+      <h2 id="list-h">{{ gestion ? total() + ' pedidos' : shown().length + ' pedidos' }}</h2>
+
+      @if (!loading() && !shown().length) {
+        <p class="empty">{{ anyFilter() ? 'Ningún pedido cumple los filtros.' : 'Todavía no hay pedidos.' }}</p>
+      } @else if (gestion && !viewport.mobile()) {
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Pedido</th><th>Fecha</th><th>Cliente</th><th>Canal</th><th class="num">Artículos</th><th class="num">Total</th><th>Estado</th></tr></thead>
+            <tbody>
+              @for (p of shown(); track p.id) {
+                <tr class="link" tabindex="0" (click)="open(p)" (keydown.enter)="open(p)">
+                  <td><a class="mono" [routerLink]="['/pedidos', p.id]" (click)="$event.stopPropagation()">{{ p.codigo }}</a></td>
+                  <td>{{ p.momento | date: 'd MMM y, HH:mm' }}</td>
+                  <td><strong>{{ p.cliente_nombre }}</strong><span class="sub mono">{{ p.cliente_codigo }}</span></td>
+                  <td>{{ canalLabel[p.canal] ?? p.canal }}</td>
+                  <td class="num">{{ p.numero_lineas }}</td>
+                  <td class="num"><strong>{{ importe(p.importes.total) }}</strong></td>
+                  <td><span [class]="'st ' + p.estado">{{ estadoLabel[p.estado] ?? p.estado }}</span></td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        @if (pages() > 1) {
+          <div class="pager">
+            <button type="button" class="ghost" [disabled]="pagina() === 1" (click)="goPage(pagina() - 1)">Anterior</button>
+            <span>Página {{ pagina() }} de {{ pages() }}</span>
+            <button type="button" class="ghost" [disabled]="pagina() === pages()" (click)="goPage(pagina() + 1)">Siguiente</button>
+          </div>
+        }
+      } @else {
+        <ul class="orders">
+          @for (p of shown(); track p.id) {
+            <li>
+              <a class="order" [routerLink]="['/pedidos', p.id]">
+                <span class="top"><strong class="mono">{{ p.codigo }}</strong><span [class]="'st ' + p.estado">{{ estadoLabel[p.estado] ?? p.estado }}</span></span>
+                <span class="sub">{{ p.momento | date: "d 'de' MMMM y" }} · {{ p.numero_lineas }} {{ p.numero_lineas === 1 ? 'artículo' : 'artículos' }}</span>
+                @if (gestion) { <span class="sub">{{ p.cliente_nombre }}</span> }
+                <span class="total">{{ importe(p.importes.total) }}</span>
+              </a>
+            </li>
+          }
+        </ul>
+      }
+    </section>
+    <p class="note">Estados del pedido provisionales hasta cerrar PI-12.</p>
+  </main>
+</div>

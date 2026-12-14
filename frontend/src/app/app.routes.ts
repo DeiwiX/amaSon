@@ -55,6 +55,30 @@ export const routes: Routes = [
     loadComponent: () => import('./features/reparto/reparto.page').then((m) => m.RepartoPage),
   },
   {
+    // Gestión: todos los pedidos con filtros (HU-12). Cliente: solo los suyos (HU-10).
+    path: 'pedidos',
+    title: 'Pedidos · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: ['pedidos.pedidos_ver', 'pedidos.mis_pedidos_ver'] },
+    loadComponent: () => import('./features/pedidos/pedidos.page').then((m) => m.PedidosPage),
+  },
+  {
+    // Registrar un pedido comercial (HU-09). Va antes de pedidos/:id para que «nuevo» no se tome por un id.
+    path: 'pedidos/nuevo',
+    title: 'Nuevo pedido · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'pedidos.pedidos_crear' },
+    loadComponent: () => import('./features/pedidos/pedido-nuevo.page').then((m) => m.PedidoNuevoPage),
+  },
+  {
+    // Detalle de un pedido con sus artículos y su estado (HU-11).
+    path: 'pedidos/:id',
+    title: 'Pedido · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: ['pedidos.pedidos_ver', 'pedidos.mis_pedidos_ver'] },
+    loadComponent: () => import('./features/pedidos/pedido.page').then((m) => m.PedidoPage),
+  },
+  {
     path: 'panel/usuarios',
     title: 'Usuarios y roles · amaSón',
     canActivate: [authGuard, permissionGuard],

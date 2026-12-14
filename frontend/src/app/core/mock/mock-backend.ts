@@ -19,6 +19,7 @@ import {
   SendMessageRequest,
 } from '../../features/mail/data/mail.models';
 import { MOCK_MODULES, MOCK_PEDIDOS, MOCK_PASSWORD, MOCK_RECIPIENTS, MOCK_ROLES, MOCK_USERS, MockAccount, seedMessages } from './mock-data';
+import { MockPedidos } from './mock-pedidos';
 import { MockReparto } from './mock-reparto';
 import { MockRepartoEscaneo } from './mock-reparto-escaneo';
 import { refreshTomTomRoute } from './tomtom';
@@ -50,6 +51,8 @@ export class MockBackend {
   latencyMs = 250;
   /** Ruta del repartidor y autorizaciones de entrega (módulo `reparto`, simulado). */
   readonly reparto = new MockReparto();
+  /** Pedidos, artículos y clientes (módulo `pedidos`, simulado con el contrato del backend). */
+  readonly pedidos = new MockPedidos();
 
   private messages: Message[] = seedMessages();
   /** Simula la cookie HttpOnly amason_sesion: usuario con sesión abierta. */
@@ -66,6 +69,7 @@ export class MockBackend {
     this.seq = 0;
     this.reparto.reset();
     this.escaneo.reset();
+    this.pedidos.reset();
   }
 
   /** Para pruebas: la sesión caduca, como si el servidor hubiera borrado la cookie. */
@@ -122,6 +126,8 @@ export class MockBackend {
     if (esc) return esc;
     const rep = this.reparto.handle(method, route, req.body, perms);
     if (rep) return rep;
+    const ped = this.pedidos.handle(method, route, new URLSearchParams(req.params.toString()), req.body, perms, user.id);
+    if (ped) return ped;
 
     return this.handleMail(req, route, { id: user.id, fullName: user.fullName, email: user.email }, perms);
   }

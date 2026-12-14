@@ -1,4 +1,4 @@
-@if (!viewport.mobile()) { <app-side-nav [unread]="unread()" (logout)="logout()" /> }
+@if (!viewport.mobile()) { <app-side-nav (logout)="logout()" /> }
 <div class="content">
   <header [class.m]="viewport.mobile()">
     <div class="hello">
