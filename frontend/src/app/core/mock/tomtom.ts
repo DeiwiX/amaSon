@@ -1,3 +1,4 @@
+import { loadTomTomKey } from '../mapa/tomtom-key';
 import { vanState } from './mock-backend';
 
 /**
@@ -10,24 +11,12 @@ import { vanState } from './mock-backend';
  * - Se pide como mucho una ruta cada 5 minutos para no gastar la cuota gratuita.
  */
 const EVERY_MS = 5 * 60_000;
-let key: Promise<string | null> | null = null;
 let lastAsk = 0;
-
-function loadKey(): Promise<string | null> {
-  if (typeof fetch !== 'function' || typeof location === 'undefined' || !location.protocol.startsWith('http') && !location.protocol.startsWith('tauri')) {
-    return Promise.resolve(null);
-  }
-  return fetch('tomtom.local.json')
-    .then((r) => (r.ok ? r.json() : null))
-    .then((j: { key?: string } | null) => (j?.key?.trim() ? j.key.trim() : null))
-    .catch(() => null);
-}
 
 export function refreshTomTomRoute(stops: [number, number][], now = Date.now()): void {
   if (now - lastAsk < EVERY_MS) return;
   lastAsk = now;
-  key ??= loadKey();
-  void key.then(async (k) => {
+  void loadTomTomKey().then(async (k) => {
     if (!k) return;
     const where = stops.map(([lat, lng]) => `${lat},${lng}`).join(':');
     const url = `https://api.tomtom.com/routing/1/calculateRoute/${where}/json?key=${encodeURIComponent(k)}&traffic=true&travelMode=van&routeType=fastest`;
