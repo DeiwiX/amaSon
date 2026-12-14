@@ -10,17 +10,18 @@
 mod qa_comun;
 
 use axum::http::{Method, StatusCode};
-use qa_comun::preparar;
+use qa_comun::{preparar, preparar_con_limites};
 use serde_json::json;
 
 /// QA-01 · El inicio de sesión no tiene límite de peticiones (ADR-0009, RNF-05).
 ///
 /// ADR-0009 pide «límite de peticiones en inicio de sesión». Hoy solo hay bloqueo por cuenta, que
 /// no frena probar muchas cuentas seguidas y deja bloquear la cuenta de cualquiera.
+/// Corregido con el límite de peticiones por IP de `api::limite`.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[ignore = "QA-01: falta el límite de peticiones en el inicio de sesión"]
 async fn qa01_limita_los_intentos_de_inicio_de_sesion() {
-    let Some(e) = preparar("qa01").await else {
+    // Con los límites por defecto, los del servidor.
+    let Some(e) = preparar_con_limites("qa01", api::LimitesPeticiones::default()).await else {
         return;
     };
     let mut limitado = false;
@@ -33,6 +34,10 @@ async fn qa01_limita_los_intentos_de_inicio_de_sesion() {
             )
             .await;
         if r.status == StatusCode::TOO_MANY_REQUESTS {
+            assert!(
+                r.cabeceras.contains_key("retry-after"),
+                "429 sin Retry-After"
+            );
             limitado = true;
             break;
         }
@@ -45,10 +50,11 @@ async fn qa01_limita_los_intentos_de_inicio_de_sesion() {
 ///
 /// Cualquiera puede llenar la cola de solicitudes. El README del backend ya lo apunta como
 /// pendiente («el límite de peticiones de la ruta pública»).
+/// Corregido con el límite de peticiones por IP de `api::limite`.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[ignore = "QA-02: falta el límite de peticiones en POST /correo/entrada"]
 async fn qa02_limita_la_entrada_publica_de_correo() {
-    let Some(e) = preparar("qa02").await else {
+    // Con los límites por defecto, los del servidor.
+    let Some(e) = preparar_con_limites("qa02", api::LimitesPeticiones::default()).await else {
         return;
     };
     let raiz = e.raiz().await;
@@ -71,6 +77,10 @@ async fn qa02_limita_la_entrada_publica_de_correo() {
             )
             .await;
         if r.status == StatusCode::TOO_MANY_REQUESTS {
+            assert!(
+                r.cabeceras.contains_key("retry-after"),
+                "429 sin Retry-After"
+            );
             limitado = true;
             break;
         }

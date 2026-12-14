@@ -45,6 +45,41 @@ impl fmt::Debug for ConfigBd {
     }
 }
 
+/// Límites de peticiones por dirección IP en las rutas públicas sensibles (ADR-0009, RF-98).
+///
+/// **[PROVISIONAL]** Ningún requisito fija las cifras: son valores razonables por defecto que se
+/// pueden cambiar con variables de entorno. Un `0` desactiva esa regla.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ConfigLimites {
+    /// Intentos de inicio de sesión por minuto e IP (`AMASON_LIMITE_SESION_MINUTO`).
+    pub sesion_por_minuto: u32,
+    /// Correos de fuera por minuto e IP (`AMASON_LIMITE_CORREO_ENTRADA_MINUTO`).
+    pub correo_entrada_por_minuto: u32,
+    /// Correos de fuera por hora e IP (`AMASON_LIMITE_CORREO_ENTRADA_HORA`).
+    pub correo_entrada_por_hora: u32,
+}
+
+impl ConfigLimites {
+    /// Sin ningún límite. Solo para pruebas que hacen muchas peticiones seguidas.
+    pub const SIN_LIMITE: Self = Self {
+        sesion_por_minuto: 0,
+        correo_entrada_por_minuto: 0,
+        correo_entrada_por_hora: 0,
+    };
+}
+
+impl Default for ConfigLimites {
+    /// **[PROVISIONAL]** 10 inicios de sesión por minuto; 5 correos de fuera por minuto y 30 por
+    /// hora, por IP.
+    fn default() -> Self {
+        Self {
+            sesion_por_minuto: 10,
+            correo_entrada_por_minuto: 5,
+            correo_entrada_por_hora: 30,
+        }
+    }
+}
+
 /// Configuración completa del servidor.
 #[derive(Debug, Clone)]
 pub struct Configuracion {
@@ -56,6 +91,8 @@ pub struct Configuracion {
     pub formato_registro: FormatoRegistro,
     /// Aplicar migraciones pendientes al arrancar.
     pub migrar_al_arrancar: bool,
+    /// Límites de peticiones por IP de las rutas públicas.
+    pub limites: ConfigLimites,
 }
 
 impl Configuracion {
@@ -150,6 +187,26 @@ impl Configuracion {
             }
         };
 
+        let limite = |clave: &str, defecto: u32| -> Resultado<u32> {
+            u32::try_from(numero(clave, u64::from(defecto))?)
+                .map_err(|_| ErrorNucleo::validacion(clave, "número demasiado grande"))
+        };
+        let por_defecto = ConfigLimites::default();
+        let limites = ConfigLimites {
+            sesion_por_minuto: limite(
+                "AMASON_LIMITE_SESION_MINUTO",
+                por_defecto.sesion_por_minuto,
+            )?,
+            correo_entrada_por_minuto: limite(
+                "AMASON_LIMITE_CORREO_ENTRADA_MINUTO",
+                por_defecto.correo_entrada_por_minuto,
+            )?,
+            correo_entrada_por_hora: limite(
+                "AMASON_LIMITE_CORREO_ENTRADA_HORA",
+                por_defecto.correo_entrada_por_hora,
+            )?,
+        };
+
         Ok(Self {
             entorno,
             direccion,
@@ -161,6 +218,7 @@ impl Configuracion {
             modulos_activos,
             formato_registro,
             migrar_al_arrancar,
+            limites,
         })
     }
 }
@@ -187,6 +245,20 @@ mod pruebas {
         assert!(c.modulos_activos.is_empty());
         assert_eq!(c.formato_registro, FormatoRegistro::Texto);
         assert!(c.migrar_al_arrancar);
+        assert_eq!(c.limites, ConfigLimites::default());
+    }
+
+    #[test]
+    fn limites_configurables() {
+        let c = Configuracion::desde_mapa(&mapa(&[
+            ("AMASON_BD_URL", "mysql://h/db"),
+            ("AMASON_LIMITE_SESION_MINUTO", "0"),
+            ("AMASON_LIMITE_CORREO_ENTRADA_HORA", "100"),
+        ]))
+        .expect("configuración válida");
+        assert_eq!(c.limites.sesion_por_minuto, 0);
+        assert_eq!(c.limites.correo_entrada_por_minuto, 5);
+        assert_eq!(c.limites.correo_entrada_por_hora, 100);
     }
 
     #[test]
@@ -222,6 +294,8 @@ mod pruebas {
             ("AMASON_DIRECCION", "puerto"),
             ("AMASON_BD_MAX_CONEXIONES", "0"),
             ("AMASON_REGISTRO_FORMATO", "xml"),
+            ("AMASON_LIMITE_SESION_MINUTO", "muchos"),
+            ("AMASON_LIMITE_CORREO_ENTRADA_MINUTO", "99999999999"),
         ] {
             let r = Configuracion::desde_mapa(&mapa(&[("AMASON_BD_URL", "mysql://h/db"), (k, v)]));
             assert!(r.is_err(), "{k}={v} debería rechazarse");
