@@ -97,6 +97,10 @@ pub struct Configuracion {
     /// Directorio de los ficheros de la gestión documental (`AMASON_DOCS_DIRECTORIO`).
     /// Provisional hasta el almacén MinIO (D-08).
     pub directorio_documentos: PathBuf,
+    /// Dirección de la consola Telnet de diagnóstico (`AMASON_CONSOLA_TELNET`), o `None` si está
+    /// desactivada, que es lo predeterminado. Solo se admiten direcciones del propio equipo
+    /// porque Telnet no cifra (RNF-05, RNF-17). PI-118.
+    pub consola_telnet: Option<SocketAddr>,
 }
 
 impl Configuracion {
@@ -213,6 +217,22 @@ impl Configuracion {
         let directorio_documentos =
             PathBuf::from(leer("AMASON_DOCS_DIRECTORIO").unwrap_or("datos/documentos"));
 
+        let consola_telnet = match leer("AMASON_CONSOLA_TELNET") {
+            None | Some("no") => None,
+            Some(t) => {
+                let dir: SocketAddr = t.parse().map_err(|_| {
+                    ErrorNucleo::validacion("AMASON_CONSOLA_TELNET", "debe ser IP:puerto o no")
+                })?;
+                if !dir.ip().is_loopback() {
+                    return Err(ErrorNucleo::validacion(
+                        "AMASON_CONSOLA_TELNET",
+                        "Telnet no cifra: solo puede escuchar en 127.0.0.1 o ::1",
+                    ));
+                }
+                Some(dir)
+            }
+        };
+
         Ok(Self {
             entorno,
             direccion,
@@ -226,6 +246,7 @@ impl Configuracion {
             migrar_al_arrancar,
             limites,
             directorio_documentos,
+            consola_telnet,
         })
     }
 }
@@ -267,6 +288,21 @@ mod pruebas {
         assert_eq!(c.limites.correo_entrada_por_minuto, 5);
         assert_eq!(c.limites.correo_entrada_por_hora, 100);
         assert_eq!(c.directorio_documentos, PathBuf::from("datos/documentos"));
+    }
+
+    #[test]
+    fn consola_telnet_solo_en_el_propio_equipo() {
+        let base = ("AMASON_BD_URL", "mysql://h/db");
+        let c = Configuracion::desde_mapa(&mapa(&[base])).expect("configuración válida");
+        assert_eq!(c.consola_telnet, None);
+        let c =
+            Configuracion::desde_mapa(&mapa(&[base, ("AMASON_CONSOLA_TELNET", "127.0.0.1:2323")]))
+                .expect("configuración válida");
+        assert_eq!(c.consola_telnet.map(|d| d.port()), Some(2323));
+        let e =
+            Configuracion::desde_mapa(&mapa(&[base, ("AMASON_CONSOLA_TELNET", "0.0.0.0:2323")]))
+                .expect_err("debe rechazar otras interfaces");
+        assert!(e.to_string().contains("AMASON_CONSOLA_TELNET"));
     }
 
     #[test]

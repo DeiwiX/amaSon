@@ -15,7 +15,7 @@ path = "src/main.rs"
 nucleo.workspace = true
 api.workspace = true
 axum.workspace = true
-tokio.workspace = true
+tokio = { workspace = true, features = ["io-util"] } # consola Telnet (lectura y escritura por TCP)
 tracing.workspace = true
 tracing-subscriber.workspace = true
 dotenvy.workspace = true
