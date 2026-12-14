@@ -38,13 +38,13 @@ no les afectan, porque no se conectan a él.
 | `amaSon-android.apk` | 36,3 MB | `d4919326cf01d1dd8ab47031cb075a9cded8b73d4a5bd4af16053acccd7f6a93` |
 
 Los de Apple, compilados el 14 dic 2026 en GitHub Actions (macOS, flujo «Ejecutables Apple»)
-desde `6980e36` (PR 31), con el mismo frontend que los anteriores:
+desde `b917d40` (PR 36, logotipo nuevo):
 
 | Fichero | Tamaño | SHA-256 |
 |---|---|---|
-| `apple/macos/amaSon-macos.zip` | 29,2 MB | `6a62b0cb1c0a40040da70ca615e8b473c56b79a2f66d368ea40177d05a2b644c` |
-| `apple/macos/amaSon-web` | 28,9 MB | `b5143157c100088c0a446a52f3803686790f63bfcc4862a39ec28d97ec91e2c7` |
-| `apple/ios/amaSon-ios.ipa` | 14,6 MB | `b884e68f6d0a1786ec1796b248c1c4eb30f13950610d1e670b48f9ebf3a192c8` |
+| `apple/macos/amaSon-macos.zip` | 29,3 MB | `aee563f55549b2ccf46b066c285c1d1db3dc66c41faa76499fd52cbf0f58d7cf` |
+| `apple/macos/amaSon-web` | 28,9 MB | `31dfe1a0d6ef81e04ef9791f0866c3bb33800b6be60f07ffb6f78e81b10604e9` |
+| `apple/ios/amaSon-ios.ipa` | 14,7 MB | `e13a47825931cd8a9e5b43ddb45bfd8e007b2216815ea308887fe832e1105c22` |
 
 ## Al actualizarlos
 
