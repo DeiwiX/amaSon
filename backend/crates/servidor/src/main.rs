@@ -33,6 +33,7 @@ fn registrar_modulos() -> Resultado<RegistroModulos> {
     registro.registrar(notif::ModuloNotif)?;
     registro.registrar(catalogo::ModuloCatalogo)?;
     registro.registrar(pedidos::ModuloPedidos)?;
+    registro.registrar(almacen::ModuloAlmacen)?;
     // xtask:modulos (no borrar: `cargo xtask nuevo-modulo` añade aquí los módulos nuevos)
     Ok(registro)
 }

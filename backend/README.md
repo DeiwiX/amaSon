@@ -107,6 +107,14 @@ reactiva y elimina (solo cancelados) en `/api/v1/pedidos/pedidos`; el cliente co
 desde su panel en `/api/v1/pedidos/mis-pedidos`. Se activa con
 `AMASON_MODULOS=ident,docs,terceros,catalogo,pedidos`.
 
+El módulo `almacen` (RF-114, RF-117; PI-17 a PI-19, PI-22, PI-100) lleva los almacenes con su
+dirección y sus ubicaciones, las existencias por artículo y almacén calculadas con los movimientos
+(entrada, salida, ajuste, devolución, recuento y merma; solo se añaden, nunca se cambian, y las
+existencias no quedan en negativo) y las alertas de existencias bajas con umbral por artículo o
+general (`stock.minimo_defecto`, 50). Rutas en `/api/v1/almacen` (`almacenes`, `existencias`,
+`movimientos`, `alertas`, `umbrales`). Compras, facturación y envíos registrarán sus movimientos
+por `almacen::interfaz`. Se activa con `AMASON_MODULOS=ident,docs,terceros,catalogo,almacen`.
+
 ## Estructura
 
 | Ruta | Qué es |

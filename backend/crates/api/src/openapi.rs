@@ -3,6 +3,7 @@
 use utoipa::openapi::security::{ApiKey, ApiKeyValue, HttpAuthScheme, HttpBuilder, SecurityScheme};
 use utoipa::{Modify, OpenApi};
 
+use crate::almacen;
 use crate::contenidos;
 use crate::catalogo;
 use crate::correo;
@@ -199,7 +200,22 @@ impl Modify for Seguridad {
         pedidos::reactivar_pedido,
         pedidos::eliminar_pedido,
         pedidos::listar_mis_pedidos,
-        pedidos::consultar_mi_pedido
+        pedidos::consultar_mi_pedido,
+        almacen::listar_almacenes,
+        almacen::crear_almacen,
+        almacen::consultar_almacen,
+        almacen::modificar_almacen,
+        almacen::dar_de_baja_almacen,
+        almacen::reactivar_almacen,
+        almacen::crear_ubicacion,
+        almacen::modificar_ubicacion,
+        almacen::eliminar_ubicacion,
+        almacen::listar_existencias,
+        almacen::listar_movimientos,
+        almacen::registrar_movimiento,
+        almacen::listar_alertas,
+        almacen::atender_alerta,
+        almacen::fijar_umbral
     ),
     components(schemas(RespuestaSalud, InfoModulo, Problema, contenidos::ImagenContenido)),
     modifiers(&Seguridad),
@@ -213,7 +229,8 @@ impl Modify for Seguridad {
         (name = "correo", description = "Correo corporativo y mensajería interna: el buzón de cada trabajador (propuesta, ADR-0010)"),
         (name = "notif", description = "Avisos del propio ERP a cada usuario: cambios de estado, cancelaciones, cambios de ruta y alertas (propuesta, ADR-0010)"),
         (name = "catalogo", description = "Catálogo de artículos: fichas, proveedores de cada artículo y tipos de impuesto (propuesta, ADR-0010)"),
-        (name = "pedidos", description = "Pedidos comerciales desde la gestión y pedidos propios del panel del cliente (propuesta, ADR-0010)")
+        (name = "pedidos", description = "Pedidos comerciales desde la gestión y pedidos propios del panel del cliente (propuesta, ADR-0010)"),
+        (name = "almacen", description = "Almacenes y ubicaciones, existencias, movimientos y alertas de existencias bajas (propuesta, ADR-0010)")
     )
 )]
 pub struct DocApi;

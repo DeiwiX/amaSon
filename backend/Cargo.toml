@@ -23,6 +23,7 @@ correo = { path = "modulos/correo" }
 notif = { path = "modulos/notif" }
 catalogo = { path = "modulos/catalogo" }
 pedidos = { path = "modulos/pedidos" }
+almacen = { path = "modulos/almacen" }
 # xtask:modulos
 
 axum = "0.8"
