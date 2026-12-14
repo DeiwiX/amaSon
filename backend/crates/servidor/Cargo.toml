@@ -19,6 +19,7 @@ tokio = { workspace = true, features = ["io-util"] } # consola Telnet (lectura y
 tracing.workspace = true
 tracing-subscriber.workspace = true
 dotenvy.workspace = true
+sftp.workspace = true
 
 # Módulos funcionales (los añade `cargo xtask nuevo-modulo`; no borrar la marca siguiente).
 ident.workspace = true

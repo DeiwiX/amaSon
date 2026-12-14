@@ -34,6 +34,8 @@ frontend/src-tauri/gen/apple/.tauri/
 
 # Ficheros de la gestión documental en desarrollo (AMASON_DOCS_DIRECTORIO)
 backend/**/datos/documentos/
+# Clave de host del servidor SFTP (AMASON_SFTP_CLAVE_HOST): es un secreto
+backend/**/datos/sftp_clave_host
 
 # Copias y volcados locales
 *.sql.gz

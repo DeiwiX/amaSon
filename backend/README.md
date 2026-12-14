@@ -32,6 +32,19 @@ suben tal cual en el cuerpo de la petición (hasta 100 MiB) y se guardan en el d
 `AMASON_DOCS_DIRECTORIO` (por defecto `datos/documentos`), **[PROVISIONAL]** hasta el almacén MinIO
 (D-08). Otros módulos guardan y leen sus ficheros (los adjuntos del correo) con `docs::interfaz`.
 
+**Acceso SFTP a los documentos** (`crates/sftp`, RF-141, PI-117, ADR-0013). Cuando `docs`
+está activo, `amason` abre también un servidor SSH que solo ofrece SFTP, en
+`AMASON_SFTP_DIRECCION` (por defecto `127.0.0.1:2222`; `no` lo apaga). Se entra con el correo
+corporativo y la contraseña de la aplicación (sesión de tipo aplicación, con el mismo bloqueo por
+intentos fallidos; con la contraseña inicial sin cambiar no se entra) y se ve un árbol
+`/<DEPARTAMENTO>/<carpeta>/.../<documento>` con solo lo que la matriz deja ver. Cada operación
+pasa por los casos de uso de `docs`, así que los permisos, los sensibles y la auditoría son los
+mismos que en la API: subir un fichero con un nombre que ya existe crea una versión nueva, borrar
+manda a la papelera y `mkdir` directamente bajo un departamento crea una carpeta raíz suya. No hay
+FTP sin cifrar (la contraseña viajaría en claro). La clave de host se genera la primera vez en
+`AMASON_SFTP_CLAVE_HOST` (por defecto `datos/sftp_clave_host`, fuera del repositorio). Para
+probarlo: `sftp -P 2222 correo@amason.example@127.0.0.1` o FileZilla/WinSCP con protocolo SFTP.
+
 **Consola Telnet de diagnóstico** (RNF-17, PI-118, ADR-0013). Con
 `AMASON_CONSOLA_TELNET=127.0.0.1:2323`, `amason servir` abre una consola de solo lectura a la que se
 entra con `telnet 127.0.0.1 2323` desde el mismo equipo: órdenes `estado`, `modulos`, `bd` (si la
@@ -160,6 +173,7 @@ por `almacen::interfaz`. Se activa con `AMASON_MODULOS=ident,docs,terceros,catal
 |------|--------|
 | `crates/nucleo` | Configuración, errores, BD y migraciones, contrato y registro de módulos, permisos, eventos e importes |
 | `crates/api` | Capa HTTP: rutas `/api/v1`, errores RFC 9457 y contrato OpenAPI |
+| `crates/sftp` | Servidor SSH/SFTP de la gestión documental (RF-141) |
 | `crates/servidor` | Binario `amason` |
 | `modulos/<codigo>` | Un crate por módulo funcional, todos con la misma estructura |
 | `xtask` | Tareas de desarrollo: `cargo xtask nuevo-modulo` |

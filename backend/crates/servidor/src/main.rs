@@ -1,7 +1,8 @@
 //! Servidor amaSón.
 //!
 //! Uso:
-//! - `amason` (o `amason servir`): arranca la API.
+//! - `amason` (o `amason servir`): arranca la API y, si `docs` está activo, el servidor SFTP
+//!   de documentos.
 //! - `amason migrar`: aplica las migraciones pendientes y termina.
 //! - `amason openapi`: escribe el contrato OpenAPI por la salida estándar.
 //! - `amason alta-superadmin <correo> "<Nombre>"`: crea el primer superadministrador de una
@@ -110,6 +111,27 @@ async fn servir(cfg: Configuracion) -> Resultado<()> {
         }
     }
 
+    // Acceso SFTP a la gestión documental (RF-141, PI-117), con las mismas reglas que la API.
+    let sftp_activo = modulos.iter().any(|m| m.codigo == "docs");
+    if let (true, Some(direccion)) = (sftp_activo, cfg.sftp_direccion) {
+        let clave = sftp::clave_del_servidor(&cfg.sftp_clave_host)?;
+        let oyente_sftp = tokio::net::TcpListener::bind(direccion)
+            .await
+            .map_err(|e| ErrorNucleo::NoDisponible(format!("puerto SFTP {direccion}: {e}")))?;
+        tracing::info!(%direccion, "servidor SFTP de documentos escuchando");
+        let servidor = sftp::ServidorSftp::new(
+            pool.clone(),
+            docs::almacen::Almacen::new(cfg.directorio_documentos.clone()),
+        );
+        tokio::spawn(async move {
+            if let Err(e) = servidor
+                .servir(oyente_sftp, sftp::configuracion(clave))
+                .await
+            {
+                tracing::error!(error = %e, "el servidor SFTP se ha detenido");
+            }
+        });
+    }
     if let Some(dir) = cfg.consola_telnet {
         let oyente = tokio::net::TcpListener::bind(dir)
             .await

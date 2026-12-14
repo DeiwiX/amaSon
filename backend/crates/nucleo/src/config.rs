@@ -154,6 +154,12 @@ pub struct Configuracion {
     /// Directorio de los ficheros de la gestión documental (`AMASON_DOCS_DIRECTORIO`).
     /// Provisional hasta el almacén MinIO (D-08).
     pub directorio_documentos: PathBuf,
+    /// Dirección del servidor SFTP de documentos (`AMASON_SFTP_DIRECCION`, RF-141, PI-117).
+    /// `None` si se ha apagado con «no».
+    pub sftp_direccion: Option<SocketAddr>,
+    /// Fichero con la clave de host del servidor SFTP (`AMASON_SFTP_CLAVE_HOST`). Si no existe,
+    /// se genera al arrancar. Es un secreto: no se sube al repositorio.
+    pub sftp_clave_host: PathBuf,
     /// Dirección de la consola Telnet de diagnóstico (`AMASON_CONSOLA_TELNET`), o `None` si está
     /// desactivada, que es lo predeterminado. Solo se admiten direcciones del propio equipo
     /// porque Telnet no cifra (RNF-05, RNF-17). PI-118.
@@ -275,6 +281,14 @@ impl Configuracion {
         };
         let directorio_documentos =
             PathBuf::from(leer("AMASON_DOCS_DIRECTORIO").unwrap_or("datos/documentos"));
+        let sftp_direccion = match leer("AMASON_SFTP_DIRECCION").unwrap_or("127.0.0.1:2222") {
+            "no" => None,
+            texto => Some(texto.parse().map_err(|_| {
+                ErrorNucleo::validacion("AMASON_SFTP_DIRECCION", "debe ser IP:puerto o «no»")
+            })?),
+        };
+        let sftp_clave_host =
+            PathBuf::from(leer("AMASON_SFTP_CLAVE_HOST").unwrap_or("datos/sftp_clave_host"));
 
         let consola_telnet = match leer("AMASON_CONSOLA_TELNET") {
             None | Some("no") => None,
@@ -367,6 +381,8 @@ impl Configuracion {
             migrar_al_arrancar,
             limites,
             directorio_documentos,
+            sftp_direccion,
+            sftp_clave_host,
             consola_telnet,
             correo_externo,
         })
@@ -396,6 +412,8 @@ mod pruebas {
         assert_eq!(c.formato_registro, FormatoRegistro::Texto);
         assert!(c.migrar_al_arrancar);
         assert_eq!(c.limites, ConfigLimites::default());
+        assert_eq!(c.sftp_direccion.map(|d| d.port()), Some(2222));
+        assert_eq!(c.sftp_clave_host, PathBuf::from("datos/sftp_clave_host"));
         assert_eq!(c.correo_externo, ConfigCorreoExterno::default());
     }
 
@@ -421,6 +439,29 @@ mod pruebas {
         );
         assert_eq!(c.correo_externo.intervalo_segundos, 10);
         assert!(!format!("{c:?}").contains("muy-secreta"));
+    }
+
+    #[test]
+    fn sftp_configurable_y_apagable() {
+        let c = Configuracion::desde_mapa(&mapa(&[
+            ("AMASON_BD_URL", "mysql://h/db"),
+            ("AMASON_SFTP_DIRECCION", "0.0.0.0:22022"),
+        ]))
+        .expect("configuración válida");
+        assert_eq!(c.sftp_direccion.map(|d| d.port()), Some(22022));
+        let c = Configuracion::desde_mapa(&mapa(&[
+            ("AMASON_BD_URL", "mysql://h/db"),
+            ("AMASON_SFTP_DIRECCION", "no"),
+        ]))
+        .expect("configuración válida");
+        assert!(c.sftp_direccion.is_none());
+        assert!(
+            Configuracion::desde_mapa(&mapa(&[
+                ("AMASON_BD_URL", "mysql://h/db"),
+                ("AMASON_SFTP_DIRECCION", "puerto"),
+            ]))
+            .is_err()
+        );
     }
 
     #[test]

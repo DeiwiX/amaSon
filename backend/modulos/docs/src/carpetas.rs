@@ -163,6 +163,17 @@ impl ServicioDocs {
         Ok(filas.into_iter().map(|f| carpeta(&p, f, dias)).collect())
     }
 
+    /// Códigos de los departamentos de alta cuyos documentos puede consultar el actor (permiso
+    /// `docs.documentos_ver`), por código. Son las carpetas de primer nivel del acceso por SFTP.
+    pub async fn departamentos_visibles(&self, actor: &Sujeto) -> Resultado<Vec<String>> {
+        let mut conexion = self.pool.acquire().await?;
+        let p = Permisos::leer(&mut conexion).await?;
+        Ok(p.departamentos_de_alta()
+            .filter(|d| p.puede(actor, permiso::DOCUMENTOS_VER, Some(d.id), false))
+            .map(|d| d.codigo.clone())
+            .collect())
+    }
+
     /// Ficha de una carpeta con su ruta y lo que contiene (permiso `docs.documentos_ver`).
     pub async fn consultar_carpeta(&self, actor: &Sujeto, id: u64) -> Resultado<CarpetaConRuta> {
         let mut conexion = self.pool.acquire().await?;

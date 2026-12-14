@@ -14,6 +14,7 @@ publish = false
 [workspace.dependencies]
 nucleo = { path = "crates/nucleo" }
 api = { path = "crates/api" }
+sftp = { path = "crates/sftp" }
 # Módulos funcionales (los añade `cargo xtask nuevo-modulo`; no borrar la marca siguiente).
 ident = { path = "modulos/ident" }
 docs = { path = "modulos/docs" }
@@ -44,6 +45,10 @@ utoipa = "6"
 argon2 = "0.6"
 sha2 = { version = "0.11", default-features = false }
 getrandom = "0.4"
+# Servidor SSH/SFTP para los documentos (RF-141, PI-117). Sin aws-lc (necesita compilar C):
+# criptografía con `ring`, que ya usaba rustls.
+russh = { version = "0.66", default-features = false, features = ["ring"] }
+russh-sftp = "4"
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
 # Correo con el exterior (SMTP y POP3). Mismo rustls + ring que ya usa sqlx (RNF-03).
 lettre = { version = "0.11", default-features = false, features = ["builder", "hostname", "smtp-transport", "tokio1-rustls-tls"] }

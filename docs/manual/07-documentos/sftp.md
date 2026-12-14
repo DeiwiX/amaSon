@@ -1,0 +1,57 @@
+---
+id: documentos.sftp
+titulo: Subir y bajar documentos con un programa de SFTP
+roles: [SUPERADMIN, ADMIN, ADMINISTRATIVO, JEFE_DEPTO, COMPRAS, VENTAS, CONTABILIDAD, LOGISTICA, ALMACEN]
+requisitos: [RF-141, RNF-17, RF-02, RF-16, RF-102, RNF-08]
+pi_abiertos: [PI-117, PI-112]
+pantallas: []
+estado: provisional
+version_erp: "2026-12-14"
+---
+
+# Subir y bajar documentos con un programa de SFTP
+
+**Para qué sirve.** Para pasar muchos ficheros de golpe entre tu ordenador y la gestión
+documental de amaSón, arrastrándolos como si fuera una carpeta más (por ejemplo, con FileZilla o
+WinSCP). Ves y puedes tocar lo mismo que en la aplicación: ni más ni menos.
+
+**Antes de empezar.** Necesitas:
+
+- Tu correo corporativo y tu contraseña de amaSón. Si es la primera vez que entras, cambia antes la
+  contraseña en la aplicación: con la contraseña inicial el programa no te deja entrar.
+- Los datos de conexión que te dé el administrador: **servidor**, **puerto** (por defecto 2222) y
+  protocolo **SFTP**. No uses «FTP» a secas: no está disponible porque enviaría tu contraseña sin
+  cifrar.
+
+## Pasos
+
+1. Abre tu programa de SFTP y crea una conexión nueva con el protocolo «SFTP», el servidor y el
+   puerto que te han dado.
+2. En «Usuario» escribe tu correo corporativo y en «Contraseña», tu contraseña de amaSón.
+3. La primera vez, el programa te pregunta si te fías de la «clave del servidor». Comprueba con el
+   administrador que la huella coincide y acéptala.
+4. Verás una carpeta por cada departamento al que tienes acceso (por ejemplo `VENT` o `COMP`).
+   Dentro están las mismas carpetas que en la aplicación.
+5. Para **bajar** un documento, arrástralo a tu ordenador. Siempre te llevas la última versión.
+6. Para **subir** un documento, arrástralo a una carpeta. Si ya hay uno con el mismo nombre, no se
+   pierde: se guarda como **versión nueva** del mismo documento.
+
+## Qué puede salir mal
+
+| Lo que ves | Qué significa | Qué hacer |
+|---|---|---|
+| «Acceso denegado» al conectar | Contraseña incorrecta, cuenta bloqueada o contraseña inicial sin cambiar | Entra en la aplicación y cambia la contraseña; si sigue fallando, avisa al administrador |
+| «Permiso denegado» al subir o crear | Esa carpeta es de un departamento en el que no tienes ese permiso | Pide el permiso a tu jefe o al administrador |
+| No ves una carpeta o un documento | No es de tu departamento o es un documento sensible | Es normal: pídeselo a quien lo gestiona |
+| «Fallo» al subir un fichero muy grande | Pasa de 100 MiB | Divide el fichero o pide ayuda al administrador |
+
+## Preguntas frecuentes
+
+**¿Si borro un documento desde el programa, se pierde?** No. Va a la papelera de la gestión
+documental y se puede recuperar desde la aplicación.
+
+**¿Puedo cambiar el nombre o moverlo a otra carpeta?** Sí, dentro de tu departamento, igual que en
+la aplicación. Queda anotado en el historial.
+
+**¿Puedo crear carpetas?** Sí. Una carpeta creada directamente dentro de un departamento es una
+carpeta principal de ese departamento.
