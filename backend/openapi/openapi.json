@@ -182,6 +182,227 @@
         ]
       }
     },
+    "/api/v1/correo/borradores/{id}/adjuntos": {
+      "post": {
+        "tags": [
+          "correo"
+        ],
+        "summary": "Adjunta un fichero a un borrador (RF-93, PI-88).",
+        "description": "El fichero va tal cual en el cuerpo, con su tipo en `Content-Type`, y su nombre en la URL. Se\nguarda en la gestión documental. Un correo admite hasta 20 adjuntos y 25 MB en total\n(**[PROVISIONAL]**). Para enviar adjuntos se usa siempre un borrador.",
+        "operationId": "adjuntar",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador del borrador",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "nombre",
+            "in": "query",
+            "description": "Nombre del fichero, con su extensión.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "buzon",
+            "in": "query",
+            "description": "Buzón de departamento del borrador. Sin él, el propio.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Contenido del fichero",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "$ref": "#/components/schemas/Fichero"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Adjuntado; `id` es el del documento",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MensajeEnviado"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin correo corporativo o sin acceso al buzón",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El borrador no está en el buzón",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No es un borrador o el buzón no está activo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "El fichero supera el máximo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Nombre no válido, fichero vacío o demasiados adjuntos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/correo/borradores/{id}/adjuntos/{documento}": {
+      "delete": {
+        "tags": [
+          "correo"
+        ],
+        "summary": "Quita un adjunto de un borrador. El documento se conserva en la gestión documental (RNF-08).",
+        "operationId": "quitar_adjunto",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador del borrador",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "documento",
+            "in": "path",
+            "description": "Identificador del documento adjunto",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "buzon",
+            "in": "query",
+            "description": "Identificador de un buzón de departamento (ver `GET /correo/buzones`). Sin él, el propio.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Adjunto quitado"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin acceso al buzón",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El borrador o el adjunto no existen",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No es un borrador",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/correo/borradores/{id}/enviar": {
       "post": {
         "tags": [
@@ -1174,6 +1395,94 @@
           },
           "422": {
             "description": "No se indica ningún cambio",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/correo/mensajes/{id}/adjuntos/{documento}": {
+      "get": {
+        "tags": [
+          "correo"
+        ],
+        "summary": "Descarga un adjunto de un correo del buzón: quien ve el correo ve sus adjuntos. Se comprueba\nla huella del fichero (RNF-08).",
+        "operationId": "descargar_adjunto",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador del correo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "documento",
+            "in": "path",
+            "description": "Identificador del documento adjunto",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "buzon",
+            "in": "query",
+            "description": "Identificador de un buzón de departamento (ver `GET /correo/buzones`). Sin él, el propio.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Contenido, con su tipo en Content-Type y su nombre en Content-Disposition",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fichero"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin acceso al buzón",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El correo o el adjunto no existen",
             "content": {
               "application/json": {
                 "schema": {
@@ -7267,6 +7576,33 @@
           "bloquear"
         ]
       },
+      "AdjuntoApi": {
+        "type": "object",
+        "description": "Fichero adjunto a un correo.",
+        "required": [
+          "id",
+          "nombre",
+          "tipo_mime",
+          "tamano_bytes"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Identificador del documento, como texto."
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "tamano_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "tipo_mime": {
+            "type": "string"
+          }
+        }
+      },
       "AmbitoApi": {
         "type": "string",
         "description": "Sobre qué datos vale un permiso concedido.",
@@ -7965,9 +8301,17 @@
           "carpeta",
           "borrador",
           "leido",
-          "destacado"
+          "destacado",
+          "adjuntos"
         ],
         "properties": {
+          "adjuntos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdjuntoApi"
+            },
+            "description": "Ficheros adjuntos; se descargan con `GET /correo/mensajes/{id}/adjuntos/{documento}`."
+          },
           "asunto": {
             "type": "string"
           },

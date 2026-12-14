@@ -160,11 +160,58 @@ pub struct Mensaje {
     pub borrador: bool,
     pub leido: bool,
     pub destacado: bool,
+    /// Ficheros adjuntos, guardados en la gestión documental.
+    pub adjuntos: Vec<Adjunto>,
+}
+
+/// Fichero adjunto a un correo.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Adjunto {
+    /// Identificador del documento: es el que se usa para descargarlo.
+    pub documento_id: u64,
+    pub nombre: String,
+    pub tipo_mime: String,
+    pub tamano_bytes: u64,
+}
+
+/// Adjuntos de varias copias: (mensaje, adjunto).
+pub(crate) async fn cargar_adjuntos(
+    conexion: &mut MySqlConnection,
+    mensajes: &[u64],
+) -> Resultado<Vec<(u64, Adjunto)>> {
+    let mut lista = Vec::new();
+    for (mensaje, documento) in repo::adjuntos_de(conexion, mensajes).await? {
+        if let Some(f) = docs::interfaz::ficha_documento(conexion, documento).await? {
+            lista.push((
+                mensaje,
+                Adjunto {
+                    documento_id: f.id,
+                    nombre: f.nombre,
+                    tipo_mime: f.tipo_mime,
+                    tamano_bytes: f.tamano_bytes,
+                },
+            ));
+        }
+    }
+    Ok(lista)
+}
+
+/// Lee las copias con sus participantes y adjuntos.
+async fn completar(
+    conexion: &mut MySqlConnection,
+    filas: Vec<FilaMensaje>,
+    entero: bool,
+) -> Resultado<Vec<Mensaje>> {
+    let ids: Vec<u64> = filas.iter().map(|f| f.id).collect();
+    let participantes = repo::participantes(conexion, &ids).await?;
+    let adjuntos = cargar_adjuntos(conexion, &ids).await?;
+    Ok(montar(filas, participantes, &adjuntos, entero))
 }
 
 fn montar(
     filas: Vec<FilaMensaje>,
     participantes: Vec<FilaParticipante>,
+    adjuntos: &[(u64, Adjunto)],
     entero: bool,
 ) -> Vec<Mensaje> {
     filas
@@ -181,7 +228,13 @@ fn montar(
                     .collect()
             };
             let borrador = f.message_id.starts_with(PREFIJO_BORRADOR);
+            let suyos = adjuntos
+                .iter()
+                .filter(|(m, _)| *m == f.id)
+                .map(|(_, a)| a.clone())
+                .collect();
             Mensaje {
+                adjuntos: suyos,
                 id: f.id,
                 borrador,
                 hilo: f.hilo_id.unwrap_or(f.message_id),
@@ -293,6 +346,8 @@ pub(crate) struct Envio<'a> {
     pub cuerpo: &'a str,
     /// Conversación a la que pertenece; `None` si empieza una nueva.
     pub hilo: Option<String>,
+    /// Documentos adjuntos: cada copia los enlaza, sin duplicar el fichero.
+    pub adjuntos: &'a [u64],
 }
 
 /// Conversación del correo al que se responde, que tiene que estar en el buzón.
@@ -383,6 +438,9 @@ pub(crate) async fn entregar(
     )
     .await?;
     repo::crear_participantes(tx, enviado, &participantes).await?;
+    for documento in envio.adjuntos {
+        repo::crear_adjunto(tx, enviado, *documento).await?;
+    }
 
     for (_, direccion, para) in &entregas {
         let buzon = match para {
@@ -413,6 +471,9 @@ pub(crate) async fn entregar(
         )
         .await?;
         repo::crear_participantes(tx, copia, &participantes).await?;
+        for documento in envio.adjuntos {
+            repo::crear_adjunto(tx, copia, *documento).await?;
+        }
     }
     Ok(enviado)
 }
@@ -552,6 +613,7 @@ impl ServicioCorreo {
             asunto: &asunto,
             cuerpo: &cuerpo,
             hilo,
+            adjuntos: &[],
         };
         match entregar(&mut tx, &matriz, actor, &envio, lista).await {
             Ok(id) => {
@@ -771,10 +833,8 @@ impl ServicioCorreo {
             },
         )
         .await?;
-        let ids: Vec<u64> = filas.iter().map(|f| f.id).collect();
-        let participantes = repo::participantes(&mut conexion, &ids).await?;
         Ok(Pagina {
-            datos: montar(filas, participantes, false),
+            datos: completar(&mut conexion, filas, false).await?,
             pagina: filtro.pagina,
             tam: filtro.tam,
             total,
@@ -798,8 +858,8 @@ impl ServicioCorreo {
             None => None,
         }
         .ok_or_else(|| ErrorNucleo::NoEncontrado("correo".into()))?;
-        let participantes = repo::participantes(&mut conexion, &[fila.id]).await?;
-        montar(vec![fila], participantes, true)
+        completar(&mut conexion, vec![fila], true)
+            .await?
             .pop()
             .ok_or_else(|| ErrorNucleo::NoEncontrado("correo".into()))
     }
@@ -822,9 +882,7 @@ impl ServicioCorreo {
             .ok_or_else(|| ErrorNucleo::NoEncontrado("correo".into()))?;
         let clave = fila.hilo_id.unwrap_or(fila.message_id);
         let filas = repo::mensajes_de_hilo(&mut conexion, buzon_id, &clave).await?;
-        let ids: Vec<u64> = filas.iter().map(|f| f.id).collect();
-        let participantes = repo::participantes(&mut conexion, &ids).await?;
-        Ok(montar(filas, participantes, true))
+        completar(&mut conexion, filas, true).await
     }
 
     /// Marca un correo como leído o no leído, o como destacado o no

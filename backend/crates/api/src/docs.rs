@@ -148,14 +148,14 @@ fn fecha(d: DateTime<Utc>) -> String {
     d.to_rfc3339_opts(SecondsFormat::Millis, true)
 }
 
-fn tipo_de(cabeceras: &HeaderMap) -> Option<&str> {
+pub(crate) fn tipo_de(cabeceras: &HeaderMap) -> Option<&str> {
     cabeceras
         .get(header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
 }
 
 /// `Content-Disposition` con el nombre del fichero, también con tildes (RFC 6266 y 8187).
-fn disposicion(nombre: &str) -> HeaderValue {
+pub(crate) fn disposicion(nombre: &str) -> HeaderValue {
     let ascii: String = nombre
         .chars()
         .map(|c| {

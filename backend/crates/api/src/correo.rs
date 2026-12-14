@@ -3,13 +3,17 @@
 //! Las reglas (a quién se puede escribir, qué se entrega y dónde) están en
 //! [`correo::mensajes`]; aquí solo se valida el formato y se traduce el resultado.
 
-use axum::extract::{Path, State};
+use axum::body::Bytes;
+use axum::extract::rejection::BytesRejection;
+use axum::extract::{DefaultBodyLimit, Path, State};
+use axum::handler::Handler;
 use axum::http::StatusCode;
+use axum::http::{HeaderMap, HeaderValue, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use chrono::SecondsFormat;
-use correo::borradores::Borrador;
+use correo::borradores::{Borrador, FicheroAdjunto, MAXIMO_ADJUNTOS_BYTES};
 use correo::buzones::EstadoBuzon;
 use correo::dominio::Carpeta;
 use correo::filtro::{AccionRegla, Condicion};
@@ -46,6 +50,18 @@ pub fn rutas() -> Router<EstadoApp> {
         .route("/borradores", post(crear_borrador))
         .route("/borradores/{id}", put(modificar_borrador))
         .route("/borradores/{id}/enviar", post(enviar_borrador))
+        .route(
+            "/borradores/{id}/adjuntos",
+            post(adjuntar.layer(DefaultBodyLimit::max(LIMITE_ADJUNTO))),
+        )
+        .route(
+            "/borradores/{id}/adjuntos/{documento}",
+            axum::routing::delete(quitar_adjunto),
+        )
+        .route(
+            "/mensajes/{id}/adjuntos/{documento}",
+            get(descargar_adjunto),
+        )
         .route("/reglas", get(listar_reglas).post(crear_regla))
         .route(
             "/reglas/{id}",
@@ -255,6 +271,18 @@ pub struct MensajeApi {
     pub borrador: bool,
     pub leido: bool,
     pub destacado: bool,
+    /// Ficheros adjuntos; se descargan con `GET /correo/mensajes/{id}/adjuntos/{documento}`.
+    pub adjuntos: Vec<AdjuntoApi>,
+}
+
+/// Fichero adjunto a un correo.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct AdjuntoApi {
+    /// Identificador del documento, como texto.
+    pub id: String,
+    pub nombre: String,
+    pub tipo_mime: String,
+    pub tamano_bytes: u64,
 }
 
 impl From<Mensaje> for MensajeApi {
@@ -274,6 +302,16 @@ impl From<Mensaje> for MensajeApi {
             borrador: m.borrador,
             leido: m.leido,
             destacado: m.destacado,
+            adjuntos: m
+                .adjuntos
+                .into_iter()
+                .map(|a| AdjuntoApi {
+                    id: a.documento_id.to_string(),
+                    nombre: a.nombre,
+                    tipo_mime: a.tipo_mime,
+                    tamano_bytes: a.tamano_bytes,
+                })
+                .collect(),
         }
     }
 }
@@ -1319,4 +1357,196 @@ pub async fn cambiar_estado_buzon(
         )
         .await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Adjuntos (guardados en la gestión documental)
+// ---------------------------------------------------------------------------------------------
+
+/// Tamaño máximo de una subida de adjunto: el total que admite un correo
+/// (**[PROVISIONAL]**, PI-88).
+pub const LIMITE_ADJUNTO: usize = MAXIMO_ADJUNTOS_BYTES as usize;
+
+/// Datos de un adjunto que se sube.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ConsultaAdjunto {
+    /// Nombre del fichero, con su extensión.
+    pub nombre: String,
+    /// Buzón de departamento del borrador. Sin él, el propio.
+    pub buzon: Option<String>,
+}
+
+/// Adjunta un fichero a un borrador (RF-93, PI-88).
+///
+/// El fichero va tal cual en el cuerpo, con su tipo en `Content-Type`, y su nombre en la URL. Se
+/// guarda en la gestión documental. Un correo admite hasta 20 adjuntos y 25 MB en total
+/// (**[PROVISIONAL]**). Para enviar adjuntos se usa siempre un borrador.
+#[utoipa::path(
+    post,
+    path = "/api/v1/correo/borradores/{id}/adjuntos",
+    tag = "correo",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("id" = String, Path, description = "Identificador del borrador"), ConsultaAdjunto),
+    request_body(content = crate::docs::Fichero, description = "Contenido del fichero", content_type = "application/octet-stream"),
+    responses(
+        (status = 201, description = "Adjuntado; `id` es el del documento", body = MensajeEnviado),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin correo corporativo o sin acceso al buzón", body = crate::error::Problema),
+        (status = 404, description = "El borrador no está en el buzón", body = crate::error::Problema),
+        (status = 409, description = "No es un borrador o el buzón no está activo", body = crate::error::Problema),
+        (status = 413, description = "El fichero supera el máximo", body = crate::error::Problema),
+        (status = 422, description = "Nombre no válido, fichero vacío o demasiados adjuntos", body = crate::error::Problema)
+    )
+)]
+pub async fn adjuntar(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(id): Path<String>,
+    Consulta(c): Consulta<ConsultaAdjunto>,
+    cabeceras: HeaderMap,
+    cuerpo: Result<Bytes, BytesRejection>,
+) -> Result<Response, Response> {
+    actual
+        .exigir_contrasena_cambiada()
+        .map_err(IntoResponse::into_response)?;
+    let datos = match cuerpo {
+        Ok(b) => b,
+        Err(r) if r.status() == StatusCode::PAYLOAD_TOO_LARGE => {
+            return Err(crate::error::problema(
+                StatusCode::PAYLOAD_TOO_LARGE,
+                "demasiado_grande",
+                "Los adjuntos de un correo no pueden pasar de 25 MB en total",
+                Some("adjunto".into()),
+            ));
+        }
+        Err(r) => {
+            return Err(crate::error::problema(
+                r.status(),
+                "cuerpo_no_valido",
+                &r.body_text(),
+                Some("adjunto".into()),
+            ));
+        }
+    };
+    let resultado: Result<u64, ErrorApi> = async {
+        Ok(servicio(&estado)
+            .adjuntar(
+                &actual.sesion.sujeto,
+                buzon_de(c.buzon.as_deref())?,
+                id_de(&id)?,
+                &crate::docs::almacen(),
+                &FicheroAdjunto {
+                    nombre: &c.nombre,
+                    tipo_mime: crate::docs::tipo_de(&cabeceras),
+                    contenido: &datos,
+                },
+            )
+            .await?)
+    }
+    .await;
+    match resultado {
+        Ok(doc) => Ok((
+            StatusCode::CREATED,
+            Json(MensajeEnviado {
+                id: doc.to_string(),
+            }),
+        )
+            .into_response()),
+        Err(e) => Err(e.into_response()),
+    }
+}
+
+/// Quita un adjunto de un borrador. El documento se conserva en la gestión documental (RNF-08).
+#[utoipa::path(
+    delete,
+    path = "/api/v1/correo/borradores/{id}/adjuntos/{documento}",
+    tag = "correo",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(
+        ("id" = String, Path, description = "Identificador del borrador"),
+        ("documento" = String, Path, description = "Identificador del documento adjunto"),
+        ConsultaBuzon
+    ),
+    responses(
+        (status = 204, description = "Adjunto quitado"),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin acceso al buzón", body = crate::error::Problema),
+        (status = 404, description = "El borrador o el adjunto no existen", body = crate::error::Problema),
+        (status = 409, description = "No es un borrador", body = crate::error::Problema)
+    )
+)]
+pub async fn quitar_adjunto(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Consulta(c): Consulta<ConsultaBuzon>,
+    Path((id, documento)): Path<(String, String)>,
+) -> Result<StatusCode, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let documento = documento
+        .parse()
+        .map_err(|_| ErrorApi(ErrorNucleo::NoEncontrado("adjunto".into())))?;
+    servicio(&estado)
+        .quitar_adjunto(
+            &actual.sesion.sujeto,
+            buzon_de(c.buzon.as_deref())?,
+            id_de(&id)?,
+            documento,
+        )
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Descarga un adjunto de un correo del buzón: quien ve el correo ve sus adjuntos. Se comprueba
+/// la huella del fichero (RNF-08).
+#[utoipa::path(
+    get,
+    path = "/api/v1/correo/mensajes/{id}/adjuntos/{documento}",
+    tag = "correo",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(
+        ("id" = String, Path, description = "Identificador del correo"),
+        ("documento" = String, Path, description = "Identificador del documento adjunto"),
+        ConsultaBuzon
+    ),
+    responses(
+        (status = 200, description = "Contenido, con su tipo en Content-Type y su nombre en Content-Disposition", content_type = "application/octet-stream", body = crate::docs::Fichero),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin acceso al buzón", body = crate::error::Problema),
+        (status = 404, description = "El correo o el adjunto no existen", body = crate::error::Problema)
+    )
+)]
+pub async fn descargar_adjunto(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Consulta(c): Consulta<ConsultaBuzon>,
+    Path((id, documento)): Path<(String, String)>,
+) -> Result<Response, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let documento = documento
+        .parse()
+        .map_err(|_| ErrorApi(ErrorNucleo::NoEncontrado("adjunto".into())))?;
+    let (ficha, contenido) = servicio(&estado)
+        .descargar_adjunto(
+            &actual.sesion.sujeto,
+            buzon_de(c.buzon.as_deref())?,
+            id_de(&id)?,
+            documento,
+            &crate::docs::almacen(),
+        )
+        .await?;
+    let tipo = HeaderValue::from_str(&ficha.tipo_mime)
+        .unwrap_or_else(|_| HeaderValue::from_static("application/octet-stream"));
+    let mut r = (StatusCode::OK, contenido).into_response();
+    let h = r.headers_mut();
+    h.insert(header::CONTENT_TYPE, tipo);
+    h.insert(
+        header::CONTENT_DISPOSITION,
+        crate::docs::disposicion(&ficha.nombre),
+    );
+    h.insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("private, no-store"),
+    );
+    Ok(r)
 }

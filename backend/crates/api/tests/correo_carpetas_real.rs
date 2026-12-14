@@ -6,9 +6,11 @@
 
 mod qa_comun;
 
-use axum::http::{Method, StatusCode};
+use axum::body::{Body, to_bytes};
+use axum::http::{Method, Request, StatusCode, header};
 use qa_comun::{Entorno, preparar};
 use serde_json::{Value, json};
+use tower::ServiceExt;
 
 const MENSAJES: &str = "/api/v1/correo/mensajes";
 const CARPETAS: &str = "/api/v1/correo/carpetas";
@@ -17,6 +19,21 @@ const REGLAS: &str = "/api/v1/correo/reglas";
 const ENTRADA: &str = "/api/v1/correo/entrada";
 
 async fn limpiar_extra(e: &Entorno) {
+    // Los adjuntos son documentos de la gestión documental subidos por los usuarios de la
+    // prueba: hay que borrarlos antes que a ellos.
+    let interno = format!("{}%@amason.example", e.prefijo);
+    for sql in [
+        "DELETE a FROM correo_adjunto a JOIN docs_documento d ON d.id = a.documento_id \
+         JOIN ident_usuario u ON u.id = d.creado_por WHERE u.login LIKE ?",
+        "DELETE d FROM docs_documento d JOIN ident_usuario u ON u.id = d.creado_por \
+         WHERE u.login LIKE ?",
+    ] {
+        sqlx::query(sql)
+            .bind(&interno)
+            .execute(&e.pool)
+            .await
+            .expect("limpia adjuntos");
+    }
     let externo = format!("{}%@externo.example", e.prefijo);
     sqlx::query("DELETE FROM correo_contacto_confianza WHERE email LIKE ?")
         .bind(&externo)
@@ -61,6 +78,8 @@ async fn carpetas_borradores_spam_y_reglas() {
         return;
     };
     limpiar_extra(&e).await;
+    let directorio = std::env::temp_dir().join(format!("amason-correo-api-{}", std::process::id()));
+    api::docs::fijar_almacen(docs::almacen::Almacen::new(&directorio));
     let raiz = e.raiz().await;
     let ana = e.interno("ana");
     let luis = e.interno("luis");
@@ -126,6 +145,55 @@ async fn carpetas_borradores_spam_y_reglas() {
         )
         .await;
     assert_eq!(r.status, StatusCode::NOT_FOUND, "{}", r.cuerpo);
+    // Adjuntos: se suben al borrador, tal cual, con su tipo y su nombre en la URL.
+    let adjuntos = format!("{BORRADORES}/{borrador}/adjuntos");
+    let r = e
+        .subir(
+            &format!("{adjuntos}?nombre=Pedido%20enero.csv"),
+            &t_ana,
+            "text/csv",
+            b"ref;cantidad\nA-1;3\n".to_vec(),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.cuerpo);
+    let documento = r.cuerpo["id"].as_str().expect("id").to_string();
+    let r = e
+        .subir(
+            &format!("{adjuntos}?nombre=sobra.txt"),
+            &t_ana,
+            "text/plain",
+            b"x".to_vec(),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.cuerpo);
+    let sobra = r.cuerpo["id"].as_str().expect("id").to_string();
+    let r = e
+        .subir(
+            &format!("{adjuntos}?nombre=vacio.txt"),
+            &t_ana,
+            "text/plain",
+            Vec::new(),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.cuerpo);
+    let r = e
+        .subir(
+            &format!("{adjuntos}?nombre=intruso.txt"),
+            &t_luis,
+            "text/plain",
+            b"x".to_vec(),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND, "{}", r.cuerpo);
+    let r = e
+        .pedir(
+            Method::DELETE,
+            &format!("{adjuntos}/{sobra}"),
+            Some(&t_ana),
+            None,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.cuerpo);
     let r = e.pedir(Method::POST, &enviar, Some(&t_ana), None).await;
     assert_eq!(r.status, StatusCode::CREATED, "{}", r.cuerpo);
     let enviado = r.cuerpo["id"].as_str().expect("id").to_string();
@@ -139,6 +207,33 @@ async fn carpetas_borradores_spam_y_reglas() {
         .as_str()
         .expect("id")
         .to_string();
+    // Luis recibe el adjunto y lo descarga; Ana, desde «enviados», también.
+    let adjuntos_luis = entrada_luis["datos"][0]["adjuntos"].clone();
+    assert_eq!(
+        adjuntos_luis.as_array().map(Vec::len),
+        Some(1),
+        "{adjuntos_luis}"
+    );
+    assert_eq!(adjuntos_luis[0]["nombre"], "Pedido enero.csv");
+    assert_eq!(adjuntos_luis[0]["id"], documento.as_str());
+    let descarga = format!("{MENSAJES}/{recibido}/adjuntos/{documento}");
+    let r = e.bruto(&descarga, &t_luis).await;
+    assert_eq!(r.0, StatusCode::OK);
+    assert_eq!(r.1, b"ref;cantidad\nA-1;3\n".to_vec());
+    let r = e
+        .bruto(
+            &format!("{MENSAJES}/{enviado}/adjuntos/{documento}"),
+            &t_ana,
+        )
+        .await;
+    assert_eq!(r.0, StatusCode::OK);
+    // Con el correo de otro, no.
+    let r = e.bruto(&descarga, &t_ana).await;
+    assert_eq!(r.0, StatusCode::NOT_FOUND);
+    let r = e
+        .bruto(&format!("{MENSAJES}/{recibido}/adjuntos/{sobra}"), &t_luis)
+        .await;
+    assert_eq!(r.0, StatusCode::NOT_FOUND);
     let r = e.pedir(Method::POST, &enviar, Some(&t_ana), None).await;
     assert_eq!(
         r.status,
@@ -377,4 +472,48 @@ async fn carpetas_borradores_spam_y_reglas() {
 
     limpiar_extra(&e).await;
     e.limpiar().await;
+    let _ = std::fs::remove_dir_all(&directorio);
+}
+
+/// Subidas y descargas binarias, que `Entorno::pedir` no hace.
+trait Binario {
+    async fn subir(
+        &self,
+        ruta: &str,
+        token: &str,
+        tipo: &str,
+        contenido: Vec<u8>,
+    ) -> qa_comun::Respuesta;
+    async fn bruto(&self, ruta: &str, token: &str) -> (StatusCode, Vec<u8>);
+}
+
+impl Binario for Entorno {
+    async fn subir(
+        &self,
+        ruta: &str,
+        token: &str,
+        tipo: &str,
+        contenido: Vec<u8>,
+    ) -> qa_comun::Respuesta {
+        let peticion = Request::builder()
+            .method(Method::POST)
+            .uri(ruta)
+            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .header(header::CONTENT_TYPE, tipo)
+            .body(Body::from(contenido))
+            .expect("petición");
+        qa_comun::enviar(&self.app, peticion).await
+    }
+
+    async fn bruto(&self, ruta: &str, token: &str) -> (StatusCode, Vec<u8>) {
+        let peticion = Request::builder()
+            .uri(ruta)
+            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .body(Body::empty())
+            .expect("petición");
+        let r = self.app.clone().oneshot(peticion).await.expect("respuesta");
+        let status = r.status();
+        let cuerpo = to_bytes(r.into_body(), usize::MAX).await.expect("cuerpo");
+        (status, cuerpo.to_vec())
+    }
 }
