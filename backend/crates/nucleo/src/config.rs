@@ -143,8 +143,9 @@ impl Default for ConfigCorreoExterno {
     }
 }
 
-/// Servidor POP3 e IMAP propio, para que cada trabajador lea su buzón corporativo con su
-/// programa de correo (RNF-17, RF-95; **[PROPUESTA]** pedido del usuario el 14 dic 2026).
+/// Servidor POP3, IMAP y SMTP de envío propio, para que cada trabajador lea su buzón corporativo
+/// con su programa de correo, y administración envíe desde él (RNF-17, RF-95; pedido del usuario
+/// el 14 dic 2026).
 ///
 /// Sin certificado solo escucha en el propio equipo y sin cifrar, como Telnet y Mailpit
 /// (ADR-0013): la contraseña no sale nunca en claro del equipo (RNF-05). Con certificado
@@ -162,6 +163,12 @@ pub struct ConfigBuzones {
     pub pop3s: Option<SocketAddr>,
     /// IMAP con TLS directo (`AMASON_BUZON_IMAPS`; apagado por defecto).
     pub imaps: Option<SocketAddr>,
+    /// SMTP de envío (`AMASON_BUZON_SMTP`, por defecto 127.0.0.1:1587; «no» lo apaga). Solo
+    /// envía quien tiene `correo.programa_enviar`.
+    pub smtp: Option<SocketAddr>,
+    /// SMTP de envío con TLS directo (`AMASON_BUZON_SMTPS`; apagado por defecto; 465 en un
+    /// servidor real).
+    pub smtps: Option<SocketAddr>,
     /// Certificado y clave privada TLS, en PEM. Son secretos: no se suben al repositorio.
     pub tls: Option<(PathBuf, PathBuf)>,
 }
@@ -173,6 +180,8 @@ impl Default for ConfigBuzones {
             imap: Some(SocketAddr::from(([127, 0, 0, 1], 1430))),
             pop3s: None,
             imaps: None,
+            smtp: Some(SocketAddr::from(([127, 0, 0, 1], 1587))),
+            smtps: None,
             tls: None,
         }
     }
@@ -439,12 +448,15 @@ impl Configuracion {
             imap: escucha("AMASON_BUZON_IMAP", Some("127.0.0.1:1430"))?,
             pop3s: escucha("AMASON_BUZON_POP3S", None)?,
             imaps: escucha("AMASON_BUZON_IMAPS", None)?,
+            smtp: escucha("AMASON_BUZON_SMTP", Some("127.0.0.1:1587"))?,
+            smtps: escucha("AMASON_BUZON_SMTPS", None)?,
             tls,
         };
         if buzones.tls.is_none() {
             for (clave, dir) in [
                 ("AMASON_BUZON_POP3", buzones.pop3),
                 ("AMASON_BUZON_IMAP", buzones.imap),
+                ("AMASON_BUZON_SMTP", buzones.smtp),
             ] {
                 if dir.is_some_and(|d| !d.ip().is_loopback()) {
                     return Err(ErrorNucleo::validacion(
@@ -456,6 +468,7 @@ impl Configuracion {
             for (clave, dir) in [
                 ("AMASON_BUZON_POP3S", buzones.pop3s),
                 ("AMASON_BUZON_IMAPS", buzones.imaps),
+                ("AMASON_BUZON_SMTPS", buzones.smtps),
             ] {
                 if dir.is_some() {
                     return Err(ErrorNucleo::validacion(

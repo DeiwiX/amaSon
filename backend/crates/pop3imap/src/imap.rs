@@ -10,7 +10,9 @@
 //! - `MOVE` sigue las reglas de la aplicación: lo recibido va a entrada, archivo o spam; lo
 //!   enviado, a enviados o archivo; de la papelera se sale a la carpeta de origen.
 //! - No se crean, borran ni renombran carpetas, y `APPEND` y `COPY` no se admiten: un correo
-//!   solo entra en el buzón por la aplicación o desde fuera, nunca duplicado.
+//!   solo entra en el buzón por la aplicación o desde fuera, nunca duplicado. La única excepción
+//!   es la copia en «Enviados» de lo que se acaba de enviar por el SMTP de amaSón: se contesta
+//!   que ya está, sin guardarla otra vez.
 
 use std::io;
 use std::time::Duration;
@@ -32,6 +34,8 @@ const INACTIVIDAD: Duration = Duration::from_secs(30 * 60);
 const REVISION_IDLE: Duration = Duration::from_secs(20);
 /// Tamaño máximo de un literal en una orden (las órdenes admitidas no necesitan más).
 const LITERAL_MAXIMO: usize = 64 * 1024;
+/// Tamaño máximo del correo de un `APPEND` a «Enviados» (como un correo, 30 MB).
+const APPEND_MAXIMO: usize = 30 * 1024 * 1024;
 /// Literales por orden.
 const LITERALES_MAXIMOS: usize = 8;
 /// Intentos de contraseña por conexión.
@@ -52,6 +56,16 @@ fn carpeta_por_nombre(nombre: &str) -> Option<Carpeta> {
         .iter()
         .find(|(_, n, _)| n.eq_ignore_ascii_case(nombre.trim_end_matches('/')))
         .map(|(c, _, _)| *c)
+}
+
+/// Carpeta de destino de un `APPEND`, a partir de lo que sigue a la orden (`"Enviados" ...`).
+fn carpeta_de_append(resto: &[u8]) -> Option<Carpeta> {
+    let texto = std::str::from_utf8(resto).ok()?.trim_start();
+    let nombre = match texto.strip_prefix('"') {
+        Some(t) => t.split('"').next()?,
+        None => texto.split(' ').next()?,
+    };
+    carpeta_por_nombre(nombre)
 }
 
 fn nombre_de(carpeta: Carpeta) -> &'static str {
@@ -186,7 +200,8 @@ fn capacidades(servidor: &ServidorBuzones, canal: &Canal, dentro: bool) -> Strin
     c.join(" ")
 }
 
-async fn leer_orden(canal: &mut Canal) -> io::Result<Orden> {
+/// Con `dentro` (ya ha entrado) se admite el literal de un `APPEND` a «Enviados».
+async fn leer_orden(canal: &mut Canal, dentro: bool) -> io::Result<Orden> {
     let mut linea = match canal.linea(INACTIVIDAD).await? {
         Lectura::Linea(l) => l,
         Lectura::Cerrada | Lectura::Espera => return Ok(Orden::Cerrada),
@@ -199,10 +214,23 @@ async fn leer_orden(canal: &mut Canal) -> io::Result<Orden> {
         let es_append = palabras
             .get(1)
             .is_some_and(|o| o.eq_ignore_ascii_case(b"APPEND"));
-        if es_append && !sin_esperar {
+        // Solo se recibe un correo con APPEND si es la copia en «Enviados» de lo que se acaba de
+        // enviar por SMTP; lo demás se rechaza antes de recibirlo.
+        let append_a_enviados = es_append
+            && dentro
+            && palabras
+                .get(2)
+                .and_then(|resto| carpeta_de_append(resto))
+                .is_some_and(|c| c == Carpeta::Enviados);
+        if es_append && !append_a_enviados && !sin_esperar {
             return Ok(Orden::Rechazada(etiqueta));
         }
-        if n > LITERAL_MAXIMO || literales.len() >= LITERALES_MAXIMOS {
+        let maximo = if append_a_enviados {
+            APPEND_MAXIMO
+        } else {
+            LITERAL_MAXIMO
+        };
+        if n > maximo || literales.len() >= LITERALES_MAXIMOS {
             canal.escribir(b"* BYE orden demasiado grande\r\n").await?;
             return Ok(Orden::Cerrada);
         }
@@ -247,7 +275,7 @@ pub(crate) async fn atender(servidor: &ServidorBuzones, mut canal: Canal) -> io:
 
 async fn bucle(sesion: &mut Sesion<'_>, canal: &mut Canal) -> io::Result<()> {
     loop {
-        let (linea, literales) = match leer_orden(canal).await? {
+        let (linea, literales) = match leer_orden(canal, sesion.cuenta.is_some()).await? {
             Orden::Cerrada => return Ok(()),
             Orden::Rechazada(etiqueta) => {
                 canal.escribir_texto(&format!(
@@ -657,10 +685,37 @@ async fn ejecutar(
             salida.linea("* ENABLED");
             ok(salida, "ENABLE completado");
         }
-        "APPEND" => no(
-            salida,
-            "[CANNOT] no se pueden añadir correos al buzón desde un programa de correo",
-        ),
+        "APPEND" => {
+            let carpeta = argumentos
+                .first()
+                .and_then(Valor::texto)
+                .and_then(|n| carpeta_por_nombre(&n));
+            let correo = match argumentos.last() {
+                Some(Valor::Texto(t)) if argumentos.len() >= 2 => Some(t),
+                _ => None,
+            };
+            let mid = correo
+                .and_then(|c| sintaxis::cabecera(c, "Message-ID"))
+                .and_then(|m| correo::dominio::message_id(&m));
+            let Some(actor) = actor_vigente(sesion, salida).await else {
+                return false;
+            };
+            match (carpeta, mid) {
+                (Some(Carpeta::Enviados), Some(m))
+                    if sesion.servidor.fue_enviado(actor.usuario_id, &m) =>
+                {
+                    // amaSón ya guardó la copia al enviarlo: no se duplica.
+                    ok(
+                        salida,
+                        "APPEND completado: amaSón ya tiene la copia en Enviados",
+                    );
+                }
+                _ => no(
+                    salida,
+                    "[CANNOT] no se pueden añadir correos al buzón desde un programa de correo",
+                ),
+            }
+        }
         _ if sesion.seleccion.is_none() => {
             if matches!(
                 orden,

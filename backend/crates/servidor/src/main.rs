@@ -192,12 +192,14 @@ async fn arrancar_buzones(cfg: &Configuracion, pool: PoolBd) -> Resultado<()> {
         docs::almacen::Almacen::new(cfg.directorio_documentos.clone()),
         tls,
     );
-    use pop3imap::Protocolo::{Imap, Pop3};
+    use pop3imap::Protocolo::{Imap, Pop3, Smtp};
     for (direccion, protocolo, tls_directo) in [
         (b.pop3, Pop3, false),
         (b.imap, Imap, false),
+        (b.smtp, Smtp, false),
         (b.pop3s, Pop3, true),
         (b.imaps, Imap, true),
+        (b.smtps, Smtp, true),
     ] {
         let Some(direccion) = direccion else { continue };
         match tokio::net::TcpListener::bind(direccion).await {

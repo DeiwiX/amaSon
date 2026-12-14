@@ -87,7 +87,11 @@ impl AdjuntoRecogido {
 
 /// Nombre que se puede guardar en la gestión documental: sin rutas, barras ni caracteres de
 /// control. Sin nombre, `adjunto-<n>` con la extensión del tipo si se conoce.
-fn nombre_de_adjunto(nombre: Option<&str>, tipo: Option<&str>, posicion: usize) -> String {
+pub(crate) fn nombre_de_adjunto(
+    nombre: Option<&str>,
+    tipo: Option<&str>,
+    posicion: usize,
+) -> String {
     let base = nombre
         .map(|n| n.rsplit(['/', '\\']).next().unwrap_or(n))
         .map(|n| {

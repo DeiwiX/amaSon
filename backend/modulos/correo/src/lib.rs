@@ -60,6 +60,7 @@ pub mod permiso {
     pub const CUENTAS_GESTIONAR: &str = "correo.cuentas_gestionar";
     pub const CONTACTOS_CONFIANZA_GESTIONAR: &str = "correo.contactos_confianza_gestionar";
     pub const REGLAS_GESTIONAR: &str = "correo.reglas_gestionar";
+    pub const PROGRAMA_ENVIAR: &str = "correo.programa_enviar";
 }
 
 /// Módulo «Correo corporativo».
@@ -114,6 +115,10 @@ impl Modulo for ModuloCorreo {
                     permiso::REGLAS_GESTIONAR,
                     "Configurar filtros y reglas contra el spam (RF-99, PI-88)",
                 ),
+                Permiso::new(
+                    permiso::PROGRAMA_ENVIAR,
+                    "Enviar desde su propio programa de correo por SMTP (RNF-17, RF-95)",
+                ),
             ],
         }
     }
@@ -156,7 +161,7 @@ mod pruebas {
             .iter()
             .map(|p| p.codigo)
             .collect();
-        assert_eq!(declarados.len(), 6);
+        assert_eq!(declarados.len(), 7);
         assert!(
             catalogo::CONCESIONES
                 .iter()

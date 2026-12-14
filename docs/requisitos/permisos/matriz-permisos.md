@@ -14,7 +14,7 @@
 - **S** marca los permisos **sensibles** (P-05): no entran en el acceso transversal de los jefes, se conceden expresamente y cada uso queda en la auditoría.
 - Departamentos: ADM administración (incluye recursos humanos, P-18), COMP compras, VENT ventas, CONT contabilidad, LOG logística, ALM almacén.
 
-Total: 120 permisos en 15 módulos.
+Total: 121 permisos en 15 módulos.
 
 ## Identidad y acceso (`ident`)
 
@@ -124,9 +124,11 @@ Departamento responsable de los datos: El del buzón. Correo simulado (PI-86).
 | `correo.cuentas_gestionar`<br>Crear y dar de baja buzones internos y externos (PI-87) |  | Todos | — | — | — | — | — | — | — | — | — | — |
 | `correo.contactos_confianza_gestionar`<br>Administrar el círculo de confianza (PI-87, PI-89) |  | Todos | — | Su dpto. | — | — | — | — | — | — | — | — |
 | `correo.reglas_gestionar`<br>Configurar filtros y reglas contra el spam (RF-99, PI-88) |  | Todos | — | — | — | — | — | — | — | — | — | — |
+| `correo.programa_enviar`<br>Enviar desde su propio programa de correo por SMTP (RNF-17, RF-95) |  | Todos | — | — | — | — | — | — | — | — | — | — |
 
 - `correo.mi_buzon_usar`: Todos los trabajadores escriben a colaboradores validados y reciben sus respuestas (aclaración del 13 dic 2026).
 - `correo.externo_usar`: Rangos superiores: administración y cada jefe con los contactos de su departamento. A otra persona se le concede a mano (PI-87).
+- `correo.programa_enviar`: Administración y superadministración (pedido del usuario, 14 dic 2026). Los demás escriben desde la aplicación. Valen las mismas reglas de destinatarios que en la aplicación.
 
 ## Catálogo de artículos (`catalogo`)
 

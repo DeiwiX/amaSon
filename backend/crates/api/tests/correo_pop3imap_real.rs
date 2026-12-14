@@ -559,7 +559,7 @@ async fn adjuntos_de_fuera_y_lectura_por_pop3_e_imap() {
     assert!(fin.starts_with("a19 OK"), "{fin}");
     let (_, fin) = c.imap("a20", "EXPUNGE").await;
     assert!(fin.starts_with("a20 NO [CANNOT]"), "{fin}");
-    let (_, fin) = c.imap("a21", "APPEND Enviados {10}").await;
+    let (_, fin) = c.imap("a21", "APPEND INBOX {10}").await;
     assert!(fin.starts_with("a21 NO [CANNOT]"), "{fin}");
     let (_, fin) = c.imap("a22", "LOGOUT").await;
     assert!(fin.starts_with("a22 OK"), "{fin}");

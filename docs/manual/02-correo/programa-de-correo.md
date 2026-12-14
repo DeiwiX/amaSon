@@ -2,7 +2,7 @@
 id: correo.programa
 titulo: Leer el correo con Thunderbird u otro programa
 roles: [trabajadores con buzón corporativo]
-requisitos: [RNF-17, RF-93, RF-95, RNF-05, RNF-08]
+requisitos: [RNF-17, RF-93, RF-95, RF-96, RNF-05, RNF-08]
 pi_abiertos: [PI-86]
 pantallas: []
 estado: provisional
@@ -29,8 +29,12 @@ el programa se ve igual en amaSón.
 2. Para recibir, elige **IMAP** (recomendado: ves todas tus carpetas) o **POP3** (solo la entrada).
    Escribe el servidor y el puerto que te han dado.
 3. En «Usuario» escribe tu correo corporativo y en «Contraseña», tu contraseña de amaSón.
-4. Si el programa pide un servidor de **salida (SMTP)**, déjalo sin configurar: los correos se
-   escriben desde la aplicación de amaSón.
+4. Servidor de **salida (SMTP)**:
+   - Si eres de **administración** (o superadministración), configúralo con el mismo servidor,
+     el puerto que te den (en el equipo de pruebas, 1587), tu correo y tu contraseña de amaSón.
+     Lo que envíes aparece en «Enviados» de amaSón y se aplican las mismas normas que en la
+     aplicación (por ejemplo, a quién puedes escribir de fuera).
+   - Si no, déjalo sin configurar: los correos se escriben desde la aplicación de amaSón.
 5. Con IMAP verás las carpetas Entrada, Enviados, Borradores, Archivo, Spam y Papelera. Puedes
    marcar como leído o destacado y arrastrar correos entre Entrada, Archivo, Spam y Papelera.
 
@@ -40,7 +44,9 @@ el programa se ve igual en amaSón.
 |---|---|---|
 | «Usuario o contraseña incorrectos» | Contraseña mal escrita o contraseña inicial sin cambiar | Entra en la aplicación y cambia la contraseña; si sigue fallando, avisa al administrador |
 | «Se necesita una conexión cifrada» | Te conectas desde otro equipo sin SSL/TLS | Activa SSL/TLS o STARTTLS en la cuenta |
-| No puedes enviar desde el programa | Es normal: no se envía desde aquí | Escribe el correo en la aplicación |
+| «Tu cuenta no puede enviar desde un programa de correo» | Solo administración envía desde el programa | Escribe el correo en la aplicación |
+| «No se admite copia oculta (CCO)» | amaSón no guarda copias ocultas | Pon a esa persona en Para o en CC, o envíale otro correo |
+| «No puedes escribir a alguno de los destinatarios» | Es alguien de fuera que no es colaborador ni contacto de confianza | Pide que lo den de alta como colaborador o contacto |
 | No ves el buzón de tu departamento | Por ahora solo se ofrece tu buzón personal | Usa la aplicación para el buzón del departamento |
 
 ## Preguntas frecuentes

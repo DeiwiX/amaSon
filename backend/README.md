@@ -108,24 +108,32 @@ simula»), así que es opcional: sin configurar, todo sigue simulado.
   enviándole un correo por SMTP a una dirección de amaSón. `cargo run -p servidor -- correo` hace
   una pasada y termina, para probar la configuración.
 
-**Leer el buzón con un programa de correo (POP3 e IMAP)** (`crates/pop3imap`, RNF-17). El servidor
-abre un servidor POP3 (`AMASON_BUZON_POP3`, `127.0.0.1:1100` por defecto) y uno IMAP
-(`AMASON_BUZON_IMAP`, `127.0.0.1:1430`); `no` los apaga. Se entra con el correo y la contraseña de
+**Usar el buzón con un programa de correo (POP3, IMAP y SMTP de envío)** (`crates/pop3imap`,
+RNF-17). El servidor abre un servidor POP3 (`AMASON_BUZON_POP3`, `127.0.0.1:1100` por defecto),
+uno IMAP (`AMASON_BUZON_IMAP`, `127.0.0.1:1430`) y uno SMTP de envío (`AMASON_BUZON_SMTP`,
+`127.0.0.1:1587`); `no` los apaga. Se entra con el correo y la contraseña de
 amaSón (la misma sesión que la web, con el permiso `correo.mi_buzon_usar`; quien debe cambiar la
 contraseña no entra). Con `AMASON_BUZON_CERTIFICADO` y `AMASON_BUZON_CLAVE_TLS` (PEM) se ofrecen
-STLS/STARTTLS y, si se configuran, POP3S e IMAPS con TLS directo (`AMASON_BUZON_POP3S`,
-`AMASON_BUZON_IMAPS`). Sin certificado solo se admite escuchar en el propio equipo, y la contraseña
+STLS/STARTTLS y, si se configuran, POP3S, IMAPS y SMTPS con TLS directo (`AMASON_BUZON_POP3S`,
+`AMASON_BUZON_IMAPS`, `AMASON_BUZON_SMTPS`). Sin certificado solo se admite escuchar en el propio equipo, y la contraseña
 nunca se acepta en claro desde otra máquina (RNF-05, ADR-0013).
 - IMAP muestra Entrada, Enviados, Borradores, Archivo, Spam y Papelera; marcar leído o destacado y
   mover entre carpetas se guarda en amaSón. Borrar manda a la papelera; la papelera no se vacía
   (RNF-08).
 - POP3 da la entrada; `DELE` la manda a la papelera al salir.
-- **[PROPUESTA]** Solo el buzón personal (los de departamento siguen en la web), no se puede enviar
-  desde el programa (no hay SMTP de envío para trabajadores: se escribe desde amaSón) y no se
-  admiten `APPEND` ni `COPY`. Los UID de IMAP salen de las columnas `correo_buzon.siguiente_uid` y
+- *Enviar desde el programa* (`smtp.rs`): solo con el permiso `correo.programa_enviar`
+  (administración y superadministración, pedido del usuario el 14 dic 2026); los demás escriben
+  desde la aplicación. Se entra con `AUTH PLAIN` o `AUTH LOGIN`, solo se envía desde la propia
+  dirección y valen las mismas reglas de destinatarios que en la aplicación (RF-95, RF-96): el
+  correo queda en «enviados» y, si va fuera, sale por `AMASON_SMTP_*`. La copia que el programa
+  guarda después en «Enviados» por IMAP no se duplica. **[PROPUESTA]** No se admite copia oculta
+  (CCO): se rechaza en lugar de enviarla como copia visible.
+- **[PROPUESTA]** Solo el buzón personal (los de departamento siguen en la web) y no se admiten
+  `APPEND` (salvo esa copia en «Enviados») ni `COPY`. Los UID de IMAP salen de las columnas `correo_buzon.siguiente_uid` y
   `correo_mensaje.uid_imap` (migración `20261214200000`).
 - Para probar: Thunderbird u otro programa con servidor `127.0.0.1`, puerto 1430 (IMAP) o 1100
-  (POP3), sin cifrar en local; o `curl imap://127.0.0.1:1430/INBOX -u correo:clave`.
+  (POP3), y SMTP 1587 con contraseña normal, sin cifrar en local; o
+  `curl imap://127.0.0.1:1430/INBOX -u correo:clave`.
 
 **Límite de peticiones por IP** (`crates/api/src/limite.rs`, QA-01 y QA-02). El inicio de sesión
 (`POST /api/v1/ident/sesion`, ADR-0009) y la entrada pública de correo

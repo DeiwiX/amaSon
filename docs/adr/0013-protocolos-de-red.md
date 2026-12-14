@@ -24,7 +24,7 @@ de uso de los módulos. Ningún protocolo nuevo se salta los permisos (RF-16) ni
 |-----------|---------------|-------|---------|
 | HTTP/HTTPS | API REST de todas las aplicaciones (ADR-0003, ADR-0010) | `crates/api` | HTTPS fuera del equipo de desarrollo |
 | WebSocket | Avisos y seguimiento en tiempo real (RNF-12), canal `/api/v1/eventos` (ADR-0010) | `crates/api`, módulo `notif` | Sobre HTTPS (`wss://`) |
-| SMTP | Envío de correo (RF-93) | módulo `correo` | STARTTLS o TLS fuera del equipo de desarrollo |
+| SMTP | Envío de correo al exterior (módulo `correo`, cliente) y envío desde el programa de correo de administración (`crates/pop3imap`, servidor de envío) (RF-93) | módulo `correo`, `crates/pop3imap` | STARTTLS o TLS fuera del equipo de desarrollo |
 | POP3/IMAP | Recepción del correo de fuera (módulo `correo`, cliente) y consulta del buzón con un programa de correo (`crates/pop3imap`, servidor) (RF-93) | módulo `correo`, `crates/pop3imap` | TLS fuera del equipo de desarrollo |
 | SFTP | Subir y bajar documentos con un cliente SFTP (RF-141, PI-117) | `crates/sftp`, sobre los casos de uso de `docs` | Siempre (va sobre SSH) |
 | FTP | No se ofrece sin cifrar: enviaría la contraseña en claro. Si se pide, solo FTPS | — | — |

@@ -212,6 +212,35 @@ pub(crate) fn ascii(texto: &str) -> String {
 }
 
 /// Decodifica `base64` (AUTHENTICATE PLAIN). `None` si no es válido.
+/// Valor de la primera cabecera `nombre` de un correo en formato estándar, con las líneas de
+/// continuación unidas. `None` si no la tiene.
+pub(crate) fn cabecera(correo: &[u8], nombre: &str) -> Option<String> {
+    let mut valor: Option<String> = None;
+    for linea in correo.split(|b| *b == b'\n') {
+        let linea = linea.strip_suffix(b"\r").unwrap_or(linea);
+        if linea.is_empty() {
+            break;
+        }
+        let texto = String::from_utf8_lossy(linea);
+        if texto.starts_with([' ', '\t']) {
+            if let Some(v) = valor.as_mut() {
+                v.push(' ');
+                v.push_str(texto.trim());
+            }
+            continue;
+        }
+        if valor.is_some() {
+            break;
+        }
+        if let Some((k, v)) = texto.split_once(':')
+            && k.trim().eq_ignore_ascii_case(nombre)
+        {
+            valor = Some(v.trim().to_string());
+        }
+    }
+    valor.map(|v| v.trim().to_string())
+}
+
 pub(crate) fn de_base64(texto: &str) -> Option<Vec<u8>> {
     let valor = |c: u8| -> Option<u32> {
         Some(match c {
@@ -266,6 +295,17 @@ pub(crate) fn encaja(patron: &str, nombre: &str) -> bool {
 
 #[cfg(test)]
 mod pruebas {
+    #[test]
+    fn lee_una_cabecera_con_continuacion() {
+        let correo =
+            b"Subject: hola\r\nMessage-ID:\r\n <a@b.example>\r\nTo: x\r\n\r\nMessage-ID: <c@d>\r\n";
+        assert_eq!(
+            super::cabecera(correo, "message-id").as_deref(),
+            Some("<a@b.example>")
+        );
+        assert_eq!(super::cabecera(correo, "Cc"), None);
+    }
+
     use super::*;
 
     fn atomo(t: &str) -> Valor {

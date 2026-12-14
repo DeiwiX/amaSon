@@ -13,9 +13,11 @@
 //!   y en SFTP ([`cuenta`]). Hace falta el permiso `correo.mi_buzon_usar`.
 //! - **Cifrado:** la contraseña solo se acepta por una conexión cifrada (STARTTLS o TLS directo)
 //!   o desde el propio equipo (RNF-05). Sin certificado, el servidor solo escucha en 127.0.0.1.
-//! - **Enviar** no se hace por aquí: el programa de correo no tiene servidor SMTP de salida, y
-//!   los correos se escriben en la aplicación. **[PROPUESTA]** Queda para más adelante, igual
-//!   que los buzones de departamento.
+//! - **SMTP de envío** ([`smtp`]): solo para quien tiene `correo.programa_enviar`
+//!   (administración y superadministración, pedido del usuario el 14 dic 2026), desde su buzón
+//!   personal y con las mismas reglas que la aplicación. La copia que el programa guarda luego en
+//!   «Enviados» por IMAP no se duplica: amaSón ya la tiene. Los demás escriben desde la
+//!   aplicación. **[PROPUESTA]** Los buzones de departamento quedan para más adelante.
 //!
 //! La capa no tiene reglas de negocio, igual que `api` y `sftp` (ADR-0004): todo pasa por
 //! [`correo::remoto`].
@@ -25,9 +27,12 @@ mod cuenta;
 pub mod imap;
 pub mod pop3;
 mod sintaxis;
+pub mod smtp;
 
+use std::collections::HashMap;
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use docs::almacen::Almacen;
 use nucleo::{ErrorNucleo, Resultado};
@@ -41,7 +46,12 @@ use tokio_rustls::rustls::pki_types::{CertificateDer, PrivateKeyDer};
 
 use crate::canal::Canal;
 
-/// Conexiones abiertas a la vez como mucho, entre POP3 e IMAP (RNF-03).
+/// Tiempo durante el que se reconoce la copia en «Enviados» de un correo enviado por SMTP.
+const RECUERDO_ENVIADOS: Duration = Duration::from_secs(60 * 60);
+/// Envíos recordados por trabajador como mucho.
+const ENVIADOS_RECORDADOS: usize = 50;
+
+/// Conexiones abiertas a la vez como mucho, entre POP3, IMAP y SMTP (RNF-03).
 const MAXIMO_CONEXIONES: usize = 64;
 
 /// Protocolo de un puerto.
@@ -49,6 +59,7 @@ const MAXIMO_CONEXIONES: usize = 64;
 pub enum Protocolo {
     Pop3,
     Imap,
+    Smtp,
 }
 
 /// Lee el certificado y la clave privada TLS (PEM) del servidor.
@@ -74,6 +85,9 @@ pub fn cargar_tls(certificado: &Path, clave: &Path) -> Resultado<TlsAcceptor> {
     Ok(TlsAcceptor::from(Arc::new(config)))
 }
 
+/// `Message-ID` enviados hace poco por SMTP, con su momento, por usuario.
+type EnviadosRecientes = HashMap<u64, Vec<(String, Instant)>>;
+
 /// Servidor de los buzones, compartido por todos los puertos.
 #[derive(Clone)]
 pub struct ServidorBuzones {
@@ -81,6 +95,9 @@ pub struct ServidorBuzones {
     almacen: Almacen,
     tls: Option<TlsAcceptor>,
     huecos: Arc<Semaphore>,
+    /// `Message-ID` de lo enviado por SMTP hace poco, por trabajador: cuando el programa guarda
+    /// su copia en «Enviados» por IMAP se le contesta que ya está, sin guardarla otra vez.
+    enviados: Arc<Mutex<EnviadosRecientes>>,
 }
 
 impl ServidorBuzones {
@@ -90,11 +107,35 @@ impl ServidorBuzones {
             almacen,
             tls,
             huecos: Arc::new(Semaphore::new(MAXIMO_CONEXIONES)),
+            enviados: Arc::default(),
         }
     }
 
+    /// Recuerda un correo que el trabajador acaba de enviar por SMTP.
+    pub(crate) fn apuntar_enviado(&self, usuario_id: u64, message_id: &str) {
+        let Ok(mut enviados) = self.enviados.lock() else {
+            return;
+        };
+        let lista = enviados.entry(usuario_id).or_default();
+        lista.retain(|(_, cuando)| cuando.elapsed() < RECUERDO_ENVIADOS);
+        if lista.len() >= ENVIADOS_RECORDADOS {
+            lista.remove(0);
+        }
+        lista.push((message_id.to_string(), Instant::now()));
+    }
+
+    /// Indica si el trabajador envió hace poco por SMTP el correo con ese `Message-ID`.
+    pub(crate) fn fue_enviado(&self, usuario_id: u64, message_id: &str) -> bool {
+        self.enviados.lock().is_ok_and(|e| {
+            e.get(&usuario_id).is_some_and(|l| {
+                l.iter()
+                    .any(|(m, cuando)| m == message_id && cuando.elapsed() < RECUERDO_ENVIADOS)
+            })
+        })
+    }
+
     /// Atiende conexiones en el socket hasta que el proceso termina. Con `tls_directo`, cada
-    /// conexión se cifra nada más abrirse (puertos 995 y 993).
+    /// conexión se cifra nada más abrirse (puertos 995, 993 y 465).
     pub async fn servir(self, oyente: TcpListener, protocolo: Protocolo, tls_directo: bool) {
         loop {
             let (tcp, _) = match oyente.accept().await {
@@ -125,6 +166,7 @@ impl ServidorBuzones {
                 let resultado = match protocolo {
                     Protocolo::Pop3 => pop3::atender(&servidor, canal).await,
                     Protocolo::Imap => imap::atender(&servidor, canal).await,
+                    Protocolo::Smtp => smtp::atender(&servidor, canal).await,
                 };
                 if let Err(e) = resultado {
                     tracing::debug!(error = %e, ?protocolo, "conexión terminada con error");

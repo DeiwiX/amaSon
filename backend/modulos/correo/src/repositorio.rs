@@ -917,6 +917,22 @@ pub async fn mensaje_por_id(
         .await?)
 }
 
+/// Correo del buzón con ese `Message-ID` (el más reciente si hubiera varios).
+pub async fn id_por_message_id(
+    conexion: &mut MySqlConnection,
+    buzon_id: u64,
+    message_id: &str,
+) -> Resultado<Option<u64>> {
+    Ok(sqlx::query_scalar::<_, u64>(
+        "SELECT id FROM correo_mensaje WHERE buzon_id = ? AND message_id = ? \
+         ORDER BY id DESC LIMIT 1",
+    )
+    .bind(buzon_id)
+    .bind(message_id)
+    .fetch_optional(conexion)
+    .await?)
+}
+
 /// Indica si el buzón ya tiene un correo con ese identificador (correo recogido dos veces).
 pub async fn existe_message_id(
     conexion: &mut MySqlConnection,
