@@ -93,6 +93,12 @@ async fn no_se_pierde_informacion_y_la_auditoria_se_conserva() {
         .expect("terceros");
     registro.registrar(puntos::ModuloPuntos).expect("puntos");
     registro.registrar(correo::ModuloCorreo).expect("correo");
+    registro.registrar(notif::ModuloNotif).expect("notif");
+    registro
+        .registrar(catalogo::ModuloCatalogo)
+        .expect("catalogo");
+    registro.registrar(pedidos::ModuloPedidos).expect("pedidos");
+    registro.registrar(almacen::ModuloAlmacen).expect("almacen");
     let activos = registro
         .resolver(&MODULOS.map(str::to_string))
         .expect("resuelve");
