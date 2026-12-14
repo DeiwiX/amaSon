@@ -1,4 +1,4 @@
-//! Consola Telnet de diagnóstico, de solo lectura (RNF-17). **[PROPUESTA]** PI-118.
+//! Consola Telnet de diagnóstico, de solo lectura (RNF-17). PI-118.
 //!
 //! Telnet no cifra, así que la consola está acotada para que no pueda filtrar nada:
 //! - desactivada por defecto; se activa con `AMASON_CONSOLA_TELNET=127.0.0.1:2323`;

@@ -1,7 +1,7 @@
 # ADR-0013 · Protocolos de red
 
-**Estado:** Propuesto (14 dic 2026). Recoge RNF-17 y RF-141; el uso de Telnet y SSH depende de
-PI-118 y la modalidad de SFTP de PI-117. Amplía ADR-0003, ADR-0008 y ADR-0010.
+**Estado:** Aceptado (14 dic 2026). Recoge RNF-17 y RF-141; el uso de Telnet y SSH lo aceptó el
+Product Owner el 14 dic 2026 (PI-118) y la modalidad de SFTP sigue en PI-117. Amplía ADR-0003, ADR-0008 y ADR-0010.
 
 ## Contexto
 
@@ -70,5 +70,4 @@ Reglas comunes:
   mismos casos de uso de `docs`.
 - La implementación se reparte: WebSocket en `notif`, SMTP y POP3/IMAP en `correo`, SFTP en
   `crates/sftp` y la consola Telnet en `servidor`.
-- Si el Product Owner rechaza la propuesta de PI-118, la consola se elimina sin tocar nada más: no
-  la usa ningún otro componente.
+- La consola no la usa ningún otro componente: si deja de hacer falta, se elimina sin tocar nada más.

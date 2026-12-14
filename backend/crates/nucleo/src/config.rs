@@ -99,7 +99,7 @@ pub struct Configuracion {
     pub directorio_documentos: PathBuf,
     /// Dirección de la consola Telnet de diagnóstico (`AMASON_CONSOLA_TELNET`), o `None` si está
     /// desactivada, que es lo predeterminado. Solo se admiten direcciones del propio equipo
-    /// porque Telnet no cifra (RNF-05, RNF-17). **[PROPUESTA]** PI-118.
+    /// porque Telnet no cifra (RNF-05, RNF-17). PI-118.
     pub consola_telnet: Option<SocketAddr>,
 }
 

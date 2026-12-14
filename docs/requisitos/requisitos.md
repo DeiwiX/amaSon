@@ -465,7 +465,7 @@ Registro único de investigación: Resuelto = respuesta suficiente para esta fas
 | **PI-76** | ¿Cuántos usuarios externos se espera que utilicen el sistema? — 200–300 clientes mensuales; falta concurrencia y usuarios externos totales. **Respuesta (11 dic 2026; prototipo, pestaña PI):** 300-500 mensuales | Resuelto |
 | **PI-77** | ¿Qué canales se utilizarán para las notificaciones? — Correo corporativo, mensajería y avisos al repartidor; definir canales por evento. **Respuesta (11 dic 2026; prototipo, pestaña PI):** desde el propio erp | Resuelto |
 | **PI-113** | ¿Qué idiomas y monedas concretos debe admitir el sistema, quién los configura y cómo se aplican los tipos de cambio en facturas y pagos? (RNF-16) | Pendiente |
-| **PI-118** | ¿Qué uso tienen SSH y Telnet en la aplicación (RNF-17)? **Propuesta del equipo (14 dic 2026):** SSH es el transporte cifrado del acceso SFTP a los documentos (RF-141) y la vía para administrar el servidor (copias y despliegue) con claves, nunca con contraseña. Telnet no cifra, así que se limita a una consola de diagnóstico de solo lectura del servidor: muestra versión, entorno, módulos activos, tiempo en marcha y si responde la base de datos; está desactivada por defecto, solo escucha en el propio equipo (127.0.0.1), no pide contraseñas y no muestra datos personales ni de negocio. Pendiente de que el Product Owner la acepte. | Pendiente |
+| **PI-118** | ¿Qué uso tienen SSH y Telnet en la aplicación (RNF-17)? **Propuesta del equipo (14 dic 2026):** SSH es el transporte cifrado del acceso SFTP a los documentos (RF-141) y la vía para administrar el servidor (copias y despliegue) con claves, nunca con contraseña. Telnet no cifra, así que se limita a una consola de diagnóstico de solo lectura del servidor: muestra versión, entorno, módulos activos, tiempo en marcha y si responde la base de datos; está desactivada por defecto, solo escucha en el propio equipo (127.0.0.1), no pide contraseñas y no muestra datos personales ni de negocio. **Respuesta (14 dic 2026; Product Owner):** aceptada la propuesta. | Resuelto |
 
 ### 9.10. Proyecto y metodología Scrum
 
@@ -545,7 +545,7 @@ Registro único de investigación: Resuelto = respuesta suficiente para esta fas
 | **Imagen corporativa**   | Quieren un cambio completo de imagen.                                                                                                                       | Si incluye logotipo, identidad corporativa y página pública.                   |
 | **Facturación**          | Se solicita automatizar factura a petición y agrupar albaranes hasta tres meses.                                                                            | Definir emisión, periodicidad, legalidad y relación con pagos.                 |
 | **Visibilidad del mapa** | Cliente ve ubicación simulada a menos de siete paradas.                                                                                                     | Definir conteo, privacidad, momento de cierre y transición a GPS real.         |
-| **Protocolos de red**    | El 14 dic 2026 se pide un uso real de HTTP/HTTPS, WebSocket, SMTP, POP3/IMAP, FTP/SFTP, SSH y Telnet (RNF-17) y documentos por FTP/SFTP (RF-141). Choca con: correo simulado para la entrega (PI-86), documentos solo por la API y en MinIO (D-08), protocolos sin cifrar frente a RNF-05 y más servicios en marcha frente a RNF-03. | Si SMTP y POP3/IMAP salen a buzones reales o a un servidor de correo propio de pruebas; modalidad de SFTP y si se admite FTP (PI-117); uso de Telnet y SSH (PI-118). |
+| **Protocolos de red**    | El 14 dic 2026 se pide un uso real de HTTP/HTTPS, WebSocket, SMTP, POP3/IMAP, FTP/SFTP, SSH y Telnet (RNF-17) y documentos por FTP/SFTP (RF-141). Choca con: correo simulado para la entrega (PI-86), documentos solo por la API y en MinIO (D-08), protocolos sin cifrar frente a RNF-05 y más servicios en marcha frente a RNF-03. | Si SMTP y POP3/IMAP salen a buzones reales o a un servidor de correo propio de pruebas; modalidad de SFTP y si se admite FTP (PI-117); uso de Telnet y SSH ya decidido (PI-118). |
 | **Accesos documentales** | Permisos por rol y departamento; jefes con acceso transversal. Decidido el 13 dic 2026 (§8.1): los jefes consultan todo y modifican lo suyo; los datos sensibles quedan fuera. | Resuelto: matriz de permisos aprobada el 13 dic 2026 (PI-67).                  |
 
 ## 11. Priorización provisional (MoSCoW)
@@ -569,11 +569,11 @@ Propuesta de orden basada en las prioridades declaradas por gestión y logístic
 | **Cuestiones por investigar** | 116 registradas; respuestas del 11 dic 2026 incorporadas                     |
 | **Módulos identificados**     | 11 bloques funcionales + propuestas                                 |
 | **Roles identificados**       | 13 perfiles iniciales                                               |
-| **Investigación: resuelto**   | 103                                                                  |
+| **Investigación: resuelto**   | 104                                                                  |
 | **Investigación: parcial**    | 11                                                                  |
-| **Investigación: pendiente**  | 2                                                                  |
+| **Investigación: pendiente**  | 1                                                                  |
 
-Próximos pasos: acordar un MVP común con Enrique y Fran; responder PI-11, PI-34, PI-58, PI-80, PI-113 y PI-118, y cerrar PI-117; cerrar los parciales (PI-15, 36, 38, 42, 66, 112); validar con un asesor legal PI-112, en especial el plazo de devolución de 3 días frente al desistimiento de 14 días de los consumidores (RN-09, PI-55, PI-56); revisar si PI-72 y PI-110 siguen abiertos. Refinar épicas, historias de usuario y criterios de aceptación; ordenar el Product Backlog y solicitar estimaciones a los Developers.
+Próximos pasos: acordar un MVP común con Enrique y Fran; responder PI-11, PI-34, PI-58, PI-80, y PI-113, y cerrar PI-117; cerrar los parciales (PI-15, 36, 38, 42, 66, 112); validar con un asesor legal PI-112, en especial el plazo de devolución de 3 días frente al desistimiento de 14 días de los consumidores (RN-09, PI-55, PI-56); revisar si PI-72 y PI-110 siguen abiertos. Refinar épicas, historias de usuario y criterios de aceptación; ordenar el Product Backlog y solicitar estimaciones a los Developers.
 
 ## Anexo A. Trazabilidad de identificadores fusionados
 
