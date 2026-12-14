@@ -49,6 +49,7 @@
         <p class="fine">
           Posición actualizada cada {{ refreshSeconds }} s.
           @if (t.live.source === 'linea') { Ruta aproximada (el servicio de rutas no respondió). }
+          @if (t.live.source === 'tomtom') { Ruta y tiempo con tráfico real (TomTom). }
           @if (t.notification.sent) { · Te enviamos este seguimiento por {{ t.notification.channel }} el {{ t.notification.at | date: 'd/M HH:mm' }}. }
         </p>
       </section>
@@ -64,6 +65,10 @@
           </div>
         </div>
       </section>
+    }
+
+    @if (t.authorization?.canAuthorize) {
+      <app-authorize-card [code]="t.orderNumber" [authorization]="t.authorization" [urgent]="atDoor()" (changed)="authorizationChanged($event)" />
     }
 
     <section class="card timeline-card anim-fade-up" aria-labelledby="hist-h">

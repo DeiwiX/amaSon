@@ -864,3 +864,148 @@ pub async fn resolver_solicitud(
     .await?;
     Ok(())
 }
+
+/// Anota en una solicitud la dirección y el documento fiscal del comercio que se acepta como
+/// punto de recogida (la dirección es obligatoria en ese tipo de solicitud).
+pub async fn anotar_datos_de_punto(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    direccion_id: u64,
+    documento_fiscal: &str,
+) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE terceros_solicitud SET direccion_id = ?, \
+         documento_fiscal = COALESCE(documento_fiscal, ?) WHERE id = ?",
+    )
+    .bind(direccion_id)
+    .bind(documento_fiscal)
+    .bind(id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+/// Varias direcciones por sus identificadores (las que no existen no aparecen).
+pub async fn direcciones_por_ids(
+    conexion: &mut MySqlConnection,
+    ids: &[u64],
+) -> Resultado<Vec<FilaDireccion>> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut consulta = QueryBuilder::new(
+        "SELECT id, linea1, linea2, codigo_postal, localidad, provincia, pais \
+         FROM terceros_direccion WHERE id IN (",
+    );
+    let mut lista = consulta.separated(", ");
+    for id in ids {
+        lista.push_bind(*id);
+    }
+    consulta.push(")");
+    Ok(consulta
+        .build_query_as::<FilaDireccion>()
+        .fetch_all(conexion)
+        .await?)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Consultas para la interfaz pública (otros módulos)
+// ---------------------------------------------------------------------------------------------
+
+/// Datos mínimos de un proveedor para otros módulos.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaProveedorBreve {
+    pub id: u64,
+    pub codigo: String,
+    pub razon_social: String,
+    pub estado: String,
+}
+
+/// Proveedores por sus identificadores (los que no existen no aparecen).
+pub async fn proveedores_breves(
+    conexion: &mut MySqlConnection,
+    ids: &[u64],
+) -> Resultado<Vec<FilaProveedorBreve>> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut consulta = QueryBuilder::new(
+        "SELECT id, codigo, razon_social, CAST(estado AS CHAR) AS estado \
+         FROM terceros_proveedor WHERE id IN (",
+    );
+    let mut separados = consulta.separated(", ");
+    for id in ids {
+        separados.push_bind(*id);
+    }
+    consulta.push(")");
+    Ok(consulta
+        .build_query_as::<FilaProveedorBreve>()
+        .fetch_all(conexion)
+        .await?)
+}
+
+/// Datos mínimos de un cliente para otros módulos.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaClienteBreve {
+    pub id: u64,
+    pub codigo: String,
+    pub nombre: String,
+    pub apellidos: Option<String>,
+    pub estado: String,
+    pub es_comercial: bool,
+    pub usuario_id: Option<u64>,
+}
+
+const SELECT_CLIENTE_BREVE: &str = "SELECT id, codigo, nombre, apellidos, \
+     CAST(estado AS CHAR) AS estado, es_comercial, usuario_id FROM terceros_cliente";
+
+/// Clientes por sus identificadores (los que no existen no aparecen).
+pub async fn clientes_breves(
+    conexion: &mut MySqlConnection,
+    ids: &[u64],
+) -> Resultado<Vec<FilaClienteBreve>> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut consulta = QueryBuilder::new(SELECT_CLIENTE_BREVE);
+    consulta.push(" WHERE id IN (");
+    let mut separados = consulta.separated(", ");
+    for id in ids {
+        separados.push_bind(*id);
+    }
+    consulta.push(")");
+    Ok(consulta
+        .build_query_as::<FilaClienteBreve>()
+        .fetch_all(conexion)
+        .await?)
+}
+
+/// Cliente vinculado a una cuenta de usuario, si lo hay.
+pub async fn cliente_breve_de_usuario(
+    conexion: &mut MySqlConnection,
+    usuario_id: u64,
+) -> Resultado<Option<FilaClienteBreve>> {
+    let mut consulta = QueryBuilder::new(SELECT_CLIENTE_BREVE);
+    consulta.push(" WHERE usuario_id = ").push_bind(usuario_id);
+    Ok(consulta
+        .build_query_as::<FilaClienteBreve>()
+        .fetch_optional(conexion)
+        .await?)
+}
+
+/// Indica si la dirección está entre las del cliente (de cualquier uso).
+pub async fn direccion_es_del_cliente(
+    conexion: &mut MySqlConnection,
+    cliente_id: u64,
+    direccion_id: u64,
+) -> Resultado<bool> {
+    let fila: Option<(u64,)> = sqlx::query_as(
+        "SELECT id FROM terceros_cliente_direccion WHERE cliente_id = ? AND direccion_id = ? \
+         LIMIT 1",
+    )
+    .bind(cliente_id)
+    .bind(direccion_id)
+    .fetch_optional(conexion)
+    .await?;
+    Ok(fila.is_some())
+}

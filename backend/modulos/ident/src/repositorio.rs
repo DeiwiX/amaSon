@@ -1123,6 +1123,20 @@ pub async fn trabajador_por_login(
     .await?)
 }
 
+/// Cuenta de comercio colaborador que no está de baja: (id, login, nombre visible).
+pub async fn comercio_por_id(
+    conexion: &mut MySqlConnection,
+    id: u64,
+) -> Resultado<Option<(u64, String, String)>> {
+    Ok(sqlx::query_as(
+        "SELECT id, login, nombre_visible FROM ident_usuario \
+         WHERE id = ? AND tipo = 'comercio' AND estado <> 'baja'",
+    )
+    .bind(id)
+    .fetch_optional(conexion)
+    .await?)
+}
+
 /// Cuentas internas que no están de baja y cuyo nombre o login contiene el texto, por nombre.
 pub async fn buscar_trabajadores(
     conexion: &mut MySqlConnection,
@@ -1153,4 +1167,35 @@ pub async fn buscar_trabajadores(
         .push(" ORDER BY nombre_visible, id LIMIT ")
         .push_bind(limite);
     Ok(consulta.build_query_as().fetch_all(conexion).await?)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Destinatarios de avisos, para otros módulos (notif)
+// ---------------------------------------------------------------------------------------------
+
+/// Roles vigentes hoy de todas las cuentas activas: (usuario, rol, departamento).
+pub async fn roles_vigentes_de_activos(
+    conexion: &mut MySqlConnection,
+) -> Resultado<Vec<(u64, String, Option<String>)>> {
+    Ok(sqlx::query_as(
+        "SELECT ur.usuario_id, r.codigo, d.codigo \
+         FROM ident_usuario_rol ur \
+         JOIN ident_usuario u ON u.id = ur.usuario_id AND u.estado = 'activo' \
+         JOIN ident_rol r ON r.id = ur.rol_id AND r.estado = 'alta' \
+         LEFT JOIN ident_departamento d ON d.id = ur.departamento_id \
+         WHERE ur.desde <= UTC_DATE() AND (ur.hasta IS NULL OR ur.hasta >= UTC_DATE()) \
+         ORDER BY ur.usuario_id",
+    )
+    .fetch_all(conexion)
+    .await?)
+}
+
+/// Indica si existe una cuenta activa con ese identificador.
+pub async fn usuario_activo(conexion: &mut MySqlConnection, id: u64) -> Resultado<bool> {
+    let fila: Option<(u64,)> =
+        sqlx::query_as("SELECT id FROM ident_usuario WHERE id = ? AND estado = 'activo'")
+            .bind(id)
+            .fetch_optional(conexion)
+            .await?;
+    Ok(fila.is_some())
 }

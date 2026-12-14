@@ -9,13 +9,22 @@
 //!
 //! Este crate no contiene reglas de negocio: valida formato y llama a los servicios de los módulos.
 
+pub mod almacen;
+pub mod catalogo;
+pub mod contenidos;
 pub mod correo;
+pub mod docs;
 pub mod error;
 pub mod estado;
 pub mod ident;
+pub mod limite;
+pub mod notif;
 pub mod openapi;
+pub mod pedidos;
+pub mod puntos;
 pub mod rutas;
 pub mod terceros;
 
 pub use estado::EstadoApp;
-pub use rutas::router;
+pub use limite::LimitesPeticiones;
+pub use rutas::{router, router_con_limites};

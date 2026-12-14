@@ -124,15 +124,15 @@ Dependencias según el modelo de datos:
 | Módulo | Depende de | Estado en `main` (14 dic 2026) | Estimación (SP) |
 |---|---|---|---|
 | `ident` | — | Hecho (sesiones, usuarios, roles, permisos, auditoría, parámetros) | 12,83 |
-| `docs` | ident | Tablas y permisos; faltan casos de uso | 12,00 |
-| `notif` | ident | Por hacer | 7,50 |
+| `docs` | ident | Carpetas, documentos con versiones, vínculos, búsqueda y papelera; `docs::interfaz` para ficheros de otros módulos | 12,00 |
+| `notif` | ident | Avisos de cada usuario e interfaz para que otros módulos avisen | 7,50 |
 | `terceros` | ident, docs | Fichas de clientes y proveedores, cola de solicitudes | 9,33 |
-| `puntos` | terceros, ident | Tablas y permisos; faltan casos de uso | 7,17 |
+| `puntos` | terceros, ident | Hecho salvo los paquetes del punto, que llegan con `envios` (RF-64) | 7,17 |
 | `correo` | ident, docs, terceros, puntos | Buzón de cada trabajador, correo de fuera | 8,17 |
 | `rrhh` | ident, terceros, docs | Por hacer. **Ojo:** datos de RR. HH. con validación legal pendiente (PI-112) | 15,17 |
-| `catalogo` | terceros | Por hacer | 9,00 |
-| `almacen` | catalogo, terceros, ident | Por hacer (necesita `catalogo`) | 15,17 |
-| `pedidos` | terceros, catalogo, ident | Por hacer (necesita `catalogo`) | 17,83 |
+| `catalogo` | terceros, ident | Artículos, proveedores de cada artículo, impuestos e interfaz pública | 9,00 |
+| `almacen` | catalogo, terceros, ident | Almacenes, ubicaciones, existencias, movimientos, alertas de existencias bajas e interfaz pública | 15,17 |
+| `pedidos` | terceros, catalogo, ident | Pedidos comerciales, sus líneas y estados, y los pedidos propios del panel del cliente | 17,83 |
 | `compras` | catalogo, terceros, almacen, pedidos, docs, ident | Por hacer | 12,67 |
 | `envios` | pedidos, terceros, puntos, almacen, ident, notif | Por hacer | 9,83 |
 | `flota` | rrhh, terceros, docs, ident | Por hacer | 6,17 |
@@ -272,6 +272,13 @@ correcto, con tildes. `snake_case` en funciones y módulos, `CamelCase` en tipos
 - Maestros con baja lógica (estado `alta`/`baja`, PI-98): no se borran filas al dar de baja.
 - **Una migración que ya está en `main` no se toca nunca.** Para cambiar algo, migración nueva.
 - Desactivar un módulo nunca borra tablas ni datos (RNF-08, ADR-0005).
+- **Textos e imágenes de sus pantallas (RF-139, RN-27, ADR-0012).** Si el módulo tiene pantallas,
+  la migración de datos iniciales siembra sus textos en `nucleo_contenido_texto` (clave
+  `pantalla.elemento`, `pantalla`, `valor`, `longitud_max` y `descripcion` para quien lo edite),
+  como en `modulos/ident/migraciones/20261214113710_ident_contenidos_acceso.sql`. Los marcadores
+  `{nombre}` que ponga el valor inicial son obligatorios para siempre: el editor no deja quitarlos.
+  Las imágenes, igual en `nucleo_contenido_imagen` (con `SHA2(datos, 256)` como huella). Los datos
+  de negocio no son contenidos (PI-116).
 
 ## 8. Permisos
 

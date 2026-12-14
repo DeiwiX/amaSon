@@ -14,22 +14,45 @@ pub const MAXIMO_DESTINATARIOS: usize = 50;
 /// Caracteres del texto que se muestran en los listados.
 pub const LARGO_EXTRACTO: usize = 140;
 
-/// Carpetas de un buzón que se usan en esta versión (PI-88).
+/// Carpetas de un buzón (PI-88).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Carpeta {
     Entrada,
     Enviados,
+    Borradores,
+    /// Correo externo que el filtro considera spam (RF-99).
+    Spam,
+    /// Correo quitado de la bandeja de entrada o de enviados sin borrarlo ([PROPUESTA], PI-88).
+    Archivo,
     Papelera,
 }
 
 impl Carpeta {
+    /// Todas las carpetas, en el orden en que se muestran.
+    pub const TODAS: [Carpeta; 6] = [
+        Carpeta::Entrada,
+        Carpeta::Enviados,
+        Carpeta::Borradores,
+        Carpeta::Archivo,
+        Carpeta::Spam,
+        Carpeta::Papelera,
+    ];
+
     /// Valor de la columna `carpeta`.
     pub fn como_texto(self) -> &'static str {
         match self {
             Carpeta::Entrada => "entrada",
             Carpeta::Enviados => "enviados",
+            Carpeta::Borradores => "borradores",
+            Carpeta::Spam => "spam",
+            Carpeta::Archivo => "archivo",
             Carpeta::Papelera => "papelera",
         }
+    }
+
+    /// Carpeta a partir del valor de la columna.
+    pub fn desde_texto(texto: &str) -> Option<Self> {
+        Self::TODAS.into_iter().find(|c| c.como_texto() == texto)
     }
 }
 
@@ -123,6 +146,14 @@ mod pruebas {
         assert!(cuerpo("  \n ").is_err());
         assert_eq!(cuerpo("Hola.\n\n").ok().as_deref(), Some("Hola."));
         assert!(cuerpo(&"x".repeat(MAXIMO_CUERPO + 1)).is_err());
+    }
+
+    #[test]
+    fn carpetas_ida_y_vuelta() {
+        for c in Carpeta::TODAS {
+            assert_eq!(Carpeta::desde_texto(c.como_texto()), Some(c));
+        }
+        assert_eq!(Carpeta::desde_texto("otra"), None);
     }
 
     #[test]

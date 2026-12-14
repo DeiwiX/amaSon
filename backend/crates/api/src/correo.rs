@@ -3,14 +3,22 @@
 //! Las reglas (a quién se puede escribir, qué se entrega y dónde) están en
 //! [`correo::mensajes`]; aquí solo se valida el formato y se traduce el resultado.
 
-use axum::extract::{Path, State};
+use axum::body::Bytes;
+use axum::extract::rejection::BytesRejection;
+use axum::extract::{DefaultBodyLimit, Path, State};
+use axum::handler::Handler;
 use axum::http::StatusCode;
+use axum::http::{HeaderMap, HeaderValue, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
-use axum::{Json, Router};
+use axum::routing::{get, post, put};
+use axum::{Json, Router, middleware};
 use chrono::SecondsFormat;
+use correo::borradores::{Borrador, FicheroAdjunto, MAXIMO_ADJUNTOS_BYTES};
+use correo::buzones::EstadoBuzon;
 use correo::dominio::Carpeta;
+use correo::filtro::{AccionRegla, Condicion};
 use correo::mensajes::{CorreoExterno, FiltroCarpeta, Mensaje, NuevoCorreo, Persona};
+use correo::reglas::{CambiosRegla, NuevaRegla, ReglaFiltro};
 use correo::servicio::ServicioCorreo;
 use nucleo::ErrorNucleo;
 use serde::{Deserialize, Serialize};
@@ -19,11 +27,17 @@ use utoipa::{IntoParams, ToSchema};
 use crate::error::ErrorApi;
 use crate::estado::EstadoApp;
 use crate::ident::{Consulta, Cuerpo, SesionActual};
+use crate::limite::{LimitesPeticiones, limitar};
 
-/// Rutas del módulo, relativas a `/api/v1/correo`.
-pub fn rutas() -> Router<EstadoApp> {
+/// Rutas del módulo, relativas a `/api/v1/correo`. La entrada pública lleva límite de
+/// peticiones por IP (RF-98, RF-99, QA-02).
+pub fn rutas(limites: &LimitesPeticiones) -> Router<EstadoApp> {
+    let limite_entrada = middleware::from_fn_with_state(limites.correo_entrada.clone(), limitar);
     Router::new()
-        .route("/entrada", post(recibir_correo_externo))
+        .route(
+            "/entrada",
+            post(recibir_correo_externo.layer(limite_entrada)),
+        )
         .route("/buzon", get(consultar_buzon))
         .route("/destinatarios", get(buscar_destinatarios))
         .route("/mensajes", get(listar_mensajes).post(enviar_mensaje))
@@ -34,7 +48,31 @@ pub fn rutas() -> Router<EstadoApp> {
                 .delete(enviar_a_papelera),
         )
         .route("/mensajes/{id}/restaurar", post(restaurar_mensaje))
+        .route("/mensajes/{id}/mover", post(mover_mensaje))
         .route("/mensajes/{id}/hilo", get(consultar_hilo))
+        .route("/carpetas", get(totales_por_carpeta))
+        .route("/buzones", get(listar_buzones).post(crear_buzon))
+        .route("/buzones/{id}", axum::routing::patch(cambiar_estado_buzon))
+        .route("/borradores", post(crear_borrador))
+        .route("/borradores/{id}", put(modificar_borrador))
+        .route("/borradores/{id}/enviar", post(enviar_borrador))
+        .route(
+            "/borradores/{id}/adjuntos",
+            post(adjuntar.layer(DefaultBodyLimit::max(LIMITE_ADJUNTO))),
+        )
+        .route(
+            "/borradores/{id}/adjuntos/{documento}",
+            axum::routing::delete(quitar_adjunto),
+        )
+        .route(
+            "/mensajes/{id}/adjuntos/{documento}",
+            get(descargar_adjunto),
+        )
+        .route("/reglas", get(listar_reglas).post(crear_regla))
+        .route(
+            "/reglas/{id}",
+            axum::routing::patch(modificar_regla).delete(borrar_regla),
+        )
 }
 
 fn servicio(estado: &EstadoApp) -> ServicioCorreo {
@@ -53,11 +91,16 @@ fn id_de(texto: &str) -> Result<u64, ErrorApi> {
 // ---------------------------------------------------------------------------------------------
 
 /// Carpeta del buzón.
-#[derive(Debug, Clone, Copy, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum CarpetaApi {
     Entrada,
     Enviados,
+    Borradores,
+    /// Correo quitado de la entrada o de enviados sin borrarlo ([PROPUESTA], PI-88).
+    Archivo,
+    /// Correo externo que el filtro considera spam (RF-99).
+    Spam,
     Papelera,
 }
 
@@ -66,7 +109,23 @@ impl From<CarpetaApi> for Carpeta {
         match c {
             CarpetaApi::Entrada => Carpeta::Entrada,
             CarpetaApi::Enviados => Carpeta::Enviados,
+            CarpetaApi::Borradores => Carpeta::Borradores,
+            CarpetaApi::Archivo => Carpeta::Archivo,
+            CarpetaApi::Spam => Carpeta::Spam,
             CarpetaApi::Papelera => Carpeta::Papelera,
+        }
+    }
+}
+
+impl From<Carpeta> for CarpetaApi {
+    fn from(c: Carpeta) -> Self {
+        match c {
+            Carpeta::Entrada => CarpetaApi::Entrada,
+            Carpeta::Enviados => CarpetaApi::Enviados,
+            Carpeta::Borradores => CarpetaApi::Borradores,
+            Carpeta::Archivo => CarpetaApi::Archivo,
+            Carpeta::Spam => CarpetaApi::Spam,
+            Carpeta::Papelera => CarpetaApi::Papelera,
         }
     }
 }
@@ -107,10 +166,30 @@ pub struct ConsultaDestinatarios {
     pub buscar: Option<String>,
 }
 
+/// Buzón con el que se trabaja (RF-93).
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ConsultaBuzon {
+    /// Identificador de un buzón de departamento (ver `GET /correo/buzones`). Sin él, el propio.
+    pub buzon: Option<String>,
+}
+
+/// Identificador de buzón: uno que no es un número no puede existir (404).
+fn buzon_de(texto: Option<&str>) -> Result<Option<u64>, ErrorApi> {
+    texto
+        .map(|t| {
+            t.parse()
+                .map_err(|_| ErrorApi(ErrorNucleo::NoEncontrado("buzón".into())))
+        })
+        .transpose()
+}
+
 /// Filtros y página de una carpeta.
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct ConsultaMensajes {
+    /// Identificador de un buzón de departamento. Sin él, el propio (RF-93).
+    pub buzon: Option<String>,
     /// Carpeta. Por defecto, `entrada`.
     pub carpeta: Option<CarpetaApi>,
     /// `true` para ver solo los no leídos.
@@ -138,6 +217,8 @@ pub struct PeticionEnviar {
     pub cuerpo: String,
     /// Identificador del correo del propio buzón al que se responde.
     pub responde_a: Option<String>,
+    /// Buzón de departamento desde el que se escribe (RF-93). Sin él, el propio.
+    pub desde: Option<String>,
 }
 
 /// Correo que alguien de fuera escribe a un trabajador (formulario «Escribir a amaSón»).
@@ -190,10 +271,24 @@ pub struct MensajeApi {
     pub cuerpo: Option<String>,
     /// Momento del envío, en UTC (RFC 3339).
     pub momento: String,
-    /// `entrada`, `enviados` o `papelera`.
+    /// `entrada`, `enviados`, `borradores`, `archivo`, `spam` o `papelera`.
     pub carpeta: String,
+    /// `true` si es un borrador (en «borradores» o descartado a la papelera).
+    pub borrador: bool,
     pub leido: bool,
     pub destacado: bool,
+    /// Ficheros adjuntos; se descargan con `GET /correo/mensajes/{id}/adjuntos/{documento}`.
+    pub adjuntos: Vec<AdjuntoApi>,
+}
+
+/// Fichero adjunto a un correo.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct AdjuntoApi {
+    /// Identificador del documento, como texto.
+    pub id: String,
+    pub nombre: String,
+    pub tipo_mime: String,
+    pub tamano_bytes: u64,
 }
 
 impl From<Mensaje> for MensajeApi {
@@ -210,8 +305,19 @@ impl From<Mensaje> for MensajeApi {
             cuerpo: m.cuerpo,
             momento: m.momento.to_rfc3339_opts(SecondsFormat::Millis, true),
             carpeta: m.carpeta,
+            borrador: m.borrador,
             leido: m.leido,
             destacado: m.destacado,
+            adjuntos: m
+                .adjuntos
+                .into_iter()
+                .map(|a| AdjuntoApi {
+                    id: a.documento_id.to_string(),
+                    nombre: a.nombre,
+                    tipo_mime: a.tipo_mime,
+                    tamano_bytes: a.tamano_bytes,
+                })
+                .collect(),
         }
     }
 }
@@ -244,7 +350,9 @@ pub struct PaginaMensajes {
     responses(
         (status = 202, description = "Correo recibido"),
         (status = 409, description = "El remitente ya tiene una solicitud pendiente con demasiados mensajes", body = crate::error::Problema),
-        (status = 422, description = "Algún dato no es válido; `campo` dice cuál", body = crate::error::Problema)
+        (status = 422, description = "Algún dato no es válido; `campo` dice cuál", body = crate::error::Problema),
+        (status = 429, description = "Demasiados correos desde la misma IP (**[PROVISIONAL]** por defecto, 5 por minuto y 30 por hora); `Retry-After` dice cuántos segundos esperar", body = crate::error::Problema,
+            headers(("Retry-After" = u64, description = "Segundos que hay que esperar antes de reintentar")))
     )
 )]
 pub async fn recibir_correo_externo(
@@ -347,6 +455,7 @@ pub async fn listar_mensajes(
         .listar_carpeta(
             &actual.sesion.sujeto,
             &FiltroCarpeta {
+                buzon: buzon_de(consulta.buzon.as_deref())?,
                 carpeta: consulta.carpeta.map_or(Carpeta::Entrada, Into::into),
                 solo_no_leidos: consulta.no_leidos.unwrap_or(false),
                 buscar: consulta.buscar.as_deref(),
@@ -406,6 +515,7 @@ pub async fn enviar_mensaje(
                 asunto: &peticion.asunto,
                 cuerpo: &peticion.cuerpo,
                 responde_a,
+                desde: buzon_de(peticion.desde.as_deref())?,
             },
         )
         .await?;
@@ -421,7 +531,7 @@ pub async fn enviar_mensaje(
     path = "/api/v1/correo/mensajes/{id}",
     tag = "correo",
     security(("sesion_cookie" = []), ("token_bearer" = [])),
-    params(("id" = String, Path, description = "Identificador del correo")),
+    params(ConsultaBuzon, ("id" = String, Path, description = "Identificador del correo")),
     responses(
         (status = 200, description = "El correo", body = MensajeApi),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
@@ -432,11 +542,16 @@ pub async fn enviar_mensaje(
 pub async fn leer_mensaje(
     State(estado): State<EstadoApp>,
     actual: SesionActual,
+    Consulta(c): Consulta<ConsultaBuzon>,
     Path(id): Path<String>,
 ) -> Result<Json<MensajeApi>, ErrorApi> {
     actual.exigir_contrasena_cambiada()?;
     let mensaje = servicio(&estado)
-        .leer(&actual.sesion.sujeto, id_de(&id)?)
+        .leer(
+            &actual.sesion.sujeto,
+            buzon_de(c.buzon.as_deref())?,
+            id_de(&id)?,
+        )
         .await?;
     Ok(Json(mensaje.into()))
 }
@@ -448,7 +563,7 @@ pub async fn leer_mensaje(
     path = "/api/v1/correo/mensajes/{id}/hilo",
     tag = "correo",
     security(("sesion_cookie" = []), ("token_bearer" = [])),
-    params(("id" = String, Path, description = "Identificador de un correo de la conversación")),
+    params(ConsultaBuzon, ("id" = String, Path, description = "Identificador de un correo de la conversación")),
     responses(
         (status = 200, description = "Correos de la conversación, con su texto", body = [MensajeApi]),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
@@ -459,11 +574,16 @@ pub async fn leer_mensaje(
 pub async fn consultar_hilo(
     State(estado): State<EstadoApp>,
     actual: SesionActual,
+    Consulta(c): Consulta<ConsultaBuzon>,
     Path(id): Path<String>,
 ) -> Result<Json<Vec<MensajeApi>>, ErrorApi> {
     actual.exigir_contrasena_cambiada()?;
     let mensajes = servicio(&estado)
-        .hilo(&actual.sesion.sujeto, id_de(&id)?)
+        .hilo(
+            &actual.sesion.sujeto,
+            buzon_de(c.buzon.as_deref())?,
+            id_de(&id)?,
+        )
         .await?;
     Ok(Json(mensajes.into_iter().map(Into::into).collect()))
 }
@@ -475,7 +595,7 @@ pub async fn consultar_hilo(
     path = "/api/v1/correo/mensajes/{id}",
     tag = "correo",
     security(("sesion_cookie" = []), ("token_bearer" = [])),
-    params(("id" = String, Path, description = "Identificador del correo")),
+    params(ConsultaBuzon, ("id" = String, Path, description = "Identificador del correo")),
     request_body = PeticionMarcar,
     responses(
         (status = 204, description = "Correo marcado"),
@@ -488,6 +608,7 @@ pub async fn consultar_hilo(
 pub async fn marcar_mensaje(
     State(estado): State<EstadoApp>,
     actual: SesionActual,
+    Consulta(c): Consulta<ConsultaBuzon>,
     Path(id): Path<String>,
     Cuerpo(peticion): Cuerpo<PeticionMarcar>,
 ) -> Result<StatusCode, ErrorApi> {
@@ -495,6 +616,7 @@ pub async fn marcar_mensaje(
     servicio(&estado)
         .marcar(
             &actual.sesion.sujeto,
+            buzon_de(c.buzon.as_deref())?,
             id_de(&id)?,
             peticion.leido,
             peticion.destacado,
@@ -511,7 +633,7 @@ pub async fn marcar_mensaje(
     path = "/api/v1/correo/mensajes/{id}",
     tag = "correo",
     security(("sesion_cookie" = []), ("token_bearer" = [])),
-    params(("id" = String, Path, description = "Identificador del correo")),
+    params(ConsultaBuzon, ("id" = String, Path, description = "Identificador del correo")),
     responses(
         (status = 204, description = "Correo en la papelera"),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
@@ -523,11 +645,16 @@ pub async fn marcar_mensaje(
 pub async fn enviar_a_papelera(
     State(estado): State<EstadoApp>,
     actual: SesionActual,
+    Consulta(c): Consulta<ConsultaBuzon>,
     Path(id): Path<String>,
 ) -> Result<StatusCode, ErrorApi> {
     actual.exigir_contrasena_cambiada()?;
     servicio(&estado)
-        .enviar_a_papelera(&actual.sesion.sujeto, id_de(&id)?)
+        .enviar_a_papelera(
+            &actual.sesion.sujeto,
+            buzon_de(c.buzon.as_deref())?,
+            id_de(&id)?,
+        )
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -538,7 +665,7 @@ pub async fn enviar_a_papelera(
     path = "/api/v1/correo/mensajes/{id}/restaurar",
     tag = "correo",
     security(("sesion_cookie" = []), ("token_bearer" = [])),
-    params(("id" = String, Path, description = "Identificador del correo")),
+    params(ConsultaBuzon, ("id" = String, Path, description = "Identificador del correo")),
     responses(
         (status = 204, description = "Correo restaurado"),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
@@ -550,11 +677,884 @@ pub async fn enviar_a_papelera(
 pub async fn restaurar_mensaje(
     State(estado): State<EstadoApp>,
     actual: SesionActual,
+    Consulta(c): Consulta<ConsultaBuzon>,
     Path(id): Path<String>,
 ) -> Result<StatusCode, ErrorApi> {
     actual.exigir_contrasena_cambiada()?;
     servicio(&estado)
-        .restaurar(&actual.sesion.sujeto, id_de(&id)?)
+        .restaurar(
+            &actual.sesion.sujeto,
+            buzon_de(c.buzon.as_deref())?,
+            id_de(&id)?,
+        )
         .await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Carpetas, archivo y spam
+// ---------------------------------------------------------------------------------------------
+
+/// Correos de una carpeta.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct TotalCarpetaApi {
+    pub carpeta: CarpetaApi,
+    pub total: u64,
+    pub no_leidos: u64,
+}
+
+/// Carpeta a la que se mueve un correo.
+#[derive(Deserialize, ToSchema)]
+pub struct PeticionMover {
+    /// Lo recibido: `entrada`, `archivo` o `spam`. Lo enviado: `enviados` o `archivo`.
+    pub carpeta: CarpetaApi,
+}
+
+/// Cuántos correos hay en cada carpeta del buzón y cuántos sin leer
+/// (permiso `correo.mi_buzon_usar`). Vienen todas las carpetas, también las vacías.
+#[utoipa::path(
+    get,
+    path = "/api/v1/correo/carpetas",
+    tag = "correo",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(ConsultaBuzon),
+    responses(
+        (status = 200, description = "Totales de cada carpeta", body = [TotalCarpetaApi]),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin correo corporativo", body = crate::error::Problema)
+    )
+)]
+pub async fn totales_por_carpeta(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Consulta(c): Consulta<ConsultaBuzon>,
+) -> Result<Json<Vec<TotalCarpetaApi>>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let totales = servicio(&estado)
+        .totales(&actual.sesion.sujeto, buzon_de(c.buzon.as_deref())?)
+        .await?;
+    Ok(Json(
+        totales
+            .into_iter()
+            .map(|t| TotalCarpetaApi {
+                carpeta: t.carpeta.into(),
+                total: t.total,
+                no_leidos: t.no_leidos,
+            })
+            .collect(),
+    ))
+}
+
+/// Mueve un correo entre la entrada (o «enviados»), el archivo y el spam
+/// (permiso `correo.mi_buzon_usar`).
+///
+/// Sacar un correo del spam a la entrada es marcarlo como «no es spam». Los borradores y lo que
+/// está en la papelera no se mueven así.
+#[utoipa::path(
+    post,
+    path = "/api/v1/correo/mensajes/{id}/mover",
+    tag = "correo",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(ConsultaBuzon, ("id" = String, Path, description = "Identificador del correo")),
+    request_body = PeticionMover,
+    responses(
+        (status = 204, description = "Correo movido"),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin correo corporativo", body = crate::error::Problema),
+        (status = 404, description = "El correo no está en su buzón", body = crate::error::Problema),
+        (status = 409, description = "Ya está en esa carpeta, o es un borrador o está en la papelera", body = crate::error::Problema),
+        (status = 422, description = "Ese correo no puede ir a esa carpeta", body = crate::error::Problema)
+    )
+)]
+pub async fn mover_mensaje(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Consulta(c): Consulta<ConsultaBuzon>,
+    Path(id): Path<String>,
+    Cuerpo(peticion): Cuerpo<PeticionMover>,
+) -> Result<StatusCode, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    servicio(&estado)
+        .mover_a_carpeta(
+            &actual.sesion.sujeto,
+            buzon_de(c.buzon.as_deref())?,
+            id_de(&id)?,
+            peticion.carpeta.into(),
+        )
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Borradores
+// ---------------------------------------------------------------------------------------------
+
+/// Contenido de un borrador. Todo puede ir vacío; los destinatarios se comprueban al enviarlo.
+#[derive(Deserialize, ToSchema)]
+pub struct PeticionBorrador {
+    #[serde(default)]
+    pub para: Vec<String>,
+    #[serde(default)]
+    pub cc: Vec<String>,
+    #[serde(default)]
+    pub asunto: String,
+    #[serde(default)]
+    pub cuerpo: String,
+    /// Identificador del correo del propio buzón al que responde. Al modificar, hay que
+    /// volver a enviarlo si se quiere conservar.
+    pub responde_a: Option<String>,
+    /// Buzón de departamento en el que se guarda (RF-93). Sin él, el propio. Al modificar se
+    /// usa para localizar el borrador.
+    pub desde: Option<String>,
+}
+
+fn responde_a(texto: Option<&str>) -> Result<Option<u64>, ErrorApi> {
+    match texto {
+        None => Ok(None),
+        Some(t) => t.parse::<u64>().map(Some).map_err(|_| {
+            ErrorApi(ErrorNucleo::validacion(
+                "responde_a",
+                "ese correo no está en tu buzón",
+            ))
+        }),
+    }
+}
+
+/// Guarda un borrador nuevo (permiso `correo.mi_buzon_usar`).
+#[utoipa::path(
+    post,
+    path = "/api/v1/correo/borradores",
+    tag = "correo",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    request_body = PeticionBorrador,
+    responses(
+        (status = 201, description = "Borrador guardado", body = MensajeEnviado),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin correo corporativo", body = crate::error::Problema),
+        (status = 409, description = "El buzón no está activo", body = crate::error::Problema),
+        (status = 422, description = "Algún dato no es válido; `campo` dice cuál", body = crate::error::Problema)
+    )
+)]
+pub async fn crear_borrador(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Cuerpo(p): Cuerpo<PeticionBorrador>,
+) -> Result<Response, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let id = servicio(&estado)
+        .crear_borrador(
+            &actual.sesion.sujeto,
+            &Borrador {
+                para: &p.para,
+                cc: &p.cc,
+                asunto: &p.asunto,
+                cuerpo: &p.cuerpo,
+                responde_a: responde_a(p.responde_a.as_deref())?,
+                desde: buzon_de(p.desde.as_deref())?,
+            },
+        )
+        .await?;
+    let cuerpo = MensajeEnviado { id: id.to_string() };
+    Ok((StatusCode::CREATED, Json(cuerpo)).into_response())
+}
+
+/// Sustituye el contenido de un borrador (permiso `correo.mi_buzon_usar`).
+#[utoipa::path(
+    put,
+    path = "/api/v1/correo/borradores/{id}",
+    tag = "correo",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("id" = String, Path, description = "Identificador del borrador")),
+    request_body = PeticionBorrador,
+    responses(
+        (status = 204, description = "Borrador guardado"),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin correo corporativo", body = crate::error::Problema),
+        (status = 404, description = "No está en su buzón", body = crate::error::Problema),
+        (status = 409, description = "No es un borrador o está en la papelera", body = crate::error::Problema),
+        (status = 422, description = "Algún dato no es válido; `campo` dice cuál", body = crate::error::Problema)
+    )
+)]
+pub async fn modificar_borrador(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(id): Path<String>,
+    Cuerpo(p): Cuerpo<PeticionBorrador>,
+) -> Result<StatusCode, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    servicio(&estado)
+        .modificar_borrador(
+            &actual.sesion.sujeto,
+            id_de(&id)?,
+            &Borrador {
+                para: &p.para,
+                cc: &p.cc,
+                asunto: &p.asunto,
+                cuerpo: &p.cuerpo,
+                responde_a: responde_a(p.responde_a.as_deref())?,
+                desde: buzon_de(p.desde.as_deref())?,
+            },
+        )
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Envía un borrador (permiso `correo.mi_buzon_usar`), con las mismas reglas que un correo
+/// nuevo. El borrador desaparece y el correo queda en «enviados».
+#[utoipa::path(
+    post,
+    path = "/api/v1/correo/borradores/{id}/enviar",
+    tag = "correo",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(ConsultaBuzon, ("id" = String, Path, description = "Identificador del borrador")),
+    responses(
+        (status = 201, description = "Correo enviado; `id` es la copia de «enviados»", body = MensajeEnviado),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin correo corporativo o sin permiso para ese destinatario", body = crate::error::Problema),
+        (status = 404, description = "No está en su buzón", body = crate::error::Problema),
+        (status = 409, description = "No es un borrador, o un buzón no está activo", body = crate::error::Problema),
+        (status = 422, description = "Falta algo (destinatario, texto) o un destinatario no se admite", body = crate::error::Problema)
+    )
+)]
+pub async fn enviar_borrador(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Consulta(c): Consulta<ConsultaBuzon>,
+    Path(id): Path<String>,
+) -> Result<Response, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let id = servicio(&estado)
+        .enviar_borrador(
+            &actual.sesion.sujeto,
+            buzon_de(c.buzon.as_deref())?,
+            id_de(&id)?,
+        )
+        .await?;
+    let cuerpo = MensajeEnviado { id: id.to_string() };
+    Ok((StatusCode::CREATED, Json(cuerpo)).into_response())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Reglas del filtro (RF-99)
+// ---------------------------------------------------------------------------------------------
+
+/// Qué hace una regla.
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AccionReglaApi {
+    /// A la carpeta de spam (si el remitente no está registrado, no abre solicitud).
+    ASpam,
+    /// A la entrada aunque parezca spam.
+    Permitir,
+    /// Se entrega archivado.
+    Archivar,
+    /// Se entrega como leído; se suma a las demás acciones.
+    MarcarLeido,
+    /// No se entrega ni abre solicitud.
+    Bloquear,
+}
+
+impl From<AccionReglaApi> for AccionRegla {
+    fn from(a: AccionReglaApi) -> Self {
+        match a {
+            AccionReglaApi::ASpam => AccionRegla::ASpam,
+            AccionReglaApi::Permitir => AccionRegla::Permitir,
+            AccionReglaApi::Archivar => AccionRegla::Archivar,
+            AccionReglaApi::MarcarLeido => AccionRegla::MarcarLeido,
+            AccionReglaApi::Bloquear => AccionRegla::Bloquear,
+        }
+    }
+}
+
+impl From<AccionRegla> for AccionReglaApi {
+    fn from(a: AccionRegla) -> Self {
+        match a {
+            AccionRegla::ASpam => AccionReglaApi::ASpam,
+            AccionRegla::Permitir => AccionReglaApi::Permitir,
+            AccionRegla::Archivar => AccionReglaApi::Archivar,
+            AccionRegla::MarcarLeido => AccionReglaApi::MarcarLeido,
+            AccionRegla::Bloquear => AccionReglaApi::Bloquear,
+        }
+    }
+}
+
+/// Condición de una regla: se cumple si se cumplen todos los criterios indicados (al menos uno).
+#[derive(Debug, Default, Deserialize, Serialize, ToSchema)]
+pub struct CondicionApi {
+    /// Dirección exacta del remitente.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remitente: Option<String>,
+    /// Dominio del remitente, con sus subdominios.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dominio: Option<String>,
+    /// Texto contenido en el asunto (sin distinguir mayúsculas).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asunto: Option<String>,
+    /// Texto contenido en el cuerpo (sin distinguir mayúsculas).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub texto: Option<String>,
+}
+
+impl CondicionApi {
+    fn validar(&self) -> Result<Condicion, ErrorApi> {
+        Ok(Condicion::nueva(
+            self.remitente.as_deref(),
+            self.dominio.as_deref(),
+            self.asunto.as_deref(),
+            self.texto.as_deref(),
+        )?)
+    }
+}
+
+/// Una regla del filtro.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ReglaApi {
+    pub id: String,
+    pub nombre: String,
+    /// Ausente si la condición guardada no se entiende (la regla no se aplica).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub condicion: Option<CondicionApi>,
+    /// Ausente si la acción guardada no se entiende.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accion: Option<AccionReglaApi>,
+    /// Orden de aplicación: menor primero.
+    pub prioridad: i16,
+    pub activa: bool,
+    /// En UTC (RFC 3339).
+    pub creada_en: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub modificada_en: Option<String>,
+}
+
+impl From<ReglaFiltro> for ReglaApi {
+    fn from(r: ReglaFiltro) -> Self {
+        Self {
+            id: r.id.to_string(),
+            nombre: r.nombre,
+            condicion: r.condicion.map(|c| CondicionApi {
+                remitente: c.remitente,
+                dominio: c.dominio,
+                asunto: c.asunto,
+                texto: c.texto,
+            }),
+            accion: r.accion.map(Into::into),
+            prioridad: r.prioridad,
+            activa: r.activa,
+            creada_en: r.creada_en.to_rfc3339_opts(SecondsFormat::Millis, true),
+            modificada_en: r
+                .modificada_en
+                .map(|m| m.to_rfc3339_opts(SecondsFormat::Millis, true)),
+        }
+    }
+}
+
+/// Regla nueva.
+#[derive(Deserialize, ToSchema)]
+pub struct PeticionRegla {
+    /// Hasta 100 caracteres.
+    pub nombre: String,
+    pub condicion: CondicionApi,
+    pub accion: AccionReglaApi,
+    /// Entre 0 y 1000; menor se aplica antes. Por defecto, 100.
+    pub prioridad: Option<i16>,
+    /// Por defecto, `true`.
+    pub activa: Option<bool>,
+}
+
+/// Cambios en una regla. Lo que no se envía no se toca.
+#[derive(Deserialize, ToSchema)]
+pub struct PeticionCambiosRegla {
+    pub nombre: Option<String>,
+    pub condicion: Option<CondicionApi>,
+    pub accion: Option<AccionReglaApi>,
+    pub prioridad: Option<i16>,
+    pub activa: Option<bool>,
+}
+
+/// Regla recién creada.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ReglaCreada {
+    pub id: String,
+}
+
+fn id_de_regla(texto: &str) -> Result<u64, ErrorApi> {
+    texto
+        .parse()
+        .map_err(|_| ErrorApi(ErrorNucleo::NoEncontrado("regla".into())))
+}
+
+/// Lista las reglas del filtro del correo externo, por orden de aplicación
+/// (permiso `correo.reglas_gestionar`, RF-99).
+#[utoipa::path(
+    get,
+    path = "/api/v1/correo/reglas",
+    tag = "correo",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    responses(
+        (status = 200, description = "Reglas", body = [ReglaApi]),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema)
+    )
+)]
+pub async fn listar_reglas(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+) -> Result<Json<Vec<ReglaApi>>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let reglas = servicio(&estado)
+        .listar_reglas(&actual.sesion.sujeto)
+        .await?;
+    Ok(Json(reglas.into_iter().map(Into::into).collect()))
+}
+
+/// Crea una regla del filtro (permiso `correo.reglas_gestionar`, RF-99).
+#[utoipa::path(
+    post,
+    path = "/api/v1/correo/reglas",
+    tag = "correo",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    request_body = PeticionRegla,
+    responses(
+        (status = 201, description = "Regla creada", body = ReglaCreada),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 422, description = "Algún dato no es válido; `campo` dice cuál", body = crate::error::Problema)
+    )
+)]
+pub async fn crear_regla(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Cuerpo(p): Cuerpo<PeticionRegla>,
+) -> Result<Response, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let id = servicio(&estado)
+        .crear_regla(
+            &actual.sesion.sujeto,
+            &NuevaRegla {
+                nombre: &p.nombre,
+                condicion: p.condicion.validar()?,
+                accion: p.accion.into(),
+                prioridad: p.prioridad,
+                activa: p.activa,
+            },
+        )
+        .await?;
+    let cuerpo = ReglaCreada { id: id.to_string() };
+    Ok((StatusCode::CREATED, Json(cuerpo)).into_response())
+}
+
+/// Cambia una regla del filtro; para dejar de aplicarla sin borrarla, `activa: false`
+/// (permiso `correo.reglas_gestionar`, RF-99).
+#[utoipa::path(
+    patch,
+    path = "/api/v1/correo/reglas/{id}",
+    tag = "correo",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("id" = String, Path, description = "Identificador de la regla")),
+    request_body = PeticionCambiosRegla,
+    responses(
+        (status = 204, description = "Regla cambiada"),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "No existe", body = crate::error::Problema),
+        (status = 422, description = "Algún dato no es válido; `campo` dice cuál", body = crate::error::Problema)
+    )
+)]
+pub async fn modificar_regla(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(id): Path<String>,
+    Cuerpo(p): Cuerpo<PeticionCambiosRegla>,
+) -> Result<StatusCode, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let condicion = p
+        .condicion
+        .as_ref()
+        .map(CondicionApi::validar)
+        .transpose()?;
+    servicio(&estado)
+        .modificar_regla(
+            &actual.sesion.sujeto,
+            id_de_regla(&id)?,
+            &CambiosRegla {
+                nombre: p.nombre.as_deref(),
+                condicion,
+                accion: p.accion.map(Into::into),
+                prioridad: p.prioridad,
+                activa: p.activa,
+            },
+        )
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Borra una regla del filtro (permiso `correo.reglas_gestionar`, RF-99). Queda en la auditoría.
+#[utoipa::path(
+    delete,
+    path = "/api/v1/correo/reglas/{id}",
+    tag = "correo",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("id" = String, Path, description = "Identificador de la regla")),
+    responses(
+        (status = 204, description = "Regla borrada"),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "No existe", body = crate::error::Problema)
+    )
+)]
+pub async fn borrar_regla(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(id): Path<String>,
+) -> Result<StatusCode, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    servicio(&estado)
+        .borrar_regla(&actual.sesion.sujeto, id_de_regla(&id)?)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Buzones de departamento (RF-93, PI-87)
+// ---------------------------------------------------------------------------------------------
+
+/// Departamento dueño de un buzón.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct DepartamentoBuzonApi {
+    pub codigo: String,
+    pub nombre: String,
+}
+
+/// Un buzón con el que puede trabajar el usuario.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct BuzonAccesibleApi {
+    /// Identificador, como texto: es el parámetro `buzon` de las demás rutas.
+    pub id: String,
+    pub direccion: String,
+    /// Ausente en el buzón personal.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub departamento: Option<DepartamentoBuzonApi>,
+    /// `activo`, `suspendido` o `baja`.
+    pub estado: String,
+    /// Correos sin leer en la bandeja de entrada.
+    pub no_leidos: u64,
+}
+
+/// Buzón de departamento nuevo.
+#[derive(Deserialize, ToSchema)]
+pub struct PeticionBuzon {
+    /// Código del departamento, por ejemplo `VENT`.
+    pub departamento: String,
+    /// Dirección del buzón, por ejemplo `ventas@amason.example`.
+    pub direccion: String,
+}
+
+/// Estado de un buzón.
+#[derive(Debug, Clone, Copy, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum EstadoBuzonApi {
+    Activo,
+    Suspendido,
+    Baja,
+}
+
+/// Cambio de estado de un buzón.
+#[derive(Deserialize, ToSchema)]
+pub struct PeticionEstadoBuzon {
+    pub estado: EstadoBuzonApi,
+}
+
+/// Buzones con los que puede trabajar el usuario: el suyo (si ya existe) y los de sus
+/// departamentos (permisos `correo.mi_buzon_usar` y `correo.buzon_departamento_usar`, RF-93).
+#[utoipa::path(
+    get,
+    path = "/api/v1/correo/buzones",
+    tag = "correo",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    responses(
+        (status = 200, description = "Buzones accesibles", body = [BuzonAccesibleApi]),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin correo corporativo", body = crate::error::Problema)
+    )
+)]
+pub async fn listar_buzones(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+) -> Result<Json<Vec<BuzonAccesibleApi>>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let buzones = servicio(&estado).mis_buzones(&actual.sesion.sujeto).await?;
+    Ok(Json(
+        buzones
+            .into_iter()
+            .map(|b| BuzonAccesibleApi {
+                id: b.id.to_string(),
+                direccion: b.direccion,
+                departamento: b.departamento.map(|d| DepartamentoBuzonApi {
+                    codigo: d.codigo,
+                    nombre: d.nombre,
+                }),
+                estado: b.estado,
+                no_leidos: b.no_leidos,
+            })
+            .collect(),
+    ))
+}
+
+/// Crea el buzón de un departamento (permiso `correo.cuentas_gestionar`, RF-93, PI-87).
+#[utoipa::path(
+    post,
+    path = "/api/v1/correo/buzones",
+    tag = "correo",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    request_body = PeticionBuzon,
+    responses(
+        (status = 201, description = "Buzón creado", body = MensajeEnviado),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 409, description = "La dirección es de un trabajador o de otro buzón", body = crate::error::Problema),
+        (status = 422, description = "Departamento o dirección no válidos", body = crate::error::Problema)
+    )
+)]
+pub async fn crear_buzon(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Cuerpo(p): Cuerpo<PeticionBuzon>,
+) -> Result<Response, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let id = servicio(&estado)
+        .crear_buzon_de_departamento(&actual.sesion.sujeto, &p.departamento, &p.direccion)
+        .await?;
+    let cuerpo = MensajeEnviado { id: id.to_string() };
+    Ok((StatusCode::CREATED, Json(cuerpo)).into_response())
+}
+
+/// Activa, suspende o da de baja un buzón, personal o de departamento
+/// (permiso `correo.cuentas_gestionar`, PI-87). Su correo se conserva (RNF-08).
+#[utoipa::path(
+    patch,
+    path = "/api/v1/correo/buzones/{id}",
+    tag = "correo",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("id" = String, Path, description = "Identificador del buzón")),
+    request_body = PeticionEstadoBuzon,
+    responses(
+        (status = 204, description = "Estado cambiado"),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "No existe", body = crate::error::Problema),
+        (status = 409, description = "Ya estaba en ese estado", body = crate::error::Problema)
+    )
+)]
+pub async fn cambiar_estado_buzon(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(id): Path<String>,
+    Cuerpo(p): Cuerpo<PeticionEstadoBuzon>,
+) -> Result<StatusCode, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let id = buzon_de(Some(&id))?.unwrap_or_default();
+    servicio(&estado)
+        .cambiar_estado_de_buzon(
+            &actual.sesion.sujeto,
+            id,
+            match p.estado {
+                EstadoBuzonApi::Activo => EstadoBuzon::Activo,
+                EstadoBuzonApi::Suspendido => EstadoBuzon::Suspendido,
+                EstadoBuzonApi::Baja => EstadoBuzon::Baja,
+            },
+        )
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Adjuntos (guardados en la gestión documental)
+// ---------------------------------------------------------------------------------------------
+
+/// Tamaño máximo de una subida de adjunto: el total que admite un correo
+/// (**[PROVISIONAL]**, PI-88).
+pub const LIMITE_ADJUNTO: usize = MAXIMO_ADJUNTOS_BYTES as usize;
+
+/// Datos de un adjunto que se sube.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ConsultaAdjunto {
+    /// Nombre del fichero, con su extensión.
+    pub nombre: String,
+    /// Buzón de departamento del borrador. Sin él, el propio.
+    pub buzon: Option<String>,
+}
+
+/// Adjunta un fichero a un borrador (RF-93, PI-88).
+///
+/// El fichero va tal cual en el cuerpo, con su tipo en `Content-Type`, y su nombre en la URL. Se
+/// guarda en la gestión documental. Un correo admite hasta 20 adjuntos y 25 MB en total
+/// (**[PROVISIONAL]**). Para enviar adjuntos se usa siempre un borrador.
+#[utoipa::path(
+    post,
+    path = "/api/v1/correo/borradores/{id}/adjuntos",
+    tag = "correo",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("id" = String, Path, description = "Identificador del borrador"), ConsultaAdjunto),
+    request_body(content = crate::docs::Fichero, description = "Contenido del fichero", content_type = "application/octet-stream"),
+    responses(
+        (status = 201, description = "Adjuntado; `id` es el del documento", body = MensajeEnviado),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin correo corporativo o sin acceso al buzón", body = crate::error::Problema),
+        (status = 404, description = "El borrador no está en el buzón", body = crate::error::Problema),
+        (status = 409, description = "No es un borrador o el buzón no está activo", body = crate::error::Problema),
+        (status = 413, description = "El fichero supera el máximo", body = crate::error::Problema),
+        (status = 422, description = "Nombre no válido, fichero vacío o demasiados adjuntos", body = crate::error::Problema)
+    )
+)]
+pub async fn adjuntar(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(id): Path<String>,
+    Consulta(c): Consulta<ConsultaAdjunto>,
+    cabeceras: HeaderMap,
+    cuerpo: Result<Bytes, BytesRejection>,
+) -> Result<Response, Response> {
+    actual
+        .exigir_contrasena_cambiada()
+        .map_err(IntoResponse::into_response)?;
+    let datos = match cuerpo {
+        Ok(b) => b,
+        Err(r) if r.status() == StatusCode::PAYLOAD_TOO_LARGE => {
+            return Err(crate::error::problema(
+                StatusCode::PAYLOAD_TOO_LARGE,
+                "demasiado_grande",
+                "Los adjuntos de un correo no pueden pasar de 25 MB en total",
+                Some("adjunto".into()),
+            ));
+        }
+        Err(r) => {
+            return Err(crate::error::problema(
+                r.status(),
+                "cuerpo_no_valido",
+                &r.body_text(),
+                Some("adjunto".into()),
+            ));
+        }
+    };
+    let resultado: Result<u64, ErrorApi> = async {
+        Ok(servicio(&estado)
+            .adjuntar(
+                &actual.sesion.sujeto,
+                buzon_de(c.buzon.as_deref())?,
+                id_de(&id)?,
+                &crate::docs::almacen(),
+                &FicheroAdjunto {
+                    nombre: &c.nombre,
+                    tipo_mime: crate::docs::tipo_de(&cabeceras),
+                    contenido: &datos,
+                },
+            )
+            .await?)
+    }
+    .await;
+    match resultado {
+        Ok(doc) => Ok((
+            StatusCode::CREATED,
+            Json(MensajeEnviado {
+                id: doc.to_string(),
+            }),
+        )
+            .into_response()),
+        Err(e) => Err(e.into_response()),
+    }
+}
+
+/// Quita un adjunto de un borrador. El documento se conserva en la gestión documental (RNF-08).
+#[utoipa::path(
+    delete,
+    path = "/api/v1/correo/borradores/{id}/adjuntos/{documento}",
+    tag = "correo",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(
+        ("id" = String, Path, description = "Identificador del borrador"),
+        ("documento" = String, Path, description = "Identificador del documento adjunto"),
+        ConsultaBuzon
+    ),
+    responses(
+        (status = 204, description = "Adjunto quitado"),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin acceso al buzón", body = crate::error::Problema),
+        (status = 404, description = "El borrador o el adjunto no existen", body = crate::error::Problema),
+        (status = 409, description = "No es un borrador", body = crate::error::Problema)
+    )
+)]
+pub async fn quitar_adjunto(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Consulta(c): Consulta<ConsultaBuzon>,
+    Path((id, documento)): Path<(String, String)>,
+) -> Result<StatusCode, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let documento = documento
+        .parse()
+        .map_err(|_| ErrorApi(ErrorNucleo::NoEncontrado("adjunto".into())))?;
+    servicio(&estado)
+        .quitar_adjunto(
+            &actual.sesion.sujeto,
+            buzon_de(c.buzon.as_deref())?,
+            id_de(&id)?,
+            documento,
+        )
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Descarga un adjunto de un correo del buzón: quien ve el correo ve sus adjuntos. Se comprueba
+/// la huella del fichero (RNF-08).
+#[utoipa::path(
+    get,
+    path = "/api/v1/correo/mensajes/{id}/adjuntos/{documento}",
+    tag = "correo",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(
+        ("id" = String, Path, description = "Identificador del correo"),
+        ("documento" = String, Path, description = "Identificador del documento adjunto"),
+        ConsultaBuzon
+    ),
+    responses(
+        (status = 200, description = "Contenido, con su tipo en Content-Type y su nombre en Content-Disposition", content_type = "application/octet-stream", body = crate::docs::Fichero),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin acceso al buzón", body = crate::error::Problema),
+        (status = 404, description = "El correo o el adjunto no existen", body = crate::error::Problema)
+    )
+)]
+pub async fn descargar_adjunto(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Consulta(c): Consulta<ConsultaBuzon>,
+    Path((id, documento)): Path<(String, String)>,
+) -> Result<Response, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let documento = documento
+        .parse()
+        .map_err(|_| ErrorApi(ErrorNucleo::NoEncontrado("adjunto".into())))?;
+    let (ficha, contenido) = servicio(&estado)
+        .descargar_adjunto(
+            &actual.sesion.sujeto,
+            buzon_de(c.buzon.as_deref())?,
+            id_de(&id)?,
+            documento,
+            &crate::docs::almacen(),
+        )
+        .await?;
+    let tipo = HeaderValue::from_str(&ficha.tipo_mime)
+        .unwrap_or_else(|_| HeaderValue::from_static("application/octet-stream"));
+    let mut r = (StatusCode::OK, contenido).into_response();
+    let h = r.headers_mut();
+    h.insert(header::CONTENT_TYPE, tipo);
+    h.insert(
+        header::CONTENT_DISPOSITION,
+        crate::docs::disposicion(&ficha.nombre),
+    );
+    h.insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("private, no-store"),
+    );
+    Ok(r)
 }

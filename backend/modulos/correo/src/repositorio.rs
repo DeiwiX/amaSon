@@ -20,20 +20,146 @@ pub struct FilaBuzon {
     pub id: u64,
     pub direccion: String,
     pub estado: String,
+    /// Titular, si es personal.
+    pub usuario_id: Option<u64>,
+    /// Departamento, si es de departamento (RF-93).
+    pub departamento_id: Option<u64>,
 }
+
+const SELECT_BUZON: &str = "SELECT id, direccion, CAST(estado AS CHAR) AS estado, usuario_id, \
+     departamento_id FROM correo_buzon";
 
 /// Buzón personal de un usuario, si ya existe.
 pub async fn buzon_de_usuario(
     conexion: &mut MySqlConnection,
     usuario_id: u64,
 ) -> Resultado<Option<FilaBuzon>> {
-    Ok(sqlx::query_as::<_, FilaBuzon>(
-        "SELECT id, direccion, CAST(estado AS CHAR) AS estado FROM correo_buzon \
-         WHERE usuario_id = ? ORDER BY id LIMIT 1",
+    let mut consulta = QueryBuilder::new(SELECT_BUZON);
+    consulta
+        .push(" WHERE usuario_id = ")
+        .push_bind(usuario_id)
+        .push(" ORDER BY id LIMIT 1");
+    Ok(consulta
+        .build_query_as::<FilaBuzon>()
+        .fetch_optional(conexion)
+        .await?)
+}
+
+/// Un buzón por su identificador.
+pub async fn buzon_por_id(conexion: &mut MySqlConnection, id: u64) -> Resultado<Option<FilaBuzon>> {
+    let mut consulta = QueryBuilder::new(SELECT_BUZON);
+    consulta.push(" WHERE id = ").push_bind(id);
+    Ok(consulta
+        .build_query_as::<FilaBuzon>()
+        .fetch_optional(conexion)
+        .await?)
+}
+
+/// El buzón de departamento con esa dirección, si existe.
+pub async fn buzon_de_departamento_por_direccion(
+    conexion: &mut MySqlConnection,
+    direccion: &str,
+) -> Resultado<Option<FilaBuzon>> {
+    let mut consulta = QueryBuilder::new(SELECT_BUZON);
+    consulta
+        .push(" WHERE departamento_id IS NOT NULL AND direccion = ")
+        .push_bind(direccion.to_string());
+    Ok(consulta
+        .build_query_as::<FilaBuzon>()
+        .fetch_optional(conexion)
+        .await?)
+}
+
+/// Buzones de departamento, por dirección. Con `departamentos`, solo los de esos.
+pub async fn buzones_de_departamento(
+    conexion: &mut MySqlConnection,
+    departamentos: Option<&[u64]>,
+) -> Resultado<Vec<FilaBuzon>> {
+    let mut consulta = QueryBuilder::new(SELECT_BUZON);
+    consulta.push(" WHERE departamento_id IS NOT NULL");
+    if let Some(ids) = departamentos {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        consulta.push(" AND departamento_id IN (");
+        let mut lista = consulta.separated(", ");
+        for id in ids {
+            lista.push_bind(*id);
+        }
+        consulta.push(")");
+    }
+    consulta.push(" ORDER BY direccion");
+    Ok(consulta
+        .build_query_as::<FilaBuzon>()
+        .fetch_all(conexion)
+        .await?)
+}
+
+/// Buzones de departamento activos cuya dirección contiene el texto.
+pub async fn buscar_buzones_de_departamento(
+    conexion: &mut MySqlConnection,
+    texto: Option<&str>,
+    limite: u32,
+) -> Resultado<Vec<FilaBuzon>> {
+    let mut consulta = QueryBuilder::new(SELECT_BUZON);
+    consulta.push(" WHERE departamento_id IS NOT NULL AND estado = 'activo'");
+    if let Some(t) = texto {
+        let patron = format!(
+            "%{}%",
+            t.replace('\\', "\\\\")
+                .replace('%', "\\%")
+                .replace('_', "\\_")
+        );
+        consulta.push(" AND direccion LIKE ").push_bind(patron);
+    }
+    consulta
+        .push(" ORDER BY direccion LIMIT ")
+        .push_bind(limite);
+    Ok(consulta
+        .build_query_as::<FilaBuzon>()
+        .fetch_all(conexion)
+        .await?)
+}
+
+/// Crea un buzón de departamento. Devuelve `None` si la dirección ya está en uso.
+pub async fn crear_buzon_de_departamento(
+    conexion: &mut MySqlConnection,
+    direccion: &str,
+    departamento_id: u64,
+    creado_por: u64,
+) -> Resultado<Option<u64>> {
+    let r = sqlx::query(
+        "INSERT INTO correo_buzon (direccion, departamento_id, creado_por) VALUES (?, ?, ?)",
     )
-    .bind(usuario_id)
-    .fetch_optional(conexion)
-    .await?)
+    .bind(direccion)
+    .bind(departamento_id)
+    .bind(creado_por)
+    .execute(conexion)
+    .await;
+    match r {
+        Ok(r) => Ok(Some(r.last_insert_id())),
+        Err(sqlx::Error::Database(e)) if e.is_unique_violation() => Ok(None),
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// Cambia el estado de un buzón (`activo`, `suspendido` o `baja`).
+pub async fn cambiar_estado_de_buzon(
+    conexion: &mut MySqlConnection,
+    buzon_id: u64,
+    estado: &str,
+    por: u64,
+) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE correo_buzon SET estado = ?, actualizado_en = UTC_TIMESTAMP(3), \
+         actualizado_por = ? WHERE id = ?",
+    )
+    .bind(estado)
+    .bind(por)
+    .bind(buzon_id)
+    .execute(conexion)
+    .await?;
+    Ok(())
 }
 
 /// Crea el buzón personal de un usuario. Devuelve `None` si la dirección ya está en uso.
@@ -136,6 +262,8 @@ pub struct DatosMensaje<'a> {
     pub momento: DateTime<Utc>,
     pub carpeta: &'a str,
     pub leido: bool,
+    /// Puntuación del filtro de spam; solo en el correo externo (RF-99).
+    pub puntuacion_spam: Option<f64>,
     /// Trabajador que lo envía; `None` si llega de fuera.
     pub creado_por: Option<u64>,
 }
@@ -144,7 +272,8 @@ pub struct DatosMensaje<'a> {
 pub async fn crear_mensaje(conexion: &mut MySqlConnection, d: &DatosMensaje<'_>) -> Resultado<u64> {
     let r = sqlx::query(
         "INSERT INTO correo_mensaje (buzon_id, sentido, message_id, hilo_id, asunto, cuerpo, \
-         momento, carpeta, leido, creado_por) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         momento, carpeta, leido, puntuacion_spam, creado_por) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(d.buzon_id)
     .bind(d.sentido)
@@ -155,6 +284,7 @@ pub async fn crear_mensaje(conexion: &mut MySqlConnection, d: &DatosMensaje<'_>)
     .bind(d.momento)
     .bind(d.carpeta)
     .bind(d.leido)
+    .bind(d.puntuacion_spam.map(|p| p.clamp(0.0, 999.99)))
     .bind(d.creado_por)
     .execute(conexion)
     .await?;
@@ -373,4 +503,248 @@ pub async fn contar_no_leidos(conexion: &mut MySqlConnection, buzon_id: u64) -> 
     .fetch_one(conexion)
     .await?;
     Ok(u64::try_from(n).unwrap_or(0))
+}
+
+/// Total de correos y de no leídos de cada carpeta de un buzón (solo las que tienen alguno).
+pub async fn totales_por_carpeta(
+    conexion: &mut MySqlConnection,
+    buzon_id: u64,
+) -> Resultado<Vec<(String, u64, u64)>> {
+    let filas: Vec<(String, i64, i64)> = sqlx::query_as(
+        "SELECT CAST(carpeta AS CHAR), COUNT(*), CAST(SUM(leido = FALSE) AS SIGNED) \
+         FROM correo_mensaje WHERE buzon_id = ? GROUP BY carpeta",
+    )
+    .bind(buzon_id)
+    .fetch_all(conexion)
+    .await?;
+    Ok(filas
+        .into_iter()
+        .map(|(c, t, n)| {
+            (
+                c,
+                u64::try_from(t).unwrap_or(0),
+                u64::try_from(n).unwrap_or(0),
+            )
+        })
+        .collect())
+}
+
+/// Cambia el asunto, el texto, la conversación y el momento de un borrador.
+pub async fn actualizar_borrador(
+    conexion: &mut MySqlConnection,
+    mensaje_id: u64,
+    asunto: &str,
+    cuerpo: &str,
+    hilo_id: Option<&str>,
+    momento: DateTime<Utc>,
+    por: u64,
+) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE correo_mensaje SET asunto = ?, cuerpo = ?, hilo_id = ?, momento = ?, \
+         actualizado_en = UTC_TIMESTAMP(3), actualizado_por = ? WHERE id = ?",
+    )
+    .bind(asunto)
+    .bind(cuerpo)
+    .bind(hilo_id)
+    .bind(momento)
+    .bind(por)
+    .bind(mensaje_id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+/// Quita el remitente y los destinatarios de una copia (para volver a guardarlos).
+pub async fn borrar_participantes(
+    conexion: &mut MySqlConnection,
+    mensaje_id: u64,
+) -> Resultado<()> {
+    sqlx::query("DELETE FROM correo_participante WHERE mensaje_id = ?")
+        .bind(mensaje_id)
+        .execute(conexion)
+        .await?;
+    Ok(())
+}
+
+/// Borra una copia. Solo se usa con los borradores que se acaban de enviar: el correo queda
+/// guardado en «enviados» (RNF-08).
+pub async fn borrar_mensaje(conexion: &mut MySqlConnection, mensaje_id: u64) -> Resultado<()> {
+    sqlx::query("DELETE FROM correo_mensaje WHERE id = ? AND carpeta = 'borradores'")
+        .bind(mensaje_id)
+        .execute(conexion)
+        .await?;
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Reglas del filtro (RF-99)
+// ---------------------------------------------------------------------------------------------
+
+/// Regla guardada.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaRegla {
+    pub id: u64,
+    pub nombre: String,
+    /// JSON.
+    pub condicion: String,
+    pub accion: String,
+    pub prioridad: i16,
+    pub activa: bool,
+    pub creado_en: DateTime<Utc>,
+    pub actualizado_en: Option<DateTime<Utc>>,
+}
+
+const SELECT_REGLA: &str = "SELECT id, nombre, condicion, CAST(accion AS CHAR) AS accion, \
+     prioridad, activa, creado_en, actualizado_en FROM correo_regla";
+
+/// Reglas globales (sin buzón), por prioridad. Con `solo_activas`, solo las que se aplican.
+pub async fn reglas_globales(
+    conexion: &mut MySqlConnection,
+    solo_activas: bool,
+) -> Resultado<Vec<FilaRegla>> {
+    let mut consulta = QueryBuilder::new(SELECT_REGLA);
+    consulta.push(" WHERE buzon_id IS NULL");
+    if solo_activas {
+        consulta.push(" AND activa = TRUE");
+    }
+    consulta.push(" ORDER BY prioridad, id");
+    Ok(consulta
+        .build_query_as::<FilaRegla>()
+        .fetch_all(conexion)
+        .await?)
+}
+
+/// Una regla global, bloqueada hasta el final de la transacción.
+pub async fn regla_global_bloqueando(
+    conexion: &mut MySqlConnection,
+    id: u64,
+) -> Resultado<Option<FilaRegla>> {
+    let mut consulta = QueryBuilder::new(SELECT_REGLA);
+    consulta
+        .push(" WHERE buzon_id IS NULL AND id = ")
+        .push_bind(id)
+        .push(" FOR UPDATE");
+    Ok(consulta
+        .build_query_as::<FilaRegla>()
+        .fetch_optional(conexion)
+        .await?)
+}
+
+/// Datos de una regla que se guarda.
+#[derive(Debug, Clone)]
+pub struct DatosRegla<'a> {
+    pub nombre: &'a str,
+    /// JSON.
+    pub condicion: &'a str,
+    pub accion: &'a str,
+    pub prioridad: i16,
+    pub activa: bool,
+}
+
+/// Crea una regla global y devuelve su identificador.
+pub async fn crear_regla(
+    conexion: &mut MySqlConnection,
+    d: &DatosRegla<'_>,
+    por: u64,
+) -> Resultado<u64> {
+    let r = sqlx::query(
+        "INSERT INTO correo_regla (buzon_id, nombre, condicion, accion, prioridad, activa, \
+         creado_por) VALUES (NULL, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(d.nombre)
+    .bind(d.condicion)
+    .bind(d.accion)
+    .bind(d.prioridad)
+    .bind(d.activa)
+    .bind(por)
+    .execute(conexion)
+    .await?;
+    Ok(r.last_insert_id())
+}
+
+/// Sustituye los datos de una regla.
+pub async fn modificar_regla(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    d: &DatosRegla<'_>,
+    por: u64,
+) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE correo_regla SET nombre = ?, condicion = ?, accion = ?, prioridad = ?, \
+         activa = ?, actualizado_en = UTC_TIMESTAMP(3), actualizado_por = ? WHERE id = ?",
+    )
+    .bind(d.nombre)
+    .bind(d.condicion)
+    .bind(d.accion)
+    .bind(d.prioridad)
+    .bind(d.activa)
+    .bind(por)
+    .bind(id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+/// Borra una regla. Las reglas son configuración: su historia queda en la auditoría.
+pub async fn borrar_regla(conexion: &mut MySqlConnection, id: u64) -> Resultado<()> {
+    sqlx::query("DELETE FROM correo_regla WHERE id = ?")
+        .bind(id)
+        .execute(conexion)
+        .await?;
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Adjuntos (guardados en la gestión documental)
+// ---------------------------------------------------------------------------------------------
+
+/// Adjunto de una copia: (mensaje, documento).
+pub async fn adjuntos_de(
+    conexion: &mut MySqlConnection,
+    mensajes: &[u64],
+) -> Resultado<Vec<(u64, u64)>> {
+    if mensajes.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut consulta = QueryBuilder::new(
+        "SELECT mensaje_id, documento_id FROM correo_adjunto WHERE mensaje_id IN (",
+    );
+    let mut lista = consulta.separated(", ");
+    for id in mensajes {
+        lista.push_bind(*id);
+    }
+    consulta.push(") ORDER BY id");
+    Ok(consulta
+        .build_query_as::<(u64, u64)>()
+        .fetch_all(conexion)
+        .await?)
+}
+
+/// Une un documento a una copia.
+pub async fn crear_adjunto(
+    conexion: &mut MySqlConnection,
+    mensaje_id: u64,
+    documento_id: u64,
+) -> Resultado<()> {
+    sqlx::query("INSERT INTO correo_adjunto (mensaje_id, documento_id) VALUES (?, ?)")
+        .bind(mensaje_id)
+        .bind(documento_id)
+        .execute(conexion)
+        .await?;
+    Ok(())
+}
+
+/// Quita un documento de una copia. Devuelve `false` si no estaba. El documento se conserva en
+/// la gestión documental (RNF-08).
+pub async fn quitar_adjunto(
+    conexion: &mut MySqlConnection,
+    mensaje_id: u64,
+    documento_id: u64,
+) -> Resultado<bool> {
+    let r = sqlx::query("DELETE FROM correo_adjunto WHERE mensaje_id = ? AND documento_id = ?")
+        .bind(mensaje_id)
+        .bind(documento_id)
+        .execute(conexion)
+        .await?;
+    Ok(r.rows_affected() > 0)
 }

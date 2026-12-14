@@ -11,8 +11,8 @@
 //!   (RF-95). Rechazarla exige un motivo. Siempre lo decide una persona (RN-16).
 //!
 //! El resultado queda escrito en la conversación; el aviso al solicitante saldrá por el módulo
-//! de notificaciones cuando exista. Los puntos de recogida se aprobarán cuando su módulo tenga
-//! casos de uso.
+//! de notificaciones cuando exista. Las solicitudes de puntos de recogida se aceptan desde el
+//! módulo `puntos`, que da de alta el punto en la misma operación (RN-13; ver [`crate::interfaz`]).
 
 use chrono::{DateTime, Utc};
 use ident::interfaz;
@@ -459,7 +459,7 @@ impl ServicioTerceros {
         }
         if aprobacion.tipo == TipoSolicitud::PuntoRecogida {
             return Err(ErrorNucleo::Conflicto(
-                "todavía no se pueden aprobar puntos de recogida".into(),
+                "los puntos de recogida se aceptan desde el módulo de puntos de recogida".into(),
             ));
         }
         let solicitud = self.pendiente(&mut tx, id).await?;

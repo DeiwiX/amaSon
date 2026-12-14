@@ -2,6 +2,10 @@
 <div class="menu">
   <a class="item" routerLink="/panel" routerLinkActive="current" [routerLinkActiveOptions]="exactWithFragment" ariaCurrentWhenActive="page" title="Mi panel">
     <app-icon name="dashboard" /><span class="label">Mi panel</span></a>
+  @if (auth.canUseReparto()) {
+    <a class="item" routerLink="/reparto" routerLinkActive="current" ariaCurrentWhenActive="page" title="Mi reparto">
+      <app-icon name="route" /><span class="label">Mi reparto</span></a>
+  }
   @if (auth.canUseMail()) {
     <a class="item" routerLink="/correo" routerLinkActive="current" ariaCurrentWhenActive="page" title="Correo">
       <app-icon name="mail" /><span class="grow label">Correo</span>

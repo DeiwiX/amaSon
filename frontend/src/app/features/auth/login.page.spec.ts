@@ -1,0 +1,84 @@
+import { MOCK_SETUP } from '../../core/mock/mock-setup';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
+import { provideApi } from '../../core/api/provide-api';
+import { MockBackend } from '../../core/mock/mock-backend';
+import { MOCK_PASSWORD, MOCK_USERS } from '../../core/mock/mock-data';
+import { LoginPage } from './login.page';
+
+/** QA · Inicio de sesión: validación, error, destino y accesibilidad básica (RF-94, RNF-01). */
+describe('LoginPage (QA)', () => {
+  beforeEach(() => {
+    // Los datos simulados son compartidos y el simulado los cambia: se deja a Nerea como recién dada de alta.
+    MOCK_USERS.find((u) => u.email === 'nerea.castro@amason.es')!.mustChangePassword = true;
+    TestBed.configureTestingModule({
+      imports: [LoginPage],
+      providers: [provideRouter([]), provideApi({ production: false, apiBaseUrl: '/api/v1', mockBackend: MOCK_SETUP })],
+    });
+    TestBed.inject(MockBackend).latencyMs = 0;
+  });
+
+  function montar() {
+    const fixture = TestBed.createComponent(LoginPage);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const escribir = (id: string, valor: string) => {
+      const input = el.querySelector<HTMLInputElement>(`#${id}`)!;
+      input.value = valor;
+      input.dispatchEvent(new Event('input'));
+    };
+    const enviar = async () => {
+      el.querySelector('form')!.dispatchEvent(new Event('submit'));
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+    const alerta = () => el.querySelector('[role="alert"]')?.textContent?.trim();
+    return { fixture, el, escribir, enviar, alerta };
+  }
+
+  it('sin correo o contraseña avisa y no llama al servidor', async () => {
+    const { enviar, alerta } = montar();
+    const navegar = vi.spyOn(TestBed.inject(Router), 'navigateByUrl');
+    await enviar();
+    expect(alerta()).toBe('Escribe tu correo y tu contraseña.');
+    expect(navegar).not.toHaveBeenCalled();
+  });
+
+  it('con la contraseña mal muestra el error y vuelve a habilitar el botón', async () => {
+    const { el, escribir, enviar, alerta } = montar();
+    escribir('email', 'ernesto.cazzo@amason.es');
+    escribir('password', 'no-es-la-buena');
+    await enviar();
+    expect(alerta()).toBeTruthy();
+    expect(el.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(false);
+  });
+
+  it('con la contraseña inicial manda a cambiarla', async () => {
+    const { escribir, enviar } = montar();
+    const navegar = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    escribir('email', 'nerea.castro@amason.es');
+    escribir('password', MOCK_PASSWORD);
+    await enviar();
+    expect(navegar).toHaveBeenCalledWith('/cambiar-contrasena');
+  });
+
+  it('vuelve a la página que se pedía (returnUrl)', async () => {
+    const { fixture, escribir, enviar } = montar();
+    fixture.componentRef.setInput('returnUrl', '/correo');
+    const navegar = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    escribir('email', 'ernesto.cazzo@amason.es');
+    escribir('password', MOCK_PASSWORD);
+    await enviar();
+    expect(navegar).toHaveBeenCalledWith('/correo');
+  });
+
+  it('cada campo tiene su etiqueta y cada botón un nombre accesible', () => {
+    const { el } = montar();
+    for (const input of el.querySelectorAll('input')) {
+      expect(el.querySelector(`label[for="${input.id}"]`) ?? input.getAttribute('aria-label'), `#${input.id}`).toBeTruthy();
+    }
+    for (const b of el.querySelectorAll('button')) {
+      expect((b.textContent?.trim() || b.getAttribute('aria-label')) ?? '', b.outerHTML).not.toBe('');
+    }
+  });
+});

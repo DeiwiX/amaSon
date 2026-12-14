@@ -170,7 +170,8 @@ async fn correo_entre_trabajadores_por_http() {
         ),
         cookies_seguras: true,
     };
-    let app = api::router(estado(&codigos));
+    // Sin límite de peticiones: la prueba entra muchas veces seguidas (los límites, en QA-01/QA-02).
+    let app = api::router_con_limites(estado(&codigos), api::LimitesPeticiones::sin_limite());
     let buzon = "/api/v1/correo/buzon";
     let mensajes = "/api/v1/correo/mensajes";
 
@@ -533,7 +534,7 @@ async fn correo_entre_trabajadores_por_http() {
     let r = pedir(
         &app,
         Method::GET,
-        &format!("{mensajes}?carpeta=spam"),
+        &format!("{mensajes}?carpeta=otra"),
         Con::Bearer(&t_ana),
         None,
     )
@@ -581,8 +582,23 @@ async fn correo_entre_trabajadores_por_http() {
     }
     let r = pedir(&app, Method::GET, mensajes, Con::Bearer(&t_luis), None).await;
     assert_eq!(r.cuerpo["total"], 1, "a Luis no le llega nada (RN-20)");
+    // Quien se hace pasar por un trabajador recibe la misma respuesta, pero no se entrega
+    // nada ni se abre solicitud (QA-03).
+    let r = pedir(
+        &app,
+        Method::POST,
+        entrada,
+        Con::Nada,
+        Some(escribir(ana, "Hola, soy Ana")),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::ACCEPTED, "{}", r.cuerpo);
+    let r = pedir(&app, Method::GET, mensajes, Con::Bearer(&t_luis), None).await;
+    assert_eq!(
+        r.cuerpo["total"], 1,
+        "no llega nada en nombre de un trabajador"
+    );
     for (cuerpo, campo) in [
-        (escribir(ana, "Hola"), "email"),
         (escribir(nueva, "  "), "cuerpo"),
         (escribir("sin-arroba", "Hola"), "email"),
     ] {

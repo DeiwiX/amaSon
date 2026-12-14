@@ -110,11 +110,17 @@ export class AuthService {
     return this.hasPermission('correo.mi_buzon_usar') && this.isModuleActive('correo');
   }
 
-  /** Pantalla de inicio: contraseña pendiente, correo si puede usarlo, y si no su panel. */
+  /** «Mi reparto»: el repartidor registra sus entregas (DNI y firma) si el servidor tiene el módulo. */
+  canUseReparto(): boolean {
+    return this.hasPermission('reparto.mis_entregas_registrar') && this.isModuleActive('reparto');
+  }
+
+  /** Pantalla de inicio: contraseña pendiente, «Mi reparto» para el repartidor, correo, y si no su panel. */
   homeUrl(): string {
     const user = this.currentUser();
     if (!user) return '/paquete';
     if (user.mustChangePassword) return '/cambiar-contrasena';
+    if (this.canUseReparto()) return '/reparto';
     return this.canUseMail() ? '/correo' : '/panel';
   }
 

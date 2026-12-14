@@ -1,8 +1,12 @@
-//! Módulo de gestión documental (RF-02, RF-16, RN-24, RNF-08).
+//! Módulo de gestión documental (RF-02, RF-102, RF-103, RF-106, RF-16, RF-108, RN-18, RN-24,
+//! RNF-08; PI-91, PI-92, PI-93, PI-94, PI-96).
 //!
-//! Estado: **tablas y permisos**. Carpetas por departamento, documentos con versiones, papelera
-//! de una semana (PI-93) y vínculos con registros de otros módulos. Los ficheros irán en un
-//! almacén de objetos (decisión D-08); aquí solo está su ficha. Los casos de uso llegan después.
+//! Estado: **casos de uso**. Carpetas por departamento ([`carpetas`]); documentos con
+//! versiones, propiedades libres, vínculos con registros de otros módulos, búsqueda, descarga
+//! con comprobación de huella, papelera de una semana y eliminación definitiva
+//! ([`documentos`]); y una [`interfaz`] para que otros módulos (el correo, para sus adjuntos)
+//! guarden y lean ficheros. Los ficheros están en el [`almacen`]: de momento un directorio del
+//! servidor, **[PROVISIONAL]** hasta el adaptador de MinIO (decisión D-08).
 //!
 //! Las migraciones son copia fiel del modelo de datos de referencia
 //! (`docs/bd/modelo/sql/03_docs.sql`) y siembran los permisos y las concesiones de las filas
@@ -10,13 +14,18 @@
 //!
 //! Estructura común de todos los módulos (ADR-0004):
 //! - [`dominio`]: tipos y reglas de negocio puras, sin BD ni HTTP.
-//! - [`servicio`]: casos de uso; comprueban permisos, abren la transacción y llaman al repositorio.
+//! - [`servicio`]: el servicio y la comprobación de permisos; los casos de uso están en
+//!   [`carpetas`] y [`documentos`].
 //! - [`repositorio`]: consultas SQL sobre las tablas `docs_*`, siempre con parámetros.
 //!
 //! El módulo no sabe nada de HTTP: sus rutas se montan en el crate `api`.
 
+pub mod almacen;
+pub mod carpetas;
 pub mod catalogo;
+pub mod documentos;
 pub mod dominio;
+pub mod interfaz;
 pub mod repositorio;
 pub mod servicio;
 
@@ -48,7 +57,7 @@ impl Modulo for ModuloDocs {
         DescriptorModulo {
             codigo: CODIGO,
             nombre: "Gestión documental",
-            version: Version::new(0, 1, 0),
+            version: Version::new(0, 2, 0),
             dependencias: vec![Dependencia {
                 modulo: "ident",
                 version_minima: Version::new(0, 1, 0),

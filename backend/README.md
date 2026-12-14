@@ -15,22 +15,105 @@ frontend (ADR-0010); el contrato está en `openapi/openapi.json`. Las tablas sal
 de referencia ([`docs/bd/modelo`](../docs/bd/modelo)): el esquema se cambia primero allí y después
 se añade una migración.
 
-Los módulos `docs` (gestión documental) y `terceros` (clientes, proveedores y solicitudes de
-colaboración) tienen ya sus tablas y sus permisos, con las concesiones de la matriz aprobada;
-`terceros` tiene ya las fichas de clientes y de proveedores (alta, consulta, modificación, baja y
-reactivación, en `/api/v1/terceros/clientes` y `/api/v1/terceros/proveedores`); el resto de casos de uso está por hacer. Se activan con `AMASON_MODULOS=ident,docs,terceros`.
+Los **textos e imágenes de la aplicación** (RF-139, RF-140, RN-27; ADR-0012) están en tablas del
+núcleo (`nucleo_contenido_*`, lógica en `crates/nucleo/src/contenidos.rs`). La lectura es pública
+(`GET /api/v1/contenidos`, con `ETag`, y `GET /api/v1/contenidos/imagenes/{clave}`); la gestión
+(listados del editor, cambios con control de versión, historial y restauración, todo auditado) la
+decide `ident::contenidos` con el permiso `ident.contenidos_gestionar`. Cada módulo siembra en sus
+migraciones los textos de sus pantallas; resumen de las rutas para el frontend en
+[`frontend/docs/INTEGRACION.md`](../frontend/docs/INTEGRACION.md), §7.
+
+El módulo `docs` (gestión documental: RF-02, RF-102, RF-103, RF-106) tiene sus casos de uso en
+`/api/v1/docs/...`: carpetas por departamento (el departamento propietario decide los permisos,
+P-16), documentos de cualquier formato con versiones, propiedades libres y vínculos con registros
+de otros módulos, búsqueda combinando esos filtros, descarga con comprobación de huella, papelera de
+7 días (`docs.papelera_dias`, PI-93) y eliminación definitiva manual (P-08, RN-18). Los ficheros se
+suben tal cual en el cuerpo de la petición (hasta 100 MiB) y se guardan en el directorio
+`AMASON_DOCS_DIRECTORIO` (por defecto `datos/documentos`), **[PROVISIONAL]** hasta el almacén MinIO
+(D-08). Otros módulos guardan y leen sus ficheros (los adjuntos del correo) con `docs::interfaz`.
+
+El módulo `terceros` (clientes, proveedores y solicitudes de colaboración) tiene las fichas de
+clientes y de proveedores (alta, consulta, modificación, baja y reactivación, en
+`/api/v1/terceros/clientes` y `/api/v1/terceros/proveedores`). Se activan con
+`AMASON_MODULOS=ident,docs,terceros`.
 
 El módulo `correo` (correo corporativo y mensajería interna, RF-95 y RF-100) da a cada trabajador
-su buzón: enviar a otros trabajadores y a colaboradores validados, carpetas de entrada, enviados y
-papelera, leído, destacado y conversaciones, en `/api/v1/correo/...`. El correo es simulado
-(PI-86): no sale nada del sistema. Depende de `puntos` (puntos de recogida), que de momento solo
-tiene sus tablas y permisos. El correo de fuera entra por la ruta pública
+su buzón: enviar a otros trabajadores y a colaboradores validados, carpetas de entrada, enviados,
+borradores, archivo, spam y papelera con sus totales, leído, destacado y conversaciones, en
+`/api/v1/correo/...`. El correo es simulado
+(PI-86): no sale nada del sistema. Depende de `puntos` (puntos de recogida). El correo de fuera entra por la ruta pública
 `POST /api/v1/correo/entrada`: el de un colaborador validado se entrega y el de un remitente no
 registrado abre una solicitud de colaboración (RF-98), que administración y los jefes consultan,
-responden, aceptan o rechazan en `/api/v1/terceros/solicitudes`. Faltan los buzones de
-departamento, los adjuntos, las reglas contra el spam y el límite de peticiones de la ruta
-pública. Se activan con
+responden, aceptan o rechazan en `/api/v1/terceros/solicitudes`. Antes pasa el filtro de spam
+(RF-99, `modulos/correo/src/filtro.rs`): reglas que gestiona administración en
+`/api/v1/correo/reglas` y una puntuación **[PROVISIONAL]** con umbral en el parámetro
+`correo.umbral_spam`; el spam de un colaborador va a su carpeta de spam y el de un desconocido no
+abre solicitud. Los buzones de departamento (RF-93) los crea administración en
+`/api/v1/correo/buzones` y los usan los trabajadores del departamento con el parámetro `buzon`
+(o `desde` al escribir). Los adjuntos se suben a un borrador
+(`POST /api/v1/correo/borradores/{id}/adjuntos`) y se guardan en la gestión documental
+(`correo_adjunto` → `docs_documento`); hasta 20 por correo y 25 MB en total **[PROVISIONAL]**
+(PI-88). Se activan con
 `AMASON_MODULOS=ident,docs,terceros,puntos,correo`.
+
+**Límite de peticiones por IP** (`crates/api/src/limite.rs`, QA-01 y QA-02). El inicio de sesión
+(`POST /api/v1/ident/sesion`, ADR-0009) y la entrada pública de correo
+(`POST /api/v1/correo/entrada`, RF-98 y RF-99) admiten un número máximo de peticiones por IP; al
+pasarse responden `429` en formato de problema (`codigo` `demasiadas_peticiones`) con la cabecera
+`Retry-After` en segundos. **[PROVISIONAL]** Ningún requisito fija las cifras; por defecto, 10
+inicios de sesión por minuto, y 5 correos por minuto y 30 por hora. Se cambian con
+`AMASON_LIMITE_SESION_MINUTO`, `AMASON_LIMITE_CORREO_ENTRADA_MINUTO` y
+`AMASON_LIMITE_CORREO_ENTRADA_HORA` (`0` desactiva esa regla). Los contadores están en memoria: se
+reinician al reiniciar el servidor. La IP es la de la conexión (no se lee `X-Forwarded-For`), así
+que detrás de un proxy inverso todos los clientes compartirían cupo: habrá que configurarlo cuando
+se decida el despliegue. Las pruebas que montan el router sin servidor no tienen IP y comparten la
+clave «desconocida»; las que entran muchas veces usan `router_con_limites` con
+`LimitesPeticiones::sin_limite()`.
+
+El módulo `notif` (avisos del propio ERP, PI-77) guarda los avisos que le dejan otros módulos con
+`notif::interfaz` (a un usuario, a una dirección de quien no tiene cuenta o a quien tenga un
+permiso sobre un departamento) dentro de su propia transacción, y cada usuario consulta, marca
+como leídos y confirma los suyos en `/api/v1/notif/avisos` (permiso `notif.mis_avisos_ver`). Los
+críticos que piden confirmación (cancelaciones y cambios de ruta, RF-55 y PI-107) no se marcan
+con «leer todos» y su confirmación queda en la auditoría. Provisional: el tiempo real (RNF-12) se
+consigue preguntando por `/api/v1/notif/avisos/resumen`, el correo a externos es simulado (PI-86)
+y el módulo que avisa pasa los textos ya resueltos hasta que haya contenidos en la BD (RF-139).
+Solo depende de `ident`: `AMASON_MODULOS=ident,notif`.
+
+El módulo `puntos` (puntos físicos de recogida, RF-58) tiene sus casos de uso en
+`/api/v1/puntos/...`: administración acepta la solicitud de un comercio y lo da de alta como punto
+en la misma operación (RN-13), con su dirección, capacidad, días de custodia, comisión y horario
+con turnos partidos (PI-41 a PI-47); logística lo consulta, lo modifica, lo activa o lo desactiva y
+le vincula la cuenta del comercio; administración lo da de baja, lo reactiva o lo elimina (PI-98).
+El comercio ve su punto en `GET /api/v1/puntos/mi-punto` (P-14) y cualquiera puede consultar los
+puntos disponibles en la ruta pública `GET /api/v1/puntos/disponibles` (RF-63, **[PROPUESTA]**).
+Los paquetes del punto (RF-64) llegarán con `envios`. Se activa con
+`AMASON_MODULOS=ident,docs,terceros,puntos`.
+
+El módulo `catalogo` (RF-05, RF-113, RF-114) lleva las fichas de artículos con su precio de venta,
+su impuesto, su peso y medidas y su umbral de existencias bajas; los proveedores de cada artículo
+con su precio de compra y el preferente (PI-99), y los tipos de impuesto (PI-104). Alta, consulta,
+listado con filtros combinables, modificación (los cambios de precio quedan en la auditoría), baja,
+reactivación y eliminación definitiva, en `/api/v1/catalogo/articulos` y
+`/api/v1/catalogo/impuestos`. Ofrece a pedidos, almacén y compras su interfaz pública
+(`catalogo::interfaz`), y `terceros` ofrece la suya (`terceros::interfaz`) para clientes,
+proveedores y direcciones. Se activa con `AMASON_MODULOS=ident,docs,terceros,catalogo`.
+
+El módulo `pedidos` (RF-18, RF-26, RF-70, RF-74, RN-22) lleva los pedidos comerciales: cliente,
+canal (portal, teléfono, correo; PI-10), dirección de entrega y líneas con el precio y el impuesto
+copiados del catálogo al pedir, con sus totales. Ventas los registra, modifica mientras están en
+preparación, cambia de estado (PI-12, a mano mientras no lleguen `envios` y `reparto`), cancela,
+reactiva y elimina (solo cancelados) en `/api/v1/pedidos/pedidos`; el cliente consulta los suyos
+desde su panel en `/api/v1/pedidos/mis-pedidos`. Se activa con
+`AMASON_MODULOS=ident,docs,terceros,catalogo,pedidos`.
+
+El módulo `almacen` (RF-114, RF-117; PI-17 a PI-19, PI-22, PI-100) lleva los almacenes con su
+dirección y sus ubicaciones, las existencias por artículo y almacén calculadas con los movimientos
+(entrada, salida, ajuste, devolución, recuento y merma; solo se añaden, nunca se cambian, y las
+existencias no quedan en negativo) y las alertas de existencias bajas con umbral por artículo o
+general (`stock.minimo_defecto`, 50). Rutas en `/api/v1/almacen` (`almacenes`, `existencias`,
+`movimientos`, `alertas`, `umbrales`). Compras, facturación y envíos registrarán sus movimientos
+por `almacen::interfaz`. Se activa con `AMASON_MODULOS=ident,docs,terceros,catalogo,almacen`.
 
 ## Estructura
 

@@ -4,9 +4,11 @@
 //! buzón de cada destinatario, y los dirigidos a un colaborador validado quedan en «enviados»
 //! sin salir del sistema. Es también la mensajería interna (RF-100).
 //!
-//! Estado: el buzón personal de cada trabajador (enviar, carpetas, leído, destacado, papelera y
-//! conversaciones). Faltan los buzones de departamento, los adjuntos, los borradores, las
-//! reglas contra el spam y la entrada de correo externo, que llega con las solicitudes (RF-98).
+//! Estado: el buzón personal de cada trabajador (enviar, carpetas con sus totales, leído,
+//! destacado, archivo, papelera y conversaciones), los borradores ([`borradores`]), la entrada
+//! de correo externo con el filtro de spam ([`filtro`], RF-99) y sus reglas ([`reglas`]); lo de
+//! remitentes no registrados entra en las solicitudes (RF-98), y los buzones de departamento
+//! ([`buzones`], RF-93). Faltan los adjuntos.
 //!
 //! Las migraciones son copia fiel del modelo de datos de referencia
 //! (`docs/bd/modelo/sql/08_correo.sql`) y siembran los permisos y las concesiones de las filas
@@ -20,9 +22,13 @@
 //!
 //! El módulo no sabe nada de HTTP: sus rutas se montan en el crate `api`.
 
+pub mod borradores;
+pub mod buzones;
 pub mod catalogo;
 pub mod dominio;
+pub mod filtro;
 pub mod mensajes;
+pub mod reglas;
 pub mod repositorio;
 pub mod servicio;
 

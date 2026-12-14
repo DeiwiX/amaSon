@@ -1,8 +1,9 @@
 //! Utilidades compartidas por las pruebas de QA (`qa_*_real.rs`).
 //!
-//! Montan la API con todos los módulos que hay hoy (ident, docs, terceros, puntos y correo) sobre
-//! la BD de `AMASON_BD_URL_PRUEBAS`. Cada prueba usa su propio prefijo en los correos
-//! (`prueba-qa-<tema>-…`) y lo borra al empezar y al terminar. Datos ficticios (RF-06).
+//! Montan la API con todos los módulos que hay hoy (ident, docs, terceros, puntos, correo, notif,
+//! catálogo, pedidos y almacén) sobre la BD de `AMASON_BD_URL_PRUEBAS`. Cada prueba usa su propio
+//! prefijo en los correos (`prueba-qa-<tema>-…`) y lo borra al empezar y al terminar. Datos
+//! ficticios (RF-06).
 
 #![allow(dead_code)]
 
@@ -24,7 +25,9 @@ use tower::ServiceExt;
 
 pub const CLAVE_INICIAL: &str = "clave-inicial-de-prueba";
 pub const CLAVE_NUEVA: &str = "otra-clave-bastante-larga";
-pub const MODULOS: [&str; 5] = ["ident", "docs", "terceros", "puntos", "correo"];
+pub const MODULOS: [&str; 9] = [
+    "ident", "docs", "terceros", "puntos", "correo", "notif", "catalogo", "pedidos", "almacen",
+];
 
 /// BD de pruebas y API montada. `None` si no hay `AMASON_BD_URL_PRUEBAS`.
 pub struct Entorno {
@@ -37,6 +40,12 @@ pub struct Entorno {
 }
 
 pub async fn preparar(tema: &str) -> Option<Entorno> {
+    // Sin límite de peticiones: las pruebas entran muchas veces seguidas.
+    preparar_con_limites(tema, api::LimitesPeticiones::sin_limite()).await
+}
+
+/// Como [`preparar`], con los límites de peticiones indicados (QA-01, QA-02).
+pub async fn preparar_con_limites(tema: &str, limites: api::LimitesPeticiones) -> Option<Entorno> {
     let Ok(url) = std::env::var("AMASON_BD_URL_PRUEBAS") else {
         eprintln!("AMASON_BD_URL_PRUEBAS no definida: prueba omitida");
         return None;
@@ -55,25 +64,34 @@ pub async fn preparar(tema: &str) -> Option<Entorno> {
         .expect("terceros");
     registro.registrar(puntos::ModuloPuntos).expect("puntos");
     registro.registrar(correo::ModuloCorreo).expect("correo");
+    registro.registrar(notif::ModuloNotif).expect("notif");
+    registro
+        .registrar(catalogo::ModuloCatalogo)
+        .expect("catalogo");
+    registro.registrar(pedidos::ModuloPedidos).expect("pedidos");
+    registro.registrar(almacen::ModuloAlmacen).expect("almacen");
     let activos = registro
         .resolver(&MODULOS.map(str::to_string))
         .expect("resuelve");
     bd::migrar(&pool, &activos).await.expect("migra");
-    let app = api::router(EstadoApp {
-        pool: pool.clone(),
-        eventos: BusEventos::new(8),
-        modulos: Arc::new(
-            MODULOS
-                .iter()
-                .map(|c| InfoModulo {
-                    codigo: (*c).into(),
-                    nombre: (*c).into(),
-                    version: "0.1.0".into(),
-                })
-                .collect(),
-        ),
-        cookies_seguras: true,
-    });
+    let app = api::router_con_limites(
+        EstadoApp {
+            pool: pool.clone(),
+            eventos: BusEventos::new(8),
+            modulos: Arc::new(
+                MODULOS
+                    .iter()
+                    .map(|c| InfoModulo {
+                        codigo: (*c).into(),
+                        nombre: (*c).into(),
+                        version: "0.1.0".into(),
+                    })
+                    .collect(),
+            ),
+            cookies_seguras: true,
+        },
+        limites,
+    );
     let entorno = Entorno {
         pool,
         app,
@@ -106,6 +124,26 @@ impl Entorno {
                 externo.as_str(),
             ),
             (
+                "DELETE cd FROM terceros_cliente_direccion cd \
+                 JOIN terceros_cliente c ON c.id = cd.cliente_id WHERE c.email LIKE ?",
+                externo.as_str(),
+            ),
+            (
+                "DELETE FROM terceros_cliente WHERE email LIKE ?",
+                externo.as_str(),
+            ),
+            (
+                "DELETE FROM terceros_proveedor WHERE email LIKE ?",
+                externo.as_str(),
+            ),
+            (
+                "DELETE d FROM terceros_direccion d \
+                 LEFT JOIN terceros_cliente_direccion cd ON cd.direccion_id = d.id \
+                 LEFT JOIN terceros_proveedor p ON p.direccion_id = d.id \
+                 WHERE cd.id IS NULL AND p.id IS NULL AND d.linea1 LIKE ?",
+                "Calle QA %",
+            ),
+            (
                 "DELETE m FROM correo_mensaje m JOIN correo_buzon b ON b.id = m.buzon_id \
                  JOIN ident_usuario u ON u.id = b.usuario_id WHERE u.login LIKE ?",
                 interno.as_str(),
@@ -114,6 +152,15 @@ impl Entorno {
                 "DELETE b FROM correo_buzon b JOIN ident_usuario u ON u.id = b.usuario_id \
                  WHERE u.login LIKE ?",
                 interno.as_str(),
+            ),
+            (
+                "DELETE n FROM notif_notificacion n JOIN ident_usuario u ON u.id = n.usuario_id \
+                 WHERE u.login LIKE ?",
+                interno.as_str(),
+            ),
+            (
+                "DELETE FROM notif_notificacion WHERE destino_externo LIKE ?",
+                externo.as_str(),
             ),
             (
                 "DELETE ur FROM ident_usuario_rol ur JOIN ident_usuario u ON u.id = ur.usuario_id \
@@ -132,6 +179,38 @@ impl Entorno {
                 .await
                 .expect("limpieza");
         }
+    }
+
+    /// Da de alta un cliente particular ficticio y devuelve su id. `n` lo hace único.
+    pub async fn cliente(&self, token: &str, nombre: &str, n: u32) -> String {
+        let r = self
+            .pedir(
+                Method::POST,
+                "/api/v1/terceros/clientes",
+                Some(token),
+                Some(json!({
+                    "tipo": "particular",
+                    "nombre": nombre,
+                    "apellidos": "De Prueba",
+                    "documento_fiscal": dni(70_000_000 + n),
+                    "email": self.externo(&format!("cliente{n}")),
+                    "telefono": format!("91000{n:04}"),
+                    "direccion": {
+                        "linea1": format!("Calle QA {n}"),
+                        "codigo_postal": "28001",
+                        "localidad": "Madrid",
+                        "provincia": "Madrid",
+                    },
+                })),
+            )
+            .await;
+        assert_eq!(
+            r.status,
+            StatusCode::CREATED,
+            "alta de cliente: {}",
+            r.cuerpo
+        );
+        r.cuerpo["id"].as_str().expect("id").to_string()
     }
 
     /// Crea el superadministrador de la prueba, entra y devuelve su token.
@@ -282,4 +361,10 @@ pub fn permiso_de(operacion: &Value) -> Option<String> {
     let inicio = texto.find("permiso `")? + "permiso `".len();
     let fin = texto[inicio..].find('`')?;
     Some(texto[inicio..inicio + fin].to_string())
+}
+
+/// DNI ficticio con su letra de control correcta.
+pub fn dni(numero: u32) -> String {
+    const LETRAS: &[u8] = b"TRWAGMYFPDXBNJZSQVHLCKE";
+    format!("{numero:08}{}", LETRAS[(numero % 23) as usize] as char)
 }

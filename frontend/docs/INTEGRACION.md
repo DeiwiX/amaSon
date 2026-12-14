@@ -1,7 +1,7 @@
 # Integración frontend ↔ backend · amaSón
 
-> El acceso (sesión, usuarios, roles, módulos) y el **correo** usan el **contrato real** del
-> servidor: `backend/openapi/openapi.json`. El seguimiento público sigue siendo **[PROPUESTA]**
+> El acceso (sesión, usuarios, roles, módulos), el **correo** y los **textos e imágenes de la
+> aplicación** (`/contenidos`) usan el **contrato real** del servidor: `backend/openapi/openapi.json`. El seguimiento público sigue siendo **[PROPUESTA]**
 > (`docs/api/openapi.yaml`) porque el backend aún no tiene los módulos de pedidos y envíos.
 > Actualizado el 14 dic 2026.
 
@@ -11,9 +11,11 @@
 |---|---|
 | **Verificado en el repositorio** | Rutas, cuerpos y errores de `ident`, `correo` y del núcleo en `backend/openapi/openapi.json`; el correo va por `features/mail/data/correo-servidor.ts` a `/api/v1/correo/...` cuando `GET /modulos` trae `correo` sin la marca de simulado; sesión web por cookie `amason_sesion` (ADR-0009); listados `{datos, pagina, tam, total}` y errores RFC 9457 con `codigo` (ADR-0010); roles y departamentos de la migración inicial; matriz de permisos aprobada `docs/requisitos/permisos/matriz-permisos.csv` |
 | **PROVISIONAL** | Los permisos del usuario se deducen de sus roles con la matriz (ver §4), porque `GET /ident/sesion` no los devuelve. Depende de PI-67 |
-| **[PROPUESTA]** | Textos e imágenes de la aplicación servidos desde la base de datos (`/contenidos`, RF-139, RF-140; ver §7) |
 | **[PROPUESTA]** | `/mail/*` y `/directory/*` (solo los atiende el simulado, en desarrollo y en la demo) y seguimiento público por número de pedido, sin cuenta ni código (`/seguimiento/pedidos/{numero}`; decisión del 13 dic 2026 sobre el PI-71) |
-| **Pendiente en el frontend** | Formulario público «Escribir a amaSón» (`POST /api/v1/correo/entrada`, PI-86) y pantalla de la cola de solicitudes de colaboración (`/api/v1/terceros/solicitudes`, RF-98), que el backend ya tiene; adjuntos del correo (PI-90); recuperar contraseña (PI-69) |
+| **Nuevo en el backend (correo)** | `GET /api/v1/correo/carpetas` (totales y no leídos de las 6 carpetas, sin pedir página); carpetas `borradores`, `archivo` y `spam` en `GET /mensajes?carpeta=`; `POST /mensajes/{id}/mover` con `{carpeta}` (archivar, desarchivar, «no es spam»); borradores en `POST /borradores`, `PUT /borradores/{id}` y `POST /borradores/{id}/enviar` (descartar = `DELETE /mensajes/{id}`, a la papelera); los mensajes traen `borrador`; reglas del filtro de spam en `/api/v1/correo/reglas` (permiso `correo.reglas_gestionar`, RF-99). `POST /correo/entrada` responde 202 en todos los casos válidos. Detalle en `backend/openapi/openapi.json` |
+| **Nuevo en el backend (buzones de departamento, RF-93)** | `GET /api/v1/correo/buzones` lista el buzón propio y los de departamento a los que tiene acceso el usuario (con `id`, `direccion`, `departamento` y `no_leidos`). Para trabajar en uno de departamento se añade `?buzon=<id>` a `GET /mensajes`, `GET/PATCH/DELETE /mensajes/{id}`, `/hilo`, `/restaurar`, `/mover`, `GET /carpetas` y `POST /borradores/{id}/enviar`, y `"desde": "<id>"` en el cuerpo de `POST /mensajes`, `POST /borradores` y `PUT /borradores/{id}`. Sin ellos, el buzón propio, como hasta ahora. Administración los crea con `POST /correo/buzones` y los suspende o da de baja con `PATCH /correo/buzones/{id}` (`correo.cuentas_gestionar`) |
+| **Nuevo en el backend (adjuntos del correo)** | Se adjunta a un borrador: `POST /api/v1/correo/borradores/{id}/adjuntos?nombre=<fichero>` con el fichero tal cual en el cuerpo y su tipo en `Content-Type` (responde `{id}` del documento); se quita con `DELETE /borradores/{id}/adjuntos/{documento}`. Los mensajes traen `adjuntos: [{id, nombre, tipo_mime, tamano_bytes}]` y se descargan con `GET /correo/mensajes/{id}/adjuntos/{documento}`. Admiten `?buzon=` como el resto. Hasta 20 adjuntos y 25 MB por correo **[PROVISIONAL]**; si se pasa, 413 o 422 con `campo` `adjunto`. `POST /mensajes` no lleva adjuntos: para enviar con adjuntos se usa un borrador |
+| **Pendiente en el frontend** | Pasar las pantallas a claves y leer los textos e imágenes de `/api/v1/contenidos`, con su copia de respaldo y la pantalla «Contenidos» (RF-139, RF-140; el backend ya lo tiene, ver §7); Pantallas de gestión documental (`/api/v1/docs/...`: carpetas, documentos, versiones, vínculos y papelera; RF-02, RF-102, RF-103), que el backend ya tiene; formulario público «Escribir a amaSón» (`POST /api/v1/correo/entrada`, PI-86) y pantalla de la cola de solicitudes de colaboración (`/api/v1/terceros/solicitudes`, RF-98), que el backend ya tiene; adjuntos del correo (PI-90; el backend ya los tiene); recuperar contraseña (PI-69) |
 
 Probado contra el servidor Rust en marcha (acceso, usuarios y correo) el 13 dic 2026, además de con el contrato, las pruebas y el simulado.
 
@@ -35,7 +37,7 @@ npm run permisos         # regenera los permisos desde la matriz aprobada
 | `npm run start:demo` | `environment.demo.ts` | **Real** para `ident` (como `servidor`); correo y seguimiento por número de pedido **simulados** en el navegador (`core/mock/demo-backend.ts`). Solo para demostraciones **[PROVISIONAL]** |
 | `ng build` (producción) | `environment.ts` | **Real**, mismo dominio bajo `/api/v1` |
 
-- Para el servidor real, en `backend/` (detalles en `backend/README.md`): `.env` con `AMASON_BD_URL` y `AMASON_MODULOS=ident,docs,terceros,puntos,correo`; `cargo run -p servidor -- migrar`; la primera vez, `cargo run -p servidor -- alta-superadmin <correo> "<Nombre>"`; y `cargo run -p servidor`. El proxy hace que la cookie (`SameSite=Strict`, `Path=/api`) funcione en desarrollo.
+- Para el servidor real, en `backend/` (detalles en `backend/README.md`): `.env` con `AMASON_BD_URL` y `AMASON_MODULOS=ident,docs,terceros,puntos,correo,catalogo,pedidos,almacen`; `cargo run -p servidor -- migrar`; la primera vez, `cargo run -p servidor -- alta-superadmin <correo> "<Nombre>"`; y `cargo run -p servidor`. El proxy hace que la cookie (`SameSite=Strict`, `Path=/api`) funcione en desarrollo.
 - Usuarios de prueba del simulado: en `src/app/core/mock/mock-data.ts` (`MOCK_USERS`); la contraseña es la constante `MOCK_PASSWORD`. El botón del login rellena la cuenta del administrador. `nerea.castro@amason.es` tiene que cambiar la contraseña inicial.
 - **El simulado no entra en producción ni en `servidor`**: solo lo importa `environment.development.ts` (vía `core/mock/mock-setup.ts`).
 - El simulado guarda la sesión en memoria: al recargar la página hay que volver a entrar.
@@ -83,7 +85,7 @@ npm run permisos         # regenera los permisos desde la matriz aprobada
 
 **Flujo:** `/paquete` → **`/seguimiento/:id`** (público, sin cuenta) → opcionalmente «Iniciar sesión» (`/login`; el ID del paquete ya está guardado).
 
-**Regla de las 7 paradas:** si el paquete va en una ruta de hoy y quedan **menos de 7 paradas pendientes** hasta la suya (incluida), se activa el **seguimiento en directo** y **se envía el aviso** con el enlace al destinatario. El umbral está en `parametro.seguimiento.umbral_paradas`. El aviso se registra una sola vez por envío en `notificacion` (`evento = 'seguimiento_en_directo'`, `canal = 'correo'`, `destino_externo` = email del destinatario).
+**Regla de las 7 paradas:** si el paquete va en una ruta de hoy y quedan **menos de 7 paradas pendientes** hasta la suya (incluida), se activa el **seguimiento en directo** y **se envía el aviso** con el enlace al destinatario. El umbral está en `parametro.seguimiento.umbral_paradas`. El aviso se registra una sola vez por envío en `notif_notificacion` con `notif::interfaz::avisar` (`evento = 'envios.seguimiento_en_directo'`: los eventos llevan delante el módulo que avisa; `canal = 'correo'`, `destino_externo` = email del destinatario).
 - [VALIDAR] El envío real del correo externo no está hecho: el correo de la plataforma es solo interno (RN-19), así que hace falta decidir con qué servicio salen los avisos a clientes.
 - Con 7 o más paradas, la página muestra cuántas quedan y una barra de progreso, y vuelve a consultar cada 30 s hasta que se activa. En directo refresca cada 4 s y, entre actualizaciones, la furgoneta se anima de forma continua por las calles del recorrido (sin saltos).
 
@@ -97,24 +99,49 @@ npm run permisos         # regenera los permisos desde la matriz aprobada
 
 **Paquetes de prueba del simulado:** AMS-2038 (en directo), AMS-2017 y AMS-2041.
 
-## 7. Textos e imágenes desde la base de datos (RF-139, RF-140, RN-27) [PROPUESTA]
+## 7. Textos e imágenes desde la base de datos (RF-139, RF-140, RN-27)
 
 Requisito del 14 dic 2026: todo texto e imagen que ve el usuario se guarda en la base de datos y se
 cambia sin tocar el código. Modelo en `docs/bd/modelo` (`nucleo_contenido_*`), decisión en
-`docs/adr/0012-contenidos-en-base-de-datos.md` y rutas propuestas en `docs/api/openapi.yaml`
-(etiqueta `contenidos`). Hasta que el backend lo tenga, el frontend no lo aplica todavía.
+`docs/adr/0012-contenidos-en-base-de-datos.md`. **El backend ya lo sirve** (contrato real,
+etiqueta `contenidos` de `backend/openapi/openapi.json`); falta que el frontend lo use.
+
+**Rutas** (todas bajo `/api/v1/contenidos`; claves `pantalla.elemento`, idioma por defecto `es`):
+
+| Ruta | Sesión | Para qué |
+|---|---|---|
+| `GET /contenidos?pantalla=comun,acceso` | No | Textos (`{clave: valor}`) e imágenes (`{clave: {url, huella, texto_alternativo, ancho, alto}}`) de esas pantallas; sin `pantalla`, todas. Responde con `ETag`; con `If-None-Match` igual, **304** sin cuerpo |
+| `GET /contenidos/imagenes/{clave}?idioma=es&v=…` | No | La imagen. Usar tal cual la `url` del listado: lleva la huella en `v` y se guarda en caché un año (si la imagen cambia, cambia la `url`) |
+| `POST /contenidos/fallos` | No | `{pantalla, claves: [...], motivo: "falta" \| "sin_conexion"}` cuando se usa la copia de respaldo (RN-27). Se apunta en el registro del servidor; responde 204 |
+| `GET /contenidos/gestion/pantallas` | `ident.contenidos_gestionar` | Pantallas con cuántos textos e imágenes tiene cada una |
+| `GET /contenidos/gestion/textos?pantalla=&buscar=` | idem | Textos para el editor: `valor`, `longitud_max`, `marcadores`, `descripcion`, `version`, último cambio |
+| `GET /contenidos/gestion/imagenes?pantalla=&buscar=` | idem | Fichas de las imágenes (sin el fichero; `url` para verlo) |
+| `PUT /contenidos/textos/{clave}` | idem | `{valor, version, motivo?}`. **409** si `version` ya no es la vigente (otra persona guardó antes); **422** si queda vacío, pasa de `longitud_max` o no conserva los `marcadores` |
+| `PUT /contenidos/imagenes/{clave}?version=N&texto_alternativo=&motivo=` | idem | Sustituir la imagen: **el cuerpo es el fichero tal cual** (`fetch(url, {method: 'PUT', body: fichero, headers: {'Content-Type': fichero.type}})`), no multiparte. PNG, JPG, WebP o SVG de 2 MB como máximo; 415 si el tipo no es de imagen, 422 si no es válida |
+| `PATCH /contenidos/imagenes/{clave}` | idem | `{texto_alternativo, version, motivo?}`: solo el texto alternativo |
+| `GET /contenidos/{textos\|imagenes}/{clave}/versiones` | idem | Historial: `version_vigente` y `anteriores` (`{datos, pagina, tam, total}`, de la más reciente a la más antigua, con `sustituida_en`, `sustituida_por` y `motivo`); en imágenes, `url` de cada versión |
+| `GET /contenidos/imagenes/{clave}/versiones/{n}` | idem | Imagen de una versión anterior, para la vista previa |
+| `POST /contenidos/{textos\|imagenes}/{clave}/versiones/{n}/restaurar` | idem | `{version, motivo?}` (versión vigente que ve el editor). Es un cambio más: crea otra versión |
+
+Cada cambio se publica al guardarlo, guarda la versión anterior y queda en la auditoría
+(`GET /ident/auditoria`). Contenidos sembrados hoy: `comun.cargando`, `comun.logotipo` (el
+logotipo de `public/marca/logo.png`) y los cinco de `acceso.*`. Cada pantalla nueva siembra sus
+claves en la migración de su módulo (ver `docs/guia-modulos.md`, §7).
+
+Cómo usarlo en el frontend:
 
 - **Claves, no textos.** Las plantillas no llevan texto escrito: piden `pantalla.elemento`
   (`acceso.boton_entrar`) a un servicio de contenidos con señales, por ejemplo con una tubería
   `{{ 'acceso.titulo' | t }}` e imágenes con `[src]="img('comun.logotipo')"` y su texto alternativo.
-- **Carga.** Al arrancar se piden las pantallas `comun` y la de la ruta (`GET /contenidos?pantalla=`);
-  se guardan en caché local con su `ETag` y solo se vuelven a descargar si cambian (RNF-03).
+- **Carga.** Al arrancar se piden las pantallas `comun` y la de la ruta; se guardan en caché local
+  con su `ETag` y solo se vuelven a descargar si cambian (RNF-03). Los marcadores `{nombre}` los
+  sustituye el cliente.
 - **Respaldo (RN-27).** Si el servidor no responde o falta una clave, se usa una copia de respaldo
-  incluida en la compilación, generada desde los datos iniciales de la base de datos, y se registra
-  el fallo; nunca se muestra la clave ni una pantalla vacía.
+  incluida en la compilación, generada desde los datos iniciales de la base de datos, y se avisa
+  con `POST /contenidos/fallos`; nunca se muestra la clave ni una pantalla vacía.
 - **Simulado y ejecutables de demostración.** El simulado sirve los contenidos desde esa misma copia,
   porque los ejecutables no se conectan al servidor.
 - **Editor (RF-140).** Pantalla «Contenidos» por pantalla y clave, con vista previa, historial y
   restaurar; permiso `ident.contenidos_gestionar`, del administrador y el superadministrador
-  (PI-115, ya en la matriz).
+  (PI-115). Enviar siempre la `version` que se editó y, ante un 409, recargar y avisar.
 - **Idiomas.** El parámetro `idioma` queda preparado para RNF-16; en la primera versión solo `es` (PI-113).

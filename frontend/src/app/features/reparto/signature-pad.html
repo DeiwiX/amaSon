@@ -1,0 +1,7 @@
+<div class="pad" [class.invalid]="invalid()" [class.off]="disabled()">
+  <canvas #canvas aria-label="Recuadro para la firma del cliente" role="img"
+          (pointerdown)="down($event)" (pointermove)="move($event)" (pointerup)="up()" (pointercancel)="up()" (pointerleave)="up()"></canvas>
+  @if (empty()) { <span class="hint">Firme aquí con el dedo</span> }
+  <span class="line" aria-hidden="true"></span>
+  <button type="button" class="clear" (click)="clear()" [disabled]="empty() || disabled()">Borrar firma</button>
+</div>

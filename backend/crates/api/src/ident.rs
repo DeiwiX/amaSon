@@ -18,11 +18,12 @@ use std::net::SocketAddr;
 
 use axum::extract::rejection::JsonRejection;
 use axum::extract::{ConnectInfo, FromRequest, FromRequestParts, Path, Request, State};
+use axum::handler::Handler;
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
-use axum::{Json, Router};
+use axum::{Json, Router, middleware};
 use chrono::{DateTime, SecondsFormat, Utc};
 use ident::servicio::{
     NuevoUsuario, Origen, ServicioIdent, SesionIniciada, SesionValida, TipoSesion, TipoUsuario,
@@ -34,6 +35,7 @@ use utoipa::ToSchema;
 
 use crate::error::{ErrorApi, problema};
 use crate::estado::EstadoApp;
+use crate::limite::{LimitesPeticiones, limitar};
 
 mod auditoria;
 mod gestion;
@@ -47,12 +49,14 @@ pub use roles::*;
 /// Nombre de la cookie de sesión web.
 pub const COOKIE_SESION: &str = "amason_sesion";
 
-/// Rutas del módulo, relativas a `/api/v1/ident`.
-pub fn rutas() -> Router<EstadoApp> {
+/// Rutas del módulo, relativas a `/api/v1/ident`. El inicio de sesión lleva límite de peticiones
+/// por IP (ADR-0009, QA-01).
+pub fn rutas(limites: &LimitesPeticiones) -> Router<EstadoApp> {
+    let limite_sesion = middleware::from_fn_with_state(limites.sesion.clone(), limitar);
     Router::new()
         .route(
             "/sesion",
-            post(iniciar_sesion)
+            post(iniciar_sesion.layer(limite_sesion))
                 .get(sesion_actual)
                 .delete(cerrar_sesion),
         )
@@ -180,7 +184,7 @@ impl FromRequestParts<EstadoApp> for SesionActual {
     }
 }
 
-fn servicio(estado: &EstadoApp) -> ServicioIdent {
+pub(crate) fn servicio(estado: &EstadoApp) -> ServicioIdent {
     ServicioIdent::new(estado.pool.clone())
 }
 
@@ -383,7 +387,9 @@ fn respuesta_de_sesion(
     responses(
         (status = 200, description = "Sesión iniciada. En sesiones web, la cookie `amason_sesion` va en `Set-Cookie`", body = RespuestaSesion),
         (status = 401, description = "Correo o contraseña incorrectos", body = crate::error::Problema),
-        (status = 422, description = "Cuerpo no válido", body = crate::error::Problema)
+        (status = 422, description = "Cuerpo no válido", body = crate::error::Problema),
+        (status = 429, description = "Demasiados intentos desde la misma IP (**[PROVISIONAL]** por defecto, 10 por minuto); `Retry-After` dice cuántos segundos esperar", body = crate::error::Problema,
+            headers(("Retry-After" = u64, description = "Segundos que hay que esperar antes de reintentar")))
     )
 )]
 pub async fn iniciar_sesion(

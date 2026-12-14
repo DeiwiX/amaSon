@@ -30,6 +30,10 @@ fn registrar_modulos() -> Resultado<RegistroModulos> {
     registro.registrar(terceros::ModuloTerceros)?;
     registro.registrar(puntos::ModuloPuntos)?;
     registro.registrar(correo::ModuloCorreo)?;
+    registro.registrar(notif::ModuloNotif)?;
+    registro.registrar(catalogo::ModuloCatalogo)?;
+    registro.registrar(pedidos::ModuloPedidos)?;
+    registro.registrar(almacen::ModuloAlmacen)?;
     // xtask:modulos (no borrar: `cargo xtask nuevo-modulo` añade aquí los módulos nuevos)
     Ok(registro)
 }
@@ -80,6 +84,13 @@ async fn servir(cfg: Configuracion) -> Resultado<()> {
         "módulos activos"
     );
 
+    let limites = api::LimitesPeticiones::new(&cfg.limites);
+    tracing::info!(limites = ?cfg.limites, "límites de peticiones por IP");
+    // Ficheros de la gestión documental (provisional en disco hasta MinIO, D-08).
+    api::docs::fijar_almacen(docs::almacen::Almacen::new(
+        cfg.directorio_documentos.clone(),
+    ));
+
     let estado = EstadoApp {
         pool,
         eventos: BusEventos::new(256),
@@ -91,8 +102,10 @@ async fn servir(cfg: Configuracion) -> Resultado<()> {
         .map_err(|e| ErrorNucleo::NoDisponible(format!("puerto {}: {e}", cfg.direccion)))?;
     tracing::info!(direccion = %cfg.direccion, entorno = ?cfg.entorno, "servidor amaSón escuchando");
 
-    // Con la dirección del cliente, para anotarla en la auditoría (RF-106).
-    let servicio = api::router(estado).into_make_service_with_connect_info::<SocketAddr>();
+    // Con la dirección del cliente, para anotarla en la auditoría (RF-106) y para el límite de
+    // peticiones por IP (QA-01, QA-02).
+    let servicio = api::router_con_limites(estado, limites)
+        .into_make_service_with_connect_info::<SocketAddr>();
     axum::serve(oyente, servicio)
         .with_graceful_shutdown(async {
             let _ = tokio::signal::ctrl_c().await;

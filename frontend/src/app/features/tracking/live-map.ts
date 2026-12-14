@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, ElementRef, OnDestroy, afterNextRender, effect, input, viewChild } from '@angular/core';
 import * as L from 'leaflet';
+import { loadTomTomKey } from '../../core/mapa/tomtom-key';
 
 type LatLng = [number, number];
 
@@ -56,20 +57,29 @@ export class LiveMap implements OnDestroy {
       const base = L.latLngBounds(BASE_2D.bounds);
       this.map = L.map(this.el().nativeElement, {
         zoomControl: false, attributionControl: true, scrollWheelZoom: false,
-        minZoom: BASE_2D.minZoom, maxZoom: 18, maxBounds: base.pad(0.15), maxBoundsViscosity: 0.8,
+        minZoom: BASE_2D.minZoom, maxZoom: 19, maxBounds: base.pad(0.15), maxBoundsViscosity: 0.8,
       });
       L.control.zoom({ position: 'bottomright' }).addTo(this.map);
       this.map.attributionControl.setPrefix(false);
       L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
         className: 'osm-tiles',
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · mapa amaSón · rutas <a href="https://project-osrm.org/">OSRM</a>',
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · mapa amaSón · rutas <a href="https://project-osrm.org/">OSRM</a> / <a href="https://www.tomtom.com/">TomTom</a>',
       }).addTo(this.map);
       // Nuestro mapa va en su propio panel: encima de las teselas OSM y debajo de la ruta y los marcadores.
       this.map.createPane('base2d').style.zIndex = '250';
       L.tileLayer(BASE_2D.url, {
-        pane: 'base2d', bounds: base, tileSize: 256, minZoom: BASE_2D.minZoom, maxNativeZoom: BASE_2D.maxNativeZoom, maxZoom: 18,
+        pane: 'base2d', bounds: base, tileSize: 256, minZoom: BASE_2D.minZoom, maxNativeZoom: BASE_2D.maxNativeZoom, maxZoom: 19,
       }).addTo(this.map);
+      // Nombres de calles al acercar (zoom 15+): capa transparente de TomTom, solo si hay clave local.
+      // [PROVISIONAL · PI-72]
+      this.map.createPane('labels').style.zIndex = '350';
+      void loadTomTomKey().then((key) => {
+        if (!key || !this.map) return;
+        L.tileLayer(`https://api.tomtom.com/map/1/tile/labels/main/{z}/{x}/{y}.png?key=${encodeURIComponent(key)}&tileSize=512&language=es-ES`, {
+          pane: 'labels', tileSize: 512, zoomOffset: -1, minZoom: 15, maxZoom: 19, className: 'street-labels',
+        }).addTo(this.map);
+      });
       this.map.setView([37.389, -5.984], 13);
       this.update();
     });

@@ -5,9 +5,10 @@ import { toApiError } from '../../core/api/api-error';
 import { Icon } from '../../shared/icon';
 import { Logo } from '../../shared/logo';
 import { PackageService } from '../package/package.service';
+import { AuthorizeCard } from './authorize-card';
 import { Journey } from './journey';
 import { LiveMap } from './live-map';
-import { Tracking, TrackingApi } from './tracking.api';
+import { DeliveryAuthorization, Tracking, TrackingApi } from './tracking.api';
 
 /** Cada cuánto se refresca el seguimiento mientras está en directo. */
 const REFRESH_MS = 4_000;
@@ -19,7 +20,7 @@ const REFRESH_MS = 4_000;
  */
 @Component({
   selector: 'app-tracking-page',
-  imports: [Icon, Logo, Journey, LiveMap, RouterLink, DatePipe],
+  imports: [Icon, Logo, Journey, LiveMap, RouterLink, DatePipe, AuthorizeCard],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './tracking.page.html',
   styleUrl: './tracking.page.css',
@@ -43,7 +44,16 @@ export class TrackingPage {
     return Math.min(100, Math.round((live.threshold / live.stopsRemaining) * 100));
   });
 
+  /** El repartidor ha avisado de que está en la puerta y no abre nadie (PI-49). */
+  protected readonly atDoor = computed(() => !!this.data()?.authorization?.doorNoticeAt);
+
   private timer: ReturnType<typeof setTimeout> | undefined;
+
+  /** Tras autorizar o anular, se actualiza solo ese bloque sin esperar al siguiente refresco. */
+  protected authorizationChanged(a: DeliveryAuthorization): void {
+    const t = this.data();
+    if (t) this.data.set({ ...t, authorization: a });
+  }
 
   constructor() {
     inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));

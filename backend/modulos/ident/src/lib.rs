@@ -9,12 +9,13 @@
 //! Los casos de uso de sesión, contraseñas y alta de usuarios están en [`servicio`]; el listado,
 //! la modificación, las bajas, la eliminación y la asignación de roles, en [`gestion`]; los roles, el catálogo de permisos y las
 //! concesiones, en [`roles`]; la consulta de la auditoría, en [`auditoria`]; los parámetros del sistema, en
-//! [`parametros`]. Todos trabajan sobre
+//! [`parametros`]; la gestión de los textos e imágenes de la aplicación (RF-140), en [`contenidos`]. Todos trabajan sobre
 //! [`repositorio`] y [`tokens`]. Las rutas HTTP se montan en el crate `api` (propuesta, ADR-0010).
 
 pub mod auditoria;
 pub mod bloqueo;
 pub mod catalogo;
+pub mod contenidos;
 pub mod contrasenas;
 pub mod gestion;
 pub mod interfaz;
@@ -50,8 +51,7 @@ pub mod permiso {
     pub const ROLES_GESTIONAR: &str = "ident.roles_gestionar";
     pub const AUDITORIA_VER: &str = "ident.auditoria_ver";
     pub const PARAMETROS_GESTIONAR: &str = "ident.parametros_gestionar";
-    /// Textos e imágenes de la aplicación (RF-140, PI-115). [PROVISIONAL] Solo existe el
-    /// permiso: el servicio de contenidos (RF-139, ADR-0012) está por hacer.
+    /// Textos e imágenes de la aplicación (RF-140, PI-115); ver [`crate::contenidos`].
     pub const CONTENIDOS_GESTIONAR: &str = "ident.contenidos_gestionar";
 }
 

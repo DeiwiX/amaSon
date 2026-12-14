@@ -18,6 +18,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "57b212daf2e827b1ccdd778b7eb48ba433e58cb0e4f27b43cd6b7a608425a014"
 
 [[package]]
+name = "almacen"
+version = "0.1.0"
+dependencies = [
+ "catalogo",
+ "chrono",
+ "docs",
+ "ident",
+ "nucleo",
+ "serde_json",
+ "sqlx",
+ "terceros",
+ "tokio",
+]
+
+[[package]]
 name = "android_system_properties"
 version = "0.1.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -30,12 +45,16 @@ dependencies = [
 name = "api"
 version = "0.1.0"
 dependencies = [
+ "almacen",
  "axum",
+ "catalogo",
  "chrono",
  "correo",
  "docs",
  "ident",
+ "notif",
  "nucleo",
+ "pedidos",
  "puntos",
  "serde",
  "serde_json",
@@ -191,6 +210,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
 
 [[package]]
+name = "catalogo"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "docs",
+ "ident",
+ "nucleo",
+ "serde_json",
+ "sqlx",
+ "terceros",
+ "tokio",
+]
+
+[[package]]
 name = "cc"
 version = "1.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -340,10 +373,14 @@ dependencies = [
 name = "docs"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "ident",
  "nucleo",
+ "serde_json",
+ "sha2",
  "sqlx",
  "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -947,6 +984,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "notif"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "ident",
+ "nucleo",
+ "serde_json",
+ "sqlx",
+ "tokio",
+]
+
+[[package]]
 name = "nu-ansi-term"
 version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -962,6 +1011,7 @@ dependencies = [
  "chrono",
  "serde",
  "serde_json",
+ "sha2",
  "sqlx",
  "thiserror",
  "tokio",
@@ -1041,6 +1091,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "pedidos"
+version = "0.1.0"
+dependencies = [
+ "catalogo",
+ "chrono",
+ "docs",
+ "ident",
+ "nucleo",
+ "serde_json",
+ "sqlx",
+ "terceros",
+ "tokio",
+]
+
+[[package]]
 name = "percent-encoding"
 version = "2.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1091,9 +1156,11 @@ dependencies = [
 name = "puntos"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "docs",
  "ident",
  "nucleo",
+ "serde_json",
  "sqlx",
  "terceros",
  "tokio",
@@ -1293,13 +1360,17 @@ dependencies = [
 name = "servidor"
 version = "0.1.0"
 dependencies = [
+ "almacen",
  "api",
  "axum",
+ "catalogo",
  "correo",
  "docs",
  "dotenvy",
  "ident",
+ "notif",
  "nucleo",
+ "pedidos",
  "puntos",
  "terceros",
  "tokio",

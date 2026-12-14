@@ -47,7 +47,7 @@ CREATE TABLE IF NOT EXISTS correo_mensaje (
     asunto                       VARCHAR(998) NOT NULL DEFAULT '' COMMENT 'Asunto.',
     cuerpo                       MEDIUMTEXT NOT NULL COMMENT 'Contenido.',
     momento                      DATETIME(3) NOT NULL COMMENT 'Envío o recepción.',
-    carpeta                      ENUM('entrada','enviados','borradores','spam','papelera') NOT NULL COMMENT 'Carpeta (PI-88).',
+    carpeta                      ENUM('entrada','enviados','borradores','spam','papelera','archivo') NOT NULL COMMENT 'Carpeta (PI-88).',
     puntuacion_spam              DECIMAL(5,2) NULL COMMENT 'Filtro (RF-99).',
     leido                        BOOLEAN NOT NULL DEFAULT FALSE,
     destacado                    BOOLEAN NOT NULL DEFAULT FALSE,

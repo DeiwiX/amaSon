@@ -1,7 +1,7 @@
 :host { display: flex; min-height: 100vh; }
 .content { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
 header { padding: 28px 32px 8px; display: flex; align-items: flex-start; justify-content: space-between; }
-header.m { padding: 18px 16px 18px; color: #fff; background: var(--tex-lines), linear-gradient(180deg, #173560 0%, var(--navy) 100%);
+header.m { padding: calc(18px + env(safe-area-inset-top)) 16px 18px; color: #fff; background: var(--tex-lines), linear-gradient(180deg, #173560 0%, var(--navy) 100%);
   box-shadow: 0 8px 20px -10px rgba(16, 41, 77, 0.6); }
 header.m p, header.m .kicker { color: rgba(255, 255, 255, 0.75); }
 .kicker { font-size: 12px; text-transform: capitalize; color: var(--text-2); }
@@ -35,7 +35,7 @@ main { padding: 20px 32px 32px; display: flex; flex-direction: column; gap: 20px
 .perm { position: absolute; top: 14px; right: 14px; font-size: 10px; font-family: ui-monospace, monospace; color: var(--text-2); opacity: 0.7; }
 .sk { background: linear-gradient(90deg, #eef2f8 0%, #f8fafd 50%, #eef2f8 100%); background-size: 200% 100%; animation: shimmer 1.2s linear infinite; }
 @keyframes shimmer { to { background-position: -200% 0; } }
-.m-tabs { position: sticky; bottom: 0; margin-top: auto; height: 68px; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--grad-surface);
+.m-tabs { position: sticky; bottom: 0; margin-top: auto; height: calc(68px + env(safe-area-inset-bottom)); display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--grad-surface);
   border-top: 1px solid var(--border); box-shadow: 0 -6px 16px -10px rgba(16, 41, 77, 0.3); padding-bottom: env(safe-area-inset-bottom); }
 .tab { border: 0; background: transparent; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
   font-size: 11px; color: var(--text-2); text-decoration: none; }
