@@ -352,4 +352,5 @@ const prohibido = (permiso: string) =>
   problem(403, 'No tienes permiso para esta acción', 'prohibido', undefined, undefined, `no tienes permiso para esta operación (${permiso})`);
 const noEncontrado = (kind: 'clientes' | 'proveedores') => problem(404, `No existe: ${kind === 'clientes' ? 'cliente' : 'proveedor'}`, 'no_encontrado');
 const conflicto = (detail: string) => problem(409, 'La operación entra en conflicto con el estado actual', 'conflicto', undefined, undefined, detail);
-const validacion = (campo: string, detail: string) => problem(422, 'Revisa los datos del formulario', 'validacion', undefined, campo, detail);
+const validacion = (campo: string, detail: string) =>
+  problem(422, 'Revisa los datos del formulario', 'validacion', undefined, campo, `dato no válido en «${campo}»: ${detail}`);

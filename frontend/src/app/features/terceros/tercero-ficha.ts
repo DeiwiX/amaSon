@@ -178,7 +178,9 @@ export class TerceroFichaPanel {
     const err = toApiError(e);
     const campo = Object.keys(err.fieldErrors)[0] ?? null;
     this.badField.set(campo);
-    this.error.set(campo ? `${NOMBRES_CAMPO[campo] ?? campo}: ${err.fieldErrors[campo][0]}` : err.detail || err.title);
+    // El servidor ya nombra el campo («dato no válido en «telefono»: …»): se cambia por su nombre visible.
+    const msg = campo ? err.fieldErrors[campo][0].replace(/^dato no válido en «[^»]*»:\s*/, '') : '';
+    this.error.set(campo ? `${NOMBRES_CAMPO[campo] ?? campo}: ${msg}` : err.detail || err.title);
   }
 
   protected bad(campo: string): boolean {
