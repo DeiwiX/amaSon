@@ -28,15 +28,15 @@ desde `frontend/` con `npm run ejecutables` (detalles en
 
 ## Versión actual
 
-Los de Windows y Android, compilados el 14 dic 2026 desde `main` en `8e0af31` (tras la PR 57: integración
-de la PR 53 y protocolos de las PR 55 a 58). Los cambios del backend no les afectan, porque no se
-conectan a él.
+Los de Windows y Android, compilados el 14 dic 2026 desde `1b9a14a` (main tras la PR 59, con la
+integración y los protocolos: escaneo de bultos, pedidos y permiso de cámara). Los cambios del backend
+no les afectan, porque no se conectan a él.
 
 | Fichero | Tamaño | SHA-256 |
 |---|---|---|
-| `amaSon-escritorio.exe` | 17,0 MB | `0eb8cdcb5a13f8b7b4d77fff7484488e6e54edc48c781cac2c7f2dc68ef1445f` |
-| `amaSon-web.exe` | 15,0 MB | `ef8808fd5a4146bccca72ae2cb05411e137509232560697a3b0c092d0ee0ae73` |
-| `amaSon-android.apk` | 36,4 MB | `bc6db28d001f7b830962bb70d015db3abbe711956fef414a413c5c6d5b4f71f2` |
+| `amaSon-escritorio.exe` | 17,1 MB | `df2fbb2f6406e33d67733f6466416bcf783d3cd70e7c17662b427c92eb5c0852` |
+| `amaSon-web.exe` | 15,3 MB | `0d39369d2ded6f7a82232893e3525896e3281cc977f84212fc670c1ce4c06ca2` |
+| `amaSon-android.apk` | 36,6 MB | `2075a52ee6939699931f40cc159300cd2282b6ed36cc40ac4d5267220765fe94` |
 
 Los de Apple, compilados el 14 dic 2026 en GitHub Actions (macOS, flujo «Ejecutables Apple»)
 desde `1b9a14a` (main tras la PR 59: integración, protocolos, escaneo de bultos y pedidos):
