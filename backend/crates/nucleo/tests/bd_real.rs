@@ -75,3 +75,57 @@ async fn migra_y_guarda_estado_sin_perder_filas() {
         .await
         .expect("limpieza");
 }
+
+/// Todas las conexiones del pool trabajan en modo estricto y con la collation de las tablas,
+/// tenga el servidor la configuración que tenga (RNF-08).
+#[tokio::test]
+async fn cada_conexion_es_estricta() {
+    let Ok(url) = std::env::var("AMASON_BD_URL_PRUEBAS") else {
+        eprintln!("AMASON_BD_URL_PRUEBAS no definida: prueba omitida");
+        return;
+    };
+    let pool = bd::crear_pool(&ConfigBd {
+        url,
+        max_conexiones: 3,
+        segundos_espera: 5,
+    })
+    .expect("pool");
+
+    // Tres conexiones distintas a la vez: no vale con que lo sea la primera.
+    let mut conexiones = Vec::new();
+    for _ in 0..3 {
+        conexiones.push(pool.acquire().await.expect("conexión"));
+    }
+    for conexion in &mut conexiones {
+        let (modo, collation): (String, String) = sqlx::query_as(
+            "SELECT CAST(@@SESSION.sql_mode AS CHAR), CAST(@@collation_connection AS CHAR)",
+        )
+        .fetch_one(&mut **conexion)
+        .await
+        .expect("modo de la sesión");
+        assert!(modo.split(',').any(|m| m == "STRICT_ALL_TABLES"), "{modo}");
+        assert_eq!(collation, "utf8mb4_unicode_ci");
+    }
+
+    // Un texto que no cabe y un número fuera de rango dan error; no se guardan recortados.
+    let conexion = &mut conexiones[0];
+    sqlx::query(
+        "CREATE TEMPORARY TABLE prueba_estricto (texto VARCHAR(5) NOT NULL, n TINYINT UNSIGNED)",
+    )
+    .execute(&mut **conexion)
+    .await
+    .expect("tabla temporal");
+    let largo = sqlx::query("INSERT INTO prueba_estricto (texto) VALUES ('demasiado largo')")
+        .execute(&mut **conexion)
+        .await;
+    assert!(largo.is_err(), "el texto largo se ha recortado");
+    let rango = sqlx::query("INSERT INTO prueba_estricto (texto, n) VALUES ('bien', 300)")
+        .execute(&mut **conexion)
+        .await;
+    assert!(rango.is_err(), "el número fuera de rango se ha ajustado");
+    let (filas,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM prueba_estricto")
+        .fetch_one(&mut **conexion)
+        .await
+        .expect("cuenta");
+    assert_eq!(filas, 0);
+}
