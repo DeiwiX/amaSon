@@ -57,6 +57,13 @@
 html, body { margin: 0; height: 100%; }
 /* iOS: sin desplazamiento lateral; las zonas seguras (isla, barra de inicio) las respeta cada cabecera. */
 html, body { overflow-x: hidden; max-width: 100%; }
+/* Móvil (iOS/Android): pantalla fija. El documento no se mueve ni rebota; solo desplaza
+   en vertical el contenedor de la app. */
+@media (max-width: 720px) {
+  html, body { position: fixed; inset: 0; overflow: hidden; overscroll-behavior: none; }
+  app-root { position: fixed; inset: 0; display: block; overflow-x: hidden; overflow-y: auto;
+    overscroll-behavior: none; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
+}
 body {
   background-color: var(--bg);
   background-image: var(--tex-dots);
