@@ -50,8 +50,10 @@ describe('Modo demo (servidor real + correo y seguimiento simulados)', () => {
       usuario: { id: '1', nombre_visible: 'Admin' }, correo: 'admin@amason.test', roles: [], es_superadministrador: true, debe_cambiar_contrasena: false,
     });
     await login;
-    const folders = await firstValueFrom(TestBed.inject(MailApi).folders());
-    expect(folders.find((f) => f.id === 'inbox')?.totalCount).toBeGreaterThan(0);
+    const mail = TestBed.inject(MailApi);
+    await firstValueFrom(mail.send({ to: ['lucia.moreno@amason.es'], subject: 'Hola', bodyText: '.' }));
+    const folders = await firstValueFrom(mail.folders());
+    expect(folders.find((f) => f.id === 'sent')?.totalCount).toBe(1);
     ctrl.expectNone('/api/v1/mail/folders');
   });
 });
