@@ -134,7 +134,10 @@ impl Modify for Seguridad {
         correo::listar_reglas,
         correo::crear_regla,
         correo::modificar_regla,
-        correo::borrar_regla
+        correo::borrar_regla,
+        correo::listar_buzones,
+        correo::crear_buzon,
+        correo::cambiar_estado_buzon
     ),
     components(schemas(RespuestaSalud, InfoModulo, Problema)),
     modifiers(&Seguridad),

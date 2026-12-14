@@ -11,7 +11,7 @@
 //! buzones. Sí se apuntan los intentos denegados (RF-106).
 
 use ident::interfaz::{self, Trabajador};
-use ident::permisos::{MatrizPermisos, Sujeto};
+use ident::permisos::{Alcance, MatrizPermisos, Sujeto};
 use nucleo::auditoria::{self, Accion, Apunte, ResultadoAccion};
 use nucleo::{ErrorNucleo, Resultado};
 use serde_json::json;
@@ -125,6 +125,8 @@ pub(crate) async fn asegurar_buzon(
             id,
             direccion,
             estado: ESTADO_ACTIVO.to_string(),
+            usuario_id: Some(trabajador.id),
+            departamento_id: None,
         }),
         // Otra petición lo ha creado a la vez, o la dirección es de otro buzón.
         None => repo::buzon_de_usuario(conexion, trabajador.id)
@@ -138,4 +140,113 @@ pub(crate) async fn asegurar_buzon(
 /// Indica si el buzón admite correo.
 pub(crate) fn activo(buzon: &FilaBuzon) -> bool {
     buzon.estado == ESTADO_ACTIVO
+}
+
+/// Departamento de un buzón: (código, nombre).
+pub(crate) async fn departamento_de(
+    conexion: &mut MySqlConnection,
+    departamento_id: u64,
+) -> Resultado<Option<(String, String)>> {
+    Ok(interfaz::departamentos(conexion)
+        .await?
+        .into_iter()
+        .find(|d| d.id == departamento_id)
+        .map(|d| (d.codigo, d.nombre)))
+}
+
+/// Departamentos cuyos buzones puede usar el actor (`correo.buzon_departamento_usar`):
+/// `None` si todos; si no, sus identificadores.
+pub(crate) async fn departamentos_accesibles(
+    conexion: &mut MySqlConnection,
+    matriz: &MatrizPermisos,
+    actor: &Sujeto,
+) -> Resultado<Option<Vec<u64>>> {
+    Ok(
+        match matriz.alcance(actor, permiso::BUZON_DEPARTAMENTO_USAR) {
+            Alcance::Todos => None,
+            Alcance::Ninguno => Some(Vec::new()),
+            Alcance::Departamentos(codigos) => Some(
+                interfaz::departamentos(conexion)
+                    .await?
+                    .into_iter()
+                    .filter(|d| codigos.contains(&d.codigo))
+                    .map(|d| d.id)
+                    .collect(),
+            ),
+        },
+    )
+}
+
+/// El buzón con el que trabaja el actor (RF-93): el suyo si `buzon` es `None` (que puede no
+/// existir todavía), o el indicado si es el suyo o el de un departamento al que tiene acceso.
+///
+/// - Su buzón exige `correo.mi_buzon_usar`.
+/// - Uno de departamento exige `correo.buzon_departamento_usar` sobre ese departamento.
+/// - El buzón personal de otro no existe para él (404).
+pub(crate) async fn elegir_buzon(
+    conexion: &mut MySqlConnection,
+    matriz: &MatrizPermisos,
+    actor: &Sujeto,
+    buzon: Option<u64>,
+) -> Resultado<Option<FilaBuzon>> {
+    let Some(id) = buzon else {
+        if !puede_usar_su_buzon(matriz, actor) {
+            return Err(sin_buzon());
+        }
+        return repo::buzon_de_usuario(conexion, actor.usuario_id).await;
+    };
+    let no_existe = || ErrorNucleo::NoEncontrado("buzón".into());
+    let fila = repo::buzon_por_id(conexion, id)
+        .await?
+        .ok_or_else(no_existe)?;
+    match (fila.usuario_id, fila.departamento_id) {
+        (Some(titular), _) if titular == actor.usuario_id => {
+            if !puede_usar_su_buzon(matriz, actor) {
+                return Err(sin_buzon());
+            }
+        }
+        (_, Some(departamento)) => {
+            let (codigo, _) = departamento_de(conexion, departamento)
+                .await?
+                .ok_or_else(no_existe)?;
+            matriz.exigir(actor, permiso::BUZON_DEPARTAMENTO_USAR, Some(&codigo))?;
+        }
+        _ => return Err(no_existe()),
+    }
+    Ok(Some(fila))
+}
+
+/// Buzón desde el que escribe el actor, ya creado si es el suyo, y nombre con el que firma:
+/// el suyo, o «Departamento (su nombre)» en un buzón de departamento.
+pub(crate) async fn buzon_para_escribir(
+    conexion: &mut MySqlConnection,
+    matriz: &MatrizPermisos,
+    actor: &Sujeto,
+    yo: &Trabajador,
+    buzon: Option<u64>,
+) -> Resultado<(FilaBuzon, String)> {
+    let fila = match buzon {
+        None => {
+            if !puede_usar_su_buzon(matriz, actor) {
+                return Err(sin_buzon());
+            }
+            asegurar_buzon(conexion, yo, actor.usuario_id).await?
+        }
+        Some(_) => elegir_buzon(conexion, matriz, actor, buzon)
+            .await?
+            .ok_or_else(|| ErrorNucleo::NoEncontrado("buzón".into()))?,
+    };
+    if !activo(&fila) {
+        return Err(ErrorNucleo::Conflicto(
+            "ese buzón no está activo; habla con administración".into(),
+        ));
+    }
+    let nombre = match fila.departamento_id {
+        Some(d) => match departamento_de(conexion, d).await? {
+            Some((_, departamento)) => format!("{departamento} ({})", yo.nombre),
+            None => yo.nombre.clone(),
+        },
+        None => yo.nombre.clone(),
+    };
+    Ok((fila, nombre))
 }
