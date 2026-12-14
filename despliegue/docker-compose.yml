@@ -8,11 +8,16 @@
 name: amason
 
 services:
+  # Servidor de correo de pruebas: recibe lo que amaSón envía por SMTP y lo deja leer por POP3,
+  # sin que salga nada a Internet (PI-86).
   mailpit:
     image: axllent/mailpit:latest
     restart: unless-stopped
+    environment:
+      MP_POP3_AUTH: ${AMASON_MAILPIT_POP3:-amason:cambia-esta-clave}
     ports:
-      - "127.0.0.1:1025:1025" # SMTP de pruebas (PI-86: el correo se simula)
+      - "127.0.0.1:1025:1025" # SMTP de pruebas
+      - "127.0.0.1:1110:1110" # POP3 de pruebas
       - "127.0.0.1:8025:8025" # Bandeja web: http://localhost:8025
 
   minio:

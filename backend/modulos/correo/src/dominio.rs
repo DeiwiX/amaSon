@@ -87,6 +87,21 @@ pub fn asunto(texto: &str) -> Resultado<String> {
     Ok(a.to_string())
 }
 
+/// Identificador estándar de un correo que llega de fuera (`Message-ID`, `In-Reply-To`), con
+/// los ángulos: `<algo@dominio>`. `None` si no tiene esa forma o no cabe en la columna.
+pub fn message_id(texto: &str) -> Option<String> {
+    let t = texto.trim();
+    let t = t.strip_prefix('<').unwrap_or(t);
+    let t = t.strip_suffix('>').unwrap_or(t);
+    let valido = !t.is_empty()
+        && t.len() <= 250
+        && t.contains('@')
+        && !t
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || c == '<' || c == '>');
+    valido.then(|| format!("<{t}>"))
+}
+
 /// Texto de un correo: obligatorio.
 pub fn cuerpo(texto: &str) -> Resultado<String> {
     let c = texto.trim_end();
@@ -146,6 +161,19 @@ mod pruebas {
         assert!(cuerpo("  \n ").is_err());
         assert_eq!(cuerpo("Hola.\n\n").ok().as_deref(), Some("Hola."));
         assert!(cuerpo(&"x".repeat(MAXIMO_CUERPO + 1)).is_err());
+    }
+
+    #[test]
+    fn identificadores_de_correo() {
+        assert_eq!(
+            message_id(" <abc.1@correo.example> ").as_deref(),
+            Some("<abc.1@correo.example>")
+        );
+        assert_eq!(message_id("abc@x").as_deref(), Some("<abc@x>"));
+        for malo in ["", "<>", "sin-arroba", "<a b@c>", "<a@b><c@d>"] {
+            assert_eq!(message_id(malo), None, "{malo}");
+        }
+        assert_eq!(message_id(&format!("<{}@x>", "a".repeat(300))), None);
     }
 
     #[test]

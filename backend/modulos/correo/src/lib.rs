@@ -1,14 +1,16 @@
 //! Módulo de correo corporativo (RF-93, RF-95, RF-96, RF-100; RN-19, RN-20).
 //!
-//! El correo es simulado (PI-86): los mensajes entre trabajadores se entregan copiándolos en el
-//! buzón de cada destinatario, y los dirigidos a un colaborador validado quedan en «enviados»
-//! sin salir del sistema. Es también la mensajería interna (RF-100).
+//! Los mensajes entre trabajadores se entregan copiándolos en el buzón de cada destinatario; es
+//! también la mensajería interna (RF-100). Con el exterior, el correo sale por SMTP desde una
+//! cola con reintentos ([`salida`]) y entra por POP3 ([`entrada`]) o por el formulario público.
+//! **[PROPUESTA]** SMTP y POP3 los pidió el usuario el 14 dic 2026; son opcionales porque PI-86
+//! dice que el correo se simula: sin servidores configurados, todo sigue simulado.
 //!
 //! Estado: el buzón personal de cada trabajador (enviar, carpetas con sus totales, leído,
 //! destacado, archivo, papelera y conversaciones), los borradores ([`borradores`]), la entrada
 //! de correo externo con el filtro de spam ([`filtro`], RF-99) y sus reglas ([`reglas`]); lo de
 //! remitentes no registrados entra en las solicitudes (RF-98), y los buzones de departamento
-//! ([`buzones`], RF-93). Faltan los adjuntos.
+//! ([`buzones`], RF-93), con sus adjuntos.
 //!
 //! Las migraciones son copia fiel del modelo de datos de referencia
 //! (`docs/bd/modelo/sql/08_correo.sql`) y siembran los permisos y las concesiones de las filas
@@ -26,10 +28,13 @@ pub mod borradores;
 pub mod buzones;
 pub mod catalogo;
 pub mod dominio;
+pub mod entrada;
 pub mod filtro;
 pub mod mensajes;
+mod pop3;
 pub mod reglas;
 pub mod repositorio;
+pub mod salida;
 pub mod servicio;
 
 use nucleo::modulo::{Dependencia, DescriptorModulo, Modulo};
