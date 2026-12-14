@@ -28,24 +28,24 @@ desde `frontend/` con `npm run ejecutables` (detalles en
 
 ## Versión actual
 
-Los de Windows y Android, compilados el 14 dic 2026 desde `1b9a14a` (main tras la PR 59, con la
-integración y los protocolos: escaneo de bultos, pedidos y permiso de cámara). Los cambios del backend
-no les afectan, porque no se conectan a él.
+Los de Windows y Android, compilados el 14 dic 2026 desde `efa1ceb` (main tras las PR 61 y 62:
+correo simulado con un buzón por cuenta y gestión de roles y permisos). Los cambios del backend no les
+afectan, porque no se conectan a él.
 
 | Fichero | Tamaño | SHA-256 |
 |---|---|---|
-| `amaSon-escritorio.exe` | 17,1 MB | `df2fbb2f6406e33d67733f6466416bcf783d3cd70e7c17662b427c92eb5c0852` |
-| `amaSon-web.exe` | 15,3 MB | `0d39369d2ded6f7a82232893e3525896e3281cc977f84212fc670c1ce4c06ca2` |
-| `amaSon-android.apk` | 36,6 MB | `2075a52ee6939699931f40cc159300cd2282b6ed36cc40ac4d5267220765fe94` |
+| `amaSon-escritorio.exe` | 17,1 MB | `27340bcd306bffbcc99f33c462594351e59d46ddcec83ba24fa52830c4ea2601` |
+| `amaSon-web.exe` | 15,3 MB | `ca324ce93f142cacc8bf4b92eb8cbc337ae9dd4be620d548ec7cf2c19147610b` |
+| `amaSon-android.apk` | 36,6 MB | `8bfc88177d86067b24c13696e8efa4c40cfb27aadd0df6478a7248782198c2ee` |
 
 Los de Apple, compilados el 14 dic 2026 en GitHub Actions (macOS, flujo «Ejecutables Apple»)
-desde `1b9a14a` (main tras la PR 59: integración, protocolos, escaneo de bultos y pedidos):
+desde `efa1ceb` (main tras las PR 61 y 62: correo simulado con un buzón por cuenta y gestión de roles y permisos):
 
 | Fichero | Tamaño | SHA-256 |
 |---|---|---|
-| `apple/macos/amaSon-macos.zip` | 29,5 MB | `1af9ca8c8961270ce1f2d8c7956151e74c595943cc12b7bcfbcbdc28037fb6b4` |
-| `apple/macos/amaSon-web` | 29,5 MB | `8a4b895d923ac22c9f877b2d76d0a1be81aca220b2e1b628a489913b18e8a879` |
-| `apple/ios/amaSon-ios.ipa` | 14,8 MB | `191a47649e2fe152220ea4f2b745343821d440dc7853dbb1885e9d41cca605f5` |
+| `apple/macos/amaSon-macos.zip` | 29,5 MB | `f5086cc327b19ea5b0e4f0388242357e11065b898b6dde060ec5f9c2e1c2a258` |
+| `apple/macos/amaSon-web` | 29,6 MB | `d7569166a2a92d18c58b21bdcb10be638b710e79d6143fa691ef7c1520a0b56a` |
+| `apple/ios/amaSon-ios.ipa` | 14,8 MB | `cebd0a24b386b79ced2cdb99e618796c1f5789a383a9ba423c1aa902ab2db457` |
 
 ## Al actualizarlos
 
