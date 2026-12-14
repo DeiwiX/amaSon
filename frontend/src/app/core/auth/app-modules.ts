@@ -28,6 +28,7 @@ export interface AppModule {
 export const APP_MODULES: AppModule[] = [
   { id: 'envios', title: 'Envíos', icon: 'truck', permission: 'envios.envios_ver', alsoWith: ['envios.mis_envios_ver'], backendModule: 'envios', group: 'operaciones' },
   { id: 'rutas', title: 'Rutas', icon: 'route', permission: 'reparto.rutas_ver', alsoWith: ['reparto.mis_rutas_ver'], backendModule: 'reparto', group: 'operaciones' },
+  { id: 'escaneo', title: 'Escanear bultos', icon: 'box', permission: 'reparto.mis_entregas_registrar', backendModule: 'reparto', group: 'operaciones', route: '/reparto/escanear' },
   { id: 'flota', title: 'Flota', icon: 'van', permission: 'flota.vehiculos_ver', alsoWith: ['flota.mi_vehiculo_ver'], backendModule: 'flota', group: 'operaciones' },
   { id: 'stock', title: 'Almacén', icon: 'stock', permission: 'almacen.existencias_ver', backendModule: 'almacen', group: 'operaciones' },
   { id: 'pedidos', title: 'Pedidos', icon: 'cart', permission: 'pedidos.pedidos_ver', alsoWith: ['pedidos.mis_pedidos_ver'], backendModule: 'pedidos', group: 'gestion' },

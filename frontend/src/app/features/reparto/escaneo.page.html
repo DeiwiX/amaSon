@@ -1,0 +1,172 @@
+@if (!viewport.mobile()) { <app-side-nav (logout)="logout()" /> }
+<div class="content">
+  <header>
+    @if (viewport.mobile()) { <a class="back" routerLink="/panel" aria-label="Volver al panel"><app-icon name="back" [size]="20" /></a> }
+    <div class="grow">
+      <h1>Escanear bultos</h1>
+      <p>Escanea la etiqueta de cada bulto, no el albarán. @if (ruta(); as r) { {{ r.vehiculo }} · ruta {{ r.id }} }</p>
+    </div>
+    @if (ruta()) {
+      <div class="carga" [class.ok]="carga().cargados === carga().total" title="Bultos de entrega ya cargados">
+        <strong>{{ carga().cargados }}/{{ carga().total }}</strong><span>cargados</span>
+      </div>
+    }
+  </header>
+
+  <main>
+    <section class="card escaner" aria-label="Escáner">
+      <div class="acciones" role="radiogroup" aria-label="Qué haces con el bulto">
+        @for (a of acciones; track a) {
+          <button type="button" role="radio" [attr.aria-checked]="accion() === a" [class.on]="accion() === a" (click)="elegirAccion(a)">{{ nombreAccion[a] }}</button>
+        }
+      </div>
+
+      <form (submit)="enviar($event)" novalidate>
+        @if (accion() === 'entregar') {
+          <p class="nota">Escanea el bulto y se abrirá la entrega: nombre, documento y firma de quien recibe.</p>
+        }
+        @if (accion() === 'no_entregado') {
+          <div class="extra">
+            <label>Motivo
+              <select [value]="motivo()" (change)="motivo.set($any($event.target).value)">
+                @for (r of resultados; track r) { <option [value]="r">{{ nombreResultado[r] }}</option> }
+              </select>
+            </label>
+          </div>
+        }
+
+        <div class="lector">
+          <input #campo class="mono" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false"
+                 placeholder="Escanea o escribe el código: AMS-2038-01" aria-label="Código del bulto"
+                 [value]="codigo()" (input)="codigo.set($any($event.target).value)" autofocus>
+          <button type="submit" class="primary" [disabled]="enviando() || !codigo().trim()">
+            @if (enviando()) { <span class="spinner" aria-hidden="true"></span> } @else { {{ accion() === 'consultar' ? 'Consultar' : 'Registrar' }} }
+          </button>
+          @if (camaraDisponible) {
+            <button type="button" class="cam" [class.on]="camaraActiva()" (click)="alternarCamara()">{{ camaraActiva() ? 'Parar cámara' : 'Cámara' }}</button>
+          }
+        </div>
+      </form>
+
+      <!-- El vídeo está siempre en la página (oculto) para tenerlo listo al abrir la cámara. -->
+      <div class="visor" [hidden]="!camaraActiva()">
+        <video #video class="video" muted playsinline aria-label="Vista de la cámara"></video>
+        <div class="guia" aria-hidden="true"></div>
+        <span class="pista">Centra el QR de la etiqueta en el recuadro</span>
+      </div>
+
+      @if (ultima(); as u) {
+        @if (u.accion !== 'consultar' || !codigoFicha()) {
+        <div class="resultado anim-pop-in" [class.mal]="!u.ok" role="status" aria-live="polite">
+          <app-icon [name]="u.ok ? 'check' : 'close'" [size]="22" [stroke]="2.4" />
+          <div><strong class="mono">{{ u.codigo }}</strong><span>{{ u.mensaje }}</span></div>
+        </div>
+        }
+      }
+
+      @if (codigoFicha(); as c) {
+        @if (ficha(); as f) {
+          <article class="ficha anim-pop-in" aria-label="Ficha del bulto" aria-live="polite">
+            <div class="f-cab">
+              <h2>Ficha del bulto</h2>
+              <span class="st" [attr.data-estado]="f.bulto.estado">{{ nombreEstado[f.bulto.estado] }}</span>
+            </div>
+            <dl>
+              <div><dt>Código QR</dt><dd class="mono">{{ f.bulto.codigo_qr }}</dd></div>
+              <div><dt>Envío</dt><dd class="mono">{{ f.bulto.envio }}</dd></div>
+              <div><dt>Parada</dt><dd>{{ f.parada.orden }} · {{ f.parada.tipo === 'entrega' ? 'Entrega' : 'Recogida de devolución' }}</dd></div>
+              <div><dt>Destinatario</dt><dd>{{ f.parada.destinatario }}</dd></div>
+              <div class="ancho"><dt>Dirección</dt><dd>{{ f.parada.direccion }}</dd></div>
+              <div><dt>Qué hacer</dt><dd>{{ f.bulto.accion === 'recoger' ? 'Recoger' : 'Entregar' }}</dd></div>
+              <div><dt>Intentos</dt><dd>{{ f.bulto.intentos }}/2</dd></div>
+              @if (f.bulto.entrega; as e) { <div class="ancho"><dt>Recibido por</dt><dd>{{ e.receptor }} · <span class="mono">{{ e.documento }}</span></dd></div> }
+            </dl>
+            @if (f.hermanos.length) {
+              <div class="hermanos">
+                <span>Otros bultos del envío:</span>
+                @for (b of f.hermanos; track b.codigo_qr) {
+                  <span class="mono">{{ b.codigo_qr }}</span><span class="st" [attr.data-estado]="b.estado">{{ nombreEstado[b.estado] }}</span>
+                }
+              </div>
+            }
+            @if (accionesFicha().length) {
+              <div class="f-acciones" role="group" aria-label="Qué hacer con este bulto">
+                @for (a of accionesFicha(); track a; let primera = $first) {
+                  <button type="button" [class.primary]="primera" [class.sec]="!primera" [class.on]="pendiente() === a"
+                          [disabled]="enviando()" (click)="accionFicha(a)">{{ nombreAccion[a] }}</button>
+                }
+              </div>
+            } @else {
+              <p class="muted fin">No queda nada que hacer con este bulto.</p>
+            }
+            @if (pendiente() === 'no_entregado') {
+              <form class="extra f-form" (submit)="confirmarFicha($event)" novalidate>
+                <label>Motivo
+                  <select [value]="motivo()" (change)="motivo.set($any($event.target).value)">
+                    @for (r of resultados; track r) { <option [value]="r">{{ nombreResultado[r] }}</option> }
+                  </select>
+                </label>
+                <div class="f-botones">
+                  <button type="submit" class="primary" [disabled]="enviando()">Confirmar intento fallido</button>
+                  <button type="button" class="sec" (click)="cancelarFicha()">Cancelar</button>
+                </div>
+              </form>
+            }
+          </article>
+        } @else {
+          <div class="resultado mal anim-pop-in" role="status" aria-live="polite">
+            <app-icon name="close" [size]="22" [stroke]="2.4" />
+            <div><strong class="mono">{{ c }}</strong><span>Este bulto no está en tu hoja de ruta de hoy.</span></div>
+          </div>
+        }
+      }
+    </section>
+
+    <div class="columnas">
+      <section class="card" aria-label="Hoja de ruta">
+        <h2>Hoja de ruta de hoy</h2>
+        @if (errorRuta()) { <p class="error" role="alert">{{ errorRuta() }}</p> }
+        @if (carga().faltan.length && accion() === 'cargar') {
+          <p class="faltan">Faltan por cargar: @for (b of carga().faltan; track b.codigo_qr) { <span class="mono">{{ b.codigo_qr }}</span> }</p>
+        }
+        <ol class="paradas">
+          @for (p of ruta()?.paradas ?? []; track p.orden) {
+            <li>
+              <div class="p-cab"><span class="orden">{{ p.orden }}</span>
+                <div><strong>{{ p.destinatario }}</strong><span>{{ p.direccion }} · {{ p.tipo === 'entrega' ? 'Entrega' : 'Recogida de devolución' }}</span></div>
+              </div>
+              <ul>
+                @for (b of p.bultos; track b.codigo_qr) {
+                  <li>
+                    <button type="button" class="mono bulto" (click)="usarCodigo(b.codigo_qr)" title="Usar este código">{{ b.codigo_qr }}</button>
+                    <span class="st" [attr.data-estado]="b.estado">{{ nombreEstado[b.estado] }}</span>
+                    @if (b.intentos) { <span class="int">{{ b.intentos }}/2</span> }
+                  </li>
+                }
+              </ul>
+            </li>
+          }
+        </ol>
+      </section>
+
+      <section class="card" aria-label="Lecturas">
+        <h2>Lecturas de esta sesión</h2>
+        @if (!lecturas().length) { <p class="muted">Aún no has escaneado nada.</p> }
+        <ul class="lecturas">
+          @for (l of lecturas(); track $index) {
+            <li [class.mal]="!l.ok">
+              <span class="hora">{{ l.momento | date: 'HH:mm:ss' }}</span>
+              <span class="mono">{{ l.codigo }}</span>
+              <span class="acc">{{ nombreAccion[l.accion] }}</span>
+              <span class="msg">{{ l.mensaje }}</span>
+            </li>
+          }
+        </ul>
+      </section>
+    </div>
+  </main>
+</div>
+
+@if (pendiente() === 'entregar' && ficha(); as f) {
+  <app-hoja-entrega [ficha]="f" [enviando]="enviando()" [error]="errorHoja()" (confirmar)="confirmarHoja($event)" (cancelar)="cancelarFicha()" />
+}
