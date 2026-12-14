@@ -49,9 +49,15 @@ if [[ "$cual" == todos || "$cual" == ios ]]; then
     xcc="$(mktemp -t amason-xcconfig).xcconfig"
     printf 'CODE_SIGNING_ALLOWED = NO\nCODE_SIGNING_REQUIRED = NO\nCODE_SIGN_IDENTITY =\nDEVELOPMENT_TEAM =\n' > "$xcc"
     export XCODE_XCCONFIG_FILE="$xcc"
+    # Xcode 26 no siempre respeta el xcconfig: se desactiva la firma también en el proyecto.
+    perl -0pi -e 's/buildSettings = \{\n(?!\t*CODE_SIGNING_ALLOWED)/buildSettings = {\n\t\t\t\tCODE_SIGNING_ALLOWED = NO;\n\t\t\t\tCODE_SIGNING_REQUIRED = NO;\n/g' \
+        src-tauri/gen/apple/*.xcodeproj/project.pbxproj
     # La exportación firmada falla sin equipo; nos basta con el archivo (.xcarchive).
     npm run tauri -- ios build --target aarch64 --ci || true
-    app="$(find src-tauri/gen/apple/build -maxdepth 6 -path '*.xcarchive/Products/Applications/*.app' | head -1)"
+    app="$(find src-tauri/gen/apple -maxdepth 8 -path '*.xcarchive/Products/Applications/*.app' 2>/dev/null | head -1 || true)"
+    # Si no hay archivo, la .app compilada que deja Xcode en DerivedData.
+    [[ -n "$app" ]] || app="$(find "$HOME/Library/Developer/Xcode/DerivedData" -maxdepth 6 \
+        -path '*-iphoneos/*.app' -name 'amason-demo*.app' 2>/dev/null | head -1 || true)"
     [[ -n "$app" ]] || { echo "No se ha generado la .app de iOS." >&2; exit 1; }
     tmp="$(mktemp -d)"
     mkdir "$tmp/Payload"
