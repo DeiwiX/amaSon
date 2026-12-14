@@ -1,0 +1,69 @@
+name: Ejecutables Apple
+
+# Compila los ejecutables de demostración de macOS e iOS (Tauri 2), que necesitan un Mac.
+# Se ejecuta a mano o en las PR que cambian el script o este fichero. Solo hace commit en
+# ejecutables/apple/ si se lanza a mano con «subir» o si la PR lleva la etiqueta
+# `ejecutables-apple`: cada versión añade decenas de MB al historial. Los minutos de macOS
+# cuentan 10 veces en repositorios privados.
+on:
+  workflow_dispatch:
+    inputs:
+      subir:
+        description: "Hacer commit de los ejecutables en ejecutables/apple/"
+        type: boolean
+        default: false
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+    paths: ["frontend/scripts/ejecutables-apple.sh", ".github/workflows/ejecutables-apple.yml"]
+
+concurrency:
+  group: ejecutables-apple-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  compilar:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+          workspaces: |
+            frontend/src-tauri
+            frontend/ejecutable-web
+      - name: Dependencias
+        working-directory: frontend
+        run: npm ci
+      - name: Compilar macOS, web e iOS
+        working-directory: frontend
+        run: bash scripts/ejecutables-apple.sh
+      - name: Tamaños y SHA-256
+        run: |
+          cd ejecutables/apple
+          find . -type f ! -name '*.md' -exec ls -lh {} \; | tee -a "$GITHUB_STEP_SUMMARY"
+          find . -type f ! -name '*.md' -exec shasum -a 256 {} \; | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ejecutables-apple
+          path: ejecutables/apple/
+      - name: Commit en la rama
+        if: inputs.subir || contains(github.event.pull_request.labels.*.name, 'ejecutables-apple')
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add ejecutables/apple
+          git diff --cached --quiet && exit 0
+          git commit -m "ejecutables: compilación de Apple (macOS e iOS) desde ${GITHUB_SHA::7} (PI-72)"
+          git push

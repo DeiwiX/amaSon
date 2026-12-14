@@ -27,7 +27,10 @@ target/
 
 # Angular y Tauri
 .angular/
-frontend/**/src-tauri/gen/
+frontend/**/src-tauri/gen/*
+# El proyecto de Xcode sí se sube (iOS, PI-72 provisional); su carpeta .tauri es local.
+!frontend/src-tauri/gen/apple/
+frontend/src-tauri/gen/apple/.tauri/
 
 # Copias y volcados locales
 *.sql.gz

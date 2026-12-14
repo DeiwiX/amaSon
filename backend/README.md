@@ -68,6 +68,12 @@ Comprueba que funciona con `curl http://127.0.0.1:8080/api/v1/salud`.
 Las pruebas de integración con BD real solo se ejecutan si defines `AMASON_BD_URL_PRUEBAS`. Usa una
 base de datos de pruebas, nunca la proporcionada.
 
+Las pruebas de QA (`crates/api/tests/qa_*_real.rs`) recorren la API con todos los módulos: permisos
+frente a la matriz aprobada, sesiones y la ruta pública de correo. Las de
+`qa_defectos_real.rs` demuestran defectos abiertos y llevan `#[ignore]` para no romper CI; se
+ejecutan con `cargo test -p api --test qa_defectos_real -- --ignored`. Al corregir un defecto, quita
+su `#[ignore]`. Detalle en [`docs/qa/informe-qa.md`](../docs/qa/informe-qa.md).
+
 ## Cómo añadir un módulo
 
 Guía completa para el equipo (y para pedírselo a Claude, con plantilla de prompt):
