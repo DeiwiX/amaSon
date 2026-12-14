@@ -28,6 +28,7 @@ tags:
   - name: auth
   - name: mail
   - name: directory
+  - name: reparto
 
 security:
   - bearerAuth: []
@@ -249,6 +250,40 @@ paths:
               schema:
                 type: array
                 items: { $ref: '#/components/schemas/Recipient' }
+
+  /reparto/mi-ruta:
+    get:
+      tags: [reparto]
+      summary: '[PROPUESTA] Hoja de ruta del día del repartidor, con los bultos de cada parada (RF-49). Permiso reparto.mis_rutas_ver'
+      responses:
+        '200': { description: 'Ruta, vehículo y paradas con sus bultos (codigo_qr, envio, estado, accion, intentos). Ver src/app/features/reparto/reparto.models.ts (MiRuta)' }
+        '401': { description: Sin sesión }
+        '403': { description: Sin permiso (prohibido) }
+  /reparto/lecturas:
+    post:
+      tags: [reparto]
+      summary: '[PROPUESTA] Registra la lectura del QR de un bulto (RF-21, RF-25). Permiso reparto.mis_entregas_registrar'
+      description: |
+        Lo que se escanea es la etiqueta de cada bulto (envios_paquete.codigo_qr), no el albarán (RF-18, RN-22).
+        Cada lectura inserta un envios_evento con origen app_repartidor. Acciones: cargar, entregar,
+        no_entregado (con resultado de reparto_intento), recoger y devolver_almacen. Máximo dos intentos (PI-50);
+        otra persona solo recibe con autorización (PI-51).
+        Entregar exige la prueba de entrega en receptor (reparto_prueba_entrega, RN-02, PI-48, PI-52):
+        nombre, es_destinatario, autorizacion (si recibe otra persona), documento_tipo (dni, nie o pasaporte),
+        documento_numero (letra de control comprobada en DNI y NIE), documento_metodo (por ahora solo manual)
+        y firma (PNG en base64, data URL). El servidor guarda el número cifrado y la firma como documento, y
+        nunca devuelve el número completo: la respuesta y GET /reparto/mi-ruta lo enseñan enmascarado
+        (documento: «DNI ****678Z»; en la ruta, bulto.entrega con receptor y documento).
+        Si el cliente se niega a firmar no se entrega (PI-53): no_entregado con resultado sin_firma y observaciones obligatorias.
+        [PROVISIONAL, PI-112] DNI y firma están pendientes de validación legal; la posición sigue fuera.
+        Cuerpo y respuesta: PeticionLectura (ReceptorEntrega) y RespuestaLectura en src/app/features/reparto/reparto.models.ts.
+      responses:
+        '200': { description: 'Código, envío, estado nuevo, momento, número de intento y aviso' }
+        '401': { description: Sin sesión }
+        '403': { description: Sin permiso (prohibido) }
+        '404': { description: El bulto no está en la hoja de ruta del repartidor (no_encontrado) }
+        '409': { description: 'El bulto no admite esa acción en su estado (p. ej. ya cargado, sin cargar o sin intentos) (conflicto)' }
+        '422': { description: 'Código con formato no válido; falta el receptor, la autorización, el documento (o es inválido), la firma, el motivo o las observaciones de sin_firma (validacion)' }
 
   # Los textos e imágenes de la aplicación (/contenidos, RF-139, RF-140) ya no son propuesta:
   # están en el contrato real, backend/openapi/openapi.json (etiqueta «contenidos»).

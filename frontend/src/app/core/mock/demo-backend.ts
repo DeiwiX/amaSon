@@ -12,14 +12,15 @@ import { MOCK_MODULES } from './mock-data';
  * Módulos que el modo demo añade a los del servidor real. Envíos no se añade: solo se simula su
  * seguimiento público, no la gestión interna de envíos, así que no debe salir en el menú.
  */
-const SIMULATED = MOCK_MODULES.filter((m) => m.codigo === 'correo' || m.codigo === 'reparto');
+const SIMULATED = MOCK_MODULES.filter((m) => ['correo', 'reparto', 'pedidos'].includes(m.codigo));
 
 /**
  * MODO DEMO (`npm run start:demo`): todo va al servidor real del equipo salvo lo que el backend aún
  * no tiene, que se simula en el navegador con datos ficticios:
  *   - correo interno (/mail/*, /directory/*), con el usuario que ha iniciado sesión de verdad;
  *   - seguimiento público por número de pedido (/seguimiento/pedidos/{numero}) y autorizar a otra persona;
- *   - «Mi reparto» del repartidor (/reparto/*): ruta del día y entregas con documento y firma.
+ *   - «Mi reparto» del repartidor (/reparto/*): ruta del día y entregas con documento y firma;
+ *   - pedidos, artículos y clientes, si el servidor aún no tiene el módulo pedidos.
  * GET /modulos devuelve los del servidor más el correo, para que el menú lo enseñe.
  * Cuando el backend tenga correo o envíos, se quita su parte de aquí y se adapta el cliente.
  * [PROVISIONAL: solo para demostraciones; nunca en producción]
@@ -49,6 +50,15 @@ export const demoBackendInterceptor: HttpInterceptorFn = (req, next): Observable
     const user = inject(AuthService).user();
     if (!user) return mockResponse(backend, req, problem(401, 'No has iniciado sesión', 'no_autenticado'));
     return mockResponse(backend, req, backend.reparto.handle(req.method, route, req.body, user.permissions) ?? problem(404, 'No se ha encontrado', 'no_encontrado'));
+  }
+
+  // Pedidos, artículos y clientes: solo si el servidor aún no tiene el módulo pedidos.
+  const auth = inject(AuthService);
+  if (auth.isModuleSimulated('pedidos') && /^\/(pedidos|catalogo\/articulos|terceros\/clientes)(\/|$)/.test(route)) {
+    const user = auth.user();
+    if (!user) return mockResponse(backend, req, problem(401, 'No has iniciado sesión', 'no_autenticado'));
+    const res = backend.pedidos.handle(req.method, route, new URLSearchParams(req.params.toString()), req.body, user.permissions, user.id);
+    return mockResponse(backend, req, res ?? problem(404, 'No se ha encontrado', 'no_encontrado'));
   }
 
   if (route.startsWith('/mail') || route.startsWith('/directory')) {

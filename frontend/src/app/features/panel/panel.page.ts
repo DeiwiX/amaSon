@@ -7,7 +7,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { Icon } from '../../shared/icon';
 import { SideNav } from '../../shared/side-nav';
 import { Viewport } from '../../shared/viewport';
-import { MailApi } from '../mail/data/mail.api';
+import { UnreadService } from '../mail/data/unread.service';
 import { PackageService } from '../package/package.service';
 
 /**
@@ -35,7 +35,7 @@ export class PanelPage {
     return APP_MODULES.filter((m) => active === null || active.includes(m.backendModule)).length;
   });
   protected readonly today = new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
-  protected readonly unread = signal<number | null>(null);
+  protected readonly unread = inject(UnreadService).count;
   protected readonly fragment = toSignal(this.route.fragment, { initialValue: null });
   protected readonly firstName = computed(() => (this.auth.user()?.fullName ?? '').split(' ')[0]);
   protected readonly roleNames = computed(() =>
@@ -49,9 +49,6 @@ export class PanelPage {
   protected readonly share = computed(() => Math.round((this.modules().length / Math.max(1, this.total())) * 100));
 
   constructor() {
-    if (this.auth.canUseMail()) {
-      inject(MailApi).unreadCount().subscribe({ next: (c) => this.unread.set(c.total), error: () => this.unread.set(null) });
-    }
     effect(() => {
       const id = this.fragment();
       if (id) queueMicrotask(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'center' }));

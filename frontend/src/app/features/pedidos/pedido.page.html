@@ -1,0 +1,120 @@
+@if (!viewport.mobile()) { <app-side-nav (logout)="logout()" /> }
+<div class="content">
+  <header>
+    <a class="back" routerLink="/pedidos" aria-label="Volver a los pedidos"><app-icon name="back" [size]="20" /></a>
+    <div class="grow">
+      <h1>{{ pedido()?.codigo ?? 'Pedido' }}</h1>
+      @if (pedido(); as p) {
+        <p>{{ p.momento | date: "EEEE d 'de' MMMM y, HH:mm" }} · {{ canalLabel[p.canal] ?? p.canal }}@if (gestion) { · {{ p.cliente_nombre }} }</p>
+      }
+    </div>
+    @if (pedido(); as p) { <span [class]="'st big ' + p.estado">{{ estadoLabel[p.estado] ?? p.estado }}</span> }
+  </header>
+
+  <main>
+    @if (error()) {
+      <p class="error" role="alert">{{ error() }}</p>
+    } @else if (!pedido()) {
+      <section class="card sk" aria-busy="true" aria-label="Cargando pedido"></section>
+    } @else {
+      @let p = pedido()!;
+
+      <section class="card anim-fade-up" aria-labelledby="steps-h">
+        <h2 id="steps-h">Estado del pedido</h2>
+        @if (p.estado === 'cancelado') {
+          <p class="banner off"><app-icon name="close" [size]="16" />Este pedido está cancelado.</p>
+        } @else if (p.estado === 'problema') {
+          <p class="banner warn"><app-icon name="alert" [size]="16" />Hay una incidencia con este pedido. {{ gestion ? '' : 'Te avisaremos cuando se resuelva.' }}</p>
+        }
+        <ol class="steps" [class.dim]="p.estado === 'cancelado' || p.estado === 'problema'">
+          @for (s of steps(); track s.code) {
+            <li [class]="s.state" [attr.aria-current]="s.state === 'now' ? 'step' : null">
+              <span class="dot" aria-hidden="true">@if (s.state === 'done') { <app-icon name="check" [size]="12" [stroke]="3" /> }</span>
+              <span class="lbl">{{ s.label }}</span>
+            </li>
+          }
+        </ol>
+        <p class="note">Las fechas de cada cambio aún no llegan del servidor; los estados son provisionales hasta cerrar PI-12.</p>
+        @if (p.estado === 'enviado' || p.estado === 'en_reparto') {
+          <a class="ghost track" [routerLink]="['/seguimiento', p.codigo]"><app-icon name="truck" [size]="16" />Seguir el envío</a>
+        }
+      </section>
+
+      @if (gestion && (canModify || canCancel) && (next() || cancellable())) {
+        <section class="card anim-fade-up actions" aria-label="Acciones">
+          @if (canModify && next(); as n) {
+            <button type="button" class="primary" [disabled]="busy()" (click)="advance(n)">Marcar como «{{ estadoLabel[n] }}»</button>
+          }
+          @if (canModify && p.estado !== 'problema' && cancellable()) {
+            <button type="button" class="ghost" [disabled]="busy()" (click)="advance('problema')"><app-icon name="alert" [size]="15" />Marcar incidencia</button>
+          }
+          @if (canModify && p.estado === 'problema') {
+            <button type="button" class="ghost" [disabled]="busy()" (click)="advance('en_preparacion')">Volver a preparación</button>
+          }
+          @if (canCancel && cancellable()) {
+            @if (!cancelling()) {
+              <button type="button" class="ghost danger" [disabled]="busy()" (click)="cancelling.set(true)">Cancelar pedido</button>
+            } @else {
+              <span class="cancel">
+                <label class="field">Motivo de la cancelación
+                  <input type="text" maxlength="255" [value]="motivo()" (input)="motivo.set($any($event.target).value)" placeholder="Por ejemplo: lo pide el cliente">
+                </label>
+                <button type="button" class="ghost danger" [disabled]="busy()" (click)="confirmCancel()">Confirmar cancelación</button>
+                <button type="button" class="ghost" (click)="cancelling.set(false)">No cancelar</button>
+              </span>
+            }
+          }
+          @if (actionError()) { <p class="error" role="alert">{{ actionError() }}</p> }
+        </section>
+      }
+
+      <section class="card anim-fade-up" aria-labelledby="lines-h">
+        <h2 id="lines-h">Artículos</h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Artículo</th><th class="num">Cantidad</th><th class="num">Precio</th><th class="num">Dto.</th><th class="num">IVA</th><th class="num">Total</th></tr></thead>
+            <tbody>
+              @for (l of p.lineas; track l.linea) {
+                <tr>
+                  <td><strong>{{ l.articulo_nombre }}</strong><span class="sub mono">{{ l.articulo_codigo }}</span></td>
+                  <td class="num">{{ l.cantidad }}</td>
+                  <td class="num">{{ importe(l.precio_unitario) }}</td>
+                  <td class="num">{{ l.descuento_pct ? l.descuento_pct + ' %' : '—' }}</td>
+                  <td class="num">{{ l.porcentaje_impuesto }} %</td>
+                  <td class="num"><strong>{{ importe(l.importes.total) }}</strong></td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <dl class="totals">
+          <dt>Base imponible</dt><dd>{{ importe(p.importes.base) }}</dd>
+          <dt>Impuestos</dt><dd>{{ importe(p.importes.impuesto) }}</dd>
+          <dt class="grand">Total</dt><dd class="grand">{{ importe(p.importes.total) }}</dd>
+        </dl>
+      </section>
+
+      <div class="two">
+        <section class="card anim-fade-up" aria-labelledby="addr-h">
+          <h2 id="addr-h">Dirección de entrega</h2>
+          @if (p.direccion_entrega; as d) {
+            <address>{{ d.linea1 }}@if (d.linea2) {<br>{{ d.linea2 }}}<br>{{ d.codigo_postal }} {{ d.localidad }}@if (d.provincia) { ({{ d.provincia }}) }</address>
+          } @else {
+            <p class="note">Sin dirección de entrega: se usa la del cliente.</p>
+          }
+        </section>
+        <section class="card anim-fade-up" aria-labelledby="more-h">
+          <h2 id="more-h">Datos del pedido</h2>
+          <dl class="kv">
+            @if (gestion) { <dt>Cliente</dt><dd>{{ p.cliente_nombre }} <span class="mono">{{ p.cliente_codigo }}</span></dd> }
+            <dt>Canal</dt><dd>{{ canalLabel[p.canal] ?? p.canal }}</dd>
+            <dt>Servicio</dt><dd>{{ p.servicio }}</dd>
+            @if (p.observaciones) { <dt>Observaciones</dt><dd>{{ p.observaciones }}</dd> }
+          </dl>
+        </section>
+      </div>
+    }
+  </main>
+
+  @if (toast()) { <div class="toast" role="status">{{ toast() }}</div> }
+</div>

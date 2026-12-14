@@ -19,8 +19,10 @@ import {
   SendMessageRequest,
 } from '../../features/mail/data/mail.models';
 import { MOCK_MODULES, MOCK_PEDIDOS, MOCK_PASSWORD, MOCK_RECIPIENTS, MOCK_ROLES, MOCK_USERS, MockAccount, seedMessages } from './mock-data';
-import { refreshTomTomRoute } from './tomtom';
+import { MockPedidos } from './mock-pedidos';
 import { MockReparto } from './mock-reparto';
+import { MockRepartoEscaneo } from './mock-reparto-escaneo';
+import { refreshTomTomRoute } from './tomtom';
 
 export type Author = { id: string; fullName: string; email: string };
 
@@ -49,12 +51,16 @@ export class MockBackend {
   latencyMs = 250;
   /** Ruta del repartidor y autorizaciones de entrega (módulo `reparto`, simulado). */
   readonly reparto = new MockReparto();
+  /** Pedidos, artículos y clientes (módulo `pedidos`, simulado con el contrato del backend). */
+  readonly pedidos = new MockPedidos();
 
   private messages: Message[] = seedMessages();
   /** Simula la cookie HttpOnly amason_sesion: usuario con sesión abierta. */
   private sessionUserId: string | null = null;
   private passwords = new Map<string, string>();
   private seq = 0;
+  /** Hoja de ruta por bultos y lecturas de QR del repartidor (escaneo). [PROPUESTA] */
+  readonly escaneo = new MockRepartoEscaneo();
 
   reset(): void {
     this.messages = seedMessages();
@@ -62,6 +68,8 @@ export class MockBackend {
     this.passwords.clear();
     this.seq = 0;
     this.reparto.reset();
+    this.escaneo.reset();
+    this.pedidos.reset();
   }
 
   /** Para pruebas: la sesión caduca, como si el servidor hubiera borrado la cookie. */
@@ -113,8 +121,13 @@ export class MockBackend {
       }
     }
 
+    // ---- Reparto: hoja de ruta, escaneo de bultos y entregas [PROPUESTA: aún no está en el backend] ----
+    const esc = this.escaneo.handle(method, route, req.body, user.id, perms);
+    if (esc) return esc;
     const rep = this.reparto.handle(method, route, req.body, perms);
     if (rep) return rep;
+    const ped = this.pedidos.handle(method, route, new URLSearchParams(req.params.toString()), req.body, perms, user.id);
+    if (ped) return ped;
 
     return this.handleMail(req, route, { id: user.id, fullName: user.fullName, email: user.email }, perms);
   }

@@ -1,9 +1,10 @@
 import { Component } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
+import { NewMailToast } from './shared/new-mail-toast';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet],
+  imports: [RouterOutlet, NewMailToast],
   templateUrl: './app.html',
   host: { '(document:pointerdown)': 'ripple($event)' },
 })

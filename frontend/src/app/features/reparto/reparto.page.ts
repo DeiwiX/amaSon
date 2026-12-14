@@ -6,7 +6,6 @@ import { DOC_LABELS, RELATION_LABELS, normalizeDoc } from '../../shared/document
 import { Icon } from '../../shared/icon';
 import { SideNav } from '../../shared/side-nav';
 import { Viewport } from '../../shared/viewport';
-import { MailApi } from '../mail/data/mail.api';
 import { PackageService } from '../package/package.service';
 import {
   DeliveryResult,
@@ -50,7 +49,6 @@ export class RepartoPage {
 
   protected readonly route = signal<DeliveryRoute | null | undefined>(undefined);
   protected readonly loadError = signal<string | null>(null);
-  protected readonly unread = signal(0);
   protected readonly toast = signal<string | null>(null);
 
   protected readonly stops = computed(() => this.route()?.stops ?? []);
@@ -116,9 +114,6 @@ export class RepartoPage {
         AUTORIZACION_MS);
       onCleanup(() => clearInterval(t));
     });
-    if (this.auth.canUseMail()) {
-      inject(MailApi).unreadCount().subscribe({ next: (c) => this.unread.set(c.total), error: () => {} });
-    }
   }
 
   protected load(quiet = false): void {
