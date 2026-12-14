@@ -80,6 +80,11 @@ async fn servir(cfg: Configuracion) -> Resultado<()> {
         "módulos activos"
     );
 
+    // Ficheros de la gestión documental (provisional en disco hasta MinIO, D-08).
+    api::docs::fijar_almacen(docs::almacen::Almacen::new(
+        cfg.directorio_documentos.clone(),
+    ));
+
     let estado = EstadoApp {
         pool,
         eventos: BusEventos::new(256),

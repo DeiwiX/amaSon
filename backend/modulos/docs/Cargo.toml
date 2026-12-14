@@ -11,6 +11,11 @@ publish.workspace = true
 nucleo.workspace = true
 ident.workspace = true
 sqlx.workspace = true
+chrono.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tokio.workspace = true
+tracing.workspace = true
 
 [lints]
 workspace = true
