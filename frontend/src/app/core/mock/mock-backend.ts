@@ -54,7 +54,12 @@ export class MockBackend {
   /** Pedidos, artículos y clientes (módulo `pedidos`, simulado con el contrato del backend). */
   readonly pedidos = new MockPedidos();
 
-  private messages: Message[] = seedMessages();
+  /**
+   * Correo de TODOS los buzones simulados. Cada mensaje es la copia de un buzón (`owner`, la dirección
+   * en minúsculas): al enviar se guarda la copia de «Enviados» del remitente y una de «Recibidos» para
+   * cada destinatario, como hace el módulo `correo` del servidor. El buzón inicial es el de Ernesto.
+   */
+  private messages: StoredMessage[] = seedMailboxes();
   /** Simula la cookie HttpOnly amason_sesion: usuario con sesión abierta. */
   private sessionUserId: string | null = null;
   private passwords = new Map<string, string>();
@@ -63,7 +68,7 @@ export class MockBackend {
   readonly escaneo = new MockRepartoEscaneo();
 
   reset(): void {
-    this.messages = seedMessages();
+    this.messages = seedMailboxes();
     this.sessionUserId = null;
     this.passwords.clear();
     this.seq = 0;
@@ -157,11 +162,14 @@ export class MockBackend {
       return problem(403, 'No tienes buzón de correo', 'prohibido');
     }
 
-    if (method === 'GET' && route === '/mail/folders') return { status: 200, body: this.folders() };
-    if (method === 'GET' && route === '/mail/unread-count') return { status: 200, body: this.unreadCount() };
-    if (method === 'GET' && route === '/mail/messages') return { status: 200, body: this.list(req) };
-    if (method === 'POST' && route === '/mail/messages') return this.send(author, req.body as SendMessageRequest);
-    if (method === 'POST' && route === '/mail/messages/batch') return this.batch(req.body as { ids: string[]; action: BatchAction; folderId?: string });
+    const owner = ownerOf(author.email);
+    const mine = this.messages.filter((m) => m.owner === owner);
+
+    if (method === 'GET' && route === '/mail/folders') return { status: 200, body: this.folders(mine) };
+    if (method === 'GET' && route === '/mail/unread-count') return { status: 200, body: this.unreadCount(mine) };
+    if (method === 'GET' && route === '/mail/messages') return { status: 200, body: this.list(mine, req) };
+    if (method === 'POST' && route === '/mail/messages') return this.send(author, mine, req.body as SendMessageRequest);
+    if (method === 'POST' && route === '/mail/messages/batch') return this.batch(mine, req.body as { ids: string[]; action: BatchAction; folderId?: string });
     if (method === 'POST' && route === '/mail/drafts') return this.saveDraft(author, req.body as DraftRequest);
     if (method === 'POST' && route === '/mail/attachments') {
       return { status: 201, body: { id: this.nextId('a'), fileName: 'adjunto', mimeType: 'application/octet-stream', sizeBytes: 0 } };
@@ -175,16 +183,16 @@ export class MockBackend {
 
     const attMatch = route.match(/^\/mail\/attachments\/([^/]+)$/);
     if (attMatch && method === 'GET') {
-      const att = this.messages.flatMap((m) => m.attachments).find((a) => a.id === decodeURIComponent(attMatch[1]));
+      const att = mine.flatMap((m) => m.attachments).find((a) => a.id === decodeURIComponent(attMatch[1]));
       if (!att) return problem(404, 'Adjunto no encontrado', 'no_encontrado');
       return { status: 200, body: new Blob([`Archivo ficticio: ${att.fileName}`], { type: 'text/plain' }) };
     }
 
     const msgMatch = route.match(/^\/mail\/messages\/([^/]+)$/);
     if (msgMatch) {
-      const m = this.messages.find((x) => x.id === decodeURIComponent(msgMatch[1]));
+      const m = mine.find((x) => x.id === decodeURIComponent(msgMatch[1]));
       if (!m) return problem(404, 'Mensaje no encontrado', 'no_encontrado');
-      if (method === 'GET') return { status: 200, body: m };
+      if (method === 'GET') return { status: 200, body: visible(m) };
       if (method === 'PATCH') {
         Object.assign(m, pickPatch(req.body as MessagePatch));
         return { status: 200, body: summary(m) };
@@ -199,16 +207,16 @@ export class MockBackend {
     const threadMatch = route.match(/^\/mail\/threads\/([^/]+)$/);
     if (threadMatch && method === 'GET') {
       const id = decodeURIComponent(threadMatch[1]);
-      const items = this.messages.filter((x) => x.threadId === id).sort((a, b) => a.sentAt.localeCompare(b.sentAt));
+      const items = mine.filter((x) => x.threadId === id).map(visible).sort((a, b) => a.sentAt.localeCompare(b.sentAt));
       return items.length ? { status: 200, body: items } : problem(404, 'Conversación no encontrada', 'no_encontrado');
     }
 
     const draftMatch = route.match(/^\/mail\/drafts\/([^/]+)$/);
     if (draftMatch && method === 'PUT') {
-      const d = this.messages.find((x) => x.id === decodeURIComponent(draftMatch[1]) && x.folderId === 'drafts');
+      const d = mine.find((x) => x.id === decodeURIComponent(draftMatch[1]) && x.folderId === 'drafts');
       if (!d) return problem(404, 'Borrador no encontrado', 'no_encontrado');
       Object.assign(d, this.draftFields(req.body as DraftRequest));
-      return { status: 200, body: d };
+      return { status: 200, body: visible(d) };
     }
 
     return problem(404, `Ruta no simulada: ${method} ${route}`, 'no_encontrado');
@@ -262,32 +270,27 @@ export class MockBackend {
 
   // ---------- Correo ----------
 
-  private folders(): MailFolder[] {
+  private folders(mine: StoredMessage[]): MailFolder[] {
     return Object.entries(FOLDER_NAMES).map(([id, name]) => {
-      const items = this.inFolder(id);
+      const items = inFolder(mine, id);
       return { id, name, system: true, totalCount: items.length, unreadCount: items.filter((m) => !m.isRead).length };
     });
   }
 
-  private unreadCount() {
+  private unreadCount(mine: StoredMessage[]) {
     const byFolder: Record<string, number> = {};
-    for (const f of this.folders()) byFolder[f.id] = f.unreadCount;
+    for (const f of this.folders(mine)) byFolder[f.id] = f.unreadCount;
     return { total: byFolder['inbox'] ?? 0, byFolder };
   }
 
-  private inFolder(folder: string): Message[] {
-    if (folder === 'starred') return this.messages.filter((m) => m.isStarred && m.folderId !== 'trash');
-    return this.messages.filter((m) => m.folderId === folder);
-  }
-
-  private list(req: HttpRequest<unknown>) {
+  private list(mine: StoredMessage[], req: HttpRequest<unknown>) {
     const p = req.params;
     const q = (p.get('q') ?? '').toLowerCase();
     const page = Math.max(1, Number(p.get('page') ?? 1));
     const pageSize = Math.min(100, Math.max(1, Number(p.get('pageSize') ?? 50)));
     const from = p.get('from');
     const to = p.get('to');
-    const items = this.inFolder(p.get('folder') ?? 'inbox')
+    const items = inFolder(mine, p.get('folder') ?? 'inbox')
       .filter((m) => p.get('unreadOnly') !== 'true' || !m.isRead)
       .filter((m) => !q || `${m.from.name} ${m.from.email} ${m.subject} ${m.bodyText}`.toLowerCase().includes(q))
       .filter((m) => (!from || m.sentAt >= from) && (!to || m.sentAt <= to))
@@ -300,7 +303,7 @@ export class MockBackend {
     };
   }
 
-  private send(user: Author, body: SendMessageRequest): MockResult {
+  private send(user: Author, mine: StoredMessage[], body: SendMessageRequest): MockResult {
     const errors: Record<string, string[]> = {};
     if (!body?.to?.length) errors['to'] = ['Añade al menos un destinatario'];
     const external = [...(body?.to ?? []), ...(body?.cc ?? []), ...(body?.bcc ?? [])].filter(
@@ -310,10 +313,12 @@ export class MockBackend {
     if (!body?.subject?.trim()) errors['subject'] = ['El asunto es obligatorio'];
     if (Object.keys(errors).length) return problem(422, 'Revisa el mensaje', 'validacion', errors);
 
-    if (body.draftId) this.messages = this.messages.filter((m) => m.id !== body.draftId);
-    const replied = body.inReplyTo ? this.messages.find((m) => m.id === body.inReplyTo) : undefined;
+    const owner = ownerOf(user.email);
+    if (body.draftId) this.messages = this.messages.filter((m) => !(m.owner === owner && m.id === body.draftId));
+    const replied = body.inReplyTo ? mine.find((m) => m.id === body.inReplyTo) : undefined;
     const id = this.nextId('m');
-    const sent: Message = {
+    const sent: StoredMessage = {
+      owner,
       id,
       threadId: replied?.threadId ?? id,
       folderId: 'sent',
@@ -333,12 +338,18 @@ export class MockBackend {
       inReplyTo: body.inReplyTo ?? null,
     };
     this.messages.push(sent);
-    return { status: 201, body: sent };
+    // Entrega: una copia en «Recibidos» de cada destinatario (para, cc y cco), sin la lista de cco.
+    const recipients = new Set([...body.to, ...(body.cc ?? []), ...(body.bcc ?? [])].map(ownerOf));
+    for (const to of recipients) {
+      this.messages.push({ ...sent, owner: to, id: this.nextId('m'), folderId: 'inbox', isRead: false, bcc: [], attachments: [...sent.attachments] });
+    }
+    return { status: 201, body: visible(sent) };
   }
 
   private saveDraft(user: Author, body: DraftRequest): MockResult {
     const id = this.nextId('d');
-    const draft: Message = {
+    const draft: StoredMessage = {
+      owner: ownerOf(user.email),
       id,
       threadId: id,
       folderId: 'drafts',
@@ -356,7 +367,7 @@ export class MockBackend {
       ...this.draftFields(body),
     };
     this.messages.push(draft);
-    return { status: 201, body: draft };
+    return { status: 201, body: visible(draft) };
   }
 
   private draftFields(body: DraftRequest): Partial<Message> {
@@ -371,11 +382,11 @@ export class MockBackend {
     return fields;
   }
 
-  private batch(body: { ids: string[]; action: BatchAction; folderId?: string }): MockResult {
+  private batch(mine: StoredMessage[], body: { ids: string[]; action: BatchAction; folderId?: string }): MockResult {
     if (body.action === 'move' && !body.folderId) {
       return problem(422, 'Falta la carpeta de destino', 'validacion', { folderId: ['Obligatorio con move'] });
     }
-    for (const m of this.messages.filter((x) => body.ids.includes(x.id))) {
+    for (const m of mine.filter((x) => body.ids.includes(x.id))) {
       switch (body.action) {
         case 'markRead': m.isRead = true; break;
         case 'markUnread': m.isRead = false; break;
@@ -489,6 +500,27 @@ function page<T>(all: T[], pagina = 1, tam = 50) {
 function permissionsOf(user: MockAccount): string[] {
   if (user.superadmin) return [...TODOS_LOS_PERMISOS];
   return [...new Set(user.roles.flatMap((r) => PERMISOS_POR_ROL[r.rol] ?? []))];
+}
+
+/** Copia de un mensaje en el buzón `owner` (dirección en minúsculas). */
+type StoredMessage = Message & { owner: string };
+
+const ownerOf = (email: string) => email.trim().toLowerCase();
+
+/** El buzón inicial de ejemplo es el de Ernesto Cazzo; el resto de cuentas empiezan vacías. */
+function seedMailboxes(): StoredMessage[] {
+  return seedMessages().map((m) => ({ ...m, owner: 'ernesto.cazzo@amason.es' }));
+}
+
+/** El mensaje tal como lo devuelve la API, sin el dueño interno de la copia. */
+function visible(m: StoredMessage): Message {
+  const { owner: _owner, ...rest } = m;
+  return rest;
+}
+
+function inFolder(mine: StoredMessage[], folder: string): StoredMessage[] {
+  if (folder === 'starred') return mine.filter((m) => m.isStarred && m.folderId !== 'trash');
+  return mine.filter((m) => m.folderId === folder);
 }
 
 function summary(m: Message) {

@@ -198,6 +198,7 @@ frontend/
 - **Real contra el servidor:** acceso, sesión, cambio de contraseña, módulos activos, usuarios y roles (módulo `ident`).
 - **Contrato tomado del backend, pero simulado** porque el servidor arrancado aún no tiene el módulo: **pedidos**, junto con el catálogo de artículos y los clientes que usa el alta.
 - **[PROPUESTA], simulado:** correo interno y seguimiento público por número de pedido (`docs/api/openapi.yaml`); reparto, escaneo de bultos y autorización a otra persona (PI-49, PI-51, PI-52, `/reparto/mi-ruta` y `/reparto/lecturas`).
+  - El correo simulado tiene un buzón por cuenta, como el módulo `correo` del servidor: lo que se envía queda en «Enviados» del remitente y llega a «Recibidos» de cada destinatario. Solo Ernesto Cazzo empieza con correos de ejemplo. Vive en memoria: se pierde al cerrar la aplicación o recargar la página.
 - **PROVISIONAL:**
   - Los estados del pedido dependen de **PI-12**. El detalle todavía no muestra la fecha de cada cambio de estado.
   - Los permisos se deducen de los roles (PI-67).
