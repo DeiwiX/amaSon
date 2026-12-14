@@ -5,7 +5,7 @@ Uso, desde frontend/ (necesita Pillow: pip install pillow):
     npx tauri icon src-tauri/icono.png -o src-tauri/icons
 
 - public/marca/logo.png (128 px): versión compacta para la interfaz (30-45 px en pantalla). Recorta el
-  margen naranja y engrosa un poco el trazo marino para que se lea pequeño.
+  margen naranja para que el dibujo ocupe todo el cuadro y se lea pequeño.
 - public/favicon.ico: la misma versión compacta, con esquinas redondeadas.
 - src-tauri/icono.png (1024 px): el logotipo entero con esquinas redondeadas, fuente de los iconos de
   escritorio y Android que genera `tauri icon`. Después, deja `icons/android/values/ic_launcher_background.xml`
@@ -16,10 +16,9 @@ Uso, desde frontend/ (necesita Pillow: pip install pillow):
 """
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw
 
 RAIZ = Path(__file__).resolve().parent.parent
-MARINO = (0x12, 0x2A, 0x4F)
 
 
 def redondear(im: Image.Image, radio: int) -> Image.Image:
@@ -34,11 +33,8 @@ def main() -> None:
     original = Image.open(RAIZ / 'src-tauri/logo-original.png').convert('RGB')
     escala = original.size[0] / 2048
 
-    # Versión compacta: sin el margen naranja y con el trazo algo más grueso.
-    corte = original.crop(tuple(round(v * escala) for v in (330, 330, 1718, 1718)))
-    trazo = corte.convert('L').point(lambda v: 255 if v < 110 else 0)
-    trazo = trazo.filter(ImageFilter.MaxFilter(19)).filter(ImageFilter.GaussianBlur(2))
-    compacto = Image.composite(Image.new('RGB', corte.size, MARINO), corte, trazo)
+    # Versión compacta: sin el margen naranja.
+    compacto = original.crop(tuple(round(v * escala) for v in (330, 330, 1718, 1718)))
     compacto.resize((128, 128), Image.LANCZOS).save(RAIZ / 'public/marca/logo.png', optimize=True)
     redondear(compacto.resize((256, 256), Image.LANCZOS), 40).save(
         RAIZ / 'public/favicon.ico', sizes=[(16, 16), (32, 32), (48, 48), (64, 64)])

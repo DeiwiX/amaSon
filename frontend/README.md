@@ -19,7 +19,7 @@ npm run build
 ## Logotipo
 
 - Original (2048 px, tal como lo entregó el Product Owner el 14 dic 2026): [`src-tauri/logo-original.png`](src-tauri/logo-original.png). No se edita: las demás copias salen de él.
-- En la interfaz se usa siempre el componente `<app-logo [size]="…">` (`src/app/shared/logo.ts`), que pinta `public/marca/logo.png`, una versión compacta (sin margen y con el trazo algo más grueso) para que se lea a 30–45 px. **[PROVISIONAL]** RF-139, RN-27, ADR-0012: es el contenido `comun.logotipo`; cuando el servidor sirva `/contenidos`, saldrá de la base de datos.
+- En la interfaz se usa siempre el componente `<app-logo [size]="…">` (`src/app/shared/logo.ts`), que pinta `public/marca/logo.png`, una versión compacta (sin el margen naranja) para que se lea a 30–45 px. **[PROVISIONAL]** RF-139, RN-27, ADR-0012: es el contenido `comun.logotipo`; cuando el servidor sirva `/contenidos`, saldrá de la base de datos.
 - Icono de pestaña (`public/favicon.ico`) e iconos de escritorio y Android (`src-tauri/icons/`, generados desde `src-tauri/icono.png`). El fondo del icono adaptable de Android es el naranja de la marca, `#FF9C55`.
 - Para regenerarlo todo tras cambiar el original: `python scripts/logo-desde-original.py` (necesita Pillow) y `npx tauri icon src-tauri/icono.png -o src-tauri/icons`; el script explica qué ficheros sobran.
 
