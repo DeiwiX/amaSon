@@ -559,7 +559,8 @@ pub async fn modificar_pedido(
 
 /// Pasa un pedido a otro estado (permiso `pedidos.pedidos_modificar`; PI-12).
 ///
-/// **[PROVISIONAL]** Mientras no lleguen `envios` y `reparto`, los estados se cambian a mano.
+/// **[PROVISIONAL] PI-12** Mientras no lleguen `envios` y `reparto`, los estados se cambian a mano
+/// (aceptado por el Product Owner el 14 dic 2026).
 /// Para cancelar se usa `/cancelar`.
 #[utoipa::path(
     post,
@@ -592,7 +593,7 @@ pub async fn cambiar_estado_pedido(
 
 /// Cancela un pedido, también durante el reparto (permiso `pedidos.pedidos_dar_baja`; RF-74).
 ///
-/// **[PROPUESTA]** La cancelación es la baja del pedido: se puede reactivar.
+/// La cancelación es la baja del pedido: se puede reactivar.
 #[utoipa::path(
     post,
     path = "/api/v1/pedidos/pedidos/{id}/cancelar",
