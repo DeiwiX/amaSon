@@ -16,6 +16,7 @@ Proyecto gestionado con **Scrum**.
 | [Modelo de datos v1.0-borrador](docs/bd/modelo/README.md) | Base de datos de referencia sobre los requisitos v0.4: PDF, un script SQL por módulo y fuente para regenerarlo. |
 | [Enunciado BD v0.5](docs/bd/amaSon_enunciado_BD_v0.5.pdf) | Enunciado de la base de datos para la subcontrata (vigente; v0.1, v0.2 y v0.4 quedan como histórico, igual que el [modelo v0.1](docs/bd/amaSon_modelo_datos_v0.1.pdf)). |
 | [Revisiones de la BD](docs/bd/revisiones/) | Revisiones de las entregas de la subcontrata frente al modelo de referencia. |
+| [Informe de QA](docs/qa/informe-qa.md) | Revisión de calidad del 14 dic 2026: pruebas de permisos, sesiones y correo público, y defectos abiertos. |
 | [Backlog v0.2 (PDF)](docs/backlog/amaSon_backlog_v0.2.pdf) · [CSV](docs/backlog/amaSon_backlog_v0.2.csv) | Product Backlog alineado con requisitos v0.4: épicas e historias de usuario trazadas a RF y PI. |
 | [Decisiones de arquitectura (ADR)](docs/adr/README.md) | Decisiones técnicas y su justificación (ADR-0001 a ADR-0011). |
 | [Guía de módulos](docs/guia-modulos.md) | Cómo crear o ampliar un módulo del backend, paso a paso y con plantilla de prompt para Claude. |

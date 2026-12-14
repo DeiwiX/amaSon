@@ -1,0 +1,285 @@
+//! Utilidades compartidas por las pruebas de QA (`qa_*_real.rs`).
+//!
+//! Montan la API con todos los módulos que hay hoy (ident, docs, terceros, puntos y correo) sobre
+//! la BD de `AMASON_BD_URL_PRUEBAS`. Cada prueba usa su propio prefijo en los correos
+//! (`prueba-qa-<tema>-…`) y lo borra al empezar y al terminar. Datos ficticios (RF-06).
+
+#![allow(dead_code)]
+
+use std::sync::Arc;
+
+use api::estado::{EstadoApp, InfoModulo};
+use axum::Router;
+use axum::body::{Body, to_bytes};
+use axum::http::{HeaderMap, Method, Request, StatusCode, header};
+use ident::ModuloIdent;
+use ident::servicio::ServicioIdent;
+use nucleo::bd;
+use nucleo::config::ConfigBd;
+use nucleo::eventos::BusEventos;
+use nucleo::registro::RegistroModulos;
+use serde_json::{Value, json};
+use sqlx::MySqlPool;
+use tower::ServiceExt;
+
+pub const CLAVE_INICIAL: &str = "clave-inicial-de-prueba";
+pub const CLAVE_NUEVA: &str = "otra-clave-bastante-larga";
+pub const MODULOS: [&str; 5] = ["ident", "docs", "terceros", "puntos", "correo"];
+
+/// BD de pruebas y API montada. `None` si no hay `AMASON_BD_URL_PRUEBAS`.
+pub struct Entorno {
+    pub pool: MySqlPool,
+    pub app: Router,
+    /// Prefijo de los datos de esta prueba, por ejemplo `prueba-qa-permisos-`.
+    pub prefijo: String,
+    /// Prefijo de los roles que cree la prueba, por ejemplo `PRUEBA_QA_PERMISOS_`.
+    pub prefijo_rol: String,
+}
+
+pub async fn preparar(tema: &str) -> Option<Entorno> {
+    let Ok(url) = std::env::var("AMASON_BD_URL_PRUEBAS") else {
+        eprintln!("AMASON_BD_URL_PRUEBAS no definida: prueba omitida");
+        return None;
+    };
+    let pool = bd::crear_pool(&ConfigBd {
+        url,
+        max_conexiones: 3,
+        segundos_espera: 5,
+    })
+    .expect("pool");
+    let mut registro = RegistroModulos::new();
+    registro.registrar(ModuloIdent).expect("ident");
+    registro.registrar(docs::ModuloDocs).expect("docs");
+    registro
+        .registrar(terceros::ModuloTerceros)
+        .expect("terceros");
+    registro.registrar(puntos::ModuloPuntos).expect("puntos");
+    registro.registrar(correo::ModuloCorreo).expect("correo");
+    let activos = registro
+        .resolver(&MODULOS.map(str::to_string))
+        .expect("resuelve");
+    bd::migrar(&pool, &activos).await.expect("migra");
+    let app = api::router(EstadoApp {
+        pool: pool.clone(),
+        eventos: BusEventos::new(8),
+        modulos: Arc::new(
+            MODULOS
+                .iter()
+                .map(|c| InfoModulo {
+                    codigo: (*c).into(),
+                    nombre: (*c).into(),
+                    version: "0.1.0".into(),
+                })
+                .collect(),
+        ),
+        cookies_seguras: true,
+    });
+    let entorno = Entorno {
+        pool,
+        app,
+        prefijo: format!("prueba-qa-{tema}-"),
+        prefijo_rol: format!("PRUEBA_QA_{}_", tema.to_uppercase()),
+    };
+    entorno.limpiar().await;
+    Some(entorno)
+}
+
+impl Entorno {
+    /// Correo interno ficticio con el prefijo de la prueba.
+    pub fn interno(&self, nombre: &str) -> String {
+        format!("{}{nombre}@amason.example", self.prefijo)
+    }
+
+    /// Correo externo ficticio con el prefijo de la prueba.
+    pub fn externo(&self, nombre: &str) -> String {
+        format!("{}{nombre}@externo.example", self.prefijo)
+    }
+
+    /// Borra todo lo que la prueba haya creado con su prefijo.
+    pub async fn limpiar(&self) {
+        let interno = format!("{}%@amason.example", self.prefijo);
+        let externo = format!("{}%@externo.example", self.prefijo);
+        let rol = format!("{}%", self.prefijo_rol.replace('_', "\\_"));
+        for (sql, patron) in [
+            (
+                "DELETE FROM terceros_solicitud WHERE email LIKE ?",
+                externo.as_str(),
+            ),
+            (
+                "DELETE m FROM correo_mensaje m JOIN correo_buzon b ON b.id = m.buzon_id \
+                 JOIN ident_usuario u ON u.id = b.usuario_id WHERE u.login LIKE ?",
+                interno.as_str(),
+            ),
+            (
+                "DELETE b FROM correo_buzon b JOIN ident_usuario u ON u.id = b.usuario_id \
+                 WHERE u.login LIKE ?",
+                interno.as_str(),
+            ),
+            (
+                "DELETE ur FROM ident_usuario_rol ur JOIN ident_usuario u ON u.id = ur.usuario_id \
+                 WHERE u.login LIKE ?",
+                interno.as_str(),
+            ),
+            (
+                "DELETE FROM ident_usuario WHERE login LIKE ?",
+                interno.as_str(),
+            ),
+            ("DELETE FROM ident_rol WHERE codigo LIKE ?", rol.as_str()),
+        ] {
+            sqlx::query(sql)
+                .bind(patron)
+                .execute(&self.pool)
+                .await
+                .expect("limpieza");
+        }
+    }
+
+    /// Crea el superadministrador de la prueba, entra y devuelve su token.
+    pub async fn raiz(&self) -> String {
+        let correo = self.interno("root");
+        ServicioIdent::new(self.pool.clone())
+            .crear_primer_superadministrador(&correo, "Raíz de QA", CLAVE_INICIAL)
+            .await
+            .expect("superadministrador");
+        self.entrar(&correo).await
+    }
+
+    /// Da de alta un usuario con un rol (y departamento, si lo lleva) y devuelve su id.
+    pub async fn alta(
+        &self,
+        token: &str,
+        correo: &str,
+        tipo: &str,
+        rol: &str,
+        departamento: Option<&str>,
+    ) -> String {
+        let r = self
+            .pedir(
+                Method::POST,
+                "/api/v1/ident/usuarios",
+                Some(token),
+                Some(json!({
+                    "correo": correo,
+                    "nombre_visible": format!("QA {rol}"),
+                    "tipo": tipo,
+                    "rol": rol,
+                    "departamento": departamento,
+                    "contrasena_inicial": CLAVE_INICIAL,
+                })),
+            )
+            .await;
+        assert_eq!(
+            r.status,
+            StatusCode::CREATED,
+            "alta de {correo}: {}",
+            r.cuerpo
+        );
+        r.cuerpo["id"].as_str().expect("id").to_string()
+    }
+
+    /// Entra desde la aplicación, cambia la contraseña inicial y devuelve el token.
+    pub async fn entrar(&self, correo: &str) -> String {
+        let token = self.token(correo, CLAVE_INICIAL).await;
+        let r = self
+            .pedir(
+                Method::POST,
+                "/api/v1/ident/sesion/cambiar-contrasena",
+                Some(&token),
+                Some(
+                    json!({ "contrasena_actual": CLAVE_INICIAL, "contrasena_nueva": CLAVE_NUEVA }),
+                ),
+            )
+            .await;
+        assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.cuerpo);
+        token
+    }
+
+    /// Inicia una sesión de aplicación y devuelve el token, sin cambiar la contraseña.
+    pub async fn token(&self, correo: &str, clave: &str) -> String {
+        let r = self.iniciar(correo, clave, "aplicacion").await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+        r.cuerpo["token"].as_str().expect("token").to_string()
+    }
+
+    pub async fn iniciar(&self, correo: &str, clave: &str, tipo: &str) -> Respuesta {
+        self.pedir(
+            Method::POST,
+            "/api/v1/ident/sesion",
+            None,
+            Some(json!({ "correo": correo, "contrasena": clave, "tipo": tipo })),
+        )
+        .await
+    }
+
+    pub async fn pedir(
+        &self,
+        metodo: Method,
+        ruta: &str,
+        token: Option<&str>,
+        cuerpo: Option<Value>,
+    ) -> Respuesta {
+        let mut peticion = Request::builder().method(metodo).uri(ruta);
+        if let Some(t) = token {
+            peticion = peticion.header(header::AUTHORIZATION, format!("Bearer {t}"));
+        }
+        let peticion = match cuerpo {
+            Some(v) => peticion
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(v.to_string())),
+            None => peticion.body(Body::empty()),
+        }
+        .expect("petición");
+        enviar(&self.app, peticion).await
+    }
+}
+
+pub struct Respuesta {
+    pub status: StatusCode,
+    pub cabeceras: HeaderMap,
+    pub cuerpo: Value,
+}
+
+impl Respuesta {
+    pub fn tipo(&self) -> &str {
+        self.cabeceras
+            .get(header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or_default()
+    }
+}
+
+pub async fn enviar(app: &Router, peticion: Request<Body>) -> Respuesta {
+    let r = app.clone().oneshot(peticion).await.expect("respuesta");
+    let status = r.status();
+    let cabeceras = r.headers().clone();
+    let bytes = to_bytes(r.into_body(), 1 << 20).await.expect("cuerpo");
+    let cuerpo = if bytes.is_empty() {
+        Value::Null
+    } else {
+        serde_json::from_slice(&bytes)
+            .unwrap_or(Value::String(String::from_utf8_lossy(&bytes).into_owned()))
+    };
+    Respuesta {
+        status,
+        cabeceras,
+        cuerpo,
+    }
+}
+
+/// Contrato OpenAPI generado (`backend/openapi/openapi.json`).
+pub fn contrato() -> Value {
+    let ruta = concat!(env!("CARGO_MANIFEST_DIR"), "/../../openapi/openapi.json");
+    serde_json::from_str(&std::fs::read_to_string(ruta).expect("openapi.json")).expect("JSON")
+}
+
+/// Permiso que una operación del contrato declara en su resumen: «(permiso `x.y`)».
+pub fn permiso_de(operacion: &Value) -> Option<String> {
+    let texto = format!(
+        "{} {}",
+        operacion["summary"].as_str().unwrap_or_default(),
+        operacion["description"].as_str().unwrap_or_default()
+    );
+    let inicio = texto.find("permiso `")? + "permiso `".len();
+    let fin = texto[inicio..].find('`')?;
+    Some(texto[inicio..inicio + fin].to_string())
+}
