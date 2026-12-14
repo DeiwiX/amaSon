@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { provideApi } from '../api/provide-api';
-import { AuthService } from './auth.service';
+import { AuthService, toUser } from './auth.service';
 
 /** Contra el servidor "real" (HttpTestingController) y su contrato: sesión por cookie, sin tokens. */
 describe('authInterceptor (sesión por cookie)', () => {
@@ -55,6 +55,19 @@ describe('authInterceptor (sesión por cookie)', () => {
       roles: [{ rol: 'JEFE_DEPTO', departamento: 'ALM' }], permisos: ['correo.mi_buzon_usar'],
     });
     expect((await done).permissions).toEqual(['correo.mi_buzon_usar']);
+  });
+
+  it('los módulos simulados siguen la matriz; los del servidor, lo que envía el servidor (P-21)', () => {
+    const sesion = {
+      usuario: { id: '4', nombre_visible: 'Sergio' }, correo: 'sergio@amason.es', es_superadministrador: false, debe_cambiar_contrasena: false,
+      roles: [{ rol: 'REPARTIDOR', departamento: 'LOG' }], permisos: ['notif.mis_avisos_ver'],
+    };
+    const u = toUser(sesion, ['reparto']);
+    expect(u.permissions).toContain('notif.mis_avisos_ver');
+    expect(u.permissions).toContain('reparto.mis_entregas_registrar');
+    // correo no es simulado aquí: si el servidor no lo envía, no se enseña.
+    expect(u.permissions).not.toContain('correo.mi_buzon_usar');
+    expect(toUser({ ...sesion, es_superadministrador: true, permisos: [] }).permissions).toContain('ident.parametros_gestionar');
   });
 
   it('envía la cookie a nuestra API y nada a dominios de terceros', async () => {

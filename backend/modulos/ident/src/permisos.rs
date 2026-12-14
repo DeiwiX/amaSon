@@ -209,6 +209,31 @@ impl MatrizPermisos {
         }
     }
 
+    /// Códigos de los permisos que `sujeto` tiene concedidos por alguno de sus roles, con
+    /// cualquier ámbito, ordenados y sin repetir. Sirven para que la interfaz enseñe u oculte
+    /// opciones; cada operación vuelve a comprobar el permiso con [`Self::puede`] o
+    /// [`Self::alcance`]. Al superadministrador no se le conceden permisos (P-07): quien llama
+    /// debe tratarlo aparte.
+    pub fn permisos_de(&self, sujeto: &Sujeto) -> Vec<String> {
+        if !sujeto.activo {
+            return Vec::new();
+        }
+        let codigos: std::collections::BTreeSet<&str> = self
+            .concesiones
+            .iter()
+            .filter(|c| {
+                sujeto.roles.iter().any(|r| {
+                    r.rol == c.rol
+                        && c.departamento
+                            .as_deref()
+                            .is_none_or(|d| r.departamento.as_deref() == Some(d))
+                })
+            })
+            .map(|c| c.permiso.as_str())
+            .collect();
+        codigos.into_iter().map(str::to_owned).collect()
+    }
+
     /// Como [`Self::puede`], pero devuelve el error de dominio que la API traduce a 403.
     pub fn exigir(
         &self,
@@ -260,6 +285,23 @@ mod pruebas {
             .exigir(&sujeto("EMPLEADO", None), VER_DOCUMENTOS, None)
             .expect_err("debe denegarse");
         assert_eq!(e.codigo(), "prohibido");
+    }
+
+    #[test]
+    fn permisos_de_un_usuario() {
+        let m = matriz();
+        assert_eq!(
+            m.permisos_de(&sujeto("EMPLEADO", Some("CONT"))),
+            vec![VER_DOCUMENTOS.to_string(), VER_ALBARANES.to_string()]
+        );
+        assert_eq!(
+            m.permisos_de(&sujeto("EMPLEADO", Some("VENT"))),
+            vec![VER_DOCUMENTOS.to_string()]
+        );
+        assert!(m.permisos_de(&sujeto("OTRO", None)).is_empty());
+        let mut baja = sujeto("JEFE_DEPTO", Some("ALM"));
+        baja.activo = false;
+        assert!(m.permisos_de(&baja).is_empty());
     }
 
     #[test]

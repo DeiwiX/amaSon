@@ -3,7 +3,19 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 import { API_CONFIG, apiUrl } from '../api/api-config';
 import { User } from './auth.models';
-import { Pagina, PermisoDeRol, RolCatalogo, UsuarioListado } from './ident.models';
+import {
+  DepartamentoCatalogo,
+  Pagina,
+  PeticionAsignarRol,
+  PeticionConcederPermiso,
+  PeticionModificarRol,
+  PeticionNuevoRol,
+  PermisoCatalogo,
+  PermisoDeRol,
+  RespuestaCreado,
+  RolCatalogo,
+  UsuarioListado,
+} from './ident.models';
 
 /**
  * Catálogo de opciones del ERP. Cada una exige un permiso del catálogo aprobado
@@ -71,7 +83,7 @@ export interface AdminUser {
   status: string;
   lastAccess: string | null;
   /** Roles con su departamento, p. ej. 'Jefe de departamento · Almacén'. */
-  roles: { role: string; department: string | null; until: string | null }[];
+  roles: { id: string; role: string; department: string | null; since: string; until: string | null }[];
 }
 
 export interface AdminRole {
@@ -82,7 +94,35 @@ export interface AdminRole {
   active: boolean;
 }
 
-/** Acceso a las rutas de administración del módulo `ident` del backend real. */
+/** Permiso concedido a un rol, ya traducido. */
+export interface RoleGrant {
+  /** Identificador de la concesión: es el que se usa para retirarla. */
+  id: string;
+  permission: string;
+  sensitive: boolean;
+  /** `todos`: datos de cualquier departamento. `propio`: solo los de su departamento. */
+  scope: 'propio' | 'todos';
+  department: string | null;
+}
+
+export interface CatalogPermission {
+  code: string;
+  module: string;
+  description: string | null;
+  sensitive: boolean;
+}
+
+export interface Department {
+  code: string;
+  name: string;
+  active: boolean;
+}
+
+/**
+ * Acceso a las rutas de administración del módulo `ident` del backend real (RF-14, §8.1).
+ * Las reglas (quién asigna qué rol, permisos reservados, sensibles…) las aplica el servidor;
+ * la pantalla solo enseña lo que el usuario puede intentar y muestra el error si el servidor dice que no.
+ */
 @Injectable({ providedIn: 'root' })
 export class IdentApi {
   private readonly http = inject(HttpClient);
@@ -102,7 +142,7 @@ export class IdentApi {
           type: u.tipo,
           status: u.estado,
           lastAccess: u.ultimo_acceso ?? null,
-          roles: u.roles.map((r) => ({ role: r.rol, department: r.departamento ?? null, until: r.hasta ?? null })),
+          roles: u.roles.map((r) => ({ id: r.id, role: r.rol, department: r.departamento ?? null, since: r.desde, until: r.hasta ?? null })),
         })),
       })),
     );
@@ -130,5 +170,74 @@ export class IdentApi {
     return this.http
       .get<Pagina<PermisoDeRol>>(apiUrl(this.config, `/ident/roles/${encodeURIComponent(code)}/permisos`), { params })
       .pipe(map((p) => p.datos));
+  }
+
+  /** Lo mismo, traducido para la pantalla. */
+  roleGrants(code: string): Observable<RoleGrant[]> {
+    return this.rolePermissions(code).pipe(
+      map((list) =>
+        list.map((g) => ({ id: g.id, permission: g.permiso, sensitive: g.sensible, scope: g.ambito, department: g.departamento ?? null })),
+      ),
+    );
+  }
+
+  /** GET /ident/permisos (permiso ident.permisos_ver): catálogo que declaran los módulos. */
+  permissionCatalog(): Observable<CatalogPermission[]> {
+    const params = new HttpParams().set('pagina', 1).set('tam', 200);
+    return this.http.get<Pagina<PermisoCatalogo>>(apiUrl(this.config, '/ident/permisos'), { params }).pipe(
+      map((p) => p.datos.map((x) => ({ code: x.codigo, module: x.modulo, description: x.descripcion ?? null, sensitive: x.sensible }))),
+    );
+  }
+
+  /** GET /ident/departamentos (permiso ident.permisos_ver). */
+  departments(): Observable<Department[]> {
+    const params = new HttpParams().set('pagina', 1).set('tam', 200);
+    return this.http.get<Pagina<DepartamentoCatalogo>>(apiUrl(this.config, '/ident/departamentos'), { params }).pipe(
+      map((p) => p.datos.map((d) => ({ code: d.codigo, name: d.nombre, active: d.estado === 'alta' }))),
+    );
+  }
+
+  /** POST /ident/usuarios/{id}/roles (permiso ident.roles_asignar). */
+  assignRole(userId: string, body: PeticionAsignarRol): Observable<RespuestaCreado> {
+    return this.http.post<RespuestaCreado>(apiUrl(this.config, `/ident/usuarios/${encodeURIComponent(userId)}/roles`), body);
+  }
+
+  /** DELETE /ident/usuarios/{id}/roles/{asignacion_id} (permiso ident.roles_asignar). Efecto inmediato. */
+  removeRole(userId: string, assignmentId: string): Observable<void> {
+    return this.http.delete<void>(
+      apiUrl(this.config, `/ident/usuarios/${encodeURIComponent(userId)}/roles/${encodeURIComponent(assignmentId)}`),
+    );
+  }
+
+  /** POST /ident/roles (permiso ident.roles_gestionar). El rol nace sin permisos. */
+  createRole(body: PeticionNuevoRol): Observable<RespuestaCreado> {
+    return this.http.post<RespuestaCreado>(apiUrl(this.config, '/ident/roles'), body);
+  }
+
+  /** PATCH /ident/roles/{codigo} (permiso ident.roles_gestionar). Los de sistema no se modifican. */
+  updateRole(code: string, body: PeticionModificarRol): Observable<void> {
+    return this.http.patch<void>(apiUrl(this.config, `/ident/roles/${encodeURIComponent(code)}`), body);
+  }
+
+  /** DELETE /ident/roles/{codigo}: baja del rol, que se conserva y se puede reactivar. */
+  deactivateRole(code: string): Observable<void> {
+    return this.http.delete<void>(apiUrl(this.config, `/ident/roles/${encodeURIComponent(code)}`));
+  }
+
+  /** POST /ident/roles/{codigo}/reactivar. */
+  reactivateRole(code: string): Observable<void> {
+    return this.http.post<void>(apiUrl(this.config, `/ident/roles/${encodeURIComponent(code)}/reactivar`), null);
+  }
+
+  /** POST /ident/roles/{codigo}/permisos (permiso ident.permisos_gestionar). Efecto inmediato (P-21). */
+  grantPermission(code: string, body: PeticionConcederPermiso): Observable<RespuestaCreado> {
+    return this.http.post<RespuestaCreado>(apiUrl(this.config, `/ident/roles/${encodeURIComponent(code)}/permisos`), body);
+  }
+
+  /** DELETE /ident/roles/{codigo}/permisos/{concesion_id} (permiso ident.permisos_gestionar). */
+  revokePermission(code: string, grantId: string): Observable<void> {
+    return this.http.delete<void>(
+      apiUrl(this.config, `/ident/roles/${encodeURIComponent(code)}/permisos/${encodeURIComponent(grantId)}`),
+    );
   }
 }

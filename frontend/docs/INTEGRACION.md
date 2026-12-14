@@ -10,7 +10,7 @@
 | Tipo | Contenido |
 |---|---|
 | **Verificado en el repositorio** | Rutas, cuerpos y errores de `ident`, `correo` y del núcleo en `backend/openapi/openapi.json`; el correo va por `features/mail/data/correo-servidor.ts` a `/api/v1/correo/...` cuando `GET /modulos` trae `correo` sin la marca de simulado; sesión web por cookie `amason_sesion` (ADR-0009); listados `{datos, pagina, tam, total}` y errores RFC 9457 con `codigo` (ADR-0010); roles y departamentos de la migración inicial; matriz de permisos aprobada `docs/requisitos/permisos/matriz-permisos.csv` |
-| **PROVISIONAL** | Los permisos del usuario se deducen de sus roles con la matriz (ver §4), porque `GET /ident/sesion` no los devuelve. Depende de PI-67 |
+| **Verificado en el repositorio (14 dic)** | `GET /ident/sesion` devuelve `permisos`: los vigentes del usuario (ver §4). La matriz solo se usa para los módulos simulados |
 | **[PROPUESTA]** | `/mail/*` y `/directory/*` (solo los atiende el simulado, en desarrollo y en la demo) y seguimiento público por número de pedido, sin cuenta ni código (`/seguimiento/pedidos/{numero}`; decisión del 13 dic 2026 sobre el PI-71), y hoja de ruta y escaneo de bultos del repartidor (`/reparto/mi-ruta`, `/reparto/lecturas`, con la prueba de entrega —documento y firma— marcada **[PROVISIONAL, PI-112]**; solo en el simulado de desarrollo) |
 | **Nuevo en el backend (correo)** | `GET /api/v1/correo/carpetas` (totales y no leídos de las 6 carpetas, sin pedir página); carpetas `borradores`, `archivo` y `spam` en `GET /mensajes?carpeta=`; `POST /mensajes/{id}/mover` con `{carpeta}` (archivar, desarchivar, «no es spam»); borradores en `POST /borradores`, `PUT /borradores/{id}` y `POST /borradores/{id}/enviar` (descartar = `DELETE /mensajes/{id}`, a la papelera); los mensajes traen `borrador`; reglas del filtro de spam en `/api/v1/correo/reglas` (permiso `correo.reglas_gestionar`, RF-99). `POST /correo/entrada` responde 202 en todos los casos válidos. Detalle en `backend/openapi/openapi.json` |
 | **Nuevo en el backend (buzones de departamento, RF-93)** | `GET /api/v1/correo/buzones` lista el buzón propio y los de departamento a los que tiene acceso el usuario (con `id`, `direccion`, `departamento` y `no_leidos`). Para trabajar en uno de departamento se añade `?buzon=<id>` a `GET /mensajes`, `GET/PATCH/DELETE /mensajes/{id}`, `/hilo`, `/restaurar`, `/mover`, `GET /carpetas` y `POST /borradores/{id}/enviar`, y `"desde": "<id>"` en el cuerpo de `POST /mensajes`, `POST /borradores` y `PUT /borradores/{id}`. Sin ellos, el buzón propio, como hasta ahora. Administración los crea con `POST /correo/buzones` y los suspende o da de baja con `PATCH /correo/buzones/{id}` (`correo.cuentas_gestionar`) |
@@ -57,10 +57,11 @@ npm run permisos         # regenera los permisos desde la matriz aprobada
 
 ## 4. Cómo se decide lo que ve cada usuario
 
-1. Tras entrar, `GET /api/v1/ident/sesion` da los roles (`rol` + `departamento`), `es_superadministrador` y `debe_cambiar_contrasena`.
-2. **PROVISIONAL:** los permisos salen de `PERMISOS_POR_ROL` (matriz aprobada); el superadministrador tiene todos. Si el servidor añade `permisos: string[]` a esa respuesta, el front los usa directamente y la matriz deja de hacer falta. **[PROPUESTA al backend]**: añadirlo, porque solo el servidor conoce los permisos concedidos a mano (RF-14) y los de alcance por departamento.
-3. `GET /api/v1/modulos` dice qué módulos están activos. Una opción con permiso cuyo módulo no está activo aparece en el panel como «Pendiente en el servidor». El correo solo se ofrece si el módulo `correo` está activo y se tiene `correo.mi_buzon_usar`.
-4. El servidor vuelve a comprobar cada permiso (403 `prohibido`): la interfaz solo oculta, no protege.
+1. Tras entrar, `GET /api/v1/ident/sesion` da los roles (`rol` + `departamento`), `es_superadministrador`, `debe_cambiar_contrasena` y `permisos`: los códigos que el usuario tiene **ahora**, leídos de las concesiones vigentes (P-21). Al superadministrador le llega el catálogo entero.
+2. El front usa esos permisos. Para los módulos que responde el simulado (versión «simulado» en `GET /modulos`), que el servidor no conoce, añade los de la matriz aprobada (`PERMISOS_POR_ROL`); el superadministrador tiene todos (`toUser` en `auth.service.ts`). Si un servidor antiguo no envía `permisos`, se deducen de la matriz como antes.
+3. La pantalla «Usuarios y roles» asigna y retira roles (`POST/DELETE /ident/usuarios/{id}/roles`), crea, renombra, da de baja y reactiva roles (`/ident/roles`) y concede y retira permisos (`/ident/roles/{codigo}/permisos`). Tras cada cambio vuelve a pedir `GET /ident/sesion`, para que el menú propio cambie sin cerrar sesión; los demás usuarios lo ven al recargar o entrar.
+4. `GET /api/v1/modulos` dice qué módulos están activos. Una opción con permiso cuyo módulo no está activo aparece en el panel como «Pendiente en el servidor». El correo solo se ofrece si el módulo `correo` está activo y se tiene `correo.mi_buzon_usar`.
+5. El servidor vuelve a comprobar cada permiso (403 `prohibido`): la interfaz solo oculta, no protege.
 
 ## Avisos en tiempo real: canal WebSocket `/api/v1/eventos` (RNF-12, ADR-0010)
 
@@ -91,7 +92,7 @@ Los textos de los avisos (`titulo`, `cuerpo`) ya vienen resueltos del servidor; 
 
 ## 5. Preguntas para el backend [VALIDAR]
 
-1. ¿Podéis añadir `permisos` a `GET /ident/sesion`? (§4)
+1. ~~¿Podéis añadir `permisos` a `GET /ident/sesion`?~~ Hecho el 14 dic (§4).
 2. CORS y orígenes de Tauri (`tauri://localhost`, `http://tauri.localhost`) para la aplicación, que usará `tipo: "aplicacion"` y Bearer.
 3. Seguimiento público: ¿lo implementáis con la propuesta de `docs/api/openapi.yaml` adaptada a vuestras convenciones? (El correo ya está resuelto con `/api/v1/correo`.)
 4. ¿Habrá protección CSRF además de `SameSite=Strict`? Si es con cabecera, el front la añadiría en el interceptor.

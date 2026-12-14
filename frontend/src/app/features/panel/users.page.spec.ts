@@ -10,12 +10,17 @@ import { UsersPage } from './users.page';
 
 /** QA · Usuarios y roles: listado, filtro y tabla de roles según permisos (RF-11, RF-14, RNF-01). */
 describe('UsersPage (QA)', () => {
+  async function entrar(email: string) {
+    await firstValueFrom(TestBed.inject(AuthService).login({ email, password: MOCK_PASSWORD }));
+  }
+
   beforeEach(async () => {
     TestBed.configureTestingModule({
       imports: [UsersPage],
       providers: [provideRouter([]), provideApi({ production: false, apiBaseUrl: '/api/v1', mockBackend: MOCK_SETUP })],
     });
     TestBed.inject(MockBackend).latencyMs = 0;
+    TestBed.inject(MockBackend).reset();
     await firstValueFrom(TestBed.inject(AuthService).loadModules());
     await firstValueFrom(TestBed.inject(AuthService).login({ email: 'irene.vidal@amason.es', password: MOCK_PASSWORD }));
   });
@@ -56,5 +61,133 @@ describe('UsersPage (QA)', () => {
   it('el filtro tiene etiqueta accesible', async () => {
     const { el } = await montar();
     expect(el.querySelector('label[for="ufilter"]')).not.toBeNull();
+  });
+
+  /** Espera a que respondan las peticiones encadenadas y vuelve a pintar. */
+  async function asentar(fixture: { detectChanges(): void; whenStable(): Promise<unknown> }) {
+    for (let i = 0; i < 4; i++) {
+      await fixture.whenStable();
+      fixture.detectChanges();
+    }
+  }
+
+  function elegir(el: HTMLElement, selector: string, value: string) {
+    const s = el.querySelector<HTMLSelectElement | HTMLInputElement>(selector)!;
+    s.value = value;
+    s.dispatchEvent(new Event(s instanceof HTMLSelectElement ? 'change' : 'input'));
+  }
+
+  function boton(el: HTMLElement, label: string): HTMLButtonElement {
+    const b = el.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+    if (!b) throw new Error(`No hay botón «${label}»`);
+    return b;
+  }
+
+  function filaDe(el: HTMLElement, email: string) {
+    return [...el.querySelectorAll('tbody tr')].find((tr) => tr.textContent?.includes(email))!;
+  }
+
+  it('el superadministrador asigna un rol con fecha de fin y lo retira (RF-14, P-19)', async () => {
+    const { fixture, el } = await montar();
+    boton(el, 'Roles de Sergio Pardo Lozano').click();
+    await asentar(fixture);
+    expect(el.querySelector('#ur-h')?.textContent).toContain('Sergio Pardo Lozano');
+    elegir(el, '#ur-rol', 'ALMACEN');
+    elegir(el, '#ur-dep', 'ALM');
+    elegir(el, '#ur-hasta', '2099-01-31');
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('app-user-roles button[type="submit"]')!.click();
+    await asentar(fixture);
+    expect(filaDe(el, 'sergio.pardo@amason.es').textContent).toContain('Empleado de almacén · Almacén · hasta 2099-01-31');
+    expect(el.querySelector('[role="status"]')?.textContent).toContain('al instante');
+
+    boton(el, 'Retirar Empleado de almacén · Almacén').click();
+    await asentar(fixture);
+    expect(filaDe(el, 'sergio.pardo@amason.es').textContent).not.toContain('Empleado de almacén');
+  });
+
+  it('un jefe no puede asignar el rol de administrador: se ve la explicación del servidor (P-12)', async () => {
+    await entrar('lucia.moreno@amason.es');
+    const { fixture, el } = await montar();
+    boton(el, 'Roles de Tomás León Vega').click();
+    await asentar(fixture);
+    // Tomás está de baja: no se le asignan roles.
+    expect(el.querySelector('app-user-roles')?.textContent).toContain('de baja');
+    boton(el, 'Roles de Sergio Pardo Lozano').click();
+    await asentar(fixture);
+    elegir(el, '#ur-rol', 'ADMIN');
+    elegir(el, '#ur-dep', 'ALM');
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('app-user-roles button[type="submit"]')!.click();
+    await asentar(fixture);
+    expect(el.querySelector('app-user-roles [role="alert"]')?.textContent).toContain('ident.permisos_gestionar');
+  });
+
+  it('el administrador concede y retira un permiso a un rol, con efecto al instante (RF-14, P-21)', async () => {
+    await entrar('ernesto.cazzo@amason.es');
+    const { fixture, el } = await montar();
+    boton(el, 'Permisos de Empleado de ventas').click();
+    await asentar(fixture);
+    expect(el.querySelector('#rp-h')?.textContent).toContain('Empleado de ventas');
+    const concedidos = () => el.querySelector('app-role-permissions')!.querySelectorAll('ul.grants')!;
+    const tiene = (p: string) => [...concedidos()].some((ul) => ul.textContent?.includes(p));
+    expect(tiene('flota.vehiculos_ver')).toBe(false);
+    elegir(el, '#rp-permiso', 'flota.vehiculos_ver');
+    elegir(el, '#rp-ambito', 'todos');
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('app-role-permissions form.grant button[type="submit"]')!.click();
+    await asentar(fixture);
+    expect(tiene('flota.vehiculos_ver')).toBe(true);
+
+    boton(el, 'Retirar flota.vehiculos_ver').click();
+    await asentar(fixture);
+    expect(tiene('flota.vehiculos_ver')).toBe(false);
+  });
+
+  it('solo el superadministrador concede el permiso de gestionar permisos (P-04, P-07)', async () => {
+    await entrar('ernesto.cazzo@amason.es');
+    const { fixture, el } = await montar();
+    boton(el, 'Permisos de Empleado de ventas').click();
+    await asentar(fixture);
+    elegir(el, '#rp-permiso', 'ident.permisos_gestionar');
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('app-role-permissions form.grant button[type="submit"]')!.click();
+    await asentar(fixture);
+    expect(el.querySelector('app-role-permissions [role="alert"]')?.textContent).toContain('(ident.permisos_gestionar)');
+  });
+
+  it('al retirarse un permiso propio, el menú lo refleja sin cerrar sesión (P-21)', async () => {
+    await entrar('ernesto.cazzo@amason.es');
+    const auth = TestBed.inject(AuthService);
+    expect(auth.hasPermission('ident.auditoria_ver')).toBe(true);
+    const { fixture, el } = await montar();
+    boton(el, 'Permisos de Administrador').click();
+    await asentar(fixture);
+    boton(el, 'Retirar ident.auditoria_ver').click();
+    await asentar(fixture);
+    expect(auth.hasPermission('ident.auditoria_ver')).toBe(false);
+  });
+
+  it('crea un rol nuevo, sin permisos, y lo abre para concederle los suyos (P-20)', async () => {
+    const { fixture, el } = await montar();
+    el.querySelector<HTMLButtonElement>('button[aria-expanded]')!.click();
+    fixture.detectChanges();
+    elegir(el, '#nr-codigo', 'auditor');
+    elegir(el, '#nr-nombre', 'Auditor interno');
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('form.new-role button[type="submit"]')!.click();
+    await asentar(fixture);
+    expect(el.querySelector('ol.roles')?.textContent).toContain('Auditor interno');
+    expect(el.querySelector('#rp-h')?.textContent).toContain('AUDITOR');
+    expect(el.querySelector('app-role-permissions')?.textContent).toContain('no tiene ningún permiso');
+  });
+
+  it('sin permisos de gestión no hay botones para cambiar nada', async () => {
+    // Como un administrativo: ve las cuentas, pero ni asigna roles ni consulta o gestiona permisos.
+    TestBed.inject(MockBackend).ident.permissionsOf = () => ['ident.usuarios_ver'];
+    await entrar('ernesto.cazzo@amason.es');
+    const { el } = await montar();
+    expect(el.querySelector('#roles-h')).toBeNull();
+    expect(el.querySelector('button[aria-label^="Roles de"]')).toBeNull();
   });
 });

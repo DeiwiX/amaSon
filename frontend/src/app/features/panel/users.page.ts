@@ -3,24 +3,34 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { Router, RouterLink } from '@angular/router';
 import { catchError, forkJoin, map, of, switchMap } from 'rxjs';
 import { toApiError } from '../../core/api/api-error';
-import { AdminRole, AdminUser, IdentApi } from '../../core/auth/app-modules';
+import { AdminRole, AdminUser, CatalogPermission, Department, IdentApi } from '../../core/auth/app-modules';
 import { roleLabel } from '../../core/auth/auth.models';
 import { AuthService } from '../../core/auth/auth.service';
 import { Icon } from '../../shared/icon';
 import { SideNav } from '../../shared/side-nav';
 import { Viewport } from '../../shared/viewport';
 import { PackageService } from '../package/package.service';
+import { RolePermissions } from './role-permissions';
+import { UserRoles } from './user-roles';
 
 type RoleRow = AdminRole & { permissions: number | null };
 
 /**
- * Usuarios y roles del backend real: GET /api/v1/ident/usuarios (ident.usuarios_ver) y
- * GET /api/v1/ident/roles con sus permisos (ident.permisos_ver). Si falta el segundo permiso,
+ * Usuarios y roles del backend real (RF-14, §8.1): GET /api/v1/ident/usuarios (ident.usuarios_ver)
+ * y GET /api/v1/ident/roles con sus permisos (ident.permisos_ver). Si falta el segundo permiso,
  * se ven las cuentas sin la tabla de roles.
+ *
+ * Gestión, según los permisos de quien entra (la interfaz solo oculta; el servidor decide, RNF-05):
+ * - ident.roles_asignar: asignar y retirar roles a una cuenta (UserRoles).
+ * - ident.permisos_gestionar: conceder y retirar permisos a un rol (RolePermissions).
+ * - ident.roles_gestionar: crear roles, renombrarlos y darlos de baja o reactivarlos.
+ * Los cambios valen al instante (P-21): si tocan a quien está dentro, se vuelve a leer su sesión
+ * para que el menú cambie sin cerrar sesión.
+ * [PROVISIONAL, RF-139] Los textos están en el código hasta que el backend sirva /contenidos.
  */
 @Component({
   selector: 'app-users-page',
-  imports: [Icon, SideNav, RouterLink, DatePipe],
+  imports: [Icon, SideNav, RouterLink, DatePipe, UserRoles, RolePermissions],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './users.page.html',
   styleUrl: './users.page.css',
@@ -37,7 +47,24 @@ export class UsersPage {
   protected readonly roles = signal<RoleRow[]>([]);
   protected readonly error = signal<string | null>(null);
   protected readonly filter = signal('');
-  protected readonly canSeeRoles = this.auth.hasPermission('ident.permisos_ver');
+  protected readonly canSeeRoles = computed(() => this.auth.hasPermission('ident.permisos_ver'));
+  protected readonly canAssign = computed(() => this.auth.hasPermission('ident.roles_asignar'));
+  protected readonly canGrant = computed(() => this.auth.hasPermission('ident.permisos_gestionar'));
+  protected readonly canManageRoles = computed(() => this.auth.hasPermission('ident.roles_gestionar'));
+  protected readonly catalog = signal<CatalogPermission[]>([]);
+  protected readonly departments = signal<Department[]>([]);
+  protected readonly notice = signal<string | null>(null);
+  /** Cuenta y rol que se están editando. */
+  protected readonly editingUserId = signal<string | null>(null);
+  protected readonly editingRoleCode = signal<string | null>(null);
+  protected readonly editingUser = computed(() => this.users().find((u) => u.id === this.editingUserId()) ?? null);
+  protected readonly editingRole = computed(() => this.roles().find((r) => r.code === this.editingRoleCode()) ?? null);
+  /** Formulario de rol nuevo. */
+  protected readonly newRoleOpen = signal(false);
+  protected readonly newCode = signal('');
+  protected readonly newName = signal('');
+  protected readonly newDescription = signal('');
+  protected readonly newRoleError = signal<string | null>(null);
   protected readonly maxPerms = computed(() => Math.max(1, ...this.roles().map((r) => r.permissions ?? 0)));
   protected readonly filtered = computed(() => {
     const f = this.filter().trim().toLowerCase();
@@ -46,6 +73,53 @@ export class UsersPage {
   });
 
   constructor() {
+    this.loadUsers();
+    if (this.canSeeRoles()) {
+      this.loadRoles();
+      this.api.permissionCatalog().subscribe({ next: (c) => this.catalog.set(c), error: () => this.catalog.set([]) });
+      this.api.departments().subscribe({ next: (d) => this.departments.set(d), error: () => this.departments.set([]) });
+    }
+  }
+
+  protected editUser(id: string): void {
+    this.editingRoleCode.set(null);
+    this.editingUserId.set(this.editingUserId() === id ? null : id);
+  }
+
+  protected editRole(code: string): void {
+    this.editingUserId.set(null);
+    this.editingRoleCode.set(this.editingRoleCode() === code ? null : code);
+  }
+
+  /** Tras un cambio: vuelve a pedir los datos y, si afecta a quien está dentro, su sesión. */
+  protected afterChange(message: string): void {
+    this.notice.set(message);
+    this.loadUsers();
+    if (this.canSeeRoles()) this.loadRoles();
+    this.auth.me().subscribe({ error: () => undefined });
+  }
+
+  protected createRole(): void {
+    const codigo = this.newCode().trim().toUpperCase();
+    if (!codigo || !this.newName().trim()) return;
+    this.newRoleError.set(null);
+    this.api.createRole({ codigo, nombre: this.newName().trim(), descripcion: this.newDescription().trim() || null }).subscribe({
+      next: () => {
+        this.newRoleOpen.set(false);
+        this.newCode.set('');
+        this.newName.set('');
+        this.newDescription.set('');
+        this.afterChange('Rol creado, sin permisos. Concédele los que necesite.');
+        this.editingRoleCode.set(codigo);
+      },
+      error: (e) => {
+        const err = toApiError(e);
+        this.newRoleError.set(err.detail || err.title);
+      },
+    });
+  }
+
+  private loadUsers(): void {
     this.api.users().subscribe({
       next: (p) => {
         this.users.set(p.datos);
@@ -53,19 +127,20 @@ export class UsersPage {
       },
       error: (e) => this.error.set(toApiError(e).title),
     });
-    if (this.canSeeRoles) {
-      this.api
-        .roles()
-        .pipe(
-          switchMap((roles) =>
-            roles.length
-              ? forkJoin(roles.map((r) => this.api.rolePermissions(r.code).pipe(map((p) => p.length), catchError(() => of(null)))))
-                  .pipe(map((counts) => roles.map((r, i) => ({ ...r, permissions: counts[i] }))))
-              : of([]),
-          ),
-        )
-        .subscribe({ next: (r) => this.roles.set(r), error: (e) => this.error.set(toApiError(e).title) });
-    }
+  }
+
+  private loadRoles(): void {
+    this.api
+      .roles()
+      .pipe(
+        switchMap((roles) =>
+          roles.length
+            ? forkJoin(roles.map((r) => this.api.rolePermissions(r.code).pipe(map((p) => p.length), catchError(() => of(null)))))
+                .pipe(map((counts) => roles.map((r, i) => ({ ...r, permissions: counts[i] }))))
+            : of([]),
+        ),
+      )
+      .subscribe({ next: (r) => this.roles.set(r), error: (e) => this.error.set(toApiError(e).title) });
   }
 
   protected label(r: { role: string; department: string | null }): string {

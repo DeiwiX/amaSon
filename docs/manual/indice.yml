@@ -23,8 +23,12 @@ capitulos:
     carpeta: 07-documentos
     fichas:
       - { id: documentos.sftp, fichero: sftp.md, titulo: "Subir y bajar documentos con un programa de SFTP", estado: provisional }
+  - id: usuarios
+    titulo: Usuarios y roles
+    carpeta: 05-usuarios
+    fichas:
+      - { id: usuarios.roles-y-permisos, fichero: roles-y-permisos.md, titulo: "Asignar roles y conceder permisos", estado: borrador }
   # Pendientes, según se entreguen las historias del backlog:
   - { id: acceso, titulo: "Entrar en la aplicación y cambiar la contraseña", carpeta: 03-acceso, estado: pendiente }
   - { id: panel, titulo: "Mi panel", carpeta: 04-panel, estado: pendiente }
-  - { id: usuarios, titulo: "Usuarios y roles", carpeta: 05-usuarios, estado: pendiente }
   - { id: solicitudes, titulo: "Solicitudes de colaboración", carpeta: 06-solicitudes, estado: pendiente }

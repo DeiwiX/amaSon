@@ -1,0 +1,34 @@
+/* Paneles de edición de «Usuarios y roles»: roles de una cuenta y permisos de un rol (RF-14). */
+:host { display: block; }
+.card { background: var(--grad-surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--sh-card); padding: 18px 20px; }
+.editor { border-color: #f3c29c; }
+.ed-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+h2 { margin: 0; font-size: 16px; color: var(--navy); }
+h3 { margin: 14px 0 6px; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-2); }
+.sub-inline { font-size: 12px; color: var(--text-2); font-weight: 400; }
+.note { margin: 8px 0 0; color: var(--text-2); font-size: 13px; }
+.error { margin: 10px 0 0; padding: 10px 14px; border-radius: 10px; background: #fdecec; color: #8a1f1f; font-size: 13px; }
+.sub { display: block; color: var(--text-2); font-size: 12px; }
+.mono { font-family: ui-monospace, monospace; font-size: 12px; }
+.chip { display: inline-block; margin-left: 6px; font-size: 10px; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: #e8eef8; color: var(--navy); }
+.chip.warn { background: #fff1e4; color: #8a4a12; }
+.assigned, .grants { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.assigned li, .grants li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; border-radius: 10px; background: #f6f8fb; font-size: 13px; }
+.grants li { display: grid; grid-template-columns: minmax(0, 1fr) 220px auto; }
+.g-main { min-width: 0; }
+.row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-top: 14px; }
+.row.grant { padding-top: 12px; border-top: 1px solid var(--border); }
+.field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: var(--text-2); min-width: 180px; }
+.field.grow { flex: 1 1 260px; }
+.field input, .field select { height: 38px; border: 1px solid var(--field-border); border-radius: 10px; padding: 0 10px; background: #f6f8fb; box-shadow: var(--sh-inset-field); font-size: 13px; font-weight: 400; color: var(--text); max-width: 100%; }
+button { height: 38px; padding: 0 14px; border-radius: 10px; font-size: 13px; font-weight: 700; }
+.primary { border: 0; background: var(--grad-orange); color: var(--navy); box-shadow: var(--sh-orange); }
+.ghost { border: 1px solid var(--border); background: var(--grad-raised); color: var(--navy); }
+.ghost.danger { color: #8a1f1f; }
+.icon-btn { width: 34px; height: 34px; padding: 0; display: flex; align-items: center; justify-content: center; }
+button:disabled { opacity: 0.6; }
+@media (max-width: 720px) {
+  .grants li { grid-template-columns: minmax(0, 1fr) auto; }
+  .grants li > .sub { grid-column: 1; }
+  .field { min-width: 0; flex: 1 1 100%; }
+}
