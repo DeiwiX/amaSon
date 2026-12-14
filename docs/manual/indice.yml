@@ -18,9 +18,13 @@ capitulos:
     fichas:
       - { id: correo.escribir, fichero: escribir-correo.md, titulo: "Escribir un correo", estado: borrador }
       - { id: correo.leer, fichero: leer-correo.md, titulo: "Leer y responder un correo", estado: borrador }
+  - id: documentos
+    titulo: Documentos
+    carpeta: 07-documentos
+    fichas:
+      - { id: documentos.sftp, fichero: sftp.md, titulo: "Subir y bajar documentos con un programa de SFTP", estado: provisional }
   # Pendientes, según se entreguen las historias del backlog:
   - { id: acceso, titulo: "Entrar en la aplicación y cambiar la contraseña", carpeta: 03-acceso, estado: pendiente }
   - { id: panel, titulo: "Mi panel", carpeta: 04-panel, estado: pendiente }
   - { id: usuarios, titulo: "Usuarios y roles", carpeta: 05-usuarios, estado: pendiente }
   - { id: solicitudes, titulo: "Solicitudes de colaboración", carpeta: 06-solicitudes, estado: pendiente }
-  - { id: documentos, titulo: "Documentos", carpeta: 07-documentos, estado: pendiente }

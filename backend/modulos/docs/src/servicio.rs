@@ -101,6 +101,11 @@ impl Permisos {
             .find(|d| d.de_alta && d.codigo.eq_ignore_ascii_case(codigo.trim()))
     }
 
+    /// Departamentos de alta, por código.
+    pub(crate) fn departamentos_de_alta(&self) -> impl Iterator<Item = &Departamento> {
+        self.departamentos.iter().filter(|d| d.de_alta)
+    }
+
     /// Indica si el actor puede usar el permiso sobre un dato del departamento indicado.
     pub(crate) fn puede(
         &self,

@@ -1,0 +1,26 @@
+[package]
+name = "sftp"
+description = "Acceso a la gestión documental del ERP amaSón por SFTP (RF-141, PI-117)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+nucleo.workspace = true
+ident.workspace = true
+docs.workspace = true
+chrono.workspace = true
+getrandom.workspace = true
+russh.workspace = true
+russh-sftp.workspace = true
+sqlx.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

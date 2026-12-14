@@ -913,6 +913,45 @@ impl ServicioDocs {
         Ok(())
     }
 
+    /// El documento activo con ese nombre en una carpeta, si el actor puede verlo (permiso
+    /// `docs.documentos_ver`). Sirve para recorrer las carpetas por ruta, como hace el acceso por
+    /// SFTP; no deja apunte de consulta: lo deja la descarga.
+    pub async fn documento_por_nombre(
+        &self,
+        actor: &Sujeto,
+        carpeta_id: u64,
+        nombre: &str,
+    ) -> Resultado<Option<ResumenDocumento>> {
+        let mut conexion = self.pool.acquire().await?;
+        let p = Permisos::leer(&mut conexion).await?;
+        let carpeta = repo::carpeta_por_id(&mut conexion, carpeta_id, false)
+            .await?
+            .ok_or_else(|| ErrorNucleo::NoEncontrado("carpeta".into()))?;
+        if !p.puede(
+            actor,
+            permiso::DOCUMENTOS_VER,
+            carpeta.departamento_id,
+            false,
+        ) {
+            return Err(prohibido(permiso::DOCUMENTOS_VER));
+        }
+        let Some(fila) =
+            repo::documento_activo_por_nombre(&mut conexion, carpeta_id, nombre).await?
+        else {
+            return Ok(None);
+        };
+        if !p.puede(
+            actor,
+            permiso::DOCUMENTOS_VER,
+            fila.departamento_id,
+            fila.sensible,
+        ) {
+            return Ok(None);
+        }
+        let dias = dias_de_papelera(&mut conexion).await?;
+        Ok(Some(resumen(&p, fila, dias)))
+    }
+
     /// Lo que hay en la papelera de los departamentos que el actor puede consultar (permiso
     /// `docs.documentos_ver`).
     pub async fn consultar_papelera(&self, actor: &Sujeto) -> Resultado<Papelera> {

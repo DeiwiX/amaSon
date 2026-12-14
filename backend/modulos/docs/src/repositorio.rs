@@ -420,6 +420,25 @@ pub async fn nombre_de_documento_ocupado(
     Ok(fila.is_some())
 }
 
+/// El documento activo con ese nombre en la carpeta, si lo hay.
+pub async fn documento_activo_por_nombre(
+    conexion: &mut MySqlConnection,
+    carpeta: u64,
+    nombre: &str,
+) -> Resultado<Option<FilaDocumento>> {
+    let mut consulta = QueryBuilder::new(SELECT_DOCUMENTO);
+    consulta
+        .push(" WHERE d.carpeta_id = ")
+        .push_bind(carpeta)
+        .push(" AND d.nombre = ")
+        .push_bind(nombre)
+        .push(" AND d.estado = 'activo' LIMIT 1");
+    Ok(consulta
+        .build_query_as::<FilaDocumento>()
+        .fetch_optional(conexion)
+        .await?)
+}
+
 /// Datos de un documento nuevo.
 #[derive(Debug, Clone)]
 pub struct DatosDocumento<'a> {
