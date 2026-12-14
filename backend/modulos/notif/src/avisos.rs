@@ -7,9 +7,8 @@
 //! PI-107) no se dan por leídos con «marcar todos como leídos»: hay que confirmarlos uno a uno, y
 //! la confirmación queda en la auditoría.
 //!
-//! Tiempo real (RNF-12): **[PROVISIONAL]** la aplicación pregunta por [`ServicioNotif::mi_resumen`]
-//! cada pocos segundos, que es una consulta ligera (RNF-03). Si hace falta empuje del servidor
-//! (SSE o WebSocket) se decidirá con quien lleva la API (ADR-0010).
+//! Tiempo real (RNF-12): el canal WebSocket `/api/v1/eventos` (ADR-0010) envía cada aviso nuevo y
+//! el resumen cuando cambia, con [`ServicioNotif::avisos_nuevos`] y [`ServicioNotif::mi_resumen`].
 
 use ident::interfaz;
 use ident::permisos::Sujeto;
@@ -209,6 +208,28 @@ impl ServicioNotif {
         Ok(aviso.into())
     }
 }
+
+impl ServicioNotif {
+    /// Avisos del usuario posteriores a `despues_de`, del más antiguo al más reciente, como
+    /// mucho [`MAXIMO_NUEVOS`]. Los usa el canal de eventos en tiempo real (RNF-12).
+    pub async fn avisos_nuevos(&self, actor: &Sujeto, despues_de: u64) -> Resultado<Vec<Aviso>> {
+        let mut conexion = self.pool.acquire().await?;
+        let matriz = interfaz::matriz_vigente(&mut conexion).await?;
+        if !puede_ver_los_suyos(&matriz, actor) {
+            return Err(sin_permiso());
+        }
+        Ok(
+            repo::avisos_posteriores(&mut conexion, actor.usuario_id, despues_de, MAXIMO_NUEVOS)
+                .await?
+                .into_iter()
+                .map(Into::into)
+                .collect(),
+        )
+    }
+}
+
+/// Avisos nuevos que se envían de una vez por el canal de eventos.
+pub const MAXIMO_NUEVOS: u32 = 50;
 
 fn no_encontrado() -> ErrorNucleo {
     ErrorNucleo::NoEncontrado("aviso".into())

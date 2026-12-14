@@ -15,8 +15,13 @@
 //!   ya la ha confirmado (PI-107: si no, se le vuelve a avisar o se le llama).
 //! - `almacen` avisa del stock bajo a los departamentos (PI-100): [`avisar_a_quien_puede`] con el
 //!   permiso de ver el stock y el departamento del almacén.
+//!
+//! Para que el aviso llegue **al momento** por el canal WebSocket `/api/v1/eventos` (RNF-12),
+//! después de confirmar la transacción se llama a [`anunciar`] con los destinatarios (el bus está
+//! en `EstadoApp::eventos`). Si no se llama, llega igual unos segundos más tarde.
 
 use ident::interfaz as ident_interfaz;
+use nucleo::eventos::{BusEventos, EventoDominio};
 use nucleo::{ErrorNucleo, Resultado};
 use sqlx::MySqlConnection;
 
@@ -120,4 +125,37 @@ pub async fn avisos_de(
         .into_iter()
         .map(Into::into)
         .collect())
+}
+
+/// Tipo del evento del bus que anuncia avisos nuevos a sus destinatarios.
+pub const EVENTO_AVISOS_NUEVOS: &str = "avisos_nuevos";
+/// Tipo del evento del bus que anuncia que han cambiado los avisos de un usuario (leídos o
+/// confirmados), para que sus otras pantallas abiertas se pongan al día.
+pub const EVENTO_AVISOS_CAMBIADOS: &str = "avisos_cambiados";
+
+/// Anuncia en el bus de eventos que hay avisos nuevos para estos usuarios, para que el canal
+/// `/api/v1/eventos` se los envíe **al momento** (RNF-12).
+///
+/// Se llama **después de confirmar la transacción** que creó los avisos: si se anuncia antes, el
+/// canal puede buscarlos y no verlos todavía. Si no se llama, los avisos llegan igual con la
+/// comprobación periódica del canal, unos segundos más tarde.
+pub fn anunciar(bus: &BusEventos, usuarios: &[u64]) {
+    anunciar_evento(bus, EVENTO_AVISOS_NUEVOS, usuarios);
+}
+
+/// Anuncia que han cambiado los avisos de estos usuarios (leídos o confirmados).
+pub fn anunciar_cambios(bus: &BusEventos, usuarios: &[u64]) {
+    anunciar_evento(bus, EVENTO_AVISOS_CAMBIADOS, usuarios);
+}
+
+fn anunciar_evento(bus: &BusEventos, tipo: &'static str, usuarios: &[u64]) {
+    if usuarios.is_empty() {
+        return;
+    }
+    let usuarios: Vec<String> = usuarios.iter().map(u64::to_string).collect();
+    bus.publicar(EventoDominio::new(
+        crate::CODIGO,
+        tipo,
+        serde_json::json!({ "usuarios": usuarios }),
+    ));
 }

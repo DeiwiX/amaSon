@@ -33,7 +33,8 @@ pub fn router(estado: EstadoApp) -> Router {
 pub fn router_con_limites(estado: EstadoApp, limites: LimitesPeticiones) -> Router {
     let mut v1 = Router::new()
         .route("/salud", get(salud))
-        .route("/modulos", get(modulos));
+        .route("/modulos", get(modulos))
+        .route("/eventos", get(crate::eventos::abrir_canal));
     // Textos e imágenes de la aplicación (RF-139): tablas del núcleo, siempre presentes. Su
     // gestión necesita sesión y permisos, así que solo existe con `ident` activo.
     v1 = v1.nest(
