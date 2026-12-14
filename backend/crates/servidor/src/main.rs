@@ -7,9 +7,13 @@
 //! - `amason openapi`: escribe el contrato OpenAPI por la salida estándar.
 //! - `amason alta-superadmin <correo> "<Nombre>"`: crea el primer superadministrador de una
 //!   instalación nueva. La contraseña se lee de la entrada estándar, nunca de los argumentos.
-//! - `amason correo`: hace una pasada de envío por SMTP y de recogida por POP3 y termina (para
-//!   probar la configuración `AMASON_SMTP_*` y `AMASON_POP3_*`). Con `servir`, la pasada se
-//!   repite sola cada `AMASON_CORREO_INTERVALO` segundos.
+//! - `amason correo`: hace una pasada de envío por SMTP y de recogida por POP3 o IMAP y termina
+//!   (para probar la configuración `AMASON_SMTP_*`, `AMASON_POP3_*` y `AMASON_IMAP_*`). Con
+//!   `servir`, la pasada se repite sola cada `AMASON_CORREO_INTERVALO` segundos.
+//!
+//! Con el módulo `correo` activo, `servir` abre además el servidor POP3 (127.0.0.1:1100) e IMAP
+//! (127.0.0.1:1430) para que cada trabajador lea su buzón con su programa de correo
+//! (`AMASON_BUZON_*`, ver `crates/pop3imap`).
 //!
 //! Con `AMASON_CONSOLA_TELNET=127.0.0.1:2323`, `servir` abre además la consola Telnet de
 //! diagnóstico de solo lectura (ver `consola.rs`, RNF-17, PI-118).
@@ -106,9 +110,13 @@ async fn servir(cfg: Configuracion) -> Resultado<()> {
             tokio::spawn(externo.repetir(cfg.correo_externo.intervalo_segundos));
         } else {
             tracing::info!(
-                "sin AMASON_SMTP_SERVIDOR ni AMASON_POP3_SERVIDOR: el correo con el exterior sigue simulado (PI-86)"
+                "sin AMASON_SMTP_SERVIDOR, AMASON_POP3_SERVIDOR ni AMASON_IMAP_SERVIDOR: el correo con el exterior sigue simulado (PI-86)"
             );
         }
+    }
+
+    if cfg.modulos_activos.iter().any(|m| m == correo::CODIGO) {
+        arrancar_buzones(&cfg, pool.clone()).await?;
     }
 
     // Acceso SFTP a la gestión documental (RF-141, PI-117), con las mismas reglas que la API.
@@ -170,13 +178,52 @@ async fn servir(cfg: Configuracion) -> Resultado<()> {
         .map_err(|e| ErrorNucleo::Interno(e.to_string()))
 }
 
-/// Envío por SMTP y recogida por POP3 del correo con el exterior (módulo `correo`).
+/// Servidor POP3 e IMAP para que los trabajadores lean su buzón con su programa de correo
+/// (RNF-17). Un puerto que no se puede abrir (ocupado por otro programa) se avisa en el
+/// registro, sin parar el resto del servidor.
+async fn arrancar_buzones(cfg: &Configuracion, pool: PoolBd) -> Resultado<()> {
+    let b = &cfg.buzones;
+    let tls = match &b.tls {
+        Some((certificado, clave)) => Some(pop3imap::cargar_tls(certificado, clave)?),
+        None => None,
+    };
+    let servidor = pop3imap::ServidorBuzones::new(
+        pool,
+        docs::almacen::Almacen::new(cfg.directorio_documentos.clone()),
+        tls,
+    );
+    use pop3imap::Protocolo::{Imap, Pop3, Smtp};
+    for (direccion, protocolo, tls_directo) in [
+        (b.pop3, Pop3, false),
+        (b.imap, Imap, false),
+        (b.smtp, Smtp, false),
+        (b.pop3s, Pop3, true),
+        (b.imaps, Imap, true),
+        (b.smtps, Smtp, true),
+    ] {
+        let Some(direccion) = direccion else { continue };
+        match tokio::net::TcpListener::bind(direccion).await {
+            Ok(oyente) => {
+                tracing::info!(%direccion, ?protocolo, tls_directo, "buzones para programas de correo escuchando");
+                tokio::spawn(servidor.clone().servir(oyente, protocolo, tls_directo));
+            }
+            Err(e) => {
+                tracing::warn!(%direccion, ?protocolo, error = %e, "no se pudo abrir el puerto de los buzones")
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Envío por SMTP y recogida por POP3 o IMAP del correo con el exterior (módulo `correo`).
 struct CorreoExterno {
     servicio: correo::servicio::ServicioCorreo,
     smtp: Option<correo::salida::EnviadorSmtp>,
     pop3: Option<nucleo::config::ConfigServidorCorreo>,
+    imap: Option<nucleo::config::ConfigServidorCorreo>,
+    imap_carpeta: String,
     almacen: docs::almacen::Almacen,
-    /// Correos que se dejan en el servidor POP3, para no descargarlos en cada pasada.
+    /// Correos que se dejan en el servidor POP3 o IMAP, para no descargarlos en cada pasada.
     vistos: HashSet<String>,
 }
 
@@ -186,18 +233,25 @@ impl CorreoExterno {
             Some(c) => Some(correo::salida::EnviadorSmtp::new(c)?),
             None => None,
         };
-        tracing::info!(smtp = ?cfg.correo_externo.smtp, pop3 = ?cfg.correo_externo.pop3, "correo con el exterior");
+        tracing::info!(
+            smtp = ?cfg.correo_externo.smtp,
+            pop3 = ?cfg.correo_externo.pop3,
+            imap = ?cfg.correo_externo.imap,
+            "correo con el exterior"
+        );
         Ok(Self {
             servicio: correo::servicio::ServicioCorreo::new(pool),
             smtp,
             pop3: cfg.correo_externo.pop3.clone(),
+            imap: cfg.correo_externo.imap.clone(),
+            imap_carpeta: cfg.correo_externo.imap_carpeta.clone(),
             almacen,
             vistos: HashSet::new(),
         })
     }
 
     fn configurado(&self) -> bool {
-        self.smtp.is_some() || self.pop3.is_some()
+        self.smtp.is_some() || self.pop3.is_some() || self.imap.is_some()
     }
 
     /// Una pasada: primero envía la cola y luego recoge. Un fallo de uno no impide el otro.
@@ -214,11 +268,29 @@ impl CorreoExterno {
             }
         }
         if let Some(pop3) = &self.pop3 {
-            match self.servicio.recoger_pop3(pop3, &mut self.vistos).await {
+            match self
+                .servicio
+                .recoger_pop3(pop3, &self.almacen, &mut self.vistos)
+                .await
+            {
                 Ok(r) if r.recogidos == 0 => {}
                 Ok(r) => tracing::info!(resumen = ?r, "correo recogido por POP3"),
                 Err(e) => {
                     tracing::warn!(error = %e, "fallo al recoger el correo por POP3");
+                    fallo = Some(e);
+                }
+            }
+        }
+        if let Some(imap) = &self.imap {
+            match self
+                .servicio
+                .recoger_imap(imap, &self.imap_carpeta, &self.almacen, &mut self.vistos)
+                .await
+            {
+                Ok(r) if r.recogidos == 0 => {}
+                Ok(r) => tracing::info!(resumen = ?r, "correo recogido por IMAP"),
+                Err(e) => {
+                    tracing::warn!(error = %e, "fallo al recoger el correo por IMAP");
                     fallo = Some(e);
                 }
             }
@@ -244,7 +316,7 @@ async fn correo_una_vez(cfg: Configuracion) -> Resultado<()> {
     if !externo.configurado() {
         return Err(ErrorNucleo::validacion(
             "AMASON_SMTP_SERVIDOR",
-            "configura AMASON_SMTP_SERVIDOR o AMASON_POP3_SERVIDOR (ver .env.example)",
+            "configura AMASON_SMTP_SERVIDOR, AMASON_POP3_SERVIDOR o AMASON_IMAP_SERVIDOR (ver .env.example)",
         ));
     }
     externo.pasada().await?;

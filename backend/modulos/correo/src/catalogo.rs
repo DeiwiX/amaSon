@@ -61,4 +61,6 @@ pub const CONCESIONES: &[(&str, &str, Option<&str>, &str)] = &[
         "propio",
     ),
     ("ADMIN", "correo.reglas_gestionar", None, "todos"),
+    ("ADMIN", "correo.programa_enviar", None, "todos"),
+    ("JEFE_DEPTO", "correo.programa_enviar", None, "propio"),
 ];

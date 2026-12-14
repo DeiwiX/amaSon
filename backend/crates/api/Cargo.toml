@@ -32,6 +32,9 @@ utoipa.workspace = true
 tokio-tungstenite.workspace = true
 futures-util.workspace = true
 tower.workspace = true
+# Servidor POP3 e IMAP de los buzones y lectura de los correos que da (correo_pop3imap_real.rs).
+pop3imap.workspace = true
+mail-parser.workspace = true
 
 [lints]
 workspace = true

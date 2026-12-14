@@ -526,7 +526,7 @@ impl ServicioDocs {
             sensible: nuevo.sensible,
             propiedades: propiedades.as_deref(),
         };
-        let id = repo::crear_documento(&mut tx, &datos, actor.usuario_id).await?;
+        let id = repo::crear_documento(&mut tx, &datos, Some(actor.usuario_id)).await?;
         let huella = dominio::huella(&contenido);
         let tamano = contenido.len() as u64;
         let clave = dominio::clave_objeto(id, 1, &huella);
@@ -541,7 +541,7 @@ impl ServicioDocs {
                     tamano_bytes: tamano,
                     comentario: comentario.as_deref(),
                 },
-                actor.usuario_id,
+                Some(actor.usuario_id),
             )
             .await?;
             auditoria::registrar(
@@ -623,7 +623,7 @@ impl ServicioDocs {
                     tamano_bytes: tamano,
                     comentario: comentario.as_deref(),
                 },
-                actor.usuario_id,
+                Some(actor.usuario_id),
             )
             .await?;
             repo::fijar_version_actual(&mut tx, id, numero, &tipo_mime, actor.usuario_id).await?;

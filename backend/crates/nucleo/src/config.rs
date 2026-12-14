@@ -114,16 +114,19 @@ impl fmt::Debug for ConfigServidorCorreo {
     }
 }
 
-/// Correo con el exterior por SMTP (enviar) y POP3 (recibir).
+/// Correo con el exterior por SMTP (enviar) y POP3 o IMAP (recibir).
 ///
 /// **[PROPUESTA]** Lo pidió el usuario el 14 dic 2026 y choca con PI-86 («el correo se
 /// simula»): por eso es opcional. Sin `AMASON_SMTP_SERVIDOR` los correos a colaboradores se
-/// quedan en la cola sin salir; sin `AMASON_POP3_SERVIDOR` el correo de fuera solo entra por el
-/// formulario público.
+/// quedan en la cola sin salir; sin `AMASON_POP3_SERVIDOR` ni `AMASON_IMAP_SERVIDOR` el correo
+/// de fuera solo entra por el formulario público.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConfigCorreoExterno {
     pub smtp: Option<ConfigServidorCorreo>,
     pub pop3: Option<ConfigServidorCorreo>,
+    pub imap: Option<ConfigServidorCorreo>,
+    /// Carpeta IMAP de la que se recoge (`AMASON_IMAP_CARPETA`, por defecto `INBOX`).
+    pub imap_carpeta: String,
     /// Segundos entre dos pasadas de envío y recogida (`AMASON_CORREO_INTERVALO`).
     pub intervalo_segundos: u64,
 }
@@ -133,7 +136,53 @@ impl Default for ConfigCorreoExterno {
         Self {
             smtp: None,
             pop3: None,
+            imap: None,
+            imap_carpeta: "INBOX".into(),
             intervalo_segundos: 30,
+        }
+    }
+}
+
+/// Servidor POP3, IMAP y SMTP de envío propio, para que cada trabajador lea su buzón corporativo
+/// con su programa de correo, y administración envíe desde él (RNF-17, RF-95; pedido del usuario
+/// el 14 dic 2026).
+///
+/// Sin certificado solo escucha en el propio equipo y sin cifrar, como Telnet y Mailpit
+/// (ADR-0013): la contraseña no sale nunca en claro del equipo (RNF-05). Con certificado
+/// (`AMASON_BUZON_CERTIFICADO` y `AMASON_BUZON_CLAVE_TLS`, en PEM) ofrece STARTTLS y puede
+/// escuchar en la red; quien entra desde otro equipo tiene que cifrar antes de dar la
+/// contraseña. `AMASON_BUZON_POP3S` y `AMASON_BUZON_IMAPS` abren además los puertos de TLS
+/// directo (995 y 993 en un servidor real).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConfigBuzones {
+    /// POP3 (`AMASON_BUZON_POP3`, por defecto 127.0.0.1:1100; «no» lo apaga).
+    pub pop3: Option<SocketAddr>,
+    /// IMAP (`AMASON_BUZON_IMAP`, por defecto 127.0.0.1:1430; «no» lo apaga).
+    pub imap: Option<SocketAddr>,
+    /// POP3 con TLS directo (`AMASON_BUZON_POP3S`; apagado por defecto).
+    pub pop3s: Option<SocketAddr>,
+    /// IMAP con TLS directo (`AMASON_BUZON_IMAPS`; apagado por defecto).
+    pub imaps: Option<SocketAddr>,
+    /// SMTP de envío (`AMASON_BUZON_SMTP`, por defecto 127.0.0.1:1587; «no» lo apaga). Solo
+    /// envía quien tiene `correo.programa_enviar`.
+    pub smtp: Option<SocketAddr>,
+    /// SMTP de envío con TLS directo (`AMASON_BUZON_SMTPS`; apagado por defecto; 465 en un
+    /// servidor real).
+    pub smtps: Option<SocketAddr>,
+    /// Certificado y clave privada TLS, en PEM. Son secretos: no se suben al repositorio.
+    pub tls: Option<(PathBuf, PathBuf)>,
+}
+
+impl Default for ConfigBuzones {
+    fn default() -> Self {
+        Self {
+            pop3: Some(SocketAddr::from(([127, 0, 0, 1], 1100))),
+            imap: Some(SocketAddr::from(([127, 0, 0, 1], 1430))),
+            pop3s: None,
+            imaps: None,
+            smtp: Some(SocketAddr::from(([127, 0, 0, 1], 1587))),
+            smtps: None,
+            tls: None,
         }
     }
 }
@@ -164,8 +213,10 @@ pub struct Configuracion {
     /// desactivada, que es lo predeterminado. Solo se admiten direcciones del propio equipo
     /// porque Telnet no cifra (RNF-05, RNF-17). PI-118.
     pub consola_telnet: Option<SocketAddr>,
-    /// Envío por SMTP y recogida por POP3 del correo con el exterior.
+    /// Envío por SMTP y recogida por POP3 o IMAP del correo con el exterior.
     pub correo_externo: ConfigCorreoExterno,
+    /// Servidor POP3 e IMAP para los programas de correo de los trabajadores.
+    pub buzones: ConfigBuzones,
 }
 
 impl Configuracion {
@@ -365,8 +416,68 @@ impl Configuracion {
         let correo_externo = ConfigCorreoExterno {
             smtp: servidor_correo("SMTP", 1025, 465)?,
             pop3: servidor_correo("POP3", 1110, 995)?,
+            imap: servidor_correo("IMAP", 143, 993)?,
+            imap_carpeta: leer("AMASON_IMAP_CARPETA").unwrap_or("INBOX").to_string(),
             intervalo_segundos,
         };
+
+        let escucha = |clave: &str, defecto: Option<&str>| -> Resultado<Option<SocketAddr>> {
+            match leer(clave).or(defecto) {
+                None | Some("no") => Ok(None),
+                Some(t) => t
+                    .parse()
+                    .map(Some)
+                    .map_err(|_| ErrorNucleo::validacion(clave, "debe ser IP:puerto o «no»")),
+            }
+        };
+        let tls = match (
+            leer("AMASON_BUZON_CERTIFICADO"),
+            leer("AMASON_BUZON_CLAVE_TLS"),
+        ) {
+            (Some(c), Some(k)) => Some((PathBuf::from(c), PathBuf::from(k))),
+            (None, None) => None,
+            _ => {
+                return Err(ErrorNucleo::validacion(
+                    "AMASON_BUZON_CERTIFICADO",
+                    "hacen falta a la vez AMASON_BUZON_CERTIFICADO y AMASON_BUZON_CLAVE_TLS",
+                ));
+            }
+        };
+        let buzones = ConfigBuzones {
+            pop3: escucha("AMASON_BUZON_POP3", Some("127.0.0.1:1100"))?,
+            imap: escucha("AMASON_BUZON_IMAP", Some("127.0.0.1:1430"))?,
+            pop3s: escucha("AMASON_BUZON_POP3S", None)?,
+            imaps: escucha("AMASON_BUZON_IMAPS", None)?,
+            smtp: escucha("AMASON_BUZON_SMTP", Some("127.0.0.1:1587"))?,
+            smtps: escucha("AMASON_BUZON_SMTPS", None)?,
+            tls,
+        };
+        if buzones.tls.is_none() {
+            for (clave, dir) in [
+                ("AMASON_BUZON_POP3", buzones.pop3),
+                ("AMASON_BUZON_IMAP", buzones.imap),
+                ("AMASON_BUZON_SMTP", buzones.smtp),
+            ] {
+                if dir.is_some_and(|d| !d.ip().is_loopback()) {
+                    return Err(ErrorNucleo::validacion(
+                        clave,
+                        "sin certificado (AMASON_BUZON_CERTIFICADO) solo puede escuchar en 127.0.0.1 o ::1",
+                    ));
+                }
+            }
+            for (clave, dir) in [
+                ("AMASON_BUZON_POP3S", buzones.pop3s),
+                ("AMASON_BUZON_IMAPS", buzones.imaps),
+                ("AMASON_BUZON_SMTPS", buzones.smtps),
+            ] {
+                if dir.is_some() {
+                    return Err(ErrorNucleo::validacion(
+                        clave,
+                        "necesita AMASON_BUZON_CERTIFICADO y AMASON_BUZON_CLAVE_TLS",
+                    ));
+                }
+            }
+        }
 
         Ok(Self {
             entorno,
@@ -385,6 +496,7 @@ impl Configuracion {
             sftp_clave_host,
             consola_telnet,
             correo_externo,
+            buzones,
         })
     }
 }
@@ -415,6 +527,31 @@ mod pruebas {
         assert_eq!(c.sftp_direccion.map(|d| d.port()), Some(2222));
         assert_eq!(c.sftp_clave_host, PathBuf::from("datos/sftp_clave_host"));
         assert_eq!(c.correo_externo, ConfigCorreoExterno::default());
+        assert_eq!(c.buzones, ConfigBuzones::default());
+    }
+
+    #[test]
+    fn buzones_sin_certificado_solo_en_el_equipo() {
+        let base = [("AMASON_BD_URL", "mysql://h/db")];
+        let con = |extra: &[(&'static str, &'static str)]| {
+            let mut pares = base.to_vec();
+            pares.extend_from_slice(extra);
+            Configuracion::desde_mapa(&mapa(&pares))
+        };
+        assert!(con(&[("AMASON_BUZON_IMAP", "0.0.0.0:1430")]).is_err());
+        assert!(con(&[("AMASON_BUZON_IMAPS", "127.0.0.1:9993")]).is_err());
+        assert!(con(&[("AMASON_BUZON_CERTIFICADO", "c.pem")]).is_err());
+        let c = con(&[
+            ("AMASON_BUZON_IMAP", "0.0.0.0:1430"),
+            ("AMASON_BUZON_POP3", "no"),
+            ("AMASON_BUZON_IMAPS", "0.0.0.0:993"),
+            ("AMASON_BUZON_CERTIFICADO", "c.pem"),
+            ("AMASON_BUZON_CLAVE_TLS", "k.pem"),
+        ])
+        .expect("válida");
+        assert!(c.buzones.pop3.is_none());
+        assert_eq!(c.buzones.imaps.map(|d| d.port()), Some(993));
+        assert!(c.buzones.tls.is_some());
     }
 
     #[test]
@@ -426,6 +563,8 @@ mod pruebas {
             ("AMASON_SMTP_USUARIO", "amason"),
             ("AMASON_SMTP_CLAVE", "muy-secreta"),
             ("AMASON_POP3_SERVIDOR", "localhost"),
+            ("AMASON_IMAP_SERVIDOR", "imap.example.org"),
+            ("AMASON_IMAP_SEGURIDAD", "tls"),
             ("AMASON_CORREO_INTERVALO", "10"),
         ]))
         .expect("configuración válida");
@@ -437,6 +576,9 @@ mod pruebas {
             (pop3.puerto, pop3.seguridad),
             (1110, SeguridadCorreo::Ninguna)
         );
+        let imap = c.correo_externo.imap.clone().expect("imap");
+        assert_eq!((imap.puerto, imap.seguridad), (993, SeguridadCorreo::Tls));
+        assert_eq!(c.correo_externo.imap_carpeta, "INBOX");
         assert_eq!(c.correo_externo.intervalo_segundos, 10);
         assert!(!format!("{c:?}").contains("muy-secreta"));
     }

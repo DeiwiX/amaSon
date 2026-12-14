@@ -47,6 +47,7 @@ Correo corporativo (mensajería interna);correo.externo_usar;Escribir a contacto
 Correo corporativo (mensajería interna);correo.cuentas_gestionar;Crear y dar de baja buzones internos y externos (PI-87);;Todos;;;;;;;;;;;
 Correo corporativo (mensajería interna);correo.contactos_confianza_gestionar;Administrar el círculo de confianza (PI-87, PI-89);;Todos;;Su dpto.;;;;;;;;;
 Correo corporativo (mensajería interna);correo.reglas_gestionar;Configurar filtros y reglas contra el spam (RF-99, PI-88);;Todos;;;;;;;;;;;
+Correo corporativo (mensajería interna);correo.programa_enviar;Enviar desde su propio programa de correo por SMTP (RNF-17, RF-95);;Todos;;Su dpto.;;;;;;;;;Administración, superadministración y jefes de departamento (pedido del usuario, 14 dic 2026). Los demás escriben desde la aplicación. Valen las mismas reglas de destinatarios que en la aplicación.
 Catálogo de artículos;catalogo.articulos_ver;Consultar artículos y sus proveedores;;Todos;Todos;Todos;Su dpto.;Todos;Todos;Todos;Todos;;;;
 Catálogo de artículos;catalogo.articulos_crear;Crear artículos y sus proveedores;;Todos;;Su dpto.;Su dpto.;;;;;;;;
 Catálogo de artículos;catalogo.articulos_modificar;Modificar artículos y sus proveedores;;Todos;;Su dpto.;Su dpto.;;;;;;;;

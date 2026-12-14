@@ -11,6 +11,8 @@
 //! SMTP ([`crate::salida`]). Nada se borra: la papelera conserva el correo (RNF-08).
 
 use chrono::{DateTime, Utc};
+use docs::almacen::Almacen;
+use docs::interfaz::FicheroAjeno;
 use ident::interfaz::{self, Trabajador};
 use ident::permisos::{MatrizPermisos, Sujeto};
 use nucleo::auditoria::{self, Accion, Apunte, ResultadoAccion};
@@ -20,6 +22,7 @@ use sqlx::MySqlConnection;
 use terceros::servicio::ServicioTerceros;
 use terceros::solicitudes::CorreoDeNoRegistrado;
 
+use crate::borradores::{FicheroAdjunto, MAXIMO_ADJUNTOS, MAXIMO_ADJUNTOS_BYTES};
 use crate::dominio::{self, Carpeta, MAXIMO_DESTINATARIOS};
 use crate::filtro::{self, Destino, Entrante, Regla};
 use crate::repositorio::{
@@ -153,6 +156,10 @@ impl Default for FiltroCarpeta<'_> {
 #[derive(Debug, Clone)]
 pub struct Mensaje {
     pub id: u64,
+    /// Identificador estándar del correo (`Message-ID`).
+    pub message_id: String,
+    /// UID para IMAP dentro de su carpeta ([`repo::nuevo_uid`]).
+    pub uid_imap: Option<u32>,
     /// Identificador de la conversación.
     pub hilo: String,
     /// Lo envió el titular del buzón.
@@ -211,6 +218,14 @@ pub(crate) async fn cargar_adjuntos(
     Ok(lista)
 }
 
+/// Lee las copias enteras, con sus participantes y adjuntos.
+pub(crate) async fn completar_pub(
+    conexion: &mut MySqlConnection,
+    filas: Vec<FilaMensaje>,
+) -> Resultado<Vec<Mensaje>> {
+    completar(conexion, filas, true).await
+}
+
 /// Lee las copias con sus participantes y adjuntos.
 async fn completar(
     conexion: &mut MySqlConnection,
@@ -259,7 +274,9 @@ fn montar(
                 envio_externo,
                 id: f.id,
                 borrador,
-                hilo: f.hilo_id.unwrap_or(f.message_id),
+                hilo: f.hilo_id.unwrap_or_else(|| f.message_id.clone()),
+                message_id: f.message_id,
+                uid_imap: f.uid_imap,
                 saliente: f.sentido == SALIENTE,
                 de: de_tipo("de").into_iter().next(),
                 para: de_tipo("para"),
@@ -535,6 +552,15 @@ async fn umbral_spam(conexion: &mut MySqlConnection) -> Resultado<f64> {
         .unwrap_or(filtro::UMBRAL_POR_DEFECTO))
 }
 
+/// Añade un aviso al final del texto de un correo, sin pasar del máximo.
+fn con_aviso(cuerpo: &str, aviso: &str) -> String {
+    let sitio = dominio::MAXIMO_CUERPO.saturating_sub(aviso.chars().count() + 2);
+    let mut texto: String = cuerpo.chars().take(sitio).collect();
+    texto.push_str("\n\n");
+    texto.push_str(aviso);
+    texto
+}
+
 /// Apunta un correo externo que no se entrega, sin su texto (PI-112), y confirma.
 async fn descartar_externo(
     mut tx: sqlx::Transaction<'_, sqlx::MySql>,
@@ -681,6 +707,34 @@ impl ServicioCorreo {
         correo: &CorreoExterno<'_>,
         cabeceras: &Cabeceras,
     ) -> Resultado<Recepcion> {
+        self.recibir(correo, cabeceras, None).await
+    }
+
+    /// Como [`Self::recibir_externo_con`], con los adjuntos del correo, que se guardan en la
+    /// gestión documental (`almacen`) si el correo se entrega en un buzón. Se guardan como
+    /// mucho [`MAXIMO_ADJUNTOS`] ficheros y [`MAXIMO_ADJUNTOS_BYTES`] en total
+    /// (**[PROVISIONAL]**, PI-88); lo que no cabe se avisa al final del texto.
+    ///
+    /// **[PROPUESTA]** Los de un remitente no registrado no se guardan: la solicitud solo dice
+    /// cuántos traía. Así nada de un desconocido entra en la gestión documental sin que alguien
+    /// haya aceptado antes la solicitud (RF-98).
+    pub async fn recibir_externo_con_adjuntos(
+        &self,
+        correo: &CorreoExterno<'_>,
+        cabeceras: &Cabeceras,
+        adjuntos: &[FicheroAdjunto<'_>],
+        almacen: &Almacen,
+    ) -> Resultado<Recepcion> {
+        self.recibir(correo, cabeceras, Some((adjuntos, almacen)))
+            .await
+    }
+
+    async fn recibir(
+        &self,
+        correo: &CorreoExterno<'_>,
+        cabeceras: &Cabeceras,
+        adjuntos: Option<(&[FicheroAdjunto<'_>], &Almacen)>,
+    ) -> Resultado<Recepcion> {
         let nombre = correo.nombre.trim();
         if nombre.is_empty() || nombre.chars().count() > 150 {
             return Err(ErrorNucleo::validacion(
@@ -741,8 +795,19 @@ impl ServicioCorreo {
                 Recepcion::Spam
             });
         }
+        let traidos = adjuntos.map_or(0, |(a, _)| a.len());
         if !registrado {
             drop(tx);
+            let cuerpo = if traidos > 0 {
+                con_aviso(
+                    &cuerpo,
+                    &format!(
+                        "[Traía {traidos} adjunto(s). No se guardan mientras el remitente no sea un colaborador validado.]"
+                    ),
+                )
+            } else {
+                cuerpo
+            };
             ServicioTerceros::new(self.pool.clone())
                 .recibir_correo_de_no_registrado(&CorreoDeNoRegistrado {
                     nombre,
@@ -790,6 +855,27 @@ impl ServicioCorreo {
         let hilo = repo::hilo_de_referencias(&mut tx, buzon.id, &cabeceras.referencias)
             .await?
             .unwrap_or_else(|| message_id.clone());
+        // Qué adjuntos caben; los demás se avisan en el texto.
+        let mut caben: Vec<&FicheroAdjunto<'_>> = Vec::new();
+        let mut ocupado = 0u64;
+        for a in adjuntos.map_or(&[][..], |(a, _)| a) {
+            let tamano = a.contenido.len() as u64;
+            if caben.len() < MAXIMO_ADJUNTOS && ocupado + tamano <= MAXIMO_ADJUNTOS_BYTES {
+                ocupado += tamano;
+                caben.push(a);
+            }
+        }
+        let fuera = traidos - caben.len();
+        let cuerpo = if fuera > 0 {
+            con_aviso(
+                &cuerpo,
+                &format!(
+                    "[Traía {fuera} adjunto(s) más que no se han guardado: un correo admite hasta {MAXIMO_ADJUNTOS} adjuntos y 25 MB en total.]"
+                ),
+            )
+        } else {
+            cuerpo
+        };
         let copia = repo::crear_mensaje(
             &mut tx,
             &DatosMensaje {
@@ -816,6 +902,28 @@ impl ServicioCorreo {
             ],
         )
         .await?;
+        if let Some((_, almacen)) = adjuntos {
+            for a in caben {
+                let documento = docs::interfaz::guardar_documento(
+                    &mut tx,
+                    almacen,
+                    &FicheroAjeno {
+                        modulo: crate::CODIGO,
+                        nombre: a.nombre,
+                        // Un tipo que no se entiende se guarda como desconocido.
+                        tipo_mime: a
+                            .tipo_mime
+                            .filter(|t| docs::dominio::tipo_mime(Some(t)).is_ok()),
+                        contenido: a.contenido,
+                        // Lo «sube» el titular del buzón; en uno de departamento, nadie.
+                        subido_por: buzon.usuario_id,
+                        departamento_id: buzon.departamento_id,
+                    },
+                )
+                .await?;
+                repo::crear_adjunto(&mut tx, copia, documento).await?;
+            }
+        }
         tx.commit().await?;
         Ok(if carpeta == Carpeta::Spam {
             Recepcion::Spam

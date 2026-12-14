@@ -1,30 +1,36 @@
-//! Recogida por POP3 del correo que llega de fuera (RF-95, RF-98, RF-99, RN-20).
+//! Recogida por POP3 o IMAP del correo que llega de fuera (RF-95, RF-98, RF-99, RN-20, RNF-17).
 //!
 //! El servidor de correo de amaSón recibe el correo dirigido a sus direcciones y lo guarda en una
-//! cuenta POP3. Esta parte la lee cada poco: cada correo pasa por la misma entrada que el
+//! cuenta POP3 o IMAP. Esta parte la lee cada poco: cada correo pasa por la misma entrada que el
 //! formulario público «Escribir a amaSón» ([`ServicioCorreo::recibir_externo_con`]), es decir,
 //! por el filtro de spam y las reglas, y llega al buzón del trabajador si quien escribe es un
 //! colaborador validado o a la cola de solicitudes si no está registrado. Lo recogido se borra
-//! del servidor POP3; lo que no es para amaSón o no se puede leer se deja allí (RNF-08).
+//! del servidor; lo que no es para amaSón o no se puede leer se deja allí (RNF-08).
 //!
 //! - Si responde a un correo enviado desde amaSón (`In-Reply-To`, `References`), entra en la
 //!   misma conversación.
 //! - Los correos que amaSón ha enviado (su `Message-ID` termina en `@amason>`) no se recogen,
 //!   aunque el servidor de pruebas los guarde en la misma cuenta.
-//! - **[PROVISIONAL]** Los adjuntos de fuera no se guardan todavía: el texto del correo avisa
-//!   de cuántos traía.
+//! - Los adjuntos se guardan en la gestión documental, como los de los borradores, con los
+//!   mismos límites **[PROVISIONAL]** (PI-88): 20 ficheros y 25 MB. Lo que no cabe se avisa en
+//!   el texto. **[PROPUESTA]** Los de un remitente no registrado no se guardan: la solicitud
+//!   solo dice cuántos traía, hasta que se acepte (RF-98).
 //!
 //! **[PROPUESTA]** Lo pidió el usuario el 14 dic 2026 y choca con PI-86 («el correo se simula»):
-//! sin `AMASON_POP3_SERVIDOR` el correo de fuera solo entra por el formulario público.
+//! sin `AMASON_POP3_SERVIDOR` ni `AMASON_IMAP_SERVIDOR` el correo de fuera solo entra por el
+//! formulario público.
 
 use std::collections::HashSet;
 
+use docs::almacen::Almacen;
 use ident::interfaz;
-use mail_parser::{HeaderValue, MessageParser};
+use mail_parser::{HeaderValue, MessageParser, MimeHeaders};
 use nucleo::config::ConfigServidorCorreo;
 use nucleo::{ErrorNucleo, Resultado};
 
+use crate::borradores::FicheroAdjunto;
 use crate::dominio;
+use crate::imap::Imap;
 use crate::mensajes::{Cabeceras, CorreoExterno};
 use crate::pop3::Pop3;
 use crate::repositorio as repo;
@@ -39,7 +45,7 @@ pub const TAMANO_MAXIMO: u64 = 30 * 1024 * 1024;
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ResumenEntrada {
     /// Han entrado en amaSón (buzón, solicitud, spam o descartados por el filtro) y se han
-    /// borrado del servidor POP3.
+    /// borrado del servidor.
     pub recogidos: u32,
     /// Se dejan en el servidor: no son para amaSón, son suyos o no se pueden leer.
     pub omitidos: u32,
@@ -57,6 +63,60 @@ pub struct CorreoRecogido {
     pub cabeceras: Cabeceras,
     /// Lo envió el propio amaSón.
     pub propio: bool,
+    /// Ficheros adjuntos, en el orden del correo.
+    pub adjuntos: Vec<AdjuntoRecogido>,
+}
+
+/// Fichero adjunto a un correo de fuera.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AdjuntoRecogido {
+    pub nombre: String,
+    pub tipo_mime: Option<String>,
+    pub contenido: Vec<u8>,
+}
+
+impl AdjuntoRecogido {
+    pub fn como_fichero(&self) -> FicheroAdjunto<'_> {
+        FicheroAdjunto {
+            nombre: &self.nombre,
+            tipo_mime: self.tipo_mime.as_deref(),
+            contenido: &self.contenido,
+        }
+    }
+}
+
+/// Nombre que se puede guardar en la gestión documental: sin rutas, barras ni caracteres de
+/// control. Sin nombre, `adjunto-<n>` con la extensión del tipo si se conoce.
+pub(crate) fn nombre_de_adjunto(
+    nombre: Option<&str>,
+    tipo: Option<&str>,
+    posicion: usize,
+) -> String {
+    let base = nombre
+        .map(|n| n.rsplit(['/', '\\']).next().unwrap_or(n))
+        .map(|n| {
+            n.chars()
+                .filter(|c| !c.is_control())
+                .collect::<String>()
+                .trim()
+                .to_string()
+        })
+        .filter(|n| !n.is_empty() && n != "." && n != "..");
+    let nombre = base.unwrap_or_else(|| {
+        let extension = match tipo.unwrap_or("") {
+            "application/pdf" => ".pdf",
+            "image/png" => ".png",
+            "image/jpeg" => ".jpg",
+            "image/gif" => ".gif",
+            "text/plain" => ".txt",
+            "text/html" => ".html",
+            "text/csv" => ".csv",
+            "message/rfc822" => ".eml",
+            _ => "",
+        };
+        format!("adjunto-{posicion}{extension}")
+    });
+    nombre.chars().take(255).collect()
 }
 
 /// Interpreta un correo en formato estándar. `None` si no tiene remitente válido.
@@ -130,13 +190,23 @@ pub fn interpretar(bruto: &[u8]) -> Option<CorreoRecogido> {
     if cuerpo.trim().is_empty() {
         cuerpo = "(sin texto)".into();
     }
-    let adjuntos = correo.attachment_count();
-    if adjuntos > 0 {
-        cuerpo.push_str(&format!(
-            "\n\n[Traía {adjuntos} adjunto(s) que no se han guardado: todavía no se admiten adjuntos del correo de fuera.]"
-        ));
-    }
     let cuerpo: String = cuerpo.chars().take(dominio::MAXIMO_CUERPO).collect();
+    let adjuntos = correo
+        .attachments()
+        .enumerate()
+        .filter(|(_, parte)| !parte.contents().is_empty())
+        .map(|(i, parte)| {
+            let tipo = parte.content_type().map(|t| match t.subtype() {
+                Some(sub) => format!("{}/{sub}", t.ctype()).to_ascii_lowercase(),
+                None => t.ctype().to_ascii_lowercase(),
+            });
+            AdjuntoRecogido {
+                nombre: nombre_de_adjunto(parte.attachment_name(), tipo.as_deref(), i + 1),
+                tipo_mime: tipo,
+                contenido: parte.contents().to_vec(),
+            }
+        })
+        .collect();
 
     Some(CorreoRecogido {
         nombre,
@@ -149,22 +219,67 @@ pub fn interpretar(bruto: &[u8]) -> Option<CorreoRecogido> {
             referencias,
         },
         propio,
+        adjuntos,
     })
+}
+
+/// Correo que espera en el servidor de fuera.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Pendiente {
+    /// Número (POP3) o UID (IMAP) con el que se pide y se borra en esta sesión.
+    pub numero: u32,
+    /// Identificador que no cambia entre sesiones, para no volver a descargarlo.
+    pub clave: String,
+    pub tamano: u64,
+}
+
+/// Cuenta de correo de fuera de la que se recoge (POP3 o IMAP).
+pub(crate) trait FuenteCorreo {
+    async fn pendientes(&mut self) -> Resultado<Vec<Pendiente>>;
+    async fn descargar(&mut self, numero: u32, maximo: usize) -> Resultado<Vec<u8>>;
+    /// Marca el correo para borrarlo; se borra al cerrar.
+    async fn borrar(&mut self, numero: u32) -> Resultado<()>;
+    async fn cerrar(self) -> Resultado<()>;
 }
 
 impl ServicioCorreo {
     /// Recoge el correo de la cuenta POP3 configurada (`AMASON_POP3_*`). No comprueba permisos:
     /// lo llama el propio servidor. `vistos` guarda, entre pasadas, los identificadores de lo
-    /// que se ha dejado en el servidor, para no volver a descargarlo.
+    /// que se ha dejado en el servidor, para no volver a descargarlo. Los adjuntos se guardan en
+    /// `almacen`.
     pub async fn recoger_pop3(
         &self,
         cfg: &ConfigServidorCorreo,
+        almacen: &Almacen,
         vistos: &mut HashSet<String>,
     ) -> Resultado<ResumenEntrada> {
-        let mut pop3 = Pop3::conectar(cfg).await?;
-        let resultado = self.recoger(&mut pop3, vistos).await;
+        let pop3 = Pop3::conectar(cfg).await?;
+        self.recoger_de(pop3, almacen, vistos, "POP3").await
+    }
+
+    /// Como [`Self::recoger_pop3`], de la carpeta `carpeta` de una cuenta IMAP
+    /// (`AMASON_IMAP_*`).
+    pub async fn recoger_imap(
+        &self,
+        cfg: &ConfigServidorCorreo,
+        carpeta: &str,
+        almacen: &Almacen,
+        vistos: &mut HashSet<String>,
+    ) -> Resultado<ResumenEntrada> {
+        let imap = Imap::conectar(cfg, carpeta).await?;
+        self.recoger_de(imap, almacen, vistos, "IMAP").await
+    }
+
+    async fn recoger_de(
+        &self,
+        mut fuente: impl FuenteCorreo,
+        almacen: &Almacen,
+        vistos: &mut HashSet<String>,
+        protocolo: &'static str,
+    ) -> Resultado<ResumenEntrada> {
+        let resultado = self.recoger(&mut fuente, almacen, vistos, protocolo).await;
         // Al cerrar, el servidor borra lo ya recogido; también si la pasada ha fallado a medias.
-        let cierre = pop3.cerrar().await;
+        let cierre = fuente.cerrar().await;
         let resumen = resultado?;
         cierre?;
         Ok(resumen)
@@ -172,13 +287,19 @@ impl ServicioCorreo {
 
     async fn recoger(
         &self,
-        pop3: &mut Pop3,
+        fuente: &mut impl FuenteCorreo,
+        almacen: &Almacen,
         vistos: &mut HashSet<String>,
+        protocolo: &'static str,
     ) -> Resultado<ResumenEntrada> {
         let mut resumen = ResumenEntrada::default();
-        let tamanos = pop3.tamanos().await?;
         let mut procesados = 0;
-        for (numero, uid) in pop3.identificadores().await? {
+        for Pendiente {
+            numero,
+            clave: uid,
+            tamano,
+        } in fuente.pendientes().await?
+        {
             if vistos.contains(&uid) {
                 continue;
             }
@@ -186,24 +307,20 @@ impl ServicioCorreo {
                 break;
             }
             procesados += 1;
-            let tamano = tamanos
-                .iter()
-                .find(|(n, _)| *n == numero)
-                .map_or(0, |(_, t)| *t);
             if tamano > TAMANO_MAXIMO {
-                tracing::warn!(%uid, tamano, "correo POP3 demasiado grande: se deja en el servidor");
+                tracing::warn!(%uid, tamano, protocolo, "correo demasiado grande: se deja en el servidor");
                 vistos.insert(uid);
                 resumen.omitidos += 1;
                 continue;
             }
-            let bruto = pop3
+            let bruto = fuente
                 .descargar(
                     numero,
                     usize::try_from(TAMANO_MAXIMO * 2).unwrap_or(usize::MAX),
                 )
                 .await?;
             let Some(correo) = interpretar(&bruto) else {
-                tracing::warn!(%uid, "correo POP3 ilegible: se deja en el servidor");
+                tracing::warn!(%uid, protocolo, "correo ilegible: se deja en el servidor");
                 vistos.insert(uid);
                 resumen.omitidos += 1;
                 continue;
@@ -221,8 +338,13 @@ impl ServicioCorreo {
                 resumen.omitidos += 1;
                 continue;
             };
+            let adjuntos: Vec<FicheroAdjunto<'_>> = correo
+                .adjuntos
+                .iter()
+                .map(AdjuntoRecogido::como_fichero)
+                .collect();
             let recepcion = self
-                .recibir_externo_con(
+                .recibir_externo_con_adjuntos(
                     &CorreoExterno {
                         nombre: &correo.nombre,
                         email: &correo.email,
@@ -232,16 +354,18 @@ impl ServicioCorreo {
                         cuerpo: &correo.cuerpo,
                     },
                     &correo.cabeceras,
+                    &adjuntos,
+                    almacen,
                 )
                 .await;
             match recepcion {
                 Ok(r) => {
-                    tracing::info!(%uid, recepcion = ?r, "correo recogido por POP3");
-                    pop3.borrar(numero).await?;
+                    tracing::info!(%uid, recepcion = ?r, protocolo, "correo recogido");
+                    fuente.borrar(numero).await?;
                     resumen.recogidos += 1;
                 }
                 Err(ErrorNucleo::Validacion { .. }) => {
-                    tracing::warn!(%uid, "correo POP3 no válido: se deja en el servidor");
+                    tracing::warn!(%uid, protocolo, "correo no válido: se deja en el servidor");
                     vistos.insert(uid);
                     resumen.omitidos += 1;
                 }
@@ -308,6 +432,49 @@ Hola, ¿nos mandáis el presupuesto?\r\n";
             vec!["<f00@amason>", "<bar@amason>"]
         );
         assert!(!c.propio);
+    }
+
+    #[test]
+    fn saca_los_adjuntos_con_nombre_y_tipo() {
+        let correo = "From: socio@norte.example\r\n\
+To: ana@amason.example\r\n\
+Subject: Con adjuntos\r\n\
+MIME-Version: 1.0\r\n\
+Content-Type: multipart/mixed; boundary=\"XX\"\r\n\
+\r\n\
+--XX\r\n\
+Content-Type: text/plain; charset=utf-8\r\n\
+\r\n\
+Os mando la factura.\r\n\
+--XX\r\n\
+Content-Type: application/pdf; name=\"=?UTF-8?Q?factura_n=C2=BA_7.pdf?=\"\r\n\
+Content-Disposition: attachment; filename=\"=?UTF-8?Q?factura_n=C2=BA_7.pdf?=\"\r\n\
+Content-Transfer-Encoding: base64\r\n\
+\r\n\
+JVBERi0xLjQ=\r\n\
+--XX\r\n\
+Content-Type: image/png\r\n\
+Content-Disposition: attachment; filename=\"../../etc/logo.png\"\r\n\
+Content-Transfer-Encoding: base64\r\n\
+\r\n\
+iVBORw==\r\n\
+--XX\r\n\
+Content-Type: application/octet-stream\r\n\
+Content-Transfer-Encoding: base64\r\n\
+\r\n\
+AAEC\r\n\
+--XX--\r\n";
+        let c = interpretar(correo.as_bytes()).expect("correo válido");
+        assert!(c.cuerpo.starts_with("Os mando la factura."));
+        assert_eq!(c.adjuntos.len(), 3);
+        assert_eq!(c.adjuntos[0].nombre, "factura nº 7.pdf");
+        assert_eq!(c.adjuntos[0].tipo_mime.as_deref(), Some("application/pdf"));
+        assert_eq!(c.adjuntos[0].contenido, b"%PDF-1.4");
+        // Sin rutas: solo el nombre del fichero.
+        assert_eq!(c.adjuntos[1].nombre, "logo.png");
+        // Sin nombre: uno con su posición.
+        assert_eq!(c.adjuntos[2].nombre, "adjunto-3");
+        assert_eq!(c.adjuntos[2].contenido, vec![0, 1, 2]);
     }
 
     #[test]

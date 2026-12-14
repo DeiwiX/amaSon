@@ -298,7 +298,7 @@ impl ServicioCorreo {
                 nombre: fichero.nombre,
                 tipo_mime: fichero.tipo_mime,
                 contenido: fichero.contenido,
-                subido_por: actor.usuario_id,
+                subido_por: Some(actor.usuario_id),
                 departamento_id: buzon.departamento_id,
             },
         )

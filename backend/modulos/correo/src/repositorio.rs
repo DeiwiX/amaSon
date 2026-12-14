@@ -7,7 +7,7 @@
 //!   vista `correo_v_colaborador`, que el modelo de datos define en este módulo.
 
 use chrono::{DateTime, Utc};
-use nucleo::Resultado;
+use nucleo::{ErrorNucleo, Resultado};
 use sqlx::{MySqlConnection, QueryBuilder};
 
 // ---------------------------------------------------------------------------------------------
@@ -239,15 +239,45 @@ pub struct FilaMensaje {
     pub carpeta: String,
     pub leido: bool,
     pub destacado: bool,
+    /// UID para IMAP dentro de su carpeta ([`nuevo_uid`]).
+    pub uid_imap: Option<u32>,
 }
 
 const SELECT_MENSAJE: &str = "SELECT id, CAST(sentido AS CHAR) AS sentido, message_id, hilo_id, \
-     asunto, cuerpo, momento, CAST(carpeta AS CHAR) AS carpeta, leido, destacado \
+     asunto, cuerpo, momento, CAST(carpeta AS CHAR) AS carpeta, leido, destacado, uid_imap \
      FROM correo_mensaje";
 
 const SELECT_RESUMEN: &str = "SELECT id, CAST(sentido AS CHAR) AS sentido, message_id, hilo_id, \
      asunto, LEFT(cuerpo, 600) AS cuerpo, momento, CAST(carpeta AS CHAR) AS carpeta, leido, \
-     destacado FROM correo_mensaje";
+     destacado, uid_imap FROM correo_mensaje";
+
+/// Toma el siguiente UID de IMAP del buzón (**[PROPUESTA]**, RNF-17).
+///
+/// IMAP pide que lo que entra en una carpeta tenga un UID mayor que todo lo anterior; por eso
+/// cada copia toma uno nuevo al crearse, al cambiar de carpeta y al guardarse de nuevo un
+/// borrador. La fila del buzón queda bloqueada hasta el final de la transacción.
+pub async fn nuevo_uid(conexion: &mut MySqlConnection, buzon_id: u64) -> Resultado<u32> {
+    // `LAST_INSERT_ID(expr)` devuelve el valor en la propia respuesta, sin otra consulta.
+    let r = sqlx::query(
+        "UPDATE correo_buzon SET siguiente_uid = LAST_INSERT_ID(siguiente_uid) + 1 WHERE id = ?",
+    )
+    .bind(buzon_id)
+    .execute(conexion)
+    .await?;
+    u32::try_from(r.last_insert_id())
+        .ok()
+        .filter(|u| *u > 0)
+        .ok_or_else(|| ErrorNucleo::Interno("contador de UID del buzón agotado".into()))
+}
+
+/// Buzón al que pertenece una copia.
+async fn buzon_de_mensaje(conexion: &mut MySqlConnection, mensaje_id: u64) -> Resultado<u64> {
+    sqlx::query_scalar::<_, u64>("SELECT buzon_id FROM correo_mensaje WHERE id = ?")
+        .bind(mensaje_id)
+        .fetch_optional(&mut *conexion)
+        .await?
+        .ok_or_else(|| ErrorNucleo::NoEncontrado("correo".into()))
+}
 
 /// Datos de la copia que se guarda.
 #[derive(Debug, Clone)]
@@ -270,10 +300,11 @@ pub struct DatosMensaje<'a> {
 
 /// Guarda la copia de un correo en un buzón y devuelve su identificador.
 pub async fn crear_mensaje(conexion: &mut MySqlConnection, d: &DatosMensaje<'_>) -> Resultado<u64> {
+    let uid = nuevo_uid(conexion, d.buzon_id).await?;
     let r = sqlx::query(
         "INSERT INTO correo_mensaje (buzon_id, sentido, message_id, hilo_id, asunto, cuerpo, \
-         momento, carpeta, leido, puntuacion_spam, creado_por) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         momento, carpeta, leido, puntuacion_spam, creado_por, uid_imap) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(d.buzon_id)
     .bind(d.sentido)
@@ -286,6 +317,7 @@ pub async fn crear_mensaje(conexion: &mut MySqlConnection, d: &DatosMensaje<'_>)
     .bind(d.leido)
     .bind(d.puntuacion_spam.map(|p| p.clamp(0.0, 999.99)))
     .bind(d.creado_por)
+    .bind(uid)
     .execute(conexion)
     .await?;
     Ok(r.last_insert_id())
@@ -481,11 +513,14 @@ pub async fn mover_mensaje(
     carpeta: &str,
     por: u64,
 ) -> Resultado<()> {
+    let buzon = buzon_de_mensaje(conexion, mensaje_id).await?;
+    let uid = nuevo_uid(conexion, buzon).await?;
     sqlx::query(
-        "UPDATE correo_mensaje SET carpeta = ?, actualizado_en = UTC_TIMESTAMP(3), \
+        "UPDATE correo_mensaje SET carpeta = ?, uid_imap = ?, actualizado_en = UTC_TIMESTAMP(3), \
          actualizado_por = ? WHERE id = ?",
     )
     .bind(carpeta)
+    .bind(uid)
     .bind(por)
     .bind(mensaje_id)
     .execute(conexion)
@@ -539,14 +574,18 @@ pub async fn actualizar_borrador(
     momento: DateTime<Utc>,
     por: u64,
 ) -> Resultado<()> {
+    // Para IMAP es otro correo: lleva UID nuevo.
+    let buzon = buzon_de_mensaje(conexion, mensaje_id).await?;
+    let uid = nuevo_uid(conexion, buzon).await?;
     sqlx::query(
         "UPDATE correo_mensaje SET asunto = ?, cuerpo = ?, hilo_id = ?, momento = ?, \
-         actualizado_en = UTC_TIMESTAMP(3), actualizado_por = ? WHERE id = ?",
+         uid_imap = ?, actualizado_en = UTC_TIMESTAMP(3), actualizado_por = ? WHERE id = ?",
     )
     .bind(asunto)
     .bind(cuerpo)
     .bind(hilo_id)
     .bind(momento)
+    .bind(uid)
     .bind(por)
     .bind(mensaje_id)
     .execute(conexion)
@@ -878,6 +917,22 @@ pub async fn mensaje_por_id(
         .await?)
 }
 
+/// Correo del buzón con ese `Message-ID` (el más reciente si hubiera varios).
+pub async fn id_por_message_id(
+    conexion: &mut MySqlConnection,
+    buzon_id: u64,
+    message_id: &str,
+) -> Resultado<Option<u64>> {
+    Ok(sqlx::query_scalar::<_, u64>(
+        "SELECT id FROM correo_mensaje WHERE buzon_id = ? AND message_id = ? \
+         ORDER BY id DESC LIMIT 1",
+    )
+    .bind(buzon_id)
+    .bind(message_id)
+    .fetch_optional(conexion)
+    .await?)
+}
+
 /// Indica si el buzón ya tiene un correo con ese identificador (correo recogido dos veces).
 pub async fn existe_message_id(
     conexion: &mut MySqlConnection,
@@ -918,4 +973,66 @@ pub async fn hilo_de_referencias(
         .build_query_scalar::<String>()
         .fetch_optional(conexion)
         .await?)
+}
+
+/// Lo mínimo de una copia para los programas de correo (POP3 e IMAP).
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaIndice {
+    pub id: u64,
+    pub uid_imap: u32,
+    pub leido: bool,
+    pub destacado: bool,
+    pub momento: DateTime<Utc>,
+}
+
+/// Todas las copias de una carpeta, por UID de menor a mayor.
+pub async fn indice_carpeta(
+    conexion: &mut MySqlConnection,
+    buzon_id: u64,
+    carpeta: &str,
+) -> Resultado<Vec<FilaIndice>> {
+    Ok(sqlx::query_as::<_, FilaIndice>(
+        "SELECT id, COALESCE(uid_imap, id) AS uid_imap, leido, destacado, momento \
+         FROM correo_mensaje WHERE buzon_id = ? AND carpeta = ? ORDER BY uid_imap, id",
+    )
+    .bind(buzon_id)
+    .bind(carpeta)
+    .fetch_all(conexion)
+    .await?)
+}
+
+/// Varias copias de un buzón, con su texto completo.
+pub async fn mensajes_de_buzon(
+    conexion: &mut MySqlConnection,
+    buzon_id: u64,
+    ids: &[u64],
+) -> Resultado<Vec<FilaMensaje>> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut consulta = QueryBuilder::new(SELECT_MENSAJE);
+    consulta
+        .push(" WHERE buzon_id = ")
+        .push_bind(buzon_id)
+        .push(" AND id IN (");
+    let mut lista = consulta.separated(", ");
+    for id in ids {
+        lista.push_bind(*id);
+    }
+    consulta.push(")");
+    Ok(consulta
+        .build_query_as::<FilaMensaje>()
+        .fetch_all(conexion)
+        .await?)
+}
+
+/// Siguiente UID que tomará el buzón (`UIDNEXT` de IMAP).
+pub async fn siguiente_uid(conexion: &mut MySqlConnection, buzon_id: u64) -> Resultado<u32> {
+    Ok(
+        sqlx::query_scalar::<_, u32>("SELECT siguiente_uid FROM correo_buzon WHERE id = ?")
+            .bind(buzon_id)
+            .fetch_optional(conexion)
+            .await?
+            .unwrap_or(1),
+    )
 }

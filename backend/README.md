@@ -75,8 +75,8 @@ abre solicitud. Los buzones de departamento (RF-93) los crea administración en
 (PI-88). Se activan con
 `AMASON_MODULOS=ident,docs,terceros,puntos,correo`.
 
-**Correo con el exterior por SMTP y POP3** (`modulos/correo/src/salida.rs`, `entrada.rs` y
-`pop3.rs`). **[PROPUESTA]** Lo pidió el usuario el 14 dic 2026 y choca con PI-86 («el correo se
+**Correo con el exterior por SMTP, POP3 e IMAP** (`modulos/correo/src/salida.rs`, `entrada.rs`,
+`pop3.rs` e `imap.rs`). **[PROPUESTA]** Lo pidió el usuario el 14 dic 2026 y choca con PI-86 («el correo se
 simula»), así que es opcional: sin configurar, todo sigue simulado.
 
 - *Salida (SMTP).* Lo que se escribe a un colaborador validado o a un contacto de confianza deja
@@ -87,16 +87,19 @@ simula»), así que es opcional: sin configurar, todo sigue simulado.
   reintenta con espera creciente (1, 2, 4… minutos, hasta una hora; 10 intentos
   **[PROVISIONAL]**); una respuesta 5xx lo deja en `error`. La copia de «enviados» trae
   `envio_externo` (`pendiente`, `enviado` o `error`).
-- *Entrada (POP3).* Con `AMASON_POP3_SERVIDOR`, el servidor lee esa cuenta cada intervalo y cada
-  correo dirigido a un trabajador o a un buzón de departamento pasa por la misma entrada que el
-  formulario público: filtro de spam y reglas, buzón del trabajador si es de un colaborador y cola
-  de solicitudes si es de un desconocido. Si responde a un correo enviado desde amaSón entra en su
-  conversación; si llega dos veces no se repite. Lo recogido se borra del servidor; lo que no es
-  para amaSón, lo enviado por el propio amaSón (`Message-ID` `…@amason>`) y lo ilegible se deja
-  allí. **[PROVISIONAL]** Los adjuntos de fuera aún no se guardan (el texto avisa de cuántos
-  traía); máximo 30 MB por correo. Se usa POP3 y no IMAP: basta para vaciar una cuenta y es más
-  sencillo (RNF-03).
-- *Servidores.* `AMASON_SMTP_*` y `AMASON_POP3_*`: `SERVIDOR`, `PUERTO`, `SEGURIDAD`
+- *Entrada (POP3 o IMAP).* Con `AMASON_POP3_SERVIDOR` o `AMASON_IMAP_SERVIDOR` (o los dos), el
+  servidor lee esa cuenta cada intervalo (en IMAP, la carpeta `AMASON_IMAP_CARPETA`, `INBOX` por
+  defecto) y cada correo dirigido a un trabajador o a un buzón de departamento pasa por la misma
+  entrada que el formulario público: filtro de spam y reglas, buzón del trabajador si es de un
+  colaborador y cola de solicitudes si es de un desconocido. Si responde a un correo enviado desde
+  amaSón entra en su conversación; si llega dos veces no se repite. Lo recogido se borra del
+  servidor; lo que no es para amaSón, lo enviado por el propio amaSón (`Message-ID` `…@amason>`) y
+  lo ilegible se deja allí. Máximo 30 MB por correo.
+- *Adjuntos de fuera.* Los de un colaborador validado se guardan en la gestión documental como los
+  de un borrador (hasta 20 y 25 MB en total, PI-88 **[PROVISIONAL]**; lo que sobra se avisa en el
+  texto). **[PROPUESTA]** Los de un remitente desconocido no se guardan mientras no se valide:
+  la solicitud lleva un aviso de cuántos traía (RNF-05, no meter ficheros de cualquiera).
+- *Servidores.* `AMASON_SMTP_*`, `AMASON_POP3_*` y `AMASON_IMAP_*`: `SERVIDOR`, `PUERTO`, `SEGURIDAD`
   (`ninguna`, `starttls` o `tls`), `USUARIO` y `CLAVE` (ver `despliegue/.env.example`). Sin
   cifrar (`ninguna`) solo se admite un servidor del propio equipo: la configuración lo rechaza si
   no (RNF-17, ADR-0013). En local,
@@ -104,6 +107,33 @@ simula»), así que es opcional: sin configurar, todo sigue simulado.
   http://localhost:8025, donde se ve lo que sale y desde donde se puede simular lo que entra
   enviándole un correo por SMTP a una dirección de amaSón. `cargo run -p servidor -- correo` hace
   una pasada y termina, para probar la configuración.
+
+**Usar el buzón con un programa de correo (POP3, IMAP y SMTP de envío)** (`crates/pop3imap`,
+RNF-17). El servidor abre un servidor POP3 (`AMASON_BUZON_POP3`, `127.0.0.1:1100` por defecto),
+uno IMAP (`AMASON_BUZON_IMAP`, `127.0.0.1:1430`) y uno SMTP de envío (`AMASON_BUZON_SMTP`,
+`127.0.0.1:1587`); `no` los apaga. Se entra con el correo y la contraseña de
+amaSón (la misma sesión que la web, con el permiso `correo.mi_buzon_usar`; quien debe cambiar la
+contraseña no entra). Con `AMASON_BUZON_CERTIFICADO` y `AMASON_BUZON_CLAVE_TLS` (PEM) se ofrecen
+STLS/STARTTLS y, si se configuran, POP3S, IMAPS y SMTPS con TLS directo (`AMASON_BUZON_POP3S`,
+`AMASON_BUZON_IMAPS`, `AMASON_BUZON_SMTPS`). Sin certificado solo se admite escuchar en el propio equipo, y la contraseña
+nunca se acepta en claro desde otra máquina (RNF-05, ADR-0013).
+- IMAP muestra Entrada, Enviados, Borradores, Archivo, Spam y Papelera; marcar leído o destacado y
+  mover entre carpetas se guarda en amaSón. Borrar manda a la papelera; la papelera no se vacía
+  (RNF-08).
+- POP3 da la entrada; `DELE` la manda a la papelera al salir.
+- *Enviar desde el programa* (`smtp.rs`): solo con el permiso `correo.programa_enviar`
+  (administración, superadministración y jefes de departamento, pedido del usuario el 14 dic 2026); los demás escriben
+  desde la aplicación. Se entra con `AUTH PLAIN` o `AUTH LOGIN`, solo se envía desde la propia
+  dirección y valen las mismas reglas de destinatarios que en la aplicación (RF-95, RF-96): el
+  correo queda en «enviados» y, si va fuera, sale por `AMASON_SMTP_*`. La copia que el programa
+  guarda después en «Enviados» por IMAP no se duplica. **[PROPUESTA]** No se admite copia oculta
+  (CCO): se rechaza en lugar de enviarla como copia visible.
+- **[PROPUESTA]** Solo el buzón personal (los de departamento siguen en la web) y no se admiten
+  `APPEND` (salvo esa copia en «Enviados») ni `COPY`. Los UID de IMAP salen de las columnas `correo_buzon.siguiente_uid` y
+  `correo_mensaje.uid_imap` (migración `20261214200000`).
+- Para probar: Thunderbird u otro programa con servidor `127.0.0.1`, puerto 1430 (IMAP) o 1100
+  (POP3), y SMTP 1587 con contraseña normal, sin cifrar en local; o
+  `curl imap://127.0.0.1:1430/INBOX -u correo:clave`.
 
 **Límite de peticiones por IP** (`crates/api/src/limite.rs`, QA-01 y QA-02). El inicio de sesión
 (`POST /api/v1/ident/sesion`, ADR-0009) y la entrada pública de correo
@@ -196,7 +226,7 @@ Necesitas Rust estable ([rustup](https://rustup.rs)) y, para los servicios auxil
 | `cargo run -p servidor -- migrar` | Aplica las migraciones pendientes y termina |
 | `cargo run -p servidor -- openapi > openapi/openapi.json` | Regenera el contrato |
 | `cargo run -p servidor -- alta-superadmin <correo> "<Nombre>"` | Crea el primer superadministrador; pide la contraseña por la entrada estándar |
-| `cargo run -p servidor -- correo` | Una pasada de envío por SMTP y recogida por POP3 (con `AMASON_SMTP_*` o `AMASON_POP3_*`) |
+| `cargo run -p servidor -- correo` | Una pasada de envío por SMTP y recogida por POP3 o IMAP (con `AMASON_SMTP_*`, `AMASON_POP3_*` o `AMASON_IMAP_*`) |
 | `cargo test --workspace` | Pruebas |
 | `cargo fmt --all` y `cargo clippy --workspace --all-targets -- -D warnings` | Formato y lint, como en CI |
 

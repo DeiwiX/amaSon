@@ -90,9 +90,11 @@ dependencies = [
  "docs",
  "futures-util",
  "ident",
+ "mail-parser",
  "notif",
  "nucleo",
  "pedidos",
+ "pop3imap",
  "puntos",
  "serde",
  "serde_json",
@@ -1736,6 +1738,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "pop3imap"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "correo",
+ "docs",
+ "ident",
+ "nucleo",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "tokio-rustls",
+ "tracing",
+]
+
+[[package]]
 name = "portable-atomic"
 version = "1.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2156,6 +2174,7 @@ dependencies = [
  "notif",
  "nucleo",
  "pedidos",
+ "pop3imap",
  "puntos",
  "sftp",
  "terceros",

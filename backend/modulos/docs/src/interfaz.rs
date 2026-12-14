@@ -26,8 +26,9 @@ pub struct FicheroAjeno<'a> {
     /// Tipo de contenido; sin él, `application/octet-stream`.
     pub tipo_mime: Option<&'a str>,
     pub contenido: &'a [u8],
-    /// Usuario que lo sube.
-    pub subido_por: u64,
+    /// Usuario que lo sube; `None` si llega de fuera sin titular, como un adjunto del correo
+    /// recibido en un buzón de departamento.
+    pub subido_por: Option<u64>,
     /// Departamento al que pertenece, si lo hay.
     pub departamento_id: Option<u64>,
 }
@@ -95,17 +96,19 @@ pub async fn guardar_documento(
         .await?;
         auditoria::registrar(
             conexion,
-            &Apunte::new(crate::CODIGO, Accion::Alta, ENTIDAD)
-                .con_usuario(fichero.subido_por)
-                .con_entidad_id(id)
-                .con_departamento(fichero.departamento_id)
-                .con_despues(json!({
-                    "nombre": nombre,
-                    "modulo": fichero.modulo,
-                    "tipo_mime": tipo_mime,
-                    "tamano_bytes": tamano,
-                    "hash_sha256": huella,
-                })),
+            &Apunte {
+                usuario_id: fichero.subido_por,
+                ..Apunte::new(crate::CODIGO, Accion::Alta, ENTIDAD)
+            }
+            .con_entidad_id(id)
+            .con_departamento(fichero.departamento_id)
+            .con_despues(json!({
+                "nombre": nombre,
+                "modulo": fichero.modulo,
+                "tipo_mime": tipo_mime,
+                "tamano_bytes": tamano,
+                "hash_sha256": huella,
+            })),
         )
         .await
     };
