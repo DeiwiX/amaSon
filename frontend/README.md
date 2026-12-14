@@ -28,6 +28,7 @@ En el seguimiento simulado, la furgoneta va a velocidad real (x1). Si existe `pu
 ```powershell
 npm run ejecutables              # los tres; también: -- escritorio, -- web, -- android
 npm run ejecutables:apple        # en un Mac: macOS, web e iOS; también: -- macos, -- web, -- ios
+npm run ejecutables:android      # la APK desde un Mac o Linux (Android SDK con NDK)
 ```
 
 | Fichero en [`../ejecutables/`](../ejecutables/LEEME.md) (se sube al repositorio) | Qué es |

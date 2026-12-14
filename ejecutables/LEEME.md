@@ -37,10 +37,23 @@ no les afectan, porque no se conectan a él.
 | `amaSon-web.exe` | 15,0 MB | `45646ffc8e4fe463f73d31ec554c29b0c25664992bd2d7d61228c74a8d9ed7d9` |
 | `amaSon-android.apk` | 36,3 MB | `d4919326cf01d1dd8ab47031cb075a9cded8b73d4a5bd4af16053acccd7f6a93` |
 
+**Rama `feature/ios-xcodeproj` (14 dic 2026, desde `574694b`):** APK de Android y ejecutables de Apple
+recompilados en un Mac con el escaneo de bultos por cámara, la ficha del bulto y la entrega con DNI
+y firma (RF-21, RF-25, RF-49; DNI y firma [PROVISIONAL] por PI-112). Piden permiso de cámara.
+
+| Fichero | Tamaño | SHA-256 |
+|---|---|---|
+| `amaSon-android.apk` | 36,4 MB | `db8e1bfe0a44c93890b24d7178e1f39e1140c316226711f470a339b2ca06fd3e` |
+| `amaSon-macos.zip` | 30,8 MB | `34511ef3627f17e46cdc25a3867f422960096a17e8bcae2303f79a5b2c15fdf4` |
+| `amaSon-web` (macOS) | 30,6 MB | `745cab86d22db12adaaa49d1537900bf23e39a198ad8a4f4e5bac0edea535664` |
+| `amaSon-ios.ipa` | 15,3 MB | `eaa28e479bf332f03f564a6f7ad8727c91452e507867ab089e81d306c859cc91` |
+
 Los de Apple se compilan en GitHub Actions (flujo «Ejecutables Apple», necesita un Mac); su
 fecha, tamaños y SHA-256 salen en el resumen de cada ejecución.
 
 ## Al actualizarlos
+
+Android desde un Mac o Linux: `npm run ejecutables:android` en `frontend/`.
 
 Apple: desde un Mac, `npm run ejecutables:apple` en `frontend/`; o, sin Mac, lanzar a mano el flujo
 «Ejecutables Apple» con «subir» marcado (o poner la etiqueta `ejecutables-apple` a la PR), que hace
