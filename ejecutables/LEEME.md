@@ -39,13 +39,13 @@ afectan, porque no se conectan a él.
 | `amaSon-android.apk` | 36,6 MB | `8bfc88177d86067b24c13696e8efa4c40cfb27aadd0df6478a7248782198c2ee` |
 
 Los de Apple, compilados el 14 dic 2026 en GitHub Actions (macOS, flujo «Ejecutables Apple»)
-desde `1b9a14a` (main tras la PR 59: integración, protocolos, escaneo de bultos y pedidos):
+desde `efa1ceb` (main tras las PR 61 y 62: correo simulado con un buzón por cuenta y gestión de roles y permisos):
 
 | Fichero | Tamaño | SHA-256 |
 |---|---|---|
-| `apple/macos/amaSon-macos.zip` | 29,5 MB | `1af9ca8c8961270ce1f2d8c7956151e74c595943cc12b7bcfbcbdc28037fb6b4` |
-| `apple/macos/amaSon-web` | 29,5 MB | `8a4b895d923ac22c9f877b2d76d0a1be81aca220b2e1b628a489913b18e8a879` |
-| `apple/ios/amaSon-ios.ipa` | 14,8 MB | `191a47649e2fe152220ea4f2b745343821d440dc7853dbb1885e9d41cca605f5` |
+| `apple/macos/amaSon-macos.zip` | 29,5 MB | `f5086cc327b19ea5b0e4f0388242357e11065b898b6dde060ec5f9c2e1c2a258` |
+| `apple/macos/amaSon-web` | 29,6 MB | `d7569166a2a92d18c58b21bdcb10be638b710e79d6143fa691ef7c1520a0b56a` |
+| `apple/ios/amaSon-ios.ipa` | 14,8 MB | `cebd0a24b386b79ced2cdb99e618796c1f5789a383a9ba423c1aa902ab2db457` |
 
 ## Al actualizarlos
 
