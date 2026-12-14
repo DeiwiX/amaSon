@@ -2,23 +2,34 @@
 
 Resumen para retomar el trabajo y prompt con lo pendiente: [`contexto-y-pendiente.md`](contexto-y-pendiente.md).
 
-Revisión de calidad de lo que hay en `main` a 14 dic 2026 (commit `802f1e5`), con la batería de
-pruebas que la acompaña. Requisitos de referencia: [`requisitos.md`](../requisitos/requisitos.md)
-v0.4, [ADR-0009](../adr/0009-autenticacion-y-sesiones.md),
-[ADR-0010](../adr/0010-convenciones-api.md) y [ADR-0011](../adr/0011-modelo-de-permisos.md).
+Revisión de calidad del backend y del frontend en dos pasadas del 14 dic 2026:
+
+- **Primera pasada** sobre el commit `802f1e5`: permisos, sesiones y correo público (PR #32).
+- **Segunda pasada** sobre `88f9e3b`: contrato de la API, integridad, seguridad general, frontend
+  y rendimiento.
+
+Requisitos de referencia: [`requisitos.md`](../requisitos/requisitos.md) v0.4,
+[ADR-0009](../adr/0009-autenticacion-y-sesiones.md), [ADR-0010](../adr/0010-convenciones-api.md)
+y [ADR-0011](../adr/0011-modelo-de-permisos.md).
 
 ## 1. Resumen
 
-- **Control de acceso: sin defectos.** El servidor aplica la matriz aprobada (PI-67) en todas las
-  rutas, para los 11 perfiles. También cumple el efecto inmediato de los cambios (P-21), los roles
-  vencidos (P-19), los límites del administrador (P-07), las altas de los jefes (P-12) y el
-  aislamiento entre buzones.
-- **Sesiones y contraseñas: sin defectos** en los casos límite de ADR-0009.
-- **4 defectos abiertos**, todos de protección frente a abuso: falta el límite de peticiones en el
-  inicio de sesión y en la ruta pública de correo, la ruta pública revela qué correos son de
-  trabajadores y faltan cabeceras de seguridad. Cada uno tiene una prueba que lo demuestra.
-- **2 riesgos sin prueba automática:** la dependencia de Google Fonts en el frontend y la falta de
-  CI para el frontend.
+- **Sin defectos** en:
+  - Control de acceso (la matriz aprobada en todas las rutas y para los 11 perfiles).
+  - Sesiones y contraseñas.
+  - Aislamiento entre buzones.
+  - Integridad: migraciones repetibles, baja y reactivación sin pérdida, auditoría conservada y no
+    modificable, y operaciones compuestas sin datos a medias.
+  - Tamaño máximo del cuerpo, CORS, cookie de sesión y registros sin contraseñas ni tokens.
+- **9 defectos abiertos**, cada uno con una prueba que lo demuestra:
+  - Protección frente a abuso: QA-01 a QA-04.
+  - Fuente externa en el frontend: QA-05.
+  - Convenciones de errores: QA-06 y QA-07.
+  - Contrato OpenAPI roto: QA-08.
+  - Mensajes de error en inglés en la interfaz: QA-09.
+- **Rendimiento:** con 5.000 clientes y 10.000 correos, los listados responden en menos de 15 ms.
+  Con 50 usuarios a la vez no hay errores, pero la memoria llega a unos 250 MB durante los inicios
+  de sesión simultáneos (§6). RNF-03 y RNF-04 no tienen criterios medibles: solo se mide.
 
 ## 2. Qué se hizo
 
@@ -28,33 +39,57 @@ v0.4, [ADR-0009](../adr/0009-autenticacion-y-sesiones.md),
 2. **Comprobaciones de coherencia.**
    - `openapi.json` está al día con el código.
    - `matriz-permisos.ts` está al día con el CSV.
-   - Las concesiones sembradas en BD coinciden con la matriz en los cinco módulos que existen.
+   - Las concesiones sembradas en BD coinciden con la matriz.
    - El backend simulado no entra en la compilación de producción.
-3. **Pruebas exploratorias** contra el servidor arrancado: inicio de sesión, bloqueo y ruta
-   pública de correo.
-4. **Pruebas nuevas** en `backend/crates/api/tests/`. Siguen el patrón `*_real.rs`: solo se
-   ejecutan con `AMASON_BD_URL_PRUEBAS`, usan datos ficticios con el prefijo `prueba-qa-<tema>-` y
-   los borran al terminar.
+3. **Pruebas nuevas.**
+   - **Backend**, en `backend/crates/api/tests/`. Siguen el patrón `*_real.rs`: solo se ejecutan
+     con `AMASON_BD_URL_PRUEBAS`, usan datos ficticios con el prefijo `prueba-qa-<tema>-` y los
+     borran al terminar.
+   - **Frontend**, en `*.spec.ts` junto al código.
+4. **CI del frontend:** `.github/workflows/frontend.yml` comprueba que la matriz generada está al
+   día y ejecuta las pruebas y la compilación de producción.
+5. **Medición de rendimiento** con `tools/qa_rendimiento.py`, que solo usa la biblioteca estándar
+   de Python.
+6. **Revisión de registros:** con el servidor en el nivel `trace`
+   (`AMASON_REGISTRO_NIVEL=trace`), se inició sesión con aciertos y fallos y se buscaron en la
+   salida las contraseñas, el token y la cabecera `Authorization`. No apareció ninguno.
+
+### Backend
 
 | Fichero | Qué comprueba | Requisitos |
 |---|---|---|
-| `qa_comun/mod.rs` | Utilidades compartidas: montar la API con todos los módulos, altas, sesiones y lectura del contrato | — |
-| `qa_permisos_real.rs` | (1) La BD coincide con la matriz, permiso a permiso y rol a rol. (2) Toda ruta protegida responde 401 sin sesión y en formato de problema. (3) Para los 11 perfiles en cada listado del contrato: con el permiso entra y sin él recibe 403. (4) Las altas sin permiso dan 403. (5) Nadie lee ni toca el correo de otro buzón (404). (6) Retirar un rol surte efecto al instante. (7) Un rol vencido no da permisos. (8) Límites del administrador. (9) Altas de los jefes | RNF-05, RF-14, RF-16, RN-17, P-07, P-12, P-19, P-21 |
-| `qa_sesiones_real.rs` | Contraseña inicial obligatoria. Política de 10 a 128 caracteres, distinta del correo, con Unicode. Cambiar la contraseña cierra las demás sesiones. Tokens manipulados. Cierre de sesión. Rotación del token y revocación si se reutiliza. Una sesión web no se renueva. Bloqueo sin revelar si la cuenta existe. La baja cierra las sesiones | RF-94, RNF-05, PI-68, PI-69, ADR-0009 |
+| `qa_comun/mod.rs` | Utilidades compartidas: montar la API con todos los módulos, altas de usuarios y clientes, sesiones y lectura del contrato | — |
+| `qa_permisos_real.rs` | (1) La BD coincide con la matriz, rol a rol. (2) Toda ruta protegida responde 401 sin sesión. (3) Los 11 perfiles en cada listado: entran con el permiso y reciben 403 sin él. (4) Las altas sin permiso dan 403. (5) Aislamiento entre buzones (404). (6) Retirar un rol tiene efecto inmediato. (7) Un rol vencido no da permisos. (8) Límites del administrador. (9) Altas de los jefes | RNF-05, RF-14, RF-16, RN-17, P-07, P-12, P-19, P-21 |
+| `qa_sesiones_real.rs` | Contraseña inicial obligatoria. Política de 10 a 128 caracteres con Unicode. Cambiar la contraseña cierra las demás sesiones. Tokens manipulados. Cierre de sesión. Rotación del token con revocación si se reutiliza. Una sesión web no se renueva. Bloqueo sin revelar si la cuenta existe. La baja cierra las sesiones | RF-94, RNF-05, PI-68, PI-69, ADR-0009 |
 | `qa_correo_entrada_real.rs` | Validaciones de la ruta pública. Cuerpos mal formados (4xx, nunca 500). Unicode, HTML y SQL guardados como texto. Una sola solicitud por remitente, también con mayúsculas. Un no registrado no llega al buzón | RF-95, RF-96, RF-98, RN-20 |
-| `qa_defectos_real.rs` | Los 4 defectos abiertos, marcados con `#[ignore]` (ver §4) | ver §4 |
+| `qa_contrato_real.rs` | (1) Cada GET del contrato responde 200 con el esquema declarado. Lo valida un validador mínimo escrito en la propia prueba, sin dependencias. (2) Paginación: `tam` de 1 a 200 y `pagina` desde 1; fuera de rango, 422 con `campo`. (3) `buscar` con `%`, `_`, `'`, `\`, `"`, `;`, Unicode y `\0`: nunca 500, y `%` y `_` no actúan como comodines. (4) IDs no válidos en la ruta: 404 o 422, nunca 500. (5) Errores comunes en RFC 9457 sin detalles internos (SQL, trazas, rutas de código). (6) `x-request-id` en cada respuesta, y se respeta el del cliente | ADR-0003, ADR-0010, RF-114, RNF-05 |
+| `qa_integridad_real.rs` | (1) Repetir las migraciones no cambia la siembra. (2) Baja y reactivación de cliente sin pérdida en la ficha. (3) Baja y reactivación de usuario conservan los roles. (4) Eliminar un usuario con buzón y correo da 204 o 409, nunca 500, y conserva su auditoría y el correo del destinatario. (5) Alta, restablecer contraseña (que cierra sus sesiones) y alta denegada quedan en la auditoría con quién y resultado, sin contraseñas en claro. (6) La auditoría no se puede crear, cambiar ni borrar desde la API. (7) Aceptar una solicitud con un documento fiscal repetido no deja datos a medias | RNF-08, RNF-13, RF-106, PI-93, PI-94, PI-98 |
+| `qa_seguridad_real.rs` | Un cuerpo de más de 10 MiB da 413. Un origen ajeno no recibe CORS, ni en la petición ni en la previa. La cookie web lleva `HttpOnly`, `Secure`, `SameSite=Strict` y `Path=/`, y el token no va en el cuerpo. Cerrar sesión borra la cookie | RNF-05, ADR-0009 |
+| `qa_defectos_real.rs` | Los defectos QA-01 a QA-04 y QA-06 a QA-08, con `#[ignore]` (ver §4) | ver §4 |
+
+### Frontend
+
+| Fichero | Qué comprueba | Requisitos |
+|---|---|---|
+| `core/api/api-error.spec.ts` | Errores del servidor con el formato real: el `campo` se marca en el formulario, distingue sin conexión, 401 y 403, títulos por defecto, y QA-09 (`it.skip`) | RNF-01, ADR-0010 |
+| `core/auth/auth.guard.spec.ts` | Sin sesión manda al login con `returnUrl`. Sin el permiso de la ruta manda a «Mi panel» | RNF-05 |
+| `features/auth/login.page.spec.ts` | Campos vacíos (no llama al servidor), contraseña mal, contraseña inicial que obliga a cambiarla, vuelta a `returnUrl`, y etiquetas y nombres accesibles | RF-94, RNF-01 |
+| `features/auth/change-password.page.spec.ts` | Aviso de primer acceso. La política de contraseñas se comprueba antes de llamar al servidor. Las dos nuevas no coinciden. Error del servidor. Cambio correcto. Etiquetas | ADR-0009, PI-69, RNF-01 |
+| `features/panel/users.page.spec.ts` | Cuentas y roles para el superadministrador, filtro en el cliente y etiqueta del filtro | RF-11, RF-14, RNF-01 |
+
+El menú según el rol ya lo cubría `shared/side-nav.spec.ts`.
 
 ## 3. Resultados
 
 | Comprobación | Resultado |
 |---|---|
 | `cargo fmt --check` y `cargo clippy -D warnings` | Pasan |
-| `cargo test --workspace` con BD de pruebas | 90 pasan, 0 fallan, 4 ignoradas (los defectos) |
-| `cargo test -p api --test qa_defectos_real -- --ignored` | 4 fallan, como se espera mientras los defectos sigan abiertos |
-| `npm test` (frontend) | 36 pasan, en 9 ficheros |
-| `npm run build` (frontend) | Compila, salvo sin acceso a internet (QA-05) |
+| `cargo test --workspace` con BD de pruebas | 93 pasan, 0 fallan, 7 ignoradas (los defectos) |
+| `cargo test -p api --test qa_defectos_real -- --ignored` | 7 fallan, como se espera mientras los defectos sigan abiertos |
+| `npx ng test --watch=false` (frontend) | 60 pasan y 1 se salta (QA-09), en 14 ficheros |
+| `npm run build` (frontend) | Compila con 334 kB iniciales (89 kB comprimidos). Sin acceso a internet falla (QA-05) |
 
-Entorno: MariaDB 10.11 local (en CI se usa `mariadb:lts`), Rust estable y Node 22.
+Entorno: MariaDB 10.11 local (en CI se usa `mariadb:lts`), Rust estable, Node 22 y 2 núcleos.
 
 ## 4. Defectos
 
@@ -62,13 +97,21 @@ Entorno: MariaDB 10.11 local (en CI se usa `mariadb:lts`), Rust estable y Node 2
 |---|---|---|---|---|
 | QA-01 | Alta | El inicio de sesión no tiene límite de peticiones: 50 intentos seguidos no dan ningún 429. El bloqueo por cuenta no frena probar muchas cuentas y deja bloquear la de cualquiera con 5 intentos. | ADR-0009, RNF-05 | `qa01_limita_los_intentos_de_inicio_de_sesion` |
 | QA-02 | Media-Alta | `POST /api/v1/correo/entrada` es pública y no tiene límite: 50 remitentes seguidos abren 50 solicitudes. Tampoco hay filtro de spam. El README del backend ya lo reconoce como pendiente. | RF-98, RF-99 | `qa02_limita_la_entrada_publica_de_correo` |
-| QA-03 | Media | La ruta pública revela qué correos son de trabajadores: con el correo de un trabajador como remitente responde 422 («esa dirección es de un trabajador de amaSón»); con cualquier otro, 202. | ADR-0009 («la respuesta no revela si el correo existe»), RNF-05 | `qa03_la_entrada_no_revela_si_un_correo_es_de_un_trabajador` |
+| QA-03 | Media | La ruta pública revela qué correos son de trabajadores: con el correo de un trabajador como remitente responde 422 («esa dirección es de un trabajador de amaSón»); con cualquier otro, 202. | ADR-0009, RNF-05 | `qa03_la_entrada_no_revela_si_un_correo_es_de_un_trabajador` |
 | QA-04 | Baja | Ninguna respuesta lleva `X-Content-Type-Options: nosniff` ni protección contra el enmarcado (`X-Frame-Options` o `frame-ancestors`). | RNF-05 | `qa04_las_respuestas_llevan_cabeceras_de_seguridad` |
 | QA-05 | Media | `frontend/src/index.html` carga la fuente Inter desde Google Fonts. Sin red, `npm run build` falla al incrustarla, y en uso cada visita envía la IP del usuario a Google. Propuesta: servir la fuente desde el propio proyecto. | RNF-03, RNF-07 | Sin prueba automática: se reproduce con `npm run build` sin acceso a internet |
+| QA-06 | Baja | Un parámetro de consulta mal formado (`?tam=abc`, `?pagina=-1`) da 400 `consulta_no_valida`, sin `campo` y con el texto interno en inglés «Failed to deserialize query string: …». Lo esperado según ADR-0010: 422 con `campo` y detalle en castellano. | ADR-0010, RNF-01 | `qa06_parametros_mal_formados_dan_422_con_campo` |
+| QA-07 | Baja | Un método no permitido (por ejemplo `PUT /api/v1/ident/usuarios`) responde 405 sin cuerpo, en lugar de un problema RFC 9457. | ADR-0010 | `qa07_el_405_es_un_problema_rfc9457` |
+| QA-08 | Media | `openapi.json` tiene 5 referencias a esquemas que no existen: `CarpetaApi`, `EstadoAltaApi`, `EstadoFichaApi`, `EstadoSolicitudApi` y `EstadoUsuarioApi`, que son los filtros de estado y carpeta. Un cliente generado a partir del contrato falla, y el contrato no dice qué valores admiten esos filtros. Arreglo probable: registrarlos en `components(schemas(…))` de `openapi.rs`. | ADR-0003 | `qa08_el_contrato_no_tiene_referencias_colgantes` (no necesita BD) |
+| QA-09 | Media | Con el backend real, la interfaz muestra «Unauthorized», «Forbidden» o «Unprocessable Entity». El servidor pone en `title` la frase HTTP en inglés y `toApiError` usa `title` antes que sus textos en castellano; el login y la lista de usuarios lo muestran tal cual. El simulado manda castellano, así que no se ve en desarrollo. | RNF-01 | `QA-09` en `core/api/api-error.spec.ts` (`it.skip`) |
 
-**Cómo reproducirlos:** con `AMASON_BD_URL_PRUEBAS` definida, desde `backend/`, ejecuta
-`cargo test -p api --test qa_defectos_real -- --ignored`. Al corregir un defecto, quita su
-`#[ignore]` en la misma PR para que la prueba quede como regresión.
+**Cómo reproducirlos:**
+- **Backend:** con `AMASON_BD_URL_PRUEBAS` definida, desde `backend/`, ejecuta
+  `cargo test -p api --test qa_defectos_real -- --ignored`.
+- **QA-09:** quita el `.skip` de su prueba y ejecuta `npx ng test --watch=false` desde `frontend/`.
+
+Al corregir un defecto, quita su `#[ignore]` o su `.skip` en la misma PR para que la prueba quede
+como regresión.
 
 ## 5. Observaciones (no son defectos)
 
@@ -79,34 +122,85 @@ Entorno: MariaDB 10.11 local (en CI se usa `mariadb:lts`), Rust estable y Node 2
   Owner que es lo deseado (RF-98).
 - **`DELETE /api/v1/ident/sesion` sin sesión devuelve 204.** Es intencionado y está documentado:
   cerrar sesión no falla si ya estaba cerrada.
-- **El frontend no tiene CI.** Solo `backend.yml` ejecuta pruebas. Se recomienda un flujo con
-  `npm test` y `npm run build`.
 - **Protección CSRF.** ADR-0009 pide «protección CSRF». Hoy se apoya en `SameSite=Strict`, cuerpos
   solo JSON y sin CORS, sin token anti-CSRF. Es razonable, pero conviene recogerlo en el ADR.
+- **Los datos del backend simulado se comparten entre pruebas.** `MockBackend` modifica los
+  objetos de `MOCK_USERS`: por ejemplo, cambiar la contraseña quita `mustChangePassword` para el
+  resto de la ejecución. Las pruebas nuevas restauran a mano lo que usan. Conviene que el simulado
+  trabaje sobre una copia.
+- **El administrador recibe 409 al dar altas hasta cambiar su contraseña inicial.** Es lo
+  esperado (PI-69), pero el mensaje «conflicto: antes de continuar…» se ve sin contexto en una
+  herramienta o script.
 
-## 6. Qué falta por cubrir
+## 6. Rendimiento (RNF-03, RNF-04)
 
-- **Contrato de la API (ADR-0010):** validar cada respuesta contra su esquema de `openapi.json`,
-  la paginación en sus límites (`tam` igual a 0, 201 o negativo) y los filtros con `%`, `_` y `'`.
-- **Integridad (RNF-08, RNF-13):** migraciones repetidas, baja y reactivación sin pérdida de
-  datos, y que la auditoría no se pueda alterar desde la API.
-- **Frontend (RNF-01, RNF-05):** páginas de acceso, cambio de contraseña, usuarios y panel;
-  ocultación según permisos; manejo de 401, 403 y 422.
-- **Rendimiento (RNF-03, RNF-04):** RNF-03 y RNF-04 no tienen criterios medibles (el §5 lo deja
-  pendiente), así que solo se podrá medir y señalar, sin dar nada por aprobado o suspendido.
+RNF-03 y RNF-04 no tienen criterios medibles (el §5 de los requisitos lo deja pendiente), así que
+estos datos **solo se señalan, sin aprobar ni suspender**.
+
+**Condiciones de la medición:**
+- Servidor compilado en release, en un entorno de 2 núcleos con MariaDB 10.11 en la misma máquina
+  y el pool por defecto (`AMASON_BD_MAX_CONEXIONES=10`).
+- Datos sembrados con `tools/qa_rendimiento.py`: 5.000 clientes, 50 usuarios y 9.800 correos.
+
+**Servidor:**
+- Binario de 15 MB.
+- Arranque en frío hasta que responde `/salud`: 13 ms, con las migraciones ya aplicadas.
+- Memoria en reposo: 9 MB.
+
+**Listados**, 30 repeticiones cada uno, en serie:
+
+| Listado | p50 | p95 | Total |
+|---|---|---|---|
+| `clientes?pagina=1&tam=50` | 4,1 ms | 4,4 ms | 5.000 |
+| `clientes?pagina=50&tam=50` | 6,8 ms | 7,0 ms | 5.000 |
+| `clientes?buscar=Cliente 499` | 11,0 ms | 13,7 ms | 11 |
+| `clientes?estado&tipo&buscar&tam=200` | 8,9 ms | 13,1 ms | 5.000 |
+| `usuarios?pagina=1&tam=50` | 2,4 ms | 2,9 ms | 51 |
+| `auditoria?pagina=1&tam=50` | 4,2 ms | 4,6 ms | 5.238 |
+| `auditoria?accion=alta&tam=200` | 5,7 ms | 8,3 ms | 5.051 |
+
+**50 usuarios simultáneos** (RNF-04), cada uno inicia sesión y hace 5 consultas:
+
+| Medida | p50 | p95 | Máximo |
+|---|---|---|---|
+| Inicio de sesión (50 peticiones) | 347 ms | 602 ms | 612 ms |
+| Consultas (250 peticiones) | 53 ms | 415 ms | 546 ms |
+
+No hubo ningún error y la prueba duró 0,9 s en total.
+
+**A vigilar:**
+- **Memoria.** Durante los inicios de sesión simultáneos, la memoria del servidor llega a unos
+  250 MB (frente a 9 MB en reposo). Argon2id con los parámetros por defecto (ADR-0009) reserva unos
+  19 MiB por cálculo. En un servidor modesto, con varios inicios de sesión a la vez, conviene
+  limitar cuántos cálculos de contraseña se hacen en paralelo.
+- **Búsqueda de texto.** `buscar` es lo más lento: unos 11 ms con 5.000 clientes. Crece con el
+  volumen, porque no hay índice de texto. Hoy es irrelevante a esta escala (unos 300-500 clientes
+  al mes, PI-76).
+
+## 7. Qué falta por cubrir
+
+- **Frontend:** panel principal, correo y seguimiento con el backend real (hoy solo con el
+  simulado). Accesibilidad completa (contraste, lector de pantalla).
+- **Rendimiento en un portátil de gama media-baja de verdad**, cuando RNF-03 tenga criterios.
 - **Fuera de alcance:**
   - `docs` y `puntos`, porque aún no tienen rutas.
   - Los módulos que aún no existen.
   - El seguimiento por número de pedido, porque es simulado.
   - Los datos sensibles de RR. HH., DNI y firma, pendientes de validación legal (PI-112).
-  - Android y Tauri.
+  - Android, iOS y Tauri.
+  - Los textos en BD (RF-139 y RF-140), que aún no tienen backend.
 
-## 7. Recomendaciones, por prioridad
+## 8. Recomendaciones, por prioridad
 
-1. Añadir un límite de peticiones en el inicio de sesión y en `POST /correo/entrada` (QA-01 y
-   QA-02), por ejemplo una capa de `tower` por IP. Hay que justificar la dependencia en la PR
-   (RNF-03).
-2. Responder igual en la ruta pública cuando el remitente es un trabajador (QA-03).
-3. Añadir las cabeceras de seguridad con `tower-http`, que ya es dependencia (QA-04).
-4. Servir la fuente Inter desde el proyecto (QA-05) y añadir CI al frontend.
-5. Seguir con los puntos de §6.
+1. **QA-01 y QA-02:** un límite de peticiones en el inicio de sesión y en `POST /correo/entrada`,
+   por ejemplo una capa de `tower` por IP. Hay que justificar la dependencia en la PR (RNF-03).
+2. **QA-08:** registrar los esquemas que faltan en `openapi.rs` y regenerar el contrato. Es un
+   cambio pequeño y desbloquea a quien genere clientes.
+3. **QA-09:** que la interfaz use sus textos en castellano (o `detail`) en vez del `title` del
+   servidor, o que el servidor mande `title` en castellano. Con RF-139, esos textos acabarán en la
+   BD.
+4. **QA-03:** responder igual en la ruta pública cuando el remitente es un trabajador.
+5. **QA-04, QA-06 y QA-07:** cabeceras de seguridad, 422 con `campo` para consultas mal formadas y
+   405 como problema. Se puede hacer con `tower-http` y un manejador de rechazos.
+6. **QA-05:** servir la fuente Inter desde el proyecto.
+7. **Memoria con inicios de sesión simultáneos (§6):** limitar los cálculos de Argon2 en paralelo.
