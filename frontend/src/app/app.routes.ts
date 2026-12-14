@@ -47,6 +47,14 @@ export const routes: Routes = [
     loadComponent: () => import('./features/panel/panel.page').then((m) => m.PanelPage),
   },
   {
+    // Vista del repartidor: su ruta del día y registrar cada entrega con DNI y firma (PI-51, PI-52).
+    path: 'reparto',
+    title: 'Mi reparto · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'reparto.mis_entregas_registrar' },
+    loadComponent: () => import('./features/reparto/reparto.page').then((m) => m.RepartoPage),
+  },
+  {
     path: 'panel/usuarios',
     title: 'Usuarios y roles · amaSón',
     canActivate: [authGuard, permissionGuard],

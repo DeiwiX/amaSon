@@ -30,6 +30,7 @@
 
     <nav aria-label="Menú principal" class="m-tabs">
       <a class="tab" routerLink="/panel"><app-icon name="dashboard" [size]="20" />Panel</a>
+      @if (auth.canUseReparto()) { <a class="tab" routerLink="/reparto"><app-icon name="route" [size]="20" />Reparto</a> }
       @if (auth.hasPermission('envios.envios_ver')) { <a class="tab" routerLink="/panel" fragment="envios"><app-icon name="truck" [size]="20" />Envíos</a> }
       <a class="tab current" aria-current="page"><span class="tab-ic"><app-icon name="mail" [size]="20" [stroke]="2.2" />
         @if (store.inboxUnread()) { <span class="tab-badge">{{ store.inboxUnread() }}</span> }</span>Correo</a>

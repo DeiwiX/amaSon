@@ -1,0 +1,231 @@
+@if (!viewport.mobile()) { <app-side-nav [unread]="unread()" (logout)="logout()" /> }
+<div class="content">
+  <header [class.m]="viewport.mobile()">
+    <div class="hello">
+      <span class="kicker">{{ today }}</span>
+      <h1>Mi reparto</h1>
+      @if (route()) {
+        <p><app-icon name="van" [size]="15" /> {{ route()!.vehicle.model }} · {{ route()!.vehicle.plate }}</p>
+      }
+    </div>
+    @if (viewport.mobile()) {
+      <button type="button" class="m-out" (click)="load()" aria-label="Actualizar"><app-icon name="refresh" [size]="20" /></button>
+    }
+  </header>
+
+  <main>
+    @if (loadError()) {
+      <p class="error" role="alert">{{ loadError() }} <button type="button" class="link" (click)="load()">Reintentar</button></p>
+    }
+
+    @if (route() === undefined && !loadError()) {
+      <div class="card sk" aria-hidden="true"></div>
+    } @else if (route() === null) {
+      <section class="card empty anim-fade-up">
+        <app-icon name="route" [size]="28" />
+        <strong>Hoy no tienes ruta asignada</strong>
+        <span class="muted">Cuando logística te asigne una ruta aparecerá aquí con sus paradas.</span>
+      </section>
+    } @else if (route()) {
+      <section class="card summary anim-fade-up" aria-label="Progreso de la ruta">
+        <div class="sum-top">
+          <div><span class="big">{{ done() }}</span><span class="of">/ {{ stops().length }} paradas</span></div>
+          <span class="status" [attr.data-s]="route()!.status">{{ route()!.status === 'en_curso' ? 'En curso' : route()!.status === 'finalizada' ? 'Finalizada' : 'Planificada' }}</span>
+        </div>
+        <div class="bar" role="progressbar" [attr.aria-valuenow]="progress()" aria-valuemin="0" aria-valuemax="100"><span [style.width.%]="progress()"></span></div>
+        <span class="muted">{{ delivered() }} entregadas · {{ done() - delivered() }} con incidencia · {{ stops().length - done() }} pendientes</span>
+      </section>
+
+      @if (next(); as n) {
+        <section class="card next anim-fade-up" aria-label="Siguiente parada">
+          <span class="tag">Siguiente parada · {{ n.order }}</span>
+          <h2>{{ n.address.line1 }}</h2>
+          <p class="muted">{{ n.address.postalCode }} {{ n.address.city }}@if (n.address.line2) { · {{ n.address.line2 }} }</p>
+          <div class="who">
+            <span><app-icon name="user" [size]="16" /> {{ n.recipient.name ?? 'Sin destinatario' }}</span>
+            @if (n.recipient.phone) { <a [href]="'tel:' + n.recipient.phone"><app-icon name="phone" [size]="16" /> {{ n.recipient.phone }}</a> }
+            <span><app-icon name="box" [size]="16" /> {{ n.packages.length }} {{ n.packages.length === 1 ? 'paquete' : 'paquetes' }}</span>
+            <span class="muted">Hora prevista {{ time(n.eta) }}</span>
+          </div>
+          @if (n.authorized; as a) {
+            <p class="authz-line"><app-icon name="idcard" [size]="15" /> El destinatario autoriza a <strong>{{ a.name }}</strong> ({{ relationLabels[a.relation].toLowerCase() }})</p>
+          }
+          <div class="actions">
+            @if (mapUrl(n); as url) {
+              <a class="btn ghost" [href]="url" target="_blank" rel="noopener"><app-icon name="pin" [size]="18" /> Cómo llegar</a>
+            }
+            <button type="button" class="btn primary" (click)="startDelivery(n)"><app-icon name="check" [size]="18" /> Confirmar entrega</button>
+          </div>
+        </section>
+      } @else {
+        <section class="card empty anim-fade-up">
+          <app-icon name="check" [size]="28" />
+          <strong>Ruta terminada</strong>
+          <span class="muted">Has cerrado todas las paradas. Vuelve al almacén.</span>
+        </section>
+      }
+
+      <section class="stops" aria-label="Paradas de la ruta">
+        <h3>Paradas</h3>
+        <ol>
+          @for (s of stops(); track s.id; let i = $index) {
+            <li class="card stop anim-fade-up" [class.is-next]="s.id === next()?.id" [attr.data-s]="s.status" [style.--i]="i">
+              <span class="num">{{ s.order }}</span>
+              <div class="st-body">
+                <strong>{{ s.address.line1 }}</strong>
+                <span class="muted">{{ s.recipient.name ?? '—' }} · @for (p of s.packages; track p.id) { <code>{{ p.tracking }}</code> }</span>
+                @if (s.status === 'pendiente' && s.authorized; as a) {
+                  <span class="authz-line small"><app-icon name="idcard" [size]="13" /> Autoriza a {{ short(a.name) }} ({{ relationLabels[a.relation].toLowerCase() }})</span>
+                }
+                @if (s.attempt; as a) {
+                  <span class="proof">
+                    @if (a.result === 'entregado') {
+                      <app-icon name="idcard" [size]="14" /> {{ a.receiverName }}@if (a.byAuthorization) { (autorizado) } · {{ a.docType?.toUpperCase() }} {{ a.docMasked }}
+                      · {{ a.signed ? 'Firmado' : 'No firma' }} · {{ time(a.at) }}
+                    } @else {
+                      <app-icon name="alert" [size]="14" /> {{ labels[a.result] }}@if (a.notes) { · {{ a.notes }} } · {{ time(a.at) }}
+                    }
+                  </span>
+                } @else if (s.status === 'completada') {
+                  <span class="proof muted">Entrega simulada · {{ time(s.doneAt) }}</span>
+                }
+              </div>
+              <span class="chip" [attr.data-s]="s.status">{{ s.status === 'pendiente' ? time(s.eta) : s.status === 'completada' ? 'Entregada' : s.status === 'fallida' ? 'Incidencia' : 'Anulada' }}</span>
+              @if (s.status === 'pendiente' && s.id !== next()?.id) {
+                <button type="button" class="mini" (click)="startDelivery(s)" [attr.aria-label]="'Confirmar parada ' + s.order">Confirmar</button>
+              }
+            </li>
+          }
+        </ol>
+      </section>
+    }
+  </main>
+
+  @if (viewport.mobile()) {
+    <nav aria-label="Menú principal" class="m-tabs">
+      <a class="tab current" aria-current="page"><app-icon name="route" [size]="20" />Reparto</a>
+      @if (auth.canUseMail()) { <a class="tab" routerLink="/correo"><app-icon name="mail" [size]="20" />Correo</a> }
+      <a class="tab" routerLink="/panel"><app-icon name="dashboard" [size]="20" />Panel</a>
+      <button type="button" class="tab" (click)="logout()"><app-icon name="logout" [size]="20" />Salir</button>
+    </nav>
+  }
+</div>
+
+@if (open(); as stop) {
+  <div class="overlay anim-fade-in" (click)="close()"></div>
+  <form class="sheet" [class.m]="viewport.mobile()" role="dialog" aria-modal="true" aria-labelledby="dlg-title"
+        (submit)="$event.preventDefault(); submit()" (keydown.escape)="close()" novalidate>
+    <div class="sheet-head">
+      <div>
+        <span class="tag">Parada {{ stop.order }}</span>
+        <h2 id="dlg-title">Confirmar entrega</h2>
+        <p class="muted">{{ stop.address.line1 }} · @for (p of stop.packages; track p.id) { <code>{{ p.tracking }}</code> }</p>
+      </div>
+      <button type="button" class="x" (click)="close()" aria-label="Cerrar"><app-icon name="close" /></button>
+    </div>
+
+    <div class="sheet-body">
+      <fieldset>
+        <legend>Resultado</legend>
+        <div class="seg">
+          @for (r of results; track r) {
+            <label [class.on]="result() === r" [class.ok]="r === 'entregado'">
+              <input type="radio" name="result" [value]="r" [checked]="result() === r" (change)="setResult(r)" />{{ labels[r] }}
+            </label>
+          }
+        </div>
+      </fieldset>
+
+      @if (delivering()) {
+        <fieldset>
+          <legend>Quién recibe</legend>
+          <div class="seg two">
+            <label [class.on]="isRecipient()"><input type="radio" name="who" [checked]="isRecipient()" (change)="setRecipient(true)" />El destinatario</label>
+            <label [class.on]="!isRecipient()"><input type="radio" name="who" [checked]="!isRecipient()" (change)="setRecipient(false)" />Otra persona</label>
+          </div>
+          @if (!isRecipient()) {
+            @if (stop.authorized; as a) {
+              <div class="authz ok" role="status">
+                <app-icon name="check" [size]="18" />
+                <div>
+                  <strong>Autorizada por el destinatario: {{ a.name }}</strong>
+                  <span>{{ relationLabels[a.relation] }} · {{ docLabels[a.docType] }} {{ a.docMasked }}@if (a.notes) { · «{{ a.notes }}» }</span>
+                  <small>Pide su documento: tiene que coincidir con el autorizado.</small>
+                </div>
+              </div>
+            } @else {
+              <div class="authz warn" role="alert">
+                <app-icon name="alert" [size]="18" />
+                <div>
+                  <strong>El destinatario no ha autorizado a nadie</strong>
+                  <span>Solo puede recibirlo otra persona (un vecino, un familiar…) si el destinatario la autoriza con su documento.</span>
+                  @if (stop.absenceNoticeAt) {
+                    <small class="waiting"><span class="spin" aria-hidden="true"></span> Aviso enviado a las {{ time(stop.absenceNoticeAt) }}. Esperando a que autorice a alguien…</small>
+                  }
+                  <button type="button" class="mini" (click)="notifyRecipient()" [disabled]="notifying()">
+                    {{ notifying() ? 'Avisando…' : stop.absenceNoticeAt ? 'Avisar otra vez' : 'Avisar al destinatario' }}
+                  </button>
+                </div>
+              </div>
+            }
+            @if (show('receiverIsRecipient') && stop.authorized) { <small class="err">{{ show('receiverIsRecipient') }}</small> }
+          }
+          <label class="field">
+            <span>Nombre y apellidos</span>
+            <input type="text" autocomplete="off" [value]="receiverName()" (input)="edit('receiverName', () => receiverName.set($any($event.target).value))"
+                   [class.bad]="show('receiverName')" [attr.aria-invalid]="!!show('receiverName')" />
+            @if (show('receiverName'); as e) { <small class="err">{{ e }}</small> }
+          </label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Documento de identidad</legend>
+          <div class="doc">
+            <label class="field type">
+              <span>Tipo</span>
+              <select [value]="docType()" (change)="edit('docNumber', () => docType.set($any($event.target).value))">
+                <option value="dni">DNI</option>
+                <option value="nie">NIE</option>
+                <option value="pasaporte">Pasaporte</option>
+              </select>
+            </label>
+            <label class="field grow">
+              <span>Número</span>
+              <input type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text"
+                     [placeholder]="docType() === 'dni' ? '12345678Z' : docType() === 'nie' ? 'X1234567L' : 'PAA000000'"
+                     [value]="docNumber()" (input)="edit('docNumber', () => docNumber.set($any($event.target).value.toUpperCase()))"
+                     [class.bad]="show('docNumber')" [attr.aria-invalid]="!!show('docNumber')" />
+            </label>
+          </div>
+          @if (show('docNumber'); as e) { <small class="err">{{ e }}</small> }
+          <small class="muted">Compruébalo con el documento original. Solo se guarda para la prueba de entrega.</small>
+        </fieldset>
+
+        <fieldset>
+          <legend>Firma del cliente</legend>
+          <app-signature-pad [disabled]="refused()" [invalid]="!!show('signature')" (signed)="edit('signature', () => signature.set($event))" />
+          @if (show('signature'); as e) { <small class="err">{{ e }}</small> }
+          <label class="check"><input type="checkbox" [checked]="refused()" (change)="edit('signature', () => refused.set($any($event.target).checked))" /> El cliente se niega a firmar</label>
+        </fieldset>
+      }
+
+      <label class="field">
+        <span>Observaciones @if (!(delivering() && refused()) && result() !== 'otro') { <em>(opcional)</em> }</span>
+        <textarea rows="2" maxlength="1000" [value]="notes()" (input)="edit('notes', () => notes.set($any($event.target).value))"
+                  [class.bad]="show('notes')" [placeholder]="delivering() ? 'Por ejemplo: entregado al portero' : 'Por ejemplo: aviso dejado en el buzón'"></textarea>
+        @if (show('notes'); as e) { <small class="err">{{ e }}</small> }
+      </label>
+
+      @if (formError()) { <p class="error" role="alert">{{ formError() }}</p> }
+    </div>
+
+    <div class="sheet-foot">
+      <button type="button" class="btn ghost" (click)="close()" [disabled]="sending()">Cancelar</button>
+      <button type="submit" class="btn primary" [disabled]="sending() || (tried() && !valid())">
+        {{ sending() ? 'Guardando…' : delivering() ? 'Confirmar entrega' : 'Registrar incidencia' }}
+      </button>
+    </div>
+  </form>
+}
+
+@if (toast()) { <div class="toast anim-pop-in" role="status">{{ toast() }}</div> }

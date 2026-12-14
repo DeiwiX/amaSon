@@ -1,0 +1,96 @@
+<section class="card auth anim-fade-up" [class.urgent]="urgent() && !authorization().current" aria-labelledby="auth-h">
+  <div class="auth-head">
+    <span class="big-ic"><app-icon [name]="authorization().current ? 'check' : 'people'" [size]="22" /></span>
+    <div class="grow">
+      @if (authorization().current; as c) {
+        <h2 id="auth-h">Puede recibirlo otra persona</h2>
+        <p>Has autorizado a <strong>{{ c.name }}</strong> ({{ relationLabels[c.relation].toLowerCase() }}) ·
+          {{ docLabels[c.docType] }} {{ c.docMasked }}. Tendrá que enseñar ese documento y firmar al recibirlo.</p>
+      } @else if (urgent()) {
+        <h2 id="auth-h">El repartidor está en tu puerta</h2>
+        <p>No ha podido entregarte el paquete. Si un vecino o un familiar puede recogerlo ahora, autorízalo aquí con su documento.</p>
+      } @else {
+        <h2 id="auth-h">¿No vas a estar en casa?</h2>
+        <p>Autoriza a otra persona (un vecino, un familiar…) a recibir el paquete. Solo se lo entregaremos a ella si enseña el documento que indiques.</p>
+      }
+    </div>
+    @if (mode() === 'idle') {
+      <div class="head-actions">
+        @if (authorization().current) {
+          <button type="button" class="btn ghost" (click)="open('form')">Cambiar</button>
+          <button type="button" class="btn ghost danger" (click)="open('revoke')">Anular</button>
+        } @else {
+          <button type="button" class="btn primary" (click)="open('form')"><app-icon name="idcard" [size]="18" /> Autorizar a otra persona</button>
+        }
+      </div>
+    }
+  </div>
+
+  @if (done()) { <p class="ok" role="status"><app-icon name="check" [size]="16" /> {{ done() }}</p> }
+
+  @if (mode() !== 'idle') {
+    <form class="auth-form" (submit)="$event.preventDefault(); submit()" novalidate>
+      <label class="field">
+        <span>Código de verificación</span>
+        <input type="text" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" placeholder="V0000"
+               [value]="verificationCode()" (input)="edit('verificationCode', () => verificationCode.set($any($event.target).value))"
+               [class.bad]="show('verificationCode')" [attr.aria-invalid]="!!show('verificationCode')" />
+        @if (show('verificationCode'); as e) { <small class="err">{{ e }}</small> }
+        @else { <small class="muted">Lo tienes en el aviso que te enviamos por correo. Así sabemos que eres tú.</small> }
+      </label>
+
+      @if (mode() === 'form') {
+        <div class="row">
+          <label class="field grow">
+            <span>Nombre y apellidos de quien lo recibe</span>
+            <input type="text" autocomplete="off" [value]="name()" (input)="edit('name', () => name.set($any($event.target).value))"
+                   [class.bad]="show('name')" [attr.aria-invalid]="!!show('name')" />
+            @if (show('name'); as e) { <small class="err">{{ e }}</small> }
+          </label>
+          <label class="field rel">
+            <span>Es tu…</span>
+            <select [value]="relation()" (change)="relation.set($any($event.target).value)">
+              @for (r of relations; track r[0]) { <option [value]="r[0]">{{ r[1] }}</option> }
+            </select>
+          </label>
+        </div>
+        <div class="row">
+          <label class="field type">
+            <span>Documento</span>
+            <select [value]="docType()" (change)="edit('docNumber', () => docType.set($any($event.target).value))">
+              @for (d of docs; track d[0]) { <option [value]="d[0]">{{ d[1] }}</option> }
+            </select>
+          </label>
+          <label class="field grow">
+            <span>Número</span>
+            <input type="text" class="mono" autocomplete="off" autocapitalize="characters" spellcheck="false" [placeholder]="placeholders[docType()]"
+                   [value]="docNumber()" (input)="edit('docNumber', () => docNumber.set($any($event.target).value.toUpperCase()))"
+                   [class.bad]="show('docNumber')" [attr.aria-invalid]="!!show('docNumber')" />
+            @if (show('docNumber'); as e) { <small class="err">{{ e }}</small> }
+          </label>
+        </div>
+        <label class="field">
+          <span>Indicaciones para el repartidor <em>(opcional)</em></span>
+          <input type="text" maxlength="255" placeholder="Por ejemplo: 2º B, puerta de enfrente" [value]="notes()" (input)="notes.set($any($event.target).value)" />
+        </label>
+        <label class="check">
+          <input type="checkbox" [checked]="consent()" (change)="edit('consent', () => consent.set($any($event.target).checked))" />
+          Esta persona sabe que recogerá el paquete y que tendrá que enseñar su documento y firmar.
+        </label>
+        @if (show('consent'); as e) { <small class="err">{{ e }}</small> }
+      } @else {
+        <p class="muted">Para anular la autorización, escribe el código del aviso. Después solo podrás recibirlo tú.</p>
+      }
+
+      @if (formError()) { <p class="error" role="alert">{{ formError() }}</p> }
+      <div class="foot">
+        <button type="button" class="btn ghost" (click)="cancel()" [disabled]="sending()">Cancelar</button>
+        <button type="submit" class="btn" [class.primary]="mode() === 'form'" [class.danger-solid]="mode() === 'revoke'"
+                [disabled]="sending() || (tried() && !valid())">
+          {{ sending() ? 'Guardando…' : mode() === 'form' ? 'Autorizar' : 'Anular autorización' }}
+        </button>
+      </div>
+      <p class="fine">Usamos su documento solo para comprobar quién recibe el paquete. [Provisional, pendiente de validación legal · PI-112]</p>
+    </form>
+  }
+</section>

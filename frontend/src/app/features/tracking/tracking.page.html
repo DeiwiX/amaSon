@@ -67,6 +67,10 @@
       </section>
     }
 
+    @if (t.authorization?.canAuthorize) {
+      <app-authorize-card [code]="t.orderNumber" [authorization]="t.authorization" [urgent]="atDoor()" (changed)="authorizationChanged($event)" />
+    }
+
     <section class="card timeline-card anim-fade-up" aria-labelledby="hist-h">
       <h2 id="hist-h">Historial</h2>
       <ol class="timeline">

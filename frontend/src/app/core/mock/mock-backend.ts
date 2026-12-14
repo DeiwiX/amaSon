@@ -20,6 +20,7 @@ import {
 } from '../../features/mail/data/mail.models';
 import { MOCK_MODULES, MOCK_PEDIDOS, MOCK_PASSWORD, MOCK_RECIPIENTS, MOCK_ROLES, MOCK_USERS, MockAccount, seedMessages } from './mock-data';
 import { refreshTomTomRoute } from './tomtom';
+import { MockReparto } from './mock-reparto';
 
 export type Author = { id: string; fullName: string; email: string };
 
@@ -46,6 +47,8 @@ const FOLDER_NAMES: Record<string, string> = {
 @Injectable({ providedIn: 'root' })
 export class MockBackend {
   latencyMs = 250;
+  /** Ruta del repartidor y autorizaciones de entrega (módulo `reparto`, simulado). */
+  readonly reparto = new MockReparto();
 
   private messages: Message[] = seedMessages();
   /** Simula la cookie HttpOnly amason_sesion: usuario con sesión abierta. */
@@ -58,6 +61,7 @@ export class MockBackend {
     this.sessionUserId = null;
     this.passwords.clear();
     this.seq = 0;
+    this.reparto.reset();
   }
 
   /** Para pruebas: la sesión caduca, como si el servidor hubiera borrado la cookie. */
@@ -81,7 +85,7 @@ export class MockBackend {
     }
 
     // ---- Seguimiento público [PROPUESTA: aún no está en el backend] ----
-    const pub = this.handlePublic(method, route);
+    const pub = this.handlePublic(method, route, req.body);
     if (pub) return pub;
 
     // ---- A partir de aquí, sesión obligatoria ----
@@ -109,6 +113,9 @@ export class MockBackend {
       }
     }
 
+    const rep = this.reparto.handle(method, route, req.body, perms);
+    if (rep) return rep;
+
     return this.handleMail(req, route, { id: user.id, fullName: user.fullName, email: user.email }, perms);
   }
 
@@ -116,12 +123,16 @@ export class MockBackend {
    * Seguimiento público por número de pedido, sin cuenta ni código (decisión del Product Owner del
    * 13 dic 2026, que sustituye al código por correo del PI-71). [PROPUESTA: aún no está en el backend]
    */
-  handlePublic(method: string, route: string): MockResult | null {
+  handlePublic(method: string, route: string, body: unknown = null): MockResult | null {
+    // Autorizar a otra persona a recibir el pedido (PI-51): exige el código de verificación del aviso.
+    const auth = this.reparto.handlePublic(method, route, body, (numero) => MOCK_PEDIDOS[numero]);
+    if (auth) return auth;
     const m = route.match(/^\/seguimiento\/pedidos\/([^/]+)$/);
     if (method !== 'GET' || !m) return null;
     const numero = decodeURIComponent(m[1]).toUpperCase().replace(/\s+/g, '');
     const envio = MOCK_PEDIDOS[numero];
-    return envio ? { status: 200, body: mockTracking(numero, envio) } : problem(404, 'No encontramos ningún pedido con ese número', 'no_encontrado');
+    if (!envio) return problem(404, 'No encontramos ningún pedido con ese número', 'no_encontrado');
+    return { status: 200, body: { ...withOutcome(mockTracking(numero, envio), this.reparto.outcome(envio)), authorization: this.reparto.trackingInfo(envio) } };
   }
 
   /** Correo interno simulado para el usuario `author`. [PROPUESTA: aún no está en el backend] */
@@ -440,6 +451,16 @@ function mockTracking(orderNumber: string, id: string) {
     },
     notification: live ? { sent: true, channel: 'correo', at: '2026-12-11T08:05:00Z' } : { sent: false },
   };
+}
+
+/** Si el repartidor ya cerró la parada (entregado o ausente), el seguimiento lo refleja. */
+function withOutcome(t: ReturnType<typeof mockTracking>, o: ReturnType<MockReparto['outcome']>) {
+  if (!o) return t;
+  const events = [...t.events, { status: o.delivered ? 'entregado' : 'incidencia', name: o.delivered ? 'Entregado' : 'Ausente', at: o.at, place: null, note: o.note }];
+  const off = { ...t.live, enabled: false, stopsRemaining: null, vehicle: null, destination: null, path: [], etaMinutes: null, source: null };
+  return o.delivered
+    ? { ...t, status: { code: 'entregado', name: 'Entregado', final: true }, deliveredAt: o.at, events, live: off }
+    : { ...t, status: { code: 'incidencia', name: 'Ausente · nuevo intento', final: false }, events, live: off };
 }
 
 export function problem(status: number, title: string, codigo: string, errors?: Record<string, string[]>, campo?: string): MockResult {
