@@ -20,6 +20,7 @@ npm run build
 
 ```powershell
 npm run ejecutables              # los tres; también: -- escritorio, -- web, -- android
+npm run ejecutables:apple        # en un Mac: macOS, web e iOS; también: -- macos, -- web, -- ios
 ```
 
 | Fichero en [`../ejecutables/`](../ejecutables/LEEME.md) (se sube al repositorio) | Qué es |
@@ -27,8 +28,10 @@ npm run ejecutables              # los tres; también: -- escritorio, -- web, --
 | `escritorio/amaSon-escritorio.exe` | Aplicación Tauri 2 para Windows (`src-tauri/`); necesita WebView2, incluido en Windows 11 |
 | `web/amaSon-web.exe` | Sirve la web en `127.0.0.1:4300` y abre el navegador (`ejecutable-web/`) |
 | `android/amaSon-android.apk` | La misma aplicación Tauri para Android 8 o posterior, con firma de pruebas |
+| `apple/macos/amaSon-macos.zip` y `apple/macos/amaSon-web` | La aplicación Tauri y el ejecutable web para macOS 11 o posterior (universal), con firma ad hoc |
+| `apple/ios/amaSon-ios.ipa` | La aplicación Tauri para iOS 14 o posterior, sin firmar (se firma al instalarla) |
 
 - Usan la configuración `demo-local`: el backend simulado de `environment.development.ts` va dentro y **no se conectan al servidor**. Son solo para enseñar el producto; los cambios se pierden al cerrar.
 - Son demostraciones: no cierran la decisión de plataformas (PI-72 y §10 de los requisitos).
 - Al regenerarlos, actualiza la tabla de versiones de [`../ejecutables/LEEME.md`](../ejecutables/LEEME.md) y súbelos en una PR propia.
-- Requisitos para compilar: Rust (con los destinos `aarch64-linux-android` y `armv7-linux-androideabi`), C++ de Visual Studio y, para la APK, Android SDK con NDK.
+- Requisitos para compilar: Rust (con los destinos `aarch64-linux-android` y `armv7-linux-androideabi`), C++ de Visual Studio y, para la APK, Android SDK con NDK. Los de Apple necesitan macOS con Xcode; sin Mac se compilan con el flujo «Ejecutables Apple» de GitHub Actions (`scripts/ejecutables-apple.sh`).

@@ -12,7 +12,8 @@
     "start:demo": "ng serve --configuration demo",
     "build:demo-local": "ng build --configuration demo-local",
     "tauri": "tauri",
-    "ejecutables": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/ejecutables-demo.ps1"
+    "ejecutables": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/ejecutables-demo.ps1",
+    "ejecutables:apple": "bash scripts/ejecutables-apple.sh"
   },
   "private": true,
   "packageManager": "npm@12.2.0",
