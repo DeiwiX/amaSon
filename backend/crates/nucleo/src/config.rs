@@ -7,6 +7,7 @@
 use std::collections::HashMap;
 use std::fmt;
 use std::net::SocketAddr;
+use std::path::PathBuf;
 
 use crate::errores::{ErrorNucleo, Resultado};
 
@@ -56,6 +57,9 @@ pub struct Configuracion {
     pub formato_registro: FormatoRegistro,
     /// Aplicar migraciones pendientes al arrancar.
     pub migrar_al_arrancar: bool,
+    /// Directorio de los ficheros de la gestión documental (`AMASON_DOCS_DIRECTORIO`).
+    /// Provisional hasta el almacén MinIO (D-08).
+    pub directorio_documentos: PathBuf,
 }
 
 impl Configuracion {
@@ -150,6 +154,9 @@ impl Configuracion {
             }
         };
 
+        let directorio_documentos =
+            PathBuf::from(leer("AMASON_DOCS_DIRECTORIO").unwrap_or("datos/documentos"));
+
         Ok(Self {
             entorno,
             direccion,
@@ -161,6 +168,7 @@ impl Configuracion {
             modulos_activos,
             formato_registro,
             migrar_al_arrancar,
+            directorio_documentos,
         })
     }
 }
@@ -187,6 +195,7 @@ mod pruebas {
         assert!(c.modulos_activos.is_empty());
         assert_eq!(c.formato_registro, FormatoRegistro::Texto);
         assert!(c.migrar_al_arrancar);
+        assert_eq!(c.directorio_documentos, PathBuf::from("datos/documentos"));
     }
 
     #[test]

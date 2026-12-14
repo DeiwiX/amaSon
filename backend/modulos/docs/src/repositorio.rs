@@ -4,3 +4,721 @@
 //! - Las tablas llevan el prefijo `docs_` y solo este módulo escribe en ellas.
 //! - Consultas siempre con parámetros (`.bind(...)`), nunca texto concatenado.
 //! - No se leen tablas de otros módulos: se usa su interfaz pública.
+//!
+//! Todas las funciones reciben la conexión del llamante para ejecutarse dentro de su transacción.
+
+use chrono::{DateTime, Utc};
+use nucleo::Resultado;
+use sqlx::{MySqlConnection, QueryBuilder};
+
+// ---------------------------------------------------------------------------------------------
+// Carpetas
+// ---------------------------------------------------------------------------------------------
+
+/// Carpeta tal como está guardada.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaCarpeta {
+    pub id: u64,
+    pub nombre: String,
+    pub carpeta_padre_id: Option<u64>,
+    pub departamento_id: Option<u64>,
+    pub estado: String,
+    pub en_papelera_desde: Option<DateTime<Utc>>,
+    pub creado_en: DateTime<Utc>,
+    pub creado_por: Option<u64>,
+}
+
+const SELECT_CARPETA: &str = "SELECT id, nombre, carpeta_padre_id, departamento_id, \
+     CAST(estado AS CHAR) AS estado, en_papelera_desde, creado_en, creado_por FROM docs_carpeta";
+
+/// Una carpeta por su identificador; con `bloquear`, la fila queda bloqueada hasta el final de
+/// la transacción.
+pub async fn carpeta_por_id(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    bloquear: bool,
+) -> Resultado<Option<FilaCarpeta>> {
+    let mut consulta = QueryBuilder::new(SELECT_CARPETA);
+    consulta.push(" WHERE id = ").push_bind(id);
+    if bloquear {
+        consulta.push(" FOR UPDATE");
+    }
+    Ok(consulta
+        .build_query_as::<FilaCarpeta>()
+        .fetch_optional(conexion)
+        .await?)
+}
+
+/// Filtro del listado de carpetas.
+#[derive(Debug, Clone)]
+pub struct FiltroCarpetas<'a> {
+    /// `None`: las carpetas raíz.
+    pub padre: Option<u64>,
+    pub estado: &'a str,
+    /// `None`: de cualquier departamento.
+    pub departamentos: Option<&'a [u64]>,
+}
+
+/// Subcarpetas de una carpeta (o raíces), ordenadas por nombre.
+pub async fn listar_carpetas(
+    conexion: &mut MySqlConnection,
+    filtro: &FiltroCarpetas<'_>,
+) -> Resultado<Vec<FilaCarpeta>> {
+    let mut consulta = QueryBuilder::new(SELECT_CARPETA);
+    consulta.push(" WHERE estado = ").push_bind(filtro.estado);
+    match filtro.padre {
+        Some(p) => {
+            consulta.push(" AND carpeta_padre_id = ").push_bind(p);
+        }
+        None => {
+            consulta.push(" AND carpeta_padre_id IS NULL");
+        }
+    }
+    if let Some(ids) = filtro.departamentos {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        consulta.push(" AND departamento_id IN (");
+        let mut separados = consulta.separated(", ");
+        for id in ids {
+            separados.push_bind(*id);
+        }
+        consulta.push(")");
+    }
+    consulta.push(" ORDER BY nombre, id");
+    Ok(consulta
+        .build_query_as::<FilaCarpeta>()
+        .fetch_all(conexion)
+        .await?)
+}
+
+/// Carpetas en la papelera, de los departamentos indicados (`None`: de todos).
+pub async fn carpetas_en_papelera(
+    conexion: &mut MySqlConnection,
+    departamentos: Option<&[u64]>,
+) -> Resultado<Vec<FilaCarpeta>> {
+    let mut consulta = QueryBuilder::new(SELECT_CARPETA);
+    consulta.push(" WHERE estado = 'papelera'");
+    if let Some(ids) = departamentos {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        consulta.push(" AND departamento_id IN (");
+        let mut separados = consulta.separated(", ");
+        for id in ids {
+            separados.push_bind(*id);
+        }
+        consulta.push(")");
+    }
+    consulta.push(" ORDER BY en_papelera_desde, id");
+    Ok(consulta
+        .build_query_as::<FilaCarpeta>()
+        .fetch_all(conexion)
+        .await?)
+}
+
+/// Indica si ya hay otra carpeta (en cualquier estado) con ese nombre en el mismo sitio.
+pub async fn nombre_de_carpeta_ocupado(
+    conexion: &mut MySqlConnection,
+    padre: Option<u64>,
+    nombre: &str,
+    salvo: Option<u64>,
+) -> Resultado<bool> {
+    let fila: Option<(u64,)> = sqlx::query_as(
+        "SELECT id FROM docs_carpeta WHERE padre_clave = ? AND nombre = ? AND id <> ? LIMIT 1",
+    )
+    .bind(padre.unwrap_or(0))
+    .bind(nombre)
+    .bind(salvo.unwrap_or(0))
+    .fetch_optional(conexion)
+    .await?;
+    Ok(fila.is_some())
+}
+
+/// Crea una carpeta y devuelve su identificador.
+pub async fn crear_carpeta(
+    conexion: &mut MySqlConnection,
+    nombre: &str,
+    padre: Option<u64>,
+    departamento_id: Option<u64>,
+    usuario: u64,
+) -> Resultado<u64> {
+    let r = sqlx::query(
+        "INSERT INTO docs_carpeta (nombre, carpeta_padre_id, departamento_id, creado_por) \
+         VALUES (?, ?, ?, ?)",
+    )
+    .bind(nombre)
+    .bind(padre)
+    .bind(departamento_id)
+    .bind(usuario)
+    .execute(conexion)
+    .await?;
+    Ok(r.last_insert_id())
+}
+
+/// Cambia el nombre y el sitio de una carpeta.
+pub async fn modificar_carpeta(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    nombre: &str,
+    padre: Option<u64>,
+    usuario: u64,
+) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE docs_carpeta SET nombre = ?, carpeta_padre_id = ?, \
+         actualizado_en = CURRENT_TIMESTAMP(3), actualizado_por = ? WHERE id = ?",
+    )
+    .bind(nombre)
+    .bind(padre)
+    .bind(usuario)
+    .bind(id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+/// Envía una carpeta a la papelera o la saca de ella.
+pub async fn cambiar_estado_carpeta(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    a_papelera: bool,
+    usuario: u64,
+) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE docs_carpeta SET estado = IF(?, 'papelera', 'activa'), \
+         en_papelera_desde = IF(?, CURRENT_TIMESTAMP(3), NULL), \
+         actualizado_en = CURRENT_TIMESTAMP(3), actualizado_por = ? WHERE id = ?",
+    )
+    .bind(a_papelera)
+    .bind(a_papelera)
+    .bind(usuario)
+    .bind(id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+/// Cuántas subcarpetas y cuántos documentos tiene una carpeta; con `solo_activos`, solo los que
+/// no están en la papelera.
+pub async fn contenido_de_carpeta(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    solo_activos: bool,
+) -> Resultado<(u64, u64)> {
+    let (carpetas,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM docs_carpeta WHERE carpeta_padre_id = ? \
+         AND (? = FALSE OR estado = 'activa')",
+    )
+    .bind(id)
+    .bind(solo_activos)
+    .fetch_one(&mut *conexion)
+    .await?;
+    let (documentos,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM docs_documento WHERE carpeta_id = ? \
+         AND (? = FALSE OR estado = 'activo')",
+    )
+    .bind(id)
+    .bind(solo_activos)
+    .fetch_one(conexion)
+    .await?;
+    Ok((carpetas.max(0) as u64, documentos.max(0) as u64))
+}
+
+/// Borra una carpeta vacía.
+pub async fn eliminar_carpeta(conexion: &mut MySqlConnection, id: u64) -> Resultado<()> {
+    sqlx::query("DELETE FROM docs_carpeta WHERE id = ?")
+        .bind(id)
+        .execute(conexion)
+        .await?;
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Documentos
+// ---------------------------------------------------------------------------------------------
+
+/// Documento tal como está guardado, con el tamaño de su versión actual.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaDocumento {
+    pub id: u64,
+    pub nombre: String,
+    pub carpeta_id: Option<u64>,
+    pub departamento_id: Option<u64>,
+    pub tipo_mime: String,
+    pub sensible: bool,
+    pub propiedades: Option<String>,
+    pub version_actual: u32,
+    pub estado: String,
+    pub en_papelera_desde: Option<DateTime<Utc>>,
+    pub eliminado_por: Option<u64>,
+    pub creado_en: DateTime<Utc>,
+    pub creado_por: Option<u64>,
+    pub actualizado_en: Option<DateTime<Utc>>,
+    pub actualizado_por: Option<u64>,
+    pub tamano_bytes: Option<u64>,
+}
+
+const SELECT_DOCUMENTO: &str = "SELECT d.id, d.nombre, d.carpeta_id, d.departamento_id, \
+     d.tipo_mime, d.sensible, d.propiedades, d.version_actual, CAST(d.estado AS CHAR) AS estado, \
+     d.en_papelera_desde, d.eliminado_por, d.creado_en, d.creado_por, d.actualizado_en, \
+     d.actualizado_por, v.tamano_bytes \
+     FROM docs_documento d \
+     LEFT JOIN docs_version v ON v.documento_id = d.id AND v.numero = d.version_actual";
+
+/// Un documento por su identificador; con `bloquear`, la fila queda bloqueada hasta el final
+/// de la transacción.
+pub async fn documento_por_id(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    bloquear: bool,
+) -> Resultado<Option<FilaDocumento>> {
+    let mut consulta = QueryBuilder::new(SELECT_DOCUMENTO);
+    consulta.push(" WHERE d.id = ").push_bind(id);
+    if bloquear {
+        consulta.push(" FOR UPDATE");
+    }
+    Ok(consulta
+        .build_query_as::<FilaDocumento>()
+        .fetch_optional(conexion)
+        .await?)
+}
+
+/// Filtro del listado y la búsqueda de documentos (RF-103).
+#[derive(Debug, Clone, Default)]
+pub struct FiltroDocumentos<'a> {
+    /// Solo los de esta carpeta (sin contar subcarpetas).
+    pub carpeta: Option<u64>,
+    /// `activo` o `papelera`.
+    pub estado: &'a str,
+    /// `None`: de cualquier departamento. Siempre se excluyen los documentos sin carpeta, que
+    /// son de otros módulos.
+    pub departamentos: Option<&'a [u64]>,
+    /// Documentos sensibles que puede ver: `None`, todos; `Some(ids)`, solo los de esos
+    /// departamentos.
+    pub sensibles_de: Option<&'a [u64]>,
+    /// Texto contenido en el nombre.
+    pub buscar: Option<&'a str>,
+    /// Tipo de contenido que empieza así (`application/pdf`, `image/`…).
+    pub tipo_mime: Option<&'a str>,
+    /// Vinculados a este registro de negocio.
+    pub vinculo: Option<(&'a str, u64)>,
+    /// Con esta propiedad (ruta JSON `$."clave"`) y, si se da, este valor.
+    pub propiedad: Option<(&'a str, Option<&'a str>)>,
+    pub limite: u32,
+    pub desplazamiento: u64,
+}
+
+fn filtrar_documentos(consulta: &mut QueryBuilder<sqlx::MySql>, f: &FiltroDocumentos<'_>) {
+    consulta
+        .push(" WHERE d.carpeta_id IS NOT NULL AND d.estado = ")
+        .push_bind(f.estado);
+    if let Some(c) = f.carpeta {
+        consulta.push(" AND d.carpeta_id = ").push_bind(c);
+    }
+    if let Some(ids) = f.departamentos {
+        if ids.is_empty() {
+            consulta.push(" AND FALSE");
+        } else {
+            consulta.push(" AND d.departamento_id IN (");
+            let mut separados = consulta.separated(", ");
+            for id in ids {
+                separados.push_bind(*id);
+            }
+            consulta.push(")");
+        }
+    }
+    if let Some(ids) = f.sensibles_de {
+        consulta.push(" AND (d.sensible = FALSE");
+        if !ids.is_empty() {
+            consulta.push(" OR d.departamento_id IN (");
+            let mut separados = consulta.separated(", ");
+            for id in ids {
+                separados.push_bind(*id);
+            }
+            consulta.push(")");
+        }
+        consulta.push(")");
+    }
+    if let Some(t) = f.buscar {
+        consulta
+            .push(" AND d.nombre LIKE CONCAT('%', ")
+            .push_bind(t)
+            .push(", '%')");
+    }
+    if let Some(t) = f.tipo_mime {
+        consulta
+            .push(" AND d.tipo_mime LIKE CONCAT(")
+            .push_bind(t)
+            .push(", '%')");
+    }
+    if let Some((entidad, id)) = f.vinculo {
+        consulta
+            .push(" AND EXISTS (SELECT 1 FROM docs_vinculo x WHERE x.documento_id = d.id AND x.entidad = ")
+            .push_bind(entidad)
+            .push(" AND x.entidad_id = ")
+            .push_bind(id)
+            .push(")");
+    }
+    if let Some((ruta, valor)) = f.propiedad {
+        match valor {
+            Some(v) => {
+                consulta
+                    .push(" AND JSON_UNQUOTE(JSON_EXTRACT(d.propiedades, ")
+                    .push_bind(ruta)
+                    .push(")) = ")
+                    .push_bind(v);
+            }
+            None => {
+                consulta
+                    .push(" AND JSON_CONTAINS_PATH(d.propiedades, 'one', ")
+                    .push_bind(ruta)
+                    .push(")");
+            }
+        }
+    }
+}
+
+/// Página de documentos que cumplen el filtro, por nombre, y el total.
+pub async fn listar_documentos(
+    conexion: &mut MySqlConnection,
+    filtro: &FiltroDocumentos<'_>,
+) -> Resultado<(Vec<FilaDocumento>, u64)> {
+    let mut contar = QueryBuilder::new("SELECT COUNT(*) FROM docs_documento d");
+    filtrar_documentos(&mut contar, filtro);
+    let (total,): (i64,) = contar.build_query_as().fetch_one(&mut *conexion).await?;
+
+    let mut consulta = QueryBuilder::new(SELECT_DOCUMENTO);
+    filtrar_documentos(&mut consulta, filtro);
+    consulta
+        .push(" ORDER BY d.nombre, d.id LIMIT ")
+        .push_bind(filtro.limite)
+        .push(" OFFSET ")
+        .push_bind(filtro.desplazamiento);
+    let filas = consulta
+        .build_query_as::<FilaDocumento>()
+        .fetch_all(conexion)
+        .await?;
+    Ok((filas, total.max(0) as u64))
+}
+
+/// Indica si ya hay otro documento activo con ese nombre en la carpeta.
+pub async fn nombre_de_documento_ocupado(
+    conexion: &mut MySqlConnection,
+    carpeta: u64,
+    nombre: &str,
+    salvo: Option<u64>,
+) -> Resultado<bool> {
+    let fila: Option<(u64,)> = sqlx::query_as(
+        "SELECT id FROM docs_documento WHERE carpeta_id = ? AND nombre = ? \
+         AND estado = 'activo' AND id <> ? LIMIT 1",
+    )
+    .bind(carpeta)
+    .bind(nombre)
+    .bind(salvo.unwrap_or(0))
+    .fetch_optional(conexion)
+    .await?;
+    Ok(fila.is_some())
+}
+
+/// Datos de un documento nuevo.
+#[derive(Debug, Clone)]
+pub struct DatosDocumento<'a> {
+    pub nombre: &'a str,
+    pub carpeta_id: Option<u64>,
+    pub departamento_id: Option<u64>,
+    pub tipo_mime: &'a str,
+    pub sensible: bool,
+    pub propiedades: Option<&'a str>,
+}
+
+/// Crea la ficha de un documento con versión actual 1 y devuelve su identificador.
+pub async fn crear_documento(
+    conexion: &mut MySqlConnection,
+    d: &DatosDocumento<'_>,
+    usuario: u64,
+) -> Resultado<u64> {
+    let r = sqlx::query(
+        "INSERT INTO docs_documento (nombre, carpeta_id, departamento_id, tipo_mime, sensible, \
+         propiedades, version_actual, creado_por) VALUES (?, ?, ?, ?, ?, ?, 1, ?)",
+    )
+    .bind(d.nombre)
+    .bind(d.carpeta_id)
+    .bind(d.departamento_id)
+    .bind(d.tipo_mime)
+    .bind(d.sensible)
+    .bind(d.propiedades)
+    .bind(usuario)
+    .execute(conexion)
+    .await?;
+    Ok(r.last_insert_id())
+}
+
+/// Sustituye los datos editables de la ficha de un documento.
+pub async fn modificar_documento(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    d: &DatosDocumento<'_>,
+    usuario: u64,
+) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE docs_documento SET nombre = ?, carpeta_id = ?, departamento_id = ?, \
+         tipo_mime = ?, sensible = ?, propiedades = ?, actualizado_en = CURRENT_TIMESTAMP(3), \
+         actualizado_por = ? WHERE id = ?",
+    )
+    .bind(d.nombre)
+    .bind(d.carpeta_id)
+    .bind(d.departamento_id)
+    .bind(d.tipo_mime)
+    .bind(d.sensible)
+    .bind(d.propiedades)
+    .bind(usuario)
+    .bind(id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+/// Apunta la nueva versión actual y su tipo de contenido.
+pub async fn fijar_version_actual(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    numero: u32,
+    tipo_mime: &str,
+    usuario: u64,
+) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE docs_documento SET version_actual = ?, tipo_mime = ?, \
+         actualizado_en = CURRENT_TIMESTAMP(3), actualizado_por = ? WHERE id = ?",
+    )
+    .bind(numero)
+    .bind(tipo_mime)
+    .bind(usuario)
+    .bind(id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+/// Envía un documento a la papelera o lo saca de ella.
+pub async fn cambiar_estado_documento(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    a_papelera: bool,
+    usuario: u64,
+) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE docs_documento SET estado = IF(?, 'papelera', 'activo'), \
+         en_papelera_desde = IF(?, CURRENT_TIMESTAMP(3), NULL), \
+         eliminado_por = IF(?, ?, NULL), \
+         actualizado_en = CURRENT_TIMESTAMP(3), actualizado_por = ? WHERE id = ?",
+    )
+    .bind(a_papelera)
+    .bind(a_papelera)
+    .bind(a_papelera)
+    .bind(usuario)
+    .bind(usuario)
+    .bind(id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+/// Documentos en la papelera que viven en carpetas de esos departamentos (`None`: de todos).
+pub async fn documentos_en_papelera(
+    conexion: &mut MySqlConnection,
+    departamentos: Option<&[u64]>,
+) -> Resultado<Vec<FilaDocumento>> {
+    let mut consulta = QueryBuilder::new(SELECT_DOCUMENTO);
+    filtrar_documentos(
+        &mut consulta,
+        &FiltroDocumentos {
+            estado: "papelera",
+            departamentos,
+            ..Default::default()
+        },
+    );
+    consulta.push(" ORDER BY d.en_papelera_desde, d.id");
+    Ok(consulta
+        .build_query_as::<FilaDocumento>()
+        .fetch_all(conexion)
+        .await?)
+}
+
+/// Borra un documento con sus versiones y vínculos (en cascada). Devuelve las claves de sus
+/// ficheros, para borrarlos del almacén después de confirmar.
+pub async fn eliminar_documento(conexion: &mut MySqlConnection, id: u64) -> Resultado<Vec<String>> {
+    let claves: Vec<(String,)> =
+        sqlx::query_as("SELECT clave_objeto FROM docs_version WHERE documento_id = ?")
+            .bind(id)
+            .fetch_all(&mut *conexion)
+            .await?;
+    sqlx::query("DELETE FROM docs_documento WHERE id = ?")
+        .bind(id)
+        .execute(conexion)
+        .await?;
+    Ok(claves.into_iter().map(|(c,)| c).collect())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Versiones
+// ---------------------------------------------------------------------------------------------
+
+/// Versión de un documento.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaVersion {
+    pub numero: u32,
+    pub clave_objeto: String,
+    pub hash_sha256: String,
+    pub tamano_bytes: u64,
+    pub subido_por: Option<u64>,
+    pub comentario: Option<String>,
+    pub creado_en: DateTime<Utc>,
+}
+
+const SELECT_VERSION: &str = "SELECT numero, clave_objeto, hash_sha256, tamano_bytes, \
+     subido_por, comentario, creado_en FROM docs_version";
+
+/// Datos de una versión nueva.
+#[derive(Debug, Clone)]
+pub struct DatosVersion<'a> {
+    pub documento_id: u64,
+    pub numero: u32,
+    pub clave_objeto: &'a str,
+    pub hash_sha256: &'a str,
+    pub tamano_bytes: u64,
+    pub comentario: Option<&'a str>,
+}
+
+/// Guarda la ficha de una versión.
+pub async fn crear_version(
+    conexion: &mut MySqlConnection,
+    v: &DatosVersion<'_>,
+    usuario: u64,
+) -> Resultado<()> {
+    sqlx::query(
+        "INSERT INTO docs_version (documento_id, numero, clave_objeto, hash_sha256, \
+         tamano_bytes, subido_por, comentario, creado_por) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(v.documento_id)
+    .bind(v.numero)
+    .bind(v.clave_objeto)
+    .bind(v.hash_sha256)
+    .bind(v.tamano_bytes)
+    .bind(usuario)
+    .bind(v.comentario)
+    .bind(usuario)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+/// Versiones de un documento, de la más reciente a la más antigua.
+pub async fn versiones(
+    conexion: &mut MySqlConnection,
+    documento_id: u64,
+) -> Resultado<Vec<FilaVersion>> {
+    let mut consulta = QueryBuilder::new(SELECT_VERSION);
+    consulta
+        .push(" WHERE documento_id = ")
+        .push_bind(documento_id)
+        .push(" ORDER BY numero DESC");
+    Ok(consulta
+        .build_query_as::<FilaVersion>()
+        .fetch_all(conexion)
+        .await?)
+}
+
+/// Una versión concreta de un documento.
+pub async fn version(
+    conexion: &mut MySqlConnection,
+    documento_id: u64,
+    numero: u32,
+) -> Resultado<Option<FilaVersion>> {
+    let mut consulta = QueryBuilder::new(SELECT_VERSION);
+    consulta
+        .push(" WHERE documento_id = ")
+        .push_bind(documento_id)
+        .push(" AND numero = ")
+        .push_bind(numero);
+    Ok(consulta
+        .build_query_as::<FilaVersion>()
+        .fetch_optional(conexion)
+        .await?)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Vínculos
+// ---------------------------------------------------------------------------------------------
+
+/// Vínculo de un documento con un registro de negocio.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaVinculo {
+    pub id: u64,
+    pub documento_id: u64,
+    pub entidad: String,
+    pub entidad_id: u64,
+    pub creado_en: DateTime<Utc>,
+    pub creado_por: Option<u64>,
+}
+
+const SELECT_VINCULO: &str =
+    "SELECT id, documento_id, entidad, entidad_id, creado_en, creado_por FROM docs_vinculo";
+
+/// Vínculos de un documento, del más antiguo al más reciente.
+pub async fn vinculos(
+    conexion: &mut MySqlConnection,
+    documento_id: u64,
+) -> Resultado<Vec<FilaVinculo>> {
+    let mut consulta = QueryBuilder::new(SELECT_VINCULO);
+    consulta
+        .push(" WHERE documento_id = ")
+        .push_bind(documento_id)
+        .push(" ORDER BY id");
+    Ok(consulta
+        .build_query_as::<FilaVinculo>()
+        .fetch_all(conexion)
+        .await?)
+}
+
+/// Un vínculo por su identificador.
+pub async fn vinculo_por_id(
+    conexion: &mut MySqlConnection,
+    id: u64,
+) -> Resultado<Option<FilaVinculo>> {
+    let mut consulta = QueryBuilder::new(SELECT_VINCULO);
+    consulta.push(" WHERE id = ").push_bind(id);
+    Ok(consulta
+        .build_query_as::<FilaVinculo>()
+        .fetch_optional(conexion)
+        .await?)
+}
+
+/// Vincula un documento con un registro. Devuelve `None` si ya estaba vinculado.
+pub async fn crear_vinculo(
+    conexion: &mut MySqlConnection,
+    documento_id: u64,
+    entidad: &str,
+    entidad_id: u64,
+    usuario: u64,
+) -> Resultado<Option<u64>> {
+    let r = sqlx::query(
+        "INSERT IGNORE INTO docs_vinculo (documento_id, entidad, entidad_id, creado_por) \
+         VALUES (?, ?, ?, ?)",
+    )
+    .bind(documento_id)
+    .bind(entidad)
+    .bind(entidad_id)
+    .bind(usuario)
+    .execute(conexion)
+    .await?;
+    Ok((r.rows_affected() > 0).then(|| r.last_insert_id()))
+}
+
+/// Borra un vínculo.
+pub async fn eliminar_vinculo(conexion: &mut MySqlConnection, id: u64) -> Resultado<()> {
+    sqlx::query("DELETE FROM docs_vinculo WHERE id = ?")
+        .bind(id)
+        .execute(conexion)
+        .await?;
+    Ok(())
+}

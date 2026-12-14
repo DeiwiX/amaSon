@@ -340,10 +340,14 @@ dependencies = [
 name = "docs"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "ident",
  "nucleo",
+ "serde_json",
+ "sha2",
  "sqlx",
  "tokio",
+ "tracing",
 ]
 
 [[package]]

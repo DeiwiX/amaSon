@@ -15,10 +15,19 @@ frontend (ADR-0010); el contrato está en `openapi/openapi.json`. Las tablas sal
 de referencia ([`docs/bd/modelo`](../docs/bd/modelo)): el esquema se cambia primero allí y después
 se añade una migración.
 
-Los módulos `docs` (gestión documental) y `terceros` (clientes, proveedores y solicitudes de
-colaboración) tienen ya sus tablas y sus permisos, con las concesiones de la matriz aprobada;
-`terceros` tiene ya las fichas de clientes y de proveedores (alta, consulta, modificación, baja y
-reactivación, en `/api/v1/terceros/clientes` y `/api/v1/terceros/proveedores`); el resto de casos de uso está por hacer. Se activan con `AMASON_MODULOS=ident,docs,terceros`.
+El módulo `docs` (gestión documental: RF-02, RF-102, RF-103, RF-106) tiene sus casos de uso en
+`/api/v1/docs/...`: carpetas por departamento (el departamento propietario decide los permisos,
+P-16), documentos de cualquier formato con versiones, propiedades libres y vínculos con registros
+de otros módulos, búsqueda combinando esos filtros, descarga con comprobación de huella, papelera de
+7 días (`docs.papelera_dias`, PI-93) y eliminación definitiva manual (P-08, RN-18). Los ficheros se
+suben tal cual en el cuerpo de la petición (hasta 100 MiB) y se guardan en el directorio
+`AMASON_DOCS_DIRECTORIO` (por defecto `datos/documentos`), **[PROVISIONAL]** hasta el almacén MinIO
+(D-08). Otros módulos guardan y leen sus ficheros (los adjuntos del correo) con `docs::interfaz`.
+
+El módulo `terceros` (clientes, proveedores y solicitudes de colaboración) tiene las fichas de
+clientes y de proveedores (alta, consulta, modificación, baja y reactivación, en
+`/api/v1/terceros/clientes` y `/api/v1/terceros/proveedores`). Se activan con
+`AMASON_MODULOS=ident,docs,terceros`.
 
 El módulo `correo` (correo corporativo y mensajería interna, RF-95 y RF-100) da a cada trabajador
 su buzón: enviar a otros trabajadores y a colaboradores validados, carpetas de entrada, enviados,

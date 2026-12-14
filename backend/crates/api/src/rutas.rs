@@ -17,7 +17,8 @@ use crate::estado::{EstadoApp, InfoModulo};
 /// Versión del servidor (la del workspace).
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// Límite de tamaño del cuerpo por defecto (10 MiB). Las subidas de documentos tendrán el suyo.
+/// Límite de tamaño del cuerpo por defecto (10 MiB). Las subidas de documentos tienen el suyo
+/// (`crate::docs::LIMITE_SUBIDA`).
 const LIMITE_CUERPO: usize = 10 * 1024 * 1024;
 
 /// Construye el router completo de la API.
@@ -28,6 +29,9 @@ pub fn router(estado: EstadoApp) -> Router {
     // Las rutas de cada módulo solo existen si el módulo está activo (ADR-0005).
     if estado.modulo_activo(::ident::CODIGO) {
         v1 = v1.nest("/ident", crate::ident::rutas());
+    }
+    if estado.modulo_activo(::docs::CODIGO) {
+        v1 = v1.nest("/docs", crate::docs::rutas());
     }
     if estado.modulo_activo(::terceros::CODIGO) {
         v1 = v1.nest("/terceros", crate::terceros::rutas());

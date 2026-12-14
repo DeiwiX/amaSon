@@ -66,3 +66,28 @@ pub async fn buscar_trabajadores(
         .map(trabajador)
         .collect())
 }
+
+/// Departamento de amaSón, con su identificador y su código.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Departamento {
+    pub id: u64,
+    pub codigo: String,
+    pub nombre: String,
+    /// `false` si está dado de baja.
+    pub de_alta: bool,
+}
+
+/// Todos los departamentos, de alta o no, por código. Sirve a los módulos que guardan el
+/// identificador del departamento y comprueban los permisos por su código (P-16).
+pub async fn departamentos(conexion: &mut MySqlConnection) -> Resultado<Vec<Departamento>> {
+    Ok(repo::departamentos(conexion)
+        .await?
+        .into_iter()
+        .map(|d| Departamento {
+            id: d.id,
+            codigo: d.codigo,
+            nombre: d.nombre,
+            de_alta: d.estado == "alta",
+        })
+        .collect())
+}

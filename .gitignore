@@ -32,6 +32,9 @@ frontend/**/src-tauri/gen/*
 !frontend/src-tauri/gen/apple/
 frontend/src-tauri/gen/apple/.tauri/
 
+# Ficheros de la gestión documental en desarrollo (AMASON_DOCS_DIRECTORIO)
+backend/**/datos/documentos/
+
 # Copias y volcados locales
 *.sql.gz
 *.dump
