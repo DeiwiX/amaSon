@@ -14,7 +14,8 @@ import { Apunte, AuditoriaApi, FiltroAuditoria } from './auditoria.api';
 export const TEXTOS = {
   titulo: 'Auditoría',
   aviso:
-    'Quién hizo qué y cuándo: altas, cambios, bajas, permisos, descargas e inicios de sesión. ' +
+    'Quién hizo qué y cuándo: altas, cambios, bajas, permisos, descargas, fichas de clientes y proveedores consultadas, ' +
+    'consultas denegadas por falta de permiso, y entradas y salidas de la sesión. ' +
     'No es un registro de cada pantalla que se abre, y del correo no se guarda el contenido ni los destinatarios. ' +
     'Tu consulta también queda apuntada.',
   vacio: 'No hay apuntes con esos filtros.',
@@ -24,7 +25,7 @@ export const TEXTOS = {
 
 /** Nombre de cada acción del servidor (nucleo::auditoria::Accion). */
 export const ACCIONES: Record<string, string> = {
-  acceso: 'Acceso',
+  acceso: 'Acceso y cierre de sesión',
   consulta: 'Consulta',
   alta: 'Alta',
   modificacion: 'Modificación',
@@ -207,6 +208,8 @@ export class AuditoriaPage {
   }
 
   protected accionDe(a: Apunte): string {
+    // El servidor apunta el cierre de sesión como «acceso» con `evento: cierre_sesion`.
+    if (a.accion === 'acceso' && a.despues?.['evento'] === 'cierre_sesion') return 'Cierre de sesión';
     return ACCIONES[a.accion] ?? a.accion;
   }
 
@@ -215,6 +218,8 @@ export class AuditoriaPage {
   }
 
   protected entidadDe(a: Apunte): string {
+    // Lecturas denegadas: el servidor guarda la ruta que se pidió (crates/api/src/denegados.rs).
+    if (a.entidad.startsWith('/')) return `Consulta de ${a.entidad}`;
     const nombre = ENTIDADES[a.entidad] ?? a.entidad;
     return a.entidadId ? `${nombre} ${a.entidadId}` : nombre;
   }

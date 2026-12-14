@@ -292,6 +292,27 @@ async fn clientes_y_proveedores_por_http() {
     assert!(r.cuerpo.get("fecha_baja").is_none());
     let r = pedir(&app, Method::GET, &ficha, Con::Bearer(&comprador), None).await;
     assert_eq!(r.status, StatusCode::FORBIDDEN);
+    // PI-94: la lectura denegada queda en la auditoría una sola vez, con la ruta y el permiso.
+    let ruta = ficha.trim_start_matches("/api/v1");
+    let apuntes: Vec<(String, String, String, Option<String>)> = sqlx::query_as(
+        "SELECT modulo, CAST(accion AS CHAR), CAST(resultado AS CHAR), valores_despues \
+         FROM nucleo_auditoria WHERE entidad = ?",
+    )
+    .bind(ruta)
+    .fetch_all(&pool)
+    .await
+    .expect("apuntes");
+    assert_eq!(apuntes.len(), 1, "{apuntes:?}");
+    let (modulo, accion, resultado, despues) = &apuntes[0];
+    assert_eq!(
+        (modulo.as_str(), accion.as_str(), resultado.as_str()),
+        ("terceros", "consulta", "denegado")
+    );
+    assert!(
+        despues
+            .as_deref()
+            .is_some_and(|d| d.contains("terceros.clientes_ver"))
+    );
     let r = pedir(
         &app,
         Method::GET,

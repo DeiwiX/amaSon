@@ -860,6 +860,10 @@ async fn sesion_contrasena_y_altas_por_http() {
     assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
     assert!(r.cuerpo["total"].as_u64().is_some_and(|n| n >= 1));
     assert_eq!(r.cuerpo["datos"][0]["departamento"], "VENT");
+    let antes: chrono::NaiveDateTime = sqlx::query_scalar("SELECT UTC_TIMESTAMP(3)")
+        .fetch_one(&pool)
+        .await
+        .expect("hora de la BD");
     let r = pedir(
         &app,
         Method::GET,
@@ -869,6 +873,17 @@ async fn sesion_contrasena_y_altas_por_http() {
     )
     .await;
     assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.cuerpo);
+    // El módulo ya apunta este intento; la capa de lecturas denegadas no lo repite.
+    let entidades: Vec<String> = sqlx::query_scalar(
+        "SELECT entidad FROM nucleo_auditoria WHERE resultado = 'denegado' \
+         AND entidad IN ('nucleo_auditoria', '/ident/auditoria') AND valores_despues LIKE '%COMP%' \
+         AND momento >= ?",
+    )
+    .bind(antes)
+    .fetch_all(&pool)
+    .await
+    .expect("apuntes");
+    assert_eq!(entidades, ["nucleo_auditoria"]);
 
     // --- Modificar y eliminar usuarios: correo y nombre; eliminar exige la baja previa (P-08).
     let r = pedir(

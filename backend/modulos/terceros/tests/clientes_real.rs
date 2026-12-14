@@ -173,6 +173,20 @@ async fn fichas_de_clientes() {
     .expect("apunte del alta");
     assert!(apunte.contains("******78Z") && !apunte.contains("12345678Z"));
     assert!(departamento.is_some());
+    // PI-94: abrir la ficha queda apuntado, con quién y qué ficha, sin copiar su contenido.
+    let (quien, departamento, despues): (Option<u64>, Option<u64>, Option<String>) =
+        sqlx::query_as(
+            "SELECT usuario_id, departamento_id, valores_despues FROM nucleo_auditoria \
+         WHERE entidad = 'terceros_cliente' AND entidad_id = ? AND accion = 'consulta' \
+         ORDER BY id DESC LIMIT 1",
+        )
+        .bind(id.to_string())
+        .fetch_one(&pool)
+        .await
+        .expect("apunte de la consulta");
+    assert_eq!(quien, Some(contable.usuario_id));
+    assert!(departamento.is_some());
+    assert!(despues.is_none());
     let r = servicio.consultar_cliente(&comprador, id).await;
     assert!(prohibido(&r), "{r:?}");
     let r = servicio.consultar_cliente(&admin, u64::MAX).await;

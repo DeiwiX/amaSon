@@ -9,7 +9,8 @@ sus tablas y sus casos de uso: inicio, renovación y cierre de sesión, bloqueo 
 listado, modificación, baja, reactivación y eliminación definitiva de usuarios, asignación de
 roles con fecha de fin, creación de roles, concesión y retirada de permisos, contraseñas, permisos
 por rol y departamento (ADR-0011) y los permisos vigentes de quien ha entrado en `GET /ident/sesion`, consulta de la auditoría por departamento y parámetros del
-sistema (`nucleo::parametros`), todo con auditoría. Sus rutas HTTP
+sistema (`nucleo::parametros`), todo con auditoría. Las lecturas denegadas (403) de cualquier módulo las apunta la capa
+`crates/api/src/denegados.rs` **[PROPUESTA]**. Sus rutas HTTP
 (`/api/v1/ident/...`, en `crates/api/src/ident.rs` y `crates/api/src/ident/`) son una propuesta pendiente de acordar con API y
 frontend (ADR-0010); el contrato está en `openapi/openapi.json`. Las tablas salen del modelo de datos
 de referencia ([`docs/bd/modelo`](../docs/bd/modelo)): el esquema se cambia primero allí y después
