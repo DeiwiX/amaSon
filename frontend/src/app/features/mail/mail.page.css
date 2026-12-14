@@ -62,7 +62,7 @@ main { flex-grow: 1; padding: 24px 28px; display: flex; min-height: 0; }
 .fab { position: absolute; right: 16px; bottom: 88px; z-index: 3; height: 56px; padding: 0 22px 0 18px; border: 0; border-radius: 18px;
   background: var(--grad-orange); color: var(--text); font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 10px;
   box-shadow: var(--sh-orange), 0 12px 24px -8px rgba(16, 41, 77, 0.45); }
-.m-tabs { flex-shrink: 0; height: 68px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: var(--grad-surface);
+.m-tabs { flex-shrink: 0; height: calc(68px + env(safe-area-inset-bottom)); display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); background: var(--grad-surface);
   border-top: 1px solid var(--border); box-shadow: 0 -6px 16px -10px rgba(16, 41, 77, 0.3); padding-bottom: env(safe-area-inset-bottom); position: relative; z-index: 2; }
 .tab { border: 0; background: transparent; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
   font-size: 11px; color: var(--text-2); text-decoration: none; }
