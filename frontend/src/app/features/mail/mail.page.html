@@ -42,7 +42,7 @@
       <button type="button" class="backdrop anim-fade-in no-press" data-no-ripple (click)="drawerOpen.set(false)" aria-label="Cerrar carpetas"></button>
       <aside class="drawer anim-drawer-in" role="dialog" aria-modal="true" aria-label="Carpetas" (keydown.escape)="drawerOpen.set(false)">
         <div class="d-user">
-          <span class="logo"><app-icon name="logo" [size]="18" [stroke]="2.2" /></span>
+          <app-logo [size]="34" />
           <span class="d-who"><strong>{{ auth.user()?.fullName }}</strong><span>{{ auth.user()?.email }}</span></span>
         </div>
         <app-folder-list class="in-drawer" (picked)="drawerOpen.set(false)" />

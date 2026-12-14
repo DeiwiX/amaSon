@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { Router } from '@angular/router';
 import { toApiError } from '../../core/api/api-error';
 import { AuthService } from '../../core/auth/auth.service';
-import { Icon } from '../../shared/icon';
+import { Logo } from '../../shared/logo';
 
 /**
  * Cambio de la contraseña propia (POST /api/v1/ident/sesion/cambiar-contrasena).
@@ -11,7 +11,7 @@ import { Icon } from '../../shared/icon';
  */
 @Component({
   selector: 'app-change-password-page',
-  imports: [Icon],
+  imports: [Logo],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrls: ['../../shared/auth-layout.css', './login.page.css'],
   templateUrl: './change-password.page.html',

@@ -4,12 +4,13 @@ import { environment } from '../../../environments/environment';
 import { toApiError } from '../../core/api/api-error';
 import { AuthService } from '../../core/auth/auth.service';
 import { Icon } from '../../shared/icon';
+import { Logo } from '../../shared/logo';
 import { PACKAGE_ID_PATTERN, PackageService } from './package.service';
 
 /** Primera pantalla de la app: seguimiento sin cuenta por número de pedido; o iniciar sesión. */
 @Component({
   selector: 'app-package-page',
-  imports: [Icon, RouterLink],
+  imports: [Icon, Logo, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrls: ['../../shared/auth-layout.css', './package.page.css'],
   templateUrl: './package.page.html',

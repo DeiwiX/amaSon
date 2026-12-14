@@ -4,12 +4,13 @@ import { environment } from '../../../environments/environment';
 import { toApiError } from '../../core/api/api-error';
 import { AuthService } from '../../core/auth/auth.service';
 import { Icon } from '../../shared/icon';
+import { Logo } from '../../shared/logo';
 import { PackageService } from '../package/package.service';
 
 /** Inicio de sesión con el backend real (POST /api/v1/ident/sesion, sesión en cookie). */
 @Component({
   selector: 'app-login-page',
-  imports: [Icon],
+  imports: [Icon, Logo],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrls: ['../../shared/auth-layout.css', './login.page.css'],
   templateUrl: './login.page.html',

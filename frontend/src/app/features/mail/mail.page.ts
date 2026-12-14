@@ -3,6 +3,7 @@ import { Router, RouterLink } from '@angular/router';
 import { roleLabel } from '../../core/auth/auth.models';
 import { AuthService } from '../../core/auth/auth.service';
 import { Icon } from '../../shared/icon';
+import { Logo } from '../../shared/logo';
 import { SideNav } from '../../shared/side-nav';
 import { Viewport } from '../../shared/viewport';
 import { ComposeWindow } from './components/compose-window';
@@ -21,7 +22,7 @@ import { PackageService } from '../package/package.service';
  */
 @Component({
   selector: 'app-mail-page',
-  imports: [Icon, FolderList, MessageList, MessageView, ComposeWindow, SideNav, RouterLink],
+  imports: [Icon, Logo, FolderList, MessageList, MessageView, ComposeWindow, SideNav, RouterLink],
   providers: [MailStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './mail.page.html',

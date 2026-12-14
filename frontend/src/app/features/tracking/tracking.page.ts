@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, injec
 import { RouterLink } from '@angular/router';
 import { toApiError } from '../../core/api/api-error';
 import { Icon } from '../../shared/icon';
+import { Logo } from '../../shared/logo';
 import { PackageService } from '../package/package.service';
 import { Journey } from './journey';
 import { LiveMap } from './live-map';
@@ -18,7 +19,7 @@ const REFRESH_MS = 4_000;
  */
 @Component({
   selector: 'app-tracking-page',
-  imports: [Icon, Journey, LiveMap, RouterLink, DatePipe],
+  imports: [Icon, Logo, Journey, LiveMap, RouterLink, DatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './tracking.page.html',
   styleUrl: './tracking.page.css',
