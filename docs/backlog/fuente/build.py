@@ -4,8 +4,8 @@ import os, re, sys, csv, html
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import datos as D
 
-VERSION = "0.2"
-FECHA = "11 de diciembre de 2026"
+VERSION = "0.3"
+FECHA = "14 de diciembre de 2026"
 DIR = os.path.dirname(os.path.abspath(__file__))
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(DIR, "backlog.pdf")
 
@@ -61,6 +61,7 @@ P("Las estimaciones se han dejado en blanco a propósito: las ponen los Develope
 h2(2, "Antes de empezar: avisos")
 P("Conforme a las reglas del proyecto, se señalan los puntos que dependen de decisiones aún abiertas o que conviene confirmar antes del primer Sprint.")
 av = [
+ ("Qué cambia respecto a la v0.2.", "El 14 de diciembre el Product Owner pide que todos los textos e imágenes de la aplicación se guarden en la base de datos y se puedan cambiar sin tocar el código (RF-139, RF-140, RN-27), y amplía el manual con capturas (RNF-10). Se añaden dos historias: la base de contenidos en P1, porque condiciona todas las pantallas, y el editor en P2; la Definition of Done exige claves en lugar de textos escritos en el código. Quedan abiertos <span class='pi'>PI-115</span> (quién edita) y <span class='pi'>PI-116</span> (alcance). Al insertar historias cambian los números HU posteriores."),
  ("Qué cambia respecto a la v0.1.", "Con las respuestas de la v0.4 se han desbloqueado el correo interno y sus cuentas (<span class='pi'>PI-86</span>, <span class='pi'>PI-87</span>, <span class='pi'>PI-90</span>), el correo externo (<span class='pi'>PI-88</span>, <span class='pi'>PI-89</span>), la consulta sin registro (<span class='pi'>PI-70</span>, <span class='pi'>PI-71</span>), los estados del pedido (<span class='pi'>PI-12</span> a <span class='pi'>PI-14</span>), almacén, rutas y fecha estimada. Las cinco historias de mensajería y buzón se han fundido en cuatro de correo interno, porque no hay un sistema de mensajes aparte (RF-100)."),
  ("El correo se simula.", "Para la entrega el correo interno y externo funciona dentro de la aplicación, sin servidor de correo real (<span class='pi'>PI-86</span>). Los avisos al cliente y al repartidor salen del propio sistema (<span class='pi'>PI-77</span>)."),
  ("Propuestas delegadas.", "Lo que se contestó con «defínelo tú» (<span class='pi'>PI-32</span>, <span class='pi'>PI-97</span>, <span class='pi'>PI-99</span>, <span class='pi'>PI-101</span> a <span class='pi'>PI-104</span>, <span class='pi'>PI-106</span>, <span class='pi'>PI-108</span>) se usa como propuesta provisional del equipo; esas historias van como <i>Provisional</i> y conviene que el cliente las revise en la Sprint Review."),

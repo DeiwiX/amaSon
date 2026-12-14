@@ -128,7 +128,8 @@ li("Motor <b>MariaDB 10.11 LTS</b>, tablas InnoDB, juego de caracteres <code>utf
    "Fechas y horas en UTC, <code>DATETIME(3)</code>.",
    "Baja lógica en las entidades maestras: <code>estado</code> alta o baja, <code>fecha_alta</code>, <code>fecha_baja</code>, <code>motivo_baja</code>. Una baja admite volver a dar de alta; el borrado definitivo es aparte (PI-98).",
    "Columnas de control en casi todas las tablas: <code>creado_en</code>, <code>creado_por</code>, <code>actualizado_en</code>, <code>actualizado_por</code>. No llevan clave ajena: la trazabilidad completa está en <code>nucleo_auditoria</code>.",
-   "DNI y firma de la prueba de entrega se guardan cifrados por campo (<code>VARBINARY</code>); la clave no está en la base de datos.")
+   "DNI y firma de la prueba de entrega se guardan cifrados por campo (<code>VARBINARY</code>); la clave no está en la base de datos.",
+   "Textos e imágenes de la aplicación en la base de datos (RF-139, RN-27): <code>nucleo_contenido_texto</code> y <code>nucleo_contenido_imagen</code>, por clave estable (<code>pantalla.elemento</code>) e idioma, con versión vigente; cada cambio guarda la versión anterior en <code>nucleo_contenido_version</code> (RF-140, RNF-08). Las imágenes de la interfaz se guardan en la propia base de datos (<code>MEDIUMBLOB</code>, máximo según <code>contenidos.imagen_max_bytes</code>), a diferencia de los documentos de negocio, que van en MinIO. Quién edita y alcance: PI-115 y PI-116.")
 h3("Reglas de claves ajenas entre módulos")
 li("Un módulo solo referencia tablas de los módulos de los que depende; el grafo de dependencias no tiene ciclos y es también el orden de creación.",
    "Toda clave ajena apunta a la clave primaria de la tabla referenciada.",

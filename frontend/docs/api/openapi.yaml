@@ -28,6 +28,7 @@ tags:
   - name: auth
   - name: mail
   - name: directory
+  - name: contenidos
 
 security:
   - bearerAuth: []
@@ -249,6 +250,97 @@ paths:
               schema:
                 type: array
                 items: { $ref: '#/components/schemas/Recipient' }
+
+  /contenidos:
+    get:
+      tags: [contenidos]
+      security: []
+      summary: '[PROPUESTA] Textos e imágenes de la aplicación de una o varias pantallas (RF-139, RN-27)'
+      description: |
+        Público (sin sesión), porque la pantalla de acceso y el seguimiento también los necesitan.
+        Devuelve la versión vigente de cada texto y la referencia de cada imagen. Responde con
+        `ETag` (huella del conjunto) para que el cliente no descargue de nuevo lo que no ha cambiado
+        (RNF-03). Esquema en `docs/bd/modelo` (`nucleo_contenido_texto`, `nucleo_contenido_imagen`).
+      parameters:
+        - { name: pantalla, in: query, required: false, schema: { type: string }, description: 'Una o varias, separadas por comas (acceso,comun). Sin ella, todas.' }
+        - { name: idioma, in: query, required: false, schema: { type: string, default: es }, description: 'Solo «es» en la primera versión (PI-113).' }
+        - { name: If-None-Match, in: header, required: false, schema: { type: string } }
+      responses:
+        '200':
+          description: Contenidos
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Contenidos' }
+        '304': { description: Sin cambios desde la huella enviada }
+  /contenidos/imagenes/{clave}:
+    get:
+      tags: [contenidos]
+      security: []
+      summary: '[PROPUESTA] Imagen de la aplicación (binario), con caché por huella'
+      parameters:
+        - { name: clave, in: path, required: true, schema: { type: string }, example: comun.logotipo }
+        - { name: idioma, in: query, required: false, schema: { type: string, default: es } }
+      responses:
+        '200':
+          description: La imagen, con `ETag` = huella SHA-256 y `Cache-Control` largo
+          content:
+            image/*: { schema: { type: string, format: binary } }
+        '404': { $ref: '#/components/responses/Problem' }
+  /contenidos/textos/{clave}:
+    put:
+      tags: [contenidos]
+      summary: '[PROPUESTA] [PROVISIONAL PI-115] Modificar un texto (RF-140). Guarda la versión anterior y audita el cambio'
+      parameters:
+        - { name: clave, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [idioma, valor, version]
+              properties:
+                idioma: { type: string, example: es }
+                valor: { type: string }
+                version: { type: integer, description: 'Versión que se editó; si ya no es la vigente, 409 (dos personas editando a la vez).' }
+                motivo: { type: string }
+      responses:
+        '200': { description: Texto actualizado con su nueva versión }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /contenidos/imagenes/{clave}/sustituir:
+    post:
+      tags: [contenidos]
+      summary: '[PROPUESTA] [PROVISIONAL PI-115] Sustituir una imagen (RF-140). Tamaño máximo: parámetro contenidos.imagen_max_bytes'
+      parameters:
+        - { name: clave, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [fichero, idioma, version, texto_alternativo]
+              properties:
+                fichero: { type: string, format: binary }
+                idioma: { type: string }
+                version: { type: integer }
+                texto_alternativo: { type: string }
+                motivo: { type: string }
+      responses:
+        '200': { description: Imagen sustituida }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '413': { $ref: '#/components/responses/Problem' }
+  /contenidos/{tipo}/{clave}/versiones:
+    get:
+      tags: [contenidos]
+      summary: '[PROPUESTA] [PROVISIONAL PI-115] Historial de un texto o imagen; restaurar una versión es otra modificación (RF-140, RNF-08)'
+      parameters:
+        - { name: tipo, in: path, required: true, schema: { type: string, enum: [textos, imagenes] } }
+        - { name: clave, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: 'Listado {datos, pagina, tam, total} de versiones (número, fecha, usuario, motivo)' }
 
 components:
   securitySchemes:
@@ -472,3 +564,23 @@ components:
         name: { type: string }
         email: { type: string, format: email }
         department: { type: [string, 'null'] }
+
+    Contenidos:
+      type: object
+      description: '[PROPUESTA] Claves con formato pantalla.elemento (RF-139).'
+      required: [idioma, textos, imagenes]
+      properties:
+        idioma: { type: string, example: es }
+        textos:
+          type: object
+          additionalProperties: { type: string }
+          example: { acceso.titulo: Entrar en amaSón, acceso.boton_entrar: Entrar }
+        imagenes:
+          type: object
+          additionalProperties:
+            type: object
+            required: [url, huella, texto_alternativo]
+            properties:
+              url: { type: string, example: /api/v1/contenidos/imagenes/comun.logotipo }
+              huella: { type: string }
+              texto_alternativo: { type: string }

@@ -11,6 +11,7 @@
 |---|---|
 | **Verificado en el repositorio** | Rutas, cuerpos y errores de `ident`, `correo` y del núcleo en `backend/openapi/openapi.json`; el correo va por `features/mail/data/correo-servidor.ts` a `/api/v1/correo/...` cuando `GET /modulos` trae `correo` sin la marca de simulado; sesión web por cookie `amason_sesion` (ADR-0009); listados `{datos, pagina, tam, total}` y errores RFC 9457 con `codigo` (ADR-0010); roles y departamentos de la migración inicial; matriz de permisos aprobada `docs/requisitos/permisos/matriz-permisos.csv` |
 | **PROVISIONAL** | Los permisos del usuario se deducen de sus roles con la matriz (ver §4), porque `GET /ident/sesion` no los devuelve. Depende de PI-67 |
+| **[PROPUESTA]** | Textos e imágenes de la aplicación servidos desde la base de datos (`/contenidos`, RF-139, RF-140; ver §7) |
 | **[PROPUESTA]** | `/mail/*` y `/directory/*` (solo los atiende el simulado, en desarrollo y en la demo) y seguimiento público por número de pedido, sin cuenta ni código (`/seguimiento/pedidos/{numero}`; decisión del 13 dic 2026 sobre el PI-71) |
 | **Pendiente en el frontend** | Formulario público «Escribir a amaSón» (`POST /api/v1/correo/entrada`, PI-86) y pantalla de la cola de solicitudes de colaboración (`/api/v1/terceros/solicitudes`, RF-98), que el backend ya tiene; adjuntos del correo (PI-90); recuperar contraseña (PI-69) |
 
@@ -95,3 +96,25 @@ npm run permisos         # regenera los permisos desde la matriz aprobada
 - [VALIDAR privacidad] Cualquiera con el ID ve la posición de la furgoneta y el recorrido. Se ocultan las demás paradas y la dirección exacta.
 
 **Paquetes de prueba del simulado:** AMS-2038 (en directo), AMS-2017 y AMS-2041.
+
+## 7. Textos e imágenes desde la base de datos (RF-139, RF-140, RN-27) [PROPUESTA]
+
+Requisito del 14 dic 2026: todo texto e imagen que ve el usuario se guarda en la base de datos y se
+cambia sin tocar el código. Modelo en `docs/bd/modelo` (`nucleo_contenido_*`), decisión en
+`docs/adr/0012-contenidos-en-base-de-datos.md` y rutas propuestas en `docs/api/openapi.yaml`
+(etiqueta `contenidos`). Hasta que el backend lo tenga, el frontend no lo aplica todavía.
+
+- **Claves, no textos.** Las plantillas no llevan texto escrito: piden `pantalla.elemento`
+  (`acceso.boton_entrar`) a un servicio de contenidos con señales, por ejemplo con una tubería
+  `{{ 'acceso.titulo' | t }}` e imágenes con `[src]="img('comun.logotipo')"` y su texto alternativo.
+- **Carga.** Al arrancar se piden las pantallas `comun` y la de la ruta (`GET /contenidos?pantalla=`);
+  se guardan en caché local con su `ETag` y solo se vuelven a descargar si cambian (RNF-03).
+- **Respaldo (RN-27).** Si el servidor no responde o falta una clave, se usa una copia de respaldo
+  incluida en la compilación, generada desde los datos iniciales de la base de datos, y se registra
+  el fallo; nunca se muestra la clave ni una pantalla vacía.
+- **Simulado y ejecutables de demostración.** El simulado sirve los contenidos desde esa misma copia,
+  porque los ejecutables no se conectan al servidor.
+- **Editor (RF-140).** Pantalla «Contenidos» por pantalla y clave, con vista previa, historial y
+  restaurar; permiso provisional `ident.contenidos_gestionar` (PI-115), todavía fuera de la matriz
+  aprobada.
+- **Idiomas.** El parámetro `idioma` queda preparado para RNF-16; en la primera versión solo `es` (PI-113).

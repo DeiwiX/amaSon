@@ -46,6 +46,49 @@ tabla("nucleo", "nucleo_auditoria", "Registro de auditoría de cambios y accesos
        "resultado ENUM('ok','denegado','error') def='ok' // Resultado."],
       indices=["momento", "entidad, entidad_id", "usuario_id, momento", "departamento_id, momento"], solo_insercion=True)
 
+tabla("nucleo", "nucleo_contenido_texto", "Textos que muestra la aplicación (títulos, menús, botones, etiquetas, ayudas, avisos), por clave e idioma. Se cambian sin tocar código (RF-139); el alcance exacto depende de PI-116.", "RF-139, RF-140, RN-27, RNF-16",
+      ["clave VARCHAR(150) // Clave estable que usa el código: pantalla.elemento, p. ej. acceso.boton_entrar.",
+       "idioma VARCHAR(10) def='es' // Código de idioma (BCP 47). En la primera versión solo 'es' (PI-113).",
+       "pantalla VARCHAR(100) // Pantalla o funcionalidad donde aparece (acceso, correo.bandeja...); agrupa los contenidos en el gestor y en el manual.",
+       "valor TEXT // Texto que se muestra. Puede llevar marcadores {nombre} que el código sustituye.",
+       "formato ENUM('plano','markdown') def='plano' // Plano o con formato sencillo (negrita, enlaces, listas).",
+       "longitud_max SMALLINT UNSIGNED? // Longitud máxima que admite la pantalla sin descuadrarse; nulo = sin límite.",
+       "descripcion VARCHAR(500)? // Dónde aparece y para qué sirve; ayuda a quien lo edita.",
+       "version INT UNSIGNED def=1 // Versión vigente; la anterior queda en nucleo_contenido_version (RNF-08)."],
+      uniques=["clave, idioma"], indices=["pantalla, idioma"], prov="PI-115, PI-116")
+
+tabla("nucleo", "nucleo_contenido_imagen", "Imágenes que muestra la aplicación (logotipos, iconos, ilustraciones, fondos), guardadas en la propia base de datos por petición del Product Owner (RF-139). Distinto de los documentos de negocio, que van en MinIO (docs).", "RF-139, RF-140, RN-27",
+      ["clave VARCHAR(150) // Clave estable que usa el código: pantalla.elemento, p. ej. comun.logotipo.",
+       "idioma VARCHAR(10) def='es' // Idioma de la imagen si lleva texto; 'es' en la primera versión (PI-113).",
+       "pantalla VARCHAR(100) // Pantalla o funcionalidad donde aparece.",
+       "datos MEDIUMBLOB // Contenido binario de la imagen.",
+       "tipo_mime ENUM('image/png','image/jpeg','image/webp','image/svg+xml') // Formato.",
+       "tamano_bytes INT UNSIGNED // Tamaño; máximo según el parámetro contenidos.imagen_max_bytes.",
+       "ancho SMALLINT UNSIGNED? // Ancho en píxeles (nulo en SVG).",
+       "alto SMALLINT UNSIGNED? // Alto en píxeles (nulo en SVG).",
+       "huella CHAR(64) // SHA-256 de datos: la aplicación la usa para guardar la imagen en caché y no descargarla de nuevo (RNF-03).",
+       "texto_alternativo VARCHAR(255) // Descripción para lectores de pantalla y si la imagen no carga.",
+       "descripcion VARCHAR(500)? // Dónde aparece y medidas recomendadas.",
+       "version INT UNSIGNED def=1 // Versión vigente; la anterior queda en nucleo_contenido_version (RNF-08)."],
+      uniques=["clave, idioma"], indices=["pantalla, idioma"], checks=["tamano_bytes > 0"], prov="PI-115, PI-116")
+
+tabla("nucleo", "nucleo_contenido_version", "Historial de cada texto e imagen: guarda la versión que se sustituye para poder consultarla y recuperarla (RF-140, RNF-08). Solo inserción.", "RF-140, RF-106, RNF-08",
+      ["tipo ENUM('texto','imagen') // Qué clase de contenido.",
+       "clave VARCHAR(150) // Clave del contenido.",
+       "idioma VARCHAR(10) // Idioma.",
+       "version INT UNSIGNED // Número de la versión guardada.",
+       "valor TEXT? // Texto de esa versión (tipo texto).",
+       "datos MEDIUMBLOB? // Imagen de esa versión (tipo imagen).",
+       "tipo_mime VARCHAR(40)? // Formato de la imagen.",
+       "huella CHAR(64)? // SHA-256 de la imagen.",
+       "texto_alternativo VARCHAR(255)? // Texto alternativo de esa versión.",
+       "momento FECHAHORA def=CURRENT_TIMESTAMP(3) // Cuándo dejó de estar vigente (UTC).",
+       "usuario_id ID? // Quién la sustituyó. Sin FK, como en nucleo_auditoria.",
+       "motivo VARCHAR(255)? // Comentario opcional del cambio."],
+      uniques=["tipo, clave, idioma, version"],
+      checks=["(tipo = 'texto' AND valor IS NOT NULL) OR (tipo = 'imagen' AND datos IS NOT NULL)"],
+      solo_insercion=True, prov="PI-115")
+
 # ============================================================================ ident
 tabla("ident", "ident_usuario", "Cuenta de acceso: empleado (cuenta corporativa), cliente registrado o comercio. Alta solo por administración, jefatura o superadministrador (PI-68).", "RF-11, RF-94, PI-68, PI-69",
       ["login VARCHAR(254) uk // Correo corporativo o correo del cliente/comercio.",

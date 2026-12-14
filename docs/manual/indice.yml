@@ -1,0 +1,26 @@
+# Índice del manual (RNF-10). estado: borrador | revisado | provisional | pendiente
+version: "0.1"
+fecha: "2026-12-14"
+capitulos:
+  - id: introduccion
+    titulo: Introducción
+    carpeta: 00-introduccion
+    fichas:
+      - { id: introduccion.contenidos, fichero: contenidos.md, titulo: "Textos e imágenes de la aplicación", estado: provisional, pi: [PI-115, PI-116] }
+  - id: seguimiento
+    titulo: Seguimiento de pedidos
+    carpeta: 01-seguimiento
+    fichas:
+      - { id: seguimiento.seguir, fichero: seguir-pedido.md, titulo: "Seguir un pedido sin cuenta", estado: borrador }
+  - id: correo
+    titulo: Correo corporativo
+    carpeta: 02-correo
+    fichas:
+      - { id: correo.escribir, fichero: escribir-correo.md, titulo: "Escribir un correo", estado: borrador }
+      - { id: correo.leer, fichero: leer-correo.md, titulo: "Leer y responder un correo", estado: borrador }
+  # Pendientes, según se entreguen las historias del backlog:
+  - { id: acceso, titulo: "Entrar en la aplicación y cambiar la contraseña", carpeta: 03-acceso, estado: pendiente }
+  - { id: panel, titulo: "Mi panel", carpeta: 04-panel, estado: pendiente }
+  - { id: usuarios, titulo: "Usuarios y roles", carpeta: 05-usuarios, estado: pendiente }
+  - { id: solicitudes, titulo: "Solicitudes de colaboración", carpeta: 06-solicitudes, estado: pendiente }
+  - { id: documentos, titulo: "Documentos", carpeta: 07-documentos, estado: pendiente }
