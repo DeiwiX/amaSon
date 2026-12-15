@@ -32,7 +32,7 @@ desde `frontend/` con `npm run ejecutables` (detalles en
 
 ## Versión actual
 
-Compilados el 15 dic 2026 desde `bea44c5` (main tras las PR 84, 86 y 87: Marketplace → Logística, con el escaparate público, la compra
+Compilados el 15 dic 2026 desde `34a86d5` (main tras las PR 84, 86, 87 y 89: barra superior común con atajos de cada pantalla según permisos; Marketplace → Logística, con el escaparate público, la compra
 que crea pedido y orden de envío, la bandeja de Logística y el seguimiento, y el recorrido sin
 callejones: acceso al Marketplace desde la portada y el panel, «Mi panel», salida del seguimiento
 y un solo «Mis pedidos»; RF-142, RF-143, RF-144, RF-26, HU-17, HU-18, RNF-01, **[PROPUESTA · RL2]**). Los
@@ -40,9 +40,9 @@ cambios del backend no les afectan, porque no se conectan a él.
 
 | Fichero | Origen | Tamaño | SHA-256 |
 |---|---|---|---|
-| `amaSon-escritorio.exe` | `bea44c5` | 16,4 MB | `dbd5f95e86a96be82aa22d96f9cb9f4ec67cf9bcc433341ed980af706145f3fd` |
-| `amaSon-web.exe` | `bea44c5` | 14,9 MB | `34fb7daa09ab1011a78ab9d7d4a61f995219b9a375469f954ab3bf8fbe544895` |
-| `amaSon-android.apk` | `bea44c5` | 35,1 MB | `6e68a7d5c4f470cedddabdf0b3ada76f0395e1012ca1aaa71c45a2a13c0e1821` |
+| `amaSon-escritorio.exe` | `34a86d5` | 16,4 MB | `3739408cacc5ebdd591eb9cee100500346a0dd7d1e52db383af467b8e1307386` |
+| `amaSon-web.exe` | `34a86d5` | 15,0 MB | `946ab1db154473427cf8fbee4c1a335d937e514f3ed6e2ab1c05f1cd43fcdc4a` |
+| `amaSon-android.apk` | `34a86d5` | 35,1 MB | `f312f644bdfa1386ff5ccf269aa303d2dc6c4f630395fbd2f2343ba21cd0677b` |
 
 Los de Apple, compilados el 14 dic 2026 en GitHub Actions (macOS, flujo «Ejecutables Apple»)
 desde `262a08b` (main tras las PR 65 y 66: gestión documental, clientes, proveedores y cuentas de empleado; sin la auditoría):
@@ -55,16 +55,16 @@ desde `262a08b` (main tras las PR 65 y 66: gestión documental, clientes, provee
 
 ### Conectados al servidor real **[PROVISIONAL · PI-72]**
 
-Compilados el 15 dic 2026 desde `bea44c5` (main tras las PR 84, 86 y 87: Marketplace, bandeja de
+Compilados el 15 dic 2026 desde `34a86d5` (main tras las PR 84, 86, 87 y 89: barra superior común, Marketplace, bandeja de
 Logística y recorrido de compra sin callejones; RF-142, RF-143, RF-144, RF-26, HU-17, HU-18). Llevan dentro la dirección del gist de quien los compiló
 (`frontend/public/conexion.local.json`, fuera del repositorio). Para enseñar la compra, el servidor
 necesita los módulos `envios` y `marketplace` en `AMASON_MODULOS` y sus migraciones aplicadas.
 
 | Fichero | Origen | Tamaño | SHA-256 |
 |---|---|---|---|
-| `conectados/escritorio/amaSon-escritorio-conectado.exe` | `bea44c5` | 16,4 MB | `145c2d3f290eb97714b3c14cbb4a2675411a0e7bcb59cd9e5f2257bf723fae93` |
-| `conectados/web/amaSon-web-conectado.exe` | `bea44c5` | 14,8 MB | `302f51c3d2af9e470f40149df15b80b8e2bb6e23c5f79c7e7777aae00335efa4` |
-| `conectados/android/amaSon-android-conectado.apk` | `bea44c5` | 35,0 MB | `cf432f2b5ab102aef9a5eaac6636597de2be559ba461f1f3db0ecb084cbc39a1` |
+| `conectados/escritorio/amaSon-escritorio-conectado.exe` | `34a86d5` | 16,4 MB | `9e65115b8d8e3785e098194854ecc3e146a6e3ef620f11b4bb4f58a7f2e38bac` |
+| `conectados/web/amaSon-web-conectado.exe` | `34a86d5` | 14,8 MB | `b01928e417091cd401168dc706d2d9a773daed417abac54492d077646c3db09b` |
+| `conectados/android/amaSon-android-conectado.apk` | `34a86d5` | 35,0 MB | `dd2e1ee9f44a27046a8e79b1db9be8f422fd727622723d39d4d86a8b102a13bc` |
 
 ## Al actualizarlos
 
