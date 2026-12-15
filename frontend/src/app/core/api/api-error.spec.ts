@@ -41,9 +41,9 @@ describe('toApiError (QA)', () => {
     expect(toApiError(e)).toBe(e);
   });
 
-  // QA-09: con el backend real, la persona ve «Unauthorized» o «Bad Request» en lugar de un
+  // QA-09 (corregido): con el backend real, la persona veía «Unauthorized» o «Bad Request» en lugar de un
   // mensaje en castellano (RNF-01). El login y la lista de usuarios muestran `title`.
-  it.skip('QA-09: el título que ve la persona está en castellano aunque el servidor mande la frase HTTP', () => {
+  it('QA-09: el título que ve la persona está en castellano aunque el servidor mande la frase HTTP', () => {
     for (const [status, title, codigo] of [
       [401, 'Unauthorized', 'no_autenticado'],
       [403, 'Forbidden', 'prohibido'],

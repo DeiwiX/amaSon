@@ -103,12 +103,12 @@ Entorno: MariaDB 10.11 local (en CI se usa `mariadb:lts`), Rust estable, Node 22
 | QA-06 | Baja | Un parámetro de consulta mal formado (`?tam=abc`, `?pagina=-1`) da 400 `consulta_no_valida`, sin `campo` y con el texto interno en inglés «Failed to deserialize query string: …». Lo esperado según ADR-0010: 422 con `campo` y detalle en castellano. | ADR-0010, RNF-01 | `qa06_parametros_mal_formados_dan_422_con_campo` |
 | QA-07 | Baja | Un método no permitido (por ejemplo `PUT /api/v1/ident/usuarios`) responde 405 sin cuerpo, en lugar de un problema RFC 9457. | ADR-0010 | `qa07_el_405_es_un_problema_rfc9457` |
 | QA-08 | Media | `openapi.json` tiene 5 referencias a esquemas que no existen: `CarpetaApi`, `EstadoAltaApi`, `EstadoFichaApi`, `EstadoSolicitudApi` y `EstadoUsuarioApi`, que son los filtros de estado y carpeta. Un cliente generado a partir del contrato falla, y el contrato no dice qué valores admiten esos filtros. Arreglo probable: registrarlos en `components(schemas(…))` de `openapi.rs`. | ADR-0003 | `qa08_el_contrato_no_tiene_referencias_colgantes` (no necesita BD) |
-| QA-09 | Media | Con el backend real, la interfaz muestra «Unauthorized», «Forbidden» o «Unprocessable Entity». El servidor pone en `title` la frase HTTP en inglés y `toApiError` usa `title` antes que sus textos en castellano; el login y la lista de usuarios lo muestran tal cual. El simulado manda castellano, así que no se ve en desarrollo. | RNF-01 | `QA-09` en `core/api/api-error.spec.ts` (`it.skip`) |
+| QA-09 | Media | **Corregido:** `toApiError` usa el `detail` en castellano cuando la respuesta viene del backend real (trae `codigo`); la prueba ya no lleva `.skip`. Era: con el backend real, la interfaz mostraba «Unauthorized», «Forbidden» o «Unprocessable Entity». El servidor pone en `title` la frase HTTP en inglés y `toApiError` usa `title` antes que sus textos en castellano; el login y la lista de usuarios lo muestran tal cual. El simulado manda castellano, así que no se ve en desarrollo. | RNF-01 | `QA-09` en `core/api/api-error.spec.ts` |
 
 **Cómo reproducirlos:**
 - **Backend:** con `AMASON_BD_URL_PRUEBAS` definida, desde `backend/`, ejecuta
   `cargo test -p api --test qa_defectos_real -- --ignored`.
-- **QA-09:** quita el `.skip` de su prueba y ejecuta `npx ng test --watch=false` desde `frontend/`.
+- **QA-09** (corregido): `npx ng test --watch=false` desde `frontend/`.
 
 Al corregir un defecto, quita su `#[ignore]` o su `.skip` en la misma PR para que la prueba quede
 como regresión.
