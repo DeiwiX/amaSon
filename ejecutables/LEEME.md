@@ -54,6 +54,20 @@ desde `262a08b` (main tras las PR 65 y 66: gestión documental, clientes, provee
 | `apple/macos/amaSon-web` | 31,3 MB | `76751c2a5eec447c0bc61eab96f84fc8bd7accf3ce442bb4a2497107f68364e7` |
 | `apple/ios/amaSon-ios.ipa` | 15,5 MB | `52aefd63f8e1d703244f38e89b7e56eadaf6f2c2cd809dd6f8ae4bd49c0b6dfb` |
 
+### Conectados al servidor real **[PROVISIONAL · PI-72]**
+
+Compilados el 15 dic 2026 desde `af19516`: main en `1369359` (PR 72, ADR-0014) más el arreglo de
+la rama `claude/arreglo-direccion-gist`, sin el cual la app no leía bien la dirección del gist y
+acababa en `127.0.0.1:8080`. Llevan dentro la dirección del gist de quien los compiló
+(`frontend/public/conexion.local.json`, fuera del repositorio). Probados en Windows con el
+servidor detrás de un túnel de Cloudflare: el de escritorio y el web encuentran solos el túnel.
+
+| Fichero | Tamaño | SHA-256 |
+|---|---|---|
+| `conectados/escritorio/amaSon-escritorio-conectado.exe` | 16,4 MB | `188debe75433037bd782588376351d3f8bf80bb1dbe79045fdf005b588f908d1` |
+| `conectados/web/amaSon-web-conectado.exe` | 14,7 MB | `b69088a0497d6b3739b5d6769259432cad5139cfa9d4c90ce3bd028013606c50` |
+| `conectados/android/amaSon-android-conectado.apk` | 34,9 MB | `22a84ffb91b7fa4413611fd76f71faeca46940d489d71994d11933acb9165dea` |
+
 ## Al actualizarlos
 
 Apple: desde un Mac, `npm run ejecutables:apple` en `frontend/`; o, sin Mac, lanzar a mano el flujo
