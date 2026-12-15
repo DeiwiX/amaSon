@@ -70,7 +70,8 @@ export class MockMarketplace {
 
   private comprar(b: PeticionCompra, usuarioId: string): MockResult {
     const cliente = this.terceros.clientes.find((c) => c.usuarioId === usuarioId && c.estado === 'alta');
-    if (!cliente) return problem(422, 'Tu cuenta no tiene ficha de cliente', 'validacion', { direccion_entrega_id: ['No tienes dirección de envío'] });
+    // Como el servidor: 409 si la cuenta no tiene ficha de cliente vinculada.
+    if (!cliente) return problem(409, 'Tu cuenta no tiene ficha de cliente', 'conflicto');
     const errors: string[] = [];
     if (!Array.isArray(b.lineas) || !b.lineas.length) errors.push('Añade al menos un artículo');
     const lineas = (b.lineas ?? []).map((l) => ({ articulo_id: String(l.articulo_id), cantidad: Number(l.cantidad) }));
@@ -99,7 +100,7 @@ export class MockMarketplace {
       usuarioId, pedido_id: pedido.id, pedido_codigo: pedido.codigo, momento: pedido.momento, numero_lineas: pedido.numero_lineas,
       total: pedido.importes.total, orden_codigo: orden.codigo, estado_envio: orden.estado, plazo_entrega: orden.plazo_entrega,
     });
-    const r: CompraConfirmada = { pedido_codigo: pedido.codigo, orden_codigo: orden.codigo, total: pedido.importes.total };
+    const r: CompraConfirmada = { pedido_id: pedido.id, plazo_entrega: orden.plazo_entrega, pedido_codigo: pedido.codigo, orden_codigo: orden.codigo, total: pedido.importes.total };
     return { status: 201, body: r };
   }
 

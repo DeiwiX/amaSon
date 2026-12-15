@@ -54,6 +54,7 @@ export const TEXTOS_MARKETPLACE = {
   'confirmar.pedido': 'Número de pedido',
   'confirmar.orden': 'Orden de envío',
   'confirmar.total': 'Total',
+  'confirmar.plazo': 'Entrega prevista',
   'confirmar.seguir': 'Seguir el pedido',
   'confirmar.mis_compras': 'Ver mis compras',
   'confirmar.vacio': 'No hay nada que confirmar: el carrito está vacío.',

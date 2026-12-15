@@ -76,6 +76,7 @@ confirmar la compra necesitas una cuenta de **cliente** con una dirección de en
 | El botón «Añadir» está apagado y pone «Agotado» | No quedan unidades libres en el almacén | Elige otro artículo o vuelve más tarde |
 | «Revisa la compra: No hay unidades suficientes de …» | Otra persona ha comprado mientras tanto | Baja la cantidad en el carrito y vuelve a confirmar |
 | «Revisa la compra» en la dirección de entrega | Tu cuenta no tiene dirección de envío | Pide a amaSón que la añada a tu ficha de cliente |
+| «Tu cuenta no tiene ficha de cliente» | La cuenta no está vinculada a una ficha de cliente | Pide a amaSón que la vincule |
 | Al pulsar «Continuar con la compra» vuelves a tu panel | Tu cuenta no es de cliente (por ejemplo, eres trabajador) | Entra con una cuenta de cliente |
 
 ## Preguntas frecuentes

@@ -9,6 +9,7 @@
       <dl class="datos">
         <dt>{{ t('confirmar.pedido') }}</dt><dd class="mono grande">{{ h.pedido_codigo }}</dd>
         <dt>{{ t('confirmar.orden') }}</dt><dd class="mono">{{ h.orden_codigo }}</dd>
+        @if (h.plazo_entrega) { <dt>{{ t('confirmar.plazo') }}</dt><dd>{{ h.plazo_entrega | date: "EEEE d 'de' MMMM" }}</dd> }
         <dt>{{ t('confirmar.total') }}</dt><dd><strong>{{ importe(h.total) }}</strong></dd>
       </dl>
       <p class="note">{{ t('confirmar.pago_ficticio') }}</p>

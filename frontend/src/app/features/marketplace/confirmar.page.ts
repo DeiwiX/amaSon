@@ -1,3 +1,4 @@
+import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { toApiError } from '../../core/api/api-error';
@@ -17,7 +18,7 @@ import { tm } from './marketplace.textos';
  */
 @Component({
   selector: 'app-confirmar-page',
-  imports: [RouterLink, Icon, MarketplaceBarra],
+  imports: [RouterLink, Icon, MarketplaceBarra, DatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './confirmar.page.html',
   styleUrl: './marketplace.css',

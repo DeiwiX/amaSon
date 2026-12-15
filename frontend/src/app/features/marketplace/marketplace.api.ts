@@ -32,12 +32,15 @@ export interface LineaCompra {
 
 export interface PeticionCompra {
   lineas: LineaCompra[];
-  /** null: la dirección de envío predeterminada del cliente. */
+  /** null: la dirección de envío predeterminada del cliente (422 en este campo si no tiene ninguna). */
   direccion_entrega_id: string | null;
 }
 
 export interface CompraConfirmada {
+  pedido_id?: string;
   pedido_codigo: string;
+  /** Fecha prevista de entrega, AAAA-MM-DD. */
+  plazo_entrega?: string | null;
   orden_codigo: string;
   total: Importe;
 }
