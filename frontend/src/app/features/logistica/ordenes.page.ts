@@ -5,6 +5,7 @@ import { toApiError } from '../../core/api/api-error';
 import { AuthService } from '../../core/auth/auth.service';
 import { Icon } from '../../shared/icon';
 import { SideNav } from '../../shared/side-nav';
+import { BarraSuperior } from '../../shared/barra-superior';
 import { Viewport } from '../../shared/viewport';
 import { PackageService } from '../package/package.service';
 import { EnviosApi, EstadoOrden, OrdenListado } from './envios.api';
@@ -18,7 +19,7 @@ const TAM = 20;
  */
 @Component({
   selector: 'app-ordenes-page',
-  imports: [Icon, SideNav, RouterLink, DatePipe],
+  imports: [Icon, SideNav, BarraSuperior, RouterLink, DatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './ordenes.page.html',
   styleUrls: ['../pedidos/pedidos.css', './logistica.css'],

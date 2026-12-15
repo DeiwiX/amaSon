@@ -6,6 +6,7 @@ import { DEPARTMENT_NAMES } from '../../core/auth/auth.models';
 import { AuthService } from '../../core/auth/auth.service';
 import { Icon } from '../../shared/icon';
 import { SideNav } from '../../shared/side-nav';
+import { BarraSuperior } from '../../shared/barra-superior';
 import { Viewport } from '../../shared/viewport';
 import { PackageService } from '../package/package.service';
 import { Apunte, AuditoriaApi, FiltroAuditoria } from './auditoria.api';
@@ -96,7 +97,7 @@ interface Empleado {
  */
 @Component({
   selector: 'app-auditoria-page',
-  imports: [Icon, SideNav, RouterLink],
+  imports: [Icon, SideNav, BarraSuperior, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './auditoria.page.html',
   styleUrls: ['../panel/users.page.css', './auditoria.page.css'],

@@ -4,6 +4,7 @@ import { toApiError } from '../../core/api/api-error';
 import { AuthService } from '../../core/auth/auth.service';
 import { Icon } from '../../shared/icon';
 import { SideNav } from '../../shared/side-nav';
+import { BarraSuperior } from '../../shared/barra-superior';
 import { Viewport } from '../../shared/viewport';
 import { PackageService } from '../package/package.service';
 import { TerceroFichaPanel } from './tercero-ficha';
@@ -25,7 +26,7 @@ export const TEXTOS: Record<TipoTercero, { titulo: string; uno: string; nuevo: s
  */
 @Component({
   selector: 'app-terceros-page',
-  imports: [Icon, SideNav, RouterLink, TerceroFichaPanel],
+  imports: [Icon, SideNav, BarraSuperior, RouterLink, TerceroFichaPanel],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './terceros.page.html',
   styleUrls: ['../panel/users.page.css', './terceros.page.css'],

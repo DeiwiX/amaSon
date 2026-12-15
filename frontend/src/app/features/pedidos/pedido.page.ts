@@ -6,6 +6,7 @@ import { toApiError } from '../../core/api/api-error';
 import { AuthService } from '../../core/auth/auth.service';
 import { Icon } from '../../shared/icon';
 import { SideNav } from '../../shared/side-nav';
+import { BarraSuperior } from '../../shared/barra-superior';
 import { Viewport } from '../../shared/viewport';
 import { PackageService } from '../package/package.service';
 import { CANAL_LABELS, ESTADOS_EN_ORDEN, ESTADO_LABELS, EstadoPedido, PedidoFicha, PedidosApi, formatImporte } from './pedidos.api';
@@ -27,7 +28,7 @@ const SIGUIENTE: Partial<Record<EstadoPedido, EstadoPedido>> = {
  */
 @Component({
   selector: 'app-pedido-page',
-  imports: [Icon, SideNav, RouterLink, DatePipe],
+  imports: [Icon, SideNav, BarraSuperior, RouterLink, DatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './pedido.page.html',
   styleUrls: ['./pedidos.css', './pedido.page.css'],

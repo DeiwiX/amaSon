@@ -5,6 +5,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { DOC_LABELS, RELATION_LABELS, normalizeDoc } from '../../shared/documento';
 import { Icon } from '../../shared/icon';
 import { SideNav } from '../../shared/side-nav';
+import { BarraSuperior } from '../../shared/barra-superior';
 import { Viewport } from '../../shared/viewport';
 import { PackageService } from '../package/package.service';
 import {
@@ -29,7 +30,7 @@ const AUTORIZACION_MS = 6_000;
  */
 @Component({
   selector: 'app-reparto-page',
-  imports: [Icon, SideNav, RouterLink, SignaturePad],
+  imports: [Icon, SideNav, BarraSuperior, RouterLink, SignaturePad],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './reparto.page.html',
   styleUrl: './reparto.page.css',
