@@ -88,6 +88,7 @@ dependencies = [
  "chrono",
  "correo",
  "docs",
+ "envios",
  "futures-util",
  "ident",
  "mail-parser",

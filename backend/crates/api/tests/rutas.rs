@@ -148,6 +148,7 @@ async fn limite_de_peticiones_por_ip() {
             sesion_por_minuto: 2,
             correo_entrada_por_minuto: 1,
             correo_entrada_por_hora: 10,
+            seguimiento_por_minuto: 0,
         }),
     );
     let pedir = |metodo: Method, ruta: &str, ip: &str| {
