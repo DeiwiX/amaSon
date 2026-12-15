@@ -17,7 +17,7 @@ version_erp: "2026-12-15"
 
 **Para qué sirve.** Para ver los artículos del catálogo de amaSón con su precio y disponibilidad,
 meterlos en el carrito y comprarlos. Al confirmar, amaSón crea el **pedido** y Logística recibe la
-**orden de envío** para llevártelo; después puedes ver en qué punto está en «Mis compras» o en el
+**orden de envío** para llevártelo; después puedes ver en qué punto está en «Mis pedidos» o en el
 seguimiento público.
 
 **Antes de empezar.** Para mirar el escaparate y llenar el carrito no hace falta cuenta. Para
@@ -58,11 +58,13 @@ confirmar la compra necesitas una cuenta de **cliente** con una dirección de en
 
    ![Compra confirmada con el número de pedido y la orden de envío](../capturas/marketplace/06-compra-confirmada.jpg)
 
-7. En «Mis compras» tienes todas tus compras, de la más reciente a la más antigua, con el estado del
-   envío («Recibida en admisión», «En preparación», «En transporte», «En reparto», «Entregada»…) y la
-   fecha prevista. Cambia cuando Logística mueve la orden. Pulsa «Seguir» para abrir el seguimiento.
+7. En «Mis pedidos» tienes todos tus pedidos, los del Marketplace y los demás, del más reciente al más
+   antiguo, con su estado y el canal («Marketplace», «Portal»…). Pulsa «Seguir el envío» para ver en
+   qué punto está («Recibida en admisión», «En preparación», «En transporte», «En reparto»,
+   «Entregada»…); cambia cuando Logística mueve la orden. Desde aquí, «Comprar en el Marketplace» te
+   devuelve al escaparate.
 
-   ![Mis compras con el estado del envío](../capturas/marketplace/07-mis-compras.jpg)
+   ![Mis pedidos con el botón de seguimiento de cada uno](../capturas/marketplace/07-mis-pedidos.jpg)
 
 8. El seguimiento enseña el recorrido y el historial del envío. Es la misma pantalla que se abre
    desde «Seguir un pedido» escribiendo el número (ver [Seguir un pedido](../01-seguimiento/seguir-pedido.md)).
@@ -91,8 +93,15 @@ dos números.
 **¿Se pierde el carrito si cierro la página?** No: se guarda en el navegador de ese equipo hasta que
 confirmas la compra o lo vacías.
 
-**¿Cuándo cambia el estado en «Mis compras»?** Cada vez que Logística mueve la orden de envío en su
+**¿Cuándo cambia el estado del envío?** Cada vez que Logística mueve la orden de envío en su
 bandeja. El aviso por correo de cada cambio es provisional (PI-122).
 
+**¿Cómo llego al Marketplace?** Desde la primera pantalla de la aplicación («¿Quieres comprar? Entra
+en el Marketplace») o, con tu cuenta, desde la opción «Marketplace» de tu panel.
+
 **¿Cómo vuelvo a mi panel desde el escaparate?** Si has iniciado sesión, pulsa «Mi panel» en la barra
-de arriba del Marketplace. Sin sesión no aparece, porque el panel es solo para cuentas.
+de arriba del Marketplace o del seguimiento. Sin sesión no aparece, porque el panel es solo para cuentas.
+En esa misma barra ves con qué cuenta has entrado y puedes «Cerrar sesión».
+
+**¿Y desde el seguimiento?** Con la sesión iniciada, el seguimiento ofrece volver a «Mis pedidos», a
+«Mi panel» o al Marketplace.

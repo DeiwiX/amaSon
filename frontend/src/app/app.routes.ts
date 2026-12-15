@@ -163,14 +163,8 @@ export const routes: Routes = [
     data: { permission: 'marketplace.comprar' },
     loadComponent: () => import('./features/marketplace/confirmar.page').then((m) => m.ConfirmarPage),
   },
-  {
-    // Compras del cliente y estado de su envío (RF-144).
-    path: 'mis-compras',
-    title: 'Mis compras · amaSón',
-    canActivate: [authGuard, permissionGuard],
-    data: { permission: 'marketplace.comprar' },
-    loadComponent: () => import('./features/marketplace/mis-compras.page').then((m) => m.MisComprasPage),
-  },
+  // «Mis compras» se unificó con «Mis pedidos» (RF-26, RF-144): las compras del Marketplace son pedidos del cliente.
+  { path: 'mis-compras', pathMatch: 'full', redirectTo: 'pedidos' },
   {
     // Bandeja de Logística: órdenes de envío del Marketplace (RF-143, RL2 §4). [PROPUESTA · RL2]
     path: 'logistica/ordenes',

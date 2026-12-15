@@ -47,7 +47,7 @@ export const APP_MODULES: AppModule[] = [
   { id: 'flota', title: 'Flota', icon: 'van', permission: 'flota.vehiculos_ver', alsoWith: ['flota.mi_vehiculo_ver'], backendModule: 'flota', group: 'operaciones' },
   { id: 'stock', title: 'Almacén', icon: 'stock', permission: 'almacen.existencias_ver', backendModule: 'almacen', group: 'operaciones' },
   { id: 'pedidos', title: 'Pedidos', icon: 'cart', permission: 'pedidos.pedidos_ver', alsoWith: ['pedidos.mis_pedidos_ver'], backendModule: 'pedidos', group: 'gestion', route: '/pedidos' },
-  { id: 'mis-compras', title: 'Mis compras', icon: 'cart', permission: 'marketplace.comprar', backendModule: 'marketplace', group: 'gestion', route: '/mis-compras' },
+  { id: 'marketplace', title: 'Marketplace', icon: 'bag', permission: 'marketplace.comprar', backendModule: 'marketplace', group: 'gestion', route: '/marketplace' },
   { id: 'compras', title: 'Compras', icon: 'bag', permission: 'compras.pedidos_ver', backendModule: 'compras', group: 'gestion' },
   { id: 'facturas', title: 'Facturación', icon: 'invoice', permission: 'facturacion.facturas_ver', alsoWith: ['facturacion.mis_facturas_ver'], backendModule: 'facturacion', group: 'gestion' },
   { id: 'documentos', title: 'Documentos', icon: 'archive', permission: 'docs.documentos_ver', backendModule: 'docs', group: 'gestion', route: '/documentos' },

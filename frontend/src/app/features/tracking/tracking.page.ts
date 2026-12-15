@@ -2,6 +2,8 @@ import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { toApiError } from '../../core/api/api-error';
+import { AuthService } from '../../core/auth/auth.service';
+import { tm } from '../marketplace/marketplace.textos';
 import { Icon } from '../../shared/icon';
 import { Logo } from '../../shared/logo';
 import { PackageService } from '../package/package.service';
@@ -31,6 +33,8 @@ export class TrackingPage {
 
   private readonly api = inject(TrackingApi);
   private readonly packages = inject(PackageService);
+  protected readonly auth = inject(AuthService);
+  protected readonly tx = tm;
 
   protected readonly refreshSeconds = REFRESH_MS / 1000;
   protected readonly refreshMs = REFRESH_MS;

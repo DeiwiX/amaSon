@@ -135,7 +135,7 @@ frontend/
         │   ├── tracking/    seguimiento público, mapa en directo, autorizar a otra persona
         │   ├── reparto/     «Mi reparto» del repartidor (paradas, entrega, firma) y escaneo de bultos
         │   ├── pedidos/     listado, detalle y alta de pedidos comerciales
-        │   ├── marketplace/ escaparate, ficha, carrito, confirmar compra y «Mis compras» [PROPUESTA · RL2]
+        │   ├── marketplace/ escaparate, ficha, carrito y confirmar compra [PROPUESTA · RL2]
         │   ├── logistica/   bandeja de órdenes de envío y su ficha con cambio de estado [PROPUESTA · RL2]
         │   ├── solicitudes/ cola de solicitudes de colaboración: responder, aceptar, rechazar
         │   ├── terceros/    clientes y proveedores: listado con filtros, ficha, alta, baja
@@ -182,7 +182,7 @@ frontend/
 | `/pedidos/:id` | Detalle con estados, importes y acciones | Igual que el listado | HU-11, RF-18 |
 | `/pedidos/nuevo` | Alta de pedido comercial | `pedidos.pedidos_crear` | HU-09, RF-18, RN-22 |
 | `/marketplace`, `/marketplace/articulo/:id`, `/marketplace/carrito` | Escaparate del Marketplace, ficha del artículo y carrito (en el navegador) | Público, sin cuenta | RF-142, HU-18, RL2 §3; **[PROPUESTA · RL2]** |
-| `/marketplace/confirmar`, `/mis-compras` | Confirmar la compra (pago ficticio; crea pedido y orden de envío) y compras del cliente con el estado de su envío | `marketplace.comprar` | RF-143, RF-144, HU-18, HU-20; **[PROPUESTA · RL2]** |
+| `/marketplace/confirmar` | Confirmar la compra (pago ficticio; crea pedido y orden de envío). Lo comprado se ve en «Mis pedidos» (`/pedidos`, con «Seguir el envío» en cada uno); `/mis-compras` redirige allí | `marketplace.comprar` | RF-143, RF-144, RF-26, HU-18, HU-20; **[PROPUESTA · RL2]** |
 | `/logistica/ordenes`, `/logistica/ordenes/:id` | Bandeja de órdenes de envío con filtro por estado y búsqueda; ficha con historial y cambio de estado | `envios.ordenes_ver` (cambiar estado: `envios.ordenes_gestionar`) | RF-143, HU-17, PI-120, PI-122; **[PROPUESTA · RL2]** |
 | `/documentos` | Gestión documental: carpetas por departamento, subir y descargar, versiones, vínculos, búsqueda y papelera (`?carpeta=<id>` abre una carpeta) | `docs.documentos_ver`; los botones según `docs.documentos_*` y el departamento de la carpeta | RF-02, RF-102, RF-103, RF-106, RF-108, RN-24, P-16, PI-93 |
 

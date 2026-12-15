@@ -1,6 +1,15 @@
 <header class="top">
   <a class="brand" routerLink="/paquete" aria-label="Consultar otro pedido"><app-logo [size]="34" />amaSón</a>
-  <a class="login" routerLink="/login"><app-icon name="user" [size]="16" />Iniciar sesión</a>
+  @if (auth.isAuthenticated()) {
+    <span class="top-links">
+      @if (auth.hasPermission('pedidos.mis_pedidos_ver') || auth.hasPermission('marketplace.comprar')) {
+        <a class="login" routerLink="/pedidos"><app-icon name="bag" [size]="16" />{{ tx('seguimiento.mis_pedidos') }}</a>
+      }
+      <a class="login" routerLink="/panel"><app-icon name="dashboard" [size]="16" />{{ tx('seguimiento.panel') }}</a>
+    </span>
+  } @else {
+    <a class="login" routerLink="/login"><app-icon name="user" [size]="16" />Iniciar sesión</a>
+  }
 </header>
 
 <main>
@@ -88,7 +97,15 @@
     <p class="actions">
       <a routerLink="/paquete">Consultar otro pedido</a>
       <span aria-hidden="true">·</span>
-      <a routerLink="/login">¿Trabajas en amaSón o tienes cuenta? Inicia sesión</a>
+      @if (auth.isAuthenticated()) {
+        @if (auth.hasPermission('pedidos.mis_pedidos_ver') || auth.hasPermission('marketplace.comprar')) {
+          <a routerLink="/pedidos">{{ tx('seguimiento.mis_pedidos') }}</a>
+          <span aria-hidden="true">·</span>
+        }
+        <a routerLink="/marketplace">{{ tx('seguimiento.escaparate') }}</a>
+      } @else {
+        <a routerLink="/login">¿Trabajas en amaSón o tienes cuenta? Inicia sesión</a>
+      }
     </p>
   }
 </main>
