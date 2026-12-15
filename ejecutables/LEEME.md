@@ -32,18 +32,16 @@ desde `frontend/` con `npm run ejecutables` (detalles en
 
 ## Versión actual
 
-El de escritorio, compilado el 15 dic 2026 desde `961e485` (main tras las PR 68 y 69: pantalla de
-auditoría por empleado, con lecturas denegadas, fichas consultadas y cierre de sesión,
-**[PROVISIONAL]** por PI-112). Los de web y Android, del 14 dic 2026 desde
-`262a08b` (main tras las PR 65 y 66: gestión documental, clientes, proveedores y cuentas de
-empleado), los de la PR 67: todavía no traen la auditoría. Los cambios del backend no les afectan,
-porque no se conectan a él.
+Compilados el 15 dic 2026 desde `fd0216b` (main tras la PR 84: Marketplace → Logística, con el
+escaparate público, la compra que crea pedido y orden de envío, «Mis compras», la bandeja de
+Logística y el seguimiento; RF-142, RF-143, RF-144, HU-17, HU-18, **[PROPUESTA · RL2]**). Los
+cambios del backend no les afectan, porque no se conectan a él.
 
 | Fichero | Origen | Tamaño | SHA-256 |
 |---|---|---|---|
-| `amaSon-escritorio.exe` | `961e485` | 17,2 MB | `6c04542e9816fde50b3398cfd1fcc11ce1d3d1ebc98f7b27c6d05209267626a1` |
-| `amaSon-web.exe` | `262a08b` | 15,5 MB | `80024abaf9766435dbffbd69e404b1768a370f857a9777cf14078a60d0e90d67` |
-| `amaSon-android.apk` | `262a08b` | 36,7 MB | `6b7e2b4fc4b40429e7921e30b4a2e93ffbf040a95227cd59aa07786ac1bd614e` |
+| `amaSon-escritorio.exe` | `fd0216b` | 16,4 MB | `36b092b70389ba01d967db1ecce3f11c67e0b1499ed5d6536c488e1e664e4db8` |
+| `amaSon-web.exe` | `fd0216b` | 14,9 MB | `ac91708260107a8cb5c5fccec48fa2d779d58019738988142584ea828a174e3d` |
+| `amaSon-android.apk` | `fd0216b` | 35,1 MB | `116516b8a83b2cb772f3b4192ff7473a8b168f00c9672ce0f636a53f1a141e02` |
 
 Los de Apple, compilados el 14 dic 2026 en GitHub Actions (macOS, flujo «Ejecutables Apple»)
 desde `262a08b` (main tras las PR 65 y 66: gestión documental, clientes, proveedores y cuentas de empleado; sin la auditoría):
@@ -56,18 +54,16 @@ desde `262a08b` (main tras las PR 65 y 66: gestión documental, clientes, provee
 
 ### Conectados al servidor real **[PROVISIONAL · PI-72]**
 
-Compilados el 15 dic 2026 desde `8bff2b6` (main tras la PR 82: pestaña «Solicitudes» y aviso por
-correo al solicitante, RF-98; trae también la búsqueda sola del túnel y los errores en castellano,
-QA-09). Llevan dentro la dirección del gist de quien los compiló (`frontend/public/conexion.local.json`,
-fuera del repositorio). Probados en Windows con el servidor detrás de un túnel de Cloudflare: el de
-escritorio encuentra solo el túnel y, con una sesión iniciada, la pestaña «Solicitudes» carga la
-cola del servidor real.
+Compilados el 15 dic 2026 desde `fd0216b` (main tras la PR 84: Marketplace y bandeja de Logística,
+RF-142, RF-143, RF-144, HU-17, HU-18). Llevan dentro la dirección del gist de quien los compiló
+(`frontend/public/conexion.local.json`, fuera del repositorio). Para enseñar la compra, el servidor
+necesita los módulos `envios` y `marketplace` en `AMASON_MODULOS` y sus migraciones aplicadas.
 
-| Fichero | Tamaño | SHA-256 |
-|---|---|---|
-| `conectados/escritorio/amaSon-escritorio-conectado.exe` | 16,4 MB | `13bcd83b46a200d22ff8e0abfcc64c16c77222e73a155c6b5281ec6b65f0a936` |
-| `conectados/web/amaSon-web-conectado.exe` | 14,7 MB | `eb7f0bb5cdf0a12ea5548899acb7fb9e7097cfffd7694d094be7cf4ce88dac03` |
-| `conectados/android/amaSon-android-conectado.apk` | 35,0 MB | `dc84dd571262189b9d335e4ed6869bacd88183ec786dbb99ec7a9adfc9cd9eac` |
+| Fichero | Origen | Tamaño | SHA-256 |
+|---|---|---|---|
+| `conectados/escritorio/amaSon-escritorio-conectado.exe` | `fd0216b` | 16,4 MB | `35a45084520d3de31beaff9d48c143e7279ee16a5f8830030648f20096f66d53` |
+| `conectados/web/amaSon-web-conectado.exe` | `fd0216b` | 14,8 MB | `5ae5f7780e2d40b3135c94635a3b80d2d3ebd9601e9e4c9575c79cf36a9c34e8` |
+| `conectados/android/amaSon-android-conectado.apk` | `fd0216b` | 35,0 MB | `d1c9c9e804874ad5cd9775614956f89c0d890ac8fbebeb1e2b573b92046536eb` |
 
 ## Al actualizarlos
 
