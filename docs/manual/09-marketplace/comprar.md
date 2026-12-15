@@ -1,0 +1,95 @@
+---
+id: marketplace.comprar
+titulo: Comprar en el Marketplace
+roles: [cualquier persona (ver el escaparate), cliente registrado (comprar)]
+requisitos: [RF-142, RF-143, RF-144, RF-26, RN-22, RNF-01]
+pi_abiertos: [PI-09, PI-112, PI-120, PI-122]
+pantallas: [escaparate, articulo, carrito, confirmar, compras]
+estado: provisional
+version_erp: "2026-12-15"
+---
+
+# Comprar en el Marketplace
+
+> [PROPUESTA · RL2] El Marketplace sale de la 2.ª reunión con Logística y está pendiente de aprobar
+> (PI-09). El pago es de demostración: no se cobra nada ni se pide tarjeta (PI-112). Las capturas
+> están hechas con datos ficticios (RF-06).
+
+**Para qué sirve.** Para ver los artículos del catálogo de amaSón con su precio y disponibilidad,
+meterlos en el carrito y comprarlos. Al confirmar, amaSón crea el **pedido** y Logística recibe la
+**orden de envío** para llevártelo; después puedes ver en qué punto está en «Mis compras» o en el
+seguimiento público.
+
+**Antes de empezar.** Para mirar el escaparate y llenar el carrito no hace falta cuenta. Para
+confirmar la compra necesitas una cuenta de **cliente** con una dirección de envío guardada.
+
+## Pasos
+
+1. Abre el escaparate (`/marketplace`). Cada artículo enseña su precio con IVA y si está
+   «Disponible», en «Últimas unidades» o «Agotado». Escribe en «Buscar artículos» para filtrar por
+   nombre o código. Pulsa «Añadir» para meter una unidad en el carrito.
+
+   ![Escaparate del Marketplace con seis artículos y su disponibilidad](../capturas/marketplace/01-escaparate.jpg)
+
+2. Si quieres más detalle, pulsa el nombre del artículo. En su ficha ves el precio sin IVA, las
+   unidades libres y puedes elegir la «Cantidad» antes de pulsar «Añadir al carrito».
+
+   ![Ficha de un artículo con la cantidad y el aviso de añadido al carrito](../capturas/marketplace/02-articulo.jpg)
+
+3. Pulsa «Carrito» arriba a la derecha (el número indica cuántas unidades llevas). Puedes cambiar la
+   cantidad de cada línea o pulsar «Quitar». El total es orientativo: el precio que vale es el que
+   fija el pedido al confirmar. Pulsa «Continuar con la compra».
+
+   ![Carrito con dos artículos y el total orientativo](../capturas/marketplace/03-carrito.jpg)
+
+4. Si no habías iniciado sesión, la aplicación te la pide. Escribe tu correo y tu contraseña de
+   cliente y pulsa «Entrar»: vuelves a la compra sin perder el carrito.
+
+   ![Inicio de sesión con la cuenta de cliente](../capturas/marketplace/04-iniciar-sesion.jpg)
+
+5. Revisa el resumen. La compra se envía a tu dirección de envío predeterminada. Pulsa
+   «Confirmar la compra».
+
+   ![Resumen de la compra antes de confirmar](../capturas/marketplace/05-confirmar.jpg)
+
+6. Verás el **número de pedido** (por ejemplo, PED-2042), el número de la **orden de envío** de
+   Logística y el total. Apunta el número de pedido: con él cualquiera puede seguir el envío sin
+   cuenta. Pulsa «Seguir el pedido» o «Ver mis compras».
+
+   ![Compra confirmada con el número de pedido y la orden de envío](../capturas/marketplace/06-compra-confirmada.jpg)
+
+7. En «Mis compras» tienes todas tus compras, de la más reciente a la más antigua, con el estado del
+   envío («Recibida en admisión», «En preparación», «En transporte», «En reparto», «Entregada»…) y la
+   fecha prevista. Cambia cuando Logística mueve la orden. Pulsa «Seguir» para abrir el seguimiento.
+
+   ![Mis compras con el estado del envío](../capturas/marketplace/07-mis-compras.jpg)
+
+8. El seguimiento enseña el recorrido y el historial del envío. Es la misma pantalla que se abre
+   desde «Seguir un pedido» escribiendo el número (ver [Seguir un pedido](../01-seguimiento/seguir-pedido.md)).
+
+   ![Seguimiento público del pedido recién comprado](../capturas/marketplace/08-seguimiento.jpg)
+
+## Qué puede salir mal
+
+| Lo que ves | Qué significa | Qué hacer |
+|---|---|---|
+| El botón «Añadir» está apagado y pone «Agotado» | No quedan unidades libres en el almacén | Elige otro artículo o vuelve más tarde |
+| «Revisa la compra: No hay unidades suficientes de …» | Otra persona ha comprado mientras tanto | Baja la cantidad en el carrito y vuelve a confirmar |
+| «Revisa la compra» en la dirección de entrega | Tu cuenta no tiene dirección de envío | Pide a amaSón que la añada a tu ficha de cliente |
+| «Tu cuenta no tiene ficha de cliente» | La cuenta no está vinculada a una ficha de cliente | Pide a amaSón que la vincule |
+| Al pulsar «Continuar con la compra» vuelves a tu panel | Tu cuenta no es de cliente (por ejemplo, eres trabajador) | Entra con una cuenta de cliente |
+
+## Preguntas frecuentes
+
+**¿Se cobra algo?** No. De momento el pago es de demostración (PI-112): no hay pasarela ni se pide
+tarjeta, y no se emite factura.
+
+**¿El pedido y el envío son lo mismo?** No (RN-22). El **pedido** recoge lo que compras y su precio;
+la **orden de envío** es el trabajo de Logística para llevártelo. Por eso la confirmación enseña los
+dos números.
+
+**¿Se pierde el carrito si cierro la página?** No: se guarda en el navegador de ese equipo hasta que
+confirmas la compra o lo vacías.
+
+**¿Cuándo cambia el estado en «Mis compras»?** Cada vez que Logística mueve la orden de envío en su
+bandeja. El aviso por correo de cada cambio es provisional (PI-122).

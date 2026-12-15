@@ -18,7 +18,8 @@ import { ClienteMock, MockTerceros } from './mock-terceros';
 
 const EUR = (centimos: number) => ({ centimos, moneda: 'EUR' });
 
-const ARTICULOS: ArticuloListado[] = [
+/** Artículos del catálogo simulado; el escaparate del Marketplace usa los mismos (mock-marketplace.ts). */
+export const ARTICULOS: ArticuloListado[] = [
   ['1', 'ART-000101', 'Auriculares inalámbricos', 3999],
   ['2', 'ART-000102', 'Funda de portátil 15"', 1890],
   ['3', 'ART-000103', 'Lámpara LED de escritorio', 2450],
@@ -173,6 +174,18 @@ export class MockPedidos {
       return { status: 204 };
     }
     return problem(405, 'Método no permitido', 'no_permitido');
+  }
+
+  /**
+   * Como pedidos::interfaz::crear_pedido_marketplace: canal «marketplace», precio e impuesto copiados
+   * del catálogo (RN-22). Lo llama solo el Marketplace simulado, que ya ha validado las líneas.
+   */
+  crearPedidoMarketplace(clienteId: string, lineas: { articulo_id: string; cantidad: number }[]): PedidoFicha {
+    const id = String(this.pedidos.length + 1);
+    const p = ficha(this.terceros.clientes, id, `PED-${this.seq++}`, clienteId, new Date().toISOString(), 'marketplace', 'en_preparacion',
+      lineas.map((l, i) => linea(i + 1, l.articulo_id, l.cantidad)));
+    this.pedidos.push(p);
+    return structuredClone(p);
   }
 
   private create(b: PedidoNuevo): MockResult {

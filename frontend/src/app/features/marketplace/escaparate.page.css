@@ -1,0 +1,10 @@
+.rejilla { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
+.articulo { display: flex; flex-direction: column; gap: 6px; padding: 14px; }
+.articulo .nombre { display: flex; flex-direction: column; gap: 10px; color: var(--navy); text-decoration: none; }
+.foto { height: 110px; border-radius: 10px; background: var(--grey-soft); color: var(--navy-2); display: flex; align-items: center; justify-content: center; }
+.articulo .primary { margin-top: 6px; }
+.ficha { display: grid; grid-template-columns: minmax(200px, 320px) 1fr; gap: 24px; }
+.ficha .foto { height: 260px; }
+.ficha .info { display: flex; flex-direction: column; gap: 8px; }
+.ficha .info .acciones { align-items: end; }
+@media (max-width: 720px) { .ficha { grid-template-columns: 1fr; } .ficha .foto { height: 160px; } }

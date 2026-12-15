@@ -1,0 +1,72 @@
+@if (!viewport.mobile()) { <app-side-nav (logout)="logout()" /> }
+<div class="content">
+  <header>
+    <a class="back" routerLink="/logistica/ordenes" [attr.aria-label]="t('orden.volver')"><app-icon name="back" [size]="20" /></a>
+    <div class="grow">
+      <h1>{{ t('orden.titulo') }} @if (orden(); as o) { <span class="mono">{{ o.codigo }}</span> }</h1>
+      @if (orden(); as o) { <p><span [class]="'st o-' + o.estado">{{ estadoTexto[o.estado] ?? o.estado }}</span></p> }
+    </div>
+  </header>
+
+  <main>
+    @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+    @if (guardado()) { <p class="ok" role="status">{{ t('orden.guardado') }} {{ t('orden.aviso_provisional') }}</p> }
+
+    @if (orden(); as o) {
+      <div class="grid2">
+        <section class="card anim-fade-up" aria-labelledby="datos-h">
+          <h2 id="datos-h">{{ t('orden.datos') }}</h2>
+          <dl class="datos">
+            <dt>{{ t('orden.pedido') }}</dt><dd class="mono">{{ o.pedido_codigo }}</dd>
+            <dt>{{ t('orden.origen') }}</dt><dd>{{ origenTexto[o.origen] ?? o.origen }}</dd>
+            @if (o.almacen_id) { <dt>{{ t('orden.almacen') }}</dt><dd>{{ o.almacen_id }}</dd> }
+            <dt>{{ t('orden.destino') }}</dt>
+            <dd>
+              @if (o.destino.destinatario) { <strong>{{ o.destino.destinatario }}</strong><br> }
+              @if (o.destino.linea1) { {{ o.destino.linea1 }}<br> }
+              @if (o.destino.linea2) { {{ o.destino.linea2 }}<br> }
+              {{ o.destino.codigo_postal }} {{ o.destino.localidad }}@if (o.destino.provincia) {, {{ o.destino.provincia }}}
+            </dd>
+            @if (o.unidades) { <dt>{{ t('orden.unidades') }}</dt><dd>{{ o.unidades }}</dd> }
+            <dt>{{ t('orden.plazo') }}</dt><dd>{{ o.plazo_entrega | date: "d 'de' MMMM y" }}</dd>
+          </dl>
+        </section>
+
+        <section class="card anim-fade-up" aria-labelledby="cambio-h">
+          <h2 id="cambio-h">{{ t('orden.cambiar') }}</h2>
+          @if (!puedeGestionar) {
+            <p class="note">{{ t('orden.sin_permiso') }}</p>
+          } @else if (!siguientes().length) {
+            <p class="note">{{ t('orden.final') }}</p>
+          } @else {
+            <form class="cambio" (submit)="guardar($event)">
+              <label class="field">{{ t('orden.nuevo_estado') }}
+                <select name="estado" (change)="nuevo.set($any($event.target).value)">
+                  <option value="" [selected]="!nuevo()">{{ t('orden.elige') }}</option>
+                  @for (e of siguientes(); track e) { <option [value]="e" [selected]="e === nuevo()">{{ estadoTexto[e] }}</option> }
+                </select>
+              </label>
+              <label class="field" [class.invalid]="faltaNota()">{{ nuevo() === 'incidencia' ? t('orden.nota_obligatoria') : t('orden.nota') }}
+                <textarea name="nota" maxlength="500" [placeholder]="t('orden.nota_ayuda')" [value]="nota()" (input)="nota.set($any($event.target).value)"></textarea>
+              </label>
+              <div><button type="submit" class="primary" [disabled]="!nuevo() || faltaNota() || guardando()">{{ t('orden.guardar') }}</button></div>
+            </form>
+          }
+        </section>
+      </div>
+
+      <section class="card anim-fade-up" aria-labelledby="hist-h">
+        <h2 id="hist-h">{{ t('orden.historial') }}</h2>
+        <ol class="historial">
+          @for (e of historial(); track $index) {
+            <li>
+              <span [class]="'st o-' + e.estado">{{ estadoTexto[e.estado] ?? e.estado }}</span>
+              <span class="cuando">{{ e.momento | date: 'd MMM y, HH:mm' }}@if (e.usuario_nombre) { · {{ e.usuario_nombre }} }</span>
+              @if (e.nota) { <span class="nota">{{ e.nota }}</span> }
+            </li>
+          }
+        </ol>
+      </section>
+    }
+  </main>
+</div>

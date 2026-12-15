@@ -25,7 +25,7 @@ describe('Seguimiento público por número de pedido (backend simulado)', () => 
     expect(t.live.vehicle).not.toBeNull();
     expect(t.notification.sent).toBe(true);
     expect(t.orderNumber).toBe('PED-2038');
-    expect(t.trackingCode).toBe('AMS-2038');
+    expect(t.trackingCode).toBe('ENV-2026-000002');
   });
 
   it('con 7 paradas o más muestra el aviso en lugar del mapa', async () => {
@@ -36,7 +36,7 @@ describe('Seguimiento público por número de pedido (backend simulado)', () => 
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('.code')?.textContent).toContain('PED-2017');
-    expect(el.textContent).toContain('Envío AMS-2017');
+    expect(el.textContent).toContain('Envío ENV-2026-000001');
     expect(el.querySelector('.wait')?.textContent).toContain('12 paradas');
     expect(el.querySelector('app-live-map')).toBeNull();
     fixture.destroy();
