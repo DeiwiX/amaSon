@@ -65,3 +65,6 @@ td.est { border-left: 0.5pt solid #E2E6EC; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10pt; }
 table.tr td { padding: 2pt 5pt; font-size: 8pt; }
 h2.tt { margin-top: 0; }
+
+.chip.rl { color: #0F6A73; border-color: #5BB5BD; background: #EAF7F8; }
+.chip.av { color: #374151; border-color: #9CA3AF; background: #F3F4F6; }

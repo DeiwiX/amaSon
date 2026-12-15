@@ -88,9 +88,11 @@ dependencies = [
  "chrono",
  "correo",
  "docs",
+ "envios",
  "futures-util",
  "ident",
  "mail-parser",
+ "marketplace",
  "notif",
  "nucleo",
  "pedidos",
@@ -682,6 +684,24 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "envios"
+version = "0.1.0"
+dependencies = [
+ "almacen",
+ "catalogo",
+ "chrono",
+ "docs",
+ "ident",
+ "notif",
+ "nucleo",
+ "pedidos",
+ "serde_json",
+ "sqlx",
+ "terceros",
+ "tokio",
 ]
 
 [[package]]
@@ -1428,6 +1448,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "marketplace"
+version = "0.1.0"
+dependencies = [
+ "almacen",
+ "catalogo",
+ "chrono",
+ "docs",
+ "envios",
+ "ident",
+ "notif",
+ "nucleo",
+ "pedidos",
+ "puntos",
+ "serde_json",
+ "sqlx",
+ "terceros",
+ "tokio",
+]
+
+[[package]]
 name = "matchers"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2170,7 +2210,9 @@ dependencies = [
  "correo",
  "docs",
  "dotenvy",
+ "envios",
  "ident",
+ "marketplace",
  "notif",
  "nucleo",
  "pedidos",

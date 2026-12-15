@@ -9,16 +9,18 @@ import { MockBackend, mockResponse, problem } from './mock-backend';
 import { MOCK_MODULES } from './mock-data';
 
 /**
- * Módulos que el modo demo añade a los del servidor real. Envíos no se añade: solo se simula su
- * seguimiento público, no la gestión interna de envíos, así que no debe salir en el menú.
+ * Módulos que el modo demo añade a los del servidor real si aún no los tiene. Envíos y Marketplace
+ * entran para enseñar el recorrido de la compra hasta la bandeja de Logística (RL2). [PROPUESTA · RL2]
  */
-const SIMULATED = MOCK_MODULES.filter((m) => ['correo', 'reparto', 'pedidos', 'terceros', 'docs'].includes(m.codigo));
+const SIMULATED = MOCK_MODULES.filter((m) => ['correo', 'envios', 'reparto', 'pedidos', 'terceros', 'docs', 'marketplace'].includes(m.codigo));
 
 /**
  * MODO DEMO (`npm run start:demo`): todo va al servidor real del equipo salvo lo que el backend aún
  * no tiene, que se simula en el navegador con datos ficticios:
  *   - correo interno (/mail/*, /directory/*), con el usuario que ha iniciado sesión de verdad;
- *   - seguimiento público por número de pedido (/seguimiento/pedidos/{numero}) y autorizar a otra persona;
+ *   - envíos y Marketplace, si el servidor aún no los tiene: escaparate y compra (/marketplace/*),
+ *     bandeja de órdenes (/envios/ordenes) y seguimiento público (/envios/seguimiento/{numero});
+ *   - autorizar a otra persona a recibir un pedido (/seguimiento/pedidos/{numero}/autorizacion);
  *   - «Mi reparto» del repartidor (/reparto/*): ruta del día y entregas con documento y firma;
  *   - pedidos, artículos y clientes, si el servidor aún no tiene el módulo pedidos;
  *   - clientes y proveedores, si el servidor aún no tiene el módulo terceros;
@@ -45,8 +47,23 @@ export const demoBackendInterceptor: HttpInterceptorFn = (req, next): Observable
     );
   }
 
-  const pub = backend.handlePublic(req.method, route, req.body);
+  const auth = inject(AuthService);
+  // Envíos y Marketplace: al servidor en cuanto los tenga; si no, al simulado (también sus rutas públicas).
+  const modulo = route.match(/^\/(envios|marketplace)\//)?.[1];
+  if (modulo && !auth.isModuleSimulated(modulo)) return next(req);
+
+  const pub = backend.handlePublic(req.method, route, req.body, new URLSearchParams(req.params.toString()));
   if (pub) return mockResponse(backend, req, pub);
+
+  if (modulo) {
+    const user = auth.user();
+    if (!user) return mockResponse(backend, req, problem(401, 'No has iniciado sesión', 'no_autenticado'));
+    const q = new URLSearchParams(req.params.toString());
+    const res = modulo === 'envios'
+      ? backend.envios.handle(req.method, route, q, req.body, user.permissions, user.fullName)
+      : backend.marketplace.handle(req.method, route, req.body, user.permissions, user.id);
+    return mockResponse(backend, req, res ?? problem(404, 'No se ha encontrado', 'no_encontrado'));
+  }
 
   if (route.startsWith('/reparto')) {
     const user = inject(AuthService).user();
@@ -55,7 +72,6 @@ export const demoBackendInterceptor: HttpInterceptorFn = (req, next): Observable
   }
 
   // Pedidos y artículos: solo si el servidor aún no tiene el módulo pedidos.
-  const auth = inject(AuthService);
   const pedidosSimulados = auth.isModuleSimulated('pedidos');
   // Clientes y proveedores: si el servidor no tiene `terceros`, o los clientes si los pedidos son
   // simulados (un pedido simulado tiene que encontrar a su cliente). [PROVISIONAL]

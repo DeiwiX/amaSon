@@ -11,7 +11,8 @@ import { API_CONFIG, apiUrl } from '../../core/api/api-config';
  */
 
 export type EstadoPedido = 'en_preparacion' | 'preparado' | 'enviado' | 'en_reparto' | 'recibido' | 'problema' | 'cancelado';
-export type Canal = 'portal' | 'telefono' | 'correo' | 'otro';
+/** `marketplace`: pedido creado al confirmar una compra del escaparate (RF-142). [PROPUESTA · RL2] */
+export type Canal = 'portal' | 'telefono' | 'correo' | 'otro' | 'marketplace';
 
 /** Estados de PI-12 en el orden en que avanza un pedido. [PROVISIONAL hasta cerrar PI-12] */
 export const ESTADOS_EN_ORDEN: EstadoPedido[] = ['en_preparacion', 'preparado', 'enviado', 'en_reparto', 'recibido'];
@@ -26,7 +27,7 @@ export const ESTADO_LABELS: Record<EstadoPedido, string> = {
   cancelado: 'Cancelado',
 };
 
-export const CANAL_LABELS: Record<Canal, string> = { portal: 'Portal', telefono: 'Teléfono', correo: 'Correo', otro: 'Otro' };
+export const CANAL_LABELS: Record<Canal, string> = { portal: 'Portal', telefono: 'Teléfono', correo: 'Correo', otro: 'Otro', marketplace: 'Marketplace' };
 
 export interface Importe {
   centimos: number;

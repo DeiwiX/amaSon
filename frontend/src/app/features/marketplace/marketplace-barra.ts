@@ -1,0 +1,46 @@
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { AuthService } from '../../core/auth/auth.service';
+import { Icon } from '../../shared/icon';
+import { Logo } from '../../shared/logo';
+import { CarritoService } from './carrito.service';
+import { tm } from './marketplace.textos';
+
+/** Barra superior de las pantallas del comprador: escaparate, carrito, mis compras y seguimiento. */
+@Component({
+  selector: 'app-marketplace-barra',
+  imports: [RouterLink, Icon, Logo],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <nav class="barra" aria-label="Marketplace">
+      <a class="marca" routerLink="/marketplace"><app-logo [size]="30" /><span>amaSón</span><small>{{ t('escaparate.titulo') }}</small></a>
+      <span class="hueco"></span>
+      <a class="enlace" routerLink="/paquete"><app-icon name="truck" [size]="18" /><span class="txt">{{ t('escaparate.seguir') }}</span></a>
+      @if (auth.hasPermission('marketplace.comprar')) {
+        <a class="enlace" routerLink="/mis-compras"><app-icon name="bag" [size]="18" /><span class="txt">{{ t('escaparate.mis_compras') }}</span></a>
+      } @else if (!auth.isAuthenticated()) {
+        <a class="enlace" routerLink="/login" [queryParams]="{ returnUrl: '/marketplace' }"><app-icon name="user" [size]="18" /><span class="txt">{{ t('escaparate.entrar') }}</span></a>
+      }
+      <a class="carrito" routerLink="/marketplace/carrito" [attr.aria-label]="t('escaparate.carrito') + ': ' + carrito.unidades()">
+        <app-icon name="cart" [size]="18" /><span class="txt">{{ t('escaparate.carrito') }}</span>
+        @if (carrito.unidades()) { <span class="cuenta">{{ carrito.unidades() }}</span> }
+      </a>
+    </nav>
+  `,
+  styles: `
+    .barra { display: flex; align-items: center; gap: 8px; padding: 12px 32px; background: var(--grad-navy); color: #fff; box-shadow: var(--sh-navy); }
+    .marca { display: flex; align-items: center; gap: 10px; color: #fff; text-decoration: none; font-weight: 800; font-size: 18px; }
+    .marca small { font-weight: 600; font-size: 12px; color: var(--on-navy); letter-spacing: 0.06em; text-transform: uppercase; }
+    .hueco { flex: 1 1 auto; }
+    .enlace, .carrito { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border-radius: 10px; color: var(--on-navy); text-decoration: none; font-weight: 600; font-size: 13px; }
+    .enlace:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
+    .carrito { background: var(--grad-orange); color: #fff; box-shadow: var(--sh-orange); }
+    .cuenta { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: #fff; color: var(--orange-ink); font-size: 12px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; }
+    @media (max-width: 720px) { .barra { padding: 10px 14px; } .txt, .marca small { display: none; } }
+  `,
+})
+export class MarketplaceBarra {
+  protected readonly auth = inject(AuthService);
+  protected readonly carrito = inject(CarritoService);
+  protected readonly t = tm;
+}

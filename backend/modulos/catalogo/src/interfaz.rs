@@ -7,7 +7,7 @@
 use nucleo::Resultado;
 use sqlx::MySqlConnection;
 
-use crate::repositorio::{self as repo, FilaArticulo};
+use crate::repositorio::{self as repo, FilaArticulo, FiltroArticulos};
 
 /// Estado de un artículo dado de alta (el otro es `baja`, PI-98).
 pub const ESTADO_ALTA: &str = "alta";
@@ -32,6 +32,11 @@ pub struct ArticuloBreve {
     /// Umbral propio de existencias bajas; si no lo tiene se usa el parámetro general (PI-100).
     pub stock_minimo: Option<u32>,
     pub peso_g: Option<u32>,
+    /// Descripción para el comprador del Marketplace (RF-142).
+    pub descripcion: Option<String>,
+    /// De dónde sale la mercancía: `almacen_propio` o `vendedor` (HU-21)
+    /// **[PROVISIONAL · PI-120]**: solo se guarda y se muestra; no hay enrutado real.
+    pub origen_stock: String,
     /// `alta` o `baja`.
     pub estado: String,
 }
@@ -50,6 +55,8 @@ impl From<FilaArticulo> for ArticuloBreve {
             gestiona_stock: f.gestiona_stock,
             stock_minimo: f.stock_minimo,
             peso_g: f.peso_g,
+            descripcion: f.descripcion,
+            origen_stock: f.origen_stock,
             estado: f.estado,
         }
     }
@@ -97,4 +104,27 @@ pub async fn fijar_stock_minimo(
     actualizado_por: u64,
 ) -> Resultado<()> {
     repo::fijar_stock_minimo(conexion, articulo_id, stock_minimo, actualizado_por).await
+}
+
+/// Página de artículos de alta para el escaparate del Marketplace (RF-142), por nombre, y el
+/// total que cumple el filtro. `buscar` es un texto contenido en el nombre, el código, el EAN o el
+/// fabricante. Los artículos dados de baja no se muestran nunca (PI-98).
+pub async fn escaparate(
+    conexion: &mut MySqlConnection,
+    buscar: Option<&str>,
+    limite: u32,
+    desplazamiento: u64,
+) -> Resultado<(Vec<ArticuloBreve>, u64)> {
+    let (filas, total) = repo::listar_articulos(
+        conexion,
+        &FiltroArticulos {
+            estado: Some(ESTADO_ALTA),
+            buscar,
+            limite,
+            desplazamiento,
+            ..Default::default()
+        },
+    )
+    .await?;
+    Ok((filas.into_iter().map(Into::into).collect(), total))
 }

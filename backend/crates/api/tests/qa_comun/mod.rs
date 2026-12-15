@@ -1,7 +1,7 @@
 //! Utilidades compartidas por las pruebas de QA (`qa_*_real.rs`).
 //!
 //! Montan la API con todos los módulos que hay hoy (ident, docs, terceros, puntos, correo, notif,
-//! catálogo, pedidos y almacén) sobre la BD de `AMASON_BD_URL_PRUEBAS`. Cada prueba usa su propio
+//! catálogo, pedidos, almacén y envíos) sobre la BD de `AMASON_BD_URL_PRUEBAS`. Cada prueba usa su propio
 //! prefijo en los correos (`prueba-qa-<tema>-…`) y lo borra al empezar y al terminar. Datos
 //! ficticios (RF-06).
 
@@ -25,8 +25,18 @@ use tower::ServiceExt;
 
 pub const CLAVE_INICIAL: &str = "clave-inicial-de-prueba";
 pub const CLAVE_NUEVA: &str = "otra-clave-bastante-larga";
-pub const MODULOS: [&str; 9] = [
-    "ident", "docs", "terceros", "puntos", "correo", "notif", "catalogo", "pedidos", "almacen",
+pub const MODULOS: [&str; 11] = [
+    "ident",
+    "docs",
+    "terceros",
+    "puntos",
+    "correo",
+    "notif",
+    "catalogo",
+    "pedidos",
+    "almacen",
+    "envios",
+    "marketplace",
 ];
 
 /// BD de pruebas y API montada. `None` si no hay `AMASON_BD_URL_PRUEBAS`.
@@ -70,6 +80,10 @@ pub async fn preparar_con_limites(tema: &str, limites: api::LimitesPeticiones) -
         .expect("catalogo");
     registro.registrar(pedidos::ModuloPedidos).expect("pedidos");
     registro.registrar(almacen::ModuloAlmacen).expect("almacen");
+    registro.registrar(envios::ModuloEnvios).expect("envios");
+    registro
+        .registrar(marketplace::ModuloMarketplace)
+        .expect("marketplace");
     let activos = registro
         .resolver(&MODULOS.map(str::to_string))
         .expect("resuelve");
@@ -120,6 +134,18 @@ impl Entorno {
         let externo = format!("{}%@externo.example", self.prefijo);
         let rol = format!("{}%", self.prefijo_rol.replace('_', "\\_"));
         for (sql, patron) in [
+            // Órdenes de envío de los usuarios de prueba (solo inserción en la aplicación; aquí
+            // se borran porque son datos ficticios de la prueba).
+            (
+                "DELETE ev FROM envios_orden_evento ev JOIN envios_orden o ON o.id = ev.orden_id \
+                 JOIN ident_usuario u ON u.id = o.creado_por WHERE u.login LIKE ?",
+                interno.as_str(),
+            ),
+            (
+                "DELETE o FROM envios_orden o JOIN ident_usuario u ON u.id = o.creado_por \
+                 WHERE u.login LIKE ?",
+                interno.as_str(),
+            ),
             (
                 "DELETE FROM terceros_solicitud WHERE email LIKE ?",
                 externo.as_str(),

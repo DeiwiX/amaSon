@@ -163,13 +163,14 @@ nunca se acepta en claro desde otra máquina (RNF-05, ADR-0013).
   `curl imap://127.0.0.1:1430/INBOX -u correo:clave`.
 
 **Límite de peticiones por IP** (`crates/api/src/limite.rs`, QA-01 y QA-02). El inicio de sesión
-(`POST /api/v1/ident/sesion`, ADR-0009) y la entrada pública de correo
-(`POST /api/v1/correo/entrada`, RF-98 y RF-99) admiten un número máximo de peticiones por IP; al
+(`POST /api/v1/ident/sesion`, ADR-0009), la entrada pública de correo
+(`POST /api/v1/correo/entrada`, RF-98 y RF-99) y el seguimiento público de envíos
+(`GET /api/v1/envios/seguimiento/{numero_pedido}`, RF-26 y PI-71) admiten un número máximo de peticiones por IP; al
 pasarse responden `429` en formato de problema (`codigo` `demasiadas_peticiones`) con la cabecera
 `Retry-After` en segundos. **[PROVISIONAL]** Ningún requisito fija las cifras; por defecto, 10
-inicios de sesión por minuto, y 5 correos por minuto y 30 por hora. Se cambian con
-`AMASON_LIMITE_SESION_MINUTO`, `AMASON_LIMITE_CORREO_ENTRADA_MINUTO` y
-`AMASON_LIMITE_CORREO_ENTRADA_HORA` (`0` desactiva esa regla). Los contadores están en memoria: se
+inicios de sesión por minuto, 5 correos por minuto y 30 por hora, y 30 consultas del seguimiento
+por minuto. Se cambian con `AMASON_LIMITE_SESION_MINUTO`, `AMASON_LIMITE_CORREO_ENTRADA_MINUTO`,
+`AMASON_LIMITE_CORREO_ENTRADA_HORA` y `AMASON_LIMITE_SEGUIMIENTO_MINUTO` (`0` desactiva esa regla). Los contadores están en memoria: se
 reinician al reiniciar el servidor. La IP es la de la conexión (no se lee `X-Forwarded-For`), así
 que detrás de un proxy inverso todos los clientes compartirían cupo: habrá que configurarlo cuando
 se decida el despliegue. Las pruebas que montan el router sin servidor no tienen IP y comparten la
@@ -223,6 +224,32 @@ existencias no quedan en negativo) y las alertas de existencias bajas con umbral
 general (`stock.minimo_defecto`, 50). Rutas en `/api/v1/almacen` (`almacenes`, `existencias`,
 `movimientos`, `alertas`, `umbrales`). Compras, facturación y envíos registrarán sus movimientos
 por `almacen::interfaz`. Se activa con `AMASON_MODULOS=ident,docs,terceros,catalogo,almacen`.
+
+El módulo `envios` (HU-17, HU-20, RF-25, RF-26; **[PROPUESTA · RL2]**, provisional por PI-120 y
+PI-122) lleva por ahora las **órdenes de envío** que Logística recibe del Marketplace: al confirmar
+una compra, `marketplace` llama a `envios::interfaz::crear_orden` en su misma transacción y la
+orden nace `recibida`, con el origen de la mercancía (almacén propio o vendedor), una copia de la
+dirección de entrega y el plazo. Logística la gestiona en `/api/v1/envios/ordenes` (listado con
+filtro por estado y búsqueda, ficha con historial y `POST …/{id}/estado`: `recibida` →
+`en_preparacion` → `en_transito` → `en_reparto` → `entregada`, más `incidencia`, con nota
+obligatoria, y `cancelada`); cada cambio queda en el historial y la auditoría y avisa al cliente
+por `notif`. El comprador ve el estado con `envios::interfaz::estado_por_pedido` y cualquiera con
+el número de pedido en `GET /api/v1/envios/seguimiento/{numero_pedido}` (sin sesión, con límite
+de peticiones y sin datos personales). Permisos `envios.ordenes_ver` y `envios.ordenes_gestionar`.
+El resto del modelo (`envios_envio`, paquetes con QR, tarifas, devoluciones, incidencias) llega con
+sus historias. Se activa con
+`AMASON_MODULOS=ident,docs,notif,terceros,catalogo,almacen,pedidos,envios`.
+
+El módulo `marketplace` (RF-142, RF-143, RF-144; HU-18) **[PROPUESTA · RL2]** es el escaparate
+público y la compra del cliente. `GET /api/v1/marketplace/escaparate` y `/escaparate/{articulo_id}`
+no necesitan sesión y muestran los artículos de alta con precio y disponibilidad;
+`POST /api/v1/marketplace/compras` (permiso `marketplace.comprar`, pago ficticio) registra en la
+misma transacción el pedido comercial con canal `marketplace` (`pedidos::interfaz`) y la orden de
+envío de Logística con origen, destino y plazo (`envios::interfaz`); `GET /mis-compras` enseña
+al comprador el estado de su orden. No tiene tablas propias: solo habla con los demás módulos por
+sus interfaces (ADR-0004). El origen de la mercancía (`catalogo_articulo.origen_stock`), el almacén
+de salida y el plazo son **[PROVISIONAL · PI-120]**. Se activa con
+`AMASON_MODULOS=ident,docs,notif,terceros,puntos,catalogo,almacen,pedidos,envios,marketplace`.
 
 ## Estructura
 

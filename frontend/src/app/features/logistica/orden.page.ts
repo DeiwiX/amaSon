@@ -1,0 +1,94 @@
+import { DatePipe } from '@angular/common';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
+import { toApiError } from '../../core/api/api-error';
+import { AuthService } from '../../core/auth/auth.service';
+import { Icon } from '../../shared/icon';
+import { SideNav } from '../../shared/side-nav';
+import { Viewport } from '../../shared/viewport';
+import { PackageService } from '../package/package.service';
+import { EnviosApi, EstadoOrden, OrdenFicha, SIGUIENTES_ORDEN } from './envios.api';
+import { ClaveLogistica, ESTADO_ORDEN_TEXTOS, ORIGEN_TEXTOS, TEXTOS_LOGISTICA } from './logistica.textos';
+
+/**
+ * Ficha de una orden de envío (RF-143, RF-144): datos, historial y cambio de estado con nota.
+ * Ver exige envios.ordenes_ver; cambiar, envios.ordenes_gestionar (lo vuelve a comprobar el servidor, RNF-05).
+ */
+@Component({
+  selector: 'app-orden-page',
+  imports: [Icon, SideNav, RouterLink, DatePipe],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './orden.page.html',
+  styleUrls: ['../pedidos/pedidos.css', './logistica.css'],
+})
+export class OrdenPage {
+  /** /logistica/ordenes/:id (withComponentInputBinding). */
+  readonly id = input.required<string>();
+
+  protected readonly viewport = inject(Viewport);
+  private readonly auth = inject(AuthService);
+  private readonly api = inject(EnviosApi);
+  private readonly router = inject(Router);
+  private readonly packages = inject(PackageService);
+
+  protected readonly t = (k: ClaveLogistica) => TEXTOS_LOGISTICA[k];
+  protected readonly estadoTexto = ESTADO_ORDEN_TEXTOS;
+  protected readonly origenTexto = ORIGEN_TEXTOS;
+  protected readonly puedeGestionar = this.auth.hasPermission('envios.ordenes_gestionar');
+
+  protected readonly orden = signal<OrdenFicha | null>(null);
+  protected readonly error = signal<string | null>(null);
+  protected readonly guardando = signal(false);
+  protected readonly guardado = signal(false);
+  protected readonly nuevo = signal<EstadoOrden | ''>('');
+  protected readonly nota = signal('');
+  /** La nota es obligatoria al pasar a «incidencia». */
+  protected readonly faltaNota = computed(() => this.nuevo() === 'incidencia' && !this.nota().trim());
+  protected readonly historial = computed(() => [...(this.orden()?.eventos ?? [])].reverse());
+  protected readonly siguientes = computed(() => {
+    const o = this.orden();
+    return o ? SIGUIENTES_ORDEN[o.estado] ?? [] : [];
+  });
+
+  constructor() {
+    effect(() => this.load(this.id()));
+  }
+
+  private load(id: string): void {
+    this.error.set(null);
+    this.api.orden(id).subscribe({
+      next: (o) => this.orden.set(o),
+      error: (e) => this.error.set(toApiError(e).title),
+    });
+  }
+
+  protected guardar(ev: Event): void {
+    ev.preventDefault();
+    const o = this.orden();
+    const estado = this.nuevo();
+    if (!o || !estado || this.faltaNota()) return;
+    this.guardando.set(true);
+    this.guardado.set(false);
+    this.error.set(null);
+    this.api.cambiarEstado(o.id, estado, this.nota().trim() || null).subscribe({
+      next: (r) => {
+        this.orden.set(r);
+        this.nuevo.set('');
+        this.nota.set('');
+        this.guardando.set(false);
+        this.guardado.set(true);
+      },
+      error: (e) => {
+        this.error.set(toApiError(e).title);
+        this.guardando.set(false);
+      },
+    });
+  }
+
+  protected logout(): void {
+    this.auth.logout().subscribe(() => {
+      this.packages.clear();
+      this.router.navigate(['/paquete']);
+    });
+  }
+}

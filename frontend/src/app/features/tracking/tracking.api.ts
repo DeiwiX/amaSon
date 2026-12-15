@@ -1,12 +1,16 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, map } from 'rxjs';
 import { API_CONFIG, apiUrl } from '../../core/api/api-config';
 import { DocType, Relation } from '../../shared/documento';
+import { EstadoOrden, SeguimientoEnvio } from '../logistica/envios.api';
+import { ESTADO_ORDEN_TEXTOS } from '../logistica/logistica.textos';
 
 /**
- * Respuesta de GET /seguimiento/pedidos/{numero} (pública, sin sesión ni código: decisión del
- * Product Owner del 13 dic 2026 sobre el PI-71). [PROPUESTA · VALIDAR con backend]
+ * Lo que enseña la pantalla de seguimiento público (sin sesión ni código: decisión del Product Owner
+ * del 13 dic 2026 sobre el PI-71). Se construye con `aTracking` a partir de GET
+ * /envios/seguimiento/{numero_pedido} del módulo `envios` (RF-26, RF-144). El directo, el aviso y la
+ * autorización a otra persona aún no los sirve el backend: si la respuesta no los trae, salen apagados.
  */
 export interface Tracking {
   /** Número del pedido comercial con el que se consulta. */
@@ -60,13 +64,58 @@ export interface AuthorizationRequest {
   consent: boolean;
 }
 
+/**
+ * Campos que de momento solo añade el simulado a GET /envios/seguimiento/{numero}: mapa en directo,
+ * aviso al destinatario y autorización de entrega (PI-49, PI-51). [PROPUESTA · VALIDAR con backend]
+ */
+export interface SeguimientoConExtras extends SeguimientoEnvio {
+  directo?: Tracking['live'];
+  aviso?: Tracking['notification'];
+  autorizacion?: DeliveryAuthorization;
+}
+
+/** Código de etapa que usa el recorrido de la pantalla (journey.ts) para cada estado de la orden. */
+const CODIGO_ETAPA: Record<EstadoOrden, string> = {
+  recibida: 'registrado',
+  en_preparacion: 'en_almacen',
+  en_transito: 'en_transito',
+  en_reparto: 'en_reparto',
+  entregada: 'entregado',
+  incidencia: 'incidencia',
+  cancelada: 'cancelado',
+};
+
+const SIN_DIRECTO: Tracking['live'] = {
+  enabled: false, threshold: 7, stopsRemaining: null, vehicle: null, destination: null, path: [], etaMinutes: null, source: null,
+};
+
+/** Convierte la respuesta del módulo `envios` en lo que enseña la pantalla. */
+export function aTracking(s: SeguimientoConExtras): Tracking {
+  const nombre = (e: EstadoOrden) => ESTADO_ORDEN_TEXTOS[e] ?? e;
+  const entrega = [...s.eventos].reverse().find((e) => e.estado === 'entregada');
+  return {
+    orderNumber: s.numero_pedido,
+    trackingCode: s.orden_codigo,
+    status: { code: CODIGO_ETAPA[s.estado] ?? s.estado, name: nombre(s.estado), final: s.estado === 'entregada' || s.estado === 'cancelada' },
+    destination: { label: `${s.destino.codigo_postal} ${s.destino.localidad}`.trim() },
+    estimatedDelivery: s.plazo_entrega,
+    deliveredAt: entrega?.momento ?? null,
+    events: s.eventos.map((e) => ({ status: CODIGO_ETAPA[e.estado] ?? e.estado, name: nombre(e.estado), at: e.momento, place: null, note: e.nota ?? null })),
+    live: s.directo ?? SIN_DIRECTO,
+    notification: s.aviso ?? { sent: false },
+    authorization: s.autorizacion ?? { canAuthorize: false, doorNoticeAt: null, current: null },
+  };
+}
+
 @Injectable({ providedIn: 'root' })
 export class TrackingApi {
   private readonly http = inject(HttpClient);
   private readonly config = inject(API_CONFIG);
 
   get(orderNumber: string): Observable<Tracking> {
-    return this.http.get<Tracking>(apiUrl(this.config, `/seguimiento/pedidos/${encodeURIComponent(orderNumber)}`));
+    return this.http
+      .get<SeguimientoConExtras>(apiUrl(this.config, `/envios/seguimiento/${encodeURIComponent(orderNumber)}`))
+      .pipe(map(aTracking));
   }
 
   authorize(orderNumber: string, body: AuthorizationRequest): Observable<DeliveryAuthorization> {

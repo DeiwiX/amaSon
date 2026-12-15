@@ -58,6 +58,9 @@ pub struct ConfigLimites {
     pub correo_entrada_por_minuto: u32,
     /// Correos de fuera por hora e IP (`AMASON_LIMITE_CORREO_ENTRADA_HORA`).
     pub correo_entrada_por_hora: u32,
+    /// Consultas del seguimiento público por minuto e IP
+    /// (`AMASON_LIMITE_SEGUIMIENTO_MINUTO`; RF-26, PI-71).
+    pub seguimiento_por_minuto: u32,
 }
 
 impl ConfigLimites {
@@ -66,17 +69,19 @@ impl ConfigLimites {
         sesion_por_minuto: 0,
         correo_entrada_por_minuto: 0,
         correo_entrada_por_hora: 0,
+        seguimiento_por_minuto: 0,
     };
 }
 
 impl Default for ConfigLimites {
     /// **[PROVISIONAL]** 10 inicios de sesión por minuto; 5 correos de fuera por minuto y 30 por
-    /// hora, por IP.
+    /// hora; 30 consultas del seguimiento público por minuto, por IP.
     fn default() -> Self {
         Self {
             sesion_por_minuto: 10,
             correo_entrada_por_minuto: 5,
             correo_entrada_por_hora: 30,
+            seguimiento_por_minuto: 30,
         }
     }
 }
@@ -362,6 +367,10 @@ impl Configuracion {
             correo_entrada_por_hora: limite(
                 "AMASON_LIMITE_CORREO_ENTRADA_HORA",
                 por_defecto.correo_entrada_por_hora,
+            )?,
+            seguimiento_por_minuto: limite(
+                "AMASON_LIMITE_SEGUIMIENTO_MINUTO",
+                por_defecto.seguimiento_por_minuto,
             )?,
         };
         let directorio_documentos =
@@ -685,6 +694,7 @@ mod pruebas {
         assert_eq!(c.limites.sesion_por_minuto, 0);
         assert_eq!(c.limites.correo_entrada_por_minuto, 5);
         assert_eq!(c.limites.correo_entrada_por_hora, 100);
+        assert_eq!(c.limites.seguimiento_por_minuto, 30);
         assert_eq!(c.directorio_documentos, PathBuf::from("datos/documentos"));
     }
 

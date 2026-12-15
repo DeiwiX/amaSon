@@ -1,0 +1,20 @@
+/* Estados de la orden de envío (se suman a los estilos comunes de pedidos.css). */
+.st.o-recibida { background: #e8eef8; color: var(--navy); }
+.st.o-en_preparacion { background: #eef0ff; color: #3b3f9a; }
+.st.o-en_transito, .st.o-en_reparto { background: #fff1e0; color: #9a4b00; }
+.st.o-entregada { background: #e3f5e9; color: #1d6b3a; }
+.st.o-incidencia { background: #fdecec; color: #8a1f1f; }
+.st.o-cancelada { background: #eceef2; color: #5b6472; text-decoration: line-through; }
+
+/* Ficha de la orden */
+.grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+dl.datos { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; margin: 0; font-size: 14px; }
+dl.datos dt { color: var(--text-2); font-weight: 600; font-size: 12px; }
+dl.datos dd { margin: 0; }
+ol.historial { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+ol.historial li { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: #fff; font-size: 13px; }
+ol.historial .cuando { color: var(--text-2); font-size: 12px; }
+ol.historial .nota { grid-column: 1 / -1; color: var(--text-2); }
+form.cambio { display: flex; flex-direction: column; gap: 12px; }
+.ok { margin: 0; padding: 10px 14px; border-radius: 10px; background: #e3f5e9; color: #1d6b3a; }
+@media (max-width: 900px) { .grid2 { grid-template-columns: 1fr; } }

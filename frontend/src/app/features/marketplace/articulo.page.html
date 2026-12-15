@@ -1,0 +1,35 @@
+<app-marketplace-barra />
+<header>
+  <a class="ghost" routerLink="/marketplace"><app-icon name="back" [size]="16" />{{ t('articulo.volver') }}</a>
+</header>
+<main>
+  @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+  @if (articulo(); as a) {
+    <section class="card ficha anim-fade-up" aria-labelledby="art-h">
+      <span class="foto" aria-hidden="true"><app-icon name="box" [size]="64" [stroke]="1.4" /></span>
+      <div class="info">
+        <h1 id="art-h">{{ a.nombre }}</h1>
+        <span class="sub">{{ t('articulo.codigo') }}: <span class="mono">{{ a.codigo }}</span></span>
+        @if (a.descripcion) { <p>{{ a.descripcion }}</p> }
+        <span class="precio">{{ precio(a) }}</span>
+        <span class="sub">{{ t('escaparate.iva_incluido') }} ({{ a.porcentaje_impuesto }} %) · {{ importe(a.precio_venta) }} {{ t('articulo.sin_iva') }}</span>
+        <p class="acciones">
+          <span [class]="dispo(a).clase">{{ t(dispo(a).clave) }}</span>
+          @if (a.existencias !== null) { <span class="sub">{{ a.existencias }} {{ t('articulo.unidades') }}</span> }
+          @else { <span class="sub">{{ t('articulo.sin_stock_propio') }}</span> }
+        </p>
+        <div class="acciones">
+          <label class="field">{{ t('articulo.cantidad') }}
+            <input type="number" min="1" [max]="a.existencias ?? 99" [value]="cantidad()" (input)="cantidad.set(+$any($event.target).value)">
+          </label>
+          <button type="button" class="primary" [disabled]="!a.disponible || a.existencias === 0" (click)="anadir(a)">
+            <app-icon name="cart" [size]="16" />{{ t('articulo.anadir') }}
+          </button>
+        </div>
+        @if (anadido()) {
+          <p class="ok" role="status">{{ t('escaparate.anadido') }} · <a routerLink="/marketplace/carrito">{{ t('articulo.ir_carrito') }}</a></p>
+        }
+      </div>
+    </section>
+  }
+</main>
