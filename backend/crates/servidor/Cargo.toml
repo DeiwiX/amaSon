@@ -32,6 +32,7 @@ notif.workspace = true
 catalogo.workspace = true
 pedidos.workspace = true
 almacen.workspace = true
+envios.workspace = true
 # xtask:modulos
 
 [lints]

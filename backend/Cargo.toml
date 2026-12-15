@@ -26,6 +26,7 @@ notif = { path = "modulos/notif" }
 catalogo = { path = "modulos/catalogo" }
 pedidos = { path = "modulos/pedidos" }
 almacen = { path = "modulos/almacen" }
+envios = { path = "modulos/envios" }
 # xtask:modulos
 
 axum = { version = "0.8", features = ["ws"] }

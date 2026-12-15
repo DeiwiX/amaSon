@@ -685,6 +685,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "envios"
+version = "0.1.0"
+dependencies = [
+ "almacen",
+ "catalogo",
+ "chrono",
+ "docs",
+ "ident",
+ "notif",
+ "nucleo",
+ "pedidos",
+ "serde_json",
+ "sqlx",
+ "terceros",
+ "tokio",
+]
+
+[[package]]
 name = "equivalent"
 version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2170,6 +2188,7 @@ dependencies = [
  "correo",
  "docs",
  "dotenvy",
+ "envios",
  "ident",
  "notif",
  "nucleo",
