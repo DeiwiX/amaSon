@@ -76,7 +76,7 @@ pub fn rutas(limites: &LimitesPeticiones) -> Router<EstadoApp> {
 }
 
 fn servicio(estado: &EstadoApp) -> ServicioCorreo {
-    ServicioCorreo::new(estado.pool.clone())
+    ServicioCorreo::new(estado.pool.clone()).con_cuenta_publica(estado.correo_publico.clone())
 }
 
 /// Un identificador que no es un número no puede existir: 404, no 400.
@@ -136,6 +136,12 @@ pub struct BuzonApi {
     /// Su dirección de correo corporativo.
     #[schema(example = "ana.lopez@amason.example")]
     pub direccion: String,
+    /// Dirección a la que le escriben desde fuera, cuando el correo sale por una cuenta real
+    /// (`AMASON_CORREO_CUENTA`). Si no viene, desde fuera se usa `direccion`.
+    /// **[PROPUESTA]** (PI-86).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(example = "amason.erp+ana.lopez@gmail.com")]
+    pub direccion_externa: Option<String>,
     pub nombre: String,
     /// Correos sin leer en la bandeja de entrada.
     pub no_leidos: u64,
@@ -402,6 +408,7 @@ pub async fn consultar_buzon(
     let buzon = servicio(&estado).mi_buzon(&actual.sesion.sujeto).await?;
     Ok(Json(BuzonApi {
         direccion: buzon.direccion,
+        direccion_externa: buzon.direccion_externa,
         nombre: buzon.nombre,
         no_leidos: buzon.no_leidos,
     }))

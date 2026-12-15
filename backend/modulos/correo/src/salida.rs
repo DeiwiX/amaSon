@@ -26,6 +26,7 @@ use nucleo::config::{ConfigServidorCorreo, SeguridadCorreo};
 use nucleo::{ErrorNucleo, Resultado};
 use sqlx::MySqlConnection;
 
+use crate::publica::CuentaPublica;
 use crate::repositorio::{self as repo, FilaSalida};
 use crate::servicio::ServicioCorreo;
 
@@ -119,7 +120,7 @@ impl ServicioCorreo {
             let Some(fila) = repo::siguiente_salida(&mut tx, ahora).await? else {
                 break;
             };
-            let resultado = match armar(&mut tx, almacen, &fila).await {
+            let resultado = match armar(&mut tx, almacen, &fila, self.publica.as_deref()).await {
                 Ok(correo) => smtp.enviar(correo).await,
                 Err(e @ ErrorNucleo::Validacion { .. }) => Err((e.to_string(), true)),
                 Err(e) => Err((e.to_string(), false)),
@@ -154,10 +155,15 @@ impl ServicioCorreo {
 /// Arma el correo estándar a partir de la copia en «enviados»: remitente, destinatarios (también
 /// los de dentro, para que quien lo recibe vea a quién más va), asunto, texto y adjuntos. El
 /// sobre SMTP solo lleva las direcciones de fuera.
+///
+/// Con una cuenta pública ([`crate::publica`]) el correo va «De:» la cuenta real con el nombre de
+/// quien lo envía, «Responder a:» su dirección pública, y las direcciones internas que figuran en
+/// Para y CC se cambian por las públicas, para que «Responder a todos» funcione desde fuera.
 async fn armar(
     conexion: &mut MySqlConnection,
     almacen: &Almacen,
     fila: &FilaSalida,
+    publica: Option<&CuentaPublica>,
 ) -> Resultado<Message> {
     let mensaje = repo::mensaje_por_id(conexion, fila.mensaje_id)
         .await?
@@ -170,7 +176,19 @@ async fn armar(
     let externos: Vec<String> = serde_json::from_str(&fila.destinatarios)
         .map_err(|e| ErrorNucleo::validacion("destinatarios", e.to_string()))?;
 
-    let remitente = direccion(&de.email)?;
+    // Las direcciones internas, vistas desde fuera.
+    let visible = |email: &str| -> String {
+        match publica {
+            Some(p) if !externos.iter().any(|e| e.eq_ignore_ascii_case(email)) => {
+                p.direccion_de(email)
+            }
+            _ => email.to_string(),
+        }
+    };
+    let remitente = match publica {
+        Some(p) => direccion(p.cuenta())?,
+        None => direccion(&de.email)?,
+    };
     let sobre = Envelope::new(
         Some(remitente.clone()),
         externos
@@ -186,8 +204,14 @@ async fn armar(
         .message_id(Some(mensaje.message_id.clone()))
         .date(SystemTime::from(mensaje.momento))
         .envelope(sobre);
+    if publica.is_some() {
+        constructor = constructor.reply_to(Mailbox::new(
+            de.nombre.clone(),
+            direccion(&visible(&de.email))?,
+        ));
+    }
     for p in &participantes {
-        let buzon = Mailbox::new(p.nombre.clone(), direccion(&p.email)?);
+        let buzon = Mailbox::new(p.nombre.clone(), direccion(&visible(&p.email))?);
         constructor = match p.tipo.as_str() {
             "para" => constructor.to(buzon),
             "cc" => constructor.cc(buzon),

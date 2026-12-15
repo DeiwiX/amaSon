@@ -4,7 +4,8 @@
 //! también la mensajería interna (RF-100). Con el exterior, el correo sale por SMTP desde una
 //! cola con reintentos ([`salida`]) y entra por POP3 ([`entrada`]) o por el formulario público.
 //! **[PROPUESTA]** SMTP y POP3 los pidió el usuario el 14 dic 2026; son opcionales porque PI-86
-//! dice que el correo se simula: sin servidores configurados, todo sigue simulado.
+//! dice que el correo se simula: sin servidores configurados, todo sigue simulado. Con una sola
+//! cuenta real ([`publica`], 15 dic 2026) cada buzón tiene además una dirección pública.
 //!
 //! Estado: el buzón personal de cada trabajador (enviar, carpetas con sus totales, leído,
 //! destacado, archivo, papelera y conversaciones), los borradores ([`borradores`]), la entrada
@@ -35,6 +36,7 @@ pub mod formato;
 mod imap;
 pub mod mensajes;
 mod pop3;
+pub mod publica;
 pub mod reglas;
 pub mod remoto;
 pub mod repositorio;

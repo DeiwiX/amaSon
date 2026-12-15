@@ -89,6 +89,7 @@ pub async fn preparar_con_limites(tema: &str, limites: api::LimitesPeticiones) -
                     .collect(),
             ),
             cookies_seguras: true,
+            correo_publico: None,
         },
         limites,
     );

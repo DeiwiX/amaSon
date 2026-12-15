@@ -1,0 +1,82 @@
+# Correo real con el exterior usando una cuenta de Gmail
+
+Guía para que el correo de amaSón entre y salga de verdad por Internet **sin pagar nada**
+(RF-95, RF-96, RF-98, RNF-17). **[PROPUESTA]**: choca con PI-86 («el correo se simula para la
+entrega»), anotado en §10 de los requisitos. Sin esta configuración todo sigue simulado.
+
+## Cómo funciona
+
+amaSón usa **una sola cuenta de Gmail** para todos. Cada buzón tiene su propia dirección pública,
+que añade una etiqueta con `+` a la cuenta (Gmail entrega en la cuenta todo lo que lleva `+algo`):
+
+| Buzón en amaSón (nombre de acceso) | Dirección para los de fuera |
+|---|---|
+| `ana.lopez@amason.example` | `amason.erp+ana.lopez@gmail.com` |
+| buzón de departamento `ventas@amason.example` | `amason.erp+ventas@gmail.com` |
+| (sin etiqueta) | `amason.erp@gmail.com` → buzón general, si se configura |
+
+- **Recibir.** Cada `AMASON_CORREO_INTERVALO` segundos amaSón lee la bandeja de entrada de la
+  cuenta por IMAP, mira la etiqueta y lo entrega en ese buzón con las reglas de siempre: lo de un
+  colaborador validado o contacto de confianza llega al trabajador; lo de un desconocido va a la
+  cola de solicitudes (RF-98, RN-19, RN-20) y lo ven administración y jefes. Lo recogido sale de
+  la bandeja de entrada de Gmail (queda en «Todos»). Cada trabajador solo ve su buzón.
+- **Enviar.** Lo que un trabajador escribe a un colaborador sale por el SMTP de Gmail. Gmail no
+  deja cambiar el remitente, así que va «De: Ana López `<amason.erp@gmail.com>`» con «Responder a:
+  `amason.erp+ana.lopez@gmail.com`»: la respuesta vuelve al buzón de Ana.
+- Cada trabajador ve su dirección para fuera en `GET /api/v1/correo/buzon` (`direccion_externa`).
+
+Gmail permite unos 500 envíos al día con una cuenta gratuita: de sobra para la demostración.
+
+## Pasos (los hace quien vaya a ser dueño de la cuenta)
+
+1. **Crea una cuenta de Gmail** para el proyecto, por ejemplo `amason.erp.2dam@gmail.com`. No uses
+   la personal: amaSón vacía su bandeja de entrada.
+2. **Activa la verificación en dos pasos** en <https://myaccount.google.com/security>.
+3. **Crea una contraseña de aplicación** en <https://myaccount.google.com/apppasswords> (nombre:
+   «amaSón»). Son 16 letras; cópialas sin espacios. Es la única contraseña que verá amaSón y se
+   puede revocar cuando quieras. **No la subas al repositorio ni la pegues en issues o PR.**
+4. **Evita que Gmail mande a spam lo de los colaboradores**: en Gmail, Configuración → Filtros →
+   Crear filtro, en «Para» pon la dirección de la cuenta, y marca «No enviar nunca a Spam».
+   (amaSón ya tiene su propio filtro, RF-99.)
+5. **Rellena tu `.env`** (el de `despliegue/`, que no se sube) con:
+
+   ```dotenv
+   AMASON_MODULOS=ident,docs,terceros,puntos,correo
+   AMASON_CORREO_CUENTA=amason.erp.2dam@gmail.com
+   # AMASON_CORREO_GENERAL=administracion@amason.example   # opcional
+
+   AMASON_SMTP_SERVIDOR=smtp.gmail.com
+   AMASON_SMTP_SEGURIDAD=tls          # puerto 465
+   AMASON_SMTP_USUARIO=amason.erp.2dam@gmail.com
+   AMASON_SMTP_CLAVE=<contraseña de aplicación>
+
+   AMASON_IMAP_SERVIDOR=imap.gmail.com
+   AMASON_IMAP_SEGURIDAD=tls          # puerto 993
+   AMASON_IMAP_USUARIO=amason.erp.2dam@gmail.com
+   AMASON_IMAP_CLAVE=<contraseña de aplicación>
+
+   AMASON_CORREO_INTERVALO=30
+   ```
+
+   No configures `AMASON_POP3_*` a la vez que IMAP con Gmail: con IMAP basta.
+6. **Prueba la configuración**: `cargo run -p servidor -- correo` (desde `backend/`) hace una
+   pasada y termina; si la contraseña o el servidor fallan, lo dice.
+7. **Arranca el servidor** como siempre (`cargo run -p servidor`). En el registro sale
+   `correo con el exterior` con la cuenta.
+
+## Probarlo de punta a punta
+
+1. Da de alta como cliente o proveedor (o como contacto de confianza) a la empresa con la que
+   vas a probar, con su correo real. Sin eso, su correo entra como **solicitud de colaboración**,
+   no en el buzón del trabajador (RF-98).
+2. Desde ese correo de fuera, escribe a `cuenta+<etiqueta>@gmail.com` del trabajador. En menos de
+   un intervalo aparece en su bandeja de entrada en amaSón.
+3. Contesta desde amaSón: llega al correo de fuera, y su respuesta vuelve a la misma
+   conversación.
+
+## Si algún día hay dominio propio
+
+Con un dominio (por ejemplo `amason.es`) que reenvíe todo su correo a la cuenta (Cloudflare Email
+Routing lo hace gratis), no hace falta `AMASON_CORREO_CUENTA`: los nombres de acceso pasan a ser
+`nombre.apellido@amason.es`, amaSón reparte por la dirección original (`To`, `X-Forwarded-For`) y
+se envía con un SMTP que admita ese dominio como remitente.

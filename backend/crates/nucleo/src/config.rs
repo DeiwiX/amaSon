@@ -129,6 +129,12 @@ pub struct ConfigCorreoExterno {
     pub imap_carpeta: String,
     /// Segundos entre dos pasadas de envío y recogida (`AMASON_CORREO_INTERVALO`).
     pub intervalo_segundos: u64,
+    /// Cuenta real por la que entra y sale el correo de fuera (`AMASON_CORREO_CUENTA`): cada
+    /// buzón recibe en `cuenta+etiqueta@…` (módulo `correo`, `publica`).
+    pub cuenta: Option<String>,
+    /// Dirección interna que recibe lo que llega a la cuenta sin etiqueta
+    /// (`AMASON_CORREO_GENERAL`).
+    pub general: Option<String>,
 }
 
 impl Default for ConfigCorreoExterno {
@@ -139,6 +145,8 @@ impl Default for ConfigCorreoExterno {
             imap: None,
             imap_carpeta: "INBOX".into(),
             intervalo_segundos: 30,
+            cuenta: None,
+            general: None,
         }
     }
 }
@@ -419,6 +427,8 @@ impl Configuracion {
             imap: servidor_correo("IMAP", 143, 993)?,
             imap_carpeta: leer("AMASON_IMAP_CARPETA").unwrap_or("INBOX").to_string(),
             intervalo_segundos,
+            cuenta: leer("AMASON_CORREO_CUENTA").map(str::to_string),
+            general: leer("AMASON_CORREO_GENERAL").map(str::to_string),
         };
 
         let escucha = |clave: &str, defecto: Option<&str>| -> Resultado<Option<SocketAddr>> {
@@ -566,8 +576,14 @@ mod pruebas {
             ("AMASON_IMAP_SERVIDOR", "imap.example.org"),
             ("AMASON_IMAP_SEGURIDAD", "tls"),
             ("AMASON_CORREO_INTERVALO", "10"),
+            ("AMASON_CORREO_CUENTA", "amason.erp@gmail.com"),
         ]))
         .expect("configuración válida");
+        assert_eq!(
+            c.correo_externo.cuenta.as_deref(),
+            Some("amason.erp@gmail.com")
+        );
+        assert_eq!(c.correo_externo.general, None);
         let smtp = c.correo_externo.smtp.clone().expect("smtp");
         assert_eq!(smtp.puerto, 465);
         assert_eq!(smtp.seguridad, SeguridadCorreo::Tls);

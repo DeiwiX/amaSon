@@ -26,6 +26,9 @@ pub struct EstadoApp {
     pub modulos: Arc<Vec<InfoModulo>>,
     /// Marca las cookies de sesión como `Secure` (solo HTTPS). Desactivado en desarrollo local.
     pub cookies_seguras: bool,
+    /// Cuenta real del correo de fuera (`AMASON_CORREO_CUENTA`), para dar a cada buzón su
+    /// dirección pública. `None` si no se ha configurado.
+    pub correo_publico: Option<Arc<correo::publica::CuentaPublica>>,
 }
 
 impl EstadoApp {

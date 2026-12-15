@@ -24,6 +24,7 @@ fn estado_sin_bd() -> EstadoApp {
             version: "0.1.0".into(),
         }]),
         cookies_seguras: true,
+        correo_publico: None,
     }
 }
 

@@ -131,6 +131,7 @@ async fn sesion_contrasena_y_altas_por_http() {
             version: "0.1.0".into(),
         }]),
         cookies_seguras: true,
+        correo_publico: None,
     });
     let sesion = "/api/v1/ident/sesion";
 

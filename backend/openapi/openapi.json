@@ -14451,6 +14451,14 @@
             "description": "Su dirección de correo corporativo.",
             "example": "ana.lopez@amason.example"
           },
+          "direccion_externa": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Dirección a la que le escriben desde fuera, cuando el correo sale por una cuenta real\n(`AMASON_CORREO_CUENTA`). Si no viene, desde fuera se usa `direccion`.\n**[PROPUESTA]** (PI-86).",
+            "example": "amason.erp+ana.lopez@gmail.com"
+          },
           "no_leidos": {
             "type": "integer",
             "format": "int64",
