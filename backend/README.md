@@ -118,6 +118,13 @@ simula»), así que es opcional: sin configurar, todo sigue simulado.
   `direccion_externa`. Guía para ponerlo en marcha con Gmail: `despliegue/CORREO-REAL.md`. Con un
   dominio propio que reenvíe todo a la cuenta no hace falta: basta con que los nombres de acceso
   sean de ese dominio; la entrada también mira `X-Forwarded-For` y `Envelope-To`.
+- *Rangos superiores* (15 dic 2026, pedido del usuario). El correo de un remitente no registrado
+  abre la solicitud (RF-98) y además deja una copia en la bandeja de entrada de quien tiene
+  `terceros.solicitudes_ver` (administración y jefes) y de los superadministradores
+  (**[PROPUESTA]**: en `notif` no reciben avisos de grupo), con «[Solicitud nº N]» en el asunto.
+  Lo mismo, con «[Sin destinatario]», el de un colaborador que no va a ningún buzón y el que llega
+  a la cuenta pública con una etiqueta que no es de nadie. `AMASON_IMAP_CARPETA` admite varias
+  carpetas separadas por comas (con Gmail, `INBOX,[Gmail]/Spam`).
 
 **Usar el buzón con un programa de correo (POP3, IMAP y SMTP de envío)** (`crates/pop3imap`,
 RNF-17). El servidor abre un servidor POP3 (`AMASON_BUZON_POP3`, `127.0.0.1:1100` por defecto),

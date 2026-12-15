@@ -25,6 +25,9 @@ pub(crate) struct Imap {
     siguiente: u32,
     /// `UIDVALIDITY` de la carpeta: si cambia, los UID antiguos ya no valen.
     validez: String,
+    /// Carpeta abierta: forma parte de la clave de cada correo, porque dos carpetas pueden
+    /// repetir UID y `UIDVALIDITY`.
+    carpeta: String,
     /// Se ha marcado algo para borrar: al cerrar hay que hacer `EXPUNGE`.
     borrados: bool,
 }
@@ -71,6 +74,7 @@ impl Imap {
             conexion: Conexion::abrir("IMAP", cfg).await?,
             siguiente: 1,
             validez: String::new(),
+            carpeta: carpeta.to_string(),
             borrados: false,
         };
         let saludo = String::from_utf8_lossy(&sesion.conexion.linea().await?).into_owned();
@@ -166,7 +170,7 @@ impl FuenteCorreo for Imap {
                 let uid = u32::try_from(numero_tras(l, "UID ")?).ok()?;
                 Some(Pendiente {
                     numero: uid,
-                    clave: format!("imap:{}:{uid}", self.validez),
+                    clave: format!("imap:{}:{}:{uid}", self.carpeta, self.validez),
                     tamano: numero_tras(l, "RFC822.SIZE ").unwrap_or(0),
                 })
             })

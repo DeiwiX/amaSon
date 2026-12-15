@@ -125,7 +125,8 @@ pub struct ConfigCorreoExterno {
     pub smtp: Option<ConfigServidorCorreo>,
     pub pop3: Option<ConfigServidorCorreo>,
     pub imap: Option<ConfigServidorCorreo>,
-    /// Carpeta IMAP de la que se recoge (`AMASON_IMAP_CARPETA`, por defecto `INBOX`).
+    /// Carpetas IMAP de las que se recoge, separadas por comas (`AMASON_IMAP_CARPETA`, por
+    /// defecto `INBOX`; con Gmail conviene `INBOX,[Gmail]/Spam`).
     pub imap_carpeta: String,
     /// Segundos entre dos pasadas de envío y recogida (`AMASON_CORREO_INTERVALO`).
     pub intervalo_segundos: u64,

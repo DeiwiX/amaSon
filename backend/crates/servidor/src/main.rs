@@ -297,16 +297,27 @@ impl CorreoExterno {
             }
         }
         if let Some(imap) = &self.imap {
-            match self
-                .servicio
-                .recoger_imap(imap, &self.imap_carpeta, &self.almacen, &mut self.vistos)
-                .await
-            {
-                Ok(r) if r.recogidos == 0 => {}
-                Ok(r) => tracing::info!(resumen = ?r, "correo recogido por IMAP"),
-                Err(e) => {
-                    tracing::warn!(error = %e, "fallo al recoger el correo por IMAP");
-                    fallo = Some(e);
+            // Varias carpetas separadas por comas (por ejemplo «INBOX,[Gmail]/Spam»): el filtro de
+            // amaSón (RF-99) decide luego qué es spam, no el del proveedor.
+            let carpetas: Vec<String> = self
+                .imap_carpeta
+                .split(',')
+                .map(str::trim)
+                .filter(|c| !c.is_empty())
+                .map(str::to_string)
+                .collect();
+            for carpeta in carpetas {
+                match self
+                    .servicio
+                    .recoger_imap(imap, &carpeta, &self.almacen, &mut self.vistos)
+                    .await
+                {
+                    Ok(r) if r.recogidos == 0 => {}
+                    Ok(r) => tracing::info!(resumen = ?r, %carpeta, "correo recogido por IMAP"),
+                    Err(e) => {
+                        tracing::warn!(error = %e, %carpeta, "fallo al recoger el correo por IMAP");
+                        fallo = Some(e);
+                    }
                 }
             }
         }

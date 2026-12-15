@@ -109,6 +109,22 @@ pub async fn usuario_activo(conexion: &mut MySqlConnection, id: u64) -> Resultad
     repo::usuario_activo(conexion, id).await
 }
 
+/// Cuentas activas con el rol de superadministrador vigente, ordenadas por identificador.
+///
+/// La usa `correo` para que el correo de fuera que no tiene a quién llegar lo reciban también
+/// los rangos superiores (pedido del usuario del 15 dic 2026), además de quien tiene el permiso
+/// por [`usuarios_con_permiso`], que no los incluye.
+pub async fn superadministradores(conexion: &mut MySqlConnection) -> Resultado<Vec<u64>> {
+    let mut ids: Vec<u64> = repo::roles_vigentes_de_activos(conexion)
+        .await?
+        .into_iter()
+        .filter(|(_, rol, _)| rol == crate::permisos::ROL_SUPERADMIN)
+        .map(|(usuario, _, _)| usuario)
+        .collect();
+    ids.dedup();
+    Ok(ids)
+}
+
 /// Cuentas activas que tienen `permiso` concedido sobre un dato de `departamento`
 /// (`None`: el dato no es de ningún departamento), ordenadas por identificador.
 ///
