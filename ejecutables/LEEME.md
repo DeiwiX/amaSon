@@ -28,18 +28,21 @@ desde `frontend/` con `npm run ejecutables` (detalles en
 
 ## Versión actual
 
-Los de Windows y Android, compilados el 14 dic 2026 desde `262a08b` (main tras las PR 65 y 66:
-gestión documental, clientes, proveedores y cuentas de empleado). Los cambios del backend no les
-afectan, porque no se conectan a él.
+El de escritorio, compilado el 15 dic 2026 desde `961e485` (main tras las PR 68 y 69: pantalla de
+auditoría por empleado, con lecturas denegadas, fichas consultadas y cierre de sesión,
+**[PROVISIONAL]** por PI-112). Los de web y Android, del 14 dic 2026 desde
+`262a08b` (main tras las PR 65 y 66: gestión documental, clientes, proveedores y cuentas de
+empleado), los de la PR 67: todavía no traen la auditoría. Los cambios del backend no les afectan,
+porque no se conectan a él.
 
-| Fichero | Tamaño | SHA-256 |
-|---|---|---|
-| `amaSon-escritorio.exe` | 17,2 MB | `1c1cdb2dca7a0e9203aa5fea9f4f19092ead490470c0c9a19ea79ba3b8aa6400` |
-| `amaSon-web.exe` | 15,5 MB | `80024abaf9766435dbffbd69e404b1768a370f857a9777cf14078a60d0e90d67` |
-| `amaSon-android.apk` | 36,7 MB | `6b7e2b4fc4b40429e7921e30b4a2e93ffbf040a95227cd59aa07786ac1bd614e` |
+| Fichero | Origen | Tamaño | SHA-256 |
+|---|---|---|---|
+| `amaSon-escritorio.exe` | `961e485` | 17,2 MB | `6c04542e9816fde50b3398cfd1fcc11ce1d3d1ebc98f7b27c6d05209267626a1` |
+| `amaSon-web.exe` | `262a08b` | 15,5 MB | `80024abaf9766435dbffbd69e404b1768a370f857a9777cf14078a60d0e90d67` |
+| `amaSon-android.apk` | `262a08b` | 36,7 MB | `6b7e2b4fc4b40429e7921e30b4a2e93ffbf040a95227cd59aa07786ac1bd614e` |
 
 Los de Apple, compilados el 14 dic 2026 en GitHub Actions (macOS, flujo «Ejecutables Apple»)
-desde `262a08b` (main tras las PR 65 y 66: gestión documental, clientes, proveedores y cuentas de empleado):
+desde `262a08b` (main tras las PR 65 y 66: gestión documental, clientes, proveedores y cuentas de empleado; sin la auditoría):
 
 | Fichero | Tamaño | SHA-256 |
 |---|---|---|
