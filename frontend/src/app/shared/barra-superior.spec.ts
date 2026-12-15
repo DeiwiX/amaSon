@@ -39,4 +39,12 @@ describe('BarraSuperior', () => {
     expect(barra.textContent).toContain('Cerrar sesión');
     expect(barra.querySelector('a[href="/panel"]')).not.toBeNull();
   });
+
+  it('da nombre accesible a los enlaces aunque solo se vea el icono', () => {
+    const barra = montar([]);
+    const salir = barra.querySelector('button.enlace');
+    expect(salir?.getAttribute('aria-label')).toBe('Cerrar sesión');
+    expect(salir?.getAttribute('title')).toBe('Cerrar sesión');
+    barra.querySelectorAll('a.enlace').forEach((a) => expect(a.getAttribute('aria-label')).toBeTruthy());
+  });
 });

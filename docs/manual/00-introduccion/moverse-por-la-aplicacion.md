@@ -26,6 +26,7 @@ estás.
    ![Barra superior en la pantalla de pedidos](../capturas/introduccion/barra-superior.jpg)
 
 2. Pulsa un atajo para ir directamente a ese apartado. Para volver a tu página de inicio, pulsa «Mi panel».
+   En pantallas estrechas los atajos se quedan solo con el icono: deja el ratón encima para ver su nombre.
 3. El **menú de la izquierda** sigue teniendo todos los apartados de tu rol, agrupados en Operaciones,
    Gestión y Administración.
 4. En el móvil la barra superior no aparece: cada pantalla tiene su botón de volver y el panel enseña las
