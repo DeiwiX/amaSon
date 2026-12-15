@@ -19,12 +19,12 @@ Proyecto gestionado con **Scrum**.
 | [Informe de QA](docs/qa/informe-qa.md) | Revisión de calidad del 14 dic 2026: pruebas de permisos, sesiones y correo público, y defectos abiertos. |
 | [Backlog v0.3 (PDF)](docs/backlog/amaSon_backlog_v0.3.pdf) · [CSV](docs/backlog/amaSon_backlog_v0.3.csv) | Product Backlog alineado con requisitos v0.4: épicas e historias de usuario trazadas a RF y PI. |
 | [Planning Poker](docs/backlog/planning-poker/README.md) | Estimaciones del equipo por módulo (sesión del 14 dic 2026) y registro original de la sesión. |
-| [Decisiones de arquitectura (ADR)](docs/adr/README.md) | Decisiones técnicas y su justificación (ADR-0001 a ADR-0013; la última, protocolos de red). |
+| [Decisiones de arquitectura (ADR)](docs/adr/README.md) | Decisiones técnicas y su justificación (ADR-0001 a ADR-0014; las últimas, protocolos de red y aplicaciones conectadas al servidor real). |
 | [Guía de módulos](docs/guia-modulos.md) | Cómo crear o ampliar un módulo del backend, paso a paso y con plantilla de prompt para Claude. |
 | [Backend](backend/README.md) | Servidor Rust: estructura, puesta en marcha y cómo añadir un módulo. |
 | [Frontend](frontend/README.md) · [Integración](frontend/docs/INTEGRACION.md) | Aplicación Angular: puesta en marcha, modos (simulado, servidor real y demo), tecnologías, estructura del código, decisiones y qué partes del contrato son reales. |
 | [Correo real](despliegue/CORREO-REAL.md) | Cómo conectar el correo de fuera a una cuenta de Gmail (SMTP e IMAP) sin pagar dominio, con una dirección `cuenta+usuario@gmail.com` por buzón. |
-| [Ejecutables de demostración](ejecutables/LEEME.md) | Aplicación compilada para Windows (escritorio y web), Android, macOS e iOS, con datos ficticios. |
+| [Ejecutables de demostración](ejecutables/LEEME.md) | Aplicación compilada para Windows (escritorio y web), Android, macOS e iOS, con datos ficticios, y versiones conectadas al servidor real (escritorio, web y Android). |
 | [Manual de usuario](docs/manual/README.md) | Manual con capturas de cada funcionalidad y capítulo de textos e imágenes de la aplicación (RNF-10, RF-139, RF-140); primer borrador. |
 | [Plan del manual de usuario](https://claude.ai/artifact/SHbMu27GXfMAV1nAcbdZdo) | Plan del manual de usuario (RNF-10); documento externo al repositorio. |
 
@@ -41,8 +41,8 @@ docs/
   guia-modulos.md
 backend/        Servidor Rust (workspace de Cargo): núcleo, API, servidor, POP3/IMAP, SFTP, módulos y xtask
 frontend/       Aplicación Angular, Tauri 2 (src-tauri/) y servidor web de demostración (ejecutable-web/)
-ejecutables/    Ejecutables de demostración compilados (Windows, Android y Apple)
-despliegue/     Docker Compose de servicios locales, .env.example y guía del correo real
+ejecutables/    Ejecutables de demostración compilados (Windows, Android y Apple) y conectados (conectados/)
+despliegue/     Docker Compose de servicios locales, .env.example, guía del correo real y arrancar-conectado.ps1
 .github/        CI, CODEOWNERS y plantilla de PR
 tools/
   pi_sync.py    Vuelca respuestas de PI (JSON) en las filas del §9 de requisitos.md
@@ -65,7 +65,7 @@ tools/
 - **Backend:** 9 módulos en marcha sobre la fase 1.
   - `ident`: sesiones, usuarios, roles, permisos, parámetros y auditoría; desde el 15 dic la auditoría apunta también las lecturas denegadas, las fichas consultadas y los cierres de sesión **[PROPUESTA]** (RF-106, PI-94).
   - `terceros`: fichas de clientes y proveedores y cola de solicitudes de colaboración.
-  - `correo`: buzón por trabajador y de departamento, borradores, archivo, spam, reglas y adjuntos; envío real por SMTP con cola de salida, recogida por POP3 o IMAP y servidor POP3/IMAP/SMTP propio para programas de correo (RNF-17). El correo de fuera ya funciona con una cuenta de Gmail (`cuenta+usuario@gmail.com`), probado de punta a punta el 15 dic.
+  - `correo`: buzón por trabajador y de departamento, borradores, archivo, spam, reglas y adjuntos; envío real por SMTP con cola de salida, recogida por POP3 o IMAP y servidor POP3/IMAP/SMTP propio para programas de correo (RNF-17). El correo de fuera ya funciona con una cuenta de Gmail (`cuenta+usuario@gmail.com`), probado de punta a punta el 15 dic. El correo de un desconocido o sin destinatario llega en copia a administración, jefes y superadministración **[PROPUESTA]**, y la recogida lee también la carpeta de Spam de Gmail (`AMASON_IMAP_CARPETA`).
   - `docs`: gestión documental con subida y bajada por SFTP (RF-141, PI-117).
   - `notif`: avisos del ERP y canal WebSocket `/api/v1/eventos` en tiempo real.
   - `puntos`, `catalogo`, `pedidos` y `almacen`: puntos de recogida, catálogo, pedidos comerciales y almacén.
@@ -73,3 +73,4 @@ tools/
   - Faltan `envios`, `reparto`, `flota`, `compras`, `facturacion` (PI-66 sin cerrar) y `rrhh` (ver la [guía de módulos](docs/guia-modulos.md#4-qué-módulos-hay-y-cuáles-se-pueden-hacer-ya)).
 - **Frontend:** contra el servidor real, acceso, panel, correo, gestión de usuarios con roles y permisos, cuentas de empleado, clientes, proveedores, documentos, pedidos y auditoría por empleado (provisional por PI-112). Con datos simulados, seguimiento por número de pedido (PI-71), «Mi reparto» y escaneo de bultos con entrega por DNI y firma (provisional por PI-112), a falta de los módulos de envíos y reparto.
 - **Ejecutables de demostración:** el de escritorio está compilado desde `961e485` (con la auditoría); web y Android desde `262a08b` (documentos, clientes, proveedores y cuentas, sin la auditoría); macOS e iOS (`ejecutables/apple/`) se compilan en GitHub Actions. Llevan datos ficticios y correo simulado, y no cierran la elección de plataformas (PI-72).
+- **Ejecutables conectados:** escritorio, web y Android en `ejecutables/conectados/`, que hablan con el servidor real. `despliegue/arrancar-conectado.ps1` arranca el servidor en el PC, abre un túnel rápido de Cloudflare y publica la dirección en un gist secreto para que la app la encuentre sola (ADR-0014, provisional por PI-72).
