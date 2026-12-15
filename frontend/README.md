@@ -27,6 +27,7 @@ npm run permisos         # regenera los permisos desde la matriz aprobada
 | `npm run start:servidor` | `environment.servidor.ts` | Todo contra el servidor Rust. `proxy.conf.json` lleva `/api` a `localhost:8080` |
 | `npm run start:demo` | `environment.demo.ts` | Acceso, usuarios y roles contra el servidor real. Correo, reparto, pedidos (con sus clientes), terceros y documentos simulados mientras el servidor no tenga esos módulos activos |
 | `npm run build` | `environment.ts` | Producción: sin simulado; la API se sirve en el mismo dominio |
+| `npm run build:conectado` | `environment.conectado.ts` | Ejecutables conectados (ADR-0014): todo contra el servidor real, sesión por token y dirección del servidor buscada al arrancar |
 
 El simulado solo se incluye en los entornos de desarrollo y demo; **nunca llega a producción**. Para arrancar el backend, ver [`../backend/README.md`](../backend/README.md).
 
@@ -70,6 +71,19 @@ npm run ejecutables:android      # la APK desde un Mac o Linux (Android SDK con 
 - Al regenerarlos, actualiza la tabla de versiones de [`../ejecutables/LEEME.md`](../ejecutables/LEEME.md) y súbelos en una PR propia.
 - Requisitos para compilar: Rust (con los destinos `aarch64-linux-android` y `armv7-linux-androideabi`), C++ de Visual Studio y, para la APK, Android SDK con NDK. Los de Apple necesitan macOS con Xcode; sin Mac se compilan con el flujo «Ejecutables Apple» de GitHub Actions (`scripts/ejecutables-apple.sh`).
 - El proyecto de Xcode para iOS (`src-tauri/gen/apple/`, generado con `tauri ios init`) sí se sube al repositorio, para abrirlo en Xcode sin regenerarlo; el de Android (`gen/android/`) no. No lleva equipo de desarrollo de Apple: cada uno elige el suyo en Xcode al firmar, sin subir ese cambio. **[PROVISIONAL]** hasta cerrar la elección de plataformas (PI-72).
+
+### Ejecutables conectados al servidor real **[PROVISIONAL · PI-72]**
+
+Lo pidió el Product Owner el 15 dic 2026 para enseñar el correo real. Decisión en [ADR-0014](../docs/adr/0014-aplicaciones-conectadas.md).
+
+1. En el equipo del servidor (con `backend/.env` ya configurado): `powershell -ExecutionPolicy Bypass -File despliegue\arrancar-conectado.ps1` desde la raíz del repositorio. Arranca el servidor si no lo está, abre un túnel rápido de Cloudflare (gratis, sin cuenta; descarga `cloudflared` la primera vez en `despliegue/herramientas/`, fuera del repositorio), publica la dirección del túnel en un gist secreto de GitHub y abre la aplicación de escritorio conectada. Para publicar necesita un token de GitHub con permiso de gists: el de `gh auth token` o `AMASON_GITHUB_TOKEN` en `backend/.env`.
+2. La primera vez crea el gist y `public/conexion.local.json` (fuera del repositorio). Después hay que compilar una vez los ejecutables conectados, que llevan dentro la dirección del gist: `npm run ejecutables:conectados` (también `-- escritorio`, `-- web` o `-- android`). Quedan en `../ejecutables/conectados/` con el sufijo `-conectado`.
+3. Al abrirse, la app prueba la dirección escrita a mano en la pantalla **Servidor** (`/servidor`, enlazada desde el inicio de sesión), la publicada, la última que funcionó y `127.0.0.1:8080`, y se queda con la primera que responde. No hace falta escribir nada.
+
+- Sesión por token (`Authorization: Bearer`), porque la cookie no viaja a otro origen. El servidor les permite el CORS sin credenciales (`AMASON_CORS_ORIGENES`, ver `backend/README.md`).
+- Sin nada simulado: los módulos que el servidor aún no tiene no aparecen.
+- iOS y macOS se compilarían igual (`tauri … --config src-tauri/tauri.conectado.conf.json`), pero aún no se ha probado.
+- En Android tienen el mismo identificador que los de demostración: instalar uno sustituye al otro.
 
 ---
 

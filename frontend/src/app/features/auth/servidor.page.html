@@ -1,0 +1,30 @@
+<section class="brand-panel" aria-hidden="true">
+  <div class="brand"><app-logo [size]="44" />amaSón</div>
+  <div class="claim">
+    <h2>Conexión con el servidor</h2>
+    <p>La aplicación busca sola el servidor de amaSón al abrirse.</p>
+  </div>
+</section>
+
+<main>
+  <form class="panel" (submit)="guardar($event)" novalidate>
+    <h1>Servidor</h1>
+    @switch (servidor.estado()) {
+      @case ('conectado') { <p class="notice" role="status">Conectado a <strong>{{ servidor.direccion() }}</strong>.</p> }
+      @case ('buscando') { <p class="notice" role="status">Buscando el servidor…</p> }
+      @default { <p class="error" role="alert">Sin conexión. Último intento: {{ servidor.direccion() }}.</p> }
+    }
+
+    <button type="button" class="primary" (click)="buscar()" [disabled]="trabajando()">
+      @if (trabajando()) { <span class="spinner" aria-hidden="true"></span>Buscando… } @else { Buscar el servidor otra vez }
+    </button>
+
+    <label for="direccion">O escribe la dirección a mano</label>
+    <input id="direccion" class="input" type="url" inputmode="url" autocomplete="off" [value]="texto()" (input)="texto.set($any($event.target).value)" placeholder="https://….trycloudflare.com">
+    <span class="hint">Solo si el servidor no se encuentra solo. Se usa antes que la dirección publicada hasta que pulses «Buscar el servidor otra vez».</span>
+
+    @if (error(); as err) { <p role="alert" class="error">{{ err }}</p> }
+
+    <button type="submit" class="primary" [disabled]="trabajando()">Usar esta dirección</button>
+  </form>
+</main>

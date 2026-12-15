@@ -53,6 +53,15 @@ base de datos responde), `ayuda` y `salir`. Está desactivada por defecto, solo 
 del propio equipo porque Telnet no cifra, no pide contraseñas, no muestra datos personales ni de
 negocio y ninguna orden cambia nada. El código está en `crates/servidor/src/consola.rs`.
 
+**CORS para las aplicaciones conectadas** (ADR-0014, **[PROVISIONAL]** por PI-72). Los ejecutables
+conectados (Tauri y el ejecutable web) llaman a la API desde otro origen y se identifican con
+`Authorization: Bearer`. El servidor les permite el CORS **sin credenciales** (la cookie nunca viaja
+desde otro origen) y solo a la lista de `AMASON_CORS_ORIGENES`; por defecto, `tauri://localhost`,
+`http(s)://tauri.localhost` y `http://127.0.0.1:4300`–`4320` (y `localhost`). `no` lo apaga; `*` no
+se admite. Para publicar el servidor con un túnel de Cloudflare y que las aplicaciones lo encuentren
+solas: `despliegue/arrancar-conectado.ps1` (ver `frontend/README.md`). El código está en
+`crates/api/src/cors.rs`.
+
 El módulo `terceros` (clientes, proveedores y solicitudes de colaboración) tiene las fichas de
 clientes y de proveedores (alta, consulta, modificación, baja y reactivación, en
 `/api/v1/terceros/clientes` y `/api/v1/terceros/proveedores`). Se activan con

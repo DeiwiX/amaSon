@@ -7,7 +7,7 @@
 export interface PeticionSesion {
   correo: string;
   contrasena: string;
-  /** `web`: sesión en cookie HttpOnly (amason_sesion). `aplicacion`: token (Tauri, pendiente). */
+  /** `web`: sesión en cookie HttpOnly (amason_sesion). `aplicacion`: token (ejecutables conectados, ADR-0014). */
   tipo?: 'web' | 'aplicacion';
 }
 

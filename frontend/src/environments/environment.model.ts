@@ -15,6 +15,12 @@ export interface AppEnvironment {
    * incluya en producción ni en `servidor`.
    */
   mockBackend: MockBackendSetup | null;
+  /**
+   * Ejecutables conectados (`environment.conectado.ts`, ADR-0014) [PROVISIONAL · PI-72]: la app no
+   * comparte origen con el servidor, así que la sesión va por token (`Authorization: Bearer`) y la
+   * dirección del servidor se busca al arrancar (core/api/servidor-conectado.ts). Sin valor, false.
+   */
+  aplicacion?: boolean;
 }
 
 export interface MockBackendSetup {

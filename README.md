@@ -53,6 +53,7 @@ tools/
 | Quiero… | Cómo |
 |---------|------|
 | Enseñar la aplicación sin instalar nada | Abre un ejecutable de [`ejecutables/`](ejecutables/LEEME.md) (datos ficticios, sin servidor). |
+| Enseñar la aplicación con el servidor real | Arranca `despliegue/arrancar-conectado.ps1` y abre un ejecutable de `ejecutables/conectados/` (ADR-0014, provisional por PI-72). |
 | Ver la web con el backend simulado | `cd frontend && npm ci && npm start` → <http://localhost:4200> |
 | Probar contra el servidor real | MariaDB (`docker compose --profile bd` en `despliegue/`), luego en `backend/`: `cargo run -p servidor -- migrar`, `alta-superadmin` y `cargo run -p servidor`; en `frontend/`: `npm run start:servidor` (o `start:demo` para correo y seguimiento simulados). Detalles en [`backend/README.md`](backend/README.md). |
 | Enviar y recibir correo de verdad | Rellena el bloque `AMASON_CORREO_CUENTA`, SMTP e IMAP del `.env` del backend con una cuenta de Gmail y su contraseña de aplicación (nunca en el repositorio) y lanza `cargo run -p servidor -- correo`. Pasos en [`despliegue/CORREO-REAL.md`](despliegue/CORREO-REAL.md). |

@@ -12,6 +12,10 @@ publish = false
 include_dir = "0.7" # mete la web compilada dentro del ejecutable
 tiny_http = "0.12"  # servidor HTTP mínimo, sin dependencias pesadas (RNF-03)
 
+[features]
+# Sirve dist/conectado (servidor real, ADR-0014) en lugar de dist/demo-local.
+conectado = []
+
 [profile.release]
 lto = true
 opt-level = "s"

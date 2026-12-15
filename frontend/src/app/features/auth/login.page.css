@@ -21,3 +21,4 @@
 
 .link-btn { margin-top: 12px; width: 100%; padding: 10px; border: 0; background: none; color: var(--navy); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
 .link-btn:hover { text-decoration: underline; }
+.servidor { margin-top: 14px; text-align: center; overflow-wrap: anywhere; }

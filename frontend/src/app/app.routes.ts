@@ -22,6 +22,12 @@ export const routes: Routes = [
     loadComponent: () => import('./features/tracking/tracking.page').then((m) => m.TrackingPage),
   },
   {
+    // Ejecutables conectados (ADR-0014): a qué servidor se conecta la app.
+    path: 'servidor',
+    title: 'Servidor · amaSón',
+    loadComponent: () => import('./features/auth/servidor.page').then((m) => m.ServidorPage),
+  },
+  {
     path: 'login',
     title: 'Iniciar sesión · amaSón',
     loadComponent: () => import('./features/auth/login.page').then((m) => m.LoginPage),

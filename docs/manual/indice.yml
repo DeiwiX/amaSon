@@ -7,6 +7,7 @@ capitulos:
     carpeta: 00-introduccion
     fichas:
       - { id: introduccion.contenidos, fichero: contenidos.md, titulo: "Textos e imágenes de la aplicación", estado: borrador }
+      - { id: introduccion.conectar-servidor, fichero: conectar-servidor.md, titulo: "Conectar la aplicación al servidor", estado: provisional }
   - id: seguimiento
     titulo: Seguimiento de pedidos
     carpeta: 01-seguimiento

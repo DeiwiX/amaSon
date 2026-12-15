@@ -12,7 +12,8 @@
 //!   `Authorization: Bearer <token>`.
 //!
 //! Protección frente a peticiones de otros sitios (CSRF): la cookie es `SameSite=Strict`, los
-//! cuerpos solo se aceptan como `application/json` y el servidor no habilita CORS.
+//! cuerpos solo se aceptan como `application/json` y el CORS de las aplicaciones (ADR-0014) no
+//! admite credenciales, así que la cookie nunca viaja desde otro origen.
 
 use std::net::SocketAddr;
 

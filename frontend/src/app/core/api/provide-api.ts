@@ -6,6 +6,7 @@ import { authInterceptor } from '../auth/auth.interceptor';
 import { AuthService } from '../auth/auth.service';
 import { API_CONFIG } from './api-config';
 import { errorInterceptor } from './error.interceptor';
+import { SESION_POR_TOKEN, ServidorConectado } from './servidor-conectado';
 
 /**
  * Todo lo necesario para hablar con el backend, en una sola llamada:
@@ -20,9 +21,17 @@ export function provideApi(env: AppEnvironment): EnvironmentProviders {
   if (env.mockBackend) interceptors.push(env.mockBackend.interceptor);
 
   return makeEnvironmentProviders([
-    { provide: API_CONFIG, useValue: { baseUrl: env.apiBaseUrl } },
+    // Objeto propio y no constante: en los ejecutables conectados la dirección se decide al arrancar.
+    { provide: API_CONFIG, useFactory: () => ({ baseUrl: env.apiBaseUrl }) },
+    { provide: SESION_POR_TOKEN, useValue: env.aplicacion ?? false },
     provideHttpClient(withFetch(), withInterceptors(interceptors)),
-    // Al arrancar, intenta recuperar la sesión con la cookie de refresco.
-    provideAppInitializer(() => firstValueFrom(inject(AuthService).restoreSession())),
+    // Al arrancar: en los ejecutables conectados, busca el servidor (ADR-0014); después intenta
+    // recuperar la sesión (la cookie en web, el token guardado en la aplicación).
+    provideAppInitializer(async () => {
+      const servidor = inject(ServidorConectado);
+      const auth = inject(AuthService);
+      if (env.aplicacion) await servidor.descubrir();
+      await firstValueFrom(auth.restoreSession());
+    }),
   ]);
 }

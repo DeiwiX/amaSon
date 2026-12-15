@@ -23,5 +23,6 @@ respondidas por el responsable del proyecto, y plan técnico del backend v0.1. L
 | [0011](0011-modelo-de-permisos.md) | Modelo de permisos por rol y departamento | Aceptado |
 | [0012](0012-contenidos-en-base-de-datos.md) | Textos e imágenes de la aplicación en la base de datos | Aceptado |
 | [0013](0013-protocolos-de-red.md) | Protocolos de red: uso de cada uno y límites de seguridad | Aceptado |
+| [0014](0014-aplicaciones-conectadas.md) | Aplicaciones conectadas al servidor real (token, CORS y túnel) | Aceptado, provisional (PI-72) |
 
 Pendientes de redactar cuando se aborden: almacenamiento de documentos, sincronización sin conexión.

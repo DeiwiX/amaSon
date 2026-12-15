@@ -226,6 +226,31 @@ pub struct Configuracion {
     pub correo_externo: ConfigCorreoExterno,
     /// Servidor POP3 e IMAP para los programas de correo de los trabajadores.
     pub buzones: ConfigBuzones,
+    /// Orígenes a los que se permite llamar a la API desde otra dirección (CORS,
+    /// `AMASON_CORS_ORIGENES`, ADR-0014). Vacío = CORS apagado. Por defecto, las aplicaciones
+    /// Tauri ([`ORIGENES_APLICACION`]) y el ejecutable web ([`origenes_ejecutable_web`]).
+    pub cors_origenes: Vec<String>,
+}
+
+/// Orígenes de las aplicaciones Tauri: `tauri://localhost` en macOS e iOS y
+/// `http(s)://tauri.localhost` en Windows y Android (ADR-0014).
+pub const ORIGENES_APLICACION: [&str; 3] = [
+    "tauri://localhost",
+    "http://tauri.localhost",
+    "https://tauri.localhost",
+];
+
+/// Orígenes del ejecutable web de `frontend/ejecutable-web`, que se sirve en el propio equipo
+/// del 4300 al 4320 (ADR-0014).
+pub fn origenes_ejecutable_web() -> Vec<String> {
+    (4300..=4320)
+        .flat_map(|p| {
+            [
+                format!("http://127.0.0.1:{p}"),
+                format!("http://localhost:{p}"),
+            ]
+        })
+        .collect()
 }
 
 impl Configuracion {
@@ -363,6 +388,31 @@ impl Configuracion {
                     ));
                 }
                 Some(dir)
+            }
+        };
+
+        let cors_origenes = match leer("AMASON_CORS_ORIGENES") {
+            None => ORIGENES_APLICACION
+                .iter()
+                .map(|o| o.to_string())
+                .chain(origenes_ejecutable_web())
+                .collect(),
+            Some("no") => Vec::new(),
+            Some(t) => {
+                let lista: Vec<String> = t
+                    .split(',')
+                    .map(|o| o.trim().trim_end_matches('/').to_string())
+                    .filter(|o| !o.is_empty())
+                    .collect();
+                if let Some(malo) = lista.iter().find(|o| *o == "*" || !o.contains("://")) {
+                    return Err(ErrorNucleo::validacion(
+                        "AMASON_CORS_ORIGENES",
+                        format!(
+                            "«{malo}» no es un origen (esquema://equipo[:puerto]); «*» no se admite"
+                        ),
+                    ));
+                }
+                lista
             }
         };
 
@@ -506,6 +556,7 @@ impl Configuracion {
             sftp_direccion,
             sftp_clave_host,
             consola_telnet,
+            cors_origenes,
             correo_externo,
             buzones,
         })
@@ -650,6 +701,34 @@ mod pruebas {
             Configuracion::desde_mapa(&mapa(&[base, ("AMASON_CONSOLA_TELNET", "0.0.0.0:2323")]))
                 .expect_err("debe rechazar otras interfaces");
         assert!(e.to_string().contains("AMASON_CONSOLA_TELNET"));
+    }
+
+    #[test]
+    fn cors_para_las_aplicaciones_por_defecto() {
+        let base = ("AMASON_BD_URL", "mysql://h/db");
+        let c = Configuracion::desde_mapa(&mapa(&[base])).expect("configuración válida");
+        assert!(c.cors_origenes.iter().any(|o| o == "tauri://localhost"));
+        assert!(c.cors_origenes.iter().any(|o| o == "http://127.0.0.1:4300"));
+        let c = Configuracion::desde_mapa(&mapa(&[base, ("AMASON_CORS_ORIGENES", "no")]))
+            .expect("configuración válida");
+        assert!(c.cors_origenes.is_empty());
+        let c = Configuracion::desde_mapa(&mapa(&[
+            base,
+            (
+                "AMASON_CORS_ORIGENES",
+                "http://192.168.1.20:4200/, tauri://localhost",
+            ),
+        ]))
+        .expect("configuración válida");
+        assert_eq!(
+            c.cors_origenes,
+            ["http://192.168.1.20:4200", "tauri://localhost"]
+        );
+        for malo in ["*", "192.168.1.20"] {
+            assert!(
+                Configuracion::desde_mapa(&mapa(&[base, ("AMASON_CORS_ORIGENES", malo)])).is_err()
+            );
+        }
     }
 
     #[test]

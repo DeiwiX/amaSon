@@ -39,6 +39,14 @@
       @if (loading()) { <span class="spinner" aria-hidden="true"></span>Entrando… } @else { Entrar }
     </button>
 
+    @if (aplicacion) {
+      @if (servidor.estado() === 'sin-servidor') {
+        <p class="error" role="alert">No se encuentra el servidor de amaSón. <a routerLink="/servidor">Revisar la conexión</a></p>
+      } @else {
+        <p class="hint servidor">Servidor: {{ servidor.direccion() }} · <a routerLink="/servidor">Cambiar</a></p>
+      }
+    }
+
     @if (demo) {
       <div class="demo">
         <strong>Modo simulado</strong>

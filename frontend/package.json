@@ -11,10 +11,12 @@
     "start:servidor": "ng serve --configuration servidor",
     "start:demo": "ng serve --configuration demo",
     "build:demo-local": "ng build --configuration demo-local",
+    "build:conectado": "ng build --configuration conectado",
     "tauri": "tauri",
     "ejecutables": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/ejecutables-demo.ps1",
     "ejecutables:apple": "bash scripts/ejecutables-apple.sh",
-    "ejecutables:android": "bash scripts/ejecutables-android.sh"
+    "ejecutables:android": "bash scripts/ejecutables-android.sh",
+    "ejecutables:conectados": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/ejecutables-demo.ps1 -Conectados"
   },
   "private": true,
   "packageManager": "npm@12.2.0",

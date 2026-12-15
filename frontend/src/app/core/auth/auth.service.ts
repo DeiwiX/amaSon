@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Observable, catchError, map, of, switchMap, tap } from 'rxjs';
 import { API_CONFIG, apiUrl } from '../api/api-config';
+import { SESION_POR_TOKEN, borrarToken, guardarToken } from '../api/servidor-conectado';
 import { LoginRequest, User } from './auth.models';
 import { InfoModulo, PeticionSesion, RespuestaSesion, RespuestaSesionActual } from './ident.models';
 import { PERMISOS_POR_ROL, TODOS_LOS_PERMISOS } from './matriz-permisos';
@@ -15,6 +16,8 @@ export const PUBLIC_PATH_PREFIXES = ['/seguimiento/'];
 /**
  * Sesión web con el backend real (ADR-0009): la identifica la cookie HttpOnly `amason_sesion`,
  * que el navegador envía solo. El frontend nunca ve ni guarda el token.
+ * En los ejecutables conectados (ADR-0014) se pide una sesión de aplicación: el token llega en la
+ * respuesta, se guarda en el equipo y el interceptor lo pone en `Authorization: Bearer`.
  *
  *   POST   /api/v1/ident/sesion                     iniciar sesión
  *   GET    /api/v1/ident/sesion                     quién soy (también al recargar la página)
@@ -26,6 +29,7 @@ export const PUBLIC_PATH_PREFIXES = ['/seguimiento/'];
 export class AuthService {
   private readonly http = inject(HttpClient);
   private readonly config = inject(API_CONFIG);
+  private readonly porToken = inject(SESION_POR_TOKEN);
 
   private readonly currentUser = signal<User | null>(null);
   /** Códigos de los módulos activos en el servidor; null si no se sabe (no se oculta nada). */
@@ -38,10 +42,17 @@ export class AuthService {
   readonly isAuthenticated = computed(() => this.currentUser() !== null);
 
   login(request: LoginRequest): Observable<User> {
-    const body: PeticionSesion = { correo: request.email.trim(), contrasena: request.password, tipo: 'web' };
-    return this.http
-      .post<RespuestaSesion>(apiUrl(this.config, '/ident/sesion'), body)
-      .pipe(switchMap(() => this.me()));
+    const body: PeticionSesion = {
+      correo: request.email.trim(),
+      contrasena: request.password,
+      tipo: this.porToken ? 'aplicacion' : 'web',
+    };
+    return this.http.post<RespuestaSesion>(apiUrl(this.config, '/ident/sesion'), body).pipe(
+      tap((r) => {
+        if (this.porToken) guardarToken(r.token);
+      }),
+      switchMap(() => this.me()),
+    );
   }
 
   /** Lee la sesión vigente (la cookie la identifica) y la guarda. */
@@ -132,6 +143,7 @@ export class AuthService {
   /** Borra la sesión local sin llamar al servidor (p. ej. cuando el servidor responde 401). */
   clearSession(): void {
     this.currentUser.set(null);
+    if (this.porToken) borrarToken();
   }
 }
 

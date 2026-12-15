@@ -1,11 +1,32 @@
 # Compila los ejecutables de demostracion (datos ficticios) y los deja en <repo>\ejecutables.
 # Uso, desde frontend\:  npm run ejecutables            los tres
 #                        npm run ejecutables -- web     solo uno: escritorio, web o android
-param([ValidateSet('todos', 'escritorio', 'web', 'android')][string]$Cual = 'todos')
+# Con -Conectados (npm run ejecutables:conectados) compila los que hablan con el servidor real
+# (ADR-0014, PROVISIONAL por PI-72) y los deja en <repo>\ejecutables\conectados.
+param(
+    [ValidateSet('todos', 'escritorio', 'web', 'android')][string]$Cual = 'todos',
+    [switch]$Conectados
+)
 
 $ErrorActionPreference = 'Stop'
 $front = Split-Path $PSScriptRoot -Parent
 $salida = Join-Path (Split-Path $front -Parent) 'ejecutables'
+# Lo que cambia entre los de demostracion y los conectados.
+$tauriConfig = @()
+$buildWeb = 'build:demo-local'
+$featuresWeb = @()
+$sufijo = ''
+if ($Conectados) {
+    $salida = Join-Path $salida 'conectados'
+    $tauriConfig = @('--config', 'src-tauri\tauri.conectado.conf.json')
+    $buildWeb = 'build:conectado'
+    $featuresWeb = @('--features', 'conectado')
+    $sufijo = '-conectado'
+    if (-not (Test-Path (Join-Path $front 'public\conexion.local.json'))) {
+        Write-Warning ('Falta public\conexion.local.json: la app no sabra donde se publica la direccion del servidor ' +
+            'y habra que escribirla a mano en la pantalla Servidor. Arranca antes una vez despliegue\arrancar-conectado.ps1.')
+    }
+}
 $env:Path = "$HOME\.cargo\bin;$env:Path"
 
 function Invoke-Paso([scriptblock]$Paso) {
@@ -20,13 +41,13 @@ function Copy-Salida([string]$Origen, [string]$Carpeta, [string]$Nombre) {
 Push-Location $front
 try {
     if ($Cual -in 'todos', 'escritorio') {
-        Invoke-Paso { npm.cmd run tauri -- build --no-bundle }
-        Copy-Salida 'src-tauri\target\release\amason-demo.exe' 'escritorio' 'amaSon-escritorio.exe'
+        Invoke-Paso { npm.cmd run tauri -- build --no-bundle @tauriConfig }
+        Copy-Salida 'src-tauri\target\release\amason-demo.exe' 'escritorio' "amaSon-escritorio$sufijo.exe"
     }
     if ($Cual -in 'todos', 'web') {
-        Invoke-Paso { npm.cmd run build:demo-local }
-        Invoke-Paso { cargo build --release --manifest-path ejecutable-web\Cargo.toml }
-        Copy-Salida 'ejecutable-web\target\release\amason-web-demo.exe' 'web' 'amaSon-web.exe'
+        Invoke-Paso { npm.cmd run $buildWeb }
+        Invoke-Paso { cargo build --release --manifest-path ejecutable-web\Cargo.toml @featuresWeb }
+        Copy-Salida 'ejecutable-web\target\release\amason-web-demo.exe' 'web' "amaSon-web$sufijo.exe"
     }
     if ($Cual -in 'todos', 'android') {
         if (-not $env:ANDROID_HOME) { $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk" }
@@ -45,7 +66,7 @@ try {
             $permiso = "<uses-permission android:name=`"android.permission.CAMERA`" />`n    <uses-feature android:name=`"android.hardware.camera`" android:required=`"false`" />`n    <application"
             Set-Content $manifiesto ($xml -replace '<application', $permiso) -NoNewline
         }
-        Invoke-Paso { npm.cmd run tauri -- android build --apk --target aarch64 armv7 --ci }
+        Invoke-Paso { npm.cmd run tauri -- android build --apk --target aarch64 armv7 --ci @tauriConfig }
 
         # Firma de pruebas: vale para instalarla a mano, no para publicarla en Google Play.
         $clave = "$HOME\.android\debug.keystore"
@@ -57,7 +78,7 @@ try {
         $ali = "$env:TEMP\amason-alineada.apk"
         Invoke-Paso { & "$bt\zipalign.exe" -f -P 16 4 $sin $ali }
         Invoke-Paso { & "$bt\apksigner.bat" sign --ks $clave --ks-pass pass:android --key-pass pass:android $ali }
-        Copy-Salida $ali 'android' 'amaSon-android.apk'
+        Copy-Salida $ali 'android' "amaSon-android$sufijo.apk"
         Remove-Item $ali -Force
     }
     Get-ChildItem $salida -Recurse -File | Where-Object { $_.Extension -in '.exe', '.apk' } |

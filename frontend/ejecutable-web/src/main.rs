@@ -1,4 +1,6 @@
 //! Demostración web de amaSón: sirve el frontend compilado con `demo-local` y abre el navegador.
+//! Con la característica `conectado` sirve, en cambio, el compilado con `conectado`, que habla con
+//! el servidor real (ADR-0014); el servidor le permite el CORS del 4300 al 4320.
 //!
 //! Solo escucha en 127.0.0.1, así que no es accesible desde otros equipos de la red.
 
@@ -8,7 +10,15 @@ use std::process::Command;
 use include_dir::{Dir, include_dir};
 use tiny_http::{Header, Method, Request, Response, Server};
 
+#[cfg(not(feature = "conectado"))]
 static WEB: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/../dist/demo-local/browser");
+#[cfg(feature = "conectado")]
+static WEB: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/../dist/conectado/browser");
+
+#[cfg(not(feature = "conectado"))]
+const TITULO: &str = "amaSón - demostración web (datos ficticios)";
+#[cfg(feature = "conectado")]
+const TITULO: &str = "amaSón - web conectada al servidor real";
 
 /// Puertos que se prueban en orden, por si alguno está ocupado.
 const PUERTOS: std::ops::RangeInclusive<u16> = 4300..=4320;
@@ -24,7 +34,7 @@ fn main() {
     };
 
     let url = format!("http://127.0.0.1:{puerto}/");
-    println!("amaSón - demostración web (datos ficticios)\n");
+    println!("{TITULO}\n");
     println!("Abierta en {url}");
     println!("Cierra esta ventana para terminar.");
     let _ = std::io::stdout().flush();
@@ -71,6 +81,7 @@ fn buscar(ruta: &str) -> Option<(&str, &'static [u8])> {
 fn tipo_mime(ruta: &str) -> &'static str {
     match ruta.rsplit('.').next() {
         Some("html") => "text/html; charset=utf-8",
+        Some("json") => "application/json",
         Some("js") => "text/javascript; charset=utf-8",
         Some("css") => "text/css; charset=utf-8",
         Some("webp") => "image/webp",
