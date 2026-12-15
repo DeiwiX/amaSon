@@ -56,8 +56,8 @@ Avisa a la persona **antes de seguir** si lo que se pide:
 | `docs/guia-modulos.md` | Cómo crear o ampliar un módulo del backend, con plantilla de prompt | — |
 | `backend/` | Servidor Rust | [`backend/README.md`](backend/README.md) |
 | `frontend/` | Aplicación Angular, Tauri (escritorio, Android e iOS) y servidor web de demostración | [`frontend/README.md`](frontend/README.md) |
-| `ejecutables/` | Ejecutables de demostración ya compilados | [`ejecutables/LEEME.md`](ejecutables/LEEME.md) |
-| `despliegue/` | Docker Compose de servicios locales y `.env.example` | [`backend/README.md`](backend/README.md) |
+| `ejecutables/` | Ejecutables de demostración ya compilados y, en `conectados/`, los que hablan con el servidor real (ADR-0014) | [`ejecutables/LEEME.md`](ejecutables/LEEME.md) |
+| `despliegue/` | Docker Compose de servicios locales, `.env.example`, guía del correo real (`CORREO-REAL.md`) y `arrancar-conectado.ps1` | [`backend/README.md`](backend/README.md) |
 | `tools/` | Utilidades sueltas (`pi_sync.py`) | — |
 
 ## 6. Convenciones del backend
