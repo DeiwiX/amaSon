@@ -17,6 +17,7 @@ export const TEXTOS_MARKETPLACE = {
   'escaparate.carrito': 'Carrito',
   'escaparate.mis_compras': 'Mis compras',
   'escaparate.entrar': 'Iniciar sesión',
+  'escaparate.panel': 'Mi panel',
   'escaparate.seguir': 'Seguir un pedido',
   'escaparate.iva_incluido': 'IVA incluido',
   'escaparate.anterior': 'Anterior',

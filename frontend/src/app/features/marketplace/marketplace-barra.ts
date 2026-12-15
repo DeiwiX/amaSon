@@ -6,7 +6,7 @@ import { Logo } from '../../shared/logo';
 import { CarritoService } from './carrito.service';
 import { tm } from './marketplace.textos';
 
-/** Barra superior de las pantallas del comprador: escaparate, carrito, mis compras y seguimiento. */
+/** Barra superior de las pantallas del comprador: escaparate, carrito, mis compras, seguimiento y, con sesión, vuelta al panel. */
 @Component({
   selector: 'app-marketplace-barra',
   imports: [RouterLink, Icon, Logo],
@@ -15,6 +15,9 @@ import { tm } from './marketplace.textos';
     <nav class="barra" aria-label="Marketplace">
       <a class="marca" routerLink="/marketplace"><app-logo [size]="30" /><span>amaSón</span><small>{{ t('escaparate.titulo') }}</small></a>
       <span class="hueco"></span>
+      @if (auth.isAuthenticated()) {
+        <a class="enlace" routerLink="/panel"><app-icon name="dashboard" [size]="18" /><span class="txt">{{ t('escaparate.panel') }}</span></a>
+      }
       <a class="enlace" routerLink="/paquete"><app-icon name="truck" [size]="18" /><span class="txt">{{ t('escaparate.seguir') }}</span></a>
       @if (auth.hasPermission('marketplace.comprar')) {
         <a class="enlace" routerLink="/mis-compras"><app-icon name="bag" [size]="18" /><span class="txt">{{ t('escaparate.mis_compras') }}</span></a>
