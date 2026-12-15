@@ -85,8 +85,9 @@ Guía práctica en [`frontend/README.md`](frontend/README.md) y conexión con el
 - **Manual (RNF-10):** cada funcionalidad entregada actualiza su ficha en `docs/manual/`, con capturas hechas con datos ficticios.
 - **Antes de abrir una PR que toque `frontend/`:** `npm test` y `npm run build`.
 
-## 8. Ejecutables de demostración
+## 8. Ejecutables de demostración y conectados
 
 - Se generan con `npm run ejecutables` desde `frontend/` (Windows, PowerShell) y se guardan en `ejecutables/`, que **sí** se sube al repositorio. Los de Apple (`ejecutables/apple/`, macOS e iOS) necesitan un Mac: `npm run ejecutables:apple` o el flujo «Ejecutables Apple» de GitHub Actions.
 - Llevan datos ficticios y no se conectan al servidor; **no cierran la decisión de plataformas** (PI-72).
+- **Ejecutables conectados [PROVISIONAL · PI-72] (ADR-0014):** aparte de los de demostración, `npm run ejecutables:conectados` compila los que hablan con el servidor real (sesión por token, CORS sin credenciales) y los deja en `ejecutables/conectados/`. El servidor se arranca con `despliegue/arrancar-conectado.ps1` (servidor + túnel de Cloudflare + dirección publicada en un gist secreto, que la app lee sola). `frontend/public/conexion.local.json` y el token de GitHub nunca van al repositorio.
 - Al regenerarlos, actualiza la tabla de [`ejecutables/LEEME.md`](ejecutables/LEEME.md) (fecha, commit, tamaños y SHA-256) y súbelos en una PR propia, solo cuando haya algo nuevo que enseñar: cada versión añade unos 70 MB al historial.

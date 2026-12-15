@@ -42,6 +42,7 @@ npm run permisos         # regenera los permisos desde la matriz aprobada
 | `npm run start:servidor` | `environment.servidor.ts` | **Real**: `/api` por `proxy.conf.json` a `http://localhost:8080` |
 | `npm run start:demo` | `environment.demo.ts` | **Real** para `ident` (como `servidor`); correo y seguimiento por número de pedido **simulados** en el navegador (`core/mock/demo-backend.ts`). Solo para demostraciones **[PROVISIONAL]** |
 | `ng build` (producción) | `environment.ts` | **Real**, mismo dominio bajo `/api/v1` |
+| `npm run build:conectado` | `environment.conectado.ts` | **Real** desde otro origen (ejecutables conectados, ADR-0014): sesión por token y servidor buscado al arrancar (`core/api/servidor-conectado.ts`) **[PROVISIONAL · PI-72]** |
 
 - Para el servidor real, en `backend/` (detalles en `backend/README.md`): `.env` con `AMASON_BD_URL` y `AMASON_MODULOS=ident,docs,terceros,puntos,correo,catalogo,pedidos,almacen`; `cargo run -p servidor -- migrar`; la primera vez, `cargo run -p servidor -- alta-superadmin <correo> "<Nombre>"`; y `cargo run -p servidor`. El proxy hace que la cookie (`SameSite=Strict`, `Path=/api`) funcione en desarrollo.
 - Usuarios de prueba del simulado: en `src/app/core/mock/mock-data.ts` (`MOCK_USERS`); la contraseña es la constante `MOCK_PASSWORD`. El botón del login rellena la cuenta del administrador. `nerea.castro@amason.es` tiene que cambiar la contraseña inicial. Para probar el escaneo de bultos (`/reparto/escanear`) entra como el repartidor `sergio.pardo@amason.es`; los códigos de su ruta son `AMS-2038-01`, `AMS-2038-02`, `AMS-2041-01` y `AMS-2017-01` (recogida).
@@ -54,7 +55,8 @@ npm run permisos         # regenera los permisos desde la matriz aprobada
 |---|---|
 | `core/auth/ident.models.ts` | Tipos del contrato real (`RespuestaSesionActual`, `Pagina<T>`, `Problema`…) |
 | `core/auth/auth.service.ts` | `POST/GET/DELETE /ident/sesion`, `cambiar-contrasena`, `GET /modulos`; usuario en una señal |
-| `core/auth/auth.interceptor.ts` | `withCredentials` en nuestra API; 401 → login; 409 con contraseña inicial → `/cambiar-contrasena` |
+| `core/auth/auth.interceptor.ts` | `withCredentials` en nuestra API (en los ejecutables conectados, `Authorization: Bearer` sin cookie); 401 → login; 409 con contraseña inicial → `/cambiar-contrasena` |
+| `core/api/servidor-conectado.ts` | Solo ejecutables conectados (ADR-0014): busca el servidor al arrancar (manual, publicada en el gist, última buena, `127.0.0.1:8080`) y guarda el token |
 | `core/auth/app-modules.ts` | Opciones del menú por permiso y `IdentApi` (`/ident/usuarios`, `/ident/roles`) |
 | `core/auth/matriz-permisos.ts` | **Generado** por `npm run permisos` desde la matriz aprobada. No se edita a mano |
 | `core/api/api-error.ts` | Traduce el `Problema` del servidor (`codigo`, `campo`) a mensajes |
@@ -175,7 +177,8 @@ Cómo usarlo en el frontend:
   incluida en la compilación, generada desde los datos iniciales de la base de datos, y se avisa
   con `POST /contenidos/fallos`; nunca se muestra la clave ni una pantalla vacía.
 - **Simulado y ejecutables de demostración.** El simulado sirve los contenidos desde esa misma copia,
-  porque los ejecutables no se conectan al servidor.
+  porque los ejecutables de demostración no se conectan al servidor. Los ejecutables conectados
+  (ADR-0014) los piden al servidor real, como la web.
 - **Editor (RF-140).** Pantalla «Contenidos» por pantalla y clave, con vista previa, historial y
   restaurar; permiso `ident.contenidos_gestionar`, del administrador y el superadministrador
   (PI-115). Enviar siempre la `version` que se editó y, ante un 409, recargar y avisar.

@@ -1,0 +1,24 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "amaSon-conectado",
+  "build": {
+    "beforeBuildCommand": "npm run build:conectado",
+    "frontendDist": "../dist/conectado/browser"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "amaSón",
+        "width": 1280,
+        "height": 800,
+        "minWidth": 360,
+        "minHeight": 600,
+        "center": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://tile.openstreetmap.org https://api.tomtom.com; media-src 'self' blob: mediastream:; connect-src 'self' ipc: http://ipc.localhost https: http://127.0.0.1:8080 http://localhost:8080",
+      "dangerousDisableAssetCspModification": ["style-src"]
+    }
+  }
+}

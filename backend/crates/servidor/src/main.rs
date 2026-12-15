@@ -168,8 +168,16 @@ async fn servir(cfg: Configuracion) -> Resultado<()> {
 
     // Con la dirección del cliente, para anotarla en la auditoría (RF-106) y para el límite de
     // peticiones por IP (QA-01, QA-02).
-    let servicio = api::router_con_limites(estado, limites)
-        .into_make_service_with_connect_info::<SocketAddr>();
+    let mut router = api::router_con_limites(estado, limites);
+    // Aplicaciones Tauri y ejecutable web, que llaman desde otro origen (ADR-0014).
+    if let Some(cors) = api::cors::capa(&cfg.cors_origenes) {
+        tracing::info!(
+            origenes = cfg.cors_origenes.len(),
+            "CORS activo para las aplicaciones"
+        );
+        router = router.layer(cors);
+    }
+    let servicio = router.into_make_service_with_connect_info::<SocketAddr>();
     axum::serve(oyente, servicio)
         .with_graceful_shutdown(async {
             let _ = tokio::signal::ctrl_c().await;

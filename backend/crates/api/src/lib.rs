@@ -13,6 +13,7 @@ pub mod almacen;
 pub mod catalogo;
 pub mod contenidos;
 pub mod correo;
+pub mod cors;
 pub mod denegados;
 pub mod docs;
 pub mod error;

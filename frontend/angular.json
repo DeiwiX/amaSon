@@ -87,6 +87,21 @@
                 }
               ]
             },
+            "conectado": {
+              "outputHashing": "all",
+              "outputPath": "dist/conectado",
+              "optimization": {
+                "scripts": true,
+                "styles": { "minify": true, "inlineCritical": false },
+                "fonts": true
+              },
+              "fileReplacements": [
+                {
+                  "replace": "src/environments/environment.ts",
+                  "with": "src/environments/environment.conectado.ts"
+                }
+              ]
+            },
             "demo-local": {
               "outputHashing": "all",
               "outputPath": "dist/demo-local",

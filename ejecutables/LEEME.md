@@ -15,6 +15,10 @@ desde `frontend/` con `npm run ejecutables` (detalles en
 
 - Llevan la configuración `demo-local`: el backend simulado va dentro y **no se conectan al
   servidor**. Los datos son ficticios y los cambios se pierden al cerrar.
+- Los **conectados**, que sí hablan con el servidor real (ADR-0014, PROVISIONAL por PI-72), van
+  aparte, en `conectados/`, con el sufijo `-conectado`. Se compilan con
+  `npm run ejecutables:conectados` y el servidor se arranca con `despliegue/arrancar-conectado.ps1`
+  (ver [`frontend/README.md`](../frontend/README.md#ejecutables-conectados-al-servidor-real-provisional--pi-72)).
 - Son demostraciones: **no cierran la decisión de plataformas** (PI-72 y §10 de los requisitos;
   RNF-03, RNF-11).
 - Windows puede avisar de que el programa no está firmado («Más información» → «Ejecutar de todas

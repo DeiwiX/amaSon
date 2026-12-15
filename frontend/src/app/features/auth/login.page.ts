@@ -1,7 +1,8 @@
 import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { environment } from '../../../environments/environment';
 import { toApiError } from '../../core/api/api-error';
+import { ServidorConectado } from '../../core/api/servidor-conectado';
 import { AuthService } from '../../core/auth/auth.service';
 import { Icon } from '../../shared/icon';
 import { Logo } from '../../shared/logo';
@@ -10,7 +11,7 @@ import { PackageService } from '../package/package.service';
 /** Inicio de sesión con el backend real (POST /api/v1/ident/sesion, sesión en cookie). */
 @Component({
   selector: 'app-login-page',
-  imports: [Icon, Logo],
+  imports: [Icon, Logo, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrls: ['../../shared/auth-layout.css', './login.page.css'],
   templateUrl: './login.page.html',
@@ -23,6 +24,10 @@ export class LoginPage {
   /** Parámetros de la URL (withComponentInputBinding). */
   readonly returnUrl = input<string>();
   readonly sessionExpired = input<string>();
+
+  /** Ejecutables conectados (ADR-0014): a qué servidor se conecta, con enlace para cambiarlo. */
+  protected readonly aplicacion = environment.aplicacion ?? false;
+  protected readonly servidor = inject(ServidorConectado);
 
   /** Solo en modo simulado (environment.development.ts). */
   protected readonly demo = environment.mockBackend?.demoLogin ?? null;
