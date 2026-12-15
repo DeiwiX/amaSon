@@ -59,7 +59,7 @@ export const demoBackendInterceptor: HttpInterceptorFn = (req, next): Observable
   const pedidosSimulados = auth.isModuleSimulated('pedidos');
   // Clientes y proveedores: si el servidor no tiene `terceros`, o los clientes si los pedidos son
   // simulados (un pedido simulado tiene que encontrar a su cliente). [PROVISIONAL]
-  const terceros = auth.isModuleSimulated('terceros') ? /^\/terceros\/(clientes|proveedores)(\/|$)/ : /^\/terceros\/clientes(\/|$)/;
+  const terceros = auth.isModuleSimulated('terceros') ? /^\/terceros\/(clientes|proveedores|solicitudes)(\/|$)/ : /^\/terceros\/clientes(\/|$)/;
   if ((pedidosSimulados || auth.isModuleSimulated('terceros')) && terceros.test(route)) {
     const user = auth.user();
     if (!user) return mockResponse(backend, req, problem(401, 'No has iniciado sesión', 'no_autenticado'));

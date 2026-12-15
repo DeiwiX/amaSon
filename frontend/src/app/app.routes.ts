@@ -101,6 +101,14 @@ export const routes: Routes = [
     loadComponent: () => import('./features/terceros/terceros.page').then((m) => m.TercerosPage),
   },
   {
+    // Solicitudes de colaboración (RF-98): correo de desconocidos y peticiones de alta; responder, aceptar o rechazar.
+    path: 'solicitudes',
+    title: 'Solicitudes · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'terceros.solicitudes_ver' },
+    loadComponent: () => import('./features/solicitudes/solicitudes.page').then((m) => m.SolicitudesPage),
+  },
+  {
     // Gestión documental: carpetas por departamento, versiones, búsqueda y papelera (RF-02, RF-102, RF-103).
     path: 'documentos',
     title: 'Documentos · amaSón',

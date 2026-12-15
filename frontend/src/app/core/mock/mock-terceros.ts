@@ -83,13 +83,69 @@ function proveedores(): ProveedorMock[] {
   ];
 }
 
+interface MensajeMock {
+  autor: 'solicitante' | 'amason';
+  texto: string;
+  momento: string;
+}
+
+/** Solicitud de colaboración (RF-98), como `terceros_solicitud` con su conversación. */
+interface SolicitudMock {
+  id: string;
+  origen: 'correo' | 'alta';
+  tipo: string | null;
+  nombre: string;
+  email: string;
+  telefono: string | null;
+  destinatario_email: string | null;
+  asunto: string | null;
+  texto: string | null;
+  estado: 'pendiente' | 'aprobada' | 'rechazada';
+  motivo_resolucion: string | null;
+  revisada_en: string | null;
+  recibida_en: string;
+  mensajes: MensajeMock[];
+}
+
+function solicitudes(): SolicitudMock[] {
+  const base = { motivo_resolucion: null, revisada_en: null };
+  const sol = (s: Omit<SolicitudMock, 'mensajes' | 'motivo_resolucion' | 'revisada_en'>): SolicitudMock => ({
+    ...base, ...s, mensajes: s.texto ? [{ autor: 'solicitante', texto: s.texto, momento: s.recibida_en }] : [],
+  });
+  const lista = [
+    sol({ id: '1', origen: 'correo', tipo: null, nombre: 'Distribuciones Ejemplo, S. L.', email: 'contacto@distribuciones.example', telefono: null,
+      destinatario_email: 'lucia.moreno@amason.es', asunto: 'Queremos vender nuestros productos con vosotros',
+      texto: 'Buenos días:\n\nSomos una distribuidora de menaje y nos gustaría vender a través de amaSón. ¿Con quién podemos hablar?\n\nUn saludo.',
+      estado: 'pendiente', recibida_en: '2026-12-15T08:12:00.000Z' }),
+    sol({ id: '2', origen: 'alta', tipo: 'punto_recogida', nombre: 'Papelería La Prueba', email: 'papeleria@prueba.example', telefono: '955000777',
+      destinatario_email: null, asunto: null, texto: 'Tenemos un local en el centro y queremos ser punto de recogida.',
+      estado: 'pendiente', recibida_en: '2026-12-14T17:40:00.000Z' }),
+    sol({ id: '3', origen: 'correo', tipo: null, nombre: 'Ofertas Increíbles', email: 'ofertas@ficticio.example', telefono: null,
+      destinatario_email: 'ernesto.cazzo@amason.es', asunto: 'Compra seguidores', texto: 'Le ofrecemos seguidores a buen precio.',
+      estado: 'rechazada', recibida_en: '2026-12-13T10:05:00.000Z' }),
+  ];
+  lista[2].motivo_resolucion = 'No es una propuesta de colaboración.';
+  lista[2].revisada_en = '2026-12-13T11:00:00.000Z';
+  lista[2].mensajes.push({ autor: 'amason', texto: 'Tu solicitud no ha sido aceptada. Motivo: No es una propuesta de colaboración.', momento: '2026-12-13T11:00:00.000Z' });
+  return lista;
+}
+
 export class MockTerceros {
   clientes: ClienteMock[] = clientes();
   private proveedores: ProveedorMock[] = proveedores();
+  private solicitudes: SolicitudMock[] = solicitudes();
 
   reset(): void {
     this.clientes = clientes();
     this.proveedores = proveedores();
+    this.solicitudes = solicitudes();
+  }
+
+  /** Colaborador validado al que se puede escribir (RF-95, PI-114): empresa cliente o proveedor de alta. */
+  esColaborador(email: string): boolean {
+    const e = email.trim().toLowerCase();
+    return this.clientes.some((c) => c.tipo === 'empresa' && c.estado === 'alta' && c.email.toLowerCase() === e)
+      || this.proveedores.some((p) => p.estado === 'alta' && p.email.toLowerCase() === e);
   }
 
   /** /terceros/clientes y /terceros/proveedores. null si la ruta no es de aquí. */
@@ -100,6 +156,8 @@ export class MockTerceros {
   }
 
   private route(method: string, route: string, query: URLSearchParams, body: unknown, perms: string[]): MockResult | null {
+    const sol = route.match(/^\/terceros\/solicitudes(?:\/([^/]+))?(?:\/(responder|aprobar|rechazar))?$/);
+    if (sol) return this.rutaSolicitudes(method, sol[1] ? decodeURIComponent(sol[1]) : null, sol[2] ?? null, query, (body ?? {}) as Record<string, unknown>, perms);
     const m = route.match(/^\/terceros\/(clientes|proveedores)(?:\/([^/]+))?(\/reactivar)?$/);
     if (!m) return null;
     const kind = m[1] as 'clientes' | 'proveedores';
@@ -240,6 +298,68 @@ export class MockTerceros {
       ? { estado: 'alta', fecha_baja: null, motivo_baja: null }
       : { estado: 'baja', fecha_baja: new Date().toISOString().slice(0, 10), motivo_baja: m });
     return { status: 204 };
+  }
+
+  // ---------- Solicitudes de colaboración (RF-98), como backend/modulos/terceros/src/solicitudes.rs ----------
+
+  private rutaSolicitudes(method: string, id: string | null, accion: string | null, q: URLSearchParams, b: Record<string, unknown>, perms: string[]): MockResult | null {
+    const ver = 'terceros.solicitudes_ver';
+    const resolver = 'terceros.solicitudes_resolver';
+    if (!id) {
+      if (method !== 'GET') return null;
+      if (!perms.includes(ver)) return prohibido(ver);
+      const estado = q.get('estado');
+      const buscar = (q.get('buscar') ?? '').trim().toLowerCase();
+      const filas = this.solicitudes
+        .filter((x) => !estado || x.estado === estado)
+        .filter((x) => !buscar || `${x.nombre} ${x.email} ${x.asunto ?? ''}`.toLowerCase().includes(buscar))
+        .sort((a, c) => c.recibida_en.localeCompare(a.recibida_en))
+        .map(({ texto: _t, mensajes: _m, ...x }) => ({ ...x, mensajes: [] }));
+      const pagina = Math.max(1, Number(q.get('pagina') ?? 1));
+      const tam = Math.min(200, Math.max(1, Number(q.get('tam') ?? 50)));
+      return { status: 200, body: { datos: filas.slice((pagina - 1) * tam, pagina * tam), pagina, tam, total: filas.length } };
+    }
+    const s = this.solicitudes.find((x) => x.id === id);
+    if (!accion) {
+      if (method !== 'GET') return null;
+      if (!perms.includes(ver)) return prohibido(ver);
+      return s ? { status: 200, body: s } : problem(404, 'No existe: solicitud', 'no_encontrado');
+    }
+    if (method !== 'POST') return null;
+    if (!perms.includes(resolver)) return prohibido(resolver);
+    if (!s) return problem(404, 'No existe: solicitud', 'no_encontrado');
+    if (s.estado !== 'pendiente') return conflicto('la solicitud ya está resuelta');
+    const ahora = new Date().toISOString();
+    const escribir = (t: string) => s.mensajes.push({ autor: 'amason', texto: t, momento: ahora });
+    if (accion === 'responder') {
+      const t = texto('texto', b['texto'], 10000);
+      if (typeof t !== 'string') return t;
+      escribir(t);
+      return { status: 204 };
+    }
+    if (accion === 'rechazar') {
+      const motivo = texto('motivo', b['motivo'], 500);
+      if (typeof motivo !== 'string') return motivo;
+      Object.assign(s, { estado: 'rechazada', motivo_resolucion: motivo, revisada_en: ahora });
+      escribir(`Tu solicitud no ha sido aceptada. Motivo: ${motivo}`);
+      return { status: 204 };
+    }
+    // Aceptar: da de alta la ficha con el correo con el que escribió (PI-114).
+    const tipo = b['tipo'];
+    if (tipo === 'punto_recogida') return conflicto('los puntos de recogida se aceptan desde el módulo de puntos de recogida');
+    if (tipo !== 'cliente' && tipo !== 'proveedor') return validacion('tipo', 'debe ser «cliente» o «proveedor»');
+    const telefono = (typeof b['telefono'] === 'string' && b['telefono'].trim()) || s.telefono;
+    if (!telefono) return validacion('telefono', 'la solicitud no trae teléfono: indícalo');
+    const nombre = (typeof b['nombre'] === 'string' && b['nombre'].trim()) || s.nombre;
+    const alta = tipo === 'cliente'
+      ? this.create('clientes', { tipo: 'empresa', nombre, documento_fiscal: b['documento_fiscal'], email: s.email, telefono, direccion: b['direccion'], es_comercial: true })
+      : this.create('proveedores', { razon_social: nombre, documento_fiscal: b['documento_fiscal'], email: s.email, telefono, direccion: b['direccion'] });
+    if (alta.status !== 201) return alta;
+    const motivo = typeof b['motivo'] === 'string' && b['motivo'].trim() ? b['motivo'].trim() : null;
+    Object.assign(s, { estado: 'aprobada', tipo, motivo_resolucion: motivo, revisada_en: ahora });
+    escribir('Tu solicitud ha sido aceptada. Ya puedes escribir a los trabajadores de amaSón.');
+    const creado = alta.body as { id: string; codigo: string };
+    return { status: 200, body: { tipo, ficha_id: creado.id, codigo: creado.codigo } };
   }
 
   private duplicadoCliente(documento: string, email: string, salvo: string | null): MockResult | null {

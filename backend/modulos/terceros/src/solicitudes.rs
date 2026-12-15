@@ -34,6 +34,21 @@ const ENTIDAD: &str = "terceros_solicitud";
 const PENDIENTE: &str = "pendiente";
 /// Departamento que figura en la auditoría de las solicitudes.
 const DEPARTAMENTO_SOLICITUDES: &str = "ADM";
+/// Lo que se escribe al solicitante al aceptar su solicitud como cliente o proveedor.
+pub const MENSAJE_ACEPTADA: &str =
+    "Tu solicitud ha sido aceptada. Ya puedes escribir a los trabajadores de amaSón.";
+/// Lo que se escribe al solicitante al aceptarlo como punto de recogida.
+pub const MENSAJE_ACEPTADA_PUNTO: &str = "Tu solicitud ha sido aceptada: ya eres punto de recogida de amaSón y puedes escribir a \
+     nuestros trabajadores.";
+
+/// Lo que se escribe al solicitante al rechazar su solicitud.
+pub fn mensaje_de_rechazo(motivo: &str) -> String {
+    format!(
+        "Tu solicitud no ha sido aceptada. Motivo: {}",
+        motivo.trim()
+    )
+}
+
 /// Longitud máxima del texto de un correo recibido o de una respuesta.
 const MAXIMO_TEXTO: usize = 10_000;
 /// Mensajes que un solicitante puede añadir a su solicitud mientras está pendiente.
@@ -414,7 +429,7 @@ impl ServicioTerceros {
             &mut tx,
             id,
             Some(actor.usuario_id),
-            &format!("Tu solicitud no ha sido aceptada. Motivo: {motivo}"),
+            &mensaje_de_rechazo(&motivo),
         )
         .await?;
         let departamento = interfaz::id_de_departamento(&mut tx, DEPARTAMENTO_SOLICITUDES).await?;
@@ -564,13 +579,8 @@ impl ServicioTerceros {
             actor.usuario_id,
         )
         .await?;
-        repo::crear_mensaje_de_solicitud(
-            &mut tx,
-            id,
-            Some(actor.usuario_id),
-            "Tu solicitud ha sido aceptada. Ya puedes escribir a los trabajadores de amaSón.",
-        )
-        .await?;
+        repo::crear_mensaje_de_solicitud(&mut tx, id, Some(actor.usuario_id), MENSAJE_ACEPTADA)
+            .await?;
         let departamento = interfaz::id_de_departamento(&mut tx, DEPARTAMENTO_SOLICITUDES).await?;
         auditoria::registrar(
             &mut tx,

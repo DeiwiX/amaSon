@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, signal } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { roleLabel } from '../../core/auth/auth.models';
 import { AuthService } from '../../core/auth/auth.service';
 import { Icon } from '../../shared/icon';
@@ -36,6 +36,7 @@ export class MailPage implements OnInit {
   protected readonly roleText = computed(() => (this.auth.user()?.isSuperAdmin ? 'Superadministrador' : roleLabel(this.auth.user()?.roleAssignments[0] ?? { role: '', department: null })));
   protected readonly viewport = inject(Viewport);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
   private readonly packages = inject(PackageService);
   private searchTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -83,6 +84,9 @@ export class MailPage implements OnInit {
 
   ngOnInit(): void {
     this.store.init();
+    // «Escribirle un correo» desde otra pantalla (p. ej. una solicitud aceptada, RF-98): /correo?para=…
+    const para = this.route.snapshot.queryParamMap.get('para')?.trim();
+    if (para) this.store.openCompose({ to: [para] });
   }
 
   protected onSearch(value: string): void {

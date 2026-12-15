@@ -488,6 +488,13 @@ pub async fn crear_punto(
             },
         )
         .await?;
+    crate::terceros::escribir_al_solicitante(
+        &estado,
+        &actual,
+        solicitud_id,
+        ::terceros::solicitudes::MENSAJE_ACEPTADA_PUNTO,
+    )
+    .await;
     let cuerpo = PuntoCreado {
         id: id.to_string(),
         codigo,

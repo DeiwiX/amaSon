@@ -1,0 +1,56 @@
+@if (!viewport.mobile()) { <app-side-nav (logout)="logout()" /> }
+<div class="content">
+  <header>
+    @if (viewport.mobile()) { <a class="back" routerLink="/panel" aria-label="Volver al panel"><app-icon name="back" [size]="20" /></a> }
+    <div>
+      <h1>Solicitudes</h1>
+      <p>Correos de quien aún no colabora con amaSón y peticiones de alta de empresas, proveedores y comercios. Al aceptar una, ya se le puede escribir.</p>
+    </div>
+  </header>
+  <main>
+    @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+    @if (notice()) { <p class="notice" role="status">{{ notice() }}</p> }
+
+    @if (openId(); as id) {
+      <app-solicitud-ficha [id]="id" (changed)="afterChange($event)" (closed)="openId.set(null)" />
+    }
+
+    <section class="card anim-fade-up" aria-labelledby="s-h">
+      <div class="filters">
+        <h2 id="s-h">{{ total() }} {{ total() === 1 ? 'solicitud' : 'solicitudes' }}</h2>
+      </div>
+      <div class="filters">
+        <label class="sr-only" for="s-buscar">Buscar</label>
+        <input id="s-buscar" type="search" placeholder="Nombre, correo o asunto" [value]="search()" (input)="setSearch($any($event.target).value)">
+        <span class="selects">
+          <label class="sr-only" for="s-estado">Estado</label>
+          <select id="s-estado" (change)="setEstado($any($event.target).value)">
+            <option value="pendiente" [selected]="estado() === 'pendiente'">Pendientes</option>
+            <option value="aprobada" [selected]="estado() === 'aprobada'">Aceptadas</option>
+            <option value="rechazada" [selected]="estado() === 'rechazada'">Rechazadas</option>
+            <option value="" [selected]="estado() === ''">Todas</option>
+          </select>
+        </span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Nº</th><th>Recibida</th><th>Quién escribe</th><th>Asunto</th><th>Origen</th><th>Estado</th><th><span class="sr-only">Acciones</span></th></tr></thead>
+          <tbody>
+            @for (r of rows(); track r.id) {
+              <tr [class.sel]="r.id === openId()">
+                <td class="mono">{{ r.id }}</td>
+                <td class="mono">{{ cuando(r.recibida_en) }}</td>
+                <td><strong>{{ r.nombre }}</strong><span class="sub mono">{{ r.email }}</span></td>
+                <td>{{ r.asunto || (r.tipo ? 'Quiere ser ' + (tipos[r.tipo] ?? r.tipo).toLowerCase() : 'Sin asunto') }}</td>
+                <td>{{ origenes[r.origen] ?? r.origen }}</td>
+                <td><span [class]="'st ' + r.estado">{{ estados[r.estado] ?? r.estado }}</span></td>
+                <td><button type="button" class="ghost sm" (click)="open(r.id)" [attr.aria-label]="'Abrir la solicitud de ' + r.nombre">Abrir</button></td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        @if (!loading() && !rows().length && !error()) { <p class="hint">No hay solicitudes con esos filtros.</p> }
+      </div>
+    </section>
+  </main>
+</div>

@@ -135,6 +135,7 @@ frontend/
         │   ├── tracking/    seguimiento público, mapa en directo, autorizar a otra persona
         │   ├── reparto/     «Mi reparto» del repartidor (paradas, entrega, firma) y escaneo de bultos
         │   ├── pedidos/     listado, detalle y alta de pedidos comerciales
+        │   ├── solicitudes/ cola de solicitudes de colaboración: responder, aceptar, rechazar
         │   ├── terceros/    clientes y proveedores: listado con filtros, ficha, alta, baja
         │   └── docs/        gestión documental: carpetas, versiones, búsqueda y papelera
         └── shared/          piezas reutilizables: menú lateral, iconos, aviso de correo, Viewport
@@ -157,7 +158,7 @@ frontend/
 | `core/auth/app-modules.ts` | Catálogo de opciones del menú: permiso necesario, módulo del backend y ruta |
 | `core/auth/matriz-permisos.ts` | **Generado** desde `docs/requisitos/permisos/matriz-permisos.csv`; no se edita a mano |
 | `core/api/api-error.ts` | `toApiError()` convierte cualquier error en `{ title, fieldErrors }` para mostrarlo |
-| `core/mock/mock-backend.ts` | Simula la API: sesión, usuarios, correo, reparto y seguimiento, más `mock-pedidos.ts` para pedidos y catálogo, `mock-terceros.ts` para clientes y proveedores, `mock-docs.ts` para la gestión documental y `mock-ident.ts` para cuentas, roles, permisos y asignaciones (con las reglas del servidor) |
+| `core/mock/mock-backend.ts` | Simula la API: sesión, usuarios, correo, reparto y seguimiento, más `mock-pedidos.ts` para pedidos y catálogo, `mock-terceros.ts` para clientes, proveedores y solicitudes de colaboración, `mock-docs.ts` para la gestión documental y `mock-ident.ts` para cuentas, roles, permisos y asignaciones (con las reglas del servidor) |
 | `core/mock/demo-backend.ts` | Modo demo: deja pasar al servidor real todo lo que ya existe y simula solo los módulos de `SIMULATED` |
 
 ### Pantallas y rutas
@@ -171,6 +172,7 @@ frontend/
 | `/auditoria` | Auditoría: quién hizo qué y cuándo, con filtros por empleado, fechas, acción, módulo y resultado, y el detalle de antes y después (`?usuario=<id>` abre la actividad de una persona; enlace «Actividad» en Usuarios y roles). Administración ve todo y un jefe lo de su departamento: lo decide el servidor | `ident.auditoria_ver` | RF-106, RNF-13, PI-94, P-05, P-11; **[PROVISIONAL, PI-112]** |
 | `/clientes` | Clientes: listado con filtros, ficha, alta, modificación, baja con motivo y reactivación (`terceros.clientes_*`) | `terceros.clientes_ver` | RF-03, RF-114, PI-97, PI-98 |
 | `/proveedores` | Proveedores (los «distribuidores» del dropshipping), en la misma pantalla (`terceros.proveedores_*`) | `terceros.proveedores_ver` | RF-112, RF-114, PI-97, PI-98 |
+| `/solicitudes` | Solicitudes de colaboración: correo de remitentes no registrados y peticiones de alta; responder, aceptar (empresa cliente, proveedor o punto de recogida) y rechazar con motivo (`terceros.solicitudes_resolver`) | `terceros.solicitudes_ver` | RF-98, RN-13, RN-16, PI-89 |
 | `/correo` | Correo interno y contador de no leídos | Permisos de correo | HU-08, RF-100, RNF-12 |
 | `/reparto` | Mi reparto (repartidor) | `reparto.mis_rutas_ver` | Vista repartidor, PI-49, PI-51, PI-52 |
 | `/reparto/escanear` | Escanear bultos con lector, a mano o con la cámara; ficha del bulto y entrega con documento y firma | `reparto.mis_entregas_registrar` | RF-21, RF-25, RF-49, PI-50, PI-53; DNI y firma **[PROVISIONAL, PI-112]** |

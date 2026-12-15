@@ -124,7 +124,7 @@ describe('Conexión con la API (backend simulado)', () => {
     ).catch((e: unknown) => e)) as ApiError;
 
     expect(err.isValidation).toBe(true);
-    expect(err.fieldErrors['to']?.[0]).toContain('RN-19');
+    expect(err.fieldErrors['to']?.[0]).toContain('ni un colaborador validado');
   });
 
   it('envía un mensaje interno y aparece en Enviados', async () => {
