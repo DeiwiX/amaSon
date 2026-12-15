@@ -4,6 +4,7 @@ import { toApiError } from '../../core/api/api-error';
 import { AuthService } from '../../core/auth/auth.service';
 import { Icon } from '../../shared/icon';
 import { SideNav } from '../../shared/side-nav';
+import { BarraSuperior } from '../../shared/barra-superior';
 import { Viewport } from '../../shared/viewport';
 import { PackageService } from '../package/package.service';
 import { SolicitudFichaPanel } from './solicitud-ficha';
@@ -23,7 +24,7 @@ export const TIPOS: Record<string, string> = { cliente: 'Empresa cliente', prove
  */
 @Component({
   selector: 'app-solicitudes-page',
-  imports: [Icon, SideNav, RouterLink, SolicitudFichaPanel],
+  imports: [Icon, SideNav, BarraSuperior, RouterLink, SolicitudFichaPanel],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './solicitudes.page.html',
   styleUrls: ['../panel/users.page.css', '../terceros/terceros.page.css', './solicitudes.page.css'],

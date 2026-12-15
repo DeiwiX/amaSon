@@ -4,6 +4,7 @@ import { toApiError } from '../../core/api/api-error';
 import { AuthService } from '../../core/auth/auth.service';
 import { Icon } from '../../shared/icon';
 import { SideNav } from '../../shared/side-nav';
+import { BarraSuperior } from '../../shared/barra-superior';
 import { Viewport } from '../../shared/viewport';
 import { PackageService } from '../package/package.service';
 import { ArticuloListado, CANAL_LABELS, Canal, ClienteListado, PedidosApi, formatImporte } from './pedidos.api';
@@ -22,7 +23,7 @@ interface Linea {
  */
 @Component({
   selector: 'app-pedido-nuevo-page',
-  imports: [Icon, SideNav, RouterLink],
+  imports: [Icon, SideNav, BarraSuperior, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './pedido-nuevo.page.html',
   styleUrls: ['./pedidos.css', './pedido-nuevo.page.css'],

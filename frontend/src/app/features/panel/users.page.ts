@@ -8,6 +8,7 @@ import { roleLabel } from '../../core/auth/auth.models';
 import { AuthService } from '../../core/auth/auth.service';
 import { Icon } from '../../shared/icon';
 import { SideNav } from '../../shared/side-nav';
+import { BarraSuperior } from '../../shared/barra-superior';
 import { Viewport } from '../../shared/viewport';
 import { PackageService } from '../package/package.service';
 import { RolePermissions } from './role-permissions';
@@ -35,7 +36,7 @@ type RoleRow = AdminRole & { permissions: number | null };
  */
 @Component({
   selector: 'app-users-page',
-  imports: [Icon, SideNav, RouterLink, DatePipe, UserRoles, RolePermissions, NewUser, UserAccount],
+  imports: [Icon, SideNav, BarraSuperior, RouterLink, DatePipe, UserRoles, RolePermissions, NewUser, UserAccount],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './users.page.html',
   styleUrl: './users.page.css',

@@ -6,6 +6,7 @@ import { roleLabel } from '../../core/auth/auth.models';
 import { AuthService } from '../../core/auth/auth.service';
 import { Icon } from '../../shared/icon';
 import { SideNav } from '../../shared/side-nav';
+import { BarraSuperior } from '../../shared/barra-superior';
 import { Viewport } from '../../shared/viewport';
 import { UnreadService } from '../mail/data/unread.service';
 import { PackageService } from '../package/package.service';
@@ -17,7 +18,7 @@ import { PackageService } from '../package/package.service';
  */
 @Component({
   selector: 'app-panel-page',
-  imports: [Icon, SideNav, RouterLink],
+  imports: [Icon, SideNav, BarraSuperior, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './panel.page.html',
   styleUrl: './panel.page.css',

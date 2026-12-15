@@ -1,5 +1,6 @@
 @if (!viewport.mobile()) { <app-side-nav (logout)="logout()" /> }
 <div class="content">
+  @if (!viewport.mobile()) { <app-barra-superior (salir)="logout()" /> }
   <header>
     @if (viewport.mobile()) { <a class="back" routerLink="/panel" aria-label="Volver al panel"><app-icon name="back" [size]="20" /></a> }
     <div class="grow">

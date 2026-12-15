@@ -5,6 +5,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { Icon } from '../../shared/icon';
 import { Logo } from '../../shared/logo';
 import { SideNav } from '../../shared/side-nav';
+import { BarraSuperior } from '../../shared/barra-superior';
 import { Viewport } from '../../shared/viewport';
 import { ComposeWindow } from './components/compose-window';
 import { FolderList } from './components/folder-list';
@@ -23,7 +24,7 @@ import { PackageService } from '../package/package.service';
  */
 @Component({
   selector: 'app-mail-page',
-  imports: [Icon, Logo, FolderList, MessageList, MessageView, ComposeWindow, SideNav, RouterLink],
+  imports: [Icon, Logo, FolderList, MessageList, MessageView, ComposeWindow, SideNav, BarraSuperior, RouterLink],
   providers: [MailStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './mail.page.html',

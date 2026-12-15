@@ -5,6 +5,7 @@ import { toApiError } from '../../core/api/api-error';
 import { AuthService } from '../../core/auth/auth.service';
 import { Icon } from '../../shared/icon';
 import { SideNav } from '../../shared/side-nav';
+import { BarraSuperior } from '../../shared/barra-superior';
 import { Viewport } from '../../shared/viewport';
 import { PackageService } from '../package/package.service';
 import { HojaEntrega, ResultadoHoja } from './hoja-entrega';
@@ -50,7 +51,7 @@ const ANCHO_MAX_FOTOGRAMA = 640;
  */
 @Component({
   selector: 'app-escaneo-page',
-  imports: [Icon, SideNav, RouterLink, DatePipe, HojaEntrega],
+  imports: [Icon, SideNav, BarraSuperior, RouterLink, DatePipe, HojaEntrega],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './escaneo.page.html',
   styleUrl: './escaneo.page.css',

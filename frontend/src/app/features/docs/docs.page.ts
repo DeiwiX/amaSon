@@ -7,6 +7,7 @@ import { DEPARTMENT_NAMES } from '../../core/auth/auth.models';
 import { AuthService } from '../../core/auth/auth.service';
 import { Icon } from '../../shared/icon';
 import { SideNav } from '../../shared/side-nav';
+import { BarraSuperior } from '../../shared/barra-superior';
 import { Viewport } from '../../shared/viewport';
 import { PackageService } from '../package/package.service';
 import { AccionDoc, departamentosParaCrear, puedeDoc } from './docs-permisos';
@@ -47,7 +48,7 @@ interface Confirmacion {
  */
 @Component({
   selector: 'app-docs-page',
-  imports: [Icon, SideNav, RouterLink, DatePipe, KeyValuePipe],
+  imports: [Icon, SideNav, BarraSuperior, RouterLink, DatePipe, KeyValuePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './docs.page.html',
   styleUrl: './docs.page.css',

@@ -5,6 +5,7 @@ import { toApiError } from '../../core/api/api-error';
 import { AuthService } from '../../core/auth/auth.service';
 import { Icon } from '../../shared/icon';
 import { SideNav } from '../../shared/side-nav';
+import { BarraSuperior } from '../../shared/barra-superior';
 import { Viewport } from '../../shared/viewport';
 import { tm } from '../marketplace/marketplace.textos';
 import { PackageService } from '../package/package.service';
@@ -28,7 +29,7 @@ const TAM = 20;
  */
 @Component({
   selector: 'app-pedidos-page',
-  imports: [Icon, SideNav, RouterLink, DatePipe],
+  imports: [Icon, SideNav, BarraSuperior, RouterLink, DatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './pedidos.page.html',
   styleUrl: './pedidos.css',

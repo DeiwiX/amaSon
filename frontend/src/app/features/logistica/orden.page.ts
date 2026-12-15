@@ -5,6 +5,7 @@ import { toApiError } from '../../core/api/api-error';
 import { AuthService } from '../../core/auth/auth.service';
 import { Icon } from '../../shared/icon';
 import { SideNav } from '../../shared/side-nav';
+import { BarraSuperior } from '../../shared/barra-superior';
 import { Viewport } from '../../shared/viewport';
 import { PackageService } from '../package/package.service';
 import { EnviosApi, EstadoOrden, OrdenFicha, SIGUIENTES_ORDEN } from './envios.api';
@@ -16,7 +17,7 @@ import { ClaveLogistica, ESTADO_ORDEN_TEXTOS, ORIGEN_TEXTOS, TEXTOS_LOGISTICA } 
  */
 @Component({
   selector: 'app-orden-page',
-  imports: [Icon, SideNav, RouterLink, DatePipe],
+  imports: [Icon, SideNav, BarraSuperior, RouterLink, DatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './orden.page.html',
   styleUrls: ['../pedidos/pedidos.css', './logistica.css'],

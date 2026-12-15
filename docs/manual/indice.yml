@@ -8,6 +8,7 @@ capitulos:
     fichas:
       - { id: introduccion.contenidos, fichero: contenidos.md, titulo: "Textos e imágenes de la aplicación", estado: borrador }
       - { id: introduccion.conectar-servidor, fichero: conectar-servidor.md, titulo: "Conectar la aplicación al servidor", estado: provisional }
+      - { id: introduccion.moverse, fichero: moverse-por-la-aplicacion.md, titulo: "Moverse por la aplicación", estado: borrador }
   - id: seguimiento
     titulo: Seguimiento de pedidos
     carpeta: 01-seguimiento

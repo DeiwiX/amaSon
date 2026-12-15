@@ -1,5 +1,6 @@
 @if (!viewport.mobile()) { <app-side-nav (logout)="logout()" /> }
 <div class="content">
+  @if (!viewport.mobile()) { <app-barra-superior (salir)="logout()" /> }
   <header>
     <a class="back" routerLink="/pedidos" aria-label="Volver a los pedidos"><app-icon name="back" [size]="20" /></a>
     <div class="grow">

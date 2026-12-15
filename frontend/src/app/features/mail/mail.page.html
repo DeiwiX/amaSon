@@ -56,6 +56,7 @@
   <app-side-nav [unread]="store.inboxUnread()" [bump]="bump()" (logout)="logout()" />
 
   <div class="content">
+    <app-barra-superior (salir)="logout()" />
     <header>
       <span class="crumb">Operaciones / <strong>Correo</strong></span>
       <form role="search" class="search" (submit)="$event.preventDefault(); store.search(q.value)">
