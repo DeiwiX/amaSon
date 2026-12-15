@@ -135,6 +135,8 @@ frontend/
         │   ├── tracking/    seguimiento público, mapa en directo, autorizar a otra persona
         │   ├── reparto/     «Mi reparto» del repartidor (paradas, entrega, firma) y escaneo de bultos
         │   ├── pedidos/     listado, detalle y alta de pedidos comerciales
+        │   ├── marketplace/ escaparate, ficha, carrito, confirmar compra y «Mis compras» [PROPUESTA · RL2]
+        │   ├── logistica/   bandeja de órdenes de envío y su ficha con cambio de estado [PROPUESTA · RL2]
         │   ├── solicitudes/ cola de solicitudes de colaboración: responder, aceptar, rechazar
         │   ├── terceros/    clientes y proveedores: listado con filtros, ficha, alta, baja
         │   └── docs/        gestión documental: carpetas, versiones, búsqueda y papelera
@@ -179,6 +181,9 @@ frontend/
 | `/pedidos` | Listado: gestión (todos) o cliente (los suyos) | `pedidos.pedidos_ver` o `pedidos.mis_pedidos_ver` | HU-10, HU-12, RF-26, RF-70 |
 | `/pedidos/:id` | Detalle con estados, importes y acciones | Igual que el listado | HU-11, RF-18 |
 | `/pedidos/nuevo` | Alta de pedido comercial | `pedidos.pedidos_crear` | HU-09, RF-18, RN-22 |
+| `/marketplace`, `/marketplace/articulo/:id`, `/marketplace/carrito` | Escaparate del Marketplace, ficha del artículo y carrito (en el navegador) | Público, sin cuenta | RF-142, HU-18, RL2 §3; **[PROPUESTA · RL2]** |
+| `/marketplace/confirmar`, `/mis-compras` | Confirmar la compra (pago ficticio; crea pedido y orden de envío) y compras del cliente con el estado de su envío | `marketplace.comprar` | RF-143, RF-144, HU-18, HU-20; **[PROPUESTA · RL2]** |
+| `/logistica/ordenes`, `/logistica/ordenes/:id` | Bandeja de órdenes de envío con filtro por estado y búsqueda; ficha con historial y cambio de estado | `envios.ordenes_ver` (cambiar estado: `envios.ordenes_gestionar`) | RF-143, HU-17, PI-120, PI-122; **[PROPUESTA · RL2]** |
 | `/documentos` | Gestión documental: carpetas por departamento, subir y descargar, versiones, vínculos, búsqueda y papelera (`?carpeta=<id>` abre una carpeta) | `docs.documentos_ver`; los botones según `docs.documentos_*` y el departamento de la carpeta | RF-02, RF-102, RF-103, RF-106, RF-108, RN-24, P-16, PI-93 |
 
 ---
@@ -220,7 +225,8 @@ frontend/
 - **Real contra el servidor:** acceso, sesión, cambio de contraseña, módulos activos, usuarios y roles (módulo `ident`) y gestión documental (módulo `docs`; si el servidor no lo tiene activo, la demo lo simula).
 - **Real contra el servidor:** también clientes y proveedores (módulo `terceros`), salvo en la demo mientras los pedidos sean simulados (ver `docs/INTEGRACION.md`).
 - **Contrato tomado del backend, pero simulado** porque el servidor arrancado aún no tiene el módulo: **pedidos**, junto con el catálogo de artículos.
-- **[PROPUESTA], simulado:** correo interno y seguimiento público por número de pedido (`docs/api/openapi.yaml`); reparto, escaneo de bultos y autorización a otra persona (PI-49, PI-51, PI-52, `/reparto/mi-ruta` y `/reparto/lecturas`).
+- **Real contra el servidor [PROPUESTA · RL2]:** Marketplace (módulo `marketplace`), bandeja de Logística y seguimiento público por número de pedido (módulo `envios`, `GET /api/v1/envios/seguimiento/{numero}`); en la demo se simulan con `core/mock/mock-marketplace.ts` y `core/mock/mock-envios.ts`. El mapa en directo y la autorización a otra persona siguen solo en el simulado.
+- **[PROPUESTA], simulado:** correo interno; reparto, escaneo de bultos y autorización a otra persona (PI-49, PI-51, PI-52, `/reparto/mi-ruta` y `/reparto/lecturas`).
   - El correo simulado tiene un buzón por cuenta, como el módulo `correo` del servidor: lo que se envía queda en «Enviados» del remitente y llega a «Recibidos» de cada destinatario. Solo Ernesto Cazzo empieza con correos de ejemplo. Vive en memoria: se pierde al cerrar la aplicación o recargar la página.
 - **PROVISIONAL:**
   - Los estados del pedido dependen de **PI-12**. El detalle todavía no muestra la fecha de cada cambio de estado.

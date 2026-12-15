@@ -1,6 +1,6 @@
 # Guía de Arquitectura y Toma de Requisitos — 2ª Reunión con Logística (Proyecto amaSon)
 
-> **Fuente RL2 del Product Backlog v0.4.** Transcripción en Markdown del documento entregado por el equipo; las secciones conservan su numeración porque el backlog las cita como «RL2 §n». Todo lo que sale de aquí es **[PROPUESTA]** hasta que sus RF y PI se aprueben en `docs/requisitos/requisitos.md`. Si existe el original (.docx o PDF), guárdalo junto a este fichero.
+> **Fuente RL2 del Product Backlog v0.4.** Transcripción en Markdown del documento entregado por el equipo; las secciones conservan su numeración porque el backlog las cita como «RL2 §n». Todo lo que sale de aquí es **[PROPUESTA]** hasta que sus RF y PI se aprueben en `docs/requisitos/requisitos.md`. El original en PDF está junto a este fichero: `reunion-logistica-2.pdf`.
 
 Documento técnico de consolidación, análisis arquitectónico y preparación de sesión funcional para el ecosistema amaSon.
 
