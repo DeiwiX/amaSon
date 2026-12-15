@@ -2,8 +2,8 @@
   <a class="brand" routerLink="/paquete" aria-label="Consultar otro pedido"><app-logo [size]="34" />amaSón</a>
   @if (auth.isAuthenticated()) {
     <span class="top-links">
-      @if (auth.hasPermission('marketplace.comprar')) {
-        <a class="login" routerLink="/mis-compras"><app-icon name="bag" [size]="16" />{{ tx('seguimiento.mis_compras') }}</a>
+      @if (auth.hasPermission('pedidos.mis_pedidos_ver') || auth.hasPermission('marketplace.comprar')) {
+        <a class="login" routerLink="/pedidos"><app-icon name="bag" [size]="16" />{{ tx('seguimiento.mis_pedidos') }}</a>
       }
       <a class="login" routerLink="/panel"><app-icon name="dashboard" [size]="16" />{{ tx('seguimiento.panel') }}</a>
     </span>
@@ -98,8 +98,8 @@
       <a routerLink="/paquete">Consultar otro pedido</a>
       <span aria-hidden="true">·</span>
       @if (auth.isAuthenticated()) {
-        @if (auth.hasPermission('marketplace.comprar')) {
-          <a routerLink="/mis-compras">{{ tx('seguimiento.mis_compras') }}</a>
+        @if (auth.hasPermission('pedidos.mis_pedidos_ver') || auth.hasPermission('marketplace.comprar')) {
+          <a routerLink="/pedidos">{{ tx('seguimiento.mis_pedidos') }}</a>
           <span aria-hidden="true">·</span>
         }
         <a routerLink="/marketplace">{{ tx('seguimiento.escaparate') }}</a>

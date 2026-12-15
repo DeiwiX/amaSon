@@ -16,7 +16,7 @@ version_erp: "2026-12-15 (demostración, datos ficticios)"
 
 **Para qué sirve.** Cada compra que se confirma en el Marketplace crea sola una **orden de envío**
 (RF-143). Desde «Órdenes de envío» Logística la ve llegar y la mueve por sus etapas: admisión,
-preparación, transporte, reparto y entrega. Cada cambio llega al comprador, que lo ve en «Mis compras»
+preparación, transporte, reparto y entrega. Cada cambio llega al comprador, que lo ve en «Mis pedidos»
 y en el seguimiento público (RF-144).
 
 Una orden de envío **no es el pedido**: el pedido es la venta, con sus precios; la orden es el

@@ -60,3 +60,5 @@ tbody tr.link:hover td { background: #f3f6fb; }
   header, main { padding-left: 16px; padding-right: 16px; }
   header { padding-top: 18px; }
 }
+.orders li { display: flex; flex-direction: column; gap: 6px; }
+.orders .seguir { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }

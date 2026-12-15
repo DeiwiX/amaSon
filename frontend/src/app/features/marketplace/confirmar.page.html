@@ -15,7 +15,7 @@
       <p class="note">{{ t('confirmar.pago_ficticio') }}</p>
       <div class="acciones">
         <a class="primary" [routerLink]="['/seguimiento', h.pedido_codigo]"><app-icon name="truck" [size]="16" />{{ t('confirmar.seguir') }}</a>
-        <a class="ghost" routerLink="/mis-compras">{{ t('confirmar.mis_compras') }}</a>
+        <a class="ghost" routerLink="/pedidos">{{ t('confirmar.mis_pedidos') }}</a>
       </div>
     </section>
   } @else if (!carrito.lineas().length) {

@@ -6,6 +6,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { Icon } from '../../shared/icon';
 import { SideNav } from '../../shared/side-nav';
 import { Viewport } from '../../shared/viewport';
+import { tm } from '../marketplace/marketplace.textos';
 import { PackageService } from '../package/package.service';
 import {
   CANAL_LABELS,
@@ -42,6 +43,8 @@ export class PedidosPage {
   /** Gestión ve todos; el cliente, solo los suyos. */
   protected readonly gestion = this.auth.hasPermission('pedidos.pedidos_ver');
   protected readonly canCreate = this.auth.hasPermission('pedidos.pedidos_crear');
+  protected readonly canBuy = this.auth.hasPermission('marketplace.comprar');
+  protected readonly tm = tm;
   protected readonly estados = Object.entries(ESTADO_LABELS) as [EstadoPedido, string][];
   protected readonly canales = Object.entries(CANAL_LABELS) as [Canal, string][];
   protected readonly estadoLabel = ESTADO_LABELS;

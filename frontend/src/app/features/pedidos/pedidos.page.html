@@ -10,6 +10,7 @@
       </p>
     </div>
     @if (canCreate) { <a class="primary" routerLink="/pedidos/nuevo"><app-icon name="plus" [size]="16" />Nuevo pedido</a> }
+    @if (!gestion && canBuy) { <a class="primary" routerLink="/marketplace"><app-icon name="bag" [size]="16" />{{ tm('pedidos.comprar') }}</a> }
   </header>
 
   <main>
@@ -84,10 +85,13 @@
             <li>
               <a class="order" [routerLink]="['/pedidos', p.id]">
                 <span class="top"><strong class="mono">{{ p.codigo }}</strong><span [class]="'st ' + p.estado">{{ estadoLabel[p.estado] ?? p.estado }}</span></span>
-                <span class="sub">{{ p.momento | date: "d 'de' MMMM y" }} · {{ p.numero_lineas }} {{ p.numero_lineas === 1 ? 'artículo' : 'artículos' }}</span>
+                <span class="sub">{{ p.momento | date: "d 'de' MMMM y" }} · {{ p.numero_lineas }} {{ p.numero_lineas === 1 ? 'artículo' : 'artículos' }} · {{ canalLabel[p.canal] ?? p.canal }}</span>
                 @if (gestion) { <span class="sub">{{ p.cliente_nombre }}</span> }
                 <span class="total">{{ importe(p.importes.total) }}</span>
               </a>
+              @if (!gestion) {
+                <a class="ghost seguir" [routerLink]="['/seguimiento', p.codigo]"><app-icon name="truck" [size]="14" />{{ tm('pedidos.seguir') }}</a>
+              }
             </li>
           }
         </ul>
