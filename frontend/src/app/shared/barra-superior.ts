@@ -75,15 +75,15 @@ export function atajosDe(url: string): Atajo[] {
       <a class="marca" routerLink="/panel" [attr.aria-label]="t('barra.inicio')"><app-logo [size]="28" /><span>amaSón</span></a>
       <span class="atajos">
         @for (a of atajos(); track a.ruta + a.clave) {
-          <a class="enlace" [routerLink]="a.ruta"><app-icon [name]="a.icono" [size]="16" /><span>{{ t(a.clave) }}</span></a>
+          <a class="enlace" [routerLink]="a.ruta" [attr.aria-label]="t(a.clave)" [title]="t(a.clave)"><app-icon [name]="a.icono" [size]="16" /><span>{{ t(a.clave) }}</span></a>
         }
       </span>
       <span class="hueco"></span>
       @if (!enPanel()) {
-        <a class="enlace" routerLink="/panel"><app-icon name="dashboard" [size]="16" /><span>{{ t('barra.panel') }}</span></a>
+        <a class="enlace" routerLink="/panel" [attr.aria-label]="t('barra.panel')" [title]="t('barra.panel')"><app-icon name="dashboard" [size]="16" /><span>{{ t('barra.panel') }}</span></a>
       }
       @if (auth.user(); as u) { <span class="quien" [title]="u.email">{{ u.fullName }}</span> }
-      <button type="button" class="enlace" (click)="salir.emit()"><app-icon name="logout" [size]="16" /><span>{{ t('barra.salir') }}</span></button>
+      <button type="button" class="enlace" (click)="salir.emit()" [attr.aria-label]="t('barra.salir')" [title]="t('barra.salir')"><app-icon name="logout" [size]="16" /><span>{{ t('barra.salir') }}</span></button>
     </nav>
   `,
   styles: `
