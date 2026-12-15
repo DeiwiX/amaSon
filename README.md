@@ -1,6 +1,6 @@
 # amaSón
 
-Renovación completa del sistema de información de **amaSón**, empresa de comercio (dropshipping, sin tienda propia), paquetería y logística. El nuevo sistema sustituirá los programas antiguos y las hojas de cálculo Excel actuales por una plataforma integrada para gestión, almacén, reparto, devoluciones, pagos y atención al cliente.
+Renovación completa del sistema de información de **amaSón**, empresa de comercio (dropshipping, sin tienda propia; Marketplace propuesto en RL2, PI-09), paquetería y logística. El nuevo sistema sustituirá los programas antiguos y las hojas de cálculo Excel actuales por una plataforma integrada para gestión, almacén, reparto, devoluciones, pagos y atención al cliente.
 
 Proyecto gestionado con **Scrum**.
 
@@ -8,18 +8,19 @@ Proyecto gestionado con **Scrum**.
 
 | Documento | Descripción |
 |-----------|-------------|
-| [Requisitos (v0.4)](docs/requisitos/requisitos.md) | Documento maestro de requisitos: RF, RNF, reglas de negocio, pendientes de investigación y priorización provisional. Incluye los cambios del 13 dic 2026 (permisos, correo con colaboradores y seguimiento por número de pedido) y del 14 dic 2026 (textos e imágenes de la aplicación en la base de datos, manual ampliado y uso real de los protocolos de red: RNF-17, RF-141, PI-117, PI-118). |
-| [Requisitos v0.4 .docx](docs/requisitos/amaSon_Requisitos_v0.4.docx) | Copia en Word, generada desde el Markdown (al día con él a 14 dic 2026, con los contenidos editables). |
-| [Matriz de permisos](docs/requisitos/permisos/matriz-permisos.md) · [CSV](docs/requisitos/permisos/matriz-permisos.csv) | Permisos por rol y módulo según las reglas del §8.1, aprobada el 13 dic 2026 (PI-67). |
+| [Requisitos (v0.4)](docs/requisitos/requisitos.md) | Documento maestro de requisitos: RF, RNF, reglas de negocio, pendientes de investigación y priorización provisional. Incluye los cambios del 13 dic 2026 (permisos, correo con colaboradores y seguimiento por número de pedido) y del 14 dic 2026 (textos e imágenes de la aplicación en la base de datos, manual ampliado y uso real de los protocolos de red: RNF-17, RF-141, PI-117, PI-118). El 15 dic 2026 se reabre PI-09 y se proponen el flujo Marketplace → Logística (RF-142 a RF-144) y los PI-119 a PI-124 de la 2ª reunión con Logística, marcados [PROPUESTA · RL2]. |
+| [Requisitos v0.4 .docx](docs/requisitos/amaSon_Requisitos_v0.4.docx) | Copia en Word, generada desde el Markdown (al día con él a 15 dic 2026, con el flujo Marketplace → Logística propuesto). |
+| [Matriz de permisos](docs/requisitos/permisos/matriz-permisos.md) · [CSV](docs/requisitos/permisos/matriz-permisos.csv) | Permisos por rol y módulo según las reglas del §8.1, aprobada el 13 dic 2026 (PI-67). El 15 dic 2026 se añaden, como [PROPUESTA · RL2], `envios.ordenes_ver`, `envios.ordenes_gestionar` y `marketplace.comprar`. |
+| [2ª reunión con Logística (RL2)](docs/requisitos/reuniones/reunion-logistica-2.md) | Guía de la reunión del 15 dic 2026: bloques Marketplace y Logística, integración por interfaz e incongruencias (fuente de RF-142 a RF-144 y PI-119 a PI-124, [PROPUESTA]). |
 | [Originales .docx](docs/requisitos/original/) | v0.3 consolidada y v0.1 (histórico). |
 | [CLAUDE.md](CLAUDE.md) | Reglas de trabajo: leer y respetar los requisitos antes de cualquier cambio, convenciones de backend, frontend y ejecutables. |
 | [Modelo de datos v1.0-borrador](docs/bd/modelo/README.md) | Base de datos de referencia sobre los requisitos v0.4: PDF, un script SQL por módulo y fuente para regenerarlo. |
 | [Enunciado BD v0.6](docs/bd/amaSon_enunciado_BD_v0.6.pdf) · [grupo 1](docs/bd/amaSon_enunciado_BD_v0.6_grupo1.pdf) · [grupo 2](docs/bd/amaSon_enunciado_BD_v0.6_grupo2.pdf) | Enunciado de la base de datos para la subcontrata (vigente) y enunciado de modificación hecho sobre la entrega de cada grupo. Las v0.1, v0.2, v0.4 y v0.5 quedan como histórico, igual que el [modelo v0.1](docs/bd/amaSon_modelo_datos_v0.1.pdf). |
 | [Revisiones de la BD](docs/bd/revisiones/) | Revisiones de las entregas de la subcontrata frente al modelo de referencia. |
 | [Informe de QA](docs/qa/informe-qa.md) | Revisión de calidad del 14 dic 2026: pruebas de permisos, sesiones y correo público, y defectos abiertos. |
-| [Backlog v0.3 (PDF)](docs/backlog/amaSon_backlog_v0.3.pdf) · [CSV](docs/backlog/amaSon_backlog_v0.3.csv) | Product Backlog alineado con requisitos v0.4: épicas e historias de usuario trazadas a RF y PI. |
+| [Backlog v0.4 (PDF)](docs/backlog/amaSon_backlog_v0.4.pdf) · [CSV](docs/backlog/amaSon_backlog_v0.4.csv) · [Markdown](docs/backlog/amaSon_backlog_v0.4.md) | Product Backlog alineado con requisitos v0.4 y la 2ª reunión con Logística (RL2): épicas e historias de usuario trazadas a RF y PI. La v0.3 queda como histórico. |
 | [Planning Poker](docs/backlog/planning-poker/README.md) | Estimaciones del equipo por módulo (sesión del 14 dic 2026) y registro original de la sesión. |
-| [Decisiones de arquitectura (ADR)](docs/adr/README.md) | Decisiones técnicas y su justificación (ADR-0001 a ADR-0014; las últimas, protocolos de red y aplicaciones conectadas al servidor real). |
+| [Decisiones de arquitectura (ADR)](docs/adr/README.md) | Decisiones técnicas y su justificación (ADR-0001 a ADR-0015; las últimas, aplicaciones conectadas al servidor real y, propuesto, Marketplace y Logística como módulos separados que solo se hablan por interfaz). |
 | [Guía de módulos](docs/guia-modulos.md) | Cómo crear o ampliar un módulo del backend, paso a paso y con plantilla de prompt para Claude. |
 | [Backend](backend/README.md) | Servidor Rust: estructura, puesta en marcha y cómo añadir un módulo. |
 | [Frontend](frontend/README.md) · [Integración](frontend/docs/INTEGRACION.md) | Aplicación Angular: puesta en marcha, modos (simulado, servidor real y demo), tecnologías, estructura del código, decisiones y qué partes del contrato son reales. |

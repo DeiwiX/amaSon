@@ -1,7 +1,7 @@
 # amaSón · Documento maestro de requisitos
 
 > **Versión 0.4** · Borrador de trabajo · Proyecto Scrum · Product Owner.
-> Parte de la v0.3 consolidada (`original/amaSon_Requisitos_v0.3_consolidado.docx`) e incorpora las respuestas a los pendientes de investigación del 11 dic 2026 (§9), las propuestas provisionales delegadas al equipo y la decisión sobre la mensajería interna (RF-100). Copia en Word: `amaSon_Requisitos_v0.4.docx`. El 13 dic 2026 se añaden las reglas de permisos acordadas (§8.1), las respuestas a PI-67 y PI-94 y la matriz de permisos aprobada (`permisos/matriz-permisos.md`). Ese mismo día se aclara el funcionamiento del correo con colaboradores (RF-95, RF-96, RF-98, RN-19 a RN-21) y el registro de los clientes del portal (PI-68). También el 13 dic 2026, el seguimiento sin cuenta pasa a hacerse solo con el número de pedido (PI-71). El 14 dic 2026 el Product Owner añade que todos los textos e imágenes que muestra la aplicación se guarden en la base de datos, para poder cambiarlos sin tocar el código (RF-139, RF-140, RN-27), y amplía el alcance del manual de usuario (RNF-10); el mismo día el Product Owner responde PI-115 y PI-116. También el 14 dic 2026 el Product Owner pide que la aplicación dé un uso real a los protocolos de red de la asignatura salvo DNS y que los documentos se suban y bajen por FTP/SFTP (RNF-17, RF-141, PI-117, PI-118).
+> Parte de la v0.3 consolidada (`original/amaSon_Requisitos_v0.3_consolidado.docx`) e incorpora las respuestas a los pendientes de investigación del 11 dic 2026 (§9), las propuestas provisionales delegadas al equipo y la decisión sobre la mensajería interna (RF-100). Copia en Word: `amaSon_Requisitos_v0.4.docx`. El 13 dic 2026 se añaden las reglas de permisos acordadas (§8.1), las respuestas a PI-67 y PI-94 y la matriz de permisos aprobada (`permisos/matriz-permisos.md`). Ese mismo día se aclara el funcionamiento del correo con colaboradores (RF-95, RF-96, RF-98, RN-19 a RN-21) y el registro de los clientes del portal (PI-68). También el 13 dic 2026, el seguimiento sin cuenta pasa a hacerse solo con el número de pedido (PI-71). El 14 dic 2026 el Product Owner añade que todos los textos e imágenes que muestra la aplicación se guarden en la base de datos, para poder cambiarlos sin tocar el código (RF-139, RF-140, RN-27), y amplía el alcance del manual de usuario (RNF-10); el mismo día el Product Owner responde PI-115 y PI-116. También el 14 dic 2026 el Product Owner pide que la aplicación dé un uso real a los protocolos de red de la asignatura salvo DNS y que los documentos se suban y bajen por FTP/SFTP (RNF-17, RF-141, PI-117, PI-118). El 15 dic 2026 se incorpora la 2ª reunión con Logística (RL2, `reuniones/reunion-logistica-2.md`): se reabre PI-09 porque RL2 pide un Marketplace con escaparate público, y se añaden como **[PROPUESTA · RL2]** los RF-142 a RF-144 (flujo Marketplace → Logística, §4.13) y los PI-119 a PI-124 (§9.15). Siguen siendo propuestas hasta que las aprueben ambos departamentos; la versión del documento no cambia.
 > Este Markdown es la fuente viva: las nuevas versiones se editan aquí y el historial queda en git.
 
 Documento único de trabajo que sustituye a las versiones 0.1 y 0.2. Se han contrastado ambas, fusionado requisitos equivalentes y conservado los identificadores canónicos; el anexo recoge las equivalencias. Las propuestas y decisiones pendientes no constituyen una especificación aprobada.
@@ -14,7 +14,7 @@ RF: requisito funcional · RNF: requisito no funcional · RN: regla de negocio �
 |------------------------------|-----------------------------------------------------------------------------------------------------------------|
 | **Empresa**                  | amaSón                                                                                                          |
 | **Sector**                   | Comercio, paquetería y logística                                                                                |
-| **Modelo de negocio**        | Distribuidor e intermediario mediante dropshipping; sin tienda propia. División logística con clientes propios. |
+| **Modelo de negocio**        | Distribuidor e intermediario mediante dropshipping; sin tienda propia. División logística con clientes propios. [PROPUESTA · RL2] Marketplace con escaparate público que delega el despacho en Logística (RF-142 a RF-144, PI-09). |
 | **Objetivo**                 | Renovación completa del sistema de información                                                                  |
 | **Sistema actual**           | Programas antiguos, Excel, Word, Google Drive y correo personal.                                                |
 | **Usuarios internos**        | Aproximadamente 50                                                                                              |
@@ -31,7 +31,7 @@ RF: requisito funcional · RNF: requisito no funcional · RN: regla de negocio �
 | **Migración**                | El equipo diseña la estructura; amaSón migra sus datos. Desarrollo con datos ficticios.                         |
 | **Prioridad de gestión**     | Correo externo con filtros y antispam, mensajería interna y gestión documental.                                 |
 
-La actividad comercial es la distribución mediante dropshipping, sin tienda propia; la división logística atiende también a clientes propios. El alcance del portal no incluye una tienda online salvo nueva petición.
+La actividad comercial es la distribución mediante dropshipping, sin tienda propia; la división logística atiende también a clientes propios. El alcance del portal no incluye una tienda online salvo nueva petición. **[PROPUESTA · RL2]** La 2ª reunión con Logística (15 dic 2026) es esa nueva petición: describe un Marketplace con escaparate público y compra que deriva el despacho a Logística por interfaz (RL2 §2–§4). Se reabre PI-09 y el flujo se recoge en §4.13.
 
 ## 2. Problemas detectados
 
@@ -63,12 +63,12 @@ Mapa de áreas del sistema; los bloques funcionales concretos se organizan en el
 |-------------------|---------------------------------------------------------------------------------------------------------------------------|
 | **Gestión**       | Administración y documentación, usuarios y permisos, clientes y proveedores, compras y ventas, recursos humanos, informes |
 | **Operaciones**   | Logística, almacén, rutas y flota, devoluciones                                                                           |
-| **Canales**       | Portal de clientes, puntos de recogida, aplicación de repartidores                                                        |
+| **Canales**       | Portal de clientes, puntos de recogida, aplicación de repartidores; [PROPUESTA · RL2] Marketplace (escaparate y compra, §4.13) |
 | **Transversales** | Pagos, facturación y contabilidad, correo corporativo y mensajería, notificaciones y auditoría                            |
 
 ## 4. Requisitos funcionales (RF)
 
-Inventario funcional único, organizado por módulos. Se conserva el identificador original del requisito que absorbe a los equivalentes (véase anexo). Las filas RF-136 a RF-138 son propuestas explícitamente pendientes de aprobación.
+Inventario funcional único, organizado por módulos. Se conserva el identificador original del requisito que absorbe a los equivalentes (véase anexo). Las filas RF-136 a RF-138 son propuestas explícitamente pendientes de aprobación, y RF-142 a RF-144 (§4.13) son propuestas de la 2ª reunión con Logística [PROPUESTA · RL2].
 
 ### 4.1. Información, documentación y auditoría
 
@@ -222,6 +222,16 @@ Inventario funcional único, organizado por módulos. Se conserva el identificad
 
 Redsys es la pasarela actual; el alcance de su integración sigue pendiente. Los RF-136 a RF-138 son propuestas añadidas en esta revisión, no requisitos aprobados.
 
+### 4.13. Marketplace y orden de envío a Logística [PROPUESTA · RL2]
+
+Propuestas de la 2ª reunión con Logística (15 dic 2026, RL2 §2–§5). Reabren PI-09 y siguen siendo propuestas hasta que las aprueben ambos departamentos y se cierre el MVP (PI-80). Marketplace y Logística son bloques separados que solo se comunican por interfaz, dentro del mismo servidor (ADR-0015, RNF-03).
+
+| **ID**     | **Requisito funcional**                                                                                                                                                                                                                                                       |
+|------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| **RF-142** | [PROPUESTA · RL2] Ofrecer un escaparate del Marketplace, de acceso público y sin sesión, con los artículos del catálogo, su precio e impuesto y su disponibilidad; el comprador los añade a un carrito y confirma la compra con su cuenta de cliente (RF-30, RF-113, RL2 §2–§3). Sin vendedores externos, API pública ni pago real en esta fase (PI-123, PI-112). |
+| **RF-143** | [PROPUESTA · RL2] Al confirmar una compra en el Marketplace, crear sin pasos manuales el pedido comercial (canal «marketplace», con el precio y el impuesto copiados del catálogo, RN-22) y una orden de envío de Logística con el manifiesto: unidades, origen de la mercancía (almacén propio o vendedor), destino, plazo de entrega y estado. La orden es distinta del pedido (RF-20, RF-18) y Logística la trata con su propio lenguaje: admisión, transporte, ruteo y entrega, nunca venta (RL2 §4, §6.3). Enrutado real según el origen del stock en PI-120. |
+| **RF-144** | [PROPUESTA · RL2] Devolver al comprador el estado de la orden de envío: lo ve en «Mis compras» y en el seguimiento público por número de pedido (RF-26, PI-71), y recibe un aviso en cada cambio (RF-88). Esquema de eventos de retorno en PI-122. |
+
 ## 5. Requisitos no funcionales (RNF)
 
 | **ID**     | **Categoría**  | **Requisito**                                                                                                                                |
@@ -361,7 +371,7 @@ Registro único de investigación: Resuelto = respuesta suficiente para esta fas
 
 | **ID**    | **Cuestión pendiente**                                                                                                                                   | **Estado** |
 |-----------|----------------------------------------------------------------------------------------------------------------------------------------------------------|------------|
-| **PI-09** | ¿Se necesita una tienda online completa o únicamente un portal logístico? — Distribución mediante dropshipping; sin tienda propia.                       | Resuelto   |
+| **PI-09** | ¿Se necesita una tienda online completa o únicamente un portal logístico? — Distribución mediante dropshipping; sin tienda propia. **Reabierto (15 dic 2026; RL2 §2–§4):** la 2ª reunión con Logística pide un Marketplace con escaparate público, carrito y compra que deriva el despacho a Logística. Se recoge como propuesta en RF-142 a RF-144; falta que lo aprueben ambos departamentos y decidir si el Marketplace admite vendedores externos (PI-119, PI-123). | Parcial |
 | **PI-10** | ¿Cómo se registrarán los pedidos recibidos por teléfono y correo electrónico? **Respuesta (11 dic 2026; prototipo, pestaña PI):** igual que los recibidos online | Resuelto |
 | **PI-11** | ¿Qué información debe contener cada pedido y paquete? — Pedido comercial: cliente, artículos, precio, fecha, total e impuestos; faltan datos de paquete. | Parcial    |
 | **PI-12** | ¿Cuáles serán los estados de un pedido? **Respuesta (11 dic 2026; prototipo, pestaña PI):** en preparacion, preparado, enviado, en reparto, recibido, problema o fallo. | Resuelto |
@@ -473,7 +483,7 @@ Registro único de investigación: Resuelto = respuesta suficiente para esta fas
 |-----------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|------------|
 | **PI-78** | ¿Cuál es la fecha límite de entrega? **Respuesta (11 dic 2026; prototipo, pestaña PI):** sin problema | Resuelto |
 | **PI-79** | ¿Cuál es el presupuesto disponible? **Respuesta (11 dic 2026; prototipo, pestaña PI):** infinito | Resuelto |
-| **PI-80** | ¿Qué funcionalidades exactas debe incluir la primera versión? — Gestión: comunicación externa, mensajería interna y archivos; logística: cliente y puntos físicos. Falta MVP común. | Parcial    |
+| **PI-80** | ¿Qué funcionalidades exactas debe incluir la primera versión? — Gestión: comunicación externa, mensajería interna y archivos; logística: cliente y puntos físicos. Falta MVP común. **Propuesta RL2 (15 dic 2026):** el primer flujo de valor sería la compra en el Marketplace con despacho automático a Logística (RF-142 a RF-144); la contratación directa del particular queda como segundo flujo (PI-124). | Parcial    |
 | **PI-81** | ¿Quién validará las funcionalidades de cada Sprint? **Respuesta (11 dic 2026; prototipo, pestaña PI):** indiferente | Resuelto |
 | **PI-82** | ¿Cómo se medirá el éxito del proyecto? **Respuesta (11 dic 2026; prototipo, pestaña PI):** indiferente | Resuelto |
 | **PI-83** | ¿Qué criterios debe cumplir el software para ser aceptado? **Respuesta (11 dic 2026; prototipo, pestaña PI):** indiferente | Resuelto |
@@ -530,6 +540,19 @@ Registro único de investigación: Resuelto = respuesta suficiente para esta fas
 | **PI-111** | ¿Hay que gestionar averías, revisiones y mantenimiento de las diez furgonetas o únicamente sus datos? **Respuesta (11 dic 2026; prototipo, pestaña PI):** si | Resuelto |
 | **PI-112** | ¿Qué excepciones legales y operativas se aplican al plazo y coste de devolución, verificación del DNI, seguimiento de trabajadores, auditoría y facturación? Validar con responsable competente antes de desarrollar. **Respuesta (11 dic 2026; «defínelo tú»; propuesta de Claude):** Delegado al equipo. Propuesta provisional: Propuesta de trabajo que debe validar un asesor legal antes de desarrollar: (1) Devoluciones: los consumidores tienen por ley 14 días naturales de desistimiento, por lo que el plazo de 3 días (RN-09, PI-55) no puede aplicarse a ellos como límite general; el coste de devolución puede repercutirse si se informa antes de la compra. (2) DNI: dato personal mínimo; registrar solo lo necesario para acreditar la entrega e informar al receptor (RGPD). (3) Seguimiento de trabajadores: solo en horario laboral y con información previa a la plantilla. (4) Auditoría: acceso restringido y plazo de conservación definido. (5) Facturación: conservar facturas y registros al menos el plazo que exige la normativa fiscal y mercantil. | Parcial |
 
+### 9.15. Integración Marketplace y Logística [PROPUESTA · RL2]
+
+Cuestiones abiertas de la 2ª reunión con Logística (15 dic 2026, RL2 §6 y §7). Mientras sigan pendientes, lo que dependa de ellas se marca [PROVISIONAL] con su ID.
+
+| **ID**     | **Cuestión pendiente**                                                                                                                                                                                                                       | **Estado** |
+|------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|------------|
+| **PI-119** | [PROPUESTA · RL2] ¿«Colaborador» es una entidad única o fichas separadas (puntos de recogida en Logística y vendedores en el Marketplace) que solo comparten interfaces de liquidación? ¿Cómo se identifica a quien es punto y vendedor a la vez? ¿Administración es un backoffice central que expone interfaces a ambos bloques o una consola por bloque, y dónde residen las liquidaciones y los contratos? (RL2 §5, §6.1, §6.4, §7.1, §7.3) | Pendiente |
+| **PI-120** | [PROPUESTA · RL2] ¿El origen del stock («depende») es un atributo fijo del proveedor, del artículo o de cada orden? ¿Quién decide entre almacén propio, recogida en el local del vendedor o consolidación previa (cross-docking) antes de crear la ruta? Provisional: el artículo indica almacén propio o vendedor y la orden lo copia; no hay cross-docking (RL2 §6.2, §7.2). | Pendiente |
+| **PI-121** | [PROPUESTA · RL2] ¿Qué catálogo de operaciones tendrá la API de Logística para terceros: cotización, guías, confirmación de stock, etiquetas y conciliación de facturas? (RL2 §3, §7.5) | Pendiente |
+| **PI-122** | [PROPUESTA · RL2] ¿Cuál es el esquema de eventos de retorno de Logística al Marketplace: seguimiento, entrega fallida, incidencias por rotura y devoluciones? Provisional: cada cambio de estado de la orden avisa al comprador por las notificaciones internas (RF-88, RF-144) (RL2 §7.4). | Pendiente |
+| **PI-123** | [PROPUESTA · RL2] ¿Cuál es el ciclo de vida de las credenciales de API de empresas externas y vendedores: emisión solo tras la aprobación manual del expediente, suspensión, rotación y revocación? (RL2 §6.5) | Pendiente |
+| **PI-124** | [PROPUESTA · RL2] ¿Cuál es el flujo de valor mínimo para la primera demostración: la compra en el Marketplace con despacho automático, o la contratación directa de un envío por un particular en el portal de Logística? ¿Con qué tarifas entra el segundo? Enlaza con PI-80 y PI-15 (RL2 §3, §7.6). | Pendiente |
+
 ## 10. Contradicciones y cuestiones ambiguas
 
 | **Cuestión**             | **Información recopilada**                                                                                                                                  | **Pendiente de aclarar**                                                       |
@@ -539,13 +562,14 @@ Registro único de investigación: Resuelto = respuesta suficiente para esta fas
 | **Integraciones**        | Sin integración de sistemas antiguos; Redsys y correo corporativo.                                                                                          | Confirmar proveedor de correo, pasarela de pago y alcance de integraciones.    |
 | **Seguimiento**          | Tiempo real, inicialmente mediante simulación.                                                                                                              | Alcance del seguimiento en cada versión.                                       |
 | **Desviaciones de ruta** | Se mencionan 50 km como estimación.                                                                                                                         | Distancia definitiva y criterios de alerta.                                    |
-| **Modelo de negocio**    | Distribución mediante dropshipping, sin tienda propia; logística con clientes propios.                                                                      | Definir flujo de compras y ventas y distinción entre pedido comercial y envío. |
+| **Modelo de negocio**    | Distribución mediante dropshipping, sin tienda propia; logística con clientes propios. RL2 (15 dic 2026) describe un Marketplace con escaparate público, vendedores externos y API para empresas. | Definir flujo de compras y ventas y distinción entre pedido comercial y envío; si el Marketplace entra en el alcance y con qué vendedores (PI-09, PI-119, PI-123). |
 | **Cinta transportadora** | Se menciona un sistema de reparto inteligente de paquetes.                                                                                                  | Si debe integrarse maquinaria física o simularse la clasificación.             |
 | **Primera versión**      | Gestión: correo externo, mensajería interna, archivos. Logística: portal de clientes y puntos de recogida.                                                  | Acordar MVP compartido y orden de implementación.                              |
 | **Imagen corporativa**   | Quieren un cambio completo de imagen.                                                                                                                       | Si incluye logotipo, identidad corporativa y página pública.                   |
 | **Facturación**          | Se solicita automatizar factura a petición y agrupar albaranes hasta tres meses.                                                                            | Definir emisión, periodicidad, legalidad y relación con pagos.                 |
 | **Visibilidad del mapa** | Cliente ve ubicación simulada a menos de siete paradas.                                                                                                     | Definir conteo, privacidad, momento de cierre y transición a GPS real.         |
 | **Protocolos de red**    | El 14 dic 2026 se pide un uso real de HTTP/HTTPS, WebSocket, SMTP, POP3/IMAP, FTP/SFTP, SSH y Telnet (RNF-17) y documentos por FTP/SFTP (RF-141). Choca con: correo simulado para la entrega (PI-86), documentos solo por la API y en MinIO (D-08), protocolos sin cifrar frente a RNF-05 y más servicios en marcha frente a RNF-03. | Si SMTP y POP3/IMAP salen a buzones reales o a un servidor de correo propio de pruebas; modalidad de SFTP y si se admite FTP (PI-117); uso de Telnet y SSH ya decidido (PI-118). |
+| **Marketplace y Logística** | RL2 pide bloques desacoplados que se comunican por API, con Logística como plataforma autónoma. Choca con RNF-03 (portátiles de gama media-baja) si se lee como servidores separados. | [PROPUESTA] Módulos separados del mismo servidor que solo se hablan por interfaz (ADR-0015); revisar si algún bloque necesita despliegue propio. |
 | **Accesos documentales** | Permisos por rol y departamento; jefes con acceso transversal. Decidido el 13 dic 2026 (§8.1): los jefes consultan todo y modifican lo suyo; los datos sensibles quedan fuera. | Resuelto: matriz de permisos aprobada el 13 dic 2026 (PI-67).                  |
 
 ## 11. Priorización provisional (MoSCoW)
@@ -557,23 +581,23 @@ Propuesta de orden basada en las prioridades declaradas por gestión y logístic
 | **Must have**          | Propuesta: correo externo con filtros y antispam, mensajería interna, gestión documental, permisos, portal de cliente y puntos de recogida; textos e imágenes de la interfaz guardados en la base de datos desde la primera pantalla (RF-139), porque condiciona todas las demás; flujo mínimo de pedidos y trazabilidad necesario para que funcionen. |
 | **Should have**        | Gestión de clientes, artículos y proveedores, facturación y pagos, almacén, app de reparto, asignaciones, rutas, devoluciones, simulación y avisos de cambios de ruta; pantalla de gestión de contenidos (RF-140).                                           |
 | **Could have**         | Informes avanzados, análisis de efectividad y automatizaciones adicionales; alcance de RR. HH. y contabilidad a priorizar con el cliente.                                                                        |
-| **Won’t have for now** | Propuesta: seguimiento GPS real sustituido inicialmente por simulación; no se ha solicitado una tienda online propia.                                                                                            |
+| **Won’t have for now** | Propuesta: seguimiento GPS real sustituido inicialmente por simulación; no se había solicitado una tienda online propia ([PROPUESTA · RL2] el escaparate del Marketplace, RF-142 a RF-144, se propone como MVP; vendedores externos, API pública y pago real siguen fuera, PI-09, PI-123, PI-112).                                                                                            |
 
 ## 12. Estado actual y próximos pasos
 
 | **Indicador**                 | **Total**                                                           |
 |-------------------------------|---------------------------------------------------------------------|
-| **Requisitos funcionales**    | 85 requisitos recopilados + 3 propuestas por validar (88 registros) |
+| **Requisitos funcionales**    | 85 requisitos recopilados + 6 propuestas por validar (91 registros; RF-142 a RF-144 de RL2) |
 | **Requisitos no funcionales** | 14                                                                  |
 | **Reglas de negocio**         | 24                                                                  |
-| **Cuestiones por investigar** | 116 registradas; respuestas del 11 dic 2026 incorporadas                     |
+| **Cuestiones por investigar** | 122 registradas; respuestas del 11 dic 2026 incorporadas; PI-119 a PI-124 de RL2 |
 | **Módulos identificados**     | 11 bloques funcionales + propuestas                                 |
 | **Roles identificados**       | 13 perfiles iniciales                                               |
-| **Investigación: resuelto**   | 104                                                                  |
-| **Investigación: parcial**    | 11                                                                  |
-| **Investigación: pendiente**  | 1                                                                  |
+| **Investigación: resuelto**   | 103                                                                  |
+| **Investigación: parcial**    | 12                                                                  |
+| **Investigación: pendiente**  | 7                                                                  |
 
-Próximos pasos: acordar un MVP común con Enrique y Fran; responder PI-11, PI-34, PI-58, PI-80, y PI-113, y cerrar PI-117; cerrar los parciales (PI-15, 36, 38, 42, 66, 112); validar con un asesor legal PI-112, en especial el plazo de devolución de 3 días frente al desistimiento de 14 días de los consumidores (RN-09, PI-55, PI-56); revisar si PI-72 y PI-110 siguen abiertos. Refinar épicas, historias de usuario y criterios de aceptación; ordenar el Product Backlog y solicitar estimaciones a los Developers.
+Próximos pasos: acordar un MVP común con Enrique y Fran; responder PI-11, PI-34, PI-58, PI-80, y PI-113, y cerrar PI-117; llevar a la próxima reunión con Logística y Gestión el MVP propuesto por RL2 (RF-142 a RF-144) y los PI-119 a PI-124, empezando por PI-122 y PI-123, y cerrar PI-09; cerrar los parciales (PI-15, 36, 38, 42, 66, 112); validar con un asesor legal PI-112, en especial el plazo de devolución de 3 días frente al desistimiento de 14 días de los consumidores (RN-09, PI-55, PI-56); revisar si PI-72 y PI-110 siguen abiertos. Refinar épicas, historias de usuario y criterios de aceptación; ordenar el Product Backlog y solicitar estimaciones a los Developers.
 
 ## Anexo A. Trazabilidad de identificadores fusionados
 

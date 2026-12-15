@@ -19,7 +19,7 @@ Avisa a la persona **antes de seguir** si lo que se pide:
 - Contradice un RF, RNF o RN vigente.
 - Depende de un **PI en estado Pendiente o Parcial** (§9) o de una cuestión de §10. No inventes la respuesta: indica el PI afectado y, si hay que avanzar, propón una solución provisional marcada como tal.
 - Se apoya en una propuesta no aprobada (RF-136, RF-137, RF-138).
-- Sale del alcance acordado. Ejemplos: tienda online propia (no hay), migración real de datos (la hace amaSón; aquí se usan datos ficticios), seguimiento GPS real (de momento solo simulación, RF-40/RF-48), automatizaciones no acordadas (RN-16, RN-18).
+- Sale del alcance acordado. Ejemplos: tienda online propia (no hay; el Marketplace de RL2, RF-142 a RF-144, es una [PROPUESTA] que reabre PI-09 y deja fuera vendedores externos, API pública y pago real), migración real de datos (la hace amaSón; aquí se usan datos ficticios), seguimiento GPS real (de momento solo simulación, RF-40/RF-48), automatizaciones no acordadas (RN-16, RN-18).
 - Toca cuestiones con validación normativa pendiente: DNI y firma, geolocalización o auditoría de trabajadores, datos de RR. HH., plazos de devolución y facturación.
 
 ## 3. Restricciones que hay que respetar siempre
@@ -47,10 +47,10 @@ Avisa a la persona **antes de seguir** si lo que se pide:
 
 | Carpeta | Qué hay | Guía |
 |---------|---------|------|
-| `docs/requisitos/` | Requisitos (fuente de verdad), copia .docx, originales y matriz de permisos | este archivo |
+| `docs/requisitos/` | Requisitos (fuente de verdad), copia .docx, originales, matriz de permisos y actas de reuniones (`reuniones/`, p. ej. RL2) | este archivo |
 | `docs/adr/` | Decisiones de arquitectura | [`docs/adr/README.md`](docs/adr/README.md) |
 | `docs/bd/` | Modelo de datos de referencia (SQL por módulo + PDF) y enunciados para la subcontrata | [`docs/bd/modelo/README.md`](docs/bd/modelo/README.md) |
-| `docs/backlog/` | Product Backlog (PDF, CSV y fuente) y registro del Planning Poker | [`docs/backlog/planning-poker/README.md`](docs/backlog/planning-poker/README.md) |
+| `docs/backlog/` | Product Backlog v0.4 (PDF, CSV, Markdown y fuente) y registro del Planning Poker | [`docs/backlog/planning-poker/README.md`](docs/backlog/planning-poker/README.md) |
 | `docs/qa/` | Informe de QA y contexto de las pruebas | [`docs/qa/informe-qa.md`](docs/qa/informe-qa.md) |
 | `docs/manual/` | Manual de usuario: fichas por tarea con capturas y capítulo de textos e imágenes (RNF-10) | [`docs/manual/README.md`](docs/manual/README.md) |
 | `docs/guia-modulos.md` | Cómo crear o ampliar un módulo del backend, con plantilla de prompt | — |
@@ -71,7 +71,7 @@ Decisiones registradas en [`docs/adr/`](docs/adr/README.md); guía práctica en 
 - **Ramas:** cortas, `feature/HU-xx-descripcion`, contra `main`. `main` no tiene protección técnica: nunca se empuja directamente.
 - **Secretos:** las credenciales (por ejemplo `AMASON_BD_URL`) solo van en `.env` locales, nunca en el repositorio, en issues ni en PR.
 - **Dependencias:** se añaden solo en `backend/Cargo.toml` y se justifican en la PR (RNF-03).
-- **Decisiones:** un cambio de arquitectura necesita un ADR nuevo; lo marcado como provisional depende de un PI abierto y no se da por cerrado. Hoy los que más afectan al código son PI-80 (alcance del MVP), PI-112 (validación legal) y PI-113 (idiomas y monedas); la elección de plataformas (PI-72) sigue en debate.
+- **Decisiones:** un cambio de arquitectura necesita un ADR nuevo; lo marcado como provisional depende de un PI abierto y no se da por cerrado. Hoy los que más afectan al código son PI-80 (alcance del MVP), PI-112 (validación legal), PI-113 (idiomas y monedas) y, en el flujo Marketplace → Logística (ADR-0015), PI-09, PI-120 y PI-122; la elección de plataformas (PI-72) sigue en debate.
 
 ## 7. Convenciones del frontend
 
