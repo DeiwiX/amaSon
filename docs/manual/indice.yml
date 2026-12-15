@@ -38,6 +38,7 @@ capitulos:
     carpeta: 08-terceros
     fichas:
       - { id: terceros.clientes-y-proveedores, fichero: clientes-y-proveedores.md, titulo: "Dar de alta y gestionar clientes y proveedores", estado: borrador }
+      - { id: terceros.solicitudes, fichero: solicitudes.md, titulo: "Revisar las solicitudes de colaboración", estado: borrador }
   # Pendientes, según se entreguen las historias del backlog:
   - { id: acceso, titulo: "Entrar en la aplicación y cambiar la contraseña", carpeta: 03-acceso, estado: pendiente }
   - { id: panel, titulo: "Mi panel", carpeta: 04-panel, estado: pendiente }

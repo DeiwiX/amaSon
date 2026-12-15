@@ -364,10 +364,11 @@ export class MockBackend {
   private send(user: Author, mine: StoredMessage[], body: SendMessageRequest): MockResult {
     const errors: Record<string, string[]> = {};
     if (!body?.to?.length) errors['to'] = ['Añade al menos un destinatario'];
+    // Como el servidor (RN-19, RF-96): a trabajadores y a colaboradores validados, p. ej. una solicitud aceptada (RF-98).
     const external = [...(body?.to ?? []), ...(body?.cc ?? []), ...(body?.bcc ?? [])].filter(
-      (e) => !/@amason\.es$/i.test(e),
+      (e) => !/@amason\.es$/i.test(e) && !this.terceros.esColaborador(e),
     );
-    if (external.length) errors['to'] = [`Solo se puede escribir a direcciones de amaSón (RN-19): ${external.join(', ')}`];
+    if (external.length) errors['to'] = [`${external.join(', ')} no es un trabajador de amaSón ni un colaborador validado`];
     if (!body?.subject?.trim()) errors['subject'] = ['El asunto es obligatorio'];
     if (Object.keys(errors).length) return problem(422, 'Revisa el mensaje', 'validacion', errors);
 

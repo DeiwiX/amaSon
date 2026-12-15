@@ -13532,7 +13532,7 @@
           "terceros"
         ],
         "summary": "Acepta una solicitud pendiente y da de alta al remitente como empresa cliente o como\nproveedor (permiso `terceros.solicitudes_resolver`).",
-        "description": "Desde ese momento es un colaborador validado y los trabajadores pueden escribirle (RF-95).",
+        "description": "Desde ese momento es un colaborador validado y los trabajadores pueden escribirle (RF-95).\nSi el módulo de correo está activo, se le avisa por correo del resultado (RF-98).",
         "operationId": "aprobar_solicitud",
         "parameters": [
           {
@@ -13633,6 +13633,7 @@
           "terceros"
         ],
         "summary": "Rechaza una solicitud pendiente, con su motivo (permiso `terceros.solicitudes_resolver`).",
+        "description": "Si el módulo de correo está activo, se le avisa por correo del resultado y del motivo (RF-98).",
         "operationId": "rechazar_solicitud",
         "parameters": [
           {
@@ -13726,6 +13727,7 @@
           "terceros"
         ],
         "summary": "Responde al solicitante dentro de una solicitud pendiente\n(permiso `terceros.solicitudes_resolver`).",
+        "description": "Si el módulo de correo está activo, la respuesta también le llega por correo, desde el buzón\nde quien responde (con copia en «enviados»); si contesta, vuelve a esta solicitud.",
         "operationId": "responder_solicitud",
         "parameters": [
           {

@@ -179,6 +179,7 @@ impl ServicioCorreo {
             asunto: &asunto,
             cuerpo: &cuerpo,
             hilo,
+            admitido: None,
         };
         match entregar(&mut tx, &matriz, actor, &envio, lista).await {
             Ok(id) => {

@@ -8,7 +8,6 @@ import { MailApi } from '../data/mail.api';
 import { Recipient } from '../data/mail.models';
 import { MailStore } from '../data/mail.store';
 
-const INTERNAL = /@amason\.es$/i;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 interface Chip { email: string; name: string; }
@@ -111,12 +110,15 @@ export class ComposeWindow implements OnInit {
     this.to.set(this.to().filter((c) => c.email !== email));
   }
 
-  /** Convierte lo escrito en «Para» en una etiqueta, validando que sea interno (RN-19). */
+  /**
+   * Convierte lo escrito en «Para» en una etiqueta. Solo se comprueba que sea una dirección: a quién
+   * se puede escribir lo decide el servidor (RN-19, RF-96): trabajadores, colaboradores validados
+   * (por ejemplo, una solicitud aceptada, RF-98) y contactos de confianza.
+   */
   protected commitPending(): boolean {
     const v = this.toQuery().trim().toLowerCase();
     if (!v) return true;
     if (!EMAIL.test(v)) { this.error.set(`«${v}» no es una dirección válida. Elige una sugerencia o escribe el correo completo.`); return false; }
-    if (!INTERNAL.test(v)) { this.error.set('Solo se puede escribir a direcciones de amaSón (@amason.es).'); return false; }
     this.addRecipient({ kind: 'user', email: v, name: v });
     this.resolveNames();
     return true;
@@ -127,7 +129,8 @@ export class ComposeWindow implements OnInit {
     if (this.sending() || !this.commitPending()) return;
     const cc = this.cc().split(/[,;]/).map((x) => x.trim().toLowerCase()).filter(Boolean);
     if (!this.to().length) return this.error.set('Añade al menos un destinatario.');
-    if (cc.some((x) => !INTERNAL.test(x))) return this.error.set('En Cc solo se admiten direcciones @amason.es.');
+    const malCc = cc.find((x) => !EMAIL.test(x));
+    if (malCc) return this.error.set(`«${malCc}» no es una dirección válida.`);
     if (!this.subject().trim()) return this.error.set('Escribe un asunto.');
 
     this.sending.set(true);

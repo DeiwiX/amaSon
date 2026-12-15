@@ -652,6 +652,31 @@ async fn correo_entre_trabajadores_por_http() {
     )
     .await;
     assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.cuerpo);
+    // La respuesta también le llega por correo: sale del buzón de la jefa, con copia en
+    // «enviados», y queda en la cola de salida por SMTP (RF-98).
+    let enviados_a_nueva = format!("{mensajes}?carpeta=enviados&buscar=prueba-api-nueva");
+    let r = pedir(
+        &app,
+        Method::GET,
+        &enviados_a_nueva,
+        Con::Bearer(&t_jefa),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["total"], 1, "{}", r.cuerpo);
+    assert_eq!(
+        r.cuerpo["datos"][0]["asunto"],
+        "Re: Queremos vender con vosotros"
+    );
+    let (en_cola,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM correo_salida WHERE JSON_CONTAINS(destinatarios, JSON_QUOTE(?))",
+    )
+    .bind(nueva)
+    .fetch_one(&pool)
+    .await
+    .expect("cola de salida");
+    assert_eq!(en_cola, 1);
 
     // --- Hasta que se acepta, nadie puede escribirle (RN-19).
     let r = pedir(
@@ -749,6 +774,16 @@ async fn correo_entre_trabajadores_por_http() {
     assert_eq!(r.cuerpo["tipo"], "proveedor");
     assert_eq!(r.cuerpo["mensajes"].as_array().map(Vec::len), Some(3));
     assert_eq!(r.cuerpo["mensajes"][2]["autor"], "amason");
+    // El aviso de que está aceptado también le llega por correo (RF-98).
+    let r = pedir(
+        &app,
+        Method::GET,
+        &enviados_a_nueva,
+        Con::Bearer(&t_jefa),
+        None,
+    )
+    .await;
+    assert_eq!(r.cuerpo["total"], 2, "{}", r.cuerpo);
 
     // --- Ya validado: los trabajadores le escriben y su correo se entrega (RF-95, RF-96).
     let r = pedir(
@@ -825,6 +860,19 @@ async fn correo_entre_trabajadores_por_http() {
     let r = pedir(&app, Method::GET, &rechazada, Con::Bearer(&t_jefa), None).await;
     assert_eq!(r.cuerpo["estado"], "rechazada");
     assert_eq!(r.cuerpo["motivo_resolucion"], "No trabajamos ese sector.");
+    let r = pedir(
+        &app,
+        Method::GET,
+        &format!("{mensajes}?carpeta=enviados&buscar=prueba-api-otra"),
+        Con::Bearer(&t_jefa),
+        None,
+    )
+    .await;
+    assert_eq!(
+        r.cuerpo["total"], 1,
+        "el rechazo le llega por correo: {}",
+        r.cuerpo
+    );
     let r = pedir(
         &app,
         Method::POST,

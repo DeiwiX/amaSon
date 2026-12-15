@@ -402,6 +402,9 @@ pub(crate) struct Envio<'a> {
     pub hilo: Option<String>,
     /// Documentos adjuntos: cada copia los enlaza, sin duplicar el fichero.
     pub adjuntos: &'a [u64],
+    /// Dirección de fuera a la que se admite escribir aunque no sea un colaborador validado:
+    /// el remitente de una solicitud de colaboración al que se responde ([`ServicioCorreo::escribir_a_solicitante`]).
+    pub admitido: Option<&'a str>,
 }
 
 /// Conversación del correo al que se responde, que tiene que estar en el buzón.
@@ -448,6 +451,10 @@ pub(crate) async fn entregar(
                 None => None,
             };
             entregas.push((papel, direccion, Para::Departamento(b, nombre)));
+            continue;
+        }
+        if envio.admitido == Some(direccion.as_str()) {
+            entregas.push((papel, direccion, Para::Externo));
             continue;
         }
         let clases = repo::clases_de_externo(tx, &direccion).await?;
@@ -690,8 +697,87 @@ impl ServicioCorreo {
             cuerpo: &cuerpo,
             hilo,
             adjuntos: &[],
+            admitido: None,
         };
         match entregar(&mut tx, &matriz, actor, &envio, lista).await {
+            Ok(id) => {
+                tx.commit().await?;
+                Ok(id)
+            }
+            Err(Fallo::Denegado(p)) => Err(denegar_envio(tx, actor, p).await),
+            Err(Fallo::Error(e)) => Err(e),
+        }
+    }
+
+    /// Escribe por correo al remitente de una solicitud de colaboración: la respuesta que le da
+    /// quien la revisa y el resultado al aceptarla o rechazarla (RF-98: «puede responder al
+    /// solicitante dentro de la propia solicitud, y el solicitante recibe un aviso con el
+    /// resultado»). Exige `terceros.solicitudes_resolver`.
+    ///
+    /// Sale del buzón de quien responde, con su copia en «enviados», y por SMTP como cualquier
+    /// correo de fuera ([`crate::salida`]): es la única excepción a «solo se escribe a
+    /// colaboradores validados» (RF-96). Si el solicitante contesta, su correo vuelve a la misma
+    /// solicitud mientras siga pendiente. Devuelve el identificador de la copia en «enviados».
+    ///
+    /// **[PROPUESTA]** El asunto (`Re:` del suyo, o «Tu solicitud de colaboración con amaSón»)
+    /// y que salga del buzón personal de quien responde no los fija ningún requisito.
+    pub async fn escribir_a_solicitante(
+        &self,
+        actor: &Sujeto,
+        solicitud_id: u64,
+        texto: &str,
+    ) -> Resultado<u64> {
+        let mut tx = self.pool.begin().await?;
+        let matriz = interfaz::matriz_vigente(&mut tx).await?;
+        if !matriz.puede(actor, terceros::permiso::SOLICITUDES_RESOLVER, None) {
+            return Err(denegar_envio(tx, actor, terceros::permiso::SOLICITUDES_RESOLVER).await);
+        }
+        let solicitud = terceros::interfaz::solicitud_bloqueando(&mut tx, solicitud_id)
+            .await?
+            .ok_or_else(|| ErrorNucleo::NoEncontrado("solicitud".into()))?;
+        let yo = trabajador_actual(&mut tx, actor).await?;
+        let (buzon, nombre) = match buzon_para_escribir(&mut tx, &matriz, actor, &yo, None).await {
+            Ok(b) => b,
+            Err(ErrorNucleo::Prohibido { permiso }) => {
+                return Err(denegar_envio(tx, actor, &permiso).await);
+            }
+            Err(e) => return Err(e),
+        };
+        let asunto = match solicitud.asunto.as_deref().map(str::trim) {
+            Some(a) if !a.is_empty() && a.to_lowercase().starts_with("re:") => a.to_string(),
+            Some(a) if !a.is_empty() => format!("Re: {a}"),
+            _ => "Tu solicitud de colaboración con amaSón".to_string(),
+        };
+        let asunto: String = asunto
+            .chars()
+            .filter(|c| !c.is_control())
+            .take(250)
+            .collect();
+        let asunto = dominio::asunto(&asunto)?;
+        let cuerpo = dominio::cuerpo(&format!(
+            "Hola, {}:\n\n{}\n\n{nombre}\namaSón",
+            solicitud.nombre,
+            texto.trim()
+        ))?;
+        let email = solicitud.email.to_lowercase();
+        let envio = Envio {
+            nombre: &nombre,
+            buzon: &buzon,
+            asunto: &asunto,
+            cuerpo: &cuerpo,
+            hilo: None,
+            adjuntos: &[],
+            admitido: Some(&email),
+        };
+        match entregar(
+            &mut tx,
+            &matriz,
+            actor,
+            &envio,
+            vec![("para", email.clone())],
+        )
+        .await
+        {
             Ok(id) => {
                 tx.commit().await?;
                 Ok(id)

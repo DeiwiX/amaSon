@@ -20,7 +20,8 @@ use terceros::proveedores::{
 };
 use terceros::servicio::ServicioTerceros;
 use terceros::solicitudes::{
-    Aprobacion, EstadoSolicitud, FiltroListado as FiltroSolicitudes, Solicitud, TipoSolicitud,
+    self as solicitudes, Aprobacion, EstadoSolicitud, FiltroListado as FiltroSolicitudes,
+    Solicitud, TipoSolicitud,
 };
 use utoipa::{IntoParams, ToSchema};
 
@@ -1154,6 +1155,9 @@ pub async fn consultar_solicitud(
 
 /// Responde al solicitante dentro de una solicitud pendiente
 /// (permiso `terceros.solicitudes_resolver`).
+///
+/// Si el módulo de correo está activo, la respuesta también le llega por correo, desde el buzón
+/// de quien responde (con copia en «enviados»); si contesta, vuelve a esta solicitud.
 #[utoipa::path(
     post,
     path = "/api/v1/terceros/solicitudes/{id}/responder",
@@ -1177,13 +1181,11 @@ pub async fn responder_solicitud(
     Cuerpo(peticion): Cuerpo<PeticionResponderSolicitud>,
 ) -> Result<StatusCode, ErrorApi> {
     actual.exigir_contrasena_cambiada()?;
+    let id = id_de_un(&id, "solicitud")?;
     servicio(&estado)
-        .responder_solicitud(
-            &actual.sesion.sujeto,
-            id_de_un(&id, "solicitud")?,
-            &peticion.texto,
-        )
+        .responder_solicitud(&actual.sesion.sujeto, id, &peticion.texto)
         .await?;
+    escribir_al_solicitante(&estado, &actual, id, &peticion.texto).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -1191,6 +1193,7 @@ pub async fn responder_solicitud(
 /// proveedor (permiso `terceros.solicitudes_resolver`).
 ///
 /// Desde ese momento es un colaborador validado y los trabajadores pueden escribirle (RF-95).
+/// Si el módulo de correo está activo, se le avisa por correo del resultado (RF-98).
 #[utoipa::path(
     post,
     path = "/api/v1/terceros/solicitudes/{id}/aprobar",
@@ -1214,10 +1217,11 @@ pub async fn aprobar_solicitud(
     Cuerpo(peticion): Cuerpo<PeticionAprobarSolicitud>,
 ) -> Result<Json<SolicitudAprobada>, ErrorApi> {
     actual.exigir_contrasena_cambiada()?;
+    let id = id_de_un(&id, "solicitud")?;
     let alta = servicio(&estado)
         .aprobar_solicitud(
             &actual.sesion.sujeto,
-            id_de_un(&id, "solicitud")?,
+            id,
             &Aprobacion {
                 tipo: match peticion.tipo {
                     TipoSolicitudApi::Cliente => TipoSolicitud::Cliente,
@@ -1232,6 +1236,7 @@ pub async fn aprobar_solicitud(
             },
         )
         .await?;
+    escribir_al_solicitante(&estado, &actual, id, solicitudes::MENSAJE_ACEPTADA).await;
     Ok(Json(SolicitudAprobada {
         tipo: alta.tipo.to_string(),
         ficha_id: alta.ficha_id.to_string(),
@@ -1240,6 +1245,8 @@ pub async fn aprobar_solicitud(
 }
 
 /// Rechaza una solicitud pendiente, con su motivo (permiso `terceros.solicitudes_resolver`).
+///
+/// Si el módulo de correo está activo, se le avisa por correo del resultado y del motivo (RF-98).
 #[utoipa::path(
     post,
     path = "/api/v1/terceros/solicitudes/{id}/rechazar",
@@ -1263,12 +1270,39 @@ pub async fn rechazar_solicitud(
     Cuerpo(peticion): Cuerpo<PeticionRechazarSolicitud>,
 ) -> Result<StatusCode, ErrorApi> {
     actual.exigir_contrasena_cambiada()?;
+    let id = id_de_un(&id, "solicitud")?;
     servicio(&estado)
-        .rechazar_solicitud(
-            &actual.sesion.sujeto,
-            id_de_un(&id, "solicitud")?,
-            &peticion.motivo,
-        )
+        .rechazar_solicitud(&actual.sesion.sujeto, id, &peticion.motivo)
         .await?;
+    escribir_al_solicitante(
+        &estado,
+        &actual,
+        id,
+        &solicitudes::mensaje_de_rechazo(&peticion.motivo),
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Manda por correo al solicitante lo que se acaba de escribir en su solicitud (RF-98), si el
+/// módulo de correo está activo. Lo escrito ya está guardado en la conversación: si el correo no
+/// se puede preparar, se apunta en el registro y la petición no falla. Lo que sí se prepara queda
+/// en la cola de salida y se reintenta hasta que sale (RNF-08). **[PROPUESTA]**
+pub(crate) async fn escribir_al_solicitante(
+    estado: &EstadoApp,
+    actual: &SesionActual,
+    solicitud_id: u64,
+    texto: &str,
+) {
+    if !estado.modulo_activo(::correo::CODIGO) {
+        return;
+    }
+    let correo = ::correo::servicio::ServicioCorreo::new(estado.pool.clone())
+        .con_cuenta_publica(estado.correo_publico.clone());
+    if let Err(e) = correo
+        .escribir_a_solicitante(&actual.sesion.sujeto, solicitud_id, texto)
+        .await
+    {
+        tracing::warn!(solicitud = solicitud_id, error = %e, "no se ha podido escribir al solicitante");
+    }
 }

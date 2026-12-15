@@ -30,6 +30,8 @@ pub struct SolicitudDeColaboracion {
     pub nombre: String,
     pub email: String,
     pub telefono: Option<String>,
+    /// Asunto del correo con el que escribió, si llegó por correo.
+    pub asunto: Option<String>,
     /// `pendiente`, `aprobada` o `rechazada`.
     pub estado: String,
     pub recibida_en: DateTime<Utc>,
@@ -47,6 +49,7 @@ pub async fn solicitud_bloqueando(
             nombre: f.nombre,
             email: f.email,
             telefono: f.telefono,
+            asunto: f.asunto,
             estado: f.estado,
             recibida_en: f.creado_en,
         }))
@@ -88,8 +91,7 @@ pub async fn aprobar_solicitud_como_punto(
         conexion,
         solicitud_id,
         Some(revisor),
-        "Tu solicitud ha sido aceptada: ya eres punto de recogida de amaSón y puedes escribir a \
-         nuestros trabajadores.",
+        crate::solicitudes::MENSAJE_ACEPTADA_PUNTO,
     )
     .await?;
     let departamento =
