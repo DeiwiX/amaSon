@@ -4,6 +4,8 @@
 //!   cuentas ajenas a base de intentos fallidos (ADR-0009, RNF-05).
 //! - `POST /api/v1/correo/entrada`: frena llenar la cola de solicitudes de colaboración
 //!   (RF-98, RF-99).
+//! - `GET /api/v1/envios/seguimiento/{numero_pedido}`: frena recorrer números de pedido en el
+//!   seguimiento público (RF-26, PI-71).
 //!
 //! Limitador propio y pequeño, en memoria y sin dependencias nuevas (RNF-03): ventana fija por
 //! IP con una o varias reglas («N peticiones por minuto», «M por hora»). Al pasarse, la respuesta
@@ -163,6 +165,9 @@ pub struct LimitesPeticiones {
     pub sesion: Limitador,
     /// `POST /api/v1/correo/entrada`.
     pub correo_entrada: Limitador,
+    /// `GET /api/v1/envios/seguimiento/{numero_pedido}` (RF-26, PI-71): frena recorrer números
+    /// de pedido.
+    pub seguimiento: Limitador,
 }
 
 impl LimitesPeticiones {
@@ -176,6 +181,7 @@ impl LimitesPeticiones {
                 (cfg.correo_entrada_por_minuto, MINUTO),
                 (cfg.correo_entrada_por_hora, HORA),
             ]),
+            seguimiento: Limitador::new(&[(cfg.seguimiento_por_minuto, MINUTO)]),
         }
     }
 }

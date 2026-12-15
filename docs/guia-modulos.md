@@ -134,7 +134,7 @@ Dependencias según el modelo de datos:
 | `almacen` | catalogo, terceros, ident | Almacenes, ubicaciones, existencias, movimientos, alertas de existencias bajas e interfaz pública | 15,17 |
 | `pedidos` | terceros, catalogo, ident | Pedidos comerciales, sus líneas y estados, y los pedidos propios del panel del cliente | 17,83 |
 | `compras` | catalogo, terceros, almacen, pedidos, docs, ident | Por hacer | 12,67 |
-| `envios` | pedidos, terceros, puntos, almacen, ident, notif | Por hacer | 9,83 |
+| `envios` | pedidos, terceros, puntos, almacen, ident, notif | Órdenes de envío del Marketplace con su historial, bandeja de Logística, seguimiento público e interfaz para `marketplace` [PROPUESTA · RL2]; envíos, paquetes y devoluciones por hacer | 9,83 |
 | `flota` | rrhh, terceros, docs, ident | Por hacer | 6,17 |
 | `reparto` | flota, envios, puntos, terceros, rrhh, notif, docs, ident | Por hacer | 13,17 |
 | `facturacion` | pedidos, envios, terceros, catalogo, docs, ident | Por hacer | 24,17 |

@@ -19,6 +19,7 @@ catalogo.workspace = true
 pedidos.workspace = true
 marketplace.workspace = true
 almacen.workspace = true
+envios.workspace = true
 chrono.workspace = true
 axum.workspace = true
 tower-http.workspace = true
@@ -30,8 +31,6 @@ tokio.workspace = true
 utoipa.workspace = true
 
 [dev-dependencies]
-# Órdenes de envío que crea el Marketplace (marketplace_real.rs).
-envios.workspace = true
 tokio-tungstenite.workspace = true
 futures-util.workspace = true
 tower.workspace = true

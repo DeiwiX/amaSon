@@ -45,22 +45,6 @@ const COLUMNAS: [(&str, &str); 11] = [
     ("Comercio", "COMERCIO"),
 ];
 
-/// Filas de la matriz de módulos que ya existen pero cuyos casos de uso aún no han llegado, así
-/// que sus permisos todavía no se siembran. `envios` solo tiene, por ahora, las órdenes de envío
-/// del Marketplace (HU-17, [PROPUESTA · RL2]); el resto de sus filas llega con sus casos de uso.
-const PENDIENTES: &[&str] = &[
-    "envios.envios_ver",
-    "envios.envios_crear",
-    "envios.envios_modificar",
-    "envios.envios_dar_baja",
-    "envios.envios_eliminar",
-    "envios.tarifas_gestionar",
-    "envios.devoluciones_gestionar",
-    "envios.incidencias_gestionar",
-    "envios.mis_envios_ver",
-    "envios.mis_envios_cancelar_devolver",
-];
-
 /// Concesiones sembradas: (rol, permiso) → ámbitos y departamentos.
 type Concesiones = BTreeMap<(String, String), Vec<(String, Option<String>)>>;
 
@@ -105,7 +89,7 @@ async fn el_servidor_aplica_la_matriz_de_permisos() {
         let campos: Vec<&str> = linea.split(';').collect();
         let permiso = campos[1];
         let modulo = permiso.split('.').next().unwrap_or_default();
-        if !qa_comun::MODULOS.contains(&modulo) || PENDIENTES.contains(&permiso) {
+        if !qa_comun::MODULOS.contains(&modulo) {
             continue;
         }
         let sensible_bd: Option<(bool,)> =

@@ -52,7 +52,7 @@ pub struct ConsultaEscaparate {
     pub q: Option<String>,
     /// Página, empezando en 1. Por defecto, 1.
     pub pagina: Option<u32>,
-    /// Elementos por página, entre 1 y 100. Por defecto, 24.
+    /// Elementos por página, entre 1 y 200. Por defecto, 24.
     pub tam: Option<u32>,
 }
 

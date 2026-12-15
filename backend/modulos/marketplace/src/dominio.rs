@@ -17,7 +17,7 @@ pub const MAXIMO_CANTIDAD: u32 = 999;
 
 /// Elementos por página del escaparate: por defecto y como mucho (ADR-0010).
 pub const TAM_ESCAPARATE: u32 = 24;
-pub const TAM_MAXIMO: u32 = 100;
+pub const TAM_MAXIMO: u32 = 200;
 
 /// La mercancía sale de un almacén propio de amaSón.
 pub const ORIGEN_ALMACEN_PROPIO: &str = "almacen_propio";

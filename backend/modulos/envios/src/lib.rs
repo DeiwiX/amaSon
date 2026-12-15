@@ -48,9 +48,29 @@ static MIGRACIONES: Migrator = sqlx::migrate!("./migraciones");
 
 /// Permisos que declara el módulo, con la forma `envios.dato_accion` (ADR-0011).
 pub mod permiso {
-    /// [PROPUESTA · RL2] Consultar las órdenes de envío y su historial.
+    /// Consultar envíos y paquetes.
+    pub const ENVIOS_VER: &str = "envios.envios_ver";
+    /// Crear envíos y paquetes.
+    pub const ENVIOS_CREAR: &str = "envios.envios_crear";
+    /// Modificar envíos y paquetes.
+    pub const ENVIOS_MODIFICAR: &str = "envios.envios_modificar";
+    /// Dar de baja y reactivar envíos y paquetes (PI-98).
+    pub const ENVIOS_DAR_BAJA: &str = "envios.envios_dar_baja";
+    /// Eliminar definitivamente envíos y paquetes (PI-98, P-08).
+    pub const ENVIOS_ELIMINAR: &str = "envios.envios_eliminar";
+    /// Mantener tipos de paquete y tarifas.
+    pub const TARIFAS_GESTIONAR: &str = "envios.tarifas_gestionar";
+    /// Tramitar devoluciones y cancelaciones (RN-07, RN-08, RN-10).
+    pub const DEVOLUCIONES_GESTIONAR: &str = "envios.devoluciones_gestionar";
+    /// Registrar y resolver incidencias.
+    pub const INCIDENCIAS_GESTIONAR: &str = "envios.incidencias_gestionar";
+    /// Consultar sus propios envíos y su historial (RF-26, RF-70).
+    pub const MIS_ENVIOS_VER: &str = "envios.mis_envios_ver";
+    /// Cancelar o devolver sus propios envíos (PI-70).
+    pub const MIS_ENVIOS_CANCELAR_DEVOLVER: &str = "envios.mis_envios_cancelar_devolver";
+    /// Consultar las órdenes de envío y su historial (RF-143, RL2 §4).
     pub const ORDENES_VER: &str = "envios.ordenes_ver";
-    /// [PROPUESTA · RL2] Cambiar el estado de las órdenes de envío.
+    /// Cambiar el estado de las órdenes de envío: admisión, transporte, ruteo y entrega (RF-143, RF-144).
     pub const ORDENES_GESTIONAR: &str = "envios.ordenes_gestionar";
 }
 
@@ -80,13 +100,44 @@ impl Modulo for ModuloEnvios {
                 dependencia("pedidos"),
             ],
             permisos: vec![
+                Permiso::new(permiso::ENVIOS_VER, "Consultar envíos y paquetes"),
+                Permiso::new(permiso::ENVIOS_CREAR, "Crear envíos y paquetes"),
+                Permiso::new(permiso::ENVIOS_MODIFICAR, "Modificar envíos y paquetes"),
+                Permiso::new(
+                    permiso::ENVIOS_DAR_BAJA,
+                    "Dar de baja y reactivar envíos y paquetes (PI-98)",
+                ),
+                Permiso::new(
+                    permiso::ENVIOS_ELIMINAR,
+                    "Eliminar definitivamente envíos y paquetes (PI-98, P-08)",
+                ),
+                Permiso::new(
+                    permiso::TARIFAS_GESTIONAR,
+                    "Mantener tipos de paquete y tarifas",
+                ),
+                Permiso::new(
+                    permiso::DEVOLUCIONES_GESTIONAR,
+                    "Tramitar devoluciones y cancelaciones (RN-07, RN-08, RN-10)",
+                ),
+                Permiso::new(
+                    permiso::INCIDENCIAS_GESTIONAR,
+                    "Registrar y resolver incidencias",
+                ),
+                Permiso::new(
+                    permiso::MIS_ENVIOS_VER,
+                    "Consultar sus propios envíos y su historial (RF-26, RF-70)",
+                ),
+                Permiso::new(
+                    permiso::MIS_ENVIOS_CANCELAR_DEVOLVER,
+                    "Cancelar o devolver sus propios envíos (PI-70)",
+                ),
                 Permiso::new(
                     permiso::ORDENES_VER,
-                    "Consultar las órdenes de envío y su historial (HU-17, RL2)",
+                    "Consultar las órdenes de envío y su historial (RF-143, RL2 §4)",
                 ),
                 Permiso::new(
                     permiso::ORDENES_GESTIONAR,
-                    "Cambiar el estado de las órdenes de envío (HU-17, HU-20)",
+                    "Cambiar el estado de las órdenes de envío: admisión, transporte, ruteo y entrega (RF-143, RF-144)",
                 ),
             ],
         }
@@ -140,7 +191,7 @@ mod pruebas {
             .iter()
             .map(|p| p.codigo)
             .collect();
-        assert_eq!(declarados.len(), 2);
+        assert_eq!(declarados.len(), 12);
         assert!(
             catalogo::CONCESIONES
                 .iter()
