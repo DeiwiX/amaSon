@@ -57,3 +57,4 @@ h2 { font-size: 16px; color: var(--navy); margin: 0 0 12px; }
   .state { align-items: flex-start; }
   .map { height: 340px; }
 }
+.top-links { display: flex; gap: 4px; }

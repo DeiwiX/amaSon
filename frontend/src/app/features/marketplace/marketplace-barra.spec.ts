@@ -9,7 +9,10 @@ function montar(conSesion: boolean): HTMLElement {
     imports: [MarketplaceBarra],
     providers: [
       provideRouter([]),
-      { provide: AuthService, useValue: { isAuthenticated: signal(conSesion), hasPermission: () => false } },
+      { provide: AuthService, useValue: {
+        isAuthenticated: signal(conSesion), hasPermission: () => false,
+        user: signal(conSesion ? { fullName: 'Laura Prueba Gómez', email: 'cliente@ejemplo.test' } : null),
+      } },
     ],
   });
   const f = TestBed.createComponent(MarketplaceBarra);
@@ -23,7 +26,15 @@ describe('MarketplaceBarra', () => {
     expect(enlace?.textContent).toContain('Mi panel');
   });
 
+  it('con sesión enseña quién eres y permite cerrar la sesión', () => {
+    const barra = montar(true);
+    expect(barra.textContent).toContain('Laura Prueba Gómez');
+    expect(barra.textContent).toContain('Cerrar sesión');
+  });
+
   it('sin sesión no enseña el enlace al panel', () => {
-    expect(montar(false).querySelector('a[href="/panel"]')).toBeNull();
+    const barra = montar(false);
+    expect(barra.querySelector('a[href="/panel"]')).toBeNull();
+    expect(barra.textContent).not.toContain('Cerrar sesión');
   });
 });

@@ -5,6 +5,7 @@ import { toApiError } from '../../core/api/api-error';
 import { AuthService } from '../../core/auth/auth.service';
 import { Icon } from '../../shared/icon';
 import { Logo } from '../../shared/logo';
+import { tm } from '../marketplace/marketplace.textos';
 import { PACKAGE_ID_PATTERN, PackageService } from './package.service';
 
 /** Primera pantalla de la app: seguimiento sin cuenta por número de pedido; o iniciar sesión. */
@@ -17,6 +18,7 @@ import { PACKAGE_ID_PATTERN, PackageService } from './package.service';
 })
 export class PackagePage {
   private readonly packages = inject(PackageService);
+  protected readonly t = tm;
   private readonly router = inject(Router);
 
   /** Pedidos de prueba, solo con el seguimiento simulado (desarrollo y demo). */
