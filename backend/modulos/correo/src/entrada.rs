@@ -16,6 +16,9 @@
 //!   el texto. **[PROPUESTA]** Los de un remitente no registrado no se guardan: la solicitud
 //!   solo dice cuántos traía, hasta que se acepte (RF-98).
 //!
+//! Con una sola cuenta real ([`crate::publica`]) el destinatario sale de la etiqueta tras el
+//! «+» de la dirección (`cuenta+ana@…` va al buzón de `ana@…`).
+//!
 //! **[PROPUESTA]** Lo pidió el usuario el 14 dic 2026 y choca con PI-86 («el correo se simula»):
 //! sin `AMASON_POP3_SERVIDOR` ni `AMASON_IMAP_SERVIDOR` el correo de fuera solo entra por el
 //! formulario público.
@@ -33,6 +36,7 @@ use crate::dominio;
 use crate::imap::Imap;
 use crate::mensajes::{Cabeceras, CorreoExterno};
 use crate::pop3::Pop3;
+use crate::publica::{self, DestinoPublico};
 use crate::repositorio as repo;
 use crate::servicio::ServicioCorreo;
 
@@ -56,7 +60,8 @@ pub struct ResumenEntrada {
 pub struct CorreoRecogido {
     pub nombre: String,
     pub email: String,
-    /// Direcciones a las que va: `To`, `Cc`, `Delivered-To` y `X-Original-To`.
+    /// Direcciones a las que va: `To`, `Cc` y las de las cabeceras de entrega y de reenvío
+    /// (`Delivered-To`, `X-Original-To`, `Envelope-To`, `X-Forwarded-To`, `X-Forwarded-For`).
     pub destinatarios: Vec<String>,
     pub asunto: String,
     pub cuerpo: String,
@@ -151,10 +156,20 @@ pub fn interpretar(bruto: &[u8]) -> Option<CorreoRecogido> {
             }
         }
     }
-    for cabecera in ["Delivered-To", "X-Original-To"] {
+    // Las que dejan los servidores y los reenvíos (por ejemplo, el de un dominio propio a una
+    // cuenta de Gmail): sirven cuando la dirección no figura en To ni en Cc.
+    for cabecera in [
+        "Delivered-To",
+        "X-Original-To",
+        "Envelope-To",
+        "X-Forwarded-To",
+        "X-Forwarded-For",
+    ] {
         for valor in correo.header_values(cabecera) {
             if let Some(t) = valor.as_text() {
-                anadir(t);
+                for parte in t.split([',', ' ', '\t']).filter(|p| p.contains('@')) {
+                    anadir(parte);
+                }
             }
         }
     }
@@ -375,10 +390,26 @@ impl ServicioCorreo {
         Ok(resumen)
     }
 
-    /// La primera dirección que es de un trabajador o de un buzón de departamento activo.
+    /// La primera dirección que es de un trabajador o de un buzón de departamento activo. Con
+    /// una cuenta pública ([`crate::publica`]), también la que lleva la etiqueta de uno de ellos
+    /// o, sin etiqueta, el buzón general.
     async fn primera_direccion_interna(&self, direcciones: &[String]) -> Resultado<Option<String>> {
         let mut conexion = self.pool.acquire().await?;
         for d in direcciones {
+            if let Some(publica) = &self.publica
+                && let Some(destino) = publica.destino(d)
+            {
+                let interna = match destino {
+                    DestinoPublico::General(general) => general,
+                    DestinoPublico::Etiqueta(e) => {
+                        direccion_por_etiqueta(&mut conexion, &e).await?
+                    }
+                };
+                match interna {
+                    Some(i) => return Ok(Some(i)),
+                    None => continue,
+                }
+            }
             if interfaz::trabajador_por_correo(&mut conexion, d)
                 .await?
                 .is_some()
@@ -391,6 +422,38 @@ impl ServicioCorreo {
         }
         Ok(None)
     }
+}
+
+/// La dirección interna del trabajador o del buzón de departamento activo con esa etiqueta
+/// ([`publica::etiqueta`]). `None` si no hay ninguno o si hay más de uno: así no se entrega a
+/// quien no es.
+async fn direccion_por_etiqueta(
+    conexion: &mut sqlx::MySqlConnection,
+    buscada: &str,
+) -> Resultado<Option<String>> {
+    let texto = format!("{buscada}@");
+    let mut halladas: Vec<String> = interfaz::buscar_trabajadores(conexion, Some(&texto), 200)
+        .await?
+        .into_iter()
+        .map(|t| t.correo.to_lowercase())
+        .chain(
+            repo::buscar_buzones_de_departamento(conexion, Some(&texto), 200)
+                .await?
+                .into_iter()
+                .map(|b| b.direccion),
+        )
+        .filter(|d| publica::etiqueta(d) == buscada)
+        .collect();
+    halladas.sort();
+    halladas.dedup();
+    if halladas.len() > 1 {
+        tracing::warn!(
+            etiqueta = buscada,
+            "la etiqueta es de varios buzones: el correo se deja en el servidor"
+        );
+        return Ok(None);
+    }
+    Ok(halladas.pop())
 }
 
 #[cfg(test)]
@@ -475,6 +538,26 @@ AAEC\r\n\
         // Sin nombre: uno con su posición.
         assert_eq!(c.adjuntos[2].nombre, "adjunto-3");
         assert_eq!(c.adjuntos[2].contenido, vec![0, 1, 2]);
+    }
+
+    #[test]
+    fn saca_la_direccion_original_de_un_reenvio() {
+        let correo = "From: socio@norte.example\r\n\
+To: equipo@norte.example\r\n\
+Delivered-To: amason.erp@gmail.com\r\n\
+X-Forwarded-For: ana.lopez@amason.es amason.erp@gmail.com\r\n\
+Subject: Copia oculta\r\n\
+\r\n\
+Hola.\r\n";
+        let c = interpretar(correo.as_bytes()).expect("correo válido");
+        assert_eq!(
+            c.destinatarios,
+            vec![
+                "equipo@norte.example",
+                "amason.erp@gmail.com",
+                "ana.lopez@amason.es"
+            ]
+        );
     }
 
     #[test]

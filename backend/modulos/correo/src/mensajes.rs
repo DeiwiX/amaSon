@@ -50,6 +50,9 @@ const MAXIMO_SUGERENCIAS: u32 = 20;
 pub struct Buzon {
     /// Su dirección de correo corporativo.
     pub direccion: String,
+    /// Dirección a la que le escriben desde fuera, si el correo sale por una cuenta real
+    /// ([`crate::publica`]). Sin ella, desde fuera se usa [`Self::direccion`].
+    pub direccion_externa: Option<String>,
     pub nombre: String,
     /// Correos sin leer en la bandeja de entrada.
     pub no_leidos: u64,
@@ -591,6 +594,10 @@ impl ServicioCorreo {
         let no_leidos = repo::contar_no_leidos(&mut tx, buzon.id).await?;
         tx.commit().await?;
         Ok(Buzon {
+            direccion_externa: self
+                .publica
+                .as_ref()
+                .map(|p| p.direccion_de(&buzon.direccion)),
             direccion: buzon.direccion,
             nombre: yo.nombre,
             no_leidos,

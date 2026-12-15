@@ -108,6 +108,16 @@ simula»), así que es opcional: sin configurar, todo sigue simulado.
   http://localhost:8025, donde se ve lo que sale y desde donde se puede simular lo que entra
   enviándole un correo por SMTP a una dirección de amaSón. `cargo run -p servidor -- correo` hace
   una pasada y termina, para probar la configuración.
+- *Una sola cuenta real* (`modulos/correo/src/publica.rs`, 15 dic 2026, **[PROPUESTA]** por
+  PI-86). Sin dominio propio, con `AMASON_CORREO_CUENTA` (por ejemplo una cuenta de Gmail) cada
+  buzón tiene una dirección pública `cuenta+etiqueta@…`, donde la etiqueta es lo que va antes de
+  la arroba en su dirección interna (`ana.lopez@amason.example` → `cuenta+ana.lopez@gmail.com`).
+  Lo que sale va «De:» la cuenta con el nombre de quien escribe y «Responder a:» su dirección
+  pública; lo que entra se reparte por la etiqueta. `AMASON_CORREO_GENERAL` (opcional) recibe lo
+  que llega a la cuenta sin «+». `GET /correo/buzon` devuelve la dirección pública en
+  `direccion_externa`. Guía para ponerlo en marcha con Gmail: `despliegue/CORREO-REAL.md`. Con un
+  dominio propio que reenvíe todo a la cuenta no hace falta: basta con que los nombres de acceso
+  sean de ese dominio; la entrada también mira `X-Forwarded-For` y `Envelope-To`.
 
 **Usar el buzón con un programa de correo (POP3, IMAP y SMTP de envío)** (`crates/pop3imap`,
 RNF-17). El servidor abre un servidor POP3 (`AMASON_BUZON_POP3`, `127.0.0.1:1100` por defecto),

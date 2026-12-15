@@ -160,6 +160,7 @@ async fn puntos_de_recogida_por_http() {
                 .collect(),
         ),
         cookies_seguras: true,
+        correo_publico: None,
     };
     let app = api::router(estado(&codigos));
 

@@ -21,6 +21,9 @@ use tokio::net::TcpListener;
 
 const MENSAJES: &str = "/api/v1/correo/mensajes";
 
+/// Las pruebas de este fichero vacían la misma cola de salida: una a la vez.
+static UNA_A_LA_VEZ: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 /// Lo que ha recibido el servidor SMTP de mentira.
 #[derive(Debug, Default, Clone)]
 struct Recibido {
@@ -225,6 +228,7 @@ async fn salida(e: &Entorno, mensaje: u64) -> (String, i16, Option<String>) {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn envio_por_smtp_y_recogida_por_pop3() {
+    let _turno = UNA_A_LA_VEZ.lock().await;
     let Some(e) = preparar("smtp").await else {
         return;
     };
@@ -454,6 +458,150 @@ async fn envio_por_smtp_y_recogida_por_pop3() {
     .await
     .expect("copias");
     assert_eq!(copias, 1);
+
+    limpiar_extra(&e).await;
+    e.limpiar().await;
+    let _ = std::fs::remove_dir_all(&directorio);
+}
+
+/// Con una sola cuenta real (`AMASON_CORREO_CUENTA`): el correo sale «De:» la cuenta con
+/// «Responder a:» la dirección pública del trabajador, y lo que llega a `cuenta+etiqueta@…`
+/// entra en su buzón (RF-95, RF-96, RNF-17).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn cuenta_publica_con_etiquetas() {
+    let _turno = UNA_A_LA_VEZ.lock().await;
+    let Some(e) = preparar("smtpcta").await else {
+        return;
+    };
+    limpiar_extra(&e).await;
+    let directorio = std::env::temp_dir().join(format!("amason-smtpcta-{}", std::process::id()));
+    let almacen = docs::almacen::Almacen::new(&directorio);
+    let cuenta = "cuenta.real@correo.example";
+    let publica =
+        Arc::new(correo::publica::CuentaPublica::new(cuenta, None).expect("cuenta válida"));
+    let servicio = ServicioCorreo::new(e.pool.clone()).con_cuenta_publica(Some(publica.clone()));
+
+    let raiz = e.interno("root");
+    let t_raiz = e.raiz().await;
+    let ana = e.interno("ana");
+    e.alta(&t_raiz, &ana, "interno", "VENTAS", Some("VENT"))
+        .await;
+    let socio = e.externo("socio");
+    sqlx::query("INSERT INTO correo_contacto_confianza (email, nombre) VALUES (?, 'Socio')")
+        .bind(&socio)
+        .execute(&e.pool)
+        .await
+        .expect("contacto de confianza");
+
+    let r = e
+        .pedir(
+            Method::POST,
+            MENSAJES,
+            Some(&t_raiz),
+            Some(json!({
+                "para": [socio],
+                "cc": [ana],
+                "asunto": "Desde la cuenta real",
+                "cuerpo": "Contestad a esta dirección.",
+            })),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.cuerpo);
+    let enviado: u64 = r.cuerpo["id"]
+        .as_str()
+        .expect("id")
+        .parse()
+        .expect("número");
+    let (message_id,): (String,) =
+        sqlx::query_as("SELECT message_id FROM correo_mensaje WHERE id = ?")
+            .bind(enviado)
+            .fetch_one(&e.pool)
+            .await
+            .expect("message_id");
+
+    let (puerto, recibidos) = smtp_de_prueba("250 OK").await;
+    let smtp = EnviadorSmtp::new(&sin_usuario(puerto)).expect("smtp");
+    servicio.enviar_cola(&smtp, &almacen).await.expect("pasada");
+    assert_eq!(salida(&e, enviado).await.0, "enviado");
+    let lista = recibidos.lock().expect("cerrojo").clone();
+    let nuestro = lista
+        .iter()
+        .find(|c| c.datos.contains(&message_id))
+        .unwrap_or_else(|| panic!("no ha llegado {message_id}: {lista:?}"));
+    // El sobre y el «De:» son de la cuenta real; las respuestas van a la dirección pública.
+    assert_eq!(nuestro.remitente, cuenta);
+    assert_eq!(nuestro.destinatarios, vec![socio.clone()]);
+    let publica_raiz = publica.direccion_de(&raiz);
+    let publica_ana = publica.direccion_de(&ana);
+    assert!(publica_raiz.starts_with("cuenta.real+"), "{publica_raiz}");
+    let datos = nuestro.datos.replace("\r\n ", " ");
+    assert!(datos.contains(&format!("<{cuenta}>")), "{datos}");
+    assert!(datos.contains("Reply-To:"), "{datos}");
+    assert!(datos.contains(&publica_raiz), "{datos}");
+    assert!(datos.contains(&publica_ana), "{datos}");
+    assert!(!datos.contains("@amason.example"), "{datos}");
+
+    // La respuesta del socio llega a la dirección pública y entra en el buzón de quien escribió;
+    // la de un desconocido a la cuenta de Ana, en solicitudes; lo que va a la cuenta sin
+    // etiqueta y sin buzón general se deja en el servidor.
+    let desconocido = e.externo("nuevo");
+    let correos = vec![
+        (
+            "uid-cta-respuesta".to_string(),
+            correo(
+                &format!("Socio <{socio}>"),
+                &publica_raiz.to_uppercase(),
+                "<cta-respuesta@externo.example>",
+                &format!("In-Reply-To: {message_id}\r\n"),
+                "Re: Desde la cuenta real",
+                "Recibido.",
+            ),
+        ),
+        (
+            "uid-cta-desconocido".to_string(),
+            correo(
+                &desconocido,
+                &publica_ana,
+                "<cta-nuevo@externo.example>",
+                "",
+                "Queremos colaborar",
+                "Somos una tienda.",
+            ),
+        ),
+        (
+            "uid-cta-general".to_string(),
+            correo(
+                &socio,
+                cuenta,
+                "<cta-general@externo.example>",
+                "",
+                "Sin etiqueta",
+                "A la cuenta.",
+            ),
+        ),
+    ];
+    let (puerto_pop3, _) = pop3_de_prueba(correos).await;
+    let resumen = servicio
+        .recoger_pop3(&servidor(puerto_pop3), &almacen, &mut HashSet::new())
+        .await
+        .expect("recogida");
+    assert_eq!((resumen.recogidos, resumen.omitidos), (2, 1), "{resumen:?}");
+    let (hilo,): (Option<String>,) = sqlx::query_as(
+        "SELECT m.hilo_id FROM correo_mensaje m JOIN correo_buzon b ON b.id = m.buzon_id \
+         WHERE b.direccion = ? AND m.message_id = '<cta-respuesta@externo.example>'",
+    )
+    .bind(&raiz)
+    .fetch_one(&e.pool)
+    .await
+    .expect("respuesta entregada");
+    assert_eq!(hilo.as_deref(), Some(message_id.as_str()));
+    let (solicitudes,): (i64,) =
+        sqlx::query_as("SELECT COUNT(*) FROM terceros_solicitud WHERE email = ?")
+            .bind(&desconocido)
+            .fetch_one(&e.pool)
+            .await
+            .expect("solicitud");
+    assert_eq!(solicitudes, 1);
 
     limpiar_extra(&e).await;
     e.limpiar().await;

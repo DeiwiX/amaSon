@@ -159,6 +159,7 @@ async fn servir(cfg: Configuracion) -> Resultado<()> {
         eventos: BusEventos::new(256),
         modulos: Arc::new(modulos),
         cookies_seguras: cfg.entorno != Entorno::Desarrollo,
+        correo_publico: cuenta_publica(&cfg)?,
     };
     let oyente = tokio::net::TcpListener::bind(cfg.direccion)
         .await
@@ -215,6 +216,18 @@ async fn arrancar_buzones(cfg: &Configuracion, pool: PoolBd) -> Resultado<()> {
     Ok(())
 }
 
+/// Cuenta real por la que entra y sale el correo de fuera (`AMASON_CORREO_CUENTA`), si la hay.
+fn cuenta_publica(cfg: &Configuracion) -> Resultado<Option<Arc<correo::publica::CuentaPublica>>> {
+    cfg.correo_externo
+        .cuenta
+        .as_deref()
+        .map(|c| {
+            correo::publica::CuentaPublica::new(c, cfg.correo_externo.general.as_deref())
+                .map(Arc::new)
+        })
+        .transpose()
+}
+
 /// Envío por SMTP y recogida por POP3 o IMAP del correo con el exterior (módulo `correo`).
 struct CorreoExterno {
     servicio: correo::servicio::ServicioCorreo,
@@ -237,10 +250,12 @@ impl CorreoExterno {
             smtp = ?cfg.correo_externo.smtp,
             pop3 = ?cfg.correo_externo.pop3,
             imap = ?cfg.correo_externo.imap,
+            cuenta = ?cfg.correo_externo.cuenta,
             "correo con el exterior"
         );
         Ok(Self {
-            servicio: correo::servicio::ServicioCorreo::new(pool),
+            servicio: correo::servicio::ServicioCorreo::new(pool)
+                .con_cuenta_publica(cuenta_publica(cfg)?),
             smtp,
             pop3: cfg.correo_externo.pop3.clone(),
             imap: cfg.correo_externo.imap.clone(),

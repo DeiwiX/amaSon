@@ -171,6 +171,7 @@ async fn clientes_y_proveedores_por_http() {
                 .collect(),
         ),
         cookies_seguras: true,
+        correo_publico: None,
     };
     let app = api::router(estado(&codigos));
     let clientes = "/api/v1/terceros/clientes";

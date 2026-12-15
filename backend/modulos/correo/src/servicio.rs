@@ -10,6 +10,8 @@
 //! El contenido del correo no se copia en la auditoría: el propio correo queda guardado en los
 //! buzones. Sí se apuntan los intentos denegados (RF-106).
 
+use std::sync::Arc;
+
 use ident::interfaz::{self, Trabajador};
 use ident::permisos::{Alcance, MatrizPermisos, Sujeto};
 use nucleo::auditoria::{self, Accion, Apunte, ResultadoAccion};
@@ -17,6 +19,7 @@ use nucleo::{ErrorNucleo, Resultado};
 use serde_json::json;
 use sqlx::{MySqlConnection, MySqlPool};
 
+use crate::publica::CuentaPublica;
 use crate::repositorio::{self as repo, FilaBuzon};
 use crate::{CODIGO, permiso};
 
@@ -29,11 +32,23 @@ const ESTADO_ACTIVO: &str = "activo";
 #[derive(Debug, Clone)]
 pub struct ServicioCorreo {
     pub(crate) pool: MySqlPool,
+    /// Cuenta real por la que entra y sale el correo de fuera, si se ha configurado
+    /// (`AMASON_CORREO_CUENTA`, [`crate::publica`]).
+    pub(crate) publica: Option<Arc<CuentaPublica>>,
 }
 
 impl ServicioCorreo {
     pub fn new(pool: MySqlPool) -> Self {
-        Self { pool }
+        Self {
+            pool,
+            publica: None,
+        }
+    }
+
+    /// Usa una cuenta real para el correo de fuera ([`crate::publica`]).
+    pub fn con_cuenta_publica(mut self, publica: Option<Arc<CuentaPublica>>) -> Self {
+        self.publica = publica;
+        self
     }
 }
 
