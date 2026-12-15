@@ -135,6 +135,31 @@ describe('AuditoriaPage (QA)', () => {
     expect(err?.status).toBe(403);
   });
 
+  it('apunta las lecturas denegadas, las fichas abiertas y el cierre de sesión (PI-94)', async () => {
+    const http = TestBed.inject(HttpClient);
+    const auth = TestBed.inject(AuthService);
+    await entrar('sergio.pardo@amason.es');
+    const err = await firstValueFrom(http.get('/api/v1/terceros/clientes')).then(() => null, (e) => e);
+    expect(err?.status).toBe(403);
+    await firstValueFrom(auth.logout());
+
+    await entrar('ernesto.cazzo@amason.es');
+    await firstValueFrom(http.get('/api/v1/terceros/clientes/1'));
+    const api = TestBed.inject(AuditoriaApi);
+    const sergio = await firstValueFrom(api.consultar({ usuario: '4', tam: 200 }));
+    expect(sergio.datos.some((a) => a.accion === 'consulta' && a.resultado === 'denegado' && a.entidad === '/terceros/clientes')).toBe(true);
+    expect(sergio.datos.some((a) => a.accion === 'acceso' && a.despues?.['evento'] === 'cierre_sesion')).toBe(true);
+    const ernesto = await firstValueFrom(api.consultar({ usuario: '2', tam: 200 }));
+    expect(ernesto.datos.some((a) => a.accion === 'consulta' && a.entidad === 'terceros_cliente' && a.entidadId === '1')).toBe(true);
+
+    harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/auditoria?usuario=4', AuditoriaPage);
+    await estable();
+    const texto = (harness.routeNativeElement as HTMLElement).textContent ?? '';
+    expect(texto).toContain('Cierre de sesión');
+    expect(texto).toContain('Consulta de /terceros/clientes');
+  });
+
   it('fija «hasta» al empezar la búsqueda para que las páginas no se muevan', () => {
     const corte = '2026-12-14T21:30:00.000Z';
     expect(hastaEfectivo('', corte)).toBe(corte);

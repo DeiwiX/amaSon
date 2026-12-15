@@ -83,6 +83,13 @@ impl IntoResponse for ErrorApi {
             ErrorNucleo::Validacion { campo, .. } => Some(campo.clone()),
             _ => None,
         };
-        problema(estado_http(&e), e.codigo(), &e.to_string(), campo)
+        let mut respuesta = problema(estado_http(&e), e.codigo(), &e.to_string(), campo);
+        if let ErrorNucleo::Prohibido { permiso } = &e {
+            // Para que la capa de auditoría sepa qué permiso faltaba (crate::denegados).
+            respuesta
+                .extensions_mut()
+                .insert(crate::denegados::PermisoDenegado(permiso.clone()));
+        }
+        respuesta
     }
 }

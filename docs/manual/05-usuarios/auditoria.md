@@ -12,14 +12,17 @@ version_erp: "2026-12-14"
 # Consultar la auditoría y la actividad de cada empleado
 
 **Para qué sirve.** Saber **quién hizo qué y cuándo** en el ERP: altas, cambios y bajas de datos,
-roles y permisos concedidos o retirados, descargas de documentos, inicios de sesión (también los
-fallidos) y las operaciones que el sistema denegó. Se puede ver todo junto o **la actividad de un
+roles y permisos concedidos o retirados, descargas de documentos, **fichas de clientes y proveedores
+que se abren**, entradas y salidas de la sesión (también los intentos fallidos) y todo lo que el
+sistema denegó por falta de permiso, también las consultas. Una consulta denegada aparece como
+«Consulta de /ruta», con la dirección que se pidió y, en «Detalle», el permiso que faltaba. Se puede ver todo junto o **la actividad de un
 empleado concreto**. Los apuntes se conservan un año (PI-94).
 
 > **Provisional (PI-112).** La auditoría de la actividad de los trabajadores está pendiente de
 > validación legal. Hasta entonces, úsala solo para lo que se necesite y con la plantilla informada.
 
-**Lo que no es.** No registra cada pantalla que abre el empleado, sino las acciones que hace. Del
+**Lo que no es.** No registra cada pantalla ni cada listado que abre el empleado, sino las acciones
+que hace y las fichas de datos personales que consulta. Del
 correo no se guarda el contenido ni los destinatarios, por protección de datos.
 
 **Antes de empezar.** Entra en **Auditoría** (apartado «Administración»). Lo que ves depende de tu rol

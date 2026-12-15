@@ -233,6 +233,17 @@ impl ServicioTerceros {
             .await?
             .ok_or_else(|| ErrorNucleo::NoEncontrado("proveedor".into()))?;
         let direccion = repo::direccion_por_id(&mut conexion, f.direccion_id).await?;
+        // PI-94: el acceso a la ficha queda en la auditoría, sin copiar su contenido.
+        let departamento =
+            interfaz::id_de_departamento(&mut conexion, DEPARTAMENTO_PROVEEDORES).await?;
+        auditoria::registrar(
+            &mut conexion,
+            &Apunte::new(CODIGO, Accion::Consulta, ENTIDAD)
+                .con_usuario(actor.usuario_id)
+                .con_entidad_id(proveedor_id)
+                .con_departamento(departamento),
+        )
+        .await?;
         Ok(Proveedor {
             id: f.id,
             codigo: f.codigo,

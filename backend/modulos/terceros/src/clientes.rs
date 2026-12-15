@@ -298,7 +298,8 @@ impl ServicioTerceros {
         })
     }
 
-    /// Devuelve la ficha completa de un cliente (permiso `terceros.clientes_ver`).
+    /// Devuelve la ficha completa de un cliente (permiso `terceros.clientes_ver`). La consulta
+    /// queda en la auditoría (PI-94).
     pub async fn consultar_cliente(&self, actor: &Sujeto, cliente_id: u64) -> Resultado<Cliente> {
         let mut conexion = self.pool.acquire().await?;
         let matriz = interfaz::matriz_vigente(&mut conexion).await?;
@@ -311,6 +312,18 @@ impl ServicioTerceros {
             .await?
             .ok_or_else(|| ErrorNucleo::NoEncontrado("cliente".into()))?;
         let direccion = repo::direccion_de_facturacion(&mut conexion, cliente_id).await?;
+        // PI-94: los accesos a datos personales quedan en la auditoría. Solo se apunta qué
+        // ficha se abrió, no su contenido.
+        let departamento =
+            interfaz::id_de_departamento(&mut conexion, DEPARTAMENTO_CLIENTES).await?;
+        auditoria::registrar(
+            &mut conexion,
+            &Apunte::new(CODIGO, Accion::Consulta, ENTIDAD)
+                .con_usuario(actor.usuario_id)
+                .con_entidad_id(cliente_id)
+                .con_departamento(departamento),
+        )
+        .await?;
         Ok(ficha(fila, direccion))
     }
 
