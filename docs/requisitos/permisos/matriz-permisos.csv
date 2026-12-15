@@ -89,6 +89,8 @@ Envíos, devoluciones e incidencias;envios.devoluciones_gestionar;Tramitar devol
 Envíos, devoluciones e incidencias;envios.incidencias_gestionar;Registrar y resolver incidencias;;Todos;;Su dpto.;;;;Su dpto.;Todos;;;;
 Envíos, devoluciones e incidencias;envios.mis_envios_ver;Consultar sus propios envíos y su historial (RF-26, RF-70);;;;;;;;;;;Lo suyo;;El cliente no registrado consulta con un código de un solo uso (PI-70, PI-71).
 Envíos, devoluciones e incidencias;envios.mis_envios_cancelar_devolver;Cancelar o devolver sus propios envíos (PI-70);;;;;;;;;;;Lo suyo;;Plazos y coste pendientes de validación legal (PI-112).
+Envíos, devoluciones e incidencias;envios.ordenes_ver;Consultar las órdenes de envío y su historial (RF-143, RL2 §4);;Todos;;Todos;;;;Su dpto.;Todos;;;;[PROPUESTA · RL2] Bandeja de Logística con las órdenes que llegan del Marketplace.
+Envíos, devoluciones e incidencias;envios.ordenes_gestionar;Cambiar el estado de las órdenes de envío: admisión, transporte, ruteo y entrega (RF-143, RF-144);;Todos;;Su dpto.;;;;Su dpto.;Todos;;;;[PROPUESTA · RL2] Cada cambio avisa al comprador (RF-144, PI-122).
 Flota;flota.vehiculos_ver;Consultar vehículos y talleres;;Todos;;Todos;;;;Su dpto.;;;;;
 Flota;flota.vehiculos_crear;Crear vehículos y talleres;;Todos;;Su dpto.;;;;Su dpto.;;;;;
 Flota;flota.vehiculos_modificar;Modificar vehículos y talleres;;Todos;;Su dpto.;;;;Su dpto.;;;;;
@@ -120,3 +122,4 @@ Albaranes, facturas y cobros;facturacion.pagos_aplazados_autorizar;Autorizar pag
 Albaranes, facturas y cobros;facturacion.reclamaciones_gestionar;Registrar y seguir reclamaciones de cobro;;Todos;;Su dpto.;;;Su dpto.;;;;;;
 Albaranes, facturas y cobros;facturacion.mis_facturas_ver;Consultar y descargar sus propias facturas (RF-26);;;;;;;;;;;Lo suyo;;
 Albaranes, facturas y cobros;facturacion.mis_pagos_realizar;Pagar sus propias facturas y envíos;;;;;;;;;;;Lo suyo;;
+Marketplace;marketplace.comprar;Confirmar compras en el Marketplace y consultar las suyas (RF-142, RF-143, RF-144);;;;;;;;;;;Lo suyo;;[PROPUESTA · RL2] Pago ficticio, sin pasarela (PI-112).

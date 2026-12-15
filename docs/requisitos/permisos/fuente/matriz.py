@@ -134,6 +134,8 @@ MODULOS = [
         ("envios.incidencias_gestionar", "Registrar y resolver incidencias", False, "AD:T JF:D LG:D AL:T", ""),
         ("envios.mis_envios_ver", "Consultar sus propios envíos y su historial (RF-26, RF-70)", False, "CL:S", "El cliente no registrado consulta con un código de un solo uso (PI-70, PI-71)."),
         ("envios.mis_envios_cancelar_devolver", "Cancelar o devolver sus propios envíos (PI-70)", False, "CL:S", "Plazos y coste pendientes de validación legal (PI-112)."),
+        ("envios.ordenes_ver", "Consultar las órdenes de envío y su historial (RF-143, RL2 §4)", False, "AD:T JF:T LG:D AL:T", "[PROPUESTA · RL2] Bandeja de Logística con las órdenes que llegan del Marketplace."),
+        ("envios.ordenes_gestionar", "Cambiar el estado de las órdenes de envío: admisión, transporte, ruteo y entrega (RF-143, RF-144)", False, "AD:T JF:D LG:D AL:T", "[PROPUESTA · RL2] Cada cambio avisa al comprador (RF-144, PI-122)."),
     ]),
     ("flota", "Flota", "Logística", "", [
         *abmb("flota.vehiculos", "vehículos y talleres", "AD:T JF:T LG:D", "AD:T JF:D LG:D"),
@@ -163,6 +165,9 @@ MODULOS = [
         ("facturacion.reclamaciones_gestionar", "Registrar y seguir reclamaciones de cobro", False, "AD:T JF:D CT:D", ""),
         ("facturacion.mis_facturas_ver", "Consultar y descargar sus propias facturas (RF-26)", False, "CL:S", ""),
         ("facturacion.mis_pagos_realizar", "Pagar sus propias facturas y envíos", False, "CL:S", ""),
+    ]),
+    ("marketplace", "Marketplace", "Ventas", "[PROPUESTA · RL2] Reabre PI-09. El escaparate es público y no necesita permiso (RF-142).", [
+        ("marketplace.comprar", "Confirmar compras en el Marketplace y consultar las suyas (RF-142, RF-143, RF-144)", False, "CL:S", "[PROPUESTA · RL2] Pago ficticio, sin pasarela (PI-112)."),
     ]),
 ]
 
