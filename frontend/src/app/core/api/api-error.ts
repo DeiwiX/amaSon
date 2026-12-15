@@ -64,7 +64,13 @@ export function toApiError(error: unknown): ApiError {
   if (error instanceof HttpErrorResponse) {
     const body = (typeof error.error === 'object' && error.error !== null ? error.error : {}) as ProblemBody;
     const status = error.status;
-    const title = body.title ?? DEFAULT_TITLES[status] ?? (status >= 500 ? 'Error del servidor' : 'Error inesperado');
+    // El backend real (trae `codigo`) pone en `title` la frase HTTP en inglés («Unauthorized») y el
+    // mensaje para el usuario, en español, en `detail`: se muestra ese.
+    const title =
+      (body.codigo ? body.detail : body.title) ??
+      body.title ??
+      DEFAULT_TITLES[status] ??
+      (status >= 500 ? 'Error del servidor' : 'Error inesperado');
     const code = body.codigo ?? body.code ?? (status === 0 ? 'NETWORK_ERROR' : `HTTP_${status}`);
     const fields = body.errors ?? (body.campo ? { [body.campo]: [body.detail ?? title] } : {});
     return new ApiError(status, title, code, body.detail, fields);

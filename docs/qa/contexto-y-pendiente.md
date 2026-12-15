@@ -42,7 +42,7 @@ Resumen para retomar el trabajo de QA, o para pasárselo a Claude Code. El detal
 | QA-06 | Baja | Parámetros de consulta mal formados dan 400 sin `campo` y con texto en inglés | `qa_defectos_real.rs` |
 | QA-07 | Baja | El 405 llega sin cuerpo de problema | `qa_defectos_real.rs` |
 | QA-08 | Media | `openapi.json` tiene 5 referencias a esquemas que no existen | `qa_defectos_real.rs` (sin BD) |
-| QA-09 | Media | La interfaz muestra «Unauthorized» y otros títulos en inglés con el backend real | `api-error.spec.ts` (`it.skip`) |
+| QA-09 | Media | **Corregido** (15 dic): la interfaz mostraba «Unauthorized» y otros títulos en inglés con el backend real | `api-error.spec.ts` |
 
 ## 4. Cómo ejecutar
 
