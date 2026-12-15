@@ -93,3 +93,6 @@ confirmas la compra o lo vacías.
 
 **¿Cuándo cambia el estado en «Mis compras»?** Cada vez que Logística mueve la orden de envío en su
 bandeja. El aviso por correo de cada cambio es provisional (PI-122).
+
+**¿Cómo vuelvo a mi panel desde el escaparate?** Si has iniciado sesión, pulsa «Mi panel» en la barra
+de arriba del Marketplace. Sin sesión no aparece, porque el panel es solo para cuentas.
