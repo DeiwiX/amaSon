@@ -2,11 +2,11 @@
 id: seguimiento.seguir
 titulo: Seguir un pedido sin cuenta
 roles: [cualquier persona con el número de pedido]
-requisitos: [RF-26, RN-11, RF-135, RN-26]
-pi_abiertos: [PI-109]
+requisitos: [RF-26, RN-11, RF-135, RN-26, RF-144]
+pi_abiertos: [PI-109, PI-122]
 pantallas: [seguimiento, comun]
 estado: borrador
-version_erp: "2026-12-13 (demostración, datos ficticios)"
+version_erp: "2026-12-15 (demostración, datos ficticios)"
 ---
 
 # Seguir un pedido sin cuenta
@@ -14,7 +14,8 @@ version_erp: "2026-12-13 (demostración, datos ficticios)"
 **Para qué sirve.** Saber dónde está un pedido y cuándo llega, sin registrarse (RN-11).
 
 **Antes de empezar.** Ten a mano el **número de pedido**, que viene en el correo de confirmación
-(por ejemplo, PED-2041). No hace falta ningún código ni contraseña (PI-71).
+(por ejemplo, PED-2041). No hace falta ningún código ni contraseña (PI-71). Sirve también para las
+compras hechas en el Marketplace.
 
 ## Pasos
 
@@ -23,10 +24,18 @@ version_erp: "2026-12-13 (demostración, datos ficticios)"
 
    ![Pantalla para escribir el número de pedido](../capturas/seguimiento/01-numero-de-pedido.jpg)
 
-3. Verás el **estado** del pedido (arriba a la derecha), el **recorrido del paquete** (Registrado, En
-   almacén, En reparto, Entregado) con la fecha de cada paso y, si está en reparto, cuánto falta.
+3. Verás el **estado** del pedido (arriba a la derecha), el código de su **envío** (ENV-AAAA-NNNNNN), el
+   **recorrido del paquete** (Registrado, En almacén, En reparto, Entregado) con la fecha de cada paso,
+   el plazo de entrega y, si está en reparto, cuánto falta. El destino se muestra solo con el código
+   postal y la localidad: la dirección exacta no se enseña sin iniciar sesión.
 
    ![Estado y recorrido del pedido](../capturas/seguimiento/02-estado-del-pedido.jpg)
+
+   El estado es el de la **orden de envío** que mueve Logística desde su bandeja (ver
+   [Gestionar las órdenes de envío](../10-logistica/ordenes-de-envio.md)): en cuanto Logística la cambia,
+   se ve aquí al volver a consultar (RF-144). Las notas internas de Logística no aparecen. Mientras
+   el envío está «En transporte», el recorrido sigue marcando la etapa «En almacén» y la etiqueta de
+   arriba dice «En transporte».
 
 4. Cuando quedan **menos de siete paradas** para tu entrega, aparece el **seguimiento en directo** con
    el mapa y el número de paradas que faltan (RF-135, RN-26). En esta versión el recorrido es simulado.
@@ -38,10 +47,16 @@ version_erp: "2026-12-13 (demostración, datos ficticios)"
 | El campo se marca en rojo | El número no tiene el formato letras, guion y número | Revísalo en el correo de confirmación |
 | «No encontramos ningún pedido…» | El número no existe o tiene un error | Comprueba el número; si sigue, contacta con amaSón |
 | No aparece el mapa | Todavía quedan siete paradas o más | Vuelve a mirar más tarde |
+| «Con incidencia» | Logística ha encontrado un problema con el envío | Espera a que se resuelva o contacta con amaSón |
+| «Demasiadas consultas: espera un minuto» | Se han hecho muchas consultas seguidas desde la página | Espera un minuto y vuelve a probar |
 
 ## Preguntas frecuentes
 
 **¿Tengo cuenta y quiero ver todos mis pedidos?** Pulsa «¿Trabajas en amaSón o tienes cuenta? Inicia
 sesión».
+
+**¿Por qué tarda en cambiar el estado?** El estado cambia cuando Logística mueve la orden. **[PROVISIONAL
+· PI-122]** el aviso al comprador en cada cambio está pendiente de decidir; mientras, vuelve a consultar
+la página.
 
 **¿Qué es el «Modo simulado»?** Solo aparece en las versiones de demostración, con pedidos de prueba.
