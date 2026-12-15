@@ -24,6 +24,8 @@ import { MockIdent } from './mock-ident';
 import { MockPedidos } from './mock-pedidos';
 import { MockTerceros } from './mock-terceros';
 import { MockReparto } from './mock-reparto';
+import { MockEnvios } from './mock-envios';
+import { MockMarketplace } from './mock-marketplace';
 import { MockRepartoEscaneo } from './mock-reparto-escaneo';
 import { refreshTomTomRoute } from './tomtom';
 
@@ -64,6 +66,10 @@ export class MockBackend {
   readonly auditoria = new MockAuditoria(() => this.ident.usuarios, (u) => this.ident.rolesOf(u));
   /** Carpetas, documentos, versiones y papelera (módulo `docs`, con el contrato del backend). */
   readonly docs = new MockDocs();
+  /** Órdenes de envío de Logística y su seguimiento público (módulo `envios`). [PROPUESTA · RL2] */
+  readonly envios = new MockEnvios();
+  /** Escaparate y compras del Marketplace: crea el pedido y la orden de envío (módulo `marketplace`). [PROPUESTA · RL2] */
+  readonly marketplace = new MockMarketplace(this.terceros, this.pedidos, this.envios);
 
   /**
    * Correo de TODOS los buzones simulados. Cada mensaje es la copia de un buzón (`owner`, la dirección
@@ -88,6 +94,8 @@ export class MockBackend {
     this.ident.reset();
     this.docs.reset();
     this.auditoria.reset();
+    this.envios.reset();
+    this.marketplace.reset();
   }
 
   /** Para pruebas: la sesión caduca, como si el servidor hubiera borrado la cookie. */
@@ -152,7 +160,7 @@ export class MockBackend {
     }
 
     // ---- Seguimiento público [PROPUESTA: aún no está en el backend] ----
-    const pub = this.handlePublic(method, route, req.body);
+    const pub = this.handlePublic(method, route, req.body, new URLSearchParams(req.params.toString()));
     if (pub) return pub;
 
     // ---- A partir de aquí, sesión obligatoria ----
@@ -188,6 +196,10 @@ export class MockBackend {
     if (ter) return ter;
     const doc = this.docs.handle(method, route, new URLSearchParams(req.params.toString()), req.body, req.headers.get('Content-Type'), actor);
     if (doc) return doc;
+    const env = this.envios.handle(method, route, new URLSearchParams(req.params.toString()), req.body, perms, user.fullName);
+    if (env) return env;
+    const mkt = this.marketplace.handle(method, route, req.body, perms, user.id);
+    if (mkt) return mkt;
     const ped = this.pedidos.handle(method, route, new URLSearchParams(req.params.toString()), req.body, perms, user.id);
     if (ped) return ped;
 
@@ -195,19 +207,26 @@ export class MockBackend {
   }
 
   /**
-   * Seguimiento público por número de pedido, sin cuenta ni código (decisión del Product Owner del
-   * 13 dic 2026, que sustituye al código por correo del PI-71). [PROPUESTA: aún no está en el backend]
+   * Rutas públicas: escaparate del Marketplace y seguimiento por número de pedido, sin cuenta ni código
+   * (decisión del Product Owner del 13 dic 2026, que sustituye al código por correo del PI-71).
    */
-  handlePublic(method: string, route: string, body: unknown = null): MockResult | null {
+  handlePublic(method: string, route: string, body: unknown = null, query = new URLSearchParams()): MockResult | null {
+    const mkt = this.marketplace.handlePublic(method, route, query);
+    if (mkt) return mkt;
     // Autorizar a otra persona a recibir el pedido (PI-51): exige el código de verificación del aviso.
     const auth = this.reparto.handlePublic(method, route, body, (numero) => MOCK_PEDIDOS[numero]);
     if (auth) return auth;
-    const m = route.match(/^\/seguimiento\/pedidos\/([^/]+)$/);
+    const m = route.match(/^\/envios\/seguimiento\/([^/]+)$/);
     if (method !== 'GET' || !m) return null;
     const numero = decodeURIComponent(m[1]).toUpperCase().replace(/\s+/g, '');
+    // Los pedidos de la ruta del repartidor llevan además el directo y la autorización. [PROPUESTA]
     const envio = MOCK_PEDIDOS[numero];
-    if (!envio) return problem(404, 'No encontramos ningún pedido con ese número', 'no_encontrado');
-    return { status: 200, body: { ...withOutcome(mockTracking(numero, envio), this.reparto.outcome(envio)), authorization: this.reparto.trackingInfo(envio) } };
+    const resultado = envio ? this.reparto.outcome(envio) : null;
+    if (resultado) this.envios.aplicarResultadoReparto(numero, resultado.delivered, resultado.at, resultado.note);
+    const r = this.envios.seguimiento(numero);
+    if (r.status !== 200 || !envio) return r;
+    const t = withOutcome(mockTracking(numero, envio), resultado);
+    return { status: 200, body: { ...(r.body as object), directo: t.live, aviso: t.notification, autorizacion: this.reparto.trackingInfo(envio) } };
   }
 
   /** Correo interno simulado para el usuario `author`. [PROPUESTA: aún no está en el backend] */

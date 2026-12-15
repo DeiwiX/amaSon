@@ -139,6 +139,54 @@ export const routes: Routes = [
     data: { permission: 'reparto.mis_entregas_registrar' },
     loadComponent: () => import('./features/reparto/escaneo.page').then((m) => m.EscaneoPage),
   },
+  {
+    // Marketplace (RF-142, HU-18): escaparate, artículo y carrito públicos, sin sesión. [PROPUESTA · RL2]
+    path: 'marketplace',
+    title: 'Marketplace · amaSón',
+    loadComponent: () => import('./features/marketplace/escaparate.page').then((m) => m.EscaparatePage),
+  },
+  {
+    path: 'marketplace/articulo/:id',
+    title: 'Artículo · Marketplace · amaSón',
+    loadComponent: () => import('./features/marketplace/articulo.page').then((m) => m.ArticuloPage),
+  },
+  {
+    path: 'marketplace/carrito',
+    title: 'Carrito · Marketplace · amaSón',
+    loadComponent: () => import('./features/marketplace/carrito.page').then((m) => m.CarritoPage),
+  },
+  {
+    // Confirmar la compra con la cuenta de cliente: crea el pedido y la orden de envío (RF-143).
+    path: 'marketplace/confirmar',
+    title: 'Confirmar la compra · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'marketplace.comprar' },
+    loadComponent: () => import('./features/marketplace/confirmar.page').then((m) => m.ConfirmarPage),
+  },
+  {
+    // Compras del cliente y estado de su envío (RF-144).
+    path: 'mis-compras',
+    title: 'Mis compras · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'marketplace.comprar' },
+    loadComponent: () => import('./features/marketplace/mis-compras.page').then((m) => m.MisComprasPage),
+  },
+  {
+    // Bandeja de Logística: órdenes de envío del Marketplace (RF-143, RL2 §4). [PROPUESTA · RL2]
+    path: 'logistica/ordenes',
+    title: 'Órdenes de envío · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'envios.ordenes_ver' },
+    loadComponent: () => import('./features/logistica/ordenes.page').then((m) => m.OrdenesPage),
+  },
+  {
+    // Ficha de la orden: historial y cambio de estado (envios.ordenes_gestionar; RF-144).
+    path: 'logistica/ordenes/:id',
+    title: 'Orden de envío · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'envios.ordenes_ver' },
+    loadComponent: () => import('./features/logistica/orden.page').then((m) => m.OrdenPage),
+  },
   { path: '', pathMatch: 'full', redirectTo: () => inject(AuthService).homeUrl() },
   { path: '**', redirectTo: '' },
 ];

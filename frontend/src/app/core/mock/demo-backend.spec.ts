@@ -30,15 +30,15 @@ describe('Modo demo (servidor real + correo y seguimiento simulados)', () => {
 
   afterEach(() => ctrl.verify());
 
-  it('añade el correo, el reparto, los pedidos, los terceros y los documentos que falten en el servidor, pero no la gestión de envíos', () => {
+  it('añade los módulos que falten en el servidor, también envíos y Marketplace (RL2)', () => {
     const auth = TestBed.inject(AuthService);
-    expect(auth.activeModules()).toEqual(['ident', 'correo', 'reparto', 'pedidos', 'terceros', 'docs']);
+    expect(auth.activeModules()).toEqual(['ident', 'correo', 'envios', 'marketplace', 'reparto', 'pedidos', 'terceros', 'docs']);
   });
 
   it('el seguimiento por número de pedido no llega al servidor', async () => {
     const t = await firstValueFrom(TestBed.inject(TrackingApi).get('PED-2038'));
     expect(t.orderNumber).toBe('PED-2038');
-    ctrl.expectNone('/api/v1/seguimiento/pedidos/PED-2038');
+    ctrl.expectNone('/api/v1/envios/seguimiento/PED-2038');
   });
 
   it('el correo simulado usa la sesión real y no llega al servidor', async () => {

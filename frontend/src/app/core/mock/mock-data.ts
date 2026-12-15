@@ -63,6 +63,7 @@ export const MOCK_MODULES = [
   { codigo: 'ident', nombre: 'Identidad y acceso', version: '0.1.0' },
   { codigo: 'correo', nombre: 'Correo interno', version: 'simulado' },
   { codigo: 'envios', nombre: 'Envíos', version: 'simulado' },
+  { codigo: 'marketplace', nombre: 'Marketplace', version: 'simulado' },
   { codigo: 'reparto', nombre: 'Reparto', version: 'simulado' },
   { codigo: 'pedidos', nombre: 'Pedidos', version: 'simulado' },
   { codigo: 'terceros', nombre: 'Clientes y proveedores', version: 'simulado' },

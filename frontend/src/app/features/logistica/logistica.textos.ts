@@ -1,0 +1,67 @@
+import { EstadoOrden, OrigenMercancia } from './envios.api';
+
+/**
+ * Textos de las pantallas de Logística, con claves `pantalla.elemento` (RF-139, RN-27, ADR-0012).
+ * [PROVISIONAL · RF-139] Están aquí hasta que el backend sirva /contenidos; entonces se leerán de allí
+ * con las mismas claves. Lenguaje de Logística: admisión, transporte, ruteo y entrega (RL2 §6.3).
+ */
+export const TEXTOS_LOGISTICA = {
+  'ordenes.titulo': 'Órdenes de envío',
+  'ordenes.subtitulo': 'Órdenes que llegan del Marketplace: admisión, transporte, ruteo y entrega.',
+  'ordenes.buscar': 'Buscar',
+  'ordenes.buscar_ayuda': 'Orden, pedido o localidad',
+  'ordenes.estado': 'Estado',
+  'ordenes.todos': 'Todos',
+  'ordenes.quitar_filtros': 'Quitar filtros',
+  'ordenes.total': 'órdenes',
+  'ordenes.vacio': 'No hay órdenes de envío.',
+  'ordenes.vacio_filtros': 'Ninguna orden cumple los filtros.',
+  'ordenes.col_orden': 'Orden',
+  'ordenes.col_pedido': 'Pedido',
+  'ordenes.col_origen': 'Origen',
+  'ordenes.col_destino': 'Destino',
+  'ordenes.col_plazo': 'Plazo',
+  'ordenes.col_estado': 'Estado',
+  'ordenes.col_actualizada': 'Último cambio',
+  'ordenes.anterior': 'Anterior',
+  'ordenes.siguiente': 'Siguiente',
+  'ordenes.nota': 'Estados provisionales hasta validar el flujo con Logística (RL2).',
+  'orden.volver': 'Volver a las órdenes',
+  'orden.titulo': 'Orden de envío',
+  'orden.datos': 'Datos de la orden',
+  'orden.pedido': 'Pedido',
+  'orden.origen': 'Origen de la mercancía',
+  'orden.almacen': 'Almacén',
+  'orden.destino': 'Destino',
+  'orden.plazo': 'Plazo de entrega',
+  'orden.historial': 'Historial',
+  'orden.cambiar': 'Cambiar el estado',
+  'orden.nuevo_estado': 'Nuevo estado',
+  'orden.elige': 'Elige el estado',
+  'orden.nota': 'Nota (opcional)',
+  'orden.nota_obligatoria': 'Nota (obligatoria en una incidencia)',
+  'orden.unidades': 'Unidades',
+  'orden.nota_ayuda': 'Por ejemplo: sale en la ruta de la mañana',
+  'orden.guardar': 'Guardar el cambio',
+  'orden.guardado': 'Estado cambiado. Se avisa al comprador.',
+  'orden.final': 'La orden está cerrada: ya no cambia de estado.',
+  'orden.sin_permiso': 'Puedes consultar la orden, pero no cambiar su estado.',
+  'orden.aviso_provisional': 'El aviso al comprador es provisional (PI-122).',
+} as const;
+
+export type ClaveLogistica = keyof typeof TEXTOS_LOGISTICA;
+
+export const ESTADO_ORDEN_TEXTOS: Record<EstadoOrden, string> = {
+  recibida: 'Recibida en admisión',
+  en_preparacion: 'En preparación',
+  en_transito: 'En transporte',
+  en_reparto: 'En reparto',
+  entregada: 'Entregada',
+  incidencia: 'Con incidencia',
+  cancelada: 'Cancelada',
+};
+
+export const ORIGEN_TEXTOS: Record<OrigenMercancia, string> = {
+  almacen_propio: 'Almacén propio',
+  vendedor: 'Vendedor',
+};

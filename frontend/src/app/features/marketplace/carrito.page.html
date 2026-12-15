@@ -1,0 +1,48 @@
+<app-marketplace-barra />
+<header>
+  <h1>{{ t('carrito.titulo') }}</h1>
+</header>
+<main>
+  @if (!carrito.lineas().length) {
+    <section class="card">
+      <p class="empty">{{ t('carrito.vacio') }}</p>
+      <p class="acciones"><a class="primary" routerLink="/marketplace">{{ t('carrito.ir_escaparate') }}</a></p>
+    </section>
+  } @else {
+    <section class="card anim-fade-up" aria-label="Artículos del carrito">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>{{ t('carrito.col_articulo') }}</th><th class="num">{{ t('carrito.col_precio') }}</th>
+              <th class="num">{{ t('carrito.col_cantidad') }}</th><th class="num">{{ t('carrito.col_importe') }}</th><th></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (l of carrito.lineas(); track l.articulo.id) {
+              <tr>
+                <td><strong>{{ l.articulo.nombre }}</strong><span class="sub mono">{{ l.articulo.codigo }}</span></td>
+                <td class="num">{{ unidad(conIva(l.articulo), l.articulo.precio_venta.moneda) }}</td>
+                <td class="num">
+                  <input class="cant" type="number" min="0" [max]="l.articulo.existencias ?? 99" [value]="l.cantidad"
+                         [attr.aria-label]="t('carrito.col_cantidad') + ' · ' + l.articulo.nombre"
+                         (change)="carrito.cambiar(l.articulo, +$any($event.target).value)">
+                </td>
+                <td class="num">{{ unidad(conIva(l.articulo) * l.cantidad, l.articulo.precio_venta.moneda) }}</td>
+                <td class="num"><button type="button" class="ghost" (click)="carrito.quitar(l.articulo.id)"><app-icon name="trash" [size]="14" />{{ t('carrito.quitar') }}</button></td>
+              </tr>
+            }
+          </tbody>
+          <tfoot>
+            <tr><td colspan="3">{{ t('carrito.total') }}</td><td class="num">{{ total() }}</td><td></td></tr>
+          </tfoot>
+        </table>
+      </div>
+      <p class="note">{{ t('carrito.total_ayuda') }}</p>
+    </section>
+    <div class="acciones">
+      <a class="ghost" routerLink="/marketplace">{{ t('carrito.seguir_comprando') }}</a>
+      <a class="primary" routerLink="/marketplace/confirmar">{{ t('carrito.confirmar') }}<app-icon name="forward" [size]="16" /></a>
+    </div>
+  }
+</main>

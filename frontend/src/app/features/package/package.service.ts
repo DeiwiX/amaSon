@@ -28,7 +28,7 @@ export class PackageService {
   verify(raw: string): Observable<string> {
     const id = PackageService.normalize(raw);
     return this.http
-      .get<unknown>(apiUrl(this.config, `/seguimiento/pedidos/${encodeURIComponent(id)}`))
+      .get<unknown>(apiUrl(this.config, `/envios/seguimiento/${encodeURIComponent(id)}`))
       .pipe(
         tap(() => this.set(id)),
         map(() => id),

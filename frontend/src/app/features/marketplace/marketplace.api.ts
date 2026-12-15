@@ -1,0 +1,85 @@
+import { HttpClient, HttpParams } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import { Observable } from 'rxjs';
+import { API_CONFIG, apiUrl } from '../../core/api/api-config';
+import { EstadoOrden, OrigenMercancia } from '../logistica/envios.api';
+import { Importe, Pagina } from '../pedidos/pedidos.api';
+
+/**
+ * Marketplace (RF-142, RF-143, RF-144; HU-18). Contrato del módulo `marketplace` del backend
+ * (rama feature/HU-18-marketplace): escaparate público y compra con sesión de cliente
+ * (marketplace.comprar). La compra crea el pedido comercial (canal «marketplace») y la orden de
+ * envío de Logística en la misma operación. Pago ficticio, sin pasarela (PI-112). [PROPUESTA · RL2]
+ */
+
+export interface ArticuloEscaparate {
+  id: string;
+  codigo: string;
+  nombre: string;
+  descripcion: string | null;
+  precio_venta: Importe;
+  porcentaje_impuesto: number;
+  disponible: boolean;
+  /** Unidades libres en almacén; null si el artículo no gestiona stock (dropshipping o vendedor). */
+  existencias: number | null;
+  origen_stock: OrigenMercancia;
+}
+
+export interface LineaCompra {
+  articulo_id: string;
+  cantidad: number;
+}
+
+export interface PeticionCompra {
+  lineas: LineaCompra[];
+  /** null: la dirección de envío predeterminada del cliente. */
+  direccion_entrega_id: string | null;
+}
+
+export interface CompraConfirmada {
+  pedido_codigo: string;
+  orden_codigo: string;
+  total: Importe;
+}
+
+export interface MiCompra {
+  pedido_id: string;
+  pedido_codigo: string;
+  momento: string;
+  numero_lineas: number;
+  total: Importe;
+  orden_codigo: string | null;
+  /** Estado de la orden de Logística (RF-144). */
+  estado_envio: EstadoOrden | null;
+  plazo_entrega: string | null;
+}
+
+function params(f: Record<string, string | number | undefined | null>): HttpParams {
+  let p = new HttpParams();
+  for (const [k, v] of Object.entries(f)) if (v !== undefined && v !== null && v !== '') p = p.set(k, String(v));
+  return p;
+}
+
+@Injectable({ providedIn: 'root' })
+export class MarketplaceApi {
+  private readonly http = inject(HttpClient);
+  private readonly config = inject(API_CONFIG);
+
+  /** Público, sin sesión. */
+  escaparate(f: { q?: string; pagina?: number; tam?: number } = {}): Observable<Pagina<ArticuloEscaparate>> {
+    return this.http.get<Pagina<ArticuloEscaparate>>(apiUrl(this.config, '/marketplace/escaparate'), { params: params({ ...f }) });
+  }
+
+  articulo(id: string): Observable<ArticuloEscaparate> {
+    return this.http.get<ArticuloEscaparate>(apiUrl(this.config, `/marketplace/escaparate/${encodeURIComponent(id)}`));
+  }
+
+  /** Con sesión de cliente (marketplace.comprar). */
+  comprar(body: PeticionCompra): Observable<CompraConfirmada> {
+    return this.http.post<CompraConfirmada>(apiUrl(this.config, '/marketplace/compras'), body);
+  }
+
+  misCompras(f: { pagina?: number; tam?: number } = {}): Observable<Pagina<MiCompra>> {
+    return this.http.get<Pagina<MiCompra>>(apiUrl(this.config, '/marketplace/mis-compras'), { params: params({ ...f }) });
+  }
+}

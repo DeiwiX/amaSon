@@ -34,7 +34,8 @@ export class PedidoNuevoPage {
   private readonly router = inject(Router);
   private readonly packages = inject(PackageService);
 
-  protected readonly canales = Object.entries(CANAL_LABELS) as [Canal, string][];
+  /** «Marketplace» no se elige a mano: lo pone la compra del escaparate (RF-142). */
+  protected readonly canales = (Object.entries(CANAL_LABELS) as [Canal, string][]).filter(([c]) => c !== 'marketplace');
   protected readonly importe = formatImporte;
 
   protected readonly cliente = signal<ClienteListado | null>(null);

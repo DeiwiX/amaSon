@@ -46,8 +46,8 @@ describe('MockReparto', () => {
     const backend = new MockBackend();
     backend.reparto.handle('POST', '/reparto/paradas/p1/entrega',
       { result: 'entregado', receiverName: 'Rocío Ejemplo Vidal', docType: 'dni', docNumber: '12345678Z', signature: FIRMA }, REPARTIDOR);
-    const t = backend.handlePublic('GET', '/seguimiento/pedidos/PED-2038')?.body as { status: { code: string }; authorization: { canAuthorize: boolean } };
-    expect(t.status.code).toBe('entregado');
-    expect(t.authorization.canAuthorize).toBe(false);
+    const t = backend.handlePublic('GET', '/envios/seguimiento/PED-2038')?.body as { estado: string; autorizacion: { canAuthorize: boolean } };
+    expect(t.estado).toBe('entregada');
+    expect(t.autorizacion.canAuthorize).toBe(false);
   });
 });
