@@ -18,7 +18,8 @@ version_erp: "2026-12-15"
 del servidor de amaSón. Normalmente no hay que hacer nada: al abrirla, busca sola el servidor.
 
 **Antes de empezar.** El servidor tiene que estar en marcha. Quien lo administra lo arranca con
-`despliegue\arrancar-conectado.ps1` y deja esa ventana abierta.
+doble clic en `despliegue\arrancar-servidor.bat` (o con `despliegue\arrancar-conectado.ps1`) y deja
+esa ventana abierta.
 
 ## Pasos
 
