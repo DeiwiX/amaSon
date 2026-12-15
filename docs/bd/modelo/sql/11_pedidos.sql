@@ -7,7 +7,7 @@ CREATE TABLE IF NOT EXISTS pedidos_pedido (
     codigo                       VARCHAR(20) NOT NULL COMMENT 'PED-2026-000123.',
     cliente_id                   BIGINT UNSIGNED NOT NULL,
     momento                      DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Fecha del pedido.',
-    canal                        ENUM('portal','telefono','correo','otro') NOT NULL COMMENT 'PI-10.',
+    canal                        ENUM('portal','telefono','correo','otro','marketplace') NOT NULL COMMENT 'PI-10; marketplace: compra en el escaparate (RF-143) [PROPUESTA · RL2].',
     estado                       ENUM('en_preparacion','preparado','enviado','en_reparto','recibido','problema','cancelado') NOT NULL DEFAULT 'en_preparacion' COMMENT 'PI-12 más cancelado (RF-74).',
     servicio                     ENUM('pendiente','parcial','completo') NOT NULL DEFAULT 'pendiente' COMMENT 'Entregas parciales (PI-102).',
     direccion_entrega_id         BIGINT UNSIGNED NULL,

@@ -25,8 +25,18 @@ use tower::ServiceExt;
 
 pub const CLAVE_INICIAL: &str = "clave-inicial-de-prueba";
 pub const CLAVE_NUEVA: &str = "otra-clave-bastante-larga";
-pub const MODULOS: [&str; 9] = [
-    "ident", "docs", "terceros", "puntos", "correo", "notif", "catalogo", "pedidos", "almacen",
+pub const MODULOS: [&str; 11] = [
+    "ident",
+    "docs",
+    "terceros",
+    "puntos",
+    "correo",
+    "notif",
+    "catalogo",
+    "pedidos",
+    "almacen",
+    "envios",
+    "marketplace",
 ];
 
 /// BD de pruebas y API montada. `None` si no hay `AMASON_BD_URL_PRUEBAS`.
@@ -70,6 +80,10 @@ pub async fn preparar_con_limites(tema: &str, limites: api::LimitesPeticiones) -
         .expect("catalogo");
     registro.registrar(pedidos::ModuloPedidos).expect("pedidos");
     registro.registrar(almacen::ModuloAlmacen).expect("almacen");
+    registro.registrar(envios::ModuloEnvios).expect("envios");
+    registro
+        .registrar(marketplace::ModuloMarketplace)
+        .expect("marketplace");
     let activos = registro
         .resolver(&MODULOS.map(str::to_string))
         .expect("resuelve");

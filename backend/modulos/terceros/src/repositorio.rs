@@ -1009,3 +1009,19 @@ pub async fn direccion_es_del_cliente(
     .await?;
     Ok(fila.is_some())
 }
+
+/// Dirección de envío que se usa cuando el cliente no elige otra: la predeterminada para envíos;
+/// si no la tiene, la primera de envío; y si tampoco, la primera que tenga.
+pub async fn direccion_de_envio_preferida(
+    conexion: &mut MySqlConnection,
+    cliente_id: u64,
+) -> Resultado<Option<u64>> {
+    let fila: Option<(u64,)> = sqlx::query_as(
+        "SELECT direccion_id FROM terceros_cliente_direccion WHERE cliente_id = ? \
+         ORDER BY (tipo = 'envio') DESC, predeterminada DESC, id LIMIT 1",
+    )
+    .bind(cliente_id)
+    .fetch_optional(conexion)
+    .await?;
+    Ok(fila.map(|f| f.0))
+}

@@ -431,6 +431,7 @@ tabla("catalogo", "catalogo_articulo", "Ficha del artículo (PI-04, PI-97).", "R
        "alto_mm INT UNSIGNED?",
        "gestiona_stock BOOL def=TRUE // amaSón puede comprar stock propio (PI-16).",
        "stock_minimo INT UNSIGNED? // Umbral de aviso; si es nulo se usa el parámetro (50 por defecto, PI-100).",
+       "origen_stock ENUM('almacen_propio','vendedor') def='almacen_propio' // De dónde sale la mercancía al venderla en el Marketplace (HU-21) [PROVISIONAL · PI-120].",
        "codigo_origen VARCHAR(40)? // Migración (RF-06)."],
       baja=True, checks=["precio_venta_cent >= 0"])
 
@@ -497,7 +498,7 @@ tabla("pedidos", "pedidos_pedido", "Pedido comercial (de venta). No es un envío
       ["codigo CODIGO uk // PED-2026-000123.",
        "cliente_id ID fk=terceros_cliente",
        "momento FECHAHORA def=CURRENT_TIMESTAMP(3) // Fecha del pedido.",
-       "canal ENUM('portal','telefono','correo','otro') // PI-10.",
+       "canal ENUM('portal','telefono','correo','otro','marketplace') // PI-10; marketplace: compra en el escaparate (RF-143) [PROPUESTA · RL2].",
        "estado ENUM('en_preparacion','preparado','enviado','en_reparto','recibido','problema','cancelado') def='en_preparacion' // PI-12 más cancelado (RF-74).",
        "servicio ENUM('pendiente','parcial','completo') def='pendiente' // Entregas parciales (PI-102).",
        "direccion_entrega_id ID? fk=terceros_direccion",

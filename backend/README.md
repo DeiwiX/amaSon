@@ -224,6 +224,17 @@ general (`stock.minimo_defecto`, 50). Rutas en `/api/v1/almacen` (`almacenes`, `
 `movimientos`, `alertas`, `umbrales`). Compras, facturación y envíos registrarán sus movimientos
 por `almacen::interfaz`. Se activa con `AMASON_MODULOS=ident,docs,terceros,catalogo,almacen`.
 
+El módulo `marketplace` (RF-142, RF-143, RF-144; HU-18) **[PROPUESTA · RL2]** es el escaparate
+público y la compra del cliente. `GET /api/v1/marketplace/escaparate` y `/escaparate/{articulo_id}`
+no necesitan sesión y muestran los artículos de alta con precio y disponibilidad;
+`POST /api/v1/marketplace/compras` (permiso `marketplace.comprar`, pago ficticio) registra en la
+misma transacción el pedido comercial con canal `marketplace` (`pedidos::interfaz`) y la orden de
+envío de Logística con origen, destino y plazo (`envios::interfaz`); `GET /mis-compras` enseña
+al comprador el estado de su orden. No tiene tablas propias: solo habla con los demás módulos por
+sus interfaces (ADR-0004). El origen de la mercancía (`catalogo_articulo.origen_stock`), el almacén
+de salida y el plazo son **[PROVISIONAL · PI-120]**. Se activa con
+`AMASON_MODULOS=ident,docs,notif,terceros,puntos,catalogo,almacen,pedidos,envios,marketplace`.
+
 ## Estructura
 
 | Ruta | Qué es |

@@ -12,6 +12,7 @@ use crate::error::Problema;
 use crate::estado::InfoModulo;
 use crate::eventos;
 use crate::ident;
+use crate::marketplace;
 use crate::notif;
 use crate::pedidos;
 use crate::puntos;
@@ -203,6 +204,10 @@ impl Modify for Seguridad {
         pedidos::eliminar_pedido,
         pedidos::listar_mis_pedidos,
         pedidos::consultar_mi_pedido,
+        marketplace::listar_escaparate,
+        marketplace::consultar_articulo,
+        marketplace::comprar,
+        marketplace::listar_mis_compras,
         almacen::listar_almacenes,
         almacen::crear_almacen,
         almacen::consultar_almacen,
@@ -232,6 +237,7 @@ impl Modify for Seguridad {
         (name = "notif", description = "Avisos del propio ERP a cada usuario: cambios de estado, cancelaciones, cambios de ruta y alertas (propuesta, ADR-0010)"),
         (name = "catalogo", description = "Catálogo de artículos: fichas, proveedores de cada artículo y tipos de impuesto (propuesta, ADR-0010)"),
         (name = "pedidos", description = "Pedidos comerciales desde la gestión y pedidos propios del panel del cliente (propuesta, ADR-0010)"),
+        (name = "marketplace", description = "Escaparate público y compras del cliente en el Marketplace [PROPUESTA · RL2] (propuesta, ADR-0010)"),
         (name = "almacen", description = "Almacenes y ubicaciones, existencias, movimientos y alertas de existencias bajas (propuesta, ADR-0010)")
     )
 )]

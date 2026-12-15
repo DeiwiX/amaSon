@@ -138,6 +138,7 @@ Dependencias según el modelo de datos:
 | `flota` | rrhh, terceros, docs, ident | Por hacer | 6,17 |
 | `reparto` | flota, envios, puntos, terceros, rrhh, notif, docs, ident | Por hacer | 13,17 |
 | `facturacion` | pedidos, envios, terceros, catalogo, docs, ident | Por hacer | 24,17 |
+| `marketplace` | ident, terceros, catalogo, almacen, pedidos, envios | Escaparate público, compra con pago ficticio que crea pedido y orden de envío, y «Mis compras» [PROPUESTA · RL2] | — |
 
 Estimación: desarrollo más pruebas, en puntos de historia, del [Planning Poker del 14 dic 2026](backlog/planning-poker/README.md). Es orientativa y se revisa en el refinamiento.
 

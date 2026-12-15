@@ -70,6 +70,9 @@ pub enum CanalApi {
     Telefono,
     Correo,
     Otro,
+    /// Compra confirmada en el Marketplace (RF-143) [PROPUESTA · RL2]. Solo lo pone el
+    /// Marketplace; sirve para filtrar el listado.
+    Marketplace,
 }
 
 impl From<CanalApi> for Canal {
@@ -79,6 +82,7 @@ impl From<CanalApi> for Canal {
             CanalApi::Telefono => Canal::Telefono,
             CanalApi::Correo => Canal::Correo,
             CanalApi::Otro => Canal::Otro,
+            CanalApi::Marketplace => Canal::Marketplace,
         }
     }
 }

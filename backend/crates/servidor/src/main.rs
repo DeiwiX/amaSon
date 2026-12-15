@@ -50,6 +50,7 @@ fn registrar_modulos() -> Resultado<RegistroModulos> {
     registro.registrar(pedidos::ModuloPedidos)?;
     registro.registrar(almacen::ModuloAlmacen)?;
     registro.registrar(envios::ModuloEnvios)?;
+    registro.registrar(marketplace::ModuloMarketplace)?;
     // xtask:modulos (no borrar: `cargo xtask nuevo-modulo` añade aquí los módulos nuevos)
     Ok(registro)
 }

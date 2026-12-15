@@ -21,6 +21,7 @@ pub mod estado;
 pub mod eventos;
 pub mod ident;
 pub mod limite;
+pub mod marketplace;
 pub mod notif;
 pub mod openapi;
 pub mod pedidos;

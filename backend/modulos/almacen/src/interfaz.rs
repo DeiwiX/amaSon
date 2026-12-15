@@ -83,3 +83,10 @@ pub async fn existencias_de_articulo(
         })
         .collect())
 }
+
+/// Identificadores de los almacenes de alta, por identificador. El Marketplace elige entre ellos
+/// el de salida de una orden de envío cuando ningún almacén tiene él solo toda la mercancía
+/// (**[PROVISIONAL] PI-120**, HU-19).
+pub async fn almacenes_de_alta(conexion: &mut MySqlConnection) -> Resultado<Vec<u64>> {
+    repo::almacenes_de_alta(conexion).await
+}
