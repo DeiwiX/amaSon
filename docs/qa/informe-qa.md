@@ -26,7 +26,7 @@ y [ADR-0011](../adr/0011-modelo-de-permisos.md).
   - Fuente externa en el frontend: QA-05.
   - Convenciones de errores: QA-06 y QA-07.
   - Contrato OpenAPI roto: QA-08.
-  - Mensajes de error en inglés en la interfaz: QA-09.
+  - Mensajes de error en inglés en la interfaz: QA-09 (corregido el 15 dic 2026, PR 78).
 - **Rendimiento:** con 5.000 clientes y 10.000 correos, los listados responden en menos de 15 ms.
   Con 50 usuarios a la vez no hay errores, pero la memoria llega a unos 250 MB durante los inicios
   de sesión simultáneos (§6). RNF-03 y RNF-04 no tienen criterios medibles: solo se mide.
@@ -71,7 +71,7 @@ y [ADR-0011](../adr/0011-modelo-de-permisos.md).
 
 | Fichero | Qué comprueba | Requisitos |
 |---|---|---|
-| `core/api/api-error.spec.ts` | Errores del servidor con el formato real: el `campo` se marca en el formulario, distingue sin conexión, 401 y 403, títulos por defecto, y QA-09 (`it.skip`) | RNF-01, ADR-0010 |
+| `core/api/api-error.spec.ts` | Errores del servidor con el formato real: el `campo` se marca en el formulario, distingue sin conexión, 401 y 403, títulos por defecto, y QA-09 (sin `.skip` desde la PR 78) | RNF-01, ADR-0010 |
 | `core/auth/auth.guard.spec.ts` | Sin sesión manda al login con `returnUrl`. Sin el permiso de la ruta manda a «Mi panel» | RNF-05 |
 | `features/auth/login.page.spec.ts` | Campos vacíos (no llama al servidor), contraseña mal, contraseña inicial que obliga a cambiarla, vuelta a `returnUrl`, y etiquetas y nombres accesibles | RF-94, RNF-01 |
 | `features/auth/change-password.page.spec.ts` | Aviso de primer acceso. La política de contraseñas se comprueba antes de llamar al servidor. Las dos nuevas no coinciden. Error del servidor. Cambio correcto. Etiquetas | ADR-0009, PI-69, RNF-01 |
@@ -196,7 +196,7 @@ No hubo ningún error y la prueba duró 0,9 s en total.
    por ejemplo una capa de `tower` por IP. Hay que justificar la dependencia en la PR (RNF-03).
 2. **QA-08:** registrar los esquemas que faltan en `openapi.rs` y regenerar el contrato. Es un
    cambio pequeño y desbloquea a quien genere clientes.
-3. **QA-09:** que la interfaz use sus textos en castellano (o `detail`) en vez del `title` del
+3. **QA-09** (hecho el 15 dic 2026, PR 78: la interfaz usa `detail`)**:** que la interfaz use sus textos en castellano (o `detail`) en vez del `title` del
    servidor, o que el servidor mande `title` en castellano. Con RF-139, esos textos acabarán en la
    BD.
 4. **QA-03:** responder igual en la ruta pública cuando el remitente es un trabajador.
