@@ -56,17 +56,18 @@ desde `262a08b` (main tras las PR 65 y 66: gestión documental, clientes, provee
 
 ### Conectados al servidor real **[PROVISIONAL · PI-72]**
 
-Compilados el 15 dic 2026 desde `af19516`: main en `1369359` (PR 72, ADR-0014) más el arreglo de
-la rama `claude/arreglo-direccion-gist`, sin el cual la app no leía bien la dirección del gist y
-acababa en `127.0.0.1:8080`. Llevan dentro la dirección del gist de quien los compiló
-(`frontend/public/conexion.local.json`, fuera del repositorio). Probados en Windows con el
-servidor detrás de un túnel de Cloudflare: el de escritorio y el web encuentran solos el túnel.
+Compilados el 15 dic 2026 desde `8be5bd6` (main tras las PR 75, 76 y 78: la app encuentra sola la
+dirección del túnel publicada en el gist y los errores del servidor salen en castellano, QA-09).
+Llevan dentro la dirección del gist de quien los compiló (`frontend/public/conexion.local.json`,
+fuera del repositorio). Probados en Windows con el servidor detrás de un túnel de Cloudflare: el de
+escritorio encuentra solo el túnel y, con una contraseña mala, dice «Correo o contraseña
+incorrectos.».
 
 | Fichero | Tamaño | SHA-256 |
 |---|---|---|
-| `conectados/escritorio/amaSon-escritorio-conectado.exe` | 16,4 MB | `188debe75433037bd782588376351d3f8bf80bb1dbe79045fdf005b588f908d1` |
-| `conectados/web/amaSon-web-conectado.exe` | 14,7 MB | `b69088a0497d6b3739b5d6769259432cad5139cfa9d4c90ce3bd028013606c50` |
-| `conectados/android/amaSon-android-conectado.apk` | 34,9 MB | `22a84ffb91b7fa4413611fd76f71faeca46940d489d71994d11933acb9165dea` |
+| `conectados/escritorio/amaSon-escritorio-conectado.exe` | 16,4 MB | `e5c374c75e58fe9ce20f6c82b8416c15124f80f6d0678bb6fcae1a1e8b864c55` |
+| `conectados/web/amaSon-web-conectado.exe` | 14,7 MB | `ffc1be39933189903305683e74333f8dcff14ce9bd6e440b643382b4d20b8984` |
+| `conectados/android/amaSon-android-conectado.apk` | 34,9 MB | `4b3a9864bf8993d3e484a6acc9fb6b0225005210c919ff49235310c10cd144cd` |
 
 ## Al actualizarlos
 
