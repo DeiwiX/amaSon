@@ -12,6 +12,8 @@ pub enum Canal {
     Telefono,
     Correo,
     Otro,
+    /// Compra confirmada en el escaparate del Marketplace (RF-143) **[PROPUESTA · RL2]**.
+    Marketplace,
 }
 
 impl Canal {
@@ -21,6 +23,7 @@ impl Canal {
             Canal::Telefono => "telefono",
             Canal::Correo => "correo",
             Canal::Otro => "otro",
+            Canal::Marketplace => "marketplace",
         }
     }
 }

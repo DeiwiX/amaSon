@@ -718,3 +718,12 @@ pub async fn umbral_general(conexion: &mut MySqlConnection) -> Resultado<u32> {
             .unwrap_or(crate::dominio::UMBRAL_POR_DEFECTO),
     )
 }
+
+/// Identificadores de los almacenes de alta, por identificador.
+pub async fn almacenes_de_alta(conexion: &mut MySqlConnection) -> Resultado<Vec<u64>> {
+    let filas: Vec<(u64,)> =
+        sqlx::query_as("SELECT id FROM almacen_almacen WHERE estado = 'alta' ORDER BY id")
+            .fetch_all(conexion)
+            .await?;
+    Ok(filas.into_iter().map(|f| f.0).collect())
+}

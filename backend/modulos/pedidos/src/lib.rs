@@ -17,12 +17,14 @@
 //! - [`servicio`]: servicio del módulo y utilidades comunes; los casos de uso están en
 //!   [`gestion`] (personal de amaSón) y [`portal`] (el cliente, sus propios pedidos).
 //! - [`repositorio`]: consultas SQL sobre las tablas `pedidos_*`, siempre con parámetros.
+//! - [`interfaz`]: lo que pueden pedir otros módulos (el Marketplace crea sus pedidos aquí).
 //!
 //! El módulo no sabe nada de HTTP: sus rutas se montan en el crate `api`.
 
 pub mod catalogo;
 pub mod dominio;
 pub mod gestion;
+pub mod interfaz;
 pub mod portal;
 pub mod repositorio;
 pub mod servicio;

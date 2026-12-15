@@ -235,7 +235,7 @@ pub(crate) async fn ficha(conexion: &mut MySqlConnection, fila: FilaPedido) -> R
 }
 
 /// Comprueba que el cliente existe, está de alta y compra en la distribución.
-async fn cliente_que_compra(
+pub(crate) async fn cliente_que_compra(
     conexion: &mut MySqlConnection,
     cliente_id: u64,
 ) -> Resultado<ClienteBreve> {
@@ -258,7 +258,7 @@ async fn cliente_que_compra(
 }
 
 /// Comprueba que la dirección de entrega es una de las del cliente.
-async fn comprobar_direccion(
+pub(crate) async fn comprobar_direccion(
     conexion: &mut MySqlConnection,
     cliente_id: u64,
     direccion_id: Option<u64>,
@@ -276,7 +276,7 @@ async fn comprobar_direccion(
 
 /// Comprueba las líneas pedidas y copia el precio y el impuesto actuales de cada artículo.
 /// Devuelve las líneas listas para guardar y su moneda común.
-async fn preparar_lineas(
+pub(crate) async fn preparar_lineas(
     conexion: &mut MySqlConnection,
     lineas: &[LineaNueva],
 ) -> Resultado<(Vec<DatosLinea>, String)> {
@@ -357,7 +357,7 @@ async fn preparar_lineas(
     Ok((preparadas, moneda.unwrap_or_default()))
 }
 
-fn lineas_para_auditoria(lineas: &[DatosLinea]) -> Value {
+pub(crate) fn lineas_para_auditoria(lineas: &[DatosLinea]) -> Value {
     json!(
         lineas
             .iter()
@@ -466,6 +466,12 @@ impl ServicioPedidos {
                 permiso::PEDIDOS_CREAR,
             )
             .await);
+        }
+        if datos.canal == Canal::Marketplace {
+            return Err(ErrorNucleo::validacion(
+                "canal",
+                "el canal marketplace solo lo pone el Marketplace al confirmar una compra",
+            ));
         }
         let observaciones = crate::servicio::texto_largo(
             "observaciones",

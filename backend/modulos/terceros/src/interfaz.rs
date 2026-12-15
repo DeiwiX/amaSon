@@ -270,6 +270,16 @@ pub async fn direccion_es_del_cliente(
     repo::direccion_es_del_cliente(conexion, cliente_id, direccion_id).await
 }
 
+/// Dirección de entrega por defecto de un cliente: la predeterminada para envíos; si no la tiene,
+/// la primera de envío; y si tampoco, la primera que tenga. `None` si no tiene ninguna. La usa el
+/// Marketplace cuando el comprador no elige dirección (RF-142).
+pub async fn direccion_de_envio_preferida(
+    conexion: &mut MySqlConnection,
+    cliente_id: u64,
+) -> Resultado<Option<u64>> {
+    repo::direccion_de_envio_preferida(conexion, cliente_id).await
+}
+
 /// Una dirección postal por su identificador.
 pub async fn direccion(
     conexion: &mut MySqlConnection,

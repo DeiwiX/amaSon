@@ -1,0 +1,458 @@
+//! Rutas de `marketplace` de principio a fin, contra una MariaDB real (RF-142, RF-143, RF-144;
+//! HU-18) [PROPUESTA · RL2].
+//!
+//! Solo se ejecuta si existe `AMASON_BD_URL_PRUEBAS`. Datos ficticios (RF-06): los usuarios, los
+//! clientes, los artículos, el almacén, los pedidos y las órdenes de envío de prueba se borran al
+//! empezar y al terminar.
+
+mod qa_comun;
+
+use axum::http::{Method, StatusCode};
+use qa_comun::{Entorno, preparar};
+use serde_json::{Value, json};
+
+const NOMBRE: &str = "Prueba API marketplace";
+const CALLE: &str = "Calle de la Prueba Marketplace";
+const CODIGO: &str = "PRUEBA-MKT";
+
+async fn limpiar(e: &Entorno) {
+    let externo = format!("{}%@externo.example", e.prefijo);
+    let codigo = format!("{CODIGO}%");
+    let calle = format!("{CALLE}%");
+    let nombre = format!("{NOMBRE}%");
+    for (sql, patron) in [
+        (
+            "DELETE ev FROM envios_orden_evento ev JOIN envios_orden o ON o.id = ev.orden_id \
+             JOIN pedidos_pedido p ON p.id = o.pedido_id \
+             JOIN terceros_cliente c ON c.id = p.cliente_id WHERE c.email LIKE ?",
+            externo.as_str(),
+        ),
+        (
+            "DELETE o FROM envios_orden o JOIN pedidos_pedido p ON p.id = o.pedido_id \
+             JOIN terceros_cliente c ON c.id = p.cliente_id WHERE c.email LIKE ?",
+            externo.as_str(),
+        ),
+        (
+            "DELETE p FROM pedidos_pedido p JOIN terceros_cliente c ON c.id = p.cliente_id \
+             WHERE c.email LIKE ?",
+            externo.as_str(),
+        ),
+        (
+            "DELETE cd FROM terceros_cliente_direccion cd \
+             JOIN terceros_cliente c ON c.id = cd.cliente_id WHERE c.email LIKE ?",
+            externo.as_str(),
+        ),
+        (
+            "DELETE FROM terceros_cliente WHERE email LIKE ?",
+            externo.as_str(),
+        ),
+        (
+            "DELETE x FROM almacen_alerta_stock x JOIN almacen_almacen a ON a.id = x.almacen_id \
+             WHERE a.codigo LIKE ?",
+            codigo.as_str(),
+        ),
+        (
+            "DELETE x FROM almacen_movimiento x JOIN almacen_almacen a ON a.id = x.almacen_id \
+             WHERE a.codigo LIKE ?",
+            codigo.as_str(),
+        ),
+        (
+            "DELETE x FROM almacen_existencia x JOIN almacen_almacen a ON a.id = x.almacen_id \
+             WHERE a.codigo LIKE ?",
+            codigo.as_str(),
+        ),
+        (
+            "DELETE FROM almacen_almacen WHERE codigo LIKE ?",
+            codigo.as_str(),
+        ),
+        (
+            "DELETE FROM terceros_direccion WHERE linea1 LIKE ?",
+            calle.as_str(),
+        ),
+        (
+            "DELETE FROM catalogo_articulo WHERE nombre LIKE ?",
+            nombre.as_str(),
+        ),
+    ] {
+        sqlx::query(sql)
+            .bind(patron)
+            .execute(&e.pool)
+            .await
+            .expect("limpieza");
+    }
+    e.limpiar().await;
+}
+
+fn id(r: &Value) -> String {
+    r["id"].as_str().expect("id").to_string()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn escaparate_compra_y_mis_compras_por_http() {
+    let Some(e) = preparar("marketplace").await else {
+        return;
+    };
+    limpiar(&e).await;
+    let escaparate = "/api/v1/marketplace/escaparate";
+    let compras_ruta = "/api/v1/marketplace/compras";
+    let mis_compras = "/api/v1/marketplace/mis-compras";
+
+    // --- Personal de amaSón y dos clientes del portal: Ana con ficha, Luis sin ella.
+    let raiz = e.raiz().await;
+    for (nombre, rol, departamento) in [
+        ("mozo", "ALMACEN", "ALM"),
+        ("jefe", "JEFE_DEPTO", "ALM"),
+        ("compras", "COMPRAS", "COMP"),
+        ("ventas", "VENTAS", "VENT"),
+    ] {
+        e.alta(
+            &raiz,
+            &e.interno(nombre),
+            "interno",
+            rol,
+            Some(departamento),
+        )
+        .await;
+    }
+    let usuario_ana = e
+        .alta(&raiz, &e.interno("ana"), "cliente", "CLIENTE", None)
+        .await;
+    e.alta(&raiz, &e.interno("luis"), "cliente", "CLIENTE", None)
+        .await;
+    let mozo = e.entrar(&e.interno("mozo")).await;
+    let jefe = e.entrar(&e.interno("jefe")).await;
+    let compras = e.entrar(&e.interno("compras")).await;
+    let ventas = e.entrar(&e.interno("ventas")).await;
+    let ana = e.entrar(&e.interno("ana")).await;
+    let luis = e.entrar(&e.interno("luis")).await;
+
+    // --- Tres artículos: taza (se guarda en almacén), lámpara (la sirve el proveedor, PI-16) y
+    // jarra (se guarda, pero no quedan).
+    let mut articulos = Vec::new();
+    for (nombre, centimos, impuesto, extra) in [
+        ("taza", 1250, "IVA21", json!({})),
+        ("lámpara", 800, "IVA10", json!({ "gestiona_stock": false })),
+        ("jarra", 990, "IVA21", json!({})),
+    ] {
+        let mut cuerpo = json!({
+            "nombre": format!("{NOMBRE} {nombre}"),
+            "descripcion": format!("Una {nombre} de prueba"),
+            "precio_venta": { "centimos": centimos, "moneda": "EUR" },
+            "impuesto": impuesto,
+        });
+        if let (Some(c), Some(x)) = (cuerpo.as_object_mut(), extra.as_object()) {
+            c.extend(x.clone());
+        }
+        let r = e
+            .pedir(
+                Method::POST,
+                "/api/v1/catalogo/articulos",
+                Some(&compras),
+                Some(cuerpo),
+            )
+            .await;
+        assert_eq!(r.status, StatusCode::CREATED, "{}", r.cuerpo);
+        articulos.push(id(&r.cuerpo));
+    }
+    let (taza, lampara, jarra) = (
+        articulos[0].clone(),
+        articulos[1].clone(),
+        articulos[2].clone(),
+    );
+
+    // --- Un almacén con 5 tazas.
+    let r = e
+        .pedir(
+            Method::POST,
+            "/api/v1/almacen/almacenes",
+            Some(&jefe),
+            Some(json!({
+                "codigo": format!("{CODIGO}-1"),
+                "nombre": "Centro logístico de prueba",
+                "direccion": {
+                    "linea1": format!("{CALLE} almacén"),
+                    "codigo_postal": "29001",
+                    "localidad": "Málaga",
+                    "provincia": "Málaga",
+                },
+            })),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.cuerpo);
+    let almacen = id(&r.cuerpo);
+    let r = e
+        .pedir(
+            Method::POST,
+            "/api/v1/almacen/movimientos",
+            Some(&mozo),
+            Some(json!({
+                "articulo_id": taza,
+                "almacen_id": almacen,
+                "tipo": "entrada",
+                "cantidad": 5,
+            })),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.cuerpo);
+
+    // --- Ficha de cliente de Ana, vinculada a su cuenta.
+    let r = e
+        .pedir(
+            Method::POST,
+            "/api/v1/terceros/clientes",
+            Some(&ventas),
+            Some(json!({
+                "tipo": "particular",
+                "nombre": "Ana",
+                "apellidos": "Prueba Marketplace",
+                "documento_fiscal": "65432109F",
+                "email": e.externo("ana"),
+                "telefono": "600 000 301",
+                "direccion": {
+                    "linea1": format!("{CALLE} Ana"),
+                    "codigo_postal": "28001",
+                    "localidad": "Madrid",
+                    "provincia": "Madrid",
+                },
+            })),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.cuerpo);
+    let cliente_ana = id(&r.cuerpo);
+    // [PROVISIONAL] El registro propio del cliente (PI-68) aún no vincula la cuenta.
+    sqlx::query("UPDATE terceros_cliente SET usuario_id = ? WHERE id = ?")
+        .bind(usuario_ana.parse::<u64>().expect("número"))
+        .bind(cliente_ana.parse::<u64>().expect("número"))
+        .execute(&e.pool)
+        .await
+        .expect("vincula");
+
+    // --- Escaparate público, sin sesión: precio, impuesto y disponibilidad.
+    let r = e
+        .pedir(
+            Method::GET,
+            &format!("{escaparate}?q=Prueba%20API%20marketplace&tam=10"),
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["total"], 3, "{}", r.cuerpo);
+    let buscar = |articulo: &str| {
+        r.cuerpo["datos"]
+            .as_array()
+            .expect("datos")
+            .iter()
+            .find(|a| a["id"] == articulo)
+            .cloned()
+            .expect("en el escaparate")
+    };
+    let a = buscar(&taza);
+    assert_eq!(
+        a["precio_venta"],
+        json!({ "centimos": 1250, "moneda": "EUR" })
+    );
+    assert_eq!(a["porcentaje_impuesto"], 21.0);
+    assert_eq!(a["existencias"], 5);
+    assert_eq!(a["disponible"], true);
+    assert_eq!(a["origen_stock"], "almacen_propio");
+    let a = buscar(&lampara);
+    assert_eq!(a["existencias"], Value::Null);
+    assert_eq!(a["disponible"], true);
+    let a = buscar(&jarra);
+    assert_eq!(a["existencias"], 0);
+    assert_eq!(a["disponible"], false);
+
+    let r = e
+        .pedir(Method::GET, &format!("{escaparate}/{taza}"), None, None)
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["descripcion"], "Una taza de prueba");
+    for ruta in [
+        format!("{escaparate}/abc"),
+        format!("{escaparate}/999999999"),
+    ] {
+        let r = e.pedir(Method::GET, &ruta, None, None).await;
+        assert_eq!(r.status, StatusCode::NOT_FOUND, "{ruta}");
+    }
+    let r = e
+        .pedir(Method::GET, &format!("{escaparate}?tam=0"), None, None)
+        .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(r.cuerpo["campo"], "tam");
+
+    // --- Comprar: sin sesión 401, personal sin el permiso 403, cliente sin ficha 409.
+    let carrito = json!({
+        "lineas": [
+            { "articulo_id": taza, "cantidad": 1 },
+            { "articulo_id": lampara, "cantidad": 1 },
+            { "articulo_id": taza, "cantidad": 1 },
+        ],
+        "direccion_entrega_id": null,
+    });
+    let r = e
+        .pedir(Method::POST, compras_ruta, None, Some(carrito.clone()))
+        .await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+    let r = e
+        .pedir(
+            Method::POST,
+            compras_ruta,
+            Some(&ventas),
+            Some(carrito.clone()),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.cuerpo);
+    let r = e
+        .pedir(
+            Method::POST,
+            compras_ruta,
+            Some(&luis),
+            Some(carrito.clone()),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.cuerpo);
+
+    // --- Datos no válidos: 422 con el campo; nada queda a medias.
+    for (cuerpo, campo) in [
+        (json!({ "lineas": [] }), "lineas"),
+        (
+            json!({ "lineas": [{ "articulo_id": taza, "cantidad": 6 }] }),
+            "lineas",
+        ),
+        (
+            json!({ "lineas": [{ "articulo_id": jarra, "cantidad": 1 }] }),
+            "lineas",
+        ),
+        (
+            json!({ "lineas": [{ "articulo_id": "999999999", "cantidad": 1 }] }),
+            "lineas",
+        ),
+        (
+            json!({ "lineas": [{ "articulo_id": "abc", "cantidad": 1 }] }),
+            "lineas",
+        ),
+        (
+            json!({ "lineas": [{ "articulo_id": taza, "cantidad": 0 }] }),
+            "lineas",
+        ),
+        (
+            json!({
+                "lineas": [{ "articulo_id": taza, "cantidad": 1 }],
+                "direccion_entrega_id": "999999999",
+            }),
+            "direccion_entrega_id",
+        ),
+    ] {
+        let r = e
+            .pedir(Method::POST, compras_ruta, Some(&ana), Some(cuerpo))
+            .await;
+        assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.cuerpo);
+        assert_eq!(r.cuerpo["campo"], campo, "{}", r.cuerpo);
+    }
+
+    // --- Compra confirmada: pedido (canal marketplace) y orden de envío en la misma operación.
+    // Taza: 2 × 12,50 = 25,00 + 21 % = 30,25. Lámpara: 8,00 + 10 % = 8,80. Total: 39,05.
+    let r = e
+        .pedir(
+            Method::POST,
+            compras_ruta,
+            Some(&ana),
+            Some(carrito.clone()),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.cuerpo);
+    let pedido_codigo = r.cuerpo["pedido_codigo"]
+        .as_str()
+        .expect("pedido")
+        .to_string();
+    let orden_codigo = r.cuerpo["orden_codigo"]
+        .as_str()
+        .expect("orden")
+        .to_string();
+    assert!(pedido_codigo.starts_with("PED-"), "{pedido_codigo}");
+    assert!(orden_codigo.starts_with("ENV-"), "{orden_codigo}");
+    assert_eq!(
+        r.cuerpo["total"],
+        json!({ "centimos": 3905, "moneda": "EUR" })
+    );
+    assert!(
+        r.cuerpo["plazo_entrega"]
+            .as_str()
+            .is_some_and(|p| p.len() == 10)
+    );
+
+    let (canal, lineas): (String, i64) = sqlx::query_as(
+        "SELECT CAST(p.canal AS CHAR), (SELECT COUNT(*) FROM pedidos_linea l \
+         WHERE l.pedido_id = p.id) FROM pedidos_pedido p WHERE p.codigo = ?",
+    )
+    .bind(&pedido_codigo)
+    .fetch_one(&e.pool)
+    .await
+    .expect("pedido");
+    assert_eq!((canal.as_str(), lineas), ("marketplace", 2));
+    let (origen, almacen_orden, unidades, estado): (String, Option<u64>, u32, String) =
+        sqlx::query_as(
+            "SELECT CAST(origen AS CHAR), almacen_id, unidades, CAST(estado AS CHAR) \
+             FROM envios_orden WHERE codigo = ?",
+        )
+        .bind(&orden_codigo)
+        .fetch_one(&e.pool)
+        .await
+        .expect("orden");
+    assert_eq!(origen, "almacen_propio");
+    assert_eq!(almacen_orden.map(|a| a.to_string()), Some(almacen.clone()));
+    assert_eq!(unidades, 3);
+    assert_eq!(estado, "recibida");
+
+    // --- La gestión no puede registrar pedidos con canal marketplace.
+    let r = e
+        .pedir(
+            Method::POST,
+            "/api/v1/pedidos/pedidos",
+            Some(&ventas),
+            Some(json!({
+                "cliente_id": cliente_ana,
+                "canal": "marketplace",
+                "lineas": [{ "articulo_id": taza, "cantidad": 1 }],
+            })),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["campo"], "canal");
+
+    // --- Mis compras: la de Ana con el estado de su orden; Luis no tiene; personal 403.
+    let r = e.pedir(Method::GET, mis_compras, None, None).await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+    let r = e.pedir(Method::GET, mis_compras, Some(&ventas), None).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    let r = e.pedir(Method::GET, mis_compras, Some(&luis), None).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["total"], 0);
+    let r = e.pedir(Method::GET, mis_compras, Some(&ana), None).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["total"], 1, "{}", r.cuerpo);
+    let compra = &r.cuerpo["datos"][0];
+    assert_eq!(compra["pedido_codigo"], pedido_codigo.as_str());
+    assert_eq!(compra["orden_codigo"], orden_codigo.as_str());
+    assert_eq!(compra["estado_envio"], "recibida");
+    assert_eq!(compra["numero_lineas"], 2);
+    assert_eq!(compra["total"]["centimos"], 3905);
+    let r = e
+        .pedir(
+            Method::GET,
+            &format!("{mis_compras}?tam=500"),
+            Some(&ana),
+            None,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // --- Las existencias no se reservan todavía [PROVISIONAL · PI-120]: siguen las 5.
+    let r = e
+        .pedir(Method::GET, &format!("{escaparate}/{taza}"), None, None)
+        .await;
+    assert_eq!(r.cuerpo["existencias"], 5);
+
+    limpiar(&e).await;
+}

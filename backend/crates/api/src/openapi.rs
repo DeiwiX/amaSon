@@ -8,10 +8,12 @@ use crate::catalogo;
 use crate::contenidos;
 use crate::correo;
 use crate::docs;
+use crate::envios;
 use crate::error::Problema;
 use crate::estado::InfoModulo;
 use crate::eventos;
 use crate::ident;
+use crate::marketplace;
 use crate::notif;
 use crate::pedidos;
 use crate::puntos;
@@ -203,6 +205,10 @@ impl Modify for Seguridad {
         pedidos::eliminar_pedido,
         pedidos::listar_mis_pedidos,
         pedidos::consultar_mi_pedido,
+        marketplace::listar_escaparate,
+        marketplace::consultar_articulo,
+        marketplace::comprar,
+        marketplace::listar_mis_compras,
         almacen::listar_almacenes,
         almacen::crear_almacen,
         almacen::consultar_almacen,
@@ -217,7 +223,11 @@ impl Modify for Seguridad {
         almacen::registrar_movimiento,
         almacen::listar_alertas,
         almacen::atender_alerta,
-        almacen::fijar_umbral
+        almacen::fijar_umbral,
+        envios::listar_ordenes,
+        envios::consultar_orden,
+        envios::cambiar_estado_orden,
+        envios::seguimiento_publico
     ),
     components(schemas(RespuestaSalud, InfoModulo, Problema, contenidos::ImagenContenido, eventos::MensajeEvento)),
     modifiers(&Seguridad),
@@ -232,7 +242,9 @@ impl Modify for Seguridad {
         (name = "notif", description = "Avisos del propio ERP a cada usuario: cambios de estado, cancelaciones, cambios de ruta y alertas (propuesta, ADR-0010)"),
         (name = "catalogo", description = "Catálogo de artículos: fichas, proveedores de cada artículo y tipos de impuesto (propuesta, ADR-0010)"),
         (name = "pedidos", description = "Pedidos comerciales desde la gestión y pedidos propios del panel del cliente (propuesta, ADR-0010)"),
-        (name = "almacen", description = "Almacenes y ubicaciones, existencias, movimientos y alertas de existencias bajas (propuesta, ADR-0010)")
+        (name = "almacen", description = "Almacenes y ubicaciones, existencias, movimientos y alertas de existencias bajas (propuesta, ADR-0010)"),
+        (name = "envios", description = "Órdenes de envío de Logística y seguimiento público por número de pedido [PROPUESTA · RL2] (propuesta, ADR-0010)"),
+        (name = "marketplace", description = "Escaparate público y compras del cliente en el Marketplace [PROPUESTA · RL2] (propuesta, ADR-0010)")
     )
 )]
 pub struct DocApi;

@@ -1,0 +1,154 @@
+//! Interfaz pública de pedidos para otros módulos (ADR-0004).
+//!
+//! El Marketplace no escribe en las tablas `pedidos_*`: registra aquí el pedido comercial de cada
+//! compra confirmada (RF-142, RF-143) y consulta los de su comprador. Estas funciones no comprueban
+//! permisos: las llama el caso de uso del otro módulo, que ya ha comprobado los suyos, y se
+//! ejecutan dentro de su transacción.
+//!
+//! El pedido sigue siendo un pedido comercial (RF-18, RN-22): la orden de envío la crea `envios`
+//! aparte y cita al pedido.
+
+use ident::interfaz as ident_if;
+use nucleo::Resultado;
+use nucleo::auditoria::{self, Accion, Apunte};
+use serde_json::json;
+use sqlx::MySqlConnection;
+
+use crate::dominio::{Canal, ImportesLinea, sumar};
+use crate::gestion::{
+    ENTIDAD, LineaNueva, ResumenPedido, cliente_que_compra, comprobar_direccion,
+    lineas_para_auditoria, preparar_lineas, resumenes,
+};
+use crate::repositorio::{self as repo, DatosPedido, FiltroPedidos};
+use crate::servicio::DEPARTAMENTO_PEDIDOS;
+use crate::{CODIGO, dominio};
+
+/// Línea de una compra del Marketplace: artículo y cantidad. El precio y el impuesto se copian
+/// del catálogo al registrar el pedido (RN-22); el comprador no los elige.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LineaMarketplace {
+    pub articulo_id: u64,
+    pub cantidad: u32,
+}
+
+/// Datos de un pedido que llega del Marketplace.
+#[derive(Debug, Clone)]
+pub struct PedidoMarketplace<'a> {
+    /// Ficha de cliente del comprador.
+    pub cliente_id: u64,
+    /// Una de las direcciones del cliente.
+    pub direccion_entrega_id: u64,
+    pub lineas: &'a [LineaMarketplace],
+}
+
+/// Pedido ya registrado.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PedidoCreado {
+    pub id: u64,
+    /// `PED-2026-000123`.
+    pub codigo: String,
+    pub moneda: String,
+    /// Base, impuestos y total del pedido, en céntimos.
+    pub importes: ImportesLinea,
+}
+
+/// Registra el pedido comercial de una compra confirmada en el Marketplace, con canal
+/// `marketplace` (RF-143, PI-10) **[PROPUESTA · RL2]**.
+///
+/// Aplica las mismas reglas que el alta desde la gestión: cliente de alta que compra en la
+/// distribución, dirección suya, artículos de alta en una sola moneda, y copia del precio y del
+/// impuesto actuales de cada artículo (RF-18, RN-22). Deja su apunte en la auditoría (RF-106) con
+/// el usuario que compra.
+pub async fn crear_pedido_marketplace(
+    conexion: &mut MySqlConnection,
+    datos: &PedidoMarketplace<'_>,
+    creado_por: u64,
+) -> Resultado<PedidoCreado> {
+    let cliente = cliente_que_compra(conexion, datos.cliente_id).await?;
+    comprobar_direccion(conexion, cliente.id, Some(datos.direccion_entrega_id)).await?;
+    let lineas: Vec<LineaNueva> = datos
+        .lineas
+        .iter()
+        .map(|l| LineaNueva {
+            articulo_id: l.articulo_id,
+            cantidad: l.cantidad,
+            descuento_pct: None,
+        })
+        .collect();
+    let (lineas, moneda) = preparar_lineas(conexion, &lineas).await?;
+    let canal = Canal::Marketplace.como_texto();
+    let (id, codigo, momento) = repo::crear_pedido(
+        conexion,
+        &DatosPedido {
+            cliente_id: cliente.id,
+            canal,
+            direccion_entrega_id: Some(datos.direccion_entrega_id),
+            moneda: &moneda,
+            observaciones: None,
+        },
+        creado_por,
+    )
+    .await?;
+    repo::crear_lineas(conexion, id, &lineas, creado_por).await?;
+    let importes = sumar(
+        &lineas
+            .iter()
+            .map(|l| {
+                dominio::importes_linea(
+                    l.cantidad,
+                    l.precio_unitario_cent,
+                    i64::from(l.descuento_centesimas),
+                    l.porcentaje_centesimas,
+                )
+            })
+            .collect::<Vec<_>>(),
+    );
+    let departamento = ident_if::id_de_departamento(conexion, DEPARTAMENTO_PEDIDOS).await?;
+    auditoria::registrar(
+        conexion,
+        &Apunte::new(CODIGO, Accion::Alta, ENTIDAD)
+            .con_usuario(creado_por)
+            .con_entidad_id(id)
+            .con_departamento(departamento)
+            .con_despues(json!({
+                "codigo": codigo,
+                "cliente_id": cliente.id,
+                "momento": momento.to_rfc3339(),
+                "canal": canal,
+                "direccion_entrega_id": datos.direccion_entrega_id,
+                "moneda": moneda,
+                "lineas": lineas_para_auditoria(&lineas),
+            })),
+    )
+    .await?;
+    Ok(PedidoCreado {
+        id,
+        codigo,
+        moneda,
+        importes,
+    })
+}
+
+/// Página de pedidos de un cliente, del más reciente al más antiguo, y el total que cumple el
+/// filtro. Con `canal`, solo los de ese canal (el Marketplace pide los suyos).
+pub async fn pedidos_de_cliente(
+    conexion: &mut MySqlConnection,
+    cliente_id: u64,
+    canal: Option<Canal>,
+    limite: u32,
+    desplazamiento: u64,
+) -> Resultado<(Vec<ResumenPedido>, u64)> {
+    let clientes = [cliente_id];
+    let (filas, total) = repo::listar_pedidos(
+        conexion,
+        &FiltroPedidos {
+            canal: canal.map(Canal::como_texto),
+            clientes: Some(&clientes),
+            limite,
+            desplazamiento,
+            ..FiltroPedidos::default()
+        },
+    )
+    .await?;
+    Ok((resumenes(conexion, filas).await?, total))
+}

@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS catalogo_articulo (
     alto_mm                      INT UNSIGNED NULL,
     gestiona_stock               BOOLEAN NOT NULL DEFAULT TRUE COMMENT 'amaSón puede comprar stock propio (PI-16).',
     stock_minimo                 INT UNSIGNED NULL COMMENT 'Umbral de aviso; si es nulo se usa el parámetro (50 por defecto, PI-100).',
+    origen_stock                 ENUM('almacen_propio','vendedor') NOT NULL DEFAULT 'almacen_propio' COMMENT 'De dónde sale la mercancía al venderla en el Marketplace (HU-21) [PROVISIONAL · PI-120].',
     codigo_origen                VARCHAR(40) NULL COMMENT 'Migración (RF-06).',
     estado                       ENUM('alta','baja') NOT NULL DEFAULT 'alta' COMMENT 'Baja lógica: una baja admite alta posterior (PI-98).',
     fecha_alta                   DATE NOT NULL DEFAULT (CURRENT_DATE) COMMENT 'Fecha de alta.',

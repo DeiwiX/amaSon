@@ -159,6 +159,8 @@ pub struct FilaArticulo {
     pub alto_mm: Option<u32>,
     pub gestiona_stock: bool,
     pub stock_minimo: Option<u32>,
+    /// `almacen_propio` o `vendedor` (HU-21) **[PROVISIONAL · PI-120]**.
+    pub origen_stock: String,
     pub estado: String,
     pub fecha_alta: NaiveDate,
     pub fecha_baja: Option<NaiveDate>,
@@ -169,7 +171,7 @@ const SELECT_ARTICULO: &str = "SELECT a.id, a.codigo, a.ean, a.nombre, a.descrip
      a.fabricante, a.precio_venta_cent, a.moneda, a.tipo_impuesto_id, \
      t.codigo AS impuesto_codigo, CAST(ROUND(t.porcentaje * 100) AS SIGNED) AS porcentaje_centesimas, \
      a.peso_g, a.largo_mm, a.ancho_mm, a.alto_mm, a.gestiona_stock, a.stock_minimo, \
-     CAST(a.estado AS CHAR) AS estado, a.fecha_alta, a.fecha_baja, a.motivo_baja \
+     CAST(a.origen_stock AS CHAR) AS origen_stock, CAST(a.estado AS CHAR) AS estado, a.fecha_alta, a.fecha_baja, a.motivo_baja \
      FROM catalogo_articulo a JOIN catalogo_tipo_impuesto t ON t.id = a.tipo_impuesto_id";
 
 /// Un artículo por su identificador; con `bloquear`, la fila queda bloqueada hasta el final de
