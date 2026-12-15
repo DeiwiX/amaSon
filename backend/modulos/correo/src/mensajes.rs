@@ -119,6 +119,17 @@ pub enum Recepcion {
     Duplicado,
 }
 
+/// Correo de fuera que se copia a los rangos superiores ([`ServicioCorreo::copiar_a_responsables`]).
+struct CopiaResponsables<'a> {
+    remitente: &'a str,
+    nombre: &'a str,
+    para: &'a str,
+    asunto: &'a str,
+    cuerpo: &'a str,
+    /// Solicitud de colaboración que ha abierto, si el remitente no está registrado.
+    solicitud: Option<u64>,
+}
+
 /// Correos de una carpeta.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TotalCarpeta {
@@ -815,7 +826,7 @@ impl ServicioCorreo {
             } else {
                 cuerpo
             };
-            ServicioTerceros::new(self.pool.clone())
+            let solicitud = ServicioTerceros::new(self.pool.clone())
                 .recibir_correo_de_no_registrado(&CorreoDeNoRegistrado {
                     nombre,
                     email: &remitente,
@@ -826,6 +837,18 @@ impl ServicioCorreo {
                     texto: &cuerpo,
                 })
                 .await?;
+            self.copiar_a_responsables(
+                &CopiaResponsables {
+                    remitente: &remitente,
+                    nombre,
+                    para: &para,
+                    asunto: &asunto,
+                    cuerpo: &cuerpo,
+                    solicitud: Some(solicitud),
+                },
+                cabeceras,
+            )
+            .await?;
             return Ok(Recepcion::Solicitud);
         }
         let (buzon, nombre_destino) = match (destinatario, departamento) {
@@ -837,7 +860,22 @@ impl ServicioCorreo {
                 };
                 (b, nombre)
             }
-            (None, None) => return Ok(Recepcion::SinDestinatario),
+            (None, None) => {
+                drop(tx);
+                self.copiar_a_responsables(
+                    &CopiaResponsables {
+                        remitente: &remitente,
+                        nombre,
+                        para: &para,
+                        asunto: &asunto,
+                        cuerpo: &cuerpo,
+                        solicitud: None,
+                    },
+                    cabeceras,
+                )
+                .await?;
+                return Ok(Recepcion::SinDestinatario);
+            }
         };
         if !activo(&buzon) {
             return Ok(Recepcion::SinDestinatario);
@@ -937,6 +975,103 @@ impl ServicioCorreo {
         } else {
             Recepcion::Entregado
         })
+    }
+
+    /// Deja una copia del correo de fuera en la bandeja de entrada de los rangos superiores:
+    /// quien tiene `terceros.solicitudes_ver` (administración y jefes de departamento, PI-89) y
+    /// los superadministradores. Pedido del usuario (13 dic 2026: «se redirige automáticamente a
+    /// admins, superadmin o jefes»; 15 dic 2026: «los roles altos los reciban»).
+    ///
+    /// Se usa con el correo de un remitente no registrado (además de abrir la solicitud, RF-98)
+    /// y con el de un colaborador que no va a ningún buzón. La copia lleva un aviso de por qué le
+    /// llega; los adjuntos de un desconocido no se copian. **[PROPUESTA]** Incluye al
+    /// superadministrador, que no recibe los avisos de grupo de `notif`. Devuelve cuántas copias
+    /// ha dejado.
+    async fn copiar_a_responsables(
+        &self,
+        copia: &CopiaResponsables<'_>,
+        cabeceras: &Cabeceras,
+    ) -> Resultado<u32> {
+        let mut tx = self.pool.begin().await?;
+        let mut ids =
+            interfaz::usuarios_con_permiso(&mut tx, terceros::permiso::SOLICITUDES_VER, None)
+                .await?;
+        ids.extend(interfaz::superadministradores(&mut tx).await?);
+        ids.sort_unstable();
+        ids.dedup();
+
+        let message_id = match cabeceras
+            .message_id
+            .as_deref()
+            .and_then(dominio::message_id)
+        {
+            Some(m) => m,
+            None => nuevo_message_id()?,
+        };
+        let (prefijo, aviso) = match copia.solicitud {
+            Some(n) => (
+                format!("[Solicitud nº {n}] "),
+                format!(
+                    "[Correo de fuera para {}. Quien escribe todavía no es colaborador: ha abierto la solicitud de colaboración nº {n}, que puedes aceptar o rechazar en Solicitudes (RF-98). Te llega porque te toca revisarla.]",
+                    copia.para
+                ),
+            ),
+            None => (
+                "[Sin destinatario] ".to_string(),
+                format!(
+                    "[Correo de fuera para {}, que no es de ningún trabajador ni buzón de departamento. Te llega porque te toca revisarlo.]",
+                    copia.para
+                ),
+            ),
+        };
+        let asunto: String = format!("{prefijo}{}", copia.asunto)
+            .chars()
+            .take(dominio::MAXIMO_ASUNTO)
+            .collect();
+        let cuerpo = con_aviso(copia.cuerpo, &aviso);
+
+        let mut copias = 0;
+        for id in ids {
+            let Some(t) = interfaz::trabajador_por_id(&mut tx, id).await? else {
+                continue;
+            };
+            let buzon = asegurar_buzon(&mut tx, &t, t.id).await?;
+            if !activo(&buzon) || repo::existe_message_id(&mut tx, buzon.id, &message_id).await? {
+                continue;
+            }
+            let hilo = repo::hilo_de_referencias(&mut tx, buzon.id, &cabeceras.referencias)
+                .await?
+                .unwrap_or_else(|| message_id.clone());
+            let mensaje = repo::crear_mensaje(
+                &mut tx,
+                &DatosMensaje {
+                    buzon_id: buzon.id,
+                    sentido: ENTRANTE,
+                    message_id: &message_id,
+                    hilo_id: &hilo,
+                    asunto: &asunto,
+                    cuerpo: &cuerpo,
+                    momento: Utc::now(),
+                    carpeta: Carpeta::Entrada.como_texto(),
+                    leido: false,
+                    puntuacion_spam: None,
+                    creado_por: None,
+                },
+            )
+            .await?;
+            repo::crear_participantes(
+                &mut tx,
+                mensaje,
+                &[
+                    ("de", copia.remitente, Some(copia.nombre)),
+                    ("para", copia.para, None),
+                ],
+            )
+            .await?;
+            copias += 1;
+        }
+        tx.commit().await?;
+        Ok(copias)
     }
 
     /// Cuántos correos hay en cada carpeta del buzón, y cuántos sin leer

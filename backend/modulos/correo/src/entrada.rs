@@ -392,9 +392,13 @@ impl ServicioCorreo {
 
     /// La primera dirección que es de un trabajador o de un buzón de departamento activo. Con
     /// una cuenta pública ([`crate::publica`]), también la que lleva la etiqueta de uno de ellos
-    /// o, sin etiqueta, el buzón general.
+    /// o, sin etiqueta, el buzón general. Si va a la cuenta pública pero no a ningún buzón
+    /// (etiqueta que no es de nadie, o sin etiqueta ni buzón general), se devuelve esa dirección
+    /// tal cual: el correo entra igualmente y lo reciben los rangos superiores (pedido del
+    /// usuario del 15 dic 2026), en lugar de quedarse en el servidor sin que nadie lo vea.
     async fn primera_direccion_interna(&self, direcciones: &[String]) -> Resultado<Option<String>> {
         let mut conexion = self.pool.acquire().await?;
+        let mut de_la_cuenta: Option<String> = None;
         for d in direcciones {
             if let Some(publica) = &self.publica
                 && let Some(destino) = publica.destino(d)
@@ -407,7 +411,10 @@ impl ServicioCorreo {
                 };
                 match interna {
                     Some(i) => return Ok(Some(i)),
-                    None => continue,
+                    None => {
+                        de_la_cuenta.get_or_insert_with(|| d.clone());
+                        continue;
+                    }
                 }
             }
             if interfaz::trabajador_por_correo(&mut conexion, d)
@@ -420,7 +427,7 @@ impl ServicioCorreo {
                 return Ok(Some(d.clone()));
             }
         }
-        Ok(None)
+        Ok(de_la_cuenta)
     }
 }
 

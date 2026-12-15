@@ -18,8 +18,11 @@ que añade una etiqueta con `+` a la cuenta (Gmail entrega en la cuenta todo lo 
 - **Recibir.** Cada `AMASON_CORREO_INTERVALO` segundos amaSón lee la bandeja de entrada de la
   cuenta por IMAP, mira la etiqueta y lo entrega en ese buzón con las reglas de siempre: lo de un
   colaborador validado o contacto de confianza llega al trabajador; lo de un desconocido va a la
-  cola de solicitudes (RF-98, RN-19, RN-20) y lo ven administración y jefes. Lo recogido sale de
-  la bandeja de entrada de Gmail (queda en «Todos»). Cada trabajador solo ve su buzón.
+  cola de solicitudes (RF-98, RN-19, RN-20) y además llega en copia a la bandeja de entrada de
+  los rangos superiores (administración, jefes de departamento y superadministración), con el
+  número de solicitud en el asunto. Lo que va a una etiqueta que no es de nadie, o a la cuenta
+  sin «+» sin buzón general, también les llega en copia («[Sin destinatario]»). Lo recogido sale
+  de la bandeja de entrada de Gmail (queda en «Todos»). Cada trabajador solo ve su buzón.
 - **Enviar.** Lo que un trabajador escribe a un colaborador sale por el SMTP de Gmail. Gmail no
   deja cambiar el remitente, así que va «De: Ana López `<amason.erp@gmail.com>`» con «Responder a:
   `amason.erp+ana.lopez@gmail.com`»: la respuesta vuelve al buzón de Ana.
@@ -35,9 +38,10 @@ Gmail permite unos 500 envíos al día con una cuenta gratuita: de sobra para la
 3. **Crea una contraseña de aplicación** en <https://myaccount.google.com/apppasswords> (nombre:
    «amaSón»). Son 16 letras; cópialas sin espacios. Es la única contraseña que verá amaSón y se
    puede revocar cuando quieras. **No la subas al repositorio ni la pegues en issues o PR.**
-4. **Evita que Gmail mande a spam lo de los colaboradores**: en Gmail, Configuración → Filtros →
-   Crear filtro, en «Para» pon la dirección de la cuenta, y marca «No enviar nunca a Spam».
-   (amaSón ya tiene su propio filtro, RF-99.)
+4. **Que no se pierda lo que Gmail tome por spam**: con `AMASON_IMAP_CARPETA=INBOX,[Gmail]/Spam`
+   amaSón recoge también la carpeta de spam de Gmail y decide con su propio filtro (RF-99).
+   Además, en Gmail: Configuración → Filtros → Crear filtro, en «Contiene las palabras» pon
+   `deliveredto:<la cuenta>`, y marca «No enviar nunca a Spam».
 5. **Rellena tu `.env`** (el de `despliegue/`, que no se sube) con:
 
    ```dotenv
@@ -54,6 +58,7 @@ Gmail permite unos 500 envíos al día con una cuenta gratuita: de sobra para la
    AMASON_IMAP_SEGURIDAD=tls          # puerto 993
    AMASON_IMAP_USUARIO=amason.erp.2dam@gmail.com
    AMASON_IMAP_CLAVE=<contraseña de aplicación>
+   AMASON_IMAP_CARPETA=INBOX,[Gmail]/Spam   # también lo que Gmail tome por spam
 
    AMASON_CORREO_INTERVALO=30
    ```

@@ -542,8 +542,8 @@ async fn cuenta_publica_con_etiquetas() {
     assert!(!datos.contains("@amason.example"), "{datos}");
 
     // La respuesta del socio llega a la dirección pública y entra en el buzón de quien escribió;
-    // la de un desconocido a la cuenta de Ana, en solicitudes; lo que va a la cuenta sin
-    // etiqueta y sin buzón general se deja en el servidor.
+    // la de un desconocido a la cuenta de Ana, en solicitudes y en copia a los rangos superiores;
+    // lo que va a la cuenta sin etiqueta y sin buzón general, en copia a los rangos superiores.
     let desconocido = e.externo("nuevo");
     let correos = vec![
         (
@@ -585,7 +585,7 @@ async fn cuenta_publica_con_etiquetas() {
         .recoger_pop3(&servidor(puerto_pop3), &almacen, &mut HashSet::new())
         .await
         .expect("recogida");
-    assert_eq!((resumen.recogidos, resumen.omitidos), (2, 1), "{resumen:?}");
+    assert_eq!((resumen.recogidos, resumen.omitidos), (3, 0), "{resumen:?}");
     let (hilo,): (Option<String>,) = sqlx::query_as(
         "SELECT m.hilo_id FROM correo_mensaje m JOIN correo_buzon b ON b.id = m.buzon_id \
          WHERE b.direccion = ? AND m.message_id = '<cta-respuesta@externo.example>'",
@@ -602,6 +602,36 @@ async fn cuenta_publica_con_etiquetas() {
             .await
             .expect("solicitud");
     assert_eq!(solicitudes, 1);
+
+    // El superadministrador (rangos superiores) recibe copia de los dos que no tenían a quién
+    // llegar; Ana, que no es rango superior, no recibe la del desconocido.
+    let asuntos_de = |direccion: String| {
+        let pool = e.pool.clone();
+        async move {
+            let filas: Vec<(String,)> = sqlx::query_as(
+                "SELECT m.asunto FROM correo_mensaje m JOIN correo_buzon b ON b.id = m.buzon_id \
+                 WHERE b.direccion = ? AND m.message_id IN \
+                 ('<cta-nuevo@externo.example>', '<cta-general@externo.example>') ORDER BY m.asunto",
+            )
+            .bind(direccion)
+            .fetch_all(&pool)
+            .await
+            .expect("copias");
+            filas.into_iter().map(|(a,)| a).collect::<Vec<_>>()
+        }
+    };
+    let del_raiz = asuntos_de(raiz.clone()).await;
+    assert_eq!(del_raiz.len(), 2, "{del_raiz:?}");
+    assert!(
+        del_raiz[0].starts_with("[Sin destinatario] Sin etiqueta"),
+        "{del_raiz:?}"
+    );
+    assert!(del_raiz[1].starts_with("[Solicitud nº "), "{del_raiz:?}");
+    assert!(
+        del_raiz[1].ends_with("] Queremos colaborar"),
+        "{del_raiz:?}"
+    );
+    assert!(asuntos_de(ana.to_lowercase()).await.is_empty());
 
     limpiar_extra(&e).await;
     e.limpiar().await;
