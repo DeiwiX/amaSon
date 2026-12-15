@@ -39,6 +39,11 @@ capitulos:
     fichas:
       - { id: terceros.clientes-y-proveedores, fichero: clientes-y-proveedores.md, titulo: "Dar de alta y gestionar clientes y proveedores", estado: borrador }
       - { id: terceros.solicitudes, fichero: solicitudes.md, titulo: "Revisar las solicitudes de colaboración", estado: borrador }
+  - id: logistica
+    titulo: Logística
+    carpeta: 10-logistica
+    fichas:
+      - { id: logistica.ordenes-de-envio, fichero: ordenes-de-envio.md, titulo: "Gestionar las órdenes de envío del Marketplace", estado: provisional }
   # Pendientes, según se entreguen las historias del backlog:
   - { id: acceso, titulo: "Entrar en la aplicación y cambiar la contraseña", carpeta: 03-acceso, estado: pendiente }
   - { id: panel, titulo: "Mi panel", carpeta: 04-panel, estado: pendiente }

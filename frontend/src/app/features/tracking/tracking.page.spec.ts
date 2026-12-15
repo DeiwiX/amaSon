@@ -4,7 +4,11 @@ import { provideRouter } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { provideApi } from '../../core/api/provide-api';
 import { MockBackend } from '../../core/mock/mock-backend';
-import { TrackingApi } from './tracking.api';
+import { AuthService } from '../../core/auth/auth.service';
+import { MOCK_PASSWORD } from '../../core/mock/mock-data';
+import { LIMITE_SEGUIMIENTO, MockEnvios } from '../../core/mock/mock-envios';
+import { EnviosApi } from '../logistica/envios.api';
+import { TrackingApi, aTracking } from './tracking.api';
 import { TrackingPage } from './tracking.page';
 
 const settle = () => new Promise((r) => setTimeout(r, 20));
@@ -68,5 +72,54 @@ describe('Seguimiento público por número de pedido (backend simulado)', () => 
     await settle();
     fixture.detectChanges();
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('No encontramos ningún pedido');
+  });
+  it('usa GET /envios/seguimiento y solo enseña código postal y localidad, nunca la dirección (RF-26, PI-71)', async () => {
+    const t = await firstValueFrom(TestBed.inject(TrackingApi).get('ped-2041'));
+    expect(t.orderNumber).toBe('PED-2041');
+    expect(t.trackingCode).toBe('ENV-2026-000003');
+    expect(t.destination.label).toBe('41010 Sevilla');
+    expect(JSON.stringify(t)).not.toContain('Calle Ejemplo');
+    expect(t.status).toMatchObject({ code: 'en_almacen', name: 'En preparación', final: false });
+    expect(t.events.map((e) => e.status)).toEqual(['registrado', 'en_almacen']);
+  });
+
+  it('refleja el cambio de estado que hace Logística en su bandeja (RF-144)', async () => {
+    const backend = TestBed.inject(MockBackend);
+    backend.reset();
+    await firstValueFrom(TestBed.inject(AuthService).login({ email: 'lucia.moreno@amason.es', password: MOCK_PASSWORD }));
+    await firstValueFrom(TestBed.inject(EnviosApi).cambiarEstado('3', 'en_transito', 'Nota interna de Logística'));
+    const t = await firstValueFrom(TestBed.inject(TrackingApi).get('PED-2041'));
+    expect(t.status).toMatchObject({ code: 'en_transito', name: 'En transporte' });
+    expect(t.events.at(-1)?.note).toBeNull();
+    backend.reset();
+  });
+
+  it('aTracking: una orden entregada es final y lleva la hora de entrega; sin extras el directo sale apagado', () => {
+    const t = aTracking({
+      numero_pedido: 'PED-1', orden_codigo: 'ENV-2026-000009', estado: 'entregada',
+      destino: { codigo_postal: '41001', localidad: 'Sevilla' }, plazo_entrega: '2026-12-18',
+      eventos: [{ estado: 'recibida', momento: '2026-12-15T09:00:00Z' }, { estado: 'entregada', momento: '2026-12-17T11:00:00Z' }],
+    });
+    expect(t.status).toEqual({ code: 'entregado', name: 'Entregada', final: true });
+    expect(t.deliveredAt).toBe('2026-12-17T11:00:00Z');
+    expect(t.estimatedDelivery).toBe('2026-12-18');
+    expect(t.live.enabled).toBe(false);
+    expect(t.notification.sent).toBe(false);
+    expect(t.authorization.canAuthorize).toBe(false);
+  });
+
+  it('aTracking: una incidencia no es final y una cancelación sí', () => {
+    const base = { numero_pedido: 'PED-1', orden_codigo: 'ENV-1', destino: { codigo_postal: '41001', localidad: 'Sevilla' }, plazo_entrega: null, eventos: [] };
+    expect(aTracking({ ...base, estado: 'incidencia' }).status).toEqual({ code: 'incidencia', name: 'Con incidencia', final: false });
+    expect(aTracking({ ...base, estado: 'cancelada' }).status.final).toBe(true);
+  });
+
+  it(`el seguimiento público responde 429 a partir de ${LIMITE_SEGUIMIENTO} consultas por minuto`, () => {
+    const envios = new MockEnvios();
+    const t0 = Date.parse('2026-12-15T10:00:00Z');
+    for (let i = 0; i < LIMITE_SEGUIMIENTO; i++) expect(envios.seguimiento('PED-2038', t0 + i).status).toBe(200);
+    expect(envios.seguimiento('PED-2038', t0 + LIMITE_SEGUIMIENTO).status).toBe(429);
+    // Pasado el minuto vuelve a responder.
+    expect(envios.seguimiento('PED-2038', t0 + 61_000).status).toBe(200);
   });
 });
