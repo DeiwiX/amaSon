@@ -6,7 +6,8 @@ import { Logo } from '../../shared/logo';
 /**
  * Pantalla «Servidor» de los ejecutables conectados (ADR-0014, ADR-0016) [PROVISIONAL · PI-72].
  * Normalmente no hace falta: la app prueba sola las direcciones del equipo del servidor en la red
- * local que deja `despliegue/arrancar-conectado.ps1`. Aquí se ve a cuál está conectada, se puede
+ * local que deja `despliegue/arrancar-conectado.ps1` y, si no responden, recorre la red en la que
+ * está el aparato (escritorio y Android). Aquí se ve a cuál está conectada, se puede
  * buscar otra vez o escribir una a mano (por ejemplo, http://192.168.1.20:8080).
  * Textos [PROVISIONAL] RF-139: pasarán a claves `servidor.*` cuando el componente los lea de /contenidos.
  */
@@ -33,7 +34,7 @@ export class ServidorPage {
     const ok = await this.servidor.descubrir();
     this.trabajando.set(false);
     if (ok) this.volver();
-    else this.error.set('No se encuentra el servidor. Comprueba que está arrancado en el equipo del servidor.');
+    else this.error.set('No se encuentra el servidor. Comprueba que está arrancado y que este aparato está en la misma red (wifi o punto de acceso) que el equipo del servidor.');
   }
 
   protected async guardar(e: Event): Promise<void> {

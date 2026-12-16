@@ -58,7 +58,7 @@ npm run permisos         # regenera los permisos desde la matriz aprobada
 | `core/auth/ident.models.ts` | Tipos del contrato real (`RespuestaSesionActual`, `Pagina<T>`, `Problema`…) |
 | `core/auth/auth.service.ts` | `POST/GET/DELETE /ident/sesion`, `cambiar-contrasena`, `GET /modulos`; usuario en una señal |
 | `core/auth/auth.interceptor.ts` | `withCredentials` en nuestra API (en los ejecutables conectados, `Authorization: Bearer` sin cookie); 401 → login; 409 con contraseña inicial → `/cambiar-contrasena` |
-| `core/api/servidor-conectado.ts` | Solo ejecutables conectados (ADR-0014, ADR-0016): busca el servidor de la red local al arrancar (manual, las del equipo del servidor en `conexion.local.json`, última buena, `127.0.0.1:8080`) y guarda el token |
+| `core/api/servidor-conectado.ts` | Solo ejecutables conectados (ADR-0014, ADR-0016): busca el servidor de la red local al arrancar (manual, las del equipo del servidor en `conexion.local.json`, última buena, `127.0.0.1:8080` y, si nada responde, su propia subred con la orden nativa `direcciones_locales` de `src-tauri`) y guarda el token |
 | `core/auth/app-modules.ts` | Opciones del menú por permiso y `IdentApi` (`/ident/usuarios`, `/ident/roles`) |
 | `core/auth/matriz-permisos.ts` | **Generado** por `npm run permisos` desde la matriz aprobada. No se edita a mano |
 | `core/api/api-error.ts` | Traduce el `Problema` del servidor (`codigo`, `campo`) a mensajes |

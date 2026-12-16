@@ -12,7 +12,12 @@ import { API_CONFIG } from './api-config';
  *   2. las del equipo del servidor (su nombre y su IP en la red local), que
  *      `despliegue/arrancar-conectado.ps1` deja en `conexion.local.json` y van dentro de la app;
  *   3. la última que funcionó;
- *   4. la del entorno (127.0.0.1:8080, el propio equipo).
+ *   4. la del entorno (127.0.0.1:8080, el propio equipo);
+ *   5. si ninguna responde, recorre la red en la que está el aparato (las 254 direcciones de su
+ *      subred, en el puerto del servidor). Así da igual en qué red esté (wifi del centro, punto de
+ *      acceso de un móvil u otro): basta con que el servidor y el aparato estén en la misma.
+ *      Solo en los ejecutables de escritorio y Android, que saben su propia IP (orden nativa
+ *      `direcciones_locales`); la web no puede saberla.
  */
 
 /** true si la sesión va por token (ejecutables conectados) y no por cookie. */
@@ -25,7 +30,10 @@ const CLAVE_MANUAL = 'amason.servidor.manual';
 const CLAVE_ULTIMO = 'amason.servidor.ultimo';
 /** Fichero que se mete en la app al compilar (public/conexion.local.json, fuera del repositorio). */
 const FICHERO_CONEXION = 'conexion.local.json';
-const ESPERA_MS = 6000;
+const ESPERA_MS = 4000;
+/** Al recorrer la red: espera por dirección y cuántas a la vez. */
+const ESPERA_RED_MS = 1200;
+const A_LA_VEZ = 32;
 
 export type EstadoServidor = 'buscando' | 'conectado' | 'sin-servidor';
 
@@ -71,6 +79,26 @@ export function direccionesDelFichero(cuerpo: unknown): string[] {
     .filter((d): d is string => d !== null);
 }
 
+/**
+ * Direcciones que hay que probar al recorrer la subred /24 de cada IP propia, en el puerto dado.
+ * Se salta la propia IP y las que no son IPv4 privadas o del rango de los puntos de acceso.
+ */
+export function direccionesDeLaSubred(ipsPropias: readonly string[], puerto: string): string[] {
+  const salida: string[] = [];
+  for (const ip of ipsPropias) {
+    const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(ip.trim());
+    if (!m) continue;
+    const [a, b, c, d] = m.slice(1).map(Number);
+    if ([a, b, c, d].some((n) => n > 255) || a === 127 || (a === 169 && b === 254)) continue;
+    for (let n = 1; n <= 254; n++) {
+      if (n === d) continue;
+      const dir = `http://${a}.${b}.${c}.${n}:${puerto}`;
+      if (!salida.includes(dir)) salida.push(dir);
+    }
+  }
+  return salida;
+}
+
 @Injectable({ providedIn: 'root' })
 export class ServidorConectado {
   private readonly config = inject(API_CONFIG);
@@ -102,7 +130,18 @@ export class ServidorConectado {
         return true;
       }
     }
-    // Ninguna responde: se deja la primera para que los errores digan a dónde se intentó.
+    // Ninguna responde: se busca en la red en la que está el aparato.
+    const puerto = puertoDe([...vistas][0] ?? this.porDefecto);
+    const enLaRed = await buscarEnLaRed(
+      direccionesDeLaSubred(await direccionesLocales(), puerto).filter((d) => !vistas.has(d)),
+    );
+    if (enLaRed) {
+      this.usar(enLaRed);
+      almacen()?.setItem(CLAVE_ULTIMO, enLaRed);
+      this.estado.set('conectado');
+      return true;
+    }
+    // Nada responde: se deja la primera para que los errores digan a dónde se intentó.
     this.usar([...vistas][0] ?? this.porDefecto);
     this.estado.set('sin-servidor');
     return false;
@@ -135,9 +174,45 @@ export class ServidorConectado {
   }
 }
 
-async function responde(direccion: string): Promise<boolean> {
+/** IP propias del aparato (orden nativa de Tauri). Vacío en la web o si falla. */
+async function direccionesLocales(): Promise<string[]> {
+  const tauri = (
+    globalThis as {
+      __TAURI_INTERNALS__?: { invoke?: (orden: string) => Promise<unknown> };
+    }
+  ).__TAURI_INTERNALS__;
+  if (typeof tauri?.invoke !== 'function') return [];
   try {
-    const r = await fetchConEspera(`${direccion}/api/v1/salud`, { cache: 'no-store' });
+    const ips = await tauri.invoke('direcciones_locales');
+    return Array.isArray(ips) ? ips.filter((ip): ip is string => typeof ip === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Prueba las direcciones por tandas y devuelve la primera que responde como servidor. */
+async function buscarEnLaRed(direcciones: readonly string[]): Promise<string | null> {
+  for (let i = 0; i < direcciones.length; i += A_LA_VEZ) {
+    const tanda = direcciones.slice(i, i + A_LA_VEZ);
+    const vivas = await Promise.all(tanda.map((d) => responde(d, ESPERA_RED_MS)));
+    const encontrada = tanda.find((_, n) => vivas[n]);
+    if (encontrada) return encontrada;
+  }
+  return null;
+}
+
+function puertoDe(direccion: string): string {
+  try {
+    const u = new URL(direccion);
+    return u.port || (u.protocol === 'https:' ? '443' : '80');
+  } catch {
+    return '8080';
+  }
+}
+
+async function responde(direccion: string, espera = ESPERA_MS): Promise<boolean> {
+  try {
+    const r = await fetchConEspera(`${direccion}/api/v1/salud`, { cache: 'no-store' }, espera);
     // 503 = el servidor responde pero la base de datos no: es el servidor, y el error se verá luego.
     if (r.status !== 200 && r.status !== 503) return false;
     const cuerpo = (await r.json()) as { version?: unknown };
@@ -147,8 +222,8 @@ async function responde(direccion: string): Promise<boolean> {
   }
 }
 
-function fetchConEspera(url: string, init: RequestInit = {}): Promise<Response> {
-  return fetch(url, { ...init, signal: AbortSignal.timeout(ESPERA_MS) });
+function fetchConEspera(url: string, init: RequestInit = {}, espera = ESPERA_MS): Promise<Response> {
+  return fetch(url, { ...init, signal: AbortSignal.timeout(espera) });
 }
 
 function origenDe(baseUrl: string): string {
