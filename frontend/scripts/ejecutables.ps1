@@ -28,6 +28,8 @@ if (-not (Test-Path (Join-Path $front 'public\conexion.local.json'))) {
 }
 $env:Path = "$HOME\.cargo\bin;$env:Path"
 
+# Ojo en las funciones que devuelven algo: lo que escribe el paso sale por la salida de la
+# funcion. Ahi hay que mandarlo a la pantalla con | Out-Host.
 function Invoke-Paso([scriptblock]$Paso) {
     & $Paso
     if ($LASTEXITCODE -ne 0) { throw "Ha fallado: $Paso" }
@@ -44,10 +46,13 @@ function Copy-Salida([string]$Origen, [string]$Carpeta, [string]$Nombre) {
 # mano en cada equipo con el instalador nuevo.
 function Get-ClaveFirma {
     $carpeta = New-Item -ItemType Directory -Force (Join-Path $HOME '.amason')
-    $clave = Join-Path $carpeta 'actualizador.key'
-    if (-not (Test-Path $clave)) {
+    $clave = Join-Path $carpeta.FullName 'actualizador.key'
+    # Sin la publica la pareja no sirve (por ejemplo, si se corto al crearla): se crea de nuevo.
+    if (-not (Test-Path $clave) -or -not (Test-Path "$clave.pub")) {
         Write-Host "Creando la clave de firma de las actualizaciones en $clave (no la subas a ningun sitio)."
-        Invoke-Paso { npm.cmd run tauri -- signer generate --ci -w $clave }
+        # Lo que escribe npm va a la pantalla y no a la salida de la funcion: si no, la funcion
+        # devolveria esas lineas junto con la ruta de la clave.
+        Invoke-Paso { npm.cmd run tauri -- signer generate --ci --force -w $clave } | Out-Host
     }
     return $clave
 }
