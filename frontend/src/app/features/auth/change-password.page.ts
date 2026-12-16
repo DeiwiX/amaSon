@@ -3,11 +3,13 @@ import { Router } from '@angular/router';
 import { toApiError } from '../../core/api/api-error';
 import { AuthService } from '../../core/auth/auth.service';
 import { Logo } from '../../shared/logo';
+import { ta, tieneEspaciosEnLosExtremos } from './acceso.textos';
 
 /**
  * Cambio de la contraseña propia (POST /api/v1/ident/sesion/cambiar-contrasena).
  * Obligatorio con la contraseña inicial: hasta entonces el servidor no deja hacer nada más.
- * Política del ADR-0009: entre 10 y 128 caracteres y distinta del correo.
+ * Política del ADR-0009: entre 10 y 128 caracteres, sin espacios al principio ni al final y distinta
+ * del correo.
  */
 @Component({
   selector: 'app-change-password-page',
@@ -54,6 +56,7 @@ export class ChangePasswordPage {
     const next = this.next();
     if (!this.current() || !next) return 'Escribe tu contraseña actual y la nueva.';
     if (next.length < 10 || next.length > 128) return 'La nueva contraseña debe tener entre 10 y 128 caracteres.';
+    if (tieneEspaciosEnLosExtremos(next)) return ta('cambio_clave.espacios');
     if (next.toLowerCase() === (this.auth.user()?.email ?? '').toLowerCase()) return 'La nueva contraseña no puede ser tu correo.';
     if (next !== this.repeat()) return 'Las dos contraseñas nuevas no coinciden.';
     return null;

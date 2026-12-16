@@ -278,7 +278,7 @@ pub struct RespuestaSesionActual {
 pub struct PeticionCambioContrasena {
     #[schema(format = Password)]
     pub contrasena_actual: String,
-    /// Entre 10 y 128 caracteres y distinta del correo.
+    /// Entre 10 y 128 caracteres, distinta del correo y sin espacios al principio ni al final.
     #[schema(format = Password)]
     pub contrasena_nueva: String,
 }
