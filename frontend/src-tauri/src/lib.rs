@@ -9,12 +9,15 @@
 //! para que la app conectada pueda buscar el servidor en su propia red (RNF-18). No envía nada ni
 //! abre puertos. El escritorio conectado (`--features conectado`) ve además
 //! `buscar_actualizacion` e `instalar_actualizacion`, que traen la versión nueva del propio
-//! servidor (ADR-0019).
+//! servidor (ADR-0019), y `servidor_propio`, `arrancar_servidor_propio` y `marcar_servidor`: en el
+//! equipo marcado como servidor, la app arranca el servidor que lleva dentro (ADR-0021).
 
 use std::net::{IpAddr, Ipv4Addr, UdpSocket};
 
 #[cfg(all(feature = "conectado", desktop))]
 mod actualizador;
+#[cfg(all(feature = "conectado", desktop))]
+mod servidor_propio;
 
 /// IPv4 de este aparato en las redes en las que está (wifi, cable o punto de acceso del móvil).
 ///
@@ -60,7 +63,10 @@ pub fn ejecutar() {
         .invoke_handler(tauri::generate_handler![
             direcciones_locales,
             actualizador::buscar_actualizacion,
-            actualizador::instalar_actualizacion
+            actualizador::instalar_actualizacion,
+            servidor_propio::servidor_propio,
+            servidor_propio::arrancar_servidor_propio,
+            servidor_propio::marcar_servidor
         ]);
     #[cfg(not(all(feature = "conectado", desktop)))]
     let constructor = constructor.invoke_handler(tauri::generate_handler![direcciones_locales]);

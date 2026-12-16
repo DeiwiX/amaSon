@@ -30,5 +30,6 @@ respondidas por el responsable del proyecto, y plan técnico del backend v0.1. L
 | [0018](0018-avisos-logistica-por-http-firmado.md) | Avisos de Logística al Marketplace por HTTP firmado, con bandeja de salida y reintentos | Aceptado, provisional (PI-122) |
 | [0019](0019-actualizacion-del-escritorio.md) | La aplicación de escritorio se actualiza sola desde el servidor de la red local; fuera los ejecutables de demostración | Aceptado, provisional (PI-72) |
 | [0020](0020-documentos-en-disco.md) | Los ficheros de la gestión documental se guardan en el disco del servidor (sustituye D-08, MinIO) | Aceptado |
+| [0021](0021-servidor-dentro-de-la-app.md) | El servidor va dentro de la app de escritorio y lo arranca el equipo marcado como servidor (fuera el `.bat`) | Aceptado, provisional (PI-72) |
 
 Pendientes de redactar cuando se aborden: sincronización sin conexión.

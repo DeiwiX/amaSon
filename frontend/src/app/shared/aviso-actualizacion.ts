@@ -1,105 +1,77 @@
-import { ChangeDetectionStrategy, Component, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { Actualizacion } from '../core/api/actualizacion';
 
-/** Segundos que se espera antes de instalar sola la versión nueva. */
-const CUENTA_ATRAS = 10;
-
 /**
- * Aviso de versión nueva del ejecutable de escritorio conectado (ADR-0019) [PROVISIONAL · PI-72].
- * Se instala sola tras una cuenta atrás, salvo que se pulse «Más tarde» (se volverá a ofrecer al
- * abrir la app). Textos en el código hasta que el backend sirva `/contenidos` en esta pantalla:
- * [PROVISIONAL · RF-139], claves `actualizacion.*`.
+ * Pantalla de actualización del ejecutable de escritorio conectado (ADR-0019) [PROVISIONAL ·
+ * PI-72]. Si al abrir la app hay una versión nueva, la tapa mientras se instala; después la app se
+ * vuelve a abrir sola. Si falla, se puede seguir con la versión instalada. Textos en el código
+ * hasta que el backend sirva `/contenidos` en esta pantalla: [PROVISIONAL · RF-139], claves
+ * `actualizacion.*`.
  */
 @Component({
   selector: 'app-aviso-actualizacion',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @switch (act.estado().tipo) {
-      @case ('disponible') {
-        <div
-          class="aviso anim-fade-up"
-          role="alertdialog"
-          aria-live="assertive"
-          aria-label="Versión nueva de amaSón"
-        >
-          <span>
-            Hay una versión nueva de amaSón ({{ version() }}). Se instalará en {{ segundos() }} s y
-            la app se volverá a abrir.
-          </span>
-          <button type="button" class="principal" (click)="act.instalar()">Actualizar ahora</button>
-          <button type="button" (click)="act.descartar()">Más tarde</button>
-        </div>
-      }
       @case ('instalando') {
-        <div class="aviso" role="status" aria-live="polite">
-          <span
-            >Instalando la versión {{ version() }}… La app se cerrará y se volverá a abrir
-            sola.</span
-          >
+        <div class="fondo" role="status" aria-live="polite">
+          <div class="caja">
+            <strong>Actualizando amaSón a la versión {{ version() }}…</strong>
+            <span>La aplicación se cerrará y se volverá a abrir sola en unos segundos.</span>
+          </div>
         </div>
       }
       @case ('error') {
-        <div class="aviso" role="alert">
-          <span>No se ha podido actualizar: {{ mensaje() }}</span>
-          <button type="button" (click)="act.descartar()">Cerrar</button>
+        <div class="fondo" role="alertdialog" aria-label="No se ha podido actualizar">
+          <div class="caja">
+            <strong>No se ha podido actualizar amaSón</strong>
+            <span>{{ mensaje() }}</span>
+            <button type="button" (click)="act.descartar()">Seguir con esta versión</button>
+          </div>
         </div>
       }
     }
   `,
   styles: `
-    .aviso {
+    .fondo {
       position: fixed;
-      left: 50%;
-      transform: translateX(-50%);
-      top: 16px;
-      z-index: 50;
+      inset: 0;
+      z-index: 100;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background: rgba(16, 41, 77, 0.92);
+    }
+    .caja {
       display: flex;
-      align-items: center;
+      flex-direction: column;
       gap: 12px;
-      max-width: min(720px, calc(100vw - 24px));
-      padding: 12px 12px 12px 16px;
-      border-radius: 12px;
-      background: var(--navy);
-      color: #fff;
+      max-width: 460px;
+      padding: 24px;
+      border-radius: 16px;
+      background: #fff;
+      color: var(--navy);
+      text-align: center;
       box-shadow: var(--sh-2, 0 8px 24px rgba(16, 41, 77, 0.3));
-      font-size: 14px;
+    }
+    strong {
+      font-size: 18px;
     }
     button {
-      border: 1px solid rgba(255, 255, 255, 0.5);
-      background: transparent;
-      color: #fff;
+      align-self: center;
+      border: 0;
       border-radius: 8px;
-      padding: 6px 12px;
+      padding: 8px 16px;
       cursor: pointer;
-      white-space: nowrap;
       font: inherit;
-    }
-    button.principal {
-      background: var(--orange);
-      border-color: var(--orange);
       font-weight: 700;
+      background: var(--orange);
+      color: #fff;
     }
   `,
 })
 export class AvisoActualizacion {
   protected readonly act = inject(Actualizacion);
-  protected readonly segundos = signal(CUENTA_ATRAS);
-
-  constructor() {
-    effect((onCleanup) => {
-      if (this.act.estado().tipo !== 'disponible') return;
-      this.segundos.set(CUENTA_ATRAS);
-      const t = setInterval(() => {
-        const quedan = this.segundos() - 1;
-        this.segundos.set(quedan);
-        if (quedan <= 0) {
-          clearInterval(t);
-          void this.act.instalar();
-        }
-      }, 1000);
-      onCleanup(() => clearInterval(t));
-    });
-  }
 
   protected version(): string {
     const e = this.act.estado();
