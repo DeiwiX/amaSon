@@ -1,5 +1,7 @@
 //! Montaje del router y rutas transversales del núcleo.
 
+use std::path::PathBuf;
+
 use axum::extract::{DefaultBodyLimit, State};
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
@@ -31,10 +33,24 @@ pub fn router(estado: EstadoApp) -> Router {
 /// Construye el router completo de la API con los límites de peticiones indicados
 /// (QA-01, QA-02). El servidor los lee de la configuración; las pruebas pueden quitarlos.
 pub fn router_con_limites(estado: EstadoApp, limites: LimitesPeticiones) -> Router {
+    router_completo(estado, limites, None)
+}
+
+/// Como [`router_con_limites`] y, si se indica el directorio de actualizaciones, con las rutas
+/// `/api/v1/app/escritorio` que reparten la versión nueva de la aplicación de escritorio
+/// conectada (ADR-0019) [PROVISIONAL · PI-72]. Es el que monta el servidor.
+pub fn router_completo(
+    estado: EstadoApp,
+    limites: LimitesPeticiones,
+    directorio_actualizaciones: Option<PathBuf>,
+) -> Router {
     let mut v1 = Router::new()
         .route("/salud", get(salud))
         .route("/modulos", get(modulos))
         .route("/eventos", get(crate::eventos::abrir_canal));
+    if let Some(directorio) = directorio_actualizaciones {
+        v1 = v1.nest("/app", crate::actualizaciones::rutas(directorio));
+    }
     // Textos e imágenes de la aplicación (RF-139): tablas del núcleo, siempre presentes. Su
     // gestión necesita sesión y permisos, así que solo existe con `ident` activo.
     v1 = v1.nest(

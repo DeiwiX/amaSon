@@ -186,7 +186,12 @@ async fn servir(cfg: Configuracion) -> Resultado<()> {
 
     // Con la dirección del cliente, para anotarla en la auditoría (RF-106) y para el límite de
     // peticiones por IP (QA-01, QA-02).
-    let mut router = api::router_con_limites(estado, limites);
+    // Con la versión nueva de la app de escritorio conectada (ADR-0019).
+    let mut router = api::router_completo(
+        estado,
+        limites,
+        Some(cfg.directorio_actualizaciones.clone()),
+    );
     // Aplicaciones Tauri y ejecutable web, que llaman desde otro origen (ADR-0014).
     if let Some(cors) = api::cors::capa(&cfg.cors_origenes) {
         tracing::info!(

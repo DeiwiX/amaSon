@@ -14,13 +14,17 @@
 #      por ;), las deja en ese orden y en conexion automatica: si la primera no esta, Windows salta
 #      a la siguiente.
 #   4. Arranca el servidor (backend\, con su .env) si no esta ya en marcha y abre la aplicacion de
-#      escritorio conectada, si esta compilada.
+#      escritorio, si esta instalada o compilada.
+#   5. En otra ventana, vigila main (despliegue\vigilar-main.ps1, ADR-0019): si cambia la
+#      aplicacion, recompila el instalador de escritorio y lo deja en el servidor, y los demas
+#      equipos se actualizan solos al abrir la app.
 #   Ctrl+C (o cerrar la ventana) cierra el servidor, si lo arranco este script.
 #
 # Uso, desde la raiz del repositorio:  powershell -ExecutionPolicy Bypass -File despliegue\arrancar-conectado.ps1
 #   -SinApp         no abre la aplicacion de escritorio
 #   -SinCortafuegos no toca el cortafuegos de Windows
-param([switch]$SinApp, [switch]$SinCortafuegos)
+#   -SinVigilar     no vigila main ni recompila el ejecutable de escritorio
+param([switch]$SinApp, [switch]$SinCortafuegos, [switch]$SinVigilar)
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
@@ -160,7 +164,7 @@ $anterior = if (Test-Path $conexion) { Get-Content $conexion -Raw } else { $null
 if ($anterior -ne $json) {
     [IO.File]::WriteAllText($conexion, $json, (New-Object Text.UTF8Encoding $false))
     Write-Warning ('Escrito frontend\public\conexion.local.json con la direccion de este equipo. Compila otra vez los ' +
-        'ejecutables conectados (cd frontend; npm run ejecutables:conectados) para que la lleven dentro, o escribe ' +
+        'ejecutables (cd frontend; npm run ejecutables) para que la lleven dentro, o escribe ' +
         'la direccion a mano en la pantalla Servidor de la app.')
 }
 
@@ -181,12 +185,22 @@ if (Test-Salud $local) {
     }
 }
 
-$app = Join-Path $repo 'ejecutables\conectados\escritorio\amaSon-escritorio-conectado.exe'
+# La app instalada (se actualiza sola, ADR-0019) o, si no, la del repositorio.
+$app = Get-ChildItem (Join-Path $env:LOCALAPPDATA 'amaSon-conectado') -Filter '*.exe' -ErrorAction SilentlyContinue |
+    Where-Object { $_.Name -notmatch '^uninstall' } | Select-Object -First 1 -ExpandProperty FullName
+if (-not $app) { $app = Join-Path $repo 'ejecutables\escritorio\amaSon-escritorio.exe' }
 if (-not $SinApp -and (Test-Path $app)) { Start-Process $app }
+
+if (-not $SinVigilar) {
+    Write-Host 'Vigilando main en otra ventana: si cambia la app, se recompila y los demas equipos se actualizan solos.'
+    Start-Process powershell -WindowStyle Minimized -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
+        (Join-Path $PSScriptRoot 'vigilar-main.ps1')
+}
 
 Write-Host ''
 Write-Host 'Listo. Desde otro equipo de la misma red:'
 foreach ($s in $servidores) { Write-Host "  App (pantalla Servidor): $s" }
+Write-Host "  Instalar la app de escritorio (navegador): $($servidores[-1])/api/v1/app/escritorio/instalador"
 $destino = if ($ips.Count -gt 0) { ($ips -join ' o ') + ' (la de su red)' } else { $nombre }
 $sftp = Read-Env 'AMASON_SFTP_DIRECCION'
 if ($sftp -ne 'no') { Write-Host "  SFTP (FileZilla, WinSCP): $destino, puerto $(($sftp -split ':')[-1]), con el correo y la contrasena de amaSon" }
