@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use sqlx::migrate::Migrator;
 use sqlx::mysql::MySqlPoolOptions;
-use sqlx::{Executor, MySqlPool};
+use sqlx::{Connection, Executor, MySqlPool};
 
 use crate::config::ConfigBd;
 use crate::errores::{ErrorNucleo, Resultado};
@@ -36,12 +36,39 @@ const SQL_MODO_ESTRICTO: &str = "SET SESSION sql_mode = \
 /// por defecto, como `utf8mb4_uca1400_ai_ci`).
 const SQL_COLLATION: &str = "SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci";
 
+/// Conexiones que el pool mantiene abiertas aunque no haya peticiones (sin pasar del máximo).
+///
+/// La BD está fuera de la red local (RNF-18) y abrir una conexión cuesta varios viajes (TCP, TLS,
+/// usuario y los `SET` de sesión); con unas pocas siempre abiertas, la primera pantalla tras un
+/// rato sin uso no paga ese coste.
+const CONEXIONES_ABIERTAS: u32 = 2;
+
+/// Una conexión que lleva más tiempo que esto sin usarse se comprueba (ping) antes de darla, por
+/// si el servidor de BD la ha cerrado. Las que se acaban de usar se dan sin comprobar: así cada
+/// consulta no paga un viaje de más a la BD remota.
+const COMPROBAR_SI_INACTIVA: Duration = Duration::from_secs(30);
+
+/// Las conexiones sin uso se cierran a los 5 minutos (salvo las [`CONEXIONES_ABIERTAS`]).
+const CERRAR_SI_INACTIVA: Duration = Duration::from_secs(5 * 60);
+
 /// Crea el pool sin abrir conexiones todavía: el servidor arranca aunque la BD tarde en estar
 /// disponible, y `/api/v1/salud` lo refleja.
 pub fn crear_pool(cfg: &ConfigBd) -> Resultado<MySqlPool> {
     MySqlPoolOptions::new()
         .max_connections(cfg.max_conexiones)
+        .min_connections(CONEXIONES_ABIERTAS.min(cfg.max_conexiones))
         .acquire_timeout(Duration::from_secs(cfg.segundos_espera))
+        .idle_timeout(CERRAR_SI_INACTIVA)
+        .test_before_acquire(false)
+        .before_acquire(|conexion, meta| {
+            Box::pin(async move {
+                if meta.idle_for < COMPROBAR_SI_INACTIVA {
+                    return Ok(true);
+                }
+                // Si el ping falla, sqlx descarta la conexión y abre otra.
+                Ok(conexion.ping().await.is_ok())
+            })
+        })
         .after_connect(|conexion, _| {
             Box::pin(async move {
                 conexion.execute(SQL_MODO_ESTRICTO).await?;

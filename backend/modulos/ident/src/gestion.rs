@@ -391,6 +391,7 @@ impl ServicioIdent {
         )
         .await?;
         tx.commit().await?;
+        crate::cache::invalidar();
         Ok(())
     }
 
@@ -436,6 +437,7 @@ impl ServicioIdent {
         )
         .await?;
         tx.commit().await?;
+        crate::cache::invalidar();
         Ok(())
     }
 
@@ -523,6 +525,7 @@ impl ServicioIdent {
         )
         .await?;
         tx.commit().await?;
+        crate::cache::invalidar();
         Ok(())
     }
 
@@ -592,6 +595,7 @@ impl ServicioIdent {
         )
         .await?;
         tx.commit().await?;
+        crate::cache::invalidar();
         Ok(())
     }
 
@@ -671,6 +675,7 @@ impl ServicioIdent {
         )
         .await?;
         tx.commit().await?;
+        crate::cache::invalidar();
         Ok(id)
     }
 
@@ -746,6 +751,7 @@ impl ServicioIdent {
         )
         .await?;
         tx.commit().await?;
+        crate::cache::invalidar();
         Ok(())
     }
 }

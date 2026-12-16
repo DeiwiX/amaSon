@@ -142,6 +142,8 @@ pub async fn crear_usuario(
     conexion: &mut MySqlConnection,
     alta: &AltaUsuario<'_>,
 ) -> Resultado<u64> {
+    // Cambia quién puede qué: se olvida lo recordado (P-21).
+    crate::cache::invalidar();
     let r = sqlx::query(
         "INSERT INTO ident_usuario \
          (login, tipo, nombre_visible, clave_hash, debe_cambiar_clave, creado_por) \
@@ -189,6 +191,8 @@ pub async fn actualizar_clave(
     debe_cambiar_clave: bool,
     actualizado_por: u64,
 ) -> Resultado<()> {
+    // Cambia quién puede qué: se olvida lo recordado (P-21).
+    crate::cache::invalidar();
     sqlx::query(
         "UPDATE ident_usuario SET clave_hash = ?, debe_cambiar_clave = ?, intentos_fallidos = 0, \
          bloqueado_hasta = NULL, actualizado_en = UTC_TIMESTAMP(3), actualizado_por = ? \
@@ -238,6 +242,8 @@ pub async fn asignar_rol(
     hasta: Option<NaiveDate>,
     concedido_por: Option<u64>,
 ) -> Resultado<u64> {
+    // Cambia quién puede qué: se olvida lo recordado (P-21).
+    crate::cache::invalidar();
     let r = sqlx::query(
         "INSERT INTO ident_usuario_rol \
          (usuario_id, rol_id, departamento_id, desde, hasta, concedido_por, creado_por) \
@@ -352,6 +358,36 @@ pub async fn sesion_por_token_hash(
     .await?)
 }
 
+/// Sesión y usuario de un token, en una sola consulta y sin bloquear filas: es lo que se
+/// consulta en cada petición, así que va en un único viaje a la BD (RNF-03, RNF-18).
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaSesionUsuario {
+    pub sesion_id: u64,
+    pub usuario_id: u64,
+    pub expira_en: DateTime<Utc>,
+    pub revocada_en: Option<DateTime<Utc>>,
+    pub login: String,
+    pub nombre_visible: String,
+    pub debe_cambiar_clave: bool,
+    pub estado: String,
+}
+
+/// Busca la sesión del token junto con su usuario (ver [`FilaSesionUsuario`]).
+pub async fn sesion_y_usuario_por_token_hash(
+    conexion: &mut MySqlConnection,
+    token_hash: &str,
+) -> Resultado<Option<FilaSesionUsuario>> {
+    Ok(sqlx::query_as::<_, FilaSesionUsuario>(
+        "SELECT s.id AS sesion_id, s.usuario_id, s.expira_en, s.revocada_en, \
+         u.login, u.nombre_visible, u.debe_cambiar_clave, u.estado \
+         FROM ident_sesion s JOIN ident_usuario u ON u.id = s.usuario_id \
+         WHERE s.token_hash = ?",
+    )
+    .bind(token_hash)
+    .fetch_optional(conexion)
+    .await?)
+}
+
 /// Busca la sesión cuyo token ANTERIOR (ya rotado) tiene ese hash. Si aparece, alguien está
 /// reutilizando un token viejo.
 pub async fn sesion_por_token_anterior(
@@ -390,6 +426,8 @@ pub async fn rotar_token(
     expira_en: DateTime<Utc>,
     ahora: DateTime<Utc>,
 ) -> Resultado<()> {
+    // Cambia quién puede qué: se olvida lo recordado (P-21).
+    crate::cache::invalidar();
     sqlx::query(
         "UPDATE ident_sesion SET token_hash = ?, token_anterior_hash = ?, expira_en = ?, \
          ultimo_uso_en = ? WHERE id = ?",
@@ -410,6 +448,8 @@ pub async fn revocar_sesion(
     sesion_id: u64,
     ahora: DateTime<Utc>,
 ) -> Resultado<()> {
+    // Cambia quién puede qué: se olvida lo recordado (P-21).
+    crate::cache::invalidar();
     sqlx::query("UPDATE ident_sesion SET revocada_en = ? WHERE id = ? AND revocada_en IS NULL")
         .bind(ahora)
         .bind(sesion_id)
@@ -425,6 +465,8 @@ pub async fn revocar_sesiones_de_usuario(
     salvo_sesion: Option<u64>,
     ahora: DateTime<Utc>,
 ) -> Resultado<u64> {
+    // Cambia quién puede qué: se olvida lo recordado (P-21).
+    crate::cache::invalidar();
     let r = sqlx::query(
         "UPDATE ident_sesion SET revocada_en = ? \
          WHERE usuario_id = ? AND revocada_en IS NULL AND id <> ?",
@@ -463,6 +505,8 @@ pub async fn cambiar_estado_usuario(
     estado: &str,
     actualizado_por: u64,
 ) -> Resultado<()> {
+    // Cambia quién puede qué: se olvida lo recordado (P-21).
+    crate::cache::invalidar();
     sqlx::query(
         "UPDATE ident_usuario SET estado = ?, intentos_fallidos = 0, bloqueado_hasta = NULL, \
          actualizado_en = UTC_TIMESTAMP(3), actualizado_por = ? WHERE id = ?",
@@ -498,6 +542,8 @@ pub async fn modificar_usuario(
     nombre_visible: &str,
     actualizado_por: u64,
 ) -> Resultado<()> {
+    // Cambia quién puede qué: se olvida lo recordado (P-21).
+    crate::cache::invalidar();
     sqlx::query(
         "UPDATE ident_usuario SET login = ?, nombre_visible = ?, \
          actualizado_en = UTC_TIMESTAMP(3), actualizado_por = ? WHERE id = ?",
@@ -517,6 +563,8 @@ pub async fn modificar_usuario(
 /// jefatura de un departamento, datos de otros módulos): esos registros no se pueden perder
 /// (RNF-08).
 pub async fn eliminar_usuario(conexion: &mut MySqlConnection, usuario_id: u64) -> Resultado<bool> {
+    // Cambia quién puede qué: se olvida lo recordado (P-21).
+    crate::cache::invalidar();
     let borrado = sqlx::query("DELETE FROM ident_usuario WHERE id = ?")
         .bind(usuario_id)
         .execute(conexion)
@@ -719,6 +767,8 @@ pub async fn terminar_asignacion(
     id: u64,
     actualizado_por: u64,
 ) -> Resultado<()> {
+    // Cambia quién puede qué: se olvida lo recordado (P-21).
+    crate::cache::invalidar();
     let cerradas = sqlx::query(
         "UPDATE ident_usuario_rol SET hasta = UTC_DATE() - INTERVAL 1 DAY, \
          actualizado_en = UTC_TIMESTAMP(3), actualizado_por = ? \
@@ -786,6 +836,8 @@ pub async fn crear_rol(
     descripcion: Option<&str>,
     creado_por: u64,
 ) -> Resultado<u64> {
+    // Cambia quién puede qué: se olvida lo recordado (P-21).
+    crate::cache::invalidar();
     let r = sqlx::query(
         "INSERT INTO ident_rol (codigo, nombre, descripcion, es_sistema, creado_por) \
          VALUES (?, ?, ?, FALSE, ?)",
@@ -807,6 +859,8 @@ pub async fn modificar_rol(
     descripcion: Option<&str>,
     actualizado_por: u64,
 ) -> Resultado<()> {
+    // Cambia quién puede qué: se olvida lo recordado (P-21).
+    crate::cache::invalidar();
     sqlx::query(
         "UPDATE ident_rol SET nombre = ?, descripcion = ?, \
          actualizado_en = UTC_TIMESTAMP(3), actualizado_por = ? WHERE id = ?",
@@ -827,6 +881,8 @@ pub async fn cambiar_estado_rol(
     alta: bool,
     actualizado_por: u64,
 ) -> Resultado<()> {
+    // Cambia quién puede qué: se olvida lo recordado (P-21).
+    crate::cache::invalidar();
     let sql = if alta {
         "UPDATE ident_rol SET estado = 'alta', fecha_baja = NULL, motivo_baja = NULL, \
          actualizado_en = UTC_TIMESTAMP(3), actualizado_por = ? WHERE id = ?"
@@ -1002,6 +1058,8 @@ pub async fn crear_concesion(
     ambito: Ambito,
     concedido_por: u64,
 ) -> Resultado<u64> {
+    // Cambia quién puede qué: se olvida lo recordado (P-21).
+    crate::cache::invalidar();
     let r = sqlx::query(
         "INSERT INTO ident_rol_permiso \
          (rol_id, permiso_id, departamento_id, ambito, concedido_por, creado_por) \
@@ -1020,6 +1078,8 @@ pub async fn crear_concesion(
 
 /// Retira una concesión.
 pub async fn borrar_concesion(conexion: &mut MySqlConnection, id: u64) -> Resultado<()> {
+    // Cambia quién puede qué: se olvida lo recordado (P-21).
+    crate::cache::invalidar();
     sqlx::query("DELETE FROM ident_rol_permiso WHERE id = ?")
         .bind(id)
         .execute(conexion)

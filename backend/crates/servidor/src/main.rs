@@ -89,6 +89,9 @@ async fn servir(cfg: Configuracion) -> Resultado<()> {
     let registro = registrar_modulos()?;
     let activos = registro.resolver(&cfg.modulos_activos)?;
     let pool = preparar_bd(&cfg, &registro, &activos).await?;
+    // Sesiones y permisos recordados unos segundos: menos viajes a la BD remota (RNF-03, RNF-18).
+    // Se olvidan en cuanto cambia algo de identidad (P-21).
+    ident::cache::activar(pool.clone());
 
     let modulos: Vec<InfoModulo> = activos
         .iter()

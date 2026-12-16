@@ -6,15 +6,16 @@ import { API_CONFIG } from './api-config';
  * token de la sesión. Solo se usa con `environment.aplicacion`; la web normal sigue con la cookie.
  *
  * El servidor está en la red local, sin túneles ni servicios en la nube (requisito del cliente,
- * RNF-18). Al arrancar se prueban, en este orden, las direcciones que haya y se queda la primera
- * que responde a GET /api/v1/salud:
+ * RNF-18). Al arrancar se prueban A LA VEZ las direcciones que haya y se queda la que responde a
+ * GET /api/v1/salud?bd=no (sin consultar la BD remota, para que su latencia no cuente); si
+ * responden varias, gana la primera de esta lista:
  *   1. la que se haya escrito a mano en la pantalla «Servidor» (/servidor);
  *   2. las del equipo del servidor (su nombre y su IP en la red local), que
  *      `despliegue/arrancar-conectado.ps1` deja en `conexion.local.json` y van dentro de la app;
  *   3. la última que funcionó;
  *   4. la del entorno (127.0.0.1:8080, el propio equipo);
  *   5. si ninguna responde, recorre la red en la que está el aparato (las 254 direcciones de su
- *      subred, en el puerto del servidor). Así da igual en qué red esté (wifi del centro, punto de
+ *      subred, en el puerto del servidor, por tandas que acaban en cuanto una responde). Así da igual en qué red esté (wifi del centro, punto de
  *      acceso de un móvil u otro): basta con que el servidor y el aparato estén en la misma.
  *      Solo en los ejecutables de escritorio y Android, que saben su propia IP (orden nativa
  *      `direcciones_locales`); la web no puede saberla.
@@ -30,10 +31,13 @@ const CLAVE_MANUAL = 'amason.servidor.manual';
 const CLAVE_ULTIMO = 'amason.servidor.ultimo';
 /** Fichero que se mete en la app al compilar (public/conexion.local.json, fuera del repositorio). */
 const FICHERO_CONEXION = 'conexion.local.json';
-const ESPERA_MS = 4000;
+/** Espera por dirección. En la red local el servidor contesta en milisegundos (RNF-03). */
+const ESPERA_MS = 2500;
 /** Al recorrer la red: espera por dirección y cuántas a la vez. */
 const ESPERA_RED_MS = 1200;
-const A_LA_VEZ = 32;
+const A_LA_VEZ = 64;
+/** Si responde una dirección, lo que se espera como mucho a las de más prioridad aún sin respuesta. */
+const GRACIA_MS = 300;
 
 export type EstadoServidor = 'buscando' | 'conectado' | 'sin-servidor';
 
@@ -120,15 +124,14 @@ export class ServidorConectado {
       this.porDefecto,
     ];
     const vistas = new Set<string>();
-    for (const c of candidatas) {
-      if (!c || vistas.has(c)) continue;
-      vistas.add(c);
-      if (await responde(c)) {
-        this.usar(c);
-        almacen()?.setItem(CLAVE_ULTIMO, c);
-        this.estado.set('conectado');
-        return true;
-      }
+    for (const c of candidatas) if (c) vistas.add(c);
+    // Todas a la vez: una dirección que ya no existe (otra red) no hace esperar a las demás.
+    const primera = await primeraQueResponde([...vistas], ESPERA_MS);
+    if (primera) {
+      this.usar(primera);
+      almacen()?.setItem(CLAVE_ULTIMO, primera);
+      this.estado.set('conectado');
+      return true;
     }
     // Ninguna responde: se busca en la red en la que está el aparato.
     const puerto = puertoDe([...vistas][0] ?? this.porDefecto);
@@ -193,12 +196,45 @@ async function direccionesLocales(): Promise<string[]> {
 /** Prueba las direcciones por tandas y devuelve la primera que responde como servidor. */
 async function buscarEnLaRed(direcciones: readonly string[]): Promise<string | null> {
   for (let i = 0; i < direcciones.length; i += A_LA_VEZ) {
-    const tanda = direcciones.slice(i, i + A_LA_VEZ);
-    const vivas = await Promise.all(tanda.map((d) => responde(d, ESPERA_RED_MS)));
-    const encontrada = tanda.find((_, n) => vivas[n]);
+    const encontrada = await primeraQueResponde(direcciones.slice(i, i + A_LA_VEZ), ESPERA_RED_MS);
     if (encontrada) return encontrada;
   }
   return null;
+}
+
+/**
+ * Prueba todas las direcciones a la vez y devuelve la de más prioridad (la primera de la lista)
+ * que responde, sin esperar a que fallen las demás: en cuanto responde una, se da a las de más
+ * prioridad que aún no han contestado {@link GRACIA_MS} como mucho. Null si no responde ninguna.
+ */
+export function primeraQueResponde(direcciones: readonly string[], espera: number): Promise<string | null> {
+  if (direcciones.length === 0) return Promise.resolve(null);
+  const resultados: (boolean | undefined)[] = direcciones.map(() => undefined);
+  return new Promise((resolver) => {
+    let decidido = false;
+    let gracia: ReturnType<typeof setTimeout> | undefined;
+    const terminar = (direccion: string | null) => {
+      if (decidido) return;
+      decidido = true;
+      clearTimeout(gracia);
+      resolver(direccion);
+    };
+    /** La de más prioridad que ha respondido; con `final`, aunque haya otras sin contestar. */
+    const decidir = (final: boolean) => {
+      for (let i = 0; i < direcciones.length; i++) {
+        if (resultados[i] === true) return terminar(direcciones[i]);
+        if (resultados[i] === undefined && !final) return;
+      }
+      if (resultados.every((r) => r !== undefined)) terminar(null);
+    };
+    direcciones.forEach((d, i) =>
+      responde(d, espera).then((ok) => {
+        resultados[i] = ok;
+        if (ok && gracia === undefined) gracia = setTimeout(() => decidir(true), GRACIA_MS);
+        decidir(false);
+      }),
+    );
+  });
 }
 
 function puertoDe(direccion: string): string {
@@ -212,7 +248,8 @@ function puertoDe(direccion: string): string {
 
 async function responde(direccion: string, espera = ESPERA_MS): Promise<boolean> {
   try {
-    const r = await fetchConEspera(`${direccion}/api/v1/salud`, { cache: 'no-store' }, espera);
+    // bd=no: el servidor contesta sin preguntar a la BD remota (los anteriores lo ignoran).
+    const r = await fetchConEspera(`${direccion}/api/v1/salud?bd=no`, { cache: 'no-store' }, espera);
     // 503 = el servidor responde pero la base de datos no: es el servidor, y el error se verá luego.
     if (r.status !== 200 && r.status !== 503) return false;
     const cuerpo = (await r.json()) as { version?: unknown };

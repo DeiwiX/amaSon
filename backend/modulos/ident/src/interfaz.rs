@@ -1,17 +1,23 @@
 //! Lo que los demás módulos usan de identidad sin leer sus tablas (ADR-0004).
 //!
 //! Un módulo que necesita comprobar un permiso pide aquí la matriz vigente y pregunta con
-//! [`MatrizPermisos::alcance`] o [`MatrizPermisos::puede`]. Las concesiones se leen en cada
-//! operación, para que un cambio de permisos valga al instante (P-21).
+//! [`MatrizPermisos::alcance`] o [`MatrizPermisos::puede`]. Un cambio de permisos vale al instante
+//! (P-21): la matriz se recuerda unos segundos ([`crate::cache`]) y se olvida en cuanto cambia una
+//! concesión o un rol.
 
 use nucleo::Resultado;
 use sqlx::MySqlConnection;
 
+use crate::cache;
 use crate::permisos::{MatrizPermisos, RolAsignado, Sujeto};
 use crate::repositorio as repo;
 
-/// Concesiones vigentes en este momento. Usa la conexión (o la transacción) del llamante.
+/// Concesiones vigentes en este momento: de la memoria si está encendida ([`crate::cache`]) y, si
+/// no, con la conexión (o la transacción) del llamante. Dentro de identidad se lee siempre de la BD.
 pub async fn matriz_vigente(conexion: &mut MySqlConnection) -> Resultado<MatrizPermisos> {
+    if let Some(concesiones) = cache::concesiones_vigentes().await? {
+        return Ok(MatrizPermisos::new(concesiones));
+    }
     Ok(MatrizPermisos::new(repo::concesiones(conexion).await?))
 }
 

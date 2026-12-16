@@ -22,6 +22,8 @@ export interface RespuestaSesion {
   debe_cambiar_contrasena: boolean;
   expira_en: string;
   token?: string | null;
+  /** Al iniciar sesión: lo mismo que GET /ident/sesion, para no pedirlo aparte. */
+  sesion?: RespuestaSesionActual | null;
 }
 
 export interface RolSesion {

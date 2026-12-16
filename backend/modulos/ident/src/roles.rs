@@ -321,10 +321,15 @@ impl ServicioIdent {
     /// las concesiones vigentes en cada llamada). El superadministrador recibe el catálogo entero.
     /// No exige ningún permiso: cada uno solo consulta los suyos.
     pub async fn permisos_efectivos(&self, actor: &Sujeto) -> Resultado<Vec<String>> {
-        let mut conexion = self.pool.acquire().await?;
         if !actor.activo {
             return Ok(Vec::new());
         }
+        if !actor.es_superadministrador()
+            && let Some(concesiones) = crate::cache::concesiones_vigentes().await?
+        {
+            return Ok(MatrizPermisos::new(concesiones).permisos_de(actor));
+        }
+        let mut conexion = self.pool.acquire().await?;
         if actor.es_superadministrador() {
             return Ok(repo::permisos(&mut conexion, None)
                 .await?
@@ -431,6 +436,7 @@ impl ServicioIdent {
         )
         .await?;
         tx.commit().await?;
+        crate::cache::invalidar();
         Ok(id)
     }
 
@@ -500,6 +506,7 @@ impl ServicioIdent {
         )
         .await?;
         tx.commit().await?;
+        crate::cache::invalidar();
         Ok(())
     }
 
@@ -573,6 +580,7 @@ impl ServicioIdent {
         )
         .await?;
         tx.commit().await?;
+        crate::cache::invalidar();
         Ok(())
     }
 
@@ -647,6 +655,7 @@ impl ServicioIdent {
         )
         .await?;
         tx.commit().await?;
+        crate::cache::invalidar();
         Ok(id)
     }
 
@@ -706,6 +715,7 @@ impl ServicioIdent {
         )
         .await?;
         tx.commit().await?;
+        crate::cache::invalidar();
         Ok(())
     }
 }
