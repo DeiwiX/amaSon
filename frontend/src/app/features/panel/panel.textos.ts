@@ -16,6 +16,14 @@ export const TEXTOS_PANEL = {
   'panel.disponible': 'Disponible',
   'panel.sin_opciones': 'Tu rol todavía no tiene opciones asignadas.',
   'panel.salir': 'Cerrar sesión',
+  'panel.menu_principal': 'Menú principal',
+  'panel.tab_panel': 'Panel',
+  'panel.tab_reparto': 'Reparto',
+  'panel.tab_mi_punto': 'Mi punto',
+  'panel.tab_pedidos': 'Pedidos',
+  'panel.tab_correo': 'Correo',
+  'panel.tab_usuarios': 'Usuarios',
+  'panel.tab_salir': 'Salir',
 } as const;
 
 export type ClavePanel = keyof typeof TEXTOS_PANEL;
