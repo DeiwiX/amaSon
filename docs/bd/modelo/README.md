@@ -38,8 +38,21 @@ sudo mariadb amason_test --force < prueba_datos.sql   # prueba de humo: 7 rechaz
 python3 doc.py && node render.js svg && node render.js pdf ../amaSon_modelo_datos_vX.pdf X   # PDF (npm i @viz-js/viz playwright)
 ```
 
+## Cambios del 16 dic 2026: reparto automático y simulador (ADR-0023)
+
+Cambios en `modelo.py` y `extra.py`, con el SQL regenerado. El PDF **no** se ha regenerado: falta `fuente/enunciado.py`, que necesita `doc.py`, y por eso el PDF todavía no recoge estos cambios.
+
+- `envios_estado` se siembra con una sola lista, la de `envios_orden`: `recibida`, `en_preparacion`, `recogida_pendiente`, `recogida`, `en_transito`, `en_reparto`, `entregada`, `en_centro`, `devuelta`, `incidencia` y `cancelada` (PI-12 con su equivalencia).
+- `envios_envio.orden_id` (única, nula): la orden de envío que lo origina. `envios_orden` la crean las migraciones del backend (ADR-0015) y no está en este modelo, así que aquí la columna no lleva FK; la pone la migración. Lo mismo vale para `reparto_parada.orden_id` y `reparto_decision.orden_id`.
+- `reparto_parada.latitud` y `longitud`: se copian al planificar para que la ruta no cambie si luego cambia la dirección (RNF-08).
+- `reparto_decision` (nueva): una orden lista que no cabe en ninguna ruta en curso sin quedar fuera de ruta queda pendiente para que Administración la acepte en una ruta o la pase al día siguiente (RN-25, PI-108).
+- `reparto_codigo_postal` (nueva): centro de cada código postal, para dar coordenadas sin geocodificación externa (RNF-18). Se siembra con datos de prueba de Málaga en el módulo (RF-06).
+- `reparto_alerta.tipo` admite `fuera_de_ruta`.
+- `reparto_prueba_entrega.firma_documento_id`: la firma se guarda en disco (ADR-0020), no en MinIO.
+- Parámetros: `reparto.alerta_desvio_km` baja a 1 (provisional, PI-36), y se añaden `reparto.factor_rodeo`, `reparto.velocidad_media_kmh`, `reparto.hora_planificacion`, `reparto.hora_salida`, `reparto.minutos_servicio` y los `simulador.*` (`activo`, `velocidad`, `minutos_preparacion`, `prob_ausente`, `desde`).
+
 ## Puntos provisionales
 
-ident_rol_permiso (PI-67), envios_tarifa (PI-15), envios_paquete (PI-11), envios_devolucion y reparto_prueba_entrega (PI-112), envios_incidencia (RF-136, propuesta), flota_mantenimiento (RF-137, propuesta). Aplazados: permisos por usuario y carpeta (PI-67) y calendario de plazos de pago.
+ident_rol_permiso (PI-67), envios_tarifa (PI-15), envios_paquete (PI-11), envios_devolucion y reparto_prueba_entrega (PI-112), reparto.alerta_desvio_km (PI-36), envios_incidencia (RF-136, propuesta), flota_mantenimiento (RF-137, propuesta). Aplazados: permisos por usuario y carpeta (PI-67) y calendario de plazos de pago.
 
 Las migraciones de cada módulo del backend son las que crean hoy la base de datos real; el [enunciado v0.7](../enunciado/amaSon_enunciado_BD_v0.7.pdf) la describe tal cual. Este modelo sigue siendo la referencia para lo que aún no está hecho (compras, facturación, reparto y envíos completos).

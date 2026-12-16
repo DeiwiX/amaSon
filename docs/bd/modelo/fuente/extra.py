@@ -60,19 +60,19 @@ EXTRA["envios"] = """
 -- Parámetros del módulo (se siembran con el módulo, RN-14)
 INSERT INTO nucleo_parametro (clave, valor, tipo, descripcion) VALUES
  ('devolucion.dias', '3', 'entero', 'Días para devolver desde la recepción (PI-55, PI-56). Provisional: PI-112 (14 días a consumidores).');
--- Estados (PI-12) más los que pide la trazabilidad de devoluciones, puntos y cancelaciones
+-- Estados: una sola lista, la de envios_orden (PI-12 con su equivalencia, ADR-0023)
 INSERT INTO envios_estado (codigo, nombre, orden, es_final, visible_cliente) VALUES
- ('registrado', 'Registrado', 10, FALSE, TRUE),
+ ('recibida', 'Recibida', 10, FALSE, TRUE),
  ('en_preparacion', 'En preparación', 20, FALSE, TRUE),
- ('preparado', 'Preparado', 30, FALSE, TRUE),
- ('enviado', 'Enviado', 40, FALSE, TRUE),
- ('en_reparto', 'En reparto', 50, FALSE, TRUE),
- ('en_punto_recogida', 'En punto de recogida', 60, FALSE, TRUE),
- ('recibido', 'Recibido', 70, TRUE, TRUE),
- ('problema', 'Problema o fallo', 80, FALSE, TRUE),
- ('devuelto_almacen', 'Devuelto al almacén', 90, FALSE, TRUE),
- ('devuelto_remitente', 'Devuelto al remitente', 95, TRUE, TRUE),
- ('cancelado', 'Cancelado', 99, TRUE, TRUE);
+ ('recogida_pendiente', 'Recogida pendiente', 30, FALSE, TRUE),
+ ('recogida', 'Recogida', 40, FALSE, TRUE),
+ ('en_transito', 'En transporte', 50, FALSE, TRUE),
+ ('en_reparto', 'En reparto', 60, FALSE, TRUE),
+ ('entregada', 'Entregada', 70, TRUE, TRUE),
+ ('en_centro', 'En el centro logístico', 80, FALSE, TRUE),
+ ('devuelta', 'Devuelta', 90, TRUE, TRUE),
+ ('incidencia', 'Incidencia', 95, FALSE, TRUE),
+ ('cancelada', 'Cancelada', 99, TRUE, TRUE);
 """
 
 EXTRA["flota"] = """
@@ -197,10 +197,20 @@ EXTRA["reparto"] = """
 INSERT INTO nucleo_parametro (clave, valor, tipo, descripcion) VALUES
  ('reparto.intentos_max', '2', 'entero', 'Intentos de entrega antes de devolver al almacén (PI-49, PI-50).'),
  ('reparto.intervalo_posicion_s', '60', 'entero', 'Cada cuántos segundos se guarda la posición (PI-35).'),
- ('reparto.alerta_desvio_km', '50', 'decimal', 'Desvío que dispara alerta (PI-36, parcial).'),
+ ('reparto.alerta_desvio_km', '1', 'decimal', 'Desvío respecto a la línea de la ruta que dispara alerta. Provisional: PI-36.'),
  ('reparto.fuera_ruta_pct', '15', 'decimal', 'Fuera de ruta si alarga más de este % (PI-108).'),
  ('reparto.fuera_ruta_km', '5', 'decimal', 'Fuera de ruta si alarga más de estos km (PI-108).'),
- ('reparto.cambio_estimacion_min', '30', 'entero', 'Minutos de cambio en la estimación que generan aviso.');
+ ('reparto.cambio_estimacion_min', '30', 'entero', 'Minutos de cambio en la estimación que generan aviso.'),
+ ('reparto.factor_rodeo', '1.3', 'decimal', 'Distancia por calle = línea recta × este factor (ADR-0023, PI-29).'),
+ ('reparto.velocidad_media_kmh', '25', 'decimal', 'Velocidad media para estimar tiempos (PI-31).'),
+ ('reparto.hora_planificacion', '08:00', 'texto', 'Hora a la que se planifican las rutas del día (HH:MM).'),
+ ('reparto.hora_salida', '09:00', 'texto', 'Hora de salida de las furgonetas (HH:MM).'),
+ ('reparto.minutos_servicio', '3', 'entero', 'Minutos que se estiman en cada parada.'),
+ ('simulador.activo', 'no', 'texto', 'Simulador encendido (si/no). Arranca apagado (ADR-0023).'),
+ ('simulador.velocidad', '1', 'entero', 'Multiplicador del simulador: divide las esperas y acelera el movimiento (ADR-0023).'),
+ ('simulador.minutos_preparacion', '120', 'entero', 'Minutos que tarda en prepararse una orden en el simulador.'),
+ ('simulador.prob_ausente', '0.10', 'decimal', 'Probabilidad de que el destinatario esté ausente en el simulador.'),
+ ('simulador.desde', '', 'texto', 'Solo se simulan órdenes creadas después de este instante; se fija al encenderlo por primera vez.');
 """
 
 EXTRA["compras"] = """

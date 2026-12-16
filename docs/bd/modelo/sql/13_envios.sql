@@ -46,7 +46,7 @@ CREATE TABLE IF NOT EXISTS envios_tarifa (
   COMMENT='Tarifa fija personalizable por tipo, modalidad y tramo de peso (PI-15 parcial).';
 
 CREATE TABLE IF NOT EXISTS envios_estado (
-    codigo                       VARCHAR(30) NOT NULL COMMENT 'solicitado, en_almacen, en_reparto, entregado...',
+    codigo                       VARCHAR(30) NOT NULL COMMENT 'Los de envios_orden (PI-12, ADR-0023): recibida, en_preparacion, en_transito, en_reparto, entregada...',
     nombre                       VARCHAR(60) NOT NULL,
     orden                        SMALLINT UNSIGNED NOT NULL,
     es_final                     BOOLEAN NOT NULL DEFAULT FALSE,
@@ -58,6 +58,7 @@ CREATE TABLE IF NOT EXISTS envios_estado (
 CREATE TABLE IF NOT EXISTS envios_envio (
     id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',
     codigo_seguimiento           VARCHAR(20) NOT NULL COMMENT 'Código público (RN-11).',
+    orden_id                     BIGINT UNSIGNED NULL COMMENT 'Orden de envío que lo origina (envios_orden, creada por las migraciones del backend, ADR-0015); una orden tiene un envío. La FK la pone la migración.',
     etiqueta                     ENUM('comercial','particular','devolucion') NOT NULL COMMENT 'PI-14.',
     cliente_id                   BIGINT UNSIGNED NULL COMMENT 'Quien contrata o paga.',
     pedido_id                    BIGINT UNSIGNED NULL COMMENT 'Si transporta un pedido comercial.',
@@ -82,6 +83,7 @@ CREATE TABLE IF NOT EXISTS envios_envio (
     actualizado_por              BIGINT UNSIGNED NULL COMMENT 'Usuario de la última modificación.',
     PRIMARY KEY (id),
     UNIQUE KEY uk_envios_envio_codigo_seguimiento (codigo_seguimiento),
+    UNIQUE KEY uk_envios_envio_orden_id (orden_id),
     KEY ix_envios_envio_1 (pedido_id),
     KEY ix_envios_envio_2 (cliente_id),
     KEY ix_envios_envio_3 (estado_codigo),
@@ -257,16 +259,16 @@ CREATE TABLE IF NOT EXISTS envios_incidencia (
 -- Parámetros del módulo (se siembran con el módulo, RN-14)
 INSERT INTO nucleo_parametro (clave, valor, tipo, descripcion) VALUES
  ('devolucion.dias', '3', 'entero', 'Días para devolver desde la recepción (PI-55, PI-56). Provisional: PI-112 (14 días a consumidores).');
--- Estados (PI-12) más los que pide la trazabilidad de devoluciones, puntos y cancelaciones
+-- Estados: una sola lista, la de envios_orden (PI-12 con su equivalencia, ADR-0023)
 INSERT INTO envios_estado (codigo, nombre, orden, es_final, visible_cliente) VALUES
- ('registrado', 'Registrado', 10, FALSE, TRUE),
+ ('recibida', 'Recibida', 10, FALSE, TRUE),
  ('en_preparacion', 'En preparación', 20, FALSE, TRUE),
- ('preparado', 'Preparado', 30, FALSE, TRUE),
- ('enviado', 'Enviado', 40, FALSE, TRUE),
- ('en_reparto', 'En reparto', 50, FALSE, TRUE),
- ('en_punto_recogida', 'En punto de recogida', 60, FALSE, TRUE),
- ('recibido', 'Recibido', 70, TRUE, TRUE),
- ('problema', 'Problema o fallo', 80, FALSE, TRUE),
- ('devuelto_almacen', 'Devuelto al almacén', 90, FALSE, TRUE),
- ('devuelto_remitente', 'Devuelto al remitente', 95, TRUE, TRUE),
- ('cancelado', 'Cancelado', 99, TRUE, TRUE);
+ ('recogida_pendiente', 'Recogida pendiente', 30, FALSE, TRUE),
+ ('recogida', 'Recogida', 40, FALSE, TRUE),
+ ('en_transito', 'En transporte', 50, FALSE, TRUE),
+ ('en_reparto', 'En reparto', 60, FALSE, TRUE),
+ ('entregada', 'Entregada', 70, TRUE, TRUE),
+ ('en_centro', 'En el centro logístico', 80, FALSE, TRUE),
+ ('devuelta', 'Devuelta', 90, TRUE, TRUE),
+ ('incidencia', 'Incidencia', 95, FALSE, TRUE),
+ ('cancelada', 'Cancelada', 99, TRUE, TRUE);

@@ -62,6 +62,9 @@ CREATE TABLE IF NOT EXISTS reparto_parada (
     fuera_de_ruta                BOOLEAN NOT NULL DEFAULT FALSE COMMENT 'Se avisa pero se permite (RN-25, PI-108).',
     anadida_por                  BIGINT UNSIGNED NULL,
     notificacion_id              BIGINT UNSIGNED NULL COMMENT 'Aviso del cambio al repartidor; si no confirma se le llama (PI-107).',
+    orden_id                     BIGINT UNSIGNED NULL COMMENT 'Orden de envío que mueve la parada (envios_orden, ADR-0015), sin pasar por los paquetes.',
+    latitud                      DECIMAL(9,6) NULL COMMENT 'Copiada al planificar: la ruta no cambia si luego cambia la dirección (RNF-08).',
+    longitud                     DECIMAL(9,6) NULL COMMENT 'Copiada al planificar (RNF-08).',
     creado_en                    DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Alta del registro (UTC).',
     creado_por                   BIGINT UNSIGNED NULL COMMENT 'Usuario que lo creó (sin FK: lo audita nucleo_auditoria).',
     actualizado_en               DATETIME(3) NULL COMMENT 'Última modificación (UTC).',
@@ -115,7 +118,7 @@ CREATE TABLE IF NOT EXISTS reparto_prueba_entrega (
     documento_tipo               ENUM('dni','nie','pasaporte') NOT NULL,
     documento_cifrado            VARBINARY(255) NOT NULL COMMENT 'Número cifrado (AES-GCM en la aplicación).',
     documento_metodo             ENUM('manual','escaneado') NOT NULL COMMENT 'PI-52.',
-    firma_documento_id           BIGINT UNSIGNED NOT NULL COMMENT 'Imagen de la firma, cifrada en MinIO.',
+    firma_documento_id           BIGINT UNSIGNED NOT NULL COMMENT 'Imagen de la firma, cifrada en disco (ADR-0020).',
     PRIMARY KEY (id),
     UNIQUE KEY uk_reparto_prueba_entrega_intento_id (intento_id),
     CONSTRAINT fk_reparto_prueba_entrega_intento_id FOREIGN KEY (intento_id) REFERENCES reparto_intento (id) ON DELETE CASCADE ON UPDATE RESTRICT,
@@ -153,7 +156,7 @@ CREATE TABLE IF NOT EXISTS reparto_pausa (
 CREATE TABLE IF NOT EXISTS reparto_alerta (
     id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',
     ruta_id                      BIGINT UNSIGNED NOT NULL,
-    tipo                         ENUM('desviacion','parada_prolongada','cambio_no_confirmado') NOT NULL,
+    tipo                         ENUM('desviacion','parada_prolongada','cambio_no_confirmado','fuera_de_ruta') NOT NULL COMMENT 'fuera_de_ruta: parada que alarga la ruta más de lo permitido (PI-108).',
     momento                      DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     valor                        DECIMAL(10,2) NULL COMMENT 'Km de desvío o minutos.',
     clave_agrupacion             VARCHAR(64) NOT NULL COMMENT 'Mismo episodio = misma clave.',
@@ -170,6 +173,44 @@ CREATE TABLE IF NOT EXISTS reparto_alerta (
     CONSTRAINT fk_reparto_alerta_atendida_por FOREIGN KEY (atendida_por) REFERENCES ident_usuario (id) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='Alertas de ruta sin repeticiones (RF-41, RN-14); destinatarios: administración, jefes y superadministrador (PI-38).';
+
+CREATE TABLE IF NOT EXISTS reparto_decision (
+    id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',
+    orden_id                     BIGINT UNSIGNED NOT NULL COMMENT 'Orden de envío (envios_orden, ADR-0015).',
+    ruta_propuesta_id            BIGINT UNSIGNED NULL COMMENT 'La que menos se alarga.',
+    coste_m                      INT UNSIGNED NULL COMMENT 'Metros que añade a la ruta propuesta.',
+    coste_pct                    DECIMAL(5,2) NULL COMMENT 'Porcentaje que añade a la ruta propuesta.',
+    motivo                       VARCHAR(255) NOT NULL,
+    estado                       ENUM('pendiente','aceptada','pospuesta') NOT NULL DEFAULT 'pendiente',
+    resuelta_por                 BIGINT UNSIGNED NULL,
+    resuelta_en                  DATETIME(3) NULL,
+    creado_en                    DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Alta del registro (UTC).',
+    creado_por                   BIGINT UNSIGNED NULL COMMENT 'Usuario que lo creó (sin FK: lo audita nucleo_auditoria).',
+    actualizado_en               DATETIME(3) NULL COMMENT 'Última modificación (UTC).',
+    actualizado_por              BIGINT UNSIGNED NULL COMMENT 'Usuario de la última modificación.',
+    PRIMARY KEY (id),
+    KEY ix_reparto_decision_1 (estado, creado_en),
+    KEY ix_reparto_decision_2 (orden_id),
+    CONSTRAINT fk_reparto_decision_ruta_propuesta_id FOREIGN KEY (ruta_propuesta_id) REFERENCES reparto_ruta (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT fk_reparto_decision_resuelta_por FOREIGN KEY (resuelta_por) REFERENCES ident_usuario (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT ck_reparto_decision_1 CHECK (estado = 'pendiente' OR resuelta_en IS NOT NULL)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='Decisión pendiente para Administración cuando una orden lista no cabe en ninguna ruta en curso sin quedar fuera de ruta: aceptarla en una ruta o pasarla al día siguiente (RN-25, PI-108, ADR-0023).';
+
+CREATE TABLE IF NOT EXISTS reparto_codigo_postal (
+    codigo_postal                VARCHAR(10) NOT NULL COMMENT '5 dígitos en España.',
+    latitud                      DECIMAL(9,6) NOT NULL,
+    longitud                     DECIMAL(9,6) NOT NULL,
+    zona_id                      BIGINT UNSIGNED NULL,
+    creado_en                    DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Alta del registro (UTC).',
+    creado_por                   BIGINT UNSIGNED NULL COMMENT 'Usuario que lo creó (sin FK: lo audita nucleo_auditoria).',
+    actualizado_en               DATETIME(3) NULL COMMENT 'Última modificación (UTC).',
+    actualizado_por              BIGINT UNSIGNED NULL COMMENT 'Usuario de la última modificación.',
+    PRIMARY KEY (codigo_postal),
+    KEY ix_reparto_codigo_postal_1 (zona_id),
+    CONSTRAINT fk_reparto_codigo_postal_zona_id FOREIGN KEY (zona_id) REFERENCES reparto_zona (id) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='Centro de cada código postal, para dar coordenadas a una dirección sin latitud ni longitud sin geocodificación externa (RNF-18, ADR-0023). Datos de prueba de Málaga (RF-06).';
 
 CREATE TABLE IF NOT EXISTS reparto_mensaje (
     id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',
@@ -191,7 +232,17 @@ CREATE TABLE IF NOT EXISTS reparto_mensaje (
 INSERT INTO nucleo_parametro (clave, valor, tipo, descripcion) VALUES
  ('reparto.intentos_max', '2', 'entero', 'Intentos de entrega antes de devolver al almacén (PI-49, PI-50).'),
  ('reparto.intervalo_posicion_s', '60', 'entero', 'Cada cuántos segundos se guarda la posición (PI-35).'),
- ('reparto.alerta_desvio_km', '50', 'decimal', 'Desvío que dispara alerta (PI-36, parcial).'),
+ ('reparto.alerta_desvio_km', '1', 'decimal', 'Desvío respecto a la línea de la ruta que dispara alerta. Provisional: PI-36.'),
  ('reparto.fuera_ruta_pct', '15', 'decimal', 'Fuera de ruta si alarga más de este % (PI-108).'),
  ('reparto.fuera_ruta_km', '5', 'decimal', 'Fuera de ruta si alarga más de estos km (PI-108).'),
- ('reparto.cambio_estimacion_min', '30', 'entero', 'Minutos de cambio en la estimación que generan aviso.');
+ ('reparto.cambio_estimacion_min', '30', 'entero', 'Minutos de cambio en la estimación que generan aviso.'),
+ ('reparto.factor_rodeo', '1.3', 'decimal', 'Distancia por calle = línea recta × este factor (ADR-0023, PI-29).'),
+ ('reparto.velocidad_media_kmh', '25', 'decimal', 'Velocidad media para estimar tiempos (PI-31).'),
+ ('reparto.hora_planificacion', '08:00', 'texto', 'Hora a la que se planifican las rutas del día (HH:MM).'),
+ ('reparto.hora_salida', '09:00', 'texto', 'Hora de salida de las furgonetas (HH:MM).'),
+ ('reparto.minutos_servicio', '3', 'entero', 'Minutos que se estiman en cada parada.'),
+ ('simulador.activo', 'no', 'texto', 'Simulador encendido (si/no). Arranca apagado (ADR-0023).'),
+ ('simulador.velocidad', '1', 'entero', 'Multiplicador del simulador: divide las esperas y acelera el movimiento (ADR-0023).'),
+ ('simulador.minutos_preparacion', '120', 'entero', 'Minutos que tarda en prepararse una orden en el simulador.'),
+ ('simulador.prob_ausente', '0.10', 'decimal', 'Probabilidad de que el destinatario esté ausente en el simulador.'),
+ ('simulador.desde', '', 'texto', 'Solo se simulan órdenes creadas después de este instante; se fija al encenderlo por primera vez.');
