@@ -18,6 +18,8 @@ export interface Tracking {
   /** Código del envío que lleva el pedido (pedido ≠ envío, RF-18). */
   trackingCode: string;
   status: { code: string; name: string; final: boolean };
+  /** La mercancía la tiene el vendedor: la segunda etapa es la recogida, no el almacén (PI-120). */
+  fromSeller?: boolean;
   /** Solo código postal y localidad (o el punto de recogida): nunca la dirección exacta. */
   destination: { label: string };
   estimatedDelivery: string | null;
@@ -78,9 +80,14 @@ export interface SeguimientoConExtras extends SeguimientoEnvio {
 const CODIGO_ETAPA: Record<EstadoOrden, string> = {
   recibida: 'registrado',
   en_preparacion: 'en_almacen',
+  // Desde el vendedor, la recogida ocupa la etapa del almacén. [PROVISIONAL · PI-120]
+  recogida_pendiente: 'en_almacen',
+  recogida: 'en_almacen',
   en_transito: 'en_transito',
   en_reparto: 'en_reparto',
   entregada: 'entregado',
+  en_centro: 'en_centro',
+  devuelta: 'devuelto',
   incidencia: 'incidencia',
   cancelada: 'cancelado',
 };
@@ -97,6 +104,7 @@ export function aTracking(s: SeguimientoConExtras): Tracking {
     orderNumber: s.numero_pedido,
     trackingCode: s.orden_codigo,
     status: { code: CODIGO_ETAPA[s.estado] ?? s.estado, name: nombre(s.estado), final: s.estado === 'entregada' || s.estado === 'cancelada' },
+    fromSeller: s.pasos?.includes('recogida') ?? false,
     destination: { label: `${s.destino.codigo_postal} ${s.destino.localidad}`.trim() },
     estimatedDelivery: s.plazo_entrega,
     deliveredAt: entrega?.momento ?? null,

@@ -66,6 +66,18 @@ export const TEXTOS_MARKETPLACE = {
   'confirmar.vacio': 'No hay nada que confirmar: el carrito está vacío.',
   'pedidos.comprar': 'Comprar en el Marketplace',
   'pedidos.seguir': 'Seguir el envío',
+  'articulo.del_vendedor': 'Lo envía el vendedor: Logística lo recoge en su almacén y tarda un poco más.',
+  'devolucion.titulo': 'Devolución',
+  'devolucion.plazo': 'Puedes devolverlo hasta el',
+  'devolucion.fuera_plazo': 'El plazo para devolverlo terminó el',
+  'devolucion.motivo': 'Motivo (opcional)',
+  'devolucion.motivo_ayuda': 'Por ejemplo: no es la talla',
+  'devolucion.pedir': 'Pedir la devolución',
+  'devolucion.pedida': 'Devolución pedida. Pasaremos a recogerla por la dirección de entrega.',
+  'devolucion.codigo': 'Devolución',
+  'devolucion.estado': 'Estado',
+  'devolucion.pago': 'El envío de vuelta queda pagado; de momento no se cobra nada (provisional PI-112).',
+  'devolucion.provisional': 'Plazo de 14 días provisional hasta validar la política de devoluciones (PI-112).',
 } as const;
 
 export type ClaveMarketplace = keyof typeof TEXTOS_MARKETPLACE;

@@ -55,6 +55,22 @@ export interface MiCompra {
   /** Estado de la orden de Logística (RF-144). */
   estado_envio: EstadoOrden | null;
   plazo_entrega: string | null;
+  /** Devolución más reciente (DEV-…), si la hay. [PROVISIONAL · PI-112] */
+  devolucion_codigo?: string | null;
+  estado_devolucion?: EstadoOrden | null;
+  /** Último día para pedir la devolución (AAAA-MM-DD), contado desde la entrega (RF-78, PI-55). */
+  devolver_hasta?: string | null;
+  /** Entregado, dentro de plazo y sin otra devolución en curso. */
+  puede_devolver?: boolean;
+}
+
+/** POST /marketplace/compras/{pedido_id}/devolucion. El envío de vuelta queda pagado sin cobro real (PI-112). */
+export interface DevolucionPedida {
+  pedido_id: string;
+  pedido_codigo: string;
+  devolucion_codigo: string;
+  plazo_entrega: string;
+  pago_vuelta: 'simulado';
 }
 
 function params(f: Record<string, string | number | undefined | null>): HttpParams {
@@ -84,5 +100,10 @@ export class MarketplaceApi {
 
   misCompras(f: { pagina?: number; tam?: number } = {}): Observable<Pagina<MiCompra>> {
     return this.http.get<Pagina<MiCompra>>(apiUrl(this.config, '/marketplace/mis-compras'), { params: params({ ...f }) });
+  }
+
+  /** Pide la devolución de una compra entregada (RF-73, RF-75). 409 si no está entregada, fuera de plazo o ya devuelta. */
+  devolver(pedidoId: string, motivo: string | null): Observable<DevolucionPedida> {
+    return this.http.post<DevolucionPedida>(apiUrl(this.config, `/marketplace/compras/${encodeURIComponent(pedidoId)}/devolucion`), { motivo });
   }
 }

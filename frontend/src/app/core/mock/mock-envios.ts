@@ -1,5 +1,5 @@
-import type { DestinoOrden, EstadoOrden, OrdenFicha, OrigenMercancia, SeguimientoEnvio } from '../../features/logistica/envios.api';
-import { SIGUIENTES_ORDEN } from '../../features/logistica/envios.api';
+import type { DestinoOrden, EstadoOrden, OrdenFicha, OrigenMercancia, RecogidaOrden, SeguimientoEnvio, TipoOrden } from '../../features/logistica/envios.api';
+import { PASOS_RECORRIDO, recorridoDeOrigen, siguientesDe } from '../../features/logistica/envios.api';
 import { MockResult, problem } from './mock-backend';
 
 /**
@@ -11,7 +11,10 @@ import { MockResult, problem } from './mock-backend';
  * [PROPUESTA · RL2]
  */
 
-const ESTADOS: EstadoOrden[] = ['recibida', 'en_preparacion', 'en_transito', 'en_reparto', 'entregada', 'incidencia', 'cancelada'];
+const ESTADOS: EstadoOrden[] = ['recibida', 'en_preparacion', 'recogida_pendiente', 'recogida', 'en_transito', 'en_reparto',
+  'entregada', 'en_centro', 'devuelta', 'incidencia', 'cancelada'];
+/** Centro logístico al que vuelven las devoluciones (RN-08). Ficticio. */
+const CENTRO: DestinoOrden = { destinatario: 'Centro logístico de Sevilla', linea1: 'Polígono Ficticio, nave 3', linea2: null, codigo_postal: '41016', localidad: 'Sevilla', provincia: 'Sevilla', pais: 'ES' };
 /** Peticiones al seguimiento público que se admiten por minuto antes de responder 429. */
 export const LIMITE_SEGUIMIENTO = 60;
 
@@ -24,12 +27,26 @@ export interface NuevaOrden {
   destino: DestinoOrden;
   origen?: OrigenMercancia;
   almacen_id?: string | null;
+  /** Dónde recoger lo que custodia el vendedor. [PROVISIONAL · PI-119, PI-120] */
+  recogidas?: RecogidaOrden[];
+}
+
+/** Campos que dependen del tipo y del origen; `siguientes` se calcula al responder. */
+function base(tipo: TipoOrden, origen: OrigenMercancia) {
+  const recorrido = recorridoDeOrigen(origen);
+  return { tipo, orden_origen_id: null, motivo: null, pago_vuelta: 'no_aplica' as const, recorrido, pasos: PASOS_RECORRIDO[recorrido], recogidas: [], siguientes: [] };
+}
+
+/** La orden tal como la devuelve el servidor, con los estados a los que puede pasar. */
+function vista(o: OrdenFicha): OrdenFicha {
+  return { ...o, siguientes: siguientesDe(o.recorrido, o.estado) };
 }
 
 function orden(id: number, pedido_id: string, pedido_codigo: string, unidades: number, destino: DestinoOrden, plazo: string,
   eventos: [EstadoOrden, string, string | null][]): OrdenFicha {
   const ultimo = eventos[eventos.length - 1];
   return {
+    ...base('entrega', 'almacen_propio'),
     id: String(id), codigo: `ENV-2026-${String(id).padStart(6, '0')}`, pedido_id, pedido_codigo,
     origen: 'almacen_propio', almacen_id: 'ALM-SEV', destino, plazo_entrega: plazo, estado: ultimo[0], unidades,
     creada_en: eventos[0][1], actualizada_en: ultimo[1],
@@ -74,25 +91,60 @@ export class MockEnvios {
   crearOrden(n: NuevaOrden, ahora = new Date()): OrdenFicha {
     const id = this.ordenes.reduce((m, o) => Math.max(m, Number(o.id)), 0) + 1;
     const momento = ahora.toISOString();
+    const origen = n.origen ?? 'almacen_propio';
     const o: OrdenFicha = {
+      ...base('entrega', origen),
       id: String(id), codigo: `ENV-${ahora.getUTCFullYear()}-${String(id).padStart(6, '0')}`,
-      pedido_id: n.pedido_id, pedido_codigo: n.pedido_codigo, origen: n.origen ?? 'almacen_propio',
-      almacen_id: n.almacen_id ?? 'ALM-SEV', destino: n.destino, plazo_entrega: plazoHabil(ahora), estado: 'recibida', unidades: n.unidades,
+      pedido_id: n.pedido_id, pedido_codigo: n.pedido_codigo, origen,
+      almacen_id: origen === 'vendedor' ? null : n.almacen_id ?? 'ALM-SEV', destino: n.destino,
+      plazo_entrega: plazoHabil(ahora, origen === 'vendedor' ? 4 : 3), estado: 'recibida', unidades: n.unidades,
+      recogidas: origen === 'vendedor' ? n.recogidas ?? [] : [],
       creada_en: momento, actualizada_en: momento, eventos: [{ estado: 'recibida', momento, nota: null, usuario_nombre: null }],
     };
     this.ordenes.push(o);
     return structuredClone(o);
   }
 
-  /** Como envios::interfaz::estado_por_pedido. */
-  estadoPorPedido(pedidoId: string): { orden_codigo: string; estado: EstadoOrden; plazo_entrega: string } | null {
-    const o = this.ordenes.find((x) => x.pedido_id === pedidoId);
-    return o ? { orden_codigo: o.codigo, estado: o.estado, plazo_entrega: o.plazo_entrega } : null;
+  /** Como envios::interfaz::crear_devolucion: solo de una entrega terminada y sin otra devolución viva. */
+  crearDevolucion(pedidoId: string, motivo: string | null, ahora = new Date()): OrdenFicha | string {
+    const entrega = this.ultima(pedidoId, 'entrega');
+    if (!entrega || entrega.estado !== 'entregada') return 'Solo se puede devolver un pedido ya entregado';
+    const previa = this.ultima(pedidoId, 'devolucion');
+    if (previa && previa.estado !== 'cancelada') return `Ese pedido ya tiene la devolución ${previa.codigo}`;
+    const id = this.ordenes.reduce((m, o) => Math.max(m, Number(o.id)), 0) + 1;
+    const momento = ahora.toISOString();
+    const o: OrdenFicha = {
+      ...base('devolucion', 'cliente'),
+      orden_origen_id: entrega.id, motivo, pago_vuelta: 'simulado',
+      id: String(id), codigo: `DEV-${ahora.getUTCFullYear()}-${String(id).padStart(6, '0')}`,
+      pedido_id: entrega.pedido_id, pedido_codigo: entrega.pedido_codigo, origen: 'cliente', almacen_id: 'ALM-SEV',
+      destino: { ...CENTRO }, plazo_entrega: plazoHabil(ahora, 5), estado: 'recibida', unidades: entrega.unidades,
+      recogidas: [{ proveedor_id: null, direccion: { ...entrega.destino }, telefono: null, unidades: entrega.unidades ?? 1 }],
+      creada_en: momento, actualizada_en: momento, eventos: [{ estado: 'recibida', momento, nota: motivo, usuario_nombre: null }],
+    };
+    this.ordenes.push(o);
+    return structuredClone(o);
+  }
+
+  private ultima(pedidoId: string, tipo: TipoOrden): OrdenFicha | undefined {
+    return this.ordenes.filter((x) => x.pedido_id === pedidoId && x.tipo === tipo).at(-1);
+  }
+
+  /** Como envios::interfaz::estado_por_pedido: la entrega, con el momento en que se entregó. */
+  estadoPorPedido(pedidoId: string): { orden_codigo: string; estado: EstadoOrden; plazo_entrega: string; entregada_en: string | null } | null {
+    const o = this.ultima(pedidoId, 'entrega');
+    return o ? { orden_codigo: o.codigo, estado: o.estado, plazo_entrega: o.plazo_entrega, entregada_en: o.estado === 'entregada' ? o.actualizada_en : null } : null;
+  }
+
+  /** La devolución más reciente del pedido, si la hay. */
+  devolucionDe(pedidoId: string): { codigo: string; estado: EstadoOrden } | null {
+    const o = this.ultima(pedidoId, 'devolucion');
+    return o ? { codigo: o.codigo, estado: o.estado } : null;
   }
 
   /** El repartidor cerró la parada en «Mi reparto»: la orden lo refleja una sola vez. */
   aplicarResultadoReparto(pedidoCodigo: string, entregado: boolean, momento: string, nota: string | null): void {
-    const o = this.ordenes.find((x) => x.pedido_codigo === pedidoCodigo);
+    const o = this.ordenes.find((x) => x.pedido_codigo === pedidoCodigo && x.tipo === 'entrega');
     const estado: EstadoOrden = entregado ? 'entregada' : 'incidencia';
     if (!o || o.estado === estado || o.estado === 'entregada' || o.estado === 'cancelada') return;
     this.mover(o, estado, nota, 'Sergio Pardo Lozano', momento);
@@ -110,30 +162,31 @@ export class MockEnvios {
     if (!perms.includes('envios.ordenes_ver')) return deny();
     if (route === '/envios/ordenes' && method === 'GET') {
       const estado = query.get('estado');
+      const tipo = query.get('tipo');
       const q = (query.get('q') ?? '').trim().toLowerCase();
       if (estado && !ESTADOS.includes(estado as EstadoOrden)) return problem(422, 'Estado no válido', 'validacion', { estado: ['Estado no válido'] });
       const list = this.ordenes
-        .filter((o) => (!estado || o.estado === estado) && (!q || `${o.codigo} ${o.pedido_codigo} ${o.destino.destinatario ?? ''} ${o.destino.localidad} ${o.destino.codigo_postal}`.toLowerCase().includes(q)))
+        .filter((o) => (!estado || o.estado === estado) && (!tipo || o.tipo === tipo) && (!q || `${o.codigo} ${o.pedido_codigo} ${o.destino.destinatario ?? ''} ${o.destino.localidad} ${o.destino.codigo_postal}`.toLowerCase().includes(q)))
         .sort((a, b) => b.actualizada_en.localeCompare(a.actualizada_en))
-        .map(({ eventos: _e, ...r }) => r);
+        .map(({ eventos: _e, recogidas: _r, siguientes: _s, ...r }) => r);
       return { status: 200, body: page(list, query) };
     }
     const m = route.match(/^\/envios\/ordenes\/([^/]+)(\/estado)?$/);
     if (!m) return problem(404, 'No se ha encontrado', 'no_encontrado');
     const o = this.ordenes.find((x) => x.id === decodeURIComponent(m[1]));
     if (!o) return problem(404, 'No encontramos esa orden de envío', 'no_encontrado');
-    if (!m[2] && method === 'GET') return { status: 200, body: o };
+    if (!m[2] && method === 'GET') return { status: 200, body: vista(o) };
     if (m[2] && method === 'POST') {
       if (!perms.includes('envios.ordenes_gestionar')) return deny();
       const b = (body ?? {}) as { estado?: EstadoOrden; nota?: string | null };
       if (!b.estado || !ESTADOS.includes(b.estado)) return problem(422, 'Estado no válido', 'validacion', { estado: ['Estado no válido'] });
       if (b.estado === 'incidencia' && !b.nota?.trim()) return problem(422, 'Explica la incidencia', 'validacion', { nota: ['La nota es obligatoria al pasar a «incidencia»'] });
       if ((b.nota ?? '').length > 500) return problem(422, 'La nota es demasiado larga', 'validacion', { nota: ['Como mucho 500 caracteres'] });
-      if (!SIGUIENTES_ORDEN[o.estado].includes(b.estado)) {
+      if (!siguientesDe(o.recorrido, o.estado).includes(b.estado)) {
         return problem(409, `Una orden ${o.estado.replace('_', ' ')} no puede pasar a ${b.estado.replace('_', ' ')}`, 'conflicto');
       }
       this.mover(o, b.estado, b.nota?.trim() || null, usuario);
-      return { status: 200, body: o };
+      return { status: 200, body: vista(o) };
     }
     return problem(405, 'Método no permitido', 'no_permitido');
   }
@@ -148,10 +201,10 @@ export class MockEnvios {
     this.consultas.push(ahora);
     const n = numero.toUpperCase().replace(/\s+/g, '');
     if (!/^[A-Z]{2,4}-?\d{4,10}$/.test(n)) return problem(404, 'No encontramos ningún pedido con ese número', 'no_encontrado');
-    const o = this.ordenes.find((x) => x.pedido_codigo === n);
+    const o = this.ordenes.filter((x) => x.pedido_codigo === n && x.tipo === 'entrega').at(-1);
     if (!o) return problem(404, 'No encontramos ningún pedido con ese número', 'no_encontrado');
     const body: SeguimientoEnvio = {
-      numero_pedido: o.pedido_codigo, orden_codigo: o.codigo, estado: o.estado,
+      numero_pedido: o.pedido_codigo, orden_codigo: o.codigo, estado: o.estado, pasos: o.pasos,
       destino: { codigo_postal: o.destino.codigo_postal, localidad: o.destino.localidad }, plazo_entrega: o.plazo_entrega,
       // Sin notas: son internas de Logística.
       eventos: o.eventos.map(({ estado, momento }) => ({ estado, momento })),

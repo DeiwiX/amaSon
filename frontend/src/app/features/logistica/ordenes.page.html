@@ -15,6 +15,12 @@
         <label class="field wide">{{ t('ordenes.buscar') }}
           <input type="search" [placeholder]="t('ordenes.buscar_ayuda')" [value]="q()" (input)="onSearch($any($event.target).value)">
         </label>
+        <label class="field">{{ t('ordenes.tipo') }}
+          <select (change)="setTipo($any($event.target).value)">
+            <option value="" [selected]="!tipo()">{{ t('ordenes.todos') }}</option>
+            @for (e of tipos; track e[0]) { <option [value]="e[0]" [selected]="e[0] === tipo()">{{ e[1] }}</option> }
+          </select>
+        </label>
         <label class="field">{{ t('ordenes.estado') }}
           <select (change)="setEstado($any($event.target).value)">
             <option value="" [selected]="!estado()">{{ t('ordenes.todos') }}</option>
@@ -47,7 +53,7 @@
                 <tr class="link" tabindex="0" (click)="open(o)" (keydown.enter)="open(o)">
                   <td><a class="mono" [routerLink]="['/logistica/ordenes', o.id]" (click)="$event.stopPropagation()">{{ o.codigo }}</a></td>
                   <td class="mono">{{ o.pedido_codigo }}</td>
-                  <td>{{ origenTexto[o.origen] ?? o.origen }}</td>
+                  <td>{{ origenTexto[o.origen] ?? o.origen }}@if (o.tipo === 'devolucion') { · {{ tipoTexto.devolucion }} }</td>
                   <td>{{ o.destino.codigo_postal }} {{ o.destino.localidad }}</td>
                   <td>{{ o.plazo_entrega | date: 'd MMM y' }}</td>
                   <td><span [class]="'st o-' + o.estado">{{ estadoTexto[o.estado] ?? o.estado }}</span></td>

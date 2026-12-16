@@ -134,11 +134,11 @@ Dependencias según el modelo de datos:
 | `almacen` | catalogo, terceros, ident | Almacenes, ubicaciones, existencias, movimientos, alertas de existencias bajas e interfaz pública | 15,17 |
 | `pedidos` | terceros, catalogo, ident | Pedidos comerciales, sus líneas y estados, y los pedidos propios del panel del cliente | 17,83 |
 | `compras` | catalogo, terceros, almacen, pedidos, docs, ident | Por hacer | 12,67 |
-| `envios` | pedidos, terceros, puntos, almacen, ident, notif | Órdenes de envío del Marketplace con su historial, bandeja de Logística, seguimiento público e interfaz para `marketplace` [PROPUESTA · RL2]; envíos, paquetes y devoluciones por hacer | 9,83 |
+| `envios` | pedidos, terceros, puntos, almacen, ident | Órdenes de envío del Marketplace (recorrido desde almacén, desde vendedor y devolución) con su historial, bandeja de Logística, seguimiento público, avisos de salida por HTTP firmado (ADR-0018) e interfaz para `marketplace` [PROPUESTA · RL2]; envíos y paquetes por hacer | 9,83 |
 | `flota` | rrhh, terceros, docs, ident | Por hacer | 6,17 |
 | `reparto` | flota, envios, puntos, terceros, rrhh, notif, docs, ident | Por hacer | 13,17 |
 | `facturacion` | pedidos, envios, terceros, catalogo, docs, ident | Por hacer | 24,17 |
-| `marketplace` | ident, terceros, catalogo, almacen, pedidos, envios | Escaparate público, compra con pago ficticio que crea pedido y orden de envío, y «Mis compras» [PROPUESTA · RL2] | — |
+| `marketplace` | ident, terceros, catalogo, almacen, pedidos, envios, notif | Escaparate público, compra con pago ficticio que crea pedido y orden de envío, «Mis compras», devoluciones y receptor de los avisos de Logística [PROPUESTA · RL2] | — |
 
 Estimación: desarrollo más pruebas, en puntos de historia, del [Planning Poker del 14 dic 2026](backlog/planning-poker/README.md). Es orientativa y se revisa en el refinamiento.
 

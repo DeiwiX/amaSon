@@ -6,31 +6,57 @@ import { Pagina } from '../pedidos/pedidos.api';
 
 /**
  * Órdenes de envío de Logística (RF-143, RF-144, RL2 §4). Contrato del módulo `envios` del backend
- * (rama feature/HU-17-envios): /envios/ordenes para Logística y /envios/seguimiento/{numero_pedido},
+ * /envios/ordenes para Logística y /envios/seguimiento/{numero_pedido},
  * público, para el comprador (RF-26, PI-71). Una orden de envío no es el pedido comercial (RN-22):
  * la crea el Marketplace al confirmar la compra y la mueve Logística. [PROPUESTA · RL2]
  */
 
-/** Estados de la orden (RL2 §4). Lenguaje de Logística: admisión, transporte, ruteo y entrega (RL2 §6.3). */
-export type EstadoOrden = 'recibida' | 'en_preparacion' | 'en_transito' | 'en_reparto' | 'entregada' | 'incidencia' | 'cancelada';
-export type OrigenMercancia = 'almacen_propio' | 'vendedor';
+/**
+ * Estados de la orden (RL2 §4). Lenguaje de Logística: admisión, transporte, ruteo y entrega (RL2 §6.3).
+ * `recogida_pendiente` y `recogida` son del recorrido desde el vendedor; `en_centro` y `devuelta`, de
+ * las devoluciones. [PROVISIONAL · PI-112, PI-120]
+ */
+export type EstadoOrden =
+  | 'recibida' | 'en_preparacion' | 'recogida_pendiente' | 'recogida' | 'en_transito' | 'en_reparto'
+  | 'entregada' | 'en_centro' | 'devuelta' | 'incidencia' | 'cancelada';
+/** De dónde sale la mercancía: `cliente` solo en una devolución. */
+export type OrigenMercancia = 'almacen_propio' | 'vendedor' | 'cliente';
+/** Entrega al comprador o devolución (RF-73). [PROVISIONAL · PI-112] */
+export type TipoOrden = 'entrega' | 'devolucion';
+/** Camino de estados de la orden según el origen. [PROVISIONAL · PI-120] */
+export type Recorrido = 'desde_almacen' | 'desde_vendedor' | 'devolucion';
 
-/** Orden normal de avance, sin incidencia ni cancelación. */
-export const ESTADOS_ORDEN_EN_ORDEN: EstadoOrden[] = ['recibida', 'en_preparacion', 'en_transito', 'en_reparto', 'entregada'];
+/** Pasos de cada recorrido, sin incidencia ni cancelación (los mismos que el servidor). */
+export const PASOS_RECORRIDO: Record<Recorrido, EstadoOrden[]> = {
+  desde_almacen: ['recibida', 'en_preparacion', 'en_transito', 'en_reparto', 'entregada'],
+  desde_vendedor: ['recibida', 'recogida_pendiente', 'recogida', 'en_transito', 'en_reparto', 'entregada'],
+  devolucion: ['recibida', 'recogida_pendiente', 'recogida', 'en_transito', 'en_centro', 'devuelta'],
+};
+
+/** Orden normal de avance desde un almacén propio, sin incidencia ni cancelación. */
+export const ESTADOS_ORDEN_EN_ORDEN: EstadoOrden[] = PASOS_RECORRIDO.desde_almacen;
+
+export function recorridoDeOrigen(origen: OrigenMercancia): Recorrido {
+  return origen === 'vendedor' ? 'desde_vendedor' : origen === 'cliente' ? 'devolucion' : 'desde_almacen';
+}
 
 /**
- * A qué estados se puede pasar desde cada uno. [PROVISIONAL · RL2] El servidor es quien decide:
- * si no admite el cambio responde 409 y la pantalla muestra su mensaje.
+ * A qué estados se puede pasar desde `desde`: el paso siguiente, la incidencia y, si la mercancía
+ * no ha salido, la cancelación; desde una incidencia, a cualquier paso intermedio. Copia de
+ * `Recorrido::siguientes` del servidor, que es quien decide (409 si no lo admite). [PROVISIONAL · PI-120]
  */
-export const SIGUIENTES_ORDEN: Record<EstadoOrden, EstadoOrden[]> = {
-  recibida: ['en_preparacion', 'incidencia', 'cancelada'],
-  en_preparacion: ['en_transito', 'incidencia', 'cancelada'],
-  en_transito: ['en_reparto', 'incidencia'],
-  en_reparto: ['entregada', 'incidencia'],
-  entregada: [],
-  incidencia: ['en_preparacion', 'en_transito', 'en_reparto', 'cancelada'],
-  cancelada: [],
-};
+export function siguientesDe(recorrido: Recorrido, desde: EstadoOrden): EstadoOrden[] {
+  const pasos = PASOS_RECORRIDO[recorrido];
+  if (desde === 'cancelada' || desde === pasos[pasos.length - 1]) return [];
+  const cancelable = ['recibida', 'en_preparacion', 'recogida_pendiente', 'incidencia'].includes(desde)
+    && (desde === 'incidencia' || pasos.includes(desde));
+  const siguientes: EstadoOrden[] = desde === 'incidencia'
+    ? pasos.slice(1, -1)
+    : pasos.indexOf(desde) >= 0 && pasos.indexOf(desde) + 1 < pasos.length ? [pasos[pasos.indexOf(desde) + 1]] : [];
+  if (desde !== 'incidencia') siguientes.push('incidencia');
+  if (cancelable) siguientes.push('cancelada');
+  return siguientes;
+}
 
 export interface DestinoOrden {
   destinatario?: string | null;
@@ -44,8 +70,18 @@ export interface DestinoOrden {
 
 export interface OrdenListado {
   id: string;
-  /** ENV-AAAA-NNNNNN */
+  /** ENV-AAAA-NNNNNN (entrega) o DEV-AAAA-NNNNNN (devolución). */
   codigo: string;
+  tipo: TipoOrden;
+  /** En una devolución, la orden de entrega de la que sale. */
+  orden_origen_id: string | null;
+  /** Motivo que dio el comprador al pedir la devolución. */
+  motivo: string | null;
+  /** Pago del envío de vuelta (RF-57): `simulado` es pagado sin cobro real. [PROVISIONAL · PI-112] */
+  pago_vuelta: 'no_aplica' | 'pendiente' | 'simulado';
+  recorrido: Recorrido;
+  /** Pasos del recorrido, del primero al último. */
+  pasos: EstadoOrden[];
   pedido_id: string;
   pedido_codigo: string;
   /** Origen de la mercancía; el enrutado real con cross-docking está fuera de alcance (PI-120). */
@@ -68,7 +104,20 @@ export interface EventoOrden {
   usuario_nombre?: string | null;
 }
 
+/** Dónde recoge Logística la mercancía: en el vendedor o, en una devolución, en casa del comprador. */
+export interface RecogidaOrden {
+  /** Vendedor (proveedor) al que se recoge. [PROVISIONAL · PI-119] */
+  proveedor_id: string | null;
+  /** En `destinatario`, quién entrega la mercancía. */
+  direccion: DestinoOrden;
+  telefono: string | null;
+  unidades: number;
+}
+
 export interface OrdenFicha extends OrdenListado {
+  recogidas: RecogidaOrden[];
+  /** Estados a los que puede pasar ahora, el paso siguiente primero (lo decide el servidor). */
+  siguientes: EstadoOrden[];
   /** Historial, del más antiguo al más reciente. */
   eventos: EventoOrden[];
 }
@@ -78,6 +127,8 @@ export interface SeguimientoEnvio {
   numero_pedido: string;
   orden_codigo: string;
   estado: EstadoOrden;
+  /** Pasos del recorrido de la orden (desde el almacén o desde el vendedor). */
+  pasos?: EstadoOrden[];
   destino: { codigo_postal: string; localidad: string };
   plazo_entrega: string | null;
   /** Sin la nota: las notas son internas de Logística y no se enseñan sin sesión. */
@@ -85,6 +136,7 @@ export interface SeguimientoEnvio {
 }
 
 export interface FiltroOrdenes {
+  tipo?: TipoOrden | '';
   estado?: EstadoOrden | '';
   /** Busca por código de la orden, número de pedido o localidad. */
   q?: string;

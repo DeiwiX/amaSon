@@ -71,7 +71,7 @@ Decisiones registradas en [`docs/adr/`](docs/adr/README.md); guía práctica en 
 - **Ramas:** cortas, `feature/HU-xx-descripcion`, contra `main`. `main` no tiene protección técnica: nunca se empuja directamente.
 - **Secretos:** las credenciales (por ejemplo `AMASON_BD_URL`) solo van en `.env` locales, nunca en el repositorio, en issues ni en PR.
 - **Dependencias:** se añaden solo en `backend/Cargo.toml` y se justifican en la PR (RNF-03).
-- **Decisiones:** un cambio de arquitectura necesita un ADR nuevo; lo marcado como provisional depende de un PI abierto y no se da por cerrado. Hoy los que más afectan al código son PI-80 (alcance del MVP), PI-112 (validación legal), PI-113 (idiomas y monedas) y, en el flujo Marketplace → Logística (ADR-0015), PI-09, PI-120 y PI-122; la elección de plataformas (PI-72) sigue en debate.
+- **Decisiones:** un cambio de arquitectura necesita un ADR nuevo; lo marcado como provisional depende de un PI abierto y no se da por cerrado. Hoy los que más afectan al código son PI-80 (alcance del MVP), PI-112 (validación legal), PI-113 (idiomas y monedas) y, en el flujo Marketplace → Logística (ADR-0015, ADR-0018), PI-09, PI-119, PI-120 y PI-122; la elección de plataformas (PI-72) sigue en debate.
 
 ## 7. Convenciones del frontend
 

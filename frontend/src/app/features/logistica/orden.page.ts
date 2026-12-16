@@ -8,11 +8,12 @@ import { SideNav } from '../../shared/side-nav';
 import { BarraSuperior } from '../../shared/barra-superior';
 import { Viewport } from '../../shared/viewport';
 import { PackageService } from '../package/package.service';
-import { EnviosApi, EstadoOrden, OrdenFicha, SIGUIENTES_ORDEN } from './envios.api';
-import { ClaveLogistica, ESTADO_ORDEN_TEXTOS, ORIGEN_TEXTOS, TEXTOS_LOGISTICA } from './logistica.textos';
+import { EnviosApi, EstadoOrden, OrdenFicha, siguientesDe } from './envios.api';
+import { ClaveLogistica, ESTADO_ORDEN_TEXTOS, ORIGEN_TEXTOS, TEXTOS_LOGISTICA, TIPO_ORDEN_TEXTOS } from './logistica.textos';
 
 /**
- * Ficha de una orden de envío (RF-143, RF-144): datos, historial y cambio de estado con nota.
+ * Ficha de una orden de envío (RF-143, RF-144): datos, dónde recoger (vendedor o, en una devolución,
+ * comprador; PI-119, PI-120), historial y cambio de estado con nota.
  * Ver exige envios.ordenes_ver; cambiar, envios.ordenes_gestionar (lo vuelve a comprobar el servidor, RNF-05).
  */
 @Component({
@@ -35,6 +36,7 @@ export class OrdenPage {
   protected readonly t = (k: ClaveLogistica) => TEXTOS_LOGISTICA[k];
   protected readonly estadoTexto = ESTADO_ORDEN_TEXTOS;
   protected readonly origenTexto = ORIGEN_TEXTOS;
+  protected readonly tipoTexto = TIPO_ORDEN_TEXTOS;
   protected readonly puedeGestionar = this.auth.hasPermission('envios.ordenes_gestionar');
 
   protected readonly orden = signal<OrdenFicha | null>(null);
@@ -48,7 +50,8 @@ export class OrdenPage {
   protected readonly historial = computed(() => [...(this.orden()?.eventos ?? [])].reverse());
   protected readonly siguientes = computed(() => {
     const o = this.orden();
-    return o ? SIGUIENTES_ORDEN[o.estado] ?? [] : [];
+    // Los da el servidor según el recorrido de la orden; si faltan, la misma regla aquí.
+    return o ? o.siguientes ?? siguientesDe(o.recorrido ?? 'desde_almacen', o.estado) : [];
   });
 
   constructor() {

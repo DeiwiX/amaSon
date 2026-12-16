@@ -34,7 +34,9 @@ export class Journey {
       : { code: 'entregado', name: 'Entregado', icon: 'check' };
     const base = [
       { code: 'registrado', name: 'Registrado', icon: 'box' },
-      { code: 'en_almacen', name: 'En almacén', icon: 'stock' },
+      t.fromSeller
+        ? { code: 'en_almacen', name: 'Recogida en el vendedor', icon: 'stock' }
+        : { code: 'en_almacen', name: 'En almacén', icon: 'stock' },
       { code: 'en_reparto', name: 'En reparto', icon: 'truck' },
       last,
     ];

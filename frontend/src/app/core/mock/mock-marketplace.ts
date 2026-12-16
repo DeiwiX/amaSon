@@ -26,6 +26,12 @@ function existenciasIniciales(): Record<string, number | null> {
   return { '1': 25, '2': 12, '3': 4, '4': 0, '5': 40, '6': null };
 }
 
+/** Proveedor preferente ficticio de los artículos que custodia el vendedor: ahí se recogen. [PROVISIONAL · PI-119, PI-120] */
+const VENDEDOR = { proveedor_id: '3', nombre: 'Distribuciones Ficticias del Sur, S. L.', telefono: '954000222' };
+
+/** Días desde la entrega para pedir la devolución (parámetro marketplace.plazo_devolucion_dias). [PROVISIONAL · PI-112] */
+export const PLAZO_DEVOLUCION_DIAS = 14;
+
 export class MockMarketplace {
   private existencias = existenciasIniciales();
   private compras: (MiCompra & { usuarioId: string })[] = [];
@@ -56,8 +62,10 @@ export class MockMarketplace {
 
   /** /marketplace/compras y /marketplace/mis-compras, con sesión. */
   handle(method: string, route: string, body: unknown, perms: string[], usuarioId: string): MockResult | null {
-    if (route !== '/marketplace/compras' && route !== '/marketplace/mis-compras') return null;
+    const dev = route.match(/^\/marketplace\/compras\/([^/]+)\/devolucion$/);
+    if (route !== '/marketplace/compras' && route !== '/marketplace/mis-compras' && !dev) return null;
     if (!perms.includes('marketplace.comprar')) return problem(403, 'No tienes permiso para esta acción', 'prohibido');
+    if (dev && method === 'POST') return this.devolver(decodeURIComponent(dev[1]), body as { motivo?: string | null } | null, usuarioId);
     if (route === '/marketplace/mis-compras' && method === 'GET') {
       const mias = this.compras.filter((c) => c.usuarioId === usuarioId)
         .map(({ usuarioId: _u, ...c }) => ({ ...c, ...this.envioDe(c.pedido_id) }))
@@ -90,11 +98,19 @@ export class MockMarketplace {
       const libres = this.existencias[l.articulo_id];
       if (libres !== null && libres !== undefined) this.existencias[l.articulo_id] = libres - l.cantidad;
     }
-    const sinStockPropio = lineas.every((l) => this.existencias[l.articulo_id] === null);
+    // Como el servidor: si algo lo custodia el vendedor, la orden entera sale «desde el vendedor» con sus recogidas.
+    const delVendedor = lineas.filter((l) => this.pedidos.origenStock(l.articulo_id) === 'vendedor');
     const orden = this.envios.crearOrden({
       pedido_id: pedido.id, pedido_codigo: pedido.codigo, unidades: lineas.reduce((s, l) => s + l.cantidad, 0),
       destino: { destinatario: [cliente.nombre, cliente.apellidos].filter(Boolean).join(' '), linea2: null, ...cliente.direccion },
-      origen: sinStockPropio ? 'vendedor' : 'almacen_propio', almacen_id: sinStockPropio ? null : 'ALM-SEV',
+      origen: delVendedor.length ? 'vendedor' : 'almacen_propio', almacen_id: delVendedor.length ? null : 'ALM-SEV',
+      recogidas: delVendedor.map((l) => {
+        const v = VENDEDOR;
+        return {
+          proveedor_id: v.proveedor_id, telefono: v.telefono, unidades: l.cantidad,
+          direccion: { destinatario: v.nombre, linea1: 'Polígono Ficticio de la Isla, nave 12', linea2: null, codigo_postal: '41703', localidad: 'Dos Hermanas', provincia: 'Sevilla', pais: 'ES' },
+        };
+      }),
     });
     this.compras.push({
       usuarioId, pedido_id: pedido.id, pedido_codigo: pedido.codigo, momento: pedido.momento, numero_lineas: pedido.numero_lineas,
@@ -104,9 +120,31 @@ export class MockMarketplace {
     return { status: 201, body: r };
   }
 
-  private envioDe(pedidoId: string): Pick<MiCompra, 'orden_codigo' | 'estado_envio' | 'plazo_entrega'> {
+  /** Envío y devolución de la compra, como «Mis compras» del servidor (RF-144, RF-78). */
+  private envioDe(pedidoId: string, hoy = new Date()): Partial<MiCompra> {
     const e = this.envios.estadoPorPedido(pedidoId);
-    return { orden_codigo: e?.orden_codigo ?? null, estado_envio: e?.estado ?? null, plazo_entrega: e?.plazo_entrega ?? null };
+    const d = this.envios.devolucionDe(pedidoId);
+    const hasta = e?.entregada_en ? devolverHasta(e.entregada_en) : null;
+    return {
+      orden_codigo: e?.orden_codigo ?? null, estado_envio: e?.estado ?? null, plazo_entrega: e?.plazo_entrega ?? null,
+      devolucion_codigo: d?.codigo ?? null, estado_devolucion: d?.estado ?? null, devolver_hasta: hasta,
+      puede_devolver: !!hasta && hoy.toISOString().slice(0, 10) <= hasta && (!d || d.estado === 'cancelada'),
+    };
+  }
+
+  /** POST /marketplace/compras/{pedido_id}/devolucion (RF-73, RF-75). [PROVISIONAL · PI-112] */
+  private devolver(pedidoId: string, b: { motivo?: string | null } | null, usuarioId: string): MockResult {
+    const c = this.compras.find((x) => x.pedido_id === pedidoId && x.usuarioId === usuarioId);
+    if (!c) return problem(404, 'No encontramos ese pedido', 'no_encontrado');
+    const motivo = (b?.motivo ?? '').trim() || null;
+    if (motivo && motivo.length > 500) return problem(422, 'El motivo es demasiado largo', 'validacion', { motivo: ['Como mucho 500 caracteres'] });
+    const e = this.envios.estadoPorPedido(pedidoId);
+    if (e?.entregada_en && new Date().toISOString().slice(0, 10) > devolverHasta(e.entregada_en)) {
+      return problem(409, `El plazo para devolver este pedido terminó el ${devolverHasta(e.entregada_en)}`, 'conflicto');
+    }
+    const r = this.envios.crearDevolucion(pedidoId, motivo);
+    if (typeof r === 'string') return problem(409, r, 'conflicto');
+    return { status: 201, body: { pedido_id: pedidoId, pedido_codigo: c.pedido_codigo, devolucion_codigo: r.codigo, plazo_entrega: r.plazo_entrega, pago_vuelta: 'simulado' } };
   }
 
   private escaparate(): ArticuloEscaparate[] {
@@ -115,10 +153,17 @@ export class MockMarketplace {
       return {
         id: a.id, codigo: a.codigo, nombre: a.nombre, descripcion: DESCRIPCIONES[a.id] ?? null,
         precio_venta: { ...a.precio_venta }, porcentaje_impuesto: a.porcentaje_impuesto,
-        disponible: existencias === null || existencias > 0, existencias, origen_stock: 'almacen_propio',
+        disponible: existencias === null || existencias > 0, existencias, origen_stock: this.pedidos.origenStock(a.id),
       };
     });
   }
+}
+
+/** Último día (AAAA-MM-DD) para devolver: PLAZO_DEVOLUCION_DIAS naturales desde el día de la entrega (PI-55). */
+function devolverHasta(entregadaEn: string): string {
+  const d = new Date(entregadaEn.slice(0, 10) + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() + PLAZO_DEVOLUCION_DIAS);
+  return d.toISOString().slice(0, 10);
 }
 
 function page<T>(all: T[], query: URLSearchParams) {
