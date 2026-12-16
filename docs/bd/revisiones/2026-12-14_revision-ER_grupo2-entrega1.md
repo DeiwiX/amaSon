@@ -71,4 +71,4 @@ Como en el grupo 1, faltan el modelo relacional y la normalización.
 - El grupo 2 organiza y documenta mejor el diagrama.
 - El grupo 1 trabaja mejor la notación Chen: participaciones, ternarias y citas a supuestos.
 - Los dos comparten el error de la clave de Paquete y les faltan el modelo relacional y la normalización.
-- Cada grupo recibe un enunciado de modificación hecho sobre su propia entrega (fuente `docs/bd/fuente/enunciado_grupo.py`): recorre las páginas de su diagrama y dice qué tienen que modificar (M-xx), sin dar la solución, con los supuestos, reglas, restricciones y preguntas del enunciado v0.6 en anexo. Al grupo 2 se le piden además las condiciones de método de G1–G4.
+- Cada grupo recibe un enunciado de modificación hecho sobre su propia entrega (fuente `docs/bd/enunciado/fuente/enunciado_grupo.py`): recorre las páginas de su diagrama y dice qué tienen que modificar (M-xx), sin dar la solución, con los supuestos, reglas, restricciones y preguntas del enunciado v0.6 en anexo. Al grupo 2 se le piden además las condiciones de método de G1–G4.

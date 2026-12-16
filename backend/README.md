@@ -135,7 +135,7 @@ el correo de fuera se simula con el formulario público.
   Lo que sale va «De:» la cuenta con el nombre de quien escribe y «Responder a:» su dirección
   pública; lo que entra se reparte por la etiqueta. `AMASON_CORREO_GENERAL` (opcional) recibe lo
   que llega a la cuenta sin «+». `GET /correo/buzon` devuelve la dirección pública en
-  `direccion_externa`. Guía para ponerlo en marcha con Gmail: `despliegue/CORREO-REAL.md`. Con un
+  `direccion_externa`. Guía para ponerlo en marcha con Gmail: `despliegue/correo-exterior-gmail.md`. Con un
   dominio propio que reenvíe todo a la cuenta no hace falta: basta con que los nombres de acceso
   sean de ese dominio; la entrada también mira `X-Forwarded-For` y `Envelope-To`.
 - *Rangos superiores* (15 dic 2026, pedido del usuario). El correo de un remitente no registrado

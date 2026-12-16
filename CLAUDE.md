@@ -49,16 +49,16 @@ Avisa a la persona **antes de seguir** si lo que se pide:
 |---------|---------|------|
 | `docs/requisitos/` | Requisitos (fuente de verdad), copia .docx, originales, matriz de permisos y actas de reuniones (`reuniones/`, p. ej. RL2) | este archivo |
 | `docs/adr/` | Decisiones de arquitectura | [`docs/adr/README.md`](docs/adr/README.md) |
-| `docs/bd/` | Modelo de datos de referencia (SQL por módulo + PDF) y enunciados para la subcontrata | [`docs/bd/modelo/README.md`](docs/bd/modelo/README.md) |
+| `docs/bd/` | Modelo de datos de referencia (`modelo/`: SQL por módulo + PDF), enunciado vigente para la subcontrata (`enunciado/`) y revisiones de sus entregas (`revisiones/`) | [`docs/bd/README.md`](docs/bd/README.md) |
 | `docs/backlog/` | Product Backlog v0.4 (PDF, CSV, Markdown y fuente) y registro del Planning Poker | [`docs/backlog/planning-poker/README.md`](docs/backlog/planning-poker/README.md) |
-| `docs/qa/` | Informe de QA y contexto de las pruebas | [`docs/qa/informe-qa.md`](docs/qa/informe-qa.md) |
+| `docs/qa/` | Informe de QA: defectos, cómo ejecutar las pruebas y prompt para corregirlos | [`docs/qa/informe-qa.md`](docs/qa/informe-qa.md) |
 | `docs/manual/` | Manual de usuario: fichas por tarea con capturas y capítulo de textos e imágenes (RNF-10) | [`docs/manual/README.md`](docs/manual/README.md) |
 | `docs/guia-modulos.md` | Cómo crear o ampliar un módulo del backend, con plantilla de prompt | — |
 | `backend/` | Servidor Rust | [`backend/README.md`](backend/README.md) |
 | `frontend/` | Aplicación Angular, Tauri (escritorio, Android e iOS) y ejecutable web | [`frontend/README.md`](frontend/README.md) |
 | `ejecutables/` | Ejecutables ya compilados que hablan con el servidor real en la red local; el de escritorio se actualiza solo y lleva dentro el servidor (ADR-0014, ADR-0016, ADR-0019, ADR-0021) | [`ejecutables/LEEME.md`](ejecutables/LEEME.md) |
-| `despliegue/` | Docker Compose de servicios locales, `.env.example`, guía del correo real (`CORREO-REAL.md`) | [`backend/README.md`](backend/README.md) |
-| `tools/` | Utilidades sueltas (`pi_sync.py`) | — |
+| `despliegue/` | Docker Compose de servicios locales, `.env.example`, guía del correo con el exterior (`correo-exterior-gmail.md`) | [`backend/README.md`](backend/README.md) |
+| `tools/` | Utilidades sueltas (`pi_sync.py`, `qa_rendimiento.py`) | — |
 
 ## 6. Convenciones del backend
 
@@ -89,6 +89,6 @@ Guía práctica en [`frontend/README.md`](frontend/README.md) y conexión con el
 
 - Hablan con el servidor real (sesión por token, CORS sin credenciales; ADR-0014). Desde el 16 dic 2026 **no hay ejecutables de demostración** (ADR-0019); el modo demo sigue en el código.
 - Se generan con `npm run ejecutables` desde `frontend/` (Windows, PowerShell) y se guardan en `ejecutables/`, que **sí** se sube al repositorio: instalador de escritorio, web y Android. **No cierran la decisión de plataformas** (PI-72).
-- Solo funcionan en la red local, **sin servicios en la nube** (requisito del cliente, RNF-18, ADR-0016): el instalador de escritorio lleva dentro el servidor y, en el equipo marcado como servidor (pantalla «Servidor»), la app lo arranca al abrirse, lo pone a escuchar en la red local y abre el cortafuegos solo para la red local (ADR-0021). `npm run ejecutables` deja el nombre y la IP del equipo en `frontend/public/conexion.local.json` (nunca va al repositorio), de donde la app los lee. No añadas túneles, servicios en la nube ni proveedores de correo externos.
+- Solo funcionan en la red local, **sin servicios en la nube** (requisito del cliente, RNF-18, ADR-0016): el instalador de escritorio lleva dentro el servidor y, en el equipo marcado como servidor (pantalla «Servidor»), la app lo arranca al abrirse, lo pone a escuchar en la red local y abre el cortafuegos solo para la red local (ADR-0021). `npm run ejecutables` deja el nombre y la IP del equipo en `frontend/public/conexion.local.json` (nunca va al repositorio), de donde la app los lee. No añadas túneles ni servicios en la nube; la única excepción acordada es la cuenta de Gmail para el correo con el exterior, solo con destinatarios dados de alta (ADR-0017, PI-86).
 - **El de escritorio se actualiza solo (ADR-0019):** instalador NSIS firmado con el actualizador de Tauri; al abrirse pregunta al servidor (`/api/v1/app/escritorio`) y, si hay versión nueva, la instala y se vuelve a abrir. Una versión nueva se publica en el servidor con `npm run ejecutables -- escritorio` en el equipo del servidor (no hay recompilado automático). La clave de firma (`%USERPROFILE%\.amason\actualizador.key`) nunca va al repositorio. Android, iOS y web no se actualizan solos.
 - Al regenerarlos a mano, actualiza la tabla de [`ejecutables/LEEME.md`](ejecutables/LEEME.md) (fecha, commit, tamaños y SHA-256) y súbelos en una PR propia, solo cuando haya algo nuevo que enseñar: cada versión añade decenas de MB al historial. Las versiones que solo se publican en el servidor (`-SoloPublicar`) no se suben.

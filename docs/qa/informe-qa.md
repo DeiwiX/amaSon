@@ -1,6 +1,8 @@
 # Informe de QA · 14 dic 2026
 
-Resumen para retomar el trabajo y prompt con lo pendiente: [`contexto-y-pendiente.md`](contexto-y-pendiente.md).
+Al final están [cómo ejecutar las pruebas](#9-cómo-ejecutar-las-pruebas) y el [prompt para corregir los defectos](#10-prompt-para-corregir-los-defectos) que siguen abiertos.
+
+> **Estado a 16 dic 2026:** corregidos QA-01, QA-02, QA-03 y QA-09; siguen abiertos QA-04 a QA-08.
 
 Revisión de calidad del backend y del frontend en dos pasadas del 14 dic 2026:
 
@@ -21,8 +23,8 @@ y [ADR-0011](../adr/0011-modelo-de-permisos.md).
   - Integridad: migraciones repetibles, baja y reactivación sin pérdida, auditoría conservada y no
     modificable, y operaciones compuestas sin datos a medias.
   - Tamaño máximo del cuerpo, CORS, cookie de sesión y registros sin contraseñas ni tokens.
-- **9 defectos abiertos**, cada uno con una prueba que lo demuestra:
-  - Protección frente a abuso: QA-01 a QA-04.
+- **9 defectos encontrados** (hoy quedan 5 abiertos), cada uno con una prueba que lo demuestra:
+  - Protección frente a abuso: QA-01 a QA-04 (QA-01 a QA-03 corregidos).
   - Fuente externa en el frontend: QA-05.
   - Convenciones de errores: QA-06 y QA-07.
   - Contrato OpenAPI roto: QA-08.
@@ -192,15 +194,59 @@ No hubo ningún error y la prueba duró 0,9 s en total.
 
 ## 8. Recomendaciones, por prioridad
 
-1. **QA-01 y QA-02:** un límite de peticiones en el inicio de sesión y en `POST /correo/entrada`,
-   por ejemplo una capa de `tower` por IP. Hay que justificar la dependencia en la PR (RNF-03).
-2. **QA-08:** registrar los esquemas que faltan en `openapi.rs` y regenerar el contrato. Es un
+Ya corregidos: QA-01 y QA-02 (límite de peticiones por IP, `crates/api/src/limite.rs`), QA-03
+(la ruta pública responde igual) y QA-09 (la interfaz usa `detail`, PR 78). Queda, por orden:
+
+1. **QA-08:** registrar los esquemas que faltan en `openapi.rs` y regenerar el contrato. Es un
    cambio pequeño y desbloquea a quien genere clientes.
-3. **QA-09** (hecho el 15 dic 2026, PR 78: la interfaz usa `detail`)**:** que la interfaz use sus textos en castellano (o `detail`) en vez del `title` del
-   servidor, o que el servidor mande `title` en castellano. Con RF-139, esos textos acabarán en la
-   BD.
-4. **QA-03:** responder igual en la ruta pública cuando el remitente es un trabajador.
-5. **QA-04, QA-06 y QA-07:** cabeceras de seguridad, 422 con `campo` para consultas mal formadas y
+2. **QA-04, QA-06 y QA-07:** cabeceras de seguridad, 422 con `campo` para consultas mal formadas y
    405 como problema. Se puede hacer con `tower-http` y un manejador de rechazos.
-6. **QA-05:** servir la fuente Inter desde el proyecto.
-7. **Memoria con inicios de sesión simultáneos (§6):** limitar los cálculos de Argon2 en paralelo.
+3. **QA-05:** servir la fuente Inter desde el proyecto.
+4. **Memoria con inicios de sesión simultáneos (§6):** limitar los cálculos de Argon2 en paralelo.
+5. **Decisiones del equipo o del Product Owner:** si `/api/v1/modulos` deja de ser pública, si el
+   correo de fuera a una dirección que no existe debe abrir una solicitud y recoger en ADR-0009 cómo
+   se protege frente a CSRF.
+6. **Cuando haya módulos nuevos:** ampliar `qa_permisos_real.rs` (lee la matriz y el contrato, así
+   que cubre rutas nuevas sin tocarlo) y `qa_contrato_real.rs` (recorre el contrato entero), y
+   añadir sus pruebas de integridad.
+
+## 9. Cómo ejecutar las pruebas
+
+**Backend**, desde `backend/`, con `AMASON_BD_URL_PRUEBAS` apuntando a una **BD de pruebas**:
+
+```
+cargo test --workspace
+cargo test -p api --test qa_defectos_real -- --ignored   # fallan mientras los defectos sigan abiertos
+```
+
+**Frontend**, desde `frontend/`:
+
+```
+npx ng test --watch=false
+npm run build
+```
+
+**Rendimiento**, con el servidor en release contra una BD de pruebas que puedas vaciar:
+
+```
+python3 tools/qa_rendimiento.py --url http://127.0.0.1:8080 --correo super@amason.example
+```
+
+## 10. Prompt para corregir los defectos
+
+Pega esto en Claude Code desde la raíz del repo:
+
+```text
+Trabaja en amaSón siguiendo CLAUDE.md (en español, citando los IDs, todo por PR contra main).
+Lee docs/qa/informe-qa.md: quedan defectos abiertos (QA-04 a QA-08), cada uno con una prueba que lo demuestra (#[ignore] en backend/crates/api/tests/qa_defectos_real.rs), salvo QA-05, que se reproduce compilando el frontend sin red.
+
+Corrige UN defecto por PR, en una rama feature/HU-xx-qa-NN-descripcion, empezando por el que te diga (por defecto, QA-08, el más pequeño):
+1. Lee la prueba del defecto y el requisito o ADR que cita.
+2. Haz el cambio mínimo en el código de producción. Si necesitas una dependencia nueva, justifícala por RNF-03 en la PR.
+3. Quita el #[ignore] de esa prueba para que quede como regresión.
+4. Si cambia la API, regenera backend/openapi/openapi.json.
+5. Pasa cargo fmt, clippy -D warnings y cargo test --workspace (con BD de pruebas en AMASON_BD_URL_PRUEBAS), y npx ng test y npm run build si tocas el frontend.
+6. Marca el defecto como corregido en docs/qa/informe-qa.md y abre la PR con la plantilla.
+
+Antes de cambiar algo que dependa de una decisión (por ejemplo, qué cabeceras o qué códigos de error usar), propónmelo y espera mi respuesta.
+```

@@ -37,7 +37,7 @@ Registro de las sesiones de estimación del equipo de desarrollo. Cada sesión s
 
 ## Cómo se relaciona con el Product Backlog
 
-- El [Product Backlog v0.3](../amaSon_backlog_v0.3.pdf) estima por **historia de usuario** y deja la columna en blanco; esta sesión estima por **módulo del backend** (los de la [guía de módulos](../../guia-modulos.md#4-qué-módulos-hay-y-cuáles-se-pueden-hacer-ya)). Una historia puede tocar varios módulos y un módulo sirve a varias historias, así que estas cifras **no se copian** a las historias: repartirlas es tarea del equipo en el refinamiento.
+- El [Product Backlog](../amaSon_backlog_v0.4.pdf) estima por **historia de usuario** y deja la columna en blanco; esta sesión estima por **módulo del backend** (los de la [guía de módulos](../../guia-modulos.md#4-qué-módulos-hay-y-cuáles-se-pueden-hacer-ya)). Una historia puede tocar varios módulos y un módulo sirve a varias historias, así que estas cifras **no se copian** a las historias: repartirlas es tarea del equipo en el refinamiento.
 - Las estimaciones por módulo se recogen también en la tabla de módulos de la guía, para que quien coja un módulo vea su tamaño.
 
 ## Aclaraciones y puntos que conviene revisar con el equipo

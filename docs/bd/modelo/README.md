@@ -1,6 +1,6 @@
 # Modelo de datos de referencia (v1.0-borrador)
 
-Base de datos del ERP diseñada por el equipo sobre los requisitos **v0.4**. Es la referencia con la que se comparan las entregas de la subcontrata (ver `../revisiones/`). Sustituye como referencia al modelo v0.1/v0.2 y al enunciado v0.3, que se basaban en la v0.3.
+Base de datos del ERP diseñada por el equipo sobre los requisitos **v0.4**. Es la referencia con la que se comparan las entregas de la subcontrata (ver [`../revisiones/`](../revisiones/)). Sustituye como referencia al modelo v0.1/v0.2 y al enunciado v0.3, que se basaban en la v0.3.
 
 - `amaSon_modelo_datos_v1.0-borrador.pdf`: módulos y dependencias, E-R por módulo, modelo relacional, normalización, reglas, puntos provisionales y diccionario.
 - `sql/`: un script por módulo, numerado en orden de dependencias, y `esquema_completo.sql`. Incluye datos iniciales (roles, departamentos, estados, IVA, parámetros y textos de ejemplo), 6 disparadores y 4 vistas.
@@ -42,4 +42,4 @@ python3 doc.py && node render.js svg && node render.js pdf ../amaSon_modelo_dato
 
 ident_rol_permiso (PI-67), envios_tarifa (PI-15), envios_paquete (PI-11), envios_devolucion y reparto_prueba_entrega (PI-112), envios_incidencia (RF-136, propuesta), flota_mantenimiento (RF-137, propuesta). Aplazados: permisos por usuario y carpeta (PI-67) y calendario de plazos de pago.
 
-El backend no crea tablas de negocio en migraciones hasta que este modelo esté revisado y aprobado.
+Las migraciones de cada módulo del backend son las que crean hoy la base de datos real; el [enunciado v0.7](../enunciado/amaSon_enunciado_BD_v0.7.pdf) la describe tal cual. Este modelo sigue siendo la referencia para lo que aún no está hecho (compras, facturación, reparto y envíos completos).

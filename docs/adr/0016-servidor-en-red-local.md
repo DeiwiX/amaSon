@@ -17,7 +17,7 @@ Hasta ese día:
   de Cloudflare, cuya dirección se publicaba en un gist secreto de GitHub (ADR-0014).
 - El SFTP (`crates/sftp`) y los servidores POP3/IMAP/SMTP de los programas de correo
   (`crates/pop3imap`) solo escuchaban en `127.0.0.1`.
-- El correo con el exterior se había probado con una cuenta de Gmail (`despliegue/CORREO-REAL.md`).
+- El correo con el exterior se había probado con una cuenta de Gmail (`despliegue/correo-exterior-gmail.md`).
 
 No se puede tocar el router de la red, así que no hay acceso desde fuera: el uso queda dentro de la
 red local, que es lo que pide el cliente.
@@ -43,7 +43,7 @@ red local, que es lo que pide el cliente.
    autofirmado con el nombre y la IP del equipo (`rcgen`, sobre `ring`, que ya estaba) y cada
    programa de correo lo acepta una vez. Sin autoridades de fuera. El correo entre trabajadores
    no sale del servidor. El correo con el exterior sigue por la cuenta gratuita de Gmail
-   (`despliegue/CORREO-REAL.md`): el Product Owner decidió mantenerla el 16 dic 2026, aunque sea
+   (`despliegue/correo-exterior-gmail.md`): el Product Owner decidió mantenerla el 16 dic 2026, aunque sea
    un servicio externo, solo con quien esté dado de alta (decisión cerrada en ADR-0017, PI-86). Si el cliente no la acepta, basta con
    quitar `AMASON_CORREO_CUENTA`, `AMASON_SMTP_*` y `AMASON_IMAP_*` del `.env`.
 5. **SFTP integrado y sin FTP** (PI-117). El SFTP ya iba cifrado con su clave de host; no se

@@ -2,7 +2,7 @@
 
 - **Referencia:** AMS-PB · **Fecha:** 15 de diciembre de 2026 · **Destinatario:** Scrum Master y Developers
 - **Base:** requisitos v0.4 (`docs/requisitos/requisitos.md`)
-- **Fuente adicional (RL2):** Guía de Arquitectura y Toma de Requisitos — 2ª Reunión con Logística (Proyecto amaSon) → [`docs/requisitos/reuniones/reunion-logistica-2.md`](../requisitos/reuniones/reunion-logistica-2.md)
+- **Fuente adicional (RL2):** Guía de Arquitectura y Toma de Requisitos — 2ª Reunión con Logística (Proyecto amaSon) → [`docs/requisitos/reuniones/2026-12-15_reunion-logistica-2.md`](../requisitos/reuniones/2026-12-15_reunion-logistica-2.md)
 - **MVP propuesto:** flujo Marketplace → Logística, según las instrucciones de la reunión con Logística (RL2 §4 y §7.6). PI-80 sigue abierto.
 - Todo lo marcado **RL2** es **[PROPUESTA]** hasta que sus RF y PI se aprueben en `requisitos.md`. Los PI-119 a PI-124 son numeración propuesta.
 - Estimaciones en blanco: las ponen los Developers (el Planning Poker del 14 dic es por módulo).
@@ -1642,7 +1642,7 @@ _Como administrador quiero gestionar horarios, vacaciones, contratos y nóminas.
 | RF-137 | Mantenimiento y averías de vehículos | Propuesta por validar. PI-111 dice que sí: falta aprobar el RF en los requisitos para pasarlo al backlog. |
 | RF-138 | Recuperación de documentos ante pérdida accidental | Propuesta por validar. Ya cubierto en parte por la papelera de una semana (PI-93) y las copias diarias (PI-74). |
 | — | Seguimiento GPS real | Won't have por ahora: se sustituye por simulación (RF-40, RF-48). PI-33 indica GPS del móvil si se hace en el futuro. |
-| — | Servidor de correo real | Para la entrega el correo interno y externo se simula (PI-86). Hay una configuración opcional con Gmail marcada [PROPUESTA] en despliegue/CORREO-REAL.md. |
+| — | Servidor de correo real | Para la entrega el correo interno y externo se simula (PI-86). Hay una configuración opcional con Gmail marcada [PROPUESTA] en despliegue/correo-exterior-gmail.md. |
 | — | Tienda online propia y escaparate público del Marketplace (navegación, carritos, pagos B2C) | Fuera de alcance: modelo dropshipping sin tienda (PI-09). RL2 §2 y §3 describen el escaparate; en el MVP lo sustituye el Marketplace simulado hasta que PI-80 y PI-09 se acuerden. |
 | — | Liquidación de comisiones y contratos entre bloques | RL2 §7.1 pregunta dónde residen; no hay RF. Se decide en el ADR de Administración (PI-119). |
 | — | Migración real de datos | La hace amaSón; el equipo usa datos ficticios (RF-06). |
