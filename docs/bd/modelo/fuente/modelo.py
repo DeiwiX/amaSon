@@ -903,6 +903,7 @@ tabla("facturacion", "facturacion_factura", "Factura emitida; agrupa albaranes n
       ["serie VARCHAR(10) // A ordinaria, R rectificativa (PI-104).",
        "numero INT UNSIGNED // Correlativo por serie.",
        "cliente_id ID fk=terceros_cliente",
+       "pedido_id ID? fk=pedidos_pedido // Pedido cobrado: la factura sale al pagar (PI-66). Nula en las de periodo y en las rectificativas.",
        "fecha_emision DATE",
        "periodo_desde DATE?",
        "periodo_hasta DATE?",
@@ -916,7 +917,7 @@ tabla("facturacion", "facturacion_factura", "Factura emitida; agrupa albaranes n
        "rectifica_id ID? fk=facturacion_factura // Factura original, si es rectificativa.",
        "documento_id ID? fk=docs_documento // PDF emitido.",
        "emitida_por ID? fk=ident_usuario"],
-      uniques=["serie, numero"], indices=["cliente_id, fecha_emision"],
+      uniques=["serie, numero"], indices=["cliente_id, fecha_emision", "pedido_id"],
       checks=["total_cent = base_cent + impuestos_cent", "periodo_hasta IS NULL OR periodo_hasta >= periodo_desde"],
       notas=["El estado de cobro (pendiente, parcial, pagada, vencida) se calcula con la vista facturacion_v_saldo (PI-104); no se guarda para no duplicar datos."])
 

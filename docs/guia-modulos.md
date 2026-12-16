@@ -137,8 +137,8 @@ Dependencias según el modelo de datos:
 | `envios` | pedidos, terceros, puntos, almacen, ident | Órdenes de envío del Marketplace (recorrido desde almacén, desde vendedor y devolución) con su historial, bandeja de Logística, seguimiento público, avisos de salida por HTTP firmado (ADR-0018) e interfaz para `marketplace` [PROPUESTA · RL2]; envíos y paquetes por hacer | 9,83 |
 | `flota` | ident, docs, terceros, rrhh, notif | Vehículos (PI-24 a PI-26), talleres, mantenimiento con factura (RF-137), asignaciones a repartidores (RF-36, RN-01), «Mi vehículo», aviso de revisión e ITV a Logística; `flota::interfaz` para `reparto` | 6,17 |
 | `reparto` | flota, envios, puntos, terceros, rrhh, notif, docs, ident | Por hacer | 13,17 |
-| `facturacion` | pedidos, envios, terceros, catalogo, docs, ident | Por hacer | 24,17 |
-| `marketplace` | ident, terceros, catalogo, almacen, pedidos, envios, notif | Escaparate público, compra con pago ficticio que crea pedido y orden de envío, «Mis compras», devoluciones y receptor de los avisos de Logística [PROPUESTA · RL2] | — |
+| `facturacion` | pedidos, envios, terceros, catalogo, docs, ident | Factura emitida sola al cobrar el pedido y a periodo vencido para pagos acumulados (PI-66), series sin huecos, albaranes ligados (PI-102), rectificativas, cobros y reembolsos, condiciones de cobro, reclamaciones, IVA, PDF y «Mis facturas»; `facturacion::interfaz` para `marketplace` | 24,17 |
+| `marketplace` | ident, terceros, catalogo, almacen, pedidos, envios, facturacion, notif | Escaparate público, compra con pago ficticio que crea pedido y orden de envío, «Mis compras», devoluciones y receptor de los avisos de Logística [PROPUESTA · RL2] | — |
 
 Estimación: desarrollo más pruebas, en puntos de historia, del [Planning Poker del 14 dic 2026](backlog/planning-poker/README.md). Es orientativa y se revisa en el refinamiento.
 
