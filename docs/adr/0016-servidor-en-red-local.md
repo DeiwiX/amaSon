@@ -2,7 +2,8 @@
 
 **Estado:** Aceptado como **[PROVISIONAL]** (16 dic 2026), por PI-72 (plataformas). Recoge RNF-18,
 requisito del cliente que trasladó el Product Owner el 16 dic 2026, y resuelve PI-117. Sustituye
-el punto 3 de ADR-0014 (túnel de Cloudflare y gist) y amplía ADR-0013 (protocolos de red).
+el punto 3 de ADR-0014 (túnel de Cloudflare y gist) y amplía ADR-0013 (protocolos de red). El
+arranque con `arrancar-servidor.bat` y `arrancar-conectado.ps1` lo sustituye ADR-0021.
 
 ## Contexto
 

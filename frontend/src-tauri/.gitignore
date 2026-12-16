@@ -2,3 +2,4 @@
 /gen/*
 !/gen/apple/
 /gen/apple/.tauri/
+/binaries/

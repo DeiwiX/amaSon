@@ -12,18 +12,17 @@ version_erp: "2026-12-16"
 # Conectar la aplicación al servidor
 
 > **[PROVISIONAL · PI-72]** Para los ejecutables de `ejecutables/`. Decisión técnica: ADR-0014,
-> ADR-0016 y ADR-0019.
+> ADR-0016, ADR-0019 y ADR-0021.
 > La aplicación solo funciona dentro de la red local de la empresa, sin servicios en la nube
 > (RNF-18): tu equipo o tu móvil tienen que estar en la misma red (cable o wifi) que el servidor.
 
 **Para qué sirve.** La aplicación de escritorio, la web y la de Android trabajan con los datos reales
 del servidor de amaSón. Normalmente no hay que hacer nada: al abrirla, busca sola el servidor.
 
-**Antes de empezar.** El servidor tiene que estar en marcha. Quien lo administra lo arranca con
-doble clic en `despliegue\arrancar-servidor.bat` (o con `despliegue\arrancar-conectado.ps1`) y deja
-esa ventana abierta. La primera vez, Windows pide permiso de administrador para abrir los puertos
-del servidor a la red local, y la ventana muestra la dirección del servidor (por ejemplo,
-`http://192.168.1.20:8080`).
+**Antes de empezar.** El servidor tiene que estar en marcha. Va dentro de la aplicación de
+escritorio: basta con abrirla en el equipo que hace de servidor, que tiene que estar encendido
+mientras se use la aplicación. Ese equipo se elige una sola vez (ver «¿Cómo hago que este equipo
+sea el servidor?», más abajo).
 
 ## Pasos
 
@@ -73,6 +72,15 @@ esa wifi y usa la dirección que muestre la ventana del servidor.
 `ejecutables\escritorio\amaSon-escritorio-instalador.exe` del repositorio, y ejecútalo. No pide
 permiso de administrador. Si Windows avisa de que el programa no está firmado, pulsa «Más
 información» y «Ejecutar de todas formas».
+
+**¿Cómo hago que este equipo sea el servidor?** Solo en un equipo de la red, una vez. Abre la
+aplicación de escritorio, pulsa «Revisar la conexión» (o el enlace del servidor bajo «Entrar») y,
+en «Este equipo como servidor», escribe la carpeta que tiene el fichero `.env` del servidor (por
+ejemplo, `C:\amaSon\backend`) y pulsa «Este equipo es el servidor». Windows pide permiso de
+administrador para abrir el servidor a la red local: acéptalo. Desde entonces, al abrir la
+aplicación en ese equipo se arranca el servidor, y sigue en marcha aunque cierres la aplicación.
+Si algo falla, el aviso dice dónde está su registro (`datos\servidor.log` en esa carpeta).
+**[PROVISIONAL · PI-72]** (ADR-0021).
 
 **¿Tengo que instalar las versiones nuevas?** No. Al abrirse, la aplicación de escritorio pregunta al
 servidor si hay una versión nueva, como cualquier otro programa. Si la hay, sale «Actualizando amaSón»,

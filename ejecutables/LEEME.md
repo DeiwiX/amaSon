@@ -14,8 +14,13 @@ iOS (ADR-0019): lo que antes estaba en `conectados/` está ahora aquí.
 | [`web/amaSon-web.exe`](web/amaSon-web.exe) | Sirve la web en `127.0.0.1:4300` y abre el navegador |
 | [`android/amaSon-android.apk`](android/amaSon-android.apk) | La misma aplicación para Android 8 o posterior, con firma de pruebas |
 
-- El servidor se arranca con doble clic en `despliegue/arrancar-servidor.bat`, en el equipo que hace
-  de servidor. Los demás equipos tienen que estar en su misma red (cable, wifi o punto de acceso).
+- **El servidor va dentro del instalador de escritorio (ADR-0021).** En el equipo que hace de
+  servidor, una sola vez: abre la app, ve a «Servidor» (enlace bajo «Entrar»), escribe la carpeta
+  que tiene el `.env` del servidor (por ejemplo, la carpeta `backend` del proyecto) y pulsa «Este
+  equipo es el servidor». Windows pide permiso de administrador para abrir el cortafuegos a la red
+  local. Desde entonces, al abrir la app en ese equipo se arranca el servidor, que sigue en marcha
+  aunque se cierre la app. Los demás equipos tienen que estar en su misma red (cable, wifi o punto
+  de acceso).
 - Son para enseñar la aplicación: **no cierran la decisión de plataformas** (PI-72 y §10 de los
   requisitos; RNF-03, RNF-11).
 - Windows puede avisar de que el programa no está firmado («Más información» → «Ejecutar de todas
@@ -49,8 +54,7 @@ quitado.
 ### Web y Android
 
 Compilados el 16 dic 2026 desde `bddcd78` (main tras la PR 107: visor de documentos, flota y
-servidor en la red local). Leen la dirección del servidor que deja `arrancar-servidor.bat` en el
-equipo que los compila; si el servidor cambia de IP, se escribe a mano en la pantalla «Servidor».
+servidor en la red local). Llevan la dirección del equipo que los compila; si el servidor cambia de IP, se escribe a mano en la pantalla «Servidor».
 Para enseñar la compra, el servidor necesita los módulos `envios` y `marketplace` en
 `AMASON_MODULOS` y sus migraciones.
 
@@ -61,12 +65,11 @@ Para enseñar la compra, el servidor necesita los módulos `envios` y `marketpla
 
 ## Al actualizarlos a mano
 
-1. En el equipo del servidor, arranca una vez `despliegue/arrancar-servidor.bat` (deja la dirección
-   del equipo en `frontend/public/conexion.local.json`).
-2. Desde `frontend/`, `npm run ejecutables` (o `-- escritorio`, `-- web`, `-- android`). El de
+1. En el equipo del servidor (deja su dirección en `frontend/public/conexion.local.json` y mete el
+   servidor, compilado en release, dentro del instalador), desde `frontend/`, `npm run ejecutables` (o `-- escritorio`, `-- web`, `-- android`). El de
    escritorio se publica además en el servidor; `-SinPublicar` lo evita.
-3. Actualiza las tablas de arriba: fecha, commit de origen, tamaños y SHA-256
+2. Actualiza las tablas de arriba: fecha, commit de origen, tamaños y SHA-256
    (`Get-FileHash -Algorithm SHA256 <fichero>` en PowerShell).
-4. Súbelos en una PR propia, sin mezclarlos con cambios de código: cada versión añade decenas de MB
+3. Súbelos en una PR propia, sin mezclarlos con cambios de código: cada versión añade decenas de MB
    al historial, así que solo se suben cuando haya algo nuevo que enseñar. Lo que solo se
    publica en el servidor (`-SoloPublicar`) no se sube.

@@ -61,7 +61,8 @@ pub async fn buscar_actualizacion<R: Runtime>(
     }))
 }
 
-/// Descarga la versión nueva, comprueba su firma, la instala y vuelve a abrir la app.
+/// Descarga la versión nueva, comprueba su firma, la instala y vuelve a abrir la app. Antes de
+/// instalar cierra el servidor de este equipo, si lo hay.
 ///
 /// En Windows el instalador cierra la app mientras instala (modo `passive`: solo una barra de
 /// progreso, sin preguntas).
@@ -77,10 +78,14 @@ pub async fn instalar_actualizacion<R: Runtime>(
     else {
         return Ok(());
     };
-    nueva
-        .download_and_install(|_, _| {}, || {})
+    let instalador = nueva
+        .download(|_, _| {}, || {})
         .await
         .map_err(|e| e.to_string())?;
+    // En el equipo servidor, el instalador tiene que poder cambiar el servidor que va dentro:
+    // se cierra y la app nueva lo vuelve a arrancar al abrirse (ADR-0021).
+    crate::servidor_propio::cerrar();
+    nueva.install(instalador).map_err(|e| e.to_string())?;
     app.restart();
 }
 
