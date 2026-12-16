@@ -51,6 +51,8 @@ describe('ChangePasswordPage (QA)', () => {
     ['de 9 caracteres', '123456789', 'La nueva contraseña debe tener entre 10 y 128 caracteres.'],
     ['de 129 caracteres', 'x'.repeat(129), 'La nueva contraseña debe tener entre 10 y 128 caracteres.'],
     ['igual al correo', correo.toUpperCase(), 'La nueva contraseña no puede ser tu correo.'],
+    ['con un espacio al final', 'una-clave-larga ', 'La nueva contraseña no puede empezar ni acabar en espacio.'],
+    ['con un espacio al principio', ' una-clave-larga', 'La nueva contraseña no puede empezar ni acabar en espacio.'],
   ])('rechaza una contraseña nueva %s sin llamar al servidor', async (_caso, nueva, mensaje) => {
     const cambiar = vi.spyOn(TestBed.inject(AuthService), 'changePassword');
     const { rellenar } = montar();

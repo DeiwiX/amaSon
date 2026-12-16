@@ -203,6 +203,7 @@ async fn gestion_documental_por_http() {
         ),
         cookies_seguras: true,
         correo_publico: None,
+        correo_interno: None,
     };
     let app = api::router(estado(&codigos));
     let carpetas = "/api/v1/docs/carpetas";

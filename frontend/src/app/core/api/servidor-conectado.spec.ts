@@ -8,6 +8,7 @@ import { API_CONFIG } from './api-config';
 import { provideApi } from './provide-api';
 import {
   ServidorConectado,
+  direccionesDeLaSubred,
   direccionesDelFichero,
   leerToken,
   normalizarDireccion,
@@ -52,6 +53,14 @@ describe('servidor de los ejecutables conectados (ADR-0014, ADR-0016)', () => {
     expect(direccionesDelFichero(null)).toEqual([]);
   });
 
+  it('calcula las direcciones de la subred de cada IP propia, sin la propia', () => {
+    const lista = direccionesDeLaSubred(['10.91.254.139'], '8080');
+    expect(lista).toHaveLength(253);
+    expect(lista[0]).toBe('http://10.91.254.1:8080');
+    expect(lista).not.toContain('http://10.91.254.139:8080');
+    expect(direccionesDeLaSubred(['127.0.0.1', '169.254.3.4', 'nada', '300.1.1.1'], '8080')).toEqual([]);
+  });
+
   describe('búsqueda al arrancar', () => {
     let servidor: ServidorConectado;
     beforeEach(() => {
@@ -91,6 +100,17 @@ describe('servidor de los ejecutables conectados (ADR-0014, ADR-0016)', () => {
       vi.stubGlobal('fetch', fetchFalso([]));
       expect(await servidor.descubrir()).toBe(false);
       expect(servidor.estado()).toBe('sin-servidor');
+    });
+
+    it('si nada responde, recorre la red del aparato (punto de acceso de un móvil)', async () => {
+      const enLaRed = 'http://10.91.254.139:8080';
+      vi.stubGlobal('fetch', fetchFalso([enLaRed]));
+      vi.stubGlobal('__TAURI_INTERNALS__', {
+        invoke: vi.fn(async (orden: string) => (orden === 'direcciones_locales' ? ['10.91.254.20'] : null)),
+      });
+      expect(await servidor.descubrir()).toBe(true);
+      expect(servidor.direccion()).toBe(enLaRed);
+      expect(localStorage.getItem('amason.servidor.ultimo')).toBe(enLaRed);
     });
   });
 

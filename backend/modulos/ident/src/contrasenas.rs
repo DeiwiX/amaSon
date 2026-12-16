@@ -13,10 +13,13 @@ pub const LONGITUD_MINIMA: usize = 10;
 /// Longitud máxima en caracteres (evita abusos con entradas enormes).
 pub const LONGITUD_MAXIMA: usize = 128;
 
-/// Comprueba la política de contraseñas: longitud y que no sea el propio correo.
+/// Comprueba la política de contraseñas: longitud, sin espacios en los extremos y que no sea el
+/// propio correo.
 ///
 /// No se exigen mayúsculas ni símbolos: una contraseña larga es más segura que una corta con
-/// reglas de composición.
+/// reglas de composición. Los espacios en medio sí se admiten (frases de paso); en los extremos se
+/// rechazan porque casi siempre se cuelan al copiar y pegar y luego la contraseña no coincide. Al
+/// iniciar sesión la contraseña se compara tal cual, sin recortarla (RNF-05).
 pub fn validar_politica(clave: &str, correo: &str) -> Resultado<()> {
     let longitud = clave.chars().count();
     if longitud < LONGITUD_MINIMA {
@@ -29,6 +32,12 @@ pub fn validar_politica(clave: &str, correo: &str) -> Resultado<()> {
         return Err(ErrorNucleo::validacion(
             "contrasena",
             format!("no puede superar {LONGITUD_MAXIMA} caracteres"),
+        ));
+    }
+    if clave.starts_with(char::is_whitespace) || clave.ends_with(char::is_whitespace) {
+        return Err(ErrorNucleo::validacion(
+            "contrasena",
+            "no puede empezar ni acabar en espacio",
         ));
     }
     let clave_min = clave.to_lowercase();
@@ -74,6 +83,11 @@ mod pruebas {
         assert!(validar_politica("anagarcia2026", "anagarcia2026@amason.test").is_err());
         // Cuenta caracteres, no bytes.
         assert!(validar_politica("ñandúñandú", "ana@amason.test").is_ok());
+        // Espacios en los extremos no; en medio, sí.
+        assert!(validar_politica(" una frase larga", "ana@amason.test").is_err());
+        assert!(validar_politica("una frase larga ", "ana@amason.test").is_err());
+        assert!(validar_politica("una frase larga\t", "ana@amason.test").is_err());
+        assert!(validar_politica("una frase larga\u{a0}", "ana@amason.test").is_err());
     }
 
     #[test]

@@ -187,6 +187,29 @@ async fn la_entrada_publica_resiste_datos_hostiles() {
         r.cuerpo
     );
 
+    // --- 6. Un remitente automático (no-reply@…) no abre solicitud: nadie respondería
+    //        (decisión del 16 dic 2026).
+    for local in ["no-reply", "noreply", "mailer-daemon"] {
+        let automatico = format!("{local}+{}auto@externo.example", e.prefijo);
+        let r = e
+            .pedir(
+                Method::POST,
+                ENTRADA,
+                None,
+                Some(escribir(
+                    &automatico,
+                    json!({ "asunto": "Alerta de seguridad" }),
+                )),
+            )
+            .await;
+        assert_eq!(r.status, StatusCode::ACCEPTED, "{}", r.cuerpo);
+        assert_eq!(
+            pendientes(format!("{}auto", e.prefijo)).await["total"],
+            0,
+            "{automatico} abrió una solicitud"
+        );
+    }
+
     e.limpiar().await;
 }
 

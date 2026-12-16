@@ -16,9 +16,9 @@
 //! su buzón. Al entrar, la etiqueta tras el «+» dice a qué buzón va; luego se aplican las mismas
 //! reglas que siempre (RN-19, RN-20, RF-98).
 //!
-//! **[PROPUESTA]** Lo pidió el usuario el 15 dic 2026 («que lleguen los externos, funcionamiento
-//! real») y choca con PI-86 («el correo se simula»): sin `AMASON_CORREO_CUENTA` todo funciona
-//! como antes. Con un dominio propio que entregue todo su correo en una cuenta (buzón comodín)
+//! Lo pidió el usuario el 15 dic 2026 («que lleguen los externos, funcionamiento real») y el
+//! Product Owner decidió el 16 dic 2026 mantenerlo: el correo debe poder hablar con el exterior
+//! (PI-86, RNF-18). Sin `AMASON_CORREO_CUENTA` todo funciona como antes. Con un dominio propio que entregue todo su correo en una cuenta (buzón comodín)
 //! no hace falta: basta con que los nombres de acceso sean de ese dominio.
 
 use nucleo::{ErrorNucleo, Resultado};

@@ -68,4 +68,5 @@ Tu propia cuenta no la puedes dar de baja ni restablecer desde aquí: tu contras
 | «… (ident.usuarios_crear)» | Estás dando de alta fuera de tu departamento | Elige tu departamento |
 | «ya existe un usuario con ese correo» | El correo ya tiene cuenta, quizá de baja | Busca la cuenta y reactívala |
 | «la contraseña debe tener al menos 10 caracteres» | Contraseña inicial demasiado corta | Pulsa «Otra» |
+| «no puede empezar ni acabar en espacio» | La contraseña inicial tiene un espacio al principio o al final, a menudo por copiar y pegar | Bórralo o pulsa «Otra» |
 | «es el único superadministrador activo» | No puede quedarse el sistema sin superadministrador | Da antes el rol a otra persona |

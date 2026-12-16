@@ -9,8 +9,13 @@
 //! 2. **Puntuación**: si ninguna regla ha decidido, se puntúa el correo con señales típicas del
 //!    spam. Si llega al umbral (parámetro `correo.umbral_spam`), es spam.
 //!
-//! [PROVISIONAL] RF-99 y PI-88 no concretan las señales ni sus pesos: los de aquí son un punto
-//! de partida y se ajustan con el umbral sin tocar el código.
+//! Las señales, sus pesos y el umbral de 4 puntos los validó el Product Owner el 16 dic 2026
+//! (RF-99, PI-88); se ajustan con el umbral y con reglas sin tocar el código.
+//!
+//! Además, el correo de un **remitente automático** (`no-reply@`, `mailer-daemon@`…) que no es
+//! un colaborador validado se descarta sin abrir solicitud ([`remitente_automatico`]): nadie
+//! responde desde esas direcciones (decisión del 16 dic 2026, tras entrar como solicitudes los
+//! avisos de Google del 15 dic).
 //!
 //! Solo se filtra el correo externo: el correo entre trabajadores no pasa por aquí (RF-99).
 
@@ -24,7 +29,7 @@ pub const MAXIMO_CONDICION: usize = 254;
 /// Longitud máxima del nombre de una regla (columna `nombre`).
 pub const MAXIMO_NOMBRE: usize = 100;
 
-/// Palabras y expresiones típicas del spam, en minúsculas. [PROVISIONAL] (PI-88).
+/// Palabras y expresiones típicas del spam, en minúsculas (PI-88).
 const PALABRAS_SPAM: &[&str] = &[
     "gratis",
     "ganador",
@@ -250,7 +255,27 @@ impl Veredicto {
     }
 }
 
-/// Puntúa un correo con señales típicas del spam. [PROVISIONAL] (RF-99, PI-88).
+/// Indica si la dirección es de un remitente automático, al que no se puede responder:
+/// `no-reply`, `noreply`, `do-not-reply`, `mailer-daemon`, `postmaster` o `bounce` (con
+/// cualquier separador y lo que siga, como `no-reply-avisos@` o `noreply+id@`).
+pub fn remitente_automatico(direccion: &str) -> bool {
+    let local = direccion
+        .rsplit_once('@')
+        .map_or(direccion, |(l, _)| l)
+        .to_lowercase();
+    let local = local.split('+').next().unwrap_or_default();
+    let junto: String = local
+        .chars()
+        .filter(|c| !matches!(c, '-' | '_' | '.'))
+        .collect();
+    junto.starts_with("noreply")
+        || junto.starts_with("donotreply")
+        || junto.starts_with("bounce")
+        || junto == "mailerdaemon"
+        || junto == "postmaster"
+}
+
+/// Puntúa un correo con señales típicas del spam (RF-99, PI-88).
 ///
 /// - Cada palabra o expresión típica distinta: +1 (como mucho +4).
 /// - Muchos enlaces: +1,5 desde 4 y +3 desde 10.
@@ -344,6 +369,33 @@ pub fn nombre_de_regla(texto: &str) -> Resultado<String> {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn reconoce_los_remitentes_automaticos() {
+        for d in [
+            "no-reply@accounts.google.com",
+            "noreply@x.example",
+            "No_Reply@x.example",
+            "do-not-reply@x.example",
+            "donotreply@x.example",
+            "noreply-avisos@x.example",
+            "no.reply+123@x.example",
+            "MAILER-DAEMON@x.example",
+            "postmaster@x.example",
+            "bounces+abc@x.example",
+        ] {
+            assert!(remitente_automatico(d), "{d}");
+        }
+        for d in [
+            "ana@x.example",
+            "reply@x.example",
+            "norberto@x.example",
+            "info@noreply.example",
+            "postmaster.general@x.example",
+        ] {
+            assert!(!remitente_automatico(d), "{d}");
+        }
+    }
 
     fn correo<'a>(remitente: &'a str, asunto: &'a str, texto: &'a str) -> Entrante<'a> {
         Entrante {

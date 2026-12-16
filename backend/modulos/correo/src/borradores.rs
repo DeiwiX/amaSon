@@ -181,10 +181,11 @@ impl ServicioCorreo {
             hilo,
             admitido: None,
         };
-        match entregar(&mut tx, &matriz, actor, &envio, lista).await {
+        match entregar(&mut tx, &matriz, actor, &envio, lista, self.por_smtp()).await {
             Ok(id) => {
                 repo::borrar_mensaje(&mut tx, fila.id).await?;
                 tx.commit().await?;
+                self.despachar_entregas();
                 Ok(id)
             }
             Err(Fallo::Denegado(p)) => Err(denegar_envio(tx, actor, p).await),
@@ -244,10 +245,10 @@ mod pruebas {
     }
 }
 
-/// Tamaño máximo de los adjuntos de un correo, sumados (25 MiB). **[PROVISIONAL]** (PI-88:
-/// «como Gmail», que admite 25 MB).
+/// Tamaño máximo de los adjuntos de un correo, sumados (25 MiB), como Gmail (PI-88, validado por
+/// el Product Owner el 16 dic 2026).
 pub const MAXIMO_ADJUNTOS_BYTES: u64 = 25 * 1024 * 1024;
-/// Número máximo de adjuntos de un correo. **[PROVISIONAL]** (PI-88).
+/// Número máximo de adjuntos de un correo (PI-88, validado el 16 dic 2026).
 pub const MAXIMO_ADJUNTOS: usize = 20;
 
 /// Fichero que se adjunta a un borrador.
