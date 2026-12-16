@@ -1,0 +1,19 @@
+/* Facturación (RF-07, RF-123, PI-66): estado de cobro de cada factura y ficha con sus líneas. */
+.st.pagada { background: #e3f5e9; color: #1d6b3a; }
+.st.pendiente, .st.emitido { background: #e8eefb; color: #1f3d7a; }
+.st.parcial { background: #fff4ea; color: #8a4a12; }
+.st.vencida { background: #fdecec; color: #8a1f1f; }
+.st.anulada, .st.anulado { background: #eef0f4; color: #4a5568; }
+.st.entregado { background: #e3f5e9; color: #1d6b3a; }
+.num { text-align: right; white-space: nowrap; }
+.negativo { color: #8a1f1f; }
+.acciones { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; align-items: flex-end; }
+.rectificar-form { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-top: 12px; }
+.rectificar-form input { min-width: 260px; }
+.totales { display: grid; grid-template-columns: auto auto; gap: 4px 16px; justify-content: end; margin-top: 10px; }
+.totales dt { color: var(--muted, #5b6476); }
+.totales dd { margin: 0; text-align: right; font-weight: 700; }
+.ficha-factura h3 { margin: 16px 0 6px; font-size: 14px; color: var(--navy); }
+tr.link { cursor: pointer; }
+.link-btn { background: none; border: 0; padding: 0; color: var(--navy); text-decoration: underline; cursor: pointer; font: inherit; }
+ul.plain { margin: 0; padding-left: 18px; font-size: 14px; }

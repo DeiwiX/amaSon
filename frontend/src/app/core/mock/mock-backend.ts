@@ -27,6 +27,7 @@ import { MockReparto } from './mock-reparto';
 import { MockEnvios } from './mock-envios';
 import { MockMarketplace } from './mock-marketplace';
 import { MockRepartoEscaneo } from './mock-reparto-escaneo';
+import { MockFacturacion } from './mock-facturacion';
 import { MockFlota } from './mock-flota';
 import { MockRrhh } from './mock-rrhh';
 import { refreshTomTomRoute } from './tomtom';
@@ -62,6 +63,8 @@ export class MockBackend {
   readonly terceros = new MockTerceros();
   /** Pedidos y artículos (módulo `pedidos`, simulado con el contrato del backend); los clientes son los de `terceros`. */
   readonly pedidos = new MockPedidos(this.terceros);
+  /** Facturas, albaranes y cobros (módulo `facturacion`): la factura sale al cobrar el pedido (PI-66). */
+  readonly facturacion = new MockFacturacion(this.pedidos, this.terceros);
   /** Roles, permisos y asignaciones (módulo `ident`), con las reglas del servidor. */
   readonly ident = new MockIdent();
   /** Auditoría (GET /ident/auditoria): actividad ficticia más lo que se haga en el simulado. */
@@ -104,6 +107,7 @@ export class MockBackend {
     this.marketplace.reset();
     this.rrhh.reset();
     this.flota.reset();
+    this.facturacion.reset();
   }
 
   /** Para pruebas: la sesión caduca, como si el servidor hubiera borrado la cookie. */
@@ -212,6 +216,8 @@ export class MockBackend {
     if (rh) return rh;
     const fl = this.flota.handle(method, route, new URLSearchParams(req.params.toString()), req.body, actor);
     if (fl) return fl;
+    const fac = this.facturacion.handle(method, route, new URLSearchParams(req.params.toString()), req.body, perms, user.id);
+    if (fac) return fac;
     const ped = this.pedidos.handle(method, route, new URLSearchParams(req.params.toString()), req.body, perms, user.id);
     if (ped) return ped;
 

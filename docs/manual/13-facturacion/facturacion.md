@@ -1,0 +1,37 @@
+---
+id: facturacion.facturas
+titulo: Consultar las facturas, cobrar y rectificar
+roles: [administracion, contabilidad, jefe_departamento]
+requisitos: [RF-07, RF-123, PI-66, PI-102, PI-103, PI-104]
+pi_abiertos: []
+pantallas: [facturacion]
+estado: borrador
+version_erp: "2026-12-16"
+---
+
+# Consultar las facturas, cobrar y rectificar
+
+**Para qué sirve.** Ver las facturas emitidas, saber qué está cobrado y qué no, descargar el PDF,
+corregir una factura con una rectificativa y consultar el IVA de cada trimestre.
+
+**Cómo salen las facturas.** No hay que hacerlas a mano: cuando se cobra un pedido, la factura sale
+sola y ya emitida, ligada al pedido. A los clientes con pagos acumulados se les factura al vencer su
+periodo (un mes, salvo que se acuerde otro de hasta tres). Las facturas se numeran por tipo y año sin
+saltos: `A2026-000001` las ordinarias y `R2026-000001` las rectificativas.
+
+**Antes de empezar.** Entra en **Facturación**, en el menú de Gestión.
+
+1. En la pestaña **Facturas**, filtra por estado (pendiente, pagada, vencida…), tipo o fechas.
+2. Pulsa una factura para ver su ficha: cliente, pedido, albaranes, líneas con su IVA, totales y cobros.
+3. **Descargar PDF** baja la factura en PDF.
+4. Si queda algo por cobrar, **Cobrar lo pendiente** apunta el cobro en efectivo.
+5. Para corregir una factura emitida, pulsa **Rectificar**, escribe el motivo y pulsa
+   **Emitir rectificativa**. Sale una factura de la serie R por el importe completo, en negativo. La
+   original no cambia.
+6. **Facturar periodos vencidos** adelanta lo que el servidor hace solo cada hora con los clientes de
+   pagos acumulados.
+
+Las pestañas **Albaranes** (cada salida de mercancía y la factura a la que apunta), **Cobros** e
+**IVA** (base y cuota por trimestre y tipo) solo salen a quien tiene esos permisos.
+
+> Capturas pendientes: se añadirán con datos ficticios en la próxima revisión del manual.
