@@ -20,7 +20,7 @@ Proyecto gestionado con **Scrum**.
 | [Informe de QA](docs/qa/informe-qa.md) | Revisión de calidad del 14 dic 2026: pruebas de permisos, sesiones y correo público, y defectos abiertos. |
 | [Backlog v0.4 (PDF)](docs/backlog/amaSon_backlog_v0.4.pdf) · [CSV](docs/backlog/amaSon_backlog_v0.4.csv) · [Markdown](docs/backlog/amaSon_backlog_v0.4.md) | Product Backlog alineado con requisitos v0.4 y la 2ª reunión con Logística (RL2): épicas e historias de usuario trazadas a RF y PI. La v0.3 queda como histórico. |
 | [Planning Poker](docs/backlog/planning-poker/README.md) | Estimaciones del equipo por módulo (sesión del 14 dic 2026) y registro original de la sesión. |
-| [Decisiones de arquitectura (ADR)](docs/adr/README.md) | Decisiones técnicas y su justificación (ADR-0001 a ADR-0019; las últimas, servidor solo en la red local, correo entre trabajadores por el SMTP propio avisos de Logística al Marketplace por HTTP firmado y actualización sola del escritorio). |
+| [Decisiones de arquitectura (ADR)](docs/adr/README.md) | Decisiones técnicas y su justificación (ADR-0001 a ADR-0019; las últimas, servidor solo en la red local, correo entre trabajadores por el SMTP propio, avisos de Logística al Marketplace por HTTP firmado y actualización sola del escritorio). |
 | [Guía de módulos](docs/guia-modulos.md) | Cómo crear o ampliar un módulo del backend, paso a paso y con plantilla de prompt para Claude. |
 | [Backend](backend/README.md) | Servidor Rust: estructura, puesta en marcha y cómo añadir un módulo. |
 | [Frontend](frontend/README.md) · [Integración](frontend/docs/INTEGRACION.md) | Aplicación Angular: puesta en marcha, modos (simulado, servidor real y demo), tecnologías, estructura del código, decisiones y qué partes del contrato son reales. |
