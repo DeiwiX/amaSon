@@ -18,6 +18,9 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }
+# generate_context! escribe con serde_json la configuración de los plugins (la del actualizador,
+# ADR-0019). Ya venía con Tauri: no añade peso.
+serde_json = "1"
 
 # Actualizador del ejecutable de escritorio conectado (ADR-0019) [PROVISIONAL · PI-72]: solo con
 # `--features conectado` y solo en escritorio. La demostración y Android no lo llevan.

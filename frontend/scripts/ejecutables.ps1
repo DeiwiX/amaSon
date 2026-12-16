@@ -21,6 +21,9 @@ $front = Split-Path $PSScriptRoot -Parent
 $repo = Split-Path $front -Parent
 $salida = Join-Path $repo 'ejecutables'
 $tauriConfig = @('--config', 'src-tauri\tauri.conectado.conf.json')
+# Sin la pregunta de analitica de Angular: la contestaria escribiendo en angular.json, y con ese
+# cambio el clon deja de estar limpio y despliegue\vigilar-main.ps1 ya no lo actualiza.
+$env:NG_CLI_ANALYTICS = 'false'
 if (-not (Test-Path (Join-Path $front 'public\conexion.local.json'))) {
     Write-Warning ('Falta public\conexion.local.json: la app no sabra el nombre ni la IP del equipo del servidor. ' +
         'Lo buscara en su red o habra que escribirlo a mano en la pantalla Servidor. Arranca antes una vez ' +
