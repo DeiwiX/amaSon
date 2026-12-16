@@ -11,20 +11,20 @@ Proyecto gestionado con **Scrum**.
 | [Requisitos (v0.4)](docs/requisitos/requisitos.md) | Documento maestro de requisitos: RF, RNF, reglas de negocio, pendientes de investigación y priorización provisional. Incluye los cambios del 13 dic 2026 (permisos, correo con colaboradores y seguimiento por número de pedido) y del 14 dic 2026 (textos e imágenes de la aplicación en la base de datos, manual ampliado y uso real de los protocolos de red: RNF-17, RF-141, PI-117, PI-118). El 15 dic 2026 se reabre PI-09 y se proponen el flujo Marketplace → Logística (RF-142 a RF-144) y los PI-119 a PI-124 de la 2ª reunión con Logística, marcados [PROPUESTA · RL2]. |
 | [Requisitos v0.4 .docx](docs/requisitos/amaSon_Requisitos_v0.4.docx) | Copia en Word, generada desde el Markdown (al día con él a 15 dic 2026, con el flujo Marketplace → Logística propuesto). |
 | [Matriz de permisos](docs/requisitos/permisos/matriz-permisos.md) · [CSV](docs/requisitos/permisos/matriz-permisos.csv) | Permisos por rol y módulo según las reglas del §8.1, aprobada el 13 dic 2026 (PI-67). El 15 dic 2026 se añaden, como [PROPUESTA · RL2], `envios.ordenes_ver`, `envios.ordenes_gestionar` y `marketplace.comprar`. |
-| [2ª reunión con Logística (RL2)](docs/requisitos/reuniones/reunion-logistica-2.md) | Guía de la reunión del 15 dic 2026: bloques Marketplace y Logística, integración por interfaz e incongruencias (fuente de RF-142 a RF-144 y PI-119 a PI-124, [PROPUESTA]). |
+| [2ª reunión con Logística (RL2)](docs/requisitos/reuniones/2026-12-15_reunion-logistica-2.md) | Guía de la reunión del 15 dic 2026: bloques Marketplace y Logística, integración por interfaz e incongruencias (fuente de RF-142 a RF-144 y PI-119 a PI-124, [PROPUESTA]). |
 | [Originales .docx](docs/requisitos/original/) | v0.3 consolidada y v0.1 (histórico). |
 | [CLAUDE.md](CLAUDE.md) | Reglas de trabajo: leer y respetar los requisitos antes de cualquier cambio, convenciones de backend, frontend y ejecutables. |
 | [Modelo de datos v1.0-borrador](docs/bd/modelo/README.md) | Base de datos de referencia sobre los requisitos v0.4: PDF, un script SQL por módulo y fuente para regenerarlo. |
-| [Enunciado BD v0.7](docs/bd/amaSon_enunciado_BD_v0.7.pdf) · [cambios en la BD](docs/bd/amaSon_cambios_BD_v0.7.pdf) | Enunciado de la base de datos para la subcontrata (vigente), que describe exactamente la base de datos que crean hoy las migraciones (compras, facturación, envíos completos, flota y reparto pasan a ampliaciones), y documento con los cambios desde la v0.6. La v0.6 y sus enunciados de modificación por grupo ([grupo 1](docs/bd/amaSon_enunciado_BD_v0.6_grupo1.pdf), [grupo 2](docs/bd/amaSon_enunciado_BD_v0.6_grupo2.pdf)) y las v0.1 a v0.5 quedan como histórico, igual que el [modelo v0.1](docs/bd/amaSon_modelo_datos_v0.1.pdf). |
+| [Enunciado BD v0.7](docs/bd/enunciado/amaSon_enunciado_BD_v0.7.pdf) · [cambios en la BD](docs/bd/enunciado/amaSon_cambios_BD_v0.7.pdf) | Enunciado de la base de datos para la subcontrata (vigente), que describe exactamente la base de datos que crean hoy las migraciones, y documento con los cambios desde la v0.6. Junto a ellos, los enunciados de modificación de la v0.6 para cada grupo ([grupo 1](docs/bd/enunciado/amaSon_enunciado_BD_v0.6_grupo1.pdf), [grupo 2](docs/bd/enunciado/amaSon_enunciado_BD_v0.6_grupo2.pdf)). Las versiones anteriores están en el historial de git. |
 | [Revisiones de la BD](docs/bd/revisiones/) | Revisiones de las entregas de la subcontrata frente al modelo de referencia. |
-| [Informe de QA](docs/qa/informe-qa.md) | Revisión de calidad del 14 dic 2026: pruebas de permisos, sesiones y correo público, y defectos abiertos. |
-| [Backlog v0.4 (PDF)](docs/backlog/amaSon_backlog_v0.4.pdf) · [CSV](docs/backlog/amaSon_backlog_v0.4.csv) · [Markdown](docs/backlog/amaSon_backlog_v0.4.md) | Product Backlog alineado con requisitos v0.4 y la 2ª reunión con Logística (RL2): épicas e historias de usuario trazadas a RF y PI. La v0.3 queda como histórico. |
+| [Informe de QA](docs/qa/informe-qa.md) | Revisión de calidad del 14 dic 2026: pruebas de permisos, sesiones y correo público, defectos (5 siguen abiertos), cómo ejecutar las pruebas y prompt para corregirlos. |
+| [Backlog v0.4 (PDF)](docs/backlog/amaSon_backlog_v0.4.pdf) · [CSV](docs/backlog/amaSon_backlog_v0.4.csv) · [Markdown](docs/backlog/amaSon_backlog_v0.4.md) | Product Backlog alineado con requisitos v0.4 y la 2ª reunión con Logística (RL2): épicas e historias de usuario trazadas a RF y PI. Las versiones anteriores están en el historial de git. |
 | [Planning Poker](docs/backlog/planning-poker/README.md) | Estimaciones del equipo por módulo (sesión del 14 dic 2026) y registro original de la sesión. |
 | [Decisiones de arquitectura (ADR)](docs/adr/README.md) | Decisiones técnicas y su justificación (ADR-0001 a ADR-0020; las últimas, servidor solo en la red local, correo entre trabajadores por el SMTP propio, avisos de Logística al Marketplace por HTTP firmado, actualización sola del escritorio y documentos en el disco del servidor). |
 | [Guía de módulos](docs/guia-modulos.md) | Cómo crear o ampliar un módulo del backend, paso a paso y con plantilla de prompt para Claude. |
 | [Backend](backend/README.md) | Servidor Rust: estructura, puesta en marcha y cómo añadir un módulo. |
 | [Frontend](frontend/README.md) · [Integración](frontend/docs/INTEGRACION.md) | Aplicación Angular: puesta en marcha, modos (simulado, servidor real y demo), tecnologías, estructura del código, decisiones y qué partes del contrato son reales. |
-| [Correo real](despliegue/CORREO-REAL.md) | Cómo conectar el correo de fuera a una cuenta de Gmail (SMTP e IMAP) sin pagar dominio, con una dirección `cuenta+usuario@gmail.com` por buzón. |
+| [Correo con el exterior (Gmail)](despliegue/correo-exterior-gmail.md) | Cómo conectar el correo de fuera a una cuenta de Gmail (SMTP e IMAP) sin pagar dominio, con una dirección `cuenta+usuario@gmail.com` por buzón. |
 | [Ejecutables](ejecutables/LEEME.md) | Aplicación compilada que habla con el servidor real en la red local: instalador de escritorio que se actualiza solo, web y Android. |
 | [Manual de usuario](docs/manual/README.md) | Manual con capturas de cada funcionalidad y capítulo de textos e imágenes de la aplicación (RNF-10, RF-139, RF-140); primer borrador. |
 | [Plan del manual de usuario](https://claude.ai/artifact/SHbMu27GXfMAV1nAcbdZdo) | Plan del manual de usuario (RNF-10); documento externo al repositorio. |
@@ -33,20 +33,21 @@ Proyecto gestionado con **Scrum**.
 
 ```
 docs/
-  requisitos/   Requisitos (documento vivo), copia .docx, originales y matriz de permisos
-  bd/           Modelo de datos de referencia (modelo/), enunciados y revisiones de la subcontrata
-  backlog/      Product Backlog (PDF, CSV + fuente/ para regenerarlo)
+  requisitos/   Requisitos (documento vivo), copia .docx, originales, matriz de permisos y actas de reuniones
+  bd/           Base de datos: modelo de referencia (modelo/), enunciado para la subcontrata (enunciado/) y revisiones de sus entregas (revisiones/)
+  backlog/      Product Backlog (PDF, CSV, Markdown y fuente/ para regenerarlo) y Planning Poker
   adr/          Decisiones de arquitectura
-  qa/           Informe de QA y contexto de las pruebas
+  qa/           Informe de QA: defectos, cómo ejecutar las pruebas y lo pendiente
   manual/       Manual de usuario: una ficha por tarea, con capturas (RNF-10)
   guia-modulos.md
 backend/        Servidor Rust (workspace de Cargo): núcleo, API, servidor, POP3/IMAP, SFTP, módulos y xtask
 frontend/       Aplicación Angular, Tauri 2 (src-tauri/) y ejecutable web (ejecutable-web/)
 ejecutables/    Ejecutables compilados que hablan con el servidor (escritorio, web y Android)
-despliegue/     Docker Compose de servicios locales, .env.example, guía del correo real y arrancar-conectado.ps1
+despliegue/     Docker Compose de servicios locales, .env.example, guía del correo con el exterior, arranque del servidor y vigilar-main.ps1
 .github/        CI, CODEOWNERS y plantilla de PR
 tools/
-  pi_sync.py    Vuelca respuestas de PI (JSON) en las filas del §9 de requisitos.md
+  pi_sync.py        Vuelca respuestas de PI (JSON) en las filas del §9 de requisitos.md
+  qa_rendimiento.py Mide el rendimiento del servidor (informe de QA, §6)
 ```
 
 ## Probarlo rápido
@@ -56,12 +57,12 @@ tools/
 | Enseñar la aplicación con el servidor real | Arranca `despliegue/arrancar-servidor.bat` e instala o abre un ejecutable de [`ejecutables/`](ejecutables/LEEME.md) (ADR-0014, provisional por PI-72). El de escritorio se actualiza solo (ADR-0019). |
 | Ver la web con el backend simulado | `cd frontend && npm ci && npm start` → <http://localhost:4200> |
 | Probar contra el servidor real | MariaDB (`docker compose --profile bd` en `despliegue/`), luego en `backend/`: `cargo run -p servidor -- migrar`, `alta-superadmin` y `cargo run -p servidor`; en `frontend/`: `npm run start:servidor` (o `start:demo` para correo y seguimiento simulados). Detalles en [`backend/README.md`](backend/README.md). |
-| Enviar y recibir correo con el exterior | Con una cuenta gratuita de Gmail: el Product Owner decidió el 16 dic que el correo debe poder hablar con el exterior (PI-86). El correo entre trabajadores es interno, no la usa y viaja por el SMTP propio (RNF-17, RNF-18): [`despliegue/CORREO-REAL.md`](despliegue/CORREO-REAL.md). |
+| Enviar y recibir correo con el exterior | Con una cuenta gratuita de Gmail: el Product Owner decidió el 16 dic que el correo debe poder hablar con el exterior (PI-86). El correo entre trabajadores es interno, no la usa y viaja por el SMTP propio (RNF-17, RNF-18): [`despliegue/correo-exterior-gmail.md`](despliegue/correo-exterior-gmail.md). |
 | Usar Thunderbird u otro programa de correo | El servidor abre POP3, IMAP y SMTP (este solo para administración, superadministración y jefes) en la red local, cifrados con un certificado propio; ver [`backend/README.md`](backend/README.md). |
 
 ## Estado (16 dic 2026)
 
-- **Requisitos:** v0.4. De los 116 PI activos, 105 están resueltos, 10 parciales y 1 pendiente (PI-113, idiomas y monedas). El alcance del MVP sigue ligado a PI-80 y la facturación a PI-66.
+- **Requisitos:** v0.4. El 16 dic se registró que los ficheros de la gestión documental se guardan en el disco del servidor (ADR-0020) y que el correo con el exterior por Gmail solo llega a destinatarios dados de alta (PI-86). De los 116 PI activos, 105 están resueltos, 10 parciales y 1 pendiente (PI-113, idiomas y monedas). El alcance del MVP sigue ligado a PI-80 y la facturación a PI-66.
 - **Backend:** 13 módulos en marcha sobre la fase 1.
   - `ident`: sesiones, usuarios, roles, permisos, parámetros y auditoría; desde el 15 dic la auditoría apunta también las lecturas denegadas, las fichas consultadas y los cierres de sesión **[PROPUESTA]** (RF-106, PI-94).
   - `terceros`: fichas de clientes y proveedores y cola de solicitudes de colaboración; desde el 15 dic la respuesta y el resultado de una solicitud le llegan por correo al solicitante **[PROPUESTA]** (RF-98).
@@ -76,4 +77,4 @@ tools/
   - Faltan `reparto`, `compras` y `facturacion` (PI-66 sin cerrar); `envios` aún sin envíos ni paquetes (ver la [guía de módulos](docs/guia-modulos.md#4-qué-módulos-hay-y-cuáles-se-pueden-hacer-ya)).
 - **Frontend:** contra el servidor real, acceso, panel, correo, gestión de usuarios con roles y permisos, cuentas de empleado, clientes, proveedores, solicitudes de colaboración (pestaña «Solicitudes», RF-98), artículos con dónde está su mercancía, documentos (desde el 16 dic se ven y se editan dentro de la app, Word por párrafos y Excel celda a celda, y se suben arrastrándolos; PI-92), pedidos, auditoría por empleado y, desde el 16 dic, «Plantilla» y «Mi ficha» de RR. HH. (provisionales por PI-112), «Flota» y «Mi vehículo». Con datos simulados, seguimiento por número de pedido (PI-71), «Mi reparto» y escaneo de bultos con entrega por DNI y firma (provisional por PI-112), a falta de los módulos de envíos y reparto.
 - **Ejecutables:** desde el 16 dic no hay ejecutables de demostración (ADR-0019). Los que quedan en `ejecutables/` hablan con el servidor real; el de escritorio es un instalador que se actualiza solo desde el servidor de la red local, que lo recompila cuando cambia main (`despliegue/vigilar-main.ps1`).
-- **Red local:** desde el 16 dic todo funciona solo en la red local, sin servicios en la nube (requisito del cliente, RNF-18, ADR-0016): `despliegue/arrancar-conectado.ps1` pone la API, el SFTP y el correo a escuchar en la red local, abre esos puertos en el cortafuegos solo para la red local y deja la dirección del equipo en `frontend/public/conexion.local.json` para que la app la encuentre sola. Ya no hay túnel de Cloudflare ni gist. Los ejecutables que hay en el repositorio son del 15 dic: hasta recompilarlos, la dirección se escribe a mano en la pantalla «Servidor».
+- **Red local:** desde el 16 dic todo funciona solo en la red local, sin servicios en la nube (requisito del cliente, RNF-18, ADR-0016): `despliegue/arrancar-conectado.ps1` pone la API, el SFTP y el correo a escuchar en la red local, abre esos puertos en el cortafuegos solo para la red local y deja la dirección del equipo en `frontend/public/conexion.local.json` para que la app la encuentre sola. Ya no hay túnel de Cloudflare ni gist. Los ejecutables del repositorio se recompilaron el 16 dic (PR 110) y ya leen esa dirección; si el servidor cambia de IP, se escribe a mano en la pantalla «Servidor».

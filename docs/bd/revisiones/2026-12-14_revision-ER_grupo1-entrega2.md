@@ -4,7 +4,7 @@ fecha: 2026-12-14
 entrega: amaSon_modelo_ER_corregido.drawio (notación Chen, 12 páginas, supuestos S-01..S-57)
 base_de_la_entrega: Enunciado de la base de datos v0.3
 referencia: Modelo de datos de referencia AMS-BD-MOD v1.0-borrador y enunciado v0.6
-revision_anterior: 2026-12-11_revision_ER_subcontrata.md
+revision_anterior: 2026-12-11_revision-ER_grupo1-entrega1.md
 ---
 
 # Revisión de la entrega 2 · E-R corregido (grupo 1)

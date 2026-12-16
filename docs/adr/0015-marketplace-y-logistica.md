@@ -1,7 +1,7 @@
 # ADR-0015 · Marketplace y Logística: módulos separados que solo se hablan por interfaz
 
 **Estado:** Propuesto **[PROPUESTA · RL2]** (15 dic 2026). Sale de la 2ª reunión con Logística
-(`docs/requisitos/reuniones/reunion-logistica-2.md`, §2, §4 y §5) y de los requisitos propuestos
+(`docs/requisitos/reuniones/2026-12-15_reunion-logistica-2.md`, §2, §4 y §5) y de los requisitos propuestos
 RF-142 a RF-144. Aplica ADR-0001 (monolito modular) y ADR-0004 (reglas de dependencias) a los dos
 bloques nuevos; no los sustituye. Pasa a Aceptado cuando ambos departamentos aprueben RF-142 a
 RF-144 y se cierre PI-09.

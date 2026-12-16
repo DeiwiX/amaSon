@@ -13,7 +13,7 @@ superadministración y jefes. El correo que un trabajador escribía en la aplica
 directamente en la base de datos, en el buzón de cada destinatario, sin pasar por ningún protocolo
 de correo.
 
-El correo con el exterior sale y entra por una cuenta gratuita de Gmail (`despliegue/CORREO-REAL.md`),
+El correo con el exterior sale y entra por una cuenta gratuita de Gmail (`despliegue/correo-exterior-gmail.md`),
 que ADR-0016 dejaba como provisional por ser un servicio externo.
 
 ## Decisión

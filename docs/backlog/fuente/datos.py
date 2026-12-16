@@ -1,7 +1,7 @@
 # Datos del Product Backlog de amaSón (v0.4). Fuentes:
 #   - Requisitos v0.4 con las respuestas a los PI (docs/requisitos/requisitos.md).
 #   - RL2: «Guía de Arquitectura y Toma de Requisitos — 2ª Reunión con Logística (Proyecto amaSon)»,
-#     en docs/requisitos/reuniones/reunion-logistica-2.md. Todo lo que sale de ella va como [PROPUESTA]
+#     en docs/requisitos/reuniones/2026-12-15_reunion-logistica-2.md. Todo lo que sale de ella va como [PROPUESTA]
 #     hasta que sus RF y PI se aprueben en requisitos.md (CLAUDE.md §2, §4).
 # Prioridades: P1 = pedida por los jefes de departamento (10/12/2026);
 # P2 = resto del Must have (§11) y el flujo Marketplace → Logística pedido por la reunión RL2; P3 = Should have; P4 = Could have.
@@ -11,7 +11,7 @@
 
 FUENTES = [
  ("RL2", "Guía de Arquitectura y Toma de Requisitos — 2ª Reunión con Logística (Proyecto amaSon)",
-  "docs/requisitos/reuniones/reunion-logistica-2.md"),
+  "docs/requisitos/reuniones/2026-12-15_reunion-logistica-2.md"),
 ]
 
 RL2_SEC = {
@@ -528,7 +528,7 @@ FUERA = [
  ("RF-137","Mantenimiento y averías de vehículos","Propuesta por validar. PI-111 dice que sí: falta aprobar el RF en los requisitos para pasarlo al backlog."),
  ("RF-138","Recuperación de documentos ante pérdida accidental","Propuesta por validar. Ya cubierto en parte por la papelera de una semana (PI-93) y las copias diarias (PI-74)."),
  ("—","Seguimiento GPS real","Won't have por ahora: se sustituye por simulación (RF-40, RF-48). PI-33 indica GPS del móvil si se hace en el futuro."),
- ("—","Servidor de correo real","Para la entrega el correo interno y externo se simula (PI-86). Hay una configuración opcional con Gmail marcada [PROPUESTA] en despliegue/CORREO-REAL.md."),
+ ("—","Servidor de correo real","Para la entrega el correo interno y externo se simula (PI-86). Hay una configuración opcional con Gmail marcada [PROPUESTA] en despliegue/correo-exterior-gmail.md."),
  ("—","Tienda online propia y escaparate público del Marketplace (navegación, carritos, pagos B2C)","Fuera de alcance: modelo dropshipping sin tienda (PI-09). RL2 §2 y §3 describen el escaparate; en el MVP lo sustituye el Marketplace simulado hasta que PI-80 y PI-09 se acuerden."),
  ("—","Liquidación de comisiones y contratos entre bloques","RL2 §7.1 pregunta dónde residen; no hay RF. Se decide en el ADR de Administración (PI-119)."),
  ("—","Migración real de datos","La hace amaSón; el equipo usa datos ficticios (RF-06)."),
