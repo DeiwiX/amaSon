@@ -12919,6 +12919,1929 @@
         ]
       }
     },
+    "/api/v1/rrhh/ausencias": {
+      "get": {
+        "tags": [
+          "rrhh"
+        ],
+        "summary": "Lista las ausencias con su tipo (permiso sensible `rrhh.ausencias_ver`). La consulta queda en\nla auditoría (P-05).",
+        "operationId": "listar_ausencias",
+        "parameters": [
+          {
+            "name": "empleado_id",
+            "in": "query",
+            "description": "Identificador del empleado.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "departamento",
+            "in": "query",
+            "description": "Código del departamento.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "estado",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/EstadoAusenciaApi"
+            }
+          },
+          {
+            "name": "desde",
+            "in": "query",
+            "description": "AAAA-MM-DD: ausencias que acaban ese día o después.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "hasta",
+            "in": "query",
+            "description": "AAAA-MM-DD: ausencias que empiezan ese día o antes.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "tam",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página de ausencias, de la más reciente a la más antigua",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginaAusencias"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Parámetros con formato no válido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Fechas, departamento, página o tamaño no válidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "rrhh"
+        ],
+        "summary": "Registra una ausencia ya aprobada de un empleado (permiso sensible\n`rrhh.ausencias_gestionar`). El empleado recibe un aviso.",
+        "operationId": "registrar_ausencia",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionAusencia"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Ausencia registrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Creado"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El empleado no existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Está de baja o ya tiene una ausencia en esas fechas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Fechas no válidas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/rrhh/ausencias/{id}": {
+      "delete": {
+        "tags": [
+          "rrhh"
+        ],
+        "summary": "Anula una ausencia registrada por error (permiso sensible `rrhh.ausencias_gestionar`).",
+        "operationId": "anular_ausencia",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la ausencia",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Ausencia anulada"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "La ausencia no existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/rrhh/ausencias/{id}/aprobar": {
+      "post": {
+        "tags": [
+          "rrhh"
+        ],
+        "summary": "Aprueba una petición de vacaciones o permiso (permiso sensible `rrhh.ausencias_gestionar`).\nEl empleado recibe un aviso.",
+        "operationId": "aprobar_ausencia",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la ausencia",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Petición aprobada"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "La ausencia no existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "La petición ya está resuelta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/rrhh/ausencias/{id}/rechazar": {
+      "post": {
+        "tags": [
+          "rrhh"
+        ],
+        "summary": "Rechaza una petición de vacaciones o permiso (permiso sensible `rrhh.ausencias_gestionar`).\nEl empleado recibe un aviso.",
+        "operationId": "rechazar_ausencia",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la ausencia",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Petición rechazada"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "La ausencia no existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "La petición ya está resuelta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/rrhh/calendario": {
+      "get": {
+        "tags": [
+          "rrhh"
+        ],
+        "summary": "Calendario de vacaciones y ausencias aprobadas de un periodo de hasta 93 días (permiso\n`rrhh.horarios_ver`). No enseña el tipo de las ausencias que no son vacaciones (P-05).",
+        "operationId": "calendario",
+        "parameters": [
+          {
+            "name": "departamento",
+            "in": "query",
+            "description": "Código del departamento.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "desde",
+            "in": "query",
+            "description": "AAAA-MM-DD.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "hasta",
+            "in": "query",
+            "description": "AAAA-MM-DD; como mucho 93 días después de `desde`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ausencias aprobadas que tocan el periodo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Calendario"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Periodo o departamento no válidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/rrhh/empleados": {
+      "get": {
+        "tags": [
+          "rrhh"
+        ],
+        "summary": "Lista las fichas de empleado (permiso sensible `rrhh.empleados_ver`).",
+        "operationId": "listar_empleados",
+        "parameters": [
+          {
+            "name": "pagina",
+            "in": "query",
+            "description": "Página, empezando en 1. Por defecto, 1.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "tam",
+            "in": "query",
+            "description": "Elementos por página, entre 1 y 200. Por defecto, 50.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "departamento",
+            "in": "query",
+            "description": "Código del departamento (`ADM`, `LOG`…).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "estado",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/EstadoEmpleadoApi"
+            }
+          },
+          {
+            "name": "es_repartidor",
+            "in": "query",
+            "description": "`true` solo los repartidores.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "buscar",
+            "in": "query",
+            "description": "Texto contenido en el código, el nombre, los apellidos, el correo o el puesto.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página de fichas, por apellidos y nombre",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginaEmpleados"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Parámetros con formato no válido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Falta cambiar la contraseña inicial",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Página, tamaño, departamento o búsqueda no válidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "rrhh"
+        ],
+        "summary": "Da de alta una ficha de empleado (permiso sensible `rrhh.empleados_crear`; RF-04).",
+        "operationId": "crear_empleado",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionNuevoEmpleado"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Ficha creada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmpleadoCreado"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Otra ficha tiene ese documento, ese correo o esa cuenta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Algún dato no es válido; `campo` dice cuál",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/rrhh/empleados/{id}": {
+      "get": {
+        "tags": [
+          "rrhh"
+        ],
+        "summary": "Ficha completa de un empleado (permiso sensible `rrhh.empleados_ver`). La consulta queda en\nla auditoría (P-05).",
+        "operationId": "consultar_empleado",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador del empleado",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ficha del empleado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmpleadoFicha"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El empleado no existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "rrhh"
+        ],
+        "summary": "Da de baja una ficha, con un motivo opcional (permiso sensible `rrhh.empleados_dar_baja`;\nPI-98). La cuenta de acceso, si la tiene, no cambia: se da de baja aparte (RN-16).",
+        "operationId": "dar_de_baja_empleado",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador del empleado",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "motivo",
+            "in": "query",
+            "description": "Motivo de la baja, hasta 255 caracteres.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Ficha dada de baja"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El empleado no existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya estaba de baja",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Motivo demasiado largo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "rrhh"
+        ],
+        "summary": "Modifica una ficha (permiso sensible `rrhh.empleados_modificar`). El código y el estado no\ncambian aquí.",
+        "operationId": "modificar_empleado",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador del empleado",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionModificarEmpleado"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Ficha modificada"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El empleado no existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Está de baja, u otra ficha tiene ese documento, ese correo o esa cuenta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Algún dato no es válido, o no se envía ningún cambio",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/rrhh/empleados/{id}/documentos": {
+      "get": {
+        "tags": [
+          "rrhh"
+        ],
+        "summary": "Contratos, nóminas y otros documentos archivados en la ficha (permiso sensible\n`rrhh.empleados_ver`).",
+        "operationId": "listar_documentos",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador del empleado",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Documentos, del más reciente al más antiguo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentosEmpleado"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El empleado no existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "rrhh"
+        ],
+        "summary": "Archiva un contrato, una nómina u otro documento en la ficha (permiso sensible\n`rrhh.empleados_modificar`; PI-101). El fichero va tal cual en el cuerpo, con su tipo en\n`Content-Type`; los datos, en la URL. No se calculan nóminas.",
+        "operationId": "archivar_documento",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador del empleado",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tipo",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TipoDocumentoApi"
+            }
+          },
+          {
+            "name": "nombre",
+            "in": "query",
+            "description": "Nombre del fichero, con su extensión.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "periodo",
+            "in": "query",
+            "description": "Mes de la nómina, AAAA-MM. Obligatorio en las nóminas.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "descripcion",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Contenido del fichero",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "$ref": "#/components/schemas/Fichero"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Documento archivado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Creado"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El empleado no existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "La ficha está de baja",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "El fichero supera el tamaño máximo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Algún dato no es válido o el fichero está vacío",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/rrhh/empleados/{id}/documentos/{documento}/contenido": {
+      "get": {
+        "tags": [
+          "rrhh"
+        ],
+        "summary": "Descarga un documento archivado en la ficha (permiso sensible `rrhh.empleados_ver`). La\ndescarga queda en la auditoría (P-05).",
+        "operationId": "descargar_documento",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador del empleado",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "documento",
+            "in": "path",
+            "description": "Identificador del documento",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Contenido del fichero, con su tipo en Content-Type y su nombre en Content-Disposition",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fichero"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El empleado o el documento no existen",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/rrhh/empleados/{id}/eliminar": {
+      "post": {
+        "tags": [
+          "rrhh"
+        ],
+        "summary": "Elimina definitivamente una ficha dada de baja, con su horario y sus ausencias (permiso\nsensible `rrhh.empleados_eliminar`; PI-98, P-08).",
+        "operationId": "eliminar_empleado",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador del empleado",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Ficha eliminada"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El empleado no existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No está de baja, o tiene documentos archivados o vehículos asignados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/rrhh/empleados/{id}/horario": {
+      "get": {
+        "tags": [
+          "rrhh"
+        ],
+        "summary": "Horario de un empleado en una fecha (permiso `rrhh.horarios_ver` sobre su departamento).",
+        "operationId": "consultar_horario",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador del empleado",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fecha",
+            "in": "query",
+            "description": "AAAA-MM-DD. Hoy si no se indica.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Horario vigente en la fecha",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HorarioApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El empleado no existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Fecha no válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "rrhh"
+        ],
+        "summary": "Cambia el horario semanal de un empleado desde una fecha, hoy o posterior (permiso\n`rrhh.horarios_gestionar` sobre su departamento). El anterior queda cerrado el día antes.",
+        "operationId": "cambiar_horario",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador del empleado",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionHorario"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Horario cambiado"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El empleado no existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "El empleado está de baja",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Fecha pasada, o turnos que se solapan o no son válidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/rrhh/empleados/{id}/reactivar": {
+      "post": {
+        "tags": [
+          "rrhh"
+        ],
+        "summary": "Reactiva una ficha dada de baja (permiso sensible `rrhh.empleados_dar_baja`; PI-98).",
+        "operationId": "reactivar_empleado",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador del empleado",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Ficha reactivada"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El empleado no existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No estaba de baja",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/rrhh/horarios": {
+      "get": {
+        "tags": [
+          "rrhh"
+        ],
+        "summary": "Horarios vigentes de los empleados de alta que puede ver (permiso `rrhh.horarios_ver`):\nadministración, todos; un jefe, los de su departamento. Sin datos sensibles.",
+        "operationId": "listar_horarios",
+        "parameters": [
+          {
+            "name": "departamento",
+            "in": "query",
+            "description": "Código del departamento.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fecha",
+            "in": "query",
+            "description": "AAAA-MM-DD. Hoy si no se indica.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "tam",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página de horarios, por apellidos y nombre",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginaHorarios"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Fecha, departamento, página o tamaño no válidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/rrhh/mi-ficha": {
+      "get": {
+        "tags": [
+          "rrhh"
+        ],
+        "summary": "Ficha, horario y ausencias del empleado enlazado a la cuenta (permiso `rrhh.mi_ficha_ver`).",
+        "operationId": "mi_ficha",
+        "responses": {
+          "200": {
+            "description": "Su ficha, su horario y sus ausencias",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MiFichaApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "La cuenta no está enlazada a ninguna ficha",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/rrhh/mi-ficha/ausencias": {
+      "post": {
+        "tags": [
+          "rrhh"
+        ],
+        "summary": "El empleado pide vacaciones o un permiso para sí (permiso `rrhh.mis_ausencias_solicitar`).\nQueda «solicitada» y avisa a quien puede aprobarla.",
+        "operationId": "solicitar_ausencia",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionMiAusencia"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Petición registrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Creado"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "La cuenta no está enlazada a ninguna ficha de alta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya tiene una ausencia pedida o aprobada en esas fechas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Fechas no válidas o pasadas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/rrhh/mi-ficha/ausencias/{id}": {
+      "delete": {
+        "tags": [
+          "rrhh"
+        ],
+        "summary": "El empleado retira una petición suya que aún no está resuelta (permiso\n`rrhh.mis_ausencias_solicitar`).",
+        "operationId": "retirar_solicitud",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la ausencia",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Petición retirada"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es suya",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "La petición ya está resuelta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/salud": {
       "get": {
         "tags": [
@@ -15009,6 +16932,128 @@
           }
         }
       },
+      "AusenciaApi": {
+        "type": "object",
+        "description": "Ausencia con su tipo. Dato sensible (P-05).",
+        "required": [
+          "id",
+          "empleado_id",
+          "empleado_codigo",
+          "empleado_nombre",
+          "empleado_apellidos",
+          "departamento",
+          "tipo",
+          "desde",
+          "hasta",
+          "estado",
+          "dias_laborables",
+          "registrada_en",
+          "pedida_por_el_empleado"
+        ],
+        "properties": {
+          "departamento": {
+            "type": "string",
+            "description": "Código del departamento del empleado."
+          },
+          "desde": {
+            "type": "string"
+          },
+          "dias_laborables": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Días de lunes a viernes (orientativo: sin festivos).",
+            "minimum": 0
+          },
+          "empleado_apellidos": {
+            "type": "string"
+          },
+          "empleado_codigo": {
+            "type": "string"
+          },
+          "empleado_id": {
+            "type": "string"
+          },
+          "empleado_nombre": {
+            "type": "string"
+          },
+          "estado": {
+            "type": "string",
+            "description": "`solicitada`, `aprobada` o `rechazada`."
+          },
+          "hasta": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "pedida_por_el_empleado": {
+            "type": "boolean"
+          },
+          "registrada_en": {
+            "type": "string",
+            "description": "Fecha y hora UTC en que se registró."
+          },
+          "resuelta_por": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Quien la aprobó o la rechazó, como texto."
+          },
+          "tipo": {
+            "type": "string",
+            "description": "`vacaciones`, `permiso`, `baja_medica` u `otro`."
+          }
+        }
+      },
+      "AusenciaCalendarioApi": {
+        "type": "object",
+        "description": "Ausencia aprobada en el calendario: las vacaciones se llaman así y lo demás es «ausencia».",
+        "required": [
+          "empleado_id",
+          "codigo",
+          "nombre",
+          "apellidos",
+          "departamento",
+          "desde",
+          "hasta",
+          "tipo",
+          "dias_laborables"
+        ],
+        "properties": {
+          "apellidos": {
+            "type": "string"
+          },
+          "codigo": {
+            "type": "string"
+          },
+          "departamento": {
+            "type": "string"
+          },
+          "desde": {
+            "type": "string"
+          },
+          "dias_laborables": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Días de lunes a viernes dentro del periodo consultado.",
+            "minimum": 0
+          },
+          "empleado_id": {
+            "type": "string"
+          },
+          "hasta": {
+            "type": "string"
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "tipo": {
+            "type": "string",
+            "description": "`vacaciones` o `ausencia`."
+          }
+        }
+      },
       "AutorApunte": {
         "type": "object",
         "description": "Quién hizo la operación.",
@@ -15186,6 +17231,21 @@
           },
           "nombre": {
             "type": "string"
+          }
+        }
+      },
+      "Calendario": {
+        "type": "object",
+        "description": "Ausencias del calendario.",
+        "required": [
+          "datos"
+        ],
+        "properties": {
+          "datos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AusenciaCalendarioApi"
+            }
           }
         }
       },
@@ -15712,6 +17772,55 @@
           }
         }
       },
+      "DocumentoEmpleadoApi": {
+        "type": "object",
+        "description": "Documento archivado en la ficha.",
+        "required": [
+          "documento_id",
+          "tipo",
+          "nombre",
+          "tipo_mime",
+          "tamano_bytes",
+          "archivado_en"
+        ],
+        "properties": {
+          "archivado_en": {
+            "type": "string",
+            "description": "Fecha y hora UTC."
+          },
+          "descripcion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "documento_id": {
+            "type": "string",
+            "description": "Identificador del documento, como texto."
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "periodo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tamano_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "tipo": {
+            "type": "string",
+            "description": "`contrato`, `nomina` u `otro`."
+          },
+          "tipo_mime": {
+            "type": "string"
+          }
+        }
+      },
       "DocumentoFicha": {
         "allOf": [
           {
@@ -15832,6 +17941,218 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          }
+        }
+      },
+      "DocumentosEmpleado": {
+        "type": "object",
+        "description": "Documentos archivados de un empleado.",
+        "required": [
+          "datos"
+        ],
+        "properties": {
+          "datos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentoEmpleadoApi"
+            }
+          }
+        }
+      },
+      "EmpleadoCreado": {
+        "type": "object",
+        "description": "Ficha recién creada.",
+        "required": [
+          "id",
+          "codigo"
+        ],
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "example": "EMP-000012"
+          },
+          "id": {
+            "type": "string",
+            "description": "Identificador, como texto."
+          }
+        }
+      },
+      "EmpleadoFicha": {
+        "type": "object",
+        "description": "Ficha completa de un empleado. Datos sensibles (P-05).",
+        "required": [
+          "id",
+          "codigo",
+          "nombre",
+          "apellidos",
+          "documento_identidad",
+          "email_corporativo",
+          "telefono",
+          "departamento",
+          "departamento_nombre",
+          "es_repartidor",
+          "estado",
+          "fecha_alta"
+        ],
+        "properties": {
+          "apellidos": {
+            "type": "string"
+          },
+          "codigo": {
+            "type": "string",
+            "example": "EMP-000012"
+          },
+          "departamento": {
+            "type": "string",
+            "description": "Código del departamento."
+          },
+          "departamento_nombre": {
+            "type": "string"
+          },
+          "direccion": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DireccionApi"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "documento_identidad": {
+            "type": "string"
+          },
+          "email_corporativo": {
+            "type": "string"
+          },
+          "es_repartidor": {
+            "type": "boolean"
+          },
+          "estado": {
+            "type": "string",
+            "description": "`alta` o `baja`."
+          },
+          "fecha_alta": {
+            "type": "string",
+            "description": "AAAA-MM-DD."
+          },
+          "fecha_baja": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "description": "Identificador, como texto."
+          },
+          "motivo_baja": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "permiso_conducir": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "puesto": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sector": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "telefono": {
+            "type": "string"
+          },
+          "usuario_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Cuenta enlazada, como texto."
+          }
+        }
+      },
+      "EmpleadoListado": {
+        "type": "object",
+        "description": "Ficha del listado: sin documento de identidad ni dirección.",
+        "required": [
+          "id",
+          "codigo",
+          "nombre",
+          "apellidos",
+          "email_corporativo",
+          "telefono",
+          "departamento",
+          "departamento_nombre",
+          "es_repartidor",
+          "estado"
+        ],
+        "properties": {
+          "apellidos": {
+            "type": "string"
+          },
+          "codigo": {
+            "type": "string",
+            "example": "EMP-000012"
+          },
+          "departamento": {
+            "type": "string",
+            "description": "Código del departamento."
+          },
+          "departamento_nombre": {
+            "type": "string"
+          },
+          "email_corporativo": {
+            "type": "string"
+          },
+          "es_repartidor": {
+            "type": "boolean"
+          },
+          "estado": {
+            "type": "string",
+            "description": "`alta` o `baja`."
+          },
+          "id": {
+            "type": "string",
+            "description": "Identificador, como texto."
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "puesto": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sector": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "telefono": {
+            "type": "string"
+          },
+          "usuario_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Cuenta enlazada, como texto."
           }
         }
       },
@@ -16030,6 +18351,61 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          }
+        }
+      },
+      "HorarioApi": {
+        "type": "object",
+        "description": "Horario de un empleado en una fecha.",
+        "required": [
+          "empleado_id",
+          "codigo",
+          "nombre",
+          "apellidos",
+          "departamento",
+          "fecha",
+          "turnos",
+          "minutos_semanales"
+        ],
+        "properties": {
+          "apellidos": {
+            "type": "string"
+          },
+          "codigo": {
+            "type": "string"
+          },
+          "departamento": {
+            "type": "string",
+            "description": "Código del departamento."
+          },
+          "empleado_id": {
+            "type": "string",
+            "description": "Identificador del empleado, como texto."
+          },
+          "fecha": {
+            "type": "string",
+            "description": "AAAA-MM-DD a la que se refiere."
+          },
+          "minutos_semanales": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Horas a la semana, en minutos."
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "turnos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TurnoApi"
+            }
+          },
+          "vigente_desde": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Desde cuándo vale; no está si no tiene horario."
           }
         }
       },
@@ -16576,6 +18952,38 @@
           }
         }
       },
+      "MiFichaApi": {
+        "type": "object",
+        "description": "Lo que ve un empleado de sí mismo.",
+        "required": [
+          "empleado",
+          "horario",
+          "ausencias",
+          "dias_vacaciones_anio"
+        ],
+        "properties": {
+          "ausencias": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AusenciaApi"
+            },
+            "description": "Ausencias de este año y del siguiente."
+          },
+          "dias_vacaciones_anio": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Días laborables de vacaciones aprobadas o pedidas este año (orientativo).",
+            "minimum": 0
+          },
+          "empleado": {
+            "$ref": "#/components/schemas/EmpleadoFicha"
+          },
+          "horario": {
+            "$ref": "#/components/schemas/HorarioApi",
+            "description": "Horario vigente hoy."
+          }
+        }
+      },
       "MovimientoApi": {
         "type": "object",
         "description": "Movimiento de almacén.",
@@ -16901,6 +19309,39 @@
           }
         }
       },
+      "PaginaAusencias": {
+        "type": "object",
+        "description": "Página de ausencias.",
+        "required": [
+          "datos",
+          "pagina",
+          "tam",
+          "total"
+        ],
+        "properties": {
+          "datos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AusenciaApi"
+            }
+          },
+          "pagina": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "tam": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
       "PaginaAvisos": {
         "type": "object",
         "description": "Página de avisos.",
@@ -17070,6 +19511,40 @@
           }
         }
       },
+      "PaginaEmpleados": {
+        "type": "object",
+        "description": "Página del listado de fichas.",
+        "required": [
+          "datos",
+          "pagina",
+          "tam",
+          "total"
+        ],
+        "properties": {
+          "datos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EmpleadoListado"
+            }
+          },
+          "pagina": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "tam": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Fichas que cumplen el filtro, en todas las páginas.",
+            "minimum": 0
+          }
+        }
+      },
       "PaginaEscaparate": {
         "type": "object",
         "description": "Página del escaparate.",
@@ -17118,6 +19593,39 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ExistenciaApi"
+            }
+          },
+          "pagina": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "tam": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "PaginaHorarios": {
+        "type": "object",
+        "description": "Página de horarios.",
+        "required": [
+          "datos",
+          "pagina",
+          "tam",
+          "total"
+        ],
+        "properties": {
+          "datos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HorarioApi"
             }
           },
           "pagina": {
@@ -17973,6 +20481,33 @@
           }
         }
       },
+      "PeticionAusencia": {
+        "type": "object",
+        "description": "Ausencia que registra administración, ya aprobada.",
+        "required": [
+          "empleado_id",
+          "tipo",
+          "desde",
+          "hasta"
+        ],
+        "properties": {
+          "desde": {
+            "type": "string",
+            "description": "AAAA-MM-DD."
+          },
+          "empleado_id": {
+            "type": "string",
+            "description": "Identificador del empleado, como texto."
+          },
+          "hasta": {
+            "type": "string",
+            "description": "AAAA-MM-DD."
+          },
+          "tipo": {
+            "$ref": "#/components/schemas/TipoAusenciaApi"
+          }
+        }
+      },
       "PeticionBorrador": {
         "type": "object",
         "description": "Contenido de un borrador. Todo puede ir vacío; los destinatarios se comprueban al enviarlo.",
@@ -18331,6 +20866,28 @@
           }
         }
       },
+      "PeticionHorario": {
+        "type": "object",
+        "description": "Horario nuevo de un empleado.",
+        "required": [
+          "vigente_desde",
+          "turnos"
+        ],
+        "properties": {
+          "turnos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TurnoApi"
+            },
+            "description": "Turnos de la semana. Una lista vacía deja al empleado sin horario fijo."
+          },
+          "vigente_desde": {
+            "type": "string",
+            "description": "AAAA-MM-DD, hoy o más adelante.",
+            "example": "2026-12-21"
+          }
+        }
+      },
       "PeticionMarcar": {
         "type": "object",
         "description": "Cambios sobre un correo. Lo que no se envía no se toca.",
@@ -18346,6 +20903,28 @@
               "boolean",
               "null"
             ]
+          }
+        }
+      },
+      "PeticionMiAusencia": {
+        "type": "object",
+        "description": "Vacaciones o permiso que pide el propio empleado.",
+        "required": [
+          "tipo",
+          "desde",
+          "hasta"
+        ],
+        "properties": {
+          "desde": {
+            "type": "string",
+            "description": "AAAA-MM-DD, hoy o más adelante."
+          },
+          "hasta": {
+            "type": "string",
+            "description": "AAAA-MM-DD."
+          },
+          "tipo": {
+            "$ref": "#/components/schemas/TipoAusenciaApi"
           }
         }
       },
@@ -18569,6 +21148,89 @@
           "sensible": {
             "type": [
               "boolean",
+              "null"
+            ]
+          }
+        }
+      },
+      "PeticionModificarEmpleado": {
+        "type": "object",
+        "description": "Cambios sobre una ficha. Lo que no se envía no se toca; un texto vacío en `sector`, `puesto`,\n`permiso_conducir` o `usuario_id` lo borra (en `usuario_id`, desenlaza la cuenta).",
+        "properties": {
+          "apellidos": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "departamento": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "direccion": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DireccionApi",
+                "description": "Sustituye a la dirección de la ficha."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "documento_identidad": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "email_corporativo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "es_repartidor": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "nombre": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "permiso_conducir": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "puesto": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sector": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "telefono": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "usuario_id": {
+            "type": [
+              "string",
               "null"
             ]
           }
@@ -19178,6 +21840,80 @@
           },
           "tipo": {
             "$ref": "#/components/schemas/TipoClienteApi"
+          }
+        }
+      },
+      "PeticionNuevoEmpleado": {
+        "type": "object",
+        "description": "Datos para dar de alta una ficha de empleado.",
+        "required": [
+          "nombre",
+          "apellidos",
+          "documento_identidad",
+          "email_corporativo",
+          "telefono",
+          "direccion",
+          "departamento"
+        ],
+        "properties": {
+          "apellidos": {
+            "type": "string",
+            "example": "Prueba Ficticia"
+          },
+          "departamento": {
+            "type": "string",
+            "description": "Código del departamento (`ADM`, `LOG`…).",
+            "example": "LOG"
+          },
+          "direccion": {
+            "$ref": "#/components/schemas/DireccionApi"
+          },
+          "documento_identidad": {
+            "type": "string",
+            "description": "DNI o NIE con su letra de control.",
+            "example": "12345678Z"
+          },
+          "email_corporativo": {
+            "type": "string",
+            "example": "lucia.prueba@amason.es"
+          },
+          "es_repartidor": {
+            "type": "boolean"
+          },
+          "nombre": {
+            "type": "string",
+            "example": "Lucía"
+          },
+          "permiso_conducir": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Clase del permiso de conducir; obligatoria si reparte (RN-01).",
+            "example": "B"
+          },
+          "puesto": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sector": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "telefono": {
+            "type": "string",
+            "example": "600123456"
+          },
+          "usuario_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Cuenta interna con la que entra en la aplicación, como texto."
           }
         }
       },
@@ -20686,6 +23422,16 @@
           }
         }
       },
+      "TipoAusenciaApi": {
+        "type": "string",
+        "description": "Clase de ausencia. La baja médica solo guarda tipo y fechas (PI-112).",
+        "enum": [
+          "vacaciones",
+          "permiso",
+          "baja_medica",
+          "otro"
+        ]
+      },
       "TipoClienteApi": {
         "type": "string",
         "description": "Clase de cliente.",
@@ -20813,23 +23559,13 @@
       },
       "TurnoApi": {
         "type": "object",
-        "description": "Turno de apertura de un punto (PI-44). Un día puede tener varios.",
+        "description": "Turno de trabajo de un día.",
         "required": [
           "dia_semana",
-          "apertura",
-          "cierre"
+          "hora_inicio",
+          "hora_fin"
         ],
         "properties": {
-          "apertura": {
-            "type": "string",
-            "description": "HH:MM.",
-            "example": "09:30"
-          },
-          "cierre": {
-            "type": "string",
-            "description": "HH:MM, después de la apertura.",
-            "example": "14:00"
-          },
           "dia_semana": {
             "type": "integer",
             "format": "int32",
@@ -20837,6 +23573,16 @@
             "example": 1,
             "maximum": 7,
             "minimum": 1
+          },
+          "hora_fin": {
+            "type": "string",
+            "description": "HH:MM, después de la entrada.",
+            "example": "15:00"
+          },
+          "hora_inicio": {
+            "type": "string",
+            "description": "HH:MM.",
+            "example": "08:00"
           }
         }
       },
@@ -21190,6 +23936,10 @@
     {
       "name": "marketplace",
       "description": "Escaparate público y compras del cliente en el Marketplace [PROPUESTA · RL2] (propuesta, ADR-0010)"
+    },
+    {
+      "name": "rrhh",
+      "description": "Recursos humanos: fichas de empleado, horarios, vacaciones y ausencias, y contratos y nóminas archivados [PROVISIONAL · PI-112] (propuesta, ADR-0010)"
     }
   ]
 }

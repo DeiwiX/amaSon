@@ -68,6 +68,7 @@ export const MOCK_MODULES = [
   { codigo: 'pedidos', nombre: 'Pedidos', version: 'simulado' },
   { codigo: 'terceros', nombre: 'Clientes y proveedores', version: 'simulado' },
   { codigo: 'docs', nombre: 'Gestión documental', version: 'simulado' },
+  { codigo: 'rrhh', nombre: 'Recursos humanos', version: 'simulado' },
 ];
 
 export const MOCK_RECIPIENTS: Recipient[] = [

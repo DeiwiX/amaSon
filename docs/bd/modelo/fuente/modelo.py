@@ -346,6 +346,14 @@ tabla("rrhh", "rrhh_ausencia", "Vacaciones, permisos y bajas (PI-101).", "RF-118
        "aprobada_por ID? fk=ident_usuario // Responsable."],
       checks=["hasta >= desde"], indices=["empleado_id, desde"])
 
+tabla("rrhh", "rrhh_documento", "Contratos y nóminas del empleado archivados como documentos, sin cálculo de nóminas (PI-101). Añadida el 16 dic 2026.", "RF-118, PI-101",
+      ["empleado_id ID fk=rrhh_empleado // Empleado.",
+       "documento_id ID uk fk=docs_documento // Fichero en la gestión documental (RNF-08).",
+       "tipo ENUM('contrato','nomina','otro') // Clase de documento.",
+       "periodo CHAR(7)? // AAAA-MM de la nómina.",
+       "descripcion VARCHAR(255)? // Nota breve."],
+      checks=["periodo IS NULL OR periodo REGEXP '^[0-9]{4}-(0[1-9]|1[0-2])$'"], indices=["empleado_id, tipo"])
+
 # ============================================================================ correo
 tabla("correo", "correo_buzon", "Buzones corporativos de cada trabajador o departamento. Todos escriben a trabajadores y a colaboradores validados (correo_v_colaborador); el correo de no registrados no se entrega: entra como solicitud (terceros_solicitud) (RF-95, RF-96, RN-19, RN-20).", "RF-93, RF-95, RF-96, PI-07, PI-87",
       ["direccion EMAIL uk // Dirección del buzón.",

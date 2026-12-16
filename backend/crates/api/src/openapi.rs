@@ -17,6 +17,7 @@ use crate::marketplace;
 use crate::notif;
 use crate::pedidos;
 use crate::puntos;
+use crate::rrhh;
 use crate::rutas::{self, RespuestaSalud};
 use crate::terceros;
 
@@ -227,7 +228,29 @@ impl Modify for Seguridad {
         envios::listar_ordenes,
         envios::consultar_orden,
         envios::cambiar_estado_orden,
-        envios::seguimiento_publico
+        envios::seguimiento_publico,
+        rrhh::listar_empleados,
+        rrhh::crear_empleado,
+        rrhh::consultar_empleado,
+        rrhh::modificar_empleado,
+        rrhh::dar_de_baja_empleado,
+        rrhh::reactivar_empleado,
+        rrhh::eliminar_empleado,
+        rrhh::consultar_horario,
+        rrhh::cambiar_horario,
+        rrhh::listar_horarios,
+        rrhh::calendario,
+        rrhh::listar_ausencias,
+        rrhh::registrar_ausencia,
+        rrhh::anular_ausencia,
+        rrhh::aprobar_ausencia,
+        rrhh::rechazar_ausencia,
+        rrhh::listar_documentos,
+        rrhh::archivar_documento,
+        rrhh::descargar_documento,
+        rrhh::mi_ficha,
+        rrhh::solicitar_ausencia,
+        rrhh::retirar_solicitud
     ),
     components(schemas(RespuestaSalud, InfoModulo, Problema, contenidos::ImagenContenido, eventos::MensajeEvento)),
     modifiers(&Seguridad),
@@ -244,7 +267,8 @@ impl Modify for Seguridad {
         (name = "pedidos", description = "Pedidos comerciales desde la gestión y pedidos propios del panel del cliente (propuesta, ADR-0010)"),
         (name = "almacen", description = "Almacenes y ubicaciones, existencias, movimientos y alertas de existencias bajas (propuesta, ADR-0010)"),
         (name = "envios", description = "Órdenes de envío de Logística y seguimiento público por número de pedido [PROPUESTA · RL2] (propuesta, ADR-0010)"),
-        (name = "marketplace", description = "Escaparate público y compras del cliente en el Marketplace [PROPUESTA · RL2] (propuesta, ADR-0010)")
+        (name = "marketplace", description = "Escaparate público y compras del cliente en el Marketplace [PROPUESTA · RL2] (propuesta, ADR-0010)"),
+        (name = "rrhh", description = "Recursos humanos: fichas de empleado, horarios, vacaciones y ausencias, y contratos y nóminas archivados [PROVISIONAL · PI-112] (propuesta, ADR-0010)")
     )
 )]
 pub struct DocApi;

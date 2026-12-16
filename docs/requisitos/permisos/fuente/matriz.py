@@ -88,6 +88,7 @@ MODULOS = [
         ("rrhh.ausencias_ver", "Consultar ausencias y sus motivos", True, "AD:T", "Los motivos pueden incluir datos de salud."),
         ("rrhh.ausencias_gestionar", "Registrar y aprobar vacaciones y ausencias", True, "AD:T", ""),
         ("rrhh.mi_ficha_ver", "Consultar su propia ficha, horario y vacaciones", False, todos("S"), ""),
+        ("rrhh.mis_ausencias_solicitar", "Pedir sus propias vacaciones y permisos, que aprueba administración", False, todos("S"), "Añadido el 16 dic 2026 por decisión del Product Owner."),
     ]),
     ("correo", "Correo corporativo (mensajería interna)", "El del buzón", "Correo simulado (PI-86).", [
         ("correo.mi_buzon_usar", "Usar su buzón: correo con otros trabajadores y con colaboradores validados (RF-95, RF-96, RF-100, RN-19)", False, todos("S"), "Todos los trabajadores escriben a colaboradores validados y reciben sus respuestas (aclaración del 13 dic 2026)."),

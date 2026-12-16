@@ -274,6 +274,24 @@ sus interfaces (ADR-0004). El origen de la mercancía (`catalogo_articulo.origen
 de salida y el plazo son **[PROVISIONAL · PI-120]**. Se activa con
 `AMASON_MODULOS=ident,docs,notif,terceros,puntos,catalogo,almacen,pedidos,envios,marketplace`.
 
+El módulo `rrhh` (RF-04, RF-118, PI-101, PI-03; **[PROVISIONAL · PI-112]**: datos de RR. HH.
+pendientes de validación legal, solo datos ficticios) lleva la plantilla en `/api/v1/rrhh`:
+fichas de empleados (`/empleados`, código `EMP-000001`, DNI o NIE con letra, permiso de conducir
+obligatorio para un repartidor, enlace opcional a una cuenta; baja con motivo, reactivación y
+eliminación solo de una ficha de baja sin documentos, RNF-08), horarios semanales con fecha de
+vigencia (`/empleados/{id}/horario`, `/horarios`), ausencias (`/ausencias`: lo que registra
+administración queda aprobado; las solicitudes se aprueban o rechazan), calendario de vacaciones y
+ausencias aprobadas (`/calendario`, sin el motivo de la ausencia) y contratos y nóminas
+(`/empleados/{id}/documentos`, cuerpo binario como en `docs`, que los guarda en la carpeta de
+Administración). Cada empleado ve lo suyo en `/mi-ficha` y pide vacaciones o permisos en
+`/mi-ficha/ausencias` con el permiso `rrhh.mis_ausencias_solicitar` (decisión del Product Owner del
+16 dic 2026); el aviso `rrhh.ausencia_solicitada` llega por `notif` a quien puede aprobarla y
+`rrhh.ausencia_resuelta` al empleado. Los permisos de fichas y ausencias son sensibles: la consulta
+de una ficha y la descarga de un documento quedan en la auditoría con el DNI enmascarado.
+Administración tiene todo; un jefe de departamento ve y cambia los horarios de su departamento.
+`rrhh::interfaz` da a `flota` y `reparto` el empleado, el de una cuenta, los repartidores de alta
+y si alguien está ausente un día. Se activa con `AMASON_MODULOS=ident,docs,notif,terceros,rrhh`.
+
 ## Estructura
 
 | Ruta | Qué es |
