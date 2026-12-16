@@ -904,6 +904,133 @@ pub async fn estados_salida(
         .await?)
 }
 
+// ---------------------------------------------------------------------------------------------
+// Cola de entrega por SMTP del correo entre trabajadores ([`crate::interna`])
+// ---------------------------------------------------------------------------------------------
+
+/// Correo de dentro pendiente de entregar por el SMTP propio.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaEntrega {
+    pub id: u64,
+    /// Copia en «enviados» del remitente.
+    pub mensaje_id: u64,
+    /// Lista JSON de direcciones de dentro.
+    pub destinatarios: String,
+    pub estado: String,
+    pub intentos: i16,
+    pub creado_por: Option<u64>,
+}
+
+const SELECT_ENTREGA: &str = "SELECT e.id, e.mensaje_id, e.destinatarios, \
+     CAST(e.estado AS CHAR) AS estado, e.intentos, e.creado_por FROM correo_entrega e";
+
+/// Pone en la cola de entrega la copia enviada de un correo con destinatarios de dentro.
+pub async fn encolar_entrega(
+    conexion: &mut MySqlConnection,
+    mensaje_id: u64,
+    destinatarios: &[String],
+    momento: DateTime<Utc>,
+    creado_por: u64,
+) -> Resultado<()> {
+    sqlx::query(
+        "INSERT INTO correo_entrega (mensaje_id, destinatarios, proximo_intento, creado_por) \
+         VALUES (?, ?, ?, ?)",
+    )
+    .bind(mensaje_id)
+    .bind(serde_json::Value::from(destinatarios.to_vec()).to_string())
+    .bind(momento)
+    .bind(creado_por)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+/// Reserva el siguiente correo que toca entregar: lo aparta hasta `reservado_hasta` y lo
+/// devuelve. La reserva se confirma enseguida para no tener la fila bloqueada mientras el
+/// servidor SMTP propio la entrega (lo hace en su propia transacción).
+pub async fn reservar_entrega(
+    conexion: &mut MySqlConnection,
+    ahora: DateTime<Utc>,
+    reservado_hasta: DateTime<Utc>,
+) -> Resultado<Option<FilaEntrega>> {
+    let mut consulta = QueryBuilder::new(SELECT_ENTREGA);
+    consulta
+        .push(" WHERE e.estado = 'pendiente' AND e.proximo_intento <= ")
+        .push_bind(ahora)
+        .push(" ORDER BY e.proximo_intento, e.id LIMIT 1 FOR UPDATE SKIP LOCKED");
+    let fila = consulta
+        .build_query_as::<FilaEntrega>()
+        .fetch_optional(&mut *conexion)
+        .await?;
+    if let Some(f) = &fila {
+        sqlx::query("UPDATE correo_entrega SET proximo_intento = ? WHERE id = ?")
+            .bind(reservado_hasta)
+            .bind(f.id)
+            .execute(conexion)
+            .await?;
+    }
+    Ok(fila)
+}
+
+/// La entrega de un correo por su `Message-ID`, bloqueada hasta el final de la transacción.
+pub async fn entrega_por_message_id(
+    conexion: &mut MySqlConnection,
+    message_id: &str,
+) -> Resultado<Option<FilaEntrega>> {
+    let mut consulta = QueryBuilder::new(SELECT_ENTREGA);
+    consulta
+        .push(" JOIN correo_mensaje m ON m.id = e.mensaje_id WHERE m.message_id = ")
+        .push_bind(message_id)
+        .push(" ORDER BY e.id DESC LIMIT 1 FOR UPDATE");
+    Ok(consulta
+        .build_query_as::<FilaEntrega>()
+        .fetch_optional(conexion)
+        .await?)
+}
+
+/// Marca un correo de la cola como entregado en los buzones.
+pub async fn entrega_hecha(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    momento: DateTime<Utc>,
+) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE correo_entrega SET estado = 'entregado', intentos = intentos + 1, \
+         entregado_en = ?, ultimo_error = NULL, actualizado_en = ? WHERE id = ?",
+    )
+    .bind(momento)
+    .bind(momento)
+    .bind(id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+/// Apunta un intento fallido si el correo sigue pendiente: se reintenta en `proximo`, o queda en
+/// `error` si es definitivo. Si mientras tanto ya se entregó, no lo toca.
+pub async fn entrega_fallida(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    error: &str,
+    definitivo: bool,
+    proximo: DateTime<Utc>,
+    momento: DateTime<Utc>,
+) -> Resultado<()> {
+    let error: String = error.chars().take(500).collect();
+    sqlx::query(
+        "UPDATE correo_entrega SET estado = ?, intentos = intentos + 1, ultimo_error = ?, \
+         proximo_intento = ?, actualizado_en = ? WHERE id = ? AND estado = 'pendiente'",
+    )
+    .bind(if definitivo { "error" } else { "pendiente" })
+    .bind(error)
+    .bind(proximo)
+    .bind(momento)
+    .bind(id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
 /// Una copia por su identificador, sin mirar de qué buzón es (para la cola de salida).
 pub async fn mensaje_por_id(
     conexion: &mut MySqlConnection,

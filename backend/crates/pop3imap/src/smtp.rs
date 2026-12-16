@@ -7,13 +7,21 @@
 //! ([`correo::remoto`]): a quién se puede escribir, copia en «enviados» y salida por SMTP si va
 //! fuera. No es un servidor de paso: no reenvía correo de nadie más.
 //!
-//! **[PROPUESTA]** No admite copia oculta (CCO): el buzón no la guarda, y se rechaza en lugar de
-//! enviarla como copia visible.
+//! No admite copia oculta (CCO): el buzón no la guarda, y se rechaza en lugar de enviarla como
+//! copia visible (validado por el Product Owner el 16 dic 2026).
+//!
+//! **Entrega del correo de la aplicación** (decisión del Product Owner del 16 dic 2026, «el
+//! correo viaja por SMTP»): la aplicación entra con la cuenta de servicio
+//! [`correo::interna::USUARIO_ENTREGA`], solo desde el propio equipo y con la clave de este
+//! arranque, y entrega aquí el correo entre trabajadores. Al recibirlo, este servidor deja la
+//! copia en el buzón de cada destinatario ([`ServicioCorreo::recibir_entrega_interna`]).
 
 use std::io;
 use std::time::Duration;
 
+use correo::interna::{RecepcionInterna, USUARIO_ENTREGA};
 use correo::remoto::{self, CorreoDePrograma};
+use correo::servicio::ServicioCorreo;
 use nucleo::ErrorNucleo;
 
 use crate::ServidorBuzones;
@@ -82,6 +90,8 @@ pub(crate) async fn atender(servidor: &ServidorBuzones, mut canal: Canal) -> io:
     )
     .await?;
     let mut cuenta: Option<Cuenta> = None;
+    // Ha entrado la aplicación con la cuenta de servicio de entrega.
+    let mut entrega = false;
     let mut sobre = Sobre::default();
     let mut fallos = 0;
     let resultado = loop {
@@ -102,7 +112,7 @@ pub(crate) async fn atender(servidor: &ServidorBuzones, mut canal: Canal) -> io:
                 if servidor.tls.is_some() && !canal.cifrado {
                     lineas.push("STARTTLS".into());
                 }
-                if canal.admite_clave() && cuenta.is_none() {
+                if canal.admite_clave() && cuenta.is_none() && !entrega {
                     lineas.push("AUTH PLAIN LOGIN".into());
                 }
                 let total = lineas.len();
@@ -130,7 +140,7 @@ pub(crate) async fn atender(servidor: &ServidorBuzones, mut canal: Canal) -> io:
                 _ => responder(&mut canal, "502 5.5.1 STARTTLS no disponible").await?,
             },
             "AUTH" => {
-                if cuenta.is_some() {
+                if cuenta.is_some() || entrega {
                     responder(&mut canal, "503 5.5.1 ya has entrado").await?;
                     continue;
                 }
@@ -190,6 +200,25 @@ pub(crate) async fn atender(servidor: &ServidorBuzones, mut canal: Canal) -> io:
                     .await?;
                     continue;
                 };
+                if usuario == USUARIO_ENTREGA {
+                    let valida = servidor
+                        .entrega
+                        .as_ref()
+                        .is_some_and(|c| c.coincide(&clave));
+                    if valida && canal.local {
+                        entrega = true;
+                        responder(&mut canal, "235 2.7.0 dentro").await?;
+                    } else {
+                        tokio::time::sleep(ESPERA_FALLO).await;
+                        fallos += 1;
+                        responder(&mut canal, "535 5.7.8 usuario o contraseña no válidos").await?;
+                        if fallos >= INTENTOS {
+                            responder(&mut canal, "421 4.7.0 demasiados intentos").await?;
+                            break Ok(());
+                        }
+                    }
+                    continue;
+                }
                 match entrar(servidor, &canal, &usuario, &clave).await {
                     Ok(c) => {
                         cuenta = Some(c);
@@ -207,10 +236,10 @@ pub(crate) async fn atender(servidor: &ServidorBuzones, mut canal: Canal) -> io:
                 }
             }
             "MAIL" => {
-                let Some(c) = &cuenta else {
+                if cuenta.is_none() && !entrega {
                     responder(&mut canal, "530 5.7.0 primero tienes que entrar (AUTH)").await?;
                     continue;
-                };
+                }
                 if sobre.remitente.is_some() {
                     responder(&mut canal, "503 5.5.1 ya hay un remitente").await?;
                     continue;
@@ -230,15 +259,24 @@ pub(crate) async fn atender(servidor: &ServidorBuzones, mut canal: Canal) -> io:
                     responder(&mut canal, "552 5.3.4 el correo pasa de 30 MB").await?;
                     continue;
                 }
-                if !direccion.eq_ignore_ascii_case(&c.direccion) {
-                    let texto = format!(
-                        "553 5.7.1 solo puedes enviar desde tu dirección <{}>",
-                        c.direccion
-                    );
-                    responder(&mut canal, &texto).await?;
-                    continue;
+                if let Some(c) = &cuenta {
+                    if !direccion.eq_ignore_ascii_case(&c.direccion) {
+                        let texto = format!(
+                            "553 5.7.1 solo puedes enviar desde tu dirección <{}>",
+                            c.direccion
+                        );
+                        responder(&mut canal, &texto).await?;
+                        continue;
+                    }
+                    sobre.remitente = Some(c.direccion.clone());
+                } else {
+                    // Entrega de la aplicación: el remitente se comprueba con la cola al recibir.
+                    if !direccion.contains('@') {
+                        responder(&mut canal, "501 5.1.7 dirección no válida").await?;
+                        continue;
+                    }
+                    sobre.remitente = Some(direccion.to_lowercase());
                 }
-                sobre.remitente = Some(c.direccion.clone());
                 responder(&mut canal, "250 2.1.0 remitente correcto").await?;
             }
             "RCPT" => {
@@ -277,10 +315,18 @@ pub(crate) async fn atender(servidor: &ServidorBuzones, mut canal: Canal) -> io:
                 let Some(datos) = recibir_datos(&mut canal).await? else {
                     break Ok(());
                 };
-                let destinatarios = std::mem::take(&mut sobre).destinatarios;
+                let Sobre {
+                    remitente,
+                    destinatarios,
+                } = std::mem::take(&mut sobre);
                 let texto = match (datos, &cuenta) {
                     (None, _) => "552 5.3.4 el correo pasa de 30 MB".to_string(),
                     (Some(bruto), Some(c)) => entregar(servidor, c, &bruto, &destinatarios).await,
+                    (Some(bruto), None) if entrega => {
+                        let remitente = remitente.unwrap_or_default();
+                        entregar_de_la_aplicacion(servidor, &remitente, &bruto, &destinatarios)
+                            .await
+                    }
                     (Some(_), None) => "503 5.5.1 primero tienes que entrar (AUTH)".into(),
                 };
                 responder(&mut canal, &texto).await?;
@@ -431,6 +477,33 @@ async fn entregar(
         Err(e) => {
             tracing::warn!(error = %e, "fallo al enviar desde un programa de correo");
             format!("451 4.3.0 no se ha podido enviar; inténtalo más tarde{borrador}")
+        }
+    }
+}
+
+/// Deja en los buzones un correo que la aplicación entrega desde su cola ([`correo::interna`]) y
+/// devuelve la respuesta a `DATA`.
+async fn entregar_de_la_aplicacion(
+    servidor: &ServidorBuzones,
+    remitente: &str,
+    bruto: &[u8],
+    destinatarios: &[String],
+) -> String {
+    let servicio = ServicioCorreo::new(servidor.pool.clone());
+    match servicio
+        .recibir_entrega_interna(remitente, destinatarios, bruto)
+        .await
+    {
+        Ok(RecepcionInterna::Entregado(n)) => {
+            format!("250 2.0.0 entregado en {n} buzones")
+        }
+        Ok(RecepcionInterna::YaEntregado) => "250 2.0.0 ya estaba entregado".into(),
+        Err(ErrorNucleo::Validacion { campo, mensaje }) => format!("554 5.6.0 {campo}: {mensaje}"),
+        Err(ErrorNucleo::NoEncontrado(que)) => format!("550 5.1.1 no se encuentra: {que}"),
+        Err(ErrorNucleo::Conflicto(texto)) => format!("550 5.7.1 {texto}"),
+        Err(e) => {
+            tracing::warn!(error = %e, "fallo al entregar el correo de la aplicación");
+            "451 4.3.0 no se ha podido entregar; inténtalo más tarde".into()
         }
     }
 }

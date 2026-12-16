@@ -1,11 +1,13 @@
 //! Módulo de correo corporativo (RF-93, RF-95, RF-96, RF-100; RN-19, RN-20).
 //!
-//! Los mensajes entre trabajadores se entregan copiándolos en el buzón de cada destinatario; es
-//! también la mensajería interna (RF-100). Con el exterior, el correo sale por SMTP desde una
-//! cola con reintentos ([`salida`]) y entra por POP3 ([`entrada`]) o por el formulario público.
-//! **[PROPUESTA]** SMTP y POP3 los pidió el usuario el 14 dic 2026; son opcionales porque PI-86
-//! dice que el correo se simula: sin servidores configurados, todo sigue simulado. Con una sola
-//! cuenta real ([`publica`], 15 dic 2026) cada buzón tiene además una dirección pública.
+//! Los mensajes entre trabajadores se entregan en el buzón de cada destinatario; es también la
+//! mensajería interna (RF-100). Desde el 16 dic 2026 («el correo viaja por SMTP») el correo que se
+//! envía desde la aplicación viaja por el servidor SMTP propio, que deja la copia en cada buzón
+//! ([`interna`]). Con el exterior, el correo sale por SMTP desde una cola con reintentos
+//! ([`salida`]) y entra por POP3 o IMAP ([`entrada`]) o por el formulario público. El correo con
+//! el exterior lo decidió el Product Owner el 16 dic 2026 (PI-86): sin servidores configurados,
+//! se simula con el formulario. Con una sola cuenta real ([`publica`], 15 dic 2026) cada buzón
+//! tiene además una dirección pública.
 //!
 //! Estado: el buzón personal de cada trabajador (enviar, carpetas con sus totales, leído,
 //! destacado, archivo, papelera y conversaciones), los borradores ([`borradores`]), la entrada
@@ -34,6 +36,7 @@ pub mod entrada;
 pub mod filtro;
 pub mod formato;
 mod imap;
+pub mod interna;
 pub mod mensajes;
 mod pop3;
 pub mod publica;

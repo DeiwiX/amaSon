@@ -19,6 +19,7 @@ use nucleo::{ErrorNucleo, Resultado};
 use serde_json::json;
 use sqlx::{MySqlConnection, MySqlPool};
 
+use crate::interna::EntregaInterna;
 use crate::publica::CuentaPublica;
 use crate::repositorio::{self as repo, FilaBuzon};
 use crate::{CODIGO, permiso};
@@ -35,6 +36,8 @@ pub struct ServicioCorreo {
     /// Cuenta real por la que entra y sale el correo de fuera, si se ha configurado
     /// (`AMASON_CORREO_CUENTA`, [`crate::publica`]).
     pub(crate) publica: Option<Arc<CuentaPublica>>,
+    /// Entrega del correo de dentro por el SMTP propio, si está en marcha ([`crate::interna`]).
+    pub(crate) entrega: Option<Arc<EntregaInterna>>,
 }
 
 impl ServicioCorreo {
@@ -42,6 +45,7 @@ impl ServicioCorreo {
         Self {
             pool,
             publica: None,
+            entrega: None,
         }
     }
 

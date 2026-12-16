@@ -131,6 +131,11 @@ export class AuthService {
     return this.hasPermission('reparto.mis_entregas_registrar') && this.isModuleActive('reparto');
   }
 
+  /** «Mi ficha»: datos, horario y vacaciones del propio empleado, si el servidor tiene el módulo rrhh. */
+  canUseMiFicha(): boolean {
+    return this.hasPermission('rrhh.mi_ficha_ver') && this.isModuleActive('rrhh');
+  }
+
   /** Pantalla de inicio: contraseña pendiente, «Mi reparto» para el repartidor, correo, y si no su panel. */
   homeUrl(): string {
     const user = this.currentUser();

@@ -17,7 +17,14 @@
 //!   (administración, superadministración y jefes de departamento, pedido del usuario el 14 dic 2026), desde su buzón
 //!   personal y con las mismas reglas que la aplicación. La copia que el programa guarda luego en
 //!   «Enviados» por IMAP no se duplica: amaSón ya la tiene. Los demás escriben desde la
-//!   aplicación. **[PROPUESTA]** Los buzones de departamento quedan para más adelante.
+//!   aplicación. Los buzones de departamento no se ven desde el programa (RF-93, validado el
+//!   16 dic 2026).
+//!
+//! - **Entrega del correo de la aplicación** ([`smtp`], decisión del 16 dic 2026): el correo
+//!   entre trabajadores que se envía desde la aplicación también viaja por SMTP. La aplicación
+//!   entra en el mismo puerto con una cuenta de servicio, solo desde el propio equipo y con una
+//!   clave que se genera en cada arranque, y este servidor deja la copia en cada buzón
+//!   ([`correo::interna`]).
 //!
 //! La capa no tiene reglas de negocio, igual que `api` y `sftp` (ADR-0004): todo pasa por
 //! [`correo::remoto`].
@@ -34,6 +41,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use correo::interna::ClaveEntrega;
 use docs::almacen::Almacen;
 use nucleo::{ErrorNucleo, Resultado};
 use sqlx::MySqlPool;
@@ -134,6 +142,9 @@ pub struct ServidorBuzones {
     /// `Message-ID` de lo enviado por SMTP hace poco, por trabajador: cuando el programa guarda
     /// su copia en «Enviados» por IMAP se le contesta que ya está, sin guardarla otra vez.
     enviados: Arc<Mutex<EnviadosRecientes>>,
+    /// Clave de la cuenta de servicio con la que la aplicación entrega por SMTP el correo de
+    /// dentro ([`correo::interna`]). `None`: no se admite esa cuenta.
+    entrega: Option<ClaveEntrega>,
 }
 
 impl ServidorBuzones {
@@ -144,7 +155,15 @@ impl ServidorBuzones {
             tls,
             huecos: Arc::new(Semaphore::new(MAXIMO_CONEXIONES)),
             enviados: Arc::default(),
+            entrega: None,
         }
+    }
+
+    /// Admite por SMTP, solo desde el propio equipo, la cuenta de servicio con la que la
+    /// aplicación entrega el correo entre trabajadores ([`correo::interna`]).
+    pub fn con_entrega(mut self, clave: ClaveEntrega) -> Self {
+        self.entrega = Some(clave);
+        self
     }
 
     /// Recuerda un correo que el trabajador acaba de enviar por SMTP.

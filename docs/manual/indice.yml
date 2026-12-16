@@ -51,6 +51,12 @@ capitulos:
     fichas:
       - { id: logistica.ordenes-de-envio, fichero: ordenes-de-envio.md, titulo: "Gestionar las órdenes de envío del Marketplace", estado: provisional }
       - { id: logistica.envios-directos, fichero: envios-directos.md, titulo: "Enviar un paquete y seguir los envíos directos", estado: provisional }
+  - id: rrhh
+    titulo: Recursos humanos
+    carpeta: 11-rrhh
+    fichas:
+      - { id: rrhh.plantilla, fichero: plantilla.md, titulo: "Gestionar la plantilla, los horarios y las ausencias", estado: provisional }
+      - { id: rrhh.mi-ficha, fichero: mi-ficha.md, titulo: "Consultar mi ficha y pedir vacaciones", estado: provisional }
   # Pendientes, según se entreguen las historias del backlog:
   - { id: acceso, titulo: "Entrar en la aplicación y cambiar la contraseña", carpeta: 03-acceso, estado: pendiente }
   - { id: panel, titulo: "Mi panel", carpeta: 04-panel, estado: pendiente }

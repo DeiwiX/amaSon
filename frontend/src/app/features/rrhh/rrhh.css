@@ -1,0 +1,72 @@
+/* Plantilla y Mi ficha (RF-04, RF-118): pestañas, editor de horario, calendario y documentos. */
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.tab-btn { height: 36px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--border); background: var(--grad-raised); color: var(--navy); font-size: 13px; font-weight: 700; cursor: pointer; }
+.tab-btn.current { background: var(--grad-navy); color: #fff; border-color: transparent; box-shadow: var(--sh-navy); }
+.selects { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.filters select { height: 38px; border: 1px solid var(--field-border); border-radius: 999px; padding: 0 12px; background: #f6f8fb; box-shadow: var(--sh-inset-field); font-size: 13px; color: var(--text); }
+.check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text); }
+.nowrap { white-space: nowrap; }
+.pager { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 14px; font-size: 13px; color: var(--text-2); }
+tr.detail td { background: #f6f8fb; }
+.full-row { flex: 1 1 100%; margin: 0; }
+.primary.sm { height: 30px; padding: 0 10px; font-size: 12px; }
+.acts .primary + .ghost { margin-left: 6px; }
+.registro { margin: 0 0 14px; padding: 12px; border-radius: 12px; background: #f6f8fb; }
+
+.st.alta, .st.aprobada { background: #e3f5e9; color: #1d6b3a; }
+.st.baja, .st.rechazada { background: #fdecec; color: #8a1f1f; }
+.st.solicitada { background: #fff4ea; color: #8a4a12; }
+
+/* Editor de horario: un día por fila, con sus tramos. */
+.horario-ed { display: flex; flex-direction: column; gap: 10px; }
+.horario-ed .hint { margin: 0; }
+.dias { display: flex; flex-direction: column; gap: 6px; border-radius: 10px; }
+.dias.bad { box-shadow: 0 0 0 2px #fdecec; }
+.dia { display: grid; grid-template-columns: 100px 1fr; align-items: center; gap: 10px; }
+.dia-n { font-weight: 700; color: var(--navy); font-size: 13px; }
+.tramos { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tramo { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.tramo input { height: 32px; border: 1px solid var(--field-border); border-radius: 8px; padding: 0 6px; background: #fff; font-size: 13px; }
+.icon-btn.sm { width: 28px; height: 28px; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+
+/* Calendario del mes. */
+.mes { display: inline-flex; align-items: center; gap: 8px; }
+.mes h2 { margin: 0; min-width: 160px; text-align: center; }
+.flip { transform: scaleX(-1); }
+.leyenda { display: inline-flex; align-items: center; gap: 6px; margin-left: 10px; }
+.leyenda .c { display: inline-block; width: 14px; height: 14px; border-radius: 4px; }
+table.cal { table-layout: fixed; min-width: 720px; }
+table.cal th, table.cal td { padding: 4px 0; text-align: center; }
+table.cal .cal-nombre { width: 190px; text-align: left; padding: 6px 8px; }
+.cal-dia { font-size: 11px; border-left: 1px solid var(--border); }
+th.cal-dia span { display: block; font-size: 10px; color: var(--text-2); }
+.cal-dia.finde { background: #f1f3f7; }
+.c.vacaciones { background: #ffb27a; }
+.c.ausencia { background: #9db4d8; }
+
+/* Documentos de la ficha. */
+.docs-h { margin: 22px 0 8px; font-size: 14px; color: var(--navy); }
+.file-btn { display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 12px; border-radius: 10px; font-size: 13px; font-weight: 700; cursor: pointer; }
+
+/* Mi ficha. */
+.cifra { font-size: 28px; font-weight: 800; color: var(--navy); margin: 0; }
+.mis-turnos { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; font-size: 13px; }
+.mis-turnos .dia-n { font-size: 13px; }
+
+@media (max-width: 720px) {
+  .filters input, .selects, .filters select { flex: 1 1 100%; }
+  .dia { grid-template-columns: 1fr; gap: 4px; }
+}
+
+/* La casilla no hereda el tamaño de los campos de búsqueda. */
+.filters .check input, .check input { flex: none; width: 16px; height: 16px; padding: 0; border-radius: 4px; box-shadow: none; }
+/* Tabla de documentos dentro de la ficha (el componente no lleva los estilos de la página). */
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { text-align: left; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-2); padding: 8px 10px; border-bottom: 1px solid var(--border); }
+td { padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.sub { display: block; color: var(--text-2); font-size: 12px; }
+.mono { font-family: ui-monospace, monospace; font-size: 12px; }
+.ghost.sm { height: 30px; padding: 0 10px; font-size: 12px; display: inline-flex; align-items: center; gap: 6px; }
+.dias-vac { display: inline-flex; align-items: baseline; gap: 8px; }

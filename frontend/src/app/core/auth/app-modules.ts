@@ -56,7 +56,7 @@ export const APP_MODULES: AppModule[] = [
   { id: 'clientes', title: 'Clientes', icon: 'people', permission: 'terceros.clientes_ver', backendModule: 'terceros', group: 'gestion', route: '/clientes' },
   { id: 'proveedores', title: 'Proveedores', icon: 'factory', permission: 'terceros.proveedores_ver', backendModule: 'terceros', group: 'gestion', route: '/proveedores' },
   { id: 'solicitudes', title: 'Solicitudes', icon: 'inbox', permission: 'terceros.solicitudes_ver', backendModule: 'terceros', group: 'gestion', route: '/solicitudes' },
-  { id: 'empleados', title: 'Plantilla', icon: 'badge', permission: 'rrhh.empleados_ver', backendModule: 'rrhh', group: 'administracion' },
+  { id: 'empleados', title: 'Plantilla', icon: 'badge', permission: 'rrhh.empleados_ver', alsoWith: ['rrhh.horarios_ver', 'rrhh.ausencias_ver'], backendModule: 'rrhh', group: 'administracion', route: '/plantilla' },
   { id: 'usuarios', title: 'Usuarios y roles', icon: 'shield', permission: 'ident.usuarios_ver', backendModule: 'ident', group: 'administracion', route: '/panel/usuarios' },
   { id: 'auditoria', title: 'Auditoría', icon: 'eye', permission: 'ident.auditoria_ver', backendModule: 'ident', group: 'administracion', route: '/auditoria' },
   { id: 'configuracion', title: 'Configuración', icon: 'gear', permission: 'ident.parametros_gestionar', backendModule: 'ident', group: 'administracion' },

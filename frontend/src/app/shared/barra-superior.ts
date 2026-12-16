@@ -31,6 +31,8 @@ const A = {
   usuarios: { clave: 'barra.usuarios', ruta: '/panel/usuarios', icono: 'shield', permisos: ['ident.usuarios_ver'], modulo: 'ident' },
   auditoria: { clave: 'barra.auditoria', ruta: '/auditoria', icono: 'eye', permisos: ['ident.auditoria_ver'], modulo: 'ident' },
   miReparto: { clave: 'barra.mi_reparto', ruta: '/reparto', icono: 'route', permisos: ['reparto.mis_rutas_ver'], modulo: 'reparto' },
+  plantilla: { clave: 'barra.plantilla', ruta: '/plantilla', icono: 'badge', permisos: ['rrhh.empleados_ver', 'rrhh.horarios_ver', 'rrhh.ausencias_ver'], modulo: 'rrhh' },
+  miFicha: { clave: 'barra.mi_ficha', ruta: '/mi-ficha', icono: 'badge', permisos: ['rrhh.mi_ficha_ver'], modulo: 'rrhh' },
   escanear: { clave: 'barra.escanear', ruta: '/reparto/escanear', icono: 'box', permisos: ['reparto.mis_entregas_registrar'], modulo: 'reparto' },
 } satisfies Record<string, Atajo>;
 
@@ -39,7 +41,7 @@ const A = {
  * de la ruta actual. [PROPUESTA] Lista inicial para revisar con los departamentos.
  */
 export const ATAJOS_POR_PANTALLA: [string, Atajo[]][] = [
-  ['/panel/usuarios', [A.auditoria, A.correo]],
+  ['/panel/usuarios', [A.auditoria, A.plantilla, A.correo]],
   ['/panel', [A.marketplace, A.pedidos, A.misPedidos, A.ordenes, A.correo, A.seguir]],
   ['/pedidos', [A.nuevoPedido, A.marketplace, A.clientes, A.ordenes, A.seguir]],
   ['/logistica', [A.ordenes, A.pedidos, A.seguir]],
@@ -48,7 +50,9 @@ export const ATAJOS_POR_PANTALLA: [string, Atajo[]][] = [
   ['/solicitudes', [A.clientes, A.proveedores, A.correo]],
   ['/documentos', [A.correo, A.clientes, A.proveedores]],
   ['/correo', [A.documentos, A.solicitudes, A.clientes]],
-  ['/auditoria', [A.usuarios]],
+  ['/auditoria', [A.usuarios, A.plantilla]],
+  ['/plantilla', [A.usuarios, A.documentos, A.miFicha]],
+  ['/mi-ficha', [A.correo, A.miReparto]],
   ['/reparto/escanear', [A.miReparto, A.correo]],
   ['/reparto', [A.escanear, A.correo]],
 ];

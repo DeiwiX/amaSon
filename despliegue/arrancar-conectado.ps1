@@ -8,8 +8,11 @@
 #   2. La primera vez crea una regla del cortafuegos de Windows que abre esos puertos SOLO a la red
 #      local (pide permiso de administrador una vez).
 #   3. Escribe frontend\public\conexion.local.json con el nombre y la IP de este equipo, de donde
-#      los ejecutables conectados sacan la direccion del servidor. Si cambia, hay que compilarlos
-#      otra vez (npm run ejecutables:conectados) o escribir la direccion en la pantalla Servidor.
+#      los ejecutables conectados sacan la direccion del servidor. Si no responden (otra red, IP
+#      nueva), la app de escritorio y la de Android recorren la red en la que esten y lo encuentran.
+#   3b. Si backend\.env tiene AMASON_REDES_WIFI (redes wifi por orden de preferencia, separadas
+#      por ;), las deja en ese orden y en conexion automatica: si la primera no esta, Windows salta
+#      a la siguiente.
 #   4. Arranca el servidor (backend\, con su .env) si no esta ya en marcha y abre la aplicacion de
 #      escritorio conectada, si esta compilada.
 #   Ctrl+C (o cerrar la ventana) cierra el servidor, si lo arranco este script.
@@ -113,6 +116,28 @@ if (-not $SinCortafuegos) {
     }
 }
 
+# --- 2b. Redes wifi por orden de preferencia (AMASON_REDES_WIFI) -------------------------------
+$redesWifi = @(((Read-Env 'AMASON_REDES_WIFI') -split ';') | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+if ($redesWifi.Count -gt 0) {
+    $wifi = Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object { $_.PhysicalMediaType -match '802\.11' } | Select-Object -First 1
+    if (-not $wifi) {
+        Write-Warning 'AMASON_REDES_WIFI: este equipo no tiene adaptador wifi.'
+    } else {
+        $guardadas = (& netsh wlan show profiles) -join "`n"
+        $prioridad = 1
+        foreach ($red in $redesWifi) {
+            if ($guardadas -notmatch [regex]::Escape($red)) {
+                Write-Warning "La red wifi '$red' no esta guardada: conectate a ella una vez y vuelve a lanzar el script."
+                continue
+            }
+            & netsh wlan set profileparameter name="$red" connectionmode=auto | Out-Null
+            & netsh wlan set profileorder name="$red" interface="$($wifi.Name)" priority=$prioridad | Out-Null
+            Write-Host "  Wifi $prioridad. $red (conexion automatica)"
+            $prioridad++
+        }
+    }
+}
+
 # --- 3. Direccion para las aplicaciones --------------------------------------------------------
 $nombre = $env:COMPUTERNAME.ToLower()
 # Solo las conexiones de verdad (cable o wifi con puerta de enlace): fuera VirtualBox, Hyper-V,
@@ -127,7 +152,9 @@ if (-not $ips) {
         Where-Object { $_.IPAddress -notmatch '^(127\.|169\.254\.)' -and $_.AddressState -eq 'Preferred' } |
         Sort-Object InterfaceMetric | Select-Object -ExpandProperty IPAddress)
 }
-$servidores = @("http://${nombre}:$puertoApi") + @($ips | ForEach-Object { "http://${_}:$puertoApi" })
+# El nombre con .local lo anuncia Windows en la red (mDNS): lo encuentran Windows, macOS e iOS
+# aunque cambie la IP. Las IP van detras; si ninguna responde, la app recorre su red.
+$servidores = @("http://${nombre}.local:$puertoApi", "http://${nombre}:$puertoApi") + @($ips | ForEach-Object { "http://${_}:$puertoApi" })
 $json = @{ servidores = $servidores } | ConvertTo-Json
 $anterior = if (Test-Path $conexion) { Get-Content $conexion -Raw } else { $null }
 if ($anterior -ne $json) {

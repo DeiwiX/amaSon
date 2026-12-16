@@ -17,8 +17,10 @@ cliente: web en navegador y aplicación Android con Tauri.
   usuarios internos.
 - **Contraseñas** con Argon2id (parámetros por defecto de la biblioteca `argon2`, que siguen las
   recomendaciones vigentes) y sal aleatoria por contraseña. Nunca se guardan ni registran en claro.
-  Política mínima: entre 10 y 128 caracteres y distinta del correo. Sin reglas de composición
-  obligatorias, que empujan a contraseñas previsibles.
+  Política mínima: entre 10 y 128 caracteres, distinta del correo y sin espacios al principio ni
+  al final (añadido el 16 dic 2026: suelen colarse al copiar y pegar; en medio sí se admiten). Sin
+  reglas de composición obligatorias, que empujan a contraseñas previsibles. El correo se recorta y
+  se pasa a minúsculas; la contraseña, en cambio, se compara siempre tal cual, sin recortarla.
 - **Web:** sesión en servidor identificada por una cookie `HttpOnly`, `Secure` y `SameSite=Strict`,
   más protección CSRF en las peticiones que modifican datos. La sesión se guarda en BD para poder
   revocarla.

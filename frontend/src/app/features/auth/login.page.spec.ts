@@ -62,6 +62,25 @@ describe('LoginPage (QA)', () => {
     expect(navegar).toHaveBeenCalledWith('/cambiar-contrasena');
   });
 
+  it('recorta los espacios del correo', async () => {
+    const { escribir, enviar } = montar();
+    const navegar = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    escribir('email', '  Ernesto.Cazzo@amason.es  ');
+    escribir('password', MOCK_PASSWORD);
+    await enviar();
+    expect(navegar).toHaveBeenCalled();
+  });
+
+  it('no recorta la contraseña y avisa si falla con espacios en los extremos', async () => {
+    const { escribir, enviar, alerta } = montar();
+    const navegar = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    escribir('email', 'ernesto.cazzo@amason.es');
+    escribir('password', `${MOCK_PASSWORD} `);
+    await enviar();
+    expect(navegar).not.toHaveBeenCalled();
+    expect(alerta()).toContain('espacios al principio o al final');
+  });
+
   it('vuelve a la página que se pedía (returnUrl)', async () => {
     const { fixture, escribir, enviar } = montar();
     fixture.componentRef.setInput('returnUrl', '/correo');

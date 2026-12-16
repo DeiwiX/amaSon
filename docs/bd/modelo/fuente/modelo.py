@@ -346,6 +346,14 @@ tabla("rrhh", "rrhh_ausencia", "Vacaciones, permisos y bajas (PI-101).", "RF-118
        "aprobada_por ID? fk=ident_usuario // Responsable."],
       checks=["hasta >= desde"], indices=["empleado_id, desde"])
 
+tabla("rrhh", "rrhh_documento", "Contratos y nóminas del empleado archivados como documentos, sin cálculo de nóminas (PI-101). Añadida el 16 dic 2026.", "RF-118, PI-101",
+      ["empleado_id ID fk=rrhh_empleado // Empleado.",
+       "documento_id ID uk fk=docs_documento // Fichero en la gestión documental (RNF-08).",
+       "tipo ENUM('contrato','nomina','otro') // Clase de documento.",
+       "periodo CHAR(7)? // AAAA-MM de la nómina.",
+       "descripcion VARCHAR(255)? // Nota breve."],
+      checks=["periodo IS NULL OR periodo REGEXP '^[0-9]{4}-(0[1-9]|1[0-2])$'"], indices=["empleado_id, tipo"])
+
 # ============================================================================ correo
 tabla("correo", "correo_buzon", "Buzones corporativos de cada trabajador o departamento. Todos escriben a trabajadores y a colaboradores validados (correo_v_colaborador); el correo de no registrados no se entrega: entra como solicitud (terceros_solicitud) (RF-95, RF-96, RN-19, RN-20).", "RF-93, RF-95, RF-96, PI-07, PI-87",
       ["direccion EMAIL uk // Dirección del buzón.",
@@ -397,6 +405,16 @@ tabla("correo", "correo_salida", "Cola de envío por SMTP de los correos a direc
        "proximo_intento FECHAHORA def=CURRENT_TIMESTAMP(3) // Cuándo se vuelve a intentar.",
        "ultimo_error VARCHAR(500)? // Respuesta del servidor SMTP en el último fallo.",
        "enviado_en FECHAHORA? // Cuándo lo aceptó el servidor SMTP."],
+      indices=["estado, proximo_intento"])
+
+tabla("correo", "correo_entrega", "Cola de entrega por SMTP del correo entre trabajadores enviado desde la aplicación: el servidor SMTP propio deja la copia en cada buzón; se reintenta hasta entregarlo (RNF-17, RNF-08). Decisión del Product Owner del 16 dic 2026.", "RF-95, RF-100, RNF-17, RNF-08",
+      ["mensaje_id ID uk fk=correo_mensaje:cascade // Copia en «enviados» del remitente.",
+       "destinatarios JSON // Direcciones de dentro (trabajadores y buzones de departamento) a las que se entrega.",
+       "estado ENUM('pendiente','entregado','error') def='pendiente' // Situación.",
+       "intentos SMALLINT def=0 // Intentos hechos.",
+       "proximo_intento FECHAHORA def=CURRENT_TIMESTAMP(3) // Cuándo se vuelve a intentar.",
+       "ultimo_error VARCHAR(500)? // Respuesta del servidor SMTP en el último fallo.",
+       "entregado_en FECHAHORA? // Cuándo lo entregó el servidor SMTP propio."],
       indices=["estado, proximo_intento"])
 
 tabla("correo", "correo_regla", "Reglas de filtrado y antispam al estilo Gmail (PI-88): globales o de un buzón.", "RF-99",

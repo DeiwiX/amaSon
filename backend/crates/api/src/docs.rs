@@ -122,7 +122,7 @@ fn id_en(campo: &'static str, texto: Option<&str>) -> Result<Option<u64>, ErrorA
 }
 
 /// Cuerpo binario de una subida; si supera el límite, 413 en formato RFC 9457.
-fn contenido(cuerpo: Result<Bytes, BytesRejection>) -> Result<Vec<u8>, Response> {
+pub(crate) fn contenido(cuerpo: Result<Bytes, BytesRejection>) -> Result<Vec<u8>, Response> {
     match cuerpo {
         Ok(b) => Ok(Vec::from(b)),
         Err(rechazo) if rechazo.status() == StatusCode::PAYLOAD_TOO_LARGE => Err(problema(
@@ -1301,7 +1301,7 @@ pub async fn consultar_papelera(
 /// `docs.documentos_eliminar`; P-08).
 ///
 /// Sin `todo`, solo elimina lo que ya ha cumplido el plazo de recuperación. Nada se borra solo
-/// (RN-18): **[PROVISIONAL]** hasta aclarar PI-93.
+/// (RN-18): la papelera se vacía a mano (decisión del 16 dic 2026, PI-93).
 #[utoipa::path(
     post,
     path = "/api/v1/docs/papelera/vaciar",

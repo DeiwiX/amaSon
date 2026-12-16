@@ -28,6 +28,7 @@ import { MockEnvios } from './mock-envios';
 import { MockMarketplace } from './mock-marketplace';
 import { MockParticulares } from './mock-particulares';
 import { MockRepartoEscaneo } from './mock-reparto-escaneo';
+import { MockRrhh } from './mock-rrhh';
 import { refreshTomTomRoute } from './tomtom';
 
 export type Author = { id: string; fullName: string; email: string };
@@ -73,6 +74,8 @@ export class MockBackend {
   readonly marketplace = new MockMarketplace(this.terceros, this.pedidos, this.envios);
   /** Envíos de particulares: cotizar, contratar, pagar (simulado) y bandeja (HU-87). [PROPUESTA · RL2] */
   readonly particulares = new MockParticulares(this.terceros);
+  /** Empleados, horarios, ausencias y documentos laborales (módulo `rrhh`, con su contrato). [PROVISIONAL · PI-112] */
+  readonly rrhh = new MockRrhh();
 
   /**
    * Correo de TODOS los buzones simulados. Cada mensaje es la copia de un buzón (`owner`, la dirección
@@ -100,6 +103,7 @@ export class MockBackend {
     this.envios.reset();
     this.marketplace.reset();
     this.particulares.reset();
+    this.rrhh.reset();
   }
 
   /** Para pruebas: la sesión caduca, como si el servidor hubiera borrado la cookie. */
@@ -206,6 +210,8 @@ export class MockBackend {
     if (env) return env;
     const mkt = this.marketplace.handle(method, route, req.body, perms, user.id);
     if (mkt) return mkt;
+    const rh = this.rrhh.handle(method, route, new URLSearchParams(req.params.toString()), req.body, actor, user.fullName);
+    if (rh) return rh;
     const ped = this.pedidos.handle(method, route, new URLSearchParams(req.params.toString()), req.body, perms, user.id);
     if (ped) return ped;
 
@@ -339,7 +345,7 @@ export class MockBackend {
       return problem(422, 'La contraseña actual no es correcta', 'validacion', undefined, 'contrasena_actual');
     }
     const next = body?.contrasena_nueva ?? '';
-    if (next.length < 10 || next.length > 128 || next.toLowerCase() === user.email.toLowerCase()) {
+    if (next.length < 10 || next.length > 128 || next !== next.trim() || next.toLowerCase() === user.email.toLowerCase()) {
       return problem(422, 'La nueva contraseña no cumple la política', 'validacion', undefined, 'contrasena_nueva');
     }
     this.ident.passwords.set(user.id, next);

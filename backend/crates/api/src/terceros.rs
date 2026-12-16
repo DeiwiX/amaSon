@@ -1298,7 +1298,8 @@ pub(crate) async fn escribir_al_solicitante(
         return;
     }
     let correo = ::correo::servicio::ServicioCorreo::new(estado.pool.clone())
-        .con_cuenta_publica(estado.correo_publico.clone());
+        .con_cuenta_publica(estado.correo_publico.clone())
+        .con_entrega_interna(estado.correo_interno.clone());
     if let Err(e) = correo
         .escribir_a_solicitante(&actual.sesion.sujeto, solicitud_id, texto)
         .await

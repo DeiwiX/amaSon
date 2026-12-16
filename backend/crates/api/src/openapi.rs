@@ -20,6 +20,7 @@ use crate::marketplace_vendedores;
 use crate::notif;
 use crate::pedidos;
 use crate::puntos;
+use crate::rrhh;
 use crate::rutas::{self, RespuestaSalud};
 use crate::terceros;
 
@@ -268,7 +269,29 @@ impl Modify for Seguridad {
         envios_api_empresas::contratar_envio_externo,
         envios_api_empresas::listar_envios_externo,
         envios_api_empresas::consultar_envio_externo,
-        envios_particulares::seguimiento_envio
+        envios_particulares::seguimiento_envio,
+        rrhh::listar_empleados,
+        rrhh::crear_empleado,
+        rrhh::consultar_empleado,
+        rrhh::modificar_empleado,
+        rrhh::dar_de_baja_empleado,
+        rrhh::reactivar_empleado,
+        rrhh::eliminar_empleado,
+        rrhh::consultar_horario,
+        rrhh::cambiar_horario,
+        rrhh::listar_horarios,
+        rrhh::calendario,
+        rrhh::listar_ausencias,
+        rrhh::registrar_ausencia,
+        rrhh::anular_ausencia,
+        rrhh::aprobar_ausencia,
+        rrhh::rechazar_ausencia,
+        rrhh::listar_documentos,
+        rrhh::archivar_documento,
+        rrhh::descargar_documento,
+        rrhh::mi_ficha,
+        rrhh::solicitar_ausencia,
+        rrhh::retirar_solicitud
     ),
     components(schemas(RespuestaSalud, InfoModulo, Problema, contenidos::ImagenContenido, eventos::MensajeEvento)),
     modifiers(&Seguridad),
@@ -284,8 +307,9 @@ impl Modify for Seguridad {
         (name = "catalogo", description = "Catálogo de artículos: fichas, proveedores de cada artículo y tipos de impuesto (propuesta, ADR-0010)"),
         (name = "pedidos", description = "Pedidos comerciales desde la gestión y pedidos propios del panel del cliente (propuesta, ADR-0010)"),
         (name = "almacen", description = "Almacenes y ubicaciones, existencias, movimientos y alertas de existencias bajas (propuesta, ADR-0010)"),
-        (name = "envios", description = "Órdenes de envío de Logística, envíos de particulares (cotizar, contratar, bandeja) y seguimiento público [PROPUESTA · RL2] (propuesta, ADR-0010)"),
-        (name = "marketplace", description = "Escaparate público, compras del cliente y vendedores externos (ofertas, comisiones y valoraciones) en el Marketplace [PROPUESTA · RL2] (propuesta, ADR-0010)")
+        (name = "envios", description = "Órdenes de envío de Logística, envíos directos (cotizar, contratar, bandeja), tarifas, API para empresas con clave y seguimiento público [PROPUESTA · RL2] (propuesta, ADR-0010)"),
+        (name = "marketplace", description = "Escaparate público, compras del cliente y vendedores externos (ofertas, comisiones y valoraciones) en el Marketplace [PROPUESTA · RL2] (propuesta, ADR-0010)"),
+        (name = "rrhh", description = "Recursos humanos: fichas de empleado, horarios, vacaciones y ausencias, y contratos y nóminas archivados [PROVISIONAL · PI-112] (propuesta, ADR-0010)")
     )
 )]
 pub struct DocApi;

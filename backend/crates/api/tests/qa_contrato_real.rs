@@ -220,6 +220,12 @@ async fn la_api_cumple_su_contrato() {
             .replace("{codigo}", "VENTAS");
         let concreta = if ruta.ends_with("/destinatarios") {
             format!("{concreta}?buscar=ana")
+        } else if ruta.ends_with("/rrhh/calendario") {
+            let hoy = chrono::Utc::now().date_naive();
+            format!(
+                "{concreta}?desde={hoy}&hasta={}",
+                hoy + chrono::Days::new(30)
+            )
         } else {
             concreta
         };
@@ -231,8 +237,11 @@ async fn la_api_cumple_su_contrato() {
             continue;
         }
         let r = e.pedir(Method::GET, &concreta, Some(&raiz), None).await;
-        // «Mi punto» de quien no es un comercio no existe: 404 en formato de problema.
-        if ruta.ends_with("/mi-punto") && r.status == StatusCode::NOT_FOUND {
+        // «Mi punto» de quien no es un comercio y «Mi ficha» de quien no tiene ficha de empleado
+        // no existen: 404 en formato de problema.
+        if (ruta.ends_with("/mi-punto") || ruta.ends_with("/mi-ficha"))
+            && r.status == StatusCode::NOT_FOUND
+        {
             revisar_error(&contrato, &r, &format!("GET {ruta}"), &mut errores);
             continue;
         }

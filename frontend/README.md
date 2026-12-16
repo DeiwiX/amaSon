@@ -76,9 +76,9 @@ npm run ejecutables:android      # la APK desde un Mac o Linux (Android SDK con 
 
 Lo pidió el Product Owner el 15 dic 2026 para enseñar el correo real. Decisión en [ADR-0014](../docs/adr/0014-aplicaciones-conectadas.md); desde el 16 dic 2026 funcionan **solo en la red local**, sin túnel ni servicios en la nube (requisito del cliente, RNF-18, [ADR-0016](../docs/adr/0016-servidor-en-red-local.md)).
 
-1. En el equipo del servidor (con `backend/.env` ya configurado): doble clic en `despliegue\arrancar-servidor.bat` o `powershell -ExecutionPolicy Bypass -File despliegue\arrancar-conectado.ps1` desde la raíz del repositorio. Pone la API, el SFTP y el correo a escuchar en la red local (`0.0.0.0`) en `backend/.env`, abre esos puertos en el cortafuegos de Windows solo para la red local (pide permiso de administrador la primera vez), escribe el nombre y las IP del equipo en `public/conexion.local.json` (fuera del repositorio), arranca el servidor si no lo está y abre la aplicación de escritorio conectada.
+1. En el equipo del servidor (con `backend/.env` ya configurado): doble clic en `despliegue\arrancar-servidor.bat` o `powershell -ExecutionPolicy Bypass -File despliegue\arrancar-conectado.ps1` desde la raíz del repositorio. Pone la API, el SFTP y el correo a escuchar en la red local (`0.0.0.0`) en `backend/.env`, abre esos puertos en el cortafuegos de Windows solo para la red local (pide permiso de administrador la primera vez), escribe el nombre (también `NOMBRE.local`) y las IP del equipo en `public/conexion.local.json` (fuera del repositorio), deja las wifi de `AMASON_REDES_WIFI` por orden de preferencia, arranca el servidor si no lo está y abre la aplicación de escritorio conectada.
 2. Compila los ejecutables conectados después de esa primera vez, para que lleven dentro la dirección del equipo: `npm run ejecutables:conectados` (también `-- escritorio`, `-- web` o `-- android`). Quedan en `../ejecutables/conectados/` con el sufijo `-conectado`. En Android se permite HTTP solo en estos (`usesCleartextTraffic`).
-3. Al abrirse, la app prueba la dirección escrita a mano en la pantalla **Servidor** (`/servidor`, enlazada desde el inicio de sesión), las del equipo del servidor, la última que funcionó y `127.0.0.1:8080`, y se queda con la primera que responde. Si la IP del servidor cambia, basta con escribirla en esa pantalla.
+3. Al abrirse, la app prueba la dirección escrita a mano en la pantalla **Servidor** (`/servidor`, enlazada desde el inicio de sesión), las del equipo del servidor, la última que funcionó y `127.0.0.1:8080`, y se queda con la primera que responde. Si ninguna responde (por ejemplo, el servidor ha pasado al punto de acceso de otro móvil y tiene otra IP), la de escritorio y la de Android recorren su propia subred /24 y lo encuentran solas en unos segundos; en la web hay que escribir la dirección en esa pantalla.
 
 - Sesión por token (`Authorization: Bearer`), porque la cookie no viaja a otro origen. El servidor les permite el CORS sin credenciales (`AMASON_CORS_ORIGENES`, ver `backend/README.md`).
 - Sin nada simulado: los módulos que el servidor aún no tiene no aparecen.
@@ -139,6 +139,7 @@ frontend/
         │   ├── logistica/   bandeja de órdenes de envío y su ficha con cambio de estado [PROPUESTA · RL2]
         │   ├── solicitudes/ cola de solicitudes de colaboración: responder, aceptar, rechazar
         │   ├── terceros/    clientes y proveedores: listado con filtros, ficha, alta, baja
+        │   ├── rrhh/        «Plantilla» (empleados, horarios, ausencias, calendario, documentos) y «Mi ficha» [PROVISIONAL · PI-112]
         │   └── docs/        gestión documental: carpetas, versiones, búsqueda y papelera
         └── shared/          piezas reutilizables: menú lateral, iconos, aviso de correo, Viewport
 ```
@@ -188,6 +189,8 @@ frontend/
 | `/marketplace`, `/marketplace/articulo/:id`, `/marketplace/carrito` | Escaparate del Marketplace, ficha del artículo y carrito (en el navegador) | Público, sin cuenta | RF-142, HU-18, RL2 §3; **[PROPUESTA · RL2]** |
 | `/marketplace/confirmar` | Confirmar la compra (pago ficticio; crea pedido y orden de envío). Lo comprado se ve en «Mis pedidos» (`/pedidos`, con «Seguir el envío» en cada uno); `/mis-compras` redirige allí | `marketplace.comprar` | RF-143, RF-144, RF-26, HU-18, HU-20; **[PROPUESTA · RL2]** |
 | `/logistica/ordenes`, `/logistica/ordenes/:id` | Bandeja de órdenes de envío con filtro por estado y búsqueda; ficha con historial y cambio de estado | `envios.ordenes_ver` (cambiar estado: `envios.ordenes_gestionar`) | RF-143, HU-17, PI-120, PI-122; **[PROPUESTA · RL2]** |
+| `/plantilla` | Plantilla en cuatro pestañas (`?pestana=empleados\|horarios\|ausencias\|calendario`): fichas de empleados con alta, modificación, baja, reactivación, eliminación y contratos y nóminas; horarios semanales con fecha de vigencia; ausencias (aprobar, rechazar, registrar, anular); calendario del mes sin el motivo de la ausencia | `rrhh.empleados_ver`, `rrhh.horarios_ver` o `rrhh.ausencias_ver` (cada pestaña con el suyo) | RF-04, RF-118, PI-101, PI-03; **[PROVISIONAL · PI-112]** |
+| `/mi-ficha` | Datos, horario y vacaciones del propio empleado; pedir vacaciones o un permiso y retirar la solicitud pendiente | `rrhh.mi_ficha_ver` (pedir: `rrhh.mis_ausencias_solicitar`) | RF-04, RF-118; **[PROVISIONAL · PI-112]** |
 | `/documentos` | Gestión documental: carpetas por departamento, subir y descargar, versiones, vínculos, búsqueda y papelera (`?carpeta=<id>` abre una carpeta) | `docs.documentos_ver`; los botones según `docs.documentos_*` y el departamento de la carpeta | RF-02, RF-102, RF-103, RF-106, RF-108, RN-24, P-16, PI-93 |
 
 ---

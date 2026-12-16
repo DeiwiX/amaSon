@@ -3,7 +3,7 @@
 // Los permisos de verdad los envía GET /api/v1/ident/sesion; esto vale para lo simulado (ver docs/INTEGRACION.md).
 
 /** Todos los permisos del catálogo aprobado (el superadministrador los tiene todos). */
-export const TODOS_LOS_PERMISOS: readonly string[] = ["ident.usuarios_ver","ident.usuarios_crear","ident.usuarios_modificar","ident.usuarios_dar_baja","ident.usuarios_eliminar","ident.contrasenas_restablecer","ident.roles_asignar","ident.roles_gestionar","ident.permisos_ver","ident.permisos_gestionar","ident.auditoria_ver","ident.parametros_gestionar","ident.contenidos_gestionar","docs.documentos_ver","docs.documentos_crear","docs.documentos_modificar","docs.documentos_dar_baja","docs.documentos_eliminar","notif.mis_avisos_ver","terceros.clientes_ver","terceros.clientes_crear","terceros.clientes_modificar","terceros.clientes_dar_baja","terceros.clientes_eliminar","terceros.clientes_condiciones_modificar","terceros.proveedores_ver","terceros.proveedores_crear","terceros.proveedores_modificar","terceros.proveedores_dar_baja","terceros.proveedores_eliminar","terceros.solicitudes_ver","terceros.solicitudes_resolver","rrhh.empleados_ver","rrhh.empleados_crear","rrhh.empleados_modificar","rrhh.empleados_dar_baja","rrhh.empleados_eliminar","rrhh.horarios_ver","rrhh.horarios_gestionar","rrhh.ausencias_ver","rrhh.ausencias_gestionar","rrhh.mi_ficha_ver","correo.mi_buzon_usar","correo.buzon_departamento_usar","correo.externo_usar","correo.cuentas_gestionar","correo.contactos_confianza_gestionar","correo.reglas_gestionar","correo.programa_enviar","catalogo.articulos_ver","catalogo.articulos_crear","catalogo.articulos_modificar","catalogo.articulos_dar_baja","catalogo.articulos_eliminar","catalogo.impuestos_gestionar","almacen.existencias_ver","almacen.movimientos_crear","almacen.ubicaciones_gestionar","almacen.alertas_gestionar","pedidos.pedidos_ver","pedidos.pedidos_crear","pedidos.pedidos_modificar","pedidos.pedidos_dar_baja","pedidos.pedidos_eliminar","pedidos.mis_pedidos_ver","compras.pedidos_ver","compras.pedidos_crear","compras.pedidos_modificar","compras.pedidos_dar_baja","compras.pedidos_eliminar","compras.facturas_ver","compras.facturas_gestionar","compras.pagos_ver","compras.pagos_registrar","puntos.puntos_ver","puntos.puntos_crear","puntos.puntos_modificar","puntos.puntos_dar_baja","puntos.puntos_eliminar","puntos.mi_punto_gestionar","envios.envios_ver","envios.envios_crear","envios.envios_modificar","envios.envios_dar_baja","envios.envios_eliminar","envios.tarifas_gestionar","envios.devoluciones_gestionar","envios.incidencias_gestionar","envios.mis_envios_ver","envios.mis_envios_cancelar_devolver","envios.ordenes_ver","envios.ordenes_gestionar","envios.mis_envios_contratar","envios.credenciales_api_gestionar","flota.vehiculos_ver","flota.vehiculos_crear","flota.vehiculos_modificar","flota.vehiculos_dar_baja","flota.vehiculos_eliminar","flota.mantenimientos_gestionar","flota.asignaciones_gestionar","flota.mi_vehiculo_ver","reparto.rutas_ver","reparto.rutas_crear","reparto.rutas_modificar","reparto.rutas_dar_baja","reparto.rutas_eliminar","reparto.zonas_gestionar","reparto.alertas_gestionar","reparto.posiciones_ver","reparto.pruebas_entrega_ver","reparto.mis_rutas_ver","reparto.mis_entregas_registrar","reparto.mi_seguimiento_ver","facturacion.albaranes_ver","facturacion.albaranes_gestionar","facturacion.facturas_ver","facturacion.facturas_emitir","facturacion.facturas_rectificar","facturacion.pagos_ver","facturacion.pagos_registrar","facturacion.pagos_aplazados_autorizar","facturacion.reclamaciones_gestionar","facturacion.mis_facturas_ver","facturacion.mis_pagos_realizar","marketplace.comprar","marketplace.vendedores_gestionar","marketplace.mis_ofertas_gestionar"];
+export const TODOS_LOS_PERMISOS: readonly string[] = ["ident.usuarios_ver","ident.usuarios_crear","ident.usuarios_modificar","ident.usuarios_dar_baja","ident.usuarios_eliminar","ident.contrasenas_restablecer","ident.roles_asignar","ident.roles_gestionar","ident.permisos_ver","ident.permisos_gestionar","ident.auditoria_ver","ident.parametros_gestionar","ident.contenidos_gestionar","docs.documentos_ver","docs.documentos_crear","docs.documentos_modificar","docs.documentos_dar_baja","docs.documentos_eliminar","notif.mis_avisos_ver","terceros.clientes_ver","terceros.clientes_crear","terceros.clientes_modificar","terceros.clientes_dar_baja","terceros.clientes_eliminar","terceros.clientes_condiciones_modificar","terceros.proveedores_ver","terceros.proveedores_crear","terceros.proveedores_modificar","terceros.proveedores_dar_baja","terceros.proveedores_eliminar","terceros.solicitudes_ver","terceros.solicitudes_resolver","rrhh.empleados_ver","rrhh.empleados_crear","rrhh.empleados_modificar","rrhh.empleados_dar_baja","rrhh.empleados_eliminar","rrhh.horarios_ver","rrhh.horarios_gestionar","rrhh.ausencias_ver","rrhh.ausencias_gestionar","rrhh.mi_ficha_ver","rrhh.mis_ausencias_solicitar","correo.mi_buzon_usar","correo.buzon_departamento_usar","correo.externo_usar","correo.cuentas_gestionar","correo.contactos_confianza_gestionar","correo.reglas_gestionar","correo.programa_enviar","catalogo.articulos_ver","catalogo.articulos_crear","catalogo.articulos_modificar","catalogo.articulos_dar_baja","catalogo.articulos_eliminar","catalogo.impuestos_gestionar","almacen.existencias_ver","almacen.movimientos_crear","almacen.ubicaciones_gestionar","almacen.alertas_gestionar","pedidos.pedidos_ver","pedidos.pedidos_crear","pedidos.pedidos_modificar","pedidos.pedidos_dar_baja","pedidos.pedidos_eliminar","pedidos.mis_pedidos_ver","compras.pedidos_ver","compras.pedidos_crear","compras.pedidos_modificar","compras.pedidos_dar_baja","compras.pedidos_eliminar","compras.facturas_ver","compras.facturas_gestionar","compras.pagos_ver","compras.pagos_registrar","puntos.puntos_ver","puntos.puntos_crear","puntos.puntos_modificar","puntos.puntos_dar_baja","puntos.puntos_eliminar","puntos.mi_punto_gestionar","envios.envios_ver","envios.envios_crear","envios.envios_modificar","envios.envios_dar_baja","envios.envios_eliminar","envios.tarifas_gestionar","envios.devoluciones_gestionar","envios.incidencias_gestionar","envios.mis_envios_ver","envios.mis_envios_cancelar_devolver","envios.ordenes_ver","envios.ordenes_gestionar","envios.mis_envios_contratar","envios.credenciales_api_gestionar","flota.vehiculos_ver","flota.vehiculos_crear","flota.vehiculos_modificar","flota.vehiculos_dar_baja","flota.vehiculos_eliminar","flota.mantenimientos_gestionar","flota.asignaciones_gestionar","flota.mi_vehiculo_ver","reparto.rutas_ver","reparto.rutas_crear","reparto.rutas_modificar","reparto.rutas_dar_baja","reparto.rutas_eliminar","reparto.zonas_gestionar","reparto.alertas_gestionar","reparto.posiciones_ver","reparto.pruebas_entrega_ver","reparto.mis_rutas_ver","reparto.mis_entregas_registrar","reparto.mi_seguimiento_ver","facturacion.albaranes_ver","facturacion.albaranes_gestionar","facturacion.facturas_ver","facturacion.facturas_emitir","facturacion.facturas_rectificar","facturacion.pagos_ver","facturacion.pagos_registrar","facturacion.pagos_aplazados_autorizar","facturacion.reclamaciones_gestionar","facturacion.mis_facturas_ver","facturacion.mis_pagos_realizar","marketplace.comprar","marketplace.vendedores_gestionar","marketplace.mis_ofertas_gestionar"];
 
 /** Catálogo con descripción y si es sensible, como GET /api/v1/ident/permisos (lo usa el simulado). */
 export const CATALOGO_PERMISOS: readonly { codigo: string; modulo: string; descripcion: string | null; sensible: boolean }[] = [
@@ -257,6 +257,12 @@ export const CATALOGO_PERMISOS: readonly { codigo: string; modulo: string; descr
     "codigo": "rrhh.mi_ficha_ver",
     "modulo": "rrhh",
     "descripcion": "Consultar su propia ficha, horario y vacaciones",
+    "sensible": false
+  },
+  {
+    "codigo": "rrhh.mis_ausencias_solicitar",
+    "modulo": "rrhh",
+    "descripcion": "Pedir sus propias vacaciones y permisos, que aprueba administración",
     "sensible": false
   },
   {
@@ -821,6 +827,7 @@ export const PERMISOS_POR_ROL: Readonly<Record<string, readonly string[]>> = {
     "rrhh.ausencias_ver",
     "rrhh.ausencias_gestionar",
     "rrhh.mi_ficha_ver",
+    "rrhh.mis_ausencias_solicitar",
     "correo.mi_buzon_usar",
     "correo.buzon_departamento_usar",
     "correo.externo_usar",
@@ -908,6 +915,7 @@ export const PERMISOS_POR_ROL: Readonly<Record<string, readonly string[]>> = {
     "terceros.clientes_dar_baja",
     "terceros.proveedores_ver",
     "rrhh.mi_ficha_ver",
+    "rrhh.mis_ausencias_solicitar",
     "correo.mi_buzon_usar",
     "correo.buzon_departamento_usar",
     "catalogo.articulos_ver",
@@ -946,6 +954,7 @@ export const PERMISOS_POR_ROL: Readonly<Record<string, readonly string[]>> = {
     "rrhh.horarios_ver",
     "rrhh.horarios_gestionar",
     "rrhh.mi_ficha_ver",
+    "rrhh.mis_ausencias_solicitar",
     "correo.mi_buzon_usar",
     "correo.buzon_departamento_usar",
     "correo.externo_usar",
@@ -1027,6 +1036,7 @@ export const PERMISOS_POR_ROL: Readonly<Record<string, readonly string[]>> = {
     "terceros.proveedores_modificar",
     "terceros.proveedores_dar_baja",
     "rrhh.mi_ficha_ver",
+    "rrhh.mis_ausencias_solicitar",
     "correo.mi_buzon_usar",
     "correo.buzon_departamento_usar",
     "catalogo.articulos_ver",
@@ -1052,6 +1062,7 @@ export const PERMISOS_POR_ROL: Readonly<Record<string, readonly string[]>> = {
     "terceros.clientes_modificar",
     "terceros.clientes_dar_baja",
     "rrhh.mi_ficha_ver",
+    "rrhh.mis_ausencias_solicitar",
     "correo.mi_buzon_usar",
     "correo.buzon_departamento_usar",
     "catalogo.articulos_ver",
@@ -1074,6 +1085,7 @@ export const PERMISOS_POR_ROL: Readonly<Record<string, readonly string[]>> = {
     "terceros.clientes_ver",
     "terceros.proveedores_ver",
     "rrhh.mi_ficha_ver",
+    "rrhh.mis_ausencias_solicitar",
     "correo.mi_buzon_usar",
     "correo.buzon_departamento_usar",
     "catalogo.articulos_ver",
@@ -1103,6 +1115,7 @@ export const PERMISOS_POR_ROL: Readonly<Record<string, readonly string[]>> = {
     "notif.mis_avisos_ver",
     "terceros.clientes_ver",
     "rrhh.mi_ficha_ver",
+    "rrhh.mis_ausencias_solicitar",
     "correo.mi_buzon_usar",
     "correo.buzon_departamento_usar",
     "catalogo.articulos_ver",
@@ -1139,6 +1152,7 @@ export const PERMISOS_POR_ROL: Readonly<Record<string, readonly string[]>> = {
     "notif.mis_avisos_ver",
     "terceros.proveedores_ver",
     "rrhh.mi_ficha_ver",
+    "rrhh.mis_ausencias_solicitar",
     "correo.mi_buzon_usar",
     "correo.buzon_departamento_usar",
     "catalogo.articulos_ver",
@@ -1157,6 +1171,7 @@ export const PERMISOS_POR_ROL: Readonly<Record<string, readonly string[]>> = {
   "REPARTIDOR": [
     "notif.mis_avisos_ver",
     "rrhh.mi_ficha_ver",
+    "rrhh.mis_ausencias_solicitar",
     "correo.mi_buzon_usar",
     "flota.mi_vehiculo_ver",
     "reparto.mis_rutas_ver",
