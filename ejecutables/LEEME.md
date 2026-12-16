@@ -37,14 +37,14 @@ iOS (ADR-0019): lo que antes estaba en `conectados/` está ahora aquí.
 
 ### Escritorio
 
-El instalador todavía no compila desde `bddcd78`: falta la dependencia `serde_json` en
-`frontend/src-tauri/Cargo.toml` para `--features conectado`. Cuando se arregle, se genera con
-`npm run ejecutables -- escritorio`. Hasta entonces queda el ejecutable suelto anterior, sin
-actualizador, compilado el 15 dic 2026 desde `12eede6`:
+Instalador compilado el 16 dic 2026 desde `75bb255` (main tras la PR 109), versión `0.1.183`. Es
+la misma versión que reparte el servidor; las siguientes llegan solas al abrir la aplicación.
+Sustituye al ejecutable suelto anterior (`amaSon-escritorio.exe`, sin actualizador), que se ha
+quitado.
 
 | Fichero | Origen | Tamaño | SHA-256 |
 |---|---|---|---|
-| `escritorio/amaSon-escritorio.exe` | `12eede6` | 16,4 MB | `37bcc65340a2fe30f0fd52ea9a8d9af5b9f44b9410d7d2d6e999475725cd955c` |
+| `escritorio/amaSon-escritorio-instalador.exe` | `75bb255` | 15,4 MB | `384ae45929317f242e4870eaf1230cd5de3b9d4bf9818d2c66d3aa3d8ebca339` |
 
 ### Web y Android
 
