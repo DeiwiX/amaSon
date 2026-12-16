@@ -125,6 +125,23 @@ export const routes: Routes = [
     loadComponent: () => import('./features/auditoria/auditoria.page').then((m) => m.AuditoriaPage),
   },
   {
+    // Plantilla (RF-04, RF-118, PI-101): fichas de empleados, horarios, ausencias, calendario y
+    // documentos laborales. Administración todo; el jefe, los horarios de su departamento. [PROVISIONAL · PI-112]
+    path: 'plantilla',
+    title: 'Plantilla · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: ['rrhh.empleados_ver', 'rrhh.horarios_ver', 'rrhh.ausencias_ver'] },
+    loadComponent: () => import('./features/rrhh/plantilla.page').then((m) => m.PlantillaPage),
+  },
+  {
+    // Mi ficha: datos, horario y vacaciones del propio empleado; desde aquí las pide (decisión del 16 dic 2026).
+    path: 'mi-ficha',
+    title: 'Mi ficha · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'rrhh.mi_ficha_ver' },
+    loadComponent: () => import('./features/rrhh/mi-ficha.page').then((m) => m.MiFichaPage),
+  },
+  {
     path: 'panel/usuarios',
     title: 'Usuarios y roles · amaSón',
     canActivate: [authGuard, permissionGuard],

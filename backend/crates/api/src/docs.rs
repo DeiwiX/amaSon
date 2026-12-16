@@ -122,7 +122,7 @@ fn id_en(campo: &'static str, texto: Option<&str>) -> Result<Option<u64>, ErrorA
 }
 
 /// Cuerpo binario de una subida; si supera el límite, 413 en formato RFC 9457.
-fn contenido(cuerpo: Result<Bytes, BytesRejection>) -> Result<Vec<u8>, Response> {
+pub(crate) fn contenido(cuerpo: Result<Bytes, BytesRejection>) -> Result<Vec<u8>, Response> {
     match cuerpo {
         Ok(b) => Ok(Vec::from(b)),
         Err(rechazo) if rechazo.status() == StatusCode::PAYLOAD_TOO_LARGE => Err(problema(

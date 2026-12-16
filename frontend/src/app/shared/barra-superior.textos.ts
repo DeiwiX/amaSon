@@ -23,6 +23,8 @@ export const TEXTOS_BARRA = {
   'barra.auditoria': 'Auditoría',
   'barra.mi_reparto': 'Mi reparto',
   'barra.escanear': 'Escanear bultos',
+  'barra.plantilla': 'Plantilla',
+  'barra.mi_ficha': 'Mi ficha',
 } as const;
 
 export type ClaveBarra = keyof typeof TEXTOS_BARRA;

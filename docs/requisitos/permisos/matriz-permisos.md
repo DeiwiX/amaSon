@@ -14,7 +14,7 @@
 - **S** marca los permisos **sensibles** (P-05): no entran en el acceso transversal de los jefes, se conceden expresamente y cada uso queda en la auditoría.
 - Departamentos: ADM administración (incluye recursos humanos, P-18), COMP compras, VENT ventas, CONT contabilidad, LOG logística, ALM almacén.
 
-Total: 124 permisos en 16 módulos.
+Total: 125 permisos en 16 módulos.
 
 ## Identidad y acceso (`ident`)
 
@@ -109,8 +109,10 @@ Departamento responsable de los datos: El del empleado; lo gestiona administraci
 | `rrhh.ausencias_ver`<br>Consultar ausencias y sus motivos | S | Todos | — | — | — | — | — | — | — | — | — | — |
 | `rrhh.ausencias_gestionar`<br>Registrar y aprobar vacaciones y ausencias | S | Todos | — | — | — | — | — | — | — | — | — | — |
 | `rrhh.mi_ficha_ver`<br>Consultar su propia ficha, horario y vacaciones |  | Lo suyo | Lo suyo | Lo suyo | Lo suyo | Lo suyo | Lo suyo | Lo suyo | Lo suyo | Lo suyo | — | — |
+| `rrhh.mis_ausencias_solicitar`<br>Pedir sus propias vacaciones y permisos, que aprueba administración |  | Lo suyo | Lo suyo | Lo suyo | Lo suyo | Lo suyo | Lo suyo | Lo suyo | Lo suyo | Lo suyo | — | — |
 
 - `rrhh.ausencias_ver`: Los motivos pueden incluir datos de salud.
+- `rrhh.mis_ausencias_solicitar`: Añadido el 16 dic 2026 por decisión del Product Owner.
 
 ## Correo corporativo (mensajería interna) (`correo`)
 
