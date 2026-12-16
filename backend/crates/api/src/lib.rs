@@ -9,6 +9,7 @@
 //!
 //! Este crate no contiene reglas de negocio: valida formato y llama a los servicios de los módulos.
 
+pub mod actualizaciones;
 pub mod almacen;
 pub mod catalogo;
 pub mod contenidos;
@@ -33,4 +34,4 @@ pub mod terceros;
 
 pub use estado::EstadoApp;
 pub use limite::LimitesPeticiones;
-pub use rutas::{router, router_con_limites};
+pub use rutas::{router, router_completo, router_con_limites};

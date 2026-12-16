@@ -5,11 +5,16 @@
 //! ejecutable conectado (ADR-0014, ADR-0016) [PROVISIONAL · PI-72], que busca el servidor en la
 //! red local.
 //!
-//! La única orden nativa que ve la página es `direcciones_locales`: las IP de este aparato en la
-//! red local, para que la app conectada pueda buscar el servidor en su propia red (RNF-18). No
-//! envía nada ni abre puertos.
+//! La página ve la orden nativa `direcciones_locales`: las IP de este aparato en la red local,
+//! para que la app conectada pueda buscar el servidor en su propia red (RNF-18). No envía nada ni
+//! abre puertos. El escritorio conectado (`--features conectado`) ve además
+//! `buscar_actualizacion` e `instalar_actualizacion`, que traen la versión nueva del propio
+//! servidor (ADR-0019).
 
 use std::net::{IpAddr, Ipv4Addr, UdpSocket};
+
+#[cfg(all(feature = "conectado", desktop))]
+mod actualizador;
 
 /// IPv4 de este aparato en las redes en las que está (wifi, cable o punto de acceso del móvil).
 ///
@@ -48,8 +53,18 @@ fn direcciones_locales() -> Vec<String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn ejecutar() {
-    tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![direcciones_locales])
+    let constructor = tauri::Builder::default();
+    #[cfg(all(feature = "conectado", desktop))]
+    let constructor = constructor
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .invoke_handler(tauri::generate_handler![
+            direcciones_locales,
+            actualizador::buscar_actualizacion,
+            actualizador::instalar_actualizacion
+        ]);
+    #[cfg(not(all(feature = "conectado", desktop)))]
+    let constructor = constructor.invoke_handler(tauri::generate_handler![direcciones_locales]);
+    constructor
         .run(tauri::generate_context!())
         .expect("no se ha podido abrir amaSón");
 }

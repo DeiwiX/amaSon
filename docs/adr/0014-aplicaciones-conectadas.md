@@ -38,7 +38,9 @@ Problemas que eso plantea:
    la escrita a mano en la pantalla «Servidor», la publicada, la última que funcionó y
    `127.0.0.1:8080`. Se queda con la primera que responde a `GET /api/v1/salud`.
 4. **Los ejecutables de demostración no cambian.** Los conectados se compilan aparte
-   (`npm run ejecutables:conectados`) y se guardan en `ejecutables/conectados/`.
+   (`npm run ejecutables:conectados`) y se guardan en `ejecutables/conectados/`. *(Desde ADR-0019,
+   16 dic 2026, ya no hay ejecutables de demostración: los conectados están en `ejecutables/` y se
+   generan con `npm run ejecutables`.)*
 
 ## Alternativas descartadas
 

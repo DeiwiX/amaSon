@@ -1458,6 +1458,58 @@
         ]
       }
     },
+    "/api/v1/app/escritorio": {
+      "get": {
+        "tags": [
+          "nucleo"
+        ],
+        "summary": "Última versión publicada de la aplicación de escritorio conectada.",
+        "description": "Responde 204 si no hay ninguna publicada; el actualizador lo entiende como «no hay versión\nnueva». Si la que hay no es más nueva que la instalada, lo decide la propia aplicación.",
+        "operationId": "version_escritorio",
+        "responses": {
+          "200": {
+            "description": "Última versión publicada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionEscritorio"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No hay ninguna versión publicada"
+          }
+        }
+      }
+    },
+    "/api/v1/app/escritorio/instalador": {
+      "get": {
+        "tags": [
+          "nucleo"
+        ],
+        "summary": "Descarga el instalador de la última versión publicada. También sirve para instalar la\naplicación por primera vez desde el navegador de cada equipo.",
+        "operationId": "instalador_escritorio",
+        "responses": {
+          "200": {
+            "description": "Instalador de Windows",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "404": {
+            "description": "No hay ninguna versión publicada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/catalogo/articulos": {
       "get": {
         "tags": [
@@ -18614,6 +18666,24 @@
           }
         }
       },
+      "InstaladorPlataforma": {
+        "type": "object",
+        "description": "Instalador de una plataforma, en el formato del actualizador de Tauri 2.",
+        "required": [
+          "url",
+          "signature"
+        ],
+        "properties": {
+          "signature": {
+            "type": "string",
+            "description": "Firma del instalador (contenido del fichero `.sig`)."
+          },
+          "url": {
+            "type": "string",
+            "description": "Dirección de descarga del instalador, en este mismo servidor."
+          }
+        }
+      },
       "LineaApi": {
         "type": "object",
         "description": "Línea de un pedido.",
@@ -23840,6 +23910,36 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          }
+        }
+      },
+      "VersionEscritorio": {
+        "type": "object",
+        "description": "Última versión publicada, en el formato que espera el actualizador de Tauri 2.",
+        "required": [
+          "version",
+          "notes",
+          "platforms"
+        ],
+        "properties": {
+          "notes": {
+            "type": "string",
+            "description": "Commit del que se compiló."
+          },
+          "platforms": {
+            "type": "object",
+            "description": "Instalador por plataforma; hoy solo `windows-x86_64`."
+          },
+          "pub_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Fecha de publicación (RFC 3339)."
+          },
+          "version": {
+            "type": "string",
+            "description": "Versión SemVer (`0.1.<commits de main>`)."
           }
         }
       },

@@ -17,6 +17,15 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+
+# Actualizador del ejecutable de escritorio conectado (ADR-0019) [PROVISIONAL · PI-72]: solo con
+# `--features conectado` y solo en escritorio. La demostración y Android no lo llevan.
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-updater = { version = "2", optional = true }
+
+[features]
+conectado = ["dep:tauri-plugin-updater"]
 
 [profile.release]
 codegen-units = 1

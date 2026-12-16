@@ -20,12 +20,12 @@ Proyecto gestionado con **Scrum**.
 | [Informe de QA](docs/qa/informe-qa.md) | Revisión de calidad del 14 dic 2026: pruebas de permisos, sesiones y correo público, y defectos abiertos. |
 | [Backlog v0.4 (PDF)](docs/backlog/amaSon_backlog_v0.4.pdf) · [CSV](docs/backlog/amaSon_backlog_v0.4.csv) · [Markdown](docs/backlog/amaSon_backlog_v0.4.md) | Product Backlog alineado con requisitos v0.4 y la 2ª reunión con Logística (RL2): épicas e historias de usuario trazadas a RF y PI. La v0.3 queda como histórico. |
 | [Planning Poker](docs/backlog/planning-poker/README.md) | Estimaciones del equipo por módulo (sesión del 14 dic 2026) y registro original de la sesión. |
-| [Decisiones de arquitectura (ADR)](docs/adr/README.md) | Decisiones técnicas y su justificación (ADR-0001 a ADR-0017; las últimas, servidor solo en la red local y correo entre trabajadores por el SMTP propio). |
+| [Decisiones de arquitectura (ADR)](docs/adr/README.md) | Decisiones técnicas y su justificación (ADR-0001 a ADR-0019; las últimas, servidor solo en la red local, correo entre trabajadores por el SMTP propio y actualización sola del escritorio). |
 | [Guía de módulos](docs/guia-modulos.md) | Cómo crear o ampliar un módulo del backend, paso a paso y con plantilla de prompt para Claude. |
 | [Backend](backend/README.md) | Servidor Rust: estructura, puesta en marcha y cómo añadir un módulo. |
 | [Frontend](frontend/README.md) · [Integración](frontend/docs/INTEGRACION.md) | Aplicación Angular: puesta en marcha, modos (simulado, servidor real y demo), tecnologías, estructura del código, decisiones y qué partes del contrato son reales. |
 | [Correo real](despliegue/CORREO-REAL.md) | Cómo conectar el correo de fuera a una cuenta de Gmail (SMTP e IMAP) sin pagar dominio, con una dirección `cuenta+usuario@gmail.com` por buzón. |
-| [Ejecutables de demostración](ejecutables/LEEME.md) | Aplicación compilada para Windows (escritorio y web), Android, macOS e iOS, con datos ficticios, y versiones conectadas al servidor real (escritorio, web y Android). |
+| [Ejecutables](ejecutables/LEEME.md) | Aplicación compilada que habla con el servidor real en la red local: instalador de escritorio que se actualiza solo, web y Android. |
 | [Manual de usuario](docs/manual/README.md) | Manual con capturas de cada funcionalidad y capítulo de textos e imágenes de la aplicación (RNF-10, RF-139, RF-140); primer borrador. |
 | [Plan del manual de usuario](https://claude.ai/artifact/SHbMu27GXfMAV1nAcbdZdo) | Plan del manual de usuario (RNF-10); documento externo al repositorio. |
 
@@ -41,8 +41,8 @@ docs/
   manual/       Manual de usuario: una ficha por tarea, con capturas (RNF-10)
   guia-modulos.md
 backend/        Servidor Rust (workspace de Cargo): núcleo, API, servidor, POP3/IMAP, SFTP, módulos y xtask
-frontend/       Aplicación Angular, Tauri 2 (src-tauri/) y servidor web de demostración (ejecutable-web/)
-ejecutables/    Ejecutables de demostración compilados (Windows, Android y Apple) y conectados (conectados/)
+frontend/       Aplicación Angular, Tauri 2 (src-tauri/) y ejecutable web (ejecutable-web/)
+ejecutables/    Ejecutables compilados que hablan con el servidor (escritorio, web y Android)
 despliegue/     Docker Compose de servicios locales, .env.example, guía del correo real y arrancar-conectado.ps1
 .github/        CI, CODEOWNERS y plantilla de PR
 tools/
@@ -53,8 +53,7 @@ tools/
 
 | Quiero… | Cómo |
 |---------|------|
-| Enseñar la aplicación sin instalar nada | Abre un ejecutable de [`ejecutables/`](ejecutables/LEEME.md) (datos ficticios, sin servidor). |
-| Enseñar la aplicación con el servidor real | Arranca `despliegue/arrancar-conectado.ps1` y abre un ejecutable de `ejecutables/conectados/` (ADR-0014, provisional por PI-72). |
+| Enseñar la aplicación con el servidor real | Arranca `despliegue/arrancar-servidor.bat` e instala o abre un ejecutable de [`ejecutables/`](ejecutables/LEEME.md) (ADR-0014, provisional por PI-72). El de escritorio se actualiza solo (ADR-0019). |
 | Ver la web con el backend simulado | `cd frontend && npm ci && npm start` → <http://localhost:4200> |
 | Probar contra el servidor real | MariaDB (`docker compose --profile bd` en `despliegue/`), luego en `backend/`: `cargo run -p servidor -- migrar`, `alta-superadmin` y `cargo run -p servidor`; en `frontend/`: `npm run start:servidor` (o `start:demo` para correo y seguimiento simulados). Detalles en [`backend/README.md`](backend/README.md). |
 | Enviar y recibir correo con el exterior | Con una cuenta gratuita de Gmail: el Product Owner decidió el 16 dic que el correo debe poder hablar con el exterior (PI-86). El correo entre trabajadores es interno, no la usa y viaja por el SMTP propio (RNF-17, RNF-18): [`despliegue/CORREO-REAL.md`](despliegue/CORREO-REAL.md). |
@@ -75,5 +74,5 @@ tools/
   - `rrhh` (16 dic): fichas de empleados, horarios, ausencias con solicitudes del propio empleado, calendario, contratos y nóminas **[PROVISIONAL · PI-112]** (RF-04, RF-118, PI-101).
   - Faltan `reparto`, `flota`, `compras` y `facturacion` (PI-66 sin cerrar); `envios` aún sin envíos, paquetes ni devoluciones (ver la [guía de módulos](docs/guia-modulos.md#4-qué-módulos-hay-y-cuáles-se-pueden-hacer-ya)).
 - **Frontend:** contra el servidor real, acceso, panel, correo, gestión de usuarios con roles y permisos, cuentas de empleado, clientes, proveedores, solicitudes de colaboración (pestaña «Solicitudes», RF-98), documentos, pedidos, auditoría por empleado y, desde el 16 dic, «Plantilla» y «Mi ficha» de RR. HH. (provisionales por PI-112). Con datos simulados, seguimiento por número de pedido (PI-71), «Mi reparto» y escaneo de bultos con entrega por DNI y firma (provisional por PI-112), a falta de los módulos de envíos y reparto.
-- **Ejecutables de demostración:** el de escritorio está compilado desde `961e485` (con la auditoría); web y Android desde `262a08b` (documentos, clientes, proveedores y cuentas, sin la auditoría); macOS e iOS (`ejecutables/apple/`) se compilan en GitHub Actions. Llevan datos ficticios y correo simulado, y no cierran la elección de plataformas (PI-72).
-- **Ejecutables conectados:** escritorio, web y Android en `ejecutables/conectados/`, que hablan con el servidor real. Desde el 16 dic todo funciona solo en la red local, sin servicios en la nube (requisito del cliente, RNF-18, ADR-0016): `despliegue/arrancar-conectado.ps1` pone la API, el SFTP y el correo a escuchar en la red local, abre esos puertos en el cortafuegos solo para la red local y deja la dirección del equipo en `frontend/public/conexion.local.json` para que la app la encuentre sola. Ya no hay túnel de Cloudflare ni gist. Los ejecutables conectados que hay en el repositorio son anteriores: hasta recompilarlos, la dirección se escribe a mano en la pantalla «Servidor».
+- **Ejecutables:** desde el 16 dic no hay ejecutables de demostración (ADR-0019). Los que quedan en `ejecutables/` hablan con el servidor real; el de escritorio es un instalador que se actualiza solo desde el servidor de la red local, que lo recompila cuando cambia main (`despliegue/vigilar-main.ps1`).
+- **Red local:** desde el 16 dic todo funciona solo en la red local, sin servicios en la nube (requisito del cliente, RNF-18, ADR-0016): `despliegue/arrancar-conectado.ps1` pone la API, el SFTP y el correo a escuchar en la red local, abre esos puertos en el cortafuegos solo para la red local y deja la dirección del equipo en `frontend/public/conexion.local.json` para que la app la encuentre sola. Ya no hay túnel de Cloudflare ni gist. Los ejecutables que hay en el repositorio son del 15 dic: hasta recompilarlos, la dirección se escribe a mano en la pantalla «Servidor».
