@@ -330,6 +330,28 @@ una sola vez por fecha a quien tiene `flota.mantenimientos_gestionar` en Logíst
 listados con un ámbito que no llega a Logística salen vacíos. `flota::interfaz` da a `reparto` el
 vehículo de un empleado. Se activa con `AMASON_MODULOS=ident,docs,notif,terceros,rrhh,flota`.
 
+El módulo `facturacion` (RF-07, RF-71, RF-122, RF-123, PI-66, PI-102 a PI-104) lleva albaranes,
+facturas y cobros en `/api/v1/facturacion`. Según lo decidido por el Product Owner el 16 dic 2026
+(PI-66), **la factura se emite sola al cobrar el pedido** (`POST /pedidos/{id}/cobro`, o la compra
+con tarjeta del Marketplace por `facturacion::interfaz`), ya emitida y sin validación, ligada al
+pedido; los albaranes de ese pedido apuntan a ella (PI-102). Los clientes con pagos acumulados o a
+plazos se facturan **a periodo vencido**: el servidor mira cada hora si a alguno se le ha cerrado el
+periodo (mes por defecto, bimestre o trimestre, PI-103) y emite una factura con sus albaranes sin
+facturar; también se puede lanzar a mano (`POST /facturas/cierre`). Las series son por tipo y año
+(`A2026` ordinarias, `R2026` rectificativas), correlativas y sin huecos (`A2026-000123`). Una factura
+emitida no se toca: se corrige con una rectificativa total (`/facturas/{id}/rectificar`, con motivo).
+Además: albaranes de cada salida (`/albaranes`, líneas por número de línea del pedido; no se puede
+servir más de lo pedido), cobros de facturas y reembolsos (`/pagos`), condiciones de cobro del cliente
+(`/clientes/{id}/condiciones`; pasar a pagos acumulados pide `facturacion.pagos_aplazados_autorizar`,
+PI-63/PI-64), reclamaciones, resumen de IVA por trimestre (`/iva`), PDF de cada factura generado al
+vuelo y, para el cliente, `/mis-facturas` (ver, descargar el PDF y pagar con pago ficticio). Los
+pagos y las reclamaciones son de Contabilidad: con un ámbito que no llega ahí, los listados salen
+vacíos. **[PROVISIONAL]**: el PDF no se guarda en `docs` todavía (PI-112, PI-116), no se avisa del
+impago (PI-65) y los servicios de envío no se facturan hasta que exista `envios` con envíos (las
+claves ajenas a sus tablas no están). Se activa con
+`AMASON_MODULOS=ident,docs,terceros,catalogo,almacen,pedidos,envios,facturacion`; **`marketplace`
+ahora depende de `facturacion`**, así que donde esté activo hay que añadirlo también.
+
 ## Estructura
 
 | Ruta | Qué es |

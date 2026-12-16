@@ -13,6 +13,7 @@ use crate::envios;
 use crate::error::Problema;
 use crate::estado::InfoModulo;
 use crate::eventos;
+use crate::facturacion;
 use crate::flota;
 use crate::ident;
 use crate::marketplace;
@@ -279,7 +280,32 @@ impl Modify for Seguridad {
         flota::asignar_vehiculo,
         flota::terminar_asignacion,
         flota::repartidores,
-        flota::mi_vehiculo
+        flota::mi_vehiculo,
+        facturacion::listar_facturas,
+        facturacion::emitir_factura,
+        facturacion::cerrar_periodos,
+        facturacion::consultar_factura,
+        facturacion::pdf_factura,
+        facturacion::rectificar_factura,
+        facturacion::cobrar_factura,
+        facturacion::resumen_iva,
+        facturacion::listar_albaranes,
+        facturacion::crear_albaran,
+        facturacion::consultar_albaran,
+        facturacion::entregar_albaran,
+        facturacion::anular_albaran,
+        facturacion::cobrar_pedido,
+        facturacion::listar_pagos,
+        facturacion::reembolsar,
+        facturacion::condiciones,
+        facturacion::cambiar_condiciones,
+        facturacion::listar_reclamaciones,
+        facturacion::crear_reclamacion,
+        facturacion::estado_reclamacion,
+        facturacion::mis_facturas,
+        facturacion::mi_factura,
+        facturacion::pdf_mi_factura,
+        facturacion::pagar_mi_factura
     ),
     components(schemas(RespuestaSalud, InfoModulo, Problema, actualizaciones::VersionEscritorio, actualizaciones::InstaladorPlataforma, contenidos::ImagenContenido, eventos::MensajeEvento)),
     modifiers(&Seguridad),
@@ -297,6 +323,7 @@ impl Modify for Seguridad {
         (name = "almacen", description = "Almacenes y ubicaciones, existencias, movimientos y alertas de existencias bajas (propuesta, ADR-0010)"),
         (name = "envios", description = "Órdenes de envío de Logística y seguimiento público por número de pedido [PROPUESTA · RL2] (propuesta, ADR-0010)"),
         (name = "marketplace", description = "Escaparate público y compras del cliente en el Marketplace [PROPUESTA · RL2] (propuesta, ADR-0010)"),
+        (name = "facturacion", description = "Facturación: facturas emitidas al pagar o a mes vencido, sin validación (PI-66), albaranes, cobros, reembolsos, rectificativas, condiciones de cobro, reclamaciones y «Mis facturas» (propuesta, ADR-0010)"),
         (name = "rrhh", description = "Recursos humanos: fichas de empleado, horarios, vacaciones y ausencias, y contratos y nóminas archivados [PROVISIONAL · PI-112] (propuesta, ADR-0010)"),
         (name = "flota", description = "Flota: vehículos, talleres, mantenimiento con aviso de revisión e ITV (RF-137) y asignación a repartidores (RF-36) (propuesta, ADR-0010)")
     )

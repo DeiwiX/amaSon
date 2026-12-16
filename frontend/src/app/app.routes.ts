@@ -142,6 +142,14 @@ export const routes: Routes = [
     loadComponent: () => import('./features/rrhh/mi-ficha.page').then((m) => m.MiFichaPage),
   },
   {
+    // Facturación (RF-07, RF-123, PI-66): facturas, albaranes, cobros e IVA; el cliente ve «Mis facturas».
+    path: 'facturacion',
+    title: 'Facturación · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: ['facturacion.facturas_ver', 'facturacion.mis_facturas_ver'] },
+    loadComponent: () => import('./features/facturacion/facturacion.page').then((m) => m.FacturacionPage),
+  },
+  {
     // Flota (PI-24 a PI-26, RF-36, RF-137): vehículos, talleres, mantenimiento y asignaciones a repartidores.
     path: 'flota',
     title: 'Flota · amaSón',

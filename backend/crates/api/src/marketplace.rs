@@ -142,6 +142,9 @@ pub struct CompraConfirmadaApi {
     pub pedido_codigo: String,
     #[schema(example = "ENV-2026-000123")]
     pub orden_codigo: String,
+    /// Factura emitida al pagar, directa y vinculada al pedido (PI-66).
+    #[schema(example = "A2026-000123")]
+    pub factura_codigo: String,
     /// Total con impuestos.
     pub total: ImporteApi,
     /// Fecha de entrega comprometida (AAAA-MM-DD) [PROVISIONAL · PI-120].
@@ -345,6 +348,7 @@ pub async fn comprar(
         pedido_id: compra.pedido_id.to_string(),
         pedido_codigo: compra.pedido_codigo,
         orden_codigo: compra.orden_codigo,
+        factura_codigo: compra.factura_codigo,
         total: ImporteApi {
             centimos: compra.total_cent,
             moneda: compra.moneda,

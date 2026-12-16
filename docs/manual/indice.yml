@@ -64,6 +64,12 @@ capitulos:
     fichas:
       - { id: flota.vehiculos, fichero: flota.md, titulo: "Gestionar los vehículos, el taller y las asignaciones", estado: borrador }
       - { id: flota.mi-vehiculo, fichero: mi-vehiculo.md, titulo: "Consultar mi vehículo", estado: borrador }
+  - id: facturacion
+    titulo: Facturación
+    carpeta: 13-facturacion
+    fichas:
+      - { id: facturacion.facturas, fichero: facturacion.md, titulo: "Consultar las facturas, cobrar y rectificar", estado: borrador }
+      - { id: facturacion.mis-facturas, fichero: mis-facturas.md, titulo: "Consultar y pagar mis facturas", estado: borrador }
   # Pendientes, según se entreguen las historias del backlog:
   - { id: acceso, titulo: "Entrar en la aplicación y cambiar la contraseña", carpeta: 03-acceso, estado: pendiente }
   - { id: panel, titulo: "Mi panel", carpeta: 04-panel, estado: pendiente }

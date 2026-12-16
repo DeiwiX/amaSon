@@ -36,6 +36,7 @@ envios.workspace = true
 marketplace.workspace = true
 rrhh.workspace = true
 flota.workspace = true
+facturacion.workspace = true
 # xtask:modulos
 
 [lints]

@@ -326,3 +326,138 @@ pub async fn modificar_direccion(
     repo::modificar_direccion(conexion, direccion_id, &direccion, actualizado_por).await?;
     Ok(direccion)
 }
+
+/// Condiciones de cobro y de facturación de un cliente (RF-124, RN-12, RN-23; PI-63, PI-103).
+/// Las usa `facturacion` para saber cuándo y cómo facturar (PI-66).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CondicionesCobro {
+    pub cliente_id: u64,
+    /// `efectivo`, `tarjeta`, `plazos` o `acumulado`.
+    pub modalidad_pago: String,
+    /// `por_envio`, `mensual`, `bimestral` o `trimestral` (máximo tres meses, RN-23).
+    pub periodo_facturacion: String,
+    /// Días desde la fecha de la factura hasta su vencimiento (PI-103).
+    pub vencimiento_dias: u16,
+    /// Día del mes en que se cobra lo acumulado (RN-12).
+    pub dia_cobro: Option<u8>,
+    /// Quién autorizó el cobro acumulado (PI-63, PI-64).
+    pub acumulado_autorizado_por: Option<u64>,
+}
+
+impl From<repo::FilaCondicionesCobro> for CondicionesCobro {
+    fn from(f: repo::FilaCondicionesCobro) -> Self {
+        Self {
+            cliente_id: f.cliente_id,
+            modalidad_pago: f.modalidad_pago,
+            periodo_facturacion: f.periodo_facturacion,
+            vencimiento_dias: f.vencimiento_dias,
+            dia_cobro: f.dia_cobro,
+            acumulado_autorizado_por: f.acumulado_autorizado_por,
+        }
+    }
+}
+
+/// Condiciones de cobro de un cliente; con `bloquear`, su ficha queda bloqueada hasta el final
+/// de la transacción.
+pub async fn condiciones_cobro(
+    conexion: &mut MySqlConnection,
+    cliente_id: u64,
+    bloquear: bool,
+) -> Resultado<Option<CondicionesCobro>> {
+    Ok(repo::condiciones_cobro(conexion, cliente_id, bloquear)
+        .await?
+        .map(Into::into))
+}
+
+/// Clientes de alta que pagan de forma acumulada o a plazos, con sus condiciones: son los que se
+/// facturan al cerrar su periodo (PI-66).
+pub async fn clientes_con_cobro_periodico(
+    conexion: &mut MySqlConnection,
+) -> Resultado<Vec<CondicionesCobro>> {
+    Ok(repo::clientes_con_cobro_periodico(conexion)
+        .await?
+        .into_iter()
+        .map(Into::into)
+        .collect())
+}
+
+/// Guarda las condiciones de cobro de un cliente ya comprobadas por el módulo que las cambia
+/// (`facturacion`, con su permiso de autorizar pagos aplazados, PI-64, P-17), y deja el apunte en
+/// la auditoría de la ficha del cliente (RF-106).
+pub async fn cambiar_condiciones_cobro(
+    conexion: &mut MySqlConnection,
+    condiciones: &CondicionesCobro,
+    usuario_id: u64,
+) -> Resultado<()> {
+    let antes = repo::condiciones_cobro(conexion, condiciones.cliente_id, true)
+        .await?
+        .ok_or_else(|| ErrorNucleo::NoEncontrado("cliente".into()))?;
+    let fila = repo::FilaCondicionesCobro {
+        cliente_id: condiciones.cliente_id,
+        modalidad_pago: condiciones.modalidad_pago.clone(),
+        periodo_facturacion: condiciones.periodo_facturacion.clone(),
+        vencimiento_dias: condiciones.vencimiento_dias,
+        dia_cobro: condiciones.dia_cobro,
+        acumulado_autorizado_por: condiciones.acumulado_autorizado_por,
+    };
+    repo::guardar_condiciones_cobro(conexion, &fila, usuario_id).await?;
+    let a_json = |f: &repo::FilaCondicionesCobro| {
+        json!({
+            "modalidad_pago": f.modalidad_pago,
+            "periodo_facturacion": f.periodo_facturacion,
+            "vencimiento_dias": f.vencimiento_dias,
+            "dia_cobro": f.dia_cobro,
+            "acumulado_autorizado_por": f.acumulado_autorizado_por,
+        })
+    };
+    let departamento = ident::interfaz::id_de_departamento(conexion, "VENT").await?;
+    auditoria::registrar(
+        conexion,
+        &Apunte::new(CODIGO, Accion::Modificacion, "terceros_cliente")
+            .con_usuario(usuario_id)
+            .con_entidad_id(condiciones.cliente_id)
+            .con_departamento(departamento)
+            .con_antes(a_json(&antes))
+            .con_despues(a_json(&fila)),
+    )
+    .await
+}
+
+/// Datos fiscales de un cliente para su factura: nombre o razón social, documento fiscal y
+/// dirección de facturación (la de envío si no tiene otra).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DatosFiscales {
+    pub cliente_id: u64,
+    /// `CLI-000123`.
+    pub codigo: String,
+    pub nombre: String,
+    pub documento_fiscal: String,
+    pub email: String,
+    pub direccion: Option<Direccion>,
+}
+
+/// Datos fiscales de un cliente, si existe.
+pub async fn datos_fiscales(
+    conexion: &mut MySqlConnection,
+    cliente_id: u64,
+) -> Resultado<Option<DatosFiscales>> {
+    let Some(c) = repo::cliente_por_id(conexion, cliente_id).await? else {
+        return Ok(None);
+    };
+    let direccion = match repo::direccion_de_facturacion_preferida(conexion, cliente_id).await? {
+        Some(id) => direccion(conexion, id).await?,
+        None => None,
+    };
+    let nombre = match c.apellidos {
+        Some(a) if !a.is_empty() => format!("{} {a}", c.nombre),
+        _ => c.nombre,
+    };
+    Ok(Some(DatosFiscales {
+        cliente_id: c.id,
+        codigo: c.codigo,
+        nombre,
+        documento_fiscal: c.documento_fiscal,
+        email: c.email,
+        direccion,
+    }))
+}

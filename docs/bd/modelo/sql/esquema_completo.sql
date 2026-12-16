@@ -1871,6 +1871,7 @@ CREATE TABLE IF NOT EXISTS facturacion_factura (
     serie                        VARCHAR(10) NOT NULL COMMENT 'A ordinaria, R rectificativa (PI-104).',
     numero                       INT UNSIGNED NOT NULL COMMENT 'Correlativo por serie.',
     cliente_id                   BIGINT UNSIGNED NOT NULL,
+    pedido_id                    BIGINT UNSIGNED NULL COMMENT 'Pedido cobrado: la factura sale al pagar (PI-66). Nula en las de periodo y en las rectificativas.',
     fecha_emision                DATE NOT NULL,
     periodo_desde                DATE NULL,
     periodo_hasta                DATE NULL,
@@ -1891,7 +1892,9 @@ CREATE TABLE IF NOT EXISTS facturacion_factura (
     PRIMARY KEY (id),
     UNIQUE KEY uk_facturacion_factura_1 (serie, numero),
     KEY ix_facturacion_factura_1 (cliente_id, fecha_emision),
+    KEY ix_facturacion_factura_2 (pedido_id),
     CONSTRAINT fk_facturacion_factura_cliente_id FOREIGN KEY (cliente_id) REFERENCES terceros_cliente (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT fk_facturacion_factura_pedido_id FOREIGN KEY (pedido_id) REFERENCES pedidos_pedido (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT fk_facturacion_factura_rectifica_id FOREIGN KEY (rectifica_id) REFERENCES facturacion_factura (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT fk_facturacion_factura_documento_id FOREIGN KEY (documento_id) REFERENCES docs_documento (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT fk_facturacion_factura_emitida_por FOREIGN KEY (emitida_por) REFERENCES ident_usuario (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
@@ -2082,7 +2085,7 @@ END//
 -- Un pago solo se aplica a documentos de su misma moneda (no hay cambio de divisa: PI-113)
 CREATE TRIGGER facturacion_pago_aplicacion_bi BEFORE INSERT ON facturacion_pago_aplicacion FOR EACH ROW
 BEGIN
-  DECLARE v_moneda CHAR(3);
+  DECLARE v_moneda CHAR(3) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;  -- misma intercalación que las columnas (MariaDB 11)
   SELECT moneda INTO v_moneda FROM facturacion_pago WHERE id = NEW.pago_id;
   IF (NEW.factura_id IS NOT NULL AND v_moneda <> (SELECT moneda FROM facturacion_factura WHERE id = NEW.factura_id))
      OR (NEW.envio_id IS NOT NULL AND v_moneda <> (SELECT moneda FROM envios_envio WHERE id = NEW.envio_id))

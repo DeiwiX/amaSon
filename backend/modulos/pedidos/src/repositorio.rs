@@ -341,3 +341,24 @@ pub async fn borrar_lineas(conexion: &mut MySqlConnection, pedido_id: u64) -> Re
         .await?;
     Ok(())
 }
+
+/// Líneas de pedido por sus identificadores (las pide `facturacion` para sus albaranes).
+pub async fn lineas_por_ids(
+    conexion: &mut MySqlConnection,
+    ids: &[u64],
+) -> Resultado<Vec<FilaLinea>> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut consulta = QueryBuilder::new(SELECT_LINEA);
+    consulta.push(" WHERE id IN (");
+    let mut separados = consulta.separated(", ");
+    for id in ids {
+        separados.push_bind(*id);
+    }
+    consulta.push(") ORDER BY pedido_id, linea");
+    Ok(consulta
+        .build_query_as::<FilaLinea>()
+        .fetch_all(conexion)
+        .await?)
+}

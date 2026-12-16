@@ -22,6 +22,7 @@ pub mod envios;
 pub mod error;
 pub mod estado;
 pub mod eventos;
+pub mod facturacion;
 pub mod flota;
 pub mod ident;
 pub mod limite;

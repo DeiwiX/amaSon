@@ -13,6 +13,7 @@ const NOMBRE: &str = "Prueba API pedidos";
 const CALLE: &str = "Calle de la Prueba Pedidos";
 
 async fn limpiar(e: &Entorno) {
+    e.limpiar_facturacion().await;
     let externo = format!("{}%@externo.example", e.prefijo);
     let nombre = format!("{NOMBRE}%");
     let calle = format!("{CALLE}%");

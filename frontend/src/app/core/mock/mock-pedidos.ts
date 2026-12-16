@@ -98,6 +98,11 @@ export class MockPedidos {
     this.origenes = { '6': 'vendedor' };
   }
 
+  /** Pedidos guardados, para la facturación simulada (como `pedidos::interfaz`). Solo lectura. */
+  lista(): readonly PedidoFicha[] {
+    return this.pedidos;
+  }
+
   /** Dónde está la mercancía del artículo (como catalogo::interfaz). */
   origenStock(articuloId: string): 'almacen_propio' | 'vendedor' {
     return this.origenes[articuloId] ?? 'almacen_propio';

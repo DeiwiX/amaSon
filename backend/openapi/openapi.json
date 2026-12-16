@@ -7950,6 +7950,2109 @@
         ]
       }
     },
+    "/api/v1/facturacion/albaranes": {
+      "get": {
+        "tags": [
+          "facturacion"
+        ],
+        "summary": "Lista los albaranes (permiso `facturacion.albaranes_ver`; Ventas, los de sus pedidos).",
+        "operationId": "listar_albaranes",
+        "parameters": [
+          {
+            "name": "pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "tam",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "pedido_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "factura_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "facturado",
+            "in": "query",
+            "description": "`true`: solo facturados; `false`: solo pendientes de facturar.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "estado",
+            "in": "query",
+            "description": "`emitido`, `entregado` o `anulado`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página de albaranes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginaAlbaranes"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Algún filtro no es válido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "facturacion"
+        ],
+        "summary": "Crea el albarán de una salida de un pedido (permiso `facturacion.albaranes_gestionar`).\nSi el pedido ya está pagado, apunta a su factura (PI-66) [PROVISIONAL · PI-102: a mano hasta\nque exista la preparación en el almacén].",
+        "operationId": "crear_albaran",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionAlbaran"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Albarán creado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlbaranCreadoApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Pedido cancelado, ya servido o se serviría de más",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Algún dato no es válido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/facturacion/albaranes/{id}": {
+      "get": {
+        "tags": [
+          "facturacion"
+        ],
+        "summary": "Un albarán con sus líneas (permiso `facturacion.albaranes_ver`).",
+        "operationId": "consultar_albaran",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador del albarán",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Albarán",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlbaranDetalleApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/facturacion/albaranes/{id}/anular": {
+      "post": {
+        "tags": [
+          "facturacion"
+        ],
+        "summary": "Anula un albarán que no esté facturado (permiso `facturacion.albaranes_gestionar`).",
+        "operationId": "anular_albaran",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador del albarán",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Albarán anulado"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya está facturado o anulado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/facturacion/albaranes/{id}/entregar": {
+      "post": {
+        "tags": [
+          "facturacion"
+        ],
+        "summary": "Marca un albarán como entregado (permiso `facturacion.albaranes_gestionar`).",
+        "operationId": "entregar_albaran",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador del albarán",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Albarán entregado"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Está anulado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/facturacion/clientes/{id}/condiciones": {
+      "get": {
+        "tags": [
+          "facturacion"
+        ],
+        "summary": "Condiciones de cobro de un cliente (permiso `facturacion.pagos_ver`).",
+        "operationId": "condiciones",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador del cliente",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Condiciones de cobro",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CondicionesApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "facturacion"
+        ],
+        "summary": "Cambia las condiciones de cobro de un cliente: autorizar el pago acumulado o a plazos, el\nperiodo de facturación y el vencimiento (permiso `facturacion.pagos_aplazados_autorizar`,\nPI-64).",
+        "operationId": "cambiar_condiciones",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador del cliente",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionCondiciones"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Condiciones guardadas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CondicionesApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Algún dato no es válido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/facturacion/facturas": {
+      "get": {
+        "tags": [
+          "facturacion"
+        ],
+        "summary": "Lista las facturas con su saldo (permiso `facturacion.facturas_ver`).",
+        "operationId": "listar_facturas",
+        "parameters": [
+          {
+            "name": "pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "tam",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "cliente_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pedido_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tipo",
+            "in": "query",
+            "description": "`ordinaria` o `rectificativa`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "estado_pago",
+            "in": "query",
+            "description": "`pendiente`, `parcial`, `pagada`, `vencida` o `anulada`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "desde",
+            "in": "query",
+            "description": "Emitidas desde esta fecha (AAAA-MM-DD).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "hasta",
+            "in": "query",
+            "description": "Emitidas hasta esta fecha (AAAA-MM-DD).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página de facturas, de la más reciente a la más antigua",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginaFacturas"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Algún filtro no es válido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "facturacion"
+        ],
+        "summary": "Factura a mano unos albaranes pendientes del mismo cliente (permiso\n`facturacion.facturas_emitir`). Sale emitida, sin validación (PI-66).",
+        "operationId": "emitir_factura",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionEmision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Factura emitida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacturaEmitidaApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Algún albarán no existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Algún albarán ya está facturado o anulado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Algún dato no es válido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/facturacion/facturas/cierre": {
+      "post": {
+        "tags": [
+          "facturacion"
+        ],
+        "summary": "Cierra ya el periodo de los clientes con pagos acumulados o a plazos y emite sus facturas a\nperiodo vencido (permiso `facturacion.facturas_emitir`, PI-66). El servidor lo hace solo cada\nhora; lanzarlo otra vez no duplica nada.",
+        "operationId": "cerrar_periodos",
+        "responses": {
+          "200": {
+            "description": "Facturas emitidas y clientes que fallaron",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultadoCierreApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/facturacion/facturas/{id}": {
+      "get": {
+        "tags": [
+          "facturacion"
+        ],
+        "summary": "Una factura con sus líneas, albaranes, cobros y rectificativa (permiso\n`facturacion.facturas_ver`).",
+        "operationId": "consultar_factura",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la factura",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Factura",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacturaDetalleApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/facturacion/facturas/{id}/cobros": {
+      "post": {
+        "tags": [
+          "facturacion"
+        ],
+        "summary": "Registra un cobro, total o parcial, de una factura (permiso `facturacion.pagos_registrar`).",
+        "operationId": "cobrar_factura",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la factura",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionCobroFactura"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Cobro registrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Creado"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya está pagada o no tiene nada que cobrar",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Importe o modalidad no válidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/facturacion/facturas/{id}/pdf": {
+      "get": {
+        "tags": [
+          "facturacion"
+        ],
+        "summary": "PDF de una factura (permiso `facturacion.facturas_ver`) [PROVISIONAL · PI-112].",
+        "operationId": "pdf_factura",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la factura",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "PDF de la factura",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fichero"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/facturacion/facturas/{id}/rectificar": {
+      "post": {
+        "tags": [
+          "facturacion"
+        ],
+        "summary": "Anula por completo una factura con una rectificativa de serie propia (permiso\n`facturacion.facturas_rectificar`, PI-104).",
+        "operationId": "rectificar_factura",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la factura",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionRectificar"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Rectificativa emitida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacturaEmitidaApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya está rectificada o es una rectificativa",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Falta el motivo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/facturacion/iva": {
+      "get": {
+        "tags": [
+          "facturacion"
+        ],
+        "summary": "IVA repercutido de un año por trimestre y tipo (PI-101; permiso `facturacion.facturas_ver`).",
+        "operationId": "resumen_iva",
+        "parameters": [
+          {
+            "name": "anio",
+            "in": "query",
+            "description": "Año; el actual si no se indica.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "example": 2026
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Base y cuota por trimestre y tipo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ResumenIvaApi"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Año no válido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/facturacion/mis-facturas": {
+      "get": {
+        "tags": [
+          "facturacion"
+        ],
+        "summary": "Facturas del cliente que ha iniciado sesión (permiso `facturacion.mis_facturas_ver`, RF-71).",
+        "operationId": "mis_facturas",
+        "parameters": [
+          {
+            "name": "pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "tam",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página de sus facturas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginaFacturas"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/facturacion/mis-facturas/{id}": {
+      "get": {
+        "tags": [
+          "facturacion"
+        ],
+        "summary": "Una factura del cliente que ha iniciado sesión (permiso `facturacion.mis_facturas_ver`).",
+        "operationId": "mi_factura",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la factura",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Factura",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacturaDetalleApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es suya",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/facturacion/mis-facturas/{id}/pagar": {
+      "post": {
+        "tags": [
+          "facturacion"
+        ],
+        "summary": "Paga con tarjeta lo pendiente de una factura suya (permiso `facturacion.mis_pagos_realizar`).\nSin pasarela, el pago es ficticio [PROVISIONAL · PI-112].",
+        "operationId": "pagar_mi_factura",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la factura",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Pago registrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Creado"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es suya",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya está pagada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/facturacion/mis-facturas/{id}/pdf": {
+      "get": {
+        "tags": [
+          "facturacion"
+        ],
+        "summary": "PDF de una factura del cliente (permiso `facturacion.mis_facturas_ver`) [PROVISIONAL ·\nPI-112].",
+        "operationId": "pdf_mi_factura",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la factura",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "PDF de la factura",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fichero"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es suya",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/facturacion/pagos": {
+      "get": {
+        "tags": [
+          "facturacion"
+        ],
+        "summary": "Lista los cobros y reembolsos (permiso `facturacion.pagos_ver`, sensible: la consulta queda\nen la auditoría).",
+        "operationId": "listar_pagos",
+        "parameters": [
+          {
+            "name": "pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "tam",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "cliente_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tipo",
+            "in": "query",
+            "description": "`cobro` o `reembolso`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página de pagos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginaPagos"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Algún filtro no es válido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/facturacion/pagos/{id}/reembolsos": {
+      "post": {
+        "tags": [
+          "facturacion"
+        ],
+        "summary": "Reembolsa todo o parte de un cobro (permiso `facturacion.pagos_registrar`).",
+        "operationId": "reembolsar",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador del cobro",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionReembolso"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Reembolso registrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Creado"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No es un cobro o ya está reembolsado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Importe o motivo no válidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/facturacion/pedidos/{id}/cobro": {
+      "post": {
+        "tags": [
+          "facturacion"
+        ],
+        "summary": "Cobra un pedido entero y emite su factura, directa y vinculada al pedido (permiso\n`facturacion.pagos_registrar`, PI-66).",
+        "operationId": "cobrar_pedido",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador del pedido",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionCobro"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Pedido cobrado y facturado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PedidoCobradoApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe el pedido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya está cobrado o está cancelado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Modalidad no válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/facturacion/reclamaciones": {
+      "get": {
+        "tags": [
+          "facturacion"
+        ],
+        "summary": "Lista las reclamaciones (permiso `facturacion.reclamaciones_gestionar`).",
+        "operationId": "listar_reclamaciones",
+        "parameters": [
+          {
+            "name": "pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "tam",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "cliente_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "estado",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página de reclamaciones",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginaReclamaciones"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Algún filtro no es válido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "facturacion"
+        ],
+        "summary": "Registra una reclamación (permiso `facturacion.reclamaciones_gestionar`, RF-127).",
+        "operationId": "crear_reclamacion",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionReclamacion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Reclamación registrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReclamacionApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Algún dato no es válido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/facturacion/reclamaciones/{id}/estado": {
+      "post": {
+        "tags": [
+          "facturacion"
+        ],
+        "summary": "Cambia el estado de una reclamación; al cerrarla hay que dar la resolución (permiso\n`facturacion.reclamaciones_gestionar`).",
+        "operationId": "estado_reclamacion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la reclamación",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionEstadoReclamacion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Reclamación actualizada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReclamacionApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya está cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Estado no válido o falta la resolución",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/flota/asignaciones": {
       "get": {
         "tags": [
@@ -18577,6 +20680,83 @@
           }
         }
       },
+      "AlbaranApi": {
+        "type": "object",
+        "description": "Albarán.",
+        "required": [
+          "id",
+          "codigo",
+          "pedido_id",
+          "pedido_codigo",
+          "fecha",
+          "estado"
+        ],
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "example": "ALB-2026-000123"
+          },
+          "estado": {
+            "type": "string",
+            "description": "`emitido`, `entregado` o `anulado`."
+          },
+          "factura_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fecha": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "pedido_codigo": {
+            "type": "string",
+            "example": "PED-2026-000123"
+          },
+          "pedido_id": {
+            "type": "string"
+          }
+        }
+      },
+      "AlbaranCreadoApi": {
+        "type": "object",
+        "description": "Albarán recién creado.",
+        "required": [
+          "id",
+          "codigo"
+        ],
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "example": "ALB-2026-000123"
+          },
+          "id": {
+            "type": "string"
+          }
+        }
+      },
+      "AlbaranDetalleApi": {
+        "type": "object",
+        "description": "Albarán con sus líneas.",
+        "required": [
+          "albaran",
+          "lineas"
+        ],
+        "properties": {
+          "albaran": {
+            "$ref": "#/components/schemas/AlbaranApi"
+          },
+          "lineas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LineaAlbaranApi"
+            }
+          }
+        }
+      },
       "AlertaApi": {
         "type": "object",
         "description": "Alerta de existencias bajas.",
@@ -19683,6 +21863,34 @@
           }
         }
       },
+      "CobroFacturaApi": {
+        "type": "object",
+        "description": "Cobro o reembolso aplicado a una factura.",
+        "required": [
+          "pago_id",
+          "momento",
+          "tipo",
+          "importe",
+          "modalidad"
+        ],
+        "properties": {
+          "importe": {
+            "$ref": "#/components/schemas/ImporteApi"
+          },
+          "modalidad": {
+            "type": "string"
+          },
+          "momento": {
+            "type": "string"
+          },
+          "pago_id": {
+            "type": "string"
+          },
+          "tipo": {
+            "type": "string"
+          }
+        }
+      },
       "CompraApi": {
         "type": "object",
         "description": "Compra del cliente con el estado de su orden de envío.",
@@ -19768,10 +21976,16 @@
           "pedido_id",
           "pedido_codigo",
           "orden_codigo",
+          "factura_codigo",
           "total",
           "plazo_entrega"
         ],
         "properties": {
+          "factura_codigo": {
+            "type": "string",
+            "description": "Factura emitida al pagar, directa y vinculada al pedido (PI-66).",
+            "example": "A2026-000123"
+          },
           "orden_codigo": {
             "type": "string",
             "example": "ENV-2026-000123"
@@ -19825,6 +22039,48 @@
               "null"
             ],
             "description": "Texto contenido en el cuerpo (sin distinguir mayúsculas)."
+          }
+        }
+      },
+      "CondicionesApi": {
+        "type": "object",
+        "description": "Condiciones de cobro de un cliente (RF-124; RN-12, RN-23; PI-63, PI-103).",
+        "required": [
+          "cliente_id",
+          "modalidad_pago",
+          "periodo_facturacion",
+          "vencimiento_dias"
+        ],
+        "properties": {
+          "acumulado_autorizado_por": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cliente_id": {
+            "type": "string"
+          },
+          "dia_cobro": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "modalidad_pago": {
+            "type": "string",
+            "description": "`efectivo`, `tarjeta`, `plazos` o `acumulado`."
+          },
+          "periodo_facturacion": {
+            "type": "string",
+            "description": "`por_envio`, `mensual`, `bimestral` o `trimestral`. Con pagos aplazados, `por_envio` se\nfactura al mes (el periodo por defecto, PI-66)."
+          },
+          "vencimiento_dias": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
           }
         }
       },
@@ -20455,6 +22711,22 @@
           }
         }
       },
+      "ErrorCierreApi": {
+        "type": "object",
+        "description": "Cliente que no se ha podido facturar al cerrar el periodo.",
+        "required": [
+          "cliente_id",
+          "motivo"
+        ],
+        "properties": {
+          "cliente_id": {
+            "type": "string"
+          },
+          "motivo": {
+            "type": "string"
+          }
+        }
+      },
       "EstadoBuzonApi": {
         "type": "string",
         "description": "Estado de un buzón.",
@@ -20588,6 +22860,202 @@
             "format": "int32",
             "description": "Umbral de existencias bajas que se aplica (el del artículo o el general; PI-100).",
             "minimum": 0
+          }
+        }
+      },
+      "FacturaApi": {
+        "type": "object",
+        "description": "Factura con su saldo (PI-104).",
+        "required": [
+          "id",
+          "codigo",
+          "serie",
+          "numero",
+          "tipo",
+          "cliente_id",
+          "cliente_codigo",
+          "cliente_nombre",
+          "fecha_emision",
+          "fecha_vencimiento",
+          "base",
+          "impuestos",
+          "total",
+          "cobrado",
+          "pendiente",
+          "estado_pago",
+          "origen"
+        ],
+        "properties": {
+          "base": {
+            "$ref": "#/components/schemas/ImporteApi"
+          },
+          "cliente_codigo": {
+            "type": "string",
+            "example": "CLI-000123"
+          },
+          "cliente_id": {
+            "type": "string"
+          },
+          "cliente_nombre": {
+            "type": "string"
+          },
+          "cobrado": {
+            "$ref": "#/components/schemas/ImporteApi"
+          },
+          "codigo": {
+            "type": "string",
+            "description": "Serie por tipo y año y número correlativo (PI-66).",
+            "example": "A2026-000123"
+          },
+          "estado_pago": {
+            "type": "string",
+            "description": "`pendiente`, `parcial`, `pagada`, `vencida` o `anulada`."
+          },
+          "fecha_emision": {
+            "type": "string"
+          },
+          "fecha_vencimiento": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "impuestos": {
+            "$ref": "#/components/schemas/ImporteApi"
+          },
+          "numero": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "origen": {
+            "type": "string",
+            "description": "`automatica`, `manual` o `solicitud_cliente`."
+          },
+          "pedido_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pedido pagado que factura, si se emitió al pagar (PI-66)."
+          },
+          "pendiente": {
+            "$ref": "#/components/schemas/ImporteApi"
+          },
+          "periodo_desde": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "periodo_hasta": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rectifica_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "serie": {
+            "type": "string",
+            "example": "A2026"
+          },
+          "tipo": {
+            "type": "string",
+            "description": "`ordinaria` o `rectificativa`."
+          },
+          "total": {
+            "$ref": "#/components/schemas/ImporteApi"
+          }
+        }
+      },
+      "FacturaDetalleApi": {
+        "type": "object",
+        "description": "Factura con sus líneas, sus albaranes, sus cobros y su rectificativa.",
+        "required": [
+          "factura",
+          "lineas",
+          "albaranes",
+          "cobros"
+        ],
+        "properties": {
+          "albaranes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReferenciaApi"
+            }
+          },
+          "cobros": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CobroFacturaApi"
+            }
+          },
+          "factura": {
+            "$ref": "#/components/schemas/FacturaApi"
+          },
+          "lineas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LineaFacturaApi"
+            }
+          },
+          "pedido_codigo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rectifica": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReferenciaApi",
+                "description": "Factura que rectifica, si es rectificativa."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rectificada_por": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReferenciaApi",
+                "description": "Rectificativa que la anula, si la tiene."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "FacturaEmitidaApi": {
+        "type": "object",
+        "description": "Factura recién emitida.",
+        "required": [
+          "id",
+          "codigo",
+          "cliente_id",
+          "total"
+        ],
+        "properties": {
+          "cliente_id": {
+            "type": "string"
+          },
+          "codigo": {
+            "type": "string",
+            "example": "A2026-000123"
+          },
+          "id": {
+            "type": "string"
+          },
+          "total": {
+            "$ref": "#/components/schemas/ImporteApi"
           }
         }
       },
@@ -20951,6 +23419,35 @@
           }
         }
       },
+      "LineaAlbaranApi": {
+        "type": "object",
+        "description": "Línea de un albarán.",
+        "required": [
+          "linea",
+          "articulo_id",
+          "articulo_nombre",
+          "cantidad"
+        ],
+        "properties": {
+          "articulo_id": {
+            "type": "string"
+          },
+          "articulo_nombre": {
+            "type": "string"
+          },
+          "cantidad": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "linea": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Número de línea del pedido, desde 1.",
+            "minimum": 0
+          }
+        }
+      },
       "LineaApi": {
         "type": "object",
         "description": "Línea de un pedido.",
@@ -21023,6 +23520,48 @@
             "description": "Unidades, entre 1 y 999. Si el artículo se repite, se suman.",
             "example": 1,
             "minimum": 0
+          }
+        }
+      },
+      "LineaFacturaApi": {
+        "type": "object",
+        "description": "Línea de una factura (copia fija, IVA por línea, PI-104).",
+        "required": [
+          "linea",
+          "concepto",
+          "cantidad",
+          "precio_unitario",
+          "porcentaje_impuesto",
+          "base",
+          "cuota"
+        ],
+        "properties": {
+          "base": {
+            "$ref": "#/components/schemas/ImporteApi"
+          },
+          "cantidad": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "concepto": {
+            "type": "string"
+          },
+          "cuota": {
+            "$ref": "#/components/schemas/ImporteApi"
+          },
+          "linea": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "porcentaje_impuesto": {
+            "type": "number",
+            "format": "double",
+            "description": "Porcentaje del impuesto (21.0)."
+          },
+          "precio_unitario": {
+            "$ref": "#/components/schemas/ImporteApi"
           }
         }
       },
@@ -21653,6 +24192,39 @@
           "cliente"
         ]
       },
+      "PaginaAlbaranes": {
+        "type": "object",
+        "description": "Página de albaranes.",
+        "required": [
+          "datos",
+          "pagina",
+          "tam",
+          "total"
+        ],
+        "properties": {
+          "datos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AlbaranApi"
+            }
+          },
+          "pagina": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "tam": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
       "PaginaAlertas": {
         "type": "object",
         "description": "Página del listado de alertas.",
@@ -22123,6 +24695,39 @@
           }
         }
       },
+      "PaginaFacturas": {
+        "type": "object",
+        "description": "Página de facturas.",
+        "required": [
+          "datos",
+          "pagina",
+          "tam",
+          "total"
+        ],
+        "properties": {
+          "datos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacturaApi"
+            }
+          },
+          "pagina": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "tam": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
       "PaginaHorarios": {
         "type": "object",
         "description": "Página de horarios.",
@@ -22286,6 +24891,39 @@
             "type": "integer",
             "format": "int64",
             "description": "Órdenes que cumplen el filtro, en todas las páginas.",
+            "minimum": 0
+          }
+        }
+      },
+      "PaginaPagos": {
+        "type": "object",
+        "description": "Página de pagos.",
+        "required": [
+          "datos",
+          "pagina",
+          "tam",
+          "total"
+        ],
+        "properties": {
+          "datos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PagoApi"
+            }
+          },
+          "pagina": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "tam": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
             "minimum": 0
           }
         }
@@ -22492,6 +25130,39 @@
           }
         }
       },
+      "PaginaReclamaciones": {
+        "type": "object",
+        "description": "Página de reclamaciones.",
+        "required": [
+          "datos",
+          "pagina",
+          "tam",
+          "total"
+        ],
+        "properties": {
+          "datos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReclamacionApi"
+            }
+          },
+          "pagina": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "tam": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
       "PaginaRoles": {
         "type": "object",
         "description": "Página del listado de roles.",
@@ -22659,6 +25330,57 @@
           }
         }
       },
+      "PagoApi": {
+        "type": "object",
+        "description": "Cobro o reembolso.",
+        "required": [
+          "id",
+          "tipo",
+          "momento",
+          "importe",
+          "modalidad",
+          "estado"
+        ],
+        "properties": {
+          "cliente_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "estado": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "importe": {
+            "$ref": "#/components/schemas/ImporteApi"
+          },
+          "modalidad": {
+            "type": "string"
+          },
+          "momento": {
+            "type": "string"
+          },
+          "pago_original_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "referencia": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tipo": {
+            "type": "string",
+            "description": "`cobro` o `reembolso`."
+          }
+        }
+      },
       "PantallaContenidos": {
         "type": "object",
         "description": "Pantalla con contenidos.",
@@ -22777,6 +25499,22 @@
             "type": "string"
           },
           "nombre": {
+            "type": "string"
+          }
+        }
+      },
+      "PedidoCobradoApi": {
+        "type": "object",
+        "description": "Pedido cobrado: su factura y el cobro.",
+        "required": [
+          "factura",
+          "pago_id"
+        ],
+        "properties": {
+          "factura": {
+            "$ref": "#/components/schemas/FacturaEmitidaApi"
+          },
+          "pago_id": {
             "type": "string"
           }
         }
@@ -22981,6 +25719,31 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "PeticionAlbaran": {
+        "type": "object",
+        "description": "Albarán nuevo. Sin líneas, sale todo lo que queda por servir del pedido.",
+        "required": [
+          "pedido_id"
+        ],
+        "properties": {
+          "fecha": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Fecha de salida (AAAA-MM-DD); hoy si no se indica."
+          },
+          "lineas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PeticionLineaAlbaran"
+            }
+          },
+          "pedido_id": {
+            "type": "string"
           }
         }
       },
@@ -23250,6 +26013,52 @@
           }
         }
       },
+      "PeticionCobro": {
+        "type": "object",
+        "description": "Cobro de un pedido entero.",
+        "required": [
+          "modalidad"
+        ],
+        "properties": {
+          "modalidad": {
+            "type": "string",
+            "description": "`efectivo` o `tarjeta`."
+          },
+          "referencia": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Referencia del cobro; con tarjeta y sin referencia, la pone la aplicación (cobro ficticio,\nPI-112)."
+          }
+        }
+      },
+      "PeticionCobroFactura": {
+        "type": "object",
+        "description": "Cobro de una factura. Sin importe, se cobra todo lo pendiente.",
+        "required": [
+          "modalidad"
+        ],
+        "properties": {
+          "importe_cent": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "modalidad": {
+            "type": "string",
+            "description": "`efectivo` o `tarjeta`."
+          },
+          "referencia": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "PeticionCompra": {
         "type": "object",
         "description": "Datos de una compra.",
@@ -23296,6 +26105,40 @@
             "type": "string",
             "description": "Código del permiso.",
             "example": "ident.usuarios_ver"
+          }
+        }
+      },
+      "PeticionCondiciones": {
+        "type": "object",
+        "description": "Cambio de las condiciones de cobro: lo que no se envía no cambia; `dia_cobro: null` lo borra.",
+        "properties": {
+          "dia_cobro": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "modalidad_pago": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "periodo_facturacion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "vencimiento_dias": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
           }
         }
       },
@@ -23358,6 +26201,25 @@
               "null"
             ],
             "description": "Motivo, opcional (hasta 500 caracteres)."
+          }
+        }
+      },
+      "PeticionEmision": {
+        "type": "object",
+        "description": "Albaranes que se facturan a mano.",
+        "required": [
+          "albaranes"
+        ],
+        "properties": {
+          "a_peticion_del_cliente": {
+            "type": "boolean",
+            "description": "La pide el cliente (RF-123)."
+          },
+          "albaranes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -23452,6 +26314,24 @@
           }
         }
       },
+      "PeticionEstadoReclamacion": {
+        "type": "object",
+        "description": "Cambio de estado de una reclamación; al cerrarla hay que dar la resolución.",
+        "required": [
+          "estado"
+        ],
+        "properties": {
+          "estado": {
+            "type": "string"
+          },
+          "resolucion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "PeticionFallos": {
         "type": "object",
         "description": "Claves que el cliente no ha podido mostrar.",
@@ -23506,6 +26386,27 @@
             "type": "string",
             "description": "AAAA-MM-DD, hoy o más adelante.",
             "example": "2026-12-21"
+          }
+        }
+      },
+      "PeticionLineaAlbaran": {
+        "type": "object",
+        "description": "Línea que sale en un albarán.",
+        "required": [
+          "linea",
+          "cantidad"
+        ],
+        "properties": {
+          "cantidad": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "linea": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Número de línea del pedido, desde 1 (como sale en la ficha del pedido).",
+            "minimum": 0
           }
         }
       },
@@ -25190,6 +28091,69 @@
           }
         }
       },
+      "PeticionReclamacion": {
+        "type": "object",
+        "description": "Reclamación nueva.",
+        "required": [
+          "cliente_id",
+          "tipo",
+          "descripcion"
+        ],
+        "properties": {
+          "cliente_id": {
+            "type": "string"
+          },
+          "descripcion": {
+            "type": "string"
+          },
+          "factura_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pedido_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tipo": {
+            "type": "string"
+          }
+        }
+      },
+      "PeticionRectificar": {
+        "type": "object",
+        "description": "Rectificativa que anula una factura (PI-104).",
+        "required": [
+          "motivo"
+        ],
+        "properties": {
+          "motivo": {
+            "type": "string"
+          }
+        }
+      },
+      "PeticionReembolso": {
+        "type": "object",
+        "description": "Reembolso de un cobro. Sin importe, todo lo que queda por reembolsar.",
+        "required": [
+          "motivo"
+        ],
+        "properties": {
+          "importe_cent": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "motivo": {
+            "type": "string"
+          }
+        }
+      },
       "PeticionRegla": {
         "type": "object",
         "description": "Regla nueva.",
@@ -25846,6 +28810,69 @@
           }
         }
       },
+      "ReclamacionApi": {
+        "type": "object",
+        "description": "Reclamación (RF-127).",
+        "required": [
+          "id",
+          "codigo",
+          "cliente_id",
+          "tipo",
+          "descripcion",
+          "estado",
+          "creada_en"
+        ],
+        "properties": {
+          "cliente_id": {
+            "type": "string"
+          },
+          "codigo": {
+            "type": "string",
+            "example": "REC-2026-000123"
+          },
+          "creada_en": {
+            "type": "string"
+          },
+          "descripcion": {
+            "type": "string"
+          },
+          "estado": {
+            "type": "string",
+            "description": "`abierta`, `en_revision`, `resuelta` o `rechazada`."
+          },
+          "factura_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "pedido_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "resolucion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "resuelta_en": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tipo": {
+            "type": "string",
+            "description": "`reclamacion`, `reembolso`, `cancelacion` o `pago_pendiente`."
+          }
+        }
+      },
       "RecogidaApi": {
         "type": "object",
         "description": "Sitio donde Logística recoge la mercancía que custodia el vendedor (**[PROVISIONAL]\nPI-119, PI-120**).",
@@ -25889,20 +28916,17 @@
       },
       "ReferenciaApi": {
         "type": "object",
-        "description": "Registro al que se refiere el aviso, para abrirlo desde él.",
+        "description": "Documento relacionado: identificador y código.",
         "required": [
-          "entidad",
-          "id"
+          "id",
+          "codigo"
         ],
         "properties": {
-          "entidad": {
-            "type": "string",
-            "description": "Tabla del registro.",
-            "example": "envios_envio"
+          "codigo": {
+            "type": "string"
           },
           "id": {
-            "type": "string",
-            "description": "Su identificador, como texto."
+            "type": "string"
           }
         }
       },
@@ -26127,6 +29151,29 @@
           }
         }
       },
+      "ResultadoCierreApi": {
+        "type": "object",
+        "description": "Facturas emitidas al cerrar el periodo.",
+        "required": [
+          "emitidas",
+          "errores"
+        ],
+        "properties": {
+          "emitidas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacturaEmitidaApi"
+            }
+          },
+          "errores": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ErrorCierreApi"
+            },
+            "description": "Clientes que no se han podido facturar, con el motivo."
+          }
+        }
+      },
       "ResumenAvisos": {
         "type": "object",
         "description": "Recuento de los avisos del usuario.",
@@ -26159,6 +29206,33 @@
               "null"
             ],
             "description": "Identificador del aviso más reciente, como texto: si cambia, hay avisos nuevos."
+          }
+        }
+      },
+      "ResumenIvaApi": {
+        "type": "object",
+        "description": "IVA repercutido de un trimestre y tipo (PI-101).",
+        "required": [
+          "trimestre",
+          "porcentaje_impuesto",
+          "base",
+          "cuota"
+        ],
+        "properties": {
+          "base": {
+            "$ref": "#/components/schemas/ImporteApi"
+          },
+          "cuota": {
+            "$ref": "#/components/schemas/ImporteApi"
+          },
+          "porcentaje_impuesto": {
+            "type": "number",
+            "format": "double"
+          },
+          "trimestre": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
           }
         }
       },
@@ -27238,6 +30312,10 @@
     {
       "name": "marketplace",
       "description": "Escaparate público y compras del cliente en el Marketplace [PROPUESTA · RL2] (propuesta, ADR-0010)"
+    },
+    {
+      "name": "facturacion",
+      "description": "Facturación: facturas emitidas al pagar o a mes vencido, sin validación (PI-66), albaranes, cobros, reembolsos, rectificativas, condiciones de cobro, reclamaciones y «Mis facturas» (propuesta, ADR-0010)"
     },
     {
       "name": "rrhh",

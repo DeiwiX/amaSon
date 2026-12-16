@@ -5,7 +5,8 @@
 //! precio y su disponibilidad, y el cliente con sesión confirma la compra con pago ficticio, sin
 //! pasarela (PI-112). Al confirmar, en la **misma transacción**, se registra el pedido comercial
 //! con canal `marketplace` ([`pedidos::interfaz`]) y la orden de envío de Logística con origen,
-//! destino y plazo ([`envios::interfaz`], RL2 §4). El comprador sigue después el estado de la orden
+//! destino y plazo ([`envios::interfaz`], RL2 §4), y se cobra el pedido emitiendo su factura
+//! ([`facturacion::interfaz`], PI-66). El comprador sigue después el estado de la orden
 //! en «Mis compras» (RF-144).
 //!
 //! Reabre PI-09: el alcance (§2 de los requisitos) admitía una tienda «salvo nueva petición», y
@@ -72,6 +73,8 @@ impl Modulo for ModuloMarketplace {
                 dependencia("almacen"),
                 dependencia("pedidos"),
                 dependencia("envios"),
+                // Al pagar se emite la factura del pedido (PI-66).
+                dependencia("facturacion"),
                 // Avisos al comprador cuando Logística cambia el estado del envío (PI-122).
                 dependencia("notif"),
             ],
@@ -117,11 +120,23 @@ mod pruebas {
             .registrar(envios::ModuloEnvios)
             .expect("dependencia");
         registro
+            .registrar(facturacion::ModuloFacturacion)
+            .expect("dependencia");
+        registro
             .registrar(ModuloMarketplace)
             .expect("código válido");
         let codigos: Vec<String> = [
-            "ident", "docs", "notif", "terceros", "puntos", "catalogo", "almacen", "pedidos",
-            "envios", CODIGO,
+            "ident",
+            "docs",
+            "notif",
+            "terceros",
+            "puntos",
+            "catalogo",
+            "almacen",
+            "pedidos",
+            "envios",
+            "facturacion",
+            CODIGO,
         ]
         .iter()
         .map(|c| c.to_string())

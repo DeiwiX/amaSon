@@ -53,6 +53,7 @@ fn registrar_modulos() -> Resultado<RegistroModulos> {
     registro.registrar(marketplace::ModuloMarketplace)?;
     registro.registrar(rrhh::ModuloRrhh)?;
     registro.registrar(flota::ModuloFlota)?;
+    registro.registrar(facturacion::ModuloFacturacion)?;
     // xtask:modulos (no borrar: `cargo xtask nuevo-modulo` añade aquí los módulos nuevos)
     Ok(registro)
 }
@@ -181,6 +182,12 @@ async fn servir(cfg: Configuracion) -> Resultado<()> {
         tokio::spawn(repetir_avisos_flota(
             flota::servicio::ServicioFlota::new(pool.clone()),
             eventos.clone(),
+        ));
+    }
+    // Facturas de los clientes con pago periódico al vencer su periodo (RF-123, PI-66, PI-103).
+    if cfg.modulos_activos.iter().any(|m| m == facturacion::CODIGO) {
+        tokio::spawn(repetir_cierre_facturacion(
+            facturacion::servicio::ServicioFacturacion::new(pool.clone()),
         ));
     }
     // Avisos de Logística al Marketplace por HTTP firmado (RF-144, ADR-0018, [PROVISIONAL ·
@@ -395,6 +402,30 @@ async fn repetir_avisos_flota(servicio: flota::servicio::ServicioFlota, eventos:
             Err(e) => {
                 tracing::warn!(error = %e, "fallo al avisar de las revisiones e ITV de la flota")
             }
+        }
+    }
+}
+
+/// Cada cuánto se mira si algún cliente con pago periódico tiene el periodo vencido. Un periodo
+/// ya facturado no se vuelve a facturar, así que repetirlo no duplica nada.
+const INTERVALO_CIERRE_FACTURACION: Duration = Duration::from_secs(60 * 60);
+
+/// Emite las facturas de los periodos vencidos (mes, bimestre o trimestre; RF-123, PI-66).
+async fn repetir_cierre_facturacion(servicio: facturacion::servicio::ServicioFacturacion) {
+    let mut reloj = tokio::time::interval(INTERVALO_CIERRE_FACTURACION);
+    reloj.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        reloj.tick().await;
+        match servicio.cerrar_periodos_hoy().await {
+            Ok(r) => {
+                if !r.emitidas.is_empty() {
+                    tracing::info!(facturas = r.emitidas.len(), "facturas de periodo emitidas");
+                }
+                for (cliente, error) in r.errores {
+                    tracing::warn!(cliente, error = %error, "no se pudo facturar el periodo");
+                }
+            }
+            Err(e) => tracing::warn!(error = %e, "fallo al cerrar los periodos de facturación"),
         }
     }
 }

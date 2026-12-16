@@ -1027,3 +1027,87 @@ pub async fn direccion_de_envio_preferida(
     .await?;
     Ok(fila.map(|f| f.0))
 }
+
+/// Condiciones de cobro y de facturación de un cliente (RF-124, RN-12, RN-23; PI-63, PI-103).
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaCondicionesCobro {
+    pub cliente_id: u64,
+    pub modalidad_pago: String,
+    pub periodo_facturacion: String,
+    pub vencimiento_dias: u16,
+    pub dia_cobro: Option<u8>,
+    pub acumulado_autorizado_por: Option<u64>,
+}
+
+const SELECT_CONDICIONES: &str = "SELECT id AS cliente_id, CAST(modalidad_pago AS CHAR) AS modalidad_pago, \
+     CAST(periodo_facturacion AS CHAR) AS periodo_facturacion, vencimiento_dias, dia_cobro, \
+     acumulado_autorizado_por FROM terceros_cliente";
+
+/// Condiciones de cobro de un cliente; con `bloquear`, la fila queda bloqueada.
+pub async fn condiciones_cobro(
+    conexion: &mut MySqlConnection,
+    cliente_id: u64,
+    bloquear: bool,
+) -> Resultado<Option<FilaCondicionesCobro>> {
+    let mut consulta = QueryBuilder::new(SELECT_CONDICIONES);
+    consulta.push(" WHERE id = ").push_bind(cliente_id);
+    if bloquear {
+        consulta.push(" FOR UPDATE");
+    }
+    Ok(consulta
+        .build_query_as::<FilaCondicionesCobro>()
+        .fetch_optional(conexion)
+        .await?)
+}
+
+/// Condiciones de los clientes de alta que pagan de forma acumulada o a plazos.
+pub async fn clientes_con_cobro_periodico(
+    conexion: &mut MySqlConnection,
+) -> Resultado<Vec<FilaCondicionesCobro>> {
+    let mut consulta = QueryBuilder::new(SELECT_CONDICIONES);
+    consulta
+        .push(" WHERE estado = 'alta' AND modalidad_pago IN ('acumulado', 'plazos') ORDER BY id");
+    Ok(consulta
+        .build_query_as::<FilaCondicionesCobro>()
+        .fetch_all(conexion)
+        .await?)
+}
+
+/// Guarda las condiciones de cobro de un cliente.
+pub async fn guardar_condiciones_cobro(
+    conexion: &mut MySqlConnection,
+    c: &FilaCondicionesCobro,
+    usuario_id: u64,
+) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE terceros_cliente SET modalidad_pago = ?, periodo_facturacion = ?, \
+         vencimiento_dias = ?, dia_cobro = ?, acumulado_autorizado_por = ?, \
+         actualizado_en = UTC_TIMESTAMP(3), actualizado_por = ? WHERE id = ?",
+    )
+    .bind(&c.modalidad_pago)
+    .bind(&c.periodo_facturacion)
+    .bind(c.vencimiento_dias)
+    .bind(c.dia_cobro)
+    .bind(c.acumulado_autorizado_por)
+    .bind(usuario_id)
+    .bind(c.cliente_id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+/// Dirección de facturación de un cliente: la predeterminada de facturación; si no la tiene, la
+/// primera de facturación; y si tampoco, la primera que tenga.
+pub async fn direccion_de_facturacion_preferida(
+    conexion: &mut MySqlConnection,
+    cliente_id: u64,
+) -> Resultado<Option<u64>> {
+    let fila: Option<(u64,)> = sqlx::query_as(
+        "SELECT direccion_id FROM terceros_cliente_direccion WHERE cliente_id = ? \
+         ORDER BY (tipo = 'facturacion') DESC, predeterminada DESC, id LIMIT 1",
+    )
+    .bind(cliente_id)
+    .fetch_optional(conexion)
+    .await?;
+    Ok(fila.map(|f| f.0))
+}
