@@ -115,9 +115,18 @@ if (-not $SinCortafuegos) {
 
 # --- 3. Direccion para las aplicaciones --------------------------------------------------------
 $nombre = $env:COMPUTERNAME.ToLower()
-$ips = @(Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
-    Where-Object { $_.IPAddress -notmatch '^(127\.|169\.254\.)' -and $_.AddressState -eq 'Preferred' } |
+# Solo las conexiones de verdad (cable o wifi con puerta de enlace): fuera VirtualBox, Hyper-V,
+# Tailscale y demas adaptadores virtuales, que la app probaria en balde.
+$ips = @(Get-NetIPConfiguration -ErrorAction SilentlyContinue |
+    Where-Object { $_.IPv4DefaultGateway -and $_.NetAdapter.Status -eq 'Up' } |
+    ForEach-Object { $_.IPv4Address } |
+    Where-Object { $_.IPAddress -notmatch '^(127\.|169\.254\.)' } |
     Sort-Object InterfaceMetric | Select-Object -ExpandProperty IPAddress)
+if (-not $ips) {
+    $ips = @(Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+        Where-Object { $_.IPAddress -notmatch '^(127\.|169\.254\.)' -and $_.AddressState -eq 'Preferred' } |
+        Sort-Object InterfaceMetric | Select-Object -ExpandProperty IPAddress)
+}
 $servidores = @("http://${nombre}:$puertoApi") + @($ips | ForEach-Object { "http://${_}:$puertoApi" })
 $json = @{ servidores = $servidores } | ConvertTo-Json
 $anterior = if (Test-Path $conexion) { Get-Content $conexion -Raw } else { $null }
@@ -151,7 +160,7 @@ if (-not $SinApp -and (Test-Path $app)) { Start-Process $app }
 Write-Host ''
 Write-Host 'Listo. Desde otro equipo de la misma red:'
 foreach ($s in $servidores) { Write-Host "  App (pantalla Servidor): $s" }
-$destino = if ($ips.Count -gt 0) { $ips[0] } else { $nombre }
+$destino = if ($ips.Count -gt 0) { ($ips -join ' o ') + ' (la de su red)' } else { $nombre }
 $sftp = Read-Env 'AMASON_SFTP_DIRECCION'
 if ($sftp -ne 'no') { Write-Host "  SFTP (FileZilla, WinSCP): $destino, puerto $(($sftp -split ':')[-1]), con el correo y la contrasena de amaSon" }
 Write-Host "  Correo (Thunderbird): $destino, IMAP $(((Read-Env 'AMASON_BUZON_IMAP') -split ':')[-1]) y SMTP $(((Read-Env 'AMASON_BUZON_SMTP') -split ':')[-1]) con STARTTLS; acepta el certificado la primera vez"
