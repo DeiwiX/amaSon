@@ -3867,7 +3867,7 @@
           "correo"
         ],
         "summary": "Adjunta un fichero a un borrador (RF-93, PI-88).",
-        "description": "El fichero va tal cual en el cuerpo, con su tipo en `Content-Type`, y su nombre en la URL. Se\nguarda en la gestión documental. Un correo admite hasta 20 adjuntos y 25 MB en total\n(**[PROVISIONAL]**). Para enviar adjuntos se usa siempre un borrador.",
+        "description": "El fichero va tal cual en el cuerpo, con su tipo en `Content-Type`, y su nombre en la URL. Se\nguarda en la gestión documental. Un correo admite hasta 20 adjuntos y 25 MB en total (PI-88,\nvalidado el 16 dic 2026). Para enviar adjuntos se usa siempre un borrador.",
         "operationId": "adjuntar",
         "parameters": [
           {
@@ -7403,7 +7403,7 @@
           "docs"
         ],
         "summary": "Vacía la papelera de los departamentos en los que se puede eliminar (permiso\n`docs.documentos_eliminar`; P-08).",
-        "description": "Sin `todo`, solo elimina lo que ya ha cumplido el plazo de recuperación. Nada se borra solo\n(RN-18): **[PROVISIONAL]** hasta aclarar PI-93.",
+        "description": "Sin `todo`, solo elimina lo que ya ha cumplido el plazo de recuperación. Nada se borra solo\n(RN-18): la papelera se vacía a mano (decisión del 16 dic 2026, PI-93).",
         "operationId": "vaciar_papelera",
         "parameters": [
           {
@@ -15175,7 +15175,7 @@
               "string",
               "null"
             ],
-            "description": "Dirección a la que le escriben desde fuera, cuando el correo sale por una cuenta real\n(`AMASON_CORREO_CUENTA`). Si no viene, desde fuera se usa `direccion`.\n**[PROPUESTA]** (PI-86).",
+            "description": "Dirección a la que le escriben desde fuera, cuando el correo sale por una cuenta real\n(`AMASON_CORREO_CUENTA`). Si no viene, desde fuera se usa `direccion`.\nCorreo con el exterior decidido el 16 dic 2026 (PI-86).",
             "example": "amason.erp+ana.lopez@gmail.com"
           },
           "no_leidos": {

@@ -838,6 +838,26 @@ CREATE TABLE IF NOT EXISTS correo_salida (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='Cola de envío por SMTP de los correos a direcciones de fuera (colaboradores validados y contactos de confianza): se reintenta hasta que sale, para no perder ninguno (RNF-08). [PROPUESTA] No estaba en el modelo: el envío real lo pidió el usuario el 14 dic 2026.';
 
+CREATE TABLE IF NOT EXISTS correo_entrega (
+    id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',
+    mensaje_id                   BIGINT UNSIGNED NOT NULL COMMENT 'Copia en «enviados» del remitente.',
+    destinatarios                LONGTEXT NOT NULL COMMENT 'Direcciones de dentro (trabajadores y buzones de departamento) a las que se entrega.' CHECK (JSON_VALID(destinatarios)),
+    estado                       ENUM('pendiente','entregado','error') NOT NULL DEFAULT 'pendiente' COMMENT 'Situación.',
+    intentos                     SMALLINT NOT NULL DEFAULT 0 COMMENT 'Intentos hechos.',
+    proximo_intento              DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Cuándo se vuelve a intentar.',
+    ultimo_error                 VARCHAR(500) NULL COMMENT 'Respuesta del servidor SMTP en el último fallo.',
+    entregado_en                 DATETIME(3) NULL COMMENT 'Cuándo lo entregó el servidor SMTP propio.',
+    creado_en                    DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Alta del registro (UTC).',
+    creado_por                   BIGINT UNSIGNED NULL COMMENT 'Usuario que lo creó (sin FK: lo audita nucleo_auditoria).',
+    actualizado_en               DATETIME(3) NULL COMMENT 'Última modificación (UTC).',
+    actualizado_por              BIGINT UNSIGNED NULL COMMENT 'Usuario de la última modificación.',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_correo_entrega_mensaje_id (mensaje_id),
+    KEY ix_correo_entrega_1 (estado, proximo_intento),
+    CONSTRAINT fk_correo_entrega_mensaje_id FOREIGN KEY (mensaje_id) REFERENCES correo_mensaje (id) ON DELETE CASCADE ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='Cola de entrega por SMTP del correo entre trabajadores enviado desde la aplicación: el servidor SMTP propio deja la copia en cada buzón; se reintenta hasta entregarlo (RNF-17, RNF-08). Decisión del Product Owner del 16 dic 2026.';
+
 CREATE TABLE IF NOT EXISTS correo_regla (
     id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',
     buzon_id                     BIGINT UNSIGNED NULL COMMENT 'Nulo = regla global.',

@@ -1301,7 +1301,7 @@ pub async fn consultar_papelera(
 /// `docs.documentos_eliminar`; P-08).
 ///
 /// Sin `todo`, solo elimina lo que ya ha cumplido el plazo de recuperación. Nada se borra solo
-/// (RN-18): **[PROVISIONAL]** hasta aclarar PI-93.
+/// (RN-18): la papelera se vacía a mano (decisión del 16 dic 2026, PI-93).
 #[utoipa::path(
     post,
     path = "/api/v1/docs/papelera/vaciar",

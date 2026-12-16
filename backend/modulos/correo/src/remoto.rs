@@ -3,7 +3,7 @@
 //! Casos de uso para el servidor POP3 e IMAP del crate `pop3imap`, que solo traduce el
 //! protocolo: aquí se comprueban los permisos (`correo.mi_buzon_usar`, como en la aplicación) y
 //! se reutilizan las mismas operaciones que la API (marcar, mover, papelera). Solo se ofrece el
-//! buzón personal; **[PROPUESTA]** los de departamento quedan para más adelante.
+//! buzón personal, no los de departamento (RF-93, validado por el Product Owner el 16 dic 2026).
 //!
 //! Enviar desde el programa (SMTP de envío) solo lo puede quien tiene `correo.programa_enviar`
 //! (administración, superadministración y jefes de departamento, pedido del usuario el 14 dic 2026), y con las mismas
@@ -61,7 +61,7 @@ impl CorreoLeido {
 
 /// Lee un correo que el programa entrega por SMTP. `destinatarios` son los del sobre
 /// (`RCPT TO`): los que figuran en `To` van en «para», los de `Cc` en «copia» y, si queda alguno
-/// (copia oculta), se rechaza: el buzón no guarda copias ocultas. **[PROPUESTA]**
+/// (copia oculta), se rechaza: el buzón no guarda copias ocultas (RF-93, validado el 16 dic 2026).
 pub fn leer_correo_de_programa(
     bruto: &[u8],
     destinatarios: &[String],

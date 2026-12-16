@@ -89,6 +89,7 @@ async fn el_canal_envia_los_avisos_al_momento() {
         ),
         cookies_seguras: true,
         correo_publico: None,
+        correo_interno: None,
     });
     let escucha = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await

@@ -28,7 +28,8 @@ El módulo `docs` (gestión documental: RF-02, RF-102, RF-103, RF-106) tiene sus
 `/api/v1/docs/...`: carpetas por departamento (el departamento propietario decide los permisos,
 P-16), documentos de cualquier formato con versiones, propiedades libres y vínculos con registros
 de otros módulos, búsqueda combinando esos filtros, descarga con comprobación de huella, papelera de
-7 días (`docs.papelera_dias`, PI-93) y eliminación definitiva manual (P-08, RN-18). Los ficheros se
+7 días (`docs.papelera_dias`, PI-93) y eliminación definitiva manual (P-08, RN-18): la papelera se
+vacía a mano con `POST /api/v1/docs/papelera/vaciar`, nada se borra solo (decisión del 16 dic 2026). Los ficheros se
 suben tal cual en el cuerpo de la petición (hasta 100 MiB) y se guardan en el directorio
 `AMASON_DOCS_DIRECTORIO` (por defecto `datos/documentos`), **[PROVISIONAL]** hasta el almacén MinIO
 (D-08). Otros módulos guardan y leen sus ficheros (los adjuntos del correo) con `docs::interfaz`.
@@ -81,19 +82,21 @@ abre solicitud. Los buzones de departamento (RF-93) los crea administración en
 `/api/v1/correo/buzones` y los usan los trabajadores del departamento con el parámetro `buzon`
 (o `desde` al escribir). Los adjuntos se suben a un borrador
 (`POST /api/v1/correo/borradores/{id}/adjuntos`) y se guardan en la gestión documental
-(`correo_adjunto` → `docs_documento`); hasta 20 por correo y 25 MB en total **[PROVISIONAL]**
-(PI-88). Se activan con
+(`correo_adjunto` → `docs_documento`); hasta 20 por correo y 25 MB en total
+(PI-88, validado por el Product Owner el 16 dic 2026). Se activan con
 `AMASON_MODULOS=ident,docs,terceros,puntos,correo`.
 
 **Correo con el exterior por SMTP, POP3 e IMAP** (`modulos/correo/src/salida.rs`, `entrada.rs`,
-`pop3.rs` e `imap.rs`). **[PROPUESTA]** Lo pidió el usuario el 14 dic 2026 y choca con PI-86 («el correo se
-simula»), así que es opcional: sin configurar, todo sigue simulado.
+`pop3.rs` e `imap.rs`). Lo pidió el usuario el 14 dic 2026 y el Product Owner decidió el 16 dic
+2026 que el correo debe poder hablar con el exterior (PI-86, RNF-18). Es opcional: sin configurar,
+el correo de fuera se simula con el formulario público.
 
 - *Salida (SMTP).* Lo que se escribe a un colaborador validado o a un contacto de confianza deja
   una fila en la cola `correo_salida` en la misma transacción del envío. El servidor la vacía cada
   `AMASON_CORREO_INTERVALO` segundos (30 por defecto): arma el correo estándar (MIME, con los
   adjuntos y el mismo `Message-ID` que en amaSón) y lo entrega a `AMASON_SMTP_SERVIDOR`. El sobre
-  solo lleva las direcciones de fuera; a los trabajadores se les entrega dentro. Si falla se
+  solo lleva las direcciones de fuera; a los trabajadores se les entrega por el SMTP propio (ver
+  más abajo). Si falla se
   reintenta con espera creciente (1, 2, 4… minutos, hasta una hora; 10 intentos
   **[PROVISIONAL]**); una respuesta 5xx lo deja en `error`. La copia de «enviados» trae
   `envio_externo` (`pendiente`, `enviado` o `error`).
@@ -106,8 +109,8 @@ simula»), así que es opcional: sin configurar, todo sigue simulado.
   servidor; lo que no es para amaSón, lo enviado por el propio amaSón (`Message-ID` `…@amason>`) y
   lo ilegible se deja allí. Máximo 30 MB por correo.
 - *Adjuntos de fuera.* Los de un colaborador validado se guardan en la gestión documental como los
-  de un borrador (hasta 20 y 25 MB en total, PI-88 **[PROVISIONAL]**; lo que sobra se avisa en el
-  texto). **[PROPUESTA]** Los de un remitente desconocido no se guardan mientras no se valide:
+  de un borrador (hasta 20 y 25 MB en total, PI-88; lo que sobra se avisa en el
+  texto). Los de un remitente desconocido no se guardan mientras no se valide:
   la solicitud lleva un aviso de cuántos traía (RNF-05, no meter ficheros de cualquiera).
 - *Servidores.* `AMASON_SMTP_*`, `AMASON_POP3_*` y `AMASON_IMAP_*`: `SERVIDOR`, `PUERTO`, `SEGURIDAD`
   (`ninguna`, `starttls` o `tls`), `USUARIO` y `CLAVE` (ver `despliegue/.env.example`). Sin
@@ -117,8 +120,8 @@ simula»), así que es opcional: sin configurar, todo sigue simulado.
   http://localhost:8025, donde se ve lo que sale y desde donde se puede simular lo que entra
   enviándole un correo por SMTP a una dirección de amaSón. `cargo run -p servidor -- correo` hace
   una pasada y termina, para probar la configuración.
-- *Una sola cuenta real* (`modulos/correo/src/publica.rs`, 15 dic 2026, **[PROPUESTA]** por
-  PI-86). Sin dominio propio, con `AMASON_CORREO_CUENTA` (por ejemplo una cuenta de Gmail) cada
+- *Una sola cuenta real* (`modulos/correo/src/publica.rs`, 15 dic 2026; se mantiene por decisión
+  del 16 dic 2026, PI-86). Sin dominio propio, con `AMASON_CORREO_CUENTA` (por ejemplo una cuenta de Gmail) cada
   buzón tiene una dirección pública `cuenta+etiqueta@…`, donde la etiqueta es lo que va antes de
   la arroba en su dirección interna (`ana.lopez@amason.example` → `cuenta+ana.lopez@gmail.com`).
   Lo que sale va «De:» la cuenta con el nombre de quien escribe y «Responder a:» su dirección
@@ -134,6 +137,25 @@ simula»), así que es opcional: sin configurar, todo sigue simulado.
   Lo mismo, con «[Sin destinatario]», el de un colaborador que no va a ningún buzón y el que llega
   a la cuenta pública con una etiqueta que no es de nadie. `AMASON_IMAP_CARPETA` admite varias
   carpetas separadas por comas (con Gmail, `INBOX,[Gmail]/Spam`).
+- *Filtro (RF-99, PI-88, validado el 16 dic 2026).* Puntuación al estilo de Gmail con umbral 4
+  (parámetro `correo.umbral_spam`) y reglas de `/api/v1/correo/reglas`. El spam de un desconocido
+  y el correo de un remitente automático (`no-reply@`, `noreply@`, `do-not-reply@`,
+  `mailer-daemon@`, `postmaster@`, `bounce…@`) que no es colaborador se descartan sin abrir
+  solicitud; solo queda un apunte en la auditoría, sin el texto.
+
+**El correo entre trabajadores viaja por SMTP** (`modulos/correo/src/interna.rs`, decisión del
+Product Owner del 16 dic 2026, RNF-17, RNF-18). Al enviar desde la aplicación (o al enviar un
+borrador), la copia de «enviados» se guarda al momento y los destinatarios de dentro quedan en la
+cola `correo_entrega` (migración `20261216120000`). Enseguida, y cada 30 segundos lo que quede,
+el servidor arma el correo estándar y lo entrega por un socket SMTP a su propio SMTP
+(`AMASON_BUZON_SMTP`), entrando con la cuenta de servicio `amason-entrega-interna`, cuya clave se
+genera en cada arranque, solo vive en memoria y solo se admite desde 127.0.0.1 o ::1. Al recibirlo
+(`DATA`), el SMTP deja la copia en el buzón de cada destinatario y marca la entrega como hecha.
+Los adjuntos viajan en el correo, pero cada copia enlaza el mismo documento (no se guardan dos
+veces). Si el SMTP no responde, el correo espera en la cola y se reintenta (RNF-08); una entrega
+repetida no duplica copias. Con `AMASON_BUZON_SMTP=no` el servidor lo avisa en el registro y deja
+las copias directamente en los buzones. Lo que llega desde un programa de correo ya viene por SMTP
+y se entrega al recibirlo. Prueba: `crates/api/tests/correo_entrega_smtp_real.rs`.
 
 **Usar el buzón con un programa de correo (POP3, IMAP y SMTP de envío)** (`crates/pop3imap`,
 RNF-17). El servidor abre un servidor POP3 (`AMASON_BUZON_POP3`, `127.0.0.1:1100` por defecto),
@@ -145,17 +167,18 @@ STLS/STARTTLS y, si se configuran, POP3S, IMAPS y SMTPS con TLS directo (`AMASON
 `AMASON_BUZON_IMAPS`, `AMASON_BUZON_SMTPS`). Sin certificado solo se admite escuchar en el propio equipo, y la contraseña
 nunca se acepta en claro desde otra máquina (RNF-05, ADR-0013).
 - IMAP muestra Entrada, Enviados, Borradores, Archivo, Spam y Papelera; marcar leído o destacado y
-  mover entre carpetas se guarda en amaSón. Borrar manda a la papelera; la papelera no se vacía
-  (RNF-08).
+  mover entre carpetas se guarda en amaSón. Borrar manda a la papelera; la papelera del correo no
+  se vacía desde el programa (RNF-08).
 - POP3 da la entrada; `DELE` la manda a la papelera al salir.
 - *Enviar desde el programa* (`smtp.rs`): solo con el permiso `correo.programa_enviar`
   (administración, superadministración y jefes de departamento, pedido del usuario el 14 dic 2026); los demás escriben
   desde la aplicación. Se entra con `AUTH PLAIN` o `AUTH LOGIN`, solo se envía desde la propia
   dirección y valen las mismas reglas de destinatarios que en la aplicación (RF-95, RF-96): el
   correo queda en «enviados» y, si va fuera, sale por `AMASON_SMTP_*`. La copia que el programa
-  guarda después en «Enviados» por IMAP no se duplica. **[PROPUESTA]** No se admite copia oculta
-  (CCO): se rechaza en lugar de enviarla como copia visible.
-- **[PROPUESTA]** Solo el buzón personal (los de departamento siguen en la web) y no se admiten
+  guarda después en «Enviados» por IMAP no se duplica. No se admite copia oculta (CCO): se
+  rechaza en lugar de enviarla como copia visible (validado el 16 dic 2026).
+- Solo el buzón personal, los de departamento siguen en la web (validado el 16 dic 2026).
+  **[PROPUESTA]** No se admiten
   `APPEND` (salvo esa copia en «Enviados») ni `COPY`. Los UID de IMAP salen de las columnas `correo_buzon.siguiente_uid` y
   `correo_mensaje.uid_imap` (migración `20261214200000`).
 - Para probar: Thunderbird u otro programa con servidor `127.0.0.1`, puerto 1430 (IMAP) o 1100

@@ -25,6 +25,7 @@ fn estado_sin_bd() -> EstadoApp {
         }]),
         cookies_seguras: true,
         correo_publico: None,
+        correo_interno: None,
     }
 }
 

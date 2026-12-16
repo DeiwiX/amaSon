@@ -117,8 +117,22 @@ async fn servir(cfg: Configuracion) -> Resultado<()> {
         }
     }
 
+    // El correo entre trabajadores enviado desde la aplicación viaja por el SMTP propio
+    // (decisión del 16 dic 2026, `correo::interna`).
+    let mut correo_interno = None;
     if cfg.modulos_activos.iter().any(|m| m == correo::CODIGO) {
-        arrancar_buzones(&cfg, pool.clone()).await?;
+        correo_interno = arrancar_buzones(&cfg, pool.clone()).await?;
+        match &correo_interno {
+            Some(entrega) => {
+                tracing::info!(smtp = %entrega.direccion(), "el correo interno de la aplicación se entrega por el SMTP propio");
+                let servicio = correo::servicio::ServicioCorreo::new(pool.clone())
+                    .con_entrega_interna(Some(entrega.clone()));
+                tokio::spawn(repetir_entrega_interna(servicio));
+            }
+            None => tracing::warn!(
+                "sin el SMTP propio (AMASON_BUZON_SMTP): el correo interno de la aplicación se deja directamente en los buzones"
+            ),
+        }
     }
 
     // Acceso SFTP a la gestión documental (RF-141, PI-117), con las mismas reglas que la API.
@@ -162,6 +176,7 @@ async fn servir(cfg: Configuracion) -> Resultado<()> {
         modulos: Arc::new(modulos),
         cookies_seguras: cfg.entorno != Entorno::Desarrollo,
         correo_publico: cuenta_publica(&cfg)?,
+        correo_interno,
     };
     let oyente = tokio::net::TcpListener::bind(cfg.direccion)
         .await
@@ -220,7 +235,13 @@ fn nombres_del_equipo() -> Vec<String> {
 /// Servidor POP3 e IMAP para que los trabajadores lean su buzón con su programa de correo
 /// (RNF-17). Un puerto que no se puede abrir (ocupado por otro programa) se avisa en el
 /// registro, sin parar el resto del servidor.
-async fn arrancar_buzones(cfg: &Configuracion, pool: PoolBd) -> Resultado<()> {
+///
+/// Devuelve la entrega por SMTP del correo de la aplicación si el SMTP sin TLS directo
+/// (`AMASON_BUZON_SMTP`) ha quedado escuchando.
+async fn arrancar_buzones(
+    cfg: &Configuracion,
+    pool: PoolBd,
+) -> Resultado<Option<Arc<correo::interna::EntregaInterna>>> {
     let b = &cfg.buzones;
     let tls = match &b.tls {
         Some((certificado, clave)) => {
@@ -234,11 +255,11 @@ async fn arrancar_buzones(cfg: &Configuracion, pool: PoolBd) -> Resultado<()> {
         }
         None => None,
     };
-    let servidor = pop3imap::ServidorBuzones::new(
-        pool,
-        docs::almacen::Almacen::new(cfg.directorio_documentos.clone()),
-        tls,
-    );
+    let almacen = docs::almacen::Almacen::new(cfg.directorio_documentos.clone());
+    let clave = correo::interna::ClaveEntrega::nueva()?;
+    let servidor =
+        pop3imap::ServidorBuzones::new(pool, almacen.clone(), tls).con_entrega(clave.clone());
+    let mut entrega = None;
     use pop3imap::Protocolo::{Imap, Pop3, Smtp};
     for (direccion, protocolo, tls_directo) in [
         (b.pop3, Pop3, false),
@@ -252,6 +273,14 @@ async fn arrancar_buzones(cfg: &Configuracion, pool: PoolBd) -> Resultado<()> {
         match tokio::net::TcpListener::bind(direccion).await {
             Ok(oyente) => {
                 tracing::info!(%direccion, ?protocolo, tls_directo, "buzones para programas de correo escuchando");
+                if protocolo == Smtp && !tls_directo {
+                    let local = oyente.local_addr().unwrap_or(direccion);
+                    entrega = Some(Arc::new(correo::interna::EntregaInterna::new(
+                        local,
+                        &clave,
+                        almacen.clone(),
+                    )));
+                }
                 tokio::spawn(servidor.clone().servir(oyente, protocolo, tls_directo));
             }
             Err(e) => {
@@ -259,7 +288,25 @@ async fn arrancar_buzones(cfg: &Configuracion, pool: PoolBd) -> Resultado<()> {
             }
         }
     }
-    Ok(())
+    Ok(entrega)
+}
+
+/// Cada cuánto se reintenta la entrega del correo interno que no salió al enviarlo.
+const INTERVALO_ENTREGA_INTERNA: Duration = Duration::from_secs(30);
+
+/// Reintenta cada poco la entrega por SMTP del correo interno que se quedó en la cola (por
+/// ejemplo, si se envió mientras el SMTP propio aún arrancaba). Nada se pierde (RNF-08).
+async fn repetir_entrega_interna(servicio: correo::servicio::ServicioCorreo) {
+    let mut reloj = tokio::time::interval(INTERVALO_ENTREGA_INTERNA);
+    reloj.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        reloj.tick().await;
+        match servicio.entregar_cola_interna().await {
+            Ok(r) if r == Default::default() => {}
+            Ok(r) => tracing::info!(resumen = ?r, "cola de entrega interna por SMTP"),
+            Err(e) => tracing::warn!(error = %e, "fallo al entregar la cola interna por SMTP"),
+        }
+    }
 }
 
 /// Cuenta real por la que entra y sale el correo de fuera (`AMASON_CORREO_CUENTA`), si la hay.

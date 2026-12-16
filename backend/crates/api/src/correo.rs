@@ -76,7 +76,9 @@ pub fn rutas(limites: &LimitesPeticiones) -> Router<EstadoApp> {
 }
 
 fn servicio(estado: &EstadoApp) -> ServicioCorreo {
-    ServicioCorreo::new(estado.pool.clone()).con_cuenta_publica(estado.correo_publico.clone())
+    ServicioCorreo::new(estado.pool.clone())
+        .con_cuenta_publica(estado.correo_publico.clone())
+        .con_entrega_interna(estado.correo_interno.clone())
 }
 
 /// Un identificador que no es un número no puede existir: 404, no 400.
@@ -97,7 +99,7 @@ pub enum CarpetaApi {
     Entrada,
     Enviados,
     Borradores,
-    /// Correo quitado de la entrada o de enviados sin borrarlo ([PROPUESTA], PI-88).
+    /// Correo quitado de la entrada o de enviados sin borrarlo (RF-93, validado el 16 dic 2026).
     Archivo,
     /// Correo externo que el filtro considera spam (RF-99).
     Spam,
@@ -138,7 +140,7 @@ pub struct BuzonApi {
     pub direccion: String,
     /// Dirección a la que le escriben desde fuera, cuando el correo sale por una cuenta real
     /// (`AMASON_CORREO_CUENTA`). Si no viene, desde fuera se usa `direccion`.
-    /// **[PROPUESTA]** (PI-86).
+    /// Correo con el exterior decidido el 16 dic 2026 (PI-86).
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(example = "amason.erp+ana.lopez@gmail.com")]
     pub direccion_externa: Option<String>,
@@ -1384,8 +1386,7 @@ pub async fn cambiar_estado_buzon(
 // Adjuntos (guardados en la gestión documental)
 // ---------------------------------------------------------------------------------------------
 
-/// Tamaño máximo de una subida de adjunto: el total que admite un correo
-/// (**[PROVISIONAL]**, PI-88).
+/// Tamaño máximo de una subida de adjunto: el total que admite un correo (PI-88).
 pub const LIMITE_ADJUNTO: usize = MAXIMO_ADJUNTOS_BYTES as usize;
 
 /// Datos de un adjunto que se sube.
@@ -1401,8 +1402,8 @@ pub struct ConsultaAdjunto {
 /// Adjunta un fichero a un borrador (RF-93, PI-88).
 ///
 /// El fichero va tal cual en el cuerpo, con su tipo en `Content-Type`, y su nombre en la URL. Se
-/// guarda en la gestión documental. Un correo admite hasta 20 adjuntos y 25 MB en total
-/// (**[PROVISIONAL]**). Para enviar adjuntos se usa siempre un borrador.
+/// guarda en la gestión documental. Un correo admite hasta 20 adjuntos y 25 MB en total (PI-88,
+/// validado el 16 dic 2026). Para enviar adjuntos se usa siempre un borrador.
 #[utoipa::path(
     post,
     path = "/api/v1/correo/borradores/{id}/adjuntos",

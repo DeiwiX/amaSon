@@ -425,12 +425,18 @@ pub(crate) async fn hilo_de_respuesta(
 
 /// Comprueba los destinatarios y guarda el correo: una copia en «enviados» del remitente y otra
 /// en «entrada» de cada trabajador destinatario. Devuelve el identificador de la primera.
+///
+/// Con `por_smtp` (envío desde la aplicación con el SMTP propio en marcha, [`crate::interna`]),
+/// las copias de los destinatarios de dentro no se guardan aquí: quedan en la cola de entrega y
+/// las deja en cada buzón el servidor SMTP propio al recibir el correo (decisión del Product
+/// Owner del 16 dic 2026, «el correo viaja por SMTP»).
 pub(crate) async fn entregar(
     tx: &mut MySqlConnection,
     matriz: &MatrizPermisos,
     actor: &Sujeto,
     envio: &Envio<'_>,
     lista: Vec<(&'static str, String)>,
+    por_smtp: bool,
 ) -> Result<u64, Fallo> {
     // A quién va: trabajadores y buzones de departamento (se les entrega) o externos admitidos
     // (queda en «enviados»).
@@ -512,6 +518,7 @@ pub(crate) async fn entregar(
         repo::encolar_salida(tx, enviado, &externos, momento, actor.usuario_id).await?;
     }
 
+    let mut internos: Vec<String> = Vec::new();
     for (_, direccion, para) in &entregas {
         let buzon = match para {
             Para::Trabajador(t) => asegurar_buzon(tx, t, actor.usuario_id).await?,
@@ -523,29 +530,75 @@ pub(crate) async fn entregar(
                 ErrorNucleo::Conflicto(format!("el buzón de {direccion} no está activo")).into(),
             );
         }
-        let copia = repo::crear_mensaje(
+        if por_smtp {
+            internos.push(direccion.clone());
+            continue;
+        }
+        copiar_en_buzon(
             tx,
-            &DatosMensaje {
+            &CopiaRecibida {
                 buzon_id: buzon.id,
-                sentido: ENTRANTE,
                 message_id: &message_id,
                 hilo_id: &hilo,
                 asunto: envio.asunto,
                 cuerpo: envio.cuerpo,
                 momento,
-                carpeta: Carpeta::Entrada.como_texto(),
-                leido: false,
-                puntuacion_spam: None,
+                participantes: &participantes,
+                adjuntos: envio.adjuntos,
                 creado_por: Some(actor.usuario_id),
             },
         )
         .await?;
-        repo::crear_participantes(tx, copia, &participantes).await?;
-        for documento in envio.adjuntos {
-            repo::crear_adjunto(tx, copia, *documento).await?;
-        }
+    }
+    // Lo que va a trabajadores y buzones de departamento lo entrega el SMTP propio.
+    if !internos.is_empty() {
+        repo::encolar_entrega(tx, enviado, &internos, momento, actor.usuario_id).await?;
     }
     Ok(enviado)
+}
+
+/// Copia de un correo que se deja en la bandeja de entrada de un buzón de dentro.
+pub(crate) struct CopiaRecibida<'a> {
+    pub buzon_id: u64,
+    pub message_id: &'a str,
+    pub hilo_id: &'a str,
+    pub asunto: &'a str,
+    pub cuerpo: &'a str,
+    pub momento: DateTime<Utc>,
+    /// (papel, dirección, nombre), como en la copia de «enviados».
+    pub participantes: &'a [(&'a str, &'a str, Option<&'a str>)],
+    /// Documentos adjuntos: la copia los enlaza, sin duplicar el fichero.
+    pub adjuntos: &'a [u64],
+    pub creado_por: Option<u64>,
+}
+
+/// Deja la copia en «entrada» del buzón, con sus participantes y adjuntos.
+pub(crate) async fn copiar_en_buzon(
+    tx: &mut MySqlConnection,
+    copia: &CopiaRecibida<'_>,
+) -> Resultado<u64> {
+    let id = repo::crear_mensaje(
+        tx,
+        &DatosMensaje {
+            buzon_id: copia.buzon_id,
+            sentido: ENTRANTE,
+            message_id: copia.message_id,
+            hilo_id: copia.hilo_id,
+            asunto: copia.asunto,
+            cuerpo: copia.cuerpo,
+            momento: copia.momento,
+            carpeta: Carpeta::Entrada.como_texto(),
+            leido: false,
+            puntuacion_spam: None,
+            creado_por: copia.creado_por,
+        },
+    )
+    .await?;
+    repo::crear_participantes(tx, id, copia.participantes).await?;
+    for documento in copia.adjuntos {
+        repo::crear_adjunto(tx, id, *documento).await?;
+    }
+    Ok(id)
 }
 
 /// Reglas activas del filtro. Las que no se entienden se ignoran (ver [`filtro::Condicion`]).
@@ -699,9 +752,10 @@ impl ServicioCorreo {
             adjuntos: &[],
             admitido: None,
         };
-        match entregar(&mut tx, &matriz, actor, &envio, lista).await {
+        match entregar(&mut tx, &matriz, actor, &envio, lista, self.por_smtp()).await {
             Ok(id) => {
                 tx.commit().await?;
+                self.despachar_entregas();
                 Ok(id)
             }
             Err(Fallo::Denegado(p)) => Err(denegar_envio(tx, actor, p).await),
@@ -775,6 +829,7 @@ impl ServicioCorreo {
             actor,
             &envio,
             vec![("para", email.clone())],
+            self.por_smtp(),
         )
         .await
         {
@@ -817,9 +872,9 @@ impl ServicioCorreo {
     /// Como [`Self::recibir_externo_con`], con los adjuntos del correo, que se guardan en la
     /// gestión documental (`almacen`) si el correo se entrega en un buzón. Se guardan como
     /// mucho [`MAXIMO_ADJUNTOS`] ficheros y [`MAXIMO_ADJUNTOS_BYTES`] en total
-    /// (**[PROVISIONAL]**, PI-88); lo que no cabe se avisa al final del texto.
+    /// (PI-88); lo que no cabe se avisa al final del texto.
     ///
-    /// **[PROPUESTA]** Los de un remitente no registrado no se guardan: la solicitud solo dice
+    /// Los de un remitente no registrado no se guardan (PI-88, validado el 16 dic 2026): la solicitud solo dice
     /// cuántos traía. Así nada de un desconocido entra en la gestión documental sin que alguien
     /// haya aceptado antes la solicitud (RF-98).
     pub async fn recibir_externo_con_adjuntos(
@@ -898,6 +953,15 @@ impl ServicioCorreo {
             } else {
                 Recepcion::Spam
             });
+        }
+        // Un remitente automático (no-reply@…) no puede contestar: no abre solicitud.
+        if !registrado && filtro::remitente_automatico(&remitente) {
+            descartar_externo(
+                tx,
+                json!({ "motivo": "remitente_automatico", "email": remitente }),
+            )
+            .await?;
+            return Ok(Recepcion::Descartado);
         }
         let traidos = adjuntos.map_or(0, |(a, _)| a.len());
         if !registrado {

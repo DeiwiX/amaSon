@@ -12,16 +12,16 @@
 //! - Los correos que amaSón ha enviado (su `Message-ID` termina en `@amason>`) no se recogen,
 //!   aunque el servidor de pruebas los guarde en la misma cuenta.
 //! - Los adjuntos se guardan en la gestión documental, como los de los borradores, con los
-//!   mismos límites **[PROVISIONAL]** (PI-88): 20 ficheros y 25 MB. Lo que no cabe se avisa en
-//!   el texto. **[PROPUESTA]** Los de un remitente no registrado no se guardan: la solicitud
-//!   solo dice cuántos traía, hasta que se acepte (RF-98).
+//!   mismos límites (PI-88, validados el 16 dic 2026): 20 ficheros y 25 MB. Lo que no cabe se
+//!   avisa en el texto. Los de un remitente no registrado no se guardan: la solicitud solo dice
+//!   cuántos traía, hasta que se acepte (RF-98).
 //!
 //! Con una sola cuenta real ([`crate::publica`]) el destinatario sale de la etiqueta tras el
 //! «+» de la dirección (`cuenta+ana@…` va al buzón de `ana@…`).
 //!
-//! **[PROPUESTA]** Lo pidió el usuario el 14 dic 2026 y choca con PI-86 («el correo se simula»):
-//! sin `AMASON_POP3_SERVIDOR` ni `AMASON_IMAP_SERVIDOR` el correo de fuera solo entra por el
-//! formulario público.
+//! Lo pidió el usuario el 14 dic 2026 y el Product Owner decidió el 16 dic 2026 que el correo debe
+//! poder hablar con el exterior (PI-86): sin `AMASON_POP3_SERVIDOR` ni `AMASON_IMAP_SERVIDOR` el
+//! correo de fuera solo entra por el formulario público.
 
 use std::collections::HashSet;
 

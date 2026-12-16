@@ -990,9 +990,9 @@ impl ServicioDocs {
     /// `docs.documentos_eliminar`; P-08). Sin `todo`, solo elimina lo que ya ha cumplido el
     /// plazo de recuperación; con `todo`, también lo que aún está en plazo.
     ///
-    /// **[PROVISIONAL] (RN-18, PI-93):** PI-93 dice que lo eliminado se borra al cabo de una
-    /// semana, pero RN-18 prohíbe automatizar el borrado de archivos. Mientras no se aclare,
-    /// nada se borra solo: el vaciado lo hace a mano quien puede eliminar.
+    /// **La papelera se vacía a mano** (decisión del Product Owner del 16 dic 2026, PI-93 y RN-18):
+    /// lo eliminado se puede recuperar durante una semana, pero nada se borra solo al cumplirse
+    /// el plazo; el vaciado lo hace a mano quien puede eliminar.
     pub async fn vaciar_papelera(&self, actor: &Sujeto, todo: bool) -> Resultado<Vaciado> {
         let mut tx = self.pool.begin().await?;
         let p = Permisos::leer(&mut tx).await?;

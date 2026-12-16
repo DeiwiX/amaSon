@@ -1,14 +1,15 @@
 # Correo real con el exterior usando una cuenta de Gmail
 
-> **Se mantiene (16 dic 2026) [PROVISIONAL · PI-86].** El cliente exige correo interno sin
-> servicios externos ni de pago (RNF-18, ADR-0016). El correo entre trabajadores es interno y no
-> pasa por Gmail; el Product Owner decidió mantener esta cuenta gratuita solo para el correo con el
-> exterior. Si el cliente no la acepta, basta con quitar `AMASON_CORREO_CUENTA`, `AMASON_SMTP_*` y
-> `AMASON_IMAP_*` del `.env`: el correo de fuera vuelve a ser el formulario público.
+> **Decidido (16 dic 2026, PI-86).** El correo debe poder hablar con el exterior: el Product Owner
+> mantiene esta cuenta gratuita solo para el correo con el exterior. El cliente exige correo
+> interno sin servicios externos ni de pago (RNF-18, ADR-0016): el correo entre trabajadores no
+> pasa por Gmail y viaja por el SMTP propio del servidor. Si algún día hubiera que quitarla, basta
+> con borrar `AMASON_CORREO_CUENTA`, `AMASON_SMTP_*` y `AMASON_IMAP_*` del `.env`: el correo de
+> fuera vuelve a ser el formulario público.
 
 Guía para que el correo de amaSón entre y salga de verdad por Internet **sin pagar nada**
-(RF-95, RF-96, RF-98, RNF-17). **[PROPUESTA]**: choca con PI-86 («el correo se simula para la
-entrega»), anotado en §10 de los requisitos. Sin esta configuración todo sigue simulado.
+(RF-95, RF-96, RF-98, RNF-17). Sin esta configuración el correo con el exterior se simula con el
+formulario público «Escribir a amaSón».
 
 ## Cómo funciona
 

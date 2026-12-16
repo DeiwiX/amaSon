@@ -399,6 +399,16 @@ tabla("correo", "correo_salida", "Cola de envío por SMTP de los correos a direc
        "enviado_en FECHAHORA? // Cuándo lo aceptó el servidor SMTP."],
       indices=["estado, proximo_intento"])
 
+tabla("correo", "correo_entrega", "Cola de entrega por SMTP del correo entre trabajadores enviado desde la aplicación: el servidor SMTP propio deja la copia en cada buzón; se reintenta hasta entregarlo (RNF-17, RNF-08). Decisión del Product Owner del 16 dic 2026.", "RF-95, RF-100, RNF-17, RNF-08",
+      ["mensaje_id ID uk fk=correo_mensaje:cascade // Copia en «enviados» del remitente.",
+       "destinatarios JSON // Direcciones de dentro (trabajadores y buzones de departamento) a las que se entrega.",
+       "estado ENUM('pendiente','entregado','error') def='pendiente' // Situación.",
+       "intentos SMALLINT def=0 // Intentos hechos.",
+       "proximo_intento FECHAHORA def=CURRENT_TIMESTAMP(3) // Cuándo se vuelve a intentar.",
+       "ultimo_error VARCHAR(500)? // Respuesta del servidor SMTP en el último fallo.",
+       "entregado_en FECHAHORA? // Cuándo lo entregó el servidor SMTP propio."],
+      indices=["estado, proximo_intento"])
+
 tabla("correo", "correo_regla", "Reglas de filtrado y antispam al estilo Gmail (PI-88): globales o de un buzón.", "RF-99",
       ["buzon_id ID? fk=correo_buzon:cascade // Nulo = regla global.",
        "nombre VARCHAR(100)",
