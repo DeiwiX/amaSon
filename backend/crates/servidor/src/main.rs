@@ -52,6 +52,7 @@ fn registrar_modulos() -> Resultado<RegistroModulos> {
     registro.registrar(envios::ModuloEnvios)?;
     registro.registrar(marketplace::ModuloMarketplace)?;
     registro.registrar(rrhh::ModuloRrhh)?;
+    registro.registrar(flota::ModuloFlota)?;
     // xtask:modulos (no borrar: `cargo xtask nuevo-modulo` añade aquí los módulos nuevos)
     Ok(registro)
 }
@@ -171,6 +172,14 @@ async fn servir(cfg: Configuracion) -> Resultado<()> {
         tracing::info!(direccion = %dir, "consola Telnet de diagnóstico (solo lectura) escuchando");
     }
 
+    let eventos = BusEventos::new(256);
+    // Aviso a Logística de las próximas revisiones e ITV de la flota (RF-137).
+    if cfg.modulos_activos.iter().any(|m| m == flota::CODIGO) {
+        tokio::spawn(repetir_avisos_flota(
+            flota::servicio::ServicioFlota::new(pool.clone()),
+            eventos.clone(),
+        ));
+    }
     // Avisos de Logística al Marketplace por HTTP firmado (RF-144, ADR-0018, [PROVISIONAL ·
     // PI-122]). Sin clave configurada, una al azar: vale porque emisor y receptor son este mismo
     // servidor. Sin dirección, la de este servidor si el Marketplace está activo.
@@ -219,7 +228,7 @@ async fn servir(cfg: Configuracion) -> Resultado<()> {
 
     let estado = EstadoApp {
         pool,
-        eventos: BusEventos::new(256),
+        eventos,
         modulos: Arc::new(modulos),
         cookies_seguras: cfg.entorno != Entorno::Desarrollo,
         correo_publico: cuenta_publica(&cfg)?,
@@ -357,6 +366,32 @@ async fn repetir_entrega_interna(servicio: correo::servicio::ServicioCorreo) {
             Ok(r) if r == Default::default() => {}
             Ok(r) => tracing::info!(resumen = ?r, "cola de entrega interna por SMTP"),
             Err(e) => tracing::warn!(error = %e, "fallo al entregar la cola interna por SMTP"),
+        }
+    }
+}
+
+/// Cada cuánto se comprueba si toca avisar de una revisión o una ITV (RF-137). El aviso se deja
+/// una sola vez por fecha, así que basta con mirarlo de vez en cuando.
+const INTERVALO_AVISOS_FLOTA: Duration = Duration::from_secs(60 * 60);
+
+/// Deja los avisos de revisión e ITV que tocan hoy y los anuncia por el canal de eventos.
+async fn repetir_avisos_flota(servicio: flota::servicio::ServicioFlota, eventos: BusEventos) {
+    let mut reloj = tokio::time::interval(INTERVALO_AVISOS_FLOTA);
+    reloj.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        reloj.tick().await;
+        match servicio.avisar_mantenimientos_hoy().await {
+            Ok(avisados) if avisados.is_empty() => {}
+            Ok(avisados) => {
+                tracing::info!(
+                    usuarios = avisados.len(),
+                    "avisos de revisión e ITV de la flota"
+                );
+                notif::interfaz::anunciar(&eventos, &avisados);
+            }
+            Err(e) => {
+                tracing::warn!(error = %e, "fallo al avisar de las revisiones e ITV de la flota")
+            }
         }
     }
 }

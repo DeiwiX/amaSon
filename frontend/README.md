@@ -141,6 +141,7 @@ frontend/
         │   ├── logistica/   bandeja de órdenes de envío y su ficha con cambio de estado [PROPUESTA · RL2]
         │   ├── solicitudes/ cola de solicitudes de colaboración: responder, aceptar, rechazar
         │   ├── terceros/    clientes y proveedores: listado con filtros, ficha, alta, baja
+        │   ├── flota/       «Flota» (vehículos, mantenimiento, asignaciones, talleres) y «Mi vehículo»
         │   ├── rrhh/        «Plantilla» (empleados, horarios, ausencias, calendario, documentos) y «Mi ficha» [PROVISIONAL · PI-112]
         │   └── docs/        gestión documental: carpetas, versiones, búsqueda y papelera
         └── shared/          piezas reutilizables: menú lateral, iconos, aviso de correo, Viewport
@@ -192,6 +193,8 @@ frontend/
 | `/marketplace/confirmar` | Confirmar la compra (pago ficticio; crea pedido y orden de envío). Lo comprado se ve en «Mis pedidos» (`/pedidos`, con «Seguir el envío» en cada uno); `/mis-compras` redirige allí | `marketplace.comprar` | RF-143, RF-144, RF-26, HU-18, HU-20; **[PROPUESTA · RL2]** |
 | `/logistica/ordenes`, `/logistica/ordenes/:id` | Bandeja de órdenes de envío con filtro por estado y búsqueda; ficha con historial y cambio de estado | `envios.ordenes_ver` (cambiar estado: `envios.ordenes_gestionar`) | RF-143, HU-17, PI-120, PI-122; **[PROPUESTA · RL2]** |
 | `/plantilla` | Plantilla en cuatro pestañas (`?pestana=empleados\|horarios\|ausencias\|calendario`): fichas de empleados con alta, modificación, baja, reactivación, eliminación y contratos y nóminas; horarios semanales con fecha de vigencia; ausencias (aprobar, rechazar, registrar, anular); calendario del mes sin el motivo de la ausencia | `rrhh.empleados_ver`, `rrhh.horarios_ver` o `rrhh.ausencias_ver` (cada pestaña con el suyo) | RF-04, RF-118, PI-101, PI-03; **[PROVISIONAL · PI-112]** |
+| `/flota` | Flota en cuatro pestañas (`?pestana=vehiculos\|mantenimiento\|asignaciones\|talleres`): vehículos con alta, modificación, baja, reactivación, eliminación e historial del taller; entradas en el taller con salida, próximas revisión e ITV y factura; asignaciones a repartidores (aviso si está ausente) y talleres | `flota.vehiculos_ver` (cada acción con su permiso) | PI-24 a PI-26, RF-36, RF-137, RN-01 |
+| `/mi-vehiculo` | La furgoneta que lleva ahora el repartidor y sus asignaciones en curso o previstas | `flota.mi_vehiculo_ver` | RF-36 |
 | `/mi-ficha` | Datos, horario y vacaciones del propio empleado; pedir vacaciones o un permiso y retirar la solicitud pendiente | `rrhh.mi_ficha_ver` (pedir: `rrhh.mis_ausencias_solicitar`) | RF-04, RF-118; **[PROVISIONAL · PI-112]** |
 | `/documentos` | Gestión documental: carpetas por departamento, subir (también arrastrando) y descargar, versiones, vínculos, búsqueda y papelera (`?carpeta=<id>` abre una carpeta). Visor y editor sencillo dentro de la app (`features/docs/visor/`): imágenes, PDF, texto; Word por párrafos y Excel celda a celda, sin dependencias (ZIP con `CompressionStream`); guardar sube una versión nueva | `docs.documentos_ver`; los botones según `docs.documentos_*` y el departamento de la carpeta | RF-02, RF-102, RF-103, RF-106, RF-108, RN-24, P-16, PI-92, PI-93 |
 

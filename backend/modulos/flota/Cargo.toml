@@ -1,0 +1,25 @@
+[package]
+name = "flota"
+description = "Módulo Flota del ERP amaSón."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+nucleo.workspace = true
+ident.workspace = true
+docs.workspace = true
+terceros.workspace = true
+rrhh.workspace = true
+notif.workspace = true
+sqlx.workspace = true
+chrono.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+tokio.workspace = true

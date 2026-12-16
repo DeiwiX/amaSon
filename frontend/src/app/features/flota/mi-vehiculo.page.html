@@ -1,0 +1,57 @@
+@if (!viewport.mobile()) { <app-side-nav (logout)="logout()" /> }
+<div class="content">
+  @if (!viewport.mobile()) { <app-barra-superior (salir)="logout()" /> }
+  <header>
+    @if (viewport.mobile()) { <a class="back" routerLink="/panel" aria-label="Volver al panel"><app-icon name="back" [size]="20" /></a> }
+    <div><h1>{{ tr('mi_vehiculo.titulo') }}</h1></div>
+  </header>
+  <main class="mi-vehiculo">
+    @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+    @if (loading()) { <p class="hint">Cargando…</p> }
+    @if (sinFicha()) { <p class="hint card">{{ tr('mi_vehiculo.sin_ficha') }}</p> }
+
+    @if (datos(); as d) {
+      <section class="card anim-fade-up" aria-labelledby="mv-hoy">
+        <h2 id="mv-hoy">Lo que llevo ahora</h2>
+        @if (d.vehiculo; as v) {
+          <p class="matricula">{{ v.matricula }}</p>
+          <dl class="ficha">
+            <div><dt>Vehículo</dt><dd>{{ v.marca }} {{ v.modelo }}</dd></div>
+            <div><dt>Carga máxima</dt><dd>{{ v.carga_max_kg }} kg@if (v.volumen_max_m3) { · {{ v.volumen_max_m3 }} m³ }</dd></div>
+            @if (v.caracteristicas.length) {
+              <div><dt>Características</dt><dd>@for (c of v.caracteristicas; track c; let ultimo = $last) { {{ CARACTERISTICAS[c] }}{{ ultimo ? '' : ', ' }} }</dd></div>
+            }
+            <div><dt>Situación</dt><dd><span [class]="'st ' + v.situacion">{{ SITUACIONES[v.situacion] }}</span></dd></div>
+            <div><dt>Kilómetros</dt><dd class="mono">{{ km(v.kilometros) }}</dd></div>
+            <div><dt>Próxima revisión</dt><dd>{{ fecha(v.proxima_revision) || '—' }}@if (urgencia(v.proxima_revision); as u) { <span class="vence" [class.vencida]="u === 'vencida'">{{ u }}</span> }</dd></div>
+            <div><dt>Próxima ITV</dt><dd>{{ fecha(v.proxima_itv) || '—' }}@if (urgencia(v.proxima_itv); as u) { <span class="vence" [class.vencida]="u === 'vencida'">{{ u }}</span> }</dd></div>
+          </dl>
+          <p class="hint">Si notas una avería, avisa a Logística para que lo lleve al taller.</p>
+        } @else {
+          <p class="hint">{{ tr('mi_vehiculo.sin_vehiculo') }}</p>
+        }
+      </section>
+
+      <section class="card anim-fade-up" aria-labelledby="mv-asig">
+        <h2 id="mv-asig">{{ tr('mi_vehiculo.proximas') }}</h2>
+        @if (d.asignaciones.length) {
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Vehículo</th><th>Desde</th><th>Hasta</th><th>Situación</th></tr></thead>
+              <tbody>
+                @for (a of d.asignaciones; track a.id) {
+                  <tr>
+                    <td class="mono"><strong>{{ a.matricula }}</strong></td>
+                    <td class="nowrap">{{ fechaHora(a.desde) }}</td>
+                    <td class="nowrap">{{ fechaHora(a.hasta) || 'Sin fecha de fin' }}</td>
+                    <td><span [class]="'st ' + a.situacion">{{ SIT_ASIG[a.situacion] }}</span></td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        } @else { <p class="hint">{{ tr('mi_vehiculo.proximas_vacio') }}</p> }
+      </section>
+    }
+  </main>
+</div>

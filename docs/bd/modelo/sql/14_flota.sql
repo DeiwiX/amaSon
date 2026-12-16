@@ -35,7 +35,10 @@ CREATE TABLE IF NOT EXISTS flota_vehiculo (
     situacion                    ENUM('disponible','en_ruta','en_taller') NOT NULL DEFAULT 'disponible' COMMENT 'Estado (PI-26).',
     kilometros                   INT UNSIGNED NOT NULL DEFAULT 0 COMMENT 'Km realizados (PI-26).',
     taller_id                    BIGINT UNSIGNED NULL COMMENT 'Taller asignado (PI-26).',
-    proxima_revision             DATE NULL,
+    proxima_revision             DATE NULL COMMENT 'Próxima revisión (RF-137).',
+    proxima_itv                  DATE NULL COMMENT 'Próxima ITV (RF-137).',
+    aviso_revision_para          DATE NULL COMMENT 'Fecha de revisión ya avisada a Logística, para no repetir el aviso (RF-137).',
+    aviso_itv_para               DATE NULL COMMENT 'Fecha de ITV ya avisada a Logística (RF-137).',
     codigo_origen                VARCHAR(40) NULL,
     estado                       ENUM('alta','baja') NOT NULL DEFAULT 'alta' COMMENT 'Baja lógica: una baja admite alta posterior (PI-98).',
     fecha_alta                   DATE NOT NULL DEFAULT (CURRENT_DATE) COMMENT 'Fecha de alta.',
@@ -70,12 +73,13 @@ CREATE TABLE IF NOT EXISTS flota_mantenimiento (
     actualizado_en               DATETIME(3) NULL COMMENT 'Última modificación (UTC).',
     actualizado_por              BIGINT UNSIGNED NULL COMMENT 'Usuario de la última modificación.',
     PRIMARY KEY (id),
+    KEY ix_flota_mantenimiento_1 (vehiculo_id, entrada),
     CONSTRAINT fk_flota_mantenimiento_vehiculo_id FOREIGN KEY (vehiculo_id) REFERENCES flota_vehiculo (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT fk_flota_mantenimiento_taller_id FOREIGN KEY (taller_id) REFERENCES flota_taller (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT fk_flota_mantenimiento_documento_id FOREIGN KEY (documento_id) REFERENCES docs_documento (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT ck_flota_mantenimiento_1 CHECK (salida IS NULL OR salida >= entrada)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-  COMMENT='Revisiones y averías (PI-111: sí). RF-137 sigue escrito como propuesta.';
+  COMMENT='Revisiones, ITV, averías y otras entradas en taller (RF-137, aprobado el 16 dic 2026; PI-111: sí).';
 
 CREATE TABLE IF NOT EXISTS flota_asignacion (
     id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',
@@ -101,9 +105,10 @@ CREATE TABLE IF NOT EXISTS flota_asignacion (
 
 -- Parámetros del módulo (se siembran con el módulo, RN-14)
 INSERT INTO nucleo_parametro (clave, valor, tipo, descripcion) VALUES
- ('flota.capacidad_kg_defecto', '500', 'decimal', 'Capacidad de carga por defecto de una furgoneta (PI-25).');
+ ('flota.capacidad_kg_defecto', '500', 'decimal', 'Capacidad de carga por defecto de una furgoneta (PI-25).'),
+ ('flota.dias_aviso_mantenimiento', '15', 'entero', 'Días de antelación con que se avisa a Logística de la próxima revisión o ITV (RF-137).');
 DELIMITER //
--- Un vehículo no puede tener dos asignaciones que se solapen (RF-43)
+-- Un vehículo no puede tener dos asignaciones que se solapen (RF-36)
 CREATE TRIGGER flota_asignacion_bi BEFORE INSERT ON flota_asignacion FOR EACH ROW
 BEGIN
   IF EXISTS (SELECT 1 FROM flota_asignacion a WHERE a.vehiculo_id = NEW.vehiculo_id

@@ -27,6 +27,7 @@ import { MockReparto } from './mock-reparto';
 import { MockEnvios } from './mock-envios';
 import { MockMarketplace } from './mock-marketplace';
 import { MockRepartoEscaneo } from './mock-reparto-escaneo';
+import { MockFlota } from './mock-flota';
 import { MockRrhh } from './mock-rrhh';
 import { refreshTomTomRoute } from './tomtom';
 
@@ -73,6 +74,8 @@ export class MockBackend {
   readonly marketplace = new MockMarketplace(this.terceros, this.pedidos, this.envios);
   /** Empleados, horarios, ausencias y documentos laborales (módulo `rrhh`, con su contrato). [PROVISIONAL · PI-112] */
   readonly rrhh = new MockRrhh();
+  /** Vehículos, talleres, mantenimiento y asignaciones (módulo `flota`); los repartidores salen de `rrhh`. */
+  readonly flota = new MockFlota(this.rrhh);
 
   /**
    * Correo de TODOS los buzones simulados. Cada mensaje es la copia de un buzón (`owner`, la dirección
@@ -100,6 +103,7 @@ export class MockBackend {
     this.envios.reset();
     this.marketplace.reset();
     this.rrhh.reset();
+    this.flota.reset();
   }
 
   /** Para pruebas: la sesión caduca, como si el servidor hubiera borrado la cookie. */
@@ -206,6 +210,8 @@ export class MockBackend {
     if (mkt) return mkt;
     const rh = this.rrhh.handle(method, route, new URLSearchParams(req.params.toString()), req.body, actor, user.fullName);
     if (rh) return rh;
+    const fl = this.flota.handle(method, route, new URLSearchParams(req.params.toString()), req.body, actor);
+    if (fl) return fl;
     const ped = this.pedidos.handle(method, route, new URLSearchParams(req.params.toString()), req.body, perms, user.id);
     if (ped) return ped;
 

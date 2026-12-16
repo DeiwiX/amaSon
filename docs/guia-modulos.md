@@ -98,7 +98,7 @@ luego cada grupo de casos de uso con sus rutas).
   - depende de un PI **Pendiente** o **Parcial**, o de una cuestión del §10: no se inventa la
     respuesta; si hay que avanzar, se propone una solución **marcada como PROVISIONAL** y se cita
     el PI;
-  - se apoya en una propuesta no aprobada (RF-136, RF-137, RF-138);
+  - se apoya en una propuesta no aprobada (RF-136, RF-138);
   - sale del alcance: tienda online propia, migración real de datos (aquí solo datos ficticios,
     RF-06), seguimiento GPS real (solo simulación, RF-40/RF-48), automatizaciones no acordadas
     (RN-16, RN-18);
@@ -135,7 +135,7 @@ Dependencias según el modelo de datos:
 | `pedidos` | terceros, catalogo, ident | Pedidos comerciales, sus líneas y estados, y los pedidos propios del panel del cliente | 17,83 |
 | `compras` | catalogo, terceros, almacen, pedidos, docs, ident | Por hacer | 12,67 |
 | `envios` | pedidos, terceros, puntos, almacen, ident | Órdenes de envío del Marketplace (recorrido desde almacén, desde vendedor y devolución) con su historial, bandeja de Logística, seguimiento público, avisos de salida por HTTP firmado (ADR-0018) e interfaz para `marketplace` [PROPUESTA · RL2]; envíos y paquetes por hacer | 9,83 |
-| `flota` | rrhh, terceros, docs, ident | Por hacer | 6,17 |
+| `flota` | ident, docs, terceros, rrhh, notif | Vehículos (PI-24 a PI-26), talleres, mantenimiento con factura (RF-137), asignaciones a repartidores (RF-36, RN-01), «Mi vehículo», aviso de revisión e ITV a Logística; `flota::interfaz` para `reparto` | 6,17 |
 | `reparto` | flota, envios, puntos, terceros, rrhh, notif, docs, ident | Por hacer | 13,17 |
 | `facturacion` | pedidos, envios, terceros, catalogo, docs, ident | Por hacer | 24,17 |
 | `marketplace` | ident, terceros, catalogo, almacen, pedidos, envios, notif | Escaparate público, compra con pago ficticio que crea pedido y orden de envío, «Mis compras», devoluciones y receptor de los avisos de Logística [PROPUESTA · RL2] | — |

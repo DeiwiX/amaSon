@@ -1,0 +1,65 @@
+//! Lo que los demás módulos usan de flota sin leer sus tablas (ADR-0004).
+//!
+//! La usará `reparto` para saber qué vehículo lleva cada repartidor y si es adecuado para la
+//! carga de su ruta (RN-01). Estas funciones **no comprueban permisos** y trabajan con la
+//! conexión o la transacción del llamante.
+
+use chrono::NaiveDateTime;
+use nucleo::Resultado;
+use sqlx::MySqlConnection;
+
+use crate::dominio;
+use crate::repositorio::{self as repo, FiltroAsignaciones};
+
+/// Datos de un vehículo que necesita el reparto.
+#[derive(Debug, Clone, PartialEq)]
+pub struct VehiculoBreve {
+    pub id: u64,
+    pub matricula: String,
+    pub carga_max_kg: f64,
+    pub caracteristicas: Vec<String>,
+    /// `disponible`, `en_ruta` o `en_taller`.
+    pub situacion: String,
+}
+
+impl VehiculoBreve {
+    /// Indica si aguanta el peso y tiene las características que pide la carga (RN-01).
+    pub fn es_adecuado(&self, peso_kg: f64, necesarias: &[&str]) -> bool {
+        dominio::es_adecuado(
+            self.carga_max_kg,
+            &self.caracteristicas,
+            peso_kg,
+            necesarias,
+        )
+    }
+}
+
+/// Vehículo que lleva un empleado en un instante (UTC), si tiene una asignación vigente.
+pub async fn vehiculo_de_empleado(
+    conexion: &mut MySqlConnection,
+    empleado_id: u64,
+    instante: NaiveDateTime,
+) -> Resultado<Option<VehiculoBreve>> {
+    let (filas, _) = repo::listar_asignaciones(
+        conexion,
+        &FiltroAsignaciones {
+            empleado_id: Some(empleado_id),
+            sin_terminar_en: Some(instante),
+            limite: 20,
+            ..Default::default()
+        },
+    )
+    .await?;
+    let Some(a) = filas.into_iter().find(|a| a.desde <= instante) else {
+        return Ok(None);
+    };
+    Ok(repo::vehiculo_por_id(conexion, a.vehiculo_id, false)
+        .await?
+        .map(|v| VehiculoBreve {
+            caracteristicas: dominio::lista_caracteristicas(v.caracteristicas.as_deref()),
+            id: v.id,
+            matricula: v.matricula,
+            carga_max_kg: v.carga_max_kg,
+            situacion: v.situacion,
+        }))
+}

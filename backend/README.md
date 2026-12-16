@@ -314,6 +314,22 @@ Administración tiene todo; un jefe de departamento ve y cambia los horarios de 
 `rrhh::interfaz` da a `flota` y `reparto` el empleado, el de una cuenta, los repartidores de alta
 y si alguien está ausente un día. Se activa con `AMASON_MODULOS=ident,docs,notif,terceros,rrhh`.
 
+El módulo `flota` (PI-24 a PI-26, RF-36, RF-137, RN-01) lleva los vehículos en `/api/v1/flota`:
+vehículos (`/vehiculos`, matrícula sin espacios ni guiones, capacidad por defecto del parámetro
+`flota.capacidad_kg_defecto` (500 kg, PI-25), características refrigerado, rampa e isotermo; baja con
+motivo, reactivación y eliminación solo de un vehículo de baja sin historial), talleres
+(`/talleres`), entradas en el taller (`/mantenimientos`: sin fecha de salida el vehículo pasa a
+«en el taller»; la salida lo devuelve a «disponible» y guarda la próxima revisión e ITV; la factura se
+sube a `/mantenimientos/{id}/factura` y queda en `docs`, carpeta de Logística), asignaciones a
+repartidores (`/asignaciones`, `/repartidores`: solo repartidores de alta con permiso de conducir y
+vehículos que no estén en el taller, sin solapes; avisa al repartidor con `flota.vehiculo_asignado` y
+dice si ese día está ausente) y `/mi-vehiculo` para el repartidor. El servidor revisa cada hora las
+fechas de revisión e ITV y, cuando faltan `flota.dias_aviso_mantenimiento` días (15 por defecto), avisa
+una sola vez por fecha a quien tiene `flota.mantenimientos_gestionar` en Logística
+(`flota.revision_proxima`, `flota.itv_proxima`; decisión del Product Owner del 16 dic 2026). Los
+listados con un ámbito que no llega a Logística salen vacíos. `flota::interfaz` da a `reparto` el
+vehículo de un empleado. Se activa con `AMASON_MODULOS=ident,docs,notif,terceros,rrhh,flota`.
+
 ## Estructura
 
 | Ruta | Qué es |
