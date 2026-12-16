@@ -1,0 +1,91 @@
+@if (!viewport.mobile()) { <app-side-nav (logout)="logout()" /> }
+<div class="content">
+  @if (!viewport.mobile()) { <app-barra-superior (salir)="logout()" /> }
+  <header>
+    @if (viewport.mobile()) { <a class="back" routerLink="/panel" aria-label="Volver al panel"><app-icon name="back" [size]="20" /></a> }
+    <div>
+      <h1>{{ tr('mi_ficha.titulo') }}</h1>
+      @if (ficha(); as f) { <p>{{ f.empleado.nombre }} {{ f.empleado.apellidos }} · {{ f.empleado.codigo }} · {{ f.empleado.departamento_nombre }}</p> }
+    </div>
+  </header>
+  <main>
+    @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+    @if (notice()) { <p class="notice" role="status">{{ notice() }}</p> }
+    @if (loading() && !ficha()) { <p class="hint">Cargando…</p> }
+    @if (sinFicha()) { <p class="hint card">{{ tr('mi_ficha.sin_ficha') }}</p> }
+
+    @if (ficha(); as f) {
+      <section class="card anim-fade-up" aria-labelledby="mf-datos">
+        <h2 id="mf-datos">Mis datos</h2>
+        <dl class="ficha">
+          <div><dt>Puesto</dt><dd>{{ f.empleado.puesto || '—' }}{{ f.empleado.sector ? ' · ' + f.empleado.sector : '' }}</dd></div>
+          <div><dt>Correo corporativo</dt><dd class="mono">{{ f.empleado.email_corporativo }}</dd></div>
+          <div><dt>Teléfono</dt><dd class="mono">{{ f.empleado.telefono }}</dd></div>
+          <div><dt>DNI o NIE</dt><dd class="mono">{{ f.empleado.documento_identidad }}</dd></div>
+          @if (f.empleado.permiso_conducir) { <div><dt>Permiso de conducir</dt><dd>{{ f.empleado.permiso_conducir }}</dd></div> }
+          <div><dt>En amaSón desde</dt><dd>{{ fecha(f.empleado.fecha_alta) }}</dd></div>
+        </dl>
+        <p class="hint">Si algún dato no es correcto, pide a administración que lo cambie.</p>
+      </section>
+
+      <section class="card anim-fade-up" aria-labelledby="mf-horario">
+        <h2 id="mf-horario">Mi horario</h2>
+        @if (dias().length) {
+          <ul class="mis-turnos">
+            @for (d of dias(); track d.dia) { <li class="dia-n">{{ DIAS[d.dia - 1] }}</li><li>{{ d.tramos.join(' y ') }}</li> }
+          </ul>
+          <p class="hint">{{ horas(f.horario.minutos_semanales) }} a la semana@if (f.horario.vigente_desde) {, desde el {{ fecha(f.horario.vigente_desde) }}}.</p>
+        } @else { <p class="hint">Aún no tienes un horario asignado.</p> }
+      </section>
+
+      <section class="card anim-fade-up" aria-labelledby="mf-aus">
+        <div class="filters">
+          <h2 id="mf-aus">Vacaciones y ausencias</h2>
+          <span class="dias-vac"><span class="cifra">{{ f.dias_vacaciones_anio }}</span><span class="hint">{{ tr('mi_ficha.dias') }}</span></span>
+        </div>
+        @if (f.ausencias.length) {
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Tipo</th><th>Fechas</th><th>Días laborables</th><th>Estado</th><th><span class="sr-only">Acciones</span></th></tr></thead>
+              <tbody>
+                @for (a of f.ausencias; track a.id) {
+                  <tr>
+                    <td>{{ TIPOS[a.tipo] }}</td>
+                    <td class="nowrap">{{ fecha(a.desde) }}{{ a.hasta !== a.desde ? ' – ' + fecha(a.hasta) : '' }}</td>
+                    <td class="mono">{{ a.dias_laborables }}</td>
+                    <td><span [class]="'st ' + a.estado">{{ ESTADOS[a.estado] }}</span></td>
+                    <td>
+                      @if (puedePedir && a.estado === 'solicitada' && a.pedida_por_el_empleado) {
+                        <button type="button" class="ghost sm" [disabled]="busy()" (click)="retirar(a)" [attr.aria-label]="'Retirar la solicitud del ' + fecha(a.desde)">Retirar</button>
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        } @else { <p class="hint">{{ tr('mi_ficha.vacio_ausencias') }}</p> }
+
+        @if (puedePedir && f.empleado.estado === 'alta') {
+          @let p = pedido();
+          <h3 class="docs-h">{{ tr('mi_ficha.pedir') }}</h3>
+          <form class="row" (submit)="$event.preventDefault(); pedir()" novalidate aria-label="Pedir vacaciones o un permiso">
+            <label class="field" [class.bad]="bad('tipo')">Tipo
+              <select id="mf-tipo" (change)="set('tipo', $any($event.target).value)">
+                @for (t of tipos; track t[0]) { <option [value]="t[0]" [selected]="p.tipo === t[0]">{{ t[1] }}</option> }
+              </select>
+            </label>
+            <label class="field" [class.bad]="bad('desde')">Desde
+              <input id="mf-desde" type="date" [value]="p.desde" (change)="set('desde', $any($event.target).value)">
+            </label>
+            <label class="field" [class.bad]="bad('hasta')">Hasta
+              <input id="mf-hasta" type="date" [value]="p.hasta" (change)="set('hasta', $any($event.target).value)">
+            </label>
+            <button type="submit" class="primary" [disabled]="busy()">Enviar la solicitud</button>
+            <p class="hint full-row">{{ tr('mi_ficha.pedir_ayuda') }}</p>
+          </form>
+        }
+      </section>
+    }
+  </main>
+</div>

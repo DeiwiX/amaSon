@@ -98,6 +98,7 @@ dependencies = [
  "pedidos",
  "pop3imap",
  "puntos",
+ "rrhh",
  "serde",
  "serde_json",
  "sqlx",
@@ -1963,6 +1964,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "rrhh"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "docs",
+ "ident",
+ "notif",
+ "nucleo",
+ "serde_json",
+ "sqlx",
+ "terceros",
+ "tokio",
+]
+
+[[package]]
 name = "russh"
 version = "0.66.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2218,6 +2234,7 @@ dependencies = [
  "pedidos",
  "pop3imap",
  "puntos",
+ "rrhh",
  "sftp",
  "terceros",
  "tokio",

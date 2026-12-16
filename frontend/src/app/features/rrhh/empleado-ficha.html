@@ -1,0 +1,159 @@
+<section class="card editor anim-fade-up" aria-labelledby="ef-h">
+  <div class="ed-head">
+    <h2 id="ef-h">
+      @if (isNew()) { Nueva ficha de empleado }
+      @else if (ficha(); as f) { {{ f.nombre }} {{ f.apellidos }} <span class="sub-inline mono">{{ f.codigo }}</span> }
+      @else { Cargando la ficha… }
+    </h2>
+    <button type="button" class="ghost icon-btn" (click)="closed.emit()" aria-label="Cerrar"><app-icon name="close" [size]="16" /></button>
+  </div>
+  @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+
+  @if (mode() === 'editar') {
+    @let d = form();
+    <form class="grid-form" (submit)="$event.preventDefault(); save()" novalidate [attr.aria-label]="isNew() ? 'Alta' : 'Modificar la ficha'">
+      <label class="field" [class.bad]="bad('nombre')">Nombre
+        <input id="ef-nombre" type="text" maxlength="100" [value]="d.nombre" (input)="set('nombre', $any($event.target).value)">
+      </label>
+      <label class="field" [class.bad]="bad('apellidos')">Apellidos
+        <input id="ef-apellidos" type="text" maxlength="150" [value]="d.apellidos" (input)="set('apellidos', $any($event.target).value)">
+      </label>
+      <label class="field" [class.bad]="bad('documento_identidad')">DNI o NIE
+        <input id="ef-doc" type="text" maxlength="20" autocomplete="off" [value]="d.documento_identidad" (input)="set('documento_identidad', $any($event.target).value)">
+      </label>
+      <label class="field" [class.bad]="bad('email_corporativo')">Correo corporativo
+        <input id="ef-email" type="email" maxlength="254" [value]="d.email_corporativo" (input)="set('email_corporativo', $any($event.target).value)">
+      </label>
+      <label class="field" [class.bad]="bad('telefono')">Teléfono
+        <input id="ef-tel" type="tel" maxlength="20" placeholder="600123456" [value]="d.telefono" (input)="set('telefono', $any($event.target).value)">
+      </label>
+
+      <h3 class="full">Puesto</h3>
+      <label class="field" [class.bad]="bad('departamento')">Departamento
+        <select id="ef-dep" (change)="set('departamento', $any($event.target).value)">
+          @for (dep of departamentos; track dep[0]) { <option [value]="dep[0]" [selected]="d.departamento === dep[0]">{{ dep[1] }}</option> }
+        </select>
+      </label>
+      <label class="field" [class.bad]="bad('sector')">Sector (opcional)
+        <input id="ef-sector" type="text" maxlength="100" [value]="d.sector" (input)="set('sector', $any($event.target).value)">
+      </label>
+      <label class="field" [class.bad]="bad('puesto')">Puesto (opcional)
+        <input id="ef-puesto" type="text" maxlength="100" [value]="d.puesto" (input)="set('puesto', $any($event.target).value)">
+      </label>
+      <fieldset class="kind" [class.bad]="bad('es_repartidor')">
+        <legend>Reparto</legend>
+        <label><input id="ef-rep" type="checkbox" [checked]="d.es_repartidor" (change)="set('es_repartidor', $any($event.target).checked)"> Es repartidor</label>
+      </fieldset>
+      <label class="field" [class.bad]="bad('permiso_conducir')">Permiso de conducir{{ d.es_repartidor ? '' : ' (opcional)' }}
+        <input id="ef-permiso" type="text" maxlength="40" placeholder="B, C1" [value]="d.permiso_conducir" (input)="set('permiso_conducir', $any($event.target).value)">
+      </label>
+      <label class="field" [class.bad]="bad('usuario_id')">Cuenta enlazada (id, opcional)
+        <input id="ef-usuario" type="text" inputmode="numeric" maxlength="20" [value]="d.usuario_id" (input)="set('usuario_id', $any($event.target).value)">
+      </label>
+
+      <h3 class="full">Domicilio</h3>
+      <label class="field wide" [class.bad]="bad('linea1')">Calle y número
+        <input id="ef-l1" type="text" maxlength="150" [value]="d.direccion.linea1" (input)="setDir('linea1', $any($event.target).value)">
+      </label>
+      <label class="field" [class.bad]="bad('linea2')">Piso, puerta… (opcional)
+        <input id="ef-l2" type="text" maxlength="150" [value]="d.direccion.linea2 ?? ''" (input)="setDir('linea2', $any($event.target).value)">
+      </label>
+      <label class="field" [class.bad]="bad('codigo_postal')">Código postal
+        <input id="ef-cp" type="text" inputmode="numeric" maxlength="10" [value]="d.direccion.codigo_postal" (input)="setDir('codigo_postal', $any($event.target).value)">
+      </label>
+      <label class="field" [class.bad]="bad('localidad')">Localidad
+        <input id="ef-loc" type="text" maxlength="100" [value]="d.direccion.localidad" (input)="setDir('localidad', $any($event.target).value)">
+      </label>
+      <label class="field" [class.bad]="bad('provincia')">Provincia
+        <input id="ef-prov" type="text" maxlength="100" [value]="d.direccion.provincia" (input)="setDir('provincia', $any($event.target).value)">
+      </label>
+
+      <div class="full actions">
+        <button type="submit" class="primary" [disabled]="busy()">{{ isNew() ? 'Crear la ficha' : 'Guardar cambios' }}</button>
+        <button type="button" class="ghost" (click)="cancel()">Cancelar</button>
+        <span class="hint">El DNI o NIE, el correo y la cuenta enlazada no pueden repetirse.</span>
+      </div>
+    </form>
+  } @else if (ficha(); as f) {
+    <dl class="ficha">
+      <div><dt>DNI o NIE</dt><dd class="mono">{{ f.documento_identidad }}</dd></div>
+      <div><dt>Correo corporativo</dt><dd class="mono">{{ f.email_corporativo }}</dd></div>
+      <div><dt>Teléfono</dt><dd class="mono">{{ f.telefono }}</dd></div>
+      <div><dt>Departamento</dt><dd>{{ f.departamento_nombre }}</dd></div>
+      <div><dt>Puesto</dt><dd>{{ f.puesto || '—' }}{{ f.sector ? ' · ' + f.sector : '' }}</dd></div>
+      <div><dt>Reparto</dt><dd>{{ f.es_repartidor ? 'Repartidor · permiso ' + (f.permiso_conducir || '—') : (f.permiso_conducir ? 'Permiso ' + f.permiso_conducir : 'No') }}</dd></div>
+      <div class="wide"><dt>Domicilio</dt>
+        <dd>@if (f.direccion; as a) { {{ a.linea1 }}{{ a.linea2 ? ', ' + a.linea2 : '' }} · {{ a.codigo_postal }} {{ a.localidad }} ({{ a.provincia }}) } @else { Sin dirección }</dd></div>
+      <div><dt>Cuenta enlazada</dt><dd>{{ f.usuario_id ? 'Sí (id ' + f.usuario_id + ')' : 'No' }}</dd></div>
+      <div><dt>Estado</dt><dd><span [class]="'st ' + f.estado">{{ f.estado }}</span></dd></div>
+      <div><dt>Fecha de alta</dt><dd>{{ fecha(f.fecha_alta) }}</dd></div>
+      @if (f.estado === 'baja') {
+        <div><dt>Fecha de baja</dt><dd>{{ fecha(f.fecha_baja) }}</dd></div>
+        <div class="wide"><dt>Motivo de la baja</dt><dd>{{ f.motivo_baja || 'Sin motivo' }}</dd></div>
+      }
+    </dl>
+
+    @if (mode() === 'baja') {
+      <form class="row" (submit)="$event.preventDefault(); deactivate()" novalidate aria-label="Dar de baja">
+        <label class="field grow">Motivo de la baja (opcional)
+          <input id="ef-motivo" type="text" maxlength="255" [value]="motivo()" (input)="motivo.set($any($event.target).value)">
+        </label>
+        <button type="submit" class="primary" [disabled]="busy()">Confirmar la baja</button>
+        <button type="button" class="ghost" (click)="mode.set('ver')">Cancelar</button>
+        <p class="hint full-row">{{ tr('ficha.baja_ayuda') }}</p>
+      </form>
+    } @else {
+      <div class="row">
+        @if (canEdit() && f.estado === 'alta') { <button type="button" class="primary" (click)="edit()">Modificar</button> }
+        @if (canDeactivate() && f.estado === 'alta') { <button type="button" class="ghost danger" (click)="mode.set('baja')">Dar de baja</button> }
+        @if (canDeactivate() && f.estado === 'baja') { <button type="button" class="primary" [disabled]="busy()" (click)="reactivate()">Reactivar</button> }
+        @if (canDelete() && f.estado === 'baja') {
+          <button type="button" class="ghost danger" [disabled]="busy() || documentos().length > 0" (click)="remove()" [title]="tr('ficha.eliminar_ayuda')">Eliminar la ficha</button>
+        }
+      </div>
+    }
+
+    <h3 class="docs-h">{{ tr('ficha.documentos') }}</h3>
+    @if (documentos().length) {
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Tipo</th><th>Documento</th><th>Mes</th><th>Tamaño</th><th>Archivado</th><th><span class="sr-only">Descargar</span></th></tr></thead>
+          <tbody>
+            @for (d of documentos(); track d.documento_id) {
+              <tr>
+                <td>{{ nombreTipoDocumento[d.tipo] }}</td>
+                <td>{{ d.nombre }}@if (d.descripcion) { <span class="sub">{{ d.descripcion }}</span> }</td>
+                <td class="mono">{{ d.periodo || '—' }}</td>
+                <td class="mono">{{ tamano(d.tamano_bytes) }}</td>
+                <td>{{ fecha(d.archivado_en) }}</td>
+                <td><button type="button" class="ghost sm" (click)="download(d)" [attr.aria-label]="'Descargar ' + d.nombre"><app-icon name="download" [size]="14" /> Descargar</button></td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else { <p class="hint">{{ tr('ficha.documentos_vacio') }}</p> }
+
+    @if (canEdit()) {
+      <form class="row" (submit)="$event.preventDefault()" novalidate aria-label="Archivar un documento">
+        <label class="field">Tipo
+          <select id="ef-doc-tipo" (change)="docTipo.set($any($event.target).value)">
+            @for (t of tiposDocumento; track t[0]) { <option [value]="t[0]" [selected]="docTipo() === t[0]">{{ t[1] }}</option> }
+          </select>
+        </label>
+        @if (docTipo() === 'nomina') {
+          <label class="field" [class.bad]="bad('periodo')">Mes
+            <input id="ef-doc-mes" type="month" [value]="docPeriodo()" (input)="docPeriodo.set($any($event.target).value)">
+          </label>
+        }
+        <label class="field grow">Descripción (opcional)
+          <input id="ef-doc-desc" type="text" maxlength="255" [value]="docDescripcion()" (input)="docDescripcion.set($any($event.target).value)">
+        </label>
+        <label class="ghost file-btn">
+          <app-icon name="clip" [size]="14" /> Elegir y archivar…
+          <input #fich id="ef-doc-fichero" class="sr-only" type="file" (change)="upload(fich)" [disabled]="busy()">
+        </label>
+      </form>
+    }
+  }
+</section>

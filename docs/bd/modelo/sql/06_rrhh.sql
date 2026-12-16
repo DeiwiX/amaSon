@@ -80,3 +80,23 @@ CREATE TABLE IF NOT EXISTS rrhh_ausencia (
     CONSTRAINT ck_rrhh_ausencia_1 CHECK (hasta >= desde)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='Vacaciones, permisos y bajas (PI-101).';
+
+CREATE TABLE IF NOT EXISTS rrhh_documento (
+    id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',
+    empleado_id                  BIGINT UNSIGNED NOT NULL COMMENT 'Empleado.',
+    documento_id                 BIGINT UNSIGNED NOT NULL COMMENT 'Fichero en la gestión documental (RNF-08).',
+    tipo                         ENUM('contrato','nomina','otro') NOT NULL COMMENT 'Clase de documento.',
+    periodo                      CHAR(7) NULL COMMENT 'AAAA-MM de la nómina.',
+    descripcion                  VARCHAR(255) NULL COMMENT 'Nota breve.',
+    creado_en                    DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Alta del registro (UTC).',
+    creado_por                   BIGINT UNSIGNED NULL COMMENT 'Usuario que lo creó (sin FK: lo audita nucleo_auditoria).',
+    actualizado_en               DATETIME(3) NULL COMMENT 'Última modificación (UTC).',
+    actualizado_por              BIGINT UNSIGNED NULL COMMENT 'Usuario de la última modificación.',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_rrhh_documento_documento_id (documento_id),
+    KEY ix_rrhh_documento_1 (empleado_id, tipo),
+    CONSTRAINT fk_rrhh_documento_empleado_id FOREIGN KEY (empleado_id) REFERENCES rrhh_empleado (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT fk_rrhh_documento_documento_id FOREIGN KEY (documento_id) REFERENCES docs_documento (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT ck_rrhh_documento_1 CHECK (periodo IS NULL OR periodo REGEXP '^[0-9]{4}-(0[1-9]|1[0-2])$')
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='Contratos y nóminas del empleado archivados como documentos, sin cálculo de nóminas (PI-101). Añadida el 16 dic 2026.';

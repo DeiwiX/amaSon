@@ -139,6 +139,7 @@ frontend/
         │   ├── logistica/   bandeja de órdenes de envío y su ficha con cambio de estado [PROPUESTA · RL2]
         │   ├── solicitudes/ cola de solicitudes de colaboración: responder, aceptar, rechazar
         │   ├── terceros/    clientes y proveedores: listado con filtros, ficha, alta, baja
+        │   ├── rrhh/        «Plantilla» (empleados, horarios, ausencias, calendario, documentos) y «Mi ficha» [PROVISIONAL · PI-112]
         │   └── docs/        gestión documental: carpetas, versiones, búsqueda y papelera
         └── shared/          piezas reutilizables: menú lateral, iconos, aviso de correo, Viewport
 ```
@@ -188,6 +189,8 @@ frontend/
 | `/marketplace`, `/marketplace/articulo/:id`, `/marketplace/carrito` | Escaparate del Marketplace, ficha del artículo y carrito (en el navegador) | Público, sin cuenta | RF-142, HU-18, RL2 §3; **[PROPUESTA · RL2]** |
 | `/marketplace/confirmar` | Confirmar la compra (pago ficticio; crea pedido y orden de envío). Lo comprado se ve en «Mis pedidos» (`/pedidos`, con «Seguir el envío» en cada uno); `/mis-compras` redirige allí | `marketplace.comprar` | RF-143, RF-144, RF-26, HU-18, HU-20; **[PROPUESTA · RL2]** |
 | `/logistica/ordenes`, `/logistica/ordenes/:id` | Bandeja de órdenes de envío con filtro por estado y búsqueda; ficha con historial y cambio de estado | `envios.ordenes_ver` (cambiar estado: `envios.ordenes_gestionar`) | RF-143, HU-17, PI-120, PI-122; **[PROPUESTA · RL2]** |
+| `/plantilla` | Plantilla en cuatro pestañas (`?pestana=empleados\|horarios\|ausencias\|calendario`): fichas de empleados con alta, modificación, baja, reactivación, eliminación y contratos y nóminas; horarios semanales con fecha de vigencia; ausencias (aprobar, rechazar, registrar, anular); calendario del mes sin el motivo de la ausencia | `rrhh.empleados_ver`, `rrhh.horarios_ver` o `rrhh.ausencias_ver` (cada pestaña con el suyo) | RF-04, RF-118, PI-101, PI-03; **[PROVISIONAL · PI-112]** |
+| `/mi-ficha` | Datos, horario y vacaciones del propio empleado; pedir vacaciones o un permiso y retirar la solicitud pendiente | `rrhh.mi_ficha_ver` (pedir: `rrhh.mis_ausencias_solicitar`) | RF-04, RF-118; **[PROVISIONAL · PI-112]** |
 | `/documentos` | Gestión documental: carpetas por departamento, subir y descargar, versiones, vínculos, búsqueda y papelera (`?carpeta=<id>` abre una carpeta) | `docs.documentos_ver`; los botones según `docs.documentos_*` y el departamento de la carpeta | RF-02, RF-102, RF-103, RF-106, RF-108, RN-24, P-16, PI-93 |
 
 ---

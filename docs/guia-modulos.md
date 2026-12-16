@@ -121,7 +121,7 @@ luego cada grupo de casos de uso con sus rutas).
 Un módulo solo se puede construir cuando **todos los módulos de los que depende están en `main`**.
 Dependencias según el modelo de datos:
 
-| Módulo | Depende de | Estado en `main` (14 dic 2026) | Estimación (SP) |
+| Módulo | Depende de | Estado en `main` (16 dic 2026) | Estimación (SP) |
 |---|---|---|---|
 | `ident` | — | Hecho (sesiones, usuarios, roles, permisos, auditoría, parámetros) | 12,83 |
 | `docs` | ident | Carpetas, documentos con versiones, vínculos, búsqueda y papelera; `docs::interfaz` para ficheros de otros módulos | 12,00 |
@@ -129,7 +129,7 @@ Dependencias según el modelo de datos:
 | `terceros` | ident, docs | Fichas de clientes y proveedores, cola de solicitudes | 9,33 |
 | `puntos` | terceros, ident | Hecho salvo los paquetes del punto, que llegan con `envios` (RF-64) | 7,17 |
 | `correo` | ident, docs, terceros, puntos | Buzón de cada trabajador, correo de fuera | 8,17 |
-| `rrhh` | ident, terceros, docs | Por hacer. **Ojo:** datos de RR. HH. con validación legal pendiente (PI-112) | 15,17 |
+| `rrhh` | ident, terceros, docs, notif | Fichas de empleados, horarios, ausencias (y solicitudes del propio empleado), calendario, contratos y nóminas; `rrhh::interfaz` para `flota` y `reparto`. **[PROVISIONAL · PI-112]** solo datos ficticios | 15,17 |
 | `catalogo` | terceros, ident | Artículos, proveedores de cada artículo, impuestos e interfaz pública | 9,00 |
 | `almacen` | catalogo, terceros, ident | Almacenes, ubicaciones, existencias, movimientos, alertas de existencias bajas e interfaz pública | 15,17 |
 | `pedidos` | terceros, catalogo, ident | Pedidos comerciales, sus líneas y estados, y los pedidos propios del panel del cliente | 17,83 |

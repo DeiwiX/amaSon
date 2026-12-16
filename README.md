@@ -60,10 +60,10 @@ tools/
 | Enviar y recibir correo de verdad | Rellena el bloque `AMASON_CORREO_CUENTA`, SMTP e IMAP del `.env` del backend con una cuenta de Gmail y su contraseña de aplicación (nunca en el repositorio) y lanza `cargo run -p servidor -- correo`. Pasos en [`despliegue/CORREO-REAL.md`](despliegue/CORREO-REAL.md). |
 | Usar Thunderbird u otro programa de correo | El servidor abre POP3, IMAP y SMTP para administración, superadministración y jefes de departamento; ver [`backend/README.md`](backend/README.md). |
 
-## Estado (15 dic 2026)
+## Estado (16 dic 2026)
 
 - **Requisitos:** v0.4. De los 116 PI activos, 104 están resueltos, 11 parciales y 1 pendiente (PI-113, idiomas y monedas). El alcance del MVP sigue ligado a PI-80 y la facturación a PI-66.
-- **Backend:** 9 módulos en marcha sobre la fase 1.
+- **Backend:** 12 módulos en marcha sobre la fase 1.
   - `ident`: sesiones, usuarios, roles, permisos, parámetros y auditoría; desde el 15 dic la auditoría apunta también las lecturas denegadas, las fichas consultadas y los cierres de sesión **[PROPUESTA]** (RF-106, PI-94).
   - `terceros`: fichas de clientes y proveedores y cola de solicitudes de colaboración; desde el 15 dic la respuesta y el resultado de una solicitud le llegan por correo al solicitante **[PROPUESTA]** (RF-98).
   - `correo`: buzón por trabajador y de departamento, borradores, archivo, spam, reglas y adjuntos; envío real por SMTP con cola de salida, recogida por POP3 o IMAP y servidor POP3/IMAP/SMTP propio para programas de correo (RNF-17). El correo de fuera ya funciona con una cuenta de Gmail (`cuenta+usuario@gmail.com`), probado de punta a punta el 15 dic. El correo de un desconocido o sin destinatario llega en copia a administración, jefes y superadministración **[PROPUESTA]**, y la recogida lee también la carpeta de Spam de Gmail (`AMASON_IMAP_CARPETA`).
@@ -71,7 +71,9 @@ tools/
   - `notif`: avisos del ERP y canal WebSocket `/api/v1/eventos` en tiempo real.
   - `puntos`, `catalogo`, `pedidos` y `almacen`: puntos de recogida, catálogo, pedidos comerciales y almacén.
   - Consola Telnet de diagnóstico solo en local (ADR-0013).
-  - Faltan `envios`, `reparto`, `flota`, `compras`, `facturacion` (PI-66 sin cerrar) y `rrhh` (ver la [guía de módulos](docs/guia-modulos.md#4-qué-módulos-hay-y-cuáles-se-pueden-hacer-ya)).
-- **Frontend:** contra el servidor real, acceso, panel, correo, gestión de usuarios con roles y permisos, cuentas de empleado, clientes, proveedores, solicitudes de colaboración (pestaña «Solicitudes», RF-98), documentos, pedidos y auditoría por empleado (provisional por PI-112). Con datos simulados, seguimiento por número de pedido (PI-71), «Mi reparto» y escaneo de bultos con entrega por DNI y firma (provisional por PI-112), a falta de los módulos de envíos y reparto.
+  - `envios` y `marketplace`: órdenes de envío del Marketplace, bandeja de Logística, seguimiento público y escaparate con compra **[PROPUESTA · RL2]**.
+  - `rrhh` (16 dic): fichas de empleados, horarios, ausencias con solicitudes del propio empleado, calendario, contratos y nóminas **[PROVISIONAL · PI-112]** (RF-04, RF-118, PI-101).
+  - Faltan `reparto`, `flota`, `compras` y `facturacion` (PI-66 sin cerrar); `envios` aún sin envíos, paquetes ni devoluciones (ver la [guía de módulos](docs/guia-modulos.md#4-qué-módulos-hay-y-cuáles-se-pueden-hacer-ya)).
+- **Frontend:** contra el servidor real, acceso, panel, correo, gestión de usuarios con roles y permisos, cuentas de empleado, clientes, proveedores, solicitudes de colaboración (pestaña «Solicitudes», RF-98), documentos, pedidos, auditoría por empleado y, desde el 16 dic, «Plantilla» y «Mi ficha» de RR. HH. (provisionales por PI-112). Con datos simulados, seguimiento por número de pedido (PI-71), «Mi reparto» y escaneo de bultos con entrega por DNI y firma (provisional por PI-112), a falta de los módulos de envíos y reparto.
 - **Ejecutables de demostración:** el de escritorio está compilado desde `961e485` (con la auditoría); web y Android desde `262a08b` (documentos, clientes, proveedores y cuentas, sin la auditoría); macOS e iOS (`ejecutables/apple/`) se compilan en GitHub Actions. Llevan datos ficticios y correo simulado, y no cierran la elección de plataformas (PI-72).
 - **Ejecutables conectados:** escritorio, web y Android en `ejecutables/conectados/`, que hablan con el servidor real. `despliegue/arrancar-conectado.ps1` arranca el servidor en el PC, abre un túnel rápido de Cloudflare y publica la dirección en un gist secreto para que la app la encuentre sola (ADR-0014, provisional por PI-72).
