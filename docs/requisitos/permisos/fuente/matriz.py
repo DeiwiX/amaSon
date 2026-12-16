@@ -169,6 +169,8 @@ MODULOS = [
     ]),
     ("marketplace", "Marketplace", "Ventas", "[PROPUESTA · RL2] Reabre PI-09. El escaparate es público y no necesita permiso (RF-142).", [
         ("marketplace.comprar", "Confirmar compras en el Marketplace y consultar las suyas (RF-142, RF-143, RF-144)", False, "CL:S", "[PROPUESTA · RL2] Pago ficticio, sin pasarela (PI-112)."),
+        ("marketplace.vendedores_gestionar", "Aprobar, rechazar y suspender vendedores y ver sus ventas y comisiones (RL2 §3, PI-119, PI-123)", False, "AD:T JF:D VE:D", "[PROPUESTA · RL2] El alta la solicita el vendedor sin sesión; Ventas la aprueba a mano (PI-123)."),
+        ("marketplace.mis_ofertas_gestionar", "Publicar sus ofertas y ver sus ventas como vendedor (RL2 §3)", False, "CM:S", "[PROPUESTA · RL2] Solo vendedores aprobados. Un comercio puede ser a la vez punto de recogida (Colaborador, PI-119)."),
     ]),
 ]
 

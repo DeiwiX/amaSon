@@ -392,6 +392,22 @@ pub async fn puntos_disponibles(conexion: &mut MySqlConnection) -> Resultado<Vec
         .await?)
 }
 
+/// Un punto por su documento fiscal (CIF), para que otro módulo reconozca a un colaborador que
+/// también es punto de recogida (PI-119).
+pub async fn punto_por_documento_fiscal(
+    conexion: &mut MySqlConnection,
+    documento_fiscal: &str,
+) -> Resultado<Option<FilaPunto>> {
+    let mut consulta = QueryBuilder::new(SELECT_PUNTO);
+    consulta
+        .push(" WHERE documento_fiscal = ")
+        .push_bind(documento_fiscal.to_string());
+    Ok(consulta
+        .build_query_as::<FilaPunto>()
+        .fetch_optional(conexion)
+        .await?)
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;

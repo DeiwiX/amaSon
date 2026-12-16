@@ -6,5 +6,20 @@
 //! permisos se conceden y se retiran a mano desde la aplicación (RN-17).
 
 /// (rol, permiso, departamento, ámbito). El superadministrador no figura: lo puede todo (RF-11).
-pub const CONCESIONES: &[(&str, &str, Option<&str>, &str)] =
-    &[("CLIENTE", "marketplace.comprar", None, "propio")];
+pub const CONCESIONES: &[(&str, &str, Option<&str>, &str)] = &[
+    ("CLIENTE", "marketplace.comprar", None, "propio"),
+    ("ADMIN", "marketplace.vendedores_gestionar", None, "todos"),
+    (
+        "JEFE_DEPTO",
+        "marketplace.vendedores_gestionar",
+        None,
+        "propio",
+    ),
+    ("VENTAS", "marketplace.vendedores_gestionar", None, "propio"),
+    (
+        "COMERCIO",
+        "marketplace.mis_ofertas_gestionar",
+        None,
+        "propio",
+    ),
+];

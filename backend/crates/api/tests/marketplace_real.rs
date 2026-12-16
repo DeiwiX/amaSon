@@ -22,6 +22,17 @@ async fn limpiar(e: &Entorno) {
     let nombre = format!("{NOMBRE}%");
     for (sql, patron) in [
         (
+            "DELETE va FROM marketplace_valoracion va JOIN marketplace_venta v ON v.id = va.venta_id \
+             JOIN pedidos_pedido p ON p.id = v.pedido_id \
+             JOIN terceros_cliente c ON c.id = p.cliente_id WHERE c.email LIKE ?",
+            externo.as_str(),
+        ),
+        (
+            "DELETE v FROM marketplace_venta v JOIN pedidos_pedido p ON p.id = v.pedido_id \
+             JOIN terceros_cliente c ON c.id = p.cliente_id WHERE c.email LIKE ?",
+            externo.as_str(),
+        ),
+        (
             "DELETE ev FROM envios_orden_evento ev JOIN envios_orden o ON o.id = ev.orden_id \
              JOIN pedidos_pedido p ON p.id = o.pedido_id \
              JOIN terceros_cliente c ON c.id = p.cliente_id WHERE c.email LIKE ?",

@@ -9,17 +9,22 @@
 //! en «Mis compras» (RF-144).
 //!
 //! Reabre PI-09: el alcance (§2 de los requisitos) admitía una tienda «salvo nueva petición», y
-//! esta lo es. Fuera de alcance: vendedores y su catálogo, API pública y credenciales (PI-123),
-//! pago real y facturación (PI-112) y enrutado real con cross-docking (PI-120).
+//! esta lo es. **Vendedores externos** ([`vendedores`], RL2 §3) **[PROVISIONAL · PI-119, PI-123]**:
+//! solicitud de alta pública, aprobación manual de Ventas, ofertas sobre artículos del catálogo,
+//! compra dividida en un pedido y una orden por vendedor, comisión de amaSón y valoraciones. Un
+//! vendedor que además es punto de recogida (Colaborador, PI-119) tiene dos fichas con el mismo
+//! CIF y puede usar la misma cuenta de comercio. Fuera de alcance: pago real, liquidación a
+//! vendedores y facturación (PI-112) y enrutado real con cross-docking (PI-120).
 //!
 //! Marketplace y Logística son módulos separados que solo se hablan por interfaz (RL2 §4 y §5,
-//! ADR-0015): este módulo no tiene tablas propias ni lee las de otros.
+//! ADR-0015): este módulo solo lee sus tablas (`marketplace_*`), nunca las de otros.
 //!
 //! Estructura común de todos los módulos (ADR-0004):
 //! - [`dominio`]: reglas puras (líneas, disponibilidad, origen y plazo), sin BD ni HTTP.
 //! - [`servicio`]: servicio del módulo y utilidades comunes; los casos de uso están en
 //!   [`escaparate`] (público) y [`compras`] (el cliente con sesión).
-//! - [`repositorio`]: vacío; el módulo no tiene tablas.
+//! - [`repositorio`]: SQL de vendedores, ofertas, ventas y valoraciones.
+//! - [`vendedores`]: casos de uso de los vendedores externos.
 //!
 //! El módulo no sabe nada de HTTP: sus rutas se montan en el crate `api`.
 
@@ -29,6 +34,7 @@ pub mod dominio;
 pub mod escaparate;
 pub mod repositorio;
 pub mod servicio;
+pub mod vendedores;
 
 use nucleo::modulo::{Dependencia, DescriptorModulo, Modulo};
 use nucleo::permisos::Permiso;
@@ -45,6 +51,10 @@ static MIGRACIONES: Migrator = sqlx::migrate!("./migraciones");
 pub mod permiso {
     /// Confirmar compras y consultar las propias (rol CLIENTE, «lo suyo»).
     pub const COMPRAR: &str = "marketplace.comprar";
+    /// Aprobar, rechazar y suspender vendedores externos y ver sus ventas (Ventas) **[PROPUESTA · RL2]**.
+    pub const VENDEDORES_GESTIONAR: &str = "marketplace.vendedores_gestionar";
+    /// Publicar y retirar las ofertas propias y ver las ventas propias (rol COMERCIO, «lo suyo»).
+    pub const MIS_OFERTAS_GESTIONAR: &str = "marketplace.mis_ofertas_gestionar";
 }
 
 /// Módulo «Marketplace».
@@ -67,11 +77,22 @@ impl Modulo for ModuloMarketplace {
                 dependencia("almacen"),
                 dependencia("pedidos"),
                 dependencia("envios"),
+                dependencia("puntos"),
             ],
-            permisos: vec![Permiso::new(
-                permiso::COMPRAR,
-                "Confirmar compras en el Marketplace y consultar las suyas (RF-142, RF-143, RF-144)",
-            )],
+            permisos: vec![
+                Permiso::new(
+                    permiso::COMPRAR,
+                    "Confirmar compras en el Marketplace y consultar las suyas (RF-142, RF-143, RF-144)",
+                ),
+                Permiso::new(
+                    permiso::VENDEDORES_GESTIONAR,
+                    "Aprobar, rechazar y suspender vendedores y ver sus ventas y comisiones (RL2 §3, PI-119, PI-123)",
+                ),
+                Permiso::new(
+                    permiso::MIS_OFERTAS_GESTIONAR,
+                    "Publicar sus ofertas y ver sus ventas como vendedor (RL2 §3)",
+                ),
+            ],
         }
     }
 
@@ -129,7 +150,14 @@ mod pruebas {
             .iter()
             .map(|p| p.codigo)
             .collect();
-        assert_eq!(declarados, vec![permiso::COMPRAR]);
+        assert_eq!(
+            declarados,
+            vec![
+                permiso::COMPRAR,
+                permiso::VENDEDORES_GESTIONAR,
+                permiso::MIS_OFERTAS_GESTIONAR
+            ]
+        );
         assert!(
             catalogo::CONCESIONES
                 .iter()

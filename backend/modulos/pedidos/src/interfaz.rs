@@ -29,6 +29,10 @@ use crate::{CODIGO, dominio};
 pub struct LineaMarketplace {
     pub articulo_id: u64,
     pub cantidad: u32,
+    /// Precio unitario sin impuestos de la oferta de un vendedor externo, en céntimos de la
+    /// moneda del artículo. `None`: el del catálogo. El impuesto sale siempre del catálogo
+    /// **[PROVISIONAL · PI-119, RL2 §3]**.
+    pub precio_unitario_cent: Option<i64>,
 }
 
 /// Datos de un pedido que llega del Marketplace.
@@ -75,7 +79,19 @@ pub async fn crear_pedido_marketplace(
             descuento_pct: None,
         })
         .collect();
-    let (lineas, moneda) = preparar_lineas(conexion, &lineas).await?;
+    let (mut lineas, moneda) = preparar_lineas(conexion, &lineas).await?;
+    // Precio de la oferta del vendedor, si la línea sale de una (las líneas conservan el orden).
+    for (l, pedida) in lineas.iter_mut().zip(datos.lineas) {
+        if let Some(precio) = pedida.precio_unitario_cent {
+            if precio < 0 {
+                return Err(nucleo::ErrorNucleo::validacion(
+                    "lineas",
+                    "el precio de una oferta no puede ser negativo",
+                ));
+            }
+            l.precio_unitario_cent = precio;
+        }
+    }
     let canal = Canal::Marketplace.como_texto();
     let (id, codigo, momento) = repo::crear_pedido(
         conexion,

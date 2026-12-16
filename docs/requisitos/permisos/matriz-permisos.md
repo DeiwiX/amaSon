@@ -14,7 +14,7 @@
 - **S** marca los permisos **sensibles** (P-05): no entran en el acceso transversal de los jefes, se conceden expresamente y cada uso queda en la auditoría.
 - Departamentos: ADM administración (incluye recursos humanos, P-18), COMP compras, VENT ventas, CONT contabilidad, LOG logística, ALM almacén.
 
-Total: 125 permisos en 16 módulos.
+Total: 127 permisos en 16 módulos.
 
 ## Identidad y acceso (`ident`)
 
@@ -294,8 +294,12 @@ Departamento responsable de los datos: Ventas. [PROPUESTA · RL2] Reabre PI-09. 
 | Permiso | S | Administrador | Administrativo | Jefe de departamento | Compras | Ventas | Contabilidad | Logística | Almacén | Repartidor | Cliente | Comercio |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
 | `marketplace.comprar`<br>Confirmar compras en el Marketplace y consultar las suyas (RF-142, RF-143, RF-144) |  | — | — | — | — | — | — | — | — | — | Lo suyo | — |
+| `marketplace.vendedores_gestionar`<br>Aprobar, rechazar y suspender vendedores y ver sus ventas y comisiones (RL2 §3, PI-119, PI-123) |  | Todos | — | Su dpto. | — | Su dpto. | — | — | — | — | — | — |
+| `marketplace.mis_ofertas_gestionar`<br>Publicar sus ofertas y ver sus ventas como vendedor (RL2 §3) |  | — | — | — | — | — | — | — | — | — | — | Lo suyo |
 
 - `marketplace.comprar`: [PROPUESTA · RL2] Pago ficticio, sin pasarela (PI-112).
+- `marketplace.vendedores_gestionar`: [PROPUESTA · RL2] El alta la solicita el vendedor sin sesión; Ventas la aprueba a mano (PI-123).
+- `marketplace.mis_ofertas_gestionar`: [PROPUESTA · RL2] Solo vendedores aprobados. Un comercio puede ser a la vez punto de recogida (Colaborador, PI-119).
 
 ## Criterios aplicados al rellenarla
 

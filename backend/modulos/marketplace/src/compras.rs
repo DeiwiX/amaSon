@@ -204,6 +204,7 @@ impl ServicioMarketplace {
             .map(|l| LineaMarketplace {
                 articulo_id: l.articulo_id,
                 cantidad: l.cantidad,
+                precio_unitario_cent: None,
             })
             .collect();
         let pedido = pedidos::interfaz::crear_pedido_marketplace(
@@ -245,6 +246,19 @@ impl ServicioMarketplace {
                 plazo_entrega,
             },
             actor.usuario_id,
+        )
+        .await?;
+
+        // 3. Venta de amaSón (sin vendedor ni comisión), para que las valoraciones y los
+        //    totales del Marketplace cuenten todas las compras (RL2 §6.5).
+        crate::repositorio::crear_venta(
+            &mut tx,
+            pedido.id,
+            None,
+            actor.usuario_id,
+            pedido.importes.total,
+            0,
+            &pedido.moneda,
         )
         .await?;
 

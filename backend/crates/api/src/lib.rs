@@ -24,6 +24,7 @@ pub mod eventos;
 pub mod ident;
 pub mod limite;
 pub mod marketplace;
+pub mod marketplace_vendedores;
 pub mod notif;
 pub mod openapi;
 pub mod pedidos;

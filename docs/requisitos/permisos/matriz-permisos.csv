@@ -124,3 +124,5 @@ Albaranes, facturas y cobros;facturacion.reclamaciones_gestionar;Registrar y seg
 Albaranes, facturas y cobros;facturacion.mis_facturas_ver;Consultar y descargar sus propias facturas (RF-26);;;;;;;;;;;Lo suyo;;
 Albaranes, facturas y cobros;facturacion.mis_pagos_realizar;Pagar sus propias facturas y envíos;;;;;;;;;;;Lo suyo;;
 Marketplace;marketplace.comprar;Confirmar compras en el Marketplace y consultar las suyas (RF-142, RF-143, RF-144);;;;;;;;;;;Lo suyo;;[PROPUESTA · RL2] Pago ficticio, sin pasarela (PI-112).
+Marketplace;marketplace.vendedores_gestionar;Aprobar, rechazar y suspender vendedores y ver sus ventas y comisiones (RL2 §3, PI-119, PI-123);;Todos;;Su dpto.;;Su dpto.;;;;;;;"[PROPUESTA · RL2] El alta la solicita el vendedor sin sesión; Ventas la aprueba a mano (PI-123)."
+Marketplace;marketplace.mis_ofertas_gestionar;Publicar sus ofertas y ver sus ventas como vendedor (RL2 §3);;;;;;;;;;;;Lo suyo;[PROPUESTA · RL2] Solo vendedores aprobados. Un comercio puede ser a la vez punto de recogida (Colaborador, PI-119).

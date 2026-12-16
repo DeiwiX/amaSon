@@ -217,3 +217,133 @@ mod pruebas {
         assert_eq!(dias_de_plazo(ORIGEN_VENDEDOR), 4);
     }
 }
+
+// ---------------------------------------------------------------------------------------------
+// Vendedores externos, comisiones y valoraciones (RL2 §3, §5) [PROPUESTA · RL2]
+// ---------------------------------------------------------------------------------------------
+
+/// Plazo, en días laborables, de una orden que sale de un vendedor externo
+/// **[PROVISIONAL · PI-120]**.
+pub const DIAS_PLAZO_VENDEDOR: u32 = 4;
+
+/// Estado de un vendedor. Solo opera (publica ofertas y vende) el `activo`
+/// (**[PROVISIONAL · PI-123]**: la cuenta no sirve hasta que Ventas aprueba el alta a mano).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EstadoVendedor {
+    Pendiente,
+    Activo,
+    Rechazado,
+    Suspendido,
+}
+
+impl EstadoVendedor {
+    pub fn como_texto(self) -> &'static str {
+        match self {
+            Self::Pendiente => "pendiente",
+            Self::Activo => "activo",
+            Self::Rechazado => "rechazado",
+            Self::Suspendido => "suspendido",
+        }
+    }
+
+    pub fn desde_texto(t: &str) -> Option<Self> {
+        [
+            Self::Pendiente,
+            Self::Activo,
+            Self::Rechazado,
+            Self::Suspendido,
+        ]
+        .into_iter()
+        .find(|e| e.como_texto() == t)
+    }
+
+    /// Cambios que puede hacer Ventas: aprobar o rechazar una solicitud, suspender a un vendedor
+    /// activo y reactivar a uno suspendido.
+    pub fn puede_pasar_a(self, destino: Self) -> bool {
+        matches!(
+            (self, destino),
+            (Self::Pendiente, Self::Activo | Self::Rechazado)
+                | (Self::Activo, Self::Suspendido)
+                | (Self::Suspendido, Self::Activo)
+        )
+    }
+}
+
+/// Comprueba un CIF o NIF: nueve caracteres, letras y números (PI-97). Lo devuelve en mayúsculas.
+pub fn validar_documento_fiscal(cif: &str) -> Resultado<String> {
+    let c = cif.trim().to_ascii_uppercase();
+    if c.len() == 9 && c.bytes().all(|b| b.is_ascii_alphanumeric()) {
+        Ok(c)
+    } else {
+        Err(ErrorNucleo::validacion(
+            "documento_fiscal",
+            "debe tener nueve letras o números (B12345678)",
+        ))
+    }
+}
+
+/// Comisión de amaSón en porcentaje (0 a 100, dos decimales) a centésimas de punto.
+pub fn comision_en_centesimas(porcentaje: f64) -> Resultado<u32> {
+    let c = (porcentaje * 100.0).round();
+    if !(0.0..=10_000.0).contains(&c) || (porcentaje * 100.0 - c).abs() > 1e-6 {
+        return Err(ErrorNucleo::validacion(
+            "comision_pct",
+            "debe estar entre 0 y 100, con dos decimales como mucho",
+        ));
+    }
+    Ok(c as u32)
+}
+
+/// Comisión de una venta en céntimos, redondeada al céntimo más cercano.
+pub fn comision(total_cent: i64, centesimas: u32) -> i64 {
+    (total_cent * i64::from(centesimas) + 5_000) / 10_000
+}
+
+/// Comprueba una valoración: de 1 a 5 y comentario de hasta 500 caracteres.
+pub fn validar_valoracion(puntuacion: u8, comentario: Option<&str>) -> Resultado<Option<String>> {
+    if !(1..=5).contains(&puntuacion) {
+        return Err(ErrorNucleo::validacion("puntuacion", "va de 1 a 5"));
+    }
+    match comentario.map(str::trim).filter(|t| !t.is_empty()) {
+        None => Ok(None),
+        Some(t) if t.chars().count() > 500 => Err(ErrorNucleo::validacion(
+            "comentario",
+            "admite hasta 500 caracteres",
+        )),
+        Some(t) => Ok(Some(t.to_string())),
+    }
+}
+
+#[cfg(test)]
+mod pruebas_vendedores {
+    use super::*;
+
+    #[test]
+    fn estados_del_vendedor() {
+        use EstadoVendedor::*;
+        assert!(Pendiente.puede_pasar_a(Activo));
+        assert!(Pendiente.puede_pasar_a(Rechazado));
+        assert!(Activo.puede_pasar_a(Suspendido));
+        assert!(Suspendido.puede_pasar_a(Activo));
+        assert!(!Rechazado.puede_pasar_a(Activo));
+        assert!(!Activo.puede_pasar_a(Pendiente));
+        assert_eq!(EstadoVendedor::desde_texto("activo"), Some(Activo));
+    }
+
+    #[test]
+    fn cif_comision_y_valoracion() {
+        assert_eq!(
+            validar_documento_fiscal(" b12345678 ").expect("válido"),
+            "B12345678"
+        );
+        assert!(validar_documento_fiscal("B123").is_err());
+        assert_eq!(comision_en_centesimas(12.5).expect("válida"), 1250);
+        assert!(comision_en_centesimas(100.01).is_err());
+        assert!(comision_en_centesimas(1.234).is_err());
+        assert_eq!(comision(12_100, 1000), 1210);
+        assert_eq!(comision(999, 1250), 125);
+        assert!(validar_valoracion(0, None).is_err());
+        assert!(validar_valoracion(6, None).is_err());
+        assert_eq!(validar_valoracion(5, Some("  ")).expect("válida"), None);
+    }
+}

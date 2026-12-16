@@ -15,6 +15,7 @@ use crate::estado::InfoModulo;
 use crate::eventos;
 use crate::ident;
 use crate::marketplace;
+use crate::marketplace_vendedores;
 use crate::notif;
 use crate::pedidos;
 use crate::puntos;
@@ -210,6 +211,17 @@ impl Modify for Seguridad {
         marketplace::consultar_articulo,
         marketplace::comprar,
         marketplace::listar_mis_compras,
+        marketplace_vendedores::solicitar_alta_vendedor,
+        marketplace_vendedores::listar_vendedores,
+        marketplace_vendedores::consultar_vendedor,
+        marketplace_vendedores::resolver_vendedor,
+        marketplace_vendedores::mis_ofertas,
+        marketplace_vendedores::publicar_oferta,
+        marketplace_vendedores::retirar_oferta,
+        marketplace_vendedores::mis_ventas,
+        marketplace_vendedores::ofertas_de_articulo,
+        marketplace_vendedores::comprar_ofertas,
+        marketplace_vendedores::valorar_compra,
         almacen::listar_almacenes,
         almacen::crear_almacen,
         almacen::consultar_almacen,
@@ -255,7 +267,7 @@ impl Modify for Seguridad {
         (name = "pedidos", description = "Pedidos comerciales desde la gestión y pedidos propios del panel del cliente (propuesta, ADR-0010)"),
         (name = "almacen", description = "Almacenes y ubicaciones, existencias, movimientos y alertas de existencias bajas (propuesta, ADR-0010)"),
         (name = "envios", description = "Órdenes de envío de Logística, envíos de particulares (cotizar, contratar, bandeja) y seguimiento público [PROPUESTA · RL2] (propuesta, ADR-0010)"),
-        (name = "marketplace", description = "Escaparate público y compras del cliente en el Marketplace [PROPUESTA · RL2] (propuesta, ADR-0010)")
+        (name = "marketplace", description = "Escaparate público, compras del cliente y vendedores externos (ofertas, comisiones y valoraciones) en el Marketplace [PROPUESTA · RL2] (propuesta, ADR-0010)")
     )
 )]
 pub struct DocApi;
