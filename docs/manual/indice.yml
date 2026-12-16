@@ -56,6 +56,12 @@ capitulos:
     fichas:
       - { id: rrhh.plantilla, fichero: plantilla.md, titulo: "Gestionar la plantilla, los horarios y las ausencias", estado: provisional }
       - { id: rrhh.mi-ficha, fichero: mi-ficha.md, titulo: "Consultar mi ficha y pedir vacaciones", estado: provisional }
+  - id: flota
+    titulo: Flota
+    carpeta: 12-flota
+    fichas:
+      - { id: flota.vehiculos, fichero: flota.md, titulo: "Gestionar los vehículos, el taller y las asignaciones", estado: borrador }
+      - { id: flota.mi-vehiculo, fichero: mi-vehiculo.md, titulo: "Consultar mi vehículo", estado: borrador }
   # Pendientes, según se entreguen las historias del backlog:
   - { id: acceso, titulo: "Entrar en la aplicación y cambiar la contraseña", carpeta: 03-acceso, estado: pendiente }
   - { id: panel, titulo: "Mi panel", carpeta: 04-panel, estado: pendiente }

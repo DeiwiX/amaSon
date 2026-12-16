@@ -136,6 +136,11 @@ export class AuthService {
     return this.hasPermission('rrhh.mi_ficha_ver') && this.isModuleActive('rrhh');
   }
 
+  /** «Mi vehículo»: la furgoneta que lleva hoy el repartidor, si el servidor tiene el módulo flota. */
+  canUseMiVehiculo(): boolean {
+    return this.hasPermission('flota.mi_vehiculo_ver') && this.isModuleActive('flota');
+  }
+
   /** Pantalla de inicio: contraseña pendiente, «Mi reparto» para el repartidor, correo, y si no su panel. */
   homeUrl(): string {
     const user = this.currentUser();

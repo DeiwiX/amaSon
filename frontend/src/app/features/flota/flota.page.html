@@ -1,0 +1,439 @@
+@if (!viewport.mobile()) { <app-side-nav (logout)="logout()" /> }
+<div class="content">
+  @if (!viewport.mobile()) { <app-barra-superior (salir)="logout()" /> }
+  <header>
+    @if (viewport.mobile()) { <a class="back" routerLink="/panel" aria-label="Volver al panel"><app-icon name="back" [size]="20" /></a> }
+    <div>
+      <h1>{{ tr('flota.titulo') }}</h1>
+      <p>{{ tr('flota.aviso') }}</p>
+    </div>
+  </header>
+  <main>
+    <nav class="tabs" aria-label="Secciones de la flota">
+      @for (p of pestanas; track p) {
+        <button type="button" class="tab-btn" [class.current]="pestana() === p" [attr.aria-current]="pestana() === p ? 'page' : null" (click)="cambiarPestana(p)">{{ nombrePestana(p) }}</button>
+      }
+    </nav>
+    @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+    @if (notice()) { <p class="notice" role="status">{{ notice() }}</p> }
+
+    @switch (pestana()) {
+      @case ('vehiculos') {
+        @if (openId() === 'nuevo') {
+          <section class="card editor anim-fade-up" aria-labelledby="fv-nuevo-h">
+            <div class="ed-head">
+              <h2 id="fv-nuevo-h">{{ tr('flota.nuevo_vehiculo') }}</h2>
+              <button type="button" class="ghost icon-btn" (click)="openId.set(null)" aria-label="Cerrar"><app-icon name="close" [size]="16" /></button>
+            </div>
+            <ng-container *ngTemplateOutlet="formVehiculo; context: { $implicit: null }" />
+          </section>
+        }
+        <section class="card anim-fade-up" aria-labelledby="fv-h">
+          <div class="filters">
+            <h2 id="fv-h">{{ total() }} {{ total() === 1 ? 'vehículo' : 'vehículos' }}</h2>
+            @if (puede.crear) {
+              <button type="button" class="ghost" (click)="abrir('nuevo')" [attr.aria-expanded]="openId() === 'nuevo'"><app-icon name="plus" [size]="14" /> {{ tr('flota.nuevo_vehiculo') }}</button>
+            }
+          </div>
+          <div class="filters">
+            <label class="sr-only" for="fv-buscar">Buscar</label>
+            <input id="fv-buscar" type="search" placeholder="Matrícula, marca o modelo" [value]="buscar()" (input)="setBuscar($any($event.target).value)">
+            <span class="selects">
+              <label class="sr-only" for="fv-estado">Estado</label>
+              <select id="fv-estado" (change)="setFiltro('estado', $any($event.target).value)">
+                <option value="alta" [selected]="estado() === 'alta'">De alta</option>
+                <option value="baja" [selected]="estado() === 'baja'">De baja</option>
+                <option value="" [selected]="estado() === ''">Todos</option>
+              </select>
+              <label class="sr-only" for="fv-sit">Situación</label>
+              <select id="fv-sit" (change)="setFiltro('situacion', $any($event.target).value)">
+                <option value="" [selected]="situacion() === ''">Cualquier situación</option>
+                @for (s of situaciones; track s[0]) { <option [value]="s[0]" [selected]="situacion() === s[0]">{{ s[1] }}</option> }
+              </select>
+            </span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Matrícula</th><th>Vehículo</th><th>Situación</th><th>Lo lleva</th><th>Próxima revisión</th><th>Próxima ITV</th><th>Kilómetros</th><th><span class="sr-only">Acciones</span></th></tr></thead>
+              <tbody>
+                @for (v of vehiculos(); track v.id) {
+                  <tr [class.off]="v.estado === 'baja'" [class.sel]="v.id === openId()">
+                    <td class="mono"><strong>{{ v.matricula }}</strong></td>
+                    <td>{{ v.marca }} {{ v.modelo }}<span class="sub">{{ v.carga_max_kg }} kg@if (v.volumen_max_m3) { · {{ v.volumen_max_m3 }} m³ }</span>
+                      @if (v.caracteristicas.length) { <span class="chips">@for (c of v.caracteristicas; track c) { <span class="chip">{{ CARACTERISTICAS[c] }}</span> }</span> }
+                    </td>
+                    <td>@if (v.estado === 'baja') { <span class="st baja">de baja</span> } @else { <span [class]="'st ' + v.situacion">{{ SITUACIONES[v.situacion] }}</span> }</td>
+                    <td>{{ v.conductor?.nombre || '—' }}</td>
+                    <td class="nowrap">{{ fecha(v.proxima_revision) || '—' }}@if (v.estado === 'alta' && urgencia(v.proxima_revision); as u) { <span class="vence" [class.vencida]="u === 'vencida'">{{ u }}</span> }</td>
+                    <td class="nowrap">{{ fecha(v.proxima_itv) || '—' }}@if (v.estado === 'alta' && urgencia(v.proxima_itv); as u) { <span class="vence" [class.vencida]="u === 'vencida'">{{ u }}</span> }</td>
+                    <td class="mono nowrap">{{ km(v.kilometros) }}</td>
+                    <td><button type="button" class="ghost sm" (click)="abrir(v)" [attr.aria-expanded]="openId() === v.id" [attr.aria-label]="'Ficha de ' + v.matricula">Ficha</button></td>
+                  </tr>
+                  @if (openId() === v.id) {
+                    <tr class="detail">
+                      <td colspan="8">
+                        @if (editando()) {
+                          <ng-container *ngTemplateOutlet="formVehiculo; context: { $implicit: v }" />
+                        } @else {
+                          <dl class="ficha">
+                            <div><dt>Taller habitual</dt><dd>{{ v.taller_nombre || '—' }}</dd></div>
+                            <div><dt>Alta</dt><dd>{{ fecha(v.fecha_alta) }}</dd></div>
+                            @if (v.estado === 'baja') {
+                              <div><dt>Baja</dt><dd>{{ fecha(v.fecha_baja) }}</dd></div>
+                              <div class="wide"><dt>Motivo de la baja</dt><dd>{{ v.motivo_baja }}</dd></div>
+                            }
+                            @if (v.conductor) { <div><dt>Lo lleva</dt><dd>{{ v.conductor.nombre }} <span class="sub mono">{{ v.conductor.codigo }}</span></dd></div> }
+                          </dl>
+                          <div class="actions acts" style="margin-top: 14px">
+                            @if (v.estado === 'alta') {
+                              @if (puede.modificar) { <button type="button" class="primary sm" (click)="editar(v)">Modificar</button> }
+                              @if (puede.taller && v.situacion !== 'en_taller') { <button type="button" class="ghost sm" (click)="llevarAlTaller(v)">Llevar al taller</button> }
+                            } @else {
+                              @if (puede.baja) { <button type="button" class="ghost sm" [disabled]="busy()" (click)="reactivar(v)">Reactivar</button> }
+                              @if (puede.eliminar) { <button type="button" class="ghost sm danger" [disabled]="busy()" (click)="eliminar(v)">Eliminar</button> }
+                            }
+                          </div>
+                          @if (v.estado === 'alta' && puede.baja) {
+                            <form class="baja-form" (submit)="$event.preventDefault(); darDeBaja(v)" novalidate aria-label="Dar de baja">
+                              <label class="field grow" [class.bad]="bad('motivo')">Motivo de la baja
+                                <input id="fv-motivo" type="text" maxlength="255" [value]="motivoBaja()" (input)="motivoBaja.set($any($event.target).value)">
+                              </label>
+                              <button type="submit" class="ghost danger" [disabled]="busy() || !motivoBaja().trim()">Dar de baja</button>
+                              <span class="hint full-row">{{ tr('flota.baja_ayuda') }}</span>
+                            </form>
+                          } @else if (v.estado === 'baja' && puede.eliminar) {
+                            <p class="hint">{{ tr('flota.eliminar_ayuda') }}</p>
+                          }
+                          <div class="historial">
+                            <h3>{{ tr('flota.historial') }}</h3>
+                            @for (m of historial(); track m.id) {
+                              <p class="sub">{{ fecha(m.entrada) }}@if (m.salida) { – {{ fecha(m.salida) }} } @else { · <strong>sigue en el taller</strong> } · {{ TIPOS[m.tipo] }} · {{ m.taller_nombre || 'sin taller' }}@if (m.coste_cent) { · {{ euros(m.coste_cent, m.moneda) }} }@if (m.descripcion) { · {{ m.descripcion }} }</p>
+                            } @empty { <p class="hint">{{ tr('flota.historial_vacio') }}</p> }
+                          </div>
+                        }
+                      </td>
+                    </tr>
+                  }
+                }
+              </tbody>
+            </table>
+            @if (loading()) { <p class="hint">Cargando…</p> }
+            @if (!loading() && !vehiculos().length && !error()) { <p class="hint">{{ tr('flota.vacio_vehiculos') }}</p> }
+          </div>
+          @if (paginas() > 1) {
+            <nav class="pager" aria-label="Páginas">
+              <button type="button" class="ghost sm" [disabled]="pagina() <= 1 || loading()" (click)="cargarVehiculos(pagina() - 1)">Anterior</button>
+              <span>Página {{ pagina() }} de {{ paginas() }}</span>
+              <button type="button" class="ghost sm" [disabled]="pagina() >= paginas() || loading()" (click)="cargarVehiculos(pagina() + 1)">Siguiente</button>
+            </nav>
+          }
+        </section>
+      }
+
+      @case ('mantenimiento') {
+        <section class="card anim-fade-up" aria-labelledby="fm-h">
+          <div class="filters">
+            <h2 id="fm-h">{{ mantenimientos().length }} {{ mantenimientos().length === 1 ? 'entrada' : 'entradas' }} en el taller</h2>
+            @if (puede.taller) {
+              <button type="button" class="ghost" (click)="abrirRegistro()" [attr.aria-expanded]="registrando()"><app-icon name="plus" [size]="14" /> {{ tr('flota.registrar_entrada') }}</button>
+            }
+          </div>
+          @if (registrando()) {
+            @let e = entrada();
+            <form class="grid-form registro" (submit)="$event.preventDefault(); registrar()" novalidate aria-label="Registrar una entrada en el taller">
+              <p class="hint full">{{ tr('flota.entrada_ayuda') }}</p>
+              <label class="field" [class.bad]="bad('vehiculo_id')">Vehículo
+                <select id="fm-vehiculo" (change)="setEntrada('vehiculo_id', $any($event.target).value)">
+                  <option value="" [selected]="!e.vehiculo_id">Elige…</option>
+                  @for (v of elegibles(); track v.id) { <option [value]="v.id" [selected]="e.vehiculo_id === v.id">{{ v.matricula }} · {{ SITUACIONES[v.situacion] }}</option> }
+                </select>
+              </label>
+              <label class="field" [class.bad]="bad('tipo')">Tipo
+                <select id="fm-tipo" (change)="setEntrada('tipo', $any($event.target).value)">
+                  @for (t of tipos; track t[0]) { <option [value]="t[0]" [selected]="e.tipo === t[0]">{{ t[1] }}</option> }
+                </select>
+              </label>
+              <label class="field" [class.bad]="bad('taller_id')">Taller
+                <select id="fm-taller" (change)="setEntrada('taller_id', $any($event.target).value)">
+                  <option value="" [selected]="!e.taller_id">Sin taller</option>
+                  @for (t of talleresAlta(); track t.id) { <option [value]="t.id" [selected]="e.taller_id === t.id">{{ t.nombre }}</option> }
+                </select>
+              </label>
+              <label class="field" [class.bad]="bad('entrada')">Entrada
+                <input id="fm-entrada" type="date" [value]="e.entrada" (change)="setEntrada('entrada', $any($event.target).value)">
+              </label>
+              <label class="field" [class.bad]="bad('salida')">Salida (vacía si sigue dentro)
+                <input id="fm-salida" type="date" [value]="e.salida" (change)="setEntrada('salida', $any($event.target).value)">
+              </label>
+              <label class="field" [class.bad]="bad('kilometros')">Kilómetros (opcional)
+                <input id="fm-km" type="text" inputmode="numeric" [value]="e.kilometros" (input)="setEntrada('kilometros', $any($event.target).value)">
+              </label>
+              <label class="field" [class.bad]="bad('coste_cent')">Coste en euros (opcional)
+                <input id="fm-coste" type="text" inputmode="decimal" placeholder="180,50" [value]="e.coste" (input)="setEntrada('coste', $any($event.target).value)">
+              </label>
+              <label class="field" [class.bad]="bad('proxima_revision')">Próxima revisión (opcional)
+                <input id="fm-prev" type="date" [value]="e.proxima_revision" (change)="setEntrada('proxima_revision', $any($event.target).value)">
+              </label>
+              <label class="field" [class.bad]="bad('proxima_itv')">Próxima ITV (opcional)
+                <input id="fm-pitv" type="date" [value]="e.proxima_itv" (change)="setEntrada('proxima_itv', $any($event.target).value)">
+              </label>
+              <label class="field full" [class.bad]="bad('descripcion')">Qué se hace (opcional)
+                <textarea id="fm-desc" rows="2" maxlength="2000" [value]="e.descripcion" (input)="setEntrada('descripcion', $any($event.target).value)"></textarea>
+              </label>
+              <div class="full actions">
+                <button type="submit" class="primary" [disabled]="busy() || !e.vehiculo_id">Registrar</button>
+                <button type="button" class="ghost" (click)="registrando.set(false)">Cancelar</button>
+              </div>
+            </form>
+          }
+          <div class="filters">
+            <label class="check"><input id="fm-abiertas" type="checkbox" [checked]="soloAbiertos()" (change)="setAbiertos($any($event.target).checked)"> Solo los que siguen en el taller</label>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Vehículo</th><th>Tipo</th><th>Taller</th><th>Entrada</th><th>Salida</th><th>Coste</th><th>Factura</th><th><span class="sr-only">Acciones</span></th></tr></thead>
+              <tbody>
+                @for (m of mantenimientos(); track m.id) {
+                  <tr [class.sel]="saliendo() === m.id">
+                    <td class="mono"><strong>{{ m.matricula }}</strong>@if (m.kilometros) { <span class="sub">{{ km(m.kilometros) }}</span> }</td>
+                    <td>{{ TIPOS[m.tipo] }}@if (m.descripcion) { <span class="sub">{{ m.descripcion }}</span> }</td>
+                    <td>{{ m.taller_nombre || '—' }}</td>
+                    <td class="nowrap">{{ fecha(m.entrada) }}</td>
+                    <td class="nowrap">@if (m.salida) { {{ fecha(m.salida) }} } @else { <span class="st en_taller">en el taller</span> }</td>
+                    <td class="mono nowrap">{{ euros(m.coste_cent, m.moneda) || '—' }}</td>
+                    <td class="nowrap">
+                      @if (m.documento_id) { <button type="button" class="ghost sm" (click)="descargarFactura(m)" [attr.aria-label]="'Descargar la factura de ' + m.matricula"><app-icon name="archive" [size]="12" /> Ver</button> }
+                      @if (puede.taller) {
+                        <label class="ghost sm file-btn" [attr.aria-label]="'Subir la factura de ' + m.matricula">
+                          <input type="file" accept=".pdf,.jpg,.jpeg,.png,.txt" (change)="subirFactura(m, $any($event.target))">
+                          {{ m.documento_id ? 'Cambiar' : 'Subir' }}
+                        </label>
+                      }
+                    </td>
+                    <td>
+                      @if (puede.taller && !m.salida) {
+                        <button type="button" class="primary sm" (click)="abrirSalida(m)" [attr.aria-expanded]="saliendo() === m.id" [attr.aria-label]="'Registrar la salida de ' + m.matricula">Salida</button>
+                      }
+                    </td>
+                  </tr>
+                  @if (saliendo() === m.id) {
+                    @let s = salida();
+                    <tr class="detail">
+                      <td colspan="8">
+                        <form class="grid-form" (submit)="$event.preventDefault(); guardarSalida(m)" novalidate [attr.aria-label]="'Salida del taller de ' + m.matricula">
+                          <label class="field" [class.bad]="bad('salida')">Salida
+                            <input id="fs-salida" type="date" [value]="s.salida" (change)="setSalida('salida', $any($event.target).value)">
+                          </label>
+                          <label class="field" [class.bad]="bad('kilometros')">Kilómetros
+                            <input id="fs-km" type="text" inputmode="numeric" [value]="s.kilometros" (input)="setSalida('kilometros', $any($event.target).value)">
+                          </label>
+                          <label class="field" [class.bad]="bad('coste_cent')">Coste en euros
+                            <input id="fs-coste" type="text" inputmode="decimal" placeholder="180,50" [value]="s.coste" (input)="setSalida('coste', $any($event.target).value)">
+                          </label>
+                          <label class="field" [class.bad]="bad('proxima_revision')">Próxima revisión
+                            <input id="fs-prev" type="date" [value]="s.proxima_revision" (change)="setSalida('proxima_revision', $any($event.target).value)">
+                          </label>
+                          <label class="field" [class.bad]="bad('proxima_itv')">Próxima ITV
+                            <input id="fs-pitv" type="date" [value]="s.proxima_itv" (change)="setSalida('proxima_itv', $any($event.target).value)">
+                          </label>
+                          <div class="full actions">
+                            <button type="submit" class="primary" [disabled]="busy() || !s.salida">Sale del taller</button>
+                            <button type="button" class="ghost" (click)="saliendo.set(null)">Cancelar</button>
+                          </div>
+                        </form>
+                      </td>
+                    </tr>
+                  }
+                }
+              </tbody>
+            </table>
+            @if (loading()) { <p class="hint">Cargando…</p> }
+            @if (!loading() && !mantenimientos().length && !error()) { <p class="hint">{{ tr('flota.vacio_mantenimiento') }}</p> }
+          </div>
+        </section>
+      }
+
+      @case ('asignaciones') {
+        <section class="card anim-fade-up" aria-labelledby="fa-h">
+          <div class="filters">
+            <h2 id="fa-h">{{ asignaciones().length }} {{ asignaciones().length === 1 ? 'asignación' : 'asignaciones' }}</h2>
+            @if (puede.asignar) {
+              <button type="button" class="ghost" (click)="abrirAsignar()" [attr.aria-expanded]="asignando()"><app-icon name="plus" [size]="14" /> {{ tr('flota.asignar') }}</button>
+            }
+          </div>
+          @if (asignando()) {
+            @let a = nuevaAsig();
+            <form class="grid-form registro" (submit)="$event.preventDefault(); asignar()" novalidate aria-label="Asignar un vehículo">
+              <p class="hint full">{{ tr('flota.asignar_ayuda') }}</p>
+              <label class="field" [class.bad]="bad('vehiculo_id')">Vehículo
+                <select id="fa-vehiculo" (change)="setAsig('vehiculo_id', $any($event.target).value)">
+                  <option value="" [selected]="!a.vehiculo_id">Elige…</option>
+                  @for (v of asignables(); track v.id) { <option [value]="v.id" [selected]="a.vehiculo_id === v.id">{{ v.matricula }}{{ v.conductor ? ' · lo lleva ' + v.conductor.nombre : '' }}</option> }
+                </select>
+              </label>
+              <label class="field" [class.bad]="bad('empleado_id')">Repartidor
+                <select id="fa-repartidor" (change)="setAsig('empleado_id', $any($event.target).value)">
+                  <option value="" [selected]="!a.empleado_id">Elige…</option>
+                  @for (r of repartidores(); track r.empleado_id) {
+                    <option [value]="r.empleado_id" [selected]="a.empleado_id === r.empleado_id">{{ r.nombre }}{{ r.ausente_hoy ? ' · ausente hoy' : '' }}{{ r.vehiculo_actual ? ' · lleva ' + r.vehiculo_actual : '' }}</option>
+                  }
+                </select>
+              </label>
+              <label class="field" [class.bad]="bad('desde')">Desde (vacío: ahora)
+                <input id="fa-desde" type="datetime-local" [value]="a.desde" (change)="setAsig('desde', $any($event.target).value)">
+              </label>
+              <label class="field" [class.bad]="bad('hasta')">Hasta (opcional)
+                <input id="fa-hasta" type="datetime-local" [value]="a.hasta" (change)="setAsig('hasta', $any($event.target).value)">
+              </label>
+              @if (repartidorElegido()?.ausente_hoy) { <p class="aviso-ausente full" role="status">{{ tr('flota.ausente_aviso') }}</p> }
+              <div class="full actions">
+                <button type="submit" class="primary" [disabled]="busy() || !a.vehiculo_id || !a.empleado_id">Asignar</button>
+                <button type="button" class="ghost" (click)="asignando.set(false)">Cancelar</button>
+              </div>
+            </form>
+          }
+          <div class="filters">
+            <label class="check"><input id="fa-sin-terminar" type="checkbox" [checked]="sinTerminar()" (change)="setSinTerminar($any($event.target).checked)"> Solo las que están en curso o previstas</label>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Vehículo</th><th>Repartidor</th><th>Desde</th><th>Hasta</th><th>Situación</th><th><span class="sr-only">Acciones</span></th></tr></thead>
+              <tbody>
+                @for (a of asignaciones(); track a.id) {
+                  <tr [class.off]="a.situacion === 'terminada'">
+                    <td class="mono"><strong>{{ a.matricula }}</strong></td>
+                    <td>{{ a.empleado.nombre }}<span class="sub mono">{{ a.empleado.codigo }}</span></td>
+                    <td class="nowrap">{{ fechaHora(a.desde) }}</td>
+                    <td class="nowrap">{{ fechaHora(a.hasta) || 'Sin fecha de fin' }}</td>
+                    <td><span [class]="'st ' + a.situacion">{{ SIT_ASIG[a.situacion] }}</span></td>
+                    <td>
+                      @if (puede.asignar && a.situacion !== 'terminada') {
+                        <button type="button" class="ghost sm" [disabled]="busy()" (click)="terminar(a)" [attr.aria-label]="(a.situacion === 'futura' ? 'Anular' : 'Terminar') + ' la asignación de ' + a.matricula">{{ a.situacion === 'futura' ? 'Anular' : 'Terminar' }}</button>
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+            @if (loading()) { <p class="hint">Cargando…</p> }
+            @if (!loading() && !asignaciones().length && !error()) { <p class="hint">{{ tr('flota.vacio_asignaciones') }}</p> }
+          </div>
+        </section>
+      }
+
+      @case ('talleres') {
+        <section class="card anim-fade-up" aria-labelledby="ft-h">
+          <div class="filters">
+            <h2 id="ft-h">{{ talleres().length }} {{ talleres().length === 1 ? 'taller' : 'talleres' }}</h2>
+            @if (puede.taller) {
+              <button type="button" class="ghost" (click)="abrirTaller('nuevo')" [attr.aria-expanded]="tallerAbierto() === 'nuevo'"><app-icon name="plus" [size]="14" /> {{ tr('flota.nuevo_taller') }}</button>
+            }
+          </div>
+          @if (tallerAbierto() === 'nuevo') {
+            <ng-container *ngTemplateOutlet="formTaller; context: { $implicit: null }" />
+          }
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Taller</th><th>NIF</th><th>Teléfono</th><th>Correo</th><th>Estado</th><th><span class="sr-only">Acciones</span></th></tr></thead>
+              <tbody>
+                @for (t of talleres(); track t.id) {
+                  <tr [class.off]="t.estado === 'baja'" [class.sel]="tallerAbierto() === t.id">
+                    <td><strong>{{ t.nombre }}</strong></td>
+                    <td class="mono">{{ t.documento_fiscal || '—' }}</td>
+                    <td class="mono">{{ t.telefono || '—' }}</td>
+                    <td class="mono">{{ t.email || '—' }}</td>
+                    <td><span [class]="'st ' + t.estado">{{ t.estado }}</span></td>
+                    <td class="nowrap acts">
+                      @if (puede.taller) {
+                        @if (t.estado === 'alta') {
+                          <button type="button" class="ghost sm" (click)="abrirTaller(t)" [attr.aria-expanded]="tallerAbierto() === t.id" [attr.aria-label]="'Modificar ' + t.nombre">Modificar</button>
+                          <button type="button" class="ghost sm" [disabled]="busy()" (click)="estadoTaller(t, false)" [attr.aria-label]="'Dar de baja ' + t.nombre">Baja</button>
+                        } @else {
+                          <button type="button" class="ghost sm" [disabled]="busy()" (click)="estadoTaller(t, true)" [attr.aria-label]="'Reactivar ' + t.nombre">Reactivar</button>
+                          <button type="button" class="ghost sm danger" [disabled]="busy()" (click)="eliminarTaller(t)" [attr.aria-label]="'Eliminar ' + t.nombre">Eliminar</button>
+                        }
+                      }
+                    </td>
+                  </tr>
+                  @if (tallerAbierto() === t.id) {
+                    <tr class="detail"><td colspan="6"><ng-container *ngTemplateOutlet="formTaller; context: { $implicit: t }" /></td></tr>
+                  }
+                }
+              </tbody>
+            </table>
+            @if (!talleres().length && !error()) { <p class="hint">{{ tr('flota.vacio_talleres') }}</p> }
+          </div>
+        </section>
+      }
+    }
+  </main>
+</div>
+
+<ng-template #formVehiculo let-v>
+  @let d = form();
+  <form class="grid-form" (submit)="$event.preventDefault(); guardarVehiculo(v)" novalidate [attr.aria-label]="v ? 'Modificar ' + v.matricula : 'Alta de vehículo'">
+    <label class="field" [class.bad]="bad('matricula')">Matrícula
+      <input id="fv-matricula" type="text" maxlength="14" autocomplete="off" placeholder="1234 BCD" [value]="d.matricula" (input)="setCampo('matricula', $any($event.target).value)">
+    </label>
+    <label class="field" [class.bad]="bad('marca')">Marca (opcional)
+      <input id="fv-marca" type="text" maxlength="60" [value]="d.marca" (input)="setCampo('marca', $any($event.target).value)">
+    </label>
+    <label class="field" [class.bad]="bad('modelo')">Modelo (opcional)
+      <input id="fv-modelo" type="text" maxlength="60" [value]="d.modelo" (input)="setCampo('modelo', $any($event.target).value)">
+    </label>
+    <label class="field" [class.bad]="bad('carga_max_kg')">Carga máxima (kg)
+      <input id="fv-carga" type="text" inputmode="decimal" placeholder="500" [value]="d.carga_max_kg" (input)="setCampo('carga_max_kg', $any($event.target).value)">
+    </label>
+    <label class="field" [class.bad]="bad('volumen_max_m3')">Volumen (m³, opcional)
+      <input id="fv-volumen" type="text" inputmode="decimal" [value]="d.volumen_max_m3" (input)="setCampo('volumen_max_m3', $any($event.target).value)">
+    </label>
+    <label class="field" [class.bad]="bad('kilometros')">Kilómetros
+      <input id="fv-km" type="text" inputmode="numeric" placeholder="0" [value]="d.kilometros" (input)="setCampo('kilometros', $any($event.target).value)">
+    </label>
+    <fieldset class="kind wide" [class.bad]="bad('caracteristicas')">
+      <legend>Características (RN-01)</legend>
+      @for (c of caracteristicas; track c[0]) {
+        <label><input type="checkbox" [checked]="d.caracteristicas.includes(c[0])" (change)="setCaracteristica(c[0], $any($event.target).checked)"> {{ c[1] }}</label>
+      }
+    </fieldset>
+    <label class="field" [class.bad]="bad('taller_id')">Taller habitual
+      <select id="fv-taller" (change)="setCampo('taller_id', $any($event.target).value)">
+        <option value="" [selected]="!d.taller_id">Ninguno</option>
+        @for (t of talleresAlta(); track t.id) { <option [value]="t.id" [selected]="d.taller_id === t.id">{{ t.nombre }}</option> }
+      </select>
+    </label>
+    <label class="field" [class.bad]="bad('proxima_revision')">Próxima revisión
+      <input id="fv-prev" type="date" [value]="d.proxima_revision" (change)="setCampo('proxima_revision', $any($event.target).value)">
+    </label>
+    <label class="field" [class.bad]="bad('proxima_itv')">Próxima ITV
+      <input id="fv-pitv" type="date" [value]="d.proxima_itv" (change)="setCampo('proxima_itv', $any($event.target).value)">
+    </label>
+    <div class="full actions">
+      <button type="submit" class="primary" [disabled]="busy()">{{ v ? 'Guardar cambios' : 'Dar de alta' }}</button>
+      <button type="button" class="ghost" (click)="v ? editando.set(false) : openId.set(null)">Cancelar</button>
+      <span class="hint">{{ tr('flota.capacidad_ayuda') }}</span>
+    </div>
+  </form>
+</ng-template>
+
+<ng-template #formTaller let-t>
+  @let d = tallerForm();
+  <form class="grid-form registro" (submit)="$event.preventDefault(); guardarTaller(t)" novalidate [attr.aria-label]="t ? 'Modificar ' + t.nombre : 'Nuevo taller'">
+    <label class="field" [class.bad]="bad('nombre')">Nombre
+      <input id="ft-nombre" type="text" maxlength="150" [value]="d.nombre" (input)="setTaller('nombre', $any($event.target).value)">
+    </label>
+    <label class="field" [class.bad]="bad('documento_fiscal')">NIF (opcional)
+      <input id="ft-nif" type="text" maxlength="20" [value]="d.documento_fiscal" (input)="setTaller('documento_fiscal', $any($event.target).value)">
+    </label>
+    <label class="field" [class.bad]="bad('telefono')">Teléfono (opcional)
+      <input id="ft-tel" type="tel" maxlength="20" [value]="d.telefono" (input)="setTaller('telefono', $any($event.target).value)">
+    </label>
+    <label class="field" [class.bad]="bad('email')">Correo (opcional)
+      <input id="ft-email" type="email" maxlength="254" [value]="d.email" (input)="setTaller('email', $any($event.target).value)">
+    </label>
+    <div class="full actions">
+      <button type="submit" class="primary" [disabled]="busy()">{{ t ? 'Guardar cambios' : 'Dar de alta' }}</button>
+      <button type="button" class="ghost" (click)="tallerAbierto.set(null)">Cancelar</button>
+    </div>
+  </form>
+</ng-template>

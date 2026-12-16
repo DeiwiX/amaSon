@@ -178,6 +178,17 @@ function pagina<T>(todos: T[], q: URLSearchParams): MockResult {
 
 const texto = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 
+/** Datos de un empleado que usa flota, sin datos sensibles (como `rrhh::interfaz::EmpleadoBreve`). */
+export interface EmpleadoBreve {
+  id: string;
+  codigo: string;
+  nombre_completo: string;
+  es_repartidor: boolean;
+  permiso_conducir: string | null;
+  usuario_id: string | null;
+  de_alta: boolean;
+}
+
 export class MockRrhh {
   private empleados: EmpleadoMock[] = seedEmpleados();
   private ausencias: Ausencia[] = seedAusencias(this.empleados, new Date());
@@ -573,6 +584,37 @@ export class MockRrhh {
     const d = this.documentos.find((x) => x.empleado_id === id && x.documento_id === docId);
     if (!d) return noEncontrado('documento');
     return { status: 200, body: d.contenido };
+  }
+
+  // ---------- Para flota (como `rrhh::interfaz`): sin permisos ni datos sensibles ----------
+
+  private breveDe(e: EmpleadoMock): EmpleadoBreve {
+    return {
+      id: e.id, codigo: e.codigo, nombre_completo: `${e.nombre} ${e.apellidos}`, es_repartidor: e.es_repartidor,
+      permiso_conducir: e.permiso_conducir ?? null, usuario_id: e.usuario_id ?? null, de_alta: e.estado === 'alta',
+    };
+  }
+
+  breve(id: string): EmpleadoBreve | null {
+    const e = this.empleado(id);
+    return e ? this.breveDe(e) : null;
+  }
+
+  deUsuario(usuarioId: string): EmpleadoBreve | null {
+    const e = this.empleados.find((x) => x.usuario_id === usuarioId);
+    return e ? this.breveDe(e) : null;
+  }
+
+  repartidoresDeAlta(): EmpleadoBreve[] {
+    return this.empleados
+      .filter((e) => e.es_repartidor && e.estado === 'alta')
+      .sort((x, y) => `${x.apellidos} ${x.nombre}`.localeCompare(`${y.apellidos} ${y.nombre}`, 'es'))
+      .map((e) => this.breveDe(e));
+  }
+
+  /** Tiene una ausencia aprobada ese día (sin decir de qué tipo). */
+  ausente(empleadoId: string, fecha: string): boolean {
+    return this.ausencias.some((a) => a.empleado_id === empleadoId && a.estado === 'aprobada' && a.desde <= fecha && fecha <= a.hasta);
   }
 
   // ---------- Mi ficha ----------

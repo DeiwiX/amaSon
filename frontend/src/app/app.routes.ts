@@ -142,6 +142,22 @@ export const routes: Routes = [
     loadComponent: () => import('./features/rrhh/mi-ficha.page').then((m) => m.MiFichaPage),
   },
   {
+    // Flota (PI-24 a PI-26, RF-36, RF-137): vehículos, talleres, mantenimiento y asignaciones a repartidores.
+    path: 'flota',
+    title: 'Flota · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'flota.vehiculos_ver' },
+    loadComponent: () => import('./features/flota/flota.page').then((m) => m.FlotaPage),
+  },
+  {
+    // Mi vehículo: la furgoneta que el repartidor lleva hoy y sus próximas asignaciones.
+    path: 'mi-vehiculo',
+    title: 'Mi vehículo · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'flota.mi_vehiculo_ver' },
+    loadComponent: () => import('./features/flota/mi-vehiculo.page').then((m) => m.MiVehiculoPage),
+  },
+  {
     path: 'panel/usuarios',
     title: 'Usuarios y roles · amaSón',
     canActivate: [authGuard, permissionGuard],

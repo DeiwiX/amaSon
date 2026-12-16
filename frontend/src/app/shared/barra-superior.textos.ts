@@ -25,6 +25,8 @@ export const TEXTOS_BARRA = {
   'barra.escanear': 'Escanear bultos',
   'barra.plantilla': 'Plantilla',
   'barra.mi_ficha': 'Mi ficha',
+  'barra.flota': 'Flota',
+  'barra.mi_vehiculo': 'Mi vehículo',
 } as const;
 
 export type ClaveBarra = keyof typeof TEXTOS_BARRA;

@@ -33,6 +33,8 @@ const A = {
   miReparto: { clave: 'barra.mi_reparto', ruta: '/reparto', icono: 'route', permisos: ['reparto.mis_rutas_ver'], modulo: 'reparto' },
   plantilla: { clave: 'barra.plantilla', ruta: '/plantilla', icono: 'badge', permisos: ['rrhh.empleados_ver', 'rrhh.horarios_ver', 'rrhh.ausencias_ver'], modulo: 'rrhh' },
   miFicha: { clave: 'barra.mi_ficha', ruta: '/mi-ficha', icono: 'badge', permisos: ['rrhh.mi_ficha_ver'], modulo: 'rrhh' },
+  flota: { clave: 'barra.flota', ruta: '/flota', icono: 'van', permisos: ['flota.vehiculos_ver'], modulo: 'flota' },
+  miVehiculo: { clave: 'barra.mi_vehiculo', ruta: '/mi-vehiculo', icono: 'van', permisos: ['flota.mi_vehiculo_ver'], modulo: 'flota' },
   escanear: { clave: 'barra.escanear', ruta: '/reparto/escanear', icono: 'box', permisos: ['reparto.mis_entregas_registrar'], modulo: 'reparto' },
 } satisfies Record<string, Atajo>;
 
@@ -51,10 +53,12 @@ export const ATAJOS_POR_PANTALLA: [string, Atajo[]][] = [
   ['/documentos', [A.correo, A.clientes, A.proveedores]],
   ['/correo', [A.documentos, A.solicitudes, A.clientes]],
   ['/auditoria', [A.usuarios, A.plantilla]],
-  ['/plantilla', [A.usuarios, A.documentos, A.miFicha]],
-  ['/mi-ficha', [A.correo, A.miReparto]],
+  ['/plantilla', [A.usuarios, A.flota, A.documentos, A.miFicha]],
+  ['/mi-ficha', [A.correo, A.miReparto, A.miVehiculo]],
+  ['/flota', [A.plantilla, A.ordenes, A.documentos]],
+  ['/mi-vehiculo', [A.miReparto, A.miFicha, A.correo]],
   ['/reparto/escanear', [A.miReparto, A.correo]],
-  ['/reparto', [A.escanear, A.correo]],
+  ['/reparto', [A.escanear, A.miVehiculo, A.correo]],
 ];
 
 /** Atajos de una ruta, sin el de la propia pantalla. */

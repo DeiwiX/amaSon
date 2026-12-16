@@ -1,0 +1,15 @@
+/* Flota (PI-24 a PI-26, RF-36, RF-137): situación de los vehículos, fechas a punto de vencer y facturas. */
+.st.disponible, .st.vigente { background: #e3f5e9; color: #1d6b3a; }
+.st.en_ruta, .st.futura { background: #e8eefb; color: #1f3d7a; }
+.st.en_taller { background: #fff4ea; color: #8a4a12; }
+.st.terminada { background: #eef0f4; color: #4a5568; }
+.vence { display: inline-block; margin-left: 6px; font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 999px; background: #fff4ea; color: #8a4a12; }
+.vence.vencida { background: #fdecec; color: #8a1f1f; }
+.aviso-ausente { margin: 0; padding: 8px 12px; border-radius: 10px; background: #fff4ea; color: #8a4a12; font-size: 13px; }
+.chips { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.chips .chip { font-size: 11px; padding: 1px 8px; border-radius: 999px; background: #eef0f4; color: var(--navy); }
+.historial { margin-top: 16px; }
+.historial h3 { margin: 0 0 6px; font-size: 14px; color: var(--navy); }
+.baja-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin-top: 14px; }
+.file-btn input { display: none; }
+.mi-vehiculo .matricula { font-family: ui-monospace, monospace; font-size: 28px; font-weight: 800; color: var(--navy); letter-spacing: 0.06em; margin: 0; }
