@@ -57,6 +57,23 @@ pub async fn preparar(tema: &str) -> Option<Entorno> {
 
 /// Como [`preparar`], con los límites de peticiones indicados (QA-01, QA-02).
 pub async fn preparar_con_limites(tema: &str, limites: api::LimitesPeticiones) -> Option<Entorno> {
+    preparar_completo(tema, limites, None).await
+}
+
+/// Como [`preparar`], con el correo interno de la aplicación entregado por el SMTP propio
+/// (`correo::interna`).
+pub async fn preparar_con_entrega(
+    tema: &str,
+    entrega: Arc<correo::interna::EntregaInterna>,
+) -> Option<Entorno> {
+    preparar_completo(tema, api::LimitesPeticiones::sin_limite(), Some(entrega)).await
+}
+
+async fn preparar_completo(
+    tema: &str,
+    limites: api::LimitesPeticiones,
+    correo_interno: Option<Arc<correo::interna::EntregaInterna>>,
+) -> Option<Entorno> {
     let Ok(url) = std::env::var("AMASON_BD_URL_PRUEBAS") else {
         eprintln!("AMASON_BD_URL_PRUEBAS no definida: prueba omitida");
         return None;
@@ -106,6 +123,7 @@ pub async fn preparar_con_limites(tema: &str, limites: api::LimitesPeticiones) -
             ),
             cookies_seguras: true,
             correo_publico: None,
+            correo_interno,
         },
         limites,
     );

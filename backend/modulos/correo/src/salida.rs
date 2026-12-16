@@ -6,11 +6,12 @@
 //! sus adjuntos) y lo entrega al servidor SMTP configurado. Si falla, lo vuelve a intentar más
 //! tarde; nada se pierde aunque el servidor SMTP esté caído (RNF-08).
 //!
-//! Lo que va a trabajadores no pasa por SMTP: se entrega dentro del sistema.
+//! Lo que va a trabajadores no sale de la red local: lo entrega el servidor SMTP propio
+//! ([`crate::interna`]).
 //!
-//! **[PROPUESTA]** El envío real lo pidió el usuario el 14 dic 2026 y choca con la respuesta a
-//! PI-86 («el correo se simula»): sin `AMASON_SMTP_SERVIDOR` no se envía nada y la cola se queda
-//! en «pendiente». Los reintentos (10, con espera creciente hasta una hora) son
+//! El envío real lo pidió el usuario el 14 dic 2026 y el Product Owner decidió el 16 dic 2026 que
+//! el correo debe poder hablar con el exterior (PI-86, RNF-18): sin `AMASON_SMTP_SERVIDOR` no se
+//! envía nada y la cola se queda en «pendiente». Los reintentos (10, con espera creciente hasta una hora) son
 //! **[PROVISIONAL]**: ningún requisito los fija.
 
 use std::time::{Duration, SystemTime};
@@ -120,11 +121,12 @@ impl ServicioCorreo {
             let Some(fila) = repo::siguiente_salida(&mut tx, ahora).await? else {
                 break;
             };
-            let resultado = match armar(&mut tx, almacen, &fila, self.publica.as_deref()).await {
-                Ok(correo) => smtp.enviar(correo).await,
-                Err(e @ ErrorNucleo::Validacion { .. }) => Err((e.to_string(), true)),
-                Err(e) => Err((e.to_string(), false)),
-            };
+            let resultado =
+                match armar_de_cola(&mut tx, almacen, &fila, self.publica.as_deref()).await {
+                    Ok(correo) => smtp.enviar(correo).await,
+                    Err(e @ ErrorNucleo::Validacion { .. }) => Err((e.to_string(), true)),
+                    Err(e) => Err((e.to_string(), false)),
+                };
             let momento = Utc::now();
             match resultado {
                 Ok(()) => {
@@ -159,22 +161,35 @@ impl ServicioCorreo {
 /// Con una cuenta pública ([`crate::publica`]) el correo va «De:» la cuenta real con el nombre de
 /// quien lo envía, «Responder a:» su dirección pública, y las direcciones internas que figuran en
 /// Para y CC se cambian por las públicas, para que «Responder a todos» funcione desde fuera.
-async fn armar(
+async fn armar_de_cola(
     conexion: &mut MySqlConnection,
     almacen: &Almacen,
     fila: &FilaSalida,
     publica: Option<&CuentaPublica>,
 ) -> Resultado<Message> {
-    let mensaje = repo::mensaje_por_id(conexion, fila.mensaje_id)
+    let externos: Vec<String> = serde_json::from_str(&fila.destinatarios)
+        .map_err(|e| ErrorNucleo::validacion("destinatarios", e.to_string()))?;
+    armar(conexion, almacen, fila.mensaje_id, &externos, publica).await
+}
+
+/// Arma el correo estándar de la copia `mensaje_id` para entregarlo por SMTP a `externos` (las
+/// direcciones del sobre). Lo usan la cola de salida y la de entrega interna
+/// ([`crate::interna`], sin cuenta pública).
+pub(crate) async fn armar(
+    conexion: &mut MySqlConnection,
+    almacen: &Almacen,
+    mensaje_id: u64,
+    externos: &[String],
+    publica: Option<&CuentaPublica>,
+) -> Resultado<Message> {
+    let mensaje = repo::mensaje_por_id(conexion, mensaje_id)
         .await?
         .ok_or_else(|| ErrorNucleo::NoEncontrado("correo".into()))?;
-    let participantes = repo::participantes(conexion, &[fila.mensaje_id]).await?;
+    let participantes = repo::participantes(conexion, &[mensaje_id]).await?;
     let de = participantes
         .iter()
         .find(|p| p.tipo == "de")
         .ok_or_else(|| ErrorNucleo::validacion("de", "el correo no tiene remitente"))?;
-    let externos: Vec<String> = serde_json::from_str(&fila.destinatarios)
-        .map_err(|e| ErrorNucleo::validacion("destinatarios", e.to_string()))?;
 
     // Las direcciones internas, vistas desde fuera.
     let visible = |email: &str| -> String {
@@ -228,7 +243,7 @@ async fn armar(
             .references(hilo.clone());
     }
 
-    let documentos = repo::adjuntos_de(conexion, &[fila.mensaje_id]).await?;
+    let documentos = repo::adjuntos_de(conexion, &[mensaje_id]).await?;
     let armado = if documentos.is_empty() {
         constructor
             .header(ContentType::TEXT_PLAIN)
@@ -247,7 +262,7 @@ async fn armar(
     armado.map_err(|e| ErrorNucleo::validacion("correo", e.to_string()))
 }
 
-fn direccion(texto: &str) -> Resultado<Address> {
+pub(crate) fn direccion(texto: &str) -> Resultado<Address> {
     texto
         .parse::<Address>()
         .map_err(|_| ErrorNucleo::validacion("direccion", format!("«{texto}» no es válida")))

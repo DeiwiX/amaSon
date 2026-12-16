@@ -29,6 +29,10 @@ pub struct EstadoApp {
     /// Cuenta real del correo de fuera (`AMASON_CORREO_CUENTA`), para dar a cada buzón su
     /// dirección pública. `None` si no se ha configurado.
     pub correo_publico: Option<Arc<correo::publica::CuentaPublica>>,
+    /// Entrega por el SMTP propio del correo entre trabajadores enviado desde la aplicación
+    /// (`correo::interna`, decisión del 16 dic 2026). `None` si el SMTP propio no está en marcha:
+    /// entonces las copias se dejan directamente en los buzones.
+    pub correo_interno: Option<Arc<correo::interna::EntregaInterna>>,
 }
 
 impl EstadoApp {

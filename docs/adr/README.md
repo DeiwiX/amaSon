@@ -25,6 +25,7 @@ respondidas por el responsable del proyecto, y plan técnico del backend v0.1. L
 | [0013](0013-protocolos-de-red.md) | Protocolos de red: uso de cada uno y límites de seguridad | Aceptado |
 | [0014](0014-aplicaciones-conectadas.md) | Aplicaciones conectadas al servidor real (token, CORS y túnel) | Aceptado, provisional (PI-72); túnel sustituido por 0016 |
 | [0015](0015-marketplace-y-logistica.md) | Marketplace y Logística: módulos separados que solo se hablan por interfaz | Propuesto (RL2, PI-09) |
-| [0016](0016-servidor-en-red-local.md) | Servidor en la red local, sin servicios en la nube (sustituye el túnel de 0014) | Aceptado, provisional (PI-72) |
+| [0016](0016-servidor-en-red-local.md) | Servidor en la red local, sin servicios en la nube (sustituye el túnel de 0014) | Aceptado, provisional (PI-72); correo con el exterior cerrado en 0017 |
+| [0017](0017-correo-interno-por-smtp.md) | El correo entre trabajadores viaja por el SMTP propio; se mantiene el correo con el exterior | Aceptado |
 
 Pendientes de redactar cuando se aborden: almacenamiento de documentos, sincronización sin conexión.

@@ -22,7 +22,7 @@ pub enum Carpeta {
     Borradores,
     /// Correo externo que el filtro considera spam (RF-99).
     Spam,
-    /// Correo quitado de la bandeja de entrada o de enviados sin borrarlo ([PROPUESTA], PI-88).
+    /// Correo quitado de la bandeja de entrada o de enviados sin borrarlo (RF-93, validado el 16 dic 2026).
     Archivo,
     Papelera,
 }

@@ -59,6 +59,7 @@ async fn migra_y_siembra_permisos_y_concesiones() {
         "correo_adjunto",
         "correo_buzon",
         "correo_contacto_confianza",
+        "correo_entrega",
         "correo_mensaje",
         "correo_participante",
         "correo_regla",
