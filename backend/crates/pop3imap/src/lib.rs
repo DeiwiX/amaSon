@@ -62,6 +62,42 @@ pub enum Protocolo {
     Smtp,
 }
 
+/// Crea un certificado propio (autofirmado) y su clave, en PEM, si no existe ninguno de los dos
+/// ficheros. Es el certificado de los servidores de correo en la red local, sin autoridades de
+/// fuera (requisito del cliente de no usar servicios externos, RNF-18): cada programa de correo lo
+/// acepta una vez como excepción. Devuelve `true` si lo ha creado. Si solo existe uno de los dos
+/// no toca nada: [`cargar_tls`] dirá cuál falta.
+pub fn crear_certificado_si_falta(
+    certificado: &Path,
+    clave: &Path,
+    nombres: &[String],
+) -> Resultado<bool> {
+    if certificado.exists() || clave.exists() {
+        return Ok(false);
+    }
+    let error = |e: &dyn std::fmt::Display| {
+        ErrorNucleo::validacion(
+            "AMASON_BUZON_CERTIFICADO",
+            format!("no se puede crear el certificado propio: {e}"),
+        )
+    };
+    let mut nombres = nombres.to_vec();
+    if nombres.is_empty() {
+        nombres.push("localhost".to_string());
+    }
+    let generado = rcgen::generate_simple_self_signed(nombres).map_err(|e| error(&e))?;
+    for (ruta, contenido) in [
+        (certificado, generado.cert.pem()),
+        (clave, generado.signing_key.serialize_pem()),
+    ] {
+        if let Some(carpeta) = ruta.parent().filter(|c| !c.as_os_str().is_empty()) {
+            std::fs::create_dir_all(carpeta).map_err(|e| error(&e))?;
+        }
+        std::fs::write(ruta, contenido).map_err(|e| error(&e))?;
+    }
+    Ok(true)
+}
+
 /// Lee el certificado y la clave privada TLS (PEM) del servidor.
 pub fn cargar_tls(certificado: &Path, clave: &Path) -> Resultado<TlsAcceptor> {
     let error = |que: &str, e: &dyn std::fmt::Display| {
@@ -174,5 +210,33 @@ impl ServidorBuzones {
                 drop(hueco);
             });
         }
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn crea_el_certificado_propio_una_sola_vez_y_se_puede_cargar() {
+        let carpeta = std::env::temp_dir().join(format!(
+            "amason-cert-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let certificado = carpeta.join("buzon.pem");
+        let clave = carpeta.join("buzon-clave.pem");
+        let nombres = vec!["equipo".to_string(), "192.168.1.20".to_string()];
+
+        assert!(crear_certificado_si_falta(&certificado, &clave, &nombres).expect("crear"));
+        let primero = std::fs::read(&certificado).expect("leer");
+        assert!(cargar_tls(&certificado, &clave).is_ok());
+        // La segunda vez no lo cambia: los programas de correo ya lo aceptaron.
+        assert!(!crear_certificado_si_falta(&certificado, &clave, &nombres).expect("crear"));
+        assert_eq!(std::fs::read(&certificado).expect("leer"), primero);
+        let _ = std::fs::remove_dir_all(&carpeta);
     }
 }

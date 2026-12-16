@@ -189,13 +189,49 @@ async fn servir(cfg: Configuracion) -> Resultado<()> {
         .map_err(|e| ErrorNucleo::Interno(e.to_string()))
 }
 
+/// Nombres y direcciones con los que los demás equipos de la red local llegan a este: el nombre
+/// del equipo (también con `.local`), `localhost`, 127.0.0.1 y la IP de la red local, si se sabe.
+/// Van en el certificado propio del correo.
+fn nombres_del_equipo() -> Vec<String> {
+    let mut nombres = Vec::new();
+    if let Some(nombre) = std::env::var("COMPUTERNAME")
+        .or_else(|_| std::env::var("HOSTNAME"))
+        .ok()
+        .map(|n| n.trim().to_lowercase())
+        .filter(|n| !n.is_empty())
+    {
+        nombres.push(format!("{nombre}.local"));
+        nombres.push(nombre);
+    }
+    nombres.push("localhost".to_string());
+    nombres.push("127.0.0.1".to_string());
+    // La IP de la interfaz por la que se sale a la red local. Con UDP, «conectar» no envía nada.
+    if let Ok(ip) = std::net::UdpSocket::bind("0.0.0.0:0").and_then(|s| {
+        s.connect("192.168.255.255:9")?;
+        s.local_addr()
+    }) {
+        if !ip.ip().is_loopback() && !ip.ip().is_unspecified() {
+            nombres.push(ip.ip().to_string());
+        }
+    }
+    nombres
+}
+
 /// Servidor POP3 e IMAP para que los trabajadores lean su buzón con su programa de correo
 /// (RNF-17). Un puerto que no se puede abrir (ocupado por otro programa) se avisa en el
 /// registro, sin parar el resto del servidor.
 async fn arrancar_buzones(cfg: &Configuracion, pool: PoolBd) -> Resultado<()> {
     let b = &cfg.buzones;
     let tls = match &b.tls {
-        Some((certificado, clave)) => Some(pop3imap::cargar_tls(certificado, clave)?),
+        Some((certificado, clave)) => {
+            if pop3imap::crear_certificado_si_falta(certificado, clave, &nombres_del_equipo())? {
+                tracing::warn!(
+                    certificado = %certificado.display(),
+                    "creado un certificado propio para el correo: cada programa de correo lo acepta una vez como excepción"
+                );
+            }
+            Some(pop3imap::cargar_tls(certificado, clave)?)
+        }
         None => None,
     };
     let servidor = pop3imap::ServidorBuzones::new(

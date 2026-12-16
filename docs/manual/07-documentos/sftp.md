@@ -2,11 +2,11 @@
 id: documentos.sftp
 titulo: Subir y bajar documentos con un programa de SFTP
 roles: [SUPERADMIN, ADMIN, ADMINISTRATIVO, JEFE_DEPTO, COMPRAS, VENTAS, CONTABILIDAD, LOGISTICA, ALMACEN]
-requisitos: [RF-141, RNF-17, RF-02, RF-16, RF-102, RNF-08]
-pi_abiertos: [PI-117, PI-112]
+requisitos: [RF-141, RNF-17, RNF-18, RF-02, RF-16, RF-102, RNF-08]
+pi_abiertos: [PI-112]
 pantallas: []
 estado: provisional
-version_erp: "2026-12-14"
+version_erp: "2026-12-16"
 ---
 
 # Subir y bajar documentos con un programa de SFTP
@@ -19,9 +19,11 @@ WinSCP). Ves y puedes tocar lo mismo que en la aplicación: ni más ni menos.
 
 - Tu correo corporativo y tu contraseña de amaSón. Si es la primera vez que entras, cambia antes la
   contraseña en la aplicación: con la contraseña inicial el programa no te deja entrar.
-- Los datos de conexión que te dé el administrador: **servidor**, **puerto** (por defecto 2222) y
-  protocolo **SFTP**. No uses «FTP» a secas: no está disponible porque enviaría tu contraseña sin
-  cifrar.
+- Estar en la **red local** de la empresa (cable o wifi): el SFTP no se abre a Internet (RNF-18).
+- Los datos de conexión que te dé el administrador: **servidor** (la IP o el nombre del equipo del
+  servidor, por ejemplo `192.168.1.20`; la muestra su ventana al arrancar), **puerto** (por defecto
+  2222) y protocolo **SFTP**. No uses «FTP» a secas: no está disponible porque enviaría tu
+  contraseña sin cifrar.
 
 ## Pasos
 
@@ -43,6 +45,7 @@ WinSCP). Ves y puedes tocar lo mismo que en la aplicación: ni más ni menos.
 | «Acceso denegado» al conectar | Contraseña incorrecta, cuenta bloqueada o contraseña inicial sin cambiar | Entra en la aplicación y cambia la contraseña; si sigue fallando, avisa al administrador |
 | «Permiso denegado» al subir o crear | Esa carpeta es de un departamento en el que no tienes ese permiso | Pide el permiso a tu jefe o al administrador |
 | No ves una carpeta o un documento | No es de tu departamento o es un documento sensible | Es normal: pídeselo a quien lo gestiona |
+| «No se puede conectar» o «tiempo agotado» | No estás en la red de la oficina o el servidor está apagado | Conéctate a la red local y comprueba con el administrador que el servidor está en marcha |
 | «Fallo» al subir un fichero muy grande | Pasa de 100 MiB | Divide el fichero o pide ayuda al administrador |
 
 ## Preguntas frecuentes

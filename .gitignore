@@ -44,5 +44,5 @@ backend/**/datos/*.pem
 
 # Los ejecutables de demostración (ejecutables/) SÍ se suben: ver ejecutables/LEEME.md
 
-# Herramientas descargadas por despliegue/arrancar-conectado.ps1 (cloudflared)
+# Herramientas que descargaba la version anterior de despliegue/arrancar-conectado.ps1 (cloudflared, ya sin uso)
 despliegue/herramientas/

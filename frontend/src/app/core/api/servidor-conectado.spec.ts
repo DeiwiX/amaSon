@@ -8,63 +8,48 @@ import { API_CONFIG } from './api-config';
 import { provideApi } from './provide-api';
 import {
   ServidorConectado,
-  direccionPublicada,
+  direccionesDelFichero,
   leerToken,
   normalizarDireccion,
 } from './servidor-conectado';
 
-const TUNEL = 'https://abc-def.trycloudflare.com';
-const GIST = 'https://api.github.com/gists/123';
+const EQUIPO = 'http://servidor-amason:8080';
+const IP = 'http://192.168.1.20:8080';
 
-/** fetch falso: conexion.local.json apunta al gist, el gist publica el túnel y responden los servidores indicados. */
-function fetchFalso(vivos: string[], publicada: string | null = TUNEL) {
+/** fetch falso: conexion.local.json trae las direcciones del equipo del servidor y responden las indicadas. */
+function fetchFalso(vivos: string[], fichero: string[] | null = [EQUIPO, IP]) {
   return vi.fn(async (url: string) => {
     const json = (cuerpo: unknown, status = 200) =>
       new Response(JSON.stringify(cuerpo), { status });
     if (url === 'conexion.local.json')
-      return publicada ? json({ descubrimiento: GIST }) : new Response('', { status: 404 });
-    if (url === GIST)
-      return json({
-        url: GIST,
-        files: { 'servidor.json': { content: JSON.stringify({ url: publicada }) } },
-      });
+      return fichero ? json({ servidores: fichero }) : new Response('', { status: 404 });
     const base = url.replace(/\/api\/v1\/salud$/, '');
     if (vivos.includes(base)) return json({ estado: 'ok', version: '0.1.0', bd: 'ok' });
     throw new TypeError('Failed to fetch');
   });
 }
 
-describe('servidor de los ejecutables conectados (ADR-0014)', () => {
+describe('servidor de los ejecutables conectados (ADR-0014, ADR-0016)', () => {
   beforeEach(() => localStorage.clear());
   afterEach(() => vi.unstubAllGlobals());
 
   it('normaliza la dirección escrita a mano', () => {
-    expect(normalizarDireccion(' https://abc.trycloudflare.com/ ')).toBe(
-      'https://abc.trycloudflare.com',
-    );
+    expect(normalizarDireccion(' http://servidor-amason:8080/ ')).toBe(EQUIPO);
     expect(normalizarDireccion('192.168.1.20:8080')).toBe('http://192.168.1.20:8080');
     expect(normalizarDireccion('http://127.0.0.1:8080/api/v1')).toBe('http://127.0.0.1:8080');
     expect(normalizarDireccion('')).toBeNull();
     expect(normalizarDireccion('http://')).toBeNull();
   });
 
-  it('lee la dirección publicada en un gist o en un JSON simple', () => {
-    expect(
-      direccionPublicada({ files: { 'servidor.json': { content: `{"url":"${TUNEL}/"}` } } }),
-    ).toBe(TUNEL);
-    expect(direccionPublicada({ url: TUNEL })).toBe(TUNEL);
-    // La API de gists trae también su propio `url`: manda el contenido de servidor.json.
-    expect(
-      direccionPublicada({
-        url: GIST,
-        files: { 'servidor.json': { content: JSON.stringify({ url: TUNEL }) } },
-      }),
-    ).toBe(TUNEL);
-    expect(direccionPublicada({ url: GIST, files: {} })).toBeNull();
-    expect(
-      direccionPublicada({ files: { 'servidor.json': { content: 'no es json' } } }),
-    ).toBeNull();
-    expect(direccionPublicada(null)).toBeNull();
+  it('lee las direcciones del equipo del servidor del fichero de conexión', () => {
+    expect(direccionesDelFichero({ servidores: [`${EQUIPO}/`, '192.168.1.20:8080'] })).toEqual([
+      EQUIPO,
+      IP,
+    ]);
+    expect(direccionesDelFichero({ servidores: ['', 3, null] })).toEqual([]);
+    // El formato antiguo (dirección de un gist) ya no se usa: nada sale a la nube.
+    expect(direccionesDelFichero({ descubrimiento: 'https://api.github.com/gists/1' })).toEqual([]);
+    expect(direccionesDelFichero(null)).toEqual([]);
   });
 
   describe('búsqueda al arrancar', () => {
@@ -78,26 +63,26 @@ describe('servidor de los ejecutables conectados (ADR-0014)', () => {
       servidor = TestBed.inject(ServidorConectado);
     });
 
-    it('usa la dirección publicada del túnel', async () => {
-      vi.stubGlobal('fetch', fetchFalso([TUNEL]));
+    it('usa la primera dirección del equipo del servidor que responde', async () => {
+      vi.stubGlobal('fetch', fetchFalso([IP]));
       expect(await servidor.descubrir()).toBe(true);
-      expect(servidor.direccion()).toBe(TUNEL);
-      expect(TestBed.inject(API_CONFIG).baseUrl).toBe(`${TUNEL}/api/v1`);
+      expect(servidor.direccion()).toBe(IP);
+      expect(TestBed.inject(API_CONFIG).baseUrl).toBe(`${IP}/api/v1`);
       expect(servidor.estado()).toBe('conectado');
     });
 
     it('la escrita a mano va primero; si no responde, sigue con las demás', async () => {
-      servidor.fijarManual('http://192.168.1.20:8080');
-      vi.stubGlobal('fetch', fetchFalso(['http://192.168.1.20:8080', TUNEL]));
+      servidor.fijarManual('http://10.0.0.5:8080');
+      vi.stubGlobal('fetch', fetchFalso(['http://10.0.0.5:8080', EQUIPO]));
       await servidor.descubrir();
-      expect(servidor.direccion()).toBe('http://192.168.1.20:8080');
+      expect(servidor.direccion()).toBe('http://10.0.0.5:8080');
 
-      vi.stubGlobal('fetch', fetchFalso([TUNEL]));
+      vi.stubGlobal('fetch', fetchFalso([EQUIPO]));
       await servidor.descubrir();
-      expect(servidor.direccion()).toBe(TUNEL);
+      expect(servidor.direccion()).toBe(EQUIPO);
     });
 
-    it('sin publicación, prueba el propio equipo; si nada responde, lo dice', async () => {
+    it('sin fichero de conexión, prueba el propio equipo; si nada responde, lo dice', async () => {
       vi.stubGlobal('fetch', fetchFalso(['http://127.0.0.1:8080'], null));
       expect(await servidor.descubrir()).toBe(true);
       expect(servidor.direccion()).toBe('http://127.0.0.1:8080');
@@ -111,10 +96,10 @@ describe('servidor de los ejecutables conectados (ADR-0014)', () => {
 
   describe('sesión por token', () => {
     let ctrl: HttpTestingController;
-    const api = `${TUNEL}/api/v1`;
+    const api = `${EQUIPO}/api/v1`;
 
     beforeEach(async () => {
-      vi.stubGlobal('fetch', fetchFalso([TUNEL]));
+      vi.stubGlobal('fetch', fetchFalso([EQUIPO]));
       TestBed.configureTestingModule({
         providers: [
           provideRouter([]),
@@ -129,7 +114,7 @@ describe('servidor de los ejecutables conectados (ADR-0014)', () => {
       });
       ctrl = TestBed.inject(HttpTestingController);
       TestBed.inject(HttpClient);
-      // El arranque busca el servidor (fetch) y después pide módulos y sesión al túnel.
+      // El arranque busca el servidor (fetch) y después pide módulos y sesión al servidor.
       await TestBed.inject(ServidorConectado).descubrir();
       ctrl
         .match(`${api}/modulos`)

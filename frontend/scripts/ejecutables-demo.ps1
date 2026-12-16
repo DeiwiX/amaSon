@@ -2,7 +2,7 @@
 # Uso, desde frontend\:  npm run ejecutables            los tres
 #                        npm run ejecutables -- web     solo uno: escritorio, web o android
 # Con -Conectados (npm run ejecutables:conectados) compila los que hablan con el servidor real
-# (ADR-0014, PROVISIONAL por PI-72) y los deja en <repo>\ejecutables\conectados.
+# en la red local (ADR-0014, ADR-0016; PROVISIONAL por PI-72) y los deja en <repo>\ejecutables\conectados.
 param(
     [ValidateSet('todos', 'escritorio', 'web', 'android')][string]$Cual = 'todos',
     [switch]$Conectados
@@ -23,8 +23,9 @@ if ($Conectados) {
     $featuresWeb = @('--features', 'conectado')
     $sufijo = '-conectado'
     if (-not (Test-Path (Join-Path $front 'public\conexion.local.json'))) {
-        Write-Warning ('Falta public\conexion.local.json: la app no sabra donde se publica la direccion del servidor ' +
-            'y habra que escribirla a mano en la pantalla Servidor. Arranca antes una vez despliegue\arrancar-conectado.ps1.')
+        Write-Warning ('Falta public\conexion.local.json: la app no sabra el nombre ni la IP del equipo del servidor ' +
+            'y habra que escribirla a mano en la pantalla Servidor. Arranca antes una vez despliegue\arrancar-conectado.ps1 ' +
+            'en el equipo del servidor.')
     }
 }
 $env:Path = "$HOME\.cargo\bin;$env:Path"
@@ -66,6 +67,16 @@ try {
             $permiso = "<uses-permission android:name=`"android.permission.CAMERA`" />`n    <uses-feature android:name=`"android.hardware.camera`" android:required=`"false`" />`n    <application"
             Set-Content $manifiesto ($xml -replace '<application', $permiso) -NoNewline
         }
+        # Los conectados hablan con el servidor de la red local por HTTP (ADR-0016, PROVISIONAL): Android
+        # lo bloquea en la compilacion de produccion si no se permite el trafico sin cifrar.
+        $xml = Get-Content $manifiesto -Raw
+        $permitir = if ($Conectados) { 'true' } else { 'false' }
+        if ($xml -match 'android:usesCleartextTraffic="[^"]*"') {
+            $xml = $xml -replace 'android:usesCleartextTraffic="[^"]*"', "android:usesCleartextTraffic=`"$permitir`""
+        } elseif ($Conectados) {
+            $xml = $xml -replace '<application', '<application android:usesCleartextTraffic="true"'
+        }
+        Set-Content $manifiesto $xml -NoNewline
         Invoke-Paso { npm.cmd run tauri -- android build --apk --target aarch64 armv7 --ci @tauriConfig }
 
         # Firma de pruebas: vale para instalarla a mano, no para publicarla en Google Play.
