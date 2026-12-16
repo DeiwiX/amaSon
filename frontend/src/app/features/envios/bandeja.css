@@ -1,0 +1,7 @@
+.pago { font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: #fff1e0; color: #9a4b00; white-space: nowrap; }
+.pago.si { background: #e3f5e9; color: #1d6b3a; }
+.sub { display: block; color: var(--text-2); font-size: 12px; }
+td select, td input.nota { height: 30px; border: 1px solid var(--field-border); border-radius: 8px; padding: 0 6px; font: inherit; font-size: 12px; }
+td input.nota { margin-top: 4px; width: 160px; display: block; }
+.st.o-entregado { background: #e3f5e9; color: #1d6b3a; }
+.st.o-cancelado { background: #eceef2; color: #5b6472; }

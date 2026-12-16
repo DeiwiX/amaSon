@@ -1,0 +1,11 @@
+/* Pantallas de envíos de particulares: reutilizan los estilos del comprador. */
+@import '../marketplace/marketplace.css';
+.rejilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; align-items: end; }
+.rejilla .ancho { grid-column: span 2; }
+fieldset { border: 0; padding: 0; margin: 0 0 16px; }
+legend { font-weight: 700; color: var(--navy); margin-bottom: 8px; font-size: 14px; }
+.st.o-entregado { background: #e3f5e9; color: #1d6b3a; }
+.st.o-cancelado { background: #eceef2; color: #5b6472; }
+.st.o-recogido, .st.o-en_almacen { background: #e8eef8; color: var(--navy); }
+.pago { font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: #fff1e0; color: #9a4b00; }
+.pago.si { background: #e3f5e9; color: #1d6b3a; }

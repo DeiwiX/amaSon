@@ -26,6 +26,7 @@ import { MockTerceros } from './mock-terceros';
 import { MockReparto } from './mock-reparto';
 import { MockEnvios } from './mock-envios';
 import { MockMarketplace } from './mock-marketplace';
+import { MockParticulares } from './mock-particulares';
 import { MockRepartoEscaneo } from './mock-reparto-escaneo';
 import { refreshTomTomRoute } from './tomtom';
 
@@ -70,6 +71,8 @@ export class MockBackend {
   readonly envios = new MockEnvios();
   /** Escaparate y compras del Marketplace: crea el pedido y la orden de envío (módulo `marketplace`). [PROPUESTA · RL2] */
   readonly marketplace = new MockMarketplace(this.terceros, this.pedidos, this.envios);
+  /** Envíos de particulares: cotizar, contratar, pagar (simulado) y bandeja (HU-87). [PROPUESTA · RL2] */
+  readonly particulares = new MockParticulares(this.terceros);
 
   /**
    * Correo de TODOS los buzones simulados. Cada mensaje es la copia de un buzón (`owner`, la dirección
@@ -96,6 +99,7 @@ export class MockBackend {
     this.auditoria.reset();
     this.envios.reset();
     this.marketplace.reset();
+    this.particulares.reset();
   }
 
   /** Para pruebas: la sesión caduca, como si el servidor hubiera borrado la cookie. */
@@ -196,6 +200,8 @@ export class MockBackend {
     if (ter) return ter;
     const doc = this.docs.handle(method, route, new URLSearchParams(req.params.toString()), req.body, req.headers.get('Content-Type'), actor);
     if (doc) return doc;
+    const par = this.particulares.handle(method, route, new URLSearchParams(req.params.toString()), req.body, perms, user.id, user.fullName);
+    if (par) return par;
     const env = this.envios.handle(method, route, new URLSearchParams(req.params.toString()), req.body, perms, user.fullName);
     if (env) return env;
     const mkt = this.marketplace.handle(method, route, req.body, perms, user.id);
@@ -213,6 +219,8 @@ export class MockBackend {
   handlePublic(method: string, route: string, body: unknown = null, query = new URLSearchParams()): MockResult | null {
     const mkt = this.marketplace.handlePublic(method, route, query);
     if (mkt) return mkt;
+    const par = this.particulares.handlePublic(method, route, body);
+    if (par) return par;
     // Autorizar a otra persona a recibir el pedido (PI-51): exige el código de verificación del aviso.
     const auth = this.reparto.handlePublic(method, route, body, (numero) => MOCK_PEDIDOS[numero]);
     if (auth) return auth;

@@ -40,7 +40,9 @@ export interface AppModule {
 }
 
 export const APP_MODULES: AppModule[] = [
-  { id: 'envios', title: 'Envíos', icon: 'truck', permission: 'envios.envios_ver', alsoWith: ['envios.mis_envios_ver'], backendModule: 'envios', group: 'operaciones' },
+  { id: 'envios', title: 'Envíos', icon: 'truck', permission: 'envios.envios_ver', backendModule: 'envios', group: 'operaciones', route: '/logistica/envios' },
+  { id: 'mis-envios', title: 'Mis envíos', icon: 'box', permission: 'envios.mis_envios_ver', backendModule: 'envios', group: 'operaciones', route: '/mis-envios' },
+  { id: 'enviar', title: 'Enviar un paquete', icon: 'truck', permission: 'envios.mis_envios_contratar', backendModule: 'envios', group: 'operaciones', route: '/enviar' },
   { id: 'ordenes-envio', title: 'Órdenes de envío', icon: 'truck', permission: 'envios.ordenes_ver', backendModule: 'envios', group: 'operaciones', route: '/logistica/ordenes' },
   { id: 'rutas', title: 'Rutas', icon: 'route', permission: 'reparto.rutas_ver', alsoWith: ['reparto.mis_rutas_ver'], backendModule: 'reparto', group: 'operaciones' },
   { id: 'escaneo', title: 'Escanear bultos', icon: 'box', permission: 'reparto.mis_entregas_registrar', backendModule: 'reparto', group: 'operaciones', route: '/reparto/escanear' },

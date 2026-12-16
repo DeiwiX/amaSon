@@ -1,0 +1,99 @@
+<app-marketplace-barra />
+<header>
+  <h1>{{ hecho() ? t('enviar.hecho') : t('enviar.titulo') }}</h1>
+  <p>{{ t('enviar.subtitulo') }}</p>
+</header>
+<main>
+  @if (hecho(); as h) {
+    <section class="card anim-fade-up" role="status" aria-labelledby="ok-h">
+      <h2 id="ok-h"><app-icon name="check" [size]="18" /> {{ t('enviar.hecho') }}</h2>
+      <dl class="datos">
+        <dt>{{ t('enviar.codigo') }}</dt><dd class="mono grande">{{ h.codigo_seguimiento }}</dd>
+        <dt>{{ t('enviar.qr') }}</dt><dd class="mono">{{ h.codigo_qr }}</dd>
+        <dt>{{ t('enviar.precio') }}</dt><dd><strong>{{ importe(h.precio) }}</strong>
+          <span class="pago" [class.si]="h.pagado">{{ h.pagado ? t('mis.pagado') : t('mis.pendiente_pago') }}</span></dd>
+        @if (h.fecha_estimada) { <dt>{{ t('enviar.llega') }}</dt><dd>{{ h.fecha_estimada | date: "EEEE d 'de' MMMM" }}</dd> }
+      </dl>
+      <p class="note">{{ t('enviar.pago_ficticio') }}</p>
+      <div class="acciones">
+        @if (!h.pagado) { <button type="button" class="primary" (click)="pagar()">{{ t('enviar.pagar') }}</button> }
+        <a class="ghost" routerLink="/mis-envios">{{ t('enviar.mis_envios') }}</a>
+        <button type="button" class="ghost" (click)="otro()">{{ t('enviar.otro') }}</button>
+      </div>
+    </section>
+  } @else {
+    <section class="card anim-fade-up" aria-labelledby="cot-h">
+      <h2 id="cot-h">{{ t('enviar.cotizar') }}</h2>
+      <form class="rejilla" (submit)="cotizar($event)" novalidate>
+        <label class="field">{{ t('enviar.tipo') }}
+          <select (change)="setTipo($any($event.target).value)">
+            @for (x of tipos(); track x.codigo) {
+              <option [value]="x.codigo" [selected]="x.codigo === tipo()">{{ x.nombre }}@if (x.peso_max_g) { ({{ t('enviar.hasta') }} {{ x.peso_max_g / 1000 }} kg)}</option>
+            }
+          </select>
+        </label>
+        <label class="field">{{ t('enviar.peso') }}
+          <input type="number" min="1" [max]="tipoActual()?.peso_max_g ?? 30000" [value]="peso()" (input)="setPeso($any($event.target).value)">
+        </label>
+        <label class="field">{{ t('enviar.cp_origen') }}
+          <input inputmode="numeric" maxlength="10" placeholder="29001" [value]="cpOrigen()" (input)="setCp('origen', $any($event.target).value)">
+        </label>
+        <label class="field">{{ t('enviar.cp_destino') }}
+          <input inputmode="numeric" maxlength="10" placeholder="28001" [value]="cpDestino()" (input)="setCp('destino', $any($event.target).value)">
+        </label>
+        <button type="submit" class="primary" [disabled]="calculando()">{{ calculando() ? t('enviar.calculando') : t('enviar.cotizar') }}</button>
+      </form>
+      @if (cotizacion(); as c) {
+        <dl class="datos" role="status" style="margin-top: 16px">
+          <dt>{{ t('enviar.precio') }}</dt><dd class="precio">{{ importe(c.precio) }}</dd>
+          <dt>{{ t('enviar.llega') }}</dt><dd>{{ c.fecha_estimada | date: "EEEE d 'de' MMMM" }} ({{ c.dias_laborables }} {{ t('enviar.dias') }})</dd>
+        </dl>
+      }
+    </section>
+
+    @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+
+    @if (cotizacion()) {
+      @if (puedeContratar()) {
+        <section class="card anim-fade-up" aria-labelledby="dat-h">
+          <h2 id="dat-h">{{ t('enviar.datos') }}</h2>
+          <form (submit)="contratar($event)" novalidate>
+            <fieldset>
+              <legend>{{ t('enviar.destinatario') }}</legend>
+              <div class="rejilla">
+                <label class="field ancho">{{ t('enviar.nombre') }}<input [value]="destinatario().nombre" (input)="cambio(destinatario, 'nombre', $any($event.target).value)"></label>
+                <label class="field">{{ t('enviar.telefono') }}<input type="tel" [value]="destinatario().telefono" (input)="cambio(destinatario, 'telefono', $any($event.target).value)"></label>
+                <label class="field">{{ t('enviar.email') }}<input type="email" [value]="destinatario().email" (input)="cambio(destinatario, 'email', $any($event.target).value)"></label>
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend>{{ t('enviar.destino') }} · {{ cpDestino() }}</legend>
+              <div class="rejilla">
+                <label class="field ancho">{{ t('enviar.linea1') }}<input [value]="destino().linea1" (input)="cambio(destino, 'linea1', $any($event.target).value)"></label>
+                <label class="field">{{ t('enviar.linea2') }}<input [value]="destino().linea2" (input)="cambio(destino, 'linea2', $any($event.target).value)"></label>
+                <label class="field">{{ t('enviar.localidad') }}<input [value]="destino().localidad" (input)="cambio(destino, 'localidad', $any($event.target).value)"></label>
+                <label class="field">{{ t('enviar.provincia') }}<input [value]="destino().provincia" (input)="cambio(destino, 'provincia', $any($event.target).value)"></label>
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend>{{ t('enviar.recogida') }} · {{ cpOrigen() }}</legend>
+              <p class="note">{{ t('enviar.recogida_ayuda') }}</p>
+              <div class="rejilla">
+                <label class="field ancho">{{ t('enviar.linea1') }}<input [value]="recogida().linea1" (input)="cambio(recogida, 'linea1', $any($event.target).value)"></label>
+                <label class="field">{{ t('enviar.linea2') }}<input [value]="recogida().linea2" (input)="cambio(recogida, 'linea2', $any($event.target).value)"></label>
+                <label class="field">{{ t('enviar.localidad') }}<input [value]="recogida().localidad" (input)="cambio(recogida, 'localidad', $any($event.target).value)"></label>
+                <label class="field">{{ t('enviar.provincia') }}<input [value]="recogida().provincia" (input)="cambio(recogida, 'provincia', $any($event.target).value)"></label>
+              </div>
+            </fieldset>
+            <p class="note">{{ t('enviar.pago_ficticio') }}</p>
+            <div class="acciones">
+              <button type="submit" class="primary" [disabled]="contratando()">{{ contratando() ? t('enviar.contratando') : t('enviar.contratar') }}</button>
+            </div>
+          </form>
+        </section>
+      } @else {
+        <p class="acciones"><a class="primary" routerLink="/login" [queryParams]="{ returnUrl: '/enviar' }">{{ t('enviar.entrar') }}</a></p>
+      }
+    }
+  }
+</main>

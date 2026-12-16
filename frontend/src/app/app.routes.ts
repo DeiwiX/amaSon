@@ -181,6 +181,28 @@ export const routes: Routes = [
     data: { permission: 'envios.ordenes_ver' },
     loadComponent: () => import('./features/logistica/orden.page').then((m) => m.OrdenPage),
   },
+  {
+    // Enviar un paquete (HU-87, RL2 §3): cotizar es público; contratar pide la cuenta de cliente. [PROPUESTA · RL2]
+    path: 'enviar',
+    title: 'Enviar un paquete · amaSón',
+    loadComponent: () => import('./features/envios/enviar.page').then((m) => m.EnviarPage),
+  },
+  {
+    // Mis envíos (RF-26, RF-70): los que ha contratado el cliente, con el pago simulado (PI-112).
+    path: 'mis-envios',
+    title: 'Mis envíos · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'envios.mis_envios_ver' },
+    loadComponent: () => import('./features/envios/mis-envios.page').then((m) => m.MisEnviosPage),
+  },
+  {
+    // Bandeja de envíos de Logística (HU-39): estados y avisos al cliente (PI-122). [PROPUESTA · RL2]
+    path: 'logistica/envios',
+    title: 'Envíos · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'envios.envios_ver' },
+    loadComponent: () => import('./features/envios/bandeja-envios.page').then((m) => m.BandejaEnviosPage),
+  },
   { path: '', pathMatch: 'full', redirectTo: () => inject(AuthService).homeUrl() },
   { path: '**', redirectTo: '' },
 ];
