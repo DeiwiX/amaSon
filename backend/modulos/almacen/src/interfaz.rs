@@ -90,3 +90,32 @@ pub async fn existencias_de_articulo(
 pub async fn almacenes_de_alta(conexion: &mut MySqlConnection) -> Resultado<Vec<u64>> {
     repo::almacenes_de_alta(conexion).await
 }
+
+/// Datos mínimos de un almacén para otros módulos.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AlmacenBreve {
+    pub id: u64,
+    pub codigo: String,
+    pub nombre: String,
+    /// Dirección postal (en `terceros`).
+    pub direccion_id: u64,
+    /// `alta` o `baja`.
+    pub estado: String,
+}
+
+/// Un almacén por su identificador. Lo usa el Marketplace para mandar las devoluciones al
+/// centro logístico (RN-08, RF-75).
+pub async fn almacen(
+    conexion: &mut MySqlConnection,
+    almacen_id: u64,
+) -> Resultado<Option<AlmacenBreve>> {
+    Ok(repo::almacen_por_id(conexion, almacen_id, false)
+        .await?
+        .map(|f| AlmacenBreve {
+            id: f.id,
+            codigo: f.codigo,
+            nombre: f.nombre,
+            direccion_id: f.direccion_id,
+            estado: f.estado,
+        }))
+}

@@ -126,6 +126,8 @@ pub struct ConsultaArticulos {
     pub precio_hasta: Option<i64>,
     /// Solo los que amaSón guarda (o no) en su almacén (PI-16).
     pub gestiona_stock: Option<bool>,
+    /// Solo los de este origen: `almacen_propio` o `vendedor`. [PROVISIONAL · PI-120]
+    pub origen_stock: Option<String>,
 }
 
 /// Datos para dar de alta un artículo.
@@ -155,6 +157,9 @@ pub struct PeticionNuevoArticulo {
     pub gestiona_stock: Option<bool>,
     /// Umbral de existencias bajas; sin él, el parámetro general (PI-100).
     pub stock_minimo: Option<u32>,
+    /// Dónde está la mercancía: `almacen_propio` o `vendedor`; por defecto, `almacen_propio` (HU-21, RL2 §5). [PROVISIONAL · PI-120]
+    #[schema(example = "almacen_propio")]
+    pub origen_stock: Option<String>,
 }
 
 /// Cambios sobre un artículo. Lo que no se envía no se toca; `null` borra los datos opcionales.
@@ -189,6 +194,8 @@ pub struct PeticionModificarArticulo {
     #[serde(default, deserialize_with = "anulable")]
     #[schema(value_type = Option<u32>, nullable)]
     pub stock_minimo: Option<Option<u32>>,
+    /// Dónde está la mercancía: `almacen_propio` o `vendedor` (HU-21, RL2 §5). [PROVISIONAL · PI-120]
+    pub origen_stock: Option<String>,
 }
 
 /// Artículo recién creado.
@@ -220,6 +227,8 @@ pub struct ArticuloListado {
     /// Porcentaje del impuesto, por ejemplo 21.
     pub porcentaje_impuesto: f64,
     pub gestiona_stock: bool,
+    /// Dónde está la mercancía: `almacen_propio` o `vendedor` (HU-21, RL2 §5). [PROVISIONAL · PI-120]
+    pub origen_stock: String,
     /// `alta` o `baja`.
     pub estado: String,
 }
@@ -239,6 +248,7 @@ impl From<ResumenArticulo> for ArticuloListado {
             impuesto: a.impuesto,
             porcentaje_impuesto: a.porcentaje_impuesto,
             gestiona_stock: a.gestiona_stock,
+            origen_stock: a.origen_stock,
             estado: a.estado,
         }
     }
@@ -322,6 +332,8 @@ pub struct ArticuloFicha {
     /// Umbral propio de existencias bajas; si no lo tiene se usa el general (PI-100).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stock_minimo: Option<u32>,
+    /// Dónde está la mercancía: `almacen_propio` o `vendedor` (HU-21, RL2 §5). [PROVISIONAL · PI-120]
+    pub origen_stock: String,
     /// `alta` o `baja`.
     pub estado: String,
     /// AAAA-MM-DD.
@@ -355,6 +367,7 @@ impl From<Articulo> for ArticuloFicha {
             alto_mm: a.alto_mm,
             gestiona_stock: a.gestiona_stock,
             stock_minimo: a.stock_minimo,
+            origen_stock: a.origen_stock,
             estado: a.estado,
             fecha_alta: a.fecha_alta.to_string(),
             fecha_baja: a.fecha_baja.map(|f| f.to_string()),
@@ -505,6 +518,7 @@ pub async fn listar_articulos(
                 precio_desde: consulta.precio_desde,
                 precio_hasta: consulta.precio_hasta,
                 gestiona_stock: consulta.gestiona_stock,
+                origen_stock: consulta.origen_stock.as_deref(),
                 pagina: consulta.pagina.unwrap_or(1),
                 tam: consulta.tam.unwrap_or(50),
             },
@@ -559,6 +573,7 @@ pub async fn crear_articulo(
                 alto_mm: peticion.alto_mm,
                 gestiona_stock: peticion.gestiona_stock,
                 stock_minimo: peticion.stock_minimo,
+                origen_stock: peticion.origen_stock.as_deref(),
             },
         )
         .await?;
@@ -641,6 +656,7 @@ pub async fn modificar_articulo(
                 alto_mm: peticion.alto_mm,
                 gestiona_stock: peticion.gestiona_stock,
                 stock_minimo: peticion.stock_minimo,
+                origen_stock: peticion.origen_stock.as_deref(),
             },
         )
         .await?;

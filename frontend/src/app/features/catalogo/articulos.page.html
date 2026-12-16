@@ -1,0 +1,65 @@
+@if (!viewport.mobile()) { <app-side-nav (logout)="logout()" /> }
+<div class="content">
+  @if (!viewport.mobile()) { <app-barra-superior (salir)="logout()" /> }
+  <header>
+    @if (viewport.mobile()) { <a class="back" routerLink="/panel" aria-label="Volver al panel"><app-icon name="back" [size]="20" /></a> }
+    <div class="grow">
+      <h1>{{ t('articulos.titulo') }}</h1>
+      <p>{{ t('articulos.subtitulo') }}</p>
+    </div>
+  </header>
+
+  <main>
+    <section class="card anim-fade-up" [attr.aria-label]="t('articulos.buscar')">
+      <div class="filters client">
+        <label class="field wide">{{ t('articulos.buscar') }}
+          <input type="search" [placeholder]="t('articulos.buscar_ayuda')" [value]="q()" (input)="onSearch($any($event.target).value)">
+        </label>
+      </div>
+    </section>
+
+    @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+    @if (guardado(); as g) { <p class="ok" role="status">{{ g }}: {{ t('articulos.guardado') }}</p> }
+
+    <section class="card anim-fade-up" aria-labelledby="art-h" [attr.aria-busy]="loading()">
+      <h2 id="art-h">{{ total() }} {{ t('articulos.total') }}</h2>
+      <p class="note">{{ t('articulos.nota') }}</p>
+      @if (!loading() && !articulos().length) {
+        <p class="empty">{{ t('articulos.vacio') }}</p>
+      } @else {
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>{{ t('articulos.col_codigo') }}</th><th>{{ t('articulos.col_nombre') }}</th><th>{{ t('articulos.col_estado') }}</th><th>{{ t('articulos.col_origen') }}</th></tr>
+            </thead>
+            <tbody>
+              @for (a of articulos(); track a.id) {
+                <tr>
+                  <td class="mono">{{ a.codigo }}</td>
+                  <td>{{ a.nombre }}</td>
+                  <td>{{ a.estado }}</td>
+                  <td>
+                    @if (puedeModificar) {
+                      <select [attr.aria-label]="t('articulos.col_origen') + ' · ' + a.nombre" (change)="cambiar(a, $any($event.target).value)">
+                        @for (o of origenes; track o[0]) { <option [value]="o[0]" [selected]="o[0] === (a.origen_stock ?? 'almacen_propio')">{{ o[1] }}</option> }
+                      </select>
+                    } @else {
+                      {{ origenTexto[a.origen_stock] ?? a.origen_stock }}
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        @if (pages() > 1) {
+          <div class="pager">
+            <button type="button" class="ghost" [disabled]="pagina() <= 1" (click)="goPage(pagina() - 1)">{{ t('articulos.anterior') }}</button>
+            <span>{{ pagina() }} / {{ pages() }}</span>
+            <button type="button" class="ghost" [disabled]="pagina() >= pages()" (click)="goPage(pagina() + 1)">{{ t('articulos.siguiente') }}</button>
+          </div>
+        }
+      }
+    </section>
+  </main>
+</div>

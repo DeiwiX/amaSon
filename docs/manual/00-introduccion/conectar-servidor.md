@@ -11,8 +11,8 @@ version_erp: "2026-12-16"
 
 # Conectar la aplicación al servidor
 
-> **[PROVISIONAL · PI-72]** Solo para los ejecutables conectados (`ejecutables/conectados/`). Los de
-> demostración no se conectan a ningún servidor. Decisión técnica: ADR-0014 y ADR-0016.
+> **[PROVISIONAL · PI-72]** Para los ejecutables de `ejecutables/`. Decisión técnica: ADR-0014,
+> ADR-0016 y ADR-0019.
 > La aplicación solo funciona dentro de la red local de la empresa, sin servicios en la nube
 > (RNF-18): tu equipo o tu móvil tienen que estar en la misma red (cable o wifi) que el servidor.
 
@@ -66,3 +66,17 @@ red local de la empresa, sin servicios en la nube (RNF-18).
 **¿Y si la red de la oficina no deja que los equipos se vean entre sí?** El equipo del servidor
 puede crear su propia wifi con la «Zona con cobertura inalámbrica móvil» de Windows; conéctate a
 esa wifi y usa la dirección que muestre la ventana del servidor.
+
+**¿Cómo instalo la aplicación de escritorio?** Una sola vez: abre en el navegador
+`http://<dirección del servidor>/api/v1/app/escritorio/instalador` (por ejemplo,
+`http://192.168.1.20:8080/api/v1/app/escritorio/instalador`), o usa
+`ejecutables\escritorio\amaSon-escritorio-instalador.exe` del repositorio, y ejecútalo. No pide
+permiso de administrador. Si Windows avisa de que el programa no está firmado, pulsa «Más
+información» y «Ejecutar de todas formas».
+
+**¿Tengo que instalar las versiones nuevas?** No. Al abrirse, la aplicación de escritorio pregunta al
+servidor si hay una versión nueva. Si la hay, sale el aviso «Hay una versión nueva de amaSón» y se
+instala sola a los 10 segundos: la aplicación se cierra y vuelve a abrirse ya actualizada. Pulsa
+«Actualizar ahora» para no esperar o «Más tarde» si estás en mitad de algo; se volverá a ofrecer la
+próxima vez que la abras. La aplicación de Android y la web no se actualizan solas. **[PROVISIONAL ·
+PI-72]** (ADR-0019).

@@ -3,6 +3,7 @@
 use utoipa::openapi::security::{ApiKey, ApiKeyValue, HttpAuthScheme, HttpBuilder, SecurityScheme};
 use utoipa::{Modify, OpenApi};
 
+use crate::actualizaciones;
 use crate::almacen;
 use crate::catalogo;
 use crate::contenidos;
@@ -63,6 +64,8 @@ impl Modify for Seguridad {
     paths(
         rutas::salud,
         rutas::modulos,
+        actualizaciones::version_escritorio,
+        actualizaciones::instalador_escritorio,
         eventos::abrir_canal,
         ident::iniciar_sesion,
         ident::sesion_actual,
@@ -211,6 +214,8 @@ impl Modify for Seguridad {
         marketplace::consultar_articulo,
         marketplace::comprar,
         marketplace::listar_mis_compras,
+        marketplace::solicitar_devolucion,
+        marketplace::recibir_aviso_logistica,
         almacen::listar_almacenes,
         almacen::crear_almacen,
         almacen::consultar_almacen,
@@ -276,7 +281,7 @@ impl Modify for Seguridad {
         flota::repartidores,
         flota::mi_vehiculo
     ),
-    components(schemas(RespuestaSalud, InfoModulo, Problema, contenidos::ImagenContenido, eventos::MensajeEvento)),
+    components(schemas(RespuestaSalud, InfoModulo, Problema, actualizaciones::VersionEscritorio, actualizaciones::InstaladorPlataforma, contenidos::ImagenContenido, eventos::MensajeEvento)),
     modifiers(&Seguridad),
     tags(
         (name = "nucleo", description = "Estado del servidor y de los módulos, y canal de eventos en tiempo real (WebSocket)"),

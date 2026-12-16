@@ -8,14 +8,15 @@ import { SideNav } from '../../shared/side-nav';
 import { BarraSuperior } from '../../shared/barra-superior';
 import { Viewport } from '../../shared/viewport';
 import { PackageService } from '../package/package.service';
-import { EnviosApi, EstadoOrden, OrdenListado } from './envios.api';
-import { ClaveLogistica, ESTADO_ORDEN_TEXTOS, ORIGEN_TEXTOS, TEXTOS_LOGISTICA } from './logistica.textos';
+import { EnviosApi, EstadoOrden, OrdenListado, TipoOrden } from './envios.api';
+import { ClaveLogistica, ESTADO_ORDEN_TEXTOS, ORIGEN_TEXTOS, TEXTOS_LOGISTICA, TIPO_ORDEN_TEXTOS } from './logistica.textos';
 
 const TAM = 20;
 
 /**
  * Bandeja de Logística (RF-143, RL2 §4; envios.ordenes_ver): las órdenes de envío que crea el
- * Marketplace, en una tabla como la de Excel (RNF-01) con filtro por estado y búsqueda.
+ * Marketplace, entregas y devoluciones, en una tabla como la de Excel (RNF-01) con filtro por tipo,
+ * estado y búsqueda.
  */
 @Component({
   selector: 'app-ordenes-page',
@@ -34,9 +35,12 @@ export class OrdenesPage {
   protected readonly t = (k: ClaveLogistica) => TEXTOS_LOGISTICA[k];
   protected readonly estadoTexto = ESTADO_ORDEN_TEXTOS;
   protected readonly origenTexto = ORIGEN_TEXTOS;
+  protected readonly tipoTexto = TIPO_ORDEN_TEXTOS;
   protected readonly estados = Object.entries(ESTADO_ORDEN_TEXTOS) as [EstadoOrden, string][];
+  protected readonly tipos = Object.entries(TIPO_ORDEN_TEXTOS) as [TipoOrden, string][];
 
   protected readonly q = signal('');
+  protected readonly tipo = signal<TipoOrden | ''>('');
   protected readonly estado = signal<EstadoOrden | ''>('');
   protected readonly pagina = signal(1);
   protected readonly ordenes = signal<OrdenListado[]>([]);
@@ -44,7 +48,7 @@ export class OrdenesPage {
   protected readonly loading = signal(true);
   protected readonly error = signal<string | null>(null);
   protected readonly pages = computed(() => Math.max(1, Math.ceil(this.total() / TAM)));
-  protected readonly anyFilter = computed(() => !!(this.q() || this.estado()));
+  protected readonly anyFilter = computed(() => !!(this.q() || this.estado() || this.tipo()));
 
   private timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -55,7 +59,7 @@ export class OrdenesPage {
   protected load(): void {
     this.loading.set(true);
     this.error.set(null);
-    this.api.ordenes({ q: this.q().trim(), estado: this.estado(), pagina: this.pagina(), tam: TAM }).subscribe({
+    this.api.ordenes({ q: this.q().trim(), tipo: this.tipo(), estado: this.estado(), pagina: this.pagina(), tam: TAM }).subscribe({
       next: (p) => {
         this.ordenes.set(p.datos);
         this.total.set(p.total);
@@ -74,6 +78,11 @@ export class OrdenesPage {
     this.timer = setTimeout(() => this.reload(), 300);
   }
 
+  protected setTipo(value: string): void {
+    this.tipo.set(value as TipoOrden | '');
+    this.reload();
+  }
+
   protected setEstado(value: string): void {
     this.estado.set(value as EstadoOrden | '');
     this.reload();
@@ -81,6 +90,7 @@ export class OrdenesPage {
 
   protected clear(): void {
     this.q.set('');
+    this.tipo.set('');
     this.estado.set('');
     this.reload();
   }

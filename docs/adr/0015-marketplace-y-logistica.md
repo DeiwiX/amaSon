@@ -69,3 +69,23 @@ pedido y orden de envío creados solos, bandeja de Logística y estado de vuelta
   sobre las del Marketplace.
 - Mientras RF-142 a RF-144 no se aprueben, las rutas y pantallas del Marketplace van marcadas como
   **[PROPUESTA · RL2]**.
+
+## Actualización (16 dic 2026)
+
+Decisión del Product Owner del 16 dic 2026, todo **[PROVISIONAL]** mientras Logística no responda:
+
+- **Punto 3:** `envios` ya no avisa al comprador. Deja avisos en su bandeja de salida y los manda
+  por HTTP firmado al Marketplace, que es quien avisa (ADR-0018, PI-122). `envios` ya no depende de
+  `notif`; `marketplace` sí.
+- **Punto 6:** el origen decide el recorrido de la orden. Desde un almacén propio: recibida → en
+  preparación → en tránsito → en reparto → entregada. Desde el vendedor: recibida → pendiente de
+  recogida → recogida → en tránsito → en reparto → entregada, con dónde recoger (el domicilio de su
+  proveedor preferente; PI-119, PI-120). Una compra mixta sale en una sola orden «del vendedor».
+  Sigue sin haber cross-docking.
+- **Devoluciones:** el comprador la pide desde «Mis pedidos» dentro de los días del parámetro
+  `marketplace.plazo_devolucion_dias` (14 por defecto; RN-09 dice 3, PI-55, PI-112). `envios` crea
+  una orden de tipo devolución (DEV-…): se recoge donde se entregó y pasa por el centro logístico
+  (RN-08) hasta «devuelta». El envío de vuelta queda marcado como pagado sin cobro real (RN-03,
+  RF-57, PI-112). La mercancía no vuelve a sumar existencias porque la compra tampoco las descuenta
+  todavía (HU-19).
+

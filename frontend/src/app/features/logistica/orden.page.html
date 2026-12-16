@@ -18,10 +18,16 @@
         <section class="card anim-fade-up" aria-labelledby="datos-h">
           <h2 id="datos-h">{{ t('orden.datos') }}</h2>
           <dl class="datos">
+            <dt>{{ t('orden.tipo') }}</dt><dd>{{ tipoTexto[o.tipo] ?? o.tipo }}</dd>
             <dt>{{ t('orden.pedido') }}</dt><dd class="mono">{{ o.pedido_codigo }}</dd>
+            @if (o.motivo) { <dt>{{ t('orden.motivo') }}</dt><dd>{{ o.motivo }}</dd> }
+            @if (o.tipo === 'devolucion') {
+              <dt>{{ t('orden.pago_vuelta') }}</dt>
+              <dd>{{ o.pago_vuelta === 'pendiente' ? t('orden.pago_pendiente') : t('orden.pago_simulado') }}</dd>
+            }
             <dt>{{ t('orden.origen') }}</dt><dd>{{ origenTexto[o.origen] ?? o.origen }}</dd>
             @if (o.almacen_id) { <dt>{{ t('orden.almacen') }}</dt><dd>{{ o.almacen_id }}</dd> }
-            <dt>{{ t('orden.destino') }}</dt>
+            <dt>{{ o.tipo === 'devolucion' ? t('orden.destino_devolucion') : t('orden.destino') }}</dt>
             <dd>
               @if (o.destino.destinatario) { <strong>{{ o.destino.destinatario }}</strong><br> }
               @if (o.destino.linea1) { {{ o.destino.linea1 }}<br> }
@@ -30,8 +36,32 @@
             </dd>
             @if (o.unidades) { <dt>{{ t('orden.unidades') }}</dt><dd>{{ o.unidades }}</dd> }
             <dt>{{ t('orden.plazo') }}</dt><dd>{{ o.plazo_entrega | date: "d 'de' MMMM y" }}</dd>
+            @if (o.pasos?.length) {
+              <dt>{{ t('orden.recorrido') }}</dt>
+              <dd>@for (p of o.pasos; track p; let last = $last) { {{ estadoTexto[p] ?? p }}@if (!last) { → } }</dd>
+            }
           </dl>
         </section>
+
+        @if (o.recogidas?.length) {
+          <section class="card anim-fade-up" aria-labelledby="recogida-h">
+            <h2 id="recogida-h">{{ t('orden.recogidas') }}</h2>
+            <p class="note">{{ o.tipo === 'devolucion' ? t('orden.recogidas_cliente') : t('orden.recogidas_vendedor') }}</p>
+            @for (r of o.recogidas; track $index) {
+              <dl class="datos">
+                <dt>{{ t('orden.destino') }}</dt>
+                <dd>
+                  @if (r.direccion.destinatario) { <strong>{{ r.direccion.destinatario }}</strong><br> }
+                  @if (r.direccion.linea1) { {{ r.direccion.linea1 }}<br> }
+                  @if (r.direccion.linea2) { {{ r.direccion.linea2 }}<br> }
+                  {{ r.direccion.codigo_postal }} {{ r.direccion.localidad }}
+                </dd>
+                @if (r.telefono) { <dt>{{ t('orden.telefono') }}</dt><dd><a [href]="'tel:' + r.telefono">{{ r.telefono }}</a></dd> }
+                <dt>{{ t('orden.unidades') }}</dt><dd>{{ r.unidades }}</dd>
+              </dl>
+            }
+          </section>
+        }
 
         <section class="card anim-fade-up" aria-labelledby="cambio-h">
           <h2 id="cambio-h">{{ t('orden.cambiar') }}</h2>

@@ -54,6 +54,9 @@ pub struct NuevoArticulo<'a> {
     pub gestiona_stock: Option<bool>,
     /// Umbral de existencias bajas; sin él se usa el parámetro general (PI-100).
     pub stock_minimo: Option<u32>,
+    /// Dónde está la mercancía: `almacen_propio` (por defecto) o `vendedor` (HU-21, RL2 §5)
+    /// **[PROVISIONAL · PI-120]**.
+    pub origen_stock: Option<&'a str>,
 }
 
 /// Cambios en una ficha. Lo que va a `None` no se toca; `Some(None)` borra el dato.
@@ -72,6 +75,8 @@ pub struct CambiosArticulo<'a> {
     pub alto_mm: Option<Option<u32>>,
     pub gestiona_stock: Option<bool>,
     pub stock_minimo: Option<Option<u32>>,
+    /// `almacen_propio` o `vendedor` **[PROVISIONAL · PI-120]**.
+    pub origen_stock: Option<&'a str>,
 }
 
 impl CambiosArticulo<'_> {
@@ -89,6 +94,7 @@ impl CambiosArticulo<'_> {
             && self.alto_mm.is_none()
             && self.gestiona_stock.is_none()
             && self.stock_minimo.is_none()
+            && self.origen_stock.is_none()
     }
 }
 
@@ -109,6 +115,8 @@ pub struct FiltroListado<'a> {
     /// Precio de venta máximo, en céntimos.
     pub precio_hasta: Option<i64>,
     pub gestiona_stock: Option<bool>,
+    /// Solo los de este origen de la mercancía **[PROVISIONAL · PI-120]**.
+    pub origen_stock: Option<&'a str>,
     /// Página, empezando en 1.
     pub pagina: u32,
     /// Elementos por página, entre 1 y [`crate::servicio::TAM_MAXIMO`].
@@ -126,6 +134,7 @@ impl Default for FiltroListado<'_> {
             precio_desde: None,
             precio_hasta: None,
             gestiona_stock: None,
+            origen_stock: None,
             pagina: 1,
             tam: 50,
         }
@@ -146,6 +155,8 @@ pub struct ResumenArticulo {
     /// Porcentaje del impuesto (21.0).
     pub porcentaje_impuesto: f64,
     pub gestiona_stock: bool,
+    /// `almacen_propio` o `vendedor` **[PROVISIONAL · PI-120]**.
+    pub origen_stock: String,
     pub estado: String,
 }
 
@@ -162,6 +173,7 @@ impl From<FilaArticulo> for ResumenArticulo {
             impuesto: f.impuesto_codigo,
             porcentaje_impuesto: porcentaje_como_numero(f.porcentaje_centesimas),
             gestiona_stock: f.gestiona_stock,
+            origen_stock: f.origen_stock,
             estado: f.estado,
         }
     }
@@ -186,6 +198,8 @@ pub struct Articulo {
     pub alto_mm: Option<u32>,
     pub gestiona_stock: bool,
     pub stock_minimo: Option<u32>,
+    /// `almacen_propio` o `vendedor` **[PROVISIONAL · PI-120]**.
+    pub origen_stock: String,
     pub estado: String,
     pub fecha_alta: NaiveDate,
     pub fecha_baja: Option<NaiveDate>,
@@ -216,6 +230,7 @@ fn para_auditoria(d: &DatosArticulo<'_>, impuesto: &str) -> Value {
         "alto_mm": d.alto_mm,
         "gestiona_stock": d.gestiona_stock,
         "stock_minimo": d.stock_minimo,
+        "origen_stock": d.origen_stock,
     })
 }
 
@@ -276,6 +291,12 @@ impl ServicioCatalogo {
                 "no puede ser menor que precio_desde",
             ));
         }
+        let origen_stock = filtro
+            .origen_stock
+            .map(str::trim)
+            .filter(|t| !t.is_empty())
+            .map(dominio::origen_stock)
+            .transpose()?;
         let mut conexion = self.pool.acquire().await?;
         let matriz = interfaz::matriz_vigente(&mut conexion).await?;
         if !permitido(
@@ -297,6 +318,7 @@ impl ServicioCatalogo {
                 precio_desde: filtro.precio_desde,
                 precio_hasta: filtro.precio_hasta,
                 gestiona_stock: filtro.gestiona_stock,
+                origen_stock,
                 limite: filtro.tam,
                 desplazamiento: u64::from(filtro.pagina - 1) * u64::from(filtro.tam),
             },
@@ -348,6 +370,7 @@ impl ServicioCatalogo {
             alto_mm: f.alto_mm,
             gestiona_stock: f.gestiona_stock,
             stock_minimo: f.stock_minimo,
+            origen_stock: f.origen_stock,
             estado: f.estado,
             fecha_alta: f.fecha_alta,
             fecha_baja: f.fecha_baja,
@@ -398,6 +421,10 @@ impl ServicioCatalogo {
         let largo_mm = dominio::medida("largo_mm", datos.largo_mm)?;
         let ancho_mm = dominio::medida("ancho_mm", datos.ancho_mm)?;
         let alto_mm = dominio::medida("alto_mm", datos.alto_mm)?;
+        let origen_stock = match datos.origen_stock {
+            Some(o) => dominio::origen_stock(o)?,
+            None => dominio::ORIGEN_ALMACEN_PROPIO,
+        };
         let (impuesto_id, impuesto) = impuesto_vigente(&mut tx, datos.impuesto).await?;
         if let Some(campo) =
             repo::duplicado_de_articulo(&mut tx, codigo.as_deref(), ean.as_deref(), None).await?
@@ -418,6 +445,7 @@ impl ServicioCatalogo {
             alto_mm,
             gestiona_stock: datos.gestiona_stock.unwrap_or(true),
             stock_minimo: datos.stock_minimo,
+            origen_stock,
         };
         let (id, codigo) =
             repo::crear_articulo(&mut tx, codigo.as_deref(), &guardar, actor.usuario_id).await?;
@@ -507,6 +535,10 @@ impl ServicioCatalogo {
         let largo_mm = medida("largo_mm", cambios.largo_mm, actual.largo_mm)?;
         let ancho_mm = medida("ancho_mm", cambios.ancho_mm, actual.ancho_mm)?;
         let alto_mm = medida("alto_mm", cambios.alto_mm, actual.alto_mm)?;
+        let origen_stock = match cambios.origen_stock {
+            Some(o) => dominio::origen_stock(o)?,
+            None => actual.origen_stock.as_str(),
+        };
         let (impuesto_id, impuesto) = match cambios.impuesto {
             Some(i) if !i.trim().eq_ignore_ascii_case(&actual.impuesto_codigo) => {
                 impuesto_vigente(&mut tx, i).await?
@@ -534,6 +566,7 @@ impl ServicioCatalogo {
             alto_mm: actual.alto_mm,
             gestiona_stock: actual.gestiona_stock,
             stock_minimo: actual.stock_minimo,
+            origen_stock: &actual.origen_stock,
         };
         let despues = DatosArticulo {
             ean: ean.as_deref(),
@@ -549,6 +582,7 @@ impl ServicioCatalogo {
             alto_mm,
             gestiona_stock: cambios.gestiona_stock.unwrap_or(actual.gestiona_stock),
             stock_minimo: cambios.stock_minimo.unwrap_or(actual.stock_minimo),
+            origen_stock,
         };
         repo::modificar_articulo(&mut tx, articulo_id, &despues, actor.usuario_id).await?;
         let departamento = interfaz::id_de_departamento(&mut tx, DEPARTAMENTO_ARTICULOS).await?;

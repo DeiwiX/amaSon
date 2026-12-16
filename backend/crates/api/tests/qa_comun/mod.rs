@@ -109,7 +109,7 @@ async fn preparar_completo(
         .resolver(&MODULOS.map(str::to_string))
         .expect("resuelve");
     bd::migrar(&pool, &activos).await.expect("migra");
-    let app = api::router_con_limites(
+    let app = api::router_completo(
         EstadoApp {
             pool: pool.clone(),
             eventos: BusEventos::new(8),
@@ -128,6 +128,8 @@ async fn preparar_completo(
             correo_interno,
         },
         limites,
+        // Como el servidor: con las rutas de la versión nueva de la app de escritorio (ADR-0019).
+        Some(version_escritorio_ficticia(tema)),
     );
     let entorno = Entorno {
         pool,
@@ -137,6 +139,28 @@ async fn preparar_completo(
     };
     entorno.limpiar().await;
     Some(entorno)
+}
+
+/// Directorio de actualizaciones con una versión ficticia publicada, para que
+/// `/api/v1/app/escritorio` y su instalador respondan como en el servidor (ADR-0019).
+fn version_escritorio_ficticia(tema: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!(
+        "amason-qa-actualizaciones-{tema}-{}",
+        std::process::id()
+    ));
+    let escritorio = dir.join("escritorio");
+    std::fs::create_dir_all(&escritorio).expect("directorio de actualizaciones");
+    std::fs::write(
+        escritorio.join("actual.json"),
+        r#"{"version":"0.1.1","commit":"0000000","fecha":"2026-12-16T00:00:00Z","instalador":"amaSon-conectado_0.1.1_x64-setup.exe","firma":"ZmljdGljaWE="}"#,
+    )
+    .expect("actual.json");
+    std::fs::write(
+        escritorio.join("amaSon-conectado_0.1.1_x64-setup.exe"),
+        b"MZ",
+    )
+    .expect("instalador");
+    dir
 }
 
 impl Entorno {
@@ -159,8 +183,30 @@ impl Entorno {
             // Órdenes de envío de los usuarios de prueba (solo inserción en la aplicación; aquí
             // se borran porque son datos ficticios de la prueba).
             (
+                "DELETE a FROM marketplace_aviso_logistica a JOIN envios_orden o \
+                 ON o.codigo = a.orden_codigo JOIN ident_usuario u ON u.id = o.creado_por \
+                 WHERE u.login LIKE ?",
+                interno.as_str(),
+            ),
+            (
+                "DELETE a FROM envios_aviso a JOIN envios_orden o ON o.id = a.orden_id \
+                 JOIN ident_usuario u ON u.id = o.creado_por WHERE u.login LIKE ?",
+                interno.as_str(),
+            ),
+            (
+                "DELETE r FROM envios_orden_recogida r JOIN envios_orden o ON o.id = r.orden_id \
+                 JOIN ident_usuario u ON u.id = o.creado_por WHERE u.login LIKE ?",
+                interno.as_str(),
+            ),
+            (
                 "DELETE ev FROM envios_orden_evento ev JOIN envios_orden o ON o.id = ev.orden_id \
                  JOIN ident_usuario u ON u.id = o.creado_por WHERE u.login LIKE ?",
+                interno.as_str(),
+            ),
+            // Primero las devoluciones: apuntan a su orden de entrega.
+            (
+                "DELETE o FROM envios_orden o JOIN ident_usuario u ON u.id = o.creado_por \
+                 WHERE o.tipo = 'devolucion' AND u.login LIKE ?",
                 interno.as_str(),
             ),
             (
@@ -346,7 +392,11 @@ impl Entorno {
         token: Option<&str>,
         cuerpo: Option<Value>,
     ) -> Respuesta {
-        let mut peticion = Request::builder().method(metodo).uri(ruta);
+        // Como cualquier cliente HTTP real, con la cabecera Host.
+        let mut peticion = Request::builder()
+            .method(metodo)
+            .uri(ruta)
+            .header(header::HOST, "127.0.0.1:8080");
         if let Some(t) = token {
             peticion = peticion.header(header::AUTHORIZATION, format!("Bearer {t}"));
         }

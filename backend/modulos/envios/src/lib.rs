@@ -4,7 +4,7 @@
 //! Marketplace se crea sola una orden de envío con el origen de la mercancía, el destino y el
 //! plazo (RL2 §4, [`interfaz::crear_orden`]); Logística la ve en su bandeja y le cambia el estado
 //! (admisión, preparación, transporte, reparto y entrega), cada cambio queda en el historial
-//! (RF-25) y se avisa al cliente ([PROVISIONAL] PI-122, HU-20); y el comprador ve el estado en
+//! (RF-25) y se avisa al Marketplace ([PROVISIONAL] PI-122, HU-20); y el comprador ve el estado en
 //! «Mis compras» ([`interfaz::estado_por_pedido`]) y en el seguimiento público por número de
 //! pedido (RF-26, PI-71).
 //!
@@ -12,9 +12,11 @@
 //! Logística: admisión, transporte, ruteo y entrega, nunca términos de venta (RL2 §6.3).
 //!
 //! Lo provisional:
-//! - **PI-120:** el origen de la mercancía (almacén propio o vendedor) solo se guarda y se
-//!   muestra; el ruteo real (cross-docking, recogida en el vendedor) llega con HU-19.
-//! - **PI-122:** estados, transiciones y avisos de retorno al comprador.
+//! - **PI-120:** el origen de la mercancía (almacén propio o vendedor) decide el recorrido de la
+//!   orden: desde el vendedor, Logística primero la recoge en su local. Sin cross-docking.
+//! - **PI-122:** estados, transiciones y avisos de vuelta al Marketplace ([`avisos`]): Logística
+//!   guarda un aviso por cada orden admitida y cada cambio de estado, y el servidor se lo manda
+//!   por HTTP firmado al Marketplace, que es quien avisa al comprador.
 //! - El resto del modelo de envíos (`envios_envio`, paquetes con QR, tarifas, devoluciones,
 //!   incidencias; `docs/bd/modelo/sql/13_envios.sql`) llega con sus historias.
 //!
@@ -27,6 +29,7 @@
 //!
 //! El módulo no sabe nada de HTTP: sus rutas se montan en el crate `api`.
 
+pub mod avisos;
 pub mod catalogo;
 pub mod dominio;
 pub mod interfaz;
@@ -90,11 +93,10 @@ impl Modulo for ModuloEnvios {
             codigo: CODIGO,
             nombre: "Envíos",
             version: Version::new(0, 1, 0),
-            // Las de las claves foráneas de sus tablas (pedido, almacén, dirección, usuario) y
-            // notif para los avisos al cliente.
+            // Las de las claves foráneas de sus tablas (pedido, almacén, dirección, proveedor,
+            // usuario). Al comprador no lo avisa Logística, sino el Marketplace (PI-122).
             dependencias: vec![
                 dependencia("ident"),
-                dependencia("notif"),
                 dependencia("terceros"),
                 dependencia("almacen"),
                 dependencia("pedidos"),
@@ -157,7 +159,6 @@ mod pruebas {
     fn el_modulo_se_registra_y_activa() {
         let mut registro = RegistroModulos::new();
         registro.registrar(ident::ModuloIdent).expect("dependencia");
-        registro.registrar(notif::ModuloNotif).expect("dependencia");
         registro.registrar(docs::ModuloDocs).expect("dependencia");
         registro
             .registrar(terceros::ModuloTerceros)
@@ -175,7 +176,6 @@ mod pruebas {
         let activos = registro
             .resolver(&[
                 "ident".to_string(),
-                "notif".to_string(),
                 "docs".to_string(),
                 "terceros".to_string(),
                 "catalogo".to_string(),
@@ -184,7 +184,7 @@ mod pruebas {
                 CODIGO.to_string(),
             ])
             .expect("dependencias y permisos bien formados");
-        assert_eq!(activos.len(), 8);
+        assert_eq!(activos.len(), 7);
         let declarados: Vec<&str> = ModuloEnvios
             .descriptor()
             .permisos

@@ -15,6 +15,7 @@ catalogo.workspace = true
 almacen.workspace = true
 pedidos.workspace = true
 envios.workspace = true
+notif.workspace = true
 sqlx.workspace = true
 chrono.workspace = true
 serde_json.workspace = true
@@ -25,5 +26,4 @@ workspace = true
 [dev-dependencies]
 docs.workspace = true
 puntos.workspace = true
-notif.workspace = true
 tokio.workspace = true

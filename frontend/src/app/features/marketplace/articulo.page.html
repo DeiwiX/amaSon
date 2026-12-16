@@ -18,6 +18,7 @@
           @if (a.existencias !== null) { <span class="sub">{{ a.existencias }} {{ t('articulo.unidades') }}</span> }
           @else { <span class="sub">{{ t('articulo.sin_stock_propio') }}</span> }
         </p>
+        @if (a.origen_stock === 'vendedor') { <p class="sub">{{ t('articulo.del_vendedor') }}</p> }
         <div class="acciones">
           <label class="field">{{ t('articulo.cantidad') }}
             <input type="number" min="1" [max]="a.existencias ?? 99" [value]="cantidad()" (input)="cantidad.set(+$any($event.target).value)">

@@ -15,11 +15,12 @@
         "height": 800,
         "minWidth": 360,
         "minHeight": 600,
-        "center": true
+        "center": true,
+        "dragDropEnabled": false
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://tile.openstreetmap.org https://api.tomtom.com; media-src 'self' blob: mediastream:; connect-src 'self' ipc: http://ipc.localhost https://api.tomtom.com",
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://tile.openstreetmap.org https://api.tomtom.com; media-src 'self' blob: mediastream:; frame-src 'self' blob:; object-src 'none'; connect-src 'self' ipc: http://ipc.localhost https://api.tomtom.com",
       "dangerousDisableAssetCspModification": ["style-src"]
     }
   },

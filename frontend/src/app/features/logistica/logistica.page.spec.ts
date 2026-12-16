@@ -88,13 +88,14 @@ describe('Bandeja de Logística (QA)', () => {
       const el = await abrir('/logistica/ordenes');
       const quitar = boton(el, 'Quitar filtros');
       expect(quitar.disabled).toBe(true);
-      elegir(el.querySelector('select')!, 'en_reparto');
+      // El primero es el tipo (entrega o devolución); el segundo, el estado.
+      elegir(el.querySelectorAll('select')[1], 'en_reparto');
       await estable();
       expect(filas(el).length).toBe(2);
       expect(filas(el).every((f) => f.includes('En reparto'))).toBe(true);
       expect(quitar.disabled).toBe(false);
 
-      elegir(el.querySelector('select')!, 'entregada');
+      elegir(el.querySelectorAll('select')[1], 'entregada');
       await estable();
       expect(filas(el).length).toBe(0);
       expect(el.querySelector('.empty')?.textContent).toContain('Ninguna orden cumple los filtros');

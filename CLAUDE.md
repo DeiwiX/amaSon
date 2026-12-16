@@ -55,9 +55,9 @@ Avisa a la persona **antes de seguir** si lo que se pide:
 | `docs/manual/` | Manual de usuario: fichas por tarea con capturas y capítulo de textos e imágenes (RNF-10) | [`docs/manual/README.md`](docs/manual/README.md) |
 | `docs/guia-modulos.md` | Cómo crear o ampliar un módulo del backend, con plantilla de prompt | — |
 | `backend/` | Servidor Rust | [`backend/README.md`](backend/README.md) |
-| `frontend/` | Aplicación Angular, Tauri (escritorio, Android e iOS) y servidor web de demostración | [`frontend/README.md`](frontend/README.md) |
-| `ejecutables/` | Ejecutables de demostración ya compilados y, en `conectados/`, los que hablan con el servidor real en la red local (ADR-0014, ADR-0016) | [`ejecutables/LEEME.md`](ejecutables/LEEME.md) |
-| `despliegue/` | Docker Compose de servicios locales, `.env.example`, guía del correo real (`CORREO-REAL.md`) y `arrancar-conectado.ps1` | [`backend/README.md`](backend/README.md) |
+| `frontend/` | Aplicación Angular, Tauri (escritorio, Android e iOS) y ejecutable web | [`frontend/README.md`](frontend/README.md) |
+| `ejecutables/` | Ejecutables ya compilados que hablan con el servidor real en la red local; el de escritorio se actualiza solo (ADR-0014, ADR-0016, ADR-0019) | [`ejecutables/LEEME.md`](ejecutables/LEEME.md) |
+| `despliegue/` | Docker Compose de servicios locales, `.env.example`, guía del correo real (`CORREO-REAL.md`), `arrancar-conectado.ps1` y `vigilar-main.ps1` | [`backend/README.md`](backend/README.md) |
 | `tools/` | Utilidades sueltas (`pi_sync.py`) | — |
 
 ## 6. Convenciones del backend
@@ -71,7 +71,7 @@ Decisiones registradas en [`docs/adr/`](docs/adr/README.md); guía práctica en 
 - **Ramas:** cortas, `feature/HU-xx-descripcion`, contra `main`. `main` no tiene protección técnica: nunca se empuja directamente.
 - **Secretos:** las credenciales (por ejemplo `AMASON_BD_URL`) solo van en `.env` locales, nunca en el repositorio, en issues ni en PR.
 - **Dependencias:** se añaden solo en `backend/Cargo.toml` y se justifican en la PR (RNF-03).
-- **Decisiones:** un cambio de arquitectura necesita un ADR nuevo; lo marcado como provisional depende de un PI abierto y no se da por cerrado. Hoy los que más afectan al código son PI-80 (alcance del MVP), PI-112 (validación legal), PI-113 (idiomas y monedas) y, en el flujo Marketplace → Logística (ADR-0015), PI-09, PI-120 y PI-122; la elección de plataformas (PI-72) sigue en debate.
+- **Decisiones:** un cambio de arquitectura necesita un ADR nuevo; lo marcado como provisional depende de un PI abierto y no se da por cerrado. Hoy los que más afectan al código son PI-80 (alcance del MVP), PI-112 (validación legal), PI-113 (idiomas y monedas) y, en el flujo Marketplace → Logística (ADR-0015, ADR-0018), PI-09, PI-119, PI-120 y PI-122; la elección de plataformas (PI-72) sigue en debate.
 
 ## 7. Convenciones del frontend
 
@@ -80,14 +80,15 @@ Guía práctica en [`frontend/README.md`](frontend/README.md) y conexión con el
 - **Tecnología:** Angular 22 con componentes independientes y señales; Tauri 2 para escritorio, Android e iOS (proyecto de Xcode en `src-tauri/gen/apple/`, provisional por PI-72). Nada de librerías de interfaz pesadas (RNF-03).
 - **Contrato:** el único contrato real es `backend/openapi/openapi.json`. Lo que el servidor todavía no tiene va en `frontend/docs/api/openapi.yaml`, marcado como **[PROPUESTA]**, y se adapta cuando el backend lo implementa.
 - **Permisos:** `core/auth/matriz-permisos.ts` se genera con `npm run permisos` desde `docs/requisitos/permisos/matriz-permisos.csv`; no se edita a mano. La interfaz solo oculta: quien protege es el servidor (RNF-05).
-- **Simulado:** el backend simulado (`core/mock/`) solo entra en desarrollo, en la demo y en los ejecutables de demostración, nunca en la compilación de producción ni en `servidor`.
+- **Simulado:** el backend simulado (`core/mock/`) solo entra en desarrollo y en la demo (`start:demo`, `build:demo-local`), nunca en la compilación de producción ni en `servidor`.
 - **Textos e imágenes (RF-139, RN-27, ADR-0012):** ningún texto ni imagen visible se escribe en el código; se usan claves `pantalla.elemento` que se guardan en la base de datos. Hasta que el backend sirva `/contenidos`, lo nuevo se marca **[PROVISIONAL]**.
 - **Manual (RNF-10):** cada funcionalidad entregada actualiza su ficha en `docs/manual/`, con capturas hechas con datos ficticios.
 - **Antes de abrir una PR que toque `frontend/`:** `npm test` y `npm run build`.
 
-## 8. Ejecutables de demostración y conectados
+## 8. Ejecutables [PROVISIONAL · PI-72]
 
-- Se generan con `npm run ejecutables` desde `frontend/` (Windows, PowerShell) y se guardan en `ejecutables/`, que **sí** se sube al repositorio. Los de Apple (`ejecutables/apple/`, macOS e iOS) necesitan un Mac: `npm run ejecutables:apple` o el flujo «Ejecutables Apple» de GitHub Actions.
-- Llevan datos ficticios y no se conectan al servidor; **no cierran la decisión de plataformas** (PI-72).
-- **Ejecutables conectados [PROVISIONAL · PI-72] (ADR-0014, ADR-0016):** aparte de los de demostración, `npm run ejecutables:conectados` compila los que hablan con el servidor real (sesión por token, CORS sin credenciales) y los deja en `ejecutables/conectados/`. Solo funcionan en la red local, **sin servicios en la nube** (requisito del cliente, RNF-18): el servidor se arranca con `despliegue/arrancar-conectado.ps1`, que pone la API, el SFTP y el correo a escuchar en la red local, abre el cortafuegos solo para la red local y deja el nombre y la IP del equipo en `frontend/public/conexion.local.json` (nunca va al repositorio), de donde la app los lee. No añadas túneles, servicios en la nube ni proveedores de correo externos.
-- Al regenerarlos, actualiza la tabla de [`ejecutables/LEEME.md`](ejecutables/LEEME.md) (fecha, commit, tamaños y SHA-256) y súbelos en una PR propia, solo cuando haya algo nuevo que enseñar: cada versión añade unos 70 MB al historial.
+- Hablan con el servidor real (sesión por token, CORS sin credenciales; ADR-0014). Desde el 16 dic 2026 **no hay ejecutables de demostración** (ADR-0019); el modo demo sigue en el código.
+- Se generan con `npm run ejecutables` desde `frontend/` (Windows, PowerShell) y se guardan en `ejecutables/`, que **sí** se sube al repositorio: instalador de escritorio, web y Android. **No cierran la decisión de plataformas** (PI-72).
+- Solo funcionan en la red local, **sin servicios en la nube** (requisito del cliente, RNF-18, ADR-0016): el servidor se arranca con `despliegue/arrancar-conectado.ps1`, que pone la API, el SFTP y el correo a escuchar en la red local, abre el cortafuegos solo para la red local y deja el nombre y la IP del equipo en `frontend/public/conexion.local.json` (nunca va al repositorio), de donde la app los lee. No añadas túneles, servicios en la nube ni proveedores de correo externos.
+- **El de escritorio se actualiza solo (ADR-0019):** instalador NSIS firmado con el actualizador de Tauri; el servidor reparte la versión nueva (`/api/v1/app/escritorio`) y `despliegue/vigilar-main.ps1` la recompila en el equipo del servidor cuando cambia `frontend/` en main. La clave de firma (`%USERPROFILE%\.amason\actualizador.key`) nunca va al repositorio. Android, iOS y web no se actualizan solos.
+- Al regenerarlos a mano, actualiza la tabla de [`ejecutables/LEEME.md`](ejecutables/LEEME.md) (fecha, commit, tamaños y SHA-256) y súbelos en una PR propia, solo cuando haya algo nuevo que enseñar: cada versión añade decenas de MB al historial. Las versiones que publica `vigilar-main.ps1` no se suben.

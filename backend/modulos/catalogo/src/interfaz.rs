@@ -34,8 +34,8 @@ pub struct ArticuloBreve {
     pub peso_g: Option<u32>,
     /// Descripción para el comprador del Marketplace (RF-142).
     pub descripcion: Option<String>,
-    /// De dónde sale la mercancía: `almacen_propio` o `vendedor` (HU-21)
-    /// **[PROVISIONAL · PI-120]**: solo se guarda y se muestra; no hay enrutado real.
+    /// De dónde sale la mercancía: `almacen_propio` o `vendedor` (HU-21). La orden de envío lo
+    /// copia y Logística sigue un recorrido u otro **[PROVISIONAL · PI-120]**.
     pub origen_stock: String,
     /// `alta` o `baja`.
     pub estado: String,
@@ -83,6 +83,21 @@ pub async fn articulos(
         .into_iter()
         .map(Into::into)
         .collect())
+}
+
+/// Proveedor preferente de un artículo (PI-99), si tiene alguno.
+///
+/// **[PROVISIONAL · PI-119, PI-120]:** mientras no exista la ficha de vendedor del Marketplace,
+/// el vendedor de un artículo con origen `vendedor` es su proveedor preferente, y de su domicilio
+/// recoge Logística la mercancía.
+pub async fn proveedor_preferente(
+    conexion: &mut MySqlConnection,
+    articulo_id: u64,
+) -> Resultado<Option<u64>> {
+    Ok(repo::proveedores_de_articulo(conexion, articulo_id)
+        .await?
+        .first()
+        .map(|p| p.proveedor_id))
 }
 
 /// Identificadores de los artículos cuyo nombre, código, EAN o fabricante contiene el texto, por

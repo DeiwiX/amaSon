@@ -3,8 +3,9 @@
 //! - Consultar: permiso `envios.ordenes_ver`. Listado con filtro por estado y búsqueda libre
 //!   (RNF-01) y ficha con su historial (RF-25).
 //! - Cambiar el estado: permiso `envios.ordenes_gestionar`. Cada cambio queda en el historial y
-//!   en la auditoría (RF-106) y se avisa al cliente si tiene cuenta (HU-20, **[PROVISIONAL]
-//!   PI-122**). Los cambios son manuales (RN-16).
+//!   en la auditoría (RF-106) y deja un aviso para el Marketplace, que es quien avisa al
+//!   comprador ([`crate::avisos`], HU-20, **[PROVISIONAL] PI-122**). Los cambios son manuales
+//!   (RN-16).
 //!
 //! Las consultas no se apuntan en la auditoría (las denegadas las apunta la capa HTTP, PI-94):
 //! la orden no lleva datos sensibles más allá de la dirección de entrega.
@@ -17,27 +18,37 @@ use nucleo::{ErrorNucleo, Resultado};
 use serde_json::json;
 use sqlx::MySqlConnection;
 
-use crate::CODIGO;
-use crate::dominio::{self, DestinoValido, EstadoOrden, Origen};
+use crate::dominio::{self, DestinoValido, EstadoOrden, Origen, Recorrido, TipoOrden};
 use crate::interfaz::estado_de_texto;
 use crate::permiso;
-use crate::repositorio::{self as repo, FilaEvento, FilaOrden, FiltroOrdenes as FiltroRepo};
+use crate::repositorio::{
+    self as repo, FilaEvento, FilaOrden, FilaRecogida, FiltroOrdenes as FiltroRepo,
+};
 use crate::servicio::{
     DEPARTAMENTO_ENVIOS, ENTIDAD_ORDEN, Pagina, ServicioEnvios, denegar, patron_contiene,
     permitido, prohibido, texto_de_busqueda, validar_paginacion,
 };
-
-/// Evento de los avisos al cliente cuando cambia el estado de su orden.
-pub const EVENTO_ESTADO_CAMBIADO: &str = "envios.estado_cambiado";
+use crate::{CODIGO, avisos};
 
 /// Orden de envío tal y como la ve Logística.
 #[derive(Debug, Clone)]
 pub struct Orden {
     pub id: u64,
     pub codigo: String,
+    /// Entrega al comprador o devolución (RF-73, **[PROVISIONAL] PI-112**).
+    pub tipo: TipoOrden,
+    /// En una devolución, la orden de entrega de la que sale.
+    pub orden_origen_id: Option<u64>,
+    /// Motivo que dio el comprador al pedir la devolución.
+    pub motivo: Option<String>,
+    /// Pago del envío de vuelta (RF-57): `no_aplica`, `pendiente` o `simulado` (sin cobro real,
+    /// **[PROVISIONAL] PI-112**, RN-03).
+    pub pago_vuelta: String,
     pub pedido_id: u64,
     pub pedido_codigo: String,
     pub origen: Origen,
+    /// Estados por los que pasa, según el origen (**[PROVISIONAL] PI-120**).
+    pub recorrido: Recorrido,
     pub almacen_id: Option<u64>,
     pub unidades: u32,
     pub destino: DestinoValido,
@@ -53,10 +64,18 @@ impl TryFrom<FilaOrden> for Orden {
     fn try_from(f: FilaOrden) -> Resultado<Self> {
         let origen = Origen::desde_texto(&f.origen)
             .ok_or_else(|| ErrorNucleo::Interno(format!("origen desconocido: {}", f.origen)))?;
+        let tipo = TipoOrden::desde_texto(&f.tipo).ok_or_else(|| {
+            ErrorNucleo::Interno(format!("tipo de orden desconocido: {}", f.tipo))
+        })?;
         Ok(Self {
             id: f.id,
+            tipo,
+            orden_origen_id: f.orden_origen_id,
+            motivo: f.motivo,
+            pago_vuelta: f.pago_vuelta,
             estado: estado_de_texto(&f.estado)?,
             origen,
+            recorrido: Recorrido::de_origen(origen),
             codigo: f.codigo,
             pedido_id: f.pedido_id,
             pedido_codigo: f.pedido_codigo,
@@ -88,25 +107,52 @@ pub struct EventoOrden {
     pub usuario_nombre: Option<String>,
 }
 
+/// Sitio donde Logística recoge la mercancía del vendedor (**[PROVISIONAL] PI-120**).
+#[derive(Debug, Clone)]
+pub struct Recogida {
+    /// Vendedor (proveedor) al que se recoge (**[PROVISIONAL] PI-119**).
+    pub proveedor_id: Option<u64>,
+    /// En `destinatario`, quién entrega la mercancía.
+    pub direccion: DestinoValido,
+    pub telefono: Option<String>,
+    pub unidades: u32,
+}
+
+impl From<FilaRecogida> for Recogida {
+    fn from(f: FilaRecogida) -> Self {
+        Self {
+            proveedor_id: f.proveedor_id,
+            direccion: DestinoValido {
+                destinatario: f.nombre,
+                linea1: f.linea1,
+                linea2: f.linea2,
+                codigo_postal: f.codigo_postal,
+                localidad: f.localidad,
+                provincia: f.provincia,
+                pais: f.pais,
+            },
+            telefono: f.telefono,
+            unidades: f.unidades,
+        }
+    }
+}
+
 /// Ficha de una orden con su historial, del más antiguo al más reciente.
 #[derive(Debug, Clone)]
 pub struct FichaOrden {
     pub orden: Orden,
+    /// Dónde recoger la mercancía, si la custodia el vendedor.
+    pub recogidas: Vec<Recogida>,
+    /// Estados a los que puede pasar ahora, el paso siguiente primero.
+    pub siguientes: Vec<EstadoOrden>,
     pub eventos: Vec<EventoOrden>,
-}
-
-/// Resultado de un cambio de estado.
-#[derive(Debug, Clone)]
-pub struct CambioEstado {
-    pub ficha: FichaOrden,
-    /// Usuarios avisados: quien llama los anuncia en el bus de eventos después de confirmar
-    /// (`notif::interfaz::anunciar`, RNF-12).
-    pub avisados: Vec<u64>,
 }
 
 /// Filtros y página del listado de órdenes.
 #[derive(Debug, Clone)]
 pub struct FiltroOrdenes<'a> {
+    /// Solo entregas o solo devoluciones.
+    pub tipo: Option<TipoOrden>,
     pub estado: Option<EstadoOrden>,
     /// Texto contenido en el código de la orden, el número de pedido, el destinatario, la
     /// localidad o el código postal.
@@ -120,6 +166,7 @@ pub struct FiltroOrdenes<'a> {
 impl Default for FiltroOrdenes<'_> {
     fn default() -> Self {
         Self {
+            tipo: None,
             estado: None,
             q: None,
             pagina: 1,
@@ -152,8 +199,16 @@ pub(crate) async fn eventos(
 
 async fn ficha(conexion: &mut MySqlConnection, fila: FilaOrden) -> Resultado<FichaOrden> {
     let filas = repo::eventos_de_orden(conexion, fila.id).await?;
+    let recogidas = repo::recogidas_de_orden(conexion, fila.id)
+        .await?
+        .into_iter()
+        .map(Into::into)
+        .collect();
+    let orden = Orden::try_from(fila)?;
     Ok(FichaOrden {
-        orden: Orden::try_from(fila)?,
+        siguientes: orden.recorrido.siguientes(orden.estado),
+        recogidas,
+        orden,
         eventos: eventos(conexion, filas).await?,
     })
 }
@@ -181,6 +236,7 @@ impl ServicioEnvios {
         let (filas, total) = repo::listar_ordenes(
             &mut conexion,
             &FiltroRepo {
+                tipo: filtro.tipo.map(TipoOrden::como_texto),
                 estado: filtro.estado.map(EstadoOrden::como_texto),
                 patron: patron.as_deref(),
                 limite: filtro.tam,
@@ -213,7 +269,8 @@ impl ServicioEnvios {
     }
 
     /// Pasa una orden a otro estado (permiso `envios.ordenes_gestionar`), lo apunta en el
-    /// historial y en la auditoría y avisa al cliente (HU-20, **[PROVISIONAL] PI-122**).
+    /// historial y en la auditoría y deja el aviso `orden.estado_cambiado` para el Marketplace
+    /// (HU-20, **[PROVISIONAL] PI-122**). Devuelve la ficha actualizada.
     ///
     /// Errores: 403 sin permiso (apuntado), 422 si el estado no existe o falta la nota de una
     /// incidencia, 404 si la orden no existe y 409 si la transición no está permitida.
@@ -223,7 +280,7 @@ impl ServicioEnvios {
         id: u64,
         estado: &str,
         nota: Option<&str>,
-    ) -> Resultado<CambioEstado> {
+    ) -> Resultado<FichaOrden> {
         let mut tx = self.pool.begin().await?;
         let matriz = interfaz::matriz_vigente(&mut tx).await?;
         if !permitido(&matriz, actor, permiso::ORDENES_GESTIONAR) {
@@ -240,8 +297,8 @@ impl ServicioEnvios {
         let destino = EstadoOrden::desde_texto(estado.trim()).ok_or_else(|| {
             ErrorNucleo::validacion(
                 "estado",
-                "debe ser recibida, en_preparacion, en_transito, en_reparto, entregada, \
-                 incidencia o cancelada",
+                "debe ser recibida, en_preparacion, recogida_pendiente, recogida, en_transito, \
+                 en_reparto, entregada, en_centro, devuelta, incidencia o cancelada",
             )
         })?;
         let nota = dominio::validar_nota(nota, destino)?;
@@ -249,12 +306,25 @@ impl ServicioEnvios {
             .await?
             .ok_or_else(no_encontrada)?;
         let origen = estado_de_texto(&fila.estado)?;
-        if !origen.puede_pasar_a(destino) {
+        let orden = Orden::try_from(fila.clone())?;
+        let recorrido = orden.recorrido;
+        if !recorrido.permite(origen, destino) {
             return Err(ErrorNucleo::Conflicto(format!(
                 "una orden {} no puede pasar a {}",
                 origen.nombre().to_lowercase(),
                 destino.nombre().to_lowercase()
             )));
+        }
+        // RF-57: la vuelta se paga antes de recoger. Hoy se marca pagada sin cobro real al
+        // crearla (**[PROVISIONAL] PI-112**, RN-03), así que esto solo salta si algún día queda
+        // pendiente.
+        if orden.tipo == TipoOrden::Devolucion
+            && destino == EstadoOrden::Recogida
+            && orden.pago_vuelta == "pendiente"
+        {
+            return Err(ErrorNucleo::Conflicto(
+                "la devolución no se recoge hasta que esté pagado el envío de vuelta".into(),
+            ));
         }
         repo::cambiar_estado(&mut tx, id, destino.como_texto(), actor.usuario_id).await?;
         repo::apuntar_evento(
@@ -277,36 +347,31 @@ impl ServicioEnvios {
         )
         .await?;
 
-        // Aviso al cliente (HU-20, [PROVISIONAL] PI-122): solo si tiene cuenta activa. Sin
-        // cuenta, consulta el seguimiento público con su número de pedido.
-        let mut avisados = Vec::new();
-        if let Some(cliente) = fila.cliente_usuario_id
-            && interfaz::usuario_activo(&mut tx, cliente).await?
-        {
-            let titulo = format!(
-                "Tu pedido {}: {}",
-                fila.pedido_codigo,
-                destino.nombre().to_lowercase()
-            );
-            let cuerpo = format!(
-                "La orden de envío {} ha pasado a «{}».",
-                fila.codigo,
-                destino.nombre()
-            );
-            let aviso = notif::interfaz::NuevoAviso::new(EVENTO_ESTADO_CAMBIADO, &titulo)
-                .con_cuerpo(&cuerpo)
-                .sobre(ENTIDAD_ORDEN, id)
-                .por(actor.usuario_id);
-            notif::interfaz::avisar(&mut tx, &notif::interfaz::Destino::Usuario(cliente), &aviso)
-                .await?;
-            avisados.push(cliente);
-        }
+        // Aviso para el Marketplace (HU-20, [PROVISIONAL] PI-122): él decide si avisa al
+        // comprador. Sin cuenta, el comprador consulta el seguimiento con su número de pedido.
+        avisos::apuntar(
+            &mut tx,
+            avisos::ORDEN_ESTADO_CAMBIADO,
+            &avisos::DatosAviso {
+                tipo: orden.tipo,
+                orden_id: id,
+                orden_codigo: &fila.codigo,
+                pedido_id: fila.pedido_id,
+                pedido_codigo: &fila.pedido_codigo,
+                cliente_usuario_id: fila.cliente_usuario_id,
+                recorrido,
+                estado: destino,
+                anterior: Some(origen),
+                plazo_entrega: fila.plazo_entrega,
+            },
+        )
+        .await?;
 
         let fila = repo::orden_por_id(&mut tx, id, false)
             .await?
             .ok_or_else(no_encontrada)?;
         let ficha = ficha(&mut tx, fila).await?;
         tx.commit().await?;
-        Ok(CambioEstado { ficha, avisados })
+        Ok(ficha)
     }
 }

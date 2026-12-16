@@ -9,6 +9,9 @@ import { SideNav } from '../../shared/side-nav';
 import { BarraSuperior } from '../../shared/barra-superior';
 import { Viewport } from '../../shared/viewport';
 import { PackageService } from '../package/package.service';
+import { MarketplaceApi, MiCompra } from '../marketplace/marketplace.api';
+import { tm } from '../marketplace/marketplace.textos';
+import { ESTADO_ORDEN_TEXTOS } from '../logistica/logistica.textos';
 import { CANAL_LABELS, ESTADOS_EN_ORDEN, ESTADO_LABELS, EstadoPedido, PedidoFicha, PedidosApi, formatImporte } from './pedidos.api';
 
 /** Desde cada estado, a cuál se suele pasar después (botón principal de gestión). [PROVISIONAL · PI-12] */
@@ -49,6 +52,15 @@ export class PedidoPage {
   protected readonly estadoLabel = ESTADO_LABELS;
   protected readonly canalLabel = CANAL_LABELS;
   protected readonly importe = formatImporte;
+  protected readonly tm = tm;
+  protected readonly estadoOrden = ESTADO_ORDEN_TEXTOS;
+  private readonly marketplace = inject(MarketplaceApi);
+  protected readonly canBuy = this.auth.hasPermission('marketplace.comprar');
+  /** La compra del Marketplace con su devolución, si este pedido es una (RF-73, RF-144). [PROVISIONAL · PI-112] */
+  protected readonly compra = signal<MiCompra | null>(null);
+  protected readonly motivoDevolucion = signal('');
+  protected readonly devolucionError = signal<string | null>(null);
+  protected readonly devolviendo = signal(false);
 
   protected readonly pedido = signal<PedidoFicha | null>(null);
   protected readonly error = signal<string | null>(null);
@@ -85,8 +97,37 @@ export class PedidoPage {
   private load(id: string): void {
     this.error.set(null);
     (this.gestion ? this.api.get(id) : this.api.mineOne(id)).subscribe({
-      next: (p) => this.pedido.set(p),
+      next: (p) => {
+        this.pedido.set(p);
+        if (!this.gestion && this.canBuy && p.canal === 'marketplace') this.loadCompra(p.id);
+      },
       error: (e) => this.error.set(toApiError(e).title),
+    });
+  }
+
+  private loadCompra(pedidoId: string): void {
+    this.marketplace.misCompras({ tam: 200 }).subscribe({
+      next: (r) => this.compra.set(r.datos.find((c) => c.pedido_id === pedidoId) ?? null),
+      error: () => this.compra.set(null),
+    });
+  }
+
+  protected devolver(): void {
+    const c = this.compra();
+    if (!c) return;
+    this.devolviendo.set(true);
+    this.devolucionError.set(null);
+    this.marketplace.devolver(c.pedido_id, this.motivoDevolucion().trim() || null).subscribe({
+      next: () => {
+        this.devolviendo.set(false);
+        this.motivoDevolucion.set('');
+        this.flash(tm('devolucion.pedida'));
+        this.loadCompra(c.pedido_id);
+      },
+      error: (e) => {
+        this.devolviendo.set(false);
+        this.devolucionError.set(toApiError(e).title);
+      },
     });
   }
 

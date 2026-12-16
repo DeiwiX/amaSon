@@ -14,6 +14,7 @@ export const TEXTOS_BARRA = {
   'barra.nuevo_pedido': 'Nuevo pedido',
   'barra.seguir': 'Seguir un pedido',
   'barra.ordenes': 'Órdenes de envío',
+  'barra.articulos': 'Artículos',
   'barra.clientes': 'Clientes',
   'barra.proveedores': 'Proveedores',
   'barra.solicitudes': 'Solicitudes',

@@ -63,6 +63,14 @@ se admite. Para usar el servidor en la red local, sin servicios en la nube (RNF-
 las aplicaciones lo encuentren solas: `despliegue/arrancar-conectado.ps1` (ver `frontend/README.md`). El código está en
 `crates/api/src/cors.rs`.
 
+**Versión nueva de la app de escritorio** (ADR-0019, **[PROVISIONAL]** por PI-72). El servidor
+reparte la última versión publicada del instalador de escritorio: `GET /api/v1/app/escritorio` (en el
+formato del actualizador de Tauri 2; 204 si no hay ninguna) y `GET /api/v1/app/escritorio/instalador`.
+Sin sesión y sin reglas de negocio. Los ficheros están en `AMASON_ACTUALIZACIONES_DIRECTORIO`
+(`datos/actualizaciones`, fuera del repositorio), que rellena `frontend/scripts/ejecutables.ps1` o,
+cuando cambia main, `despliegue/vigilar-main.ps1`. La app comprueba la firma antes de instalar. El
+código está en `crates/api/src/actualizaciones.rs`.
+
 El módulo `terceros` (clientes, proveedores y solicitudes de colaboración) tiene las fichas de
 clientes y de proveedores (alta, consulta, modificación, baja y reactivación, en
 `/api/v1/terceros/clientes` y `/api/v1/terceros/proveedores`). Se activan con
@@ -248,30 +256,44 @@ general (`stock.minimo_defecto`, 50). Rutas en `/api/v1/almacen` (`almacenes`, `
 `movimientos`, `alertas`, `umbrales`). Compras, facturación y envíos registrarán sus movimientos
 por `almacen::interfaz`. Se activa con `AMASON_MODULOS=ident,docs,terceros,catalogo,almacen`.
 
-El módulo `envios` (HU-17, HU-20, RF-25, RF-26; **[PROPUESTA · RL2]**, provisional por PI-120 y
-PI-122) lleva por ahora las **órdenes de envío** que Logística recibe del Marketplace: al confirmar
-una compra, `marketplace` llama a `envios::interfaz::crear_orden` en su misma transacción y la
-orden nace `recibida`, con el origen de la mercancía (almacén propio o vendedor), una copia de la
-dirección de entrega y el plazo. Logística la gestiona en `/api/v1/envios/ordenes` (listado con
-filtro por estado y búsqueda, ficha con historial y `POST …/{id}/estado`: `recibida` →
-`en_preparacion` → `en_transito` → `en_reparto` → `entregada`, más `incidencia`, con nota
-obligatoria, y `cancelada`); cada cambio queda en el historial y la auditoría y avisa al cliente
-por `notif`. El comprador ve el estado con `envios::interfaz::estado_por_pedido` y cualquiera con
-el número de pedido en `GET /api/v1/envios/seguimiento/{numero_pedido}` (sin sesión, con límite
-de peticiones y sin datos personales). Permisos `envios.ordenes_ver` y `envios.ordenes_gestionar`.
-El resto del modelo (`envios_envio`, paquetes con QR, tarifas, devoluciones, incidencias) llega con
-sus historias. Se activa con
-`AMASON_MODULOS=ident,docs,notif,terceros,catalogo,almacen,pedidos,envios`.
+El módulo `envios` (HU-17, HU-20, RF-25, RF-26, RF-73, RF-75; **[PROPUESTA · RL2]**, provisional
+por PI-112, PI-120 y PI-122) lleva por ahora las **órdenes de envío** que Logística recibe del
+Marketplace: al confirmar una compra, `marketplace` llama a `envios::interfaz::crear_orden` en su
+misma transacción y la orden nace `recibida`, con el origen de la mercancía, una copia de la
+dirección de entrega y el plazo. **El origen decide el recorrido**: desde un almacén propio,
+`recibida` → `en_preparacion` → `en_transito` → `en_reparto` → `entregada`; desde el vendedor,
+`recibida` → `recogida_pendiente` → `recogida` → `en_transito` → `en_reparto` → `entregada`, con
+dónde recoger (`envios_orden_recogida`: el domicilio del proveedor preferente, PI-119). Además
+`incidencia` (nota obligatoria; desde ahí, vuelta a cualquier paso intermedio) y `cancelada`
+mientras la mercancía no ha salido. Las **devoluciones** son órdenes de tipo `devolucion`
+(`DEV-…`, `envios::interfaz::crear_devolucion`): se recogen donde se entregó y siguen `recibida` →
+`recogida_pendiente` → `recogida` → `en_transito` → `en_centro` → `devuelta` (RN-07, RN-08), con el
+envío de vuelta marcado como pagado sin cobro real (`pago_vuelta = simulado`, RN-03, RF-57, PI-112).
+Logística las gestiona en `/api/v1/envios/ordenes` (filtro por tipo y estado, búsqueda, ficha con
+`recogidas`, `siguientes` e historial, y `POST …/{id}/estado`); cada cambio queda en el historial y
+la auditoría y deja un aviso en `envios_aviso` (bandeja de salida) que el servidor manda por HTTP
+firmado al Marketplace (ADR-0018, variables `AMASON_AVISOS_LOGISTICA_*`). `envios` ya no avisa al
+comprador: lo hace el Marketplace. Cualquiera con el número de pedido ve la entrega en
+`GET /api/v1/envios/seguimiento/{numero_pedido}` (sin sesión, con límite de peticiones y sin datos
+personales). Permisos `envios.ordenes_ver` y `envios.ordenes_gestionar`. El resto del modelo
+(`envios_envio`, paquetes con QR, tarifas, incidencias) llega con sus historias. Se activa con
+`AMASON_MODULOS=ident,docs,terceros,catalogo,almacen,pedidos,envios`.
 
 El módulo `marketplace` (RF-142, RF-143, RF-144; HU-18) **[PROPUESTA · RL2]** es el escaparate
 público y la compra del cliente. `GET /api/v1/marketplace/escaparate` y `/escaparate/{articulo_id}`
-no necesitan sesión y muestran los artículos de alta con precio y disponibilidad;
+no necesitan sesión y muestran los artículos de alta con precio, disponibilidad y origen;
 `POST /api/v1/marketplace/compras` (permiso `marketplace.comprar`, pago ficticio) registra en la
 misma transacción el pedido comercial con canal `marketplace` (`pedidos::interfaz`) y la orden de
-envío de Logística con origen, destino y plazo (`envios::interfaz`); `GET /mis-compras` enseña
-al comprador el estado de su orden. No tiene tablas propias: solo habla con los demás módulos por
-sus interfaces (ADR-0004). El origen de la mercancía (`catalogo_articulo.origen_stock`), el almacén
-de salida y el plazo son **[PROVISIONAL · PI-120]**. Se activa con
+envío de Logística (`envios::interfaz`). Si algún artículo es «del vendedor»
+(`catalogo_articulo.origen_stock`, editable en el catálogo), la orden sale entera desde el vendedor
+con una recogida por proveedor preferente; sin proveedor, 409. `GET /mis-compras` enseña el estado
+de la entrega y de la devolución, el último día para devolver y si se puede.
+`POST /compras/{pedido_id}/devolucion` pide la devolución de una compra entregada dentro de los días
+del parámetro `marketplace.plazo_devolucion_dias` (14 por defecto, **[PROVISIONAL · PI-112]**: RN-09
+dice 3; PI-55). La mercancía devuelta no vuelve a sumar existencias: la compra tampoco las descuenta
+todavía (HU-19). `POST /logistica/avisos` recibe los avisos firmados de Logística (sin sesión; 401 con
+firma mala), los apunta en `marketplace_aviso_logistica` para no repetirlos y avisa al comprador por
+`notif`. El almacén de salida, el plazo y el recorrido son **[PROVISIONAL · PI-120]**. Se activa con
 `AMASON_MODULOS=ident,docs,notif,terceros,puntos,catalogo,almacen,pedidos,envios,marketplace`.
 
 El módulo `rrhh` (RF-04, RF-118, PI-101, PI-03; **[PROVISIONAL · PI-112]**: datos de RR. HH.

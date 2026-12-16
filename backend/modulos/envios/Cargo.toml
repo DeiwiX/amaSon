@@ -10,7 +10,6 @@ publish.workspace = true
 [dependencies]
 nucleo.workspace = true
 ident.workspace = true
-notif.workspace = true
 sqlx.workspace = true
 chrono.workspace = true
 serde_json.workspace = true
