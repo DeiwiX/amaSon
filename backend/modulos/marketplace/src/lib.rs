@@ -14,7 +14,7 @@
 //!
 //! Marketplace y Logística son módulos separados que no leen las tablas del otro (RL2 §4 y §5,
 //! ADR-0015). Al comprar, el Marketplace crea la orden por la interfaz de `envios`; de vuelta,
-//! Logística le manda avisos por HTTP firmado ([`logistica`], ADR-0018) y es el Marketplace quien
+//! Logística le manda avisos por HTTP firmado ([`logistica`], ADR-0019) y es el Marketplace quien
 //! avisa al comprador. Su única tabla, `marketplace_aviso_logistica`, apunta los avisos atendidos.
 //!
 //! Estructura común de todos los módulos (ADR-0004):

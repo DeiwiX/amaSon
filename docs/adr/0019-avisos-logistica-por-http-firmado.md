@@ -1,4 +1,4 @@
-# ADR-0018 · Avisos de Logística al Marketplace por HTTP firmado
+# ADR-0019 · Avisos de Logística al Marketplace por HTTP firmado
 
 **Estado:** Aceptado, provisional **[PROVISIONAL · PI-122]** (16 dic 2026). Completa el punto 3 de
 ADR-0015 (retorno de estado hacia el comprador). Decisión del Product Owner del 16 dic 2026 («A, B y

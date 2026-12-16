@@ -621,7 +621,7 @@ async fn escaparate_compra_y_mis_compras_por_http() {
     assert_eq!(recogida["unidades"], 2);
     assert_eq!(r.cuerpo["siguientes"][0], "recogida_pendiente");
 
-    // --- Avisos de vuelta (RF-144, ADR-0018) [PROVISIONAL · PI-122]: Logística mueve la orden y
+    // --- Avisos de vuelta (RF-144, ADR-0019) [PROVISIONAL · PI-122]: Logística mueve la orden y
     // el servidor manda sus avisos por HTTP firmado al Marketplace, que avisa a Ana.
     let r = e
         .pedir(

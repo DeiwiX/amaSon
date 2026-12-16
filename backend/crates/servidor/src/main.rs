@@ -171,7 +171,7 @@ async fn servir(cfg: Configuracion) -> Resultado<()> {
         tracing::info!(direccion = %dir, "consola Telnet de diagnóstico (solo lectura) escuchando");
     }
 
-    // Avisos de Logística al Marketplace por HTTP firmado (RF-144, ADR-0018, [PROVISIONAL ·
+    // Avisos de Logística al Marketplace por HTTP firmado (RF-144, ADR-0019, [PROVISIONAL ·
     // PI-122]). Sin clave configurada, una al azar: vale porque emisor y receptor son este mismo
     // servidor. Sin dirección, la de este servidor si el Marketplace está activo.
     let secreto = match &cfg.avisos_logistica.secreto {
