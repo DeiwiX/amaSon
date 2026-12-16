@@ -18058,7 +18058,7 @@
           "contrasena_nueva": {
             "type": "string",
             "format": "password",
-            "description": "Entre 10 y 128 caracteres y distinta del correo."
+            "description": "Entre 10 y 128 caracteres, distinta del correo y sin espacios al principio ni al final."
           }
         }
       },

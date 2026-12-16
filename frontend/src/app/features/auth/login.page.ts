@@ -7,6 +7,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { Icon } from '../../shared/icon';
 import { Logo } from '../../shared/logo';
 import { PackageService } from '../package/package.service';
+import { ta, tieneEspaciosEnLosExtremos } from './acceso.textos';
 
 /** Inicio de sesión con el backend real (POST /api/v1/ident/sesion, sesión en cookie). */
 @Component({
@@ -63,7 +64,9 @@ export class LoginPage {
           this.router.navigateByUrl(user.mustChangePassword ? '/cambiar-contrasena' : this.returnUrl() || this.auth.homeUrl()),
         error: (err: unknown) => {
           this.loading.set(false);
-          this.error.set(toApiError(err).title);
+          // La contraseña no se recorta (ADR-0009); si falla y tiene espacios en los extremos, se avisa.
+          const titulo = toApiError(err).title;
+          this.error.set(tieneEspaciosEnLosExtremos(this.password()) ? `${titulo}. ${ta('acceso.aviso_espacios')}` : titulo);
         },
       });
   }

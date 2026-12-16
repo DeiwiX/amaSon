@@ -5,6 +5,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { Icon } from '../../shared/icon';
 import { scrollIntoViewOnOpen } from '../../shared/scroll-into-view';
 import { generatePassword } from './password';
+import { ta, tieneEspaciosEnLosExtremos } from '../auth/acceso.textos';
 
 /** Roles de las cuentas externas: no son de empleado. */
 const ROLES_EXTERNOS = ['CLIENTE', 'COMERCIO'];
@@ -83,6 +84,10 @@ export class NewUser {
 
   protected submit(): void {
     if (!this.ready()) return;
+    if (tieneEspaciosEnLosExtremos(this.password())) {
+      this.error.set(ta('alta_cuenta.espacios'));
+      return;
+    }
     this.busy.set(true);
     this.error.set(null);
     const email = this.email().trim();

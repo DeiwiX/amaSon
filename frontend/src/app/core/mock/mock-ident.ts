@@ -405,10 +405,11 @@ function esCorreo(c: string): boolean {
   return c.length <= 254 && !!u && !!d && !resto.length && d.includes('.') && !d.startsWith('.') && !d.endsWith('.') && !/\s/.test(c);
 }
 
-/** Política de contraseñas del servidor (ADR-0009): de 10 a 128 caracteres y distinta del correo. */
+/** Política de contraseñas del servidor (ADR-0009): de 10 a 128 caracteres, sin espacios en los extremos y distinta del correo. */
 function politicaClave(clave: string, correo: string, campo: string): Result | null {
   if (clave.length < 10) return validacion(campo, 'la contraseña debe tener al menos 10 caracteres');
   if (clave.length > 128) return validacion(campo, 'la contraseña admite hasta 128 caracteres');
+  if (clave !== clave.trim()) return validacion(campo, 'no puede empezar ni acabar en espacio');
   if (clave.toLowerCase() === correo.toLowerCase()) return validacion(campo, 'la contraseña no puede ser el correo');
   return null;
 }

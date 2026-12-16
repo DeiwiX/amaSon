@@ -331,7 +331,7 @@ export class MockBackend {
       return problem(422, 'La contraseña actual no es correcta', 'validacion', undefined, 'contrasena_actual');
     }
     const next = body?.contrasena_nueva ?? '';
-    if (next.length < 10 || next.length > 128 || next.toLowerCase() === user.email.toLowerCase()) {
+    if (next.length < 10 || next.length > 128 || next !== next.trim() || next.toLowerCase() === user.email.toLowerCase()) {
       return problem(422, 'La nueva contraseña no cumple la política', 'validacion', undefined, 'contrasena_nueva');
     }
     this.ident.passwords.set(user.id, next);
