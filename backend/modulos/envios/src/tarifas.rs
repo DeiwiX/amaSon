@@ -16,7 +16,9 @@ use serde_json::json;
 use crate::CODIGO;
 use crate::permiso;
 use crate::repositorio::{self as repo, DatosTramo, FilaTramoTarifa};
-use crate::servicio::{DEPARTAMENTO_ENVIOS, ServicioEnvios, denegar_en, permitido, prohibido};
+use crate::servicio::{
+    DEPARTAMENTO_ENVIOS, ServicioEnvios, denegar_en, permitido, prohibido, tiene_permiso,
+};
 
 const ENTIDAD_TARIFA: &str = "envios_tarifa";
 /// Modalidades de la tabla de tarifas.
@@ -78,7 +80,7 @@ impl ServicioEnvios {
     ) -> Resultado<Vec<TramoTarifa>> {
         let mut conexion = self.pool.acquire().await?;
         let matriz = interfaz::matriz_vigente(&mut conexion).await?;
-        if !permitido(&matriz, actor, permiso::TARIFAS_GESTIONAR) {
+        if !tiene_permiso(&matriz, actor, permiso::TARIFAS_GESTIONAR) {
             return Err(prohibido(permiso::TARIFAS_GESTIONAR));
         }
         repo::listar_tramos(&mut conexion, solo_vigentes, Utc::now().date_naive()).await

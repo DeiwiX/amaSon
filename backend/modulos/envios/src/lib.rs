@@ -28,6 +28,7 @@
 //!
 //! El módulo no sabe nada de HTTP: sus rutas se montan en el crate `api`.
 
+pub mod api_empresas;
 pub mod catalogo;
 pub mod dominio;
 pub mod envio;
@@ -78,6 +79,9 @@ pub mod permiso {
     pub const ORDENES_GESTIONAR: &str = "envios.ordenes_gestionar";
     /// Contratar envíos desde el portal de Logística (RF-19, RL2 §3) [PROPUESTA · RL2].
     pub const MIS_ENVIOS_CONTRATAR: &str = "envios.mis_envios_contratar";
+    /// Emitir y revocar credenciales de la API de Logística para empresas (RL2 §3, PI-123)
+    /// [PROPUESTA · RL2].
+    pub const CREDENCIALES_API_GESTIONAR: &str = "envios.credenciales_api_gestionar";
 }
 
 /// Módulo «Envíos».
@@ -150,6 +154,10 @@ impl Modulo for ModuloEnvios {
                     permiso::MIS_ENVIOS_CONTRATAR,
                     "Contratar envíos desde el portal de Logística (RF-19, RL2 §3)",
                 ),
+                Permiso::new(
+                    permiso::CREDENCIALES_API_GESTIONAR,
+                    "Emitir y revocar credenciales de la API de Logística para empresas (RL2 §3, PI-123)",
+                ),
             ],
         }
     }
@@ -206,7 +214,7 @@ mod pruebas {
             .iter()
             .map(|p| p.codigo)
             .collect();
-        assert_eq!(declarados.len(), 13);
+        assert_eq!(declarados.len(), 14);
         assert!(
             catalogo::CONCESIONES
                 .iter()

@@ -7509,6 +7509,236 @@
         }
       }
     },
+    "/api/v1/envios/credenciales-api": {
+      "get": {
+        "tags": [
+          "envios"
+        ],
+        "summary": "Credenciales de la API para empresas, sin las claves (permiso `envios.credenciales_api_gestionar`).",
+        "operationId": "listar_credenciales",
+        "parameters": [
+          {
+            "name": "cliente_id",
+            "in": "query",
+            "description": "Solo las de este cliente.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Credenciales",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CredencialApiApi"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Parámetros con formato no válido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "envios"
+        ],
+        "summary": "Emite una credencial para una empresa cliente con cuenta del portal, tras aprobar su\nexpediente (permiso `envios.credenciales_api_gestionar`; PI-123). La clave se enseña una vez.",
+        "operationId": "emitir_credencial",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionCredencial"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Credencial emitida, con su clave",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CredencialEmitidaApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "El cliente no tiene cuenta del portal o ya tiene 5 credenciales activas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Cliente o nombre no válidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/envios/credenciales-api/{id}/revocacion": {
+      "post": {
+        "tags": [
+          "envios"
+        ],
+        "summary": "Revoca una credencial: deja de valer al momento (permiso `envios.credenciales_api_gestionar`).",
+        "operationId": "revocar_credencial",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la credencial",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Credencial revocada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CredencialApiApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya estaba revocada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/envios/envios": {
       "get": {
         "tags": [
@@ -7781,6 +8011,225 @@
           },
           {
             "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/envios/externo/envios": {
+      "get": {
+        "tags": [
+          "envios"
+        ],
+        "summary": "Envíos de la empresa de la clave, del más reciente al más antiguo.",
+        "operationId": "listar_envios_externo",
+        "parameters": [
+          {
+            "name": "pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "tam",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página de envíos propios",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginaEnvios"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Parámetros con formato no válido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin clave o clave no válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Página o tamaño fuera de rango",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas peticiones",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "clave_api": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "envios"
+        ],
+        "summary": "Contrata un envío para la empresa de la clave, igual que en el portal (etiqueta `particular`):\nrecogida, destinatario, destino, tipo y peso. Solo en la red local (RNF-18).",
+        "operationId": "contratar_envio_externo",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionEnvioApi"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Envío contratado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FichaEnvioApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin clave o clave no válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos; `campo` dice cuál",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas peticiones",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "clave_api": []
+          }
+        ]
+      }
+    },
+    "/api/v1/envios/externo/envios/{codigo_seguimiento}": {
+      "get": {
+        "tags": [
+          "envios"
+        ],
+        "summary": "Un envío de la empresa de la clave, con su historial.",
+        "operationId": "consultar_envio_externo",
+        "parameters": [
+          {
+            "name": "codigo_seguimiento",
+            "in": "path",
+            "description": "Código de seguimiento (AMS-2026-000123)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Envío con su historial",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FichaEnvioApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin clave o clave no válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es de la empresa",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas peticiones",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "clave_api": []
           }
         ]
       }
@@ -17366,6 +17815,69 @@
           }
         }
       },
+      "CredencialApiApi": {
+        "type": "object",
+        "description": "Credencial de la API (sin la clave).",
+        "required": [
+          "id",
+          "cliente_id",
+          "nombre",
+          "prefijo",
+          "estado",
+          "creado_en"
+        ],
+        "properties": {
+          "cliente_id": {
+            "type": "string"
+          },
+          "creado_en": {
+            "type": "string"
+          },
+          "estado": {
+            "type": "string",
+            "description": "`activa` o `revocada`."
+          },
+          "id": {
+            "type": "string"
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "prefijo": {
+            "type": "string",
+            "description": "Primeros 8 caracteres de la clave, para reconocerla."
+          },
+          "revocada_en": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ultimo_uso_en": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "CredencialEmitidaApi": {
+        "type": "object",
+        "description": "Credencial recién emitida: la clave solo se enseña esta vez.",
+        "required": [
+          "credencial",
+          "clave"
+        ],
+        "properties": {
+          "clave": {
+            "type": "string",
+            "description": "Clave para la cabecera `X-Api-Key`. Guárdala: no se puede volver a consultar."
+          },
+          "credencial": {
+            "$ref": "#/components/schemas/CredencialApiApi"
+          }
+        }
+      },
       "DepartamentoBuzonApi": {
         "type": "object",
         "description": "Departamento dueño de un buzón.",
@@ -20598,6 +21110,25 @@
           "tipo_paquete": {
             "type": "string",
             "example": "PAQ_PEQ"
+          }
+        }
+      },
+      "PeticionCredencial": {
+        "type": "object",
+        "description": "Datos de una credencial nueva.",
+        "required": [
+          "cliente_id",
+          "nombre"
+        ],
+        "properties": {
+          "cliente_id": {
+            "type": "string",
+            "description": "Empresa cliente, con cuenta del portal."
+          },
+          "nombre": {
+            "type": "string",
+            "description": "Para qué la usa (hasta 100 caracteres).",
+            "example": "ERP de la tienda"
           }
         }
       },
@@ -24013,6 +24544,12 @@
       }
     },
     "securitySchemes": {
+      "clave_api": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Api-Key",
+        "description": "API de Logística para empresas [PROPUESTA · RL2]: clave que emite Logística (POST /api/v1/envios/credenciales-api). Solo en la red local (RNF-18)."
+      },
       "sesion_cookie": {
         "type": "apiKey",
         "in": "cookie",

@@ -9,6 +9,7 @@ use crate::contenidos;
 use crate::correo;
 use crate::docs;
 use crate::envios;
+use crate::envios_api_empresas;
 use crate::envios_particulares;
 use crate::error::Problema;
 use crate::estado::InfoModulo;
@@ -45,6 +46,14 @@ impl Modify for Seguridad {
                     ))
                     .build(),
             ),
+        );
+        componentes.add_security_scheme(
+            "clave_api",
+            SecurityScheme::ApiKey(ApiKey::Header(ApiKeyValue::with_description(
+                "X-Api-Key",
+                "API de Logística para empresas [PROPUESTA · RL2]: clave que emite Logística \
+                 (POST /api/v1/envios/credenciales-api). Solo en la red local (RNF-18).",
+            ))),
         );
     }
 }
@@ -253,6 +262,12 @@ impl Modify for Seguridad {
         envios_particulares::listar_tarifas,
         envios_particulares::crear_tarifa,
         envios_particulares::cerrar_tarifa,
+        envios_api_empresas::listar_credenciales,
+        envios_api_empresas::emitir_credencial,
+        envios_api_empresas::revocar_credencial,
+        envios_api_empresas::contratar_envio_externo,
+        envios_api_empresas::listar_envios_externo,
+        envios_api_empresas::consultar_envio_externo,
         envios_particulares::seguimiento_envio
     ),
     components(schemas(RespuestaSalud, InfoModulo, Problema, contenidos::ImagenContenido, eventos::MensajeEvento)),

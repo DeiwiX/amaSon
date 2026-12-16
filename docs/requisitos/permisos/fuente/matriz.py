@@ -137,6 +137,7 @@ MODULOS = [
         ("envios.ordenes_ver", "Consultar las órdenes de envío y su historial (RF-143, RL2 §4)", False, "AD:T JF:T LG:D AL:T", "[PROPUESTA · RL2] Bandeja de Logística con las órdenes que llegan del Marketplace."),
         ("envios.ordenes_gestionar", "Cambiar el estado de las órdenes de envío: admisión, transporte, ruteo y entrega (RF-143, RF-144)", False, "AD:T JF:D LG:D AL:T", "[PROPUESTA · RL2] Cada cambio avisa al comprador (RF-144, PI-122)."),
         ("envios.mis_envios_contratar", "Contratar envíos desde el portal de Logística (RF-19, RL2 §3)", False, "CL:S", "[PROPUESTA · RL2] Recogida y entrega a domicilio; pago simulado sin pasarela (PI-112, RNF-18)."),
+        ("envios.credenciales_api_gestionar", "Emitir y revocar credenciales de la API de Logística para empresas (RL2 §3, PI-123)", True, "AD:T JF:D", "[PROPUESTA · RL2] Solo tras aprobar a mano el expediente de la empresa (PI-123). La API escucha solo en la red local (RNF-18)."),
     ]),
     ("flota", "Flota", "Logística", "", [
         *abmb("flota.vehiculos", "vehículos y talleres", "AD:T JF:T LG:D", "AD:T JF:D LG:D"),

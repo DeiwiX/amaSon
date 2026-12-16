@@ -234,7 +234,7 @@ fn estado_de(texto: &str) -> Resultado<EstadoEnvio> {
         .ok_or_else(|| ErrorNucleo::Interno(format!("estado de envío desconocido: {texto}")))
 }
 
-fn no_encontrado() -> ErrorNucleo {
+pub(crate) fn no_encontrado() -> ErrorNucleo {
     ErrorNucleo::NoEncontrado("envío".into())
 }
 
@@ -255,7 +255,10 @@ async fn direccion(
         }))
 }
 
-async fn envio_de_fila(conexion: &mut MySqlConnection, f: FilaEnvio) -> Resultado<Envio> {
+pub(crate) async fn envio_de_fila(
+    conexion: &mut MySqlConnection,
+    f: FilaEnvio,
+) -> Resultado<Envio> {
     let recogida = direccion(conexion, f.direccion_origen_id).await?;
     let destino = direccion(conexion, f.direccion_destino_id).await?;
     Ok(Envio {
@@ -283,7 +286,10 @@ async fn envio_de_fila(conexion: &mut MySqlConnection, f: FilaEnvio) -> Resultad
     })
 }
 
-async fn ficha_de_fila(conexion: &mut MySqlConnection, f: FilaEnvio) -> Resultado<FichaEnvio> {
+pub(crate) async fn ficha_de_fila(
+    conexion: &mut MySqlConnection,
+    f: FilaEnvio,
+) -> Resultado<FichaEnvio> {
     let filas = repo::eventos_de_envio(conexion, f.id).await?;
     let mut pasos = Vec::with_capacity(filas.len());
     for p in filas {
@@ -396,116 +402,13 @@ impl ServicioEnvios {
                     "tu cuenta no tiene ficha de cliente: pide a amaSón que la complete".into(),
                 )
             })?;
-        let destinatario =
-            envio::texto_obligatorio("destinatario.nombre", datos.destinatario_nombre, 150)?;
-        let telefono = envio::validar_telefono(datos.destinatario_telefono)?;
-        let email = envio::validar_email(datos.destinatario_email)?;
-
-        // Recogida: de su libreta, escrita a mano o la preferida.
-        let recogida_id = match (datos.direccion_recogida_id, &datos.recogida_nueva) {
-            (Some(id), _) => {
-                if !terceros_if::direccion_es_del_cliente(&mut tx, cliente.id, id).await? {
-                    return Err(ErrorNucleo::validacion(
-                        "direccion_recogida_id",
-                        "no es una de tus direcciones",
-                    ));
-                }
-                id
-            }
-            (None, Some(nueva)) => {
-                terceros_if::crear_direccion(&mut tx, &nueva.datos(), actor.usuario_id)
-                    .await?
-                    .0
-            }
-            (None, None) => terceros_if::direccion_de_envio_preferida(&mut tx, cliente.id)
-                .await?
-                .ok_or_else(|| {
-                    ErrorNucleo::validacion(
-                        "direccion_recogida_id",
-                        "indica dónde recogemos el paquete",
-                    )
-                })?,
-        };
-        let recogida = terceros_if::direccion(&mut tx, recogida_id)
-            .await?
-            .ok_or_else(|| ErrorNucleo::validacion("direccion_recogida_id", "no existe"))?;
-        let (destino_id, destino) =
-            terceros_if::crear_direccion(&mut tx, &datos.destino.datos(), actor.usuario_id).await?;
-
-        let hoy = Utc::now().date_naive();
-        let (tipo, tarifa, cotizacion) = calcular(
+        let id = contratar_en(
             &mut tx,
-            &PeticionCotizacion {
-                tipo_paquete: datos.tipo_paquete,
-                peso_g: datos.peso_g,
-                codigo_postal_origen: &recogida.codigo_postal,
-                codigo_postal_destino: &destino.codigo_postal,
-                pais_destino: Some(&destino.pais),
-            },
-            hoy,
-        )
-        .await?;
-
-        let estado = EstadoEnvio::Solicitado;
-        let (id, codigo) = repo::crear_envio(
-            &mut tx,
-            &DatosEnvio {
-                etiqueta: Etiqueta::Particular.como_texto(),
-                cliente_id: Some(cliente.id),
-                pedido_id: None,
-                remitente_nombre: &cliente.nombre,
-                direccion_origen_id: Some(recogida_id),
-                destinatario_nombre: &destinatario,
-                destinatario_telefono: telefono.as_deref(),
-                destinatario_email: email.as_deref(),
-                direccion_destino_id: Some(destino_id),
-                punto_destino_id: None,
-                tarifa_id: Some(tarifa.id),
-                precio_cent: Some(tarifa.precio_cent),
-                moneda: &tarifa.moneda,
-                estado: estado.como_texto(),
-                fecha_estimada: Some(cotizacion.fecha_estimada),
-            },
+            &cliente,
+            datos,
             actor.usuario_id,
-        )
-        .await?;
-        let (_, qr) = repo::crear_paquete(
-            &mut tx,
-            id,
-            tipo.id,
-            cotizacion.peso_g,
-            estado.como_texto(),
-            actor.usuario_id,
-        )
-        .await?;
-        repo::apuntar_evento_envio(
-            &mut tx,
-            id,
-            estado.como_texto(),
-            "sistema",
-            Some(actor.usuario_id),
-            Some("Contratado en el portal de Logística"),
-        )
-        .await?;
-        let departamento = interfaz::id_de_departamento(&mut tx, DEPARTAMENTO_ENVIOS).await?;
-        auditoria::registrar(
-            &mut tx,
-            &Apunte::new(CODIGO, Accion::Alta, ENTIDAD_ENVIO)
-                .con_usuario(actor.usuario_id)
-                .con_entidad_id(id)
-                .con_departamento(departamento)
-                .con_despues(json!({
-                    "codigo_seguimiento": codigo,
-                    "etiqueta": Etiqueta::Particular.como_texto(),
-                    "cliente_id": cliente.id,
-                    "tipo_paquete": tipo.codigo,
-                    "peso_g": cotizacion.peso_g,
-                    "codigo_qr": qr,
-                    "precio_cent": tarifa.precio_cent,
-                    "moneda": tarifa.moneda,
-                    "fecha_estimada": cotizacion.fecha_estimada.to_string(),
-                    "destino": { "codigo_postal": destino.codigo_postal, "localidad": destino.localidad },
-                })),
+            Etiqueta::Particular,
+            "Contratado en el portal de Logística",
         )
         .await?;
         let fila = repo::envio_por_id(&mut tx, id, false)
@@ -831,4 +734,129 @@ impl ServicioEnvios {
             pasos,
         })
     }
+}
+
+/// Registra un envío contratado por un cliente (en el portal o por la API de empresas), con su
+/// paquete, su primer evento y su apunte de auditoría. Devuelve su id.
+pub(crate) async fn contratar_en(
+    tx: &mut MySqlConnection,
+    cliente: &terceros_if::ClienteBreve,
+    datos: &NuevoEnvioParticular<'_>,
+    usuario: u64,
+    etiqueta: Etiqueta,
+    nota: &str,
+) -> Resultado<u64> {
+    let destinatario =
+        envio::texto_obligatorio("destinatario.nombre", datos.destinatario_nombre, 150)?;
+    let telefono = envio::validar_telefono(datos.destinatario_telefono)?;
+    let email = envio::validar_email(datos.destinatario_email)?;
+
+    // Recogida: de su libreta, escrita a mano o la preferida.
+    let recogida_id = match (datos.direccion_recogida_id, &datos.recogida_nueva) {
+        (Some(id), _) => {
+            if !terceros_if::direccion_es_del_cliente(&mut *tx, cliente.id, id).await? {
+                return Err(ErrorNucleo::validacion(
+                    "direccion_recogida_id",
+                    "no es una de tus direcciones",
+                ));
+            }
+            id
+        }
+        (None, Some(nueva)) => {
+            terceros_if::crear_direccion(&mut *tx, &nueva.datos(), usuario)
+                .await?
+                .0
+        }
+        (None, None) => terceros_if::direccion_de_envio_preferida(&mut *tx, cliente.id)
+            .await?
+            .ok_or_else(|| {
+                ErrorNucleo::validacion(
+                    "direccion_recogida_id",
+                    "indica dónde recogemos el paquete",
+                )
+            })?,
+    };
+    let recogida = terceros_if::direccion(&mut *tx, recogida_id)
+        .await?
+        .ok_or_else(|| ErrorNucleo::validacion("direccion_recogida_id", "no existe"))?;
+    let (destino_id, destino) =
+        terceros_if::crear_direccion(&mut *tx, &datos.destino.datos(), usuario).await?;
+
+    let hoy = Utc::now().date_naive();
+    let (tipo, tarifa, cotizacion) = calcular(
+        &mut *tx,
+        &PeticionCotizacion {
+            tipo_paquete: datos.tipo_paquete,
+            peso_g: datos.peso_g,
+            codigo_postal_origen: &recogida.codigo_postal,
+            codigo_postal_destino: &destino.codigo_postal,
+            pais_destino: Some(&destino.pais),
+        },
+        hoy,
+    )
+    .await?;
+
+    let estado = EstadoEnvio::Solicitado;
+    let (id, codigo) = repo::crear_envio(
+        &mut *tx,
+        &DatosEnvio {
+            etiqueta: etiqueta.como_texto(),
+            cliente_id: Some(cliente.id),
+            pedido_id: None,
+            remitente_nombre: &cliente.nombre,
+            direccion_origen_id: Some(recogida_id),
+            destinatario_nombre: &destinatario,
+            destinatario_telefono: telefono.as_deref(),
+            destinatario_email: email.as_deref(),
+            direccion_destino_id: Some(destino_id),
+            punto_destino_id: None,
+            tarifa_id: Some(tarifa.id),
+            precio_cent: Some(tarifa.precio_cent),
+            moneda: &tarifa.moneda,
+            estado: estado.como_texto(),
+            fecha_estimada: Some(cotizacion.fecha_estimada),
+        },
+        usuario,
+    )
+    .await?;
+    let (_, qr) = repo::crear_paquete(
+        &mut *tx,
+        id,
+        tipo.id,
+        cotizacion.peso_g,
+        estado.como_texto(),
+        usuario,
+    )
+    .await?;
+    repo::apuntar_evento_envio(
+        &mut *tx,
+        id,
+        estado.como_texto(),
+        "sistema",
+        Some(usuario),
+        Some(nota),
+    )
+    .await?;
+    let departamento = interfaz::id_de_departamento(&mut *tx, DEPARTAMENTO_ENVIOS).await?;
+    auditoria::registrar(
+        &mut *tx,
+        &Apunte::new(CODIGO, Accion::Alta, ENTIDAD_ENVIO)
+            .con_usuario(usuario)
+            .con_entidad_id(id)
+            .con_departamento(departamento)
+            .con_despues(json!({
+                "codigo_seguimiento": codigo,
+                "etiqueta": etiqueta.como_texto(),
+                "cliente_id": cliente.id,
+                "tipo_paquete": tipo.codigo,
+                "peso_g": cotizacion.peso_g,
+                "codigo_qr": qr,
+                "precio_cent": tarifa.precio_cent,
+                "moneda": tarifa.moneda,
+                "fecha_estimada": cotizacion.fecha_estimada.to_string(),
+                "destino": { "codigo_postal": destino.codigo_postal, "localidad": destino.localidad },
+            })),
+    )
+    .await?;
+    Ok(id)
 }

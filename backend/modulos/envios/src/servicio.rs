@@ -67,6 +67,12 @@ pub(crate) fn permitido(matriz: &MatrizPermisos, actor: &Sujeto, permiso: &str) 
         .cubre(Some(DEPARTAMENTO_ENVIOS))
 }
 
+/// Indica si el actor tiene el permiso con cualquier alcance: basta para consultar datos comunes
+/// de Logística que no son de ningún departamento (tarifas, credenciales sin su clave).
+pub(crate) fn tiene_permiso(matriz: &MatrizPermisos, actor: &Sujeto, permiso: &str) -> bool {
+    matriz.alcance(actor, permiso) != ident::permisos::Alcance::Ninguno
+}
+
 /// Error 403 de una consulta (las consultas denegadas no se apuntan).
 pub(crate) fn prohibido(permiso: &str) -> ErrorNucleo {
     ErrorNucleo::Prohibido {

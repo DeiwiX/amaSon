@@ -860,3 +860,130 @@ pub async fn cerrar_tramo(
     .await?;
     Ok(())
 }
+
+// ---------------------------------------------------------------------------------------------
+// Credenciales de la API para empresas (RL2 §3) [PROVISIONAL · PI-121, PI-123]
+// ---------------------------------------------------------------------------------------------
+
+/// Credencial de la API (sin la clave).
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaCredencial {
+    pub id: u64,
+    pub cliente_id: u64,
+    pub nombre: String,
+    pub prefijo: String,
+    pub estado: String,
+    pub ultimo_uso_en: Option<DateTime<Utc>>,
+    pub creado_en: DateTime<Utc>,
+    pub revocada_en: Option<DateTime<Utc>>,
+}
+
+const SELECT_CREDENCIAL: &str = "SELECT id, cliente_id, nombre, prefijo, CAST(estado AS CHAR) AS estado, \
+     ultimo_uso_en, creado_en, revocada_en FROM envios_credencial_api";
+
+/// Inserta una credencial y devuelve su id.
+pub async fn crear_credencial(
+    conexion: &mut MySqlConnection,
+    cliente_id: u64,
+    nombre: &str,
+    prefijo: &str,
+    clave_hash: &str,
+    usuario: u64,
+) -> Resultado<u64> {
+    let r = sqlx::query(
+        "INSERT INTO envios_credencial_api (cliente_id, nombre, prefijo, clave_hash, creado_en, \
+         creado_por) VALUES (?, ?, ?, ?, UTC_TIMESTAMP(3), ?)",
+    )
+    .bind(cliente_id)
+    .bind(nombre)
+    .bind(prefijo)
+    .bind(clave_hash)
+    .bind(usuario)
+    .execute(conexion)
+    .await?;
+    Ok(r.last_insert_id())
+}
+
+/// Credenciales activas de un cliente.
+pub async fn credenciales_activas(
+    conexion: &mut MySqlConnection,
+    cliente_id: u64,
+) -> Resultado<i64> {
+    let (n,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM envios_credencial_api WHERE cliente_id = ? AND estado = 'activa'",
+    )
+    .bind(cliente_id)
+    .fetch_one(conexion)
+    .await?;
+    Ok(n)
+}
+
+/// Credenciales, de un cliente o de todos, de la más reciente a la más antigua.
+pub async fn listar_credenciales(
+    conexion: &mut MySqlConnection,
+    cliente_id: Option<u64>,
+) -> Resultado<Vec<FilaCredencial>> {
+    let mut q = QueryBuilder::<MySql>::new(SELECT_CREDENCIAL);
+    if let Some(c) = cliente_id {
+        q.push(" WHERE cliente_id = ").push_bind(c);
+    }
+    q.push(" ORDER BY id DESC LIMIT 500");
+    Ok(q.build_query_as::<FilaCredencial>()
+        .fetch_all(conexion)
+        .await?)
+}
+
+/// Una credencial por su id; con `bloquear`, para modificarla.
+pub async fn credencial_por_id(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    bloquear: bool,
+) -> Resultado<Option<FilaCredencial>> {
+    let mut q = QueryBuilder::<MySql>::new(SELECT_CREDENCIAL);
+    q.push(" WHERE id = ").push_bind(id);
+    if bloquear {
+        q.push(" FOR UPDATE");
+    }
+    Ok(q.build_query_as::<FilaCredencial>()
+        .fetch_optional(conexion)
+        .await?)
+}
+
+/// Credencial activa con ese hash de clave.
+pub async fn credencial_activa_por_hash(
+    conexion: &mut MySqlConnection,
+    clave_hash: &str,
+) -> Resultado<Option<FilaCredencial>> {
+    let mut q = QueryBuilder::<MySql>::new(SELECT_CREDENCIAL);
+    q.push(" WHERE estado = 'activa' AND clave_hash = ")
+        .push_bind(clave_hash);
+    Ok(q.build_query_as::<FilaCredencial>()
+        .fetch_optional(conexion)
+        .await?)
+}
+
+/// Apunta el último uso de una credencial.
+pub async fn usar_credencial(conexion: &mut MySqlConnection, id: u64) -> Resultado<()> {
+    sqlx::query("UPDATE envios_credencial_api SET ultimo_uso_en = UTC_TIMESTAMP(3) WHERE id = ?")
+        .bind(id)
+        .execute(conexion)
+        .await?;
+    Ok(())
+}
+
+/// Revoca una credencial (no se borra, RNF-08).
+pub async fn revocar_credencial(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    usuario: u64,
+) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE envios_credencial_api SET estado = 'revocada', revocada_en = UTC_TIMESTAMP(3), \
+         revocada_por = ? WHERE id = ?",
+    )
+    .bind(usuario)
+    .bind(id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}

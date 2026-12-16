@@ -11,7 +11,7 @@ mod qa_comun;
 
 use axum::body::Body;
 use axum::http::{Method, Request, StatusCode};
-use qa_comun::{Respuesta, contrato, enviar, preparar};
+use qa_comun::{Respuesta, enviar, preparar};
 use serde_json::{Value, json};
 
 /// Valida `valor` contra un esquema del contrato. Cubre lo que usa `openapi.json`: `$ref`,
@@ -133,7 +133,7 @@ async fn la_api_cumple_su_contrato() {
     let Some(e) = preparar("contrato").await else {
         return;
     };
-    let contrato = contrato();
+    let contrato = qa_comun::contrato_con_sesion();
     let mut errores = Vec::new();
 
     // Datos de partida: un trabajador, dos clientes, un proveedor, una solicitud y un correo.

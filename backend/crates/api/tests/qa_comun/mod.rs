@@ -147,6 +147,11 @@ impl Entorno {
                 interno.as_str(),
             ),
             (
+                "DELETE k FROM envios_credencial_api k \
+                 JOIN terceros_cliente c ON c.id = k.cliente_id WHERE c.email LIKE ?",
+                externo.as_str(),
+            ),
+            (
                 "DELETE FROM terceros_solicitud WHERE email LIKE ?",
                 externo.as_str(),
             ),
@@ -376,6 +381,21 @@ pub async fn enviar(app: &Router, peticion: Request<Body>) -> Respuesta {
 pub fn contrato() -> Value {
     let ruta = concat!(env!("CARGO_MANIFEST_DIR"), "/../../openapi/openapi.json");
     serde_json::from_str(&std::fs::read_to_string(ruta).expect("openapi.json")).expect("JSON")
+}
+
+/// El contrato sin las operaciones de la API para empresas, que no usan sesión sino la clave de
+/// `X-Api-Key` (RL2 §3) y se prueban en `envios_api_empresas_real.rs`.
+pub fn contrato_con_sesion() -> Value {
+    let mut c = contrato();
+    if let Some(rutas) = c["paths"].as_object_mut() {
+        for operaciones in rutas.values_mut() {
+            if let Some(ops) = operaciones.as_object_mut() {
+                ops.retain(|_, op| !op["security"].to_string().contains("clave_api"));
+            }
+        }
+        rutas.retain(|_, ops| ops.as_object().is_some_and(|o| !o.is_empty()));
+    }
+    c
 }
 
 /// Permiso que una operación del contrato declara en su resumen: «(permiso `x.y`)».

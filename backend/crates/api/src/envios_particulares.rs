@@ -223,7 +223,7 @@ pub struct DireccionNuevaApi {
 }
 
 impl DireccionNuevaApi {
-    fn datos(&self) -> DireccionNueva<'_> {
+    pub(crate) fn datos(&self) -> DireccionNueva<'_> {
         DireccionNueva {
             linea1: &self.linea1,
             linea2: self.linea2.as_deref(),
@@ -383,7 +383,7 @@ pub struct PaginaEnvios {
     pub total: u64,
 }
 
-fn pagina(p: Pagina<Envio>) -> PaginaEnvios {
+pub(crate) fn pagina(p: Pagina<Envio>) -> PaginaEnvios {
     PaginaEnvios {
         datos: p.datos.into_iter().map(Into::into).collect(),
         pagina: p.pagina,
