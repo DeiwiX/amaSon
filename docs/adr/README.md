@@ -32,5 +32,6 @@ respondidas por el responsable del proyecto, y plan técnico del backend v0.1. L
 | [0020](0020-documentos-en-disco.md) | Los ficheros de la gestión documental se guardan en el disco del servidor (sustituye D-08, MinIO) | Aceptado |
 | [0021](0021-servidor-dentro-de-la-app.md) | El servidor va dentro de la app de escritorio y lo arranca el equipo marcado como servidor (fuera el `.bat`) | Aceptado, provisional (PI-72) |
 | [0022](0022-rendimiento-sesiones-y-arranque.md) | Menos viajes a la BD (memoria de sesiones y permisos, pool) y arranque más rápido de la app | Aceptado |
+| [0023](0023-reparto-automatico-y-simulador.md) | Reparto automático con lógica real en los módulos y simulador del mundo físico, sin servicios externos | Aceptado, provisional (PI-36, PI-38, PI-110, PI-112) |
 
 Pendientes de redactar cuando se aborden: sincronización sin conexión.

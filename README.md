@@ -20,7 +20,7 @@ Proyecto gestionado con **Scrum**.
 | [Informe de QA](docs/qa/informe-qa.md) | Revisión de calidad del 14 dic 2026: pruebas de permisos, sesiones y correo público, defectos (5 siguen abiertos), cómo ejecutar las pruebas y prompt para corregirlos. |
 | [Backlog v0.4 (PDF)](docs/backlog/amaSon_backlog_v0.4.pdf) · [CSV](docs/backlog/amaSon_backlog_v0.4.csv) · [Markdown](docs/backlog/amaSon_backlog_v0.4.md) | Product Backlog alineado con requisitos v0.4 y la 2ª reunión con Logística (RL2): épicas e historias de usuario trazadas a RF y PI. Las versiones anteriores están en el historial de git. |
 | [Planning Poker](docs/backlog/planning-poker/README.md) | Estimaciones del equipo por módulo (sesión del 14 dic 2026) y registro original de la sesión. |
-| [Decisiones de arquitectura (ADR)](docs/adr/README.md) | Decisiones técnicas y su justificación (ADR-0001 a ADR-0022; las últimas, actualización sola del escritorio, documentos en el disco del servidor, el servidor dentro de la app de escritorio y menos viajes a la BD para que la app cargue antes). |
+| [Decisiones de arquitectura (ADR)](docs/adr/README.md) | Decisiones técnicas y su justificación (ADR-0001 a ADR-0023; las últimas, documentos en el disco del servidor, el servidor dentro de la app de escritorio, menos viajes a la BD para que la app cargue antes y el reparto automático con simulador). |
 | [Guía de módulos](docs/guia-modulos.md) | Cómo crear o ampliar un módulo del backend, paso a paso y con plantilla de prompt para Claude. |
 | [Backend](backend/README.md) | Servidor Rust: estructura, puesta en marcha y cómo añadir un módulo. |
 | [Frontend](frontend/README.md) · [Integración](frontend/docs/INTEGRACION.md) | Aplicación Angular: puesta en marcha, modos (simulado, servidor real y demo), tecnologías, estructura del código, decisiones y qué partes del contrato son reales. |
@@ -64,7 +64,7 @@ tools/
 
 ## Estado (16 dic 2026)
 
-- **Requisitos:** v0.4. El 16 dic se registró que los ficheros de la gestión documental se guardan en el disco del servidor (ADR-0020) y que el correo con el exterior por Gmail solo llega a destinatarios dados de alta (PI-86). De los 116 PI activos, 106 están resueltos, 9 parciales y 1 pendiente (PI-113, idiomas y monedas). El alcance del MVP sigue ligado a PI-80. PI-66 (facturación) quedó resuelto el 16 dic: la factura sale sola al pagar y, para los clientes con pagos acumulados, a mes vencido.
+- **Requisitos:** v0.4. El 16 dic se registró que los ficheros de la gestión documental se guardan en el disco del servidor (ADR-0020) y que el correo con el exterior por Gmail solo llega a destinatarios dados de alta (PI-86). De los 116 PI activos, 106 están resueltos, 9 parciales y 1 pendiente (PI-113, idiomas y monedas). El alcance del MVP sigue ligado a PI-80. PI-66 (facturación) quedó resuelto el 16 dic: la factura sale sola al pagar y, para los clientes con pagos acumulados, a mes vencido. También el 16 dic se resolvió PI-34 (diseño de la simulación, ADR-0023) y PI-110 pasó a Parcial con una propuesta provisional; el total de resueltos y parciales no cambia.
 - **Backend:** 14 módulos en marcha sobre la fase 1.
   - `ident`: sesiones, usuarios, roles, permisos, parámetros y auditoría; desde el 15 dic la auditoría apunta también las lecturas denegadas, las fichas consultadas y los cierres de sesión **[PROPUESTA]** (RF-106, PI-94).
   - `terceros`: fichas de clientes y proveedores y cola de solicitudes de colaboración; desde el 15 dic la respuesta y el resultado de una solicitud le llegan por correo al solicitante **[PROPUESTA]** (RF-98).

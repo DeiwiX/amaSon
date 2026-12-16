@@ -4,8 +4,11 @@ import { Observable, map, tap } from 'rxjs';
 import { API_CONFIG, apiUrl } from '../../core/api/api-config';
 
 const STORAGE_KEY = 'amason.packageId';
-/** Formato propuesto del número de pedido: 2–4 letras, guion opcional y 4–10 cifras (PED-2041). [VALIDAR] */
-export const PACKAGE_ID_PATTERN = /^[A-Z]{2,4}-?\d{4,10}$/;
+/**
+ * Número de pedido: 2–4 letras, guion opcional, año opcional y 4–10 cifras. Acepta el formato
+ * real del backend (PED-2026-000123) y el del simulado (PED-2041). [VALIDAR]
+ */
+export const PACKAGE_ID_PATTERN = /^[A-Z]{2,4}-?(\d{4}-)?\d{4,10}$/;
 
 /**
  * Paso previo al inicio de sesión: el número de pedido (seguimiento sin cuenta, RF-26, PI-70).

@@ -65,6 +65,26 @@ describe('Seguimiento público por número de pedido (backend simulado)', () => 
     fixture.destroy();
   });
 
+  it('en transporte marca el almacén como hecho y la furgoneta a medio camino del reparto', async () => {
+    const backend = TestBed.inject(MockBackend);
+    backend.reset();
+    await firstValueFrom(TestBed.inject(AuthService).login({ email: 'lucia.moreno@amason.es', password: MOCK_PASSWORD }));
+    await firstValueFrom(TestBed.inject(EnviosApi).cambiarEstado('3', 'en_transito', 'Sale del almacén'));
+    const fixture = TestBed.createComponent(TrackingPage);
+    fixture.componentRef.setInput('id', 'PED-2041');
+    fixture.detectChanges();
+    await settle();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const steps = [...el.querySelectorAll('app-journey li')];
+    expect(steps.map((li) => li.className)).toEqual(['done', 'done', 'next', 'next']);
+    expect(el.querySelector('app-journey li[aria-current="step"]')).toBeNull();
+    expect(el.querySelector('app-journey ol')?.getAttribute('aria-label')).toContain('En transporte');
+    expect((steps[1].querySelector('.van') as HTMLElement | null)?.style.left).toBe('50%');
+    fixture.destroy();
+    backend.reset();
+  });
+
   it('un número desconocido muestra el error', async () => {
     const fixture = TestBed.createComponent(TrackingPage);
     fixture.componentRef.setInput('id', 'PED-9999');
