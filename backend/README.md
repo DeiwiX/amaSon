@@ -236,9 +236,19 @@ obligatoria, y `cancelada`); cada cambio queda en el historial y la auditoría y
 por `notif`. El comprador ve el estado con `envios::interfaz::estado_por_pedido` y cualquiera con
 el número de pedido en `GET /api/v1/envios/seguimiento/{numero_pedido}` (sin sesión, con límite
 de peticiones y sin datos personales). Permisos `envios.ordenes_ver` y `envios.ordenes_gestionar`.
-El resto del modelo (`envios_envio`, paquetes con QR, tarifas, devoluciones, incidencias) llega con
-sus historias. Se activa con
-`AMASON_MODULOS=ident,docs,notif,terceros,catalogo,almacen,pedidos,envios`.
+Cada orden enseña su camino de salida (`ruta_salida`: expedición desde almacén, cross-docking o
+recogida en el vendedor) **[PROVISIONAL · PI-120]**.
+
+Además lleva los **envíos directos** (RF-145, HU-87; **[PROPUESTA · RL2]**): cotización pública
+(`POST /api/v1/envios/cotizacion`), contratación y pago simulado del cliente (`/mis-envios`,
+permiso `envios.mis_envios_contratar`), bandeja de Logística (`/envios`) y seguimiento público por
+código (`/seguimiento-envio/{codigo_seguimiento}`); las **tarifas** por tramos (`/tarifas`, permiso
+`envios.tarifas_gestionar`, RF-24, **[PROVISIONAL · PI-15]**) y la **API para empresas** (RF-147,
+**[PROVISIONAL · PI-121, PI-123]**): Logística emite y revoca claves en `/credenciales-api`
+(permiso `envios.credenciales_api_gestionar`) y la empresa usa `/externo/envios` con la cabecera
+`X-Api-Key`, solo en la red local (RNF-18). Devoluciones y el resto de incidencias llegan con sus
+historias. Se activa con
+`AMASON_MODULOS=ident,docs,notif,terceros,puntos,catalogo,almacen,pedidos,envios`.
 
 El módulo `marketplace` (RF-142, RF-143, RF-144; HU-18) **[PROPUESTA · RL2]** es el escaparate
 público y la compra del cliente. `GET /api/v1/marketplace/escaparate` y `/escaparate/{articulo_id}`
@@ -246,8 +256,14 @@ no necesitan sesión y muestran los artículos de alta con precio y disponibilid
 `POST /api/v1/marketplace/compras` (permiso `marketplace.comprar`, pago ficticio) registra en la
 misma transacción el pedido comercial con canal `marketplace` (`pedidos::interfaz`) y la orden de
 envío de Logística con origen, destino y plazo (`envios::interfaz`); `GET /mis-compras` enseña
-al comprador el estado de su orden. No tiene tablas propias: solo habla con los demás módulos por
-sus interfaces (ADR-0004). El origen de la mercancía (`catalogo_articulo.origen_stock`), el almacén
+al comprador el estado de su orden. Los **vendedores externos** (RF-146, **[PROVISIONAL · PI-119,
+PI-123]**) piden el alta en `POST /solicitudes-vendedor` (sin sesión), Ventas los aprueba en
+`/vendedores` (permiso `marketplace.vendedores_gestionar`), publican en `/mis-ofertas` y ven sus
+ventas en `/mis-ventas` (permiso `marketplace.mis_ofertas_gestionar`); el comprador ve las ofertas
+en `/escaparate/{articulo_id}/ofertas`, compra con `POST /compras-ofertas` (un pedido y una orden
+por vendedor, con la comisión de amaSón) y valora en `/mis-compras/{pedido_id}/valoracion`. Sus
+tablas son `marketplace_vendedor`, `_oferta`, `_venta` y `_valoracion`; con los demás módulos solo
+habla por sus interfaces (ADR-0004). El origen de la mercancía (`catalogo_articulo.origen_stock`), el almacén
 de salida y el plazo son **[PROVISIONAL · PI-120]**. Se activa con
 `AMASON_MODULOS=ident,docs,notif,terceros,puntos,catalogo,almacen,pedidos,envios,marketplace`.
 
