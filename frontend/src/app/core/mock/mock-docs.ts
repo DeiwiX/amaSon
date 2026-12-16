@@ -2,6 +2,9 @@ import { DEPARTMENT_NAMES, User } from '../auth/auth.models';
 import type { Carpeta, DocumentoListado, Version, Vinculo } from '../../features/docs/docs.api';
 import { AccionDoc, puedeDoc } from '../../features/docs/docs-permisos';
 import { MockResult, problem } from './mock-backend';
+import { docxMinimo } from '../../features/docs/visor/word';
+import { xlsxMinimo } from '../../features/docs/visor/excel';
+import { zipSinComprimir } from '../../features/docs/visor/zip';
 
 /**
  * Gestión documental simulada con el mismo contrato que el módulo `docs` del backend Rust
@@ -61,10 +64,35 @@ export class MockDocs {
       c('10', 'Logística', null, 'LOG'),
       c('11', 'Compras', null, 'COMP'),
     ];
-    const v = (numero: number, fecha: string, por: string, texto: string, comentario: string | null = null): VersionMock => {
-      const contenido = new Blob([texto], { type: 'text/plain' });
-      return { numero, tamano_bytes: contenido.size * 900, hash_sha256: fakeHash(texto), subido_por: por, comentario, creado_en: fecha, contenido };
+    // Contenido de verdad (Word, Excel, PDF…) para que el visor y el editor se puedan enseñar en la demo.
+    const v = (numero: number, fecha: string, por: string, texto: string, comentario: string | null = null, fichero?: Blob): VersionMock => {
+      const contenido = fichero ?? new Blob([texto], { type: 'text/plain' });
+      return { numero, tamano_bytes: contenido.size, hash_sha256: fakeHash(texto), subido_por: por, comentario, creado_en: fecha, contenido };
     };
+    const word = (parrafos: { texto: string; estilo?: string }[]) => new Blob([zipSinComprimir(docxMinimo(parrafos)) as BlobPart], { type: DOCX });
+    const excel = (hoja: string, filas: (string | number)[][]) => new Blob([zipSinComprimir(xlsxMinimo(hoja, filas)) as BlobPart], { type: XLSX });
+    const contrato = (version: string) =>
+      word([
+        { texto: 'Contrato de arrendamiento de nave industrial', estilo: 'Heading1' },
+        { texto: `Datos ficticios para la demostración (${version}).` },
+        { texto: 'Partes', estilo: 'Heading2' },
+        { texto: 'De una parte, Inmuebles Demo S.L. (arrendador), y de otra, amaSón Logística S.L. (arrendataria).' },
+        { texto: 'Cláusulas', estilo: 'Heading2' },
+        { texto: 'Primera. El arrendador cede el uso de la nave situada en el polígono ficticio de Dos Hermanas.' },
+        { texto: version === 'v2' ? 'Segunda. El contrato se renueva cada año salvo aviso con tres meses de antelación.' : 'Segunda. El contrato dura un año.' },
+        { texto: 'Tercera. La renta mensual es de 4.200 euros más IVA.' },
+      ]);
+    const inventario = (version: number) =>
+      excel('Inventario', [
+        ['SKU', 'Artículo', 'Pasillo', 'Unidades', 'Precio unitario', 'Valor'],
+        ['ART-0001', 'Caja de cartón 40x30', 'A', 1200 - version * 50, 0.45, '=D2*E2'],
+        ['ART-0002', 'Cinta adhesiva marrón', 'A', 340, 1.2, '=D3*E3'],
+        ['ART-0003', 'Etiquetas térmicas 100x150', 'B', 58 + version, 12.9, '=D4*E4'],
+        ['ART-0004', 'Film estirable 23 micras', 'C', 24, 18.5, '=D5*E5'],
+        ['ART-0005', 'Palé europeo', 'C', 75, 9.75, '=D6*E6'],
+        ['', '', '', '', 'Total', '=SUM(F2:F6)'],
+      ]);
+    const pdf = (titulo: string) => new Blob([pdfMinimo(titulo)], { type: PDF });
     const d = (id: string, nombre: string, carpeta: string, tipo: string, versiones: VersionMock[], extra: Partial<DocumentoMock> = {}): DocumentoMock => ({
       id, nombre, carpeta_id: carpeta, tipo_mime: tipo, sensible: false, propiedades: null,
       version_actual: versiones[0].numero, tamano_bytes: versiones[0].tamano_bytes, estado: 'activo',
@@ -73,27 +101,46 @@ export class MockDocs {
     });
     this.documentos = [
       d('1', 'Contrato alquiler nave Dos Hermanas.docx', '2', DOCX, [
-        v(2, '2026-12-09T10:12:00Z', '2', 'Contrato ficticio (v2)', 'Cláusula de renovación corregida'),
-        v(1, '2026-11-20T09:00:00Z', '2', 'Contrato ficticio (v1)'),
+        v(2, '2026-12-09T10:12:00Z', '2', 'Contrato ficticio (v2)', 'Cláusula de renovación corregida', contrato('v2')),
+        v(1, '2026-11-20T09:00:00Z', '2', 'Contrato ficticio (v1)', null, contrato('v1')),
       ]),
-      d('2', 'Plantilla contrato de colaborador.docx', '2', DOCX, [v(1, '2026-12-02T11:30:00Z', '1', 'Plantilla ficticia')]),
-      d('3', 'Calendario de vacaciones 2027.xlsx', '3', XLSX, [v(1, '2026-12-10T08:45:00Z', '2', 'Calendario ficticio')], { sensible: true }),
-      d('4', 'Condiciones Taller Demo Norte.pdf', '5', PDF, [v(1, '2026-12-05T16:20:00Z', '1', 'Condiciones ficticias')], {
+      d('2', 'Plantilla contrato de colaborador.docx', '2', DOCX, [v(1, '2026-12-02T11:30:00Z', '1', 'Plantilla ficticia', null, word([
+        { texto: 'Contrato de colaboración', estilo: 'Heading1' },
+        { texto: 'Empresa colaboradora: [nombre]' },
+        { texto: 'Objeto: [qué servicio presta a amaSón]' },
+      ]))]),
+      d('3', 'Calendario de vacaciones 2027.xlsx', '3', XLSX, [v(1, '2026-12-10T08:45:00Z', '2', 'Calendario ficticio', null, excel('Vacaciones', [
+        ['Empleado', 'Desde', 'Hasta', 'Días'],
+        ['EMP-000003', '02/01/2027', '10/01/2027', 7],
+      ]))], { sensible: true }),
+      d('4', 'Condiciones Taller Demo Norte.pdf', '5', PDF, [v(1, '2026-12-05T16:20:00Z', '1', 'Condiciones ficticias', null, pdf('Condiciones comerciales Taller Demo Norte (ficticio)'))], {
         vinculos: [{ id: '1', entidad: 'terceros_cliente', entidad_id: '2', creado_en: '2026-12-05T16:21:00Z' }],
         propiedades: { cliente: 'CLI-000002', año: '2026' },
       }),
-      d('5', 'Tarifas 2027.xlsx', '4', XLSX, [v(1, '2026-12-11T12:00:00Z', '1', 'Tarifas ficticias')]),
+      d('5', 'Tarifas 2027.xlsx', '4', XLSX, [v(1, '2026-12-11T12:00:00Z', '1', 'Tarifas ficticias', null, excel('Tarifas', [
+        ['Servicio', 'Peso hasta (kg)', 'Precio'],
+        ['Estándar 48 h', 2, 4.9],
+        ['Estándar 48 h', 10, 7.5],
+        ['Urgente 24 h', 2, 7.9],
+        ['Urgente 24 h', 10, 11.4],
+      ]))]),
       d('6', 'Inventario diciembre 2026.xlsx', '7', XLSX, [
-        v(3, '2026-12-13T18:05:00Z', '3', 'Inventario ficticio (v3)', 'Recuento del pasillo C'),
-        v(2, '2026-12-08T18:00:00Z', '3', 'Inventario ficticio (v2)'),
-        v(1, '2026-12-01T18:00:00Z', '3', 'Inventario ficticio (v1)'),
+        v(3, '2026-12-13T18:05:00Z', '3', 'Inventario ficticio (v3)', 'Recuento del pasillo C', inventario(3)),
+        v(2, '2026-12-08T18:00:00Z', '3', 'Inventario ficticio (v2)', null, inventario(2)),
+        v(1, '2026-12-01T18:00:00Z', '3', 'Inventario ficticio (v1)', null, inventario(1)),
       ]),
-      d('7', 'Factura proveedor F-2026-118.pdf', '9', PDF, [v(1, '2026-12-12T09:10:00Z', '1', 'Factura ficticia')], {
+      d('7', 'Factura proveedor F-2026-118.pdf', '9', PDF, [v(1, '2026-12-12T09:10:00Z', '1', 'Factura ficticia', null, pdf('Factura F-2026-118 (ficticia)'))], {
         vinculos: [{ id: '2', entidad: 'terceros_proveedor', entidad_id: '1', creado_en: '2026-12-12T09:11:00Z' }],
       }),
-      d('8', 'Inventario noviembre (borrador).xlsx', '7', XLSX, [v(1, '2026-11-30T17:00:00Z', '3', 'Borrador ficticio')], {
+      d('8', 'Inventario noviembre (borrador).xlsx', '7', XLSX, [v(1, '2026-11-30T17:00:00Z', '3', 'Borrador ficticio', null, inventario(0))], {
         estado: 'papelera', en_papelera_desde: '2026-12-12T10:00:00Z',
       }),
+      d('9', 'Ubicaciones de pasillos.csv', '6', 'text/csv', [
+        v(1, '2026-12-14T09:00:00Z', '3', 'Ubicaciones ficticias', null, new Blob(['\ufeffPasillo;Zona;Estanterías;Responsable\r\nA;Embalaje;12;Turno de mañana\r\nB;Etiquetado;8;Turno de mañana\r\nC;Palés y film;6;Turno de tarde\r\n'], { type: 'text/csv' })),
+      ]),
+      d('10', 'Plano del almacén.svg', '6', 'image/svg+xml', [
+        v(1, '2026-12-14T09:30:00Z', '3', 'Plano ficticio', null, new Blob([PLANO_SVG], { type: 'image/svg+xml' })),
+      ]),
     ];
   }
 
@@ -440,3 +487,34 @@ const prohibido = () => problem(403, 'No tienes permiso para esta acción', 'pro
 const noEncontrado = (t: string) => problem(404, t, 'no_encontrado');
 const conflicto = (t: string) => problem(409, t, 'conflicto');
 const validacion = (campo: string, detalle: string) => problem(422, 'Datos no válidos', 'validacion', { [campo]: [detalle] }, campo);
+
+/** Un PDF de una página con un título, válido para el visor (datos ficticios). */
+function pdfMinimo(titulo: string): string {
+  const texto = titulo.replace(/[()\\]/g, '');
+  const flujo = `BT /F1 20 Tf 60 760 Td (${texto}) Tj ET BT /F1 12 Tf 60 730 Td (Documento ficticio de la demostracion de amaSon.) Tj ET`;
+  const objetos = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+    `<< /Length ${flujo.length} >>\nstream\n${flujo}\nendstream`,
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
+  ];
+  let pdf = '%PDF-1.4\n';
+  const posiciones: number[] = [];
+  objetos.forEach((o, i) => {
+    posiciones.push(pdf.length);
+    pdf += `${i + 1} 0 obj\n${o}\nendobj\n`;
+  });
+  const xref = pdf.length;
+  pdf += `xref\n0 ${objetos.length + 1}\n0000000000 65535 f \n${posiciones.map((p) => `${String(p).padStart(10, '0')} 00000 n \n`).join('')}`;
+  pdf += `trailer\n<< /Size ${objetos.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return pdf;
+}
+
+const PLANO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 240" width="800" height="480" font-family="sans-serif" font-size="14">
+<rect width="400" height="240" fill="#fff8f1" stroke="#10294d" stroke-width="3"/>
+<rect x="20" y="20" width="100" height="160" fill="#e3ecfb" stroke="#10294d"/><text x="70" y="105" text-anchor="middle">Pasillo A</text>
+<rect x="150" y="20" width="100" height="160" fill="#e3f5e9" stroke="#10294d"/><text x="200" y="105" text-anchor="middle">Pasillo B</text>
+<rect x="280" y="20" width="100" height="160" fill="#fdecec" stroke="#10294d"/><text x="330" y="105" text-anchor="middle">Pasillo C</text>
+<rect x="150" y="200" width="100" height="40" fill="#ff9c55"/><text x="200" y="225" text-anchor="middle" fill="#fff">Muelle</text>
+</svg>`;

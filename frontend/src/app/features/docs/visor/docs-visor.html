@@ -1,0 +1,132 @@
+<div class="v-scrim" (click)="intentarCerrar()" aria-hidden="true"></div>
+<section class="visor" role="dialog" aria-modal="true" aria-labelledby="visor-t">
+  <header class="v-head">
+    <div class="v-title">
+      <h2 id="visor-t">{{ doc().nombre }}</h2>
+      <span class="v-sub">Versión {{ versionMostrada() }}@if (esVersionAnterior()) { (anterior: solo lectura) } · {{ tamano(doc().tamano_bytes) }}</span>
+    </div>
+    @if (editando()) {
+      <label class="v-coment">Comentario
+        <input [value]="comentario()" (input)="comentario.set($any($event.target).value)" maxlength="500" placeholder="Editado en la aplicación">
+      </label>
+      <button type="button" class="ghost" [disabled]="guardando()" (click)="cancelarEdicion()">Descartar</button>
+      <button type="button" class="primary" [disabled]="guardando() || !cambiado()" (click)="guardar()"><app-icon name="check" [size]="16" />{{ guardando() ? 'Guardando…' : 'Guardar versión nueva' }}</button>
+    } @else {
+      @if (sePuedeEditar()) {
+        <button type="button" class="primary" (click)="empezarEdicion()"><app-icon name="pen" [size]="16" />Editar</button>
+      }
+      <button type="button" class="ghost" (click)="descargar.emit()"><app-icon name="download" [size]="16" />Descargar</button>
+    }
+    <button type="button" class="icon-btn" aria-label="Cerrar" (click)="intentarCerrar()"><app-icon name="close" [size]="18" /></button>
+  </header>
+
+  @if (preguntarSalir()) {
+    <div class="v-confirm" role="alertdialog" aria-labelledby="salir-t">
+      <p id="salir-t">Tienes cambios sin guardar. Si sales, se pierden.</p>
+      <button type="button" class="ghost" (click)="preguntarSalir.set(false)">Seguir editando</button>
+      <button type="button" class="primary danger" (click)="salirSinGuardar()">Salir sin guardar</button>
+    </div>
+  }
+  @if (error()) { <p class="v-error" role="alert">{{ error() }}</p> }
+  @if (aviso() && !error()) { <p class="v-ok" role="status">{{ aviso() }}</p> }
+  @if (editando()) {
+    <p class="v-nota">
+      @switch (clase()) {
+        @case ('word') { Cada párrafo se edita por separado. Los que cambies se quedan con el formato de su primera palabra; el resto del documento no se toca. }
+        @case ('excel') { Pulsa una celda y escribe arriba, como en Excel. Enter baja y Tab va a la derecha. Empieza por «=» para una fórmula. }
+        @case ('csv') { Pulsa una celda y escribe arriba. Enter baja y Tab va a la derecha. }
+        @default { Al guardar se crea una versión nueva; la anterior se conserva. }
+      }
+    </p>
+  }
+
+  <div class="v-body" [attr.aria-busy]="cargando()">
+    @if (cargando()) {
+      <p class="v-empty">Abriendo…</p>
+    } @else if (!error()) {
+      @switch (clase()) {
+        @case ('imagen') { <div class="v-img"><img [src]="url()" [alt]="doc().nombre"></div> }
+        @case ('pdf') {
+          <iframe class="v-pdf" [src]="urlSegura()" [title]="doc().nombre"></iframe>
+          <p class="v-nota">¿No se ve el PDF? Algunos móviles no lo enseñan dentro de la aplicación: pulsa «Descargar».</p>
+        }
+        @case ('audio') { <audio [src]="url()" controls></audio> }
+        @case ('video') { <video class="v-video" [src]="url()" controls></video> }
+        @case ('texto') {
+          @if (editando()) {
+            <textarea class="v-text" [value]="texto()" (input)="cambiarTexto($any($event.target).value)" spellcheck="true" aria-label="Contenido"></textarea>
+          } @else {
+            <pre class="v-pre">{{ texto() }}</pre>
+            @if (textoDemasiadoGrande()) { <p class="v-nota">Es demasiado grande para editarlo aquí: descárgalo, edítalo y sube una versión nueva.</p> }
+          }
+        }
+        @case ('word') {
+          <article class="v-word" [class.editando]="editando()">
+            @for (p of parrafos(); track $index; let i = $index) {
+              @if (editando()) {
+                <div class="w-row" [class.tabla]="p.enTabla">
+                  <textarea [class]="'w-edit h' + p.titulo" [value]="p.texto" rows="1" (input)="cambiarParrafo(p, $any($event.target).value)" [attr.aria-label]="'Párrafo ' + (i + 1)"></textarea>
+                  <button type="button" class="icon-btn" title="Añadir un párrafo debajo" (click)="anadirParrafo(i)"><app-icon name="plus" [size]="14" /></button>
+                  @if (puedeQuitar(p)) {
+                    <button type="button" class="icon-btn" title="Quitar el párrafo" (click)="quitarParrafo(i)"><app-icon name="close" [size]="14" /></button>
+                  } @else { <span class="w-hueco" [title]="p.conObjetos ? 'Tiene una imagen u objeto: se conserva' : ''">@if (p.conObjetos) { <app-icon name="clip" [size]="14" /> }</span> }
+                </div>
+              } @else {
+                <p [class]="'w-p h' + p.titulo" [class.tabla]="p.enTabla">{{ p.texto || ' ' }}@if (p.conObjetos) {<span class="w-obj" title="Imagen u objeto: descarga el documento para verlo">[imagen]</span>}</p>
+              }
+            }
+          </article>
+        }
+        @case ('excel') { <ng-container *ngTemplateOutlet="tabla" /> }
+        @case ('csv') { <ng-container *ngTemplateOutlet="tabla" /> }
+        @default {
+          <div class="v-empty">
+            <p>Este tipo de fichero no se puede ver dentro de la aplicación.</p>
+            <button type="button" class="primary" (click)="descargar.emit()"><app-icon name="download" [size]="16" />Descargar</button>
+          </div>
+        }
+      }
+    }
+  </div>
+</section>
+
+<ng-template #tabla>
+  @if (excel(); as libro) {
+    @if (libro.hojas.length > 1) {
+      <nav class="hojas" aria-label="Hojas">
+        @for (h of libro.hojas; track h.ruta; let i = $index) {
+          <button type="button" [class.on]="i === hoja()" (click)="cambiarHoja(i)">{{ h.nombre }}</button>
+        }
+      </nav>
+    }
+  }
+  @if (editando()) {
+    <div class="barra">
+      <span class="ref">{{ letra(sel().c) }}{{ sel().f }}</span>
+      <input class="formula" [value]="contenidoCelda(sel().f, sel().c)" (input)="escribirCelda($any($event.target).value)" (keydown)="teclaBarra($event)" aria-label="Contenido de la celda seleccionada">
+    </div>
+  }
+  <div class="grid-wrap">
+    <table class="grid">
+      <thead><tr><th class="corner"></th>@for (c of rango(numColumnas()); track c) { <th [class.on]="c === sel().c">{{ letra(c) }}</th> }</tr></thead>
+      <tbody>
+        @for (f of rango(numFilas()).slice(0, filasVisibles()); track f) {
+          <tr>
+            <th [class.on]="f === sel().f">{{ f }}</th>
+            @for (c of rango(numColumnas()); track c) {
+              <td [class.sel]="f === sel().f && c === sel().c" [class.cambio]="cambiada(f, c)" [class.fx]="esFormula(f, c)" (click)="seleccionar(f, c)">{{ celda(f, c) }}</td>
+            }
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  <div class="grid-pie">
+    @if (numFilas() > filasVisibles()) { <button type="button" class="ghost" (click)="verMasFilas()">Ver más filas ({{ numFilas() - filasVisibles() }} más)</button> }
+    @if (hojaActual()?.recortada) { <span class="v-nota">La hoja es más grande de lo que se enseña aquí; lo que no se ve se conserva al guardar.</span> }
+    @if (editando()) {
+      <button type="button" class="ghost" (click)="anadirFila()"><app-icon name="plus" [size]="14" />Fila</button>
+      <button type="button" class="ghost" (click)="anadirColumna()"><app-icon name="plus" [size]="14" />Columna</button>
+    }
+  </div>
+</ng-template>

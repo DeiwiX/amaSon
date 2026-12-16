@@ -80,6 +80,75 @@ describe('DocsPage (QA)', () => {
     expect(el.textContent).toContain('La papelera está vacía');
   });
 
+  async function hasta(fixture: { detectChanges(): void; whenStable(): Promise<unknown> }, cond: () => boolean) {
+    for (let i = 0; i < 50 && !cond(); i++) {
+      await new Promise((r) => setTimeout(r, 10));
+      await estable(fixture);
+    }
+    expect(cond()).toBe(true);
+  }
+
+  async function abrirInventarios(fixture: Parameters<typeof estable>[0], el: HTMLElement) {
+    for (const nombre of ['Almacén', 'Inventarios']) {
+      [...el.querySelectorAll<HTMLButtonElement>('.folder .open')].find((b) => b.textContent?.includes(nombre))!.click();
+      await estable(fixture);
+    }
+  }
+
+  it('enseña un Excel dentro de la app y guarda lo editado como versión nueva (PI-92)', async () => {
+    const { fixture, el } = await montar('lucia.moreno@amason.es');
+    await abrirInventarios(fixture, el);
+    el.querySelector<HTMLButtonElement>('tbody button[title="Ver"]')!.click();
+    await hasta(fixture, () => !!el.querySelector('app-docs-visor table.grid'));
+    const celdas = [...el.querySelectorAll<HTMLElement>('app-docs-visor td')];
+    expect(celdas.some((c) => c.textContent?.includes('Caja de cartón 40x30'))).toBe(true);
+    [...el.querySelectorAll<HTMLButtonElement>('app-docs-visor header button')].find((b) => b.textContent?.includes('Editar'))!.click();
+    await estable(fixture);
+    // D2: unidades de la primera fila
+    const d2 = el.querySelectorAll<HTMLElement>('app-docs-visor tbody tr')[1].querySelectorAll('td')[3];
+    d2.click();
+    await estable(fixture);
+    const barra = el.querySelector<HTMLInputElement>('app-docs-visor input.formula')!;
+    barra.value = '999';
+    barra.dispatchEvent(new Event('input'));
+    await estable(fixture);
+    expect(el.querySelector('app-docs-visor td.cambio')?.textContent).toContain('999');
+    [...el.querySelectorAll<HTMLButtonElement>('app-docs-visor header button')].find((b) => b.textContent?.includes('Guardar'))!.click();
+    await hasta(fixture, () => !!el.querySelector('app-docs-visor .v-ok'));
+    expect(el.querySelector('app-docs-visor .v-ok')?.textContent).toContain('versión 4');
+    expect(el.querySelector('tbody')?.textContent).toContain('v4');
+  });
+
+  it('quien solo consulta otro departamento ve el documento pero no lo edita', async () => {
+    const { fixture, el } = await montar('lucia.moreno@amason.es');
+    [...el.querySelectorAll<HTMLButtonElement>('.folder .open')].find((b) => b.textContent?.includes('Ventas'))!.click();
+    await estable(fixture);
+    el.querySelector<HTMLButtonElement>('tbody button[title="Ver"]')!.click();
+    await hasta(fixture, () => !!el.querySelector('app-docs-visor table.grid'));
+    const botones = [...el.querySelectorAll<HTMLButtonElement>('app-docs-visor header button')].map((b) => b.textContent ?? '');
+    expect(botones.some((t) => t.includes('Editar'))).toBe(false);
+  });
+
+  it('sube los ficheros soltados en la carpeta, y como versión nueva si ya hay uno con ese nombre', async () => {
+    const { fixture, el } = await montar('lucia.moreno@amason.es');
+    await abrirInventarios(fixture, el);
+    const main = el.querySelector('main')!;
+    const ficheros = [new File(['nuevo'], 'Recuento pasillo D.csv', { type: 'text/csv' }), new File(['otra'], 'inventario diciembre 2026.xlsx')];
+    const evento = (tipo: string) => {
+      const e = new Event(tipo, { bubbles: true, cancelable: true }) as DragEvent;
+      Object.defineProperty(e, 'dataTransfer', { value: { types: ['Files'], items: [], files: ficheros, dropEffect: 'none' } });
+      return e;
+    };
+    main.dispatchEvent(evento('dragenter'));
+    await estable(fixture);
+    expect(el.querySelector('.drop-over')?.textContent).toContain('Inventarios');
+    main.dispatchEvent(evento('drop'));
+    await hasta(fixture, () => !!el.querySelector('[role="status"]')?.textContent?.includes('subido'));
+    expect(el.querySelector('[role="status"]')?.textContent).toContain('1 documento subido y 1 versión nueva');
+    expect(el.querySelectorAll('tbody tr').length).toBe(2);
+    expect(el.querySelector('tbody')?.textContent).toContain('v4');
+  });
+
   it('pone la versión en el nombre al descargar una anterior', () => {
     expect(conVersion('Contrato.docx', 2)).toBe('Contrato (v2).docx');
     expect(conVersion('LEEME', 3)).toBe('LEEME (v3)');
