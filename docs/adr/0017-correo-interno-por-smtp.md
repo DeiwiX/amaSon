@@ -38,7 +38,11 @@ que ADR-0016 dejaba como provisional por ser un servicio externo.
    servidor lo avisa en el registro y deja las copias directamente en los buzones, como antes. Lo
    que llega desde un programa de correo ya viene por SMTP y se entrega al recibirlo.
 6. **Correo con el exterior.** Se mantiene la cuenta de Gmail para el correo con el exterior: deja
-   de ser provisional (PI-86). El correo entre trabajadores no pasa por ella.
+   de ser provisional (PI-86). El correo entre trabajadores no pasa por ella. El Product Owner
+   precisó el mismo 16 dic que Gmail vale para el exterior **si el de fuera está dado de alta**:
+   solo se escribe a colaboradores validados o a contactos del círculo de confianza (RF-96,
+   RN-20), y el correo de quien no está dado de alta no se entrega a su destinatario, sino que
+   abre una solicitud de colaboración (RF-98), como ya hace el módulo `correo`.
 
 ## Alternativas
 

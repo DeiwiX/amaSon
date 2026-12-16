@@ -67,7 +67,7 @@ Reglas comunes:
 - Choca con lo vigente y queda señalado en §10 de los requisitos: correo simulado (PI-86) frente a
   SMTP y POP3/IMAP reales, documentos solo por la API y en MinIO (D-08), protocolos sin cifrar
   frente a RNF-05 y más servicios en marcha frente a RNF-03.
-- El almacenamiento de los ficheros (disco o MinIO, D-08) no cambia: SFTP es otra puerta a los
+- El almacenamiento de los ficheros (disco del servidor desde ADR-0020) no cambia: SFTP es otra puerta a los
   mismos casos de uso de `docs`.
 - La implementación se reparte: WebSocket en `notif`, SMTP y POP3/IMAP en `correo` (el servidor POP3/IMAP
   para los programas de correo en `crates/pop3imap`), SFTP en `crates/sftp` y la consola Telnet en `servidor`.

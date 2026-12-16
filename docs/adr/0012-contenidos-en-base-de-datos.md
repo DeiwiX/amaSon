@@ -8,7 +8,8 @@ El Product Owner pide que todos los textos e imágenes que muestra la aplicació
 datos, para poder modificarlos, actualizarlos o sustituirlos sin cambiar el código, y que el manual de
 usuario explique cómo se presentan y se gestionan (RNF-10). Hoy los textos están escritos en las
 plantillas de Angular y las imágenes en `frontend/public`. ADR-0007 ya preveía identificar los mensajes
-por claves traducibles (RNF-16), y los documentos de negocio se guardan en MinIO (decisión D-08).
+por claves traducibles (RNF-16), y los documentos de negocio se guardaban en MinIO (decisión D-08; desde el 16 dic 2026, en el disco
+del servidor, ADR-0020).
 
 ## Decisión
 
@@ -19,7 +20,7 @@ por claves traducibles (RNF-16), y los documentos de negocio se guardan en MinIO
 - Las **imágenes de la interfaz se guardan en la propia base de datos** (`MEDIUMBLOB`, 2 MB como máximo
   por el parámetro `contenidos.imagen_max_bytes`), tal como pide el requisito. Son pocas y pequeñas
   (logotipos, iconos, ilustraciones), y así la copia diaria de la base de datos las incluye. Los
-  documentos de negocio siguen en MinIO.
+  documentos de negocio siguen aparte, en el almacén de `docs` (disco del servidor, ADR-0020).
 - Cada cambio sube la `version` y guarda la anterior en `nucleo_contenido_version` (solo inserción), para
   poder consultarla y restaurarla (RNF-08); además se registra en `nucleo_auditoria` (RF-106).
 - La API sirve los contenidos de una pantalla en una sola llamada pública, con `ETag`, y cada imagen por
