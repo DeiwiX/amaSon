@@ -50,6 +50,16 @@ red local, que es lo que pide el cliente.
 6. **Android permite HTTP** solo en los ejecutables conectados (`usesCleartextTraffic`), y la CSP
    de `tauri.conectado.conf.json` deja conectar por `http:` a cualquier dirección: la CSP no sabe
    limitar a rangos privados.
+7. **La app encuentra el servidor en cualquier red** (16 dic 2026). La red del instituto no deja
+   que los equipos se vean, así que se usa el punto de acceso de un móvil, con otro de reserva; la
+   IP del servidor cambia con cada red. Por eso: `conexion.local.json` lleva también
+   `http://NOMBRE.local:8080` (Windows lo anuncia por mDNS; lo resuelven Windows, macOS e iOS) y, si
+   nada responde, la app de escritorio y la de Android recorren su propia subred /24 en el puerto
+   del servidor (32 a la vez, 1,2 s cada una; unos 10 s como mucho) y se quedan con la primera que
+   responde a `GET /api/v1/salud`. La IP propia la da la orden nativa `direcciones_locales` de
+   Tauri, sin dependencias nuevas. La web no puede saber su IP: allí queda la dirección a mano. Con
+   `AMASON_REDES_WIFI` el script deja las wifi del servidor por orden de preferencia y en conexión
+   automática (`netsh wlan`). Los demás aparatos tienen que estar en la misma red que el servidor.
 
 ## Alternativas descartadas
 

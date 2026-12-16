@@ -45,7 +45,7 @@ del servidor a la red local, y la ventana muestra la dirección del servidor (po
 
 | Lo que ves | Qué significa | Qué hacer |
 |---|---|---|
-| «No se encuentra el servidor de amaSón» | El servidor está apagado o no estás en su misma red | Conéctate a la red de la oficina, pide que lo arranquen y pulsa «Buscar el servidor otra vez» |
+| «No se encuentra el servidor de amaSón» | El servidor está apagado o no estás en su misma red | Conéctate a la misma red (wifi o punto de acceso) que el equipo del servidor, pide que lo arranquen y pulsa «Buscar el servidor otra vez» |
 | «En … no responde ningún servidor de amaSón» | La dirección escrita no es correcta o el servidor está apagado | Comprueba la dirección; la IP del servidor puede cambiar si cambia de red |
 | «Tu sesión ha caducado» | Han pasado 30 días o se ha cerrado la sesión desde otro sitio | Vuelve a entrar |
 
@@ -53,6 +53,12 @@ del servidor a la red local, y la ventana muestra la dirección del servidor (po
 
 **¿Tengo que escribir la dirección cada vez?** No. La aplicación la busca sola cada vez que se abre.
 La dirección escrita a mano se usa primero hasta que pulses «Buscar el servidor otra vez».
+
+**¿Y si el servidor cambia de red?** Por ejemplo, si se usa el punto de acceso de un móvil y,
+cuando no está, el de otro. No pasa nada: si la dirección de siempre no responde, la aplicación de
+escritorio y la de Android buscan el servidor en la red en la que estés (tarda unos segundos). Solo
+tienes que estar conectado a la misma red que el equipo del servidor. En la web, escribe la
+dirección nueva a mano.
 
 **¿Funciona fuera de la oficina?** No. Por requisito del cliente, la aplicación solo funciona en la
 red local de la empresa, sin servicios en la nube (RNF-18).
