@@ -311,3 +311,425 @@ pub async fn eventos_de_orden(
     .fetch_all(conexion)
     .await?)
 }
+
+// ---------------------------------------------------------------------------------------------
+// Envíos de particulares: tipos de paquete, tarifas, envíos, paquetes y trazabilidad (HU-87)
+// ---------------------------------------------------------------------------------------------
+
+/// Tipo de paquete de alta, con el precio más bajo de sus tarifas a domicilio vigentes.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaTipoPaquete {
+    pub id: u64,
+    pub codigo: String,
+    pub nombre: String,
+    pub peso_max_g: Option<u32>,
+    pub largo_max_mm: Option<u32>,
+    pub ancho_max_mm: Option<u32>,
+    pub alto_max_mm: Option<u32>,
+    pub precio_desde_cent: Option<i64>,
+    pub moneda: Option<String>,
+}
+
+const SELECT_TIPO: &str = "SELECT t.id, t.codigo, t.nombre, t.peso_max_g, t.largo_max_mm, \
+     t.ancho_max_mm, t.alto_max_mm, \
+     (SELECT MIN(f.precio_cent) FROM envios_tarifa f WHERE f.tipo_paquete_id = t.id \
+        AND f.modalidad = 'domicilio' AND f.vigente_desde <= ? \
+        AND (f.vigente_hasta IS NULL OR f.vigente_hasta >= ?)) AS precio_desde_cent, \
+     (SELECT MIN(f.moneda) FROM envios_tarifa f WHERE f.tipo_paquete_id = t.id \
+        AND f.modalidad = 'domicilio') AS moneda \
+     FROM envios_tipo_paquete t";
+
+/// Tipos de paquete de alta, de menor a mayor peso máximo.
+pub async fn tipos_paquete_de_alta(
+    conexion: &mut MySqlConnection,
+    hoy: NaiveDate,
+) -> Resultado<Vec<FilaTipoPaquete>> {
+    let mut consulta = QueryBuilder::new(SELECT_TIPO);
+    consulta.push(" WHERE t.estado = 'alta' ORDER BY t.peso_max_g, t.codigo");
+    Ok(consulta
+        .build_query_as::<FilaTipoPaquete>()
+        .bind(hoy)
+        .bind(hoy)
+        .fetch_all(conexion)
+        .await?)
+}
+
+/// Un tipo de paquete de alta por su código.
+pub async fn tipo_paquete_por_codigo(
+    conexion: &mut MySqlConnection,
+    codigo: &str,
+    hoy: NaiveDate,
+) -> Resultado<Option<FilaTipoPaquete>> {
+    let mut consulta = QueryBuilder::new(SELECT_TIPO);
+    consulta.push(" WHERE t.estado = 'alta' AND t.codigo = ?");
+    Ok(consulta
+        .build_query_as::<FilaTipoPaquete>()
+        .bind(hoy)
+        .bind(hoy)
+        .bind(codigo.to_string())
+        .fetch_optional(conexion)
+        .await?)
+}
+
+/// Tarifa aplicable.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaTarifa {
+    pub id: u64,
+    pub precio_cent: i64,
+    pub moneda: String,
+}
+
+/// Tarifa vigente hoy para un tipo, una modalidad y un peso. Los tramos van de
+/// `peso_desde_g` (sin incluir) a `peso_hasta_g` (incluido); si se solapan, la más barata.
+pub async fn tarifa_vigente(
+    conexion: &mut MySqlConnection,
+    tipo_paquete_id: u64,
+    modalidad: &str,
+    peso_g: u32,
+    hoy: NaiveDate,
+) -> Resultado<Option<FilaTarifa>> {
+    Ok(sqlx::query_as::<_, FilaTarifa>(
+        "SELECT id, precio_cent, moneda FROM envios_tarifa \
+         WHERE tipo_paquete_id = ? AND modalidad = ? AND peso_desde_g < ? \
+           AND (peso_hasta_g IS NULL OR peso_hasta_g >= ?) \
+           AND vigente_desde <= ? AND (vigente_hasta IS NULL OR vigente_hasta >= ?) \
+         ORDER BY precio_cent, id LIMIT 1",
+    )
+    .bind(tipo_paquete_id)
+    .bind(modalidad)
+    .bind(peso_g)
+    .bind(peso_g)
+    .bind(hoy)
+    .bind(hoy)
+    .fetch_optional(conexion)
+    .await?)
+}
+
+/// Datos de un envío nuevo ya comprobados.
+#[derive(Debug, Clone)]
+pub struct DatosEnvio<'a> {
+    pub etiqueta: &'a str,
+    pub cliente_id: Option<u64>,
+    pub pedido_id: Option<u64>,
+    pub remitente_nombre: &'a str,
+    pub direccion_origen_id: Option<u64>,
+    pub destinatario_nombre: &'a str,
+    pub destinatario_telefono: Option<&'a str>,
+    pub destinatario_email: Option<&'a str>,
+    pub direccion_destino_id: Option<u64>,
+    pub punto_destino_id: Option<u64>,
+    pub tarifa_id: Option<u64>,
+    pub precio_cent: Option<i64>,
+    pub moneda: &'a str,
+    pub estado: &'a str,
+    pub fecha_estimada: Option<NaiveDate>,
+}
+
+/// Inserta un envío y le pone su código de seguimiento `AMS-2026-000123`.
+pub async fn crear_envio(
+    conexion: &mut MySqlConnection,
+    d: &DatosEnvio<'_>,
+    creado_por: u64,
+) -> Resultado<(u64, String)> {
+    let r = sqlx::query(
+        "INSERT INTO envios_envio \
+         (codigo_seguimiento, etiqueta, cliente_id, pedido_id, remitente_nombre, \
+          direccion_origen_id, destinatario_nombre, destinatario_telefono, destinatario_email, \
+          direccion_destino_id, punto_destino_id, tarifa_id, precio_cent, moneda, pagado, \
+          estado_codigo, fecha_estimada, creado_en, creado_por) \
+         VALUES (CONCAT('~', LEFT(REPLACE(UUID(), '-', ''), 19)), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \
+                 ?, ?, ?, FALSE, ?, ?, UTC_TIMESTAMP(3), ?)",
+    )
+    .bind(d.etiqueta)
+    .bind(d.cliente_id)
+    .bind(d.pedido_id)
+    .bind(d.remitente_nombre)
+    .bind(d.direccion_origen_id)
+    .bind(d.destinatario_nombre)
+    .bind(d.destinatario_telefono)
+    .bind(d.destinatario_email)
+    .bind(d.direccion_destino_id)
+    .bind(d.punto_destino_id)
+    .bind(d.tarifa_id)
+    .bind(d.precio_cent)
+    .bind(d.moneda)
+    .bind(d.estado)
+    .bind(d.fecha_estimada)
+    .bind(creado_por)
+    .execute(&mut *conexion)
+    .await?;
+    let id = r.last_insert_id();
+    let (creado_en,): (DateTime<Utc>,) =
+        sqlx::query_as("SELECT creado_en FROM envios_envio WHERE id = ?")
+            .bind(id)
+            .fetch_one(&mut *conexion)
+            .await?;
+    let codigo = crate::envio::codigo_seguimiento(chrono::Datelike::year(&creado_en), id);
+    sqlx::query("UPDATE envios_envio SET codigo_seguimiento = ? WHERE id = ?")
+        .bind(&codigo)
+        .bind(id)
+        .execute(conexion)
+        .await?;
+    Ok((id, codigo))
+}
+
+/// Inserta un paquete del envío y le pone su QR `PAQ-2026-000123`. Devuelve su id y su QR.
+pub async fn crear_paquete(
+    conexion: &mut MySqlConnection,
+    envio_id: u64,
+    tipo_paquete_id: u64,
+    peso_g: u32,
+    estado: &str,
+    creado_por: u64,
+) -> Resultado<(u64, String)> {
+    let r = sqlx::query(
+        "INSERT INTO envios_paquete (envio_id, codigo_qr, tipo_paquete_id, peso_g, estado_codigo, \
+          creado_en, creado_por) \
+         VALUES (?, CONCAT('~', LEFT(REPLACE(UUID(), '-', ''), 30)), ?, ?, ?, UTC_TIMESTAMP(3), ?)",
+    )
+    .bind(envio_id)
+    .bind(tipo_paquete_id)
+    .bind(peso_g)
+    .bind(estado)
+    .bind(creado_por)
+    .execute(&mut *conexion)
+    .await?;
+    let id = r.last_insert_id();
+    let qr = crate::envio::codigo_qr(chrono::Datelike::year(&Utc::now()), id);
+    sqlx::query("UPDATE envios_paquete SET codigo_qr = ? WHERE id = ?")
+        .bind(&qr)
+        .bind(id)
+        .execute(conexion)
+        .await?;
+    Ok((id, qr))
+}
+
+/// Apunta un evento de trazabilidad en todos los paquetes de un envío (solo inserción, RF-25).
+/// `origen`: `app_repartidor`, `panel`, `punto_recogida`, `almacen`, `cinta` o `sistema`.
+pub async fn apuntar_evento_envio(
+    conexion: &mut MySqlConnection,
+    envio_id: u64,
+    estado: &str,
+    origen: &str,
+    usuario_id: Option<u64>,
+    observaciones: Option<&str>,
+) -> Resultado<()> {
+    sqlx::query(
+        "INSERT INTO envios_evento (paquete_id, estado_codigo, momento, origen, usuario_id, \
+          observaciones) \
+         SELECT id, ?, UTC_TIMESTAMP(3), ?, ?, ? FROM envios_paquete WHERE envio_id = ?",
+    )
+    .bind(estado)
+    .bind(origen)
+    .bind(usuario_id)
+    .bind(observaciones)
+    .bind(envio_id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+/// Envío guardado, con los datos de su primer paquete.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaEnvio {
+    pub id: u64,
+    pub codigo_seguimiento: String,
+    pub etiqueta: String,
+    pub cliente_id: Option<u64>,
+    pub pedido_id: Option<u64>,
+    pub remitente_nombre: String,
+    pub direccion_origen_id: Option<u64>,
+    pub destinatario_nombre: String,
+    pub destinatario_telefono: Option<String>,
+    pub destinatario_email: Option<String>,
+    pub direccion_destino_id: Option<u64>,
+    pub precio_cent: Option<i64>,
+    pub moneda: String,
+    pub pagado: bool,
+    pub estado_codigo: String,
+    pub fecha_estimada: Option<NaiveDate>,
+    pub entregado_en: Option<DateTime<Utc>>,
+    pub creado_en: DateTime<Utc>,
+    pub actualizado_en: Option<DateTime<Utc>>,
+    pub tipo_paquete: Option<String>,
+    pub peso_g: Option<u32>,
+    pub codigo_qr: Option<String>,
+}
+
+const SELECT_ENVIO: &str = "SELECT e.id, e.codigo_seguimiento, CAST(e.etiqueta AS CHAR) AS etiqueta, \
+     e.cliente_id, e.pedido_id, e.remitente_nombre, e.direccion_origen_id, e.destinatario_nombre, \
+     e.destinatario_telefono, e.destinatario_email, e.direccion_destino_id, e.precio_cent, \
+     e.moneda, e.pagado, e.estado_codigo, e.fecha_estimada, e.entregado_en, e.creado_en, \
+     e.actualizado_en, \
+     (SELECT t.codigo FROM envios_paquete p JOIN envios_tipo_paquete t ON t.id = p.tipo_paquete_id \
+        WHERE p.envio_id = e.id ORDER BY p.id LIMIT 1) AS tipo_paquete, \
+     (SELECT p.peso_g FROM envios_paquete p WHERE p.envio_id = e.id ORDER BY p.id LIMIT 1) AS peso_g, \
+     (SELECT p.codigo_qr FROM envios_paquete p WHERE p.envio_id = e.id ORDER BY p.id LIMIT 1) AS codigo_qr \
+     FROM envios_envio e";
+
+/// Un envío por su identificador; con `bloquear`, la fila queda bloqueada.
+pub async fn envio_por_id(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    bloquear: bool,
+) -> Resultado<Option<FilaEnvio>> {
+    let mut consulta = QueryBuilder::new(SELECT_ENVIO);
+    consulta.push(" WHERE e.id = ").push_bind(id);
+    if bloquear {
+        consulta.push(" FOR UPDATE");
+    }
+    Ok(consulta
+        .build_query_as::<FilaEnvio>()
+        .fetch_optional(conexion)
+        .await?)
+}
+
+/// Un envío por su código de seguimiento.
+pub async fn envio_por_codigo(
+    conexion: &mut MySqlConnection,
+    codigo: &str,
+) -> Resultado<Option<FilaEnvio>> {
+    let mut consulta = QueryBuilder::new(SELECT_ENVIO);
+    consulta
+        .push(" WHERE e.codigo_seguimiento = ")
+        .push_bind(codigo.to_string());
+    Ok(consulta
+        .build_query_as::<FilaEnvio>()
+        .fetch_optional(conexion)
+        .await?)
+}
+
+/// Filtros del listado de envíos.
+#[derive(Debug, Clone, Default)]
+pub struct FiltroEnvios<'a> {
+    pub cliente_id: Option<u64>,
+    pub etiqueta: Option<&'a str>,
+    pub estado: Option<&'a str>,
+    /// Patrón `LIKE` ya escapado: código de seguimiento, remitente o destinatario.
+    pub patron: Option<&'a str>,
+    pub limite: u32,
+    pub desplazamiento: u64,
+}
+
+fn condiciones_envios(consulta: &mut QueryBuilder<sqlx::MySql>, f: &FiltroEnvios<'_>) {
+    consulta.push(" WHERE 1 = 1");
+    if let Some(c) = f.cliente_id {
+        consulta.push(" AND e.cliente_id = ").push_bind(c);
+    }
+    if let Some(et) = f.etiqueta {
+        consulta
+            .push(" AND e.etiqueta = ")
+            .push_bind(et.to_string());
+    }
+    if let Some(es) = f.estado {
+        consulta
+            .push(" AND e.estado_codigo = ")
+            .push_bind(es.to_string());
+    }
+    if let Some(p) = f.patron {
+        consulta
+            .push(" AND (e.codigo_seguimiento LIKE ")
+            .push_bind(p.to_string())
+            .push(" OR e.remitente_nombre LIKE ")
+            .push_bind(p.to_string())
+            .push(" OR e.destinatario_nombre LIKE ")
+            .push_bind(p.to_string())
+            .push(")");
+    }
+}
+
+/// Página de envíos, del más reciente al más antiguo, y el total del filtro.
+pub async fn listar_envios(
+    conexion: &mut MySqlConnection,
+    f: &FiltroEnvios<'_>,
+) -> Resultado<(Vec<FilaEnvio>, u64)> {
+    let mut cuenta = QueryBuilder::new("SELECT COUNT(*) FROM envios_envio e");
+    condiciones_envios(&mut cuenta, f);
+    let (total,): (i64,) = cuenta.build_query_as().fetch_one(&mut *conexion).await?;
+    let mut consulta = QueryBuilder::new(SELECT_ENVIO);
+    condiciones_envios(&mut consulta, f);
+    consulta
+        .push(" ORDER BY e.creado_en DESC, e.id DESC LIMIT ")
+        .push_bind(f.limite)
+        .push(" OFFSET ")
+        .push_bind(f.desplazamiento);
+    let filas = consulta
+        .build_query_as::<FilaEnvio>()
+        .fetch_all(conexion)
+        .await?;
+    Ok((filas, u64::try_from(total).unwrap_or(0)))
+}
+
+/// Cambia el estado de un envío y de todos sus paquetes.
+pub async fn cambiar_estado_envio(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    estado: &str,
+    entregado: bool,
+    actualizado_por: u64,
+) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE envios_envio SET estado_codigo = ?, \
+         entregado_en = IF(?, UTC_TIMESTAMP(3), entregado_en), \
+         actualizado_en = UTC_TIMESTAMP(3), actualizado_por = ? WHERE id = ?",
+    )
+    .bind(estado)
+    .bind(entregado)
+    .bind(actualizado_por)
+    .bind(id)
+    .execute(&mut *conexion)
+    .await?;
+    sqlx::query(
+        "UPDATE envios_paquete SET estado_codigo = ?, actualizado_en = UTC_TIMESTAMP(3), \
+         actualizado_por = ? WHERE envio_id = ?",
+    )
+    .bind(estado)
+    .bind(actualizado_por)
+    .bind(id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+/// Marca un envío como pagado (copia del pago confirmado, **[PROVISIONAL] PI-112**).
+pub async fn marcar_envio_pagado(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    actualizado_por: u64,
+) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE envios_envio SET pagado = TRUE, actualizado_en = UTC_TIMESTAMP(3), \
+         actualizado_por = ? WHERE id = ?",
+    )
+    .bind(actualizado_por)
+    .bind(id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+/// Paso de la trazabilidad de un envío (el de su primer paquete).
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaEventoEnvio {
+    pub estado_codigo: String,
+    pub momento: DateTime<Utc>,
+    pub origen: String,
+    pub usuario_id: Option<u64>,
+    pub observaciones: Option<String>,
+}
+
+/// Trazabilidad de un envío, del paso más antiguo al más reciente.
+pub async fn eventos_de_envio(
+    conexion: &mut MySqlConnection,
+    envio_id: u64,
+) -> Resultado<Vec<FilaEventoEnvio>> {
+    Ok(sqlx::query_as::<_, FilaEventoEnvio>(
+        "SELECT v.estado_codigo, v.momento, CAST(v.origen AS CHAR) AS origen, v.usuario_id, \
+         v.observaciones FROM envios_evento v \
+         WHERE v.paquete_id = (SELECT MIN(p.id) FROM envios_paquete p WHERE p.envio_id = ?) \
+         ORDER BY v.momento, v.id",
+    )
+    .bind(envio_id)
+    .fetch_all(conexion)
+    .await?)
+}

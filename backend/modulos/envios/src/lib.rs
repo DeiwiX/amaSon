@@ -1,6 +1,7 @@
 //! Módulo de envíos: órdenes de envío de Logística (HU-17, HU-20, RL2 §4, RF-25, RF-26).
 //!
-//! Estado: **órdenes de envío del Marketplace** [PROPUESTA · RL2]. Al confirmar una compra en el
+//! Estado: **órdenes de envío del Marketplace** y **envíos de particulares** ([`particulares`],
+//! HU-87) [PROPUESTA · RL2]. Al confirmar una compra en el
 //! Marketplace se crea sola una orden de envío con el origen de la mercancía, el destino y el
 //! plazo (RL2 §4, [`interfaz::crear_orden`]); Logística la ve en su bandeja y le cambia el estado
 //! (admisión, preparación, transporte, reparto y entrega), cada cambio queda en el historial
@@ -29,8 +30,10 @@
 
 pub mod catalogo;
 pub mod dominio;
+pub mod envio;
 pub mod interfaz;
 pub mod ordenes;
+pub mod particulares;
 pub mod repositorio;
 pub mod seguimiento;
 pub mod servicio;
@@ -72,6 +75,8 @@ pub mod permiso {
     pub const ORDENES_VER: &str = "envios.ordenes_ver";
     /// Cambiar el estado de las órdenes de envío: admisión, transporte, ruteo y entrega (RF-143, RF-144).
     pub const ORDENES_GESTIONAR: &str = "envios.ordenes_gestionar";
+    /// Contratar envíos desde el portal de Logística (RF-19, RL2 §3) [PROPUESTA · RL2].
+    pub const MIS_ENVIOS_CONTRATAR: &str = "envios.mis_envios_contratar";
 }
 
 /// Módulo «Envíos».
@@ -90,12 +95,13 @@ impl Modulo for ModuloEnvios {
             codigo: CODIGO,
             nombre: "Envíos",
             version: Version::new(0, 1, 0),
-            // Las de las claves foráneas de sus tablas (pedido, almacén, dirección, usuario) y
-            // notif para los avisos al cliente.
+            // Las de las claves foráneas de sus tablas (pedido, almacén, dirección, punto de
+            // recogida, usuario) y notif para los avisos al cliente.
             dependencias: vec![
                 dependencia("ident"),
                 dependencia("notif"),
                 dependencia("terceros"),
+                dependencia("puntos"),
                 dependencia("almacen"),
                 dependencia("pedidos"),
             ],
@@ -139,6 +145,10 @@ impl Modulo for ModuloEnvios {
                     permiso::ORDENES_GESTIONAR,
                     "Cambiar el estado de las órdenes de envío: admisión, transporte, ruteo y entrega (RF-143, RF-144)",
                 ),
+                Permiso::new(
+                    permiso::MIS_ENVIOS_CONTRATAR,
+                    "Contratar envíos desde el portal de Logística (RF-19, RL2 §3)",
+                ),
             ],
         }
     }
@@ -163,6 +173,9 @@ mod pruebas {
             .registrar(terceros::ModuloTerceros)
             .expect("dependencia");
         registro
+            .registrar(puntos::ModuloPuntos)
+            .expect("dependencia");
+        registro
             .registrar(::catalogo::ModuloCatalogo)
             .expect("dependencia");
         registro
@@ -178,20 +191,21 @@ mod pruebas {
                 "notif".to_string(),
                 "docs".to_string(),
                 "terceros".to_string(),
+                "puntos".to_string(),
                 "catalogo".to_string(),
                 "almacen".to_string(),
                 "pedidos".to_string(),
                 CODIGO.to_string(),
             ])
             .expect("dependencias y permisos bien formados");
-        assert_eq!(activos.len(), 8);
+        assert_eq!(activos.len(), 9);
         let declarados: Vec<&str> = ModuloEnvios
             .descriptor()
             .permisos
             .iter()
             .map(|p| p.codigo)
             .collect();
-        assert_eq!(declarados.len(), 12);
+        assert_eq!(declarados.len(), 13);
         assert!(
             catalogo::CONCESIONES
                 .iter()

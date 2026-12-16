@@ -7458,6 +7458,631 @@
         ]
       }
     },
+    "/api/v1/envios/cotizacion": {
+      "post": {
+        "tags": [
+          "envios"
+        ],
+        "summary": "Cotiza un envío a domicilio sin contratarlo (público; RL2 §3, RF-24, RF-28) **[PROVISIONAL ·\nPI-15, PI-31]**.",
+        "operationId": "cotizar",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionCotizacionApi"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Precio y fecha estimada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CotizacionApi"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Tipo, peso o código postal no válidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas desde la misma IP",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/envios/envios": {
+      "get": {
+        "tags": [
+          "envios"
+        ],
+        "summary": "Bandeja de envíos de Logística (permiso `envios.envios_ver`; HU-39).",
+        "operationId": "listar_envios",
+        "parameters": [
+          {
+            "name": "pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "tam",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "etiqueta",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/EtiquetaApi"
+            }
+          },
+          {
+            "name": "estado",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/EstadoEnvioApi"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Texto contenido en el código de seguimiento, el remitente o el destinatario.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página de envíos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginaEnvios"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Página, tamaño o búsqueda fuera de rango",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/envios/envios/{id}": {
+      "get": {
+        "tags": [
+          "envios"
+        ],
+        "summary": "Ficha de un envío para Logística (permiso `envios.envios_ver`; RF-25).",
+        "operationId": "consultar_envio",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador del envío",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ficha",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FichaEnvioApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/envios/envios/{id}/estado": {
+      "post": {
+        "tags": [
+          "envios"
+        ],
+        "summary": "Cambia el estado de un envío (permiso `envios.envios_modificar`) y avisa al cliente\n(**[PROVISIONAL] PI-122**).",
+        "operationId": "cambiar_estado_envio",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador del envío",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionEstadoEnvio"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Ficha actualizada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FichaEnvioApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Transición no permitida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Estado inexistente o falta la nota",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/envios/mis-envios": {
+      "get": {
+        "tags": [
+          "envios"
+        ],
+        "summary": "Envíos del cliente que ha iniciado sesión (permiso `envios.mis_envios_ver`; RF-26, RF-70).",
+        "operationId": "mis_envios",
+        "parameters": [
+          {
+            "name": "pagina",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "tam",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sus envíos, del más reciente al más antiguo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginaEnvios"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "envios"
+        ],
+        "summary": "Contrata un envío a domicilio (permiso `envios.mis_envios_contratar`; RF-19, HU-87)\n**[PROPUESTA · RL2]**. Queda pendiente de pago (pago simulado, **[PROVISIONAL] PI-112**).",
+        "operationId": "contratar_envio",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionEnvioApi"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Envío contratado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FichaEnvioApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "La cuenta no tiene ficha de cliente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/envios/mis-envios/{id}": {
+      "get": {
+        "tags": [
+          "envios"
+        ],
+        "summary": "Ficha de un envío propio (permiso `envios.mis_envios_ver`).",
+        "operationId": "mi_envio",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador del envío",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ficha del envío",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FichaEnvioApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es suyo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/envios/mis-envios/{id}/pago": {
+      "post": {
+        "tags": [
+          "envios"
+        ],
+        "summary": "Paga un envío propio con el pago simulado (**[PROVISIONAL] PI-112, RNF-18**: sin pasarela).",
+        "operationId": "pagar_mi_envio",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador del envío",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pagado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FichaEnvioApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es suyo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya estaba pagado o está cancelado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/envios/ordenes": {
       "get": {
         "tags": [
@@ -7758,6 +8383,58 @@
         ]
       }
     },
+    "/api/v1/envios/seguimiento-envio/{codigo_seguimiento}": {
+      "get": {
+        "tags": [
+          "envios"
+        ],
+        "summary": "Seguimiento público de un envío por su código, sin sesión (RN-11). Sin datos personales.",
+        "operationId": "seguimiento_envio",
+        "parameters": [
+          {
+            "name": "codigo_seguimiento",
+            "in": "path",
+            "description": "Código de seguimiento (`AMS-2026-000123`)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Estado del envío",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeguimientoEnvioApi"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas consultas desde la misma IP",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/envios/seguimiento/{numero_pedido}": {
       "get": {
         "tags": [
@@ -7813,6 +8490,30 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/envios/tipos-paquete": {
+      "get": {
+        "tags": [
+          "envios"
+        ],
+        "summary": "Tipos de paquete que se pueden contratar, con su precio desde (público; RF-23)\n**[PROPUESTA · RL2]**.",
+        "operationId": "tipos_paquete",
+        "responses": {
+          "200": {
+            "description": "Tipos de paquete de alta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TipoPaqueteApi"
+                  }
                 }
               }
             }
@@ -15562,6 +16263,40 @@
           }
         }
       },
+      "CotizacionApi": {
+        "type": "object",
+        "description": "Precio y fecha estimada (RF-24, RF-28).",
+        "required": [
+          "tipo_paquete",
+          "peso_g",
+          "precio",
+          "dias_laborables",
+          "fecha_estimada"
+        ],
+        "properties": {
+          "dias_laborables": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "fecha_estimada": {
+            "type": "string",
+            "description": "AAAA-MM-DD.",
+            "example": "2026-12-18"
+          },
+          "peso_g": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "precio": {
+            "$ref": "#/components/schemas/ImporteApi"
+          },
+          "tipo_paquete": {
+            "type": "string"
+          }
+        }
+      },
       "Creado": {
         "type": "object",
         "description": "Elemento recién creado.",
@@ -15610,6 +16345,30 @@
           },
           "nombre": {
             "type": "string"
+          }
+        }
+      },
+      "DestinatarioApi": {
+        "type": "object",
+        "description": "Persona que recibe.",
+        "required": [
+          "nombre"
+        ],
+        "properties": {
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "telefono": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -15709,6 +16468,77 @@
           "provincia": {
             "type": "string",
             "example": "Madrid"
+          }
+        }
+      },
+      "DireccionEnvioApi": {
+        "type": "object",
+        "description": "Dirección de un envío.",
+        "required": [
+          "linea1",
+          "codigo_postal",
+          "localidad",
+          "provincia",
+          "pais"
+        ],
+        "properties": {
+          "codigo_postal": {
+            "type": "string"
+          },
+          "linea1": {
+            "type": "string"
+          },
+          "linea2": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "localidad": {
+            "type": "string"
+          },
+          "pais": {
+            "type": "string"
+          },
+          "provincia": {
+            "type": "string"
+          }
+        }
+      },
+      "DireccionNuevaApi": {
+        "type": "object",
+        "description": "Dirección escrita en el formulario.",
+        "required": [
+          "linea1",
+          "codigo_postal",
+          "localidad",
+          "provincia"
+        ],
+        "properties": {
+          "codigo_postal": {
+            "type": "string"
+          },
+          "linea1": {
+            "type": "string"
+          },
+          "linea2": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "localidad": {
+            "type": "string"
+          },
+          "pais": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ISO de dos letras; `ES` si no se indica."
+          },
+          "provincia": {
+            "type": "string"
           }
         }
       },
@@ -15835,6 +16665,128 @@
           }
         }
       },
+      "EnvioApi": {
+        "type": "object",
+        "description": "Envío (listados).",
+        "required": [
+          "id",
+          "codigo_seguimiento",
+          "etiqueta",
+          "remitente_nombre",
+          "destinatario_nombre",
+          "pagado",
+          "estado",
+          "creado_en",
+          "actualizado_en"
+        ],
+        "properties": {
+          "actualizado_en": {
+            "type": "string"
+          },
+          "codigo_qr": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "QR del paquete (`PAQ-2026-000123`)."
+          },
+          "codigo_seguimiento": {
+            "type": "string",
+            "description": "`AMS-2026-000123` (RN-11)."
+          },
+          "creado_en": {
+            "type": "string"
+          },
+          "destinatario_email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "destinatario_nombre": {
+            "type": "string"
+          },
+          "destinatario_telefono": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "destino": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DireccionEnvioApi"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "entregado_en": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "estado": {
+            "$ref": "#/components/schemas/EstadoEnvioApi"
+          },
+          "etiqueta": {
+            "$ref": "#/components/schemas/EtiquetaApi"
+          },
+          "fecha_estimada": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "AAAA-MM-DD."
+          },
+          "id": {
+            "type": "string"
+          },
+          "pagado": {
+            "type": "boolean",
+            "description": "Pago simulado [PROVISIONAL · PI-112, RNF-18]."
+          },
+          "peso_g": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "precio": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ImporteApi"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recogida": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DireccionEnvioApi"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "remitente_nombre": {
+            "type": "string"
+          },
+          "tipo_paquete": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "EstadoBuzonApi": {
         "type": "string",
         "description": "Estado de un buzón.",
@@ -15842,6 +16794,20 @@
           "activo",
           "suspendido",
           "baja"
+        ]
+      },
+      "EstadoEnvioApi": {
+        "type": "string",
+        "description": "Estado de un envío (**[PROVISIONAL] PI-122**).",
+        "enum": [
+          "solicitado",
+          "recogido",
+          "en_almacen",
+          "en_transito",
+          "en_reparto",
+          "entregado",
+          "incidencia",
+          "cancelado"
         ]
       },
       "EstadoOrdenApi": {
@@ -15868,6 +16834,15 @@
           "recibido",
           "problema",
           "cancelado"
+        ]
+      },
+      "EtiquetaApi": {
+        "type": "string",
+        "description": "Etiqueta del envío (PI-14).",
+        "enum": [
+          "comercial",
+          "particular",
+          "devolucion"
         ]
       },
       "EventoOrdenApi": {
@@ -15966,6 +16941,28 @@
             "minimum": 0
           }
         }
+      },
+      "FichaEnvioApi": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EnvioApi"
+          },
+          {
+            "type": "object",
+            "required": [
+              "pasos"
+            ],
+            "properties": {
+              "pasos": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/PasoEnvioApi"
+                }
+              }
+            }
+          }
+        ],
+        "description": "Ficha de un envío con su trazabilidad."
       },
       "FichaOrdenApi": {
         "allOf": [
@@ -17070,6 +18067,39 @@
           }
         }
       },
+      "PaginaEnvios": {
+        "type": "object",
+        "description": "Página de envíos.",
+        "required": [
+          "datos",
+          "pagina",
+          "tam",
+          "total"
+        ],
+        "properties": {
+          "datos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EnvioApi"
+            }
+          },
+          "pagina": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "tam": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
       "PaginaEscaparate": {
         "type": "object",
         "description": "Página del escaparate.",
@@ -17663,6 +18693,34 @@
           }
         }
       },
+      "PasoEnvioApi": {
+        "type": "object",
+        "description": "Paso de la trazabilidad (RF-25).",
+        "required": [
+          "estado",
+          "momento"
+        ],
+        "properties": {
+          "estado": {
+            "$ref": "#/components/schemas/EstadoEnvioApi"
+          },
+          "momento": {
+            "type": "string"
+          },
+          "observaciones": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "usuario_nombre": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "PasoPublicoApi": {
         "type": "object",
         "description": "Paso del historial que ve cualquiera (sin notas internas).",
@@ -17677,6 +18735,22 @@
           "momento": {
             "type": "string",
             "description": "ISO 8601, UTC."
+          }
+        }
+      },
+      "PasoPublicoEnvioApi": {
+        "type": "object",
+        "description": "Paso que ve cualquiera.",
+        "required": [
+          "estado",
+          "momento"
+        ],
+        "properties": {
+          "estado": {
+            "$ref": "#/components/schemas/EstadoEnvioApi"
+          },
+          "momento": {
+            "type": "string"
           }
         }
       },
@@ -18192,6 +19266,43 @@
           }
         }
       },
+      "PeticionCotizacionApi": {
+        "type": "object",
+        "description": "Lo que se pide para cotizar.",
+        "required": [
+          "tipo_paquete",
+          "peso_g",
+          "codigo_postal_origen",
+          "codigo_postal_destino"
+        ],
+        "properties": {
+          "codigo_postal_destino": {
+            "type": "string",
+            "example": "28001"
+          },
+          "codigo_postal_origen": {
+            "type": "string",
+            "example": "29001"
+          },
+          "pais_destino": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ISO de dos letras; `ES` si no se indica."
+          },
+          "peso_g": {
+            "type": "integer",
+            "format": "int32",
+            "example": 1500,
+            "minimum": 0
+          },
+          "tipo_paquete": {
+            "type": "string",
+            "example": "PAQ_PEQ"
+          }
+        }
+      },
       "PeticionCuenta": {
         "type": "object",
         "description": "Cuenta de comercio que se vincula a un punto.",
@@ -18251,6 +19362,51 @@
           }
         }
       },
+      "PeticionEnvioApi": {
+        "type": "object",
+        "description": "Envío que contrata un particular (HU-87).",
+        "required": [
+          "tipo_paquete",
+          "peso_g",
+          "destinatario",
+          "destino"
+        ],
+        "properties": {
+          "destinatario": {
+            "$ref": "#/components/schemas/DestinatarioApi"
+          },
+          "destino": {
+            "$ref": "#/components/schemas/DireccionNuevaApi"
+          },
+          "direccion_recogida_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Dirección de recogida de su libreta, como texto. Si no se da, se usa `recogida` y, si\ntampoco, su dirección de envío preferida."
+          },
+          "peso_g": {
+            "type": "integer",
+            "format": "int32",
+            "example": 1500,
+            "minimum": 0
+          },
+          "recogida": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DireccionNuevaApi"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tipo_paquete": {
+            "type": "string",
+            "example": "PAQ_PEQ"
+          }
+        }
+      },
       "PeticionEstadoBuzon": {
         "type": "object",
         "description": "Cambio de estado de un buzón.",
@@ -18260,6 +19416,26 @@
         "properties": {
           "estado": {
             "$ref": "#/components/schemas/EstadoBuzonApi"
+          }
+        }
+      },
+      "PeticionEstadoEnvio": {
+        "type": "object",
+        "description": "Cambio de estado de un envío.",
+        "required": [
+          "estado"
+        ],
+        "properties": {
+          "estado": {
+            "type": "string",
+            "example": "recogido"
+          },
+          "nota": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Hasta 255 caracteres; obligatoria al abrir una incidencia."
           }
         }
       },
@@ -20491,6 +21667,43 @@
           }
         }
       },
+      "SeguimientoEnvioApi": {
+        "type": "object",
+        "description": "Seguimiento público de un envío (RN-11).",
+        "required": [
+          "codigo_seguimiento",
+          "estado",
+          "codigo_postal",
+          "localidad",
+          "pasos"
+        ],
+        "properties": {
+          "codigo_postal": {
+            "type": "string"
+          },
+          "codigo_seguimiento": {
+            "type": "string"
+          },
+          "estado": {
+            "$ref": "#/components/schemas/EstadoEnvioApi"
+          },
+          "fecha_estimada": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "localidad": {
+            "type": "string"
+          },
+          "pasos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PasoPublicoEnvioApi"
+            }
+          }
+        }
+      },
       "SolicitudApi": {
         "type": "object",
         "description": "Solicitud de colaboración.",
@@ -20749,6 +21962,66 @@
           "inventario",
           "merma"
         ]
+      },
+      "TipoPaqueteApi": {
+        "type": "object",
+        "description": "Tipo de paquete que se puede contratar (RF-23) [PROVISIONAL · PI-15].",
+        "required": [
+          "codigo",
+          "nombre"
+        ],
+        "properties": {
+          "alto_max_mm": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "ancho_max_mm": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "codigo": {
+            "type": "string",
+            "example": "PAQ_PEQ"
+          },
+          "largo_max_mm": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "peso_max_g": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "precio_desde": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ImporteApi",
+                "description": "Precio más bajo de sus tramos a domicilio; vacío si no tiene tarifa."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
       },
       "TipoSesionApi": {
         "type": "string",
@@ -21185,7 +22458,7 @@
     },
     {
       "name": "envios",
-      "description": "Órdenes de envío de Logística y seguimiento público por número de pedido [PROPUESTA · RL2] (propuesta, ADR-0010)"
+      "description": "Órdenes de envío de Logística, envíos de particulares (cotizar, contratar, bandeja) y seguimiento público [PROPUESTA · RL2] (propuesta, ADR-0010)"
     },
     {
       "name": "marketplace",

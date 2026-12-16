@@ -32,6 +32,7 @@ pub fn rutas(limites: &LimitesPeticiones) -> Router<EstadoApp> {
             "/seguimiento/{numero_pedido}",
             get(seguimiento_publico.layer(limite_seguimiento)),
         )
+        .merge(crate::envios_particulares::rutas(limites))
 }
 
 fn servicio(estado: &EstadoApp) -> ServicioEnvios {

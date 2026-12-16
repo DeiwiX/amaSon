@@ -17,6 +17,7 @@ pub mod cors;
 pub mod denegados;
 pub mod docs;
 pub mod envios;
+pub mod envios_particulares;
 pub mod error;
 pub mod estado;
 pub mod eventos;

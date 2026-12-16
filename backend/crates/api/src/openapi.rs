@@ -9,6 +9,7 @@ use crate::contenidos;
 use crate::correo;
 use crate::docs;
 use crate::envios;
+use crate::envios_particulares;
 use crate::error::Problema;
 use crate::estado::InfoModulo;
 use crate::eventos;
@@ -227,7 +228,17 @@ impl Modify for Seguridad {
         envios::listar_ordenes,
         envios::consultar_orden,
         envios::cambiar_estado_orden,
-        envios::seguimiento_publico
+        envios::seguimiento_publico,
+        envios_particulares::tipos_paquete,
+        envios_particulares::cotizar,
+        envios_particulares::contratar_envio,
+        envios_particulares::mis_envios,
+        envios_particulares::mi_envio,
+        envios_particulares::pagar_mi_envio,
+        envios_particulares::listar_envios,
+        envios_particulares::consultar_envio,
+        envios_particulares::cambiar_estado_envio,
+        envios_particulares::seguimiento_envio
     ),
     components(schemas(RespuestaSalud, InfoModulo, Problema, contenidos::ImagenContenido, eventos::MensajeEvento)),
     modifiers(&Seguridad),
@@ -243,7 +254,7 @@ impl Modify for Seguridad {
         (name = "catalogo", description = "Catálogo de artículos: fichas, proveedores de cada artículo y tipos de impuesto (propuesta, ADR-0010)"),
         (name = "pedidos", description = "Pedidos comerciales desde la gestión y pedidos propios del panel del cliente (propuesta, ADR-0010)"),
         (name = "almacen", description = "Almacenes y ubicaciones, existencias, movimientos y alertas de existencias bajas (propuesta, ADR-0010)"),
-        (name = "envios", description = "Órdenes de envío de Logística y seguimiento público por número de pedido [PROPUESTA · RL2] (propuesta, ADR-0010)"),
+        (name = "envios", description = "Órdenes de envío de Logística, envíos de particulares (cotizar, contratar, bandeja) y seguimiento público [PROPUESTA · RL2] (propuesta, ADR-0010)"),
         (name = "marketplace", description = "Escaparate público y compras del cliente en el Marketplace [PROPUESTA · RL2] (propuesta, ADR-0010)")
     )
 )]

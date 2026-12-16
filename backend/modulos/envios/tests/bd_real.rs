@@ -31,6 +31,9 @@ async fn migra_y_siembra_permisos_y_concesiones() {
         .registrar(terceros::ModuloTerceros)
         .expect("dependencia");
     registro
+        .registrar(puntos::ModuloPuntos)
+        .expect("dependencia");
+    registro
         .registrar(catalogo::ModuloCatalogo)
         .expect("dependencia");
     registro.registrar(notif::ModuloNotif).expect("dependencia");
@@ -47,6 +50,7 @@ async fn migra_y_siembra_permisos_y_concesiones() {
             "docs".to_string(),
             "notif".to_string(),
             "terceros".to_string(),
+            "puntos".to_string(),
             catalogo::CODIGO.to_string(),
             "almacen".to_string(),
             pedidos::CODIGO.to_string(),
@@ -65,10 +69,19 @@ async fn migra_y_siembra_permisos_y_concesiones() {
     .fetch_all(&pool)
     .await
     .expect("tablas");
-    let esperadas: BTreeSet<String> = ["envios_orden", "envios_orden_evento"]
-        .iter()
-        .map(|t| t.to_string())
-        .collect();
+    let esperadas: BTreeSet<String> = [
+        "envios_orden",
+        "envios_orden_evento",
+        "envios_tipo_paquete",
+        "envios_tarifa",
+        "envios_estado",
+        "envios_envio",
+        "envios_paquete",
+        "envios_evento",
+    ]
+    .iter()
+    .map(|t| t.to_string())
+    .collect();
     assert_eq!(
         tablas.into_iter().map(|t| t.0).collect::<BTreeSet<_>>(),
         esperadas
