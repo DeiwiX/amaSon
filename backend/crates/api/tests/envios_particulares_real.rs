@@ -304,7 +304,11 @@ async fn un_particular_cotiza_contrata_paga_y_logistica_lo_entrega() {
     assert_eq!(r.status, StatusCode::FORBIDDEN);
     let r = e.pedir(Method::GET, tarifas, Some(&jefe), None).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
-    assert!(r.cuerpo.as_array().expect("lista").len() >= 6, "{}", r.cuerpo);
+    assert!(
+        r.cuerpo.as_array().expect("lista").len() >= 6,
+        "{}",
+        r.cuerpo
+    );
     let tramo = |desde: u32, hasta: Option<u32>, precio: i64| {
         json!({
             "tipo_paquete": "PAQ_GRA",

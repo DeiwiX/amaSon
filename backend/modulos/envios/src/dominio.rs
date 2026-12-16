@@ -12,8 +12,8 @@ use nucleo::{ErrorNucleo, Resultado};
 
 /// De dónde sale la mercancía (RL2 §5, §6.2).
 ///
-/// **[PROVISIONAL] PI-120:** solo se guarda y se muestra; el ruteo real según el origen
-/// (cross-docking, recogida en el vendedor o expedición desde almacén propio) llega con HU-19.
+/// **[PROVISIONAL] PI-120:** de él y del almacén asignado sale el camino de salida
+/// ([`RutaSalida`]); el cálculo de rutas de reparto sigue en HU-19.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Origen {
     /// En un almacén propio de amaSón.
@@ -34,6 +34,40 @@ impl Origen {
 
     pub fn desde_texto(texto: &str) -> Option<Self> {
         Self::TODOS.into_iter().find(|o| o.como_texto() == texto)
+    }
+}
+
+/// Cómo sale la mercancía de una orden hacia el reparto (RL2 §6.2) **[PROVISIONAL · PI-120]**.
+///
+/// Regla provisional, hasta que se decida quién elige el camino (PI-120):
+/// - Mercancía en almacén propio → **expedición desde el almacén**.
+/// - Mercancía en el vendedor con almacén de amaSón asignado → **cross-docking**: se recoge en el
+///   vendedor, se consolida en el almacén y sale con el resto del reparto.
+/// - Mercancía en el vendedor sin almacén asignado (vendedores externos del Marketplace) →
+///   **recogida en el vendedor**: el repartidor la recoge en su local y la lleva al destino.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RutaSalida {
+    ExpedicionAlmacen,
+    CrossDocking,
+    RecogidaVendedor,
+}
+
+impl RutaSalida {
+    pub fn como_texto(self) -> &'static str {
+        match self {
+            RutaSalida::ExpedicionAlmacen => "expedicion_almacen",
+            RutaSalida::CrossDocking => "cross_docking",
+            RutaSalida::RecogidaVendedor => "recogida_vendedor",
+        }
+    }
+
+    /// Camino de salida según el origen del stock y el almacén asignado.
+    pub fn de(origen: Origen, almacen_id: Option<u64>) -> Self {
+        match (origen, almacen_id) {
+            (Origen::AlmacenPropio, _) => RutaSalida::ExpedicionAlmacen,
+            (Origen::Vendedor, Some(_)) => RutaSalida::CrossDocking,
+            (Origen::Vendedor, None) => RutaSalida::RecogidaVendedor,
+        }
     }
 }
 
@@ -383,5 +417,22 @@ mod pruebas {
         assert!(numero_pedido_valido("PED-2026-000123"));
         assert!(!numero_pedido_valido("PED' OR 1=1"));
         assert!(!numero_pedido_valido(""));
+    }
+
+    #[test]
+    fn la_ruta_de_salida_depende_del_origen_y_del_almacen() {
+        assert_eq!(
+            RutaSalida::de(Origen::AlmacenPropio, Some(1)),
+            RutaSalida::ExpedicionAlmacen
+        );
+        assert_eq!(
+            RutaSalida::de(Origen::Vendedor, Some(1)),
+            RutaSalida::CrossDocking
+        );
+        assert_eq!(
+            RutaSalida::de(Origen::Vendedor, None),
+            RutaSalida::RecogidaVendedor
+        );
+        assert_eq!(RutaSalida::CrossDocking.como_texto(), "cross_docking");
     }
 }

@@ -168,6 +168,10 @@ pub struct OrdenListado {
     pub origen: OrigenApi,
     /// Almacén propio de salida, como texto; vacío si la mercancía está en el vendedor.
     pub almacen_id: Option<String>,
+    /// Camino de salida: `expedicion_almacen`, `cross_docking` o `recogida_vendedor`
+    /// [PROVISIONAL · PI-120].
+    #[schema(example = "expedicion_almacen")]
+    pub ruta_salida: String,
     pub unidades: u32,
     pub destino: DestinoApi,
     /// Fecha comprometida de entrega (AAAA-MM-DD).
@@ -189,6 +193,9 @@ impl From<Orden> for OrdenListado {
             pedido_codigo: o.pedido_codigo,
             origen: o.origen.into(),
             almacen_id: o.almacen_id.map(|a| a.to_string()),
+            ruta_salida: envios::dominio::RutaSalida::de(o.origen, o.almacen_id)
+                .como_texto()
+                .to_string(),
             unidades: o.unidades,
             destino: o.destino.into(),
             plazo_entrega: o.plazo_entrega.to_string(),

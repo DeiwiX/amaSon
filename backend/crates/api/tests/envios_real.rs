@@ -263,6 +263,7 @@ async fn ordenes_de_envio_bandeja_de_logistica_y_seguimiento_por_http() {
     assert_eq!(fila["pedido_codigo"], pedido_codigo.as_str());
     assert_eq!(fila["origen"], "vendedor");
     assert_eq!(fila["almacen_id"], Value::Null);
+    assert_eq!(fila["ruta_salida"], "recogida_vendedor");
     assert_eq!(fila["unidades"], 3);
     assert_eq!(fila["destino"]["localidad"], "Málaga");
     assert_eq!(fila["plazo_entrega"], plazo.to_string());
