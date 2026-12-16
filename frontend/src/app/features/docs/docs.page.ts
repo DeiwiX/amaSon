@@ -1,7 +1,7 @@
 import { DatePipe, KeyValuePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { Observable } from 'rxjs';
+import { Observable, firstValueFrom } from 'rxjs';
 import { toApiError } from '../../core/api/api-error';
 import { DEPARTMENT_NAMES } from '../../core/auth/auth.models';
 import { AuthService } from '../../core/auth/auth.service';
@@ -11,6 +11,8 @@ import { BarraSuperior } from '../../shared/barra-superior';
 import { Viewport } from '../../shared/viewport';
 import { PackageService } from '../package/package.service';
 import { AccionDoc, departamentosParaCrear, puedeDoc } from './docs-permisos';
+import { DocVisor, DocsVisor } from './visor/docs-visor';
+import { EDITABLES, claseDe } from './visor/clase';
 import {
   Carpeta,
   CarpetaFicha,
@@ -40,7 +42,9 @@ interface Confirmacion {
  * Gestión documental (RF-02, RF-102, RF-103, RF-106, RF-108, RN-24). Se navega por carpetas, que
  * son de un departamento (P-16); dentro se suben, descargan y versionan documentos (PI-92), se
  * buscan por nombre y tipo en todo lo que el usuario puede ver (RF-103) y lo borrado va a la
- * papelera, de donde se recupera durante una semana (PI-93). Nada se borra solo (RN-18): vaciar la
+ * papelera, de donde se recupera durante una semana (PI-93). Los documentos se ven y se editan
+ * dentro de la app (visor/, PI-92) y se suben también arrastrándolos a la carpeta abierta o, para una
+ * versión nueva, a su ficha. Nada se borra solo (RN-18): vaciar la
  * papelera o eliminar para siempre es manual y solo para quien tiene `docs.documentos_eliminar` (P-08).
  * Los botones salen según permiso y departamento; el servidor vuelve a comprobarlo todo (RNF-05).
  *
@@ -48,10 +52,12 @@ interface Confirmacion {
  */
 @Component({
   selector: 'app-docs-page',
-  imports: [Icon, SideNav, BarraSuperior, RouterLink, DatePipe, KeyValuePipe],
+  imports: [Icon, SideNav, BarraSuperior, RouterLink, DatePipe, KeyValuePipe, DocsVisor],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './docs.page.html',
   styleUrl: './docs.page.css',
+  // Un fichero soltado fuera de las zonas de subida no debe abrirse en la ventana de la app.
+  host: { '(window:dragover)': 'noAbrirFichero($event)', '(window:drop)': 'noAbrirFichero($event)' },
 })
 export class DocsPage {
   protected readonly auth = inject(AuthService);
@@ -89,6 +95,11 @@ export class DocsPage {
   protected readonly fieldErrors = signal<Record<string, string[]>>({});
   protected readonly formulario = signal<Formulario>(null);
   protected readonly confirmacion = signal<Confirmacion | null>(null);
+  /** Documento abierto en el visor, con la versión (si no es la actual) y si empieza editando. */
+  protected readonly visor = signal<{ doc: DocVisor; version?: number; editar: boolean } | null>(null);
+  /** Se está arrastrando un fichero sobre la carpeta (subir) o sobre la ficha (versión nueva). */
+  protected readonly arrastrando = signal<'carpeta' | 'ficha' | null>(null);
+  private capasArrastre = 0;
 
   // Campos de los formularios
   protected readonly nombreCarpeta = signal('');
@@ -108,6 +119,8 @@ export class DocsPage {
   protected readonly deptActual = computed(() => this.carpeta()?.departamento ?? null);
   protected readonly deptsCrear = computed(() => departamentosParaCrear(this.auth.user(), Object.keys(DEPARTMENT_NAMES)));
   protected readonly puedeEliminarAlgo = computed(() => this.auth.hasPermission('docs.documentos_eliminar'));
+  /** Se puede soltar ficheros en la carpeta abierta. */
+  protected readonly admiteArrastre = computed(() => this.vista() === 'carpetas' && !this.buscando() && !!this.carpeta() && this.puede('crear', this.deptActual()));
 
   private searchTimer: ReturnType<typeof setTimeout> | undefined;
   private ultimaCarpeta: string | null | undefined;
@@ -335,6 +348,119 @@ export class DocsPage {
     );
   }
 
+  // ---------------------------------------------------------------- Ver y editar (PI-92)
+
+  /** Se puede editar dentro de la app: Word, Excel, CSV o texto, con permiso de modificar. */
+  protected editable(d: { tipo_mime: string; nombre: string; departamento?: string | null }): boolean {
+    return EDITABLES.includes(claseDe(d.tipo_mime, d.nombre)) && this.puede('modificar', d.departamento);
+  }
+
+  protected ver(d: DocumentoListado, version?: number, editar = false): void {
+    this.visor.set({ doc: d, version: version === d.version_actual ? undefined : version, editar });
+  }
+
+  protected cerrarVisor(): void {
+    this.visor.set(null);
+  }
+
+  /** El visor ha guardado una versión nueva: se refrescan la ficha y la lista. */
+  protected trasGuardarEnVisor(): void {
+    this.recargarFicha();
+    this.cargarDocumentos();
+  }
+
+  // ---------------------------------------------------------------- Arrastrar y soltar
+
+  protected noAbrirFichero(e: DragEvent): void {
+    if (traeFicheros(e)) e.preventDefault();
+    if (e.type === 'drop') {
+      this.arrastrando.set(null);
+      this.capasArrastre = 0;
+    }
+  }
+
+  protected sobreArrastre(e: DragEvent, zona: 'carpeta' | 'ficha'): void {
+    if (!traeFicheros(e)) return;
+    const f = this.ficha();
+    const admite = zona === 'carpeta' ? this.admiteArrastre() : !!f && this.puede('modificar', f.departamento);
+    if (!admite) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+    if (e.type === 'dragenter') this.capasArrastre++;
+    this.arrastrando.set(zona);
+  }
+
+  protected salirArrastre(e: DragEvent): void {
+    if (!traeFicheros(e)) return;
+    this.capasArrastre = Math.max(0, this.capasArrastre - 1);
+    if (!this.capasArrastre) this.arrastrando.set(null);
+  }
+
+  protected soltar(e: DragEvent, zona: 'carpeta' | 'ficha'): void {
+    const zonaActiva = this.arrastrando();
+    this.arrastrando.set(null);
+    this.capasArrastre = 0;
+    if (!traeFicheros(e) || zonaActiva !== zona) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const { ficheros, carpetas } = ficherosSoltados(e);
+    if (carpetas) this.error.set('Las carpetas no se suben arrastrando: crea la carpeta y arrastra dentro sus ficheros.');
+    if (!ficheros.length) return;
+    const f = this.ficha();
+    if (zona === 'ficha' && f) {
+      if (ficheros.length > 1) {
+        this.error.set('Para una versión nueva suelta un solo fichero.');
+        return;
+      }
+      this.hacer(this.api.subirVersion(f.id, ficheros[0], 'Subida arrastrando el fichero'), 'Versión nueva subida', () => {
+        this.recargarFicha();
+        this.cargarDocumentos();
+      });
+      return;
+    }
+    this.subirVarios(ficheros);
+  }
+
+  /**
+   * Sube los ficheros soltados en la carpeta abierta, uno detrás de otro. Si ya hay un documento con
+   * el mismo nombre, se sube como versión nueva de ese (como hace el SFTP, RF-141), no se duplica.
+   */
+  private async subirVarios(ficheros: File[]): Promise<void> {
+    const c = this.carpeta();
+    if (!c) return;
+    this.busy.set(true);
+    this.error.set(null);
+    let nuevos = 0;
+    let versiones = 0;
+    const fallos: string[] = [];
+    for (const [i, f] of ficheros.entries()) {
+      this.aviso.set(ficheros.length > 1 ? `Subiendo ${i + 1} de ${ficheros.length}: ${f.name}…` : `Subiendo ${f.name}…`);
+      try {
+        if (!f.size) throw new Error('está vacío');
+        const mismos = await firstValueFrom(this.api.documentos({ carpeta_id: c.id, buscar: f.name, tam: 50 }));
+        const existente = mismos.datos.find((d) => d.nombre.toLocaleLowerCase('es') === f.name.toLocaleLowerCase('es'));
+        if (existente) {
+          await firstValueFrom(this.api.subirVersion(existente.id, f, 'Subida arrastrando el fichero'));
+          versiones++;
+        } else {
+          await firstValueFrom(this.api.subir({ carpeta_id: c.id, nombre: f.name }, f));
+          nuevos++;
+        }
+      } catch (e) {
+        const err = e instanceof Error && !('status' in e) ? e.message : toApiError(e).title;
+        fallos.push(`${f.name} (${err})`);
+      }
+    }
+    this.busy.set(false);
+    const partes = [nuevos ? `${nuevos} ${nuevos === 1 ? 'documento subido' : 'documentos subidos'}` : '', versiones ? `${versiones} ${versiones === 1 ? 'versión nueva' : 'versiones nuevas'} de documentos que ya estaban` : ''].filter(Boolean);
+    if (partes.length) this.avisar(partes.join(' y '));
+    else this.aviso.set(null);
+    if (fallos.length) this.error.set(`No se ha podido subir: ${fallos.join(', ')}`);
+    this.refrescar();
+    if (versiones) this.recargarFicha();
+  }
+
   // ---------------------------------------------------------------- Carpetas
 
   protected abrirFormulario(f: Formulario): void {
@@ -529,6 +655,33 @@ export class DocsPage {
       this.router.navigate(['/paquete']);
     });
   }
+}
+
+/** El arrastre trae ficheros (no texto ni un enlace). */
+function traeFicheros(e: DragEvent): boolean {
+  return !!e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files');
+}
+
+/** Ficheros soltados, sin las carpetas (que llegan como ficheros vacíos). */
+export function ficherosSoltados(e: DragEvent): { ficheros: File[]; carpetas: boolean } {
+  const dt = e.dataTransfer;
+  if (!dt) return { ficheros: [], carpetas: false };
+  const ficheros: File[] = [];
+  let carpetas = false;
+  const items = Array.from(dt.items ?? []);
+  if (items.length) {
+    for (const it of items) {
+      if (it.kind !== 'file') continue;
+      const entrada = it.webkitGetAsEntry?.();
+      if (entrada?.isDirectory) {
+        carpetas = true;
+        continue;
+      }
+      const f = it.getAsFile();
+      if (f) ficheros.push(f);
+    }
+  } else ficheros.push(...Array.from(dt.files));
+  return { ficheros, carpetas };
 }
 
 /** «Contrato.docx», 2 → «Contrato (v2).docx». */

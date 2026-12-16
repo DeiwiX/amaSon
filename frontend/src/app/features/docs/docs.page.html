@@ -17,7 +17,10 @@
     }
   </header>
 
-  <main>
+  <main (dragenter)="sobreArrastre($event, 'carpeta')" (dragover)="sobreArrastre($event, 'carpeta')" (dragleave)="salirArrastre($event)" (drop)="soltar($event, 'carpeta')">
+    @if (arrastrando() === 'carpeta') {
+      <div class="drop-over" aria-hidden="true"><app-icon name="send" [size]="28" /><span>Suelta aquí para subir a «{{ carpeta()?.nombre }}»</span></div>
+    }
     @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
     @if (aviso() && !error()) { <p class="ok" role="status">{{ aviso() }}</p> }
 
@@ -113,6 +116,7 @@
             <div class="row">
               <label class="field wide" [class.invalid]="fieldErrors()['fichero']">Fichero
                 <input #fileInput type="file" (change)="elegirFichero(fileInput)">
+                <span class="hint">También puedes arrastrar ficheros a la carpeta: se suben con su nombre.</span>
                 @if (fieldErrors()['fichero']?.[0]; as e) { <span class="err">{{ e }}</span> }
               </label>
               <label class="field wide" [class.invalid]="fieldErrors()['nombre']">Nombre en la aplicación
@@ -157,6 +161,7 @@
 
       @if (carpeta() || buscando()) {
         <section class="card anim-fade-up" aria-labelledby="docs-h" [attr.aria-busy]="loading()">
+          @if (admiteArrastre()) { <p class="drop-hint"><app-icon name="send" [size]="14" />Arrastra ficheros aquí para subirlos</p> }
           <h2 id="docs-h">{{ total() }} {{ total() === 1 ? 'documento' : 'documentos' }}{{ buscando() ? (total() === 1 ? ' encontrado' : ' encontrados') : '' }}</h2>
           @if (!loading() && !documentos().length) {
             <p class="empty">{{ buscando() ? 'Ningún documento cumple la búsqueda.' : 'Esta carpeta no tiene documentos.' }}</p>
@@ -166,7 +171,7 @@
                 <thead><tr><th>Nombre</th><th>Tipo</th>@if (!viewport.mobile()) {<th class="num">Versión</th><th class="num">Tamaño</th><th>Actualizado</th>}<th></th></tr></thead>
                 <tbody>
                   @for (d of documentos(); track d.id) {
-                    <tr class="link" tabindex="0" [class.sel]="ficha()?.id === d.id" (click)="abrirDoc(d)" (keydown.enter)="abrirDoc(d)">
+                    <tr class="link" tabindex="0" [class.sel]="ficha()?.id === d.id" (click)="abrirDoc(d)" (dblclick)="ver(d)" (keydown.enter)="abrirDoc(d)">
                       <td><strong>{{ d.nombre }}</strong>
                         @if (d.sensible) { <span class="tag" title="Solo lo ven su departamento y administración">Sensible</span> }
                         @if (buscando() && d.departamento) { <span class="sub">{{ deptName[d.departamento] ?? d.departamento }}</span> }
@@ -178,6 +183,7 @@
                         <td>{{ (d.actualizado_en ?? d.creado_en) | date: 'd MMM y, HH:mm' }}</td>
                       }
                       <td class="row-actions">
+                        <button type="button" class="icon-btn" title="Ver" (click)="$event.stopPropagation(); ver(d)"><app-icon name="eye" [size]="16" /></button>
                         <button type="button" class="icon-btn" title="Descargar" (click)="$event.stopPropagation(); descargar(d)"><app-icon name="download" [size]="16" /></button>
                         @if (puede('dar_baja', d.departamento)) {
                           <button type="button" class="icon-btn" title="Enviar a la papelera" (click)="$event.stopPropagation(); docAPapelera(d)"><app-icon name="trash" [size]="16" /></button>
@@ -259,7 +265,11 @@
 <!-- Ficha del documento: versiones, vínculos y cambios -->
 @if (ficha(); as f) {
   <div class="scrim" (click)="cerrarFicha()" aria-hidden="true"></div>
-  <aside class="drawer" role="dialog" aria-labelledby="doc-h" (keydown.escape)="cerrarFicha()">
+  <aside class="drawer" role="dialog" aria-labelledby="doc-h" [class.drop]="arrastrando() === 'ficha'" (keydown.escape)="cerrarFicha()"
+    (dragenter)="sobreArrastre($event, 'ficha')" (dragover)="sobreArrastre($event, 'ficha')" (dragleave)="salirArrastre($event)" (drop)="soltar($event, 'ficha')">
+    @if (arrastrando() === 'ficha') {
+      <div class="drop-over" aria-hidden="true"><app-icon name="send" [size]="28" /><span>Suelta aquí para subir una versión nueva</span></div>
+    }
     <div class="d-head">
       <span [class]="'kind big k-' + tipo(f.tipo_mime, f.nombre)">{{ tipo(f.tipo_mime, f.nombre) }}</span>
       <h2 id="doc-h">{{ f.nombre }}</h2>
@@ -272,7 +282,11 @@
       @if (f.actualizado_en) { <dt>Último cambio</dt><dd>{{ f.actualizado_en | date: 'd MMM y, HH:mm' }}</dd> }
     </dl>
     <div class="actions start">
-      <button type="button" class="primary" (click)="descargar(f)"><app-icon name="download" [size]="16" />Descargar</button>
+      <button type="button" class="primary" (click)="ver(f)"><app-icon name="eye" [size]="16" />Ver</button>
+      @if (editable(f)) {
+        <button type="button" class="ghost" (click)="ver(f, undefined, true)"><app-icon name="pen" [size]="16" />Editar</button>
+      }
+      <button type="button" class="ghost" (click)="descargar(f)"><app-icon name="download" [size]="16" />Descargar</button>
       @if (puede('dar_baja', f.departamento)) {
         <button type="button" class="ghost" (click)="docAPapelera(f)"><app-icon name="trash" [size]="16" />Papelera</button>
       }
@@ -305,6 +319,7 @@
               <strong>{{ v.creado_en | date: 'd MMM y, HH:mm' }}</strong>@if (quien(v.subido_por); as q) { · {{ q }} } · {{ tamano(v.tamano_bytes) }}
               @if (v.comentario) { <span class="sub">{{ v.comentario }}</span> }
             </span>
+            <button type="button" class="icon-btn" [title]="'Ver la v' + v.numero" (click)="ver(f, v.numero)"><app-icon name="eye" [size]="16" /></button>
             <button type="button" class="icon-btn" [title]="'Descargar la v' + v.numero" (click)="descargar(f, v.numero === f.version_actual ? undefined : v.numero)"><app-icon name="download" [size]="16" /></button>
           </li>
         }
@@ -314,6 +329,7 @@
           <label class="field">Comentario de la versión nueva (opcional)
             <input [value]="comentario()" (input)="comentario.set($any($event.target).value)" maxlength="500">
           </label>
+          <span class="hint">O arrastra el fichero a esta ficha.</span>
           <label class="ghost file-btn"><app-icon name="send" [size]="16" />Subir versión nueva
             <input #verInput type="file" class="sr" (change)="subirVersion(verInput)"></label>
         </div>
@@ -357,4 +373,9 @@
       </section>
     }
   </aside>
+}
+
+@if (visor(); as v) {
+  <app-docs-visor [doc]="v.doc" [version]="v.version" [puedeEditar]="editable(v.doc)" [editarAlAbrir]="v.editar"
+    (cerrar)="cerrarVisor()" (descargar)="descargar(v.doc, v.version)" (guardado)="trasGuardarEnVisor()" />
 }
