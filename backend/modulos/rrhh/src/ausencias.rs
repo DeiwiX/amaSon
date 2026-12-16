@@ -303,9 +303,12 @@ impl ServicioRrhh {
                 })),
         )
         .await?;
-        let titulo = format!("Se ha registrado tu {}", datos.tipo.nombre());
+        let titulo = format!(
+            "Se ha registrado una ausencia tuya: {}",
+            datos.tipo.nombre()
+        );
         let cuerpo = format!(
-            "Administración ha registrado tu {} {}.",
+            "Administración ha registrado una ausencia tuya ({}) {}.",
             datos.tipo.nombre(),
             periodo_texto(datos.desde, datos.hasta)
         );

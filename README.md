@@ -48,6 +48,7 @@ despliegue/     Docker Compose de servicios locales, .env.example y guía del co
 tools/
   pi_sync.py        Vuelca respuestas de PI (JSON) en las filas del §9 de requisitos.md
   qa_rendimiento.py Mide el rendimiento del servidor (informe de QA, §6)
+  poblar_modulos.py Carga por la API datos ficticios de RR. HH., flota y facturación
 ```
 
 ## Probarlo rápido
@@ -57,6 +58,7 @@ tools/
 | Enseñar la aplicación con el servidor real | Instala la app de escritorio de [`ejecutables/`](ejecutables/LEEME.md) y, en el equipo que hace de servidor, márcalo una vez en la pantalla «Servidor»: al abrir la app, arranca el servidor (ADR-0021, provisional por PI-72). El de escritorio se actualiza solo (ADR-0019). |
 | Ver la web con el backend simulado | `cd frontend && npm ci && npm start` → <http://localhost:4200> |
 | Probar contra el servidor real | MariaDB (`docker compose --profile bd` en `despliegue/`), luego en `backend/`: `cargo run -p servidor -- migrar`, `alta-superadmin` y `cargo run -p servidor`; en `frontend/`: `npm run start:servidor` (o `start:demo` para correo y seguimiento simulados). Detalles en [`backend/README.md`](backend/README.md). |
+| Llenar RR. HH., flota y facturación con datos de ejemplo | Con el servidor en marcha: `python tools/poblar_modulos.py --correo <cuenta de administración>` (pide la contraseña; `--simular` solo cuenta). Datos ficticios, repetible sin duplicar [PROVISIONAL · PI-112]. |
 | Enviar y recibir correo con el exterior | Con una cuenta gratuita de Gmail: el Product Owner decidió el 16 dic que el correo debe poder hablar con el exterior (PI-86). El correo entre trabajadores es interno, no la usa y viaja por el SMTP propio (RNF-17, RNF-18): [`despliegue/correo-exterior-gmail.md`](despliegue/correo-exterior-gmail.md). |
 | Usar Thunderbird u otro programa de correo | El servidor abre POP3, IMAP y SMTP (este solo para administración, superadministración y jefes) en la red local, cifrados con un certificado propio; ver [`backend/README.md`](backend/README.md). |
 

@@ -325,6 +325,9 @@ impl ServicioFacturacion {
                 ),
             ));
         }
+        let referencia = (cobro.modalidad == "tarjeta").then(|| {
+            dominio::referencia_ficticia(&format!("DEV-{pago_id}"), Utc::now().timestamp_millis())
+        });
         let id = repo::crear_pago(
             &mut tx,
             &DatosPago {
@@ -333,7 +336,9 @@ impl ServicioFacturacion {
                 importe_cent: importe,
                 moneda: &cobro.moneda,
                 modalidad: &cobro.modalidad,
-                referencia_redsys: None,
+                // Un reembolso con tarjeta confirmado necesita su propia referencia (restricción
+                // y clave única de la tabla); sin pasarela, es ficticia como la del cobro (PI-112).
+                referencia_redsys: referencia.as_deref(),
                 pago_original_id: Some(pago_id),
                 reclamacion_id: None,
                 autorizado_por: Some(actor.usuario_id),
