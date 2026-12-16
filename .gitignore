@@ -37,6 +37,8 @@ backend/**/datos/documentos/
 # Clave de host del servidor SFTP (AMASON_SFTP_CLAVE_HOST): es un secreto
 backend/**/datos/sftp_clave_host
 backend/**/datos/*.pem
+# Versiones publicadas de la app de escritorio y su registro (ADR-0019): binarios, no van al repositorio.
+backend/**/datos/actualizaciones/
 
 # Copias y volcados locales
 *.sql.gz
