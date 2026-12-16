@@ -3,13 +3,18 @@
 # Uso, desde frontend\:  npm run ejecutables                los tres
 #                        npm run ejecutables -- escritorio  solo uno: escritorio, web o android
 #
+# Se compilan en el equipo del servidor: dejan dentro su nombre y su IP (public\conexion.local.json,
+# fuera del repositorio), para que las apps lo encuentren al momento.
+#
 # El de escritorio es un instalador de Windows (NSIS, por usuario, sin pedir administrador) que se
-# actualiza solo desde el servidor de la red local (ADR-0019): va firmado con la clave de este
-# equipo y, con -Publicar (lo predeterminado), se deja tambien en el directorio de actualizaciones
-# del servidor (backend\datos\actualizaciones), de donde lo cogen las apps al abrirse.
+# actualiza solo desde el servidor de la red local (ADR-0019) y lleva dentro el propio servidor
+# (backend, compilado en release), que la app arranca en el equipo marcado como servidor
+# (ADR-0021). Va firmado con la clave de este equipo y, salvo con -SinPublicar, se deja tambien en
+# el directorio de actualizaciones del servidor (backend\datos\actualizaciones), de donde lo cogen
+# las apps al abrirse.
 #   -SinPublicar  no lo deja en el servidor
-#   -SoloPublicar no lo copia a <repo>\ejecutables (lo usa despliegue\vigilar-main.ps1, para no
-#                 cambiar ficheros del repositorio)
+#   -SoloPublicar no lo copia a <repo>\ejecutables (para publicar una version nueva en el servidor
+#                 sin cambiar ficheros del repositorio)
 param(
     [ValidateSet('todos', 'escritorio', 'web', 'android')][string]$Cual = 'todos',
     [switch]$SinPublicar,
@@ -21,14 +26,9 @@ $front = Split-Path $PSScriptRoot -Parent
 $repo = Split-Path $front -Parent
 $salida = Join-Path $repo 'ejecutables'
 $tauriConfig = @('--config', 'src-tauri\tauri.conectado.conf.json')
-# Sin la pregunta de analitica de Angular: la contestaria escribiendo en angular.json, y con ese
-# cambio el clon deja de estar limpio y despliegue\vigilar-main.ps1 ya no lo actualiza.
+# Sin la pregunta de analitica de Angular: la contestaria escribiendo en angular.json y dejaria
+# el clon con cambios.
 $env:NG_CLI_ANALYTICS = 'false'
-if (-not (Test-Path (Join-Path $front 'public\conexion.local.json'))) {
-    Write-Warning ('Falta public\conexion.local.json: la app no sabra el nombre ni la IP del equipo del servidor. ' +
-        'Lo buscara en su red o habra que escribirlo a mano en la pantalla Servidor. Arranca antes una vez ' +
-        'despliegue\arrancar-conectado.ps1 en el equipo del servidor.')
-}
 $env:Path = "$HOME\.cargo\bin;$env:Path"
 
 # Ojo en las funciones que devuelven algo: lo que escribe el paso sale por la salida de la
@@ -99,18 +99,58 @@ function Publicar-Escritorio([string]$Instalador, [string]$Version) {
     Write-Host "Publicada la version $Version en ${destino}: las apps se actualizan al abrirse."
 }
 
+# Escribe public\conexion.local.json con el nombre y las IP de este equipo (el del servidor), que
+# la app prueba antes de recorrer la red. Si no responden (otra red, IP nueva), la de escritorio y
+# la de Android lo buscan solas en la red en la que esten.
+function Write-Conexion {
+    $puerto = '8080'
+    $fichEnv = Join-Path $repo 'backend\.env'
+    if (Test-Path $fichEnv) {
+        foreach ($linea in Get-Content $fichEnv) {
+            if ($linea -match '^\s*AMASON_DIRECCION\s*=\s*(.*?)\s*(#.*)?$') { $puerto = ($Matches[1].Trim('"', "'") -split ':')[-1] }
+        }
+    }
+    $nombre = $env:COMPUTERNAME.ToLower()
+    # Solo las conexiones de verdad (cable o wifi con puerta de enlace): fuera VirtualBox, Hyper-V,
+    # Tailscale y demas adaptadores virtuales, que la app probaria en balde.
+    $ips = @(Get-NetIPConfiguration -ErrorAction SilentlyContinue |
+        Where-Object { $_.IPv4DefaultGateway -and $_.NetAdapter.Status -eq 'Up' } |
+        ForEach-Object { $_.IPv4Address } |
+        Where-Object { $_.IPAddress -notmatch '^(127\.|169\.254\.)' } |
+        Sort-Object InterfaceMetric | Select-Object -ExpandProperty IPAddress)
+    # El nombre con .local lo anuncia Windows en la red (mDNS): lo encuentran aunque cambie la IP.
+    $servidores = @("http://${nombre}.local:$puerto", "http://${nombre}:$puerto") + @($ips | ForEach-Object { "http://${_}:$puerto" })
+    $json = @{ servidores = $servidores } | ConvertTo-Json
+    [IO.File]::WriteAllText((Join-Path $front 'public\conexion.local.json'), $json, (New-Object Text.UTF8Encoding $false))
+    Write-Host "Direcciones del servidor dentro de la app: $($servidores -join ', ')"
+}
+
+# Compila el servidor (backend, release) y lo deja donde Tauri lo mete en el instalador
+# (src-tauri\binaries, fuera del repositorio). Devuelve la ruta sin el triple, para externalBin.
+function Build-Servidor {
+    Invoke-Paso { cargo build --release -p servidor --manifest-path (Join-Path $repo 'backend\Cargo.toml') } | Out-Host
+    $triple = ((& rustc -vV) | Where-Object { $_ -like 'host:*' }) -replace '^host:\s*', ''
+    if (-not $triple) { throw 'No se sabe la plataforma de Rust (rustc -vV).' }
+    $carpeta = New-Item -ItemType Directory -Force (Join-Path $front 'src-tauri\binaries')
+    Copy-Item (Join-Path $repo 'backend\target\release\amason.exe') (Join-Path $carpeta "amason-servidor-$triple.exe") -Force
+    return (Join-Path $carpeta.FullName 'amason-servidor')
+}
+
 Push-Location $front
 try {
+    Write-Conexion
     if ($Cual -in 'todos', 'escritorio') {
         # Instalador NSIS con el actualizador (ADR-0019): version, clave publica y permiso para
-        # descargar por HTTP del servidor de la red local (la firma es la que protege).
+        # descargar por HTTP del servidor de la red local (la firma es la que protege). Lleva
+        # dentro el servidor (ADR-0021).
         $version = Get-Version
         $clave = Get-ClaveFirma
+        $servidorBin = Build-Servidor
         $env:TAURI_SIGNING_PRIVATE_KEY = $clave
         $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = ''
         $extra = [ordered]@{
             version = $version
-            bundle  = @{ createUpdaterArtifacts = $true }
+            bundle  = [ordered]@{ createUpdaterArtifacts = $true; externalBin = @($servidorBin) }
             plugins = @{ updater = [ordered]@{
                     pubkey                            = (Get-Content "$clave.pub" -Raw).Trim()
                     dangerousInsecureTransportProtocol = $true

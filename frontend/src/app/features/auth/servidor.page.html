@@ -26,5 +26,25 @@
     @if (error(); as err) { <p role="alert" class="error">{{ err }}</p> }
 
     <button type="submit" class="primary" [disabled]="trabajando()">Usar esta dirección</button>
+
+    @if (propio.estado()?.incluido) {
+      <h2>Este equipo como servidor</h2>
+      @if (propio.estado()?.directorio; as dir) {
+        <p class="notice" role="status">
+          Este equipo es el servidor de amaSón ({{ dir }}).
+          @if (propio.estado()?.enMarcha) { Está en marcha: déjalo encendido mientras se use la aplicación. } @else { No está en marcha. }
+        </p>
+      } @else {
+        <span class="hint">Solo en un equipo de la red. Al abrir la aplicación en él, se arranca también el servidor. Escribe la carpeta que tiene su fichero .env (base de datos y correo) y sus datos. La primera vez Windows pide permiso de administrador para abrir el cortafuegos a la red local.</span>
+      }
+      @if (propio.error(); as err) { <p role="alert" class="error">{{ err }}</p> }
+      <label for="carpeta">Carpeta del servidor</label>
+      <input id="carpeta" class="input" type="text" autocomplete="off" [value]="carpeta()" (input)="carpeta.set($any($event.target).value)" placeholder="C:\amaSon\backend">
+      @if (errorPropio(); as err) { <p role="alert" class="error">{{ err }}</p> }
+      <button type="button" class="primary" (click)="serServidor()" [disabled]="trabajando()">Este equipo es el servidor</button>
+      @if (propio.estado()?.directorio) {
+        <button type="button" (click)="dejarDeSerServidor()" [disabled]="trabajando()">Dejar de ser el servidor</button>
+      }
+    }
   </form>
 </main>

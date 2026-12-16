@@ -1,17 +1,19 @@
 import { Injectable, InjectionToken, inject, signal } from '@angular/core';
 import { API_CONFIG } from './api-config';
+import { ServidorPropio } from './servidor-propio';
 
 /**
  * Ejecutables conectados (ADR-0014, ADR-0016) [PROVISIONAL · PI-72]: dónde está el servidor y el
  * token de la sesión. Solo se usa con `environment.aplicacion`; la web normal sigue con la cookie.
  *
  * El servidor está en la red local, sin túneles ni servicios en la nube (requisito del cliente,
- * RNF-18). Al arrancar se prueban A LA VEZ las direcciones que haya y se queda la que responde a
- * GET /api/v1/salud?bd=no (sin consultar la BD remota, para que su latencia no cuente); si
- * responden varias, gana la primera de esta lista:
+ * RNF-18). En el equipo marcado como servidor, antes se arranca el que lleva la app dentro
+ * (`ServidorPropio`, ADR-0021). Al arrancar se prueban A LA VEZ las direcciones que haya y se
+ * queda la que responde a GET /api/v1/salud?bd=no (sin consultar la BD remota, para que su
+ * latencia no cuente); si responden varias, gana la primera de esta lista:
  *   1. la que se haya escrito a mano en la pantalla «Servidor» (/servidor);
  *   2. las del equipo del servidor (su nombre y su IP en la red local), que
- *      `despliegue/arrancar-conectado.ps1` deja en `conexion.local.json` y van dentro de la app;
+ *      `npm run ejecutables` deja en `conexion.local.json` y van dentro de la app;
  *   3. la última que funcionó;
  *   4. la del entorno (127.0.0.1:8080, el propio equipo);
  *   5. si ninguna responde, recorre la red en la que está el aparato (las 254 direcciones de su
@@ -107,6 +109,7 @@ export function direccionesDeLaSubred(ipsPropias: readonly string[], puerto: str
 export class ServidorConectado {
   private readonly config = inject(API_CONFIG);
   private readonly porDefecto = origenDe(this.config.baseUrl);
+  private readonly propio = inject(ServidorPropio);
 
   readonly estado = signal<EstadoServidor>('buscando');
   /** Dirección en uso (sin /api/v1). */
@@ -117,6 +120,8 @@ export class ServidorConectado {
   /** Busca el servidor y deja API_CONFIG apuntando a él. Nunca falla. */
   async descubrir(): Promise<boolean> {
     this.estado.set('buscando');
+    // En el equipo servidor, la app arranca antes el servidor que lleva dentro (ADR-0021).
+    await this.propio.arrancar();
     const candidatas: (string | null)[] = [
       this.manual(),
       ...(await this.delFichero()),
@@ -259,7 +264,11 @@ async function responde(direccion: string, espera = ESPERA_MS): Promise<boolean>
   }
 }
 
-function fetchConEspera(url: string, init: RequestInit = {}, espera = ESPERA_MS): Promise<Response> {
+function fetchConEspera(
+  url: string,
+  init: RequestInit = {},
+  espera = ESPERA_MS,
+): Promise<Response> {
   return fetch(url, { ...init, signal: AbortSignal.timeout(espera) });
 }
 

@@ -60,15 +60,15 @@ conectados (Tauri y el ejecutable web) llaman a la API desde otro origen y se id
 desde otro origen) y solo a la lista de `AMASON_CORS_ORIGENES`; por defecto, `tauri://localhost`,
 `http(s)://tauri.localhost` y `http://127.0.0.1:4300`–`4320` (y `localhost`). `no` lo apaga; `*` no
 se admite. Para usar el servidor en la red local, sin servicios en la nube (RNF-18, ADR-0016), y que
-las aplicaciones lo encuentren solas: `despliegue/arrancar-conectado.ps1` (ver `frontend/README.md`). El código está en
+las aplicaciones lo encuentren solas, el instalador de escritorio lleva el servidor y lo arranca en el equipo marcado como servidor (ADR-0021, ver `frontend/README.md`). El código está en
 `crates/api/src/cors.rs`.
 
 **Versión nueva de la app de escritorio** (ADR-0019, **[PROVISIONAL]** por PI-72). El servidor
 reparte la última versión publicada del instalador de escritorio: `GET /api/v1/app/escritorio` (en el
 formato del actualizador de Tauri 2; 204 si no hay ninguna) y `GET /api/v1/app/escritorio/instalador`.
 Sin sesión y sin reglas de negocio. Los ficheros están en `AMASON_ACTUALIZACIONES_DIRECTORIO`
-(`datos/actualizaciones`, fuera del repositorio), que rellena `frontend/scripts/ejecutables.ps1` o,
-cuando cambia main, `despliegue/vigilar-main.ps1`. La app comprueba la firma antes de instalar. El
+(`datos/actualizaciones`, fuera del repositorio), que rellena `frontend/scripts/ejecutables.ps1`
+(`npm run ejecutables -- escritorio` en el equipo del servidor). La app comprueba la firma antes de instalar. El
 código está en `crates/api/src/actualizaciones.rs`.
 
 El módulo `terceros` (clientes, proveedores y solicitudes de colaboración) tiene las fichas de

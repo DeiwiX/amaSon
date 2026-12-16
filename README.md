@@ -43,7 +43,7 @@ docs/
 backend/        Servidor Rust (workspace de Cargo): núcleo, API, servidor, POP3/IMAP, SFTP, módulos y xtask
 frontend/       Aplicación Angular, Tauri 2 (src-tauri/) y ejecutable web (ejecutable-web/)
 ejecutables/    Ejecutables compilados que hablan con el servidor (escritorio, web y Android)
-despliegue/     Docker Compose de servicios locales, .env.example, guía del correo real y arrancar-conectado.ps1
+despliegue/     Docker Compose de servicios locales, .env.example, y guía del correo real
 .github/        CI, CODEOWNERS y plantilla de PR
 tools/
   pi_sync.py    Vuelca respuestas de PI (JSON) en las filas del §9 de requisitos.md
@@ -53,7 +53,7 @@ tools/
 
 | Quiero… | Cómo |
 |---------|------|
-| Enseñar la aplicación con el servidor real | Arranca `despliegue/arrancar-servidor.bat` e instala o abre un ejecutable de [`ejecutables/`](ejecutables/LEEME.md) (ADR-0014, provisional por PI-72). El de escritorio se actualiza solo (ADR-0019). |
+| Enseñar la aplicación con el servidor real | Instala la app de escritorio de [`ejecutables/`](ejecutables/LEEME.md) y, en el equipo que hace de servidor, márcalo una vez en la pantalla «Servidor»: al abrir la app, arranca el servidor (ADR-0021, provisional por PI-72). El de escritorio se actualiza solo (ADR-0019). |
 | Ver la web con el backend simulado | `cd frontend && npm ci && npm start` → <http://localhost:4200> |
 | Probar contra el servidor real | MariaDB (`docker compose --profile bd` en `despliegue/`), luego en `backend/`: `cargo run -p servidor -- migrar`, `alta-superadmin` y `cargo run -p servidor`; en `frontend/`: `npm run start:servidor` (o `start:demo` para correo y seguimiento simulados). Detalles en [`backend/README.md`](backend/README.md). |
 | Enviar y recibir correo con el exterior | Con una cuenta gratuita de Gmail: el Product Owner decidió el 16 dic que el correo debe poder hablar con el exterior (PI-86). El correo entre trabajadores es interno, no la usa y viaja por el SMTP propio (RNF-17, RNF-18): [`despliegue/CORREO-REAL.md`](despliegue/CORREO-REAL.md). |
@@ -75,5 +75,5 @@ tools/
   - `flota` (16 dic): vehículos, talleres, mantenimiento y averías con su factura (RF-137, aprobado ese día), asignaciones a repartidores (RF-36, RN-01) y aviso a Logística antes de la revisión y la ITV.
   - Faltan `reparto`, `compras` y `facturacion` (PI-66 sin cerrar); `envios` aún sin envíos ni paquetes (ver la [guía de módulos](docs/guia-modulos.md#4-qué-módulos-hay-y-cuáles-se-pueden-hacer-ya)).
 - **Frontend:** contra el servidor real, acceso, panel, correo, gestión de usuarios con roles y permisos, cuentas de empleado, clientes, proveedores, solicitudes de colaboración (pestaña «Solicitudes», RF-98), artículos con dónde está su mercancía, documentos (desde el 16 dic se ven y se editan dentro de la app, Word por párrafos y Excel celda a celda, y se suben arrastrándolos; PI-92), pedidos, auditoría por empleado y, desde el 16 dic, «Plantilla» y «Mi ficha» de RR. HH. (provisionales por PI-112), «Flota» y «Mi vehículo». Con datos simulados, seguimiento por número de pedido (PI-71), «Mi reparto» y escaneo de bultos con entrega por DNI y firma (provisional por PI-112), a falta de los módulos de envíos y reparto.
-- **Ejecutables:** desde el 16 dic no hay ejecutables de demostración (ADR-0019). Los que quedan en `ejecutables/` hablan con el servidor real; el de escritorio es un instalador que se actualiza solo desde el servidor de la red local, que lo recompila cuando cambia main (`despliegue/vigilar-main.ps1`).
-- **Red local:** desde el 16 dic todo funciona solo en la red local, sin servicios en la nube (requisito del cliente, RNF-18, ADR-0016): `despliegue/arrancar-conectado.ps1` pone la API, el SFTP y el correo a escuchar en la red local, abre esos puertos en el cortafuegos solo para la red local y deja la dirección del equipo en `frontend/public/conexion.local.json` para que la app la encuentre sola. Ya no hay túnel de Cloudflare ni gist. Los ejecutables que hay en el repositorio son del 15 dic: hasta recompilarlos, la dirección se escribe a mano en la pantalla «Servidor».
+- **Ejecutables:** desde el 16 dic no hay ejecutables de demostración (ADR-0019). Los que quedan en `ejecutables/` hablan con el servidor real; el de escritorio es un instalador que, cada vez que se abre, busca una versión nueva en el servidor de la red local y, si la hay, se actualiza y se vuelve a abrir. La versión nueva se publica con `npm run ejecutables -- escritorio` en el equipo del servidor.
+- **Red local:** desde el 16 dic todo funciona solo en la red local, sin servicios en la nube (requisito del cliente, RNF-18, ADR-0016): la app de escritorio del equipo marcado como servidor arranca el servidor que lleva dentro, lo pone a escuchar en la red local y abre el cortafuegos solo para la red local (ADR-0021); ya no hay `.bat`. La app encuentra el servidor sola en su red. Ya no hay túnel de Cloudflare ni gist. Los ejecutables que hay en el repositorio son del 15 dic: hasta recompilarlos, la dirección se escribe a mano en la pantalla «Servidor».
