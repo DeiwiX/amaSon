@@ -275,9 +275,13 @@ la auditoría y deja un aviso en `envios_aviso` (bandeja de salida) que el servi
 firmado al Marketplace (ADR-0018, variables `AMASON_AVISOS_LOGISTICA_*`). `envios` ya no avisa al
 comprador: lo hace el Marketplace. Cualquiera con el número de pedido ve la entrega en
 `GET /api/v1/envios/seguimiento/{numero_pedido}` (sin sesión, con límite de peticiones y sin datos
-personales). Permisos `envios.ordenes_ver` y `envios.ordenes_gestionar`. El resto del modelo
-(`envios_envio`, paquetes con QR, tarifas, incidencias) llega con sus historias. Se activa con
-`AMASON_MODULOS=ident,docs,terceros,catalogo,almacen,pedidos,envios`.
+personales). Permisos `envios.ordenes_ver` y `envios.ordenes_gestionar`. Ya están las tablas de
+envíos y paquetes del modelo (`envios_envio`, con `orden_id` hacia su orden; `envios_paquete`,
+`envios_evento`, `envios_estado` con los mismos estados que las órdenes, `envios_tipo_paquete` y
+`envios_tarifa` con datos ficticios, **[PROVISIONAL · PI-15]**); las rellena el reparto automático
+(ADR-0023). Incidencias y el resto llegan con sus historias. Depende de `puntos` por las claves
+foráneas a los puntos de recogida. Se activa con
+`AMASON_MODULOS=ident,docs,terceros,puntos,catalogo,almacen,pedidos,envios`.
 
 El módulo `marketplace` (RF-142, RF-143, RF-144; HU-18) **[PROPUESTA · RL2]** es el escaparate
 público y la compra del cliente. `GET /api/v1/marketplace/escaparate` y `/escaparate/{articulo_id}`

@@ -94,10 +94,12 @@ impl Modulo for ModuloEnvios {
             nombre: "Envíos",
             version: Version::new(0, 1, 0),
             // Las de las claves foráneas de sus tablas (pedido, almacén, dirección, proveedor,
-            // usuario). Al comprador no lo avisa Logística, sino el Marketplace (PI-122).
+            // punto de recogida, usuario). Al comprador no lo avisa Logística, sino el
+            // Marketplace (PI-122).
             dependencias: vec![
                 dependencia("ident"),
                 dependencia("terceros"),
+                dependencia("puntos"),
                 dependencia("almacen"),
                 dependencia("pedidos"),
             ],
@@ -164,6 +166,9 @@ mod pruebas {
             .registrar(terceros::ModuloTerceros)
             .expect("dependencia");
         registro
+            .registrar(puntos::ModuloPuntos)
+            .expect("dependencia");
+        registro
             .registrar(::catalogo::ModuloCatalogo)
             .expect("dependencia");
         registro
@@ -178,13 +183,14 @@ mod pruebas {
                 "ident".to_string(),
                 "docs".to_string(),
                 "terceros".to_string(),
+                "puntos".to_string(),
                 "catalogo".to_string(),
                 "almacen".to_string(),
                 "pedidos".to_string(),
                 CODIGO.to_string(),
             ])
             .expect("dependencias y permisos bien formados");
-        assert_eq!(activos.len(), 7);
+        assert_eq!(activos.len(), 8);
         let declarados: Vec<&str> = ModuloEnvios
             .descriptor()
             .permisos

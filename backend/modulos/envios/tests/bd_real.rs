@@ -31,6 +31,9 @@ async fn migra_y_siembra_permisos_y_concesiones() {
         .registrar(terceros::ModuloTerceros)
         .expect("dependencia");
     registro
+        .registrar(puntos::ModuloPuntos)
+        .expect("dependencia");
+    registro
         .registrar(catalogo::ModuloCatalogo)
         .expect("dependencia");
     registro
@@ -45,6 +48,7 @@ async fn migra_y_siembra_permisos_y_concesiones() {
             "ident".to_string(),
             "docs".to_string(),
             "terceros".to_string(),
+            "puntos".to_string(),
             catalogo::CODIGO.to_string(),
             "almacen".to_string(),
             pedidos::CODIGO.to_string(),
@@ -65,9 +69,15 @@ async fn migra_y_siembra_permisos_y_concesiones() {
     .expect("tablas");
     let esperadas: BTreeSet<String> = [
         "envios_aviso",
+        "envios_envio",
+        "envios_estado",
+        "envios_evento",
         "envios_orden",
         "envios_orden_evento",
         "envios_orden_recogida",
+        "envios_paquete",
+        "envios_tarifa",
+        "envios_tipo_paquete",
     ]
     .iter()
     .map(|t| t.to_string())
@@ -76,6 +86,33 @@ async fn migra_y_siembra_permisos_y_concesiones() {
         tablas.into_iter().map(|t| t.0).collect::<BTreeSet<_>>(),
         esperadas
     );
+
+    // Estados de envíos y paquetes: los mismos que los de las órdenes de envío (PI-12, ADR-0023).
+    let estados: Vec<(String,)> = sqlx::query_as("SELECT codigo FROM envios_estado ORDER BY orden")
+        .fetch_all(&pool)
+        .await
+        .expect("estados");
+    assert_eq!(
+        estados.into_iter().map(|e| e.0).collect::<Vec<_>>(),
+        [
+            "recibida",
+            "en_preparacion",
+            "recogida_pendiente",
+            "recogida",
+            "en_transito",
+            "en_reparto",
+            "entregada",
+            "en_centro",
+            "devuelta",
+            "incidencia",
+            "cancelada",
+        ]
+    );
+    let (tarifas,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM envios_tarifa")
+        .fetch_one(&pool)
+        .await
+        .expect("tarifas");
+    assert!(tarifas >= 6);
 
     // Permisos sembrados = permisos que declara el módulo.
     let permisos: Vec<(String,)> =

@@ -20,6 +20,7 @@ workspace = true
 [dev-dependencies]
 docs.workspace = true
 terceros.workspace = true
+puntos.workspace = true
 catalogo.workspace = true
 almacen.workspace = true
 pedidos.workspace = true
