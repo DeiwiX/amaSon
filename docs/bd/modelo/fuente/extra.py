@@ -78,9 +78,10 @@ INSERT INTO envios_estado (codigo, nombre, orden, es_final, visible_cliente) VAL
 EXTRA["flota"] = """
 -- Parámetros del módulo (se siembran con el módulo, RN-14)
 INSERT INTO nucleo_parametro (clave, valor, tipo, descripcion) VALUES
- ('flota.capacidad_kg_defecto', '500', 'decimal', 'Capacidad de carga por defecto de una furgoneta (PI-25).');
+ ('flota.capacidad_kg_defecto', '500', 'decimal', 'Capacidad de carga por defecto de una furgoneta (PI-25).'),
+ ('flota.dias_aviso_mantenimiento', '15', 'entero', 'Días de antelación con que se avisa a Logística de la próxima revisión o ITV (RF-137).');
 DELIMITER //
--- Un vehículo no puede tener dos asignaciones que se solapen (RF-43)
+-- Un vehículo no puede tener dos asignaciones que se solapen (RF-36)
 CREATE TRIGGER flota_asignacion_bi BEFORE INSERT ON flota_asignacion FOR EACH ROW
 BEGIN
   IF EXISTS (SELECT 1 FROM flota_asignacion a WHERE a.vehiculo_id = NEW.vehiculo_id

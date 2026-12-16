@@ -767,11 +767,14 @@ tabla("flota", "flota_vehiculo", "Furgonetas (PI-24 a PI-26). Localización y co
        "situacion ENUM('disponible','en_ruta','en_taller') def='disponible' // Estado (PI-26).",
        "kilometros INT UNSIGNED def=0 // Km realizados (PI-26).",
        "taller_id ID? fk=flota_taller // Taller asignado (PI-26).",
-       "proxima_revision DATE?",
+       "proxima_revision DATE? // Próxima revisión (RF-137).",
+       "proxima_itv DATE? // Próxima ITV (RF-137).",
+       "aviso_revision_para DATE? // Fecha de revisión ya avisada a Logística, para no repetir el aviso (RF-137).",
+       "aviso_itv_para DATE? // Fecha de ITV ya avisada a Logística (RF-137).",
        "codigo_origen VARCHAR(40)?"],
       baja=True, checks=["carga_max_kg > 0"])
 
-tabla("flota", "flota_mantenimiento", "Revisiones y averías (PI-111: sí). RF-137 sigue escrito como propuesta.", "RF-137 (propuesta), PI-111",
+tabla("flota", "flota_mantenimiento", "Revisiones, ITV, averías y otras entradas en taller (RF-137, aprobado el 16 dic 2026; PI-111: sí).", "RF-137, PI-111",
       ["vehiculo_id ID fk=flota_vehiculo",
        "taller_id ID? fk=flota_taller",
        "tipo ENUM('revision','averia','itv','otro')",
@@ -782,7 +785,7 @@ tabla("flota", "flota_mantenimiento", "Revisiones y averías (PI-111: sí). RF-1
        "moneda MONEDA",
        "descripcion TEXT?",
        "documento_id ID? fk=docs_documento // Factura del taller."],
-      checks=["salida IS NULL OR salida >= entrada"], prov="RF-137")
+      checks=["salida IS NULL OR salida >= entrada"], indices=["vehiculo_id, entrada"])
 
 tabla("flota", "flota_asignacion", "Qué repartidor lleva qué vehículo y cuándo (RF-36). Sin solapes: lo garantiza un disparador.", "RF-36",
       ["vehiculo_id ID fk=flota_vehiculo",

@@ -29,6 +29,7 @@ almacen = { path = "modulos/almacen" }
 envios = { path = "modulos/envios" }
 marketplace = { path = "modulos/marketplace" }
 rrhh = { path = "modulos/rrhh" }
+flota = { path = "modulos/flota" }
 # xtask:modulos
 
 axum = { version = "0.8", features = ["ws"] }

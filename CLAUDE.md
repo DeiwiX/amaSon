@@ -18,7 +18,7 @@ Avisa a la persona **antes de seguir** si lo que se pide:
 
 - Contradice un RF, RNF o RN vigente.
 - Depende de un **PI en estado Pendiente o Parcial** (§9) o de una cuestión de §10. No inventes la respuesta: indica el PI afectado y, si hay que avanzar, propón una solución provisional marcada como tal.
-- Se apoya en una propuesta no aprobada (RF-136, RF-137, RF-138).
+- Se apoya en una propuesta no aprobada (RF-136, RF-138).
 - Sale del alcance acordado. Ejemplos: tienda online propia (no hay; el Marketplace de RL2, RF-142 a RF-144, es una [PROPUESTA] que reabre PI-09 y deja fuera vendedores externos, API pública y pago real), migración real de datos (la hace amaSón; aquí se usan datos ficticios), seguimiento GPS real (de momento solo simulación, RF-40/RF-48), automatizaciones no acordadas (RN-16, RN-18).
 - Toca cuestiones con validación normativa pendiente: DNI y firma, geolocalización o auditoría de trabajadores, datos de RR. HH., plazos de devolución y facturación.
 

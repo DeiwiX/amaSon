@@ -98,7 +98,7 @@ luego cada grupo de casos de uso con sus rutas).
   - depende de un PI **Pendiente** o **Parcial**, o de una cuestión del §10: no se inventa la
     respuesta; si hay que avanzar, se propone una solución **marcada como PROVISIONAL** y se cita
     el PI;
-  - se apoya en una propuesta no aprobada (RF-136, RF-137, RF-138);
+  - se apoya en una propuesta no aprobada (RF-136, RF-138);
   - sale del alcance: tienda online propia, migración real de datos (aquí solo datos ficticios,
     RF-06), seguimiento GPS real (solo simulación, RF-40/RF-48), automatizaciones no acordadas
     (RN-16, RN-18);

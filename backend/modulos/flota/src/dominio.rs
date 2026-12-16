@@ -1,0 +1,379 @@
+//! Dominio de «Flota»: tipos y reglas de negocio puras.
+//!
+//! Aquí no hay base de datos ni HTTP, para que las reglas se prueben con pruebas unitarias
+//! rápidas. Los errores se devuelven como `nucleo::ErrorNucleo`.
+
+use chrono::NaiveDate;
+use nucleo::{ErrorNucleo, Resultado};
+
+/// Departamento al que pertenecen los datos de flota (matriz de permisos: «Su dpto.» es
+/// Logística).
+pub const DEPARTAMENTO_LOGISTICA: &str = "LOG";
+
+/// Parámetro con la capacidad de carga por defecto de una furgoneta (PI-25).
+pub const PARAMETRO_CAPACIDAD: &str = "flota.capacidad_kg_defecto";
+/// Parámetro con los días de antelación del aviso de revisión e ITV (RF-137).
+pub const PARAMETRO_DIAS_AVISO: &str = "flota.dias_aviso_mantenimiento";
+/// Días de antelación si el parámetro falta o no es válido.
+pub const DIAS_AVISO_DEFECTO: i64 = 15;
+/// Capacidad por defecto si el parámetro falta o no es válido (PI-25).
+pub const CAPACIDAD_DEFECTO_KG: f64 = 500.0;
+/// Carga máxima que admite la columna `carga_max_kg` (`DECIMAL(7,2)`).
+pub const CARGA_MAXIMA_KG: f64 = 99_999.99;
+/// Volumen máximo que admite la columna `volumen_max_m3` (`DECIMAL(5,2)`).
+pub const VOLUMEN_MAXIMO_M3: f64 = 999.99;
+
+/// Situación de alta o baja (baja lógica, PI-98).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Estado {
+    Alta,
+    Baja,
+}
+
+impl Estado {
+    pub fn como_texto(self) -> &'static str {
+        match self {
+            Estado::Alta => "alta",
+            Estado::Baja => "baja",
+        }
+    }
+
+    pub fn desde_texto(t: &str) -> Option<Self> {
+        match t {
+            "alta" => Some(Estado::Alta),
+            "baja" => Some(Estado::Baja),
+            _ => None,
+        }
+    }
+}
+
+/// Estado de un vehículo (PI-26).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Situacion {
+    Disponible,
+    /// Lo pondrá el módulo de reparto cuando el vehículo salga a ruta; de momento se cambia a
+    /// mano. [PROVISIONAL] hasta que exista reparto.
+    EnRuta,
+    /// Lo pone y lo quita el registro de mantenimiento.
+    EnTaller,
+}
+
+impl Situacion {
+    pub fn como_texto(self) -> &'static str {
+        match self {
+            Situacion::Disponible => "disponible",
+            Situacion::EnRuta => "en_ruta",
+            Situacion::EnTaller => "en_taller",
+        }
+    }
+
+    pub fn desde_texto(t: &str) -> Option<Self> {
+        match t {
+            "disponible" => Some(Situacion::Disponible),
+            "en_ruta" => Some(Situacion::EnRuta),
+            "en_taller" => Some(Situacion::EnTaller),
+            _ => None,
+        }
+    }
+}
+
+/// Clase de entrada en el taller (RF-137).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TipoMantenimiento {
+    Revision,
+    Averia,
+    Itv,
+    Otro,
+}
+
+impl TipoMantenimiento {
+    pub fn como_texto(self) -> &'static str {
+        match self {
+            TipoMantenimiento::Revision => "revision",
+            TipoMantenimiento::Averia => "averia",
+            TipoMantenimiento::Itv => "itv",
+            TipoMantenimiento::Otro => "otro",
+        }
+    }
+
+    pub fn desde_texto(t: &str) -> Option<Self> {
+        match t {
+            "revision" => Some(TipoMantenimiento::Revision),
+            "averia" => Some(TipoMantenimiento::Averia),
+            "itv" => Some(TipoMantenimiento::Itv),
+            "otro" => Some(TipoMantenimiento::Otro),
+            _ => None,
+        }
+    }
+}
+
+/// Características especiales de un vehículo (columna `SET`).
+pub const CARACTERISTICAS: [&str; 3] = ["refrigerado", "rampa", "isotermo"];
+
+/// Matrícula en mayúsculas, sin espacios ni guiones: de 4 a 10 letras y cifras. Admite la
+/// matrícula actual (`1234 BCD`) y las antiguas provinciales (`MA-1234-AB`).
+pub fn matricula(texto: &str) -> Resultado<String> {
+    let limpia: String = texto
+        .chars()
+        .filter(|c| !c.is_whitespace() && *c != '-')
+        .flat_map(char::to_uppercase)
+        .collect();
+    let valida = (4..=10).contains(&limpia.chars().count())
+        && limpia.chars().all(|c| c.is_ascii_alphanumeric())
+        && limpia.chars().any(|c| c.is_ascii_digit());
+    if valida {
+        Ok(limpia)
+    } else {
+        Err(ErrorNucleo::validacion(
+            "matricula",
+            "debe tener de 4 a 10 letras y cifras, con al menos una cifra",
+        ))
+    }
+}
+
+/// Carga máxima en kilos: mayor que cero (PI-25).
+pub fn carga_kg(valor: f64) -> Resultado<f64> {
+    if valor.is_finite() && valor > 0.0 && valor <= CARGA_MAXIMA_KG {
+        Ok((valor * 100.0).round() / 100.0)
+    } else {
+        Err(ErrorNucleo::validacion(
+            "carga_max_kg",
+            format!("debe ser mayor que 0 y como mucho {CARGA_MAXIMA_KG}"),
+        ))
+    }
+}
+
+/// Volumen de carga en metros cúbicos, opcional.
+pub fn volumen_m3(valor: Option<f64>) -> Resultado<Option<f64>> {
+    match valor {
+        None => Ok(None),
+        Some(v) if v.is_finite() && v > 0.0 && v <= VOLUMEN_MAXIMO_M3 => {
+            Ok(Some((v * 100.0).round() / 100.0))
+        }
+        Some(_) => Err(ErrorNucleo::validacion(
+            "volumen_max_m3",
+            format!("debe ser mayor que 0 y como mucho {VOLUMEN_MAXIMO_M3}"),
+        )),
+    }
+}
+
+/// Características sin repetir y en el orden del catálogo, como las guarda la columna `SET`
+/// (`refrigerado,rampa`). Vacío = `None`.
+pub fn caracteristicas(lista: &[&str]) -> Resultado<Option<String>> {
+    let mut elegidas = Vec::new();
+    for c in lista.iter().map(|c| c.trim().to_lowercase()) {
+        if c.is_empty() {
+            continue;
+        }
+        if !CARACTERISTICAS.contains(&c.as_str()) {
+            return Err(ErrorNucleo::validacion(
+                "caracteristicas",
+                format!("admite solo {}", CARACTERISTICAS.join(", ")),
+            ));
+        }
+        if !elegidas.contains(&c) {
+            elegidas.push(c);
+        }
+    }
+    let ordenadas: Vec<&str> = CARACTERISTICAS
+        .iter()
+        .copied()
+        .filter(|c| elegidas.iter().any(|e| e == c))
+        .collect();
+    Ok((!ordenadas.is_empty()).then(|| ordenadas.join(",")))
+}
+
+/// Lista de características guardada en la columna `SET`.
+pub fn lista_caracteristicas(guardadas: Option<&str>) -> Vec<String> {
+    guardadas
+        .unwrap_or_default()
+        .split(',')
+        .map(str::trim)
+        .filter(|c| !c.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+/// Indica si un vehículo es adecuado para una carga (RN-01): aguanta el peso y tiene todas las
+/// características que pide.
+pub fn es_adecuado(
+    carga_max_kg: f64,
+    caracteristicas: &[String],
+    peso_kg: f64,
+    necesarias: &[&str],
+) -> bool {
+    peso_kg <= carga_max_kg
+        && necesarias
+            .iter()
+            .all(|n| caracteristicas.iter().any(|c| c == n))
+}
+
+/// Días de antelación del aviso leídos del parámetro: un entero de 0 a 365; si no, el valor por
+/// defecto.
+pub fn dias_de_aviso(valor: Option<&str>) -> i64 {
+    valor
+        .and_then(|v| v.trim().parse::<i64>().ok())
+        .filter(|d| (0..=365).contains(d))
+        .unwrap_or(DIAS_AVISO_DEFECTO)
+}
+
+/// Capacidad por defecto leída del parámetro (PI-25).
+pub fn capacidad_por_defecto(valor: Option<&str>) -> f64 {
+    valor
+        .and_then(|v| v.trim().parse::<f64>().ok())
+        .and_then(|v| carga_kg(v).ok())
+        .unwrap_or(CAPACIDAD_DEFECTO_KG)
+}
+
+/// Indica si hay que avisar de una fecha de revisión o de ITV (RF-137): falta como mucho `dias`
+/// (o ya ha pasado) y no se ha avisado ya de esa misma fecha.
+pub fn toca_avisar(
+    proxima: Option<NaiveDate>,
+    avisada: Option<NaiveDate>,
+    hoy: NaiveDate,
+    dias: i64,
+) -> bool {
+    match proxima {
+        Some(fecha) => (fecha - hoy).num_days() <= dias && avisada != Some(fecha),
+        None => false,
+    }
+}
+
+/// Texto del aviso de revisión o ITV, según los días que faltan.
+pub fn texto_de_aviso(que: &str, matricula: &str, fecha: NaiveDate, hoy: NaiveDate) -> String {
+    let dias = (fecha - hoy).num_days();
+    let cuando = match dias {
+        d if d < 0 => format!("venció el {}", fecha.format("%d/%m/%Y")),
+        0 => "es hoy".to_string(),
+        1 => "es mañana".to_string(),
+        d => format!("es el {} (dentro de {d} días)", fecha.format("%d/%m/%Y")),
+    };
+    format!("La {que} del vehículo {matricula} {cuando}.")
+}
+
+/// Comprueba que la salida del taller no es anterior a la entrada.
+pub fn fechas_de_taller(entrada: NaiveDate, salida: Option<NaiveDate>) -> Resultado<()> {
+    match salida {
+        Some(s) if s < entrada => Err(ErrorNucleo::validacion(
+            "salida",
+            "no puede ser anterior a la entrada",
+        )),
+        _ => Ok(()),
+    }
+}
+
+/// Coste en céntimos: no negativo.
+pub fn coste(cent: Option<i64>) -> Resultado<Option<i64>> {
+    match cent {
+        Some(c) if c < 0 => Err(ErrorNucleo::validacion(
+            "coste_cent",
+            "no puede ser negativo",
+        )),
+        otro => Ok(otro),
+    }
+}
+
+/// Moneda en tres letras mayúsculas (ADR-0007). Por defecto, euros.
+pub fn moneda(texto: Option<&str>) -> Resultado<String> {
+    let m = texto
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .unwrap_or("EUR")
+        .to_uppercase();
+    if m.len() == 3 && m.chars().all(|c| c.is_ascii_uppercase()) {
+        Ok(m)
+    } else {
+        Err(ErrorNucleo::validacion(
+            "moneda",
+            "debe ser un código de tres letras (EUR)",
+        ))
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    fn dia(t: &str) -> NaiveDate {
+        NaiveDate::parse_from_str(t, "%Y-%m-%d").expect("fecha")
+    }
+
+    #[test]
+    fn la_matricula_se_limpia_y_se_comprueba() {
+        assert_eq!(matricula(" 1234 bcd ").expect("válida"), "1234BCD");
+        assert_eq!(matricula("ma-1234-ab").expect("antigua"), "MA1234AB");
+        assert!(matricula("ABC").is_err());
+        assert!(matricula("ABCDEF").is_err());
+        assert!(matricula("1234 BCÑ").is_err());
+    }
+
+    #[test]
+    fn la_carga_y_el_volumen_son_positivos() {
+        assert_eq!(carga_kg(500.0).expect("válida"), 500.0);
+        assert!(carga_kg(0.0).is_err());
+        assert!(carga_kg(f64::NAN).is_err());
+        assert_eq!(volumen_m3(None).expect("válido"), None);
+        assert!(volumen_m3(Some(-1.0)).is_err());
+    }
+
+    #[test]
+    fn las_caracteristicas_van_en_orden_y_sin_repetir() {
+        assert_eq!(
+            caracteristicas(&["Rampa", "refrigerado", "rampa"]).expect("válidas"),
+            Some("refrigerado,rampa".into())
+        );
+        assert_eq!(caracteristicas(&[]).expect("vacías"), None);
+        assert!(caracteristicas(&["grúa"]).is_err());
+        assert_eq!(
+            lista_caracteristicas(Some("refrigerado,rampa")),
+            vec!["refrigerado", "rampa"]
+        );
+    }
+
+    #[test]
+    fn un_vehiculo_es_adecuado_si_aguanta_y_tiene_lo_que_hace_falta() {
+        let refrigerado = vec!["refrigerado".to_string()];
+        assert!(es_adecuado(500.0, &refrigerado, 120.0, &["refrigerado"]));
+        assert!(!es_adecuado(500.0, &refrigerado, 501.0, &[]));
+        assert!(!es_adecuado(500.0, &refrigerado, 10.0, &["rampa"]));
+    }
+
+    #[test]
+    fn se_avisa_una_vez_por_fecha_dentro_del_plazo() {
+        let hoy = dia("2026-12-16");
+        let fecha = dia("2026-12-30");
+        assert!(toca_avisar(Some(fecha), None, hoy, 15));
+        assert!(!toca_avisar(Some(fecha), Some(fecha), hoy, 15));
+        assert!(toca_avisar(Some(fecha), Some(dia("2026-06-30")), hoy, 15));
+        assert!(!toca_avisar(Some(dia("2027-02-01")), None, hoy, 15));
+        assert!(toca_avisar(Some(dia("2026-12-01")), None, hoy, 15));
+        assert!(!toca_avisar(None, None, hoy, 15));
+    }
+
+    #[test]
+    fn el_texto_del_aviso_dice_cuanto_falta() {
+        let hoy = dia("2026-12-16");
+        assert_eq!(
+            texto_de_aviso("ITV", "1234BCD", dia("2026-12-17"), hoy),
+            "La ITV del vehículo 1234BCD es mañana."
+        );
+        assert!(texto_de_aviso("revisión", "1234BCD", dia("2026-12-01"), hoy).contains("venció"));
+    }
+
+    #[test]
+    fn los_dias_de_aviso_tienen_valor_por_defecto() {
+        assert_eq!(dias_de_aviso(Some("7")), 7);
+        assert_eq!(dias_de_aviso(Some("-1")), DIAS_AVISO_DEFECTO);
+        assert_eq!(dias_de_aviso(None), DIAS_AVISO_DEFECTO);
+        assert_eq!(capacidad_por_defecto(Some("650.5")), 650.5);
+        assert_eq!(capacidad_por_defecto(Some("x")), CAPACIDAD_DEFECTO_KG);
+    }
+
+    #[test]
+    fn la_moneda_y_el_coste_se_comprueban() {
+        assert_eq!(moneda(None).expect("por defecto"), "EUR");
+        assert!(moneda(Some("euro")).is_err());
+        assert!(coste(Some(-1)).is_err());
+        assert!(fechas_de_taller(dia("2026-12-16"), Some(dia("2026-12-15"))).is_err());
+    }
+}

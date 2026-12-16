@@ -12,6 +12,7 @@ use crate::envios;
 use crate::error::Problema;
 use crate::estado::InfoModulo;
 use crate::eventos;
+use crate::flota;
 use crate::ident;
 use crate::marketplace;
 use crate::notif;
@@ -250,7 +251,30 @@ impl Modify for Seguridad {
         rrhh::descargar_documento,
         rrhh::mi_ficha,
         rrhh::solicitar_ausencia,
-        rrhh::retirar_solicitud
+        rrhh::retirar_solicitud,
+        flota::listar_vehiculos,
+        flota::crear_vehiculo,
+        flota::consultar_vehiculo,
+        flota::modificar_vehiculo,
+        flota::dar_de_baja_vehiculo,
+        flota::reactivar_vehiculo,
+        flota::eliminar_vehiculo,
+        flota::listar_talleres,
+        flota::crear_taller,
+        flota::modificar_taller,
+        flota::dar_de_baja_taller,
+        flota::reactivar_taller,
+        flota::eliminar_taller,
+        flota::listar_mantenimientos,
+        flota::registrar_mantenimiento,
+        flota::modificar_mantenimiento,
+        flota::adjuntar_factura,
+        flota::descargar_factura,
+        flota::listar_asignaciones,
+        flota::asignar_vehiculo,
+        flota::terminar_asignacion,
+        flota::repartidores,
+        flota::mi_vehiculo
     ),
     components(schemas(RespuestaSalud, InfoModulo, Problema, contenidos::ImagenContenido, eventos::MensajeEvento)),
     modifiers(&Seguridad),
@@ -268,7 +292,8 @@ impl Modify for Seguridad {
         (name = "almacen", description = "Almacenes y ubicaciones, existencias, movimientos y alertas de existencias bajas (propuesta, ADR-0010)"),
         (name = "envios", description = "Órdenes de envío de Logística y seguimiento público por número de pedido [PROPUESTA · RL2] (propuesta, ADR-0010)"),
         (name = "marketplace", description = "Escaparate público y compras del cliente en el Marketplace [PROPUESTA · RL2] (propuesta, ADR-0010)"),
-        (name = "rrhh", description = "Recursos humanos: fichas de empleado, horarios, vacaciones y ausencias, y contratos y nóminas archivados [PROVISIONAL · PI-112] (propuesta, ADR-0010)")
+        (name = "rrhh", description = "Recursos humanos: fichas de empleado, horarios, vacaciones y ausencias, y contratos y nóminas archivados [PROVISIONAL · PI-112] (propuesta, ADR-0010)"),
+        (name = "flota", description = "Flota: vehículos, talleres, mantenimiento con aviso de revisión e ITV (RF-137) y asignación a repartidores (RF-36) (propuesta, ADR-0010)")
     )
 )]
 pub struct DocApi;

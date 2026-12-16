@@ -20,6 +20,7 @@ pub mod envios;
 pub mod error;
 pub mod estado;
 pub mod eventos;
+pub mod flota;
 pub mod ident;
 pub mod limite;
 pub mod marketplace;

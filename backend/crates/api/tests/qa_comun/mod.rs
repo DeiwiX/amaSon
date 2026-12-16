@@ -25,7 +25,7 @@ use tower::ServiceExt;
 
 pub const CLAVE_INICIAL: &str = "clave-inicial-de-prueba";
 pub const CLAVE_NUEVA: &str = "otra-clave-bastante-larga";
-pub const MODULOS: [&str; 12] = [
+pub const MODULOS: [&str; 13] = [
     "ident",
     "docs",
     "terceros",
@@ -38,6 +38,7 @@ pub const MODULOS: [&str; 12] = [
     "envios",
     "marketplace",
     "rrhh",
+    "flota",
 ];
 
 /// BD de pruebas y API montada. `None` si no hay `AMASON_BD_URL_PRUEBAS`.
@@ -103,6 +104,7 @@ async fn preparar_completo(
         .registrar(marketplace::ModuloMarketplace)
         .expect("marketplace");
     registro.registrar(rrhh::ModuloRrhh).expect("rrhh");
+    registro.registrar(flota::ModuloFlota).expect("flota");
     let activos = registro
         .resolver(&MODULOS.map(str::to_string))
         .expect("resuelve");
