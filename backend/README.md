@@ -143,7 +143,7 @@ el correo de fuera se simula con el formulario público.
   `mailer-daemon@`, `postmaster@`, `bounce…@`) que no es colaborador se descartan sin abrir
   solicitud; solo queda un apunte en la auditoría, sin el texto.
 
-**El correo entre trabajadores viaja por SMTP** (`modulos/correo/src/interna.rs`, decisión del
+**El correo entre trabajadores viaja por SMTP** (`modulos/correo/src/interna.rs`, ADR-0017, decisión del
 Product Owner del 16 dic 2026, RNF-17, RNF-18). Al enviar desde la aplicación (o al enviar un
 borrador), la copia de «enviados» se guarda al momento y los destinatarios de dentro quedan en la
 cola `correo_entrega` (migración `20261216120000`). Enseguida, y cada 30 segundos lo que quede,
