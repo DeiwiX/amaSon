@@ -32,8 +32,11 @@ function Write-Registro([string]$Texto) {
     Add-Content -Path $registro -Value $linea -Encoding UTF8
 }
 
+# En Windows PowerShell 5.1, con 'Stop', cualquier aviso de git por stderr (por ejemplo, los de
+# fin de linea LF/CRLF) se convertiria en un error: aqui solo cuenta el codigo de salida.
 function Invoke-Git {
-    $salida = & git -C $repo @args 2>&1
+    $ErrorActionPreference = 'Continue'
+    $salida = & git -C $repo @args 2>&1 | ForEach-Object { "$_" }
     if ($LASTEXITCODE -ne 0) { throw "git $($args -join ' '): $salida" }
     return $salida
 }
@@ -47,6 +50,7 @@ function Get-CommitPublicado {
 
 function Test-CambiosApp([string]$Desde) {
     if (-not $Desde) { return $true }
+    $ErrorActionPreference = 'Continue'
     $cambios = @(& git -C $repo diff --name-only "$Desde" HEAD -- 'frontend/' ':(exclude)frontend/docs/' ':(exclude)frontend/*.md' 2>$null)
     if ($LASTEXITCODE -ne 0) { return $true }   # commit desconocido (historia reescrita): se recompila
     return $cambios.Count -gt 0
