@@ -19,7 +19,7 @@ use sqlx::{MySqlConnection, MySqlPool};
 use crate::bloqueo::{EstadoIntentos, PoliticaBloqueo};
 use crate::permisos::{MatrizPermisos, ROL_SUPERADMIN, Sujeto};
 use crate::repositorio::{self as repo, AltaSesion, AltaUsuario, FilaUsuario};
-use crate::{CODIGO, contrasenas, permiso, tokens};
+use crate::{CODIGO, cache, contrasenas, permiso, tokens};
 
 pub use crate::repositorio::{TipoSesion, TipoUsuario};
 
@@ -297,6 +297,10 @@ impl ServicioIdent {
     }
 
     /// Comprueba el token de una petición y devuelve quién es y qué roles tiene.
+    ///
+    /// Es lo primero que hace cada petición con sesión, así que va con prisa (RNF-03): si la
+    /// sesión se comprobó hace unos segundos se toma de la memoria ([`crate::cache`]); si no,
+    /// bastan dos consultas (sesión con usuario, y roles) y apuntar el último uso.
     pub async fn validar_sesion(
         &self,
         token: &str,
@@ -306,30 +310,40 @@ impl ServicioIdent {
             return Err(ErrorNucleo::NoAutenticado);
         }
         let hash = tokens::hash(token);
-        let mut tx = self.pool.begin().await?;
-        let Some(sesion) = repo::sesion_por_token_hash(&mut tx, &hash).await? else {
+        if let Some(sesion) = cache::sesion(&hash, ahora) {
+            return Ok(sesion);
+        }
+        // Se lee antes de consultar: si algo cambia mientras tanto, no se guarda (P-21).
+        let generacion = cache::generacion();
+        let mut conexion = self.pool.acquire().await?;
+        let Some(fila) = repo::sesion_y_usuario_por_token_hash(&mut conexion, &hash).await? else {
+            drop(conexion);
+            // Puede ser un token ya sustituido: eso revoca la sesión entera (renovar_sesion).
+            let mut tx = self.pool.begin().await?;
             self.revocar_si_es_token_antiguo(&mut tx, &hash, ahora)
                 .await?;
             tx.commit().await?;
+            cache::invalidar();
             return Err(ErrorNucleo::NoAutenticado);
         };
-        if sesion.revocada_en.is_some() || sesion.expira_en <= ahora {
+        if fila.revocada_en.is_some() || fila.expira_en <= ahora || fila.estado != ESTADO_ACTIVO {
             return Err(ErrorNucleo::NoAutenticado);
         }
-        let usuario = repo::usuario_por_id(&mut tx, sesion.usuario_id)
-            .await?
-            .filter(|u| u.estado == ESTADO_ACTIVO)
-            .ok_or(ErrorNucleo::NoAutenticado)?;
-        repo::tocar_sesion(&mut tx, sesion.id, ahora).await?;
-        let sujeto = sujeto_de(&mut tx, &usuario).await?;
-        tx.commit().await?;
-        Ok(SesionValida {
-            sesion_id: sesion.id,
-            sujeto,
-            login: usuario.login,
-            nombre_visible: usuario.nombre_visible,
-            debe_cambiar_clave: usuario.debe_cambiar_clave,
-        })
+        let roles = repo::roles_vigentes(&mut conexion, fila.usuario_id).await?;
+        repo::tocar_sesion(&mut conexion, fila.sesion_id, ahora).await?;
+        let sesion = SesionValida {
+            sesion_id: fila.sesion_id,
+            sujeto: Sujeto {
+                usuario_id: fila.usuario_id,
+                activo: true,
+                roles,
+            },
+            login: fila.login,
+            nombre_visible: fila.nombre_visible,
+            debe_cambiar_clave: fila.debe_cambiar_clave,
+        };
+        cache::guardar_sesion(&hash, generacion, fila.expira_en, &sesion);
+        Ok(sesion)
     }
 
     /// Cambia el token de una sesión de la aplicación por otro nuevo y alarga su caducidad.
@@ -350,6 +364,7 @@ impl ServicioIdent {
             self.revocar_si_es_token_antiguo(&mut tx, &hash, ahora)
                 .await?;
             tx.commit().await?;
+            crate::cache::invalidar();
             return Err(ErrorNucleo::NoAutenticado);
         };
         if sesion.revocada_en.is_some()
@@ -374,6 +389,7 @@ impl ServicioIdent {
         )
         .await?;
         tx.commit().await?;
+        crate::cache::invalidar();
         Ok(SesionIniciada {
             token: nuevo,
             expira_en,
@@ -424,6 +440,7 @@ impl ServicioIdent {
             }
         }
         tx.commit().await?;
+        crate::cache::invalidar();
         Ok(())
     }
 
@@ -467,6 +484,7 @@ impl ServicioIdent {
         )
         .await?;
         tx.commit().await?;
+        crate::cache::invalidar();
         Ok(())
     }
 
@@ -577,6 +595,7 @@ impl ServicioIdent {
         )
         .await?;
         tx.commit().await?;
+        crate::cache::invalidar();
         Ok(id)
     }
 
@@ -628,6 +647,7 @@ impl ServicioIdent {
         )
         .await?;
         tx.commit().await?;
+        crate::cache::invalidar();
         Ok(())
     }
 
@@ -692,6 +712,7 @@ impl ServicioIdent {
         )
         .await?;
         tx.commit().await?;
+        crate::cache::invalidar();
         Ok(id)
     }
 }

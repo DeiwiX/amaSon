@@ -12,6 +12,7 @@ import {
   direccionesDelFichero,
   leerToken,
   normalizarDireccion,
+  primeraQueResponde,
 } from './servidor-conectado';
 
 const EQUIPO = 'http://servidor-amason:8080';
@@ -24,7 +25,7 @@ function fetchFalso(vivos: string[], fichero: string[] | null = [EQUIPO, IP]) {
       new Response(JSON.stringify(cuerpo), { status });
     if (url === 'conexion.local.json')
       return fichero ? json({ servidores: fichero }) : new Response('', { status: 404 });
-    const base = url.replace(/\/api\/v1\/salud$/, '');
+    const base = url.replace(/\/api\/v1\/salud(\?bd=no)?$/, '');
     if (vivos.includes(base)) return json({ estado: 'ok', version: '0.1.0', bd: 'ok' });
     throw new TypeError('Failed to fetch');
   });
@@ -59,6 +60,26 @@ describe('servidor de los ejecutables conectados (ADR-0014, ADR-0016)', () => {
     expect(lista[0]).toBe('http://10.91.254.1:8080');
     expect(lista).not.toContain('http://10.91.254.139:8080');
     expect(direccionesDeLaSubred(['127.0.0.1', '169.254.3.4', 'nada', '300.1.1.1'], '8080')).toEqual([]);
+  });
+
+  it('prueba las direcciones a la vez: una que no contesta no hace esperar a las demás', async () => {
+    const muerta = 'http://192.168.43.9:8080';
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) => {
+        if (url.startsWith(muerta))
+          // Como una IP de otra red: no contesta hasta que vence la espera.
+          return new Promise<Response>((_, rechazar) =>
+            init?.signal?.addEventListener('abort', () => rechazar(new TypeError('timeout'))),
+          );
+        expect(url).toBe(`${IP}/api/v1/salud?bd=no`);
+        return Promise.resolve(new Response(JSON.stringify({ estado: 'ok', version: '0.1.0', bd: 'sin_comprobar' })));
+      }),
+    );
+    const inicio = Date.now();
+    expect(await primeraQueResponde([muerta, IP], 5000)).toBe(IP);
+    expect(Date.now() - inicio).toBeLessThan(1500);
+    expect(await primeraQueResponde([], 5000)).toBeNull();
   });
 
   describe('búsqueda al arrancar', () => {
@@ -185,6 +206,29 @@ describe('servidor de los ejecutables conectados (ADR-0014, ADR-0016)', () => {
         .expectOne({ method: 'DELETE', url: `${api}/ident/sesion` })
         .flush(null, { status: 204, statusText: 'No Content' });
       expect(leerToken()).toBeNull();
+    });
+
+    it('si el inicio de sesión ya trae roles y permisos, no los vuelve a pedir', async () => {
+      const auth = TestBed.inject(AuthService);
+      const done = firstValueFrom(auth.login({ email: 'ana@amason.es', password: 'una-clave-larga' }));
+      ctrl.expectOne({ method: 'POST', url: `${api}/ident/sesion` }).flush({
+        usuario: { id: '9', nombre_visible: 'Ana' },
+        debe_cambiar_contrasena: false,
+        expira_en: '2027-01-14T08:00:00Z',
+        token: 'tok-456',
+        sesion: {
+          usuario: { id: '9', nombre_visible: 'Ana' },
+          correo: 'ana@amason.es',
+          es_superadministrador: false,
+          debe_cambiar_contrasena: false,
+          roles: [],
+          permisos: ['correo.mi_buzon_usar'],
+        },
+      });
+      const usuario = await done;
+      // afterEach comprueba que no ha habido un GET /ident/sesion de más.
+      expect(usuario.permissions).toContain('correo.mi_buzon_usar');
+      expect(auth.user()?.email).toBe('ana@amason.es');
     });
   });
 });

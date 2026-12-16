@@ -16976,9 +16976,20 @@
         ],
         "summary": "Comprueba que el servidor y la base de datos responden.",
         "operationId": "salud",
+        "parameters": [
+          {
+            "name": "bd",
+            "in": "query",
+            "description": "`no` para responder sin consultar la base de datos. Lo usan las aplicaciones para encontrar\nel servidor en la red local deprisa: la BD está fuera (RNF-18) y su latencia no debe\ndecidir si el servidor «está» o no.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
-            "description": "Servidor y BD disponibles",
+            "description": "Servidor y BD disponibles (o BD sin comprobar)",
             "content": {
               "application/json": {
                 "schema": {
@@ -26026,7 +26037,7 @@
         "properties": {
           "bd": {
             "type": "string",
-            "description": "`ok` o `no_disponible`."
+            "description": "`ok`, `no_disponible` o `sin_comprobar` (si se pidió `bd=no`)."
           },
           "estado": {
             "type": "string",
@@ -26053,6 +26064,17 @@
           "expira_en": {
             "type": "string",
             "description": "Caducidad en UTC (ISO 8601)."
+          },
+          "sesion": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RespuestaSesionActual",
+                "description": "Al iniciar sesión, lo mismo que devolvería `GET /ident/sesion` (roles y permisos), para\nque la aplicación no tenga que pedirlo aparte (RNF-03). No se envía al renovar el token."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "token": {
             "type": [

@@ -38,7 +38,9 @@ todos los módulos los declaren igual.
 - **Permisos sensibles (P-05):** `ident_permiso.sensible` marca los que dan acceso a datos
   sensibles. No se conceden con ámbito `todos` a los jefes y cada uso se apunta en la auditoría.
 - **Efecto inmediato (P-21):** las concesiones y los roles vigentes se leen en cada operación; no
-  se guardan en la sesión. Dar de baja a un usuario cierra sus sesiones.
+  se guardan en la sesión. Dar de baja a un usuario cierra sus sesiones. Desde ADR-0022 el servidor
+  los recuerda como mucho 15 s y los olvida en cuanto cambian, así que el efecto sigue siendo
+  inmediato.
 - **Auditoría (P-11, PI-94):** el permiso de consulta vive en identidad (`ident.auditoria_ver`)
   porque `nucleo` no es un módulo activable ni declara permisos.
 - **Quién cambia la matriz (P-04):** solo quien tiene `ident.permisos_gestionar`. No hay doble

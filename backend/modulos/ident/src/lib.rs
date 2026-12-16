@@ -14,6 +14,7 @@
 
 pub mod auditoria;
 pub mod bloqueo;
+pub mod cache;
 pub mod catalogo;
 pub mod contenidos;
 pub mod contrasenas;

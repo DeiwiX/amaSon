@@ -2,16 +2,16 @@
 
 use std::path::PathBuf;
 
-use axum::extract::{DefaultBodyLimit, State};
+use axum::extract::{DefaultBodyLimit, Query, State};
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::routing::get;
 use axum::{Json, Router};
 use nucleo::ErrorNucleo;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tower_http::request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer};
 use tower_http::trace::TraceLayer;
-use utoipa::ToSchema;
+use utoipa::{IntoParams, ToSchema};
 
 use crate::error::ErrorApi;
 use crate::estado::{EstadoApp, InfoModulo};
@@ -120,8 +120,18 @@ pub struct RespuestaSalud {
     /// `ok` si todo responde; `degradado` si falla la BD.
     pub estado: String,
     pub version: String,
-    /// `ok` o `no_disponible`.
+    /// `ok`, `no_disponible` o `sin_comprobar` (si se pidió `bd=no`).
     pub bd: String,
+}
+
+/// Opciones de `GET /salud`.
+#[derive(Debug, Default, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ParametrosSalud {
+    /// `no` para responder sin consultar la base de datos. Lo usan las aplicaciones para encontrar
+    /// el servidor en la red local deprisa: la BD está fuera (RNF-18) y su latencia no debe
+    /// decidir si el servidor «está» o no.
+    pub bd: Option<String>,
 }
 
 /// Comprueba que el servidor y la base de datos responden.
@@ -129,12 +139,24 @@ pub struct RespuestaSalud {
     get,
     path = "/api/v1/salud",
     tag = "nucleo",
+    params(ParametrosSalud),
     responses(
-        (status = 200, description = "Servidor y BD disponibles", body = RespuestaSalud),
+        (status = 200, description = "Servidor y BD disponibles (o BD sin comprobar)", body = RespuestaSalud),
         (status = 503, description = "La BD no responde", body = RespuestaSalud)
     )
 )]
-pub async fn salud(State(estado): State<EstadoApp>) -> impl IntoResponse {
+pub async fn salud(
+    State(estado): State<EstadoApp>,
+    Query(parametros): Query<ParametrosSalud>,
+) -> impl IntoResponse {
+    if parametros.bd.as_deref() == Some("no") {
+        let cuerpo = RespuestaSalud {
+            estado: "ok".into(),
+            version: VERSION.into(),
+            bd: "sin_comprobar".into(),
+        };
+        return (StatusCode::OK, Json(cuerpo));
+    }
     let bd_ok = nucleo::bd::comprobar(&estado.pool).await.is_ok();
     let cuerpo = RespuestaSalud {
         estado: if bd_ok { "ok" } else { "degradado" }.into(),

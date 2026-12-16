@@ -249,6 +249,10 @@ pub struct RespuestaSesion {
     /// Token de la aplicación. En sesiones web no se envía: va en la cookie.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub token: Option<String>,
+    /// Al iniciar sesión, lo mismo que devolvería `GET /ident/sesion` (roles y permisos), para
+    /// que la aplicación no tenga que pedirlo aparte (RNF-03). No se envía al renovar el token.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sesion: Option<RespuestaSesionActual>,
 }
 
 /// Rol que tiene el usuario, opcionalmente en un departamento.
@@ -351,6 +355,7 @@ fn cookie(valor: &str, segundos: i64, segura: bool) -> Option<HeaderValue> {
 
 fn respuesta_de_sesion(
     sesion: SesionIniciada,
+    actual: Option<RespuestaSesionActual>,
     tipo: TipoSesion,
     ahora: DateTime<Utc>,
     cookies_seguras: bool,
@@ -366,6 +371,7 @@ fn respuesta_de_sesion(
             .expira_en
             .to_rfc3339_opts(SecondsFormat::Millis, true),
         token: (!es_web).then(|| sesion.token.clone()),
+        sesion: actual,
     };
     let mut respuesta = Json(cuerpo).into_response();
     let cabeceras = respuesta.headers_mut();
@@ -417,7 +423,14 @@ pub async fn iniciar_sesion(
         .iniciar_sesion(&peticion.correo, &peticion.contrasena, origen, ahora)
         .await
     {
-        Ok(sesion) => respuesta_de_sesion(sesion, tipo, ahora, estado.cookies_seguras),
+        Ok(sesion) => {
+            // Si no se pudiera leer, la aplicación lo pide luego con GET /ident/sesion.
+            let actual = match servicio(&estado).validar_sesion(&sesion.token, ahora).await {
+                Ok(valida) => respuesta_sesion_actual(&estado, valida).await.ok(),
+                Err(_) => None,
+            };
+            respuesta_de_sesion(sesion, actual, tipo, ahora, estado.cookies_seguras)
+        }
         Err(ErrorNucleo::NoAutenticado) => problema(
             StatusCode::UNAUTHORIZED,
             "credenciales_no_validas",
@@ -443,9 +456,16 @@ pub async fn sesion_actual(
     State(estado): State<EstadoApp>,
     actual: SesionActual,
 ) -> Result<Json<RespuestaSesionActual>, ErrorApi> {
-    let s = actual.sesion;
-    let permisos = servicio(&estado).permisos_efectivos(&s.sujeto).await?;
-    Ok(Json(RespuestaSesionActual {
+    Ok(Json(respuesta_sesion_actual(&estado, actual.sesion).await?))
+}
+
+/// Quién es, sus roles y sus permisos, a partir de una sesión ya comprobada.
+async fn respuesta_sesion_actual(
+    estado: &EstadoApp,
+    s: SesionValida,
+) -> Result<RespuestaSesionActual, ErrorApi> {
+    let permisos = servicio(estado).permisos_efectivos(&s.sujeto).await?;
+    Ok(RespuestaSesionActual {
         usuario: UsuarioSesion {
             id: s.sujeto.usuario_id.to_string(),
             nombre_visible: s.nombre_visible,
@@ -463,7 +483,7 @@ pub async fn sesion_actual(
             .collect(),
         debe_cambiar_contrasena: s.debe_cambiar_clave,
         permisos,
-    }))
+    })
 }
 
 /// Cierra la sesión y borra la cookie. No falla si ya estaba cerrada.
@@ -510,6 +530,7 @@ pub async fn renovar_sesion(
     let sesion = servicio(&estado).renovar_sesion(&token, ahora).await?;
     Ok(respuesta_de_sesion(
         sesion,
+        None,
         TipoSesion::Aplicacion,
         ahora,
         estado.cookies_seguras,

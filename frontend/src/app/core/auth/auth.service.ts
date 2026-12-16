@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { Observable, catchError, map, of, switchMap, tap } from 'rxjs';
+import { Observable, catchError, forkJoin, map, of, switchMap, tap } from 'rxjs';
 import { API_CONFIG, apiUrl } from '../api/api-config';
 import { SESION_POR_TOKEN, borrarToken, guardarToken } from '../api/servidor-conectado';
 import { LoginRequest, User } from './auth.models';
@@ -51,7 +51,8 @@ export class AuthService {
       tap((r) => {
         if (this.porToken) guardarToken(r.token);
       }),
-      switchMap(() => this.me()),
+      // El servidor ya manda roles y permisos al entrar; si no (versiones anteriores), se piden.
+      switchMap((r) => (r.sesion ? of(this.guardarUsuario(r.sesion)) : this.me())),
     );
   }
 
@@ -59,17 +60,30 @@ export class AuthService {
   me(): Observable<User> {
     return this.http
       .get<RespuestaSesionActual>(apiUrl(this.config, '/ident/sesion'))
-      .pipe(map((s) => toUser(s, this.simulated())), tap((user) => this.currentUser.set(user)));
+      .pipe(map((s) => this.guardarUsuario(s)));
   }
 
-  /** Al arrancar la app: módulos activos y, si la cookie sigue valiendo, la sesión. Nunca falla. */
+  private guardarUsuario(s: RespuestaSesionActual): User {
+    const user = toUser(s, this.simulated());
+    this.currentUser.set(user);
+    return user;
+  }
+
+  /**
+   * Al arrancar la app: módulos activos y, si la cookie sigue valiendo, la sesión. Nunca falla.
+   * Las dos peticiones van a la vez (RNF-03); el usuario se monta cuando están las dos, porque
+   * sus permisos dependen de qué módulos son simulados.
+   */
   restoreSession(): Observable<boolean> {
-    return this.loadModules().pipe(
-      switchMap(() => this.me()),
-      map(() => true),
-      catchError(() => {
-        this.currentUser.set(null);
-        return of(false);
+    const sesion = this.http
+      .get<RespuestaSesionActual>(apiUrl(this.config, '/ident/sesion'))
+      .pipe(catchError(() => of(null)));
+    return forkJoin([this.loadModules(), sesion]).pipe(
+      map(([, s]) => {
+        // Sin sesión no se toca el usuario: no hay ninguno, salvo que alguien haya entrado mientras.
+        if (!s) return false;
+        this.guardarUsuario(s);
+        return true;
       }),
     );
   }

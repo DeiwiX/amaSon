@@ -6,10 +6,22 @@
   <base href="/">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <link rel="icon" type="image/x-icon" href="favicon.ico">
+  <!-- La fuente se carga sin bloquear la primera pantalla: sin Internet (red local, RNF-18) se usa
+       la del sistema en lugar de esperar (RNF-03). -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+  <style>
+    .arranque { position: fixed; inset: 0; display: grid; place-content: center; gap: 14px; justify-items: center;
+      font: 500 15px system-ui, -apple-system, 'Segoe UI', sans-serif; color: #1d2a44; background: #fff; }
+    .arranque-rueda { width: 28px; height: 28px; border-radius: 50%; border: 3px solid #ffd2b0; border-top-color: #ff9c55;
+      animation: arranque-gira .8s linear infinite; }
+    @keyframes arranque-gira { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .arranque-rueda { animation: none; } }
+  </style>
 </head>
 <body>
-  <app-root></app-root>
+  <!-- Se ve mientras la app busca el servidor y recupera la sesión; Angular lo sustituye al arrancar.
+       [PROVISIONAL · RF-139] Texto fijo: aún no hay servidor del que leerlo (respaldo de RN-27). -->
+  <app-root><div class="arranque" role="status"><div class="arranque-rueda"></div>Conectando…</div></app-root>
 </body>
 </html>
