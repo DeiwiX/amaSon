@@ -10,6 +10,8 @@
 //!   2. se crea la orden de envío de Logística con el origen de la mercancía, el destino y el
 //!      plazo ([`envios::interfaz::crear_orden`], RL2 §4). El pedido y la orden son documentos
 //!      distintos (RN-22).
+//!   3. se cobra el pedido y se emite su factura, que sale directa y queda vinculada al pedido
+//!      ([`facturacion::interfaz::cobrar_pedido_con_tarjeta`], PI-66, decidido el 16 dic 2026).
 //! - Si algún artículo lo custodia el vendedor, la orden sale con recorrido «desde el vendedor» y
 //!   lleva dónde recogerlo: el domicilio de su proveedor preferente, con las unidades de cada uno
 //!   **[PROVISIONAL · PI-119, PI-120]**. Una compra mixta sale en una sola orden «del vendedor».
@@ -61,6 +63,8 @@ pub struct CompraConfirmada {
     pub pedido_codigo: String,
     /// `ENV-2026-000123`.
     pub orden_codigo: String,
+    /// Factura emitida al pagar: `A2026-000123` (PI-66).
+    pub factura_codigo: String,
     /// Total con impuestos, en céntimos.
     pub total_cent: i64,
     pub moneda: String,
@@ -311,6 +315,11 @@ impl ServicioMarketplace {
             actor.usuario_id,
         )
         .await?;
+        // Al pagar se emite la factura, directa y vinculada al pedido (PI-66). El pago es
+        // ficticio mientras no haya pasarela [PROVISIONAL · PI-112].
+        let cobro =
+            facturacion::interfaz::cobrar_pedido_con_tarjeta(&mut tx, pedido.id, actor.usuario_id)
+                .await?;
 
         let departamento = interfaz::id_de_departamento(&mut tx, "VENT").await?;
         auditoria::registrar(
@@ -330,6 +339,7 @@ impl ServicioMarketplace {
                     "total_cent": pedido.importes.total,
                     "moneda": pedido.moneda,
                     "pago": "ficticio",
+                    "factura_codigo": cobro.factura.codigo,
                 })),
         )
         .await?;
@@ -338,6 +348,7 @@ impl ServicioMarketplace {
             pedido_id: pedido.id,
             pedido_codigo: pedido.codigo,
             orden_codigo: orden.codigo,
+            factura_codigo: cobro.factura.codigo,
             total_cent: pedido.importes.total,
             moneda: pedido.moneda,
             plazo_entrega,

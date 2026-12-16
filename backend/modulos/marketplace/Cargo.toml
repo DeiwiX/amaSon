@@ -15,6 +15,7 @@ catalogo.workspace = true
 almacen.workspace = true
 pedidos.workspace = true
 envios.workspace = true
+facturacion.workspace = true
 notif.workspace = true
 sqlx.workspace = true
 chrono.workspace = true

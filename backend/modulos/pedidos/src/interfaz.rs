@@ -181,3 +181,97 @@ pub async fn pedido(
             estado: f.estado,
         }))
 }
+
+/// Línea de pedido tal como la necesita `facturacion`: lo pedido y la copia del precio y del
+/// impuesto (RN-22).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LineaParaFacturar {
+    pub id: u64,
+    pub pedido_id: u64,
+    pub linea: u16,
+    pub articulo_id: u64,
+    pub cantidad: u32,
+    pub precio_unitario_cent: i64,
+    /// Descuento en centésimas de punto (12,5 % → 1250).
+    pub descuento_centesimas: i64,
+    /// Porcentaje del impuesto en centésimas (21 % → 2100).
+    pub porcentaje_centesimas: i64,
+}
+
+impl From<repo::FilaLinea> for LineaParaFacturar {
+    fn from(l: repo::FilaLinea) -> Self {
+        Self {
+            id: l.id,
+            pedido_id: l.pedido_id,
+            linea: l.linea,
+            articulo_id: l.articulo_id,
+            cantidad: l.cantidad,
+            precio_unitario_cent: l.precio_unitario_cent,
+            descuento_centesimas: l.descuento_centesimas,
+            porcentaje_centesimas: l.porcentaje_centesimas,
+        }
+    }
+}
+
+/// Pedido con sus líneas, para facturarlo o hacer sus albaranes (PI-66, PI-102).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PedidoParaFacturar {
+    pub id: u64,
+    /// `PED-2026-000123`.
+    pub codigo: String,
+    pub cliente_id: u64,
+    pub estado: String,
+    pub moneda: String,
+    pub lineas: Vec<LineaParaFacturar>,
+}
+
+/// Un pedido con sus líneas; con `bloquear`, el pedido queda bloqueado hasta el final de la
+/// transacción (para que no se cobre ni se sirva dos veces a la vez).
+pub async fn pedido_para_facturar(
+    conexion: &mut MySqlConnection,
+    pedido_id: u64,
+    bloquear: bool,
+) -> Resultado<Option<PedidoParaFacturar>> {
+    let Some(p) = repo::pedido_por_id(conexion, pedido_id, bloquear).await? else {
+        return Ok(None);
+    };
+    let lineas = repo::lineas_de(conexion, &[p.id])
+        .await?
+        .into_iter()
+        .map(Into::into)
+        .collect();
+    Ok(Some(PedidoParaFacturar {
+        id: p.id,
+        codigo: p.codigo,
+        cliente_id: p.cliente_id,
+        estado: p.estado,
+        moneda: p.moneda,
+        lineas,
+    }))
+}
+
+/// Líneas de pedido por sus identificadores; las que no existen no aparecen.
+pub async fn lineas_para_facturar(
+    conexion: &mut MySqlConnection,
+    ids: &[u64],
+) -> Resultado<Vec<LineaParaFacturar>> {
+    Ok(repo::lineas_por_ids(conexion, ids)
+        .await?
+        .into_iter()
+        .map(Into::into)
+        .collect())
+}
+
+/// Códigos de varios pedidos (`PED-2026-000123`), por identificador.
+pub async fn codigos_de_pedidos(
+    conexion: &mut MySqlConnection,
+    ids: &[u64],
+) -> Resultado<Vec<(u64, String)>> {
+    let mut codigos = Vec::with_capacity(ids.len());
+    for id in ids {
+        if let Some(p) = repo::pedido_por_id(conexion, *id, false).await? {
+            codigos.push((p.id, p.codigo));
+        }
+    }
+    Ok(codigos)
+}

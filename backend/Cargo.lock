@@ -89,6 +89,7 @@ dependencies = [
  "correo",
  "docs",
  "envios",
+ "facturacion",
  "flota",
  "futures-util",
  "getrandom 0.4.4",
@@ -804,6 +805,24 @@ checksum = "5a23add41df1562121a9393cb065eab5146a1242410f23a644851e90cfd669d2"
 dependencies = [
  "parking",
  "pin-project-lite",
+]
+
+[[package]]
+name = "facturacion"
+version = "0.1.0"
+dependencies = [
+ "almacen",
+ "catalogo",
+ "chrono",
+ "docs",
+ "envios",
+ "ident",
+ "nucleo",
+ "pedidos",
+ "serde_json",
+ "sqlx",
+ "terceros",
+ "tokio",
 ]
 
 [[package]]
@@ -1538,6 +1557,7 @@ dependencies = [
  "chrono",
  "docs",
  "envios",
+ "facturacion",
  "ident",
  "notif",
  "nucleo",
@@ -2398,6 +2418,7 @@ dependencies = [
  "docs",
  "dotenvy",
  "envios",
+ "facturacion",
  "flota",
  "ident",
  "marketplace",

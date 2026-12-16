@@ -76,6 +76,9 @@ pub fn router_completo(
     if estado.modulo_activo(::flota::CODIGO) {
         v1 = v1.nest("/flota", crate::flota::rutas());
     }
+    if estado.modulo_activo(::facturacion::CODIGO) {
+        v1 = v1.nest("/facturacion", crate::facturacion::rutas());
+    }
     if estado.modulo_activo(::correo::CODIGO) {
         v1 = v1.nest("/correo", crate::correo::rutas(&limites));
     }
