@@ -1,5 +1,5 @@
 @echo off
-rem Arranca el servidor de amaSon, el tunel de Cloudflare y la app conectada (ADR-0014).
+rem Arranca el servidor de amaSon en la red local y la app conectada (ADR-0014, ADR-0016).
 rem PROVISIONAL por PI-72. Doble clic para usarlo; es lo mismo que:
 rem   powershell -ExecutionPolicy Bypass -File despliegue\arrancar-conectado.ps1
 rem Para no abrir la app de escritorio: arrancar-servidor.bat -SinApp

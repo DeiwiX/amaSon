@@ -1,7 +1,8 @@
 # ADR-0013 · Protocolos de red
 
 **Estado:** Aceptado (14 dic 2026). Recoge RNF-17 y RF-141; el uso de Telnet y SSH lo aceptó el
-Product Owner el 14 dic 2026 (PI-118) y la modalidad de SFTP sigue en PI-117. Amplía ADR-0003, ADR-0008 y ADR-0010.
+Product Owner el 14 dic 2026 (PI-118). La modalidad de SFTP (PI-117) y el uso solo en la red local, sin
+servicios en la nube, los fija ADR-0016 (16 dic 2026, RNF-18). Amplía ADR-0003, ADR-0008 y ADR-0010.
 
 ## Contexto
 

@@ -20,8 +20,8 @@
     </button>
 
     <label for="direccion">O escribe la dirección a mano</label>
-    <input id="direccion" class="input" type="url" inputmode="url" autocomplete="off" [value]="texto()" (input)="texto.set($any($event.target).value)" placeholder="https://….trycloudflare.com">
-    <span class="hint">Solo si el servidor no se encuentra solo. Se usa antes que la dirección publicada hasta que pulses «Buscar el servidor otra vez».</span>
+    <input id="direccion" class="input" type="url" inputmode="url" autocomplete="off" [value]="texto()" (input)="texto.set($any($event.target).value)" placeholder="http://192.168.1.20:8080">
+    <span class="hint">Solo si el servidor no se encuentra solo. Por ejemplo, la IP del equipo del servidor en la red local. Se usa antes que las demás hasta que pulses «Buscar el servidor otra vez».</span>
 
     @if (error(); as err) { <p role="alert" class="error">{{ err }}</p> }
 

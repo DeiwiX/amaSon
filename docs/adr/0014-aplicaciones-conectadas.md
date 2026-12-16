@@ -2,7 +2,9 @@
 
 **Estado:** Aceptado como **[PROVISIONAL]** (15 dic 2026), por PI-72 (plataformas). Lo pidió el
 Product Owner el 15 dic 2026 («quiero que se conecten realmente», con el servidor en su equipo y un
-túnel de Cloudflare). Amplía ADR-0009 (sesiones) y ADR-0013 (HTTP/HTTPS).
+túnel de Cloudflare). Amplía ADR-0009 (sesiones) y ADR-0013 (HTTP/HTTPS). **El punto 3 (túnel de
+Cloudflare y gist) queda sustituido por ADR-0016** (16 dic 2026): el servidor se usa solo en la red
+local, sin servicios en la nube (RNF-18). Los puntos 1, 2 y 4 siguen vigentes.
 
 ## Contexto
 

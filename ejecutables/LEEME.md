@@ -58,7 +58,9 @@ desde `262a08b` (main tras las PR 65 y 66: gestión documental, clientes, provee
 
 Compilados el 15 dic 2026 desde `12eede6` (main tras las PR 84, 86, 87, 89 y 90: barra superior común, Marketplace, bandeja de
 Logística y recorrido de compra sin callejones; RF-142, RF-143, RF-144, RF-26, HU-17, HU-18). Llevan dentro la dirección del gist de quien los compiló
-(`frontend/public/conexion.local.json`, fuera del repositorio). Para enseñar la compra, el servidor
+(`frontend/public/conexion.local.json`, fuera del repositorio). **Desde el 16 dic 2026 ya no hay gist ni túnel**
+(todo en la red local, RNF-18, ADR-0016): hasta recompilarlos, la dirección del servidor (por ejemplo
+`http://192.168.1.20:8080`) se escribe a mano en la pantalla «Servidor». Para enseñar la compra, el servidor
 necesita los módulos `envios` y `marketplace` en `AMASON_MODULOS` y sus migraciones aplicadas.
 
 | Fichero | Origen | Tamaño | SHA-256 |

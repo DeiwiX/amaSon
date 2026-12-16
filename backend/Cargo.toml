@@ -58,6 +58,10 @@ lettre = { version = "0.11", default-features = false, features = ["builder", "h
 mail-parser = "0.11"
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
 webpki-roots = "1"
+# Certificado propio para los servidores de correo de la red local, generado la primera vez que
+# arrancan (requisito del cliente de no usar servicios externos; RNF-05, RNF-18). Con `ring`, que
+# ya está en el árbol: no añade criptografía nueva (RNF-03).
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "pem", "ring"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

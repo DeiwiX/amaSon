@@ -1,5 +1,10 @@
 # Correo real con el exterior usando una cuenta de Gmail
 
+> **No se usa en la entrega (16 dic 2026).** El cliente exige correo interno sin servicios externos
+> ni de pago (RNF-18, ADR-0016): en el servidor de la entrega no se configuran
+> `AMASON_CORREO_CUENTA`, `AMASON_SMTP_*` ni `AMASON_IMAP_*`, y el correo de fuera sigue simulado
+> con el formulario público (PI-86). Esta guía queda solo como referencia para pruebas.
+
 Guía para que el correo de amaSón entre y salga de verdad por Internet **sin pagar nada**
 (RF-95, RF-96, RF-98, RNF-17). **[PROPUESTA]**: choca con PI-86 («el correo se simula para la
 entrega»), anotado en §10 de los requisitos. Sin esta configuración todo sigue simulado.

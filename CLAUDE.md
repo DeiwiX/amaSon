@@ -56,7 +56,7 @@ Avisa a la persona **antes de seguir** si lo que se pide:
 | `docs/guia-modulos.md` | Cómo crear o ampliar un módulo del backend, con plantilla de prompt | — |
 | `backend/` | Servidor Rust | [`backend/README.md`](backend/README.md) |
 | `frontend/` | Aplicación Angular, Tauri (escritorio, Android e iOS) y servidor web de demostración | [`frontend/README.md`](frontend/README.md) |
-| `ejecutables/` | Ejecutables de demostración ya compilados y, en `conectados/`, los que hablan con el servidor real (ADR-0014) | [`ejecutables/LEEME.md`](ejecutables/LEEME.md) |
+| `ejecutables/` | Ejecutables de demostración ya compilados y, en `conectados/`, los que hablan con el servidor real en la red local (ADR-0014, ADR-0016) | [`ejecutables/LEEME.md`](ejecutables/LEEME.md) |
 | `despliegue/` | Docker Compose de servicios locales, `.env.example`, guía del correo real (`CORREO-REAL.md`) y `arrancar-conectado.ps1` | [`backend/README.md`](backend/README.md) |
 | `tools/` | Utilidades sueltas (`pi_sync.py`) | — |
 
@@ -89,5 +89,5 @@ Guía práctica en [`frontend/README.md`](frontend/README.md) y conexión con el
 
 - Se generan con `npm run ejecutables` desde `frontend/` (Windows, PowerShell) y se guardan en `ejecutables/`, que **sí** se sube al repositorio. Los de Apple (`ejecutables/apple/`, macOS e iOS) necesitan un Mac: `npm run ejecutables:apple` o el flujo «Ejecutables Apple» de GitHub Actions.
 - Llevan datos ficticios y no se conectan al servidor; **no cierran la decisión de plataformas** (PI-72).
-- **Ejecutables conectados [PROVISIONAL · PI-72] (ADR-0014):** aparte de los de demostración, `npm run ejecutables:conectados` compila los que hablan con el servidor real (sesión por token, CORS sin credenciales) y los deja en `ejecutables/conectados/`. El servidor se arranca con `despliegue/arrancar-conectado.ps1` (servidor + túnel de Cloudflare + dirección publicada en un gist secreto, que la app lee sola). `frontend/public/conexion.local.json` y el token de GitHub nunca van al repositorio.
+- **Ejecutables conectados [PROVISIONAL · PI-72] (ADR-0014, ADR-0016):** aparte de los de demostración, `npm run ejecutables:conectados` compila los que hablan con el servidor real (sesión por token, CORS sin credenciales) y los deja en `ejecutables/conectados/`. Solo funcionan en la red local, **sin servicios en la nube** (requisito del cliente, RNF-18): el servidor se arranca con `despliegue/arrancar-conectado.ps1`, que pone la API, el SFTP y el correo a escuchar en la red local, abre el cortafuegos solo para la red local y deja el nombre y la IP del equipo en `frontend/public/conexion.local.json` (nunca va al repositorio), de donde la app los lee. No añadas túneles, servicios en la nube ni proveedores de correo externos.
 - Al regenerarlos, actualiza la tabla de [`ejecutables/LEEME.md`](ejecutables/LEEME.md) (fecha, commit, tamaños y SHA-256) y súbelos en una PR propia, solo cuando haya algo nuevo que enseñar: cada versión añade unos 70 MB al historial.

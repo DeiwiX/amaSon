@@ -35,7 +35,7 @@ suben tal cual en el cuerpo de la petición (hasta 100 MiB) y se guardan en el d
 
 **Acceso SFTP a los documentos** (`crates/sftp`, RF-141, PI-117, ADR-0013). Cuando `docs`
 está activo, `amason` abre también un servidor SSH que solo ofrece SFTP, en
-`AMASON_SFTP_DIRECCION` (por defecto `127.0.0.1:2222`; `no` lo apaga). Se entra con el correo
+`AMASON_SFTP_DIRECCION` (por defecto `127.0.0.1:2222`; `0.0.0.0:2222` en la red local, ADR-0016; `no` lo apaga). Se entra con el correo
 corporativo y la contraseña de la aplicación (sesión de tipo aplicación, con el mismo bloqueo por
 intentos fallidos; con la contraseña inicial sin cambiar no se entra) y se ve un árbol
 `/<DEPARTAMENTO>/<carpeta>/.../<documento>` con solo lo que la matriz deja ver. Cada operación
@@ -58,8 +58,8 @@ conectados (Tauri y el ejecutable web) llaman a la API desde otro origen y se id
 `Authorization: Bearer`. El servidor les permite el CORS **sin credenciales** (la cookie nunca viaja
 desde otro origen) y solo a la lista de `AMASON_CORS_ORIGENES`; por defecto, `tauri://localhost`,
 `http(s)://tauri.localhost` y `http://127.0.0.1:4300`–`4320` (y `localhost`). `no` lo apaga; `*` no
-se admite. Para publicar el servidor con un túnel de Cloudflare y que las aplicaciones lo encuentren
-solas: `despliegue/arrancar-conectado.ps1` (ver `frontend/README.md`). El código está en
+se admite. Para usar el servidor en la red local, sin servicios en la nube (RNF-18, ADR-0016), y que
+las aplicaciones lo encuentren solas: `despliegue/arrancar-conectado.ps1` (ver `frontend/README.md`). El código está en
 `crates/api/src/cors.rs`.
 
 El módulo `terceros` (clientes, proveedores y solicitudes de colaboración) tiene las fichas de
