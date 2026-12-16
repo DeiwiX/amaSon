@@ -250,6 +250,9 @@ impl Modify for Seguridad {
         envios_particulares::listar_envios,
         envios_particulares::consultar_envio,
         envios_particulares::cambiar_estado_envio,
+        envios_particulares::listar_tarifas,
+        envios_particulares::crear_tarifa,
+        envios_particulares::cerrar_tarifa,
         envios_particulares::seguimiento_envio
     ),
     components(schemas(RespuestaSalud, InfoModulo, Problema, contenidos::ImagenContenido, eventos::MensajeEvento)),

@@ -37,6 +37,7 @@ pub mod particulares;
 pub mod repositorio;
 pub mod seguimiento;
 pub mod servicio;
+pub mod tarifas;
 
 use nucleo::modulo::{Dependencia, DescriptorModulo, Modulo};
 use nucleo::permisos::Permiso;

@@ -15,6 +15,7 @@ use envios::particulares::{
     NuevoEnvioParticular, PeticionCotizacion, SeguimientoEnvio, TipoPaquete,
 };
 use envios::servicio::{Pagina, ServicioEnvios};
+use envios::tarifas::{NuevoTramo, TramoTarifa};
 use nucleo::ErrorNucleo;
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
@@ -37,6 +38,8 @@ pub fn rutas(limites: &LimitesPeticiones) -> Router<EstadoApp> {
         .route("/envios", get(listar_envios))
         .route("/envios/{id}", get(consultar_envio))
         .route("/envios/{id}/estado", post(cambiar_estado_envio))
+        .route("/tarifas", get(listar_tarifas).post(crear_tarifa))
+        .route("/tarifas/{id}/cierre", post(cerrar_tarifa))
         .route(
             "/seguimiento-envio/{codigo_seguimiento}",
             get(seguimiento_envio.layer(limite())),
@@ -754,4 +757,189 @@ pub async fn seguimiento_envio(
 ) -> Result<Json<SeguimientoEnvioApi>, ErrorApi> {
     let s = servicio(&estado).seguimiento_envio(&codigo).await?;
     Ok(Json(s.into()))
+}
+
+// ---------------------------------------------------------------------------------------------
+// Tarifas (RF-24) [PROVISIONAL · PI-15]
+// ---------------------------------------------------------------------------------------------
+
+/// Tramo de tarifa de envío.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct TramoTarifaApi {
+    pub id: String,
+    #[schema(example = "PAQ_PEQ")]
+    pub tipo_paquete: String,
+    pub tipo_paquete_nombre: String,
+    /// `domicilio`, `punto_recogida` o `devolucion`.
+    pub modalidad: String,
+    /// Desde este peso (sin incluir), en gramos.
+    pub peso_desde_g: u32,
+    /// Hasta este peso (incluido), en gramos; `null` sin límite.
+    pub peso_hasta_g: Option<u32>,
+    pub precio: ImporteApi,
+    /// AAAA-MM-DD.
+    pub vigente_desde: String,
+    /// AAAA-MM-DD; `null` mientras siga vigente.
+    pub vigente_hasta: Option<String>,
+}
+
+impl From<TramoTarifa> for TramoTarifaApi {
+    fn from(t: TramoTarifa) -> Self {
+        Self {
+            id: t.id.to_string(),
+            tipo_paquete: t.tipo_codigo,
+            tipo_paquete_nombre: t.tipo_nombre,
+            modalidad: t.modalidad,
+            peso_desde_g: t.peso_desde_g,
+            peso_hasta_g: t.peso_hasta_g,
+            precio: ImporteApi {
+                centimos: t.precio_cent,
+                moneda: t.moneda,
+            },
+            vigente_desde: t.vigente_desde.to_string(),
+            vigente_hasta: t.vigente_hasta.map(|f| f.to_string()),
+        }
+    }
+}
+
+/// Filtro de tarifas.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ConsultaTarifas {
+    /// Solo las vigentes hoy o más adelante. Por defecto, `true`.
+    pub vigentes: Option<bool>,
+}
+
+/// Tramo nuevo.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct PeticionTramo {
+    #[schema(example = "PAQ_PEQ")]
+    pub tipo_paquete: String,
+    #[schema(example = "domicilio")]
+    pub modalidad: String,
+    #[schema(example = 0)]
+    pub peso_desde_g: u32,
+    #[schema(example = 2000)]
+    pub peso_hasta_g: Option<u32>,
+    /// Sin impuestos, en céntimos de euro.
+    #[schema(example = 595)]
+    pub precio_cent: i64,
+    /// AAAA-MM-DD; por defecto, hoy. No puede ser anterior a hoy.
+    pub vigente_desde: Option<String>,
+}
+
+/// Cierre de un tramo.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct PeticionCierreTarifa {
+    /// Último día en que vale (AAAA-MM-DD); por defecto, hoy.
+    pub vigente_hasta: Option<String>,
+}
+
+fn fecha(campo: &str, texto: Option<&str>) -> Result<Option<chrono::NaiveDate>, ErrorApi> {
+    texto
+        .map(|t| {
+            chrono::NaiveDate::parse_from_str(t, "%Y-%m-%d")
+                .map_err(|_| ErrorApi(ErrorNucleo::validacion(campo, "debe ser AAAA-MM-DD")))
+        })
+        .transpose()
+}
+
+/// Tramos de tarifa de envío (permiso `envios.tarifas_gestionar`; RF-24) [PROVISIONAL · PI-15].
+#[utoipa::path(
+    get,
+    path = "/api/v1/envios/tarifas",
+    tag = "envios",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(ConsultaTarifas),
+    responses(
+        (status = 200, description = "Tramos de tarifa", body = [TramoTarifaApi]),
+        (status = 400, description = "Parámetros con formato no válido", body = crate::error::Problema),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema)
+    )
+)]
+pub async fn listar_tarifas(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Consulta(c): Consulta<ConsultaTarifas>,
+) -> Result<Json<Vec<TramoTarifaApi>>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let tramos = servicio(&estado)
+        .listar_tarifas(&actual.sesion.sujeto, c.vigentes.unwrap_or(true))
+        .await?;
+    Ok(Json(tramos.into_iter().map(Into::into).collect()))
+}
+
+/// Da de alta un tramo de tarifa (permiso `envios.tarifas_gestionar`; RF-24). No puede solaparse
+/// con otro vigente del mismo tipo y modalidad [PROVISIONAL · PI-15].
+#[utoipa::path(
+    post,
+    path = "/api/v1/envios/tarifas",
+    tag = "envios",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    request_body = PeticionTramo,
+    responses(
+        (status = 201, description = "Tramo creado", body = TramoTarifaApi),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 409, description = "Se solapa con un tramo vigente", body = crate::error::Problema),
+        (status = 422, description = "Datos no válidos; `campo` dice cuál", body = crate::error::Problema)
+    )
+)]
+pub async fn crear_tarifa(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Cuerpo(p): Cuerpo<PeticionTramo>,
+) -> Result<Response, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let vigente_desde = fecha("vigente_desde", p.vigente_desde.as_deref())?;
+    let tramo = servicio(&estado)
+        .crear_tarifa(
+            &actual.sesion.sujeto,
+            &NuevoTramo {
+                tipo_paquete: &p.tipo_paquete,
+                modalidad: &p.modalidad,
+                peso_desde_g: p.peso_desde_g,
+                peso_hasta_g: p.peso_hasta_g,
+                precio_cent: p.precio_cent,
+                vigente_desde,
+            },
+        )
+        .await?;
+    Ok((StatusCode::CREATED, Json(TramoTarifaApi::from(tramo))).into_response())
+}
+
+/// Cierra un tramo de tarifa: deja de valer después de la fecha (permiso
+/// `envios.tarifas_gestionar`). Los tramos no se borran (RNF-08).
+#[utoipa::path(
+    post,
+    path = "/api/v1/envios/tarifas/{id}/cierre",
+    tag = "envios",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("id" = String, Path, description = "Identificador del tramo")),
+    request_body = PeticionCierreTarifa,
+    responses(
+        (status = 200, description = "Tramo cerrado", body = TramoTarifaApi),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "No existe", body = crate::error::Problema),
+        (status = 409, description = "Ya está cerrado", body = crate::error::Problema),
+        (status = 422, description = "Fecha no válida", body = crate::error::Problema)
+    )
+)]
+pub async fn cerrar_tarifa(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(id): Path<String>,
+    Cuerpo(p): Cuerpo<PeticionCierreTarifa>,
+) -> Result<Json<TramoTarifaApi>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let id = id
+        .parse()
+        .map_err(|_| ErrorApi(ErrorNucleo::NoEncontrado("tarifa".into())))?;
+    let hasta = fecha("vigente_hasta", p.vigente_hasta.as_deref())?;
+    let tramo = servicio(&estado)
+        .cerrar_tarifa(&actual.sesion.sujeto, id, hasta)
+        .await?;
+    Ok(Json(tramo.into()))
 }

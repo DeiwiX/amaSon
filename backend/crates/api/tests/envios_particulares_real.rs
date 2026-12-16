@@ -16,6 +16,12 @@ async fn limpiar(e: &Entorno) {
     let externo = format!("{}%@externo.example", e.prefijo);
     let calle = format!("{CALLE}%");
     for (sql, patron) in [
+        // Tramos de tarifa de prueba (en la aplicación no se borran: se cierran).
+        (
+            "DELETE t FROM envios_tarifa t JOIN envios_tipo_paquete p ON p.id = t.tipo_paquete_id \
+             WHERE p.codigo = ? AND t.modalidad = 'punto_recogida'",
+            "PAQ_GRA",
+        ),
         (
             "DELETE v FROM envios_evento v JOIN envios_paquete p ON p.id = v.paquete_id \
              JOIN envios_envio s ON s.id = p.envio_id \
@@ -282,6 +288,76 @@ async fn un_particular_cotiza_contrata_paga_y_logistica_lo_entrega() {
     assert_eq!(r.cuerpo["localidad"], "Madrid");
     assert!(r.cuerpo.get("destinatario_nombre").is_none());
     assert_eq!(r.cuerpo["pasos"].as_array().expect("pasos").len(), 5);
+
+    // --- Tarifas (RF-24): el jefe de Logística las mantiene; Logística sin el permiso, no.
+    e.alta(
+        &raiz,
+        &e.interno("jefe-log"),
+        "interno",
+        "JEFE_DEPTO",
+        Some("LOG"),
+    )
+    .await;
+    let jefe = e.entrar(&e.interno("jefe-log")).await;
+    let tarifas = "/api/v1/envios/tarifas";
+    let r = e.pedir(Method::GET, tarifas, Some(&logistica), None).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    let r = e.pedir(Method::GET, tarifas, Some(&jefe), None).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert!(r.cuerpo.as_array().expect("lista").len() >= 6, "{}", r.cuerpo);
+    let tramo = |desde: u32, hasta: Option<u32>, precio: i64| {
+        json!({
+            "tipo_paquete": "PAQ_GRA",
+            "modalidad": "punto_recogida",
+            "peso_desde_g": desde,
+            "peso_hasta_g": hasta,
+            "precio_cent": precio,
+        })
+    };
+    let r = e
+        .pedir(
+            Method::POST,
+            tarifas,
+            Some(&jefe),
+            Some(tramo(0, Some(40000), 1)),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["campo"], "peso_hasta_g");
+    let r = e
+        .pedir(
+            Method::POST,
+            tarifas,
+            Some(&jefe),
+            Some(tramo(0, Some(15000), 1295)),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.cuerpo);
+    let tramo_id = r.cuerpo["id"].as_str().expect("id").to_string();
+    let r = e
+        .pedir(
+            Method::POST,
+            tarifas,
+            Some(&jefe),
+            Some(tramo(10000, Some(20000), 1495)),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CONFLICT, "se solapa: {}", r.cuerpo);
+    let cierre = format!("{tarifas}/{tramo_id}/cierre");
+    let r = e
+        .pedir(
+            Method::POST,
+            &cierre,
+            Some(&jefe),
+            Some(json!({ "vigente_hasta": "2020-01-01" })),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.cuerpo);
+    let r = e
+        .pedir(Method::POST, &cierre, Some(&jefe), Some(json!({})))
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert!(r.cuerpo["vigente_hasta"].is_string());
 
     limpiar(&e).await;
 }
