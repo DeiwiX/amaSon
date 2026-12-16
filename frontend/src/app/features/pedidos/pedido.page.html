@@ -41,6 +41,32 @@
         }
       </section>
 
+      @if (compra(); as c) {
+        @if (c.devolucion_codigo || c.devolver_hasta) {
+          <section class="card anim-fade-up" aria-labelledby="dev-h">
+            <h2 id="dev-h">{{ tm('devolucion.titulo') }}</h2>
+            @if (c.devolucion_codigo) {
+              <p>{{ tm('devolucion.codigo') }} <span class="mono">{{ c.devolucion_codigo }}</span> · {{ tm('devolucion.estado') }}:
+                <strong>{{ estadoOrden[c.estado_devolucion!] ?? c.estado_devolucion }}</strong></p>
+              <p class="note">{{ tm('devolucion.pago') }}</p>
+            }
+            @if (c.puede_devolver) {
+              <p>{{ tm('devolucion.plazo') }} {{ c.devolver_hasta | date: "d 'de' MMMM y" }}.</p>
+              <div class="cancel">
+                <label class="field">{{ tm('devolucion.motivo') }}
+                  <input type="text" maxlength="500" [placeholder]="tm('devolucion.motivo_ayuda')" [value]="motivoDevolucion()" (input)="motivoDevolucion.set($any($event.target).value)">
+                </label>
+                <button type="button" class="ghost" [disabled]="devolviendo()" (click)="devolver()"><app-icon name="back" [size]="15" />{{ tm('devolucion.pedir') }}</button>
+              </div>
+              <p class="note">{{ tm('devolucion.provisional') }}</p>
+            } @else if (!c.devolucion_codigo && c.devolver_hasta) {
+              <p class="note">{{ tm('devolucion.fuera_plazo') }} {{ c.devolver_hasta | date: "d 'de' MMMM y" }}.</p>
+            }
+            @if (devolucionError()) { <p class="error" role="alert">{{ devolucionError() }}</p> }
+          </section>
+        }
+      }
+
       @if (gestion && (canModify || canCancel) && (next() || cancellable())) {
         <section class="card anim-fade-up actions" aria-label="Acciones">
           @if (canModify && next(); as n) {

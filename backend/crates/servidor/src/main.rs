@@ -171,6 +171,52 @@ async fn servir(cfg: Configuracion) -> Resultado<()> {
         tracing::info!(direccion = %dir, "consola Telnet de diagnóstico (solo lectura) escuchando");
     }
 
+    // Avisos de Logística al Marketplace por HTTP firmado (RF-144, ADR-0018, [PROVISIONAL ·
+    // PI-122]). Sin clave configurada, una al azar: vale porque emisor y receptor son este mismo
+    // servidor. Sin dirección, la de este servidor si el Marketplace está activo.
+    let secreto = match &cfg.avisos_logistica.secreto {
+        Some(s) => s.as_bytes().to_vec(),
+        None => api::avisos_logistica::secreto_al_azar(),
+    };
+    let secreto = api::avisos_logistica::fijar_secreto(&secreto).to_vec();
+    let url_avisos = match cfg.avisos_logistica.url.as_deref() {
+        Some("no") => None,
+        Some(u) => Some(u.to_string()),
+        None if cfg.modulos_activos.iter().any(|m| m == "marketplace") => {
+            let ip = if cfg.direccion.ip().is_unspecified() {
+                std::net::IpAddr::from([127, 0, 0, 1])
+            } else {
+                cfg.direccion.ip()
+            };
+            Some(format!(
+                "http://{}{}",
+                SocketAddr::new(ip, cfg.direccion.port()),
+                api::avisos_logistica::RUTA_RECEPTOR
+            ))
+        }
+        None => None,
+    };
+    let envios_activo = cfg.modulos_activos.iter().any(|m| m == "envios");
+    match (envios_activo, url_avisos) {
+        (true, Some(url)) => match api::avisos_logistica::Destino::desde_url(&url) {
+            Some(destino) => {
+                tokio::spawn(api::avisos_logistica::repartir(
+                    pool.clone(),
+                    destino,
+                    secreto,
+                    std::time::Duration::from_secs(cfg.avisos_logistica.intervalo_segundos),
+                ));
+            }
+            None => {
+                tracing::warn!(%url, "AMASON_AVISOS_LOGISTICA_URL no es una dirección http:// válida")
+            }
+        },
+        (true, None) => tracing::info!(
+            "avisos de Logística sin destino: se guardan y saldrán cuando haya Marketplace (PI-122)"
+        ),
+        _ => {}
+    }
+
     let estado = EstadoApp {
         pool,
         eventos: BusEventos::new(256),

@@ -1,6 +1,9 @@
 /* Estados de la orden de envío (se suman a los estilos comunes de pedidos.css). */
 .st.o-recibida { background: #e8eef8; color: var(--navy); }
 .st.o-en_preparacion { background: #eef0ff; color: #3b3f9a; }
+.st.o-recogida_pendiente, .st.o-recogida { background: #eef0ff; color: #3b3f9a; }
+.st.o-en_centro { background: #fff1e0; color: #9a4b00; }
+.st.o-devuelta { background: #e3f5e9; color: #1d6b3a; }
 .st.o-en_transito, .st.o-en_reparto { background: #fff1e0; color: #9a4b00; }
 .st.o-entregada { background: #e3f5e9; color: #1d6b3a; }
 .st.o-incidencia { background: #fdecec; color: #8a1f1f; }

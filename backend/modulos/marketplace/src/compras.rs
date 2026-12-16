@@ -10,14 +10,18 @@
 //!   2. se crea la orden de envío de Logística con el origen de la mercancía, el destino y el
 //!      plazo ([`envios::interfaz::crear_orden`], RL2 §4). El pedido y la orden son documentos
 //!      distintos (RN-22).
+//! - Si algún artículo lo custodia el vendedor, la orden sale con recorrido «desde el vendedor» y
+//!   lleva dónde recogerlo: el domicilio de su proveedor preferente, con las unidades de cada uno
+//!   **[PROVISIONAL · PI-119, PI-120]**. Una compra mixta sale en una sola orden «del vendedor».
 //! - Antes se comprueba que hay unidades suficientes de los artículos cuyas existencias lleva
 //!   amaSón. Las unidades no se reservan ni se descuentan: eso llegará con la preparación en el
 //!   almacén **[PROVISIONAL · PI-120, HU-19]**.
 //! - «Mis compras» muestra los pedidos del canal `marketplace` del cliente con el estado de su
-//!   orden de envío (RF-144, RF-26).
+//!   orden de envío (RF-144, RF-26) y, si la hay, de su devolución, con el último día para
+//!   pedirla ([`crate::devoluciones`], **[PROVISIONAL · PI-112]**).
 
 use chrono::{NaiveDate, Utc};
-use envios::interfaz::{DireccionDestino, NuevaOrden, Origen};
+use envios::interfaz::{DatosRecogida, DireccionDestino, NuevaOrden, Origen, TipoOrden};
 use ident::interfaz;
 use ident::permisos::Sujeto;
 use nucleo::auditoria::{self, Accion, Apunte};
@@ -75,10 +79,19 @@ pub struct Compra {
     pub moneda: String,
     /// Orden de envío de Logística, si ya existe.
     pub orden_codigo: Option<String>,
-    /// Estado de la orden de envío (`recibida`, `en_preparacion`, `en_transito`, `en_reparto`,
-    /// `entregada`, `incidencia` o `cancelada`).
+    /// Estado de la orden de envío (`recibida`, `en_preparacion`, `recogida_pendiente`,
+    /// `recogida`, `en_transito`, `en_reparto`, `entregada`, `incidencia` o `cancelada`).
     pub estado_envio: Option<String>,
     pub plazo_entrega: Option<NaiveDate>,
+    /// Devolución más reciente del pedido (`DEV-…`), si la hay.
+    pub devolucion_codigo: Option<String>,
+    /// Estado de esa devolución (`recibida`, `recogida_pendiente`, `recogida`, `en_transito`,
+    /// `en_centro`, `devuelta`, `incidencia` o `cancelada`).
+    pub estado_devolucion: Option<String>,
+    /// Último día para pedir la devolución, si ya se entregó (RF-78, PI-55).
+    pub devolver_hasta: Option<NaiveDate>,
+    /// Si hoy se puede pedir la devolución: entregado, dentro de plazo y sin otra en curso.
+    pub puede_devolver: bool,
 }
 
 /// Página y filtro de «Mis compras».
@@ -142,6 +155,8 @@ impl ServicioMarketplace {
         let articulos = ::catalogo::interfaz::articulos(&mut tx, &ids).await?;
         let mut origenes = Vec::with_capacity(lineas.len());
         let mut necesidades = Vec::new();
+        // Unidades que hay que recoger en cada proveedor (vendedor), en orden de aparición.
+        let mut por_proveedor: Vec<(u64, u32)> = Vec::new();
         for (i, l) in lineas.iter().enumerate() {
             let n = i + 1;
             let articulo = articulos
@@ -155,6 +170,20 @@ impl ServicioMarketplace {
                     )
                 })?;
             origenes.push(articulo.origen_stock.as_str());
+            if articulo.origen_stock == dominio::ORIGEN_VENDEDOR {
+                let proveedor = ::catalogo::interfaz::proveedor_preferente(&mut tx, articulo.id)
+                    .await?
+                    .ok_or_else(|| {
+                        ErrorNucleo::Conflicto(format!(
+                            "línea {n}: «{}» no tiene vendedor del que recogerlo; avisa a amaSón",
+                            articulo.nombre
+                        ))
+                    })?;
+                match por_proveedor.iter_mut().find(|(p, _)| *p == proveedor) {
+                    Some((_, unidades)) => *unidades += l.cantidad,
+                    None => por_proveedor.push((proveedor, l.cantidad)),
+                }
+            }
             if dominio::cuenta_existencias(articulo.gestiona_stock, &articulo.origen_stock) {
                 let por_almacen = existencias_disponibles(&mut tx, articulo.id).await?;
                 let disponibles: u64 = por_almacen.values().sum();
@@ -173,7 +202,8 @@ impl ServicioMarketplace {
         let origen = dominio::origen_de_la_orden(origenes);
         let origen = Origen::desde_texto(origen).unwrap_or(Origen::AlmacenPropio);
         let almacen_id = match origen {
-            Origen::Vendedor => None,
+            // Una compra nunca sale del cliente: eso solo lo hacen las devoluciones.
+            Origen::Vendedor | Origen::Cliente => None,
             Origen::AlmacenPropio => match dominio::almacen_que_cubre(&necesidades) {
                 Some(a) => Some(a),
                 // [PROVISIONAL · PI-120, HU-19] Ningún almacén tiene él solo toda la mercancía (o
@@ -223,6 +253,39 @@ impl ServicioMarketplace {
             .ok_or_else(|| {
                 ErrorNucleo::validacion("direccion_entrega_id", "no es una de tus direcciones")
             })?;
+        // Dónde recoger lo que custodia el vendedor ([PROVISIONAL · PI-119, PI-120]).
+        let mut vendedores = Vec::with_capacity(por_proveedor.len());
+        for (proveedor_id, unidades) in &por_proveedor {
+            let proveedor = terceros_if::proveedor(&mut tx, *proveedor_id)
+                .await?
+                .ok_or_else(|| ErrorNucleo::Interno(format!("proveedor {proveedor_id}")))?;
+            let domicilio = terceros_if::direccion(&mut tx, proveedor.direccion_id)
+                .await?
+                .ok_or_else(|| {
+                    ErrorNucleo::Interno(format!("domicilio del proveedor {proveedor_id}"))
+                })?;
+            vendedores.push((proveedor, domicilio, *unidades));
+        }
+        let recogidas: Vec<DatosRecogida<'_>> = match origen {
+            Origen::AlmacenPropio | Origen::Cliente => Vec::new(),
+            Origen::Vendedor => vendedores
+                .iter()
+                .map(|(p, d, unidades)| DatosRecogida {
+                    proveedor_id: Some(p.id),
+                    direccion: DireccionDestino {
+                        destinatario: &p.razon_social,
+                        linea1: &d.linea1,
+                        linea2: d.linea2.as_deref(),
+                        codigo_postal: &d.codigo_postal,
+                        localidad: &d.localidad,
+                        provincia: &d.provincia,
+                        pais: &d.pais,
+                    },
+                    telefono: Some(&p.telefono),
+                    unidades: *unidades,
+                })
+                .collect(),
+        };
         let orden = envios::interfaz::crear_orden(
             &mut tx,
             &NuevaOrden {
@@ -243,6 +306,7 @@ impl ServicioMarketplace {
                 },
                 direccion_destino_id: Some(direccion_id),
                 plazo_entrega,
+                recogidas: &recogidas,
             },
             actor.usuario_id,
         )
@@ -261,6 +325,7 @@ impl ServicioMarketplace {
                     "cliente_id": cliente.id,
                     "origen": origen.como_texto(),
                     "almacen_id": almacen_id,
+                    "vendedores": por_proveedor.iter().map(|(p, _)| p).collect::<Vec<_>>(),
                     "plazo_entrega": plazo_entrega.to_string(),
                     "total_cent": pedido.importes.total,
                     "moneda": pedido.moneda,
@@ -313,10 +378,23 @@ impl ServicioMarketplace {
         .await?;
         let ids: Vec<u64> = pedidos.iter().map(|p| p.id).collect();
         let ordenes = envios::interfaz::estados_por_pedidos(&mut conexion, &ids).await?;
+        let dias = crate::devoluciones::dias_de_devolucion(&mut conexion).await?;
+        let hoy = Utc::now().date_naive();
         let datos = pedidos
             .into_iter()
             .map(|p| {
-                let orden = ordenes.iter().find(|o| o.pedido_id == p.id);
+                let de_tipo = |tipo| {
+                    ordenes
+                        .iter()
+                        .find(|o| o.pedido_id == p.id && o.tipo == tipo)
+                };
+                let orden = de_tipo(TipoOrden::Entrega);
+                let devolucion = de_tipo(TipoOrden::Devolucion);
+                let devolver_hasta = orden
+                    .and_then(envios::interfaz::EstadoDeOrden::entregada_en)
+                    .map(|e| dominio::devolver_hasta(e.date_naive(), dias));
+                let devolucion_viva =
+                    devolucion.is_some_and(|d| d.estado != envios::interfaz::Estado::Cancelada);
                 Compra {
                     pedido_id: p.id,
                     pedido_codigo: p.codigo,
@@ -327,6 +405,10 @@ impl ServicioMarketplace {
                     orden_codigo: orden.map(|o| o.codigo.clone()),
                     estado_envio: orden.map(|o| o.estado.como_texto().to_string()),
                     plazo_entrega: orden.map(|o| o.plazo_entrega),
+                    devolucion_codigo: devolucion.map(|d| d.codigo.clone()),
+                    estado_devolucion: devolucion.map(|d| d.estado.como_texto().to_string()),
+                    puede_devolver: !devolucion_viva && devolver_hasta.is_some_and(|h| hoy <= h),
+                    devolver_hasta,
                 }
             })
             .collect();

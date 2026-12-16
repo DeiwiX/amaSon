@@ -1,4 +1,4 @@
-import { EstadoOrden, OrigenMercancia } from './envios.api';
+import { EstadoOrden, OrigenMercancia, TipoOrden } from './envios.api';
 
 /**
  * Textos de las pantallas de Logística, con claves `pantalla.elemento` (RF-139, RN-27, ADR-0012).
@@ -10,6 +10,7 @@ export const TEXTOS_LOGISTICA = {
   'ordenes.subtitulo': 'Órdenes que llegan del Marketplace: admisión, transporte, ruteo y entrega.',
   'ordenes.buscar': 'Buscar',
   'ordenes.buscar_ayuda': 'Orden, pedido o localidad',
+  'ordenes.tipo': 'Tipo',
   'ordenes.estado': 'Estado',
   'ordenes.todos': 'Todos',
   'ordenes.quitar_filtros': 'Quitar filtros',
@@ -47,6 +48,17 @@ export const TEXTOS_LOGISTICA = {
   'orden.final': 'La orden está cerrada: ya no cambia de estado.',
   'orden.sin_permiso': 'Puedes consultar la orden, pero no cambiar su estado.',
   'orden.aviso_provisional': 'El aviso al comprador es provisional (PI-122).',
+  'orden.tipo': 'Tipo',
+  'orden.motivo': 'Motivo de la devolución',
+  'orden.pago_vuelta': 'Envío de vuelta',
+  'orden.pago_simulado': 'Pagado (sin cobro real, provisional PI-112)',
+  'orden.pago_pendiente': 'Pendiente de pago: no se recoge hasta pagarlo',
+  'orden.destino_devolucion': 'Vuelve a',
+  'orden.recogidas': 'Dónde recoger',
+  'orden.recogidas_vendedor': 'La mercancía la tiene el vendedor (provisional PI-119, PI-120).',
+  'orden.recogidas_cliente': 'Se recoge en la dirección donde se entregó.',
+  'orden.telefono': 'Teléfono',
+  'orden.recorrido': 'Recorrido',
 } as const;
 
 export type ClaveLogistica = keyof typeof TEXTOS_LOGISTICA;
@@ -54,9 +66,13 @@ export type ClaveLogistica = keyof typeof TEXTOS_LOGISTICA;
 export const ESTADO_ORDEN_TEXTOS: Record<EstadoOrden, string> = {
   recibida: 'Recibida en admisión',
   en_preparacion: 'En preparación',
+  recogida_pendiente: 'Pendiente de recogida',
+  recogida: 'Recogida',
   en_transito: 'En transporte',
   en_reparto: 'En reparto',
   entregada: 'Entregada',
+  en_centro: 'En el centro logístico',
+  devuelta: 'Devuelta',
   incidencia: 'Con incidencia',
   cancelada: 'Cancelada',
 };
@@ -64,4 +80,10 @@ export const ESTADO_ORDEN_TEXTOS: Record<EstadoOrden, string> = {
 export const ORIGEN_TEXTOS: Record<OrigenMercancia, string> = {
   almacen_propio: 'Almacén propio',
   vendedor: 'Vendedor',
+  cliente: 'Comprador (devolución)',
+};
+
+export const TIPO_ORDEN_TEXTOS: Record<TipoOrden, string> = {
+  entrega: 'Entrega',
+  devolucion: 'Devolución',
 };

@@ -96,6 +96,12 @@ confirmas la compra o lo vacías.
 **¿Cuándo cambia el estado del envío?** Cada vez que Logística mueve la orden de envío en su
 bandeja. El aviso por correo de cada cambio es provisional (PI-122).
 
+**¿Puedo devolver una compra?** Sí, durante 14 días desde la entrega (provisional, PI-112). Mira
+[Devolver una compra](devolver.md).
+
+**¿Por qué un artículo dice que lo envía el vendedor?** Porque no está en un almacén de amaSón:
+Logística lo recoge en el vendedor y por eso tarda un poco más.
+
 **¿Cómo llego al Marketplace?** Desde la primera pantalla de la aplicación («¿Quieres comprar? Entra
 en el Marketplace») o, con tu cuenta, desde la opción «Marketplace» de tu panel.
 

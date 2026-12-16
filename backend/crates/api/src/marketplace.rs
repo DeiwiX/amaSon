@@ -5,7 +5,9 @@
 //! [`marketplace::escaparate`] y [`marketplace::compras`]; aquí solo se valida el formato y se
 //! traduce el resultado.
 
+use axum::body::Bytes;
 use axum::extract::{Path, State};
+use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -13,6 +15,7 @@ use axum::{Json, Router};
 use marketplace::compras::{Compra, FiltroMisCompras, NuevaCompra};
 use marketplace::dominio::{LineaCompra, TAM_ESCAPARATE};
 use marketplace::escaparate::{ArticuloEscaparate, FiltroEscaparate};
+use marketplace::logistica::AvisoLogistica;
 use marketplace::servicio::{Pagina, ServicioMarketplace};
 use nucleo::ErrorNucleo;
 use serde::{Deserialize, Serialize};
@@ -30,6 +33,11 @@ pub fn rutas() -> Router<EstadoApp> {
         .route("/escaparate/{articulo_id}", get(consultar_articulo))
         .route("/compras", post(comprar))
         .route("/mis-compras", get(listar_mis_compras))
+        .route(
+            "/compras/{pedido_id}/devolucion",
+            post(solicitar_devolucion),
+        )
+        .route("/logistica/avisos", post(recibir_aviso_logistica))
 }
 
 fn servicio(estado: &EstadoApp) -> ServicioMarketplace {
@@ -162,11 +170,21 @@ pub struct CompraApi {
     /// Total con impuestos.
     pub total: ImporteApi,
     pub orden_codigo: Option<String>,
-    /// Estado de la orden de envío: `recibida`, `en_preparacion`, `en_transito`, `en_reparto`,
-    /// `entregada`, `incidencia` o `cancelada`.
+    /// Estado de la orden de envío: `recibida`, `en_preparacion`, `recogida_pendiente`,
+    /// `recogida`, `en_transito`, `en_reparto`, `entregada`, `incidencia` o `cancelada`.
     pub estado_envio: Option<String>,
     /// Fecha de entrega comprometida (AAAA-MM-DD).
     pub plazo_entrega: Option<String>,
+    /// Devolución más reciente del pedido, si la hay [PROVISIONAL · PI-112].
+    #[schema(example = "DEV-2026-000045")]
+    pub devolucion_codigo: Option<String>,
+    /// Estado de esa devolución: `recibida`, `recogida_pendiente`, `recogida`, `en_transito`,
+    /// `en_centro`, `devuelta`, `incidencia` o `cancelada`.
+    pub estado_devolucion: Option<String>,
+    /// Último día para pedir la devolución (AAAA-MM-DD), si ya se entregó (RF-78, PI-55).
+    pub devolver_hasta: Option<String>,
+    /// Si hoy se puede pedir la devolución.
+    pub puede_devolver: bool,
 }
 
 impl From<Compra> for CompraApi {
@@ -183,6 +201,10 @@ impl From<Compra> for CompraApi {
             orden_codigo: c.orden_codigo,
             estado_envio: c.estado_envio,
             plazo_entrega: c.plazo_entrega.map(|f| f.to_string()),
+            devolucion_codigo: c.devolucion_codigo,
+            estado_devolucion: c.estado_devolucion,
+            devolver_hasta: c.devolver_hasta.map(|f| f.to_string()),
+            puede_devolver: c.puede_devolver,
         }
     }
 }
@@ -369,5 +391,127 @@ pub async fn listar_mis_compras(
         pagina: pagina.pagina,
         tam: pagina.tam,
         total: pagina.total,
+    }))
+}
+
+/// Petición de devolución.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct PeticionDevolucion {
+    /// Motivo, opcional (hasta 500 caracteres).
+    pub motivo: Option<String>,
+}
+
+/// Devolución pedida: orden de vuelta creada en Logística.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct DevolucionPedidaApi {
+    pub pedido_id: String,
+    #[schema(example = "PED-2026-000123")]
+    pub pedido_codigo: String,
+    #[schema(example = "DEV-2026-000045")]
+    pub devolucion_codigo: String,
+    /// Fecha comprometida para tenerla de vuelta en el centro logístico (AAAA-MM-DD).
+    pub plazo_entrega: String,
+    /// Pago del envío de vuelta: `simulado`, marcado como pagado sin cobro real
+    /// [PROVISIONAL · PI-112].
+    pub pago_vuelta: String,
+}
+
+/// Pide la devolución de una compra propia ya entregada (permiso `marketplace.comprar`; RF-73,
+/// RF-75, RF-78) **[PROVISIONAL · PI-112]**. Dentro del plazo del parámetro
+/// `marketplace.plazo_devolucion_dias` (14 días por defecto) contado desde la entrega. Crea la
+/// orden de vuelta en Logística, con el envío de vuelta marcado como pagado sin cobro real.
+#[utoipa::path(
+    post,
+    path = "/api/v1/marketplace/compras/{pedido_id}/devolucion",
+    tag = "marketplace",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("pedido_id" = String, Path, description = "Pedido que se devuelve")),
+    request_body = PeticionDevolucion,
+    responses(
+        (status = 201, description = "Devolución pedida: orden de vuelta creada", body = DevolucionPedidaApi),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "El pedido no existe o no es tuyo", body = crate::error::Problema),
+        (status = 409, description = "No entregado, fuera de plazo, ya devuelto o sin centro logístico", body = crate::error::Problema),
+        (status = 422, description = "Motivo demasiado largo", body = crate::error::Problema)
+    )
+)]
+pub async fn solicitar_devolucion(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(pedido_id): Path<String>,
+    Cuerpo(peticion): Cuerpo<PeticionDevolucion>,
+) -> Result<Response, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let id = pedido_id
+        .parse()
+        .map_err(|_| ErrorApi(ErrorNucleo::NoEncontrado("pedido".into())))?;
+    let devolucion = servicio(&estado)
+        .solicitar_devolucion(&actual.sesion.sujeto, id, peticion.motivo.as_deref())
+        .await?;
+    let cuerpo = DevolucionPedidaApi {
+        pedido_id: devolucion.pedido_id.to_string(),
+        pedido_codigo: devolucion.pedido_codigo,
+        devolucion_codigo: devolucion.devolucion_codigo,
+        plazo_entrega: devolucion.plazo_entrega.to_string(),
+        pago_vuelta: devolucion.pago_vuelta.to_string(),
+    };
+    Ok((StatusCode::CREATED, Json(cuerpo)).into_response())
+}
+
+/// Respuesta a un aviso de Logística.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct AvisoAtendidoApi {
+    /// `false` si ya se había atendido antes (Logística lo ha repetido).
+    pub nuevo: bool,
+}
+
+/// Recibe un aviso de Logística (RF-144, RL2 §4, §7.4) **[PROVISIONAL · PI-122]**.
+///
+/// No pide sesión: lo autentica la firma HMAC-SHA256 del cuerpo con la clave compartida
+/// (`X-Amason-Firma: sha256=…`). Esquema del cuerpo en `envios::avisos`. Si el comprador tiene
+/// cuenta, recibe un aviso en la aplicación. Repetir un aviso ya atendido no hace nada (200).
+#[utoipa::path(
+    post,
+    path = "/api/v1/marketplace/logistica/avisos",
+    tag = "marketplace",
+    params(
+        ("X-Amason-Aviso" = String, Header, description = "Número del aviso"),
+        ("X-Amason-Firma" = String, Header, description = "`sha256=` y la firma HMAC-SHA256 del cuerpo en hexadecimal")
+    ),
+    request_body(content = String, content_type = "application/json", description = "Aviso de Logística, versión 1"),
+    responses(
+        (status = 200, description = "Aviso atendido (o ya atendido antes)", body = AvisoAtendidoApi),
+        (status = 401, description = "Sin firma o firma no válida", body = crate::error::Problema),
+        (status = 422, description = "Cuerpo que no sigue el esquema", body = crate::error::Problema),
+        (status = 503, description = "El servidor no tiene clave para comprobar firmas", body = crate::error::Problema)
+    )
+)]
+pub async fn recibir_aviso_logistica(
+    State(estado): State<EstadoApp>,
+    cabeceras: HeaderMap,
+    cuerpo: Bytes,
+) -> Result<Json<AvisoAtendidoApi>, ErrorApi> {
+    let secreto = crate::avisos_logistica::secreto().ok_or_else(|| {
+        ErrorApi(ErrorNucleo::NoDisponible(
+            "sin clave para los avisos de Logística".into(),
+        ))
+    })?;
+    let firma = cabeceras
+        .get(crate::avisos_logistica::CABECERA_FIRMA)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or_default();
+    if !crate::avisos_logistica::firma_valida(secreto, &cuerpo, firma) {
+        tracing::warn!("aviso de Logística con firma no válida");
+        return Err(ErrorApi(ErrorNucleo::NoAutenticado));
+    }
+    let texto = std::str::from_utf8(&cuerpo)
+        .map_err(|_| ErrorApi(ErrorNucleo::validacion("aviso", "no es texto UTF-8")))?;
+    let aviso = AvisoLogistica::desde_json(texto)?;
+    let atendido = servicio(&estado).recibir_aviso_logistica(&aviso).await?;
+    // Ya confirmado: el aviso llega al comprador al momento por `/api/v1/eventos` (RNF-12).
+    notif::interfaz::anunciar(&estado.eventos, &atendido.avisados);
+    Ok(Json(AvisoAtendidoApi {
+        nuevo: atendido.nuevo,
     }))
 }

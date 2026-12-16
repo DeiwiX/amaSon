@@ -918,6 +918,8 @@ pub struct FilaProveedorBreve {
     pub id: u64,
     pub codigo: String,
     pub razon_social: String,
+    pub telefono: String,
+    pub direccion_id: u64,
     pub estado: String,
 }
 
@@ -930,7 +932,7 @@ pub async fn proveedores_breves(
         return Ok(Vec::new());
     }
     let mut consulta = QueryBuilder::new(
-        "SELECT id, codigo, razon_social, CAST(estado AS CHAR) AS estado \
+        "SELECT id, codigo, razon_social, telefono, direccion_id, CAST(estado AS CHAR) AS estado \
          FROM terceros_proveedor WHERE id IN (",
     );
     let mut separados = consulta.separated(", ");

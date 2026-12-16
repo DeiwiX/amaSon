@@ -12,21 +12,26 @@
 //! esta lo es. Fuera de alcance: vendedores y su catálogo, API pública y credenciales (PI-123),
 //! pago real y facturación (PI-112) y enrutado real con cross-docking (PI-120).
 //!
-//! Marketplace y Logística son módulos separados que solo se hablan por interfaz (RL2 §4 y §5,
-//! ADR-0015): este módulo no tiene tablas propias ni lee las de otros.
+//! Marketplace y Logística son módulos separados que no leen las tablas del otro (RL2 §4 y §5,
+//! ADR-0015). Al comprar, el Marketplace crea la orden por la interfaz de `envios`; de vuelta,
+//! Logística le manda avisos por HTTP firmado ([`logistica`], ADR-0018) y es el Marketplace quien
+//! avisa al comprador. Su única tabla, `marketplace_aviso_logistica`, apunta los avisos atendidos.
 //!
 //! Estructura común de todos los módulos (ADR-0004):
 //! - [`dominio`]: reglas puras (líneas, disponibilidad, origen y plazo), sin BD ni HTTP.
 //! - [`servicio`]: servicio del módulo y utilidades comunes; los casos de uso están en
-//!   [`escaparate`] (público) y [`compras`] (el cliente con sesión).
-//! - [`repositorio`]: vacío; el módulo no tiene tablas.
+//!   [`escaparate`] (público), [`compras`] y [`devoluciones`] (el cliente con sesión).
+//! - [`logistica`]: avisos que llegan de Logística (PI-122).
+//! - [`repositorio`]: SQL de su única tabla, los avisos atendidos.
 //!
 //! El módulo no sabe nada de HTTP: sus rutas se montan en el crate `api`.
 
 pub mod catalogo;
 pub mod compras;
+pub mod devoluciones;
 pub mod dominio;
 pub mod escaparate;
+pub mod logistica;
 pub mod repositorio;
 pub mod servicio;
 
@@ -67,6 +72,8 @@ impl Modulo for ModuloMarketplace {
                 dependencia("almacen"),
                 dependencia("pedidos"),
                 dependencia("envios"),
+                // Avisos al comprador cuando Logística cambia el estado del envío (PI-122).
+                dependencia("notif"),
             ],
             permisos: vec![Permiso::new(
                 permiso::COMPRAR,

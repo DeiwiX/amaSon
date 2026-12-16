@@ -11,6 +11,7 @@
 
 pub mod actualizaciones;
 pub mod almacen;
+pub mod avisos_logistica;
 pub mod catalogo;
 pub mod contenidos;
 pub mod correo;

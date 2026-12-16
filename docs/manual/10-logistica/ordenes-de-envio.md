@@ -2,11 +2,11 @@
 id: logistica.ordenes-de-envio
 titulo: Gestionar las órdenes de envío del Marketplace
 roles: [Logística, Almacén, Jefe de departamento, Administración]
-requisitos: [RF-143, RF-144, RNF-01, RNF-05, RN-22]
-pi_abiertos: [PI-120, PI-122]
+requisitos: [RF-143, RF-144, RF-73, RF-75, RN-07, RN-08, RNF-01, RNF-05, RN-22]
+pi_abiertos: [PI-112, PI-119, PI-120, PI-122]
 pantallas: [ordenes, orden]
 estado: provisional
-version_erp: "2026-12-15 (demostración, datos ficticios)"
+version_erp: "2026-12-16 (demostración, datos ficticios)"
 ---
 
 # Gestionar las órdenes de envío del Marketplace
@@ -41,8 +41,8 @@ escribas la dirección a mano (RNF-05).
 
 3. Para encontrar una orden, escribe en «Buscar» el código de la orden, el número de pedido, el código
    postal o la localidad. La tabla se filtra mientras escribes.
-4. Para ver solo las de una etapa, elige en «Estado», por ejemplo «En reparto». «Quitar filtros»
-   vuelve a enseñarlas todas.
+4. Para ver solo las de una etapa, elige en «Estado», por ejemplo «En reparto». Para separar las
+   entregas de las devoluciones, elige en «Tipo». «Quitar filtros» vuelve a enseñarlas todas.
 
    ![Bandeja filtrada por estado](../capturas/logistica/02-filtro-estado.jpg)
 
@@ -54,8 +54,13 @@ escribas la dirección a mano (RNF-05).
 
    ![Ficha de la orden con su historial](../capturas/logistica/03-ficha.jpg)
 
-6. En «Cambiar el estado», elige el «Nuevo estado». Solo salen los pasos posibles desde el actual
-   (por ejemplo, de «En preparación» se puede pasar a «En transporte», «Con incidencia» o «Cancelada»).
+   Si la mercancía la tiene el vendedor, o si es una devolución, a la derecha sale **«Dónde
+   recoger»**: quién entrega la mercancía, su dirección, su teléfono y cuántas unidades.
+
+   ![Orden de un artículo del vendedor con la recogida](../capturas/logistica/06-orden-del-vendedor.jpg)
+
+6. En «Cambiar el estado», elige el «Nuevo estado». Solo salen los pasos posibles desde el actual,
+   según el recorrido de la orden (lo decide el servidor).
 7. Si quieres, escribe una nota («Sale en la ruta de la mañana»). Es **obligatoria** si eliges «Con
    incidencia»: explica qué pasa.
 8. Pulsa «Guardar el cambio». Verás «Estado cambiado. Se avisa al comprador.» y el cambio aparece el
@@ -63,20 +68,32 @@ escribas la dirección a mano (RNF-05).
 
    ![Cambio de estado guardado](../capturas/logistica/04-cambio-guardado.jpg)
 
-### Las etapas
+### Las etapas **[PROVISIONAL · PI-120]**
 
-| Estado | Qué significa | A qué puede pasar |
-|---|---|---|
-| Recibida en admisión | Acaba de llegar del Marketplace | En preparación, Con incidencia, Cancelada |
-| En preparación | Se está preparando en el almacén | En transporte, Con incidencia, Cancelada |
-| En transporte | Va camino de la plataforma de destino | En reparto, Con incidencia |
-| En reparto | Está en la ruta del repartidor | Entregada, Con incidencia |
-| Entregada | Ha llegado. La orden queda cerrada | — |
-| Con incidencia | Hay un problema (se explica en la nota) | En preparación, En transporte, En reparto, Cancelada |
-| Cancelada | No se envía. La orden queda cerrada | — |
+Cada orden sigue un recorrido según de dónde sale la mercancía. La ficha lo enseña en «Recorrido».
+
+| Recorrido | Etapas |
+|---|---|
+| Desde un almacén de amaSón | Recibida en admisión → En preparación → En transporte → En reparto → Entregada |
+| Desde el vendedor | Recibida en admisión → Pendiente de recogida → Recogida → En transporte → En reparto → Entregada |
+| Devolución | Recibida en admisión → Pendiente de recogida → Recogida → En transporte → En el centro logístico → Devuelta |
+
+Además, cualquier orden abierta puede pasar a **«Con incidencia»** (con nota) y desde ahí volver a
+cualquier etapa intermedia. Se puede **cancelar** mientras la mercancía no ha salido (recibida, en
+preparación, pendiente de recogida o con incidencia). «Entregada», «Devuelta» y «Cancelada» cierran la
+orden.
 
 Cuando el repartidor cierra una parada en «Mi reparto», la orden pasa sola a «Entregada» o a «Con
 incidencia».
+
+### Las devoluciones **[PROVISIONAL · PI-112]**
+
+Cuando un comprador pide una devolución desde «Mis pedidos», aparece en la bandeja una orden con
+código **DEV-…** y tipo «Devolución». Se recoge en la dirección donde se entregó y vuelve al centro
+logístico (RN-08). La ficha enseña el motivo que dio el comprador y que el envío de vuelta está
+**pagado sin cobro real**: de momento no hay pagos (PI-112).
+
+![Ficha de una devolución](../capturas/logistica/07-devolucion.jpg)
 
 ## Qué puede salir mal
 
@@ -94,11 +111,17 @@ incidencia».
 **¿El comprador ve mis notas?** No. Las notas son internas de Logística: el comprador ve el estado y la
 fecha de cada etapa, pero no la nota ni quién hizo el cambio.
 
-**¿Se avisa al comprador?** Sí, cada cambio genera un aviso. **[PROVISIONAL · PI-122]** cómo y por qué
-canal se le avisa está pendiente de decidir.
+**¿Se avisa al comprador?** Sí. Cada cambio deja un aviso que el servidor manda al Marketplace, y el
+Marketplace avisa al comprador en la aplicación. Logística no habla con el comprador. **[PROVISIONAL ·
+PI-122]** el formato de los avisos está pendiente de cerrar con Logística.
 
-**¿Qué quiere decir «Origen: Vendedor»?** Que la mercancía la tiene un vendedor y no está en un almacén
-de amaSón. De momento solo se guarda y se enseña: el enrutado real con cross-docking queda fuera de
-esta versión **[PROVISIONAL · PI-120]**.
+**¿Qué quiere decir «Origen: Vendedor»?** Que la mercancía la tiene el vendedor y no está en un almacén
+de amaSón: Logística va a recogerla («Pendiente de recogida» → «Recogida») y luego sigue igual. Por
+ahora el vendedor es el proveedor preferente del artículo (PI-119). Si en una compra hay artículos
+del almacén y del vendedor, sale una sola orden desde el vendedor. No hay cross-docking **[PROVISIONAL
+· PI-120]**. Qué artículos tiene el vendedor se marca en [Artículos del vendedor](articulos-del-vendedor.md).
+
+**¿La mercancía devuelta vuelve al stock?** De momento no: las compras tampoco descuentan unidades
+todavía, así que sumarlas las contaría dos veces (HU-19).
 
 **¿Puedo crear una orden a mano?** No. Las crea el Marketplace al confirmar la compra (RF-143).

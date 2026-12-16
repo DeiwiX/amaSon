@@ -183,6 +183,14 @@ export const routes: Routes = [
   // «Mis compras» se unificó con «Mis pedidos» (RF-26, RF-144): las compras del Marketplace son pedidos del cliente.
   { path: 'mis-compras', pathMatch: 'full', redirectTo: 'pedidos' },
   {
+    // Artículos del catálogo y dónde está su mercancía (HU-21, RL2 §6.2). [PROVISIONAL · PI-119, PI-120]
+    path: 'catalogo/articulos',
+    title: 'Artículos · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'catalogo.articulos_ver' },
+    loadComponent: () => import('./features/catalogo/articulos.page').then((m) => m.ArticulosPage),
+  },
+  {
     // Bandeja de Logística: órdenes de envío del Marketplace (RF-143, RL2 §4). [PROPUESTA · RL2]
     path: 'logistica/ordenes',
     title: 'Órdenes de envío · amaSón',

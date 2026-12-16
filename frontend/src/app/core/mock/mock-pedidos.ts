@@ -85,6 +85,8 @@ export class MockPedidos {
   /** Los clientes son los de `terceros`: un cliente dado de alta allí ya sale en «Nuevo pedido». */
   private pedidos: PedidoFicha[];
   private seq = 2042;
+  /** Artículos cuya mercancía la tiene el vendedor (HU-21). La guía se pide al distribuidor. [PROVISIONAL · PI-120] */
+  private origenes: Record<string, 'almacen_propio' | 'vendedor'> = { '6': 'vendedor' };
 
   constructor(private readonly terceros: MockTerceros = new MockTerceros()) {
     this.pedidos = seed(terceros.clientes);
@@ -93,6 +95,12 @@ export class MockPedidos {
   reset(): void {
     this.pedidos = seed(this.terceros.clientes);
     this.seq = 2042;
+    this.origenes = { '6': 'vendedor' };
+  }
+
+  /** Dónde está la mercancía del artículo (como catalogo::interfaz). */
+  origenStock(articuloId: string): 'almacen_propio' | 'vendedor' {
+    return this.origenes[articuloId] ?? 'almacen_propio';
   }
 
   /** /pedidos/* y /catalogo/articulos. `userId` es la cuenta con sesión. */
@@ -109,7 +117,22 @@ export class MockPedidos {
     if (route === '/catalogo/articulos' && method === 'GET') {
       if (!has('catalogo.articulos_ver') && !has('pedidos.pedidos_crear')) return deny();
       const q = (query.get('buscar') ?? '').toLowerCase();
-      return { status: 200, body: page(ARTICULOS.filter((a) => `${a.codigo} ${a.nombre}`.toLowerCase().includes(q)), query) };
+      const lista = ARTICULOS.filter((a) => `${a.codigo} ${a.nombre}`.toLowerCase().includes(q))
+        .map((a) => ({ ...a, origen_stock: this.origenStock(a.id) }));
+      return { status: 200, body: page(lista, query) };
+    }
+    const art = route.match(/^\/catalogo\/articulos\/([^/]+)$/);
+    if (art && method === 'PATCH') {
+      // Solo el origen de la mercancía (HU-21). [PROVISIONAL · PI-119, PI-120]
+      if (!has('catalogo.articulos_modificar')) return deny();
+      const a = ARTICULOS.find((x) => x.id === decodeURIComponent(art[1]));
+      if (!a) return problem(404, 'No encontramos ese artículo', 'no_encontrado');
+      const origen = (body as { origen_stock?: string } | null)?.origen_stock;
+      if (origen !== 'almacen_propio' && origen !== 'vendedor') {
+        return problem(422, 'Origen no válido', 'validacion', { origen_stock: ['Debe ser almacen_propio o vendedor'] });
+      }
+      this.origenes[a.id] = origen;
+      return { status: 200, body: { ...a, origen_stock: origen } };
     }
     // ---- Cliente: solo sus pedidos (HU-10, HU-11) ----
     if (route.startsWith('/pedidos/mis-pedidos')) {

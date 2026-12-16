@@ -158,6 +158,10 @@ pub struct ProveedorBreve {
     /// `PRV-000045`.
     pub codigo: String,
     pub razon_social: String,
+    /// Teléfono de contacto (lo usa Logística para la recogida en el vendedor, PI-120).
+    pub telefono: String,
+    /// Domicilio ([`direccion`]): de ahí se recoge la mercancía que custodia el proveedor.
+    pub direccion_id: u64,
     /// `alta` o `baja`.
     pub estado: String,
 }
@@ -168,6 +172,8 @@ impl From<repo::FilaProveedorBreve> for ProveedorBreve {
             id: f.id,
             codigo: f.codigo,
             razon_social: f.razon_social,
+            telefono: f.telefono,
+            direccion_id: f.direccion_id,
             estado: f.estado,
         }
     }

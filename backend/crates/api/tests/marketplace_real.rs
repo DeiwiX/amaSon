@@ -14,6 +14,8 @@ use serde_json::{Value, json};
 const NOMBRE: &str = "Prueba API marketplace";
 const CALLE: &str = "Calle de la Prueba Marketplace";
 const CODIGO: &str = "PRUEBA-MKT";
+/// Domicilio del vendedor de prueba (va aparte: lo borra la limpieza después del proveedor).
+const VENDEDOR_CALLE: &str = "Polígono de la Prueba Marketplace, nave 7";
 
 async fn limpiar(e: &Entorno) {
     let externo = format!("{}%@externo.example", e.prefijo);
@@ -22,9 +24,34 @@ async fn limpiar(e: &Entorno) {
     let nombre = format!("{NOMBRE}%");
     for (sql, patron) in [
         (
+            "DELETE a FROM marketplace_aviso_logistica a JOIN envios_orden o \
+             ON o.codigo = a.orden_codigo JOIN pedidos_pedido p ON p.id = o.pedido_id \
+             JOIN terceros_cliente c ON c.id = p.cliente_id WHERE c.email LIKE ?",
+            externo.as_str(),
+        ),
+        (
+            "DELETE a FROM envios_aviso a JOIN envios_orden o ON o.id = a.orden_id \
+             JOIN pedidos_pedido p ON p.id = o.pedido_id \
+             JOIN terceros_cliente c ON c.id = p.cliente_id WHERE c.email LIKE ?",
+            externo.as_str(),
+        ),
+        (
+            "DELETE r FROM envios_orden_recogida r JOIN envios_orden o ON o.id = r.orden_id \
+             JOIN pedidos_pedido p ON p.id = o.pedido_id \
+             JOIN terceros_cliente c ON c.id = p.cliente_id WHERE c.email LIKE ?",
+            externo.as_str(),
+        ),
+        (
             "DELETE ev FROM envios_orden_evento ev JOIN envios_orden o ON o.id = ev.orden_id \
              JOIN pedidos_pedido p ON p.id = o.pedido_id \
              JOIN terceros_cliente c ON c.id = p.cliente_id WHERE c.email LIKE ?",
+            externo.as_str(),
+        ),
+        // Primero las devoluciones: apuntan a su orden de entrega.
+        (
+            "DELETE o FROM envios_orden o JOIN pedidos_pedido p ON p.id = o.pedido_id \
+             JOIN terceros_cliente c ON c.id = p.cliente_id \
+             WHERE o.tipo = 'devolucion' AND c.email LIKE ?",
             externo.as_str(),
         ),
         (
@@ -73,6 +100,15 @@ async fn limpiar(e: &Entorno) {
             "DELETE FROM catalogo_articulo WHERE nombre LIKE ?",
             nombre.as_str(),
         ),
+        (
+            "DELETE FROM terceros_proveedor WHERE email LIKE ?",
+            externo.as_str(),
+        ),
+        (
+            "DELETE d FROM terceros_direccion d LEFT JOIN terceros_proveedor p \
+             ON p.direccion_id = d.id WHERE p.id IS NULL AND d.linea1 = ?",
+            VENDEDOR_CALLE,
+        ),
     ] {
         sqlx::query(sql)
             .bind(patron)
@@ -81,6 +117,17 @@ async fn limpiar(e: &Entorno) {
             .expect("limpieza");
     }
     e.limpiar().await;
+}
+
+/// Codifica un texto para la consulta de una URL (solo espacios y tildes de los nombres de prueba).
+fn urlencoding(texto: &str) -> String {
+    texto
+        .bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' => (b as char).to_string(),
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
 }
 
 fn id(r: &Value) -> String {
@@ -104,6 +151,7 @@ async fn escaparate_compra_y_mis_compras_por_http() {
         ("jefe", "JEFE_DEPTO", "ALM"),
         ("compras", "COMPRAS", "COMP"),
         ("ventas", "VENTAS", "VENT"),
+        ("logistica", "LOGISTICA", "LOG"),
     ] {
         e.alta(
             &raiz,
@@ -122,6 +170,7 @@ async fn escaparate_compra_y_mis_compras_por_http() {
     let mozo = e.entrar(&e.interno("mozo")).await;
     let jefe = e.entrar(&e.interno("jefe")).await;
     let compras = e.entrar(&e.interno("compras")).await;
+    let logistica = e.entrar(&e.interno("logistica")).await;
     let ventas = e.entrar(&e.interno("ventas")).await;
     let ana = e.entrar(&e.interno("ana")).await;
     let luis = e.entrar(&e.interno("luis")).await;
@@ -453,6 +502,454 @@ async fn escaparate_compra_y_mis_compras_por_http() {
         .pedir(Method::GET, &format!("{escaparate}/{taza}"), None, None)
         .await;
     assert_eq!(r.cuerpo["existencias"], 5);
+
+    // --- Artículos del vendedor (HU-21, RL2 §6.2) [PROVISIONAL · PI-119, PI-120]: compras marca
+    // la lámpara como del vendedor; sin proveedor no se sabe dónde recogerla (409).
+    let ficha_lampara = format!("/api/v1/catalogo/articulos/{lampara}");
+    let r = e
+        .pedir(
+            Method::PATCH,
+            &ficha_lampara,
+            Some(&compras),
+            Some(json!({ "origen_stock": "tienda" })),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["campo"], "origen_stock");
+    let r = e
+        .pedir(
+            Method::PATCH,
+            &ficha_lampara,
+            Some(&compras),
+            Some(json!({ "origen_stock": "vendedor" })),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.cuerpo);
+    let r = e
+        .pedir(
+            Method::GET,
+            &format!(
+                "/api/v1/catalogo/articulos?origen_stock=vendedor&buscar={}",
+                urlencoding(NOMBRE)
+            ),
+            Some(&compras),
+            None,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["total"], 1, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["datos"][0]["origen_stock"], "vendedor");
+    let solo_lampara = json!({ "lineas": [{ "articulo_id": lampara, "cantidad": 2 }] });
+    let r = e
+        .pedir(
+            Method::POST,
+            compras_ruta,
+            Some(&ana),
+            Some(solo_lampara.clone()),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.cuerpo);
+
+    // Con su proveedor preferente, la orden sale «desde el vendedor» y lleva dónde recoger.
+    let r = e
+        .pedir(
+            Method::POST,
+            "/api/v1/terceros/proveedores",
+            Some(&compras),
+            Some(json!({
+                "razon_social": "Lámparas Ficticias, S. L.",
+                "documento_fiscal": "B29000015",
+                "email": e.externo("lamparas"),
+                "telefono": "952 000 111",
+                "direccion": {
+                    "linea1": VENDEDOR_CALLE,
+                    "codigo_postal": "29590",
+                    "localidad": "Campanillas",
+                    "provincia": "Málaga",
+                },
+            })),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.cuerpo);
+    let vendedor = id(&r.cuerpo);
+    let r = e
+        .pedir(
+            Method::POST,
+            &format!("{ficha_lampara}/proveedores"),
+            Some(&compras),
+            Some(json!({
+                "proveedor_id": vendedor,
+                "precio_compra": { "centimos": 500, "moneda": "EUR" },
+            })),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.cuerpo);
+    let r = e
+        .pedir(Method::POST, compras_ruta, Some(&ana), Some(solo_lampara))
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.cuerpo);
+    let orden_vendedor = r.cuerpo["orden_codigo"]
+        .as_str()
+        .expect("orden")
+        .to_string();
+    let (orden_id, origen, almacen_orden): (u64, String, Option<u64>) = sqlx::query_as(
+        "SELECT id, CAST(origen AS CHAR), almacen_id FROM envios_orden WHERE codigo = ?",
+    )
+    .bind(&orden_vendedor)
+    .fetch_one(&e.pool)
+    .await
+    .expect("orden del vendedor");
+    assert_eq!((origen.as_str(), almacen_orden), ("vendedor", None));
+    let r = e
+        .pedir(
+            Method::GET,
+            &format!("/api/v1/envios/ordenes/{orden_id}"),
+            Some(&logistica),
+            None,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["recorrido"], "desde_vendedor");
+    let recogida = &r.cuerpo["recogidas"][0];
+    assert_eq!(recogida["proveedor_id"], vendedor.as_str());
+    assert_eq!(
+        recogida["direccion"]["destinatario"],
+        "Lámparas Ficticias, S. L."
+    );
+    assert_eq!(recogida["direccion"]["localidad"], "Campanillas");
+    assert_eq!(recogida["telefono"], "952000111");
+    assert_eq!(recogida["unidades"], 2);
+    assert_eq!(r.cuerpo["siguientes"][0], "recogida_pendiente");
+
+    // --- Avisos de vuelta (RF-144, ADR-0018) [PROVISIONAL · PI-122]: Logística mueve la orden y
+    // el servidor manda sus avisos por HTTP firmado al Marketplace, que avisa a Ana.
+    let r = e
+        .pedir(
+            Method::POST,
+            &format!("/api/v1/envios/ordenes/{orden_id}/estado"),
+            Some(&logistica),
+            Some(json!({ "estado": "recogida_pendiente" })),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    let avisos_de_ana = || async {
+        let (n,): (i64,) = sqlx::query_as(
+            "SELECT COUNT(*) FROM notif_notificacion \
+             WHERE usuario_id = ? AND evento = 'envios.estado_cambiado'",
+        )
+        .bind(&usuario_ana)
+        .fetch_one(&e.pool)
+        .await
+        .expect("avisos");
+        n
+    };
+    assert_eq!(avisos_de_ana().await, 0);
+    let secreto = api::avisos_logistica::fijar_secreto(b"clave-de-prueba-de-los-avisos");
+    let oyente = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("puerto");
+    let puerto = oyente.local_addr().expect("dirección").port();
+    let app = e.app.clone();
+    tokio::spawn(async move {
+        axum::serve(
+            oyente,
+            app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+        )
+        .await
+        .expect("servidor de prueba");
+    });
+    let destino = api::avisos_logistica::Destino::desde_url(&format!(
+        "http://127.0.0.1:{puerto}{}",
+        api::avisos_logistica::RUTA_RECEPTOR
+    ))
+    .expect("destino");
+    let mut entregados = 0;
+    // Pueden quedar avisos de otras pruebas: se reparten todos hasta vaciar la cola.
+    for _ in 0..20 {
+        let n = api::avisos_logistica::repartir_una_vez(&e.pool, &destino, secreto)
+            .await
+            .expect("reparto");
+        if n == 0 {
+            break;
+        }
+        entregados += n;
+    }
+    assert!(entregados >= 3, "{entregados}");
+    let (sin_entregar,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM envios_aviso WHERE orden_id = ? AND entregado_en IS NULL",
+    )
+    .bind(orden_id)
+    .fetch_one(&e.pool)
+    .await
+    .expect("pendientes");
+    assert_eq!(sin_entregar, 0);
+    // Dos órdenes admitidas y un cambio: solo el cambio avisa a Ana.
+    assert_eq!(avisos_de_ana().await, 1);
+    let (titulo,): (String,) = sqlx::query_as(
+        "SELECT titulo FROM notif_notificacion WHERE usuario_id = ? \
+         AND evento = 'envios.estado_cambiado'",
+    )
+    .bind(&usuario_ana)
+    .fetch_one(&e.pool)
+    .await
+    .expect("aviso");
+    assert!(titulo.contains("pendiente de recogida"), "{titulo}");
+
+    // El receptor rechaza firmas malas (401) y no repite un aviso ya atendido.
+    let (aviso_id, contenido, creado): (u64, String, String) = sqlx::query_as(
+        "SELECT id, contenido, DATE_FORMAT(creado_en, '%Y-%m-%dT%H:%i:%s.000Z') FROM envios_aviso \
+         WHERE orden_id = ? AND tipo = 'orden.estado_cambiado'",
+    )
+    .bind(orden_id)
+    .fetch_one(&e.pool)
+    .await
+    .expect("aviso");
+    let cuerpo = format!(
+        r#"{{"id":"{aviso_id}","tipo":"orden.estado_cambiado","version":1,"momento":"{creado}","datos":{contenido}}}"#
+    );
+    let mandar = |firma: String, cuerpo: String| {
+        let peticion = axum::http::Request::builder()
+            .method(Method::POST)
+            .uri(api::avisos_logistica::RUTA_RECEPTOR)
+            .header("content-type", "application/json")
+            .header(api::avisos_logistica::CABECERA_FIRMA, firma)
+            .body(axum::body::Body::from(cuerpo))
+            .expect("petición");
+        qa_comun::enviar(&e.app, peticion)
+    };
+    let r = mandar("sha256=00".into(), cuerpo.clone()).await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED, "{}", r.cuerpo);
+    let firma = api::avisos_logistica::firmar(b"otra-clave-cualquiera-xx", cuerpo.as_bytes());
+    let r = mandar(firma, cuerpo.clone()).await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED, "{}", r.cuerpo);
+    let firma = api::avisos_logistica::firmar(secreto, cuerpo.as_bytes());
+    let r = mandar(firma, cuerpo.clone()).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["nuevo"], false);
+    assert_eq!(avisos_de_ana().await, 1);
+    let malo = r#"{"id":"1","tipo":"x","version":9,"datos":{}}"#.to_string();
+    let firma = api::avisos_logistica::firmar(secreto, malo.as_bytes());
+    let r = mandar(firma, malo).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.cuerpo);
+
+    // --- Devoluciones (RF-73, RF-75, RF-78, RN-07, RN-08) [PROVISIONAL · PI-112]: 14 días desde
+    // la entrega, vuelta por el centro logístico y envío de vuelta marcado como pagado.
+    let pedido_ana: String = compra["pedido_id"].as_str().expect("pedido").to_string();
+    let devolver = |pedido: &str| format!("/api/v1/marketplace/compras/{pedido}/devolucion");
+    let r = e
+        .pedir(
+            Method::POST,
+            &devolver(&pedido_ana),
+            Some(&ana),
+            Some(json!({})),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.cuerpo);
+    let r = e
+        .pedir(
+            Method::POST,
+            &devolver(&pedido_ana),
+            Some(&luis),
+            Some(json!({})),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND, "{}", r.cuerpo);
+    let r = e
+        .pedir(
+            Method::POST,
+            &devolver(&pedido_ana),
+            Some(&ventas),
+            Some(json!({})),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.cuerpo);
+    let (entrega_id,): (u64,) = sqlx::query_as("SELECT id FROM envios_orden WHERE codigo = ?")
+        .bind(&orden_codigo)
+        .fetch_one(&e.pool)
+        .await
+        .expect("orden");
+    let mover = |id: u64, estado: &'static str| {
+        let ruta = format!("/api/v1/envios/ordenes/{id}/estado");
+        let logistica = logistica.clone();
+        let e = &e;
+        async move {
+            e.pedir(
+                Method::POST,
+                &ruta,
+                Some(&logistica),
+                Some(json!({ "estado": estado })),
+            )
+            .await
+        }
+    };
+    for estado in ["en_preparacion", "en_transito", "en_reparto", "entregada"] {
+        let r = mover(entrega_id, estado).await;
+        assert_eq!(r.status, StatusCode::OK, "{estado}: {}", r.cuerpo);
+    }
+    let compra_de = |cuerpo: &Value, codigo: &str| {
+        cuerpo["datos"]
+            .as_array()
+            .and_then(|d| d.iter().find(|c| c["pedido_codigo"] == codigo).cloned())
+            .expect("compra")
+    };
+    let r = e.pedir(Method::GET, mis_compras, Some(&ana), None).await;
+    let c = compra_de(&r.cuerpo, &pedido_codigo);
+    assert_eq!(c["estado_envio"], "entregada");
+    assert_eq!(c["puede_devolver"], true, "{c}");
+    let hasta = (chrono::Utc::now().date_naive() + chrono::Days::new(14)).to_string();
+    assert_eq!(c["devolver_hasta"], hasta.as_str());
+    assert!(c["devolucion_codigo"].is_null());
+
+    let r = e
+        .pedir(
+            Method::POST,
+            &devolver(&pedido_ana),
+            Some(&ana),
+            Some(json!({ "motivo": "La taza llegó desportillada" })),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.cuerpo);
+    let devolucion = r.cuerpo["devolucion_codigo"]
+        .as_str()
+        .expect("devolución")
+        .to_string();
+    assert!(devolucion.starts_with("DEV-"), "{devolucion}");
+    assert_eq!(r.cuerpo["pago_vuelta"], "simulado");
+    let r = e
+        .pedir(
+            Method::POST,
+            &devolver(&pedido_ana),
+            Some(&ana),
+            Some(json!({})),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.cuerpo);
+    let r = e.pedir(Method::GET, mis_compras, Some(&ana), None).await;
+    let c = compra_de(&r.cuerpo, &pedido_codigo);
+    assert_eq!(c["devolucion_codigo"], devolucion.as_str());
+    assert_eq!(c["estado_devolucion"], "recibida");
+    assert_eq!(c["puede_devolver"], false);
+
+    // Logística la ve aparte, con su recorrido y dónde recogerla.
+    let r = e
+        .pedir(
+            Method::GET,
+            "/api/v1/envios/ordenes?tipo=devolucion",
+            Some(&logistica),
+            None,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    let fila = r.cuerpo["datos"]
+        .as_array()
+        .and_then(|d| {
+            d.iter()
+                .find(|o| o["codigo"] == devolucion.as_str())
+                .cloned()
+        })
+        .expect("devolución en la bandeja");
+    assert_eq!(fila["tipo"], "devolucion");
+    assert_eq!(fila["origen"], "cliente");
+    assert_eq!(fila["recorrido"], "devolucion");
+    assert_eq!(fila["motivo"], "La taza llegó desportillada");
+    assert_eq!(fila["pago_vuelta"], "simulado");
+    assert_eq!(fila["orden_origen_id"], entrega_id.to_string().as_str());
+    // Vuelve al primer almacén de alta, que puede ser de otra prueba [PROVISIONAL · PI-120].
+    assert!(fila["almacen_id"].is_string(), "{fila}");
+    let devolucion_id: u64 = fila["id"].as_str().expect("id").parse().expect("número");
+    let r = e
+        .pedir(
+            Method::GET,
+            &format!("/api/v1/envios/ordenes/{devolucion_id}"),
+            Some(&logistica),
+            None,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert!(
+        r.cuerpo["recogidas"][0]["direccion"]["linea1"]
+            .as_str()
+            .is_some_and(|l| l.starts_with(CALLE)),
+        "{}",
+        r.cuerpo
+    );
+    assert_eq!(r.cuerpo["siguientes"][0], "recogida_pendiente");
+    let r = mover(devolucion_id, "en_reparto").await;
+    assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.cuerpo);
+    for estado in [
+        "recogida_pendiente",
+        "recogida",
+        "en_transito",
+        "en_centro",
+        "devuelta",
+    ] {
+        let r = mover(devolucion_id, estado).await;
+        assert_eq!(r.status, StatusCode::OK, "{estado}: {}", r.cuerpo);
+    }
+    let r = e.pedir(Method::GET, mis_compras, Some(&ana), None).await;
+    let c = compra_de(&r.cuerpo, &pedido_codigo);
+    assert_eq!(c["estado_devolucion"], "devuelta");
+    assert_eq!(c["puede_devolver"], false);
+    // El seguimiento público sigue enseñando la entrega, no la vuelta.
+    let r = e
+        .pedir(
+            Method::GET,
+            &format!("/api/v1/envios/seguimiento/{pedido_codigo}"),
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["estado"], "entregada");
+
+    // Los avisos de la devolución llegan a Ana con su propio texto.
+    for _ in 0..20 {
+        let n = api::avisos_logistica::repartir_una_vez(&e.pool, &destino, secreto)
+            .await
+            .expect("reparto");
+        if n == 0 {
+            break;
+        }
+    }
+    let (n,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM notif_notificacion WHERE usuario_id = ? \
+         AND evento = 'envios.estado_cambiado' AND titulo LIKE 'Devolución del pedido%'",
+    )
+    .bind(&usuario_ana)
+    .fetch_one(&e.pool)
+    .await
+    .expect("avisos");
+    assert_eq!(n, 5);
+
+    // Fuera de plazo (PI-55: desde la entrega, sin excepciones): la del vendedor se entregó
+    // hace 20 días.
+    for estado in ["recogida", "en_transito", "en_reparto", "entregada"] {
+        let r = mover(orden_id, estado).await;
+        assert_eq!(r.status, StatusCode::OK, "{estado}: {}", r.cuerpo);
+    }
+    sqlx::query(
+        "UPDATE envios_orden SET actualizado_en = UTC_TIMESTAMP() - INTERVAL 20 DAY WHERE id = ?",
+    )
+    .bind(orden_id)
+    .execute(&e.pool)
+    .await
+    .expect("antigüedad");
+    let (pedido_vendedor,): (u64,) =
+        sqlx::query_as("SELECT pedido_id FROM envios_orden WHERE id = ?")
+            .bind(orden_id)
+            .fetch_one(&e.pool)
+            .await
+            .expect("pedido");
+    let r = e
+        .pedir(
+            Method::POST,
+            &devolver(&pedido_vendedor.to_string()),
+            Some(&ana),
+            Some(json!({})),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.cuerpo);
+    assert!(r.cuerpo.to_string().contains("plazo"), "{}", r.cuerpo);
 
     limpiar(&e).await;
 }

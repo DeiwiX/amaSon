@@ -201,6 +201,31 @@ impl Default for ConfigBuzones {
     }
 }
 
+/// Avisos de Logística al Marketplace (webhook firmado, **[PROVISIONAL · PI-122]**).
+#[derive(Clone, Default)]
+pub struct ConfigAvisosLogistica {
+    /// Dirección `http://` a la que Logística manda sus avisos (`AMASON_AVISOS_LOGISTICA_URL`).
+    /// Sin ella, la del propio servidor si el Marketplace está activo; `no` los apaga (se
+    /// guardan igualmente y salen cuando se active, RNF-08).
+    pub url: Option<String>,
+    /// Clave compartida con la que se firman (`AMASON_AVISOS_LOGISTICA_SECRETO`). Sin ella, el
+    /// servidor inventa una al arrancar: vale mientras emisor y receptor sean el mismo servidor.
+    pub secreto: Option<String>,
+    /// Cada cuántos segundos se buscan avisos pendientes (`AMASON_AVISOS_LOGISTICA_SEGUNDOS`).
+    pub intervalo_segundos: u64,
+}
+
+/// La clave no sale nunca en el registro.
+impl std::fmt::Debug for ConfigAvisosLogistica {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ConfigAvisosLogistica")
+            .field("url", &self.url)
+            .field("secreto", &self.secreto.as_ref().map(|_| "***"))
+            .field("intervalo_segundos", &self.intervalo_segundos)
+            .finish()
+    }
+}
+
 /// Configuración completa del servidor.
 #[derive(Debug, Clone)]
 pub struct Configuracion {
@@ -231,6 +256,8 @@ pub struct Configuracion {
     /// desactivada, que es lo predeterminado. Solo se admiten direcciones del propio equipo
     /// porque Telnet no cifra (RNF-05, RNF-17). PI-118.
     pub consola_telnet: Option<SocketAddr>,
+    /// Avisos de Logística al Marketplace por HTTP (webhook firmado; RF-144, PI-122).
+    pub avisos_logistica: ConfigAvisosLogistica,
     /// Envío por SMTP y recogida por POP3 o IMAP del correo con el exterior.
     pub correo_externo: ConfigCorreoExterno,
     /// Servidor POP3 e IMAP para los programas de correo de los trabajadores.
@@ -556,6 +583,32 @@ impl Configuracion {
             }
         }
 
+        // Avisos de Logística al Marketplace ([PROVISIONAL · PI-122]): solo http:// y en la red
+        // local (RNF-18); sin dirección, la del propio servidor.
+        let avisos_url = match leer("AMASON_AVISOS_LOGISTICA_URL") {
+            None => None,
+            Some("no") => Some("no".to_string()),
+            Some(u) if u.starts_with("http://") => Some(u.to_string()),
+            Some(_) => {
+                return Err(ErrorNucleo::validacion(
+                    "AMASON_AVISOS_LOGISTICA_URL",
+                    "debe empezar por http:// (red local) o ser «no»",
+                ));
+            }
+        };
+        let avisos_secreto = leer("AMASON_AVISOS_LOGISTICA_SECRETO").map(str::to_string);
+        if avisos_secreto.as_ref().is_some_and(|s| s.len() < 16) {
+            return Err(ErrorNucleo::validacion(
+                "AMASON_AVISOS_LOGISTICA_SECRETO",
+                "debe tener al menos 16 caracteres",
+            ));
+        }
+        let avisos_logistica = ConfigAvisosLogistica {
+            url: avisos_url,
+            secreto: avisos_secreto,
+            intervalo_segundos: numero("AMASON_AVISOS_LOGISTICA_SEGUNDOS", 5)?.max(1),
+        };
+
         Ok(Self {
             entorno,
             direccion,
@@ -573,6 +626,7 @@ impl Configuracion {
             sftp_direccion,
             sftp_clave_host,
             consola_telnet,
+            avisos_logistica,
             cors_origenes,
             correo_externo,
             buzones,
@@ -708,6 +762,32 @@ mod pruebas {
             c.directorio_actualizaciones,
             PathBuf::from("datos/actualizaciones")
         );
+    }
+
+    #[test]
+    fn avisos_de_logistica_solo_por_http_en_la_red_local() {
+        let base = [("AMASON_BD_URL", "mysql://u:p@localhost/amason")];
+        let c = Configuracion::desde_mapa(&mapa(&base)).expect("válida");
+        assert_eq!(c.avisos_logistica.url, None);
+        assert_eq!(c.avisos_logistica.intervalo_segundos, 5);
+        let mut con = base.to_vec();
+        con.push((
+            "AMASON_AVISOS_LOGISTICA_URL",
+            "http://192.168.1.10:8080/api/v1/marketplace/logistica/avisos",
+        ));
+        con.push((
+            "AMASON_AVISOS_LOGISTICA_SECRETO",
+            "una-clave-de-prueba-larga",
+        ));
+        let c = Configuracion::desde_mapa(&mapa(&con)).expect("válida");
+        assert!(c.avisos_logistica.url.is_some());
+        assert!(!format!("{:?}", c.avisos_logistica).contains("una-clave"));
+        let mut nube = base.to_vec();
+        nube.push(("AMASON_AVISOS_LOGISTICA_URL", "https://nube.example/avisos"));
+        assert!(Configuracion::desde_mapa(&mapa(&nube)).is_err());
+        let mut corta = base.to_vec();
+        corta.push(("AMASON_AVISOS_LOGISTICA_SECRETO", "corta"));
+        assert!(Configuracion::desde_mapa(&mapa(&corta)).is_err());
     }
 
     #[test]
