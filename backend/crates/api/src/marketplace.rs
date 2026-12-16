@@ -5,7 +5,9 @@
 //! [`marketplace::escaparate`] y [`marketplace::compras`]; aquí solo se valida el formato y se
 //! traduce el resultado.
 
+use axum::body::Bytes;
 use axum::extract::{Path, State};
+use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -13,6 +15,7 @@ use axum::{Json, Router};
 use marketplace::compras::{Compra, FiltroMisCompras, NuevaCompra};
 use marketplace::dominio::{LineaCompra, TAM_ESCAPARATE};
 use marketplace::escaparate::{ArticuloEscaparate, FiltroEscaparate};
+use marketplace::logistica::AvisoLogistica;
 use marketplace::servicio::{Pagina, ServicioMarketplace};
 use nucleo::ErrorNucleo;
 use serde::{Deserialize, Serialize};
@@ -30,6 +33,7 @@ pub fn rutas() -> Router<EstadoApp> {
         .route("/escaparate/{articulo_id}", get(consultar_articulo))
         .route("/compras", post(comprar))
         .route("/mis-compras", get(listar_mis_compras))
+        .route("/logistica/avisos", post(recibir_aviso_logistica))
 }
 
 fn servicio(estado: &EstadoApp) -> ServicioMarketplace {
@@ -369,5 +373,62 @@ pub async fn listar_mis_compras(
         pagina: pagina.pagina,
         tam: pagina.tam,
         total: pagina.total,
+    }))
+}
+
+/// Respuesta a un aviso de Logística.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct AvisoAtendidoApi {
+    /// `false` si ya se había atendido antes (Logística lo ha repetido).
+    pub nuevo: bool,
+}
+
+/// Recibe un aviso de Logística (RF-144, RL2 §4, §7.4) **[PROVISIONAL · PI-122]**.
+///
+/// No pide sesión: lo autentica la firma HMAC-SHA256 del cuerpo con la clave compartida
+/// (`X-Amason-Firma: sha256=…`). Esquema del cuerpo en `envios::avisos`. Si el comprador tiene
+/// cuenta, recibe un aviso en la aplicación. Repetir un aviso ya atendido no hace nada (200).
+#[utoipa::path(
+    post,
+    path = "/api/v1/marketplace/logistica/avisos",
+    tag = "marketplace",
+    params(
+        ("X-Amason-Aviso" = String, Header, description = "Número del aviso"),
+        ("X-Amason-Firma" = String, Header, description = "`sha256=` y la firma HMAC-SHA256 del cuerpo en hexadecimal")
+    ),
+    request_body(content = String, content_type = "application/json", description = "Aviso de Logística, versión 1"),
+    responses(
+        (status = 200, description = "Aviso atendido (o ya atendido antes)", body = AvisoAtendidoApi),
+        (status = 401, description = "Sin firma o firma no válida", body = crate::error::Problema),
+        (status = 422, description = "Cuerpo que no sigue el esquema", body = crate::error::Problema),
+        (status = 503, description = "El servidor no tiene clave para comprobar firmas", body = crate::error::Problema)
+    )
+)]
+pub async fn recibir_aviso_logistica(
+    State(estado): State<EstadoApp>,
+    cabeceras: HeaderMap,
+    cuerpo: Bytes,
+) -> Result<Json<AvisoAtendidoApi>, ErrorApi> {
+    let secreto = crate::avisos_logistica::secreto().ok_or_else(|| {
+        ErrorApi(ErrorNucleo::NoDisponible(
+            "sin clave para los avisos de Logística".into(),
+        ))
+    })?;
+    let firma = cabeceras
+        .get(crate::avisos_logistica::CABECERA_FIRMA)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or_default();
+    if !crate::avisos_logistica::firma_valida(secreto, &cuerpo, firma) {
+        tracing::warn!("aviso de Logística con firma no válida");
+        return Err(ErrorApi(ErrorNucleo::NoAutenticado));
+    }
+    let texto = std::str::from_utf8(&cuerpo)
+        .map_err(|_| ErrorApi(ErrorNucleo::validacion("aviso", "no es texto UTF-8")))?;
+    let aviso = AvisoLogistica::desde_json(texto)?;
+    let atendido = servicio(&estado).recibir_aviso_logistica(&aviso).await?;
+    // Ya confirmado: el aviso llega al comprador al momento por `/api/v1/eventos` (RNF-12).
+    notif::interfaz::anunciar(&estado.eventos, &atendido.avisados);
+    Ok(Json(AvisoAtendidoApi {
+        nuevo: atendido.nuevo,
     }))
 }

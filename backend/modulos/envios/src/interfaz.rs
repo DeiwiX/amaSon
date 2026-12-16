@@ -22,10 +22,10 @@ use nucleo::{ErrorNucleo, Resultado};
 use serde_json::json;
 use sqlx::MySqlConnection;
 
-use crate::CODIGO;
 use crate::dominio::{self, EstadoOrden};
 use crate::repositorio::{self as repo, DatosOrden, FilaOrden};
 use crate::servicio::{DEPARTAMENTO_ENVIOS, ENTIDAD_ORDEN};
+use crate::{CODIGO, avisos};
 
 pub use crate::dominio::{DatosRecogida, DireccionDestino, EstadoOrden as Estado, Origen};
 
@@ -100,7 +100,8 @@ pub(crate) fn estado_de_texto(texto: &str) -> Resultado<EstadoOrden> {
 }
 
 /// Crea la orden de envío de un pedido en estado `recibida` (admitida por Logística), apunta
-/// el primer evento del historial y deja el alta en la auditoría. `creado_por` es el usuario
+/// el primer evento del historial, deja el aviso `orden.admitida` para el Marketplace
+/// ([`crate::avisos`]) y el alta en la auditoría. `creado_por` es el usuario
 /// que provoca la orden (el comprador que confirma la compra).
 ///
 /// Errores de validación (422): destino incompleto, origen y almacén que no casan, unidades
@@ -142,6 +143,22 @@ pub async fn crear_orden(
     .await?;
     repo::crear_recogidas(conexion, id, &recogidas).await?;
     repo::apuntar_evento(conexion, id, estado.como_texto(), Some(creado_por), None).await?;
+    avisos::apuntar(
+        conexion,
+        avisos::ORDEN_ADMITIDA,
+        &avisos::DatosAviso {
+            orden_id: id,
+            orden_codigo: &codigo,
+            pedido_id: datos.pedido_id,
+            pedido_codigo,
+            cliente_usuario_id: datos.cliente_usuario_id,
+            recorrido: dominio::Recorrido::de_origen(datos.origen),
+            estado,
+            anterior: None,
+            plazo_entrega: plazo,
+        },
+    )
+    .await?;
     let departamento = ident_interfaz::id_de_departamento(conexion, DEPARTAMENTO_ENVIOS).await?;
     auditoria::registrar(
         conexion,

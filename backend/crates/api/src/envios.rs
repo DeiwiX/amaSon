@@ -450,8 +450,9 @@ pub async fn consultar_orden(
     Ok(Json(ficha.into()))
 }
 
-/// Pasa una orden de envío a otro estado (permiso `envios.ordenes_gestionar`) y avisa al
-/// cliente si tiene cuenta (HU-20, **[PROVISIONAL] PI-122**). Devuelve la ficha actualizada.
+/// Pasa una orden de envío a otro estado (permiso `envios.ordenes_gestionar`) y deja el aviso
+/// para el Marketplace, que avisa al comprador (HU-20, **[PROVISIONAL] PI-122**). Devuelve la
+/// ficha actualizada.
 #[utoipa::path(
     post,
     path = "/api/v1/envios/ordenes/{id}/estado",
@@ -475,7 +476,7 @@ pub async fn cambiar_estado_orden(
     Cuerpo(peticion): Cuerpo<PeticionEstadoOrden>,
 ) -> Result<Json<FichaOrdenApi>, ErrorApi> {
     actual.exigir_contrasena_cambiada()?;
-    let cambio = servicio(&estado)
+    let ficha = servicio(&estado)
         .cambiar_estado_orden(
             &actual.sesion.sujeto,
             id_de(&id)?,
@@ -483,9 +484,8 @@ pub async fn cambiar_estado_orden(
             peticion.nota.as_deref(),
         )
         .await?;
-    // Ya confirmado: el aviso llega al momento por `/api/v1/eventos` (RNF-12).
-    notif::interfaz::anunciar(&estado.eventos, &cambio.avisados);
-    Ok(Json(cambio.ficha.into()))
+    // El aviso al comprador lo da el Marketplace cuando le llega el de Logística (PI-122).
+    Ok(Json(ficha.into()))
 }
 
 /// Seguimiento público de un pedido por su número, sin sesión (RF-26, PI-71) **[PROPUESTA ·

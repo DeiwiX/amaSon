@@ -24,6 +24,18 @@ async fn limpiar(e: &Entorno) {
     let nombre = format!("{NOMBRE}%");
     for (sql, patron) in [
         (
+            "DELETE a FROM marketplace_aviso_logistica a JOIN envios_orden o \
+             ON o.codigo = a.orden_codigo JOIN pedidos_pedido p ON p.id = o.pedido_id \
+             JOIN terceros_cliente c ON c.id = p.cliente_id WHERE c.email LIKE ?",
+            externo.as_str(),
+        ),
+        (
+            "DELETE a FROM envios_aviso a JOIN envios_orden o ON o.id = a.orden_id \
+             JOIN pedidos_pedido p ON p.id = o.pedido_id \
+             JOIN terceros_cliente c ON c.id = p.cliente_id WHERE c.email LIKE ?",
+            externo.as_str(),
+        ),
+        (
             "DELETE r FROM envios_orden_recogida r JOIN envios_orden o ON o.id = r.orden_id \
              JOIN pedidos_pedido p ON p.id = o.pedido_id \
              JOIN terceros_cliente c ON c.id = p.cliente_id WHERE c.email LIKE ?",
@@ -601,6 +613,117 @@ async fn escaparate_compra_y_mis_compras_por_http() {
     assert_eq!(recogida["telefono"], "952000111");
     assert_eq!(recogida["unidades"], 2);
     assert_eq!(r.cuerpo["siguientes"][0], "recogida_pendiente");
+
+    // --- Avisos de vuelta (RF-144, ADR-0017) [PROVISIONAL · PI-122]: Logística mueve la orden y
+    // el servidor manda sus avisos por HTTP firmado al Marketplace, que avisa a Ana.
+    let r = e
+        .pedir(
+            Method::POST,
+            &format!("/api/v1/envios/ordenes/{orden_id}/estado"),
+            Some(&logistica),
+            Some(json!({ "estado": "recogida_pendiente" })),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    let avisos_de_ana = || async {
+        let (n,): (i64,) = sqlx::query_as(
+            "SELECT COUNT(*) FROM notif_notificacion \
+             WHERE usuario_id = ? AND evento = 'envios.estado_cambiado'",
+        )
+        .bind(&usuario_ana)
+        .fetch_one(&e.pool)
+        .await
+        .expect("avisos");
+        n
+    };
+    assert_eq!(avisos_de_ana().await, 0);
+    let secreto = api::avisos_logistica::fijar_secreto(b"clave-de-prueba-de-los-avisos");
+    let oyente = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("puerto");
+    let puerto = oyente.local_addr().expect("dirección").port();
+    let app = e.app.clone();
+    tokio::spawn(async move {
+        axum::serve(
+            oyente,
+            app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+        )
+        .await
+        .expect("servidor de prueba");
+    });
+    let destino = api::avisos_logistica::Destino::desde_url(&format!(
+        "http://127.0.0.1:{puerto}{}",
+        api::avisos_logistica::RUTA_RECEPTOR
+    ))
+    .expect("destino");
+    let mut entregados = 0;
+    // Pueden quedar avisos de otras pruebas: se reparten todos hasta vaciar la cola.
+    for _ in 0..20 {
+        let n = api::avisos_logistica::repartir_una_vez(&e.pool, &destino, secreto)
+            .await
+            .expect("reparto");
+        if n == 0 {
+            break;
+        }
+        entregados += n;
+    }
+    assert!(entregados >= 3, "{entregados}");
+    let (sin_entregar,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM envios_aviso WHERE orden_id = ? AND entregado_en IS NULL",
+    )
+    .bind(orden_id)
+    .fetch_one(&e.pool)
+    .await
+    .expect("pendientes");
+    assert_eq!(sin_entregar, 0);
+    // Dos órdenes admitidas y un cambio: solo el cambio avisa a Ana.
+    assert_eq!(avisos_de_ana().await, 1);
+    let (titulo,): (String,) = sqlx::query_as(
+        "SELECT titulo FROM notif_notificacion WHERE usuario_id = ? \
+         AND evento = 'envios.estado_cambiado'",
+    )
+    .bind(&usuario_ana)
+    .fetch_one(&e.pool)
+    .await
+    .expect("aviso");
+    assert!(titulo.contains("pendiente de recogida"), "{titulo}");
+
+    // El receptor rechaza firmas malas (401) y no repite un aviso ya atendido.
+    let (aviso_id, contenido, creado): (u64, String, String) = sqlx::query_as(
+        "SELECT id, contenido, DATE_FORMAT(creado_en, '%Y-%m-%dT%H:%i:%s.000Z') FROM envios_aviso \
+         WHERE orden_id = ? AND tipo = 'orden.estado_cambiado'",
+    )
+    .bind(orden_id)
+    .fetch_one(&e.pool)
+    .await
+    .expect("aviso");
+    let cuerpo = format!(
+        r#"{{"id":"{aviso_id}","tipo":"orden.estado_cambiado","version":1,"momento":"{creado}","datos":{contenido}}}"#
+    );
+    let mandar = |firma: String, cuerpo: String| {
+        let peticion = axum::http::Request::builder()
+            .method(Method::POST)
+            .uri(api::avisos_logistica::RUTA_RECEPTOR)
+            .header("content-type", "application/json")
+            .header(api::avisos_logistica::CABECERA_FIRMA, firma)
+            .body(axum::body::Body::from(cuerpo))
+            .expect("petición");
+        qa_comun::enviar(&e.app, peticion)
+    };
+    let r = mandar("sha256=00".into(), cuerpo.clone()).await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED, "{}", r.cuerpo);
+    let firma = api::avisos_logistica::firmar(b"otra-clave-cualquiera-xx", cuerpo.as_bytes());
+    let r = mandar(firma, cuerpo.clone()).await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED, "{}", r.cuerpo);
+    let firma = api::avisos_logistica::firmar(secreto, cuerpo.as_bytes());
+    let r = mandar(firma, cuerpo.clone()).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["nuevo"], false);
+    assert_eq!(avisos_de_ana().await, 1);
+    let malo = r#"{"id":"1","tipo":"x","version":9,"datos":{}}"#.to_string();
+    let firma = api::avisos_logistica::firmar(secreto, malo.as_bytes());
+    let r = mandar(firma, malo).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.cuerpo);
 
     limpiar(&e).await;
 }

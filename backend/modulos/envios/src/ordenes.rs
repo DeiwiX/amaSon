@@ -3,8 +3,9 @@
 //! - Consultar: permiso `envios.ordenes_ver`. Listado con filtro por estado y búsqueda libre
 //!   (RNF-01) y ficha con su historial (RF-25).
 //! - Cambiar el estado: permiso `envios.ordenes_gestionar`. Cada cambio queda en el historial y
-//!   en la auditoría (RF-106) y se avisa al cliente si tiene cuenta (HU-20, **[PROVISIONAL]
-//!   PI-122**). Los cambios son manuales (RN-16).
+//!   en la auditoría (RF-106) y deja un aviso para el Marketplace, que es quien avisa al
+//!   comprador ([`crate::avisos`], HU-20, **[PROVISIONAL] PI-122**). Los cambios son manuales
+//!   (RN-16).
 //!
 //! Las consultas no se apuntan en la auditoría (las denegadas las apunta la capa HTTP, PI-94):
 //! la orden no lleva datos sensibles más allá de la dirección de entrega.
@@ -17,7 +18,6 @@ use nucleo::{ErrorNucleo, Resultado};
 use serde_json::json;
 use sqlx::MySqlConnection;
 
-use crate::CODIGO;
 use crate::dominio::{self, DestinoValido, EstadoOrden, Origen, Recorrido};
 use crate::interfaz::estado_de_texto;
 use crate::permiso;
@@ -28,9 +28,7 @@ use crate::servicio::{
     DEPARTAMENTO_ENVIOS, ENTIDAD_ORDEN, Pagina, ServicioEnvios, denegar, patron_contiene,
     permitido, prohibido, texto_de_busqueda, validar_paginacion,
 };
-
-/// Evento de los avisos al cliente cuando cambia el estado de su orden.
-pub const EVENTO_ESTADO_CAMBIADO: &str = "envios.estado_cambiado";
+use crate::{CODIGO, avisos};
 
 /// Orden de envío tal y como la ve Logística.
 #[derive(Debug, Clone)]
@@ -132,15 +130,6 @@ pub struct FichaOrden {
     /// Estados a los que puede pasar ahora, el paso siguiente primero.
     pub siguientes: Vec<EstadoOrden>,
     pub eventos: Vec<EventoOrden>,
-}
-
-/// Resultado de un cambio de estado.
-#[derive(Debug, Clone)]
-pub struct CambioEstado {
-    pub ficha: FichaOrden,
-    /// Usuarios avisados: quien llama los anuncia en el bus de eventos después de confirmar
-    /// (`notif::interfaz::anunciar`, RNF-12).
-    pub avisados: Vec<u64>,
 }
 
 /// Filtros y página del listado de órdenes.
@@ -260,7 +249,8 @@ impl ServicioEnvios {
     }
 
     /// Pasa una orden a otro estado (permiso `envios.ordenes_gestionar`), lo apunta en el
-    /// historial y en la auditoría y avisa al cliente (HU-20, **[PROVISIONAL] PI-122**).
+    /// historial y en la auditoría y deja el aviso `orden.estado_cambiado` para el Marketplace
+    /// (HU-20, **[PROVISIONAL] PI-122**). Devuelve la ficha actualizada.
     ///
     /// Errores: 403 sin permiso (apuntado), 422 si el estado no existe o falta la nota de una
     /// incidencia, 404 si la orden no existe y 409 si la transición no está permitida.
@@ -270,7 +260,7 @@ impl ServicioEnvios {
         id: u64,
         estado: &str,
         nota: Option<&str>,
-    ) -> Resultado<CambioEstado> {
+    ) -> Resultado<FichaOrden> {
         let mut tx = self.pool.begin().await?;
         let matriz = interfaz::matriz_vigente(&mut tx).await?;
         if !permitido(&matriz, actor, permiso::ORDENES_GESTIONAR) {
@@ -325,36 +315,30 @@ impl ServicioEnvios {
         )
         .await?;
 
-        // Aviso al cliente (HU-20, [PROVISIONAL] PI-122): solo si tiene cuenta activa. Sin
-        // cuenta, consulta el seguimiento público con su número de pedido.
-        let mut avisados = Vec::new();
-        if let Some(cliente) = fila.cliente_usuario_id
-            && interfaz::usuario_activo(&mut tx, cliente).await?
-        {
-            let titulo = format!(
-                "Tu pedido {}: {}",
-                fila.pedido_codigo,
-                destino.nombre().to_lowercase()
-            );
-            let cuerpo = format!(
-                "La orden de envío {} ha pasado a «{}».",
-                fila.codigo,
-                destino.nombre()
-            );
-            let aviso = notif::interfaz::NuevoAviso::new(EVENTO_ESTADO_CAMBIADO, &titulo)
-                .con_cuerpo(&cuerpo)
-                .sobre(ENTIDAD_ORDEN, id)
-                .por(actor.usuario_id);
-            notif::interfaz::avisar(&mut tx, &notif::interfaz::Destino::Usuario(cliente), &aviso)
-                .await?;
-            avisados.push(cliente);
-        }
+        // Aviso para el Marketplace (HU-20, [PROVISIONAL] PI-122): él decide si avisa al
+        // comprador. Sin cuenta, el comprador consulta el seguimiento con su número de pedido.
+        avisos::apuntar(
+            &mut tx,
+            avisos::ORDEN_ESTADO_CAMBIADO,
+            &avisos::DatosAviso {
+                orden_id: id,
+                orden_codigo: &fila.codigo,
+                pedido_id: fila.pedido_id,
+                pedido_codigo: &fila.pedido_codigo,
+                cliente_usuario_id: fila.cliente_usuario_id,
+                recorrido,
+                estado: destino,
+                anterior: Some(origen),
+                plazo_entrega: fila.plazo_entrega,
+            },
+        )
+        .await?;
 
         let fila = repo::orden_por_id(&mut tx, id, false)
             .await?
             .ok_or_else(no_encontrada)?;
         let ficha = ficha(&mut tx, fila).await?;
         tx.commit().await?;
-        Ok(CambioEstado { ficha, avisados })
+        Ok(ficha)
     }
 }

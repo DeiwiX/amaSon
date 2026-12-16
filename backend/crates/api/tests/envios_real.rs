@@ -28,6 +28,18 @@ async fn limpiar(e: &Entorno) {
     let calle = format!("{CALLE}%");
     for (sql, patron) in [
         (
+            "DELETE a FROM marketplace_aviso_logistica a JOIN envios_orden o \
+             ON o.codigo = a.orden_codigo JOIN pedidos_pedido p ON p.id = o.pedido_id \
+             JOIN terceros_cliente c ON c.id = p.cliente_id WHERE c.email LIKE ?",
+            externo.as_str(),
+        ),
+        (
+            "DELETE a FROM envios_aviso a JOIN envios_orden o ON o.id = a.orden_id \
+             JOIN pedidos_pedido p ON p.id = o.pedido_id \
+             JOIN terceros_cliente c ON c.id = p.cliente_id WHERE c.email LIKE ?",
+            externo.as_str(),
+        ),
+        (
             "DELETE r FROM envios_orden_recogida r JOIN envios_orden o ON o.id = r.orden_id \
              JOIN pedidos_pedido p ON p.id = o.pedido_id \
              JOIN terceros_cliente c ON c.id = p.cliente_id WHERE c.email LIKE ?",
@@ -434,7 +446,8 @@ async fn ordenes_de_envio_bandeja_de_logistica_y_seguimiento_por_http() {
     assert_eq!(eventos[3]["nota"], "Nota interna de prueba");
     assert!(eventos[3]["usuario_nombre"].is_string(), "{}", r.cuerpo);
 
-    // --- La clienta tiene tres avisos del cambio de estado (HU-20).
+    // --- Logística no avisa a la clienta: deja un aviso para el Marketplace por el alta y por
+    // cada cambio (PI-122); el Marketplace la avisa cuando le llegan (marketplace_real.rs).
     let (avisos,): (i64,) = sqlx::query_as(
         "SELECT COUNT(*) FROM notif_notificacion \
          WHERE usuario_id = ? AND evento = 'envios.estado_cambiado'",
@@ -443,7 +456,35 @@ async fn ordenes_de_envio_bandeja_de_logistica_y_seguimiento_por_http() {
     .fetch_one(&e.pool)
     .await
     .expect("avisos");
-    assert_eq!(avisos, 3);
+    assert_eq!(avisos, 0);
+    let salida: Vec<(String, String)> = sqlx::query_as(
+        "SELECT tipo, JSON_UNQUOTE(JSON_EXTRACT(contenido, '$.estado')) FROM envios_aviso \
+         WHERE orden_id = ? ORDER BY id",
+    )
+    .bind(&orden)
+    .fetch_all(&e.pool)
+    .await
+    .expect("avisos de salida");
+    let salida: Vec<(&str, &str)> = salida
+        .iter()
+        .map(|(t, e)| (t.as_str(), e.as_str()))
+        .collect();
+    assert_eq!(
+        salida,
+        [
+            ("orden.admitida", "recibida"),
+            ("orden.estado_cambiado", "recogida_pendiente"),
+            ("orden.estado_cambiado", "recogida"),
+            ("orden.estado_cambiado", "en_transito"),
+        ]
+    );
+    let texto: (String,) =
+        sqlx::query_as("SELECT GROUP_CONCAT(contenido) FROM envios_aviso WHERE orden_id = ?")
+            .bind(&orden)
+            .fetch_one(&e.pool)
+            .await
+            .expect("contenido");
+    assert!(!texto.0.contains("Nota interna"), "{}", texto.0);
     // Y ella no ve la bandeja de Logística.
     let r = e.pedir(Method::GET, ordenes, Some(&ana), None).await;
     assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.cuerpo);

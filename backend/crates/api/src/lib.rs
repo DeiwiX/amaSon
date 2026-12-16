@@ -10,6 +10,7 @@
 //! Este crate no contiene reglas de negocio: valida formato y llama a los servicios de los módulos.
 
 pub mod almacen;
+pub mod avisos_logistica;
 pub mod catalogo;
 pub mod contenidos;
 pub mod correo;

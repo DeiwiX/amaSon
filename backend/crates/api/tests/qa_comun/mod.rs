@@ -139,6 +139,22 @@ impl Entorno {
             // Órdenes de envío de los usuarios de prueba (solo inserción en la aplicación; aquí
             // se borran porque son datos ficticios de la prueba).
             (
+                "DELETE a FROM marketplace_aviso_logistica a JOIN envios_orden o \
+                 ON o.codigo = a.orden_codigo JOIN ident_usuario u ON u.id = o.creado_por \
+                 WHERE u.login LIKE ?",
+                interno.as_str(),
+            ),
+            (
+                "DELETE a FROM envios_aviso a JOIN envios_orden o ON o.id = a.orden_id \
+                 JOIN ident_usuario u ON u.id = o.creado_por WHERE u.login LIKE ?",
+                interno.as_str(),
+            ),
+            (
+                "DELETE r FROM envios_orden_recogida r JOIN envios_orden o ON o.id = r.orden_id \
+                 JOIN ident_usuario u ON u.id = o.creado_por WHERE u.login LIKE ?",
+                interno.as_str(),
+            ),
+            (
                 "DELETE ev FROM envios_orden_evento ev JOIN envios_orden o ON o.id = ev.orden_id \
                  JOIN ident_usuario u ON u.id = o.creado_por WHERE u.login LIKE ?",
                 interno.as_str(),

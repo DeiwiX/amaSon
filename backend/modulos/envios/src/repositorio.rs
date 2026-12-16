@@ -376,3 +376,103 @@ pub async fn recogidas_de_orden(
     .fetch_all(conexion)
     .await?)
 }
+
+// ---------------------------------------------------------------------------------------------
+// Avisos al Marketplace (PI-122)
+// ---------------------------------------------------------------------------------------------
+
+/// Aviso guardado.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaAviso {
+    pub id: u64,
+    pub tipo: String,
+    pub contenido: String,
+    pub creado_en: DateTime<Utc>,
+    pub intentos: u32,
+}
+
+/// Guarda un aviso pendiente. Devuelve su número.
+pub async fn apuntar_aviso(
+    conexion: &mut MySqlConnection,
+    tipo: &str,
+    orden_id: u64,
+    contenido: &str,
+) -> Resultado<u64> {
+    let r = sqlx::query(
+        "INSERT INTO envios_aviso (tipo, orden_id, contenido, creado_en, siguiente_intento) \
+         VALUES (?, ?, ?, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))",
+    )
+    .bind(tipo)
+    .bind(orden_id)
+    .bind(contenido)
+    .execute(conexion)
+    .await?;
+    Ok(r.last_insert_id())
+}
+
+/// Avisos sin entregar desde el más antiguo, hasta el primero que todavía no toca reintentar.
+pub async fn avisos_pendientes(
+    conexion: &mut MySqlConnection,
+    limite: u32,
+) -> Resultado<Vec<FilaAviso>> {
+    let filas: Vec<(u64, String, String, DateTime<Utc>, u32, bool)> = sqlx::query_as(
+        "SELECT id, tipo, contenido, creado_en, intentos, \
+         siguiente_intento <= UTC_TIMESTAMP(3) AS toca \
+         FROM envios_aviso WHERE entregado_en IS NULL ORDER BY id LIMIT ?",
+    )
+    .bind(limite)
+    .fetch_all(conexion)
+    .await?;
+    Ok(filas
+        .into_iter()
+        .take_while(|f| f.5)
+        .map(|(id, tipo, contenido, creado_en, intentos, _)| FilaAviso {
+            id,
+            tipo,
+            contenido,
+            creado_en,
+            intentos,
+        })
+        .collect())
+}
+
+/// Marca un aviso como entregado.
+pub async fn marcar_aviso_entregado(conexion: &mut MySqlConnection, id: u64) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE envios_aviso SET entregado_en = UTC_TIMESTAMP(3), ultimo_error = NULL \
+         WHERE id = ? AND entregado_en IS NULL",
+    )
+    .bind(id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+/// Apunta un fallo y deja el siguiente intento para dentro de `espera` segundos.
+pub async fn marcar_aviso_fallido(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    espera: u64,
+    error: &str,
+) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE envios_aviso SET intentos = intentos + 1, ultimo_error = ?, \
+         siguiente_intento = UTC_TIMESTAMP(3) + INTERVAL ? SECOND \
+         WHERE id = ? AND entregado_en IS NULL",
+    )
+    .bind(error)
+    .bind(espera)
+    .bind(id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+/// Número de avisos sin entregar.
+pub async fn avisos_sin_entregar(conexion: &mut MySqlConnection) -> Resultado<u64> {
+    let (n,): (i64,) =
+        sqlx::query_as("SELECT COUNT(*) FROM envios_aviso WHERE entregado_en IS NULL")
+            .fetch_one(conexion)
+            .await?;
+    Ok(u64::try_from(n).unwrap_or(0))
+}
