@@ -14,6 +14,8 @@ use serde_json::{Value, json};
 const NOMBRE: &str = "Prueba API marketplace";
 const CALLE: &str = "Calle de la Prueba Marketplace";
 const CODIGO: &str = "PRUEBA-MKT";
+/// Domicilio del vendedor de prueba (va aparte: lo borra la limpieza después del proveedor).
+const VENDEDOR_CALLE: &str = "Polígono de la Prueba Marketplace, nave 7";
 
 async fn limpiar(e: &Entorno) {
     let externo = format!("{}%@externo.example", e.prefijo);
@@ -21,6 +23,12 @@ async fn limpiar(e: &Entorno) {
     let calle = format!("{CALLE}%");
     let nombre = format!("{NOMBRE}%");
     for (sql, patron) in [
+        (
+            "DELETE r FROM envios_orden_recogida r JOIN envios_orden o ON o.id = r.orden_id \
+             JOIN pedidos_pedido p ON p.id = o.pedido_id \
+             JOIN terceros_cliente c ON c.id = p.cliente_id WHERE c.email LIKE ?",
+            externo.as_str(),
+        ),
         (
             "DELETE ev FROM envios_orden_evento ev JOIN envios_orden o ON o.id = ev.orden_id \
              JOIN pedidos_pedido p ON p.id = o.pedido_id \
@@ -73,6 +81,15 @@ async fn limpiar(e: &Entorno) {
             "DELETE FROM catalogo_articulo WHERE nombre LIKE ?",
             nombre.as_str(),
         ),
+        (
+            "DELETE FROM terceros_proveedor WHERE email LIKE ?",
+            externo.as_str(),
+        ),
+        (
+            "DELETE d FROM terceros_direccion d LEFT JOIN terceros_proveedor p \
+             ON p.direccion_id = d.id WHERE p.id IS NULL AND d.linea1 = ?",
+            VENDEDOR_CALLE,
+        ),
     ] {
         sqlx::query(sql)
             .bind(patron)
@@ -81,6 +98,17 @@ async fn limpiar(e: &Entorno) {
             .expect("limpieza");
     }
     e.limpiar().await;
+}
+
+/// Codifica un texto para la consulta de una URL (solo espacios y tildes de los nombres de prueba).
+fn urlencoding(texto: &str) -> String {
+    texto
+        .bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' => (b as char).to_string(),
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
 }
 
 fn id(r: &Value) -> String {
@@ -104,6 +132,7 @@ async fn escaparate_compra_y_mis_compras_por_http() {
         ("jefe", "JEFE_DEPTO", "ALM"),
         ("compras", "COMPRAS", "COMP"),
         ("ventas", "VENTAS", "VENT"),
+        ("logistica", "LOGISTICA", "LOG"),
     ] {
         e.alta(
             &raiz,
@@ -122,6 +151,7 @@ async fn escaparate_compra_y_mis_compras_por_http() {
     let mozo = e.entrar(&e.interno("mozo")).await;
     let jefe = e.entrar(&e.interno("jefe")).await;
     let compras = e.entrar(&e.interno("compras")).await;
+    let logistica = e.entrar(&e.interno("logistica")).await;
     let ventas = e.entrar(&e.interno("ventas")).await;
     let ana = e.entrar(&e.interno("ana")).await;
     let luis = e.entrar(&e.interno("luis")).await;
@@ -453,6 +483,124 @@ async fn escaparate_compra_y_mis_compras_por_http() {
         .pedir(Method::GET, &format!("{escaparate}/{taza}"), None, None)
         .await;
     assert_eq!(r.cuerpo["existencias"], 5);
+
+    // --- Artículos del vendedor (HU-21, RL2 §6.2) [PROVISIONAL · PI-119, PI-120]: compras marca
+    // la lámpara como del vendedor; sin proveedor no se sabe dónde recogerla (409).
+    let ficha_lampara = format!("/api/v1/catalogo/articulos/{lampara}");
+    let r = e
+        .pedir(
+            Method::PATCH,
+            &ficha_lampara,
+            Some(&compras),
+            Some(json!({ "origen_stock": "tienda" })),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["campo"], "origen_stock");
+    let r = e
+        .pedir(
+            Method::PATCH,
+            &ficha_lampara,
+            Some(&compras),
+            Some(json!({ "origen_stock": "vendedor" })),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.cuerpo);
+    let r = e
+        .pedir(
+            Method::GET,
+            &format!(
+                "/api/v1/catalogo/articulos?origen_stock=vendedor&buscar={}",
+                urlencoding(NOMBRE)
+            ),
+            Some(&compras),
+            None,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["total"], 1, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["datos"][0]["origen_stock"], "vendedor");
+    let solo_lampara = json!({ "lineas": [{ "articulo_id": lampara, "cantidad": 2 }] });
+    let r = e
+        .pedir(
+            Method::POST,
+            compras_ruta,
+            Some(&ana),
+            Some(solo_lampara.clone()),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.cuerpo);
+
+    // Con su proveedor preferente, la orden sale «desde el vendedor» y lleva dónde recoger.
+    let r = e
+        .pedir(
+            Method::POST,
+            "/api/v1/terceros/proveedores",
+            Some(&compras),
+            Some(json!({
+                "razon_social": "Lámparas Ficticias, S. L.",
+                "documento_fiscal": "B29000015",
+                "email": e.externo("lamparas"),
+                "telefono": "952 000 111",
+                "direccion": {
+                    "linea1": VENDEDOR_CALLE,
+                    "codigo_postal": "29590",
+                    "localidad": "Campanillas",
+                    "provincia": "Málaga",
+                },
+            })),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.cuerpo);
+    let vendedor = id(&r.cuerpo);
+    let r = e
+        .pedir(
+            Method::POST,
+            &format!("{ficha_lampara}/proveedores"),
+            Some(&compras),
+            Some(json!({
+                "proveedor_id": vendedor,
+                "precio_compra": { "centimos": 500, "moneda": "EUR" },
+            })),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.cuerpo);
+    let r = e
+        .pedir(Method::POST, compras_ruta, Some(&ana), Some(solo_lampara))
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.cuerpo);
+    let orden_vendedor = r.cuerpo["orden_codigo"]
+        .as_str()
+        .expect("orden")
+        .to_string();
+    let (orden_id, origen, almacen_orden): (u64, String, Option<u64>) = sqlx::query_as(
+        "SELECT id, CAST(origen AS CHAR), almacen_id FROM envios_orden WHERE codigo = ?",
+    )
+    .bind(&orden_vendedor)
+    .fetch_one(&e.pool)
+    .await
+    .expect("orden del vendedor");
+    assert_eq!((origen.as_str(), almacen_orden), ("vendedor", None));
+    let r = e
+        .pedir(
+            Method::GET,
+            &format!("/api/v1/envios/ordenes/{orden_id}"),
+            Some(&logistica),
+            None,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["recorrido"], "desde_vendedor");
+    let recogida = &r.cuerpo["recogidas"][0];
+    assert_eq!(recogida["proveedor_id"], vendedor.as_str());
+    assert_eq!(
+        recogida["direccion"]["destinatario"],
+        "Lámparas Ficticias, S. L."
+    );
+    assert_eq!(recogida["direccion"]["localidad"], "Campanillas");
+    assert_eq!(recogida["telefono"], "952000111");
+    assert_eq!(recogida["unidades"], 2);
+    assert_eq!(r.cuerpo["siguientes"][0], "recogida_pendiente");
 
     limpiar(&e).await;
 }

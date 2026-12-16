@@ -8,8 +8,8 @@
 use axum::extract::{Path, State};
 use axum::routing::{get, post};
 use axum::{Json, Router, handler::Handler, middleware};
-use envios::dominio::{DestinoValido, EstadoOrden, Origen};
-use envios::ordenes::{EventoOrden, FichaOrden, FiltroOrdenes, Orden};
+use envios::dominio::{DestinoValido, EstadoOrden, Origen, Recorrido};
+use envios::ordenes::{EventoOrden, FichaOrden, FiltroOrdenes, Orden, Recogida};
 use envios::seguimiento::SeguimientoPublico;
 use envios::servicio::ServicioEnvios;
 use nucleo::ErrorNucleo;
@@ -53,13 +53,17 @@ fn instante(t: chrono::DateTime<chrono::Utc>) -> String {
 // Tipos del contrato
 // ---------------------------------------------------------------------------------------------
 
-/// Estado de una orden de envío. Camino normal: `recibida` → `en_preparacion` → `en_transito` →
-/// `en_reparto` → `entregada`; además `incidencia` y `cancelada` (**[PROVISIONAL] PI-122**).
+/// Estado de una orden de envío. Desde un almacén propio: `recibida` → `en_preparacion` →
+/// `en_transito` → `en_reparto` → `entregada`; desde el vendedor: `recibida` →
+/// `recogida_pendiente` → `recogida` → `en_transito` → `en_reparto` → `entregada`; además
+/// `incidencia` y `cancelada` (**[PROVISIONAL] PI-120, PI-122**).
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum EstadoOrdenApi {
     Recibida,
     EnPreparacion,
+    RecogidaPendiente,
+    Recogida,
     EnTransito,
     EnReparto,
     Entregada,
@@ -72,6 +76,8 @@ impl From<EstadoOrdenApi> for EstadoOrden {
         match e {
             EstadoOrdenApi::Recibida => EstadoOrden::Recibida,
             EstadoOrdenApi::EnPreparacion => EstadoOrden::EnPreparacion,
+            EstadoOrdenApi::RecogidaPendiente => EstadoOrden::RecogidaPendiente,
+            EstadoOrdenApi::Recogida => EstadoOrden::Recogida,
             EstadoOrdenApi::EnTransito => EstadoOrden::EnTransito,
             EstadoOrdenApi::EnReparto => EstadoOrden::EnReparto,
             EstadoOrdenApi::Entregada => EstadoOrden::Entregada,
@@ -86,6 +92,8 @@ impl From<EstadoOrden> for EstadoOrdenApi {
         match e {
             EstadoOrden::Recibida => EstadoOrdenApi::Recibida,
             EstadoOrden::EnPreparacion => EstadoOrdenApi::EnPreparacion,
+            EstadoOrden::RecogidaPendiente => EstadoOrdenApi::RecogidaPendiente,
+            EstadoOrden::Recogida => EstadoOrdenApi::Recogida,
             EstadoOrden::EnTransito => EstadoOrdenApi::EnTransito,
             EstadoOrden::EnReparto => EstadoOrdenApi::EnReparto,
             EstadoOrden::Entregada => EstadoOrdenApi::Entregada,
@@ -95,7 +103,7 @@ impl From<EstadoOrden> for EstadoOrdenApi {
     }
 }
 
-/// De dónde sale la mercancía (**[PROVISIONAL] PI-120**: solo se guarda y se muestra).
+/// De dónde sale la mercancía; decide el recorrido (**[PROVISIONAL] PI-120**).
 #[derive(Debug, Clone, Copy, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum OrigenApi {
@@ -110,6 +118,27 @@ impl From<Origen> for OrigenApi {
             Origen::Vendedor => OrigenApi::Vendedor,
         }
     }
+}
+
+/// Recorrido de la orden: `desde_almacen` o `desde_vendedor` (**[PROVISIONAL] PI-120**).
+#[derive(Debug, Clone, Copy, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RecorridoApi {
+    DesdeAlmacen,
+    DesdeVendedor,
+}
+
+impl From<Recorrido> for RecorridoApi {
+    fn from(r: Recorrido) -> Self {
+        match r {
+            Recorrido::DesdeAlmacen => RecorridoApi::DesdeAlmacen,
+            Recorrido::DesdeVendedor => RecorridoApi::DesdeVendedor,
+        }
+    }
+}
+
+fn pasos(r: Recorrido) -> Vec<EstadoOrdenApi> {
+    r.pasos().iter().map(|e| (*e).into()).collect()
 }
 
 /// Filtros combinables y página del listado de órdenes.
@@ -165,6 +194,9 @@ pub struct OrdenListado {
     /// `PED-2026-000123`.
     pub pedido_codigo: String,
     pub origen: OrigenApi,
+    pub recorrido: RecorridoApi,
+    /// Estados del recorrido, del primero al último (sin incidencia ni cancelación).
+    pub pasos: Vec<EstadoOrdenApi>,
     /// Almacén propio de salida, como texto; vacío si la mercancía está en el vendedor.
     pub almacen_id: Option<String>,
     pub unidades: u32,
@@ -187,6 +219,8 @@ impl From<Orden> for OrdenListado {
             pedido_id: o.pedido_id.to_string(),
             pedido_codigo: o.pedido_codigo,
             origen: o.origen.into(),
+            recorrido: o.recorrido.into(),
+            pasos: pasos(o.recorrido),
             almacen_id: o.almacen_id.map(|a| a.to_string()),
             unidades: o.unidades,
             destino: o.destino.into(),
@@ -230,11 +264,38 @@ impl From<EventoOrden> for EventoOrdenApi {
     }
 }
 
+/// Sitio donde Logística recoge la mercancía que custodia el vendedor (**[PROVISIONAL]
+/// PI-119, PI-120**).
+#[derive(Debug, Serialize, ToSchema)]
+pub struct RecogidaApi {
+    /// Vendedor (por ahora, el proveedor preferente del artículo), como texto.
+    pub proveedor_id: Option<String>,
+    /// En `destinatario`, quién entrega la mercancía.
+    pub direccion: DestinoApi,
+    pub telefono: Option<String>,
+    pub unidades: u32,
+}
+
+impl From<Recogida> for RecogidaApi {
+    fn from(r: Recogida) -> Self {
+        Self {
+            proveedor_id: r.proveedor_id.map(|p| p.to_string()),
+            direccion: r.direccion.into(),
+            telefono: r.telefono,
+            unidades: r.unidades,
+        }
+    }
+}
+
 /// Ficha de una orden con su historial, del más antiguo al más reciente.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct FichaOrdenApi {
     #[serde(flatten)]
     pub orden: OrdenListado,
+    /// Dónde recoger la mercancía; vacío si sale de un almacén propio.
+    pub recogidas: Vec<RecogidaApi>,
+    /// Estados a los que puede pasar ahora, el paso siguiente primero; vacío si está cerrada.
+    pub siguientes: Vec<EstadoOrdenApi>,
     pub eventos: Vec<EventoOrdenApi>,
 }
 
@@ -242,6 +303,8 @@ impl From<FichaOrden> for FichaOrdenApi {
     fn from(f: FichaOrden) -> Self {
         Self {
             orden: f.orden.into(),
+            recogidas: f.recogidas.into_iter().map(Into::into).collect(),
+            siguientes: f.siguientes.into_iter().map(Into::into).collect(),
             eventos: f.eventos.into_iter().map(Into::into).collect(),
         }
     }
@@ -280,6 +343,8 @@ pub struct SeguimientoApi {
     /// `ENV-2026-000123`.
     pub orden_codigo: String,
     pub estado: EstadoOrdenApi,
+    /// Estados del recorrido de la orden, del primero al último, para dibujar el camino.
+    pub pasos: Vec<EstadoOrdenApi>,
     pub destino: DestinoPublicoApi,
     /// Fecha comprometida de entrega (AAAA-MM-DD).
     #[schema(value_type = String, example = "2026-12-18")]
@@ -294,6 +359,7 @@ impl From<SeguimientoPublico> for SeguimientoApi {
             numero_pedido: s.numero_pedido,
             orden_codigo: s.orden_codigo,
             estado: s.estado.into(),
+            pasos: pasos(s.recorrido),
             destino: DestinoPublicoApi {
                 codigo_postal: s.codigo_postal,
                 localidad: s.localidad,

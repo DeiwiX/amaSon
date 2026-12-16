@@ -193,6 +193,27 @@ pub fn codigo_impuesto(valor: &str) -> Resultado<String> {
     }
 }
 
+/// Mercancía guardada en un almacén propio de amaSón (RL2 §5).
+pub const ORIGEN_ALMACEN_PROPIO: &str = "almacen_propio";
+/// Mercancía que custodia el vendedor en sus instalaciones (RL2 §5).
+pub const ORIGEN_VENDEDOR: &str = "vendedor";
+
+/// Comprueba el origen de la mercancía de un artículo (HU-21, RF-143).
+///
+/// **[PROVISIONAL · PI-120]:** el origen es un atributo del artículo y la orden de envío lo
+/// copia; mientras no se decida qué es un vendedor (PI-119), el vendedor es el proveedor
+/// preferente del artículo.
+pub fn origen_stock(valor: &str) -> Resultado<&'static str> {
+    match valor.trim() {
+        ORIGEN_ALMACEN_PROPIO => Ok(ORIGEN_ALMACEN_PROPIO),
+        ORIGEN_VENDEDOR => Ok(ORIGEN_VENDEDOR),
+        _ => Err(ErrorNucleo::validacion(
+            "origen_stock",
+            "debe ser almacen_propio o vendedor",
+        )),
+    }
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
@@ -260,5 +281,15 @@ mod pruebas {
         assert!(texto_largo("d", Some(&"x".repeat(11)), 10).is_err());
         assert_eq!(codigo_impuesto("iva21").expect("válido"), "IVA21");
         assert!(codigo_impuesto("IVA 21").is_err());
+    }
+
+    #[test]
+    fn origen_de_la_mercancia() {
+        assert_eq!(origen_stock(" vendedor ").expect("válido"), ORIGEN_VENDEDOR);
+        assert_eq!(
+            origen_stock("almacen_propio").expect("válido"),
+            ORIGEN_ALMACEN_PROPIO
+        );
+        assert!(origen_stock("tienda").is_err());
     }
 }

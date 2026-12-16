@@ -10,6 +10,9 @@
 //!   2. se crea la orden de envío de Logística con el origen de la mercancía, el destino y el
 //!      plazo ([`envios::interfaz::crear_orden`], RL2 §4). El pedido y la orden son documentos
 //!      distintos (RN-22).
+//! - Si algún artículo lo custodia el vendedor, la orden sale con recorrido «desde el vendedor» y
+//!   lleva dónde recogerlo: el domicilio de su proveedor preferente, con las unidades de cada uno
+//!   **[PROVISIONAL · PI-119, PI-120]**. Una compra mixta sale en una sola orden «del vendedor».
 //! - Antes se comprueba que hay unidades suficientes de los artículos cuyas existencias lleva
 //!   amaSón. Las unidades no se reservan ni se descuentan: eso llegará con la preparación en el
 //!   almacén **[PROVISIONAL · PI-120, HU-19]**.
@@ -17,7 +20,7 @@
 //!   orden de envío (RF-144, RF-26).
 
 use chrono::{NaiveDate, Utc};
-use envios::interfaz::{DireccionDestino, NuevaOrden, Origen};
+use envios::interfaz::{DatosRecogida, DireccionDestino, NuevaOrden, Origen};
 use ident::interfaz;
 use ident::permisos::Sujeto;
 use nucleo::auditoria::{self, Accion, Apunte};
@@ -75,8 +78,8 @@ pub struct Compra {
     pub moneda: String,
     /// Orden de envío de Logística, si ya existe.
     pub orden_codigo: Option<String>,
-    /// Estado de la orden de envío (`recibida`, `en_preparacion`, `en_transito`, `en_reparto`,
-    /// `entregada`, `incidencia` o `cancelada`).
+    /// Estado de la orden de envío (`recibida`, `en_preparacion`, `recogida_pendiente`,
+    /// `recogida`, `en_transito`, `en_reparto`, `entregada`, `incidencia` o `cancelada`).
     pub estado_envio: Option<String>,
     pub plazo_entrega: Option<NaiveDate>,
 }
@@ -142,6 +145,8 @@ impl ServicioMarketplace {
         let articulos = ::catalogo::interfaz::articulos(&mut tx, &ids).await?;
         let mut origenes = Vec::with_capacity(lineas.len());
         let mut necesidades = Vec::new();
+        // Unidades que hay que recoger en cada proveedor (vendedor), en orden de aparición.
+        let mut por_proveedor: Vec<(u64, u32)> = Vec::new();
         for (i, l) in lineas.iter().enumerate() {
             let n = i + 1;
             let articulo = articulos
@@ -155,6 +160,20 @@ impl ServicioMarketplace {
                     )
                 })?;
             origenes.push(articulo.origen_stock.as_str());
+            if articulo.origen_stock == dominio::ORIGEN_VENDEDOR {
+                let proveedor = ::catalogo::interfaz::proveedor_preferente(&mut tx, articulo.id)
+                    .await?
+                    .ok_or_else(|| {
+                        ErrorNucleo::Conflicto(format!(
+                            "línea {n}: «{}» no tiene vendedor del que recogerlo; avisa a amaSón",
+                            articulo.nombre
+                        ))
+                    })?;
+                match por_proveedor.iter_mut().find(|(p, _)| *p == proveedor) {
+                    Some((_, unidades)) => *unidades += l.cantidad,
+                    None => por_proveedor.push((proveedor, l.cantidad)),
+                }
+            }
             if dominio::cuenta_existencias(articulo.gestiona_stock, &articulo.origen_stock) {
                 let por_almacen = existencias_disponibles(&mut tx, articulo.id).await?;
                 let disponibles: u64 = por_almacen.values().sum();
@@ -223,6 +242,39 @@ impl ServicioMarketplace {
             .ok_or_else(|| {
                 ErrorNucleo::validacion("direccion_entrega_id", "no es una de tus direcciones")
             })?;
+        // Dónde recoger lo que custodia el vendedor ([PROVISIONAL · PI-119, PI-120]).
+        let mut vendedores = Vec::with_capacity(por_proveedor.len());
+        for (proveedor_id, unidades) in &por_proveedor {
+            let proveedor = terceros_if::proveedor(&mut tx, *proveedor_id)
+                .await?
+                .ok_or_else(|| ErrorNucleo::Interno(format!("proveedor {proveedor_id}")))?;
+            let domicilio = terceros_if::direccion(&mut tx, proveedor.direccion_id)
+                .await?
+                .ok_or_else(|| {
+                    ErrorNucleo::Interno(format!("domicilio del proveedor {proveedor_id}"))
+                })?;
+            vendedores.push((proveedor, domicilio, *unidades));
+        }
+        let recogidas: Vec<DatosRecogida<'_>> = match origen {
+            Origen::AlmacenPropio => Vec::new(),
+            Origen::Vendedor => vendedores
+                .iter()
+                .map(|(p, d, unidades)| DatosRecogida {
+                    proveedor_id: Some(p.id),
+                    direccion: DireccionDestino {
+                        destinatario: &p.razon_social,
+                        linea1: &d.linea1,
+                        linea2: d.linea2.as_deref(),
+                        codigo_postal: &d.codigo_postal,
+                        localidad: &d.localidad,
+                        provincia: &d.provincia,
+                        pais: &d.pais,
+                    },
+                    telefono: Some(&p.telefono),
+                    unidades: *unidades,
+                })
+                .collect(),
+        };
         let orden = envios::interfaz::crear_orden(
             &mut tx,
             &NuevaOrden {
@@ -243,6 +295,7 @@ impl ServicioMarketplace {
                 },
                 direccion_destino_id: Some(direccion_id),
                 plazo_entrega,
+                recogidas: &recogidas,
             },
             actor.usuario_id,
         )
@@ -261,6 +314,7 @@ impl ServicioMarketplace {
                     "cliente_id": cliente.id,
                     "origen": origen.como_texto(),
                     "almacen_id": almacen_id,
+                    "vendedores": por_proveedor.iter().map(|(p, _)| p).collect::<Vec<_>>(),
                     "plazo_entrega": plazo_entrega.to_string(),
                     "total_cent": pedido.importes.total,
                     "moneda": pedido.moneda,

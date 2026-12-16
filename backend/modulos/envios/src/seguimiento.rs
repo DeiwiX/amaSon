@@ -11,7 +11,7 @@
 use chrono::{DateTime, NaiveDate, Utc};
 use nucleo::{ErrorNucleo, Resultado};
 
-use crate::dominio::{self, EstadoOrden};
+use crate::dominio::{self, EstadoOrden, Origen, Recorrido};
 use crate::interfaz::estado_de_texto;
 use crate::repositorio as repo;
 use crate::servicio::ServicioEnvios;
@@ -29,6 +29,8 @@ pub struct SeguimientoPublico {
     pub numero_pedido: String,
     pub orden_codigo: String,
     pub estado: EstadoOrden,
+    /// Recorrido de la orden, para enseñar el camino que le queda.
+    pub recorrido: Recorrido,
     pub codigo_postal: String,
     pub localidad: String,
     pub plazo_entrega: NaiveDate,
@@ -58,8 +60,11 @@ impl ServicioEnvios {
                 })
             })
             .collect::<Resultado<Vec<_>>>()?;
+        let origen = Origen::desde_texto(&fila.origen)
+            .ok_or_else(|| ErrorNucleo::Interno(format!("origen desconocido: {}", fila.origen)))?;
         Ok(SeguimientoPublico {
             estado: estado_de_texto(&fila.estado)?,
+            recorrido: Recorrido::de_origen(origen),
             numero_pedido: fila.pedido_codigo,
             orden_codigo: fila.codigo,
             codigo_postal: fila.codigo_postal,

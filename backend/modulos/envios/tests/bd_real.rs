@@ -65,10 +65,14 @@ async fn migra_y_siembra_permisos_y_concesiones() {
     .fetch_all(&pool)
     .await
     .expect("tablas");
-    let esperadas: BTreeSet<String> = ["envios_orden", "envios_orden_evento"]
-        .iter()
-        .map(|t| t.to_string())
-        .collect();
+    let esperadas: BTreeSet<String> = [
+        "envios_orden",
+        "envios_orden_evento",
+        "envios_orden_recogida",
+    ]
+    .iter()
+    .map(|t| t.to_string())
+    .collect();
     assert_eq!(
         tablas.into_iter().map(|t| t.0).collect::<BTreeSet<_>>(),
         esperadas

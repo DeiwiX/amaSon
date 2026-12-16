@@ -18,10 +18,12 @@ use serde_json::json;
 use sqlx::MySqlConnection;
 
 use crate::CODIGO;
-use crate::dominio::{self, DestinoValido, EstadoOrden, Origen};
+use crate::dominio::{self, DestinoValido, EstadoOrden, Origen, Recorrido};
 use crate::interfaz::estado_de_texto;
 use crate::permiso;
-use crate::repositorio::{self as repo, FilaEvento, FilaOrden, FiltroOrdenes as FiltroRepo};
+use crate::repositorio::{
+    self as repo, FilaEvento, FilaOrden, FilaRecogida, FiltroOrdenes as FiltroRepo,
+};
 use crate::servicio::{
     DEPARTAMENTO_ENVIOS, ENTIDAD_ORDEN, Pagina, ServicioEnvios, denegar, patron_contiene,
     permitido, prohibido, texto_de_busqueda, validar_paginacion,
@@ -38,6 +40,8 @@ pub struct Orden {
     pub pedido_id: u64,
     pub pedido_codigo: String,
     pub origen: Origen,
+    /// Estados por los que pasa, según el origen (**[PROVISIONAL] PI-120**).
+    pub recorrido: Recorrido,
     pub almacen_id: Option<u64>,
     pub unidades: u32,
     pub destino: DestinoValido,
@@ -57,6 +61,7 @@ impl TryFrom<FilaOrden> for Orden {
             id: f.id,
             estado: estado_de_texto(&f.estado)?,
             origen,
+            recorrido: Recorrido::de_origen(origen),
             codigo: f.codigo,
             pedido_id: f.pedido_id,
             pedido_codigo: f.pedido_codigo,
@@ -88,10 +93,44 @@ pub struct EventoOrden {
     pub usuario_nombre: Option<String>,
 }
 
+/// Sitio donde Logística recoge la mercancía del vendedor (**[PROVISIONAL] PI-120**).
+#[derive(Debug, Clone)]
+pub struct Recogida {
+    /// Vendedor (proveedor) al que se recoge (**[PROVISIONAL] PI-119**).
+    pub proveedor_id: Option<u64>,
+    /// En `destinatario`, quién entrega la mercancía.
+    pub direccion: DestinoValido,
+    pub telefono: Option<String>,
+    pub unidades: u32,
+}
+
+impl From<FilaRecogida> for Recogida {
+    fn from(f: FilaRecogida) -> Self {
+        Self {
+            proveedor_id: f.proveedor_id,
+            direccion: DestinoValido {
+                destinatario: f.nombre,
+                linea1: f.linea1,
+                linea2: f.linea2,
+                codigo_postal: f.codigo_postal,
+                localidad: f.localidad,
+                provincia: f.provincia,
+                pais: f.pais,
+            },
+            telefono: f.telefono,
+            unidades: f.unidades,
+        }
+    }
+}
+
 /// Ficha de una orden con su historial, del más antiguo al más reciente.
 #[derive(Debug, Clone)]
 pub struct FichaOrden {
     pub orden: Orden,
+    /// Dónde recoger la mercancía, si la custodia el vendedor.
+    pub recogidas: Vec<Recogida>,
+    /// Estados a los que puede pasar ahora, el paso siguiente primero.
+    pub siguientes: Vec<EstadoOrden>,
     pub eventos: Vec<EventoOrden>,
 }
 
@@ -152,8 +191,16 @@ pub(crate) async fn eventos(
 
 async fn ficha(conexion: &mut MySqlConnection, fila: FilaOrden) -> Resultado<FichaOrden> {
     let filas = repo::eventos_de_orden(conexion, fila.id).await?;
+    let recogidas = repo::recogidas_de_orden(conexion, fila.id)
+        .await?
+        .into_iter()
+        .map(Into::into)
+        .collect();
+    let orden = Orden::try_from(fila)?;
     Ok(FichaOrden {
-        orden: Orden::try_from(fila)?,
+        siguientes: orden.recorrido.siguientes(orden.estado),
+        recogidas,
+        orden,
         eventos: eventos(conexion, filas).await?,
     })
 }
@@ -240,8 +287,8 @@ impl ServicioEnvios {
         let destino = EstadoOrden::desde_texto(estado.trim()).ok_or_else(|| {
             ErrorNucleo::validacion(
                 "estado",
-                "debe ser recibida, en_preparacion, en_transito, en_reparto, entregada, \
-                 incidencia o cancelada",
+                "debe ser recibida, en_preparacion, recogida_pendiente, recogida, en_transito, \
+                 en_reparto, entregada, incidencia o cancelada",
             )
         })?;
         let nota = dominio::validar_nota(nota, destino)?;
@@ -249,7 +296,8 @@ impl ServicioEnvios {
             .await?
             .ok_or_else(no_encontrada)?;
         let origen = estado_de_texto(&fila.estado)?;
-        if !origen.puede_pasar_a(destino) {
+        let recorrido = Orden::try_from(fila.clone())?.recorrido;
+        if !recorrido.permite(origen, destino) {
             return Err(ErrorNucleo::Conflicto(format!(
                 "una orden {} no puede pasar a {}",
                 origen.nombre().to_lowercase(),

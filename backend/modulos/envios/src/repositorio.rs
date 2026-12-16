@@ -11,7 +11,7 @@ use chrono::{DateTime, NaiveDate, Utc};
 use nucleo::Resultado;
 use sqlx::{MySqlConnection, QueryBuilder};
 
-use crate::dominio::DestinoValido;
+use crate::dominio::{DestinoValido, RecogidaValida};
 
 /// Orden de envío guardada.
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -306,6 +306,71 @@ pub async fn eventos_de_orden(
     Ok(sqlx::query_as::<_, FilaEvento>(
         "SELECT id, orden_id, CAST(estado AS CHAR) AS estado, momento, usuario_id, nota \
          FROM envios_orden_evento WHERE orden_id = ? ORDER BY momento, id",
+    )
+    .bind(orden_id)
+    .fetch_all(conexion)
+    .await?)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Recogidas (PI-120)
+// ---------------------------------------------------------------------------------------------
+
+/// Sitio de recogida guardado en una orden.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaRecogida {
+    pub id: u64,
+    pub orden_id: u64,
+    pub proveedor_id: Option<u64>,
+    pub nombre: String,
+    pub telefono: Option<String>,
+    pub linea1: String,
+    pub linea2: Option<String>,
+    pub codigo_postal: String,
+    pub localidad: String,
+    pub provincia: String,
+    pub pais: String,
+    pub unidades: u32,
+}
+
+/// Guarda los sitios de recogida de una orden.
+pub async fn crear_recogidas(
+    conexion: &mut MySqlConnection,
+    orden_id: u64,
+    recogidas: &[RecogidaValida],
+) -> Resultado<()> {
+    for r in recogidas {
+        sqlx::query(
+            "INSERT INTO envios_orden_recogida \
+             (orden_id, proveedor_id, nombre, telefono, linea1, linea2, codigo_postal, localidad, \
+              provincia, pais, unidades) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(orden_id)
+        .bind(r.proveedor_id)
+        .bind(&r.direccion.destinatario)
+        .bind(&r.telefono)
+        .bind(&r.direccion.linea1)
+        .bind(&r.direccion.linea2)
+        .bind(&r.direccion.codigo_postal)
+        .bind(&r.direccion.localidad)
+        .bind(&r.direccion.provincia)
+        .bind(&r.direccion.pais)
+        .bind(r.unidades)
+        .execute(&mut *conexion)
+        .await?;
+    }
+    Ok(())
+}
+
+/// Sitios de recogida de una orden, en el orden en que se guardaron.
+pub async fn recogidas_de_orden(
+    conexion: &mut MySqlConnection,
+    orden_id: u64,
+) -> Resultado<Vec<FilaRecogida>> {
+    Ok(sqlx::query_as::<_, FilaRecogida>(
+        "SELECT id, orden_id, proveedor_id, nombre, telefono, linea1, linea2, codigo_postal, \
+         localidad, provincia, pais, unidades FROM envios_orden_recogida \
+         WHERE orden_id = ? ORDER BY id",
     )
     .bind(orden_id)
     .fetch_all(conexion)

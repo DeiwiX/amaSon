@@ -27,7 +27,7 @@ use crate::dominio::{self, EstadoOrden};
 use crate::repositorio::{self as repo, DatosOrden, FilaOrden};
 use crate::servicio::{DEPARTAMENTO_ENVIOS, ENTIDAD_ORDEN};
 
-pub use crate::dominio::{DireccionDestino, EstadoOrden as Estado, Origen};
+pub use crate::dominio::{DatosRecogida, DireccionDestino, EstadoOrden as Estado, Origen};
 
 /// Datos de una orden de envío nueva: el manifiesto que Logística necesita para admitir y
 /// transportar la mercancía (RL2 §4). Nada de precios ni de condiciones de venta (RL2 §6.3).
@@ -53,6 +53,9 @@ pub struct NuevaOrden<'a> {
     pub direccion_destino_id: Option<u64>,
     /// Fecha comprometida de entrega.
     pub plazo_entrega: NaiveDate,
+    /// Dónde recoger la mercancía del vendedor: al menos uno con [`Origen::Vendedor`] y ninguno
+    /// con [`Origen::AlmacenPropio`] (**[PROVISIONAL] PI-120**).
+    pub recogidas: &'a [DatosRecogida<'a>],
 }
 
 /// Orden recién creada.
@@ -109,6 +112,7 @@ pub async fn crear_orden(
 ) -> Resultado<OrdenCreada> {
     let destino = dominio::validar_destino(&datos.destino)?;
     dominio::validar_origen(datos.origen, datos.almacen_id)?;
+    let recogidas = dominio::validar_recogidas(datos.origen, datos.recogidas)?;
     let unidades = dominio::validar_unidades(datos.unidades)?;
     let plazo = dominio::validar_plazo(datos.plazo_entrega, Utc::now().date_naive())?;
     let pedido_codigo = datos.pedido_codigo.trim();
@@ -136,6 +140,7 @@ pub async fn crear_orden(
         creado_por,
     )
     .await?;
+    repo::crear_recogidas(conexion, id, &recogidas).await?;
     repo::apuntar_evento(conexion, id, estado.como_texto(), Some(creado_por), None).await?;
     let departamento = ident_interfaz::id_de_departamento(conexion, DEPARTAMENTO_ENVIOS).await?;
     auditoria::registrar(
@@ -159,6 +164,15 @@ pub async fn crear_orden(
                 },
                 "plazo_entrega": plazo.to_string(),
                 "estado": estado.como_texto(),
+                "recorrido": dominio::Recorrido::de_origen(datos.origen).como_texto(),
+                "recogidas": recogidas
+                    .iter()
+                    .map(|r| json!({
+                        "proveedor_id": r.proveedor_id,
+                        "localidad": r.direccion.localidad,
+                        "unidades": r.unidades,
+                    }))
+                    .collect::<Vec<_>>(),
             })),
     )
     .await?;

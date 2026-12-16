@@ -259,6 +259,8 @@ pub struct DatosArticulo<'a> {
     pub alto_mm: Option<u32>,
     pub gestiona_stock: bool,
     pub stock_minimo: Option<u32>,
+    /// `almacen_propio` o `vendedor` (HU-21) **[PROVISIONAL · PI-120]**.
+    pub origen_stock: &'a str,
 }
 
 /// Inserta un artículo. Sin código propio (SKU), le pone `ART-000123` (PI-97). Devuelve su id y
@@ -274,9 +276,9 @@ pub async fn crear_articulo(
         "INSERT INTO catalogo_articulo \
          (codigo, ean, nombre, descripcion, fabricante, precio_venta_cent, moneda, \
           tipo_impuesto_id, peso_g, largo_mm, ancho_mm, alto_mm, gestiona_stock, stock_minimo, \
-          creado_por) \
+          origen_stock, creado_por) \
          VALUES (COALESCE(?, CONCAT('~', LEFT(REPLACE(UUID(), '-', ''), 19))), \
-                 ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                 ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(codigo)
     .bind(datos.ean)
@@ -292,6 +294,7 @@ pub async fn crear_articulo(
     .bind(datos.alto_mm)
     .bind(datos.gestiona_stock)
     .bind(datos.stock_minimo)
+    .bind(datos.origen_stock)
     .bind(creado_por)
     .execute(&mut *conexion)
     .await?;
@@ -321,7 +324,7 @@ pub async fn modificar_articulo(
     sqlx::query(
         "UPDATE catalogo_articulo SET ean = ?, nombre = ?, descripcion = ?, fabricante = ?, \
          precio_venta_cent = ?, moneda = ?, tipo_impuesto_id = ?, peso_g = ?, largo_mm = ?, \
-         ancho_mm = ?, alto_mm = ?, gestiona_stock = ?, stock_minimo = ?, \
+         ancho_mm = ?, alto_mm = ?, gestiona_stock = ?, stock_minimo = ?, origen_stock = ?, \
          actualizado_en = UTC_TIMESTAMP(3), actualizado_por = ? WHERE id = ?",
     )
     .bind(datos.ean)
@@ -337,6 +340,7 @@ pub async fn modificar_articulo(
     .bind(datos.alto_mm)
     .bind(datos.gestiona_stock)
     .bind(datos.stock_minimo)
+    .bind(datos.origen_stock)
     .bind(actualizado_por)
     .bind(id)
     .execute(conexion)
@@ -414,6 +418,8 @@ pub struct FiltroArticulos<'a> {
     pub precio_desde: Option<i64>,
     pub precio_hasta: Option<i64>,
     pub gestiona_stock: Option<bool>,
+    /// `almacen_propio` o `vendedor` **[PROVISIONAL · PI-120]**.
+    pub origen_stock: Option<&'a str>,
     pub limite: u32,
     pub desplazamiento: u64,
 }
@@ -449,6 +455,11 @@ fn condiciones_articulos(consulta: &mut QueryBuilder<sqlx::MySql>, filtro: &Filt
         consulta
             .push(" AND a.gestiona_stock = ")
             .push_bind(gestiona);
+    }
+    if let Some(origen) = filtro.origen_stock {
+        consulta
+            .push(" AND a.origen_stock = ")
+            .push_bind(origen.to_string());
     }
     if let Some(proveedor) = filtro.proveedor_id {
         consulta
