@@ -19,8 +19,8 @@ el programa se ve igual en amaSón.
 
 - Tu correo corporativo y tu contraseña de amaSón. Si es la primera vez que entras, cambia antes la
   contraseña en la aplicación: con la contraseña inicial el programa no te deja entrar.
-- Estar en la **red local** de la empresa: el correo de amaSón es interno y no sale a servicios de
-  fuera (RNF-18).
+- Estar en la **red local** de la empresa: el programa se conecta al servidor de amaSón, no a
+  servicios de fuera (RNF-18).
 - Los datos que te dé el administrador: **servidor** (la IP o el nombre del equipo del servidor,
   por ejemplo `192.168.1.20`), **puerto** (IMAP 1430, POP3 1100, SMTP 1587) y **STARTTLS** como
   seguridad. Desde el propio equipo del servidor también vale `127.0.0.1` sin cifrar.

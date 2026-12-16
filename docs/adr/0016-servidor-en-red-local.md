@@ -40,9 +40,11 @@ red local, que es lo que pide el cliente.
    contraseña por conexión cifrada fuera del propio equipo (RNF-05). Si `AMASON_BUZON_CERTIFICADO` y
    `AMASON_BUZON_CLAVE_TLS` apuntan a ficheros que no existen, el servidor crea un certificado
    autofirmado con el nombre y la IP del equipo (`rcgen`, sobre `ring`, que ya estaba) y cada
-   programa de correo lo acepta una vez. Sin autoridades de fuera. El correo con el exterior
-   (Gmail) no se usa en la entrega: basta con no configurar `AMASON_CORREO_CUENTA`, `AMASON_SMTP_*`
-   ni `AMASON_IMAP_*`; el de fuera sigue simulado con el formulario público (PI-86).
+   programa de correo lo acepta una vez. Sin autoridades de fuera. El correo entre trabajadores
+   no sale del servidor. El correo con el exterior sigue por la cuenta gratuita de Gmail
+   (`despliegue/CORREO-REAL.md`): el Product Owner decidió mantenerla el 16 dic 2026
+   **[PROVISIONAL · PI-86]**, aunque sea un servicio externo. Si el cliente no la acepta, basta con
+   quitar `AMASON_CORREO_CUENTA`, `AMASON_SMTP_*` y `AMASON_IMAP_*` del `.env`.
 5. **SFTP integrado y sin FTP** (PI-117). El SFTP ya iba cifrado con su clave de host; no se
    ofrece FTP ni FTPS.
 6. **Android permite HTTP** solo en los ejecutables conectados (`usesCleartextTraffic`), y la CSP

@@ -87,8 +87,8 @@ $puertos += Abrir-A-La-Red 'AMASON_BUZON_IMAP' '127.0.0.1:1430'
 $puertos += Abrir-A-La-Red 'AMASON_BUZON_SMTP' '127.0.0.1:1587'
 $puertos = @($puertos | Where-Object { $_ } | Select-Object -Unique)
 if (Read-Env 'AMASON_CORREO_CUENTA') {
-    Write-Warning ('backend\.env todavia tiene AMASON_CORREO_CUENTA (Gmail): el correo con el exterior sale a un ' +
-        'servicio externo. Quita esa linea y las AMASON_SMTP_*/AMASON_IMAP_* si el correo debe ser solo interno.')
+    # Gmail se mantiene para el correo con el exterior [PROVISIONAL, PI-86]; el interno no lo usa.
+    Write-Host ('Correo con el exterior por ' + (Read-Env 'AMASON_CORREO_CUENTA') + ' (el correo entre trabajadores es interno).')
 }
 
 # --- 2. Cortafuegos ----------------------------------------------------------------------------
