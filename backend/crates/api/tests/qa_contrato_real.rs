@@ -99,6 +99,13 @@ fn esquema_respuesta(operacion: &Value, status: StatusCode) -> Option<&Value> {
         .get("schema")
 }
 
+/// true si el 200 de la operación es un fichero (`application/octet-stream`).
+fn es_binaria(operacion: &Value) -> bool {
+    operacion["responses"]["200"]["content"]
+        .get("application/octet-stream")
+        .is_some()
+}
+
 /// Comprueba que un error es un problema RFC 9457 válido y sin detalles internos.
 fn revisar_error(contrato: &Value, r: &Respuesta, que: &str, errores: &mut Vec<String>) {
     if r.tipo() != "application/problem+json" {
@@ -257,6 +264,16 @@ async fn la_api_cumple_su_contrato() {
                 &format!("GET {ruta}"),
                 &mut errores,
             ),
+            // Un fichero (el instalador de escritorio, ADR-0019) no tiene esquema JSON: basta
+            // con que el contrato declare su tipo y la respuesta lo traiga.
+            None if es_binaria(operacion) => {
+                if r.tipo() != "application/octet-stream" {
+                    errores.push(format!(
+                        "GET {ruta}: se esperaba un fichero y llega «{}»",
+                        r.tipo()
+                    ));
+                }
+            }
             None => errores.push(format!(
                 "GET {ruta}: el contrato no declara el esquema del 200"
             )),
