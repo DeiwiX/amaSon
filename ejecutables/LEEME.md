@@ -27,10 +27,10 @@ iOS (ADR-0019): lo que antes estaba en `conectados/` está ahora aquí.
   abriendo en el navegador `http://<servidor>:8080/api/v1/app/escritorio/instalador`.
 - **Después, nada:** al abrirse, pregunta al servidor si hay una versión nueva y, si la hay, la
   descarga, comprueba su firma, la instala y se vuelve a abrir.
-- **Quién la recompila:** el equipo del servidor. `arrancar-servidor.bat` abre otra ventana con
-  `despliegue/vigilar-main.ps1`, que mira main cada 10 minutos y, si ha cambiado `frontend/`,
-  recompila solo el instalador de escritorio y lo deja en el servidor
-  (`backend/datos/actualizaciones/`). No toca esta carpeta ni hace commits.
+- **Solo al abrirla**, como cualquier otro programa: mientras está abierta no vuelve a preguntar.
+- **Cómo se publica una versión nueva:** en el equipo del servidor, desde `frontend/`,
+  `npm run ejecutables -- escritorio` (añade `-SoloPublicar` para no tocar esta carpeta). La deja
+  en `backend/datos/actualizaciones/` y las apps la cogen la próxima vez que se abran.
 - Android y la web no se actualizan solos: tardan demasiado en compilarse. Se recompilan a mano.
 
 ## Versión actual
@@ -68,5 +68,5 @@ Para enseñar la compra, el servidor necesita los módulos `envios` y `marketpla
 3. Actualiza las tablas de arriba: fecha, commit de origen, tamaños y SHA-256
    (`Get-FileHash -Algorithm SHA256 <fichero>` en PowerShell).
 4. Súbelos en una PR propia, sin mezclarlos con cambios de código: cada versión añade decenas de MB
-   al historial, así que solo se suben cuando haya algo nuevo que enseñar. Lo que publica
-   `vigilar-main.ps1` no se sube.
+   al historial, así que solo se suben cuando haya algo nuevo que enseñar. Lo que solo se
+   publica en el servidor (`-SoloPublicar`) no se sube.

@@ -14,17 +14,13 @@
 #      por ;), las deja en ese orden y en conexion automatica: si la primera no esta, Windows salta
 #      a la siguiente.
 #   4. Arranca el servidor (backend\, con su .env) si no esta ya en marcha y abre la aplicacion de
-#      escritorio, si esta instalada o compilada.
-#   5. En otra ventana, vigila main (despliegue\vigilar-main.ps1, ADR-0019): si cambia la
-#      aplicacion, recompila el instalador de escritorio y lo deja en el servidor, y los demas
-#      equipos se actualizan solos al abrir la app.
+#      escritorio, si esta instalada.
 #   Ctrl+C (o cerrar la ventana) cierra el servidor, si lo arranco este script.
 #
 # Uso, desde la raiz del repositorio:  powershell -ExecutionPolicy Bypass -File despliegue\arrancar-conectado.ps1
 #   -SinApp         no abre la aplicacion de escritorio
 #   -SinCortafuegos no toca el cortafuegos de Windows
-#   -SinVigilar     no vigila main ni recompila el ejecutable de escritorio
-param([switch]$SinApp, [switch]$SinCortafuegos, [switch]$SinVigilar)
+param([switch]$SinApp, [switch]$SinCortafuegos)
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
@@ -185,17 +181,10 @@ if (Test-Salud $local) {
     }
 }
 
-# La app instalada (se actualiza sola, ADR-0019) o, si no, la del repositorio.
+# La app instalada (al abrirse busca version nueva en el servidor y se actualiza, ADR-0019).
 $app = Get-ChildItem (Join-Path $env:LOCALAPPDATA 'amaSon-conectado') -Filter '*.exe' -ErrorAction SilentlyContinue |
     Where-Object { $_.Name -notmatch '^uninstall' } | Select-Object -First 1 -ExpandProperty FullName
-if (-not $app) { $app = Join-Path $repo 'ejecutables\escritorio\amaSon-escritorio.exe' }
-if (-not $SinApp -and (Test-Path $app)) { Start-Process $app }
-
-if (-not $SinVigilar) {
-    Write-Host 'Vigilando main en otra ventana: si cambia la app, se recompila y los demas equipos se actualizan solos.'
-    Start-Process powershell -WindowStyle Minimized -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
-        (Join-Path $PSScriptRoot 'vigilar-main.ps1')
-}
+if (-not $SinApp -and $app) { Start-Process $app }
 
 Write-Host ''
 Write-Host 'Listo. Desde otro equipo de la misma red:'

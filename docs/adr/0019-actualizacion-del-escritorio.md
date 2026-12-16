@@ -34,10 +34,10 @@ de esa red podría hacerse pasar por el servidor.
    administrador, y al actualizar solo muestra una barra de progreso (`installMode: passive`).
 5. **Versión que crece con main:** `0.1.<número de commits>`. El actualizador solo instala una
    versión mayor que la instalada.
-6. **La app pregunta al arrancar**, en cuanto encuentra el servidor. Si hay versión nueva, avisa y
-   la instala tras 10 segundos (o al pulsar «Actualizar ahora»); «Más tarde» la deja para la
-   próxima vez que se abra.
-7. **Recompilado automático en el equipo del servidor** (opción elegida por el Product Owner):
+6. **La app pregunta al arrancar, y solo entonces**, en cuanto encuentra el servidor. Si hay
+   versión nueva, la instala en ese momento y se vuelve a abrir, como cualquier otro programa
+   (actualizado el 16 dic, ver abajo).
+7. **[SUSTITUIDA el 16 dic, ver abajo] Recompilado automático en el equipo del servidor**:
    `despliegue/vigilar-main.ps1`, que lanza `arrancar-conectado.ps1` en otra ventana, mira main cada
    10 minutos. Si hay commits nuevos, el clon está en `main` y no tiene cambios sin confirmar, hace
    `git pull --ff-only`. Si ha cambiado `frontend/` desde la versión publicada, recompila solo el
@@ -65,8 +65,21 @@ de esa red podría hacerse pasar por el servidor.
   y reinstalar a mano.
 - Recompilar carga el portátil del servidor unos minutos (RNF-03). Solo pasa cuando cambia
   `frontend/`. La primera compilación del instalador descarga NSIS (una vez).
-- La app y el servidor pueden quedar desfasados si cambia el backend y no se reinicia el servidor:
-  el registro lo avisa (`backend/datos/actualizaciones/vigilar-main.log`).
+- La app y el servidor pueden quedar desfasados si cambia el backend y no se reinicia el servidor.
 - Dependencias nuevas, solo en el escritorio conectado: `tauri-plugin-updater` (trae su cliente
   HTTP y la comprobación de firmas minisign) y `serde`, que ya venía con Tauri. Unos 2 MB más de
   ejecutable, sin coste al usarla.
+
+## Actualización (16 dic 2026, tarde)
+
+A petición del Product Owner («no puedo depender de que el cliente sepa que tiene que usar el
+.bat»):
+
+- **Se quita `despliegue/vigilar-main.ps1`** y su arranque desde `arrancar-conectado.ps1`
+  (decisión 7). Una versión nueva se publica en el servidor con `npm run ejecutables -- escritorio`
+  (o `-SoloPublicar`) en el equipo del servidor, cuando quien desarrolla lo decide.
+- **La app se actualiza al abrirse, como cualquier otro programa** (decisión 6): pregunta al
+  servidor una sola vez por arranque; si hay versión nueva, la instala sin preguntar (sin cuenta
+  atrás ni «Más tarde») y se vuelve a abrir. Mientras está abierta no vuelve a preguntar. Si la
+  instalación falla, deja seguir con la versión instalada.
+- La web (`ejecutable-web`) lleva sus pantallas dentro y no se actualiza sola; Android tampoco.

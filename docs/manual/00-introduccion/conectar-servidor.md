@@ -75,8 +75,8 @@ permiso de administrador. Si Windows avisa de que el programa no está firmado, 
 información» y «Ejecutar de todas formas».
 
 **¿Tengo que instalar las versiones nuevas?** No. Al abrirse, la aplicación de escritorio pregunta al
-servidor si hay una versión nueva. Si la hay, sale el aviso «Hay una versión nueva de amaSón» y se
-instala sola a los 10 segundos: la aplicación se cierra y vuelve a abrirse ya actualizada. Pulsa
-«Actualizar ahora» para no esperar o «Más tarde» si estás en mitad de algo; se volverá a ofrecer la
-próxima vez que la abras. La aplicación de Android y la web no se actualizan solas. **[PROVISIONAL ·
+servidor si hay una versión nueva, como cualquier otro programa. Si la hay, sale «Actualizando amaSón»,
+se instala sola y la aplicación se vuelve a abrir ya actualizada en unos segundos. Solo lo comprueba
+al abrirla: mientras trabajas no te interrumpe. Si la actualización falla, pulsa «Seguir con esta
+versión» y avisa a quien lleve el servidor. La aplicación de Android y la web no se actualizan solas. **[PROVISIONAL ·
 PI-72]** (ADR-0019).
