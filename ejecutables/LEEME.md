@@ -37,8 +37,9 @@ iOS (ADR-0019): lo que antes estaba en `conectados/` está ahora aquí.
 
 ### Escritorio
 
-El instalador se generará la primera vez que se compile en el equipo del servidor
-(`npm run ejecutables -- escritorio`). Hasta entonces queda el ejecutable suelto anterior, sin
+El instalador todavía no compila desde `bddcd78`: falta la dependencia `serde_json` en
+`frontend/src-tauri/Cargo.toml` para `--features conectado`. Cuando se arregle, se genera con
+`npm run ejecutables -- escritorio`. Hasta entonces queda el ejecutable suelto anterior, sin
 actualizador, compilado el 15 dic 2026 desde `12eede6`:
 
 | Fichero | Origen | Tamaño | SHA-256 |
@@ -47,17 +48,16 @@ actualizador, compilado el 15 dic 2026 desde `12eede6`:
 
 ### Web y Android
 
-Compilados el 15 dic 2026 desde `12eede6` (main tras las PR 84, 86, 87, 89 y 90: barra superior
-común, Marketplace, bandeja de Logística y recorrido de compra sin callejones; RF-142, RF-143,
-RF-144, RF-26, HU-17, HU-18). Son anteriores a la red local: buscan la dirección en un gist que ya
-no existe, así que hasta recompilarlos la dirección del servidor (por ejemplo
-`http://192.168.1.20:8080`) se escribe a mano en la pantalla «Servidor». Para enseñar la compra, el
-servidor necesita los módulos `envios` y `marketplace` en `AMASON_MODULOS` y sus migraciones.
+Compilados el 16 dic 2026 desde `bddcd78` (main tras la PR 107: visor de documentos, flota y
+servidor en la red local). Leen la dirección del servidor que deja `arrancar-servidor.bat` en el
+equipo que los compila; si el servidor cambia de IP, se escribe a mano en la pantalla «Servidor».
+Para enseñar la compra, el servidor necesita los módulos `envios` y `marketplace` en
+`AMASON_MODULOS` y sus migraciones.
 
 | Fichero | Origen | Tamaño | SHA-256 |
 |---|---|---|---|
-| `web/amaSon-web.exe` | `12eede6` | 14,8 MB | `f29de6840cb85108e0a97e8118fe2742c605af31f8da43ff696e883b136dc447` |
-| `android/amaSon-android.apk` | `12eede6` | 35,0 MB | `815da72c32b95cbe1a22506fdeb102714fe0637a05efa40171bfd22667812d46` |
+| `web/amaSon-web.exe` | `bddcd78` | 15,1 MB | `79c3d85390738f954f11ff539b5e5479cea97f0d4cee69c18c45f273f9a7f603` |
+| `android/amaSon-android.apk` | `bddcd78` | 35,2 MB | `ea514b6877b6d09b198d667dee87443b8f2a4bbb87522a039a34bc1f5ad6b2a2` |
 
 ## Al actualizarlos a mano
 
