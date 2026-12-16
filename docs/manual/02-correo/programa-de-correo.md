@@ -2,11 +2,11 @@
 id: correo.programa
 titulo: Leer el correo con Thunderbird u otro programa
 roles: [trabajadores con buzón corporativo]
-requisitos: [RNF-17, RF-93, RF-95, RF-96, RNF-05, RNF-08]
+requisitos: [RNF-17, RNF-18, RF-93, RF-95, RF-96, RNF-05, RNF-08]
 pi_abiertos: [PI-86]
 pantallas: []
 estado: provisional
-version_erp: "2026-12-14"
+version_erp: "2026-12-16"
 ---
 
 # Leer el correo con Thunderbird u otro programa
@@ -19,9 +19,11 @@ el programa se ve igual en amaSón.
 
 - Tu correo corporativo y tu contraseña de amaSón. Si es la primera vez que entras, cambia antes la
   contraseña en la aplicación: con la contraseña inicial el programa no te deja entrar.
-- Los datos que te dé el administrador: **servidor**, **puerto** y si la conexión va **cifrada**
-  (SSL/TLS o STARTTLS). En el equipo de pruebas: servidor `127.0.0.1`, IMAP en el 1430 o POP3 en el
-  1100, sin cifrar.
+- Estar en la **red local** de la empresa: el correo de amaSón es interno y no sale a servicios de
+  fuera (RNF-18).
+- Los datos que te dé el administrador: **servidor** (la IP o el nombre del equipo del servidor,
+  por ejemplo `192.168.1.20`), **puerto** (IMAP 1430, POP3 1100, SMTP 1587) y **STARTTLS** como
+  seguridad. Desde el propio equipo del servidor también vale `127.0.0.1` sin cifrar.
 
 ## Pasos
 
@@ -29,6 +31,9 @@ el programa se ve igual en amaSón.
 2. Para recibir, elige **IMAP** (recomendado: ves todas tus carpetas) o **POP3** (solo la entrada).
    Escribe el servidor y el puerto que te han dado.
 3. En «Usuario» escribe tu correo corporativo y en «Contraseña», tu contraseña de amaSón.
+   La primera vez, el programa avisa de que el certificado del servidor no es de una entidad
+   conocida: es el certificado propio de amaSón, sin servicios de fuera. Confirma la excepción
+   (en Thunderbird, «Confirmar excepción de seguridad»).
 4. Servidor de **salida (SMTP)**:
    - Si eres de **administración**, superadministración o **jefe de departamento**, configúralo con el mismo servidor,
      el puerto que te den (en el equipo de pruebas, 1587), tu correo y tu contraseña de amaSón.

@@ -2,24 +2,28 @@
 id: introduccion.conectar-servidor
 titulo: Conectar la aplicación al servidor
 roles: [todos]
-requisitos: [RNF-01, RNF-05, RNF-17]
+requisitos: [RNF-01, RNF-05, RNF-17, RNF-18]
 pi_abiertos: [PI-72]
 pantallas: [login, servidor]
 estado: provisional
-version_erp: "2026-12-15"
+version_erp: "2026-12-16"
 ---
 
 # Conectar la aplicación al servidor
 
 > **[PROVISIONAL · PI-72]** Solo para los ejecutables conectados (`ejecutables/conectados/`). Los de
-> demostración no se conectan a ningún servidor. Decisión técnica: ADR-0014.
+> demostración no se conectan a ningún servidor. Decisión técnica: ADR-0014 y ADR-0016.
+> La aplicación solo funciona dentro de la red local de la empresa, sin servicios en la nube
+> (RNF-18): tu equipo o tu móvil tienen que estar en la misma red (cable o wifi) que el servidor.
 
 **Para qué sirve.** La aplicación de escritorio, la web y la de Android trabajan con los datos reales
 del servidor de amaSón. Normalmente no hay que hacer nada: al abrirla, busca sola el servidor.
 
 **Antes de empezar.** El servidor tiene que estar en marcha. Quien lo administra lo arranca con
 doble clic en `despliegue\arrancar-servidor.bat` (o con `despliegue\arrancar-conectado.ps1`) y deja
-esa ventana abierta.
+esa ventana abierta. La primera vez, Windows pide permiso de administrador para abrir los puertos
+del servidor a la red local, y la ventana muestra la dirección del servidor (por ejemplo,
+`http://192.168.1.20:8080`).
 
 ## Pasos
 
@@ -32,7 +36,8 @@ esa ventana abierta.
 
 3. Solo si sale «No se encuentra el servidor de amaSón»: pulsa «Revisar la conexión» y después
    «Buscar el servidor otra vez». Si sigue sin encontrarlo, pide la dirección a quien administra el
-   servidor, escríbela en «O escribe la dirección a mano» y pulsa «Usar esta dirección».
+   servidor (la que muestra su ventana, por ejemplo `http://192.168.1.20:8080`), escríbela en
+   «O escribe la dirección a mano» y pulsa «Usar esta dirección».
 
    ![Pantalla Servidor](../capturas/introduccion/02-servidor-conectado.jpg)
 
@@ -40,8 +45,8 @@ esa ventana abierta.
 
 | Lo que ves | Qué significa | Qué hacer |
 |---|---|---|
-| «No se encuentra el servidor de amaSón» | El servidor o el túnel están apagados | Pide que lo arranquen y pulsa «Buscar el servidor otra vez» |
-| «En … no responde ningún servidor de amaSón» | La dirección escrita no es correcta o el servidor está apagado | Comprueba la dirección; la del túnel cambia cada vez que se arranca |
+| «No se encuentra el servidor de amaSón» | El servidor está apagado o no estás en su misma red | Conéctate a la red de la oficina, pide que lo arranquen y pulsa «Buscar el servidor otra vez» |
+| «En … no responde ningún servidor de amaSón» | La dirección escrita no es correcta o el servidor está apagado | Comprueba la dirección; la IP del servidor puede cambiar si cambia de red |
 | «Tu sesión ha caducado» | Han pasado 30 días o se ha cerrado la sesión desde otro sitio | Vuelve a entrar |
 
 ## Preguntas frecuentes
@@ -49,5 +54,9 @@ esa ventana abierta.
 **¿Tengo que escribir la dirección cada vez?** No. La aplicación la busca sola cada vez que se abre.
 La dirección escrita a mano se usa primero hasta que pulses «Buscar el servidor otra vez».
 
-**¿Funciona fuera de la oficina?** Sí, mientras el servidor y su túnel estén en marcha, desde
-cualquier conexión a Internet.
+**¿Funciona fuera de la oficina?** No. Por requisito del cliente, la aplicación solo funciona en la
+red local de la empresa, sin servicios en la nube (RNF-18).
+
+**¿Y si la red de la oficina no deja que los equipos se vean entre sí?** El equipo del servidor
+puede crear su propia wifi con la «Zona con cobertura inalámbrica móvil» de Windows; conéctate a
+esa wifi y usa la dirección que muestre la ventana del servidor.

@@ -4,10 +4,10 @@ import { ServidorConectado, normalizarDireccion } from '../../core/api/servidor-
 import { Logo } from '../../shared/logo';
 
 /**
- * Pantalla «Servidor» de los ejecutables conectados (ADR-0014) [PROVISIONAL · PI-72].
- * Normalmente no hace falta: la app encuentra sola la dirección que publica
- * `despliegue/arrancar-conectado.ps1`. Aquí se ve a cuál está conectada, se puede buscar otra vez
- * o escribir una a mano (por ejemplo, http://192.168.1.20:8080 dentro de la misma red).
+ * Pantalla «Servidor» de los ejecutables conectados (ADR-0014, ADR-0016) [PROVISIONAL · PI-72].
+ * Normalmente no hace falta: la app prueba sola las direcciones del equipo del servidor en la red
+ * local que deja `despliegue/arrancar-conectado.ps1`. Aquí se ve a cuál está conectada, se puede
+ * buscar otra vez o escribir una a mano (por ejemplo, http://192.168.1.20:8080).
  * Textos [PROVISIONAL] RF-139: pasarán a claves `servidor.*` cuando el componente los lea de /contenidos.
  */
 @Component({
@@ -40,7 +40,7 @@ export class ServidorPage {
     e.preventDefault();
     const direccion = normalizarDireccion(this.texto());
     if (!direccion) {
-      this.error.set('Escribe una dirección como https://algo.trycloudflare.com o http://192.168.1.20:8080.');
+      this.error.set('Escribe una dirección como http://192.168.1.20:8080 o http://nombre-del-equipo:8080.');
       return;
     }
     this.trabajando.set(true);

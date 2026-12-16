@@ -2,14 +2,15 @@ import { Injectable, InjectionToken, inject, signal } from '@angular/core';
 import { API_CONFIG } from './api-config';
 
 /**
- * Ejecutables conectados (ADR-0014) [PROVISIONAL · PI-72]: dónde está el servidor y el token de la
- * sesión. Solo se usa con `environment.aplicacion`; la web normal sigue con la cookie.
+ * Ejecutables conectados (ADR-0014, ADR-0016) [PROVISIONAL · PI-72]: dónde está el servidor y el
+ * token de la sesión. Solo se usa con `environment.aplicacion`; la web normal sigue con la cookie.
  *
- * Al arrancar se prueban, en este orden, las direcciones que haya y se queda la primera que
- * responde a GET /api/v1/salud:
+ * El servidor está en la red local, sin túneles ni servicios en la nube (requisito del cliente,
+ * RNF-18). Al arrancar se prueban, en este orden, las direcciones que haya y se queda la primera
+ * que responde a GET /api/v1/salud:
  *   1. la que se haya escrito a mano en la pantalla «Servidor» (/servidor);
- *   2. la publicada por `despliegue/arrancar-conectado.ps1` (la del túnel de Cloudflare, que
- *      cambia cada vez), que se lee de la dirección de `conexion.local.json` (va dentro de la app);
+ *   2. las del equipo del servidor (su nombre y su IP en la red local), que
+ *      `despliegue/arrancar-conectado.ps1` deja en `conexion.local.json` y van dentro de la app;
  *   3. la última que funcionó;
  *   4. la del entorno (127.0.0.1:8080, el propio equipo).
  */
@@ -57,25 +58,17 @@ export function normalizarDireccion(texto: string): string | null {
 }
 
 /**
- * Lee la dirección publicada. Admite el JSON de la API de gists de GitHub
- * (`files["servidor.json"].content`) o directamente `{"url": "…"}`.
- * Se mira antes `files`: el JSON del gist también trae un `url` (el del propio gist en la API).
+ * Lee las direcciones del servidor de `conexion.local.json`: `{"servidores": ["http://…", …]}`.
+ * Se descarta lo que no sea una dirección http(s).
  */
-export function direccionPublicada(cuerpo: unknown): string | null {
-  if (!cuerpo || typeof cuerpo !== 'object') return null;
-  const c = cuerpo as { url?: unknown; files?: unknown };
-  if (c.files && typeof c.files === 'object') {
-    const contenido = (c.files as Record<string, { content?: unknown } | undefined>)[
-      'servidor.json'
-    ]?.content;
-    if (typeof contenido !== 'string') return null;
-    try {
-      return direccionPublicada(JSON.parse(contenido));
-    } catch {
-      return null;
-    }
-  }
-  return typeof c.url === 'string' ? normalizarDireccion(c.url) : null;
+export function direccionesDelFichero(cuerpo: unknown): string[] {
+  if (!cuerpo || typeof cuerpo !== 'object') return [];
+  const lista = (cuerpo as { servidores?: unknown }).servidores;
+  if (!Array.isArray(lista)) return [];
+  return lista
+    .filter((d): d is string => typeof d === 'string')
+    .map(normalizarDireccion)
+    .filter((d): d is string => d !== null);
 }
 
 @Injectable({ providedIn: 'root' })
@@ -94,7 +87,7 @@ export class ServidorConectado {
     this.estado.set('buscando');
     const candidatas: (string | null)[] = [
       this.manual(),
-      await this.publicada(),
+      ...(await this.delFichero()),
       almacen()?.getItem(CLAVE_ULTIMO) ?? null,
       this.porDefecto,
     ];
@@ -132,19 +125,12 @@ export class ServidorConectado {
     this.config.baseUrl = `${direccion}/api/v1`;
   }
 
-  private async publicada(): Promise<string | null> {
+  private async delFichero(): Promise<string[]> {
     try {
-      const fichero = await fetchConEspera(FICHERO_CONEXION);
-      if (!fichero.ok) return null;
-      const { descubrimiento } = (await fichero.json()) as { descubrimiento?: unknown };
-      if (typeof descubrimiento !== 'string' || !descubrimiento.startsWith('https://')) return null;
-      const r = await fetchConEspera(descubrimiento, {
-        headers: { Accept: 'application/vnd.github+json' },
-        cache: 'no-store',
-      });
-      return r.ok ? direccionPublicada(await r.json()) : null;
+      const fichero = await fetchConEspera(FICHERO_CONEXION, { cache: 'no-store' });
+      return fichero.ok ? direccionesDelFichero(await fichero.json()) : [];
     } catch {
-      return null;
+      return [];
     }
   }
 }
