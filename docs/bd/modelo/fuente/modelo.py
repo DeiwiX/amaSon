@@ -630,7 +630,7 @@ tabla("envios", "envios_tarifa", "Tarifa fija personalizable por tipo, modalidad
       checks=["precio_cent >= 0", "peso_hasta_g IS NULL OR peso_hasta_g > peso_desde_g"], prov="PI-15")
 
 tabla("envios", "envios_estado", "Estados de envíos y paquetes, con su visibilidad para el cliente no registrado (PI-70).", "RF-25, RF-26",
-      ["codigo VARCHAR(30) // solicitado, en_almacen, en_reparto, entregado...",
+      ["codigo VARCHAR(30) // Los de envios_orden (PI-12, ADR-0023): recibida, en_preparacion, en_transito, en_reparto, entregada...",
        "nombre VARCHAR(60)",
        "orden SMALLINT UNSIGNED",
        "es_final BOOL def=FALSE",
@@ -639,6 +639,7 @@ tabla("envios", "envios_estado", "Estados de envíos y paquetes, con su visibili
 
 tabla("envios", "envios_envio", "Envío: servicio de transporte, distinto del pedido (RF-20). Se distingue por etiqueta (PI-14). Un pedido puede tener varios envíos y paquetes (PI-13).", "RF-19, RF-20, RF-26, RF-28, PI-13, PI-14, PI-31",
       ["codigo_seguimiento CODIGO uk // Código público (RN-11).",
+       "orden_id ID? uk // Orden de envío que lo origina (envios_orden, creada por las migraciones del backend, ADR-0015); una orden tiene un envío. La FK la pone la migración.",
        "etiqueta ENUM('comercial','particular','devolucion') // PI-14.",
        "cliente_id ID? fk=terceros_cliente // Quien contrata o paga.",
        "pedido_id ID? fk=pedidos_pedido // Si transporta un pedido comercial.",
@@ -829,7 +830,10 @@ tabla("reparto", "reparto_parada", "Paradas ordenadas: entregas, recogidas de de
        "anadida_manualmente BOOL def=FALSE",
        "fuera_de_ruta BOOL def=FALSE // Se avisa pero se permite (RN-25, PI-108).",
        "anadida_por ID? fk=ident_usuario",
-       "notificacion_id ID? fk=notif_notificacion // Aviso del cambio al repartidor; si no confirma se le llama (PI-107)."],
+       "notificacion_id ID? fk=notif_notificacion // Aviso del cambio al repartidor; si no confirma se le llama (PI-107).",
+       "orden_id ID? // Orden de envío que mueve la parada (envios_orden, ADR-0015), sin pasar por los paquetes.",
+       "latitud COORD? // Copiada al planificar: la ruta no cambia si luego cambia la dirección (RNF-08).",
+       "longitud COORD? // Copiada al planificar (RNF-08)."],
       uniques=["ruta_id, orden"], checks=["tipo = 'almacen' OR (direccion_id IS NULL) <> (punto_id IS NULL)"])
 
 tabla("reparto", "reparto_parada_paquete", "Paquetes que se entregan o recogen en cada parada.", "RF-37, RF-44",
@@ -857,7 +861,7 @@ tabla("reparto", "reparto_prueba_entrega", "DNI y firma del receptor (RN-02, PI-
        "documento_tipo ENUM('dni','nie','pasaporte')",
        "documento_cifrado VARBINARY(255) // Número cifrado (AES-GCM en la aplicación).",
        "documento_metodo ENUM('manual','escaneado') // PI-52.",
-       "firma_documento_id ID fk=docs_documento // Imagen de la firma, cifrada en MinIO."],
+       "firma_documento_id ID fk=docs_documento // Imagen de la firma, cifrada en disco (ADR-0020)."],
       checks=["receptor_es_destinatario OR autorizacion IS NOT NULL"], solo_insercion=True, prov="PI-112")
 
 tabla("reparto", "reparto_posicion", "Posición de cada vehículo cada minuto (PI-35); simulada hoy, GPS del móvil después (PI-33). Serie temporal: solo inserción.", "RF-40, RF-48, RF-135",
@@ -880,7 +884,7 @@ tabla("reparto", "reparto_pausa", "Descansos y paradas cronometrados que activa 
 
 tabla("reparto", "reparto_alerta", "Alertas de ruta sin repeticiones (RF-41, RN-14); destinatarios: administración, jefes y superadministrador (PI-38).", "RF-41, RN-14, PI-36, PI-38",
       ["ruta_id ID fk=reparto_ruta",
-       "tipo ENUM('desviacion','parada_prolongada','cambio_no_confirmado')",
+       "tipo ENUM('desviacion','parada_prolongada','cambio_no_confirmado','fuera_de_ruta') // fuera_de_ruta: parada que alarga la ruta más de lo permitido (PI-108).",
        "momento FECHAHORA def=CURRENT_TIMESTAMP(3)",
        "valor DECIMAL(10,2)? // Km de desvío o minutos.",
        "clave_agrupacion VARCHAR(64) // Mismo episodio = misma clave.",
@@ -888,6 +892,24 @@ tabla("reparto", "reparto_alerta", "Alertas de ruta sin repeticiones (RF-41, RN-
        "atendida_por ID? fk=ident_usuario",
        "atendida_en FECHAHORA?"],
       uniques=["ruta_id, clave_agrupacion"])
+
+tabla("reparto", "reparto_decision", "Decisión pendiente para Administración cuando una orden lista no cabe en ninguna ruta en curso sin quedar fuera de ruta: aceptarla en una ruta o pasarla al día siguiente (RN-25, PI-108, ADR-0023).", "RN-25, PI-108",
+      ["orden_id ID // Orden de envío (envios_orden, ADR-0015).",
+       "ruta_propuesta_id ID? fk=reparto_ruta // La que menos se alarga.",
+       "coste_m INT UNSIGNED? // Metros que añade a la ruta propuesta.",
+       "coste_pct PCT? // Porcentaje que añade a la ruta propuesta.",
+       "motivo VARCHAR(255)",
+       "estado ENUM('pendiente','aceptada','pospuesta') def='pendiente'",
+       "resuelta_por ID? fk=ident_usuario",
+       "resuelta_en FECHAHORA?"],
+      checks=["estado = 'pendiente' OR resuelta_en IS NOT NULL"], indices=["estado, creado_en", "orden_id"])
+
+tabla("reparto", "reparto_codigo_postal", "Centro de cada código postal, para dar coordenadas a una dirección sin latitud ni longitud sin geocodificación externa (RNF-18, ADR-0023). Datos de prueba de Málaga (RF-06).", "RF-06, RNF-18, PI-28",
+      ["codigo_postal VARCHAR(10) // 5 dígitos en España.",
+       "latitud COORD",
+       "longitud COORD",
+       "zona_id ID? fk=reparto_zona"],
+      pk=["codigo_postal"], indices=["zona_id"])
 
 tabla("reparto", "reparto_mensaje", "Mensajes entre cliente, repartidor y administración sobre un envío, sin mostrar datos personales; el canal se cierra al entregar (PI-106).", "RF-131, RF-130, PI-106",
       ["envio_id ID fk=envios_envio",
