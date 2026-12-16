@@ -11,7 +11,7 @@
 //! [`crate::condiciones`], [`crate::reclamaciones`], [`crate::portal`] y [`crate::cierre`].
 
 use ident::interfaz;
-use ident::permisos::{Alcance, MatrizPermisos, Sujeto};
+use ident::permisos::{MatrizPermisos, Sujeto};
 use nucleo::auditoria::{self, Accion, Apunte, ResultadoAccion};
 use nucleo::{ErrorNucleo, Resultado};
 use serde_json::Value;
@@ -42,6 +42,19 @@ pub struct Pagina<T> {
     pub pagina: u32,
     pub tam: u32,
     pub total: u64,
+}
+
+impl<T> Pagina<T> {
+    /// Página sin datos: para quien tiene el permiso, pero en otro departamento que no ve nada
+    /// de Contabilidad (los pagos y las reclamaciones son de Contabilidad).
+    pub(crate) fn vacia(pagina: u32, tam: u32) -> Self {
+        Self {
+            datos: Vec::new(),
+            pagina,
+            tam,
+            total: 0,
+        }
+    }
 }
 
 /// Comprueba la página y el tamaño de un listado (ADR-0010).
@@ -94,9 +107,10 @@ impl Contexto {
         alcance.cubre(Some(DEPARTAMENTO_CONTABILIDAD)) || alcance.cubre(Some(DEPARTAMENTO_VENTAS))
     }
 
-    /// Para los permisos «lo suyo» (cliente): basta con tenerlo.
+    /// Para los permisos «lo suyo» (cliente) y los que no dependen del departamento del recurso:
+    /// basta con tenerlo concedido, con cualquier ámbito.
     pub(crate) fn tiene(&self, actor: &Sujeto, permiso: &str) -> bool {
-        self.matriz.alcance(actor, permiso) != Alcance::Ninguno
+        self.matriz.puede(actor, permiso, None)
     }
 
     /// Apunte de auditoría del módulo con el actor y el departamento de Contabilidad.

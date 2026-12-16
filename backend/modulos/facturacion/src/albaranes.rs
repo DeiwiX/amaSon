@@ -44,7 +44,8 @@ pub struct Albaran {
 /// Línea de un albarán: lo servido de una línea del pedido.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LineaAlbaran {
-    pub pedido_linea_id: u64,
+    /// Número de línea del pedido, desde 1.
+    pub linea: u16,
     pub articulo_id: u64,
     pub articulo_nombre: String,
     pub cantidad: u32,
@@ -57,10 +58,10 @@ pub struct AlbaranDetalle {
     pub lineas: Vec<LineaAlbaran>,
 }
 
-/// Línea que se sirve: línea del pedido y unidades.
+/// Línea que se sirve: número de línea del pedido (desde 1) y unidades.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LineaServida {
-    pub pedido_linea_id: u64,
+    pub linea: u16,
     pub cantidad: u32,
 }
 
@@ -168,13 +169,13 @@ impl ServicioFacturacion {
             .ok_or_else(no_encontrado)?;
         let lineas = repo::lineas_albaranes(&mut conexion, &[id]).await?;
         let de_pedido: Vec<u64> = lineas.iter().map(|l| l.pedido_linea_id).collect();
-        let pedido_lineas: BTreeMap<u64, u64> =
+        let pedido_lineas: BTreeMap<u64, (u16, u64)> =
             pedidos::interfaz::lineas_para_facturar(&mut conexion, &de_pedido)
                 .await?
                 .into_iter()
-                .map(|l| (l.id, l.articulo_id))
+                .map(|l| (l.id, (l.linea, l.articulo_id)))
                 .collect();
-        let articulos: Vec<u64> = pedido_lineas.values().copied().collect();
+        let articulos: Vec<u64> = pedido_lineas.values().map(|l| l.1).collect();
         let nombres: BTreeMap<u64, String> =
             ::catalogo::interfaz::articulos(&mut conexion, &articulos)
                 .await?
@@ -191,9 +192,12 @@ impl ServicioFacturacion {
             lineas: lineas
                 .into_iter()
                 .map(|l| {
-                    let articulo_id = pedido_lineas.get(&l.pedido_linea_id).copied().unwrap_or(0);
+                    let (linea, articulo_id) = pedido_lineas
+                        .get(&l.pedido_linea_id)
+                        .copied()
+                        .unwrap_or_default();
                     LineaAlbaran {
-                        pedido_linea_id: l.pedido_linea_id,
+                        linea,
                         articulo_id,
                         articulo_nombre: nombres.get(&articulo_id).cloned().unwrap_or_default(),
                         cantidad: l.cantidad,
@@ -257,13 +261,18 @@ impl ServicioFacturacion {
             let mut vistas = std::collections::BTreeSet::new();
             let mut lineas = Vec::with_capacity(datos.lineas.len());
             for l in datos.lineas {
-                if !pedido.lineas.iter().any(|p| p.id == l.pedido_linea_id) {
+                let Some(linea_id) = pedido
+                    .lineas
+                    .iter()
+                    .find(|p| p.linea == l.linea)
+                    .map(|p| p.id)
+                else {
                     return Err(ErrorNucleo::validacion(
                         "lineas",
                         "hay una línea que no es de este pedido",
                     ));
-                }
-                if !vistas.insert(l.pedido_linea_id) {
+                };
+                if !vistas.insert(linea_id) {
                     return Err(ErrorNucleo::validacion(
                         "lineas",
                         "una línea del pedido aparece dos veces",
@@ -275,12 +284,12 @@ impl ServicioFacturacion {
                         "la cantidad debe ser mayor que cero",
                     ));
                 }
-                if l.cantidad > pendiente(l.pedido_linea_id) {
+                if l.cantidad > pendiente(linea_id) {
                     return Err(ErrorNucleo::Conflicto(
                         "se serviría más de lo que queda por servir del pedido".into(),
                     ));
                 }
-                lineas.push((l.pedido_linea_id, l.cantidad));
+                lineas.push((linea_id, l.cantidad));
             }
             lineas
         };

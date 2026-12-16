@@ -240,6 +240,9 @@ impl ServicioFacturacion {
         let mut tx = self.pool.begin().await?;
         let ctx = Contexto::leer(&mut tx).await?;
         if !ctx.puede(actor, permiso::PAGOS_VER) {
+            if ctx.tiene(actor, permiso::PAGOS_VER) {
+                return Ok(Pagina::vacia(pagina, tam));
+            }
             return Err(sin_permiso(permiso::PAGOS_VER));
         }
         let (filas, total) = repo::listar_pagos(

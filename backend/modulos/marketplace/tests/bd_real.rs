@@ -47,6 +47,9 @@ async fn migra_y_siembra_permisos_y_concesiones() {
     registro
         .registrar(envios::ModuloEnvios)
         .expect("dependencia");
+    registro
+        .registrar(facturacion::ModuloFacturacion)
+        .expect("dependencia");
     registro.registrar(ModuloMarketplace).expect("registro");
     let codigos: Vec<String> = [
         "ident",
@@ -58,6 +61,7 @@ async fn migra_y_siembra_permisos_y_concesiones() {
         "almacen",
         "pedidos",
         "envios",
+        "facturacion",
         marketplace::CODIGO,
     ]
     .iter()

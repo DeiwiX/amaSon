@@ -18,6 +18,7 @@ const CODIGO: &str = "PRUEBA-MKT";
 const VENDEDOR_CALLE: &str = "Polígono de la Prueba Marketplace, nave 7";
 
 async fn limpiar(e: &Entorno) {
+    e.limpiar_facturacion().await;
     let externo = format!("{}%@externo.example", e.prefijo);
     let codigo = format!("{CODIGO}%");
     let calle = format!("{CALLE}%");

@@ -9136,7 +9136,8 @@
           {
             "name": "anio",
             "in": "query",
-            "required": true,
+            "description": "Año; el actual si no se indica.",
+            "required": false,
             "schema": {
               "type": "integer",
               "format": "int32"
@@ -23422,7 +23423,7 @@
         "type": "object",
         "description": "Línea de un albarán.",
         "required": [
-          "pedido_linea_id",
+          "linea",
           "articulo_id",
           "articulo_nombre",
           "cantidad"
@@ -23439,8 +23440,11 @@
             "format": "int32",
             "minimum": 0
           },
-          "pedido_linea_id": {
-            "type": "string"
+          "linea": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Número de línea del pedido, desde 1.",
+            "minimum": 0
           }
         }
       },
@@ -26389,7 +26393,7 @@
         "type": "object",
         "description": "Línea que sale en un albarán.",
         "required": [
-          "pedido_linea_id",
+          "linea",
           "cantidad"
         ],
         "properties": {
@@ -26398,8 +26402,11 @@
             "format": "int32",
             "minimum": 0
           },
-          "pedido_linea_id": {
-            "type": "string"
+          "linea": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Número de línea del pedido, desde 1 (como sale en la ficha del pedido).",
+            "minimum": 0
           }
         }
       },

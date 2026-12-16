@@ -113,7 +113,9 @@ async fn el_servidor_aplica_la_matriz_de_permisos() {
                 "Todos" => {
                     esperado.insert(("todos".into(), None));
                 }
-                "Su dpto." | "Lo suyo" => {
+                // «Sus pedidos» (Ventas con los albaranes de sus pedidos, P-09) se guarda como
+                // ámbito propio: el módulo filtra por el departamento del pedido.
+                "Su dpto." | "Lo suyo" | "Sus pedidos" => {
                     esperado.insert(("propio".into(), None));
                 }
                 otro if otro.starts_with("Solo ") => {

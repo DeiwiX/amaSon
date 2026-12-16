@@ -404,8 +404,9 @@ impl From<ResumenIva> for ResumenIvaApi {
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct ConsultaIva {
+    /// Año; el actual si no se indica.
     #[param(example = 2026)]
-    pub anio: i32,
+    pub anio: Option<i32>,
 }
 
 /// Albarán.
@@ -449,7 +450,8 @@ pub struct PaginaAlbaranes {
 /// Línea de un albarán.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct LineaAlbaranApi {
-    pub pedido_linea_id: String,
+    /// Número de línea del pedido, desde 1.
+    pub linea: u16,
     pub articulo_id: String,
     pub articulo_nombre: String,
     pub cantidad: u32,
@@ -470,7 +472,7 @@ impl From<AlbaranDetalle> for AlbaranDetalleApi {
                 .lineas
                 .into_iter()
                 .map(|l| LineaAlbaranApi {
-                    pedido_linea_id: l.pedido_linea_id.to_string(),
+                    linea: l.linea,
                     articulo_id: l.articulo_id.to_string(),
                     articulo_nombre: l.articulo_nombre,
                     cantidad: l.cantidad,
@@ -497,7 +499,8 @@ pub struct ConsultaAlbaranes {
 /// Línea que sale en un albarán.
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct PeticionLineaAlbaran {
-    pub pedido_linea_id: String,
+    /// Número de línea del pedido, desde 1 (como sale en la ficha del pedido).
+    pub linea: u16,
     pub cantidad: u32,
 }
 
@@ -989,7 +992,11 @@ pub async fn resumen_iva(
 ) -> Result<Json<Vec<ResumenIvaApi>>, ErrorApi> {
     actual.exigir_contrasena_cambiada()?;
     let r = servicio(&estado)
-        .resumen_iva(&actual.sesion.sujeto, c.anio)
+        .resumen_iva(
+            &actual.sesion.sujeto,
+            c.anio
+                .unwrap_or_else(|| chrono::Datelike::year(&chrono::Utc::now().date_naive())),
+        )
         .await?;
     Ok(Json(r.into_iter().map(Into::into).collect()))
 }
@@ -1066,13 +1073,11 @@ pub async fn crear_albaran(
     let lineas = p
         .lineas
         .iter()
-        .map(|l| {
-            Ok(LineaServida {
-                pedido_linea_id: id_campo("lineas", &l.pedido_linea_id)?,
-                cantidad: l.cantidad,
-            })
+        .map(|l| LineaServida {
+            linea: l.linea,
+            cantidad: l.cantidad,
         })
-        .collect::<Result<Vec<_>, ErrorApi>>()?;
+        .collect::<Vec<_>>();
     let (id, codigo) = servicio(&estado)
         .crear_albaran(
             &actual.sesion.sujeto,

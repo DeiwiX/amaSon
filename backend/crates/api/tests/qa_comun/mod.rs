@@ -25,7 +25,7 @@ use tower::ServiceExt;
 
 pub const CLAVE_INICIAL: &str = "clave-inicial-de-prueba";
 pub const CLAVE_NUEVA: &str = "otra-clave-bastante-larga";
-pub const MODULOS: [&str; 13] = [
+pub const MODULOS: [&str; 14] = [
     "ident",
     "docs",
     "terceros",
@@ -39,6 +39,7 @@ pub const MODULOS: [&str; 13] = [
     "marketplace",
     "rrhh",
     "flota",
+    "facturacion",
 ];
 
 /// BD de pruebas y API montada. `None` si no hay `AMASON_BD_URL_PRUEBAS`.
@@ -100,6 +101,9 @@ async fn preparar_completo(
     registro.registrar(pedidos::ModuloPedidos).expect("pedidos");
     registro.registrar(almacen::ModuloAlmacen).expect("almacen");
     registro.registrar(envios::ModuloEnvios).expect("envios");
+    registro
+        .registrar(facturacion::ModuloFacturacion)
+        .expect("facturacion");
     registro
         .registrar(marketplace::ModuloMarketplace)
         .expect("marketplace");
@@ -174,8 +178,40 @@ impl Entorno {
         format!("{}{nombre}@externo.example", self.prefijo)
     }
 
+    /// Borra las facturas, albaranes, cobros y reclamaciones de los clientes de la prueba. Va
+    /// antes de borrar sus pedidos o sus clientes: la facturación apunta a ellos.
+    pub async fn limpiar_facturacion(&self) {
+        let externo = format!("{}%@externo.example", self.prefijo);
+        for sql in [
+            // Primero los reembolsos: apuntan al cobro original.
+            "DELETE FROM facturacion_pago WHERE pago_original_id IS NOT NULL \
+             AND cliente_id IN (SELECT id FROM terceros_cliente WHERE email LIKE ?)",
+            "DELETE FROM facturacion_pago \
+             WHERE cliente_id IN (SELECT id FROM terceros_cliente WHERE email LIKE ?)",
+            "DELETE FROM facturacion_reclamacion \
+             WHERE cliente_id IN (SELECT id FROM terceros_cliente WHERE email LIKE ?)",
+            "DELETE l FROM facturacion_factura_linea l \
+             JOIN facturacion_factura f ON f.id = l.factura_id \
+             WHERE f.cliente_id IN (SELECT id FROM terceros_cliente WHERE email LIKE ?)",
+            "DELETE a FROM facturacion_albaran a JOIN pedidos_pedido p ON p.id = a.pedido_id \
+             WHERE p.cliente_id IN (SELECT id FROM terceros_cliente WHERE email LIKE ?)",
+            // Las rectificativas antes que las facturas que rectifican.
+            "DELETE FROM facturacion_factura WHERE rectifica_id IS NOT NULL \
+             AND cliente_id IN (SELECT id FROM terceros_cliente WHERE email LIKE ?)",
+            "DELETE FROM facturacion_factura \
+             WHERE cliente_id IN (SELECT id FROM terceros_cliente WHERE email LIKE ?)",
+        ] {
+            sqlx::query(sql)
+                .bind(&externo)
+                .execute(&self.pool)
+                .await
+                .expect("limpieza de facturación");
+        }
+    }
+
     /// Borra todo lo que la prueba haya creado con su prefijo.
     pub async fn limpiar(&self) {
+        self.limpiar_facturacion().await;
         let interno = format!("{}%@amason.example", self.prefijo);
         let externo = format!("{}%@externo.example", self.prefijo);
         let rol = format!("{}%", self.prefijo_rol.replace('_', "\\_"));

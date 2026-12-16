@@ -94,6 +94,9 @@ impl ServicioFacturacion {
         let mut conexion = self.pool.acquire().await?;
         let ctx = Contexto::leer(&mut conexion).await?;
         if !ctx.puede(actor, permiso::RECLAMACIONES_GESTIONAR) {
+            if ctx.tiene(actor, permiso::RECLAMACIONES_GESTIONAR) {
+                return Ok(Pagina::vacia(pagina, tam));
+            }
             return Err(sin_permiso(permiso::RECLAMACIONES_GESTIONAR));
         }
         let (filas, total) = repo::listar_reclamaciones(
