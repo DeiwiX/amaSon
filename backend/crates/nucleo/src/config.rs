@@ -217,6 +217,10 @@ pub struct Configuracion {
     /// Directorio de los ficheros de la gestión documental (`AMASON_DOCS_DIRECTORIO`).
     /// Provisional hasta el almacén MinIO (D-08).
     pub directorio_documentos: PathBuf,
+    /// Directorio con la última versión publicada de la aplicación de escritorio conectada
+    /// (`AMASON_ACTUALIZACIONES_DIRECTORIO`, ADR-0019) [PROVISIONAL · PI-72]. Lo rellena
+    /// `despliegue/publicar-escritorio.ps1`.
+    pub directorio_actualizaciones: PathBuf,
     /// Dirección del servidor SFTP de documentos (`AMASON_SFTP_DIRECCION`, RF-141, PI-117).
     /// `None` si se ha apagado con «no».
     pub sftp_direccion: Option<SocketAddr>,
@@ -375,6 +379,9 @@ impl Configuracion {
         };
         let directorio_documentos =
             PathBuf::from(leer("AMASON_DOCS_DIRECTORIO").unwrap_or("datos/documentos"));
+        let directorio_actualizaciones = PathBuf::from(
+            leer("AMASON_ACTUALIZACIONES_DIRECTORIO").unwrap_or("datos/actualizaciones"),
+        );
         let sftp_direccion = match leer("AMASON_SFTP_DIRECCION").unwrap_or("127.0.0.1:2222") {
             "no" => None,
             texto => Some(texto.parse().map_err(|_| {
@@ -562,6 +569,7 @@ impl Configuracion {
             migrar_al_arrancar,
             limites,
             directorio_documentos,
+            directorio_actualizaciones,
             sftp_direccion,
             sftp_clave_host,
             consola_telnet,
@@ -696,6 +704,10 @@ mod pruebas {
         assert_eq!(c.limites.correo_entrada_por_hora, 100);
         assert_eq!(c.limites.seguimiento_por_minuto, 30);
         assert_eq!(c.directorio_documentos, PathBuf::from("datos/documentos"));
+        assert_eq!(
+            c.directorio_actualizaciones,
+            PathBuf::from("datos/actualizaciones")
+        );
     }
 
     #[test]

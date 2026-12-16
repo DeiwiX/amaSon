@@ -50,40 +50,42 @@ En el seguimiento simulado, la furgoneta va a velocidad real (x1). Si existe `pu
 - La clave **nunca** va al repositorio: el archivo está en `.gitignore`.
 - Ojo: si el archivo existe al compilar, la clave entra en la app. Bórralo antes de generar ejecutables que se vayan a subir a `ejecutables/`.
 
-### Ejecutables de demostración **[PROVISIONAL]**
+### Ejecutables **[PROVISIONAL · PI-72]**
+
+Hablan con el servidor real en la red local, sin túnel ni servicios en la nube (requisito del
+cliente, RNF-18). Decisiones en [ADR-0014](../docs/adr/0014-aplicaciones-conectadas.md),
+[ADR-0016](../docs/adr/0016-servidor-en-red-local.md) y
+[ADR-0019](../docs/adr/0019-actualizacion-del-escritorio.md). Desde el 16 dic 2026 no hay
+ejecutables de demostración (el modo demo sigue en el código: `npm run start:demo`,
+`npm run build:demo-local`).
 
 ```powershell
-npm run ejecutables              # los tres; también: -- escritorio, -- web, -- android
-npm run ejecutables:apple        # en un Mac: macOS, web e iOS; también: -- macos, -- web, -- ios
-npm run ejecutables:android      # la APK desde un Mac o Linux (Android SDK con NDK)
+npm run ejecutables                # los tres; también: -- escritorio, -- web, -- android
+npm run ejecutables -- escritorio -SinPublicar   # sin dejarlo en el servidor
 ```
 
 | Fichero en [`../ejecutables/`](../ejecutables/LEEME.md) (se sube al repositorio) | Qué es |
 |---|---|
-| `escritorio/amaSon-escritorio.exe` | Aplicación Tauri 2 para Windows (`src-tauri/`); necesita WebView2, incluido en Windows 11 |
+| `escritorio/amaSon-escritorio-instalador.exe` | Instalador de Windows (NSIS, por usuario) de la aplicación Tauri 2 (`src-tauri/`); se actualiza sola desde el servidor. Necesita WebView2, incluido en Windows 11 |
 | `web/amaSon-web.exe` | Sirve la web en `127.0.0.1:4300` y abre el navegador (`ejecutable-web/`) |
 | `android/amaSon-android.apk` | La misma aplicación Tauri para Android 8 o posterior, con firma de pruebas |
-| `apple/macos/amaSon-macos.zip` y `apple/macos/amaSon-web` | La aplicación Tauri y el ejecutable web para macOS 11 o posterior (universal), con firma ad hoc |
-| `apple/ios/amaSon-ios.ipa` | La aplicación Tauri para iOS 14 o posterior, sin firmar (se firma al instalarla) |
 
-- Usan la configuración `demo-local`: el backend simulado de `environment.development.ts` va dentro y **no se conectan al servidor**. Son solo para enseñar el producto; los cambios se pierden al cerrar.
-- Son demostraciones: no cierran la decisión de plataformas (PI-72 y §10 de los requisitos).
-- Al regenerarlos, actualiza la tabla de versiones de [`../ejecutables/LEEME.md`](../ejecutables/LEEME.md) y súbelos en una PR propia.
-- Requisitos para compilar: Rust (con los destinos `aarch64-linux-android` y `armv7-linux-androideabi`), C++ de Visual Studio y, para la APK, Android SDK con NDK. Los de Apple necesitan macOS con Xcode; sin Mac se compilan con el flujo «Ejecutables Apple» de GitHub Actions (`scripts/ejecutables-apple.sh`).
-- El proyecto de Xcode para iOS (`src-tauri/gen/apple/`, generado con `tauri ios init`) sí se sube al repositorio, para abrirlo en Xcode sin regenerarlo; el de Android (`gen/android/`) no. No lleva equipo de desarrollo de Apple: cada uno elige el suyo en Xcode al firmar, sin subir ese cambio. **[PROVISIONAL]** hasta cerrar la elección de plataformas (PI-72).
-
-### Ejecutables conectados al servidor real **[PROVISIONAL · PI-72]**
-
-Lo pidió el Product Owner el 15 dic 2026 para enseñar el correo real. Decisión en [ADR-0014](../docs/adr/0014-aplicaciones-conectadas.md); desde el 16 dic 2026 funcionan **solo en la red local**, sin túnel ni servicios en la nube (requisito del cliente, RNF-18, [ADR-0016](../docs/adr/0016-servidor-en-red-local.md)).
-
-1. En el equipo del servidor (con `backend/.env` ya configurado): doble clic en `despliegue\arrancar-servidor.bat` o `powershell -ExecutionPolicy Bypass -File despliegue\arrancar-conectado.ps1` desde la raíz del repositorio. Pone la API, el SFTP y el correo a escuchar en la red local (`0.0.0.0`) en `backend/.env`, abre esos puertos en el cortafuegos de Windows solo para la red local (pide permiso de administrador la primera vez), escribe el nombre (también `NOMBRE.local`) y las IP del equipo en `public/conexion.local.json` (fuera del repositorio), deja las wifi de `AMASON_REDES_WIFI` por orden de preferencia, arranca el servidor si no lo está y abre la aplicación de escritorio conectada.
-2. Compila los ejecutables conectados después de esa primera vez, para que lleven dentro la dirección del equipo: `npm run ejecutables:conectados` (también `-- escritorio`, `-- web` o `-- android`). Quedan en `../ejecutables/conectados/` con el sufijo `-conectado`. En Android se permite HTTP solo en estos (`usesCleartextTraffic`).
+1. En el equipo del servidor (con `backend/.env` ya configurado): doble clic en `despliegue\arrancar-servidor.bat` o `powershell -ExecutionPolicy Bypass -File despliegue\arrancar-conectado.ps1` desde la raíz del repositorio. Pone la API, el SFTP y el correo a escuchar en la red local (`0.0.0.0`) en `backend/.env`, abre esos puertos en el cortafuegos de Windows solo para la red local (pide permiso de administrador la primera vez), escribe el nombre (también `NOMBRE.local`) y las IP del equipo en `public/conexion.local.json` (fuera del repositorio), deja las wifi de `AMASON_REDES_WIFI` por orden de preferencia, arranca el servidor si no lo está, abre la aplicación de escritorio y, en otra ventana, vigila main (ver más abajo; `-SinVigilar` para no hacerlo).
+2. Compila los ejecutables después de esa primera vez, para que lleven dentro la dirección del equipo: `npm run ejecutables`. En Android se permite HTTP (`usesCleartextTraffic`).
 3. Al abrirse, la app prueba la dirección escrita a mano en la pantalla **Servidor** (`/servidor`, enlazada desde el inicio de sesión), las del equipo del servidor, la última que funcionó y `127.0.0.1:8080`, y se queda con la primera que responde. Si ninguna responde (por ejemplo, el servidor ha pasado al punto de acceso de otro móvil y tiene otra IP), la de escritorio y la de Android recorren su propia subred /24 y lo encuentran solas en unos segundos; en la web hay que escribir la dirección en esa pantalla.
+
+**El escritorio se actualiza solo (ADR-0019).** Solo el de escritorio: Android e iOS tardan demasiado en compilarse.
+
+- `npm run ejecutables -- escritorio` compila con `--features conectado` (actualizador de Tauri) un instalador NSIS firmado, con versión `0.1.<commits de main>`, y lo deja en el directorio de actualizaciones del servidor (`backend/datos/actualizaciones/`, `AMASON_ACTUALIZACIONES_DIRECTORIO`). La clave de firma se crea la primera vez en `%USERPROFILE%\.amason\actualizador.key`: **no la subas a ningún sitio ni la pierdas** (sin ella las apps instaladas no aceptan versiones nuevas).
+- `despliegue/vigilar-main.ps1` (lo lanza `arrancar-conectado.ps1`) mira main cada 10 minutos: si este clon está en `main` y sin cambios propios, hace `git pull --ff-only` y, si ha cambiado `frontend/`, recompila y publica solo el instalador de escritorio. No hace commits. Registro en `backend/datos/actualizaciones/vigilar-main.log`. Si ha cambiado `backend/`, avisa de que hay que reiniciar el servidor.
+- La app pregunta al servidor al arrancar (`GET /api/v1/app/escritorio`; aviso en `shared/aviso-actualizacion.ts`) y, si hay versión nueva, la descarga, comprueba la firma, la instala y se vuelve a abrir.
+- Primera instalación: el instalador del repositorio o `http://<servidor>:8080/api/v1/app/escritorio/instalador` en el navegador.
 
 - Sesión por token (`Authorization: Bearer`), porque la cookie no viaja a otro origen. El servidor les permite el CORS sin credenciales (`AMASON_CORS_ORIGENES`, ver `backend/README.md`).
 - Sin nada simulado: los módulos que el servidor aún no tiene no aparecen.
-- iOS y macOS se compilarían igual (`tauri … --config src-tauri/tauri.conectado.conf.json`), pero aún no se ha probado.
-- En Android tienen el mismo identificador que los de demostración: instalar uno sustituye al otro.
+- No cierran la decisión de plataformas (PI-72 y §10 de los requisitos). Al regenerarlos a mano, actualiza la tabla de [`../ejecutables/LEEME.md`](../ejecutables/LEEME.md) y súbelos en una PR propia.
+- Requisitos para compilar: Rust (con los destinos `aarch64-linux-android` y `armv7-linux-androideabi`), C++ de Visual Studio y, para la APK, Android SDK con NDK. La primera vez, Tauri descarga NSIS para el instalador.
+- iOS y macOS se compilarían igual (`tauri … --config src-tauri/tauri.conectado.conf.json`), pero no se ha probado. El proyecto de Xcode para iOS (`src-tauri/gen/apple/`, generado con `tauri ios init`) sí se sube al repositorio; el de Android (`gen/android/`) no. **[PROVISIONAL]** hasta cerrar la elección de plataformas (PI-72).
 
 ---
 

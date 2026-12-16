@@ -27,5 +27,6 @@ respondidas por el responsable del proyecto, y plan técnico del backend v0.1. L
 | [0015](0015-marketplace-y-logistica.md) | Marketplace y Logística: módulos separados que solo se hablan por interfaz | Propuesto (RL2, PI-09) |
 | [0016](0016-servidor-en-red-local.md) | Servidor en la red local, sin servicios en la nube (sustituye el túnel de 0014) | Aceptado, provisional (PI-72); correo con el exterior cerrado en 0017 |
 | [0017](0017-correo-interno-por-smtp.md) | El correo entre trabajadores viaja por el SMTP propio; se mantiene el correo con el exterior | Aceptado |
+| [0019](0019-actualizacion-del-escritorio.md) | La aplicación de escritorio se actualiza sola desde el servidor de la red local; fuera los ejecutables de demostración | Aceptado, provisional (PI-72) |
 
 Pendientes de redactar cuando se aborden: almacenamiento de documentos, sincronización sin conexión.
