@@ -6,6 +6,11 @@
 > pasa por Gmail y viaja por el SMTP propio del servidor. Si algún día hubiera que quitarla, basta
 > con borrar `AMASON_CORREO_CUENTA`, `AMASON_SMTP_*` y `AMASON_IMAP_*` del `.env`: el correo de
 > fuera vuelve a ser el formulario público.
+>
+> **Solo con quien está dado de alta (16 dic 2026, PI-86).** Gmail vale para el exterior siempre
+> que el de fuera esté dado de alta: se escribe solo a colaboradores validados o a contactos del
+> círculo de confianza (RF-96, RN-20). Lo que llega de alguien que no está dado de alta no va a
+> su destinatario: abre una solicitud de colaboración que resuelven los rangos superiores (RF-98).
 
 Guía para que el correo de amaSón entre y salga de verdad por Internet **sin pagar nada**
 (RF-95, RF-96, RF-98, RNF-17). Sin esta configuración el correo con el exterior se simula con el
