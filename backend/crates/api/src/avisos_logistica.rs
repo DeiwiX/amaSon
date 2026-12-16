@@ -1,4 +1,4 @@
-//! Avisos de Logística al Marketplace por HTTP (RF-144, RL2 §4, §7.4; ADR-0019)
+//! Avisos de Logística al Marketplace por HTTP (RF-144, RL2 §4, §7.4; ADR-0018)
 //! **[PROVISIONAL · PI-122]**.
 //!
 //! Logística guarda sus avisos en `envios_aviso` (ver `envios::avisos`); este proceso del

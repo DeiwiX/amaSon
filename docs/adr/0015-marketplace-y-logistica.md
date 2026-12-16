@@ -75,7 +75,7 @@ pedido y orden de envío creados solos, bandeja de Logística y estado de vuelta
 Decisión del Product Owner del 16 dic 2026, todo **[PROVISIONAL]** mientras Logística no responda:
 
 - **Punto 3:** `envios` ya no avisa al comprador. Deja avisos en su bandeja de salida y los manda
-  por HTTP firmado al Marketplace, que es quien avisa (ADR-0019, PI-122). `envios` ya no depende de
+  por HTTP firmado al Marketplace, que es quien avisa (ADR-0018, PI-122). `envios` ya no depende de
   `notif`; `marketplace` sí.
 - **Punto 6:** el origen decide el recorrido de la orden. Desde un almacén propio: recibida → en
   preparación → en tránsito → en reparto → entregada. Desde el vendedor: recibida → pendiente de

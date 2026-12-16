@@ -264,7 +264,7 @@ envío de vuelta marcado como pagado sin cobro real (`pago_vuelta = simulado`, R
 Logística las gestiona en `/api/v1/envios/ordenes` (filtro por tipo y estado, búsqueda, ficha con
 `recogidas`, `siguientes` e historial, y `POST …/{id}/estado`); cada cambio queda en el historial y
 la auditoría y deja un aviso en `envios_aviso` (bandeja de salida) que el servidor manda por HTTP
-firmado al Marketplace (ADR-0019, variables `AMASON_AVISOS_LOGISTICA_*`). `envios` ya no avisa al
+firmado al Marketplace (ADR-0018, variables `AMASON_AVISOS_LOGISTICA_*`). `envios` ya no avisa al
 comprador: lo hace el Marketplace. Cualquiera con el número de pedido ve la entrega en
 `GET /api/v1/envios/seguimiento/{numero_pedido}` (sin sesión, con límite de peticiones y sin datos
 personales). Permisos `envios.ordenes_ver` y `envios.ordenes_gestionar`. El resto del modelo
