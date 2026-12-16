@@ -12,14 +12,15 @@
 //! ```json
 //! { "id": "42", "tipo": "orden.estado_cambiado", "version": 1,
 //!   "momento": "2026-12-16T10:00:00.000Z",
-//!   "datos": { "orden_codigo": "ENV-2026-000001", "pedido_id": "7",
+//!   "datos": { "orden_codigo": "ENV-2026-000001", "tipo_orden": "entrega", "pedido_id": "7",
 //!              "pedido_codigo": "PED-2026-000007", "cliente_usuario_id": "15",
 //!              "recorrido": "desde_almacen", "estado": "en_reparto",
 //!              "estado_nombre": "En reparto", "anterior": "en_transito",
 //!              "plazo_entrega": "2026-12-18" } }
 //! ```
 //!
-//! `cliente_usuario_id` es el dato que dio el Marketplace al crear la orden para saber a quién
+//! `tipo_orden` es `entrega` o `devolucion` (RN-07); una devolución usa el recorrido
+//! `devolucion`. `cliente_usuario_id` es el dato que dio el Marketplace al crear la orden para saber a quién
 //! avisar; Logística solo lo devuelve. Las notas internas de Logística no viajan.
 
 use chrono::{DateTime, Utc};
@@ -27,7 +28,7 @@ use nucleo::Resultado;
 use serde_json::{Value, json};
 use sqlx::MySqlConnection;
 
-use crate::dominio::{EstadoOrden, Recorrido};
+use crate::dominio::{EstadoOrden, Recorrido, TipoOrden};
 use crate::repositorio as repo;
 
 /// Versión del esquema de los avisos.
@@ -43,6 +44,7 @@ pub const ORDEN_ESTADO_CAMBIADO: &str = "orden.estado_cambiado";
 pub(crate) struct DatosAviso<'a> {
     pub orden_id: u64,
     pub orden_codigo: &'a str,
+    pub tipo: TipoOrden,
     pub pedido_id: u64,
     pub pedido_codigo: &'a str,
     pub cliente_usuario_id: Option<u64>,
@@ -60,6 +62,7 @@ pub(crate) async fn apuntar(
 ) -> Resultado<u64> {
     let contenido = json!({
         "orden_codigo": d.orden_codigo,
+        "tipo_orden": d.tipo.como_texto(),
         "pedido_id": d.pedido_id.to_string(),
         "pedido_codigo": d.pedido_codigo,
         "cliente_usuario_id": d.cliente_usuario_id.map(|u| u.to_string()),

@@ -18,7 +18,7 @@ use nucleo::{ErrorNucleo, Resultado};
 use serde_json::json;
 use sqlx::MySqlConnection;
 
-use crate::dominio::{self, DestinoValido, EstadoOrden, Origen, Recorrido};
+use crate::dominio::{self, DestinoValido, EstadoOrden, Origen, Recorrido, TipoOrden};
 use crate::interfaz::estado_de_texto;
 use crate::permiso;
 use crate::repositorio::{
@@ -35,6 +35,15 @@ use crate::{CODIGO, avisos};
 pub struct Orden {
     pub id: u64,
     pub codigo: String,
+    /// Entrega al comprador o devolución (RF-73, **[PROVISIONAL] PI-112**).
+    pub tipo: TipoOrden,
+    /// En una devolución, la orden de entrega de la que sale.
+    pub orden_origen_id: Option<u64>,
+    /// Motivo que dio el comprador al pedir la devolución.
+    pub motivo: Option<String>,
+    /// Pago del envío de vuelta (RF-57): `no_aplica`, `pendiente` o `simulado` (sin cobro real,
+    /// **[PROVISIONAL] PI-112**, RN-03).
+    pub pago_vuelta: String,
     pub pedido_id: u64,
     pub pedido_codigo: String,
     pub origen: Origen,
@@ -55,8 +64,15 @@ impl TryFrom<FilaOrden> for Orden {
     fn try_from(f: FilaOrden) -> Resultado<Self> {
         let origen = Origen::desde_texto(&f.origen)
             .ok_or_else(|| ErrorNucleo::Interno(format!("origen desconocido: {}", f.origen)))?;
+        let tipo = TipoOrden::desde_texto(&f.tipo).ok_or_else(|| {
+            ErrorNucleo::Interno(format!("tipo de orden desconocido: {}", f.tipo))
+        })?;
         Ok(Self {
             id: f.id,
+            tipo,
+            orden_origen_id: f.orden_origen_id,
+            motivo: f.motivo,
+            pago_vuelta: f.pago_vuelta,
             estado: estado_de_texto(&f.estado)?,
             origen,
             recorrido: Recorrido::de_origen(origen),
@@ -135,6 +151,8 @@ pub struct FichaOrden {
 /// Filtros y página del listado de órdenes.
 #[derive(Debug, Clone)]
 pub struct FiltroOrdenes<'a> {
+    /// Solo entregas o solo devoluciones.
+    pub tipo: Option<TipoOrden>,
     pub estado: Option<EstadoOrden>,
     /// Texto contenido en el código de la orden, el número de pedido, el destinatario, la
     /// localidad o el código postal.
@@ -148,6 +166,7 @@ pub struct FiltroOrdenes<'a> {
 impl Default for FiltroOrdenes<'_> {
     fn default() -> Self {
         Self {
+            tipo: None,
             estado: None,
             q: None,
             pagina: 1,
@@ -217,6 +236,7 @@ impl ServicioEnvios {
         let (filas, total) = repo::listar_ordenes(
             &mut conexion,
             &FiltroRepo {
+                tipo: filtro.tipo.map(TipoOrden::como_texto),
                 estado: filtro.estado.map(EstadoOrden::como_texto),
                 patron: patron.as_deref(),
                 limite: filtro.tam,
@@ -278,7 +298,7 @@ impl ServicioEnvios {
             ErrorNucleo::validacion(
                 "estado",
                 "debe ser recibida, en_preparacion, recogida_pendiente, recogida, en_transito, \
-                 en_reparto, entregada, incidencia o cancelada",
+                 en_reparto, entregada, en_centro, devuelta, incidencia o cancelada",
             )
         })?;
         let nota = dominio::validar_nota(nota, destino)?;
@@ -286,13 +306,25 @@ impl ServicioEnvios {
             .await?
             .ok_or_else(no_encontrada)?;
         let origen = estado_de_texto(&fila.estado)?;
-        let recorrido = Orden::try_from(fila.clone())?.recorrido;
+        let orden = Orden::try_from(fila.clone())?;
+        let recorrido = orden.recorrido;
         if !recorrido.permite(origen, destino) {
             return Err(ErrorNucleo::Conflicto(format!(
                 "una orden {} no puede pasar a {}",
                 origen.nombre().to_lowercase(),
                 destino.nombre().to_lowercase()
             )));
+        }
+        // RF-57: la vuelta se paga antes de recoger. Hoy se marca pagada sin cobro real al
+        // crearla (**[PROVISIONAL] PI-112**, RN-03), así que esto solo salta si algún día queda
+        // pendiente.
+        if orden.tipo == TipoOrden::Devolucion
+            && destino == EstadoOrden::Recogida
+            && orden.pago_vuelta == "pendiente"
+        {
+            return Err(ErrorNucleo::Conflicto(
+                "la devolución no se recoge hasta que esté pagado el envío de vuelta".into(),
+            ));
         }
         repo::cambiar_estado(&mut tx, id, destino.como_texto(), actor.usuario_id).await?;
         repo::apuntar_evento(
@@ -321,6 +353,7 @@ impl ServicioEnvios {
             &mut tx,
             avisos::ORDEN_ESTADO_CAMBIADO,
             &avisos::DatosAviso {
+                tipo: orden.tipo,
                 orden_id: id,
                 orden_codigo: &fila.codigo,
                 pedido_id: fila.pedido_id,

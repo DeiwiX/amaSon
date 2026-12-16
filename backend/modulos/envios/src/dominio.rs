@@ -20,20 +20,46 @@ pub enum Origen {
     AlmacenPropio,
     /// En las instalaciones del vendedor (dropshipping).
     Vendedor,
+    /// En casa del comprador: es una devolución (RF-75).
+    Cliente,
 }
 
 impl Origen {
-    pub const TODOS: [Origen; 2] = [Origen::AlmacenPropio, Origen::Vendedor];
+    pub const TODOS: [Origen; 3] = [Origen::AlmacenPropio, Origen::Vendedor, Origen::Cliente];
 
     pub fn como_texto(self) -> &'static str {
         match self {
             Origen::AlmacenPropio => "almacen_propio",
             Origen::Vendedor => "vendedor",
+            Origen::Cliente => "cliente",
         }
     }
 
     pub fn desde_texto(texto: &str) -> Option<Self> {
         Self::TODOS.into_iter().find(|o| o.como_texto() == texto)
+    }
+}
+
+/// Clase de orden: la entrega de una compra o la devolución que la trae de vuelta (RN-07: las
+/// devoluciones son envíos independientes).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TipoOrden {
+    Entrega,
+    Devolucion,
+}
+
+impl TipoOrden {
+    pub const TODOS: [TipoOrden; 2] = [TipoOrden::Entrega, TipoOrden::Devolucion];
+
+    pub fn como_texto(self) -> &'static str {
+        match self {
+            TipoOrden::Entrega => "entrega",
+            TipoOrden::Devolucion => "devolucion",
+        }
+    }
+
+    pub fn desde_texto(texto: &str) -> Option<Self> {
+        Self::TODOS.into_iter().find(|t| t.como_texto() == texto)
     }
 }
 
@@ -53,12 +79,16 @@ pub enum EstadoOrden {
     EnTransito,
     EnReparto,
     Entregada,
+    /// La devolución ha llegado al centro logístico (RN-08).
+    EnCentro,
+    /// La devolución ha terminado: la mercancía está en su destino de vuelta (RF-75).
+    Devuelta,
     Incidencia,
     Cancelada,
 }
 
 impl EstadoOrden {
-    pub const TODOS: [EstadoOrden; 9] = [
+    pub const TODOS: [EstadoOrden; 11] = [
         EstadoOrden::Recibida,
         EstadoOrden::EnPreparacion,
         EstadoOrden::RecogidaPendiente,
@@ -66,6 +96,8 @@ impl EstadoOrden {
         EstadoOrden::EnTransito,
         EstadoOrden::EnReparto,
         EstadoOrden::Entregada,
+        EstadoOrden::EnCentro,
+        EstadoOrden::Devuelta,
         EstadoOrden::Incidencia,
         EstadoOrden::Cancelada,
     ];
@@ -79,6 +111,8 @@ impl EstadoOrden {
             EstadoOrden::EnTransito => "en_transito",
             EstadoOrden::EnReparto => "en_reparto",
             EstadoOrden::Entregada => "entregada",
+            EstadoOrden::EnCentro => "en_centro",
+            EstadoOrden::Devuelta => "devuelta",
             EstadoOrden::Incidencia => "incidencia",
             EstadoOrden::Cancelada => "cancelada",
         }
@@ -98,6 +132,8 @@ impl EstadoOrden {
             EstadoOrden::EnTransito => "En tránsito",
             EstadoOrden::EnReparto => "En reparto",
             EstadoOrden::Entregada => "Entregada",
+            EstadoOrden::EnCentro => "En el centro logístico",
+            EstadoOrden::Devuelta => "Devuelta",
             EstadoOrden::Incidencia => "Incidencia",
             EstadoOrden::Cancelada => "Cancelada",
         }
@@ -112,6 +148,8 @@ impl EstadoOrden {
 /// - Desde el vendedor: recibida → pendiente de recogida → recogida → en tránsito → en reparto →
 ///   entregada. Logística va a buscar la mercancía al local del vendedor (las direcciones de
 ///   recogida van en la orden) y la lleva al destino sin consolidarla antes en un almacén.
+/// - Devolución (RF-75, RN-07, RN-08): recibida → pendiente de recogida → recogida → en
+///   tránsito → en el centro logístico → devuelta. Se recoge en casa del comprador.
 ///
 /// Además, desde cualquier estado abierto se puede abrir una incidencia, y desde ella se vuelve a
 /// cualquier paso intermedio del recorrido. Se puede cancelar mientras la mercancía no ha salido
@@ -121,16 +159,22 @@ impl EstadoOrden {
 pub enum Recorrido {
     DesdeAlmacen,
     DesdeVendedor,
+    Devolucion,
 }
 
 impl Recorrido {
-    pub const TODOS: [Recorrido; 2] = [Recorrido::DesdeAlmacen, Recorrido::DesdeVendedor];
+    pub const TODOS: [Recorrido; 3] = [
+        Recorrido::DesdeAlmacen,
+        Recorrido::DesdeVendedor,
+        Recorrido::Devolucion,
+    ];
 
-    /// Recorrido de una orden de entrega según el origen de la mercancía.
+    /// Recorrido de una orden según de dónde sale la mercancía (del comprador, una devolución).
     pub fn de_origen(origen: Origen) -> Self {
         match origen {
             Origen::AlmacenPropio => Recorrido::DesdeAlmacen,
             Origen::Vendedor => Recorrido::DesdeVendedor,
+            Origen::Cliente => Recorrido::Devolucion,
         }
     }
 
@@ -138,6 +182,7 @@ impl Recorrido {
         match self {
             Recorrido::DesdeAlmacen => "desde_almacen",
             Recorrido::DesdeVendedor => "desde_vendedor",
+            Recorrido::Devolucion => "devolucion",
         }
     }
 
@@ -153,6 +198,14 @@ impl Recorrido {
                 EnTransito,
                 EnReparto,
                 Entregada,
+            ],
+            Recorrido::Devolucion => &[
+                Recibida,
+                RecogidaPendiente,
+                Recogida,
+                EnTransito,
+                EnCentro,
+                Devuelta,
             ],
         }
     }
@@ -324,10 +377,10 @@ pub fn validar_recogidas(
     recogidas: &[DatosRecogida<'_>],
 ) -> Resultado<Vec<RecogidaValida>> {
     match (origen, recogidas.is_empty()) {
-        (Origen::Vendedor, true) => {
+        (Origen::Vendedor | Origen::Cliente, true) => {
             return Err(ErrorNucleo::validacion(
                 "recogidas",
-                "indica dónde recoger la mercancía del vendedor",
+                "indica dónde recoger la mercancía",
             ));
         }
         (Origen::AlmacenPropio, false) => {
@@ -356,12 +409,17 @@ pub fn validar_recogidas(
 }
 
 /// Comprueba el origen de la mercancía: desde almacén propio hay que decir de cuál; desde el
-/// vendedor no hay almacén de amaSón (**[PROVISIONAL] PI-120**).
+/// vendedor no hay almacén de amaSón (**[PROVISIONAL] PI-120**); una devolución dice a qué
+/// almacén vuelve (RN-08).
 pub fn validar_origen(origen: Origen, almacen_id: Option<u64>) -> Resultado<()> {
     match (origen, almacen_id) {
         (Origen::AlmacenPropio, None) => Err(ErrorNucleo::validacion(
             "almacen_id",
             "es obligatorio si la mercancía sale de un almacén propio",
+        )),
+        (Origen::Cliente, None) => Err(ErrorNucleo::validacion(
+            "almacen_id",
+            "una devolución vuelve a un almacén propio",
         )),
         (Origen::Vendedor, Some(_)) => Err(ErrorNucleo::validacion(
             "almacen_id",
@@ -413,9 +471,30 @@ pub fn validar_nota(nota: Option<&str>, destino: EstadoOrden) -> Resultado<Optio
     }
 }
 
-/// Código visible de una orden de envío: `ENV-2026-000123`.
+/// Código visible de una orden de envío: `ENV-2026-000123`; el de una devolución,
+/// `DEV-2026-000123`.
 pub fn codigo_orden(anio: i32, id: u64) -> String {
     format!("ENV-{anio}-{id:06}")
+}
+
+/// Código visible de una orden según su tipo.
+pub fn codigo_de_tipo(tipo: TipoOrden, anio: i32, id: u64) -> String {
+    match tipo {
+        TipoOrden::Entrega => codigo_orden(anio, id),
+        TipoOrden::Devolucion => format!("DEV-{anio}-{id:06}"),
+    }
+}
+
+/// Comprueba el motivo de una devolución: opcional, hasta [`MAXIMO_NOTA`] caracteres.
+pub fn validar_motivo(motivo: Option<&str>) -> Resultado<Option<String>> {
+    match motivo.map(str::trim).filter(|t| !t.is_empty()) {
+        None => Ok(None),
+        Some(t) if t.chars().count() > MAXIMO_NOTA => Err(ErrorNucleo::validacion(
+            "motivo",
+            format!("admite hasta {MAXIMO_NOTA} caracteres"),
+        )),
+        Some(t) => Ok(Some(t.to_string())),
+    }
 }
 
 /// Comprueba el formato de un número de pedido para el seguimiento público (`PED-2026-000123`):
@@ -489,14 +568,38 @@ mod pruebas {
     }
 
     #[test]
+    fn la_devolucion_pasa_por_el_centro_logistico() {
+        use EstadoOrden::*;
+        let r = Recorrido::de_origen(Origen::Cliente);
+        assert_eq!(r, Recorrido::Devolucion);
+        assert!(r.permite(Recibida, RecogidaPendiente));
+        assert!(r.permite(EnTransito, EnCentro));
+        assert!(r.permite(EnCentro, Devuelta));
+        assert!(!r.permite(EnTransito, EnReparto));
+        assert!(!r.permite(EnTransito, Devuelta));
+        assert!(r.es_final(Devuelta));
+        assert!(!r.es_final(Entregada));
+        assert!(r.permite(RecogidaPendiente, Cancelada));
+        assert!(!r.permite(EnCentro, Cancelada));
+        assert_eq!(
+            codigo_de_tipo(TipoOrden::Devolucion, 2026, 7),
+            "DEV-2026-000007"
+        );
+        assert!(validar_origen(Origen::Cliente, None).is_err());
+        assert!(validar_origen(Origen::Cliente, Some(1)).is_ok());
+        assert!(validar_motivo(Some(&"x".repeat(256))).is_err());
+        assert_eq!(validar_motivo(Some("  ")).expect("vacío"), None);
+    }
+
+    #[test]
     fn los_estados_finales_no_cambian() {
         for r in Recorrido::TODOS {
             for destino in EstadoOrden::TODOS {
-                assert!(!r.permite(EstadoOrden::Entregada, destino));
+                assert!(!r.permite(r.ultimo(), destino));
                 assert!(!r.permite(EstadoOrden::Cancelada, destino));
             }
-            assert!(r.es_final(EstadoOrden::Entregada));
-            assert!(r.siguientes(EstadoOrden::Entregada).is_empty());
+            assert!(r.es_final(r.ultimo()));
+            assert!(r.siguientes(r.ultimo()).is_empty());
         }
     }
 
@@ -540,6 +643,9 @@ mod pruebas {
             assert_eq!(Origen::desde_texto(o.como_texto()), Some(o));
         }
         assert_eq!(Recorrido::DesdeVendedor.como_texto(), "desde_vendedor");
+        for t in TipoOrden::TODOS {
+            assert_eq!(TipoOrden::desde_texto(t.como_texto()), Some(t));
+        }
         assert_eq!(EstadoOrden::desde_texto("vendida"), None);
     }
 

@@ -20,7 +20,7 @@
 //! Estructura común de todos los módulos (ADR-0004):
 //! - [`dominio`]: reglas puras (líneas, disponibilidad, origen y plazo), sin BD ni HTTP.
 //! - [`servicio`]: servicio del módulo y utilidades comunes; los casos de uso están en
-//!   [`escaparate`] (público) y [`compras`] (el cliente con sesión).
+//!   [`escaparate`] (público), [`compras`] y [`devoluciones`] (el cliente con sesión).
 //! - [`logistica`]: avisos que llegan de Logística (PI-122).
 //! - [`repositorio`]: SQL de su única tabla, los avisos atendidos.
 //!
@@ -28,6 +28,7 @@
 
 pub mod catalogo;
 pub mod compras;
+pub mod devoluciones;
 pub mod dominio;
 pub mod escaparate;
 pub mod logistica;

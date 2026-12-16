@@ -137,8 +137,59 @@ pub fn plazo_entrega(hoy: NaiveDate, dias: u32) -> NaiveDate {
     fecha
 }
 
+/// Parámetro con los días que tiene el comprador para pedir una devolución desde la entrega
+/// (RF-78, RN-09, PI-55). **[PROVISIONAL · PI-112]**: RN-09 dice 3 días; por decisión del 16 de
+/// diciembre de 2026 se siembran 14 (el desistimiento legal) hasta que se valide. Se ajusta en
+/// `nucleo_parametro` sin tocar el código.
+pub const PARAMETRO_PLAZO_DEVOLUCION: &str = "marketplace.plazo_devolucion_dias";
+
+/// Días de devolución si falta el parámetro o no es un número válido.
+pub const PLAZO_DEVOLUCION_POR_DEFECTO: u32 = 14;
+
+/// Días laborables comprometidos para tener la devolución en el centro logístico
+/// **[PROVISIONAL · PI-120]**.
+pub const DIAS_VUELTA: u32 = 5;
+
+/// Lee el valor del parámetro de días de devolución: entre 0 y 365; si no vale, el de por defecto.
+pub fn dias_de_devolucion(valor: Option<&str>) -> u32 {
+    valor
+        .and_then(|v| v.trim().parse::<u32>().ok())
+        .filter(|d| *d <= 365)
+        .unwrap_or(PLAZO_DEVOLUCION_POR_DEFECTO)
+}
+
+/// Último día para pedir la devolución: `dias` naturales después del día de la entrega (el plazo
+/// se cuenta desde la recepción y sin excepciones, PI-55).
+pub fn devolver_hasta(entregada: NaiveDate, dias: u32) -> NaiveDate {
+    entregada
+        .checked_add_days(Days::new(u64::from(dias)))
+        .unwrap_or(entregada)
+}
+
 #[cfg(test)]
 mod pruebas {
+    #[test]
+    fn plazo_de_devolucion() {
+        use super::*;
+        assert_eq!(dias_de_devolucion(Some("14")), 14);
+        assert_eq!(dias_de_devolucion(Some(" 3 ")), 3);
+        assert_eq!(
+            dias_de_devolucion(Some("mucho")),
+            PLAZO_DEVOLUCION_POR_DEFECTO
+        );
+        assert_eq!(
+            dias_de_devolucion(Some("9999")),
+            PLAZO_DEVOLUCION_POR_DEFECTO
+        );
+        assert_eq!(dias_de_devolucion(None), PLAZO_DEVOLUCION_POR_DEFECTO);
+        let lunes = NaiveDate::from_ymd_opt(2026, 12, 14).expect("fecha");
+        assert_eq!(
+            devolver_hasta(lunes, 14),
+            NaiveDate::from_ymd_opt(2026, 12, 28).expect("fecha")
+        );
+        assert_eq!(devolver_hasta(lunes, 0), lunes);
+    }
+
     use super::*;
 
     fn l(articulo_id: u64, cantidad: u32) -> LineaCompra {

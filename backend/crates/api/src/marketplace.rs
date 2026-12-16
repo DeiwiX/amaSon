@@ -33,6 +33,10 @@ pub fn rutas() -> Router<EstadoApp> {
         .route("/escaparate/{articulo_id}", get(consultar_articulo))
         .route("/compras", post(comprar))
         .route("/mis-compras", get(listar_mis_compras))
+        .route(
+            "/compras/{pedido_id}/devolucion",
+            post(solicitar_devolucion),
+        )
         .route("/logistica/avisos", post(recibir_aviso_logistica))
 }
 
@@ -166,11 +170,21 @@ pub struct CompraApi {
     /// Total con impuestos.
     pub total: ImporteApi,
     pub orden_codigo: Option<String>,
-    /// Estado de la orden de envío: `recibida`, `en_preparacion`, `en_transito`, `en_reparto`,
-    /// `entregada`, `incidencia` o `cancelada`.
+    /// Estado de la orden de envío: `recibida`, `en_preparacion`, `recogida_pendiente`,
+    /// `recogida`, `en_transito`, `en_reparto`, `entregada`, `incidencia` o `cancelada`.
     pub estado_envio: Option<String>,
     /// Fecha de entrega comprometida (AAAA-MM-DD).
     pub plazo_entrega: Option<String>,
+    /// Devolución más reciente del pedido, si la hay [PROVISIONAL · PI-112].
+    #[schema(example = "DEV-2026-000045")]
+    pub devolucion_codigo: Option<String>,
+    /// Estado de esa devolución: `recibida`, `recogida_pendiente`, `recogida`, `en_transito`,
+    /// `en_centro`, `devuelta`, `incidencia` o `cancelada`.
+    pub estado_devolucion: Option<String>,
+    /// Último día para pedir la devolución (AAAA-MM-DD), si ya se entregó (RF-78, PI-55).
+    pub devolver_hasta: Option<String>,
+    /// Si hoy se puede pedir la devolución.
+    pub puede_devolver: bool,
 }
 
 impl From<Compra> for CompraApi {
@@ -187,6 +201,10 @@ impl From<Compra> for CompraApi {
             orden_codigo: c.orden_codigo,
             estado_envio: c.estado_envio,
             plazo_entrega: c.plazo_entrega.map(|f| f.to_string()),
+            devolucion_codigo: c.devolucion_codigo,
+            estado_devolucion: c.estado_devolucion,
+            devolver_hasta: c.devolver_hasta.map(|f| f.to_string()),
+            puede_devolver: c.puede_devolver,
         }
     }
 }
@@ -374,6 +392,71 @@ pub async fn listar_mis_compras(
         tam: pagina.tam,
         total: pagina.total,
     }))
+}
+
+/// Petición de devolución.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct PeticionDevolucion {
+    /// Motivo, opcional (hasta 500 caracteres).
+    pub motivo: Option<String>,
+}
+
+/// Devolución pedida: orden de vuelta creada en Logística.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct DevolucionPedidaApi {
+    pub pedido_id: String,
+    #[schema(example = "PED-2026-000123")]
+    pub pedido_codigo: String,
+    #[schema(example = "DEV-2026-000045")]
+    pub devolucion_codigo: String,
+    /// Fecha comprometida para tenerla de vuelta en el centro logístico (AAAA-MM-DD).
+    pub plazo_entrega: String,
+    /// Pago del envío de vuelta: `simulado`, marcado como pagado sin cobro real
+    /// [PROVISIONAL · PI-112].
+    pub pago_vuelta: String,
+}
+
+/// Pide la devolución de una compra propia ya entregada (permiso `marketplace.comprar`; RF-73,
+/// RF-75, RF-78) **[PROVISIONAL · PI-112]**. Dentro del plazo del parámetro
+/// `marketplace.plazo_devolucion_dias` (14 días por defecto) contado desde la entrega. Crea la
+/// orden de vuelta en Logística, con el envío de vuelta marcado como pagado sin cobro real.
+#[utoipa::path(
+    post,
+    path = "/api/v1/marketplace/compras/{pedido_id}/devolucion",
+    tag = "marketplace",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("pedido_id" = String, Path, description = "Pedido que se devuelve")),
+    request_body = PeticionDevolucion,
+    responses(
+        (status = 201, description = "Devolución pedida: orden de vuelta creada", body = DevolucionPedidaApi),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "El pedido no existe o no es tuyo", body = crate::error::Problema),
+        (status = 409, description = "No entregado, fuera de plazo, ya devuelto o sin centro logístico", body = crate::error::Problema),
+        (status = 422, description = "Motivo demasiado largo", body = crate::error::Problema)
+    )
+)]
+pub async fn solicitar_devolucion(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(pedido_id): Path<String>,
+    Cuerpo(peticion): Cuerpo<PeticionDevolucion>,
+) -> Result<Response, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let id = pedido_id
+        .parse()
+        .map_err(|_| ErrorApi(ErrorNucleo::NoEncontrado("pedido".into())))?;
+    let devolucion = servicio(&estado)
+        .solicitar_devolucion(&actual.sesion.sujeto, id, peticion.motivo.as_deref())
+        .await?;
+    let cuerpo = DevolucionPedidaApi {
+        pedido_id: devolucion.pedido_id.to_string(),
+        pedido_codigo: devolucion.pedido_codigo,
+        devolucion_codigo: devolucion.devolucion_codigo,
+        plazo_entrega: devolucion.plazo_entrega.to_string(),
+        pago_vuelta: devolucion.pago_vuelta.to_string(),
+    };
+    Ok((StatusCode::CREATED, Json(cuerpo)).into_response())
 }
 
 /// Respuesta a un aviso de Logística.

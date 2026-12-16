@@ -210,6 +210,7 @@ impl Modify for Seguridad {
         marketplace::consultar_articulo,
         marketplace::comprar,
         marketplace::listar_mis_compras,
+        marketplace::solicitar_devolucion,
         marketplace::recibir_aviso_logistica,
         almacen::listar_almacenes,
         almacen::crear_almacen,

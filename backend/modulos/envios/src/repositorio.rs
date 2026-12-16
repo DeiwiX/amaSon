@@ -18,6 +18,10 @@ use crate::dominio::{DestinoValido, RecogidaValida};
 pub struct FilaOrden {
     pub id: u64,
     pub codigo: String,
+    pub tipo: String,
+    pub orden_origen_id: Option<u64>,
+    pub motivo: Option<String>,
+    pub pago_vuelta: String,
     pub pedido_id: u64,
     pub pedido_codigo: String,
     pub cliente_usuario_id: Option<u64>,
@@ -37,7 +41,8 @@ pub struct FilaOrden {
     pub actualizado_en: Option<DateTime<Utc>>,
 }
 
-const SELECT_ORDEN: &str = "SELECT id, codigo, pedido_id, pedido_codigo, cliente_usuario_id, \
+const SELECT_ORDEN: &str = "SELECT id, codigo, CAST(tipo AS CHAR) AS tipo, orden_origen_id, \
+     motivo, CAST(pago_vuelta AS CHAR) AS pago_vuelta, pedido_id, pedido_codigo, cliente_usuario_id, \
      CAST(origen AS CHAR) AS origen, almacen_id, unidades, destinatario, linea1, linea2, \
      codigo_postal, localidad, provincia, pais, plazo_entrega, CAST(estado AS CHAR) AS estado, \
      creado_en, actualizado_en FROM envios_orden";
@@ -45,6 +50,10 @@ const SELECT_ORDEN: &str = "SELECT id, codigo, pedido_id, pedido_codigo, cliente
 /// Datos de una orden nueva ya comprobados.
 #[derive(Debug, Clone)]
 pub struct DatosOrden<'a> {
+    pub tipo: &'a str,
+    pub orden_origen_id: Option<u64>,
+    pub motivo: Option<&'a str>,
+    pub pago_vuelta: &'a str,
     pub pedido_id: u64,
     pub pedido_codigo: &'a str,
     pub cliente_usuario_id: Option<u64>,
@@ -67,12 +76,17 @@ pub async fn crear_orden(
     // Código provisional único y, ya con el id, el definitivo (como en pedidos).
     let r = sqlx::query(
         "INSERT INTO envios_orden \
-         (codigo, pedido_id, pedido_codigo, cliente_usuario_id, origen, almacen_id, unidades, \
+         (codigo, tipo, orden_origen_id, motivo, pago_vuelta, pedido_id, pedido_codigo, \
+          cliente_usuario_id, origen, almacen_id, unidades, \
           destinatario, linea1, linea2, codigo_postal, localidad, provincia, pais, \
           direccion_destino_id, plazo_entrega, estado, creado_en, creado_por) \
          VALUES (CONCAT('~', LEFT(REPLACE(UUID(), '-', ''), 19)), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \
-                 ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(3), ?)",
+                 ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(3), ?)",
     )
+    .bind(datos.tipo)
+    .bind(datos.orden_origen_id)
+    .bind(datos.motivo)
+    .bind(datos.pago_vuelta)
     .bind(datos.pedido_id)
     .bind(datos.pedido_codigo)
     .bind(datos.cliente_usuario_id)
@@ -98,7 +112,9 @@ pub async fn crear_orden(
             .bind(id)
             .fetch_one(&mut *conexion)
             .await?;
-    let codigo = crate::dominio::codigo_orden(chrono::Datelike::year(&creado_en), id);
+    let tipo = crate::dominio::TipoOrden::desde_texto(datos.tipo)
+        .unwrap_or(crate::dominio::TipoOrden::Entrega);
+    let codigo = crate::dominio::codigo_de_tipo(tipo, chrono::Datelike::year(&creado_en), id);
     sqlx::query("UPDATE envios_orden SET codigo = ? WHERE id = ?")
         .bind(&codigo)
         .bind(id)
@@ -125,31 +141,42 @@ pub async fn orden_por_id(
         .await?)
 }
 
-/// La orden más reciente de un pedido, por el id del pedido.
+/// La orden más reciente de un tipo (`entrega` o `devolucion`) de un pedido; con `bloquear`, la
+/// fila queda bloqueada hasta el final de la transacción.
 pub async fn ultima_orden_de_pedido(
     conexion: &mut MySqlConnection,
     pedido_id: u64,
+    tipo: &str,
+    bloquear: bool,
 ) -> Resultado<Option<FilaOrden>> {
     let mut consulta = QueryBuilder::new(SELECT_ORDEN);
     consulta
         .push(" WHERE pedido_id = ")
         .push_bind(pedido_id)
+        .push(" AND tipo = ")
+        .push_bind(tipo.to_string())
         .push(" ORDER BY id DESC LIMIT 1");
+    if bloquear {
+        consulta.push(" FOR UPDATE");
+    }
     Ok(consulta
         .build_query_as::<FilaOrden>()
         .fetch_optional(conexion)
         .await?)
 }
 
-/// La orden más reciente de un pedido, por su número (`PED-2026-000123`).
+/// La orden más reciente de un tipo de un pedido, por su número (`PED-2026-000123`).
 pub async fn ultima_orden_por_numero_pedido(
     conexion: &mut MySqlConnection,
     numero: &str,
+    tipo: &str,
 ) -> Resultado<Option<FilaOrden>> {
     let mut consulta = QueryBuilder::new(SELECT_ORDEN);
     consulta
         .push(" WHERE pedido_codigo = ")
         .push_bind(numero.to_string())
+        .push(" AND tipo = ")
+        .push_bind(tipo.to_string())
         .push(" ORDER BY id DESC LIMIT 1");
     Ok(consulta
         .build_query_as::<FilaOrden>()
@@ -157,7 +184,7 @@ pub async fn ultima_orden_por_numero_pedido(
         .await?)
 }
 
-/// Las órdenes de varios pedidos, de la más antigua a la más reciente.
+/// Las órdenes de varios pedidos (de los dos tipos), de la más antigua a la más reciente.
 pub async fn ordenes_de_pedidos(
     conexion: &mut MySqlConnection,
     pedidos: &[u64],
@@ -181,6 +208,7 @@ pub async fn ordenes_de_pedidos(
 /// Filtros del listado de órdenes.
 #[derive(Debug, Clone, Default)]
 pub struct FiltroOrdenes<'a> {
+    pub tipo: Option<&'a str>,
     pub estado: Option<&'a str>,
     /// Patrón `LIKE` ya escapado: busca en el código de la orden, el número de pedido, el
     /// destinatario, la localidad y el código postal.
@@ -191,6 +219,9 @@ pub struct FiltroOrdenes<'a> {
 
 fn condiciones_ordenes(consulta: &mut QueryBuilder<sqlx::MySql>, filtro: &FiltroOrdenes<'_>) {
     consulta.push(" WHERE 1 = 1");
+    if let Some(tipo) = filtro.tipo {
+        consulta.push(" AND tipo = ").push_bind(tipo.to_string());
+    }
     if let Some(estado) = filtro.estado {
         consulta
             .push(" AND estado = ")

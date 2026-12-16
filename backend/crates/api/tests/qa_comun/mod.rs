@@ -159,6 +159,12 @@ impl Entorno {
                  JOIN ident_usuario u ON u.id = o.creado_por WHERE u.login LIKE ?",
                 interno.as_str(),
             ),
+            // Primero las devoluciones: apuntan a su orden de entrega.
+            (
+                "DELETE o FROM envios_orden o JOIN ident_usuario u ON u.id = o.creado_por \
+                 WHERE o.tipo = 'devolucion' AND u.login LIKE ?",
+                interno.as_str(),
+            ),
             (
                 "DELETE o FROM envios_orden o JOIN ident_usuario u ON u.id = o.creado_por \
                  WHERE u.login LIKE ?",

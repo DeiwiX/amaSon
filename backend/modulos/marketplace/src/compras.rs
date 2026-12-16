@@ -17,10 +17,11 @@
 //!   amaSón. Las unidades no se reservan ni se descuentan: eso llegará con la preparación en el
 //!   almacén **[PROVISIONAL · PI-120, HU-19]**.
 //! - «Mis compras» muestra los pedidos del canal `marketplace` del cliente con el estado de su
-//!   orden de envío (RF-144, RF-26).
+//!   orden de envío (RF-144, RF-26) y, si la hay, de su devolución, con el último día para
+//!   pedirla ([`crate::devoluciones`], **[PROVISIONAL · PI-112]**).
 
 use chrono::{NaiveDate, Utc};
-use envios::interfaz::{DatosRecogida, DireccionDestino, NuevaOrden, Origen};
+use envios::interfaz::{DatosRecogida, DireccionDestino, NuevaOrden, Origen, TipoOrden};
 use ident::interfaz;
 use ident::permisos::Sujeto;
 use nucleo::auditoria::{self, Accion, Apunte};
@@ -82,6 +83,15 @@ pub struct Compra {
     /// `recogida`, `en_transito`, `en_reparto`, `entregada`, `incidencia` o `cancelada`).
     pub estado_envio: Option<String>,
     pub plazo_entrega: Option<NaiveDate>,
+    /// Devolución más reciente del pedido (`DEV-…`), si la hay.
+    pub devolucion_codigo: Option<String>,
+    /// Estado de esa devolución (`recibida`, `recogida_pendiente`, `recogida`, `en_transito`,
+    /// `en_centro`, `devuelta`, `incidencia` o `cancelada`).
+    pub estado_devolucion: Option<String>,
+    /// Último día para pedir la devolución, si ya se entregó (RF-78, PI-55).
+    pub devolver_hasta: Option<NaiveDate>,
+    /// Si hoy se puede pedir la devolución: entregado, dentro de plazo y sin otra en curso.
+    pub puede_devolver: bool,
 }
 
 /// Página y filtro de «Mis compras».
@@ -192,7 +202,8 @@ impl ServicioMarketplace {
         let origen = dominio::origen_de_la_orden(origenes);
         let origen = Origen::desde_texto(origen).unwrap_or(Origen::AlmacenPropio);
         let almacen_id = match origen {
-            Origen::Vendedor => None,
+            // Una compra nunca sale del cliente: eso solo lo hacen las devoluciones.
+            Origen::Vendedor | Origen::Cliente => None,
             Origen::AlmacenPropio => match dominio::almacen_que_cubre(&necesidades) {
                 Some(a) => Some(a),
                 // [PROVISIONAL · PI-120, HU-19] Ningún almacén tiene él solo toda la mercancía (o
@@ -256,7 +267,7 @@ impl ServicioMarketplace {
             vendedores.push((proveedor, domicilio, *unidades));
         }
         let recogidas: Vec<DatosRecogida<'_>> = match origen {
-            Origen::AlmacenPropio => Vec::new(),
+            Origen::AlmacenPropio | Origen::Cliente => Vec::new(),
             Origen::Vendedor => vendedores
                 .iter()
                 .map(|(p, d, unidades)| DatosRecogida {
@@ -367,10 +378,23 @@ impl ServicioMarketplace {
         .await?;
         let ids: Vec<u64> = pedidos.iter().map(|p| p.id).collect();
         let ordenes = envios::interfaz::estados_por_pedidos(&mut conexion, &ids).await?;
+        let dias = crate::devoluciones::dias_de_devolucion(&mut conexion).await?;
+        let hoy = Utc::now().date_naive();
         let datos = pedidos
             .into_iter()
             .map(|p| {
-                let orden = ordenes.iter().find(|o| o.pedido_id == p.id);
+                let de_tipo = |tipo| {
+                    ordenes
+                        .iter()
+                        .find(|o| o.pedido_id == p.id && o.tipo == tipo)
+                };
+                let orden = de_tipo(TipoOrden::Entrega);
+                let devolucion = de_tipo(TipoOrden::Devolucion);
+                let devolver_hasta = orden
+                    .and_then(envios::interfaz::EstadoDeOrden::entregada_en)
+                    .map(|e| dominio::devolver_hasta(e.date_naive(), dias));
+                let devolucion_viva =
+                    devolucion.is_some_and(|d| d.estado != envios::interfaz::Estado::Cancelada);
                 Compra {
                     pedido_id: p.id,
                     pedido_codigo: p.codigo,
@@ -381,6 +405,10 @@ impl ServicioMarketplace {
                     orden_codigo: orden.map(|o| o.codigo.clone()),
                     estado_envio: orden.map(|o| o.estado.como_texto().to_string()),
                     plazo_entrega: orden.map(|o| o.plazo_entrega),
+                    devolucion_codigo: devolucion.map(|d| d.codigo.clone()),
+                    estado_devolucion: devolucion.map(|d| d.estado.como_texto().to_string()),
+                    puede_devolver: !devolucion_viva && devolver_hasta.is_some_and(|h| hoy <= h),
+                    devolver_hasta,
                 }
             })
             .collect();

@@ -152,3 +152,32 @@ pub async fn pedidos_de_cliente(
     .await?;
     Ok((resumenes(conexion, filas).await?, total))
 }
+
+/// Datos mínimos de un pedido para otros módulos.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PedidoBreve {
+    pub id: u64,
+    /// `PED-2026-000123`.
+    pub codigo: String,
+    pub cliente_id: u64,
+    /// `marketplace`, `telefono`...
+    pub canal: String,
+    pub estado: String,
+}
+
+/// Un pedido por su identificador. El Marketplace lo usa para comprobar que una devolución es
+/// de un pedido del cliente que la pide (RF-73).
+pub async fn pedido(
+    conexion: &mut MySqlConnection,
+    pedido_id: u64,
+) -> Resultado<Option<PedidoBreve>> {
+    Ok(repo::pedido_por_id(conexion, pedido_id, false)
+        .await?
+        .map(|f| PedidoBreve {
+            id: f.id,
+            codigo: f.codigo,
+            cliente_id: f.cliente_id,
+            canal: f.canal,
+            estado: f.estado,
+        }))
+}

@@ -47,7 +47,7 @@ impl ServicioEnvios {
             return Err(no_encontrado());
         }
         let mut conexion = self.pool.acquire().await?;
-        let fila = repo::ultima_orden_por_numero_pedido(&mut conexion, &numero)
+        let fila = repo::ultima_orden_por_numero_pedido(&mut conexion, &numero, "entrega")
             .await?
             .ok_or_else(no_encontrado)?;
         let eventos = repo::eventos_de_orden(&mut conexion, fila.id)

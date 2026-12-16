@@ -8,7 +8,7 @@
 use axum::extract::{Path, State};
 use axum::routing::{get, post};
 use axum::{Json, Router, handler::Handler, middleware};
-use envios::dominio::{DestinoValido, EstadoOrden, Origen, Recorrido};
+use envios::dominio::{DestinoValido, EstadoOrden, Origen, Recorrido, TipoOrden};
 use envios::ordenes::{EventoOrden, FichaOrden, FiltroOrdenes, Orden, Recogida};
 use envios::seguimiento::SeguimientoPublico;
 use envios::servicio::ServicioEnvios;
@@ -55,8 +55,9 @@ fn instante(t: chrono::DateTime<chrono::Utc>) -> String {
 
 /// Estado de una orden de envío. Desde un almacén propio: `recibida` → `en_preparacion` →
 /// `en_transito` → `en_reparto` → `entregada`; desde el vendedor: `recibida` →
-/// `recogida_pendiente` → `recogida` → `en_transito` → `en_reparto` → `entregada`; además
-/// `incidencia` y `cancelada` (**[PROVISIONAL] PI-120, PI-122**).
+/// `recogida_pendiente` → `recogida` → `en_transito` → `en_reparto` → `entregada`; una
+/// devolución: `recibida` → `recogida_pendiente` → `recogida` → `en_transito` → `en_centro` →
+/// `devuelta`; además `incidencia` y `cancelada` (**[PROVISIONAL] PI-112, PI-120, PI-122**).
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum EstadoOrdenApi {
@@ -67,6 +68,8 @@ pub enum EstadoOrdenApi {
     EnTransito,
     EnReparto,
     Entregada,
+    EnCentro,
+    Devuelta,
     Incidencia,
     Cancelada,
 }
@@ -81,6 +84,8 @@ impl From<EstadoOrdenApi> for EstadoOrden {
             EstadoOrdenApi::EnTransito => EstadoOrden::EnTransito,
             EstadoOrdenApi::EnReparto => EstadoOrden::EnReparto,
             EstadoOrdenApi::Entregada => EstadoOrden::Entregada,
+            EstadoOrdenApi::EnCentro => EstadoOrden::EnCentro,
+            EstadoOrdenApi::Devuelta => EstadoOrden::Devuelta,
             EstadoOrdenApi::Incidencia => EstadoOrden::Incidencia,
             EstadoOrdenApi::Cancelada => EstadoOrden::Cancelada,
         }
@@ -97,6 +102,8 @@ impl From<EstadoOrden> for EstadoOrdenApi {
             EstadoOrden::EnTransito => EstadoOrdenApi::EnTransito,
             EstadoOrden::EnReparto => EstadoOrdenApi::EnReparto,
             EstadoOrden::Entregada => EstadoOrdenApi::Entregada,
+            EstadoOrden::EnCentro => EstadoOrdenApi::EnCentro,
+            EstadoOrden::Devuelta => EstadoOrdenApi::Devuelta,
             EstadoOrden::Incidencia => EstadoOrdenApi::Incidencia,
             EstadoOrden::Cancelada => EstadoOrdenApi::Cancelada,
         }
@@ -109,6 +116,8 @@ impl From<EstadoOrden> for EstadoOrdenApi {
 pub enum OrigenApi {
     AlmacenPropio,
     Vendedor,
+    /// Devolución: la mercancía sale de casa del comprador (**[PROVISIONAL] PI-112**).
+    Cliente,
 }
 
 impl From<Origen> for OrigenApi {
@@ -116,16 +125,45 @@ impl From<Origen> for OrigenApi {
         match o {
             Origen::AlmacenPropio => OrigenApi::AlmacenPropio,
             Origen::Vendedor => OrigenApi::Vendedor,
+            Origen::Cliente => OrigenApi::Cliente,
         }
     }
 }
 
-/// Recorrido de la orden: `desde_almacen` o `desde_vendedor` (**[PROVISIONAL] PI-120**).
+/// Recorrido de la orden: `desde_almacen`, `desde_vendedor` o `devolucion`
+/// (**[PROVISIONAL] PI-112, PI-120**).
 #[derive(Debug, Clone, Copy, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum RecorridoApi {
     DesdeAlmacen,
     DesdeVendedor,
+    Devolucion,
+}
+
+/// Entrega al comprador o devolución (RF-73, **[PROVISIONAL] PI-112**).
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum TipoOrdenApi {
+    Entrega,
+    Devolucion,
+}
+
+impl From<TipoOrdenApi> for TipoOrden {
+    fn from(t: TipoOrdenApi) -> Self {
+        match t {
+            TipoOrdenApi::Entrega => TipoOrden::Entrega,
+            TipoOrdenApi::Devolucion => TipoOrden::Devolucion,
+        }
+    }
+}
+
+impl From<TipoOrden> for TipoOrdenApi {
+    fn from(t: TipoOrden) -> Self {
+        match t {
+            TipoOrden::Entrega => TipoOrdenApi::Entrega,
+            TipoOrden::Devolucion => TipoOrdenApi::Devolucion,
+        }
+    }
 }
 
 impl From<Recorrido> for RecorridoApi {
@@ -133,6 +171,7 @@ impl From<Recorrido> for RecorridoApi {
         match r {
             Recorrido::DesdeAlmacen => RecorridoApi::DesdeAlmacen,
             Recorrido::DesdeVendedor => RecorridoApi::DesdeVendedor,
+            Recorrido::Devolucion => RecorridoApi::Devolucion,
         }
     }
 }
@@ -149,6 +188,8 @@ pub struct ConsultaOrdenes {
     pub pagina: Option<u32>,
     /// Elementos por página, entre 1 y 200. Por defecto, 50.
     pub tam: Option<u32>,
+    /// Solo entregas o solo devoluciones.
+    pub tipo: Option<TipoOrdenApi>,
     pub estado: Option<EstadoOrdenApi>,
     /// Texto contenido en el código de la orden, el número de pedido, el destinatario, la
     /// localidad o el código postal.
@@ -187,8 +228,16 @@ impl From<DestinoValido> for DestinoApi {
 pub struct OrdenListado {
     /// Identificador, como texto.
     pub id: String,
-    /// `ENV-2026-000123`.
+    /// `ENV-2026-000123` (entrega) o `DEV-2026-000123` (devolución).
     pub codigo: String,
+    pub tipo: TipoOrdenApi,
+    /// En una devolución, la orden de entrega de la que sale, como texto.
+    pub orden_origen_id: Option<String>,
+    /// Motivo que dio el comprador al pedir la devolución.
+    pub motivo: Option<String>,
+    /// Pago del envío de vuelta (RF-57): `no_aplica`, `pendiente` o `simulado` (marcado como
+    /// pagado sin cobro real, **[PROVISIONAL] PI-112**, RN-03).
+    pub pago_vuelta: String,
     /// Pedido comercial que la origina, como texto (RN-22).
     pub pedido_id: String,
     /// `PED-2026-000123`.
@@ -216,6 +265,10 @@ impl From<Orden> for OrdenListado {
         Self {
             id: o.id.to_string(),
             codigo: o.codigo,
+            tipo: o.tipo.into(),
+            orden_origen_id: o.orden_origen_id.map(|i| i.to_string()),
+            motivo: o.motivo,
+            pago_vuelta: o.pago_vuelta,
             pedido_id: o.pedido_id.to_string(),
             pedido_codigo: o.pedido_codigo,
             origen: o.origen.into(),
@@ -408,6 +461,7 @@ pub async fn listar_ordenes(
         .listar_ordenes(
             &actual.sesion.sujeto,
             &FiltroOrdenes {
+                tipo: consulta.tipo.map(Into::into),
                 estado: consulta.estado.map(Into::into),
                 q: consulta.q.as_deref(),
                 pagina: consulta.pagina.unwrap_or(1),

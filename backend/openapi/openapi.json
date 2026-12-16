@@ -1563,6 +1563,15 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "name": "origen_stock",
+            "in": "query",
+            "description": "Solo los de este origen: `almacen_propio` o `vendedor`. [PROVISIONAL · PI-120]",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -7489,6 +7498,15 @@
             }
           },
           {
+            "name": "tipo",
+            "in": "query",
+            "description": "Solo entregas o solo devoluciones.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/TipoOrdenApi"
+            }
+          },
+          {
             "name": "estado",
             "in": "query",
             "required": false,
@@ -7663,7 +7681,7 @@
         "tags": [
           "envios"
         ],
-        "summary": "Pasa una orden de envío a otro estado (permiso `envios.ordenes_gestionar`) y avisa al\ncliente si tiene cuenta (HU-20, **[PROVISIONAL] PI-122**). Devuelve la ficha actualizada.",
+        "summary": "Pasa una orden de envío a otro estado (permiso `envios.ordenes_gestionar`) y deja el aviso\npara el Marketplace, que avisa al comprador (HU-20, **[PROVISIONAL] PI-122**). Devuelve la\nficha actualizada.",
         "operationId": "cambiar_estado_orden",
         "parameters": [
           {
@@ -10203,6 +10221,106 @@
         ]
       }
     },
+    "/api/v1/marketplace/compras/{pedido_id}/devolucion": {
+      "post": {
+        "tags": [
+          "marketplace"
+        ],
+        "summary": "Pide la devolución de una compra propia ya entregada (permiso `marketplace.comprar`; RF-73,\nRF-75, RF-78) **[PROVISIONAL · PI-112]**. Dentro del plazo del parámetro\n`marketplace.plazo_devolucion_dias` (14 días por defecto) contado desde la entrega. Crea la\norden de vuelta en Logística, con el envío de vuelta marcado como pagado sin cobro real.",
+        "operationId": "solicitar_devolucion",
+        "parameters": [
+          {
+            "name": "pedido_id",
+            "in": "path",
+            "description": "Pedido que se devuelve",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionDevolucion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Devolución pedida: orden de vuelta creada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DevolucionPedidaApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El pedido no existe o no es tuyo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No entregado, fuera de plazo, ya devuelto o sin centro logístico",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Motivo demasiado largo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/marketplace/escaparate": {
       "get": {
         "tags": [
@@ -10308,6 +10426,89 @@
           },
           "404": {
             "description": "No existe o no está a la venta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplace/logistica/avisos": {
+      "post": {
+        "tags": [
+          "marketplace"
+        ],
+        "summary": "Recibe un aviso de Logística (RF-144, RL2 §4, §7.4) **[PROVISIONAL · PI-122]**.",
+        "description": "No pide sesión: lo autentica la firma HMAC-SHA256 del cuerpo con la clave compartida\n(`X-Amason-Firma: sha256=…`). Esquema del cuerpo en `envios::avisos`. Si el comprador tiene\ncuenta, recibe un aviso en la aplicación. Repetir un aviso ya atendido no hace nada (200).",
+        "operationId": "recibir_aviso_logistica",
+        "parameters": [
+          {
+            "name": "X-Amason-Aviso",
+            "in": "header",
+            "description": "Número del aviso",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Amason-Firma",
+            "in": "header",
+            "description": "`sha256=` y la firma HMAC-SHA256 del cuerpo en hexadecimal",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Aviso de Logística, versión 1",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Aviso atendido (o ya atendido antes)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AvisoAtendidoApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin firma o firma no válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Cuerpo que no sigue el esquema",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "El servidor no tiene clave para comprobar firmas",
             "content": {
               "application/json": {
                 "schema": {
@@ -16755,6 +16956,7 @@
           "impuesto",
           "porcentaje_impuesto",
           "gestiona_stock",
+          "origen_stock",
           "estado",
           "fecha_alta",
           "proveedores"
@@ -16839,6 +17041,10 @@
           "nombre": {
             "type": "string"
           },
+          "origen_stock": {
+            "type": "string",
+            "description": "Dónde está la mercancía: `almacen_propio` o `vendedor` (HU-21, RL2 §5). [PROVISIONAL · PI-120]"
+          },
           "peso_g": {
             "type": [
               "integer",
@@ -16884,6 +17090,7 @@
           "impuesto",
           "porcentaje_impuesto",
           "gestiona_stock",
+          "origen_stock",
           "estado"
         ],
         "properties": {
@@ -16920,6 +17127,10 @@
           },
           "nombre": {
             "type": "string"
+          },
+          "origen_stock": {
+            "type": "string",
+            "description": "Dónde está la mercancía: `almacen_propio` o `vendedor` (HU-21, RL2 §5). [PROVISIONAL · PI-120]"
           },
           "porcentaje_impuesto": {
             "type": "number",
@@ -17144,6 +17355,19 @@
           },
           "titulo": {
             "type": "string"
+          }
+        }
+      },
+      "AvisoAtendidoApi": {
+        "type": "object",
+        "description": "Respuesta a un aviso de Logística.",
+        "required": [
+          "nuevo"
+        ],
+        "properties": {
+          "nuevo": {
+            "type": "boolean",
+            "description": "`false` si ya se había atendido antes (Logística lo ha repetido)."
           }
         }
       },
@@ -17473,15 +17697,38 @@
           "pedido_codigo",
           "momento",
           "numero_lineas",
-          "total"
+          "total",
+          "puede_devolver"
         ],
         "properties": {
+          "devolucion_codigo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Devolución más reciente del pedido, si la hay [PROVISIONAL · PI-112].",
+            "example": "DEV-2026-000045"
+          },
+          "devolver_hasta": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Último día para pedir la devolución (AAAA-MM-DD), si ya se entregó (RF-78, PI-55)."
+          },
+          "estado_devolucion": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Estado de esa devolución: `recibida`, `recogida_pendiente`, `recogida`, `en_transito`,\n`en_centro`, `devuelta`, `incidencia` o `cancelada`."
+          },
           "estado_envio": {
             "type": [
               "string",
               "null"
             ],
-            "description": "Estado de la orden de envío: `recibida`, `en_preparacion`, `en_transito`, `en_reparto`,\n`entregada`, `incidencia` o `cancelada`."
+            "description": "Estado de la orden de envío: `recibida`, `en_preparacion`, `recogida_pendiente`,\n`recogida`, `en_transito`, `en_reparto`, `entregada`, `incidencia` o `cancelada`."
           },
           "momento": {
             "type": "string",
@@ -17509,6 +17756,10 @@
               "null"
             ],
             "description": "Fecha de entrega comprometida (AAAA-MM-DD)."
+          },
+          "puede_devolver": {
+            "type": "boolean",
+            "description": "Si hoy se puede pedir la devolución."
           },
           "total": {
             "$ref": "#/components/schemas/ImporteApi",
@@ -17725,6 +17976,38 @@
           },
           "localidad": {
             "type": "string"
+          }
+        }
+      },
+      "DevolucionPedidaApi": {
+        "type": "object",
+        "description": "Devolución pedida: orden de vuelta creada en Logística.",
+        "required": [
+          "pedido_id",
+          "pedido_codigo",
+          "devolucion_codigo",
+          "plazo_entrega",
+          "pago_vuelta"
+        ],
+        "properties": {
+          "devolucion_codigo": {
+            "type": "string",
+            "example": "DEV-2026-000045"
+          },
+          "pago_vuelta": {
+            "type": "string",
+            "description": "Pago del envío de vuelta: `simulado`, marcado como pagado sin cobro real\n[PROVISIONAL · PI-112]."
+          },
+          "pedido_codigo": {
+            "type": "string",
+            "example": "PED-2026-000123"
+          },
+          "pedido_id": {
+            "type": "string"
+          },
+          "plazo_entrega": {
+            "type": "string",
+            "description": "Fecha comprometida para tenerla de vuelta en el centro logístico (AAAA-MM-DD)."
           }
         }
       },
@@ -18167,13 +18450,17 @@
       },
       "EstadoOrdenApi": {
         "type": "string",
-        "description": "Estado de una orden de envío. Camino normal: `recibida` → `en_preparacion` → `en_transito` →\n`en_reparto` → `entregada`; además `incidencia` y `cancelada` (**[PROVISIONAL] PI-122**).",
+        "description": "Estado de una orden de envío. Desde un almacén propio: `recibida` → `en_preparacion` →\n`en_transito` → `en_reparto` → `entregada`; desde el vendedor: `recibida` →\n`recogida_pendiente` → `recogida` → `en_transito` → `en_reparto` → `entregada`; una\ndevolución: `recibida` → `recogida_pendiente` → `recogida` → `en_transito` → `en_centro` →\n`devuelta`; además `incidencia` y `cancelada` (**[PROVISIONAL] PI-112, PI-120, PI-122**).",
         "enum": [
           "recibida",
           "en_preparacion",
+          "recogida_pendiente",
+          "recogida",
           "en_transito",
           "en_reparto",
           "entregada",
+          "en_centro",
+          "devuelta",
           "incidencia",
           "cancelada"
         ]
@@ -18296,6 +18583,8 @@
           {
             "type": "object",
             "required": [
+              "recogidas",
+              "siguientes",
               "eventos"
             ],
             "properties": {
@@ -18304,6 +18593,20 @@
                 "items": {
                   "$ref": "#/components/schemas/EventoOrdenApi"
                 }
+              },
+              "recogidas": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RecogidaApi"
+                },
+                "description": "Dónde recoger la mercancía; vacío si sale de un almacén propio."
+              },
+              "siguientes": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/EstadoOrdenApi"
+                },
+                "description": "Estados a los que puede pasar ahora, el paso siguiente primero; vacío si está cerrada."
               }
             }
           }
@@ -19104,9 +19407,13 @@
         "required": [
           "id",
           "codigo",
+          "tipo",
+          "pago_vuelta",
           "pedido_id",
           "pedido_codigo",
           "origen",
+          "recorrido",
+          "pasos",
           "unidades",
           "destino",
           "plazo_entrega",
@@ -19128,7 +19435,7 @@
           },
           "codigo": {
             "type": "string",
-            "description": "`ENV-2026-000123`."
+            "description": "`ENV-2026-000123` (entrega) o `DEV-2026-000123` (devolución)."
           },
           "creada_en": {
             "type": "string",
@@ -19144,8 +19451,33 @@
             "type": "string",
             "description": "Identificador, como texto."
           },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Motivo que dio el comprador al pedir la devolución."
+          },
+          "orden_origen_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "En una devolución, la orden de entrega de la que sale, como texto."
+          },
           "origen": {
             "$ref": "#/components/schemas/OrigenApi"
+          },
+          "pago_vuelta": {
+            "type": "string",
+            "description": "Pago del envío de vuelta (RF-57): `no_aplica`, `pendiente` o `simulado` (marcado como\npagado sin cobro real, **[PROVISIONAL] PI-112**, RN-03)."
+          },
+          "pasos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EstadoOrdenApi"
+            },
+            "description": "Estados del recorrido, del primero al último (sin incidencia ni cancelación)."
           },
           "pedido_codigo": {
             "type": "string",
@@ -19160,6 +19492,12 @@
             "description": "Fecha comprometida de entrega (AAAA-MM-DD).",
             "example": "2026-12-18"
           },
+          "recorrido": {
+            "$ref": "#/components/schemas/RecorridoApi"
+          },
+          "tipo": {
+            "$ref": "#/components/schemas/TipoOrdenApi"
+          },
           "unidades": {
             "type": "integer",
             "format": "int32",
@@ -19169,10 +19507,11 @@
       },
       "OrigenApi": {
         "type": "string",
-        "description": "De dónde sale la mercancía (**[PROVISIONAL] PI-120**: solo se guarda y se muestra).",
+        "description": "De dónde sale la mercancía; decide el recorrido (**[PROVISIONAL] PI-120**).",
         "enum": [
           "almacen_propio",
-          "vendedor"
+          "vendedor",
+          "cliente"
         ]
       },
       "PaginaAlertas": {
@@ -20740,6 +21079,19 @@
           }
         }
       },
+      "PeticionDevolucion": {
+        "type": "object",
+        "description": "Petición de devolución.",
+        "properties": {
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Motivo, opcional (hasta 500 caracteres)."
+          }
+        }
+      },
       "PeticionEnviar": {
         "type": "object",
         "description": "Correo que se quiere enviar.",
@@ -21013,6 +21365,13 @@
               "string",
               "null"
             ]
+          },
+          "origen_stock": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Dónde está la mercancía: `almacen_propio` o `vendedor` (HU-21, RL2 §5). [PROVISIONAL · PI-120]"
           },
           "peso_g": {
             "type": [
@@ -21758,6 +22117,14 @@
           },
           "nombre": {
             "type": "string"
+          },
+          "origen_stock": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Dónde está la mercancía: `almacen_propio` o `vendedor`; por defecto, `almacen_propio` (HU-21, RL2 §5). [PROVISIONAL · PI-120]",
+            "example": "almacen_propio"
           },
           "peso_g": {
             "type": [
@@ -22871,6 +23238,47 @@
           }
         }
       },
+      "RecogidaApi": {
+        "type": "object",
+        "description": "Sitio donde Logística recoge la mercancía que custodia el vendedor (**[PROVISIONAL]\nPI-119, PI-120**).",
+        "required": [
+          "direccion",
+          "unidades"
+        ],
+        "properties": {
+          "direccion": {
+            "$ref": "#/components/schemas/DestinoApi",
+            "description": "En `destinatario`, quién entrega la mercancía."
+          },
+          "proveedor_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Vendedor (por ahora, el proveedor preferente del artículo), como texto."
+          },
+          "telefono": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "unidades": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "RecorridoApi": {
+        "type": "string",
+        "description": "Recorrido de la orden: `desde_almacen`, `desde_vendedor` o `devolucion`\n(**[PROVISIONAL] PI-112, PI-120**).",
+        "enum": [
+          "desde_almacen",
+          "desde_vendedor",
+          "devolucion"
+        ]
+      },
       "ReferenciaApi": {
         "type": "object",
         "description": "Registro al que se refiere el aviso, para abrirlo desde él.",
@@ -23194,6 +23602,7 @@
           "numero_pedido",
           "orden_codigo",
           "estado",
+          "pasos",
           "destino",
           "plazo_entrega",
           "eventos"
@@ -23219,6 +23628,13 @@
           "orden_codigo": {
             "type": "string",
             "description": "`ENV-2026-000123`."
+          },
+          "pasos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EstadoOrdenApi"
+            },
+            "description": "Estados del recorrido de la orden, del primero al último, para dibujar el camino."
           },
           "plazo_entrega": {
             "type": "string",
@@ -23494,6 +23910,14 @@
           "devolucion",
           "inventario",
           "merma"
+        ]
+      },
+      "TipoOrdenApi": {
+        "type": "string",
+        "description": "Entrega al comprador o devolución (RF-73, **[PROVISIONAL] PI-112**).",
+        "enum": [
+          "entrega",
+          "devolucion"
         ]
       },
       "TipoSesionApi": {

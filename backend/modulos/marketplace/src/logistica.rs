@@ -32,6 +32,8 @@ const ENTIDAD_PEDIDO: &str = "pedidos_pedido";
 pub struct AvisoLogistica {
     pub id: u64,
     pub tipo: String,
+    /// `true` si la orden es una devolución (campo `tipo_orden`; sin él, es una entrega).
+    pub es_devolucion: bool,
     pub orden_codigo: String,
     pub pedido_id: u64,
     pub pedido_codigo: String,
@@ -76,6 +78,7 @@ impl AvisoLogistica {
         Ok(Self {
             id: numero(&v, "id")?,
             tipo: texto(&v, "tipo")?.to_string(),
+            es_devolucion: datos.get("tipo_orden").and_then(Value::as_str) == Some("devolucion"),
             orden_codigo: texto(datos, "orden_codigo")?.to_string(),
             pedido_id: numero(datos, "pedido_id")?,
             pedido_codigo: texto(datos, "pedido_codigo")?.to_string(),
@@ -114,15 +117,31 @@ impl ServicioMarketplace {
             && let Some(cliente) = aviso.cliente_usuario_id
             && interfaz::usuario_activo(&mut tx, cliente).await?
         {
-            let titulo = format!(
-                "Tu pedido {}: {}",
-                aviso.pedido_codigo,
-                aviso.estado_nombre.to_lowercase()
-            );
-            let cuerpo = format!(
-                "La orden de envío {} ha pasado a «{}».",
-                aviso.orden_codigo, aviso.estado_nombre
-            );
+            let (titulo, cuerpo) = if aviso.es_devolucion {
+                (
+                    format!(
+                        "Devolución del pedido {}: {}",
+                        aviso.pedido_codigo,
+                        aviso.estado_nombre.to_lowercase()
+                    ),
+                    format!(
+                        "La devolución {} ha pasado a «{}».",
+                        aviso.orden_codigo, aviso.estado_nombre
+                    ),
+                )
+            } else {
+                (
+                    format!(
+                        "Tu pedido {}: {}",
+                        aviso.pedido_codigo,
+                        aviso.estado_nombre.to_lowercase()
+                    ),
+                    format!(
+                        "La orden de envío {} ha pasado a «{}».",
+                        aviso.orden_codigo, aviso.estado_nombre
+                    ),
+                )
+            };
             let nuevo = notif::interfaz::NuevoAviso::new(EVENTO_ESTADO_ENVIO, &titulo)
                 .con_cuerpo(&cuerpo)
                 .sobre(ENTIDAD_PEDIDO, aviso.pedido_id);
@@ -154,6 +173,16 @@ mod pruebas {
         assert_eq!(a.id, 42);
         assert_eq!(a.cliente_usuario_id, Some(15));
         assert_eq!(a.estado, "en_reparto");
+        assert!(!a.es_devolucion);
+        let devolucion = AVISO.replace(
+            "\"recorrido\":\"desde_almacen\"",
+            "\"tipo_orden\":\"devolucion\",\"recorrido\":\"devolucion\"",
+        );
+        assert!(
+            AvisoLogistica::desde_json(&devolucion)
+                .expect("válido")
+                .es_devolucion
+        );
     }
 
     #[test]
