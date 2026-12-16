@@ -363,7 +363,7 @@ Necesitas Rust estable ([rustup](https://rustup.rs)) y, para los servicios auxil
 | `cargo test --workspace` | Pruebas |
 | `cargo fmt --all` y `cargo clippy --workspace --all-targets -- -D warnings` | Formato y lint, como en CI |
 
-Comprueba que funciona con `curl http://127.0.0.1:8080/api/v1/salud`.
+Comprueba que funciona con `curl http://127.0.0.1:8080/api/v1/salud` (con `?bd=no` responde sin consultar la base de datos; es lo que usan las apps para encontrar el servidor, ADR-0022).
 
 Las pruebas de integración con BD real solo se ejecutan si defines `AMASON_BD_URL_PRUEBAS`. Usa una
 base de datos de pruebas, nunca la proporcionada.

@@ -60,9 +60,9 @@ npm run permisos         # regenera los permisos desde la matriz aprobada
 | Fichero | Qué hace |
 |---|---|
 | `core/auth/ident.models.ts` | Tipos del contrato real (`RespuestaSesionActual`, `Pagina<T>`, `Problema`…) |
-| `core/auth/auth.service.ts` | `POST/GET/DELETE /ident/sesion`, `cambiar-contrasena`, `GET /modulos`; usuario en una señal |
+| `core/auth/auth.service.ts` | `POST/GET/DELETE /ident/sesion`, `cambiar-contrasena`, `GET /modulos`; usuario en una señal. Al entrar usa la `sesion` que trae la respuesta del `POST` (si no viene, hace el `GET`); al arrancar pide `/modulos` y la sesión a la vez (ADR-0022) |
 | `core/auth/auth.interceptor.ts` | `withCredentials` en nuestra API (en los ejecutables conectados, `Authorization: Bearer` sin cookie); 401 → login; 409 con contraseña inicial → `/cambiar-contrasena` |
-| `core/api/servidor-conectado.ts` | Solo ejecutables conectados (ADR-0014, ADR-0016): busca el servidor de la red local al arrancar (manual, las del equipo del servidor en `conexion.local.json`, última buena, `127.0.0.1:8080` y, si nada responde, su propia subred con la orden nativa `direcciones_locales` de `src-tauri`) y guarda el token |
+| `core/api/servidor-conectado.ts` | Solo ejecutables conectados (ADR-0014, ADR-0016): busca el servidor de la red local al arrancar (manual, las del equipo del servidor en `conexion.local.json`, última buena, `127.0.0.1:8080`, todas a la vez con `GET /salud?bd=no`, que no consulta la BD, y, si nada responde, su propia subred con la orden nativa `direcciones_locales` de `src-tauri`; ADR-0022) y guarda el token. Mientras tanto `index.html` muestra «Conectando…» |
 | `core/auth/app-modules.ts` | Opciones del menú por permiso y `IdentApi` (`/ident/usuarios`, `/ident/roles`) |
 | `core/auth/matriz-permisos.ts` | **Generado** por `npm run permisos` desde la matriz aprobada. No se edita a mano |
 | `core/api/api-error.ts` | Traduce el `Problema` del servidor (`codigo`, `campo`) a mensajes |
@@ -72,7 +72,7 @@ npm run permisos         # regenera los permisos desde la matriz aprobada
 
 ## 4. Cómo se decide lo que ve cada usuario
 
-1. Tras entrar, `GET /api/v1/ident/sesion` da los roles (`rol` + `departamento`), `es_superadministrador`, `debe_cambiar_contrasena` y `permisos`: los códigos que el usuario tiene **ahora**, leídos de las concesiones vigentes (P-21). Al superadministrador le llega el catálogo entero.
+1. Al entrar, la respuesta de `POST /api/v1/ident/sesion` trae en `sesion` lo mismo que `GET /api/v1/ident/sesion` (ADR-0022): los roles (`rol` + `departamento`), `es_superadministrador`, `debe_cambiar_contrasena` y `permisos`: los códigos que el usuario tiene **ahora**, leídos de las concesiones vigentes (P-21). Al superadministrador le llega el catálogo entero.
 2. El front usa esos permisos. Para los módulos que responde el simulado (versión «simulado» en `GET /modulos`), que el servidor no conoce, añade los de la matriz aprobada (`PERMISOS_POR_ROL`); el superadministrador tiene todos (`toUser` en `auth.service.ts`). Si un servidor antiguo no envía `permisos`, se deducen de la matriz como antes.
 3. La pantalla «Usuarios y roles» da de alta cuentas con su rol inicial (`POST /ident/usuarios`), cambia su nombre o correo (`PATCH /ident/usuarios/{id}`), restablece su contraseña (`POST /ident/usuarios/{id}/restablecer-contrasena`), las da de baja, las reactiva y las elimina (`DELETE /ident/usuarios/{id}`, `POST …/reactivar`, `POST …/eliminar`), asigna y retira roles (`POST/DELETE /ident/usuarios/{id}/roles`), crea, renombra, da de baja y reactiva roles (`/ident/roles`) y concede y retira permisos (`/ident/roles/{codigo}/permisos`). Tras cada cambio vuelve a pedir `GET /ident/sesion`, para que el menú propio cambie sin cerrar sesión; los demás usuarios lo ven al recargar o entrar.
 4. `GET /api/v1/modulos` dice qué módulos están activos. Una opción con permiso cuyo módulo no está activo aparece en el panel como «Pendiente en el servidor». El correo solo se ofrece si el módulo `correo` está activo y se tiene `correo.mi_buzon_usar`.
