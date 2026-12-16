@@ -50,5 +50,5 @@ Thumbs.db
 /public/tomtom.local.json
 
 # Dónde publica su dirección el servidor de los ejecutables conectados (lo escribe
-# despliegue/arrancar-conectado.ps1; no es un secreto, pero es de cada equipo)
+# scripts/ejecutables.ps1; no es un secreto, pero es de cada equipo)
 /public/conexion.local.json

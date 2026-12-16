@@ -4,10 +4,11 @@ import { ServidorConectado } from './servidor-conectado';
 /**
  * Actualización del ejecutable de escritorio conectado (ADR-0019) [PROVISIONAL · PI-72].
  *
- * En cuanto la app encuentra el servidor de la red local, le pregunta si hay una versión más
- * nueva (orden nativa `buscar_actualizacion`). Si la hay, avisa y la instala: el actualizador de
- * Tauri la descarga del propio servidor, comprueba la firma, la instala y vuelve a abrir la app.
- * Sin servicios en la nube (RNF-18).
+ * Como cualquier otro programa: cada vez que se abre, en cuanto encuentra el servidor de la red
+ * local, le pregunta si hay una versión más nueva (orden nativa `buscar_actualizacion`). Si la hay,
+ * la instala en ese momento, sin preguntar: el actualizador de Tauri la descarga del propio
+ * servidor, comprueba la firma, la instala y vuelve a abrir la app ya actualizada. Solo al abrirla:
+ * mientras se usa no se vuelve a comprobar. Sin servicios en la nube (RNF-18).
  *
  * Solo el escritorio conectado lleva esas órdenes (`--features conectado`): en la web, en Android
  * y en la demostración la llamada falla y no se hace nada.
@@ -43,16 +44,16 @@ export function leerVersionNueva(valor: unknown): VersionNueva | null {
 export class Actualizacion {
   private readonly servidor = inject(ServidorConectado);
   readonly estado = signal<EstadoActualizacion>({ tipo: 'nada' });
-  private comprobada: string | null = null;
+  private comprobada = false;
 
   constructor() {
-    // Una vez por servidor encontrado (al arrancar, o al cambiar la dirección en «Servidor»).
+    // Una sola vez, al abrir la app: con el primer servidor que se encuentra (al arrancar o, si
+    // no se encontró solo, al escribir su dirección en «Servidor»).
     effect(() => {
       const direccion = this.servidor.direccion();
-      if (this.servidor.estado() !== 'conectado' || !direccion || direccion === this.comprobada)
-        return;
-      this.comprobada = direccion;
-      void this.buscar(direccion);
+      if (this.comprobada || this.servidor.estado() !== 'conectado' || !direccion) return;
+      this.comprobada = true;
+      void this.buscar(direccion).then(() => this.instalar());
     });
   }
 
@@ -83,6 +84,7 @@ export class Actualizacion {
     }
   }
 
+  /** Tras un error al actualizar, se sigue con la versión instalada. */
   descartar(): void {
     this.estado.set({ tipo: 'nada' });
   }

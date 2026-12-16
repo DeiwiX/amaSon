@@ -62,4 +62,27 @@ describe('actualización del escritorio conectado (ADR-0019)', () => {
     await act.instalar();
     expect(act.estado()).toEqual({ tipo: 'error', mensaje: 'la firma no es válida' });
   });
+
+  it('al abrir la app, con el primer servidor encontrado, instala sola la versión nueva y solo una vez', async () => {
+    const invoke = vi.fn(async (orden: string) =>
+      orden === 'buscar_actualizacion' ? { version: '0.1.600', actual: '0.1.512' } : null,
+    );
+    const act = preparar(invoke);
+    const servidor = TestBed.inject(ServidorConectado);
+    servidor.direccion.set('http://10.91.254.139:8080');
+    servidor.estado.set('conectado');
+    TestBed.tick();
+    await vi.waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith('instalar_actualizacion', {
+        servidor: 'http://10.91.254.139:8080',
+      }),
+    );
+    expect(act.estado()).toEqual({ tipo: 'instalando', version: '0.1.600' });
+
+    // Cambiar de servidor después ya no vuelve a comprobar: solo al abrir.
+    servidor.direccion.set('http://10.91.254.20:8080');
+    TestBed.tick();
+    await Promise.resolve();
+    expect(invoke.mock.calls.filter(([o]) => o === 'buscar_actualizacion')).toHaveLength(1);
+  });
 });
