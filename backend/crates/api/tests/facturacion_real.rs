@@ -222,6 +222,32 @@ async fn factura_al_cobrar_el_pedido_y_portal_del_cliente_por_http() {
     assert_eq!(r.cuerpo["lineas"].as_array().expect("líneas").len(), 1);
     assert_eq!(r.cuerpo["cobros"].as_array().expect("cobros").len(), 1);
 
+    // --- Reembolso parcial del cobro con tarjeta: lleva la referencia del cobro (antes daba 500
+    // por la restricción de la tabla); no se reembolsa más de lo cobrado.
+    let cobro_id = r.cuerpo["cobros"][0]["pago_id"]
+        .as_str()
+        .expect("id del cobro")
+        .to_string();
+    let reembolsos = format!("/api/v1/facturacion/pagos/{cobro_id}/reembolsos");
+    let r = e
+        .pedir(
+            Method::POST,
+            &reembolsos,
+            Some(&conta),
+            Some(json!({ "importe_cent": 500, "motivo": "Compensación por retraso" })),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.cuerpo);
+    let r = e
+        .pedir(
+            Method::POST,
+            &reembolsos,
+            Some(&conta),
+            Some(json!({ "importe_cent": 2600, "motivo": "De más" })),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.cuerpo);
+
     // --- Albarán de la salida: ventas no puede (403); de más (409); línea ajena (422).
     let albaranes = "/api/v1/facturacion/albaranes";
     let salida = |lineas: Value| json!({ "pedido_id": pedido, "lineas": lineas });
