@@ -222,9 +222,11 @@ END;
 -- envios_envio y envios_devolucion.
 CREATE TRIGGER facturacion_pago_aplicacion_bi BEFORE INSERT ON facturacion_pago_aplicacion FOR EACH ROW
 BEGIN
-  DECLARE v_moneda CHAR(3);
-  SELECT moneda INTO v_moneda FROM facturacion_pago WHERE id = NEW.pago_id;
-  IF NEW.factura_id IS NOT NULL AND v_moneda <> (SELECT moneda FROM facturacion_factura WHERE id = NEW.factura_id) THEN
+  -- Sin variables locales: en MariaDB 11 toman la intercalación por defecto del servidor y la
+  -- comparación con la columna fallaría por mezcla de intercalaciones.
+  IF NEW.factura_id IS NOT NULL
+     AND (SELECT moneda FROM facturacion_pago WHERE id = NEW.pago_id)
+         <> (SELECT moneda FROM facturacion_factura WHERE id = NEW.factura_id) THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'facturacion_pago_aplicacion: moneda distinta de la del pago';
   END IF;
 END;

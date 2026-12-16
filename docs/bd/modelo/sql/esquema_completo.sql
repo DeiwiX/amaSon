@@ -2085,7 +2085,7 @@ END//
 -- Un pago solo se aplica a documentos de su misma moneda (no hay cambio de divisa: PI-113)
 CREATE TRIGGER facturacion_pago_aplicacion_bi BEFORE INSERT ON facturacion_pago_aplicacion FOR EACH ROW
 BEGIN
-  DECLARE v_moneda CHAR(3);
+  DECLARE v_moneda CHAR(3) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;  -- misma intercalación que las columnas (MariaDB 11)
   SELECT moneda INTO v_moneda FROM facturacion_pago WHERE id = NEW.pago_id;
   IF (NEW.factura_id IS NOT NULL AND v_moneda <> (SELECT moneda FROM facturacion_factura WHERE id = NEW.factura_id))
      OR (NEW.envio_id IS NOT NULL AND v_moneda <> (SELECT moneda FROM envios_envio WHERE id = NEW.envio_id))
