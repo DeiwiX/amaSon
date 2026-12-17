@@ -6,6 +6,7 @@ use std::future::Future;
 use ident::permisos::{RolAsignado, Sujeto};
 use nucleo::bd;
 use nucleo::config::ConfigBd;
+use nucleo::eventos::BusEventos;
 use nucleo::registro::RegistroModulos;
 use pedidos::dominio::{Canal, ImportesLinea};
 use pedidos::gestion::{LineaNueva, NuevoPedido};
@@ -109,7 +110,7 @@ where
         .expect("cliente ficticio")
         .last_insert_id();
         caso(Entorno {
-            servicio: ServicioPedidos::new(conexion.clone()),
+            servicio: ServicioPedidos::new(conexion.clone(), BusEventos::new(8), false),
             pool: conexion,
             actor: Sujeto {
                 usuario_id,

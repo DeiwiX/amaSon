@@ -1,5 +1,4 @@
 //! Catálogo HTTP de Pedidos. Datos ficticios, aislados por prefijo (RF-06).
-//! QA-15 (T-PED-D02): cancelar un pedido en reparto no cancela su envío ni registra la cancelación en Envíos.
 
 mod qa_comun;
 
@@ -421,7 +420,6 @@ async fn rn22_el_envio_se_crea_aparte_y_cita_al_pedido_comercial() {
 }
 
 #[tokio::test]
-#[ignore = "QA-15: cancelar un pedido en reparto no cancela su envío ni registra la cancelación en Envíos"]
 async fn rf74_cancelar_un_pedido_en_reparto_registra_la_cancelacion_en_envios() {
     // T-PED-D02
     probar(async |e| {
@@ -481,7 +479,51 @@ async fn rf74_cancelar_un_pedido_en_reparto_registra_la_cancelacion_en_envios() 
                 Some("Prueba".to_owned()),
             )
         );
-    }).await;
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn rnf08_rechazar_la_cancelacion_de_la_orden_conserva_el_pedido() {
+    probar(async |e| {
+        use envios_if::{Estado, OrigenCambio};
+
+        let raiz = e.raiz().await;
+        let (ventas_id, ventas) = sesion(e, &raiz, "VENTAS", Some("VENT")).await;
+        let cliente = cliente(e, &raiz, 4917).await;
+        let articulo = articulo(e, &raiz).await;
+        let pedido = alta(e, &ventas, &cliente, &articulo, "telefono").await;
+        let pedido_id = numero(id(&pedido));
+        let ficha = format!("{PEDIDOS}/{pedido_id}");
+        let orden = orden_de_envio(e, &pedido, numero(&ventas_id)).await;
+        let mut tx = e.pool.begin().await.expect("transacción");
+        for destino in [Estado::RecogidaPendiente, Estado::Recogida] {
+            envios_if::avanzar(&mut tx, orden.id, destino, OrigenCambio::Sistema, None, None)
+                .await
+                .expect("avance de la orden");
+        }
+        tx.commit().await.expect("confirmar la recogida");
+        transicion(e, &ventas, &ficha, "preparado").await;
+
+        let r = pedir(
+            e,
+            Method::POST,
+            &format!("{ficha}/cancelar"),
+            Some(&ventas),
+            None,
+        )
+        .await;
+        problema(&r, StatusCode::CONFLICT, "conflicto", None);
+        assert_eq!(consultar(e, &ventas, &ficha).await["estado"], "preparado");
+
+        let mut conexion = e.pool.acquire().await.expect("conexión");
+        let orden = envios_if::estado_por_pedido(&mut conexion, pedido_id)
+            .await
+            .expect("consulta del envío")
+            .expect("estado del envío");
+        assert_eq!(orden.estado, Estado::Recogida);
+    })
+    .await;
 }
 
 #[tokio::test]
