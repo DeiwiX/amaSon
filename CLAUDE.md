@@ -52,13 +52,14 @@ Avisa a la persona **antes de seguir** si lo que se pide:
 | `docs/bd/` | Modelo de datos de referencia (`modelo/`: SQL por módulo + PDF), enunciado vigente para la subcontrata (`enunciado/`) y revisiones de sus entregas (`revisiones/`) | [`docs/bd/README.md`](docs/bd/README.md) |
 | `docs/backlog/` | Product Backlog v0.4 (PDF, CSV, Markdown y fuente) y registro del Planning Poker | [`docs/backlog/planning-poker/README.md`](docs/backlog/planning-poker/README.md) |
 | `docs/qa/` | Informe de QA: defectos, cómo ejecutar las pruebas y prompt para corregirlos | [`docs/qa/informe-qa.md`](docs/qa/informe-qa.md) |
+| `pruebas/` | Plan de pruebas por módulos: catálogo de casos con su requisito (`modulos/`), reparto del equipo, trazabilidad (`trazabilidad.csv`), datos ficticios, informes y batería de extremo a extremo (`e2e/`) | [`pruebas/README.md`](pruebas/README.md) |
 | `docs/manual/` | Manual de usuario: fichas por tarea con capturas y capítulo de textos e imágenes (RNF-10) | [`docs/manual/README.md`](docs/manual/README.md) |
 | `docs/guia-modulos.md` | Cómo crear o ampliar un módulo del backend, con plantilla de prompt | — |
 | `backend/` | Servidor Rust | [`backend/README.md`](backend/README.md) |
 | `frontend/` | Aplicación Angular, Tauri (escritorio, Android e iOS) y ejecutable web | [`frontend/README.md`](frontend/README.md) |
 | `ejecutables/` | Ejecutables ya compilados que hablan con el servidor real en la red local; el de escritorio se actualiza solo y lleva dentro el servidor (ADR-0014, ADR-0016, ADR-0019, ADR-0021) | [`ejecutables/LEEME.md`](ejecutables/LEEME.md) |
 | `despliegue/` | Docker Compose de servicios locales, `.env.example`, guía del correo con el exterior (`correo-exterior-gmail.md`) | [`backend/README.md`](backend/README.md) |
-| `tools/` | Utilidades sueltas (`pi_sync.py`, `qa_rendimiento.py`, `poblar_modulos.py` para cargar datos ficticios de RR. HH., flota y facturación por la API) | — |
+| `tools/` | Utilidades sueltas (`pi_sync.py`, `qa_rendimiento.py`, `poblar_modulos.py` para cargar datos ficticios de RR. HH., flota y facturación por la API, `trazabilidad_pruebas.py` para regenerar la trazabilidad de las pruebas) | — |
 
 ## 6. Convenciones del backend
 
@@ -66,6 +67,7 @@ Decisiones registradas en [`docs/adr/`](docs/adr/README.md); guía práctica en 
 
 - **Arquitectura:** monolito modular en Rust (Axum + sqlx + MariaDB). `nucleo` no depende de módulos; los módulos no saben nada de HTTP ni leen tablas de otros módulos; `api` no contiene reglas de negocio.
 - **Nombres:** código, tablas, rutas y permisos en español sin tildes ni eñes; comentarios y textos para el usuario en español correcto.
+- **Pruebas:** cada prueba nueva sigue el [plan de pruebas](pruebas/README.md): identificador `T-…` de su catálogo, nombre con el requisito delante y datos ficticios.
 - **Antes de abrir una PR que toque `backend/`:** `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` y, si cambia la API, regenerar `backend/openapi/openapi.json`.
 - **Módulos nuevos:** se crean con `cargo xtask nuevo-modulo <codigo> "<Nombre>"` (desde `backend/`), nunca a mano, para que todos tengan la misma estructura. Para crear o ampliar un módulo, sigue [`docs/guia-modulos.md`](docs/guia-modulos.md).
 - **Ramas:** cortas, `feature/HU-xx-descripcion`, contra `main`. `main` no tiene protección técnica: nunca se empuja directamente.

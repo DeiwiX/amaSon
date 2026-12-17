@@ -1,0 +1,131 @@
+﻿Requisito;Casos del catálogo;Responsables;Pruebas escritas;Estado
+RF-01;T-NUC-B05;David;;planificado
+RF-06;T-NUC-B05;David;;planificado
+RF-02;T-DOCS-A02 T-DOCS-D01 T-DOCS-D02 T-FE-P05;David, Juanjo;;planificado
+RF-102;T-DOCS-A01 T-DOCS-B01 T-DOCS-D04 T-FE-P05;David, Juanjo;;planificado
+RF-103;T-DOCS-B03 T-FE-P05;David, Juanjo;;planificado
+RF-106;T-ALM-F01 T-CAT-F01 T-COMP-F01 T-DOCS-B02 T-DOCS-F01 T-FACT-F01 T-FE-P06 T-IDENT-B06 T-IDENT-C03 T-IDENT-F01 T-IDENT-F02 T-PED-F01 T-REP-F01 T-TERC-F01;Carlos, David, Juanjo, Kenneth, Pablo;;planificado
+RF-108;T-DOCS-E02 T-DOCS-E03;David;;planificado
+RF-139;T-CONT-A01 T-CONT-B01 T-CONT-D01 T-CONT-H03;David, Juanjo;;planificado
+RF-140;T-CONT-A03 T-CONT-B02 T-CONT-D02 T-CONT-D03 T-CONT-D04 T-CONT-D06 T-CONT-F01 T-CONT-H04 T-CONT-H05 T-FE-P13;David, Juanjo;;planificado
+RF-141;T-DOCS-G01 T-DOCS-G02 T-DOCS-G03 T-DOCS-G04;David;;planificado
+RF-11;T-FE-P03 T-IDENT-B01 T-IDENT-D06 T-IDENT-D07;David, Juanjo;;planificado
+RF-94;T-IDENT-C02;David;;planificado
+RF-14;T-FE-P03 T-IDENT-B03 T-IDENT-D10;David, Juanjo;;planificado
+RF-16;T-DOCS-E01;David;;planificado
+RF-93;T-CORREO-A05 T-CORREO-B01 T-CORREO-B02 T-CORREO-D04 T-FE-P04;David, Juanjo;;planificado
+RF-95;T-CORREO-C02;David;;planificado
+RF-96;T-CORREO-C04;David;;planificado
+RF-98;T-CORREO-C01 T-CORREO-D06 T-FE-P07 T-TERC-A03 T-TERC-C02 T-TERC-D03 T-TERC-D04;Carlos, David, Juanjo;;planificado
+RF-99;T-CORREO-A01 T-CORREO-A02;David;;planificado
+RF-100;T-CORREO-D01 T-FE-P04;David, Juanjo;;planificado
+RF-03;T-FE-P07 T-TERC-B01 T-TERC-D01;Carlos, Juanjo;;planificado
+RF-04;T-FE-P11 T-RRHH-B01 T-RRHH-D01;David, Juanjo;;planificado
+RF-05;T-CAT-A01 T-CAT-B01 T-CAT-D01;Pablo;;planificado
+RF-112;T-FE-P07 T-TERC-B02 T-TERC-D02;Carlos, Juanjo;;planificado
+RF-113;T-COMP-B01;Pablo;;planificado
+RF-114;T-ALM-D02 T-CAT-B02 T-CAT-D02 T-CAT-H01 T-COMP-H01 T-PED-D05 T-TERC-B03;Carlos, Pablo;;planificado
+RF-118;T-DOCS-C02 T-FE-P11 T-RRHH-A01 T-RRHH-A02 T-RRHH-A03 T-RRHH-B03 T-RRHH-D02 T-RRHH-D03 T-RRHH-D04;David, Juanjo;;planificado
+RF-18;T-FE-P08 T-PED-A01 T-PED-A02 T-PED-B01 T-PED-D01;Carlos, Juanjo;;planificado
+RF-07;T-FACT-B01 T-FACT-D01 T-FE-P09;Carlos, Juanjo;;planificado
+RF-122;T-FACT-B02;Carlos;;planificado
+RF-123;T-FACT-C01;Carlos;;planificado
+RF-124;T-FACT-D05;Carlos;;planificado
+RF-83;T-FACT-D11;Carlos;;planificado
+RF-85;T-FACT-A04 T-FACT-D09 T-FE-P09;Carlos, Juanjo;;planificado
+RF-86;T-FACT-C03;Carlos;;planificado
+RF-126;;;;sin caso: alcance contable pendiente (§4.5)
+RF-127;T-FACT-D06;Carlos;;planificado
+RF-09;T-FE-P02;Juanjo;;planificado
+RF-129;T-FE-P02;Juanjo;;planificado
+RF-30;T-ALM-B01 T-ALM-D01;Pablo;;planificado
+RF-31;T-ALM-A02 T-ALM-B02 T-ALM-D03 T-ALM-H01 T-COMP-C01;Pablo;;planificado
+RF-117;T-ALM-A03 T-ALM-D04 T-ALM-G01 T-ALM-G02 T-ALM-H03;Pablo;;planificado
+RF-32;T-ALM-C02;Pablo;;planificado
+RF-19;T-ENV-D07;Kenneth;;planificado
+RF-20;T-ENV-B02 T-ENV-B03;Kenneth;;planificado
+RF-21;T-ENV-A06 T-ENV-H03 T-REP-H02;Kenneth;;planificado
+RF-23;T-ENV-A05;Kenneth;;planificado
+RF-24;T-ENV-A05;Kenneth;;planificado
+RF-25;T-ENV-B01;Kenneth;;planificado
+RF-26;T-ENV-D03 T-ENV-H02 T-FE-P14 T-PED-D04 T-REP-D07;Carlos, Juanjo, Kenneth;;planificado
+RF-27;T-ENV-D01;Kenneth;;planificado
+RF-28;T-ENV-A04;Kenneth;;planificado
+RF-88;T-ENV-G01 T-MKT-G01 T-NOTIF-C02;Carlos, David, Kenneth;;planificado
+RF-35;T-FLO-B01 T-FLO-D01;Kenneth;;planificado
+RF-36;T-FLO-A04 T-FLO-C01 T-FLO-D02 T-RRHH-C01;David, Kenneth;;planificado
+RF-37;T-REP-C01 T-REP-D01 T-REP-D02;Kenneth;;planificado
+RF-38;T-REP-A02;Kenneth;;planificado
+RF-39;T-REP-D08;Kenneth;;planificado
+RF-40;T-REP-G02;Kenneth;;planificado
+RF-41;T-REP-G03;Kenneth;;planificado
+RF-44;T-REP-A03;Kenneth;;planificado
+RF-47;T-REP-A05;Kenneth;;planificado
+RF-48;T-REP-G01;Kenneth;;planificado
+RF-132;T-REP-D06;Kenneth;;planificado
+RF-49;T-REP-D03 T-REP-H01;Kenneth;;planificado
+RF-51;T-REP-H02;Kenneth;;planificado
+RF-52;T-REP-D05;Kenneth;;planificado
+RF-55;T-ENV-C03 T-REP-C03 T-REP-G06 T-REP-H04;Kenneth;;planificado
+RF-56;T-REP-A05;Kenneth;;planificado
+RF-130;T-REP-G08;Kenneth;;planificado
+RF-131;;;;"sin caso: no implementado; se añade cuando exista"
+RF-58;T-PUN-A01 T-PUN-B01 T-PUN-D01 T-PUN-H01;Kenneth;;planificado
+RF-61;T-PUN-C05;Kenneth;;planificado
+RF-17;T-PUN-C01 T-TERC-C01;Carlos, Kenneth;;planificado
+RF-63;T-PUN-B02 T-PUN-D03 T-PUN-H02;Kenneth;;planificado
+RF-64;T-PUN-C03;Kenneth;;planificado
+RF-70;T-PED-D04 T-PED-E02;Carlos;;planificado
+RF-71;T-FACT-D08 T-FE-P09;Carlos, Juanjo;;planificado
+RF-73;T-MKT-D05;Carlos;;planificado
+RF-74;T-ENV-C03 T-FE-P08 T-PED-D02;Carlos, Juanjo, Kenneth;;planificado
+RF-75;T-ENV-C05;Kenneth;;planificado
+RF-57;T-PUN-C04 T-REP-C05;Kenneth;;planificado
+RF-78;T-MKT-A03;Carlos;;planificado
+RF-82;T-REP-C04;Kenneth;;planificado
+RF-135;T-REP-G04 T-REP-H06;Kenneth;;planificado
+RF-136;;;;sin caso: propuesta no aprobada
+RF-137;T-DOCS-C03 T-FLO-A03 T-FLO-B02 T-FLO-B03 T-FLO-C03 T-FLO-C04 T-FLO-D03 T-FLO-G01;David, Kenneth;;planificado
+RF-138;;;;sin caso: propuesta no aprobada
+RF-142;T-FE-P10 T-MKT-A01 T-MKT-D01 T-MKT-D02;Carlos, Juanjo;;planificado
+RF-143;T-ENV-C01 T-FACT-C04 T-FE-P10 T-MKT-A02 T-MKT-C01 T-MKT-C02 T-MKT-D03 T-PED-C01;Carlos, Juanjo, Kenneth;;planificado
+RF-144;T-ENV-C02 T-FE-P10 T-MKT-D04 T-MKT-G01;Carlos, Juanjo, Kenneth;;planificado
+RNF-01;T-CAT-H01 T-FE-T02;Juanjo, Pablo;;planificado
+RNF-03;T-FE-T04 T-NUC-E01 T-NUC-E03;David, Juanjo;;planificado
+RNF-04;T-NUC-E02;David;;planificado
+RNF-05;T-CAT-H05 T-IDENT-E08 T-NUC-D02 T-NUC-D04;David, Pablo;;planificado
+RNF-07;;;;sin caso automático: validación legal (PI-112)
+RNF-08;T-ALM-B03 T-CAT-C03 T-COMP-C02 T-COMP-F02 T-CONT-B03 T-CORREO-B03 T-CORREO-F01 T-DOCS-F02 T-DOCS-F03 T-ENV-F01 T-FACT-F02 T-NOTIF-B02 T-NUC-B03 T-PED-F02 T-REP-F02 T-RRHH-F02 T-TERC-F02;Carlos, David, Juanjo, Kenneth, Pablo;;planificado
+RNF-09;T-FE-T02;Juanjo;;planificado
+RNF-10;;;;sin caso: manual de usuario (lo lleva María)
+RNF-11;T-FLO-H02 T-REP-H01;Kenneth;;planificado
+RNF-12;T-NOTIF-A02 T-NOTIF-G02 T-REP-G02 T-REP-G06;David, Kenneth;;planificado
+RNF-13;T-IDENT-F03 T-IDENT-F04;David;;planificado
+RNF-14;T-ENV-D04 T-REP-E03 T-REP-G05;Kenneth;;planificado
+RNF-16;T-CONT-A02 T-FE-T05 T-PED-A05;Carlos, David, Juanjo;;planificado
+RNF-17;T-CORREO-G02 T-CORREO-G03 T-CORREO-G04 T-NOTIF-G01 T-NUC-D03;David;;planificado
+RNF-18;T-NUC-C01;David;;planificado
+RN-01;T-REP-A01;Kenneth;;planificado
+RN-02;T-REP-D05;Kenneth;;planificado
+RN-03;T-PUN-C04 T-REP-C05;Kenneth;;planificado
+RN-07;T-ENV-C05;Kenneth;;planificado
+RN-08;T-ALM-C02 T-ENV-C05;Kenneth, Pablo;;planificado
+RN-09;T-MKT-A03;Carlos;;planificado
+RN-10;T-ALM-C03 T-ENV-A02 T-REP-C03;Kenneth, Pablo;;planificado
+RN-11;T-ENV-D03 T-FE-P14;Juanjo, Kenneth;;planificado
+RN-12;T-FACT-C03;Carlos;;planificado
+RN-13;T-PUN-B01 T-PUN-E01 T-TERC-E02;Carlos, Kenneth;;planificado
+RN-14;T-REP-G03;Kenneth;;planificado
+RN-15;T-REP-A05;Kenneth;;planificado
+RN-16;T-TERC-B01;Carlos;;planificado
+RN-17;T-IDENT-E03;David;;planificado
+RN-18;T-DOCS-B05;David;;planificado
+RN-19;T-CORREO-E03;David;;planificado
+RN-20;T-CORREO-E02;David;;planificado
+RN-21;T-CORREO-C05;David;;planificado
+RN-22;T-CAT-C01 T-COMP-B02 T-ENV-B03 T-PED-A04 T-PED-C02;Carlos, Kenneth, Pablo;;planificado
+RN-23;T-FACT-A05 T-FACT-D07;Carlos;;planificado
+RN-24;T-DOCS-E02;David;;planificado
+RN-25;T-REP-D06;Kenneth;;planificado
+RN-26;T-REP-G04;Kenneth;;planificado
+RN-27;T-CONT-D05 T-CONT-H01 T-CONT-H02 T-FE-T01;David, Juanjo;;planificado

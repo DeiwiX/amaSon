@@ -18,6 +18,7 @@ Proyecto gestionado con **Scrum**.
 | [Enunciado BD v0.7](docs/bd/enunciado/amaSon_enunciado_BD_v0.7.pdf) · [cambios en la BD](docs/bd/enunciado/amaSon_cambios_BD_v0.7.pdf) | Enunciado de la base de datos para la subcontrata (vigente), que describe exactamente la base de datos que crean hoy las migraciones, y documento con los cambios desde la v0.6. Junto a ellos, los enunciados de modificación de la v0.6 para cada grupo ([grupo 1](docs/bd/enunciado/amaSon_enunciado_BD_v0.6_grupo1.pdf), [grupo 2](docs/bd/enunciado/amaSon_enunciado_BD_v0.6_grupo2.pdf)). Las versiones anteriores están en el historial de git. |
 | [Revisiones de la BD](docs/bd/revisiones/) | Revisiones de las entregas de la subcontrata frente al modelo de referencia. |
 | [Informe de QA](docs/qa/informe-qa.md) | Revisión de calidad del 14 dic 2026: pruebas de permisos, sesiones y correo público, defectos (5 siguen abiertos), cómo ejecutar las pruebas y prompt para corregirlos. |
+| [Plan de pruebas por módulos](pruebas/README.md) | Plan del 17 dic 2026 para probar todos los módulos (backend, API y frontend): niveles de prueba, convenciones, reparto entre David, Carlos, Pablo, Kenneth y Juanjo, catálogo de casos por módulo con su requisito y trazabilidad requisito → caso. |
 | [Backlog v0.4 (PDF)](docs/backlog/amaSon_backlog_v0.4.pdf) · [CSV](docs/backlog/amaSon_backlog_v0.4.csv) · [Markdown](docs/backlog/amaSon_backlog_v0.4.md) | Product Backlog alineado con requisitos v0.4 y la 2ª reunión con Logística (RL2): épicas e historias de usuario trazadas a RF y PI. Las versiones anteriores están en el historial de git. |
 | [Planning Poker](docs/backlog/planning-poker/README.md) | Estimaciones del equipo por módulo (sesión del 14 dic 2026) y registro original de la sesión. |
 | [Decisiones de arquitectura (ADR)](docs/adr/README.md) | Decisiones técnicas y su justificación (ADR-0001 a ADR-0023; las últimas, documentos en el disco del servidor, el servidor dentro de la app de escritorio, menos viajes a la BD para que la app cargue antes y el reparto automático con simulador). |
@@ -42,6 +43,7 @@ docs/
   guia-modulos.md
 backend/        Servidor Rust (workspace de Cargo): núcleo, API, servidor, POP3/IMAP, SFTP, módulos y xtask
 frontend/       Aplicación Angular, Tauri 2 (src-tauri/) y ejecutable web (ejecutable-web/)
+pruebas/        Plan de pruebas, catálogo de casos por módulo, trazabilidad, datos ficticios, informes y batería de extremo a extremo (e2e/)
 ejecutables/    Ejecutables compilados que hablan con el servidor (escritorio, web y Android)
 despliegue/     Docker Compose de servicios locales, .env.example y guía del correo con el exterior (Gmail)
 .github/        CI, CODEOWNERS y plantilla de PR
@@ -49,6 +51,7 @@ tools/
   pi_sync.py        Vuelca respuestas de PI (JSON) en las filas del §9 de requisitos.md
   qa_rendimiento.py Mide el rendimiento del servidor (informe de QA, §6)
   poblar_modulos.py Carga por la API datos ficticios de RR. HH., flota y facturación
+  trazabilidad_pruebas.py Regenera pruebas/trazabilidad.csv (requisito → casos del plan de pruebas)
 ```
 
 ## Probarlo rápido
