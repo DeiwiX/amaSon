@@ -22,7 +22,7 @@ const TAM = 20;
   imports: [Icon, SideNav, BarraSuperior, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './articulos.page.html',
-  styleUrls: ['../pedidos/pedidos.css'],
+  styleUrls: ['../../shared/controles.css', '../pedidos/pedidos.css'],
 })
 export class ArticulosPage {
   protected readonly viewport = inject(Viewport);

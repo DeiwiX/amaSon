@@ -25,7 +25,7 @@ const TAM = 50;
   imports: [Icon, SideNav, BarraSuperior, RouterLink, HorarioEditor],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './puntos.page.html',
-  styleUrls: ['../panel/admin-panel.css', '../terceros/tercero-ficha.css', '../panel/users.page.css', '../rrhh/rrhh.css', './puntos.css'],
+  styleUrls: ['../../shared/controles.css', '../panel/admin-panel.css', '../terceros/tercero-ficha.css', '../panel/users.page.css', '../rrhh/rrhh.css', './puntos.css'],
 })
 export class PuntosPage {
   protected readonly viewport = inject(Viewport);

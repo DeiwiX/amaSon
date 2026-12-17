@@ -16,9 +16,6 @@ h3 { margin: 0 0 8px; font-size: 13px; letter-spacing: 0.06em; text-transform: u
 .grow { flex: 1 1 auto; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-.primary { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 16px; border: 0; border-radius: 10px; background: var(--grad-orange); color: #fff; font-weight: 700; font-size: 14px; text-decoration: none; box-shadow: var(--sh-1); cursor: pointer; }
-.primary:disabled { opacity: 0.55; cursor: default; }
-.primary.danger { background: #b3261e; }
 .ghost { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: #fff; color: var(--navy); font-weight: 600; font-size: 13px; cursor: pointer; text-decoration: none; white-space: nowrap; }
 .ghost:disabled { opacity: 0.5; cursor: default; }
 .ghost.danger, .icon-btn.danger { color: #8a1f1f; }

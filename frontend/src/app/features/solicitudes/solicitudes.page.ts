@@ -27,7 +27,7 @@ export const TIPOS: Record<string, string> = { cliente: 'Empresa cliente', prove
   imports: [Icon, SideNav, BarraSuperior, RouterLink, SolicitudFichaPanel],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './solicitudes.page.html',
-  styleUrls: ['../panel/users.page.css', '../terceros/terceros.page.css', './solicitudes.page.css'],
+  styleUrls: ['../../shared/controles.css', '../panel/users.page.css', '../terceros/terceros.page.css', './solicitudes.page.css'],
 })
 export class SolicitudesPage {
   protected readonly viewport = inject(Viewport);

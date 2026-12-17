@@ -26,7 +26,7 @@ interface Linea {
   imports: [Icon, SideNav, BarraSuperior, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './compra-nueva.page.html',
-  styleUrls: ['../pedidos/pedidos.css', './compras.css'],
+  styleUrls: ['../../shared/controles.css', '../pedidos/pedidos.css', './compras.css'],
 })
 export class CompraNuevaPage extends PantallaCompras {
   private readonly api = inject(ComprasApi);

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, effect, ElementRef, inject, input, output, signal, viewChild } from '@angular/core';
 import { IsActiveMatchOptions, RouterLink, RouterLinkActive } from '@angular/router';
 import { APP_MODULES, GROUP_TITLES, visibleModules } from '../core/auth/app-modules';
 import { roleLabel } from '../core/auth/auth.models';
@@ -6,6 +6,12 @@ import { AuthService } from '../core/auth/auth.service';
 import { UnreadService } from '../features/mail/data/unread.service';
 import { Icon } from './icon';
 import { Logo } from './logo';
+
+/**
+ * Posición del desplazamiento del menú. Cada pantalla pinta su propio menú lateral, así que al cambiar
+ * de pantalla se crea de nuevo: se guarda aquí para que no vuelva arriba al pinchar una opción.
+ */
+let desplazamientoGuardado = 0;
 
 /**
  * Menú lateral del ERP (escritorio). Las opciones salen de los permisos del usuario:
@@ -30,7 +36,13 @@ export class SideNav {
   protected readonly bumped = signal(false);
   protected readonly bumpShown = computed(() => this.bump() || this.bumped());
 
+  private readonly menu = viewChild<ElementRef<HTMLElement>>('menu');
+
   constructor() {
+    afterNextRender(() => {
+      const el = this.menu()?.nativeElement;
+      if (el) el.scrollTop = desplazamientoGuardado;
+    });
     let last: number | null = null;
     effect(() => {
       const n = this.unreadShown();
@@ -41,6 +53,10 @@ export class SideNav {
       last = n;
     });
   }
+  protected guardarDesplazamiento(e: Event): void {
+    desplazamientoGuardado = (e.target as HTMLElement).scrollTop;
+  }
+
   /** Varias opciones van a /panel#modulo: el fragmento también cuenta para marcar la actual. */
   protected readonly exactWithFragment: IsActiveMatchOptions = { paths: 'exact', queryParams: 'exact', fragment: 'exact', matrixParams: 'ignored' };
 

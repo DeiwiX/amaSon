@@ -42,7 +42,7 @@ interface EdicionUbicacion {
   imports: [Icon, NgTemplateOutlet],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './almacenes-gestion.html',
-  styleUrls: ['../pedidos/pedidos.css', './almacen.css', './almacenes-gestion.css'],
+  styleUrls: ['../../shared/controles.css', '../pedidos/pedidos.css', './almacen.css', './almacenes-gestion.css'],
 })
 export class AlmacenesGestion {
   private readonly api = inject(AlmacenApi);

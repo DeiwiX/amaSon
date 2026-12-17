@@ -21,7 +21,7 @@ import { ClaveLogistica, ESTADO_ORDEN_TEXTOS, ORIGEN_TEXTOS, TEXTOS_LOGISTICA, T
   imports: [Icon, SideNav, BarraSuperior, RouterLink, DatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './orden.page.html',
-  styleUrls: ['../pedidos/pedidos.css', './logistica.css'],
+  styleUrls: ['../../shared/controles.css', '../pedidos/pedidos.css', './logistica.css'],
 })
 export class OrdenPage {
   /** /logistica/ordenes/:id (withComponentInputBinding). */

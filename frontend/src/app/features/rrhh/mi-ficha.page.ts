@@ -26,7 +26,7 @@ const hoy = (): string => {
   imports: [Icon, SideNav, BarraSuperior, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './mi-ficha.page.html',
-  styleUrls: ['../panel/admin-panel.css', '../terceros/tercero-ficha.css', '../panel/users.page.css', './rrhh.css'],
+  styleUrls: ['../../shared/controles.css', '../panel/admin-panel.css', '../terceros/tercero-ficha.css', '../panel/users.page.css', './rrhh.css'],
 })
 export class MiFichaPage {
   protected readonly viewport = inject(Viewport);
