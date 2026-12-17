@@ -33,6 +33,8 @@ async fn limpiar(pool: &MySqlPool) {
         "DELETE FROM docs_carpeta WHERE carpeta_padre_id IN \
          (SELECT id FROM (SELECT id FROM docs_carpeta WHERE nombre LIKE 'Prueba sftp%') x)",
         "DELETE FROM docs_carpeta WHERE nombre LIKE 'Prueba sftp%'",
+        "DELETE p FROM docs_privilegio p JOIN ident_usuario u ON u.id = p.usuario_id \
+         WHERE u.login LIKE 'prueba-sftp-%@amason.example'",
         "DELETE ur FROM ident_usuario_rol ur JOIN ident_usuario u ON u.id = ur.usuario_id \
          WHERE u.login LIKE 'prueba-sftp-%@amason.example'",
         "DELETE FROM ident_usuario WHERE login LIKE 'prueba-sftp-%@amason.example'",
@@ -194,16 +196,48 @@ async fn documentos_por_sftp() {
             .is_none()
     );
 
-    // --- El vendedor solo ve su departamento.
+    // --- La carpeta raíz la crea la administración y ventas la gestiona (RF-149).
+    let docs_servicio =
+        docs::servicio::ServicioDocs::new(pool.clone(), Almacen::new(temporal.join("docs")));
+    let raiz = docs_servicio
+        .crear_carpeta(
+            &actor_root,
+            &docs::carpetas::NuevaCarpeta {
+                nombre: CARPETA,
+                carpeta_padre_id: None,
+                departamento: Some("VENT"),
+            },
+        )
+        .await
+        .expect("carpeta raíz");
+    docs_servicio
+        .asignar_privilegio(
+            &actor_root,
+            raiz,
+            docs::asignaciones::NuevoDestinatario::Rol {
+                rol: "VENTAS",
+                departamento: Some("VENT"),
+            },
+            docs::privilegios::Nivel::Gestionar,
+        )
+        .await
+        .expect("privilegio");
+
+    // --- El vendedor solo ve lo que le dan sus privilegios.
     let v = conectar(direccion, vendedor, CLAVE_NUEVA)
         .await
         .expect("entra el vendedor");
     assert_eq!(v.canonicalize(".").await.expect("realpath"), "/");
     assert_eq!(nombres(&v, "/").await, vec!["VENT"]);
+    // Una carpeta raíz nueva solo la crea la administración.
+    assert!(
+        v.create_dir(format!("/VENT/{CARPETA} propia"))
+            .await
+            .is_err()
+    );
 
-    // --- Crea una carpeta raíz de ventas y sube un documento.
+    // --- Sube un documento a su carpeta.
     let carpeta = format!("/VENT/{CARPETA}");
-    v.create_dir(&carpeta).await.expect("mkdir");
     v.create_dir(format!("{carpeta}/2026"))
         .await
         .expect("subcarpeta");
@@ -249,7 +283,7 @@ async fn documentos_por_sftp() {
     let c = conectar(direccion, comprador, CLAVE_NUEVA)
         .await
         .expect("entra el comprador");
-    assert_eq!(nombres(&c, "/").await, vec!["COMP"]);
+    assert!(nombres(&c, "/").await.is_empty());
     assert!(c.read(&movido).await.is_err());
     assert!(
         c.write(format!("{carpeta}/intruso.txt"), b"x")
@@ -257,7 +291,7 @@ async fn documentos_por_sftp() {
             .is_err()
     );
     assert!(c.create_dir(format!("/VENT/{CARPETA} 2")).await.is_err());
-    // Crear una carpeta en un departamento ajeno se rechaza y queda en la auditoría (RF-106).
+    // Crear una carpeta raíz sin ser de la administración se rechaza y queda en la auditoría (RF-106).
     let denegados: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM nucleo_auditoria a JOIN ident_usuario u ON u.id = a.usuario_id \
          WHERE u.login = ? AND a.resultado = 'denegado'",

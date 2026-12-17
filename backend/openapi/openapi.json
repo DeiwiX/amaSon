@@ -7656,8 +7656,7 @@
         "tags": [
           "docs"
         ],
-        "summary": "Crea una carpeta (permiso `docs.documentos_crear` sobre su departamento).",
-        "description": "Una carpeta raíz necesita el departamento propietario; una subcarpeta hereda el de la\ncarpeta que la contiene (P-16).",
+        "summary": "Crea una carpeta (RF-149): una subcarpeta pide escribir en la que la contiene y hereda su\ndepartamento; una carpeta raíz, que necesita el departamento propietario, solo la crea la\nadministración. Una carpeta nueva no da privilegios a nadie más que los que hereda.",
         "operationId": "crear_carpeta",
         "requestBody": {
           "content": {
@@ -8017,6 +8016,236 @@
           },
           "409": {
             "description": "No está en la papelera o aún tiene contenido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/docs/carpetas/{id}/privilegios": {
+      "get": {
+        "tags": [
+          "docs"
+        ],
+        "summary": "Privilegios de una carpeta, propios y heredados (RF-149; nivel gestionar en la carpeta).",
+        "operationId": "listar_privilegios",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la carpeta",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Privilegios de la carpeta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivilegiosCarpetaApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No gestiona la carpeta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "La carpeta no existe o no la ve",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "docs"
+        ],
+        "summary": "Da o cambia el privilegio de un usuario o de un rol en una carpeta (RF-149; nivel\ngestionar en la carpeta). Se hereda hacia abajo y surte efecto al instante.",
+        "operationId": "asignar_privilegio",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la carpeta",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionPrivilegio"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Privilegio dado o cambiado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Creado"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No gestiona la carpeta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "La carpeta no existe o no la ve",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Falta el usuario o el rol, o no existe; `campo` dice cuál",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/docs/carpetas/{id}/privilegios/{privilegio_id}": {
+      "delete": {
+        "tags": [
+          "docs"
+        ],
+        "summary": "Quita una asignación de privilegio de una carpeta (RF-149; nivel gestionar en la carpeta).",
+        "operationId": "retirar_privilegio",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la carpeta",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "privilegio_id",
+            "in": "path",
+            "description": "Identificador de la asignación",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Privilegio quitado"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No gestiona la carpeta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "La carpeta o la asignación no existen",
             "content": {
               "application/json": {
                 "schema": {
@@ -28815,6 +29044,16 @@
           }
         }
       },
+      "NivelApi": {
+        "type": "string",
+        "description": "Nivel de privilegio en una carpeta (RF-149): `oculto` no ve la rama; `leer` ve y descarga;\n`escribir` además sube, modifica y da de baja documentos y crea subcarpetas; `gestionar`\nademás renombra, mueve y elimina carpetas y concede privilegios.",
+        "enum": [
+          "oculto",
+          "leer",
+          "escribir",
+          "gestionar"
+        ]
+      },
       "NuevaParadaApi": {
         "type": "object",
         "description": "Orden que se añade a una ruta.",
@@ -33571,6 +33810,38 @@
           }
         }
       },
+      "PeticionPrivilegio": {
+        "type": "object",
+        "description": "Privilegio que se da en una carpeta: a un usuario (`usuario_id`) o a un rol (`rol`, y si se\nquiere, `departamento`). Si ya tenía uno en esa carpeta, se cambia.",
+        "required": [
+          "nivel"
+        ],
+        "properties": {
+          "departamento": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "VENT"
+          },
+          "nivel": {
+            "$ref": "#/components/schemas/NivelApi"
+          },
+          "rol": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "VENTAS"
+          },
+          "usuario_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "PeticionRecepcion": {
         "type": "object",
         "description": "Una entrega del proveedor.",
@@ -33983,6 +34254,81 @@
           "normal",
           "critica"
         ]
+      },
+      "PrivilegioApi": {
+        "type": "object",
+        "description": "Asignación de privilegio en una carpeta: a un usuario o a un rol.",
+        "required": [
+          "id",
+          "carpeta_id",
+          "nivel",
+          "creado_en"
+        ],
+        "properties": {
+          "carpeta_id": {
+            "type": "string",
+            "description": "Carpeta en la que está hecha (en los heredados, una de arriba)."
+          },
+          "creado_en": {
+            "type": "string"
+          },
+          "departamento": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Con rol: solo quien lo tiene en este departamento.",
+            "example": "VENT"
+          },
+          "id": {
+            "type": "string"
+          },
+          "nivel": {
+            "$ref": "#/components/schemas/NivelApi"
+          },
+          "rol": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Código del rol.",
+            "example": "VENTAS"
+          },
+          "usuario_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "PrivilegiosCarpetaApi": {
+        "type": "object",
+        "description": "Privilegios de una carpeta: los suyos y los que hereda de las de arriba.",
+        "required": [
+          "carpeta_id",
+          "propios",
+          "heredados"
+        ],
+        "properties": {
+          "carpeta_id": {
+            "type": "string"
+          },
+          "heredados": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PrivilegioApi"
+            },
+            "description": "Asignaciones de las carpetas de arriba, de la más cercana a la raíz. La más cercana manda."
+          },
+          "propios": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PrivilegioApi"
+            },
+            "description": "Asignaciones hechas en esta carpeta."
+          }
+        }
       },
       "Problema": {
         "type": "object",
