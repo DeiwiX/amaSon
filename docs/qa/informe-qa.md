@@ -2,7 +2,7 @@
 
 Al final están [cómo ejecutar las pruebas](#9-cómo-ejecutar-las-pruebas) y el [prompt para corregir los defectos](#10-prompt-para-corregir-los-defectos) que siguen abiertos.
 
-> **Estado a 16 dic 2026:** corregidos QA-01, QA-02, QA-03 y QA-09; siguen abiertos QA-04 a QA-08.
+> **Estado a 16 dic 2026:** corregidos QA-01, QA-02, QA-03 y QA-09; siguen abiertos QA-04 a QA-08, QA-10 y QA-11 (estos dos, del plan de pruebas de `terceros`, 17 dic 2026).
 
 Revisión de calidad del backend y del frontend en dos pasadas del 14 dic 2026:
 
@@ -106,6 +106,8 @@ Entorno: MariaDB 10.11 local (en CI se usa `mariadb:lts`), Rust estable, Node 22
 | QA-07 | Baja | Un método no permitido (por ejemplo `PUT /api/v1/ident/usuarios`) responde 405 sin cuerpo, en lugar de un problema RFC 9457. | ADR-0010 | `qa07_el_405_es_un_problema_rfc9457` |
 | QA-08 | Media | `openapi.json` tiene 5 referencias a esquemas que no existen: `CarpetaApi`, `EstadoAltaApi`, `EstadoFichaApi`, `EstadoSolicitudApi` y `EstadoUsuarioApi`, que son los filtros de estado y carpeta. Un cliente generado a partir del contrato falla, y el contrato no dice qué valores admiten esos filtros. Arreglo probable: registrarlos en `components(schemas(…))` de `openapi.rs`. | ADR-0003 | `qa08_el_contrato_no_tiene_referencias_colgantes` (no necesita BD) |
 | QA-09 | Media | **Corregido:** `toApiError` usa el `detail` en castellano cuando la respuesta viene del backend real (trae `codigo`); la prueba ya no lleva `.skip`. Era: con el backend real, la interfaz mostraba «Unauthorized», «Forbidden» o «Unprocessable Entity». El servidor pone en `title` la frase HTTP en inglés y `toApiError` usa `title` antes que sus textos en castellano; el login y la lista de usuarios lo muestran tal cual. El simulado manda castellano, así que no se ve en desarrollo. | RNF-01 | `QA-09` en `core/api/api-error.spec.ts` |
+| QA-10 | Baja | El listado de clientes (`GET /api/v1/terceros/clientes`) no admite filtrar por población: `FiltroListado` solo tiene estado, tipo, texto, página y tamaño. El catálogo de pruebas (T-TERC-B03) pide filtros combinables por estado, tipo, texto y población. | RF-114 | `rf114_combina_filtros_de_clientes_y_pagina_sin_perder_filas` (`modulos/terceros/tests/casos_repositorio_real.rs`) |
+| QA-11 | Baja | `PATCH /api/v1/facturacion/clientes/{id}/condiciones` exige `facturacion.pagos_aplazados_autorizar`; el permiso `terceros.clientes_condiciones_modificar` de la matriz («cambiar el periodo de facturación y el vencimiento») está sembrado pero ningún código lo comprueba. Hoy los dos los tienen los mismos jefes (CONT y VENT), así que no abre acceso, pero conceder uno sin el otro no hace lo que dice la matriz. | PI-103, P-17, RNF-05 | `p05_leer_y_cambiar_condiciones_exige_el_permiso_de_cada_accion` (`crates/api/tests/terceros_casos_real.rs`) |
 
 **Cómo reproducirlos:**
 - **Backend:** con `AMASON_BD_URL_PRUEBAS` definida, desde `backend/`, ejecuta

@@ -251,7 +251,10 @@ async fn rf112_proveedor_con_direccion_y_contactos_conserva_su_ficha() {
             condiciones: None,
         };
         let (id, codigo) = servicio.crear_proveedor(&actor, &alta).await.expect("alta");
-        let ficha = servicio.consultar_proveedor(&actor, id).await.expect("ficha");
+        let ficha = servicio
+            .consultar_proveedor(&actor, id)
+            .await
+            .expect("ficha");
         assert_eq!(ficha.estado, "alta");
         assert_eq!(ficha.email, email);
         assert_eq!(ficha.telefono, "910310010");
@@ -323,11 +326,23 @@ async fn rf114_combina_filtros_de_clientes_y_pagina_sin_perder_filas() {
         let mut esperados = Vec::new();
         for (i, sufijo, tipo, localidad, baja) in [
             (0, "listado-0", TipoCliente::Particular, poblacion, false),
-            (7, "listado-poblacion", TipoCliente::Particular, "Otra Villa", false),
+            (
+                7,
+                "listado-poblacion",
+                TipoCliente::Particular,
+                "Otra Villa",
+                false,
+            ),
             (1, "listado-1", TipoCliente::Particular, poblacion, false),
             (2, "listado-2", TipoCliente::Particular, poblacion, false),
             (3, "listado-3", TipoCliente::Particular, poblacion, false),
-            (4, "listado-estado", TipoCliente::Particular, poblacion, true),
+            (
+                4,
+                "listado-estado",
+                TipoCliente::Particular,
+                poblacion,
+                true,
+            ),
             (5, "listado-tipo", TipoCliente::Empresa, poblacion, false),
             (6, "sin-texto", TipoCliente::Particular, poblacion, false),
         ] {
@@ -528,13 +543,31 @@ async fn rf98_correo_de_remitente_no_registrado_abre_solicitud_y_conversacion() 
         );
         assert_eq!(solicitud.asunto.as_deref(), Some(correo.asunto));
         assert_eq!(solicitud.texto.as_deref(), Some(correo.texto));
+        // El primer correo queda en la propia solicitud; los siguientes del mismo
+        // remitente se añaden a su conversación.
+        assert!(solicitud.mensajes.is_empty());
+
+        let segundo = CorreoDeNoRegistrado {
+            asunto: "Más datos",
+            texto: "Adjuntamos la dirección del comercio ficticio.",
+            ..correo
+        };
+        let mismo = servicio
+            .recibir_correo_de_no_registrado(&segundo)
+            .await
+            .expect("segundo correo");
+        assert_eq!(mismo, id);
+        let solicitud = servicio
+            .consultar_solicitud(&sujeto(ACTOR), id)
+            .await
+            .expect("conversación");
         assert_eq!(solicitud.mensajes.len(), 1);
         let mensaje = &solicitud.mensajes[0];
         assert_eq!(mensaje.autor, "solicitante");
         assert_eq!(mensaje.autor_usuario_id, None);
         assert_eq!(
             mensaje.texto,
-            format!("{}\n\n{}", correo.asunto, correo.texto)
+            format!("{}\n\n{}", segundo.asunto, segundo.texto)
         );
     })
     .await;
@@ -582,7 +615,9 @@ async fn rf03_interfaz_devuelve_clientes_breves_y_omite_ids_inexistentes() {
             .expect("consulta por cuenta");
         assert_eq!(vinculado.as_ref(), esperados.first());
         for esperado in &esperados {
-            let breve = interfaz::cliente(&mut conexion, esperado.id).await.expect("consulta");
+            let breve = interfaz::cliente(&mut conexion, esperado.id)
+                .await
+                .expect("consulta");
             assert_eq!(breve.as_ref(), Some(esperado));
         }
         assert_eq!(
