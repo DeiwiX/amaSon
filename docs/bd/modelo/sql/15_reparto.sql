@@ -76,7 +76,7 @@ CREATE TABLE IF NOT EXISTS reparto_parada (
     CONSTRAINT fk_reparto_parada_punto_id FOREIGN KEY (punto_id) REFERENCES puntos_punto (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT fk_reparto_parada_anadida_por FOREIGN KEY (anadida_por) REFERENCES ident_usuario (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT fk_reparto_parada_notificacion_id FOREIGN KEY (notificacion_id) REFERENCES notif_notificacion (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-    CONSTRAINT ck_reparto_parada_1 CHECK (tipo = 'almacen' OR (direccion_id IS NULL) <> (punto_id IS NULL))
+    CONSTRAINT ck_reparto_parada_1 CHECK (tipo = 'almacen' OR orden_id IS NOT NULL OR (direccion_id IS NULL) <> (punto_id IS NULL))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='Paradas ordenadas: entregas, recogidas de devolución, puntos y almacén (RN-15).';
 

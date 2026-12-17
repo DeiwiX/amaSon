@@ -1,6 +1,6 @@
 //! Lo que los demás módulos usan de flota sin leer sus tablas (ADR-0004).
 //!
-//! La usará `reparto` para saber qué vehículo lleva cada repartidor y si es adecuado para la
+//! La usa `reparto` para saber qué vehículo lleva cada repartidor y si es adecuado para la
 //! carga de su ruta (RN-01). Estas funciones **no comprueban permisos** y trabajan con la
 //! conexión o la transacción del llamante.
 
@@ -32,6 +32,36 @@ impl VehiculoBreve {
             necesarias,
         )
     }
+}
+
+/// Vehículo disponible para repartir y su repartidor.
+#[derive(Debug, Clone, PartialEq)]
+pub struct VehiculoConRepartidor {
+    pub vehiculo: VehiculoBreve,
+    /// Empleado (repartidor) asignado en ese instante.
+    pub empleado_id: u64,
+}
+
+/// Vehículos de alta, fuera del taller y con un repartidor asignado en ese instante (UTC), por
+/// id. Si el repartidor está ausente lo decide `reparto` con `rrhh` (ADR-0023).
+pub async fn vehiculos_con_repartidor(
+    conexion: &mut MySqlConnection,
+    instante: NaiveDateTime,
+) -> Resultado<Vec<VehiculoConRepartidor>> {
+    Ok(repo::vehiculos_con_repartidor(conexion, instante)
+        .await?
+        .into_iter()
+        .map(|(v, empleado_id)| VehiculoConRepartidor {
+            vehiculo: VehiculoBreve {
+                caracteristicas: dominio::lista_caracteristicas(v.caracteristicas.as_deref()),
+                id: v.id,
+                matricula: v.matricula,
+                carga_max_kg: v.carga_max_kg,
+                situacion: v.situacion,
+            },
+            empleado_id,
+        })
+        .collect())
 }
 
 /// Vehículo que lleva un empleado en un instante (UTC), si tiene una asignación vigente.

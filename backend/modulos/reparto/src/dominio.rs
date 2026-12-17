@@ -1,0 +1,592 @@
+//! Reglas puras del reparto, sin BD ni HTTP: distancias y tiempos (ADR-0023), coordenadas de una
+//! dirección sin geocodificación externa (RNF-18), el planificador de rutas del día (PI-28,
+//! PI-29, RN-01) y las horas estimadas de cada parada (PI-31).
+
+use chrono::{DateTime, Datelike, Duration, NaiveDate, NaiveTime, TimeZone, Utc, Weekday};
+use nucleo::{ErrorNucleo, Resultado};
+
+/// Radio medio de la Tierra en metros.
+const RADIO_TIERRA_M: f64 = 6_371_000.0;
+
+/// Un punto en el mapa (grados decimales, WGS 84).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Punto {
+    pub latitud: f64,
+    pub longitud: f64,
+}
+
+impl Punto {
+    pub fn new(latitud: f64, longitud: f64) -> Self {
+        Self { latitud, longitud }
+    }
+}
+
+/// Distancia en línea recta entre dos puntos (fórmula del semiverseno), en metros.
+pub fn distancia_recta_m(a: Punto, b: Punto) -> f64 {
+    let (la1, la2) = (a.latitud.to_radians(), b.latitud.to_radians());
+    let dla = la2 - la1;
+    let dlo = (b.longitud - a.longitud).to_radians();
+    let h = (dla / 2.0).sin().powi(2) + la1.cos() * la2.cos() * (dlo / 2.0).sin().powi(2);
+    2.0 * RADIO_TIERRA_M * h.sqrt().min(1.0).asin()
+}
+
+/// Cálculo de distancias y tiempos entre puntos. Hoy solo hay [`LineaRecta`]; una implementación
+/// con un servicio de rutas entraría solo si cambia RNF-18 (ADR-0023).
+pub trait Enrutador {
+    /// Distancia por calle estimada, en metros.
+    fn distancia_m(&self, a: Punto, b: Punto) -> f64;
+    /// Tiempo de viaje estimado, en segundos.
+    fn tiempo_s(&self, a: Punto, b: Punto) -> f64;
+
+    /// Matriz de distancias entre todos los puntos (fila = origen).
+    fn matriz_m(&self, puntos: &[Punto]) -> Vec<Vec<f64>> {
+        puntos
+            .iter()
+            .map(|a| puntos.iter().map(|b| self.distancia_m(*a, *b)).collect())
+            .collect()
+    }
+}
+
+/// Distancia = línea recta × factor de rodeo; tiempo = distancia ÷ velocidad media (PI-31,
+/// parámetros `reparto.factor_rodeo` y `reparto.velocidad_media_kmh`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LineaRecta {
+    pub factor_rodeo: f64,
+    pub velocidad_media_kmh: f64,
+}
+
+impl LineaRecta {
+    /// Con valores fuera de rango (cero, negativos) usa los de siempre: 1,3 y 25 km/h.
+    pub fn new(factor_rodeo: f64, velocidad_media_kmh: f64) -> Self {
+        Self {
+            factor_rodeo: if factor_rodeo >= 1.0 {
+                factor_rodeo
+            } else {
+                1.3
+            },
+            velocidad_media_kmh: if velocidad_media_kmh > 0.0 {
+                velocidad_media_kmh
+            } else {
+                25.0
+            },
+        }
+    }
+}
+
+impl Enrutador for LineaRecta {
+    fn distancia_m(&self, a: Punto, b: Punto) -> f64 {
+        distancia_recta_m(a, b) * self.factor_rodeo
+    }
+
+    fn tiempo_s(&self, a: Punto, b: Punto) -> f64 {
+        self.distancia_m(a, b) / (self.velocidad_media_kmh * 1000.0 / 3600.0)
+    }
+}
+
+/// Coordenadas de una dirección sin latitud ni longitud: el centro de su código postal con un
+/// desplazamiento fijo según `semilla` (el id de la orden), de hasta unos 500 m, para que las de
+/// un mismo código postal no caigan todas en el mismo sitio (D-13, ADR-0023).
+pub fn coordenadas_aproximadas(centro: Punto, semilla: u64) -> Punto {
+    // Mezcla de bits sencilla y estable (no depende de la versión de Rust).
+    let mut x = semilla.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    x ^= x >> 31;
+    let angulo = (x % 3600) as f64 / 10.0;
+    let radio_m = 100.0 + ((x >> 16) % 400) as f64;
+    let dlat = radio_m * angulo.to_radians().cos() / 111_320.0;
+    let dlon =
+        radio_m * angulo.to_radians().sin() / (111_320.0 * centro.latitud.to_radians().cos());
+    Punto::new(centro.latitud + dlat, centro.longitud + dlon)
+}
+
+/// Lo que se reparte o se recoge en una parada, para el planificador.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ParadaPorPlanificar {
+    pub punto: Punto,
+    pub peso_kg: f64,
+    /// Zona de reparto del código postal, si la tiene.
+    pub zona_id: Option<u64>,
+}
+
+/// Una furgoneta disponible ese día.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FurgonetaDisponible {
+    pub carga_max_kg: f64,
+}
+
+/// Una ruta planificada: índices de las paradas en orden y totales estimados.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RutaPlanificada {
+    /// Índice de la furgoneta en la lista recibida.
+    pub furgoneta: usize,
+    /// Índices de las paradas en el orden de visita.
+    pub paradas: Vec<usize>,
+    /// Distancia total, saliendo del almacén y volviendo a él.
+    pub distancia_m: f64,
+    pub carga_kg: f64,
+}
+
+/// Resultado de planificar un día.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct PlanDelDia {
+    pub rutas: Vec<RutaPlanificada>,
+    /// Paradas que no caben en ninguna furgoneta: se quedan para otro día.
+    pub sin_hueco: Vec<usize>,
+}
+
+/// Metros que se suman al coste de meter en una ruta una parada de otra zona: así cada furgoneta
+/// tiende a quedarse en una zona (PI-28) sin impedir mezclarlas si no hay más remedio.
+const PENALIZACION_OTRA_ZONA_M: f64 = 5_000.0;
+/// Pasadas máximas de 2-opt por ruta (RNF-03: acotado aunque haya muchas paradas).
+const MAX_PASADAS_2OPT: usize = 50;
+
+/// Planifica las rutas del día (PI-28, PI-29, RN-01):
+///
+/// 1. Recorre las paradas de la más lejana a la más cercana al almacén.
+/// 2. Mete cada una en la furgoneta y el hueco que menos alargan la ruta (inserción más barata),
+///    sin pasar de su carga máxima y penalizando mezclar zonas. Lo que no cabe queda sin hueco.
+/// 3. Mejora el orden de cada ruta con 2-opt.
+///
+/// Solo devuelve las furgonetas que salen con alguna parada.
+pub fn planificar(
+    almacen: Punto,
+    furgonetas: &[FurgonetaDisponible],
+    paradas: &[ParadaPorPlanificar],
+    enrutador: &dyn Enrutador,
+) -> PlanDelDia {
+    // Punto 0 = almacén; parada i = punto i + 1.
+    let mut puntos = Vec::with_capacity(paradas.len() + 1);
+    puntos.push(almacen);
+    puntos.extend(paradas.iter().map(|p| p.punto));
+    let m = enrutador.matriz_m(&puntos);
+    let d = |a: usize, b: usize| m[a][b];
+
+    let mut orden: Vec<usize> = (0..paradas.len()).collect();
+    orden.sort_by(|a, b| d(0, b + 1).total_cmp(&d(0, a + 1)).then(a.cmp(b)));
+
+    // Secuencias de puntos (sin el almacén) por furgoneta.
+    let mut rutas: Vec<Vec<usize>> = vec![Vec::new(); furgonetas.len()];
+    let mut carga = vec![0.0_f64; furgonetas.len()];
+    let mut sin_hueco = Vec::new();
+    for i in orden {
+        let p = i + 1;
+        let parada = &paradas[i];
+        let mut mejor: Option<(f64, usize, usize)> = None;
+        for (f, furgoneta) in furgonetas.iter().enumerate() {
+            if carga[f] + parada.peso_kg > furgoneta.carga_max_kg + 1e-9 {
+                continue;
+            }
+            let ruta = &rutas[f];
+            let otra_zona = !ruta.is_empty()
+                && parada.zona_id.is_some()
+                && !ruta
+                    .iter()
+                    .any(|q| paradas[q - 1].zona_id == parada.zona_id);
+            let penalizacion = if otra_zona {
+                PENALIZACION_OTRA_ZONA_M
+            } else {
+                0.0
+            };
+            for hueco in 0..=ruta.len() {
+                let antes = if hueco == 0 { 0 } else { ruta[hueco - 1] };
+                let despues = if hueco == ruta.len() { 0 } else { ruta[hueco] };
+                let coste = d(antes, p) + d(p, despues) - d(antes, despues) + penalizacion;
+                if mejor.is_none_or(|(c, _, _)| coste < c - 1e-9) {
+                    mejor = Some((coste, f, hueco));
+                }
+            }
+        }
+        match mejor {
+            Some((_, f, hueco)) => {
+                rutas[f].insert(hueco, p);
+                carga[f] += parada.peso_kg;
+            }
+            None => sin_hueco.push(i),
+        }
+    }
+    sin_hueco.sort_unstable();
+
+    let mut plan = PlanDelDia {
+        rutas: Vec::new(),
+        sin_hueco,
+    };
+    for (f, mut ruta) in rutas.into_iter().enumerate() {
+        if ruta.is_empty() {
+            continue;
+        }
+        dos_opt(&mut ruta, &d);
+        plan.rutas.push(RutaPlanificada {
+            furgoneta: f,
+            distancia_m: longitud_ruta(&ruta, &d),
+            paradas: ruta.into_iter().map(|p| p - 1).collect(),
+            carga_kg: carga[f],
+        });
+    }
+    plan
+}
+
+/// Distancia de almacén → paradas → almacén.
+fn longitud_ruta(ruta: &[usize], d: &dyn Fn(usize, usize) -> f64) -> f64 {
+    let mut total = 0.0;
+    let mut anterior = 0;
+    for &p in ruta {
+        total += d(anterior, p);
+        anterior = p;
+    }
+    total + d(anterior, 0)
+}
+
+/// Mejora el orden invirtiendo tramos mientras acorte la ruta (2-opt), con el almacén fijo al
+/// principio y al final.
+fn dos_opt(ruta: &mut [usize], d: &dyn Fn(usize, usize) -> f64) {
+    let n = ruta.len();
+    if n < 3 {
+        return;
+    }
+    let punto = |ruta: &[usize], i: isize| -> usize {
+        if i < 0 || i as usize >= ruta.len() {
+            0
+        } else {
+            ruta[i as usize]
+        }
+    };
+    for _ in 0..MAX_PASADAS_2OPT {
+        let mut mejora = false;
+        for i in 0..n - 1 {
+            for j in i + 1..n {
+                let a = punto(ruta, i as isize - 1);
+                let b = ruta[i];
+                let c = ruta[j];
+                let e = punto(ruta, j as isize + 1);
+                if d(a, c) + d(b, e) + 1e-9 < d(a, b) + d(c, e) {
+                    ruta[i..=j].reverse();
+                    mejora = true;
+                }
+            }
+        }
+        if !mejora {
+            break;
+        }
+    }
+}
+
+/// Hora estimada de llegada a cada parada saliendo de `desde` a la hora `salida`, con
+/// `servicio` de espera en cada una (PI-31). Devuelve una hora por punto de `paradas`.
+pub fn horas_estimadas(
+    desde: Punto,
+    salida: DateTime<Utc>,
+    paradas: &[Punto],
+    servicio: Duration,
+    enrutador: &dyn Enrutador,
+) -> Vec<DateTime<Utc>> {
+    let mut hora = salida;
+    let mut anterior = desde;
+    let mut horas = Vec::with_capacity(paradas.len());
+    for (i, p) in paradas.iter().enumerate() {
+        if i > 0 {
+            hora += servicio;
+        }
+        hora += Duration::milliseconds((enrutador.tiempo_s(anterior, *p) * 1000.0).round() as i64);
+        horas.push(hora);
+        anterior = *p;
+    }
+    horas
+}
+
+/// Hora de un parámetro `HH:MM` (`reparto.hora_salida`…), o `None` si no tiene esa forma.
+pub fn hora_de_parametro(texto: &str) -> Option<NaiveTime> {
+    NaiveTime::parse_from_str(texto.trim(), "%H:%M").ok()
+}
+
+/// Último domingo de un mes.
+fn ultimo_domingo(anio: i32, mes: u32) -> NaiveDate {
+    let mut d = NaiveDate::from_ymd_opt(anio, mes + 1, 1)
+        .unwrap_or(NaiveDate::MIN)
+        .pred_opt()
+        .unwrap_or(NaiveDate::MIN);
+    while d.weekday() != Weekday::Sun {
+        d = d.pred_opt().unwrap_or(NaiveDate::MIN);
+    }
+    d
+}
+
+/// Pasa una hora de la España peninsular (la de los parámetros) a UTC: UTC+1 en invierno y UTC+2
+/// en verano, del último domingo de marzo al último de octubre (regla de la UE). Sin depender de
+/// una base de zonas horarias (RNF-03).
+pub fn hora_peninsular_a_utc(fecha: NaiveDate, hora: NaiveTime) -> DateTime<Utc> {
+    let anio = fecha.year();
+    let verano = fecha >= ultimo_domingo(anio, 3) && fecha < ultimo_domingo(anio, 10);
+    let desfase = Duration::hours(if verano { 2 } else { 1 });
+    Utc.from_utc_datetime(&fecha.and_time(hora)) - desfase
+}
+
+/// Resultado de un intento de entrega o recogida (`reparto_intento.resultado`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ResultadoIntento {
+    Entregado,
+    Ausente,
+    Rechazado,
+    DireccionErronea,
+    Otro,
+}
+
+impl ResultadoIntento {
+    pub fn desde_texto(texto: &str) -> Option<Self> {
+        Some(match texto {
+            "entregado" => Self::Entregado,
+            "ausente" => Self::Ausente,
+            "rechazado" => Self::Rechazado,
+            "direccion_erronea" => Self::DireccionErronea,
+            "otro" => Self::Otro,
+            _ => return None,
+        })
+    }
+
+    pub fn como_texto(self) -> &'static str {
+        match self {
+            Self::Entregado => "entregado",
+            Self::Ausente => "ausente",
+            Self::Rechazado => "rechazado",
+            Self::DireccionErronea => "direccion_erronea",
+            Self::Otro => "otro",
+        }
+    }
+
+    pub fn bien(self) -> bool {
+        self == Self::Entregado
+    }
+}
+
+/// Qué hacer tras un intento de entrega fallido (D-15, PI-49, PI-50): con intentos por gastar y
+/// un destinatario ausente, otra vez al final de la ruta; si no, la mercancía vuelve al almacén y
+/// la orden pasa a incidencia al cerrar la ruta.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TrasFallo {
+    OtroIntento,
+    VuelveAlAlmacen,
+}
+
+pub fn tras_fallo(resultado: ResultadoIntento, intento: u8, intentos_max: u8) -> TrasFallo {
+    if resultado == ResultadoIntento::Ausente && intento < intentos_max.max(1) {
+        TrasFallo::OtroIntento
+    } else {
+        TrasFallo::VuelveAlAlmacen
+    }
+}
+
+/// Lista de códigos postales de una zona (JSON en `reparto_zona.codigos_postales`): cinco dígitos
+/// cada uno (PI-97), sin repetir y al menos uno.
+pub fn validar_codigos_postales(codigos: &[String]) -> Resultado<Vec<String>> {
+    let mut limpios: Vec<String> = Vec::new();
+    for c in codigos {
+        let c = c.trim();
+        if c.len() != 5 || !c.chars().all(|x| x.is_ascii_digit()) {
+            return Err(ErrorNucleo::validacion(
+                "codigos_postales",
+                format!("«{c}» no es un código postal de cinco cifras"),
+            ));
+        }
+        if !limpios.iter().any(|l| l == c) {
+            limpios.push(c.to_string());
+        }
+    }
+    if limpios.is_empty() {
+        return Err(ErrorNucleo::validacion(
+            "codigos_postales",
+            "la zona necesita al menos un código postal",
+        ));
+    }
+    Ok(limpios)
+}
+
+/// Código de una zona: mayúsculas, cifras y guiones, de 2 a 20.
+pub fn validar_codigo_zona(codigo: &str) -> Resultado<String> {
+    let c = codigo.trim().to_uppercase();
+    if !(2..=20).contains(&c.len())
+        || !c
+            .chars()
+            .all(|x| x.is_ascii_uppercase() || x.is_ascii_digit() || x == '-')
+    {
+        return Err(ErrorNucleo::validacion(
+            "codigo",
+            "de 2 a 20 letras sin tildes, cifras o guiones",
+        ));
+    }
+    Ok(c)
+}
+
+/// Nombre de una zona: de 1 a 80 caracteres.
+pub fn validar_nombre_zona(nombre: &str) -> Resultado<String> {
+    let n = nombre.trim();
+    if n.is_empty() || n.chars().count() > 80 {
+        return Err(ErrorNucleo::validacion("nombre", "de 1 a 80 caracteres"));
+    }
+    Ok(n.to_string())
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    fn malaga() -> Punto {
+        Punto::new(36.7213, -4.4214)
+    }
+
+    #[test]
+    fn distancias_y_tiempos_en_linea_recta() {
+        // Málaga centro – aeropuerto: unos 8,6 km en línea recta.
+        let aeropuerto = Punto::new(36.6749, -4.4991);
+        let recta = distancia_recta_m(malaga(), aeropuerto);
+        assert!((8_000.0..9_500.0).contains(&recta), "{recta}");
+        let e = LineaRecta::new(1.3, 25.0);
+        assert!((e.distancia_m(malaga(), aeropuerto) - recta * 1.3).abs() < 1e-6);
+        // 25 km/h: 1 km en 144 s.
+        let a1km = Punto::new(36.7213 + 1000.0 / 111_195.0 / 1.3, -4.4214);
+        assert!((e.tiempo_s(malaga(), a1km) - 144.0).abs() < 1.0);
+        assert_eq!(e.distancia_m(malaga(), malaga()), 0.0);
+        assert_eq!(LineaRecta::new(0.0, -1.0), LineaRecta::new(1.3, 25.0));
+    }
+
+    #[test]
+    fn las_direcciones_sin_coordenadas_no_caen_todas_juntas() {
+        let a = coordenadas_aproximadas(malaga(), 1);
+        let b = coordenadas_aproximadas(malaga(), 2);
+        assert_ne!(a, b);
+        assert_eq!(a, coordenadas_aproximadas(malaga(), 1));
+        for semilla in 0..200 {
+            let d = distancia_recta_m(malaga(), coordenadas_aproximadas(malaga(), semilla));
+            assert!((90.0..=510.0).contains(&d), "{semilla}: {d}");
+        }
+    }
+
+    fn parada(lat: f64, lon: f64, peso: f64, zona: u64) -> ParadaPorPlanificar {
+        ParadaPorPlanificar {
+            punto: Punto::new(lat, lon),
+            peso_kg: peso,
+            zona_id: Some(zona),
+        }
+    }
+
+    #[test]
+    fn el_planificador_respeta_la_carga_y_separa_zonas() {
+        let e = LineaRecta::new(1.3, 25.0);
+        // Dos grupos: al este y al oeste del almacén.
+        let paradas = vec![
+            parada(36.72, -4.38, 10.0, 1),
+            parada(36.73, -4.37, 10.0, 1),
+            parada(36.72, -4.47, 10.0, 2),
+            parada(36.71, -4.48, 10.0, 2),
+        ];
+        let furgonetas = [
+            FurgonetaDisponible { carga_max_kg: 25.0 },
+            FurgonetaDisponible { carga_max_kg: 25.0 },
+        ];
+        let plan = planificar(malaga(), &furgonetas, &paradas, &e);
+        assert!(plan.sin_hueco.is_empty());
+        assert_eq!(plan.rutas.len(), 2);
+        for r in &plan.rutas {
+            assert!(r.carga_kg <= 25.0);
+            let zonas: Vec<_> = r.paradas.iter().map(|i| paradas[*i].zona_id).collect();
+            assert!(zonas.windows(2).all(|w| w[0] == w[1]), "{zonas:?}");
+        }
+        // Lo que no cabe se queda sin hueco.
+        let pesada = vec![parada(36.72, -4.40, 40.0, 1)];
+        let plan = planificar(malaga(), &furgonetas, &pesada, &e);
+        assert_eq!(plan.sin_hueco, vec![0]);
+        assert!(plan.rutas.is_empty());
+        // Sin paradas, nadie sale.
+        assert_eq!(
+            planificar(malaga(), &furgonetas, &[], &e),
+            PlanDelDia::default()
+        );
+    }
+
+    #[test]
+    fn dos_opt_deshace_los_cruces() {
+        let e = LineaRecta::new(1.0, 25.0);
+        // Cuatro esquinas de un cuadrado alrededor del almacén: la ruta buena no se cruza.
+        let paradas = vec![
+            parada(36.73, -4.41, 1.0, 1),
+            parada(36.71, -4.43, 1.0, 1),
+            parada(36.73, -4.43, 1.0, 1),
+            parada(36.71, -4.41, 1.0, 1),
+        ];
+        let plan = planificar(
+            malaga(),
+            &[FurgonetaDisponible {
+                carga_max_kg: 100.0,
+            }],
+            &paradas,
+            &e,
+        );
+        let r = &plan.rutas[0];
+        assert_eq!(r.paradas.len(), 4);
+        // Perímetro ≈ 4 lados de ~2 km (con el almacén en medio, algo más): sin cruces < 9,5 km.
+        assert!(r.distancia_m < 9_500.0, "{}", r.distancia_m);
+    }
+
+    #[test]
+    fn horas_estimadas_con_servicio() {
+        let e = LineaRecta::new(1.0, 36.0); // 10 m/s
+        let salida = DateTime::parse_from_rfc3339("2026-12-17T09:00:00Z")
+            .expect("fecha")
+            .with_timezone(&Utc);
+        let p1 = Punto::new(36.7213 + 3_000.0 / 111_195.0, -4.4214); // 3 km al norte
+        let horas = horas_estimadas(malaga(), salida, &[p1, p1], Duration::minutes(3), &e);
+        let min = |h: DateTime<Utc>| (h - salida).num_seconds();
+        assert!((min(horas[0]) - 300).abs() <= 2, "{}", min(horas[0]));
+        assert!((min(horas[1]) - 480).abs() <= 2, "{}", min(horas[1]));
+    }
+
+    #[test]
+    fn horas_de_los_parametros_en_hora_peninsular() {
+        let nueve = hora_de_parametro("09:00").expect("hora");
+        assert!(hora_de_parametro("9h").is_none());
+        let invierno = NaiveDate::from_ymd_opt(2026, 12, 17).expect("fecha");
+        let verano = NaiveDate::from_ymd_opt(2026, 7, 1).expect("fecha");
+        assert_eq!(
+            hora_peninsular_a_utc(invierno, nueve).to_rfc3339(),
+            "2026-12-17T08:00:00+00:00"
+        );
+        assert_eq!(
+            hora_peninsular_a_utc(verano, nueve).to_rfc3339(),
+            "2026-07-01T07:00:00+00:00"
+        );
+        // 2026: cambio de hora el 29 de marzo y el 25 de octubre.
+        assert_eq!(
+            ultimo_domingo(2026, 3),
+            NaiveDate::from_ymd_opt(2026, 3, 29).expect("f")
+        );
+        assert_eq!(
+            ultimo_domingo(2026, 10),
+            NaiveDate::from_ymd_opt(2026, 10, 25).expect("f")
+        );
+    }
+
+    #[test]
+    fn segundo_intento_solo_si_estaba_ausente() {
+        use ResultadoIntento::*;
+        assert_eq!(tras_fallo(Ausente, 1, 2), TrasFallo::OtroIntento);
+        assert_eq!(tras_fallo(Ausente, 2, 2), TrasFallo::VuelveAlAlmacen);
+        assert_eq!(tras_fallo(Rechazado, 1, 2), TrasFallo::VuelveAlAlmacen);
+        assert_eq!(ResultadoIntento::desde_texto("ausente"), Some(Ausente));
+        assert!(ResultadoIntento::desde_texto("sin_firma").is_none());
+        assert!(Entregado.bien());
+    }
+
+    #[test]
+    fn zonas_validas() {
+        assert_eq!(
+            validar_codigos_postales(&["29001".into(), " 29001 ".into(), "29002".into()])
+                .expect("ok"),
+            vec!["29001", "29002"]
+        );
+        assert!(validar_codigos_postales(&["2900".into()]).is_err());
+        assert!(validar_codigos_postales(&[]).is_err());
+        assert_eq!(
+            validar_codigo_zona(" mlg-centro ").expect("ok"),
+            "MLG-CENTRO"
+        );
+        assert!(validar_codigo_zona("Málaga").is_err());
+        assert!(validar_nombre_zona("  ").is_err());
+    }
+}
