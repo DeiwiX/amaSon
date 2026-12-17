@@ -1,5 +1,5 @@
 import { toApiError } from '../../core/api/api-error';
-import type { OrigenMovimiento, TipoMovimiento } from './almacen.api';
+import type { OrigenMovimiento, TipoMovimiento, TipoUbicacion } from './almacen.api';
 
 /**
  * Textos de la pantalla «Almacén», con claves `pantalla.elemento` (RF-139, RN-27, ADR-0012).
@@ -12,6 +12,7 @@ export const TEXTOS_ALMACEN = {
   'almacen.pestana_existencias': 'Existencias',
   'almacen.pestana_movimientos': 'Movimientos',
   'almacen.pestana_alertas': 'Alertas',
+  'almacen.pestana_almacenes': 'Almacenes',
   'almacen.registrar': 'Registrar movimiento',
   'almacen.buscar': 'Buscar artículo',
   'almacen.buscar_ayuda': 'Código, nombre, EAN o fabricante',
@@ -69,6 +70,8 @@ export const TEXTOS_ALMACEN = {
   'almacen.form_cantidad_ajuste': 'Ajuste (en negativo para restar)',
   'almacen.form_cantidad_inventario': 'Unidades contadas',
   'almacen.form_cantidad_falta': 'Escribe un número entero',
+  'almacen.form_ubicacion': 'Ubicación (si la sabes)',
+  'almacen.form_sin_ubicacion': 'Sin indicar',
   'almacen.form_obs': 'Observaciones',
   'almacen.form_guardar': 'Registrar',
   'almacen.form_cerrar': 'Cerrar',
@@ -83,6 +86,52 @@ export const TEXTOS_ALMACEN = {
   'almacen.umbral_guardado': 'Mínimo guardado.',
   'almacen.umbral_falta': 'Escribe un número entero de cero o más, o déjalo vacío',
   'almacen.alerta_atendida': 'Alerta marcada como atendida.',
+  'almacenes.nuevo': 'Nuevo almacén',
+  'almacenes.de_alta': 'De alta',
+  'almacenes.de_baja': 'De baja',
+  'almacenes.todos': 'Todos',
+  'almacenes.col_codigo': 'Código',
+  'almacenes.col_nombre': 'Nombre',
+  'almacenes.col_estado': 'Estado',
+  'almacenes.vacio': 'No hay almacenes con ese estado.',
+  'almacenes.ficha': 'Ficha',
+  'almacenes.codigo': 'Código',
+  'almacenes.codigo_ayuda': 'Letras, números, guiones y puntos; se guarda en mayúsculas. No se puede cambiar después.',
+  'almacenes.nombre': 'Nombre',
+  'almacenes.linea1': 'Dirección',
+  'almacenes.linea2': 'Piso, nave, puerta…',
+  'almacenes.codigo_postal': 'Código postal',
+  'almacenes.localidad': 'Localidad',
+  'almacenes.provincia': 'Provincia',
+  'almacenes.dar_alta': 'Dar de alta',
+  'almacenes.guardar': 'Guardar cambios',
+  'almacenes.modificar': 'Modificar',
+  'almacenes.cancelar': 'Cancelar',
+  'almacenes.unidades': 'Unidades guardadas',
+  'almacenes.alta': 'Alta',
+  'almacenes.baja': 'Baja',
+  'almacenes.motivo_baja': 'Motivo de la baja',
+  'almacenes.dar_baja': 'Dar de baja',
+  'almacenes.baja_ayuda': 'Solo se puede dar de baja un almacén vacío: antes hay que sacar o mover sus existencias. La baja se puede deshacer.',
+  'almacenes.reactivar': 'Reactivar',
+  'almacenes.ubicaciones': 'Ubicaciones',
+  'almacenes.ubicaciones_ayuda': 'Pasillo-estante-hueco (por ejemplo A-01-03). Una ubicación que ya aparece en algún movimiento no se borra: cambia su uso.',
+  'almacenes.sin_ubicaciones': 'Este almacén aún no tiene ubicaciones.',
+  'almacenes.col_ubicacion': 'Ubicación',
+  'almacenes.col_uso': 'Uso',
+  'almacenes.col_capacidad': 'Capacidad',
+  'almacenes.capacidad_ayuda': 'Vacío: sin límite',
+  'almacenes.anadir_ubicacion': 'Añadir',
+  'almacenes.guardar_ubicacion': 'Guardar',
+  'almacenes.borrar_ubicacion': 'Borrar',
+  'almacenes.creado': 'Almacén {codigo} dado de alta.',
+  'almacenes.guardado': 'Almacén {codigo} guardado.',
+  'almacenes.dado_baja': 'Almacén {codigo} dado de baja.',
+  'almacenes.reactivado': 'Almacén {codigo} reactivado.',
+  'almacenes.ubicacion_creada': 'Ubicación {codigo} añadida.',
+  'almacenes.ubicacion_guardada': 'Ubicación {codigo} guardada.',
+  'almacenes.ubicacion_borrada': 'Ubicación {codigo} borrada.',
+  'almacenes.solo_consulta': 'Solo el jefe de almacén y administración crean y cambian almacenes y ubicaciones.',
   'almacen.nota': 'Las alertas no se cierran solas al reponer: alguien tiene que marcarlas como atendidas.',
 } as const;
 
@@ -109,6 +158,15 @@ export const ORIGEN_TEXTOS: Record<OrigenMovimiento, string> = {
   albaran: 'Albarán',
   devolucion: 'Devolución',
   inventario: 'Inventario',
+};
+
+/** Claves `almacenes.uso_<tipo>`. */
+export const USO_UBICACION_TEXTOS: Record<TipoUbicacion, string> = {
+  articulos: 'Artículos',
+  paquetes: 'Paquetes',
+  devoluciones: 'Devoluciones',
+  cancelados: 'Pedidos cancelados',
+  muelle: 'Muelle de carga',
 };
 
 export const tipoTexto = (tipo: string): string => TIPO_MOVIMIENTO_TEXTOS[tipo as TipoMovimiento] ?? tipo;
