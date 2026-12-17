@@ -149,7 +149,12 @@ async fn comprobar_crud(e: &Entorno, token: &str, ruta: &str) {
     );
 
     let r = e
-        .pedir(Method::GET, &format!("{ruta}/{INEXISTENTE}"), Some(token), None)
+        .pedir(
+            Method::GET,
+            &format!("{ruta}/{INEXISTENTE}"),
+            Some(token),
+            None,
+        )
         .await;
     problema(&r, StatusCode::NOT_FOUND, "no_encontrado", None);
 
@@ -171,7 +176,9 @@ async fn comprobar_crud(e: &Entorno, token: &str, ruta: &str) {
     assert_eq!(r.cuerpo["email"], datos["email"]);
 
     let cambio = json!({ "telefono": "910 654 321" });
-    let r = e.pedir(Method::PATCH, &ficha, Some(token), Some(cambio)).await;
+    let r = e
+        .pedir(Method::PATCH, &ficha, Some(token), Some(cambio))
+        .await;
     estado(&r, StatusCode::NO_CONTENT);
     let r = e.pedir(Method::DELETE, &ficha, Some(token), None).await;
     estado(&r, StatusCode::NO_CONTENT);
@@ -276,17 +283,29 @@ async fn rf98_lista_responde_y_resuelve_solicitudes_sin_reabrirlas() {
         estado(&r, StatusCode::OK);
         assert_eq!(r.cuerpo["tipo"], "cliente");
         assert!(r.cuerpo["ficha_id"].is_string());
-        let r = e.pedir(Method::POST, &ruta_aprobar, token, Some(datos)).await;
+        let r = e
+            .pedir(Method::POST, &ruta_aprobar, token, Some(datos))
+            .await;
         problema(&r, StatusCode::CONFLICT, "conflicto", None);
 
         let motivo = "Falta documentación";
         let datos = json!({ "motivo": motivo });
         let r = e
-            .pedir(Method::POST, &format!("{rechazar}/rechazar"), token, Some(datos.clone()))
+            .pedir(
+                Method::POST,
+                &format!("{rechazar}/rechazar"),
+                token,
+                Some(datos.clone()),
+            )
             .await;
         estado(&r, StatusCode::NO_CONTENT);
         let r = e
-            .pedir(Method::POST, &format!("{aceptar}/rechazar"), token, Some(datos))
+            .pedir(
+                Method::POST,
+                &format!("{aceptar}/rechazar"),
+                token,
+                Some(datos),
+            )
             .await;
         problema(&r, StatusCode::CONFLICT, "conflicto", None);
         let r = e
@@ -341,7 +360,12 @@ async fn rnf05_todas_las_rutas_exigen_sesion_y_permiso() {
                     sin_permiso,
                 ),
                 (Method::DELETE, ficha.clone(), None, sin_permiso),
-                (Method::POST, format!("{ficha}/reactivar"), None, sin_permiso),
+                (
+                    Method::POST,
+                    format!("{ficha}/reactivar"),
+                    None,
+                    sin_permiso,
+                ),
             ]);
         }
         rutas.extend([
@@ -397,15 +421,26 @@ async fn rn13_solo_los_roles_con_permiso_pueden_aprobar_solicitudes() {
             let ruta = format!("{pendiente}/aprobar");
             let datos = aprobacion(e, numero);
             let r = e
-                .pedir(Method::POST, &ruta, Some(&administrativo), Some(datos.clone()))
+                .pedir(
+                    Method::POST,
+                    &ruta,
+                    Some(&administrativo),
+                    Some(datos.clone()),
+                )
                 .await;
             problema(&r, StatusCode::FORBIDDEN, "prohibido", None);
-            let r = e.pedir(Method::GET, &pendiente, Some(autorizado), None).await;
+            let r = e
+                .pedir(Method::GET, &pendiente, Some(autorizado), None)
+                .await;
             estado(&r, StatusCode::OK);
             assert_eq!(r.cuerpo["estado"], "pendiente");
-            let r = e.pedir(Method::POST, &ruta, Some(autorizado), Some(datos)).await;
+            let r = e
+                .pedir(Method::POST, &ruta, Some(autorizado), Some(datos))
+                .await;
             estado(&r, StatusCode::OK);
-            let r = e.pedir(Method::GET, &pendiente, Some(autorizado), None).await;
+            let r = e
+                .pedir(Method::GET, &pendiente, Some(autorizado), None)
+                .await;
             estado(&r, StatusCode::OK);
             assert_eq!(r.cuerpo["estado"], "aprobada");
         }
