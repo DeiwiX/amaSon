@@ -130,7 +130,7 @@ async fn migra_y_siembra_permisos_y_concesiones(pool: &MySqlPool) {
     .expect("tablas");
     assert_eq!(
         tablas.into_iter().map(|t| t.0).collect::<BTreeSet<_>>(),
-        BTreeSet::from(["notif_notificacion".to_string()])
+        BTreeSet::from(["notif_correo".to_string(), "notif_notificacion".to_string()])
     );
 
     // Permisos sembrados = permisos que declara el módulo.

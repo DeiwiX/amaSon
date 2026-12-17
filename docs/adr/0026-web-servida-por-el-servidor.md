@@ -1,4 +1,4 @@
-# ADR-0025 · El servidor sirve la web y la publica junto al instalador de escritorio
+# ADR-0026 · El servidor sirve la web y la publica junto al instalador de escritorio
 
 - **Estado:** Aceptado, provisional (PI-72)
 - **Fecha:** 2026-12-17

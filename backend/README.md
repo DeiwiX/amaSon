@@ -64,7 +64,7 @@ se admite. Para usar el servidor en la red local, sin servicios en la nube (RNF-
 las aplicaciones lo encuentren solas, el instalador de escritorio lleva el servidor y lo arranca en el equipo marcado como servidor (ADR-0021, ver `frontend/README.md`). El código está en
 `crates/api/src/cors.rs`.
 
-**La web, servida por el propio servidor** (ADR-0025, **[PROVISIONAL]** por PI-72). Fuera de
+**La web, servida por el propio servidor** (ADR-0026, **[PROVISIONAL]** por PI-72). Fuera de
 `/api`, el servidor sirve la web publicada en la carpeta `web/` del directorio de actualizaciones
 (`crates/api/src/web.rs`): solo `GET`/`HEAD`, las rutas de Angular devuelven `index.html`, nada sale
 de esa carpeta y `/api/...` sigue dando el 404 de la API. Sin web publicada, todo es 404 como antes.
@@ -227,9 +227,15 @@ críticos que piden confirmación (cancelaciones y cambios de ruta, RF-55 y PI-1
 con «leer todos» y su confirmación queda en la auditoría. El tiempo real (RNF-12) va por el canal
 WebSocket `/api/v1/eventos` (ADR-0010): envía cada aviso nuevo y el resumen cuando cambia. Los
 avisos llegan al momento si el módulo que los crea llama a `notif::interfaz::anunciar` después de
-confirmar su transacción, y si no, en la comprobación del canal cada 5 segundos. Provisional: los
-avisos a externos no salen por correo (PI-86) y el módulo que avisa pasa los textos ya resueltos hasta
-que haya contenidos en la BD (RF-139).
+confirmar su transacción, y si no, en la comprobación del canal cada 5 segundos.
+Los avisos a clientes y comercios dados de alta pueden ir también por correo real
+(`NuevoAviso::tambien_por_correo()` o `con_adjunto(...)`; ADR-0025, PI-86 y RN-20, 17 dic 2026): se
+guardan en la cola `notif_correo` dentro de la misma transacción y el servidor la vacía cada
+`AMASON_CORREO_INTERVALO` segundos (y con `amason correo`) por el SMTP del correo con el exterior
+(`AMASON_SMTP_*`, remitente `AMASON_CORREO_CUENTA`). Hoy lo usa `marketplace` para la confirmación de
+compra con la factura en PDF y para los momentos clave del envío. A trabajadores y a direcciones sin
+cuenta no se les escribe. Provisional: el saludo y el pie del correo, y los textos que pasa el
+módulo que avisa, están en el código hasta que haya contenidos en la BD (RF-139).
 Solo depende de `ident`: `AMASON_MODULOS=ident,notif`.
 
 El módulo `puntos` (puntos físicos de recogida, RF-58) tiene sus casos de uso en

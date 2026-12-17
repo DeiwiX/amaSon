@@ -13,7 +13,7 @@
 # el directorio de actualizaciones del servidor (backend\datos\actualizaciones), de donde lo cogen
 # las apps al abrirse.
 # La web (la misma que va dentro del instalador) se publica tambien en el servidor, que la sirve
-# en http://<servidor>:8080 (ADR-0025).
+# en http://<servidor>:8080 (ADR-0026).
 #   -SinPublicar  no lo deja en el servidor (ni el instalador ni la web)
 #   -SoloPublicar no lo copia a <repo>\ejecutables (para publicar una version nueva en el servidor
 #                 sin cambiar ficheros del repositorio)
@@ -86,7 +86,7 @@ function Get-DirActualizaciones {
 }
 
 # Deja la web conectada (dist\conectado\browser) en la carpeta web del directorio de
-# actualizaciones, de donde la sirve el servidor en http://<servidor>:8080 (ADR-0025). Se copia
+# actualizaciones, de donde la sirve el servidor en http://<servidor>:8080 (ADR-0026). Se copia
 # aparte y se cambia de nombre al final, para que el servidor no sirva nunca una web a medias.
 function Publicar-Web {
     $origen = Join-Path $front 'dist\conectado\browser'
@@ -191,7 +191,7 @@ try {
         $instalador = (Get-ChildItem 'src-tauri\target\release\bundle\nsis' -Filter "*_${version}_x64-setup.exe").FullName
         if (-not $instalador -or -not (Test-Path "$instalador.sig")) { throw 'No se ha generado el instalador firmado.' }
         Copy-Salida $instalador 'escritorio' 'amaSon-escritorio-instalador.exe'
-        # La web publicada en el servidor es la misma que lleva dentro el instalador (ADR-0025).
+        # La web publicada en el servidor es la misma que lleva dentro el instalador (ADR-0026).
         if (-not $SinPublicar) { Publicar-Escritorio $instalador $version; Publicar-Web }
     }
     if ($Cual -in 'todos', 'web') {

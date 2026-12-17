@@ -25,7 +25,7 @@ pub const VERSION: u64 = 1;
 pub const EVENTO_ESTADO_ENVIO: &str = "envios.estado_cambiado";
 
 /// Entidad de los avisos al comprador: su pedido.
-const ENTIDAD_PEDIDO: &str = "pedidos_pedido";
+pub(crate) const ENTIDAD_PEDIDO: &str = "pedidos_pedido";
 
 /// Aviso de Logística ya leído.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -89,6 +89,22 @@ impl AvisoLogistica {
     }
 }
 
+/// ¿Este cambio de estado se cuenta también por correo al comprador? Solo los momentos clave,
+/// como en cualquier tienda en línea (decisión del Product Owner del 17 dic 2026, que amplía
+/// RF-135): el resto de cambios llegan solo a la campana de la aplicación.
+pub fn momento_clave(es_devolucion: bool, estado: &str) -> bool {
+    if es_devolucion {
+        // Devolución registrada, terminada, o con algún problema.
+        matches!(estado, "recibida" | "devuelta" | "incidencia" | "cancelada")
+    } else {
+        // Sale del almacén, sale a reparto, espera en el punto, entregado, o con algún problema.
+        matches!(
+            estado,
+            "en_transito" | "en_reparto" | "en_punto" | "entregada" | "incidencia" | "cancelada"
+        )
+    }
+}
+
 /// Resultado de atender un aviso.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AvisoAtendido {
@@ -142,9 +158,12 @@ impl ServicioMarketplace {
                     ),
                 )
             };
-            let nuevo = notif::interfaz::NuevoAviso::new(EVENTO_ESTADO_ENVIO, &titulo)
+            let mut nuevo = notif::interfaz::NuevoAviso::new(EVENTO_ESTADO_ENVIO, &titulo)
                 .con_cuerpo(&cuerpo)
                 .sobre(ENTIDAD_PEDIDO, aviso.pedido_id);
+            if momento_clave(aviso.es_devolucion, &aviso.estado) {
+                nuevo = nuevo.tambien_por_correo();
+            }
             notif::interfaz::avisar(&mut tx, &notif::interfaz::Destino::Usuario(cliente), &nuevo)
                 .await?;
             avisados.push(cliente);
@@ -183,6 +202,32 @@ mod pruebas {
                 .expect("válido")
                 .es_devolucion
         );
+    }
+
+    #[test]
+    fn solo_los_momentos_clave_van_por_correo() {
+        for estado in [
+            "en_transito",
+            "en_reparto",
+            "en_punto",
+            "entregada",
+            "incidencia",
+            "cancelada",
+        ] {
+            assert!(momento_clave(false, estado), "{estado}");
+        }
+        for estado in [
+            "recibida",
+            "en_preparacion",
+            "recogida_pendiente",
+            "recogida",
+        ] {
+            assert!(!momento_clave(false, estado), "{estado}");
+        }
+        assert!(momento_clave(true, "recibida"));
+        assert!(momento_clave(true, "devuelta"));
+        assert!(!momento_clave(true, "en_transito"));
+        assert!(!momento_clave(true, "en_centro"));
     }
 
     #[test]

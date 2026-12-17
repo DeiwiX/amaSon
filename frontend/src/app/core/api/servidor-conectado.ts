@@ -11,7 +11,7 @@ import { ServidorPropio } from './servidor-propio';
  * (`ServidorPropio`, ADR-0021). Al arrancar se prueban A LA VEZ las direcciones que haya y se
  * queda la que responde a GET /api/v1/salud?bd=no (sin consultar la BD remota, para que su
  * latencia no cuente); si responden varias, gana la primera de esta lista:
- *   0. en el navegador, la del propio servidor que ha servido la página (ADR-0025): la web que
+ *   0. en el navegador, la del propio servidor que ha servido la página (ADR-0026): la web que
  *      se abre en http://<servidor>:8080 habla con ese mismo servidor;
  *   1. la que se haya escrito a mano en la pantalla «Servidor» (/servidor);
  *   2. las del equipo del servidor (su nombre y su IP en la red local), que
@@ -187,7 +187,7 @@ export class ServidorConectado {
 
 /**
  * Origen de la página si la ha servido un servidor por http(s) (la web publicada en el servidor,
- * ADR-0025). Null en las apps de Tauri, cuyo origen es el de la propia app.
+ * ADR-0026). Null en las apps de Tauri, cuyo origen es el de la propia app.
  */
 export function origenDeLaPagina(): string | null {
   if ((globalThis as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__) return null;

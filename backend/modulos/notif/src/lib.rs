@@ -12,9 +12,14 @@
 //! `notif.mis_avisos_ver` ([`avisos`]).
 //!
 //! Canales (PI-77, «desde el propio ERP»): `app`, el buzón de avisos de la aplicación, y
-//! `correo`, para quien no tiene cuenta (cliente no registrado). **[PROVISIONAL] PI-86:** el
-//! correo es simulado, así que un aviso por correo queda registrado como enviado sin salir del
-//! sistema.
+//! `correo`, para quien no tiene cuenta (cliente no registrado). A quien no tiene cuenta no se le
+//! escribe de verdad (RN-20): su aviso queda registrado como enviado sin salir del sistema.
+//!
+//! **Correo real (PI-86 y RN-20, decisión del Product Owner del 17 dic 2026):** un aviso a un
+//! cliente o a un comercio dado de alta puede pedir llegar también por correo
+//! ([`interfaz::NuevoAviso::tambien_por_correo`], con la factura adjunta si hace falta). Se deja
+//! en la cola `notif_correo` y lo envía [`correo`] por la cuenta de Gmail del correo con el
+//! exterior (ADR-0025).
 //!
 //! **[PROVISIONAL] RF-139, PI-116:** las plantillas de los avisos son contenidos de la base de
 //! datos. Hasta que `nucleo` sirva los contenidos, el módulo que avisa pasa el título y el texto
@@ -35,6 +40,7 @@
 
 pub mod avisos;
 pub mod catalogo;
+pub mod correo;
 pub mod dominio;
 pub mod interfaz;
 pub mod repositorio;

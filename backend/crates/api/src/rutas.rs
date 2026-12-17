@@ -38,7 +38,7 @@ pub fn router_con_limites(estado: EstadoApp, limites: LimitesPeticiones) -> Rout
 
 /// Como [`router_con_limites`] y, si se indica el directorio de actualizaciones, con las rutas
 /// `/api/v1/app/escritorio` que reparten la versión nueva de la aplicación de escritorio
-/// conectada (ADR-0019) y con la web publicada en su carpeta `web/` fuera de `/api` (ADR-0025)
+/// conectada (ADR-0019) y con la web publicada en su carpeta `web/` fuera de `/api` (ADR-0026)
 /// [PROVISIONAL · PI-72]. Es el que monta el servidor.
 pub fn router_completo(
     estado: EstadoApp,
@@ -114,7 +114,7 @@ pub fn router_completo(
         crate::denegados::apuntar_lecturas_denegadas,
     ));
 
-    // Fuera de /api, la web que se publica junto al instalador de escritorio (ADR-0025)
+    // Fuera de /api, la web que se publica junto al instalador de escritorio (ADR-0026)
     // [PROVISIONAL · PI-72]. Sin directorio de actualizaciones, todo lo demás es 404.
     let raiz = Router::new().nest("/api/v1", v1);
     let raiz = match directorio_actualizaciones {

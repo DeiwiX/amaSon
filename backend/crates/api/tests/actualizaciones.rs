@@ -132,7 +132,7 @@ async fn sin_directorio_no_hay_rutas() {
 }
 
 /// La web publicada en `web/` se sirve fuera de `/api`, con las rutas de Angular en `index.html`
-/// (ADR-0025).
+/// (ADR-0026).
 #[tokio::test]
 async fn sirve_la_web_publicada() {
     let d = directorio_temporal("web");

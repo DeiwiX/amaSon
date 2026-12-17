@@ -38,7 +38,7 @@ iOS (ADR-0019): lo que antes estaba en `conectados/` está ahora aquí.
   en `backend/datos/actualizaciones/` y las apps la cogen la próxima vez que se abran.
 - Android y el `.exe` web no se actualizan solos: tardan demasiado en compilarse. Se recompilan a mano.
 
-## La web la sirve el servidor (ADR-0025)
+## La web la sirve el servidor (ADR-0026)
 
 - Desde cualquier equipo de la red local, abre en el navegador `http://<servidor>:8080`: no hay
   que instalar nada y es la misma versión que reparte el servidor a la app de escritorio.

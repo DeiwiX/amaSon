@@ -1,4 +1,4 @@
-//! La web de amaSón servida por el propio servidor (ADR-0025) [PROVISIONAL · PI-72].
+//! La web de amaSón servida por el propio servidor (ADR-0026) [PROVISIONAL · PI-72].
 //!
 //! `npm run ejecutables` publica la web conectada (`dist/conectado/browser`) en `web/` dentro del
 //! directorio de actualizaciones (`AMASON_ACTUALIZACIONES_DIRECTORIO`), a la vez que el instalador
