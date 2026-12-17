@@ -5,7 +5,8 @@
 //! ([`carpetas`], [`privilegios`], [`asignaciones`]; RF-149, ADR-0024); documentos con
 //! versiones, propiedades libres, vínculos con registros de otros módulos, búsqueda, descarga
 //! con comprobación de huella, papelera de una semana y eliminación definitiva
-//! ([`documentos`]); y una [`interfaz`] para que otros módulos (el correo, para sus adjuntos)
+//! ([`documentos`]); la zona de documentos de cada cliente, con su parte privada y su parte
+//! pública ([`zonas`]; RF-150, RN-28); y una [`interfaz`] para que otros módulos (el correo, para sus adjuntos)
 //! guarden y lean ficheros. Los ficheros están en el [`almacen`]: de momento un directorio del
 //! servidor (ADR-0020).
 //!
@@ -31,6 +32,7 @@ pub mod interfaz;
 pub mod privilegios;
 pub mod repositorio;
 pub mod servicio;
+pub mod zonas;
 
 use nucleo::modulo::{Dependencia, DescriptorModulo, Modulo};
 use nucleo::permisos::Permiso;
@@ -50,6 +52,7 @@ pub mod permiso {
     pub const DOCUMENTOS_MODIFICAR: &str = "docs.documentos_modificar";
     pub const DOCUMENTOS_DAR_BAJA: &str = "docs.documentos_dar_baja";
     pub const DOCUMENTOS_ELIMINAR: &str = "docs.documentos_eliminar";
+    pub const MI_ZONA_USAR: &str = "docs.mi_zona_usar";
 }
 
 /// Módulo «Gestión documental».
@@ -60,7 +63,7 @@ impl Modulo for ModuloDocs {
         DescriptorModulo {
             codigo: CODIGO,
             nombre: "Gestión documental",
-            version: Version::new(0, 3, 0),
+            version: Version::new(0, 4, 0),
             dependencias: vec![Dependencia {
                 modulo: "ident",
                 version_minima: Version::new(0, 1, 0),
@@ -85,6 +88,10 @@ impl Modulo for ModuloDocs {
                 Permiso::new(
                     permiso::DOCUMENTOS_ELIMINAR,
                     "Eliminar definitivamente o vaciar la papelera antes de plazo (P-08)",
+                ),
+                Permiso::new(
+                    permiso::MI_ZONA_USAR,
+                    "Subir y consultar sus propios archivos en la parte pública de su zona de documentos (RF-150, RN-28)",
                 ),
             ],
         }
@@ -115,7 +122,7 @@ mod pruebas {
             .iter()
             .map(|p| p.codigo)
             .collect();
-        assert_eq!(declarados.len(), 5);
+        assert_eq!(declarados.len(), 6);
         assert!(
             catalogo::CONCESIONES
                 .iter()

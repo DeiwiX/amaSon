@@ -25,6 +25,7 @@ import {
   Privilegio,
   PrivilegiosCarpeta,
   TIPOS,
+  ZonaCarpeta,
   formatTamano,
   tipoCorto,
 } from './docs.api';
@@ -40,6 +41,14 @@ const NIVEL_TEXTO: Record<Nivel, { nombre: string; ayuda: string }> = {
   leer: { nombre: 'Leer', ayuda: 'Ve y descarga los documentos' },
   escribir: { nombre: 'Escribir', ayuda: 'Además sube, cambia y envía documentos a la papelera, y crea subcarpetas' },
   gestionar: { nombre: 'Gestionar', ayuda: 'Además renombra, mueve y borra carpetas y da privilegios' },
+};
+
+/** Carpetas de las zonas de clientes (RF-150): no se renombran, ni se mueven, ni van a la papelera. */
+const ZONA_TEXTO: Record<ZonaCarpeta, { nombre: string; ayuda: string }> = {
+  clientes: { nombre: 'Zonas de clientes', ayuda: 'Una carpeta por cliente, con su parte privada y su parte pública' },
+  cliente: { nombre: 'Zona del cliente', ayuda: 'Parte privada (solo amaSón) y parte pública (el cliente sube y ve lo suyo)' },
+  privada: { nombre: 'Privada', ayuda: 'Solo amaSón: el cliente no la ve' },
+  publica: { nombre: 'Pública', ayuda: 'El cliente sube aquí y ve solo lo que ha subido él' },
 };
 
 interface Confirmacion {
@@ -84,6 +93,7 @@ export class DocsPage {
   protected readonly deptName = DEPARTMENT_NAMES;
   protected readonly niveles = NIVELES;
   protected readonly nivelTexto = NIVEL_TEXTO;
+  protected readonly zonaTexto = ZONA_TEXTO;
   protected readonly tipos = TIPOS;
   protected readonly entidades = ENTIDADES;
   protected readonly tamano = formatTamano;

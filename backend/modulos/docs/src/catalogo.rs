@@ -47,4 +47,5 @@ pub const CONCESIONES: &[(&str, &str, Option<&str>, &str)] = &[
     ("ALMACEN", "docs.documentos_dar_baja", None, "propio"),
     ("ADMIN", "docs.documentos_eliminar", None, "todos"),
     ("JEFE_DEPTO", "docs.documentos_eliminar", None, "propio"),
+    ("CLIENTE", "docs.mi_zona_usar", None, "propio"),
 ];

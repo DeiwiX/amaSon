@@ -7596,7 +7596,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/CarpetaApi"
+                    "$ref": "#/components/schemas/CarpetaDocsApi"
                   }
                 }
               }
@@ -8319,6 +8319,76 @@
           },
           "409": {
             "description": "No está en la papelera, ha vencido el plazo o la carpeta que la contiene está en la papelera",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/docs/clientes/{id}/zona": {
+      "post": {
+        "tags": [
+          "docs"
+        ],
+        "summary": "Abre la zona de documentos de un cliente y la crea si falta (RF-150). Crearla pide ser\nadministración o poder escribir en «Clientes y empresas»; si ya existe, basta con verla\n(RF-149).",
+        "operationId": "abrir_zona_de_cliente",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la ficha del cliente",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Carpetas de la zona",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZonaApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El cliente no existe o no ve su zona",
             "content": {
               "application/json": {
                 "schema": {
@@ -9396,6 +9466,508 @@
           },
           "404": {
             "description": "El documento o el vínculo no existen",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/docs/mi-zona": {
+      "get": {
+        "tags": [
+          "docs"
+        ],
+        "summary": "Lo que el cliente ve de su zona: la parte pública, sus subcarpetas y lo que ha subido él\n(RF-150; permiso `docs.mi_zona_usar`). La zona se crea la primera vez.",
+        "operationId": "consultar_mi_zona",
+        "responses": {
+          "200": {
+            "description": "Su zona",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MiZonaApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "La cuenta no tiene ficha de cliente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/docs/mi-zona/archivos": {
+      "post": {
+        "tags": [
+          "docs"
+        ],
+        "summary": "Sube un archivo del cliente a la parte pública de su zona (RF-150; permiso\n`docs.mi_zona_usar`). El fichero va tal cual en el cuerpo, con su tipo en `Content-Type`.",
+        "operationId": "subir_a_mi_zona",
+        "parameters": [
+          {
+            "name": "carpeta_id",
+            "in": "query",
+            "description": "Carpeta de la parte pública; sin ella, la propia parte pública.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "nombre",
+            "in": "query",
+            "description": "Nombre del fichero, con su extensión. Si ya hay uno igual, se le añade un número.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Contenido del fichero",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "$ref": "#/components/schemas/Fichero"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Archivo subido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Creado"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "La cuenta no tiene ficha de cliente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Fichero demasiado grande",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/docs/mi-zona/archivos/{id}": {
+      "delete": {
+        "tags": [
+          "docs"
+        ],
+        "summary": "Envía a la papelera un archivo del cliente durante los 30 minutos siguientes a la subida\n(RN-28; permiso `docs.mi_zona_usar`). Después, se lo tiene que pedir a amaSón.",
+        "operationId": "borrar_de_mi_zona",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador del archivo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Archivo en la papelera"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no lo subió él",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ha pasado el plazo de RN-28",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "docs"
+        ],
+        "summary": "Cambia el nombre de un archivo del cliente durante los 30 minutos siguientes a la subida\n(RN-28; permiso `docs.mi_zona_usar`).",
+        "operationId": "renombrar_en_mi_zona",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador del archivo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionRenombrarZona"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Nombre cambiado"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no lo subió él",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ha pasado el plazo de RN-28 o el nombre está en uso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Nombre no válido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/docs/mi-zona/archivos/{id}/contenido": {
+      "get": {
+        "tags": [
+          "docs"
+        ],
+        "summary": "Descarga un archivo que el cliente subió a su zona (permiso `docs.mi_zona_usar`).",
+        "operationId": "descargar_de_mi_zona",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador del archivo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Contenido del fichero",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fichero"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no lo subió él",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "docs"
+        ],
+        "summary": "Sustituye el fichero de un archivo del cliente durante los 30 minutos siguientes a la subida\n(RN-28). Se guarda como versión nueva; la anterior se conserva (RNF-08).",
+        "operationId": "sustituir_en_mi_zona",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador del archivo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Contenido del fichero",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "$ref": "#/components/schemas/Fichero"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Fichero sustituido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionZona"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no lo subió él",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ha pasado el plazo de RN-28",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Fichero demasiado grande",
             "content": {
               "application/json": {
                 "schema": {
@@ -25312,6 +25884,58 @@
           }
         }
       },
+      "ArchivoDeZonaApi": {
+        "type": "object",
+        "description": "Archivo que el cliente ha subido a su zona.",
+        "required": [
+          "id",
+          "nombre",
+          "carpeta_id",
+          "tipo_mime",
+          "tamano_bytes",
+          "version_actual",
+          "creado_en",
+          "cambiable_hasta"
+        ],
+        "properties": {
+          "actualizado_en": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cambiable_hasta": {
+            "type": "string",
+            "description": "Hasta cuándo lo puede cambiar o borrar él mismo (RN-28). Después, solo un responsable de\namaSón."
+          },
+          "carpeta_id": {
+            "type": "string"
+          },
+          "creado_en": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "nombre": {
+            "type": "string",
+            "example": "Factura transporte.pdf"
+          },
+          "tamano_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "tipo_mime": {
+            "type": "string"
+          },
+          "version_actual": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
       "ArticuloCreado": {
         "type": "object",
         "description": "Artículo recién creado.",
@@ -26068,10 +26692,101 @@
           "papelera"
         ]
       },
+      "CarpetaDeZonaApi": {
+        "type": "object",
+        "description": "Carpeta de la parte pública a la que el cliente puede subir.",
+        "required": [
+          "id",
+          "nombre"
+        ],
+        "properties": {
+          "carpeta_padre_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Sin ella, es la propia parte pública."
+          },
+          "id": {
+            "type": "string"
+          },
+          "nombre": {
+            "type": "string",
+            "example": "Facturas"
+          }
+        }
+      },
+      "CarpetaDocsApi": {
+        "type": "object",
+        "description": "Carpeta de documentos. En el contrato se llama `CarpetaDocsApi` para no chocar con la\ncarpeta del buzón del correo (`CarpetaApi`).",
+        "required": [
+          "id",
+          "nombre",
+          "estado",
+          "nivel",
+          "creado_en"
+        ],
+        "properties": {
+          "carpeta_padre_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Carpeta que la contiene; sin ella, es raíz."
+          },
+          "creado_en": {
+            "type": "string"
+          },
+          "departamento": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Código del departamento propietario. Ya no da acceso: lo da el privilegio (RF-149).",
+            "example": "VENT"
+          },
+          "en_papelera_desde": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "estado": {
+            "type": "string",
+            "description": "`activa` o `papelera`."
+          },
+          "id": {
+            "type": "string",
+            "description": "Identificador, como texto."
+          },
+          "nivel": {
+            "$ref": "#/components/schemas/NivelApi",
+            "description": "Nivel de privilegio de quien consulta en esta carpeta (RF-149)."
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "recuperable_hasta": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Hasta cuándo se puede restaurar, si está en la papelera (PI-93)."
+          },
+          "zona": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Carpeta de las zonas de clientes (RF-150): `clientes` (la raíz), `cliente`, `privada` o\n`publica`. Esas no se renombran, ni se mueven, ni van a la papelera.",
+            "example": "publica"
+          }
+        }
+      },
       "CarpetaFicha": {
         "allOf": [
           {
-            "$ref": "#/components/schemas/CarpetaApi"
+            "$ref": "#/components/schemas/CarpetaDocsApi"
           },
           {
             "type": "object",
@@ -28920,6 +29635,42 @@
           }
         }
       },
+      "MiZonaApi": {
+        "type": "object",
+        "description": "Lo que el cliente ve de su zona (RF-150).",
+        "required": [
+          "publica_id",
+          "carpetas",
+          "archivos",
+          "minutos_para_cambiar"
+        ],
+        "properties": {
+          "archivos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArchivoDeZonaApi"
+            },
+            "description": "Solo lo que ha subido él, del más reciente al más antiguo."
+          },
+          "carpetas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CarpetaDeZonaApi"
+            },
+            "description": "La parte pública y sus subcarpetas, preparadas por amaSón."
+          },
+          "minutos_para_cambiar": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Minutos que tiene para cambiar o borrar lo que sube (RN-28).",
+            "example": 30
+          },
+          "publica_id": {
+            "type": "string",
+            "description": "La parte pública, donde se sube por defecto."
+          }
+        }
+      },
       "MoverParadaApi": {
         "type": "object",
         "description": "Nueva posición de una parada pendiente en su ruta.",
@@ -30554,7 +31305,7 @@
           "carpetas": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/CarpetaApi"
+              "$ref": "#/components/schemas/CarpetaDocsApi"
             }
           },
           "dias": {
@@ -33981,6 +34732,19 @@
           }
         }
       },
+      "PeticionRenombrarZona": {
+        "type": "object",
+        "description": "Cambio de nombre de un archivo de la zona.",
+        "required": [
+          "nombre"
+        ],
+        "properties": {
+          "nombre": {
+            "type": "string",
+            "example": "Factura noviembre.pdf"
+          }
+        }
+      },
       "PeticionResponderSolicitud": {
         "type": "object",
         "description": "Respuesta al solicitante.",
@@ -36468,6 +37232,20 @@
           "version": {
             "type": "string",
             "description": "Versión SemVer (`0.1.<commits de main>`)."
+          }
+        }
+      },
+      "VersionZona": {
+        "type": "object",
+        "description": "Versión nueva tras sustituir el fichero.",
+        "required": [
+          "numero"
+        ],
+        "properties": {
+          "numero": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
           }
         }
       },

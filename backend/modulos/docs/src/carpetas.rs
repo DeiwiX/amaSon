@@ -25,6 +25,10 @@ use crate::{CODIGO, permiso};
 
 pub(crate) const ENTIDAD: &str = "docs_carpeta";
 
+/// Las carpetas de las zonas de clientes las mantiene la aplicación (RF-150).
+const ES_DE_ZONA: &str =
+    "es una carpeta de las zonas de clientes: no se renombra, ni se mueve, ni va a la papelera";
+
 /// Profundidad máxima del árbol, para cortar ciclos si alguna vez hubiera datos corruptos.
 const PROFUNDIDAD_MAXIMA: usize = 64;
 
@@ -44,6 +48,9 @@ pub struct Carpeta {
     pub creado_en: DateTime<Utc>,
     /// Nivel de privilegio de quien la consulta (RF-149).
     pub nivel: Nivel,
+    /// Si es una carpeta de las zonas de clientes (RF-150): `clientes`, `cliente`, `privada` o
+    /// `publica`. Esas no se renombran, ni se mueven, ni van a la papelera.
+    pub zona: Option<String>,
 }
 
 /// Paso de la ruta de una carpeta, de la raíz a ella.
@@ -91,6 +98,7 @@ pub(crate) fn carpeta(p: &Permisos, actor: &Sujeto, f: FilaCarpeta, dias: i64) -
         nombre: f.nombre,
         carpeta_padre_id: f.carpeta_padre_id,
         departamento: p.codigo(f.departamento_id).map(str::to_string),
+        zona: f.zona,
         recuperable_hasta: f.en_papelera_desde.map(|d| dominio::fin_del_plazo(d, dias)),
         estado: f.estado,
         en_papelera_desde: f.en_papelera_desde,
@@ -371,6 +379,9 @@ impl ServicioDocs {
                 "la carpeta está en la papelera: restáurala antes".into(),
             ));
         }
+        if actual.zona.is_some() {
+            return Err(ErrorNucleo::Conflicto(ES_DE_ZONA.into()));
+        }
         let nombre = match cambios.nombre {
             Some(n) => dominio::nombre_carpeta(n)?,
             None => actual.nombre.clone(),
@@ -505,6 +516,9 @@ impl ServicioDocs {
             } else {
                 "la carpeta no está en la papelera".into()
             }));
+        }
+        if a_papelera && actual.zona.is_some() {
+            return Err(ErrorNucleo::Conflicto(ES_DE_ZONA.into()));
         }
         if a_papelera {
             let (carpetas, documentos) = repo::contenido_de_carpeta(&mut tx, id, true).await?;

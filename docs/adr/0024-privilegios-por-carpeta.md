@@ -68,3 +68,21 @@ El Product Owner decidió el 17 dic 2026 que:
   oculte lo que no puede hacer (el servidor es quien protege, RNF-05).
 - Un árbol muy grande obligaría a calcular los niveles en SQL; con el tamaño de amaSón se cargan
   enteros en cada operación (RNF-03).
+
+## Añadido: zonas de los clientes (fase 3, 17 dic 2026)
+
+- Las carpetas de la zona de cada cliente (RF-150) llevan en `docs_carpeta` una marca `zona`
+  (`clientes`, `cliente`, `privada`, `publica`) y, las del cliente, su `cliente_id` (sin clave
+  foránea: `terceros` depende de `docs` y no al revés). Se crean solas: la raíz «Clientes y
+  empresas», una carpeta por cliente («Nombre (CLI-…)») y dentro «Privada» y «Pública». No se
+  renombran, ni se mueven, ni van a la papelera.
+- Los privilegios de la gente de amaSón funcionan igual que en el resto del árbol: al principio solo
+  administración ve las zonas.
+- El cliente no usa la gestión documental (`docs.documentos_ver`): entra por `/api/v1/docs/mi-zona`
+  con el permiso `docs.mi_zona_usar`, que solo le deja subir a la parte pública (o a una de sus
+  subcarpetas) y ver, descargar, cambiar o borrar lo que ha subido él; cambiar y borrar, solo
+  durante 30 minutos (RN-28). La ficha del cliente la resuelve la capa `api` con
+  `terceros::interfaz::cliente_de_usuario`.
+- Si el nombre está ocupado en la carpeta, al archivo del cliente se le añade un número, para que
+  no sepa qué hay que no puede ver.
+

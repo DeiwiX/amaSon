@@ -263,7 +263,7 @@ fn propiedades_en_texto(valor: Option<&Value>) -> Resultado<Option<String>> {
     }
 }
 
-fn contenido_no_vacio(contenido: &[u8]) -> Resultado<()> {
+pub(crate) fn contenido_no_vacio(contenido: &[u8]) -> Resultado<()> {
     if contenido.is_empty() {
         Err(ErrorNucleo::validacion(
             "contenido",
@@ -275,7 +275,7 @@ fn contenido_no_vacio(contenido: &[u8]) -> Resultado<()> {
 }
 
 /// Guarda el fichero en el almacén y, si algo falla después antes de confirmar, lo borra.
-async fn con_fichero<T>(
+pub(crate) async fn con_fichero<T>(
     servicio: &ServicioDocs,
     clave: &str,
     contenido: Vec<u8>,

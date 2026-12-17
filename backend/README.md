@@ -33,7 +33,7 @@ de otros módulos, búsqueda combinando esos filtros, descarga con comprobación
 vacía a mano con `POST /api/v1/docs/papelera/vaciar`, nada se borra solo (decisión del 16 dic 2026). Los ficheros se
 suben tal cual en el cuerpo de la petición (hasta 100 MiB) y se guardan en el directorio
 `AMASON_DOCS_DIRECTORIO` (por defecto `datos/documentos`) del disco del servidor, sin MinIO
-(decisión del 16 dic 2026, ADR-0020); la copia diaria debe incluir ese directorio (PI-74, RNF-08). Otros módulos guardan y leen sus ficheros (los adjuntos del correo) con `docs::interfaz`.
+(decisión del 16 dic 2026, ADR-0020); la copia diaria debe incluir ese directorio (PI-74, RNF-08). Otros módulos guardan y leen sus ficheros (los adjuntos del correo) con `docs::interfaz`. Cada cliente tiene su zona de documentos (RF-150, RN-28): la gente de amaSón la abre con `POST /api/v1/docs/clientes/{id}/zona` y el cliente usa `/api/v1/docs/mi-zona` (permiso `docs.mi_zona_usar`): sube a la parte pública, ve solo lo suyo y lo cambia o lo borra durante 30 minutos; esas rutas solo están si `terceros` está activo.
 
 **Acceso SFTP a los documentos** (`crates/sftp`, RF-141, PI-117, ADR-0013). Cuando `docs`
 está activo, `amason` abre también un servidor SSH que solo ofrece SFTP, en

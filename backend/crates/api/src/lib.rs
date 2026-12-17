@@ -19,6 +19,7 @@ pub mod correo;
 pub mod cors;
 pub mod denegados;
 pub mod docs;
+pub mod docs_zonas;
 pub mod envios;
 pub mod error;
 pub mod estado;

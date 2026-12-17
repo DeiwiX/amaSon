@@ -8,6 +8,8 @@ CREATE TABLE IF NOT EXISTS docs_carpeta (
     carpeta_padre_id             BIGINT UNSIGNED NULL COMMENT 'Nulo en la raíz.',
     padre_clave                  BIGINT UNSIGNED AS (COALESCE(carpeta_padre_id,0)) PERSISTENT,
     departamento_id              BIGINT UNSIGNED NULL COMMENT 'Departamento propietario (permisos).',
+    zona                         ENUM('clientes','cliente','privada','publica') NULL COMMENT 'Carpeta de las zonas de clientes (RF-150): la raíz, la del cliente y sus partes privada y pública.',
+    cliente_id                   BIGINT UNSIGNED NULL COMMENT 'Ficha de cliente (terceros) de la zona; sin FK porque terceros depende de docs.',
     estado                       ENUM('activa','papelera') NOT NULL DEFAULT 'activa' COMMENT 'Papelera 1 semana (PI-93).',
     en_papelera_desde            DATETIME(3) NULL COMMENT 'Para purgar al cumplir el plazo.',
     creado_en                    DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Alta del registro (UTC).',
@@ -16,6 +18,7 @@ CREATE TABLE IF NOT EXISTS docs_carpeta (
     actualizado_por              BIGINT UNSIGNED NULL COMMENT 'Usuario de la última modificación.',
     PRIMARY KEY (id),
     UNIQUE KEY uk_docs_carpeta_1 (padre_clave, nombre),
+    UNIQUE KEY uk_docs_carpeta_2 (cliente_id, zona),
     CONSTRAINT fk_docs_carpeta_carpeta_padre_id FOREIGN KEY (carpeta_padre_id) REFERENCES docs_carpeta (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT fk_docs_carpeta_departamento_id FOREIGN KEY (departamento_id) REFERENCES ident_departamento (id) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci

@@ -27,6 +27,7 @@ capitulos:
     fichas:
       - { id: documentos.gestion, fichero: gestion-documental.md, titulo: "Guardar, ver, editar, buscar y recuperar documentos", estado: borrador }
       - { id: documentos.privilegios, fichero: privilegios.md, titulo: "Dar privilegios en una carpeta", estado: borrador }
+      - { id: documentos.zonas-clientes, fichero: zonas-de-clientes.md, titulo: "Documentos de cada cliente («Mis documentos»)", estado: borrador }
       - { id: documentos.sftp, fichero: sftp.md, titulo: "Subir y bajar documentos con un programa de SFTP", estado: provisional }
   - id: usuarios
     titulo: Usuarios y roles

@@ -22,6 +22,10 @@ pub struct FilaCarpeta {
     pub nombre: String,
     pub carpeta_padre_id: Option<u64>,
     pub departamento_id: Option<u64>,
+    /// Carpeta de las zonas de clientes (RF-150): `clientes`, `cliente`, `privada` o `publica`.
+    pub zona: Option<String>,
+    /// Ficha de cliente de la zona.
+    pub cliente_id: Option<u64>,
     pub estado: String,
     pub en_papelera_desde: Option<DateTime<Utc>>,
     pub creado_en: DateTime<Utc>,
@@ -29,7 +33,8 @@ pub struct FilaCarpeta {
 }
 
 const SELECT_CARPETA: &str = "SELECT id, nombre, carpeta_padre_id, departamento_id, \
-     CAST(estado AS CHAR) AS estado, en_papelera_desde, creado_en, creado_por FROM docs_carpeta";
+     CAST(zona AS CHAR) AS zona, cliente_id, CAST(estado AS CHAR) AS estado, en_papelera_desde, \
+     creado_en, creado_por FROM docs_carpeta";
 
 /// Una carpeta por su identificador; con `bloquear`, la fila queda bloqueada hasta el final de
 /// la transacción.
@@ -875,4 +880,106 @@ pub async fn retirar_privilegio(conexion: &mut MySqlConnection, id: u64) -> Resu
         .execute(conexion)
         .await?;
     Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Zonas de documentos de clientes (RF-150)
+// ---------------------------------------------------------------------------------------------
+
+/// Carpeta de una zona: la raíz `clientes` (sin cliente) o la `cliente`, `privada` o `publica`
+/// de un cliente.
+pub async fn carpeta_de_zona(
+    conexion: &mut MySqlConnection,
+    zona: &str,
+    cliente_id: Option<u64>,
+    bloquear: bool,
+) -> Resultado<Option<FilaCarpeta>> {
+    let mut consulta = QueryBuilder::new(SELECT_CARPETA);
+    consulta.push(" WHERE zona = ").push_bind(zona);
+    match cliente_id {
+        Some(c) => consulta.push(" AND cliente_id = ").push_bind(c),
+        None => consulta.push(" AND cliente_id IS NULL"),
+    };
+    consulta.push(" ORDER BY id LIMIT 1");
+    if bloquear {
+        consulta.push(" FOR UPDATE");
+    }
+    Ok(consulta
+        .build_query_as::<FilaCarpeta>()
+        .fetch_optional(conexion)
+        .await?)
+}
+
+/// Carpeta raíz con ese nombre, si la hay.
+pub async fn carpeta_raiz_por_nombre(
+    conexion: &mut MySqlConnection,
+    nombre: &str,
+) -> Resultado<Option<FilaCarpeta>> {
+    let mut consulta = QueryBuilder::new(SELECT_CARPETA);
+    consulta
+        .push(" WHERE carpeta_padre_id IS NULL AND nombre = ")
+        .push_bind(nombre)
+        .push(" FOR UPDATE");
+    Ok(consulta
+        .build_query_as::<FilaCarpeta>()
+        .fetch_optional(conexion)
+        .await?)
+}
+
+/// Crea una carpeta de una zona y devuelve su identificador.
+pub async fn crear_carpeta_de_zona(
+    conexion: &mut MySqlConnection,
+    nombre: &str,
+    padre: Option<u64>,
+    zona: &str,
+    cliente_id: Option<u64>,
+    usuario: u64,
+) -> Resultado<u64> {
+    let r = sqlx::query(
+        "INSERT INTO docs_carpeta (nombre, carpeta_padre_id, zona, cliente_id, creado_por) \
+         VALUES (?, ?, ?, ?, ?)",
+    )
+    .bind(nombre)
+    .bind(padre)
+    .bind(zona)
+    .bind(cliente_id)
+    .bind(usuario)
+    .execute(conexion)
+    .await?;
+    Ok(r.last_insert_id())
+}
+
+/// Marca una carpeta que ya existía como raíz de las zonas de clientes.
+pub async fn marcar_raiz_de_zonas(conexion: &mut MySqlConnection, id: u64) -> Resultado<()> {
+    sqlx::query("UPDATE docs_carpeta SET zona = 'clientes' WHERE id = ?")
+        .bind(id)
+        .execute(conexion)
+        .await?;
+    Ok(())
+}
+
+/// Documentos activos que subió el usuario a alguna de esas carpetas, del más reciente al más
+/// antiguo.
+pub async fn documentos_subidos_por(
+    conexion: &mut MySqlConnection,
+    carpetas: &[u64],
+    usuario: u64,
+) -> Resultado<Vec<FilaDocumento>> {
+    if carpetas.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut consulta = QueryBuilder::new(SELECT_DOCUMENTO);
+    consulta
+        .push(" WHERE d.estado = 'activo' AND d.creado_por = ")
+        .push_bind(usuario)
+        .push(" AND d.carpeta_id IN (");
+    let mut separados = consulta.separated(", ");
+    for id in carpetas {
+        separados.push_bind(*id);
+    }
+    consulta.push(") ORDER BY d.creado_en DESC, d.id DESC");
+    Ok(consulta
+        .build_query_as::<FilaDocumento>()
+        .fetch_all(conexion)
+        .await?)
 }
