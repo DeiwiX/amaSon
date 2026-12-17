@@ -2,16 +2,26 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { API_CONFIG, apiUrl } from '../../core/api/api-config';
-import { Pagina } from '../pedidos/pedidos.api';
+import { Pagina } from '../../core/auth/ident.models';
+
+/**
+ * Cliente del módulo `almacen` del servidor (backend/openapi/openapi.json, etiqueta «almacen»):
+ * existencias, movimientos y alertas de existencias bajas (RF-30, RF-31, RF-114, RF-117; PI-19,
+ * PI-22, PI-100). Los tipos son los del contrato, tal cual (snake_case).
+ */
 
 /** Tipos de movimiento (`TipoMovimientoApi`). */
 export type TipoMovimiento = 'entrada' | 'salida' | 'ajuste' | 'devolucion' | 'inventario' | 'merma';
+/** Documento que origina un movimiento. */
+export type OrigenMovimiento = 'compra' | 'albaran' | 'devolucion' | 'inventario' | 'manual';
+export type EstadoAlerta = 'abierta' | 'atendida';
 
+/** Almacén en los listados (`AlmacenListado`). */
 export interface Almacen {
   id: string;
   codigo: string;
   nombre: string;
-  estado: string;
+  estado: 'alta' | 'baja';
 }
 
 /** Existencias de un artículo en un almacén (`ExistenciaApi`). */
@@ -22,7 +32,7 @@ export interface Existencia {
   articulo_codigo: string;
   articulo_nombre: string;
   cantidad: number;
-  /** Comprometida en pedidos no servidos. */
+  /** Comprometida en pedidos no servidos (hoy el servidor aún no reserva: sale 0). */
   cantidad_reservada: number;
   disponible: number;
   /** Umbral de existencias bajas que se aplica: el del artículo o el general (PI-100). */
@@ -40,10 +50,11 @@ export interface Movimiento {
   articulo_codigo: string;
   articulo_nombre: string;
   tipo: TipoMovimiento;
+  /** Variación con signo: una salida de 5 es −5; un recuento, la diferencia con lo que había. */
   cantidad: number;
   momento: string;
   observaciones?: string | null;
-  origen_tipo: string;
+  origen_tipo: OrigenMovimiento;
   origen_id?: string | null;
   ubicacion_id?: string | null;
   usuario_id?: string | null;
@@ -58,8 +69,8 @@ export interface PeticionMovimiento {
   observaciones?: string | null;
 }
 
+/** Respuesta al registrar: 201 con movimiento, o 200 sin él si el recuento coincidía. */
 export interface MovimientoRegistrado {
-  /** No viene si el recuento coincidía con lo que había. */
   id?: string | null;
   variacion: number;
   existencias: number;
@@ -74,49 +85,86 @@ export interface Alerta {
   articulo_id: string;
   articulo_codigo: string;
   articulo_nombre: string;
+  /** Existencias cuando saltó. */
   cantidad: number;
-  estado: 'abierta' | 'atendida' | string;
+  estado: EstadoAlerta;
   momento: string;
   atendida_en?: string | null;
   atendida_por?: string | null;
 }
 
-/** Almacén e inventario (RF-19, RF-20; permisos `almacen.*`). */
+export interface FiltroExistencias {
+  buscar?: string;
+  almacen_id?: string;
+  articulo_id?: string;
+  con_alerta?: boolean;
+  pagina?: number;
+  tam?: number;
+}
+
+export interface FiltroMovimientos {
+  almacen_id?: string;
+  articulo_id?: string;
+  tipo?: TipoMovimiento | '';
+  /** AAAA-MM-DD (UTC). */
+  desde?: string;
+  /** AAAA-MM-DD, incluido (UTC). */
+  hasta?: string;
+  pagina?: number;
+  tam?: number;
+}
+
+export interface FiltroAlertas {
+  estado?: EstadoAlerta | '';
+  almacen_id?: string;
+  articulo_id?: string;
+  pagina?: number;
+  tam?: number;
+}
+
 @Injectable({ providedIn: 'root' })
 export class AlmacenApi {
   private readonly http = inject(HttpClient);
   private readonly config = inject(API_CONFIG);
 
-  almacenes(): Observable<Pagina<Almacen>> {
-    return this.http.get<Pagina<Almacen>>(apiUrl(this.config, '/almacen/almacenes'), { params: { estado: 'alta', tam: '200' } });
+  /** almacen.existencias_ver */
+  almacenes(estado: 'alta' | 'baja' | '' = 'alta'): Observable<Pagina<Almacen>> {
+    return this.http.get<Pagina<Almacen>>(apiUrl(this.config, '/almacen/almacenes'), { params: limpiar({ estado, tam: 200 }) });
   }
 
-  existencias(f: { buscar?: string; almacen_id?: string; con_alerta?: boolean; pagina?: number; tam?: number }): Observable<Pagina<Existencia>> {
-    return this.http.get<Pagina<Existencia>>(apiUrl(this.config, '/almacen/existencias'), { params: limpiar(f) });
+  /** almacen.existencias_ver */
+  existencias(f: FiltroExistencias): Observable<Pagina<Existencia>> {
+    return this.http.get<Pagina<Existencia>>(apiUrl(this.config, '/almacen/existencias'), { params: limpiar({ ...f }) });
   }
 
-  movimientos(f: { almacen_id?: string; articulo_id?: string; tipo?: string; desde?: string; hasta?: string; pagina?: number; tam?: number }): Observable<Pagina<Movimiento>> {
-    return this.http.get<Pagina<Movimiento>>(apiUrl(this.config, '/almacen/movimientos'), { params: limpiar(f) });
+  /** almacen.existencias_ver */
+  movimientos(f: FiltroMovimientos): Observable<Pagina<Movimiento>> {
+    return this.http.get<Pagina<Movimiento>>(apiUrl(this.config, '/almacen/movimientos'), { params: limpiar({ ...f }) });
   }
 
+  /** almacen.movimientos_crear */
   registrar(body: PeticionMovimiento): Observable<MovimientoRegistrado> {
     return this.http.post<MovimientoRegistrado>(apiUrl(this.config, '/almacen/movimientos'), body);
   }
 
-  alertas(f: { estado?: string; almacen_id?: string; pagina?: number; tam?: number }): Observable<Pagina<Alerta>> {
-    return this.http.get<Pagina<Alerta>>(apiUrl(this.config, '/almacen/alertas'), { params: limpiar(f) });
+  /** almacen.existencias_ver */
+  alertas(f: FiltroAlertas): Observable<Pagina<Alerta>> {
+    return this.http.get<Pagina<Alerta>>(apiUrl(this.config, '/almacen/alertas'), { params: limpiar({ ...f }) });
   }
 
+  /** almacen.alertas_gestionar */
   atender(id: string): Observable<void> {
     return this.http.post<void>(apiUrl(this.config, `/almacen/alertas/${encodeURIComponent(id)}/atender`), null);
   }
 
+  /** almacen.alertas_gestionar. `null` quita el umbral propio y vuelve al general (PI-100). */
   fijarUmbral(articuloId: string, stockMinimo: number | null): Observable<{ alertas_abiertas: string[] }> {
     return this.http.put<{ alertas_abiertas: string[] }>(apiUrl(this.config, `/almacen/umbrales/${encodeURIComponent(articuloId)}`), { stock_minimo: stockMinimo });
   }
 }
 
-function limpiar(f: Record<string, unknown>): Record<string, string> {
+/** Quita los filtros vacíos; los booleanos solo viajan si son `true`. */
+export function limpiar(f: Record<string, unknown>): Record<string, string> {
   const p: Record<string, string> = {};
   for (const [k, v] of Object.entries(f)) if (v !== undefined && v !== null && v !== '' && v !== false) p[k] = String(v);
   return p;

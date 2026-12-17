@@ -1,34 +1,51 @@
-import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { toApiError } from '../../core/api/api-error';
 import { AuthService } from '../../core/auth/auth.service';
 import { BarraSuperior } from '../../shared/barra-superior';
 import { Icon } from '../../shared/icon';
 import { SideNav } from '../../shared/side-nav';
 import { Viewport } from '../../shared/viewport';
-import { CatalogoApi } from '../catalogo/catalogo.api';
-import { verFicha } from '../catalogo/catalogo.page';
+import { ArticuloCatalogo, CatalogoApi } from '../catalogo/catalogo.api';
 import { PackageService } from '../package/package.service';
-import { ArticuloListado } from '../pedidos/pedidos.api';
-import { Alerta, Almacen, AlmacenApi, Existencia, Movimiento, TipoMovimiento } from './almacen.api';
-import { TIPO_MOVIMIENTO_TEXTOS, tal, tipoTexto } from './almacen.textos';
+import { Alerta, Almacen, AlmacenApi, EstadoAlerta, Existencia, Movimiento, TipoMovimiento } from './almacen.api';
+import {
+  ClaveAlmacen,
+  TIPO_MOVIMIENTO_TEXTOS,
+  conSigno,
+  errorAlmacen,
+  etiquetaCantidad,
+  fechaHora,
+  origenTexto,
+  tal,
+  tipoTexto,
+  variacionDe,
+} from './almacen.textos';
 
+export type PestanaAlmacen = 'existencias' | 'movimientos' | 'alertas';
+const PESTANAS: PestanaAlmacen[] = ['existencias', 'movimientos', 'alertas'];
 const TAM = 25;
-type Pestana = 'existencias' | 'movimientos' | 'alertas';
+
+/** Artículo elegido en el panel lateral. */
+export interface ArticuloElegido {
+  id: string;
+  codigo: string;
+  nombre: string;
+}
 
 /**
- * Almacén (RF-19, RF-20; `almacen.existencias_ver`): existencias de cada artículo por almacén,
- * historial de movimientos y alertas de existencias bajas (PI-100). Quien tiene
- * `almacen.movimientos_crear` registra entradas, salidas, ajustes, devoluciones, inventarios y
- * mermas; quien tiene `almacen.alertas_gestionar` atiende alertas y cambia el mínimo del artículo.
+ * Almacén (RF-30, RF-31, RF-114, RF-117; PI-19, PI-22, PI-100). Basada en la pantalla de juanjito05
+ * (PR 101). Existencias por artículo y almacén, historial de movimientos y alertas de existencias
+ * bajas. Quien tiene `almacen.movimientos_crear` registra entradas, salidas, ajustes, devoluciones,
+ * recuentos y mermas; quien tiene `almacen.alertas_gestionar` atiende alertas y cambia el mínimo del
+ * artículo. La interfaz solo oculta: el servidor decide (RNF-05). Los movimientos no se cambian ni se
+ * borran (RNF-08).
  */
 @Component({
   selector: 'app-almacen-page',
-  imports: [Icon, SideNav, BarraSuperior, RouterLink, DatePipe],
+  imports: [Icon, SideNav, BarraSuperior, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './almacen.page.html',
-  styleUrls: ['../pedidos/pedidos.css', '../catalogo/catalogo.css'],
+  styleUrls: ['../pedidos/pedidos.css', './almacen.css'],
 })
 export class AlmacenPage {
   protected readonly viewport = inject(Viewport);
@@ -36,162 +53,283 @@ export class AlmacenPage {
   private readonly api = inject(AlmacenApi);
   private readonly catalogo = inject(CatalogoApi);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
   private readonly packages = inject(PackageService);
 
-  protected readonly t = tal;
+  protected readonly t = (k: ClaveAlmacen, d?: Record<string, string | number>) => tal(k, d);
   protected readonly tipoTexto = tipoTexto;
+  protected readonly origenTexto = origenTexto;
+  protected readonly fechaHora = fechaHora;
+  protected readonly conSigno = conSigno;
+  protected readonly variacionDe = variacionDe;
+  protected readonly etiquetaCantidad = etiquetaCantidad;
   protected readonly tipos = Object.keys(TIPO_MOVIMIENTO_TEXTOS) as TipoMovimiento[];
-  protected readonly puedeMover = computed(() => this.auth.hasPermission('almacen.movimientos_crear'));
-  protected readonly puedeAlertas = computed(() => this.auth.hasPermission('almacen.alertas_gestionar'));
+  protected readonly pestanas = PESTANAS;
 
-  protected readonly pestana = signal<Pestana>('existencias');
+  protected readonly puede = {
+    mover: this.auth.hasPermission('almacen.movimientos_crear'),
+    alertas: this.auth.hasPermission('almacen.alertas_gestionar'),
+  };
+
+  protected readonly pestana = signal<PestanaAlmacen>(this.pestanaInicial());
   protected readonly almacenes = signal<Almacen[]>([]);
+  protected readonly almacenesCargados = signal(false);
+  /** Con un solo almacén no hace falta el filtro (hoy hay uno, §1 de requisitos). */
+  protected readonly variosAlmacenes = computed(() => this.almacenes().length > 1);
   protected readonly almacenId = signal('');
-  protected readonly q = signal('');
-  protected readonly soloBajas = signal(false);
-  protected readonly estadoAlertas = signal<'abierta' | 'atendida'>('abierta');
-  protected readonly pagina = signal(1);
-  protected readonly total = signal(0);
-  protected readonly pages = computed(() => Math.max(1, Math.ceil(this.total() / TAM)));
+
   protected readonly loading = signal(true);
   protected readonly error = signal<string | null>(null);
-  protected readonly anyFilter = computed(() => !!(this.q() || this.almacenId() || this.soloBajas()));
+  protected readonly notice = signal<string | null>(null);
+  protected readonly pagina = signal(1);
+  protected readonly total = signal(0);
+  protected readonly paginas = computed(() => Math.max(1, Math.ceil(this.total() / TAM)));
 
+  // ---- Existencias ----
+  protected readonly q = signal('');
+  protected readonly soloBajas = signal(false);
   protected readonly existencias = signal<Existencia[]>([]);
+  protected readonly hayFiltros = computed(() => !!(this.q() || this.almacenId() || this.soloBajas()));
+
+  // ---- Movimientos ----
   protected readonly movimientos = signal<Movimiento[]>([]);
+  protected readonly articuloFiltro = signal<ArticuloElegido | null>(null);
+  protected readonly tipoFiltro = signal<TipoMovimiento | ''>('');
+  protected readonly desde = signal('');
+  protected readonly hasta = signal('');
+
+  // ---- Alertas ----
   protected readonly alertas = signal<Alerta[]>([]);
+  protected readonly estadoAlertas = signal<EstadoAlerta>('abierta');
   protected readonly abiertas = signal(0);
 
-  // Formulario de movimiento
-  protected readonly formAbierto = signal(false);
+  // ---- Panel lateral: artículo, movimiento y mínimo ----
+  protected readonly panelAbierto = signal(false);
+  protected readonly articulo = signal<ArticuloElegido | null>(null);
+  /** Existencias del artículo elegido en el almacén del formulario, si las hay. */
+  protected readonly existenciaSel = signal<Existencia | null>(null);
   protected readonly buscarArt = signal('');
-  protected readonly opciones = signal<ArticuloListado[]>([]);
-  protected readonly articulo = signal<{ id: string; codigo: string; nombre: string } | null>(null);
+  protected readonly opciones = signal<ArticuloCatalogo[]>([]);
   protected readonly formAlmacen = signal('');
   protected readonly tipo = signal<TipoMovimiento>('entrada');
   protected readonly cantidad = signal('');
   protected readonly obs = signal('');
   protected readonly guardando = signal(false);
   protected readonly errores = signal<Record<string, string>>({});
-  protected readonly errorForm = signal<string | null>(null);
-  protected readonly aviso = signal<string | null>(null);
+  protected readonly errorPanel = signal<string | null>(null);
+  protected readonly avisoPanel = signal<string | null>(null);
   protected readonly umbral = signal('');
-  /** Mínimo que se aplica ahora (el del artículo o el general), de ayuda en el campo. */
-  protected readonly umbralActual = signal<number | null>(null);
 
   private timer: ReturnType<typeof setTimeout> | undefined;
   private timerArt: ReturnType<typeof setTimeout> | undefined;
 
   constructor() {
-    const buscar = inject(ActivatedRoute).snapshot.queryParamMap.get('buscar');
+    const buscar = this.route.snapshot.queryParamMap.get('buscar');
     if (buscar) this.q.set(buscar);
-    this.api.almacenes().subscribe({ next: (p) => this.almacenes.set(p.datos), error: () => undefined });
+    this.api.almacenes().subscribe({
+      next: (p) => {
+        this.almacenes.set(p.datos);
+        this.almacenesCargados.set(true);
+      },
+      error: () => this.almacenesCargados.set(true),
+    });
     this.contarAlertas();
-    this.load();
+    this.cargar();
   }
 
-  protected cambiarPestana(p: Pestana): void {
+  private pestanaInicial(): PestanaAlmacen {
+    const pedida = this.route.snapshot.queryParamMap.get('pestana') as PestanaAlmacen | null;
+    return pedida && PESTANAS.includes(pedida) ? pedida : 'existencias';
+  }
+
+  protected nombrePestana(p: PestanaAlmacen): string {
+    return tal(`almacen.pestana_${p}`);
+  }
+
+  protected cambiarPestana(p: PestanaAlmacen): void {
+    if (p === this.pestana()) return;
     this.pestana.set(p);
-    this.pagina.set(1);
-    this.load();
+    this.notice.set(null);
+    this.router.navigate([], { relativeTo: this.route, queryParams: { pestana: p }, queryParamsHandling: 'merge', replaceUrl: true });
+    this.recargar();
   }
 
-  protected load(): void {
+  protected cargar(): void {
     this.loading.set(true);
     this.error.set(null);
-    const fin = { error: (e: unknown) => { this.error.set(toApiError(e).title); this.loading.set(false); } };
     const pag = { pagina: this.pagina(), tam: TAM, almacen_id: this.almacenId() };
-    const p = this.pestana();
-    if (p === 'existencias') {
-      this.api.existencias({ ...pag, buscar: this.q().trim(), con_alerta: this.soloBajas() }).subscribe({
-        ...fin, next: (r) => { this.existencias.set(r.datos); this.total.set(r.total); this.loading.set(false); },
-      });
-    } else if (p === 'movimientos') {
-      this.api.movimientos(pag).subscribe({
-        ...fin, next: (r) => { this.movimientos.set(r.datos); this.total.set(r.total); this.loading.set(false); },
-      });
-    } else {
-      this.api.alertas({ ...pag, estado: this.estadoAlertas() }).subscribe({
-        ...fin, next: (r) => { this.alertas.set(r.datos); this.total.set(r.total); this.loading.set(false); },
-      });
+    const fallo = (e: unknown) => {
+      this.error.set(errorAlmacen(e).texto);
+      this.loading.set(false);
+    };
+    const fin = <T>(lista: (d: T[]) => void) => (r: { datos: T[]; total: number }) => {
+      lista(r.datos);
+      this.total.set(r.total);
+      this.loading.set(false);
+    };
+    switch (this.pestana()) {
+      case 'existencias':
+        this.api.existencias({ ...pag, buscar: this.q().trim(), con_alerta: this.soloBajas() })
+          .subscribe({ next: fin<Existencia>((d) => this.existencias.set(d)), error: fallo });
+        return;
+      case 'movimientos':
+        this.api.movimientos({ ...pag, articulo_id: this.articuloFiltro()?.id, tipo: this.tipoFiltro(), desde: this.desde(), hasta: this.hasta() })
+          .subscribe({ next: fin<Movimiento>((d) => this.movimientos.set(d)), error: fallo });
+        return;
+      case 'alertas':
+        this.api.alertas({ ...pag, estado: this.estadoAlertas() })
+          .subscribe({ next: fin<Alerta>((d) => this.alertas.set(d)), error: fallo });
+        return;
     }
   }
 
-  protected onSearch(v: string): void {
+  private recargar(): void {
+    this.pagina.set(1);
+    this.cargar();
+  }
+
+  protected irAPagina(n: number): void {
+    this.pagina.set(Math.min(Math.max(1, n), this.paginas()));
+    this.cargar();
+  }
+
+  protected cuenta(): string {
+    const n = this.total();
+    const [uno, varios]: [ClaveAlmacen, ClaveAlmacen] =
+      this.pestana() === 'existencias' ? ['almacen.existencias_una', 'almacen.existencias_varias']
+        : this.pestana() === 'movimientos' ? ['almacen.movimientos_uno', 'almacen.movimientos_varios']
+          : ['almacen.alertas_una', 'almacen.alertas_varias'];
+    return `${n} ${tal(n === 1 ? uno : varios)}`;
+  }
+
+  // ---------- Filtros ----------
+
+  protected setBuscar(v: string): void {
     this.q.set(v);
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.reload(), 300);
+    this.timer = setTimeout(() => this.recargar(), 300);
   }
 
   protected setAlmacen(v: string): void {
     this.almacenId.set(v);
-    this.reload();
+    this.recargar();
   }
 
   protected setSoloBajas(v: boolean): void {
     this.soloBajas.set(v);
-    this.reload();
+    this.recargar();
   }
 
-  protected setEstadoAlertas(v: 'abierta' | 'atendida'): void {
-    this.estadoAlertas.set(v);
-    this.reload();
+  protected setTipoFiltro(v: string): void {
+    this.tipoFiltro.set(v as TipoMovimiento | '');
+    this.recargar();
   }
 
-  protected clear(): void {
+  protected setFecha(campo: 'desde' | 'hasta', v: string): void {
+    (campo === 'desde' ? this.desde : this.hasta).set(v);
+    this.recargar();
+  }
+
+  protected setEstadoAlertas(v: string): void {
+    this.estadoAlertas.set(v as EstadoAlerta);
+    this.recargar();
+  }
+
+  protected quitarArticuloFiltro(): void {
+    this.articuloFiltro.set(null);
+    this.recargar();
+  }
+
+  protected quitarFiltros(): void {
     this.q.set('');
     this.almacenId.set('');
     this.soloBajas.set(false);
-    this.reload();
+    this.articuloFiltro.set(null);
+    this.tipoFiltro.set('');
+    this.desde.set('');
+    this.hasta.set('');
+    this.recargar();
   }
 
-  protected goPage(n: number): void {
-    this.pagina.set(Math.min(Math.max(1, n), this.pages()));
-    this.load();
+  /** Desde el panel: historial de ese artículo. */
+  protected verMovimientos(a: ArticuloElegido): void {
+    this.articuloFiltro.set(a);
+    this.tipoFiltro.set('');
+    this.desde.set('');
+    this.hasta.set('');
+    this.cerrarPanel();
+    if (this.pestana() === 'movimientos') this.recargar();
+    else this.cambiarPestana('movimientos');
   }
+
+  // ---------- Alertas ----------
 
   protected atender(a: Alerta): void {
+    this.notice.set(null);
     this.api.atender(a.id).subscribe({
-      next: () => { this.load(); this.contarAlertas(); },
-      error: (e) => this.error.set(toApiError(e).title),
+      next: () => {
+        this.notice.set(tal('almacen.alerta_atendida'));
+        this.cargar();
+        this.contarAlertas();
+      },
+      error: (e) => this.error.set(errorAlmacen(e).texto),
     });
   }
 
-  /** Signo del movimiento en la tabla: + suma, − resta; el inventario muestra lo contado, sin signo. */
-  protected variacion(m: Movimiento): number {
-    if (m.tipo === 'entrada' || m.tipo === 'devolucion') return 1;
-    if (m.tipo === 'salida' || m.tipo === 'merma') return -1;
-    return m.tipo === 'ajuste' ? Math.sign(m.cantidad) : 0;
+  /** Abre el panel del artículo de la alerta, para cambiar su mínimo. */
+  protected cambiarMinimo(a: Alerta): void {
+    this.abrirPanel({ id: a.articulo_id, codigo: a.articulo_codigo, nombre: a.articulo_nombre }, a.almacen_id);
   }
 
-  protected conSigno(m: Movimiento): string {
-    const v = this.variacion(m);
-    const n = Math.abs(m.cantidad);
-    return v > 0 ? `+${n}` : v < 0 ? `−${n}` : String(n);
+  private contarAlertas(): void {
+    this.api.alertas({ estado: 'abierta', tam: 1 }).subscribe({ next: (r) => this.abiertas.set(r.total), error: () => undefined });
   }
 
-  // ---- Movimiento ----
+  // ---------- Panel lateral ----------
 
-  /** Abre el formulario; desde una fila de existencias llega con el artículo y el almacén puestos. */
-  protected abrirForm(e?: Existencia): void {
-    this.formAbierto.set(true);
+  /** Desde una fila de existencias llega con el artículo y el almacén puestos. */
+  protected abrirDesdeExistencia(e: Existencia): void {
+    this.abrirPanel({ id: e.articulo_id, codigo: e.articulo_codigo, nombre: e.articulo_nombre }, e.almacen_id, e);
+  }
+
+  protected abrirPanel(a: ArticuloElegido | null = null, almacenId = '', existencia: Existencia | null = null): void {
+    this.panelAbierto.set(true);
     this.errores.set({});
-    this.errorForm.set(null);
-    this.aviso.set(null);
+    this.errorPanel.set(null);
+    this.avisoPanel.set(null);
     this.tipo.set('entrada');
     this.cantidad.set('');
     this.obs.set('');
     this.opciones.set([]);
     this.buscarArt.set('');
-    this.articulo.set(e ? { id: e.articulo_id, codigo: e.articulo_codigo, nombre: e.articulo_nombre } : null);
-    this.formAlmacen.set(e?.almacen_id || this.almacenId() || this.almacenes()[0]?.id || '');
     this.umbral.set('');
-    this.umbralActual.set(e ? e.umbral : null);
-    verFicha('mov-h');
+    this.articulo.set(a);
+    this.formAlmacen.set(almacenId || this.almacenId() || this.almacenes()[0]?.id || '');
+    this.existenciaSel.set(existencia);
+    if (a && !existencia) this.refrescarExistencia();
+    setTimeout(() => document.getElementById('panel-h')?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' }));
   }
 
-  protected cerrarForm(): void {
-    this.formAbierto.set(false);
+  protected cerrarPanel(): void {
+    this.panelAbierto.set(false);
+  }
+
+  protected setFormAlmacen(v: string): void {
+    this.formAlmacen.set(v);
+    this.refrescarExistencia();
+  }
+
+  /** Vuelve a pedir las existencias del artículo elegido en el almacén del formulario. */
+  private refrescarExistencia(): void {
+    const a = this.articulo();
+    if (!a || !this.formAlmacen()) {
+      this.existenciaSel.set(null);
+      return;
+    }
+    this.api.existencias({ articulo_id: a.id, almacen_id: this.formAlmacen(), tam: 1 }).subscribe({
+      next: (p) => this.existenciaSel.set(p.datos[0] ?? null),
+      error: () => this.existenciaSel.set(null),
+    });
   }
 
   protected buscarArticulo(v: string): void {
@@ -202,57 +340,61 @@ export class AlmacenPage {
       return;
     }
     this.timerArt = setTimeout(() => {
-      this.catalogo.list({ buscar: v.trim(), estado: 'alta', gestiona_stock: 'true', tam: 8 }).subscribe({
-        next: (p) => this.opciones.set(p.datos),
+      // Solo los artículos que amaSón guarda en su almacén (PI-16): los de dropshipping no tienen existencias.
+      this.catalogo.articulos({ buscar: v.trim(), tam: 20 }).subscribe({
+        next: (p) => this.opciones.set(p.datos.filter((x) => x.gestiona_stock && x.estado === 'alta').slice(0, 8)),
         error: () => this.opciones.set([]),
       });
     }, 250);
   }
 
-  protected elegir(a: ArticuloListado): void {
+  protected elegir(a: ArticuloElegido): void {
     this.articulo.set({ id: a.id, codigo: a.codigo, nombre: a.nombre });
     this.opciones.set([]);
     this.buscarArt.set('');
     this.umbral.set('');
-    this.umbralActual.set(null);
+    this.errores.update(({ articulo_id: _quitado, ...resto }) => resto);
+    this.refrescarExistencia();
   }
 
-  protected etiquetaCantidad(): string {
-    const t = this.tipo();
-    return t === 'ajuste' ? tal('almacen.form_cantidad_ajuste') : t === 'inventario' ? tal('almacen.form_cantidad_inventario') : tal('almacen.form_cantidad');
+  protected quitarArticulo(): void {
+    this.articulo.set(null);
+    this.existenciaSel.set(null);
+  }
+
+  protected setTipo(v: string): void {
+    this.tipo.set(v as TipoMovimiento);
   }
 
   protected registrar(): void {
     const art = this.articulo();
-    const n = Number(this.cantidad().trim().replace(',', '.'));
+    const texto = this.cantidad().trim();
+    const n = Number(texto);
     const errores: Record<string, string> = {};
-    if (!art) errores['articulo_id'] = tal('almacen.form_articulo_ayuda');
-    if (this.cantidad().trim() === '' || !Number.isInteger(n)) errores['cantidad'] = tal('almacen.form_cantidad');
-    if (Object.keys(errores).length) {
-      this.errores.set(errores);
-      return;
-    }
+    if (!art) errores['articulo_id'] = tal('almacen.form_articulo_falta');
+    if (texto === '' || !Number.isInteger(n)) errores['cantidad'] = tal('almacen.form_cantidad_falta');
+    this.errores.set(errores);
+    if (Object.keys(errores).length) return;
     this.guardando.set(true);
-    this.errorForm.set(null);
+    this.errorPanel.set(null);
+    this.avisoPanel.set(null);
     this.api.registrar({ almacen_id: this.formAlmacen(), articulo_id: art!.id, tipo: this.tipo(), cantidad: n, observaciones: this.obs().trim() || null }).subscribe({
       next: (r) => {
         this.guardando.set(false);
-        this.errores.set({});
-        let msg = r.variacion === 0 ? tal('almacen.sin_cambio') : tal('almacen.registrado', { n: r.existencias });
+        let msg = r.id ? tal('almacen.registrado', { n: r.existencias }) : tal('almacen.sin_cambio');
         if (r.alerta_id) msg += ' ' + tal('almacen.nueva_alerta');
-        this.aviso.set(msg);
+        this.avisoPanel.set(msg);
         this.cantidad.set('');
         this.obs.set('');
-        this.load();
+        this.refrescarExistencia();
+        this.cargar();
         this.contarAlertas();
       },
       error: (e) => {
-        const err = toApiError(e);
         this.guardando.set(false);
-        const campos: Record<string, string> = {};
-        for (const [k, v] of Object.entries(err.fieldErrors ?? {})) campos[k] = Array.isArray(v) ? v.join(' ') : String(v);
-        this.errores.set(campos);
-        this.errorForm.set(err.title);
+        const { campo, texto: t } = errorAlmacen(e);
+        if (campo) this.errores.set({ [campo]: t });
+        else this.errorPanel.set(t);
       },
     });
   }
@@ -260,28 +402,24 @@ export class AlmacenPage {
   protected guardarUmbral(): void {
     const art = this.articulo();
     if (!art) return;
-    const v = this.umbral().trim() === '' ? null : Number(this.umbral());
+    const texto = this.umbral().trim();
+    const v = texto === '' ? null : Number(texto);
     if (v !== null && (!Number.isInteger(v) || v < 0)) {
-      this.errores.set({ stock_minimo: tal('almacen.umbral') });
+      this.errores.set({ stock_minimo: tal('almacen.umbral_falta') });
       return;
     }
+    this.errores.set({});
+    this.errorPanel.set(null);
     this.api.fijarUmbral(art.id, v).subscribe({
       next: (r) => {
-        this.aviso.set(tal('almacen.umbral_guardado') + (r.alertas_abiertas.length ? ' ' + tal('almacen.nueva_alerta') : ''));
-        this.load();
+        this.avisoPanel.set(tal('almacen.umbral_guardado') + (r.alertas_abiertas.length ? ' ' + tal('almacen.nueva_alerta') : ''));
+        this.umbral.set('');
+        this.refrescarExistencia();
+        this.cargar();
         this.contarAlertas();
       },
-      error: (e) => this.errorForm.set(toApiError(e).title),
+      error: (e) => this.errorPanel.set(errorAlmacen(e).texto),
     });
-  }
-
-  private contarAlertas(): void {
-    this.api.alertas({ estado: 'abierta', tam: 1 }).subscribe({ next: (r) => this.abiertas.set(r.total), error: () => undefined });
-  }
-
-  private reload(): void {
-    this.pagina.set(1);
-    this.load();
   }
 
   protected logout(): void {

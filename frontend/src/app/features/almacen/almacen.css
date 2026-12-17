@@ -1,4 +1,4 @@
-/* Catálogo y almacén: tabla y ficha lado a lado (se suma a pedidos.css). */
+/* Almacén: tabla y panel lateral lado a lado (se suma a pedidos.css). Base: catalogo.css de la PR 101. */
 .split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
 .split.abierta { grid-template-columns: minmax(0, 1fr) minmax(320px, 400px); }
 tbody tr.sel td { background: #eef2f8; }
@@ -30,3 +30,13 @@ td.neg { color: #8a1f1f; font-weight: 700; }
 .opciones { list-style: none; margin: 4px 0 0; padding: 4px; border: 1px solid var(--border); border-radius: 10px; background: #fff; box-shadow: var(--sh-1); }
 .opciones button { width: 100%; padding: 8px; border: 0; border-radius: 8px; background: none; text-align: left; font: inherit; font-size: 13px; font-weight: 400; color: var(--text); cursor: pointer; }
 .opciones button:hover { background: #eef2f8; }
+/* Propio de almacén (RF-117): aviso sin almacén, resumen del artículo y acciones por fila. */
+.note.aviso { padding: 10px 14px; border-radius: 10px; background: #fff4ea; color: #8a4a12; }
+.resumen { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0; }
+.resumen div { padding: 8px 10px; border-radius: 10px; background: #f4f6fa; }
+.resumen dt { font-size: 12px; color: var(--text-2); }
+.resumen dd { margin: 0; font-size: 20px; font-weight: 800; color: var(--navy); }
+.acciones-fila { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.nowrap { white-space: nowrap; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+button.sm { height: 30px; padding: 0 10px; font-size: 13px; }

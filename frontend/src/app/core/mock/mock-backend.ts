@@ -29,6 +29,7 @@ import { MockMarketplace } from './mock-marketplace';
 import { MockRepartoEscaneo } from './mock-reparto-escaneo';
 import { MockFacturacion } from './mock-facturacion';
 import { MockFlota } from './mock-flota';
+import { MockAlmacen } from './mock-almacen';
 import { MockRrhh } from './mock-rrhh';
 import { refreshTomTomRoute } from './tomtom';
 
@@ -79,6 +80,8 @@ export class MockBackend {
   readonly rrhh = new MockRrhh();
   /** Vehículos, talleres, mantenimiento y asignaciones (módulo `flota`); los repartidores salen de `rrhh`. */
   readonly flota = new MockFlota(this.rrhh);
+  /** Existencias, movimientos y alertas de existencias bajas (módulo `almacen`). */
+  readonly almacen = new MockAlmacen();
 
   /**
    * Correo de TODOS los buzones simulados. Cada mensaje es la copia de un buzón (`owner`, la dirección
@@ -107,6 +110,7 @@ export class MockBackend {
     this.marketplace.reset();
     this.rrhh.reset();
     this.flota.reset();
+    this.almacen.reset();
     this.facturacion.reset();
   }
 
@@ -216,6 +220,8 @@ export class MockBackend {
     if (rh) return rh;
     const fl = this.flota.handle(method, route, new URLSearchParams(req.params.toString()), req.body, actor);
     if (fl) return fl;
+    const alm = this.almacen.handle(method, route, new URLSearchParams(req.params.toString()), req.body, perms, user.id);
+    if (alm) return alm;
     const fac = this.facturacion.handle(method, route, new URLSearchParams(req.params.toString()), req.body, perms, user.id);
     if (fac) return fac;
     const ped = this.pedidos.handle(method, route, new URLSearchParams(req.params.toString()), req.body, perms, user.id);
