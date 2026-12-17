@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 nucleo.workspace = true
 ident.workspace = true
+docs.workspace = true
 terceros.workspace = true
 catalogo.workspace = true
 almacen.workspace = true
@@ -22,5 +23,4 @@ serde_json.workspace = true
 workspace = true
 
 [dev-dependencies]
-docs.workspace = true
 tokio.workspace = true

@@ -1,7 +1,9 @@
-//! Rutas HTTP de `compras` (propuesta, ADR-0010): pedidos de compra a proveedores.
+//! Rutas HTTP de `compras` (propuesta, ADR-0010): pedidos de compra a proveedores, su
+//! recepción, las facturas de proveedor, sus pagos y el IVA soportado.
 //!
 //! Las reglas (quién puede, qué líneas valen, qué estados se encadenan) están en
-//! [`compras::pedidos_compra`]; aquí solo se valida el formato y se traduce el resultado.
+//! [`compras::pedidos_compra`], [`compras::recepciones`] y [`compras::facturas`]; aquí solo se
+//! valida el formato y se traduce el resultado.
 
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
@@ -9,7 +11,11 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use chrono::NaiveDate;
-use compras::dominio::{EstadoCompra, Importes};
+use compras::dominio::{EstadoCompra, EstadoPago, Importes, TipoImpuesto};
+use compras::facturas::{
+    DatosFacturaProveedor, FacturaGuardada, FacturaProveedor, FiltroFacturas, IvaSoportado,
+    NuevoPago, PagoProveedor, ResumenFactura,
+};
 use compras::pedidos_compra::{
     CambiosPedidoCompra, EntradaRecibida, FiltroListado, LineaCompra, LineaNueva,
     NuevoPedidoCompra, PedidoCompra, ResumenPedidoCompra,
@@ -40,6 +46,16 @@ pub fn rutas() -> Router<EstadoApp> {
         .route("/pedidos/{id}/reactivar", post(reactivar_pedido))
         .route("/pedidos/{id}/eliminar", post(eliminar_pedido))
         .route("/pedidos/{id}/recepciones", post(registrar_recepcion))
+        .route("/facturas", get(listar_facturas).post(registrar_factura))
+        .route(
+            "/facturas/{id}",
+            get(consultar_factura).put(corregir_factura),
+        )
+        .route(
+            "/facturas/{id}/pagos",
+            get(pagos_de_factura).post(registrar_pago),
+        )
+        .route("/iva", get(iva_soportado))
 }
 
 fn servicio(estado: &EstadoApp) -> ServicioCompras {
@@ -837,4 +853,637 @@ pub async fn registrar_recepcion(
         movimientos: registrada.movimientos.iter().map(u64::to_string).collect(),
     };
     Ok((StatusCode::CREATED, Json(cuerpo)).into_response())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Facturas de proveedor, pagos e IVA soportado (PI-101)
+// ---------------------------------------------------------------------------------------------
+
+fn factura_de(texto: &str) -> Result<u64, ErrorApi> {
+    texto
+        .parse()
+        .map_err(|_| ErrorApi(ErrorNucleo::NoEncontrado("factura de proveedor".into())))
+}
+
+fn importe_de(campo: &str, i: &ImporteApi) -> Result<Importe, ErrorApi> {
+    Moneda::nueva(&i.moneda)
+        .map(|m| Importe::new(i.centimos, m))
+        .map_err(|_| {
+            ErrorApi(ErrorNucleo::validacion(
+                campo,
+                "la moneda no es un código ISO 4217",
+            ))
+        })
+}
+
+/// Estado de pago de una factura de proveedor.
+#[derive(Debug, Clone, Copy, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum EstadoPagoApi {
+    Pendiente,
+    Parcial,
+    Pagada,
+    Vencida,
+}
+
+impl From<EstadoPagoApi> for EstadoPago {
+    fn from(e: EstadoPagoApi) -> Self {
+        match e {
+            EstadoPagoApi::Pendiente => EstadoPago::Pendiente,
+            EstadoPagoApi::Parcial => EstadoPago::Parcial,
+            EstadoPagoApi::Pagada => EstadoPago::Pagada,
+            EstadoPagoApi::Vencida => EstadoPago::Vencida,
+        }
+    }
+}
+
+/// Filtros combinables y página del listado de facturas de proveedor (RF-114).
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ConsultaFacturasCompra {
+    /// Página, empezando en 1. Por defecto, 1.
+    pub pagina: Option<u32>,
+    /// Elementos por página, entre 1 y 200. Por defecto, 50.
+    pub tam: Option<u32>,
+    pub proveedor_id: Option<u64>,
+    /// Solo las que facturan este pedido de compra.
+    pub pedido_id: Option<u64>,
+    pub estado_pago: Option<EstadoPagoApi>,
+    /// Texto contenido en el número que pone el proveedor.
+    pub numero: Option<String>,
+    /// Facturas de este día en adelante (AAAA-MM-DD).
+    #[param(value_type = Option<String>)]
+    pub desde: Option<NaiveDate>,
+    /// Facturas hasta este día incluido (AAAA-MM-DD).
+    #[param(value_type = Option<String>)]
+    pub hasta: Option<NaiveDate>,
+}
+
+/// Una fila del desglose de IVA.
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct TipoImpuestoApi {
+    /// Porcentaje, por ejemplo 21 o 10.
+    #[schema(example = 21.0)]
+    pub porcentaje: f64,
+    /// Base imponible en céntimos.
+    #[schema(example = 10000)]
+    pub base_cent: i64,
+    /// Cuota de IVA en céntimos.
+    #[schema(example = 2100)]
+    pub cuota_cent: i64,
+}
+
+impl From<&TipoImpuesto> for TipoImpuestoApi {
+    fn from(t: &TipoImpuesto) -> Self {
+        Self {
+            porcentaje: t.porcentaje_centesimas as f64 / 100.0,
+            base_cent: t.base_cent,
+            cuota_cent: t.cuota_cent,
+        }
+    }
+}
+
+/// Datos de una factura de proveedor, para registrarla o corregirla entera.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct PeticionFacturaCompra {
+    /// Identificador del proveedor, como texto.
+    pub proveedor_id: String,
+    /// Número que pone el proveedor, hasta 40 caracteres; único por proveedor.
+    #[schema(example = "F-2026-0815")]
+    pub numero_proveedor: String,
+    /// Pedido de compra que factura, como texto. Opcional.
+    pub pedido_id: Option<String>,
+    /// Fecha de la factura (AAAA-MM-DD).
+    #[schema(value_type = String, example = "2026-12-17")]
+    pub fecha: NaiveDate,
+    /// Vencimiento (AAAA-MM-DD). Opcional.
+    #[schema(value_type = Option<String>)]
+    pub vencimiento: Option<NaiveDate>,
+    /// Total con IVA. Solo en euros por ahora [PROVISIONAL · PI-113].
+    pub total: ImporteApi,
+    /// Desglose de IVA por tipo; bases más cuotas deben sumar el total (±1 céntimo).
+    pub impuestos: Vec<TipoImpuestoApi>,
+    /// PDF recibido, ya subido a documentos, como texto. Opcional.
+    pub documento_id: Option<String>,
+}
+
+/// Factura de proveedor registrada o corregida.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct FacturaCompraGuardada {
+    /// Identificador, como texto.
+    pub id: String,
+    /// Total de la factura menos lo recibido del pedido valorado a precio de compra, si cita un
+    /// pedido. Distinto de cero: hay que revisarla.
+    pub diferencia_cent: Option<i64>,
+}
+
+impl From<FacturaGuardada> for FacturaCompraGuardada {
+    fn from(f: FacturaGuardada) -> Self {
+        Self {
+            id: f.id.to_string(),
+            diferencia_cent: f.diferencia_cent,
+        }
+    }
+}
+
+/// Factura de proveedor del listado.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct FacturaCompraListado {
+    pub id: String,
+    pub proveedor_id: String,
+    pub proveedor_codigo: String,
+    pub proveedor_nombre: String,
+    pub numero_proveedor: String,
+    pub pedido_id: Option<String>,
+    pub pedido_codigo: Option<String>,
+    #[schema(value_type = String)]
+    pub fecha: NaiveDate,
+    #[schema(value_type = Option<String>)]
+    pub vencimiento: Option<NaiveDate>,
+    pub total: ImporteApi,
+    pub pagado: ImporteApi,
+    /// `pendiente`, `parcial`, `pagada` o `vencida`.
+    pub estado_pago: String,
+    pub documento_id: Option<String>,
+}
+
+impl From<ResumenFactura> for FacturaCompraListado {
+    fn from(f: ResumenFactura) -> Self {
+        let importe = |centimos| ImporteApi {
+            centimos,
+            moneda: f.moneda.clone(),
+        };
+        Self {
+            id: f.id.to_string(),
+            proveedor_id: f.proveedor_id.to_string(),
+            total: importe(f.total_cent),
+            pagado: importe(f.pagado_cent),
+            proveedor_codigo: f.proveedor_codigo,
+            proveedor_nombre: f.proveedor_nombre,
+            numero_proveedor: f.numero_proveedor,
+            pedido_id: f.pedido_id.map(|i| i.to_string()),
+            pedido_codigo: f.pedido_codigo,
+            fecha: f.fecha,
+            vencimiento: f.vencimiento,
+            estado_pago: f.estado_pago.como_texto().to_string(),
+            documento_id: f.documento_id.map(|i| i.to_string()),
+        }
+    }
+}
+
+/// Página de facturas de proveedor.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PaginaFacturasCompra {
+    pub datos: Vec<FacturaCompraListado>,
+    pub pagina: u32,
+    pub tam: u32,
+    pub total: u64,
+}
+
+/// Ficha de una factura de proveedor.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct FacturaCompraFicha {
+    #[serde(flatten)]
+    pub resumen: FacturaCompraListado,
+    pub impuestos: Vec<TipoImpuestoApi>,
+    /// Ver `FacturaCompraGuardada.diferencia_cent`.
+    pub diferencia_cent: Option<i64>,
+}
+
+impl From<FacturaProveedor> for FacturaCompraFicha {
+    fn from(f: FacturaProveedor) -> Self {
+        Self {
+            impuestos: f.impuestos.iter().map(Into::into).collect(),
+            resumen: f.resumen.into(),
+            diferencia_cent: f.diferencia_cent,
+        }
+    }
+}
+
+/// Método de pago a un proveedor.
+#[derive(Debug, Clone, Copy, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum MetodoPagoApi {
+    Transferencia,
+    Tarjeta,
+    Efectivo,
+    Domiciliacion,
+}
+
+impl MetodoPagoApi {
+    fn como_texto(self) -> &'static str {
+        match self {
+            MetodoPagoApi::Transferencia => "transferencia",
+            MetodoPagoApi::Tarjeta => "tarjeta",
+            MetodoPagoApi::Efectivo => "efectivo",
+            MetodoPagoApi::Domiciliacion => "domiciliacion",
+        }
+    }
+}
+
+/// Pago que se registra.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct PeticionPagoCompra {
+    /// Fecha del pago (AAAA-MM-DD). Sin ella, hoy.
+    #[schema(value_type = Option<String>)]
+    pub fecha: Option<NaiveDate>,
+    /// Importe mayor que cero; no puede superar lo que queda por pagar.
+    pub importe: ImporteApi,
+    pub metodo: MetodoPagoApi,
+    /// Referencia de la transferencia o del cargo, hasta 80 caracteres.
+    pub referencia: Option<String>,
+}
+
+/// Pago registrado.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PagoCompraCreado {
+    /// Identificador, como texto.
+    pub id: String,
+}
+
+/// Pago a un proveedor.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PagoCompraApi {
+    pub id: String,
+    pub factura_id: String,
+    #[schema(value_type = String)]
+    pub fecha: NaiveDate,
+    pub importe: ImporteApi,
+    pub metodo: String,
+    pub referencia: Option<String>,
+    /// Usuario que lo registró, como texto.
+    pub registrado_por: Option<String>,
+}
+
+impl From<PagoProveedor> for PagoCompraApi {
+    fn from(p: PagoProveedor) -> Self {
+        Self {
+            id: p.id.to_string(),
+            factura_id: p.factura_id.to_string(),
+            fecha: p.fecha,
+            importe: ImporteApi {
+                centimos: p.importe_cent,
+                moneda: p.moneda,
+            },
+            metodo: p.metodo,
+            referencia: p.referencia,
+            registrado_por: p.registrado_por.map(|u| u.to_string()),
+        }
+    }
+}
+
+/// Trimestre del IVA soportado.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ConsultaIvaCompra {
+    #[param(example = 2026)]
+    pub anio: i32,
+    /// Del 1 al 4.
+    #[param(example = 4)]
+    pub trimestre: u8,
+}
+
+/// IVA soportado de un tipo.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct IvaTipoApi {
+    pub porcentaje: f64,
+    pub base: ImporteApi,
+    pub cuota: ImporteApi,
+}
+
+/// Resumen trimestral del IVA soportado (PI-101).
+#[derive(Debug, Serialize, ToSchema)]
+pub struct IvaSoportadoApi {
+    pub anio: i32,
+    pub trimestre: u8,
+    pub tipos: Vec<IvaTipoApi>,
+    /// Suma de bases en céntimos (solo euros por ahora, PI-113).
+    pub base_cent: i64,
+    /// Suma de cuotas en céntimos.
+    pub cuota_cent: i64,
+}
+
+impl From<IvaSoportado> for IvaSoportadoApi {
+    fn from(i: IvaSoportado) -> Self {
+        Self {
+            anio: i.anio,
+            trimestre: i.trimestre,
+            base_cent: i.base_cent,
+            cuota_cent: i.cuota_cent,
+            tipos: i
+                .tipos
+                .into_iter()
+                .map(|t| IvaTipoApi {
+                    porcentaje: t.porcentaje_centesimas as f64 / 100.0,
+                    base: ImporteApi {
+                        centimos: t.base_cent,
+                        moneda: t.moneda.clone(),
+                    },
+                    cuota: ImporteApi {
+                        centimos: t.cuota_cent,
+                        moneda: t.moneda,
+                    },
+                })
+                .collect(),
+        }
+    }
+}
+
+/// Proveedor, pedido, documento, total y desglose de una petición de factura ya traducidos.
+type FacturaTraducida = (u64, Option<u64>, Option<u64>, Importe, Vec<TipoImpuesto>);
+
+/// Traduce los identificadores, el total y el desglose de una petición de factura.
+fn datos_factura(peticion: &PeticionFacturaCompra) -> Result<FacturaTraducida, ErrorApi> {
+    let proveedor_id = id_campo("proveedor_id", &peticion.proveedor_id, "proveedor")?;
+    let pedido_id = peticion
+        .pedido_id
+        .as_deref()
+        .map(|t| id_campo("pedido_id", t, "pedido de compra"))
+        .transpose()?;
+    let documento_id = peticion
+        .documento_id
+        .as_deref()
+        .map(|t| id_campo("documento_id", t, "documento"))
+        .transpose()?;
+    let total = importe_de("total", &peticion.total)?;
+    let impuestos = peticion
+        .impuestos
+        .iter()
+        .map(|t| {
+            if !t.porcentaje.is_finite() {
+                return Err(ErrorApi(ErrorNucleo::validacion(
+                    "impuestos",
+                    "el porcentaje debe ser un número",
+                )));
+            }
+            Ok(TipoImpuesto {
+                porcentaje_centesimas: (t.porcentaje * 100.0).round() as i64,
+                base_cent: t.base_cent,
+                cuota_cent: t.cuota_cent,
+            })
+        })
+        .collect::<Result<Vec<_>, ErrorApi>>()?;
+    Ok((proveedor_id, pedido_id, documento_id, total, impuestos))
+}
+
+/// Lista facturas de proveedor con filtros combinables (permiso `compras.facturas_ver`;
+/// RF-114, PI-101).
+#[utoipa::path(
+    get,
+    path = "/api/v1/compras/facturas",
+    tag = "compras",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(ConsultaFacturasCompra),
+    responses(
+        (status = 200, description = "Página de facturas de proveedor", body = PaginaFacturasCompra),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 422, description = "Página, tamaño, texto o fechas fuera de rango", body = crate::error::Problema)
+    )
+)]
+pub async fn listar_facturas(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Consulta(consulta): Consulta<ConsultaFacturasCompra>,
+) -> Result<Json<PaginaFacturasCompra>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let pagina = servicio(&estado)
+        .listar_facturas(
+            &actual.sesion.sujeto,
+            &FiltroFacturas {
+                proveedor_id: consulta.proveedor_id,
+                pedido_id: consulta.pedido_id,
+                estado_pago: consulta.estado_pago.map(Into::into),
+                numero: consulta.numero.as_deref(),
+                desde: consulta.desde,
+                hasta: consulta.hasta,
+                pagina: consulta.pagina.unwrap_or(1),
+                tam: consulta.tam.unwrap_or(50),
+            },
+        )
+        .await?;
+    Ok(Json(PaginaFacturasCompra {
+        datos: pagina.datos.into_iter().map(Into::into).collect(),
+        pagina: pagina.pagina,
+        tam: pagina.tam,
+        total: pagina.total,
+    }))
+}
+
+/// Registra una factura de proveedor con su desglose de IVA (permiso
+/// `compras.facturas_gestionar`; RN-22, PI-99, PI-101).
+///
+/// Si cita un pedido de compra y no cuadra con lo recibido, se guarda igual y devuelve la
+/// diferencia. Solo en euros [PROVISIONAL · PI-113].
+#[utoipa::path(
+    post,
+    path = "/api/v1/compras/facturas",
+    tag = "compras",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    request_body = PeticionFacturaCompra,
+    responses(
+        (status = 201, description = "Factura registrada", body = FacturaCompraGuardada),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 409, description = "Ese proveedor ya tiene una factura con ese número", body = crate::error::Problema),
+        (status = 422, description = "Algún dato no es válido o el desglose no cuadra; `campo` dice cuál", body = crate::error::Problema)
+    )
+)]
+pub async fn registrar_factura(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Cuerpo(peticion): Cuerpo<PeticionFacturaCompra>,
+) -> Result<Response, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let (proveedor_id, pedido_id, documento_id, total, impuestos) = datos_factura(&peticion)?;
+    let guardada = servicio(&estado)
+        .registrar_factura(
+            &actual.sesion.sujeto,
+            &DatosFacturaProveedor {
+                proveedor_id,
+                numero_proveedor: &peticion.numero_proveedor,
+                pedido_id,
+                fecha: peticion.fecha,
+                vencimiento: peticion.vencimiento,
+                total,
+                impuestos: &impuestos,
+                documento_id,
+            },
+        )
+        .await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(FacturaCompraGuardada::from(guardada)),
+    )
+        .into_response())
+}
+
+/// Devuelve una factura de proveedor con su desglose de IVA (permiso `compras.facturas_ver`).
+#[utoipa::path(
+    get,
+    path = "/api/v1/compras/facturas/{id}",
+    tag = "compras",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("id" = String, Path, description = "Identificador de la factura de proveedor")),
+    responses(
+        (status = 200, description = "Ficha de la factura", body = FacturaCompraFicha),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "La factura no existe", body = crate::error::Problema)
+    )
+)]
+pub async fn consultar_factura(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(id): Path<String>,
+) -> Result<Json<FacturaCompraFicha>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let factura = servicio(&estado)
+        .consultar_factura(&actual.sesion.sujeto, factura_de(&id)?)
+        .await?;
+    Ok(Json(factura.into()))
+}
+
+/// Corrige una factura de proveedor que aún no tiene pagos (permiso
+/// `compras.facturas_gestionar`). Con pagos no se toca y nunca se borra [PROVISIONAL · PI-112].
+#[utoipa::path(
+    put,
+    path = "/api/v1/compras/facturas/{id}",
+    tag = "compras",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("id" = String, Path, description = "Identificador de la factura de proveedor")),
+    request_body = PeticionFacturaCompra,
+    responses(
+        (status = 200, description = "Factura corregida", body = FacturaCompraGuardada),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "La factura no existe", body = crate::error::Problema),
+        (status = 409, description = "La factura ya tiene pagos, o el número choca con otra del proveedor", body = crate::error::Problema),
+        (status = 422, description = "Algún dato no es válido o el desglose no cuadra; `campo` dice cuál", body = crate::error::Problema)
+    )
+)]
+pub async fn corregir_factura(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(id): Path<String>,
+    Cuerpo(peticion): Cuerpo<PeticionFacturaCompra>,
+) -> Result<Json<FacturaCompraGuardada>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let id = factura_de(&id)?;
+    let (proveedor_id, pedido_id, documento_id, total, impuestos) = datos_factura(&peticion)?;
+    let guardada = servicio(&estado)
+        .corregir_factura(
+            &actual.sesion.sujeto,
+            id,
+            &DatosFacturaProveedor {
+                proveedor_id,
+                numero_proveedor: &peticion.numero_proveedor,
+                pedido_id,
+                fecha: peticion.fecha,
+                vencimiento: peticion.vencimiento,
+                total,
+                impuestos: &impuestos,
+                documento_id,
+            },
+        )
+        .await?;
+    Ok(Json(guardada.into()))
+}
+
+/// Pagos de una factura de proveedor (permiso sensible `compras.pagos_ver`: la consulta queda en
+/// la auditoría).
+#[utoipa::path(
+    get,
+    path = "/api/v1/compras/facturas/{id}/pagos",
+    tag = "compras",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("id" = String, Path, description = "Identificador de la factura de proveedor")),
+    responses(
+        (status = 200, description = "Pagos de la factura, del más antiguo al más reciente", body = Vec<PagoCompraApi>),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "La factura no existe", body = crate::error::Problema)
+    )
+)]
+pub async fn pagos_de_factura(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(id): Path<String>,
+) -> Result<Json<Vec<PagoCompraApi>>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let pagos = servicio(&estado)
+        .pagos_de_factura(&actual.sesion.sujeto, factura_de(&id)?)
+        .await?;
+    Ok(Json(pagos.into_iter().map(Into::into).collect()))
+}
+
+/// Registra un pago a un proveedor (permiso sensible `compras.pagos_registrar`; PI-101).
+#[utoipa::path(
+    post,
+    path = "/api/v1/compras/facturas/{id}/pagos",
+    tag = "compras",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("id" = String, Path, description = "Identificador de la factura de proveedor")),
+    request_body = PeticionPagoCompra,
+    responses(
+        (status = 201, description = "Pago registrado", body = PagoCompraCreado),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "La factura no existe", body = crate::error::Problema),
+        (status = 409, description = "El pago supera lo que queda por pagar", body = crate::error::Problema),
+        (status = 422, description = "Algún dato no es válido; `campo` dice cuál", body = crate::error::Problema)
+    )
+)]
+pub async fn registrar_pago(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(id): Path<String>,
+    Cuerpo(peticion): Cuerpo<PeticionPagoCompra>,
+) -> Result<Response, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let id = factura_de(&id)?;
+    let importe = importe_de("importe", &peticion.importe)?;
+    let pago = servicio(&estado)
+        .registrar_pago(
+            &actual.sesion.sujeto,
+            id,
+            &NuevoPago {
+                fecha: peticion.fecha,
+                importe,
+                metodo: peticion.metodo.como_texto(),
+                referencia: peticion.referencia.as_deref(),
+            },
+        )
+        .await?;
+    let cuerpo = PagoCompraCreado {
+        id: pago.to_string(),
+    };
+    Ok((StatusCode::CREATED, Json(cuerpo)).into_response())
+}
+
+/// IVA soportado de un trimestre por tipo (permiso `compras.facturas_ver`; PI-101). Es el
+/// complemento del IVA repercutido de `GET /api/v1/facturacion/iva`.
+#[utoipa::path(
+    get,
+    path = "/api/v1/compras/iva",
+    tag = "compras",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(ConsultaIvaCompra),
+    responses(
+        (status = 200, description = "IVA soportado del trimestre", body = IvaSoportadoApi),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 422, description = "Año o trimestre fuera de rango", body = crate::error::Problema)
+    )
+)]
+pub async fn iva_soportado(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Consulta(consulta): Consulta<ConsultaIvaCompra>,
+) -> Result<Json<IvaSoportadoApi>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let iva = servicio(&estado)
+        .iva_soportado(&actual.sesion.sujeto, consulta.anio, consulta.trimestre)
+        .await?;
+    Ok(Json(iva.into()))
 }
