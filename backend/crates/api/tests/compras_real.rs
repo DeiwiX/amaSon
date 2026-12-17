@@ -992,6 +992,91 @@ async fn pedidos_de_compra_a_mano_por_http() {
         )
         .await;
     assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.cuerpo);
+    // --- Exportación para la gestoría (PI-101): CSV con BOM y `;` [PROVISIONAL · D-06].
+    let exportar = "/api/v1/compras/exportar";
+    let r = e
+        .pedir(
+            Method::GET,
+            &format!("{exportar}/facturas"),
+            Some(&ventas),
+            None,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.cuerpo);
+    let r = e
+        .pedir(
+            Method::GET,
+            &format!("{exportar}/otra"),
+            Some(&contable),
+            None,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND, "{}", r.cuerpo);
+    let r = e
+        .pedir(
+            Method::GET,
+            &format!("{exportar}/facturas"),
+            Some(&contable),
+            None,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert!(r.tipo().starts_with("text/csv"), "{}", r.tipo());
+    let csv = r.cuerpo.as_str().unwrap_or_default();
+    assert!(csv.starts_with("\u{feff}Fecha;Vencimiento;"), "{csv}");
+    assert!(csv.contains("Suministros de Prueba, S. L."), "{csv}");
+    // Compras ve las facturas pero no los pagos.
+    let r = e
+        .pedir(
+            Method::GET,
+            &format!("{exportar}/pagos"),
+            Some(&compras),
+            None,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.cuerpo);
+    let r = e
+        .pedir(
+            Method::GET,
+            &format!("{exportar}/pagos?desde=2026-01-01"),
+            Some(&contable),
+            None,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert!(
+        r.cuerpo
+            .as_str()
+            .unwrap_or_default()
+            .contains(";transferencia;"),
+        "{}",
+        r.cuerpo
+    );
+    let r = e
+        .pedir(
+            Method::GET,
+            &format!("{exportar}/iva?anio=2026"),
+            Some(&contable),
+            None,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert!(
+        r.cuerpo
+            .as_str()
+            .unwrap_or_default()
+            .contains("2026;4;10,00;"),
+        "{}",
+        r.cuerpo
+    );
+    let (exportaciones,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM nucleo_auditoria WHERE modulo = 'compras' \
+         AND entidad = 'compras_pago' AND accion = 'consulta' AND entidad_id IS NULL",
+    )
+    .fetch_one(&e.pool)
+    .await
+    .expect("auditoría");
+    assert!(exportaciones >= 1);
     // Las consultas de pagos quedan en la auditoría (permiso sensible).
     let (consultas,): (i64,) = sqlx::query_as(
         "SELECT COUNT(*) FROM nucleo_auditoria WHERE modulo = 'compras' \

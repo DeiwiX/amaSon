@@ -291,7 +291,12 @@ no tienen proveedor preferente. Lo lanza una tarea del servidor cada
 `POST /api/v1/compras/reposicion` («Revisar ahora»); el almacén destino es el de código
 `compras.almacen_destino_defecto` o el primero de alta. Los borradores no se mandan al proveedor
 **[PROVISIONAL · D-02]** y el cálculo es aproximado mientras no haya reservas de existencias
-**[PROVISIONAL]**. Se activa con
+**[PROVISIONAL]**. `GET /api/v1/compras/margen?desde=&hasta=` da el margen venta − compra sin IVA
+por pedido de venta (base de la venta por `pedidos::interfaz` menos lo pedido al proveedor a precio
+de compra; pide `compras.pedidos_ver` y `compras.facturas_ver`) **[PROVISIONAL · PI-99]**, y
+`GET /api/v1/compras/exportar/{facturas|pagos|iva}` baja para la gestoría un CSV que abre Excel
+(UTF-8 con BOM, `;`, importes `1234,56`, fechas `dd/mm/aaaa`; exportar pagos queda en la auditoría)
+**[PROVISIONAL · D-06]**. Se activa con
 `AMASON_MODULOS=ident,docs,terceros,catalogo,almacen,pedidos,notif,compras`.
 
 El módulo `envios` (HU-17, HU-20, RF-25, RF-26, RF-73, RF-75; **[PROPUESTA · RL2]**, provisional

@@ -198,6 +198,20 @@ pub struct LineaParaFacturar {
     pub porcentaje_centesimas: i64,
 }
 
+impl LineaParaFacturar {
+    /// Base de la línea sin impuestos, con el descuento aplicado y redondeada al céntimo (RF-18).
+    /// Compras la usa para el margen venta − compra (PI-99).
+    pub fn base_cent(&self) -> i64 {
+        crate::dominio::importes_linea(
+            self.cantidad,
+            self.precio_unitario_cent,
+            self.descuento_centesimas,
+            self.porcentaje_centesimas,
+        )
+        .base
+    }
+}
+
 impl From<repo::FilaLinea> for LineaParaFacturar {
     fn from(l: repo::FilaLinea) -> Self {
         Self {

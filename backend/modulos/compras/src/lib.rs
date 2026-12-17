@@ -28,6 +28,7 @@
 pub mod catalogo;
 pub mod dominio;
 pub mod facturas;
+pub mod informes;
 pub mod pedidos_compra;
 pub mod recepciones;
 pub mod reposicion;
