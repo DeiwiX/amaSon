@@ -1,5 +1,7 @@
 //! Casos del catálogo de terceros contra la BD de pruebas. PI-89 y la matriz conceden
 //! `terceros.solicitudes_resolver` también a los jefes de departamento (T-TERC-E02).
+//! QA-10 (T-TERC-E03): PATCH de condiciones comprueba el permiso de autorizar aplazados
+//! en lugar del permiso específico para cambiar las condiciones de un cliente.
 
 mod qa_comun;
 
@@ -10,12 +12,13 @@ use futures_util::FutureExt;
 use qa_comun::{Entorno, Respuesta, dni};
 use serde_json::{Value, json};
 use terceros::servicio::ServicioTerceros;
-use terceros::solicitudes::CorreoDeNoRegistrado;
+use terceros::solicitudes::{CorreoDeNoRegistrado, MENSAJE_ACEPTADA, mensaje_de_rechazo};
 use tokio::sync::Mutex;
 
 const CLIENTES: &str = "/api/v1/terceros/clientes";
 const PROVEEDORES: &str = "/api/v1/terceros/proveedores";
 const SOLICITUDES: &str = "/api/v1/terceros/solicitudes";
+const PEDIDOS: &str = "/api/v1/pedidos/pedidos";
 const INEXISTENTE: u64 = u64::MAX;
 
 // raiz() da de alta al primer superadministrador de la BD. Cada caso lo crea y lo borra.
@@ -51,12 +54,28 @@ async fn limpiar(e: &Entorno) {
     .execute(&e.pool)
     .await
     .expect("limpieza de auditoría");
-    e.limpiar().await;
-    sqlx::query("DELETE FROM terceros_direccion WHERE linea1 LIKE ?")
-        .bind(format!("{}%", e.prefijo))
+    sqlx::query(
+        "DELETE p FROM pedidos_pedido p JOIN terceros_cliente c ON c.id = p.cliente_id \
+         WHERE c.email LIKE ?",
+    )
+    .bind(format!("{}%@externo.example", e.prefijo))
+    .execute(&e.pool)
+    .await
+    .expect("limpieza de pedidos");
+    sqlx::query("DELETE FROM catalogo_articulo WHERE nombre = ?")
+        .bind(format!("{}articulo-pedido", e.prefijo))
         .execute(&e.pool)
         .await
-        .expect("limpieza de direcciones");
+        .expect("limpieza del artículo");
+    e.limpiar().await;
+    sqlx::query(
+        "DELETE FROM terceros_direccion WHERE linea1 LIKE ? \
+         AND linea1 NOT LIKE 'prueba-terceros-repo-%'",
+    )
+    .bind(format!("{}%", e.prefijo))
+    .execute(&e.pool)
+    .await
+    .expect("limpieza de direcciones");
 }
 
 async fn sesion(e: &Entorno, raiz: &str, rol: &str, departamento: &str) -> (String, String) {
@@ -234,6 +253,66 @@ fn aprobacion(e: &Entorno, numero: u32) -> Value {
     })
 }
 
+// T-TERC-C04.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn rf18_un_cliente_dado_de_baja_no_admite_pedidos_nuevos() {
+    probar(async |e| {
+        let raiz = e.raiz().await;
+        let (_, compras) = sesion(e, &raiz, "COMPRAS", "COMP").await;
+        let (_, ventas) = sesion(e, &raiz, "VENTAS", "VENT").await;
+        let datos = datos_ficha(e, CLIENTES, "cliente-pedido", &dni(73_210_011));
+        let cliente = crear_ficha(e, &ventas, CLIENTES, datos).await;
+        let articulo = e
+            .pedir(
+                Method::POST,
+                "/api/v1/catalogo/articulos",
+                Some(&compras),
+                Some(json!({
+                    "nombre": format!("{}articulo-pedido", e.prefijo),
+                    "precio_venta": { "centimos": 1250, "moneda": "EUR" },
+                    "impuesto": "IVA21",
+                })),
+            )
+            .await;
+        estado(&articulo, StatusCode::CREATED);
+        let articulo_id = articulo.cuerpo["id"].as_str().expect("id del artículo");
+        let pedido = json!({
+            "cliente_id": cliente,
+            "canal": "telefono",
+            "lineas": [{ "articulo_id": articulo_id, "cantidad": 1 }],
+        });
+        let token = Some(ventas.as_str());
+        let r = e
+            .pedir(Method::POST, PEDIDOS, token, Some(pedido.clone()))
+            .await;
+        estado(&r, StatusCode::CREATED);
+        let pedido_creado = r.cuerpo["id"].as_str().expect("id del pedido");
+
+        let r = e
+            .pedir(Method::DELETE, &format!("{CLIENTES}/{cliente}"), token, None)
+            .await;
+        estado(&r, StatusCode::NO_CONTENT);
+        let r = e.pedir(Method::POST, PEDIDOS, token, Some(pedido)).await;
+        if r.status == StatusCode::CONFLICT {
+            problema(&r, StatusCode::CONFLICT, "conflicto", None);
+        } else {
+            problema(
+                &r,
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "validacion",
+                Some("cliente_id"),
+            );
+        }
+        let r = e
+            .pedir(Method::GET, &format!("{PEDIDOS}?cliente_id={cliente}"), token, None)
+            .await;
+        estado(&r, StatusCode::OK);
+        assert_eq!(r.cuerpo["total"], 1);
+        assert_eq!(r.cuerpo["datos"][0]["id"], pedido_creado);
+    })
+    .await;
+}
+
 // T-TERC-D03 y transiciones T-TERC-A03.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn rf98_lista_responde_y_resuelve_solicitudes_sin_reabrirlas() {
@@ -325,6 +404,60 @@ async fn rf98_lista_responde_y_resuelve_solicitudes_sin_reabrirlas() {
         estado(&r, StatusCode::OK);
         assert_eq!(r.cuerpo["estado"], "rechazada");
         assert_eq!(r.cuerpo["motivo_resolucion"], motivo);
+    })
+    .await;
+}
+
+// T-TERC-D04.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn rf98_aprobar_y_rechazar_encola_el_resultado_para_el_solicitante() {
+    probar(async |e| {
+        let raiz = e.raiz().await;
+        let (actor, admin) = sesion(e, &raiz, "ADMIN", "ADM").await;
+        let actor = actor.parse::<u64>().expect("id del remitente");
+        let motivo = "Falta la documentación ficticia";
+        for (sufijo, accion, datos, esperado, texto) in [
+            (
+                "aviso-aprobacion",
+                "aprobar",
+                aprobacion(e, 73_210_012),
+                StatusCode::OK,
+                MENSAJE_ACEPTADA.to_owned(),
+            ),
+            (
+                "aviso-rechazo",
+                "rechazar",
+                json!({ "motivo": motivo }),
+                StatusCode::NO_CONTENT,
+                mensaje_de_rechazo(motivo),
+            ),
+        ] {
+            let pendiente = solicitud(e, sufijo).await;
+            let ruta = format!("{pendiente}/{accion}");
+            let r = e
+                .pedir(Method::POST, &ruta, Some(&admin), Some(datos))
+                .await;
+            estado(&r, esperado);
+
+            let destinatario = e.externo(sufijo);
+            let mensajes: Vec<(String, String, String)> = sqlx::query_as(
+                "SELECT m.asunto, m.cuerpo, CAST(s.estado AS CHAR) \
+                 FROM correo_salida s JOIN correo_mensaje m ON m.id = s.mensaje_id \
+                 JOIN correo_buzon b ON b.id = m.buzon_id \
+                 WHERE JSON_CONTAINS(s.destinatarios, JSON_QUOTE(?)) \
+                 AND b.usuario_id = ? AND m.carpeta = 'enviados'",
+            )
+            .bind(&destinatario)
+            .bind(actor)
+            .fetch_all(&e.pool)
+            .await
+            .expect("cola de salida de correo");
+            assert_eq!(mensajes.len(), 1, "{destinatario}: {mensajes:?}");
+            let (asunto, cuerpo, estado_envio) = &mensajes[0];
+            assert_eq!(asunto, "Re: Solicitud de colaboracion");
+            assert!(cuerpo.contains(texto.as_str()), "{cuerpo}");
+            assert_eq!(estado_envio, "pendiente");
+        }
     })
     .await;
 }
@@ -443,6 +576,96 @@ async fn rn13_solo_los_roles_con_permiso_pueden_aprobar_solicitudes() {
                 .await;
             estado(&r, StatusCode::OK);
             assert_eq!(r.cuerpo["estado"], "aprobada");
+        }
+    })
+    .await;
+}
+
+async fn sesion_con_permiso(e: &Entorno, raiz: &str, sufijo: &str, permiso: &str) -> String {
+    // Los roles de sistema conceden juntos ambos permisos de escritura.
+    let rol = format!("{}{sufijo}", e.prefijo_rol);
+    let id = sqlx::query("INSERT INTO ident_rol (codigo, nombre) VALUES (?, ?)")
+        .bind(&rol)
+        .bind("Rol ficticio de condiciones")
+        .execute(&e.pool)
+        .await
+        .expect("rol de prueba")
+        .last_insert_id();
+    let concesion = sqlx::query(
+        "INSERT INTO ident_rol_permiso (rol_id, permiso_id, ambito) \
+         SELECT ?, id, 'todos' FROM ident_permiso WHERE codigo = ?",
+    )
+    .bind(id)
+    .bind(permiso)
+    .execute(&e.pool)
+    .await
+    .expect("concesión aislada");
+    assert_eq!(concesion.rows_affected(), 1, "{permiso}");
+    let correo = e.interno(&sufijo.to_ascii_lowercase());
+    e.alta(raiz, &correo, "interno", &rol, Some("CONT")).await;
+    e.entrar(&correo).await
+}
+
+// T-TERC-E03 · PI-103, P-17.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "QA-10: PATCH exige facturacion.pagos_aplazados_autorizar en vez de terceros.clientes_condiciones_modificar"]
+async fn p05_leer_y_cambiar_condiciones_exige_el_permiso_de_cada_accion() {
+    probar(async |e| {
+        let raiz = e.raiz().await;
+        let (_, compras) = sesion(e, &raiz, "COMPRAS", "COMP").await;
+        let lectura = sesion_con_permiso(e, &raiz, "LECTURA", "facturacion.pagos_ver").await;
+        let escritura = sesion_con_permiso(
+            e,
+            &raiz,
+            "ESCRITURA",
+            "terceros.clientes_condiciones_modificar",
+        )
+        .await;
+        let aplazados = sesion_con_permiso(
+            e,
+            &raiz,
+            "APLAZADOS",
+            "facturacion.pagos_aplazados_autorizar",
+        )
+        .await;
+        let datos = datos_ficha(e, CLIENTES, "condiciones", &dni(73_210_013));
+        let id = crear_ficha(e, &raiz, CLIENTES, datos).await;
+        let ruta = format!("/api/v1/facturacion/clientes/{id}/condiciones");
+        let cambio = json!({ "periodo_facturacion": "bimestral", "vencimiento_dias": 37 });
+
+        for (metodo, cuerpo) in [(Method::GET, None), (Method::PATCH, Some(cambio.clone()))] {
+            let r = e.pedir(metodo.clone(), &ruta, None, cuerpo.clone()).await;
+            problema(&r, StatusCode::UNAUTHORIZED, "no_autenticado", None);
+            let r = e.pedir(metodo, &ruta, Some(&compras), cuerpo).await;
+            problema(&r, StatusCode::FORBIDDEN, "prohibido", None);
+        }
+        let r = e.pedir(Method::GET, &ruta, Some(&escritura), None).await;
+        problema(&r, StatusCode::FORBIDDEN, "prohibido", None);
+        let r = e.pedir(Method::GET, &ruta, Some(&lectura), None).await;
+        estado(&r, StatusCode::OK);
+        assert_eq!(r.cuerpo["cliente_id"], id);
+        let r = e
+            .pedir(Method::PATCH, &ruta, Some(&lectura), Some(cambio.clone()))
+            .await;
+        problema(&r, StatusCode::FORBIDDEN, "prohibido", None);
+
+        let r = e
+            .pedir(Method::PATCH, &ruta, Some(&escritura), Some(cambio.clone()))
+            .await;
+        estado(&r, StatusCode::OK);
+        let r = e
+            .pedir(
+                Method::PATCH,
+                &ruta,
+                Some(&aplazados),
+                Some(json!({ "vencimiento_dias": 38 })),
+            )
+            .await;
+        problema(&r, StatusCode::FORBIDDEN, "prohibido", None);
+        let r = e.pedir(Method::GET, &ruta, Some(&lectura), None).await;
+        estado(&r, StatusCode::OK);
+        for campo in ["periodo_facturacion", "vencimiento_dias"] {
+            assert_eq!(r.cuerpo[campo], cambio[campo]);
         }
     })
     .await;
