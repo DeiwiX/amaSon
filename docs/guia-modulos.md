@@ -121,7 +121,7 @@ luego cada grupo de casos de uso con sus rutas).
 Un módulo solo se puede construir cuando **todos los módulos de los que depende están en `main`**.
 Dependencias según el modelo de datos:
 
-| Módulo | Depende de | Estado en `main` (16 dic 2026) | Estimación (SP) |
+| Módulo | Depende de | Estado en `main` (17 dic 2026) | Estimación (SP) |
 |---|---|---|---|
 | `ident` | — | Hecho (sesiones, usuarios, roles, permisos, auditoría, parámetros) | 12,83 |
 | `docs` | ident | Carpetas, documentos con versiones, vínculos, búsqueda y papelera; `docs::interfaz` para ficheros de otros módulos | 12,00 |
@@ -133,7 +133,7 @@ Dependencias según el modelo de datos:
 | `catalogo` | terceros, ident | Artículos, proveedores de cada artículo, impuestos e interfaz pública | 9,00 |
 | `almacen` | catalogo, terceros, ident | Almacenes, ubicaciones, existencias, movimientos, alertas de existencias bajas e interfaz pública | 15,17 |
 | `pedidos` | terceros, catalogo, ident | Pedidos comerciales, sus líneas y estados, y los pedidos propios del panel del cliente | 17,83 |
-| `compras` | catalogo, terceros, almacen, pedidos, docs, ident | Por hacer | 12,67 |
+| `compras` | catalogo, terceros, almacen, pedidos, docs, ident | Pedidos de compra a mano con sus estados, cancelación y eliminación (HU-49, primera parte); tablas de facturas de proveedor y pagos sin casos de uso todavía. Por hacer: recepción, facturas, pagos, IVA soportado y pedido automático (PI-99). **[PROVISIONAL · PI-113, PI-120]** | 12,67 |
 | `envios` | pedidos, terceros, puntos, almacen, ident | Órdenes de envío del Marketplace (recorrido desde almacén, desde vendedor y devolución) con su historial, bandeja de Logística, seguimiento público, avisos de salida por HTTP firmado (ADR-0018) e interfaz para `marketplace` [PROPUESTA · RL2]; envíos y paquetes por hacer | 9,83 |
 | `flota` | ident, docs, terceros, rrhh, notif | Vehículos (PI-24 a PI-26), talleres, mantenimiento con factura (RF-137), asignaciones a repartidores (RF-36, RN-01), «Mi vehículo», aviso de revisión e ITV a Logística; `flota::interfaz` para `reparto` | 6,17 |
 | `reparto` | flota, envios, almacen, puntos, terceros, rrhh, notif, docs, ident | Zonas de Málaga, planificación del día (capacidad, zonas, inserción y 2-opt), rutas con paradas e intentos, cierre con vuelta al centro, cancelación en reparto con aviso al repartidor, seguimiento del cliente con sesión, inserción a mitad de ruta con decisiones pendientes, paradas a mano, alertas de desvío y posiciones (ADR-0023) | 13,17 |

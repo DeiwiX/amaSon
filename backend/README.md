@@ -256,6 +256,20 @@ general (`stock.minimo_defecto`, 50). Rutas en `/api/v1/almacen` (`almacenes`, `
 `movimientos`, `alertas`, `umbrales`). Compras, facturación y envíos registrarán sus movimientos
 por `almacen::interfaz`. Se activa con `AMASON_MODULOS=ident,docs,terceros,catalogo,almacen`.
 
+El módulo `compras` (HU-49; RF-113, RF-114, RN-22; PI-16, PI-97, PI-98, PI-99) lleva por ahora los
+**pedidos de compra a mano**: un proveedor de alta, un almacén destino al que el proveedor manda la
+mercancía y, si lo hay, el pedido de venta que lo origina (dropshipping, PI-99); sin él, es una
+compra de existencias propias (PI-16). Cada línea copia el precio de compra de ese proveedor
+(`catalogo::interfaz::condiciones_de_compra`) y el IVA del artículo, o lleva el precio acordado.
+Código `COM-2026-000001`. Compras lo crea y lo modifica mientras es un borrador, lo marca como
+enviado y confirmado a mano, lo cancela (la baja, PI-98) si no ha llegado nada y lo reactiva; su
+jefe lo elimina (solo borradores o cancelados). Almacén y Contabilidad lo consultan. Rutas en
+`/api/v1/compras/pedidos`. Solo en euros **[PROVISIONAL · PI-113]** y sin artículos cuya mercancía
+guarda el vendedor **[PROVISIONAL · PI-120]**. Las tablas de facturas de proveedor, pagos y la
+vista del IVA soportado ya están, pero sus casos de uso, la recepción en el almacén y el pedido
+automático para pedidos sin existencias llegan en las siguientes entregas. Se activa con
+`AMASON_MODULOS=ident,docs,terceros,catalogo,almacen,pedidos,compras`.
+
 El módulo `envios` (HU-17, HU-20, RF-25, RF-26, RF-73, RF-75; **[PROPUESTA · RL2]**, provisional
 por PI-112, PI-120 y PI-122) lleva por ahora las **órdenes de envío** que Logística recibe del
 Marketplace: al confirmar una compra, `marketplace` llama a `envios::interfaz::crear_orden` en su

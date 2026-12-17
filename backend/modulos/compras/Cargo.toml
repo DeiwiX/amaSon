@@ -1,0 +1,26 @@
+[package]
+name = "compras"
+description = "Módulo Compras a proveedores del ERP amaSón."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+nucleo.workspace = true
+ident.workspace = true
+terceros.workspace = true
+catalogo.workspace = true
+almacen.workspace = true
+pedidos.workspace = true
+sqlx.workspace = true
+chrono.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+docs.workspace = true
+tokio.workspace = true

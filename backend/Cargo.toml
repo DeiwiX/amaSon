@@ -33,6 +33,7 @@ rrhh = { path = "modulos/rrhh" }
 flota = { path = "modulos/flota" }
 facturacion = { path = "modulos/facturacion" }
 reparto = { path = "modulos/reparto" }
+compras = { path = "modulos/compras" }
 # xtask:modulos
 
 axum = { version = "0.8", features = ["ws"] }

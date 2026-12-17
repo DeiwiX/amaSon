@@ -1,0 +1,265 @@
+//! Dominio de las compras a proveedores: estados del pedido de compra, importes y código.
+//!
+//! Aquí no hay base de datos ni HTTP. Los importes son céntimos enteros y los porcentajes,
+//! centésimas enteras (21 % → 2100), para no perder precisión (ADR-0007).
+
+use nucleo::{ErrorNucleo, Resultado};
+
+/// Estado de un pedido de compra (modelo de datos, `compras_pedido.estado`).
+///
+/// ```text
+/// borrador ──enviar──► enviado ──confirmar──► confirmado ──recibir──► recibido_parcial ──► recibido
+///     │                   │                       │
+///     └───────────────────┴───────cancelar────────┴──► cancelado ──reactivar──► borrador
+/// ```
+///
+/// La recepción (`recibido_parcial`, `recibido`) llega con la segunda entrega de HU-49.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EstadoCompra {
+    Borrador,
+    /// Se ha mandado al proveedor. Se marca a mano: mandarlo por correo está pendiente
+    /// **[PROPUESTA · D-04]** (PI-86, ADR-0017).
+    Enviado,
+    /// El proveedor lo ha confirmado.
+    Confirmado,
+    RecibidoParcial,
+    Recibido,
+    /// La baja del pedido (PI-98): se puede reactivar.
+    Cancelado,
+}
+
+impl EstadoCompra {
+    pub const TODOS: [EstadoCompra; 6] = [
+        EstadoCompra::Borrador,
+        EstadoCompra::Enviado,
+        EstadoCompra::Confirmado,
+        EstadoCompra::RecibidoParcial,
+        EstadoCompra::Recibido,
+        EstadoCompra::Cancelado,
+    ];
+
+    pub fn como_texto(self) -> &'static str {
+        match self {
+            EstadoCompra::Borrador => "borrador",
+            EstadoCompra::Enviado => "enviado",
+            EstadoCompra::Confirmado => "confirmado",
+            EstadoCompra::RecibidoParcial => "recibido_parcial",
+            EstadoCompra::Recibido => "recibido",
+            EstadoCompra::Cancelado => "cancelado",
+        }
+    }
+
+    pub fn desde_texto(texto: &str) -> Option<Self> {
+        Self::TODOS.into_iter().find(|e| e.como_texto() == texto)
+    }
+
+    /// Se pueden cambiar su cabecera y sus líneas: aún no se ha mandado al proveedor.
+    pub fn editable(self) -> bool {
+        self == EstadoCompra::Borrador
+    }
+
+    /// Se puede cancelar (dar de baja, PI-98): mientras no haya llegado nada.
+    pub fn cancelable(self) -> bool {
+        matches!(
+            self,
+            EstadoCompra::Borrador | EstadoCompra::Enviado | EstadoCompra::Confirmado
+        )
+    }
+
+    /// Se puede eliminar definitivamente (PI-98, P-08): solo un borrador o un pedido cancelado,
+    /// que nunca han recibido mercancía (RNF-08).
+    pub fn eliminable(self) -> bool {
+        matches!(self, EstadoCompra::Borrador | EstadoCompra::Cancelado)
+    }
+
+    /// Indica si el pedido puede pasar de este estado a `destino` a mano, sin recepción.
+    ///
+    /// Solo `enviar` (borrador → enviado) y `confirmar` (enviado → confirmado). La cancelación y la
+    /// reactivación van aparte, y los estados de recepción los pone la recepción.
+    pub fn puede_pasar_a(self, destino: EstadoCompra) -> bool {
+        matches!(
+            (self, destino),
+            (EstadoCompra::Borrador, EstadoCompra::Enviado)
+                | (EstadoCompra::Enviado, EstadoCompra::Confirmado)
+        )
+    }
+}
+
+/// Número máximo de líneas de un pedido de compra.
+pub const MAXIMO_LINEAS: usize = 500;
+
+/// Cantidad máxima de una línea.
+pub const MAXIMO_CANTIDAD: u32 = 1_000_000;
+
+/// Precio unitario máximo de una línea: un millón de euros.
+pub const MAXIMO_PRECIO_CENT: i64 = 100_000_000;
+
+/// Moneda de las compras. **[PROVISIONAL · PI-113]:** la primera versión trabaja solo en euros
+/// (RNF-16); la moneda se guarda, pero no se convierte.
+pub const MONEDA: &str = "EUR";
+
+/// Comprueba la cantidad de una línea: entera y mayor que cero (PI-97).
+pub fn cantidad(valor: u32) -> Resultado<u32> {
+    if (1..=MAXIMO_CANTIDAD).contains(&valor) {
+        Ok(valor)
+    } else {
+        Err(ErrorNucleo::validacion(
+            "cantidad",
+            format!("debe estar entre 1 y {MAXIMO_CANTIDAD}"),
+        ))
+    }
+}
+
+/// Comprueba un precio de compra: céntimos enteros, mayor o igual que cero (PI-97).
+pub fn precio(centimos: i64) -> Resultado<i64> {
+    if (0..=MAXIMO_PRECIO_CENT).contains(&centimos) {
+        Ok(centimos)
+    } else {
+        Err(ErrorNucleo::validacion(
+            "precio_unitario",
+            format!("debe estar entre 0 y {MAXIMO_PRECIO_CENT} céntimos"),
+        ))
+    }
+}
+
+/// Divide redondeando la mitad hacia arriba (importes no negativos).
+fn dividir_redondeando(a: i128, b: i128) -> i128 {
+    (a + b / 2) / b
+}
+
+/// Importes de una línea o de un pedido, en céntimos.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Importes {
+    /// Cantidad × precio, sin impuestos.
+    pub base: i64,
+    /// IVA soportado.
+    pub impuesto: i64,
+    pub total: i64,
+}
+
+/// Calcula los importes de una línea: base = cantidad × precio; impuesto = base × porcentaje,
+/// redondeado al céntimo.
+pub fn importes_linea(
+    cantidad: u32,
+    precio_unitario_cent: i64,
+    porcentaje_centesimas: i64,
+) -> Importes {
+    let base = i128::from(cantidad) * i128::from(precio_unitario_cent);
+    let impuesto = dividir_redondeando(base * i128::from(porcentaje_centesimas), 10_000);
+    let a_i64 = |v: i128| i64::try_from(v).unwrap_or(i64::MAX);
+    Importes {
+        base: a_i64(base),
+        impuesto: a_i64(impuesto),
+        total: a_i64(base + impuesto),
+    }
+}
+
+/// Suma los importes de varias líneas.
+pub fn sumar(lineas: &[Importes]) -> Importes {
+    lineas.iter().fold(Importes::default(), |a, l| Importes {
+        base: a.base.saturating_add(l.base),
+        impuesto: a.impuesto.saturating_add(l.impuesto),
+        total: a.total.saturating_add(l.total),
+    })
+}
+
+/// Código visible de un pedido de compra: `COM-2026-000123` (PI-97).
+pub fn codigo_compra(anio: i32, id: u64) -> String {
+    format!("COM-{anio}-{id:06}")
+}
+
+/// Origen de las existencias de un artículo cuya mercancía guarda el vendedor (HU-21).
+pub const ORIGEN_VENDEDOR: &str = "vendedor";
+
+/// Comprueba que un artículo se puede comprar a un proveedor.
+///
+/// - Tiene que gestionar existencias propias (PI-16): lo comprado entra en el almacén.
+/// - **[PROVISIONAL · PI-120]:** un artículo con origen `vendedor` no se compra; Logística
+///   recoge la mercancía en el local del vendedor (RL2).
+pub fn se_puede_comprar(gestiona_stock: bool, origen_stock: &str) -> Result<(), &'static str> {
+    if !gestiona_stock {
+        return Err("no lleva existencias en el almacén, así que no se compra");
+    }
+    if origen_stock == ORIGEN_VENDEDOR {
+        return Err(
+            "su mercancía la guarda el vendedor y la recoge Logística: no se compra (PI-120)",
+        );
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn estados_y_transiciones() {
+        use EstadoCompra::*;
+        for e in EstadoCompra::TODOS {
+            assert_eq!(EstadoCompra::desde_texto(e.como_texto()), Some(e));
+        }
+        assert_eq!(EstadoCompra::desde_texto("otro"), None);
+        assert!(Borrador.puede_pasar_a(Enviado));
+        assert!(Enviado.puede_pasar_a(Confirmado));
+        assert!(!Borrador.puede_pasar_a(Confirmado));
+        assert!(!Confirmado.puede_pasar_a(Enviado));
+        assert!(!Enviado.puede_pasar_a(Enviado));
+        assert!(!Cancelado.puede_pasar_a(Enviado));
+        assert!(!RecibidoParcial.puede_pasar_a(Recibido));
+        assert!(Borrador.editable());
+        assert!(!Enviado.editable());
+        for e in [Borrador, Enviado, Confirmado] {
+            assert!(e.cancelable());
+        }
+        for e in [RecibidoParcial, Recibido, Cancelado] {
+            assert!(!e.cancelable());
+        }
+        assert!(Borrador.eliminable());
+        assert!(Cancelado.eliminable());
+        assert!(!Enviado.eliminable());
+        assert!(!Recibido.eliminable());
+    }
+
+    #[test]
+    fn cantidades_y_precios() {
+        assert!(cantidad(0).is_err());
+        assert_eq!(cantidad(3).expect("válida"), 3);
+        assert!(cantidad(MAXIMO_CANTIDAD + 1).is_err());
+        assert_eq!(precio(0).expect("válido"), 0);
+        assert!(precio(-1).is_err());
+        assert!(precio(MAXIMO_PRECIO_CENT + 1).is_err());
+    }
+
+    #[test]
+    fn importes_con_iva() {
+        // 3 × 4,99 € al 21 %: base 14,97 €, IVA 3,1437 → 3,14 €.
+        let l = importes_linea(3, 499, 2100);
+        assert_eq!(
+            l,
+            Importes {
+                base: 1497,
+                impuesto: 314,
+                total: 1811
+            }
+        );
+        // Redondeo de la mitad hacia arriba: 0,05 € al 10 % = 0,005 € → 0,01 €.
+        assert_eq!(importes_linea(1, 5, 1000).impuesto, 1);
+        let total = sumar(&[l, importes_linea(2, 1000, 400)]);
+        assert_eq!(total.base, 1497 + 2000);
+        assert_eq!(total.impuesto, 314 + 80);
+        assert_eq!(total.total, total.base + total.impuesto);
+    }
+
+    #[test]
+    fn codigo_con_prefijo_y_anio() {
+        assert_eq!(codigo_compra(2026, 1), "COM-2026-000001");
+        assert_eq!(codigo_compra(2027, 1_234_567), "COM-2027-1234567");
+    }
+
+    #[test]
+    fn que_articulos_se_compran() {
+        assert!(se_puede_comprar(true, "almacen_propio").is_ok());
+        assert!(se_puede_comprar(false, "almacen_propio").is_err());
+        assert!(se_puede_comprar(true, ORIGEN_VENDEDOR).is_err());
+    }
+}
