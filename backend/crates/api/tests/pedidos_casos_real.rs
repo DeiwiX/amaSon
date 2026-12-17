@@ -498,9 +498,16 @@ async fn rnf08_rechazar_la_cancelacion_de_la_orden_conserva_el_pedido() {
         let orden = orden_de_envio(e, &pedido, numero(&ventas_id)).await;
         let mut tx = e.pool.begin().await.expect("transacción");
         for destino in [Estado::RecogidaPendiente, Estado::Recogida] {
-            envios_if::avanzar(&mut tx, orden.id, destino, OrigenCambio::Sistema, None, None)
-                .await
-                .expect("avance de la orden");
+            envios_if::avanzar(
+                &mut tx,
+                orden.id,
+                destino,
+                OrigenCambio::Sistema,
+                None,
+                None,
+            )
+            .await
+            .expect("avance de la orden");
         }
         tx.commit().await.expect("confirmar la recogida");
         transicion(e, &ventas, &ficha, "preparado").await;

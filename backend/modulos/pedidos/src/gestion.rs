@@ -738,8 +738,10 @@ impl ServicioPedidos {
         let orden_cancelada = if destino == EstadoPedido::Cancelado
             && self.envios_activo
             && let Some(orden) = envios_if::estado_por_pedido(&mut tx, pedido_id).await?
-            && !matches!(orden.estado, EstadoOrden::Cancelada | EstadoOrden::Entregada)
-        {
+            && !matches!(
+                orden.estado,
+                EstadoOrden::Cancelada | EstadoOrden::Entregada
+            ) {
             envios_if::avanzar(
                 &mut tx,
                 orden.orden_id,
