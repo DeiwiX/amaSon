@@ -15,7 +15,7 @@ import { ta, tieneEspaciosEnLosExtremos } from './acceso.textos';
   selector: 'app-change-password-page',
   imports: [Logo],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  styleUrls: ['../../shared/auth-layout.css', './login.page.css'],
+  styleUrls: ['../../shared/auth-layout.css', '../../shared/auth-panel.css', './login.page.css'],
   templateUrl: './change-password.page.html',
 })
 export class ChangePasswordPage {

@@ -1,5 +1,5 @@
 /**
- * Textos de los avisos por espacios en la contraseña, con claves `pantalla.elemento` (RF-139, RN-27,
+ * Textos de la pantalla de acceso (avisos por espacios en la contraseña y enlace para solicitar el alta), con claves `pantalla.elemento` (RF-139, RN-27,
  * ADR-0012).
  * [PROVISIONAL · RF-139] Están aquí hasta que el backend sirva /contenidos; entonces se leerán de allí
  * con las mismas claves.
@@ -9,7 +9,9 @@ export const TEXTOS_ACCESO = {
   'cambio_clave.espacios': 'La nueva contraseña no puede empezar ni acabar en espacio.',
   'alta_cuenta.espacios': 'La contraseña inicial no puede empezar ni acabar en espacio.',
   'acceso.sin_cuenta': '¿Quieres comprar o enviar paquetes y aún no eres cliente?',
-  'acceso.solicitar_alta': 'Solicita el alta',
+  'acceso.solicitar_alta': 'Solicitar el alta',
+  'acceso.cerrar': 'Cerrar',
+  'acceso.alta_explicacion': 'Pide el alta y administración te dará tu cuenta de cliente.',
 } as const;
 
 export type ClaveAcceso = keyof typeof TEXTOS_ACCESO;

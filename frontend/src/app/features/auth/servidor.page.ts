@@ -17,7 +17,7 @@ import { Logo } from '../../shared/logo';
   selector: 'app-servidor-page',
   imports: [Logo],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  styleUrls: ['../../shared/auth-layout.css', './login.page.css'],
+  styleUrls: ['../../shared/auth-layout.css', '../../shared/auth-panel.css', './login.page.css'],
   templateUrl: './servidor.page.html',
 })
 export class ServidorPage implements OnInit {

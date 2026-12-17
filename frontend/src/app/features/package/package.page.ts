@@ -14,7 +14,7 @@ import { PACKAGE_ID_PATTERN, PackageService } from './package.service';
   selector: 'app-package-page',
   imports: [Icon, Logo, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  styleUrls: ['../../shared/auth-layout.css', './package.page.css'],
+  styleUrls: ['../../shared/auth-layout.css', '../../shared/auth-panel.css', './package.page.css'],
   templateUrl: './package.page.html',
 })
 export class PackagePage {

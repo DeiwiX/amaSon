@@ -19,6 +19,7 @@ export const TEXTOS_MARKETPLACE = {
   'escaparate.entrar': 'Iniciar sesión',
   'escaparate.alta': 'Hazte cliente',
   'carrito.sin_cuenta': 'Para comprar necesitas ser cliente de amaSón. Si ya lo eres, inicia sesión al continuar; si no, solicita el alta.',
+  'carrito.login_subtitulo': 'Entra con tu cuenta de cliente para terminar la compra. Tu carrito se queda como está.',
   'carrito.solicitar_alta': 'Solicitar el alta',
   'escaparate.panel': 'Mi panel',
   'escaparate.salir': 'Cerrar sesión',
