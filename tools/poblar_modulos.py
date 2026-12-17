@@ -13,6 +13,9 @@ sin huecos de las facturas y la auditoría. Se apoya en lo que ya hay en la base
   albaranes con entregas parciales, condiciones de cobro acumulado, una rectificativa, un
   reembolso y reclamaciones. Facturas y cobros salen con la fecha de hoy: la API no deja
   fecharlos en el pasado. Los cobros con tarjeta son ficticios (PI-112).
+- «Mi ficha» y «Mi vehículo» (RF-36; PI-112): cada cuenta interna activa queda enlazada a una
+  ficha (la de su correo o una nueva ficticia) con horario; las que ven «Mi vehículo»
+  (repartidores y superadministración) reciben una furgoneta libre de ejemplo (RN-01).
 - No se envía ningún correo al exterior.
 
 Repetible: lo que ya existe (mismo correo, matrícula o taller, pedido ya cobrado o servido) se
@@ -416,6 +419,83 @@ def _correos():
     ]
 
 
+# --------------------------------------------------------------------------- «Mi ficha» y «Mi vehículo»
+
+
+def completar_cuentas(api: Api):
+    """Deja «Mi ficha» y «Mi vehículo» con datos de ejemplo para TODAS las cuentas internas activas.
+
+    Las cuentas reales (administración, superadministración, compañeros…) se crearon antes que
+    RR. HH. y flota y no tenían ficha, así que esas pantallas decían «Tu cuenta no está enlazada».
+    A cada cuenta interna sin ficha se le enlaza la ficha de alta que tenga su mismo correo o, si no
+    hay, una ficha nueva con datos FICTICIOS [PROVISIONAL · PI-112] y horario desde el próximo lunes.
+    A las cuentas que ven «Mi vehículo» (repartidores y superadministración) se les asigna, como
+    ejemplo, una furgoneta libre (RF-36); su ficha pasa a repartidor con permiso B (RN-01).
+    """
+    cuentas = [u for u in api.todos("/ident/usuarios", estado="activo") if u.get("tipo") == "interno"]
+    fichas = api.todos("/rrhh/empleados", estado="alta")
+    por_cuenta = {str(e["usuario_id"]): e for e in fichas if e.get("usuario_id")}
+    por_correo = {e["email_corporativo"].lower(): e for e in fichas
+                  if e.get("email_corporativo") and not e.get("usuario_id")}
+    departamentos = {d["codigo"] for d in api.todos("/ident/departamentos") if d.get("estado", "alta") == "alta"}
+    vehiculos = [v for v in api.todos("/flota/vehiculos") if v.get("estado", "alta") == "alta"]
+    con_vehiculo = {str(v["conductor"]["empleado_id"]) for v in vehiculos if v.get("conductor")}
+    libres = [v["id"] for v in vehiculos if not v.get("conductor") and v.get("situacion") != "en_taller"]
+    lunes = proximo_lunes().isoformat()
+    ini, fin, dias_semana = TURNOS["oficina"]
+    turnos = [{"dia_semana": d, "hora_inicio": ini, "hora_fin": fin} for d in dias_semana]
+    # «Mi vehículo» solo lo ven los repartidores y el superadministrador (matriz de permisos).
+    roles_vehiculo = {"REPARTIDOR", "SUPERADMIN"}
+
+    for n, u in enumerate(sorted(cuentas, key=lambda c: int(c["id"]) if str(c["id"]).isdigit() else 0)):
+        lleva = any(r.get("rol") in roles_vehiculo for r in u.get("roles", []))
+        ficha = por_cuenta.get(str(u["id"]))
+        nueva = False
+        if ficha:
+            if lleva and not ficha.get("es_repartidor"):
+                cambio = {"es_repartidor": True, "permiso_conducir": ficha.get("permiso_conducir") or "B"}
+                api.intentar("PATCH", f"/rrhh/empleados/{ficha['id']}", cambio, que="fichas preparadas")
+        elif u["correo"].lower() in por_correo:
+            ficha = por_correo.pop(u["correo"].lower())
+            cambio = {"usuario_id": str(u["id"])}
+            if lleva and not ficha.get("es_repartidor"):
+                cambio |= {"es_repartidor": True, "permiso_conducir": ficha.get("permiso_conducir") or "B"}
+            api.intentar("PATCH", f"/rrhh/empleados/{ficha['id']}", cambio, que="fichas enlazadas")
+        else:
+            partes = (u.get("nombre_visible") or u["correo"].split("@")[0]).split()
+            nombre, apellidos = partes[0], " ".join(partes[1:]) or "Ejemplo"
+            dpto = next((r["departamento"] for r in u.get("roles", [])
+                         if r.get("departamento") in departamentos), "ADM")
+            calle = CALLES[(n + 7) % len(CALLES)]
+            ficha = api.intentar("POST", "/rrhh/empleados", {
+                "nombre": nombre, "apellidos": apellidos,
+                "documento_identidad": dni(52740000 + n * 4127),
+                "email_corporativo": u["correo"],
+                "telefono": f"6{(52000000 + n * 318211) % 100000000:08d}",
+                "direccion": direccion(calle[0], calle[1], calle[2], f"{1 + n % 5}º {'ABCD'[n % 4]}"),
+                "departamento": dpto, "puesto": "Repartidor" if lleva and dpto == "LOG" else "Personal de " + dpto,
+                "sector": None, "usuario_id": str(u["id"]),
+                "es_repartidor": lleva, "permiso_conducir": "B" if lleva else None,
+            }, que="fichas creadas para cuentas")
+            nueva = True
+        if not ficha:
+            continue
+        if nueva:
+            api.intentar("PUT", f"/rrhh/empleados/{ficha['id']}/horario",
+                         {"vigente_desde": lunes, "turnos": turnos}, que="horarios")
+        if not lleva or str(ficha["id"]) in con_vehiculo:
+            continue
+        if not libres:
+            api.avisos.append(f"{u['correo']}: no queda ninguna furgoneta libre para «Mi vehículo»")
+            continue
+        r = api.intentar("POST", "/flota/asignaciones", {
+            "vehiculo_id": libres.pop(0), "empleado_id": ficha["id"],
+            "desde": momento(0, 0), "hasta": None,
+        }, que="vehículos asignados a cuentas")
+        if r:
+            con_vehiculo.add(str(ficha["id"]))
+
+
 # --------------------------------------------------------------------------- facturación
 
 
@@ -563,7 +643,7 @@ def main():
     ap.add_argument("--servidor", default="http://127.0.0.1:8080")
     ap.add_argument("--correo", required=True, help="cuenta de administración con la que entrar")
     ap.add_argument("--pedidos", type=int, default=12, help="pedidos nuevos de Ventas (0 = ninguno)")
-    ap.add_argument("--solo", choices=["rrhh", "flota", "facturacion"], action="append",
+    ap.add_argument("--solo", choices=["rrhh", "flota", "facturacion", "cuentas"], action="append",
                     help="poblar solo estos módulos (se puede repetir)")
     ap.add_argument("--simular", action="store_true", help="no escribe nada; dice qué crearía")
     args = ap.parse_args()
@@ -580,8 +660,9 @@ def main():
     api.token = sesion["token"]
     modulos = {m.get("codigo") if isinstance(m, dict) else m for m in (api.get("/modulos") or [])} \
         if True else set()
-    solo = set(args.solo or ["rrhh", "flota", "facturacion"])
-    faltan = [m for m in solo if modulos and m not in modulos]
+    solo = set(args.solo or ["rrhh", "flota", "facturacion", "cuentas"])
+    necesarios = (solo - {"cuentas"}) | ({"rrhh", "flota"} if "cuentas" in solo else set())
+    faltan = [m for m in necesarios if modulos and m not in modulos]
     if faltan:
         sys.exit(f"El servidor no tiene activos: {', '.join(faltan)} (AMASON_MODULOS).")
 
@@ -595,6 +676,9 @@ def main():
             todos = {e["email_corporativo"].lower(): e["id"] for e in api.todos("/rrhh/empleados")}
             empleados = {c: todos[c] for c in _correos() if c in todos}
         poblar_flota(api, empleados)
+    if "cuentas" in solo:
+        print("Mi ficha y Mi vehículo de las cuentas…")
+        completar_cuentas(api)
     if "facturacion" in solo:
         print("Facturación…")
         poblar_facturacion(api, args.pedidos)

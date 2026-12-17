@@ -14,6 +14,11 @@
 //! | `nucleo` | `conectado` | `{"usuario_id"}` | Nada más abrir el canal |
 //! | `notif` | `resumen` | Igual que `GET /api/v1/notif/avisos/resumen` | Al abrir y cada vez que cambia |
 //! | `notif` | `aviso` | Igual que un aviso de `GET /api/v1/notif/avisos` | Cada aviso nuevo, del más antiguo al más reciente |
+//! | `reparto` | `posicion` | `{"ruta_id", "vehiculo_id", "latitud", "longitud"}` | Cada paso del simulador (2 s) por cada furgoneta en ruta (ADR-0023) |
+//!
+//! Las posiciones (`reparto/posicion`) solo llegan a quien tiene `reparto.posiciones_ver` y, sin
+//! `vehiculo_id` y redondeadas a tres decimales (unos 100 m), al cliente dueño de una entrega a la
+//! que le quedan menos de siete paradas (RN-26, PI-109; [PROVISIONAL · PI-110]).
 //!
 //! Los avisos llegan al momento cuando el módulo que los crea los anuncia en el bus de eventos
 //! (`notif::interfaz::anunciar`), y en cualquier caso en la comprobación periódica del canal
@@ -59,6 +64,8 @@ pub const REVALIDACION: Duration = Duration::from_secs(60);
 pub const CIERRE_SESION: u16 = 4401;
 /// Subprotocolo que acepta el servidor.
 pub const SUBPROTOCOLO: &str = "amason";
+/// Tipo del suceso con la posición de una furgoneta (`reparto/posicion`, del simulador).
+const POSICION: &str = simulador::motor::SUCESO_POSICION;
 /// Prefijo del subprotocolo que lleva el token de sesión.
 pub const PREFIJO_TOKEN: &str = "amason.token.";
 
@@ -176,6 +183,55 @@ fn es_para(evento: &EventoDominio, usuario_id: u64) -> bool {
         .is_some_and(|us| us.iter().any(|u| u.as_str() == Some(id.as_str())))
 }
 
+/// Mensaje con la posición de una furgoneta para este usuario, si le toca verla: completa con
+/// `reparto.posiciones_ver`; redondeada y sin la furgoneta si es uno de los clientes del suceso
+/// (RN-26, [PROVISIONAL · PI-110]).
+fn posicion_para(
+    evento: &EventoDominio,
+    usuario_id: u64,
+    ve_posiciones: bool,
+) -> Option<MensajeEvento> {
+    let d = &evento.datos;
+    if ve_posiciones {
+        return Some(MensajeEvento::new(
+            ::reparto::CODIGO,
+            evento.tipo,
+            serde_json::json!({
+                "ruta_id": d["ruta_id"],
+                "vehiculo_id": d["vehiculo_id"],
+                "latitud": d["latitud"],
+                "longitud": d["longitud"],
+            }),
+        ));
+    }
+    let id = usuario_id.to_string();
+    let es_cliente = d["clientes"]
+        .as_array()
+        .is_some_and(|cs| cs.iter().any(|c| c.as_str() == Some(id.as_str())));
+    if !es_cliente {
+        return None;
+    }
+    let redondear = |v: &serde_json::Value| v.as_f64().map(|x| (x * 1000.0).round() / 1000.0);
+    Some(MensajeEvento::new(
+        ::reparto::CODIGO,
+        evento.tipo,
+        serde_json::json!({
+            "ruta_id": d["ruta_id"],
+            "latitud": redondear(&d["latitud"]),
+            "longitud": redondear(&d["longitud"]),
+        }),
+    ))
+}
+
+/// Indica si el usuario ve las posiciones de las furgonetas (`reparto.posiciones_ver`).
+async fn ve_posiciones(estado: &EstadoApp, sesion: &SesionValida) -> bool {
+    estado.modulo_activo(::reparto::CODIGO)
+        && ::reparto::servicio::ServicioReparto::new(estado.pool.clone())
+            .ve_posiciones(&sesion.sujeto)
+            .await
+            .unwrap_or(false)
+}
+
 /// Busca avisos nuevos y cambios en el resumen, y los envía. Devuelve `false` si el cliente ya
 /// no está. Si el usuario no tiene el permiso de ver sus avisos, no envía nada (P-21: se mira en
 /// cada comprobación).
@@ -262,6 +318,8 @@ async fn atender(
         }
     }
 
+    let mut posiciones = ve_posiciones(&estado, &sesion).await;
+
     let mut comprobacion = tokio::time::interval(COMPROBACION);
     comprobacion.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     comprobacion.tick().await;
@@ -276,6 +334,14 @@ async fn atender(
                 Some(Ok(_)) => false,
             },
             evento = bus.recv() => match evento {
+                Ok(e) if e.modulo == ::reparto::CODIGO && e.tipo == POSICION => {
+                    if let Some(m) = posicion_para(&e, usuario_id, posiciones)
+                        && !enviar(&mut socket, &m).await
+                    {
+                        break;
+                    }
+                    false
+                }
                 Ok(e) => e.modulo == ::notif::CODIGO && es_para(&e, usuario_id),
                 // Se han perdido eventos: se mira la BD por si acaso.
                 Err(RecvError::Lagged(_)) => true,
@@ -286,6 +352,7 @@ async fn atender(
                 match servicio_ident(&estado).validar_sesion(&token, Utc::now()).await {
                     Ok(nueva) => {
                         sesion = nueva;
+                        posiciones = ve_posiciones(&estado, &sesion).await;
                         false
                     }
                     Err(ErrorNucleo::NoAutenticado) => {
@@ -326,6 +393,27 @@ mod pruebas {
             HeaderValue::from_static("amason, amason.token.abc123"),
         );
         assert_eq!(token_de_subprotocolo(&c).as_deref(), Some("abc123"));
+    }
+
+    #[test]
+    fn posiciones_para_logistica_y_para_el_cliente() {
+        let e = EventoDominio::new(
+            "reparto",
+            POSICION,
+            serde_json::json!({
+                "ruta_id": "3", "vehiculo_id": "5",
+                "latitud": 36.721_345, "longitud": -4.421_987,
+                "clientes": ["7"],
+            }),
+        );
+        let completa = posicion_para(&e, 9, true).expect("Logística la ve");
+        assert_eq!(completa.datos["vehiculo_id"], "5");
+        assert_eq!(completa.datos["latitud"], 36.721_345);
+        let cliente = posicion_para(&e, 7, false).expect("el cliente la ve");
+        assert_eq!(cliente.datos["latitud"], 36.721);
+        assert_eq!(cliente.datos["longitud"], -4.422);
+        assert!(cliente.datos.get("vehiculo_id").is_none());
+        assert!(posicion_para(&e, 8, false).is_none());
     }
 
     #[test]
