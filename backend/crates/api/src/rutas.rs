@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use axum::extract::{DefaultBodyLimit, Query, State};
-use axum::http::StatusCode;
+use axum::http::{Method, StatusCode, Uri};
 use axum::response::IntoResponse;
 use axum::routing::get;
 use axum::{Json, Router};
@@ -38,7 +38,8 @@ pub fn router_con_limites(estado: EstadoApp, limites: LimitesPeticiones) -> Rout
 
 /// Como [`router_con_limites`] y, si se indica el directorio de actualizaciones, con las rutas
 /// `/api/v1/app/escritorio` que reparten la versión nueva de la aplicación de escritorio
-/// conectada (ADR-0019) [PROVISIONAL · PI-72]. Es el que monta el servidor.
+/// conectada (ADR-0019) y con la web publicada en su carpeta `web/` fuera de `/api` (ADR-0026)
+/// [PROVISIONAL · PI-72]. Es el que monta el servidor.
 pub fn router_completo(
     estado: EstadoApp,
     limites: LimitesPeticiones,
@@ -48,7 +49,7 @@ pub fn router_completo(
         .route("/salud", get(salud))
         .route("/modulos", get(modulos))
         .route("/eventos", get(crate::eventos::abrir_canal));
-    if let Some(directorio) = directorio_actualizaciones {
+    if let Some(directorio) = directorio_actualizaciones.clone() {
         v1 = v1.nest("/app", crate::actualizaciones::rutas(directorio));
     }
     // Textos e imágenes de la aplicación (RF-139): tablas del núcleo, siempre presentes. Su
@@ -113,10 +114,20 @@ pub fn router_completo(
         crate::denegados::apuntar_lecturas_denegadas,
     ));
 
-    Router::new()
-        .nest("/api/v1", v1)
-        .fallback(no_encontrado)
-        .layer(DefaultBodyLimit::max(LIMITE_CUERPO))
+    // Fuera de /api, la web que se publica junto al instalador de escritorio (ADR-0026)
+    // [PROVISIONAL · PI-72]. Sin directorio de actualizaciones, todo lo demás es 404.
+    let raiz = Router::new().nest("/api/v1", v1);
+    let raiz = match directorio_actualizaciones {
+        Some(directorio) => {
+            let web = std::sync::Arc::new(directorio.join(crate::web::CARPETA));
+            raiz.fallback(move |metodo: Method, uri: Uri| {
+                let web = web.clone();
+                async move { crate::web::servir(&web, &metodo, &uri).await }
+            })
+        }
+        None => raiz.fallback(no_encontrado),
+    };
+    raiz.layer(DefaultBodyLimit::max(LIMITE_CUERPO))
         .layer(PropagateRequestIdLayer::x_request_id())
         .layer(TraceLayer::new_for_http())
         .layer(SetRequestIdLayer::x_request_id(MakeRequestUuid))

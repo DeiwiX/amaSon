@@ -130,3 +130,71 @@ async fn sin_directorio_no_hay_rutas() {
         .expect("respuesta");
     assert_eq!(r.status(), StatusCode::NOT_FOUND);
 }
+
+/// La web publicada en `web/` se sirve fuera de `/api`, con las rutas de Angular en `index.html`
+/// (ADR-0026).
+#[tokio::test]
+async fn sirve_la_web_publicada() {
+    let d = directorio_temporal("web");
+    // Sin web publicada, fuera de /api sigue siendo 404.
+    let (status, _, _) = pedir(&d, "/").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    std::fs::create_dir_all(d.join("web").join("assets")).expect("directorio web");
+    std::fs::write(d.join("web").join("index.html"), "<html>amaSon</html>").expect("index");
+    std::fs::write(d.join("web").join("main-ABCD1234.js"), "console.log(1)").expect("js");
+    std::fs::write(d.join("web").join("assets").join("logo.png"), [1u8, 2, 3]).expect("png");
+
+    let (status, cab, cuerpo) = pedir(&d, "/").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(cuerpo, b"<html>amaSon</html>");
+    assert!(
+        cab[header::CONTENT_TYPE]
+            .to_str()
+            .expect("cabecera")
+            .starts_with("text/html")
+    );
+    assert_eq!(cab[header::CACHE_CONTROL], "no-cache");
+
+    // Ruta de Angular: la página de entrada.
+    let (status, _, cuerpo) = pedir(&d, "/panel/usuarios").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(cuerpo, b"<html>amaSon</html>");
+
+    let (status, cab, _) = pedir(&d, "/main-ABCD1234.js").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        cab[header::CONTENT_TYPE]
+            .to_str()
+            .expect("cabecera")
+            .starts_with("text/javascript")
+    );
+    assert!(
+        cab[header::CACHE_CONTROL]
+            .to_str()
+            .expect("cabecera")
+            .contains("immutable")
+    );
+
+    let (status, cab, cuerpo) = pedir(&d, "/assets/logo.png").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(cab[header::CONTENT_TYPE], "image/png");
+    assert_eq!(cuerpo, vec![1u8, 2, 3]);
+
+    // Nada fuera de la carpeta de la web: un intento de salir da la página de entrada.
+    std::fs::write(d.join("secreto.txt"), "no").expect("secreto");
+    let (status, _, cuerpo) = pedir(&d, "/../secreto.txt").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(cuerpo, b"<html>amaSon</html>");
+
+    // La API sigue dando su propio 404.
+    let (status, cab, _) = pedir(&d, "/api/v1/no-existe").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert!(
+        cab[header::CONTENT_TYPE]
+            .to_str()
+            .expect("cabecera")
+            .contains("problem+json")
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}

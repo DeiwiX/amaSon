@@ -64,6 +64,12 @@ se admite. Para usar el servidor en la red local, sin servicios en la nube (RNF-
 las aplicaciones lo encuentren solas, el instalador de escritorio lleva el servidor y lo arranca en el equipo marcado como servidor (ADR-0021, ver `frontend/README.md`). El código está en
 `crates/api/src/cors.rs`.
 
+**La web, servida por el propio servidor** (ADR-0026, **[PROVISIONAL]** por PI-72). Fuera de
+`/api`, el servidor sirve la web publicada en la carpeta `web/` del directorio de actualizaciones
+(`crates/api/src/web.rs`): solo `GET`/`HEAD`, las rutas de Angular devuelven `index.html`, nada sale
+de esa carpeta y `/api/...` sigue dando el 404 de la API. Sin web publicada, todo es 404 como antes.
+La publica `npm run ejecutables` junto al instalador de escritorio.
+
 **Versión nueva de la app de escritorio** (ADR-0019, **[PROVISIONAL]** por PI-72). El servidor
 reparte la última versión publicada del instalador de escritorio: `GET /api/v1/app/escritorio` (en el
 formato del actualizador de Tauri 2; 204 si no hay ninguna) y `GET /api/v1/app/escritorio/instalador`.

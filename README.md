@@ -20,7 +20,7 @@ Proyecto gestionado con **Scrum**.
 | [Informe de QA](docs/qa/informe-qa.md) | Revisión de calidad del 14 dic 2026: pruebas de permisos, sesiones y correo público, defectos (5 siguen abiertos), cómo ejecutar las pruebas y prompt para corregirlos. |
 | [Backlog v0.4 (PDF)](docs/backlog/amaSon_backlog_v0.4.pdf) · [CSV](docs/backlog/amaSon_backlog_v0.4.csv) · [Markdown](docs/backlog/amaSon_backlog_v0.4.md) | Product Backlog alineado con requisitos v0.4 y la 2ª reunión con Logística (RL2): épicas e historias de usuario trazadas a RF y PI. Las versiones anteriores están en el historial de git. |
 | [Planning Poker](docs/backlog/planning-poker/README.md) | Estimaciones del equipo por módulo (sesión del 14 dic 2026) y registro original de la sesión. |
-| [Decisiones de arquitectura (ADR)](docs/adr/README.md) | Decisiones técnicas y su justificación (ADR-0001 a ADR-0025; las últimas, el reparto automático con simulador, los privilegios por carpeta y los avisos por correo real a los clientes dados de alta). |
+| [Decisiones de arquitectura (ADR)](docs/adr/README.md) | Decisiones técnicas y su justificación (ADR-0001 a ADR-0026; las últimas, el reparto automático con simulador, los privilegios por carpeta , los avisos por correo real a los clientes dados de alta y la web servida por el propio servidor). |
 | [Guía de módulos](docs/guia-modulos.md) | Cómo crear o ampliar un módulo del backend, paso a paso y con plantilla de prompt para Claude. |
 | [Backend](backend/README.md) | Servidor Rust: estructura, puesta en marcha y cómo añadir un módulo. |
 | [Frontend](frontend/README.md) · [Integración](frontend/docs/INTEGRACION.md) | Aplicación Angular: puesta en marcha, modos (simulado, servidor real y demo), tecnologías, estructura del código, decisiones y qué partes del contrato son reales. |
@@ -55,7 +55,7 @@ tools/
 
 | Quiero… | Cómo |
 |---------|------|
-| Enseñar la aplicación con el servidor real | Instala la app de escritorio de [`ejecutables/`](ejecutables/LEEME.md) y, en el equipo que hace de servidor, márcalo una vez en la pantalla «Servidor»: al abrir la app, arranca el servidor (ADR-0021, provisional por PI-72). El de escritorio se actualiza solo (ADR-0019). |
+| Enseñar la aplicación con el servidor real | Instala la app de escritorio de [`ejecutables/`](ejecutables/LEEME.md) y, en el equipo que hace de servidor, márcalo una vez en la pantalla «Servidor»: al abrir la app, arranca el servidor (ADR-0021, provisional por PI-72). El de escritorio se actualiza solo (ADR-0019). Desde otro equipo, también basta con abrir `http://<servidor>:8080` en el navegador: el servidor sirve la web (ADR-0026). |
 | Ver la web con el backend simulado | `cd frontend && npm ci && npm start` → <http://localhost:4200> |
 | Probar contra el servidor real | MariaDB (`docker compose --profile bd` en `despliegue/`), luego en `backend/`: `cargo run -p servidor -- migrar`, `alta-superadmin` y `cargo run -p servidor`; en `frontend/`: `npm run start:servidor` (o `start:demo` para correo y seguimiento simulados). Detalles en [`backend/README.md`](backend/README.md). |
 | Llenar RR. HH., flota y facturación con datos de ejemplo | Con el servidor en marcha: `python tools/poblar_modulos.py --correo <cuenta de administración>` (pide la contraseña; `--simular` solo cuenta). Datos ficticios, repetible sin duplicar [PROVISIONAL · PI-112]. También enlaza cada cuenta interna a una ficha y da una furgoneta de ejemplo a repartidores y superadministración, para que «Mi ficha» y «Mi vehículo» no salgan vacíos (solo eso: `--solo cuentas`). |
