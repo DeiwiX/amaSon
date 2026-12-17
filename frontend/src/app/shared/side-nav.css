@@ -2,7 +2,8 @@
   background: var(--tex-lines), linear-gradient(180deg, #173560 0%, var(--navy) 42%, var(--navy-deep) 100%);
   box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.06), 4px 0 18px -6px rgba(16, 41, 77, 0.35); position: sticky; top: 0; max-height: 100vh; z-index: 2; }
 .brand { display: flex; align-items: center; gap: 10px; padding: 0 8px; font-size: 19px; font-weight: 700; color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.25); }
-.menu { display: flex; flex-direction: column; gap: 2px; overflow-y: auto; flex-grow: 1; margin: 0 -6px; padding: 0 6px; scrollbar-width: thin; }
+.menu { display: flex; flex-direction: column; gap: 2px; overflow-x: hidden; overflow-y: auto; flex-grow: 1; margin: 0 -6px; padding: 0 6px;
+  scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.25) transparent; }
 .section { font-size: 11px; font-weight: 700; letter-spacing: 0.12em; padding: 14px 12px 6px; opacity: 0.75; }
 .item { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 12px; border-radius: 10px; color: var(--menu-text);
   font-size: 14px; font-weight: 500; text-decoration: none; border: 0; background: transparent; flex-shrink: 0; }
@@ -20,11 +21,17 @@
 .role-txt strong { color: #fff; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .role-txt span { font-size: 11px; opacity: 0.75; }
 .logout { font-size: 13px; text-align: left; }
-@media (max-width: 1280px) {
+/* Columna estrecha (solo iconos) únicamente en ventanas pequeñas: en un portátil, aunque la ventana
+   no esté maximizada, se siguen viendo los nombres (RNF-01). Por debajo de 720 px va el menú móvil. */
+@media (max-width: 1024px) {
   :host { flex-basis: 72px; padding: 24px 12px; }
   .label { display: none; }
   .brand { justify-content: center; padding: 0; }
   .item { justify-content: center; padding: 0; position: relative; }
   .item .badge { position: absolute; top: 2px; right: 0; padding: 1px 5px; font-size: 10px; }
-  .menu { gap: 4px; }
+  /* Sin barra de desplazamiento junto a los iconos: la lista se sigue moviendo con la rueda. */
+  .menu { gap: 4px; scrollbar-width: none; }
+  .menu::-webkit-scrollbar { display: none; }
+  /* Sin títulos, cada grupo queda separado por una línea para que no se mezclen los iconos. */
+  .section.label { display: block; height: 1px; padding: 0; margin: 8px 10px; font-size: 0; background: rgba(255, 255, 255, 0.18); flex-shrink: 0; }
 }

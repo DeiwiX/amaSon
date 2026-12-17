@@ -304,6 +304,8 @@ impl Modify for Seguridad {
         reparto::ver_alerta,
         reparto::cerrar_alerta,
         reparto::registrar_posicion,
+        reparto::consultar_simulador,
+        reparto::cambiar_simulador,
         facturacion::listar_facturas,
         facturacion::emitir_factura,
         facturacion::cerrar_periodos,

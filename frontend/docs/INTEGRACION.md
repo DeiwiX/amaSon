@@ -104,6 +104,7 @@ Verificado en el backend (prueba `backend/crates/api/tests/eventos_real.rs`). Un
 - `aviso` llega por cada aviso nuevo, del más antiguo al más reciente. Si `prioridad` es `critica`, se muestra al momento aunque el usuario esté en otra pantalla; si `requiere_confirmacion`, con el botón de confirmar (`POST /api/v1/notif/avisos/{id}/confirmar`).
 - Los avisos anteriores a abrir el canal no se reenvían: se piden con `GET /api/v1/notif/avisos`.
 - Puede haber más `modulo`/`tipo` en el futuro: lo que no se conozca se ignora.
+- `reparto`/`posicion` (simulador del reparto, ADR-0023): posición de una furgoneta en ruta cada 2 s. Con `reparto.posiciones_ver` (pantalla «Tráfico») llega completa: `{"ruta_id": "3", "vehiculo_id": "5", "latitud": 36.7213, "longitud": -4.4214}`. El cliente dueño de una entrega a la que le quedan menos de 7 paradas (RN-26) la recibe sin `vehiculo_id` y redondeada a 3 decimales **[PROVISIONAL · PI-110]**. Solo llega con el simulador encendido (`GET/PUT /api/v1/reparto/simulador`); la posición de partida de la pantalla «Tráfico» llegará con la PR 7 del plan.
 
 **Cierre y reconexión:** si la sesión caduca, se cierra o la cuenta se bloquea, el servidor cierra con el código **4401** (se comprueba cada minuto): hay que volver a entrar o renovar la sesión y abrir otro canal. Con cualquier otro cierre (red, reinicio del servidor), reconectar con espera creciente (1 s, 2 s, 4 s… hasta 30 s) y, al reconectar, pedir `GET /api/v1/notif/avisos?no_leidos=true` para no perder nada.
 

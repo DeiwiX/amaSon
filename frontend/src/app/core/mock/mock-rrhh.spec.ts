@@ -29,8 +29,8 @@ describe('MockRrhh', () => {
 
   it('administración ve toda la plantilla y busca por nombre; el repartidor no', () => {
     const todos = m.handle('GET', '/rrhh/empleados', q(), null, ADMIN)?.body as Pag<{ codigo: string; documento_identidad?: string }>;
-    expect(todos.total).toBe(13);
-    expect((m.handle('GET', '/rrhh/empleados', q('estado=alta'), null, ADMIN)?.body as Pag<unknown>).total).toBe(12);
+    expect(todos.total).toBe(14);
+    expect((m.handle('GET', '/rrhh/empleados', q('estado=alta'), null, ADMIN)?.body as Pag<unknown>).total).toBe(13);
     // El listado no lleva el DNI: solo la ficha.
     expect(todos.datos[0].documento_identidad).toBeUndefined();
     const sergio = m.handle('GET', '/rrhh/empleados', q('buscar=pardo'), null, ADMIN)?.body as Pag<{ codigo: string }>;
@@ -45,7 +45,7 @@ describe('MockRrhh', () => {
     expect((sinPermiso?.body as { campo: string }).campo).toBe('permiso_conducir');
     const r = m.handle('POST', '/rrhh/empleados', q(), NUEVO, ADMIN);
     expect(r?.status).toBe(201);
-    expect((r?.body as { codigo: string }).codigo).toBe('EMP-000014');
+    expect((r?.body as { codigo: string }).codigo).toBe('EMP-000015');
     expect(m.handle('POST', '/rrhh/empleados', q(), NUEVO, ADMIN)?.status).toBe(409);
   });
 

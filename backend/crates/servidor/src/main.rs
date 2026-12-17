@@ -193,6 +193,16 @@ async fn servir(cfg: Configuracion) -> Resultado<()> {
             eventos.clone(),
         ));
     }
+    // Simulador del mundo físico del reparto (ADR-0023): solo con `AMASON_SIMULADOR=si` y el
+    // reparto activo; aun así arranca apagado y se enciende desde «Tráfico» (`simulador.activo`).
+    if cfg.simulador {
+        if cfg.modulos_activos.iter().any(|m| m == reparto::CODIGO) {
+            tokio::spawn(simulador::ejecutar(pool.clone(), eventos.clone()));
+            tracing::info!("simulador del reparto disponible (apagado hasta que se encienda)");
+        } else {
+            tracing::warn!("AMASON_SIMULADOR=si sin el módulo reparto activo: no se arranca");
+        }
+    }
     // Facturas de los clientes con pago periódico al vencer su periodo (RF-123, PI-66, PI-103).
     if cfg.modulos_activos.iter().any(|m| m == facturacion::CODIGO) {
         tokio::spawn(repetir_cierre_facturacion(
