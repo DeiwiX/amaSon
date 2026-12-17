@@ -30,6 +30,8 @@ import { MockRepartoEscaneo } from './mock-reparto-escaneo';
 import { MockFacturacion } from './mock-facturacion';
 import { MockFlota } from './mock-flota';
 import { MockRrhh } from './mock-rrhh';
+import { MockParametros } from './mock-parametros';
+import { MockImpuestos } from './mock-impuestos';
 import { refreshTomTomRoute } from './tomtom';
 
 export type Author = { id: string; fullName: string; email: string };
@@ -79,6 +81,10 @@ export class MockBackend {
   readonly rrhh = new MockRrhh();
   /** Vehículos, talleres, mantenimiento y asignaciones (módulo `flota`); los repartidores salen de `rrhh`. */
   readonly flota = new MockFlota(this.rrhh);
+  /** Parámetros del sistema (`/ident/parametros`), solo para el superadministrador (P-07). */
+  readonly parametros = new MockParametros();
+  /** Tipos de impuesto del catálogo (`/catalogo/impuestos`, PI-104). */
+  readonly impuestos = new MockImpuestos();
 
   /**
    * Correo de TODOS los buzones simulados. Cada mensaje es la copia de un buzón (`owner`, la dirección
@@ -107,6 +113,8 @@ export class MockBackend {
     this.marketplace.reset();
     this.rrhh.reset();
     this.flota.reset();
+    this.parametros.reset();
+    this.impuestos.reset();
     this.facturacion.reset();
   }
 
@@ -196,6 +204,10 @@ export class MockBackend {
     }
     const aud = this.auditoria.handle(method, route, new URLSearchParams(req.params.toString()), actor);
     if (aud) return aud;
+    const par = this.parametros.handle(method, route, req.body, perms);
+    if (par) return par;
+    const imp = this.impuestos.handle(method, route, new URLSearchParams(req.params.toString()), req.body, perms);
+    if (imp) return imp;
     const ident = this.ident.handle(method, route, req.body, user, perms);
     if (ident) return ident;
 
