@@ -72,6 +72,12 @@ capitulos:
       - { id: facturacion.facturas, fichero: facturacion.md, titulo: "Consultar las facturas, cobrar y rectificar", estado: borrador }
       - { id: facturacion.mis-facturas, fichero: mis-facturas.md, titulo: "Consultar y pagar mis facturas", estado: borrador }
       - { id: facturacion.tipos-de-impuesto, fichero: tipos-de-impuesto.md, titulo: "Dar de alta y cerrar tipos de impuesto", estado: borrador }
+  - id: compras
+    titulo: Compras a proveedores
+    carpeta: 14-compras
+    fichas:
+      - { id: compras.pedidos, fichero: pedidos-de-compra.md, titulo: "Pedir mercancía a un proveedor y registrar lo que llega", estado: provisional }
+      - { id: compras.facturas, fichero: facturas-de-proveedor.md, titulo: "Registrar facturas de proveedor y sus pagos", estado: provisional }
   - id: puntos
     titulo: Puntos de recogida
     carpeta: 15-puntos

@@ -74,6 +74,7 @@ export const MOCK_MODULES = [
   { codigo: 'rrhh', nombre: 'Recursos humanos', version: 'simulado' },
   { codigo: 'flota', nombre: 'Flota', version: 'simulado' },
   { codigo: 'facturacion', nombre: 'Facturación y cobros', version: 'simulado' },
+  { codigo: 'compras', nombre: 'Compras a proveedores', version: 'simulado' },
   { codigo: 'puntos', nombre: 'Puntos de recogida', version: 'simulado' },
 ];
 
