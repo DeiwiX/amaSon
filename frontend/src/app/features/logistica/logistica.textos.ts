@@ -1,9 +1,10 @@
+import { texto } from '../../core/contenidos/contenidos';
 import { EstadoOrden, OrigenMercancia, TipoOrden } from './envios.api';
 
 /**
  * Textos de las pantallas de Logística, con claves `pantalla.elemento` (RF-139, RN-27, ADR-0012).
- * [PROVISIONAL · RF-139] Están aquí hasta que el backend sirva /contenidos; entonces se leerán de allí
- * con las mismas claves. Lenguaje de Logística: admisión, transporte, ruteo y entrega (RL2 §6.3).
+ * Se leen de `/api/v1/contenidos`; estos son la copia de respaldo (RN-27).
+ * [PROVISIONAL · RF-139] Falta sembrar estas claves en la base de datos. Lenguaje de Logística: admisión, transporte, ruteo y entrega (RL2 §6.3).
  */
 export const TEXTOS_LOGISTICA = {
   'ordenes.titulo': 'Envíos',
@@ -71,6 +72,7 @@ export const TEXTOS_LOGISTICA = {
 } as const;
 
 export type ClaveLogistica = keyof typeof TEXTOS_LOGISTICA;
+export const tl = (k: ClaveLogistica): string => texto(k, TEXTOS_LOGISTICA[k]);
 
 export const ESTADO_ORDEN_TEXTOS: Record<EstadoOrden, string> = {
   recibida: 'Recibida en admisión',

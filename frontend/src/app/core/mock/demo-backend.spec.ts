@@ -28,11 +28,15 @@ describe('Modo demo (servidor real + correo y seguimiento simulados)', () => {
     await settle();
   });
 
-  afterEach(() => ctrl.verify());
+  // La carga de textos e imágenes al arrancar (RF-139) no es lo que se prueba aquí.
+  afterEach(() => {
+    ctrl.match((r) => r.url.includes('/contenidos')).forEach((r) => r.flush({ idioma: 'es', textos: {}, imagenes: {} }));
+    ctrl.verify();
+  });
 
   it('añade los módulos que falten en el servidor, también envíos y Marketplace (RL2)', () => {
     const auth = TestBed.inject(AuthService);
-    expect(auth.activeModules()).toEqual(['ident', 'correo', 'envios', 'marketplace', 'reparto', 'pedidos', 'terceros', 'docs']);
+    expect(auth.activeModules()).toEqual(['ident', 'correo', 'envios', 'marketplace', 'reparto', 'pedidos', 'terceros', 'docs', 'notif', 'catalogo', 'almacen']);
   });
 
   it('el seguimiento por número de pedido no llega al servidor', async () => {

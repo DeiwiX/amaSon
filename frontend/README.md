@@ -39,7 +39,7 @@ El simulado solo se incluye en los entornos de desarrollo y demo; **nunca llega 
 ### Logotipo
 
 - Original (2048 px, tal como lo entregó el Product Owner el 14 dic 2026): [`src-tauri/logo-original.png`](src-tauri/logo-original.png). No se edita: las demás copias salen de él.
-- En la interfaz se usa siempre el componente `<app-logo [size]="…">` (`src/app/shared/logo.ts`), que pinta `public/marca/logo.png`, una versión compacta (sin el margen naranja) para que se lea a 30–45 px. **[PROVISIONAL]** RF-139, RN-27, ADR-0012: es el contenido `comun.logotipo`, que el servidor ya sirve desde la base de datos (`GET /api/v1/contenidos?pantalla=comun`, ver `docs/INTEGRACION.md` §7); falta que el componente lo lea de ahí y deje el fichero como copia de respaldo.
+- En la interfaz se usa siempre el componente `<app-logo [size]="…">` (`src/app/shared/logo.ts`), que pinta `public/marca/logo.png`, una versión compacta (sin el margen naranja) para que se lea a 30–45 px. **[PROVISIONAL]** RF-139, RN-27, ADR-0012: es el contenido `comun.logotipo`, que el servidor ya sirve desde la base de datos (`GET /api/v1/contenidos?pantalla=comun`, ver `docs/INTEGRACION.md` §7); el componente lo lee de ahí (`core/contenidos/`) y el fichero queda como copia de respaldo, si el servidor no responde o no tiene la imagen.
 - Icono de pestaña (`public/favicon.ico`) e iconos de escritorio y Android (`src-tauri/icons/`, generados desde `src-tauri/icono.png`). El fondo del icono adaptable de Android es el naranja de la marca, `#FF9C55`.
 - Para regenerarlo todo tras cambiar el original: `python scripts/logo-desde-original.py` (necesita Pillow) y `npx tauri icon src-tauri/icono.png -o src-tauri/icons`; el script explica qué ficheros sobran.
 
@@ -132,6 +132,8 @@ frontend/
         ├── core/            infraestructura, sin pantallas
         │   ├── api/         URL base, interceptor de errores, formato de error RFC 9457
         │   ├── auth/        sesión, guardas, permisos, catálogo de módulos del menú
+        │   ├── avisos/      canal en tiempo real /api/v1/eventos y avisos del usuario (campana)
+        │   ├── contenidos/  textos e imágenes de /api/v1/contenidos, con copia de respaldo (RF-139)
         │   └── mock/        backend simulado en memoria (solo desarrollo y demo)
         ├── features/        una carpeta por área funcional
         │   ├── auth/        inicio de sesión y cambio de contraseña obligatorio
@@ -152,7 +154,7 @@ frontend/
         │   ├── facturacion/ «Facturación» (facturas, albaranes, cobros, IVA) y «Mis facturas» del cliente
         │   ├── rrhh/        «Plantilla» (empleados, horarios, ausencias, calendario, documentos) y «Mi ficha» [PROVISIONAL · PI-112]
         │   └── docs/        gestión documental: carpetas, versiones, búsqueda y papelera
-        └── shared/          piezas reutilizables: menú lateral, iconos, aviso de correo, Viewport
+        └── shared/          piezas reutilizables: menú lateral, barra superior, campana y avisos, iconos, Viewport
 ```
 
 ### Cómo se organiza cada área (`features/<área>/`)
@@ -173,10 +175,12 @@ frontend/
 | `core/auth/auth.service.ts` | Usuario en sesión, módulos activos del servidor y `hasPermission()`. También los atajos `canUseMail()`, `canUseReparto()`, `canUsePedidos()` y `homeUrl()` (al entrar, todos van a «Mi panel» salvo que tengan que cambiar la contraseña) |
 | `core/auth/auth.guard.ts` | `authGuard` (pide sesión) y `permissionGuard('permiso' \| ['p1','p2'])` (basta con tener uno) |
 | `core/auth/auth.interceptor.ts` | Envía la cookie de sesión. Con un 401 lleva al login; con un 409 por contraseña inicial, a cambiarla |
-| `core/auth/app-modules.ts` | Catálogo de opciones del menú: permiso necesario, módulo del backend y ruta |
+| `core/auth/app-modules.ts` | Catálogo de opciones del menú: permiso necesario, módulo del backend, ruta y, para quien solo ve «lo suyo», su nombre y ruta (`suyo`). Las opciones sin ruta no se enseñan |
 | `core/auth/matriz-permisos.ts` | **Generado** desde `docs/requisitos/permisos/matriz-permisos.csv`; no se edita a mano |
+| `core/contenidos/contenidos.ts` | `texto(clave, respaldo, datos?)` e `imagen(clave)`: lo que mande el servidor o la copia del código. Cada pantalla tiene su `*.textos.ts` con las claves y su función corta (`tb`, `tc`, `tal`…). `ContenidosService` lo carga al arrancar y apunta las claves que faltan |
+| `core/avisos/avisos.service.ts` | Canal WebSocket `/api/v1/eventos`: globo de la campana (`notif/resumen`), avisos nuevos (`notif/aviso`), reconexión con espera creciente y cierre 4401. Con `notif` simulado, consulta el resumen cada 30 s |
 | `core/api/api-error.ts` | `toApiError()` convierte cualquier error en `{ title, fieldErrors }` para mostrarlo |
-| `core/mock/mock-backend.ts` | Simula la API: sesión, usuarios, correo, reparto y seguimiento, más `mock-pedidos.ts` para pedidos y catálogo, `mock-terceros.ts` para clientes, proveedores y solicitudes de colaboración, `mock-docs.ts` para la gestión documental y `mock-ident.ts` para cuentas, roles, permisos y asignaciones (con las reglas del servidor) |
+| `core/mock/mock-backend.ts` | Simula la API: sesión, usuarios, correo, reparto y seguimiento, más `mock-pedidos.ts` para pedidos y catálogo, `mock-terceros.ts` para clientes, proveedores y solicitudes de colaboración, `mock-docs.ts` para la gestión documental, `mock-almacen.ts` para el almacén, `mock-notif.ts` para los avisos y `mock-ident.ts` para cuentas, roles, permisos y asignaciones (con las reglas del servidor) |
 | `core/mock/demo-backend.ts` | Modo demo: deja pasar al servidor real todo lo que ya existe y simula solo los módulos de `SIMULATED` |
 
 ### Pantallas y rutas
@@ -255,6 +259,7 @@ frontend/
 - **Real contra el servidor:** acceso, sesión, cambio de contraseña, módulos activos, usuarios y roles (módulo `ident`) y gestión documental (módulo `docs`; si el servidor no lo tiene activo, la demo lo simula).
 - **Real contra el servidor:** también clientes y proveedores (módulo `terceros`), salvo en la demo mientras los pedidos sean simulados (ver `docs/INTEGRACION.md`).
 - **Contrato tomado del backend, pero simulado** porque el servidor arrancado aún no tiene el módulo: **pedidos**, junto con el catálogo de artículos.
+- **Real contra el servidor (16 dic):** textos e imágenes (`/contenidos`, con copia de respaldo; **[PROVISIONAL · RF-139]** faltan pantallas por pasar y sembrar las claves nuevas), y avisos en tiempo real (`/eventos` y `/notif/avisos`). En la demo los avisos se simulan si el servidor no tiene `notif`. Los avisos de cambio de estado del envío al comprador (RF-144, HU-20) siguen **[PROVISIONAL · PI-122]**, y los de existencias bajas aún no los envía el servidor **[PROVISIONAL · PI-100]**.
 - **Real contra el servidor [PROPUESTA · RL2]:** Marketplace (módulo `marketplace`), bandeja de Logística y seguimiento público por número de pedido (módulo `envios`, `GET /api/v1/envios/seguimiento/{numero}`); en la demo se simulan con `core/mock/mock-marketplace.ts` y `core/mock/mock-envios.ts`. El mapa en directo y la autorización a otra persona siguen solo en el simulado.
 - **[PROPUESTA], simulado:** correo interno; reparto, escaneo de bultos y autorización a otra persona (PI-49, PI-51, PI-52, `/reparto/mi-ruta` y `/reparto/lecturas`).
   - El correo simulado tiene un buzón por cuenta, como el módulo `correo` del servidor: lo que se envía queda en «Enviados» del remitente y llega a «Recibidos» de cada destinatario. Solo Ernesto Cazzo empieza con correos de ejemplo. Vive en memoria: se pierde al cerrar la aplicación o recargar la página.
@@ -271,4 +276,4 @@ Más detalle de la conexión con el backend: [`docs/INTEGRACION.md`](docs/INTEGR
 
 ## 7. Requisitos que cubre
 
-RF-14, RF-16 y RNF-05 (acceso por rol y departamento) · RNF-01 y RNF-03 (interfaz sencilla y ligera) · RF-18 y RN-22 (pedido ≠ envío) · RF-26 y RF-70 (consulta y seguimiento de pedidos) · RF-100 (correo interno) y RNF-12 (rendimiento: el aviso de no leídos no consulta con la pestaña oculta) · HU-08 a HU-12 · vista repartidor.
+RF-14, RF-16 y RNF-05 (acceso por rol y departamento) · RF-139 (textos e imágenes desde la base de datos, en parte) · RF-144 y HU-20 (avisos del envío, provisional) · RNF-01 y RNF-03 (interfaz sencilla y ligera) · RF-18 y RN-22 (pedido ≠ envío) · RF-26 y RF-70 (consulta y seguimiento de pedidos) · RF-100 (correo interno) y RNF-12 (rendimiento: el aviso de no leídos no consulta con la pestaña oculta) · HU-08 a HU-12 · vista repartidor.

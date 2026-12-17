@@ -172,7 +172,7 @@ describe('UsersPage (QA)', () => {
 
   it('crea un rol nuevo, sin permisos, y lo abre para concederle los suyos (P-20)', async () => {
     const { fixture, el } = await montar();
-    el.querySelector<HTMLButtonElement>('button[aria-expanded]')!.click();
+    el.querySelector<HTMLButtonElement>('main button.ghost[aria-expanded]')!.click();
     fixture.detectChanges();
     elegir(el, '#nr-codigo', 'auditor');
     elegir(el, '#nr-nombre', 'Auditor interno');

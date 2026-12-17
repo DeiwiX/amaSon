@@ -2,6 +2,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 import { API_CONFIG, apiUrl } from '../api/api-config';
+import { texto } from '../contenidos/contenidos';
 import { User } from './auth.models';
 import {
   DepartamentoCatalogo,
@@ -45,8 +46,13 @@ export interface AppModule {
   /** Código del módulo del backend que la sirve (GET /api/v1/modulos). */
   backendModule: string;
   group: 'operaciones' | 'gestion' | 'administracion';
-  /** Ruta propia; si no la tiene, abre su tarjeta en el panel. */
+  /** Pantalla de la opción. Sin ella, la opción no se enseña: no hay tarjetas que no lleven a nada (RNF-01). */
   route?: string;
+  /**
+   * Cómo se llama y adónde lleva para quien solo tiene el permiso «de lo suyo» (`alsoWith`), p. ej. el
+   * cliente ve «Mis pedidos». Sin `route`, para él la opción no se enseña.
+   */
+  suyo?: { title: string; route?: string };
 }
 
 export const APP_MODULES: AppModule[] = [
@@ -60,7 +66,8 @@ export const APP_MODULES: AppModule[] = [
   { id: 'puntos', title: 'Puntos de recogida', icon: 'pin', permission: 'puntos.puntos_ver', backendModule: 'puntos', group: 'operaciones', route: '/puntos' },
   { id: 'stock', title: 'Almacén', icon: 'stock', permission: 'almacen.existencias_ver', backendModule: 'almacen', group: 'operaciones', route: '/almacen' },
   { id: 'articulos', title: 'Artículos', icon: 'box', permission: 'catalogo.articulos_ver', backendModule: 'catalogo', group: 'gestion', route: '/catalogo/articulos' },
-  { id: 'pedidos', title: 'Pedidos', icon: 'cart', permission: 'pedidos.pedidos_ver', alsoWith: ['pedidos.mis_pedidos_ver'], backendModule: 'pedidos', group: 'gestion', route: '/pedidos' },
+  { id: 'pedidos', title: 'Pedidos', icon: 'cart', permission: 'pedidos.pedidos_ver', alsoWith: ['pedidos.mis_pedidos_ver'], backendModule: 'pedidos', group: 'gestion', route: '/pedidos',
+    suyo: { title: 'Mis pedidos', route: '/pedidos' } },
   { id: 'impuestos', title: 'Impuestos', icon: 'invoice', permission: 'catalogo.impuestos_gestionar', backendModule: 'catalogo', group: 'gestion', route: '/catalogo/impuestos' },
   { id: 'mis-envios', title: 'Mis envíos', icon: 'truck', permission: 'envios.mis_envios_contratar', backendModule: 'envios', group: 'gestion', route: '/mis-envios' },
   { id: 'marketplace', title: 'Marketplace', icon: 'bag', permission: 'marketplace.comprar', backendModule: 'marketplace', group: 'gestion', route: '/marketplace' },
@@ -105,10 +112,24 @@ export function availableModules(active: readonly string[] | null = null, simula
   );
 }
 
-/** Opciones que se enseñan: con permiso y disponibles en este servidor ({@link availableModules}). */
+/**
+ * Opciones que se enseñan: con permiso y disponibles en este servidor ({@link availableModules}).
+ * Las que aún no tienen pantalla tampoco se enseñan, y quien solo ve «lo suyo» recibe su nombre y
+ * su ruta (`suyo`).
+ */
 export function visibleModules(user: User | null, active: readonly string[] | null = null, simulated: readonly string[] = []): AppModule[] {
+  const perms = new Set(user?.permissions ?? []);
   const available = new Set(availableModules(active, simulated));
-  return permittedModules(user).filter((m) => available.has(m));
+  return permittedModules(user)
+    .filter((m) => available.has(m))
+    .map((m) => {
+      // Solo «lo suyo»: su nombre y su pantalla (el envío del cliente se ve en «Mis pedidos», RF-144).
+      const soloLoSuyo = !perms.has(m.permission);
+      const route = soloLoSuyo ? m.suyo?.route : m.route;
+      const title = soloLoSuyo && m.suyo ? texto(`modulos.${m.id}_suyo`, m.suyo.title) : texto(`modulos.${m.id}`, m.title);
+      return { ...m, title, route };
+    })
+    .filter((m) => !!m.route);
 }
 
 /** Usuario del listado, ya traducido para la pantalla. */

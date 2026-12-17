@@ -1,13 +1,13 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { imagen } from '../core/contenidos/contenidos';
 
 /**
  * Logotipo de amaSón: paquete con una furgoneta, en trazo marino sobre naranja.
  *
- * [PROVISIONAL] RF-139, RN-27, ADR-0012: el logotipo es la imagen de contenido `comun.logotipo`
- * y debe servirse desde la base de datos. Hasta que el servidor sirva `/contenidos`, se usa la
- * copia de `public/marca/logo.png`: versión compacta para tamaños pequeños, generada desde el original
+ * RF-139, RN-27, ADR-0012: es la imagen de contenido `comun.logotipo`, que sirve la base de datos
+ * (`/api/v1/contenidos`). Si el servidor no responde o no la tiene, se usa la copia de respaldo
+ * `public/marca/logo.png`: versión compacta para tamaños pequeños, generada desde el original
  * `src-tauri/logo-original.png` con `scripts/logo-desde-original.py` (ver `frontend/README.md`).
- * Cuando exista el servicio, solo cambia `src`; las pantallas usan siempre `<app-logo>`.
  *
  * Es decorativo: el nombre «amaSón» va siempre escrito al lado, así que no lleva texto alternativo.
  */
@@ -15,7 +15,7 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
   selector: 'app-logo',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { 'aria-hidden': 'true', '[style.width.px]': 'size()', '[style.height.px]': 'size()' },
-  template: `<img [src]="src" alt="" [width]="size()" [height]="size()" draggable="false" />`,
+  template: `<img [src]="src()" alt="" [width]="size()" [height]="size()" draggable="false" />`,
   styles: `
     :host { display: inline-block; flex-shrink: 0; overflow: hidden; border-radius: 22%;
       box-shadow: 0 6px 14px -4px rgba(242, 132, 58, 0.55); }
@@ -25,5 +25,5 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 export class Logo {
   /** Lado en píxeles. */
   readonly size = input(30);
-  protected readonly src = 'marca/logo.png';
+  protected readonly src = computed(() => imagen('comun.logotipo')?.url ?? 'marca/logo.png');
 }

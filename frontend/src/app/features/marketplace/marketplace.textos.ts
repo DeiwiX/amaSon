@@ -1,7 +1,9 @@
+import { texto } from '../../core/contenidos/contenidos';
+
 /**
  * Textos de las pantallas del Marketplace, con claves `pantalla.elemento` (RF-139, RN-27, ADR-0012).
- * [PROVISIONAL · RF-139] Están aquí hasta que el backend sirva /contenidos; entonces se leerán de allí
- * con las mismas claves.
+ * Se leen de `/api/v1/contenidos`; estos son la copia de respaldo (RN-27).
+ * [PROVISIONAL · RF-139] Falta sembrar estas claves en la base de datos (`docs/guia-modulos.md` §7).
  */
 export const TEXTOS_MARKETPLACE = {
   'escaparate.titulo': 'Marketplace',
@@ -122,4 +124,4 @@ export const TEXTOS_MARKETPLACE = {
 } as const;
 
 export type ClaveMarketplace = keyof typeof TEXTOS_MARKETPLACE;
-export const tm = (k: ClaveMarketplace): string => TEXTOS_MARKETPLACE[k];
+export const tm = (k: ClaveMarketplace): string => texto(k, TEXTOS_MARKETPLACE[k]);

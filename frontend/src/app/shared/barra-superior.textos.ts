@@ -1,7 +1,9 @@
+import { texto } from '../core/contenidos/contenidos';
+
 /**
  * Textos de la barra superior común, con claves `pantalla.elemento` (RF-139, RN-27, ADR-0012).
- * [PROVISIONAL · RF-139] Están aquí hasta que el backend sirva /contenidos; entonces se leerán de allí
- * con las mismas claves.
+ * Se leen de `/api/v1/contenidos`; estos son la copia de respaldo (RN-27).
+ * [PROVISIONAL · RF-139] Falta sembrar estas claves en la base de datos (`docs/guia-modulos.md` §7).
  */
 export const TEXTOS_BARRA = {
   'barra.inicio': 'Ir a mi inicio',
@@ -41,4 +43,4 @@ export const TEXTOS_BARRA = {
 } as const;
 
 export type ClaveBarra = keyof typeof TEXTOS_BARRA;
-export const tb = (k: ClaveBarra): string => TEXTOS_BARRA[k];
+export const tb = (k: ClaveBarra): string => texto(k, TEXTOS_BARRA[k]);

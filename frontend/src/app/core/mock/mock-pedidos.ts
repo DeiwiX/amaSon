@@ -95,6 +95,11 @@ export class MockPedidos {
     this.pedidos = seed(terceros.clientes);
   }
 
+  /** Cliente de un pedido (para avisarle de su envío). */
+  clienteDe(pedidoId: string): string | null {
+    return this.pedidos.find((p) => p.id === pedidoId)?.cliente_id ?? null;
+  }
+
   reset(): void {
     this.pedidos = seed(this.terceros.clientes);
     this.seq = 2042;

@@ -3,6 +3,7 @@ import { EnvironmentProviders, inject, makeEnvironmentProviders, provideAppIniti
 import { firstValueFrom } from 'rxjs';
 import { AppEnvironment } from '../../../environments/environment.model';
 import { authInterceptor } from '../auth/auth.interceptor';
+import { ContenidosService } from '../contenidos/contenidos.service';
 import { AuthService } from '../auth/auth.service';
 import { SesionViva } from '../auth/sesion-viva';
 import { API_CONFIG } from './api-config';
@@ -33,7 +34,10 @@ export function provideApi(env: AppEnvironment): EnvironmentProviders {
       const auth = inject(AuthService);
       // Mientras haya sesión, avisa al servidor cada minuto de que sigue en uso (una persona por cuenta).
       inject(SesionViva);
+      const contenidos = inject(ContenidosService);
       if (env.aplicacion) await servidor.descubrir();
+      // Textos e imágenes (RF-139): sin esperar; mientras llegan, la copia de respaldo.
+      void contenidos.cargar();
       await firstValueFrom(auth.restoreSession());
     }),
   ]);

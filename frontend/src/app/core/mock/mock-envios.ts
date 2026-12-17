@@ -534,6 +534,8 @@ export class MockEnvios {
     const vence = o.estado === 'en_punto' && ep.llegada_en ? new Date(Date.parse(ep.llegada_en) + ep.punto.dias_custodia * DIA_MS).toISOString() : null;
     return { punto_recogida: { codigo, nombre_comercio, linea1: direccion.linea1, codigo_postal: direccion.codigo_postal, localidad: direccion.localidad }, recoger_antes_de: vence };
   }
+  /** Quién se entera de cada cambio de estado (el simulado avisa al comprador, como el servidor; HU-20). */
+  alCambiarEstado: ((o: OrdenFicha) => void) | null = null;
 
   /** Como ServicioEnvios::cancelar_mi_envio: la orden de entrega más reciente del pedido (RF-74). */
   private cancelarMio(pedidoId: string, body: unknown, perms: string[]): MockResult {
@@ -564,6 +566,7 @@ export class MockEnvios {
     o.estado = estado;
     o.actualizada_en = momento;
     o.eventos.push({ estado, momento, nota, usuario_nombre: usuario });
+    this.alCambiarEstado?.(o);
   }
 }
 

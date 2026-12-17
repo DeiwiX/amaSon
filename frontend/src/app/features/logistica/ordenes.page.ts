@@ -9,7 +9,7 @@ import { BarraSuperior } from '../../shared/barra-superior';
 import { Viewport } from '../../shared/viewport';
 import { PackageService } from '../package/package.service';
 import { EnviosApi, EstadoOrden, OrdenListado, TipoOrden } from './envios.api';
-import { ClaveLogistica, ESTADO_ORDEN_TEXTOS, ORIGEN_TEXTOS, TEXTOS_LOGISTICA, TIPO_ORDEN_TEXTOS } from './logistica.textos';
+import { ESTADO_ORDEN_TEXTOS, ORIGEN_TEXTOS, TIPO_ORDEN_TEXTOS, tl } from './logistica.textos';
 
 const TAM = 20;
 
@@ -32,7 +32,7 @@ export class OrdenesPage {
   private readonly router = inject(Router);
   private readonly packages = inject(PackageService);
 
-  protected readonly t = (k: ClaveLogistica) => TEXTOS_LOGISTICA[k];
+  protected readonly t = tl;
   protected readonly estadoTexto = ESTADO_ORDEN_TEXTOS;
   protected readonly origenTexto = ORIGEN_TEXTOS;
   protected readonly tipoTexto = TIPO_ORDEN_TEXTOS;

@@ -27,7 +27,11 @@ describe('authInterceptor (sesión por cookie)', () => {
     ctrl.match('/api/v1/ident/sesion').forEach((r) => r.flush({ status: 401, codigo: 'no_autenticado' }, { status: 401, statusText: 'Unauthorized' }));
   });
 
-  afterEach(() => ctrl.verify());
+  // La carga de textos e imágenes al arrancar (RF-139) no es lo que se prueba aquí.
+  afterEach(() => {
+    ctrl.match((r) => r.url.includes('/contenidos')).forEach((r) => r.flush({ idioma: 'es', textos: {}, imagenes: {} }));
+    ctrl.verify();
+  });
 
   it('al iniciar sesión envía correo, contraseña y tipo web, y luego lee la sesión', async () => {
     const done = firstValueFrom(TestBed.inject(AuthService).login({ email: ' ana@amason.es ', password: 'una-clave-larga' }));

@@ -32,7 +32,6 @@ main { padding: 20px 32px 32px; display: flex; flex-direction: column; gap: 20px
 .t-title { font-size: 13px; font-weight: 700; color: var(--text-2); text-transform: uppercase; letter-spacing: 0.06em; }
 .t-value { font-size: 30px; font-weight: 800; color: var(--navy); line-height: 1.1; }
 .t-hint { font-size: 13px; color: var(--text-2); }
-.perm { position: absolute; top: 14px; right: 14px; font-size: 10px; font-family: ui-monospace, monospace; color: var(--text-2); opacity: 0.7; }
 .sk { background: linear-gradient(90deg, #eef2f8 0%, #f8fafd 50%, #eef2f8 100%); background-size: 200% 100%; animation: shimmer 1.2s linear infinite; }
 @keyframes shimmer { to { background-position: -200% 0; } }
 .m-tabs { position: sticky; bottom: 0; margin-top: auto; height: calc(68px + env(safe-area-inset-bottom)); display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--grad-surface);
@@ -45,7 +44,6 @@ main { padding: 20px 32px 32px; display: flex; flex-direction: column; gap: 20px
   .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .tile { min-height: 120px; padding: 14px; }
   .t-value { font-size: 24px; }
-  .perm { display: none; }
 }
 
 /* Opción con permiso cuyo módulo aún no existe en el servidor. */

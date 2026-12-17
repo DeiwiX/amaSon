@@ -179,7 +179,11 @@ describe('servidor de los ejecutables conectados (ADR-0014, ADR-0016)', () => {
         );
     });
 
-    afterEach(() => ctrl.verify());
+    // La carga de textos e imágenes al arrancar (RF-139) no es lo que se prueba aquí.
+  afterEach(() => {
+    ctrl.match((r) => r.url.includes('/contenidos')).forEach((r) => r.flush({ idioma: 'es', textos: {}, imagenes: {} }));
+    ctrl.verify();
+  });
 
     it('pide sesión de aplicación, guarda el token y lo envía sin cookie', async () => {
       const auth = TestBed.inject(AuthService);

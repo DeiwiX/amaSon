@@ -1,10 +1,17 @@
+import { texto } from '../../core/contenidos/contenidos';
+
 /**
- * Textos de la pantalla de acceso (avisos por espacios en la contraseña y enlace para solicitar el alta), con claves `pantalla.elemento` (RF-139, RN-27,
- * ADR-0012).
- * [PROVISIONAL · RF-139] Están aquí hasta que el backend sirva /contenidos; entonces se leerán de allí
- * con las mismas claves.
+ * Textos de la pantalla de acceso y de los avisos por espacios en la contraseña (RF-139, RN-27, ADR-0012).
+ * Se leen de `/api/v1/contenidos`; estos son la copia de respaldo. Los cinco primeros coinciden con lo que
+ * siembra la migración `backend/modulos/ident/migraciones/20261214113710_ident_contenidos_acceso.sql`.
+ * [PROVISIONAL · RF-139] Los avisos por espacios todavía no están sembrados en el servidor.
  */
 export const TEXTOS_ACCESO = {
+  'acceso.titulo': 'Entrar en amaSón',
+  'acceso.campo_usuario': 'Correo corporativo',
+  'acceso.campo_clave': 'Contraseña',
+  'acceso.boton_entrar': 'Entrar',
+  'acceso.error_credenciales': 'El usuario o la contraseña no son correctos.',
   'acceso.aviso_espacios': 'Tu contraseña tiene espacios al principio o al final: comprueba que no se hayan colado al copiarla.',
   'cambio_clave.espacios': 'La nueva contraseña no puede empezar ni acabar en espacio.',
   'alta_cuenta.espacios': 'La contraseña inicial no puede empezar ni acabar en espacio.',
@@ -19,7 +26,7 @@ export const TEXTOS_ACCESO = {
 } as const;
 
 export type ClaveAcceso = keyof typeof TEXTOS_ACCESO;
-export const ta = (k: ClaveAcceso): string => TEXTOS_ACCESO[k];
+export const ta = (k: ClaveAcceso): string => texto(k, TEXTOS_ACCESO[k]);
 
 /** La contraseña empieza o acaba en espacio (ADR-0009: el servidor la compara tal cual, sin recortarla). */
 export const tieneEspaciosEnLosExtremos = (clave: string): boolean => clave !== clave.trim();

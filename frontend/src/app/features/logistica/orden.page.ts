@@ -9,7 +9,7 @@ import { BarraSuperior } from '../../shared/barra-superior';
 import { Viewport } from '../../shared/viewport';
 import { PackageService } from '../package/package.service';
 import { EnviosApi, EstadoOrden, OrdenFicha, siguientesDe } from './envios.api';
-import { ClaveLogistica, ESTADO_ORDEN_TEXTOS, ORIGEN_TEXTOS, TEXTOS_LOGISTICA, TIPO_ORDEN_TEXTOS, ORIGEN_DIRECTO_TEXTO } from './logistica.textos';
+import { ClaveLogistica, ESTADO_ORDEN_TEXTOS, ORIGEN_TEXTOS, TEXTOS_LOGISTICA, TIPO_ORDEN_TEXTOS, ORIGEN_DIRECTO_TEXTO, tl } from './logistica.textos';
 
 /**
  * Ficha de una orden de envío (RF-143, RF-144): datos, dónde recoger (vendedor o, en una devolución,
@@ -33,7 +33,7 @@ export class OrdenPage {
   private readonly router = inject(Router);
   private readonly packages = inject(PackageService);
 
-  protected readonly t = (k: ClaveLogistica) => TEXTOS_LOGISTICA[k];
+  protected readonly t = tl;
   protected readonly estadoTexto = ESTADO_ORDEN_TEXTOS;
   protected readonly origenTexto = ORIGEN_TEXTOS;
   protected readonly origenDirecto = ORIGEN_DIRECTO_TEXTO;

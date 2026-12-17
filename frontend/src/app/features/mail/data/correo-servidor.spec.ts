@@ -31,7 +31,11 @@ describe('Correo contra el módulo real del servidor', () => {
     api = TestBed.inject(MailApi);
   });
 
-  afterEach(() => ctrl.verify());
+  // La carga de textos e imágenes al arrancar (RF-139) no es lo que se prueba aquí.
+  afterEach(() => {
+    ctrl.match((r) => r.url.includes('/contenidos')).forEach((r) => r.flush({ idioma: 'es', textos: {}, imagenes: {} }));
+    ctrl.verify();
+  });
 
   it('lista la bandeja de entrada con los nombres del servidor traducidos', async () => {
     const done = firstValueFrom(api.list({ folder: 'inbox', q: 'hola', unreadOnly: true, pageSize: 20 }));

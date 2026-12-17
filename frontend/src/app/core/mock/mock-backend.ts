@@ -28,6 +28,7 @@ import { MockReparto } from './mock-reparto';
 import { MockEnvios } from './mock-envios';
 import { MockMarketplace } from './mock-marketplace';
 import { MockProductos } from './mock-productos';
+import { MockNotif } from './mock-notif';
 import { MockRepartoEscaneo } from './mock-reparto-escaneo';
 import { MockFacturacion } from './mock-facturacion';
 import { MockFlota } from './mock-flota';
@@ -102,6 +103,27 @@ export class MockBackend {
   readonly impuestos = new MockImpuestos();
   /** Puntos de recogida (módulo `puntos`): se dan de alta aceptando solicitudes de `terceros` (RN-13). */
   readonly puntos = new MockPuntos(this.terceros, () => this.ident.usuarios, this.envios);
+  /** Avisos del usuario (módulo `notif`); el simulado no tiene WebSocket: la campana consulta el resumen. */
+  readonly notif = new MockNotif();
+
+  constructor() {
+    // La zona de documentos de cada cliente (RF-150) se nombra con su ficha de `terceros`.
+    this.docs.fichaDeCliente = (q) => {
+      const c = this.terceros.clientes.find((x) => (q.id !== undefined ? x.id === q.id : x.usuarioId === q.usuarioId));
+      return c ? { id: c.id, codigo: c.codigo, nombre: [c.nombre, c.apellidos].filter(Boolean).join(' ') } : null;
+    };
+    // Como el servidor: cada cambio de estado de la orden avisa al comprador (HU-20). [PROVISIONAL · PI-122]
+    this.envios.alCambiarEstado = (o) => {
+      // Los envíos directos (RF-145) no tienen pedido: su aviso no sale de aquí.
+      if (!o.pedido_id) return;
+      const clienteId = this.pedidos.clienteDe(o.pedido_id);
+      const usuarioId = this.terceros.clientes.find((c) => c.id === clienteId)?.usuarioId;
+      if (!usuarioId) return;
+      const estado = o.estado.replace(/_/g, ' ');
+      this.notif.avisar(usuarioId, { evento: 'envios.estado_cambiado', titulo: `Tu pedido ${o.pedido_codigo}: ${estado}`,
+        cuerpo: `La orden de envío ${o.codigo} ha pasado a «${estado}».`, referencia: { entidad: 'envios_orden', id: o.id } });
+    };
+  }
 
   /**
    * Correo de TODOS los buzones simulados. Cada mensaje es la copia de un buzón (`owner`, la dirección
@@ -137,19 +159,12 @@ export class MockBackend {
     this.puntos.reset();
     this.facturacion.reset();
     this.compras.reset();
+    this.notif.reset();
   }
 
   /** Para pruebas: la sesión caduca, como si el servidor hubiera borrado la cookie. */
   expireSession(): void {
     this.sessionUserId = null;
-  }
-
-  constructor() {
-    // La zona de documentos de cada cliente (RF-150) se nombra con su ficha de `terceros`.
-    this.docs.fichaDeCliente = (q) => {
-      const c = this.terceros.clientes.find((x) => (q.id !== undefined ? x.id === q.id : x.usuarioId === q.usuarioId));
-      return c ? { id: c.id, codigo: c.codigo, nombre: [c.nombre, c.apellidos].filter(Boolean).join(' ') } : null;
-    };
   }
 
   handle(req: HttpRequest<unknown>, path: string): MockResult {
@@ -199,6 +214,9 @@ export class MockBackend {
     // ---- Públicas (núcleo) ----
     if (method === 'GET' && route === '/modulos') return { status: 200, body: MOCK_MODULES };
     if (method === 'GET' && route === '/salud') return { status: 200, body: { estado: 'ok' } };
+    // Textos e imágenes (RF-139): el simulado no tiene base de datos; la aplicación usa su respaldo.
+    if (method === 'GET' && route === '/contenidos') return { status: 200, body: { idioma: 'es', textos: {}, imagenes: {} } };
+    if (method === 'POST' && route === '/contenidos/fallos') return { status: 204 };
 
     // ---- Sesión (ident) ----
     if (method === 'POST' && route === '/ident/sesion') return this.login(req.body as PeticionSesion);
@@ -262,7 +280,8 @@ export class MockBackend {
     if (prd) return prd;
     const mkt = this.marketplace.handle(method, route, req.body, perms, user.id);
     if (mkt) return mkt;
-    const rh = this.rrhh.handle(method, route, new URLSearchParams(req.params.toString()), req.body, actor, user.fullName);
+    const q = new URLSearchParams(req.params.toString());
+    const rh = this.rrhh.handle(method, route, q, req.body, actor, user.fullName);
     if (rh) return rh;
     const fl = this.flota.handle(method, route, new URLSearchParams(req.params.toString()), req.body, actor);
     if (fl) return fl;
@@ -274,6 +293,8 @@ export class MockBackend {
     if (fac) return fac;
     const com = this.compras.handle(method, route, new URLSearchParams(req.params.toString()), req.body, perms, user.id);
     if (com) return com;
+    const avi = this.notif.handle(method, route, q, perms, user.id);
+    if (avi) return avi;
     const ped = this.pedidos.handle(method, route, new URLSearchParams(req.params.toString()), req.body, perms, user.id);
     if (ped) return ped;
 

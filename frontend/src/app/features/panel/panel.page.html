@@ -4,11 +4,12 @@
   <header [class.m]="viewport.mobile()">
     <div class="hello">
       <span class="kicker">{{ today }}</span>
-      <h1>Hola, {{ firstName() }}</h1>
-      <p>{{ roleNames()[0] ?? 'Usuario' }}</p>
+      <h1>{{ t('panel.hola', { nombre: firstName() }) }}</h1>
+      <p>{{ roleNames()[0] ?? t('panel.usuario') }}</p>
     </div>
     @if (viewport.mobile()) {
-      <button type="button" class="m-out" (click)="logout()" aria-label="Cerrar sesión"><app-icon name="logout" [size]="20" /></button>
+      <app-campana />
+      <button type="button" class="m-out" (click)="logout()" [attr.aria-label]="t('panel.salir')"><app-icon name="logout" [size]="20" /></button>
     }
   </header>
 
@@ -16,11 +17,11 @@
     <section class="access card anim-fade-up" aria-label="Tu acceso">
       <div class="lvl-ring"><span>{{ modules().length }}</span></div>
       <div class="access-txt">
-        <strong>{{ modules().length }} opciones a tu alcance</strong>
+        <strong>{{ t('panel.opciones', { n: modules().length }) }}</strong>
         <div class="chips">
           @for (r of roleNames(); track r) { <span class="chip">{{ r }}</span> }
         </div>
-        <span class="muted">{{ auth.user()?.permissions?.length ?? 0 }} permisos según tus roles</span>
+        <span class="muted">{{ t('panel.permisos', { n: auth.user()?.permissions?.length ?? 0 }) }}</span>
       </div>
     </section>
 
@@ -28,9 +29,9 @@
       @if (auth.canUseMail()) {
         <a class="tile card mail anim-fade-up" routerLink="/correo" style="--i: 0">
           <span class="ic"><app-icon name="mail" [size]="22" /></span>
-          <span class="t-title">Correo</span>
+          <span class="t-title">{{ t('panel.correo') }}</span>
           <span class="t-value">{{ unread() ?? '…' }}</span>
-          <span class="t-hint">sin leer en tu bandeja</span>
+          <span class="t-hint">{{ t('panel.correo_sin_leer') }}</span>
         </a>
       }
       @if (auth.canUseMiPunto()) {
@@ -51,17 +52,15 @@
         </a>
       }
       @for (m of modules(); track m.id; let i = $index) {
-        <a class="tile card anim-fade-up" [id]="m.id" [class.focus]="fragment() === m.id" [class.off]="!m.active" [style.--i]="i + 1"
-           [routerLink]="m.active && m.route ? m.route : '/panel'" [fragment]="m.active && m.route ? undefined : m.id">
+        <a class="tile card anim-fade-up" [id]="m.id" [class.focus]="fragment() === m.id" [style.--i]="i + 1" [routerLink]="m.route">
           <span class="ic"><app-icon [name]="m.icon" [size]="22" /></span>
           <span class="t-title">{{ m.title }}</span>
-          <span class="t-value">{{ m.active ? '✓' : '—' }}</span>
-          <span class="t-hint">{{ m.hint }}</span>
-          <span class="perm" title="Permiso que da acceso">{{ m.permission }}</span>
+          <span class="t-value">✓</span>
+          <span class="t-hint">{{ t('panel.disponible') }}</span>
         </a>
       }
       @if (modules().length === 0 && !auth.canUseMail() && !auth.canUseMiPunto()) {
-        <p class="muted">Tu rol todavía no tiene opciones asignadas.</p>
+        <p class="muted">{{ t('panel.sin_opciones') }}</p>
       }
     </section>
   </main>

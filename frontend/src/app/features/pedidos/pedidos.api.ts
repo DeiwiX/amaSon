@@ -126,6 +126,8 @@ export interface ArticuloListado {
   porcentaje_impuesto: number;
   gestiona_stock: boolean;
   estado: string;
+  ean?: string | null;
+  fabricante?: string | null;
 }
 
 export interface ClienteListado {

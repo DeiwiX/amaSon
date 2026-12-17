@@ -99,7 +99,11 @@ capitulos:
       - { id: puntos.gestion, fichero: puntos-de-recogida.md, titulo: "Gestionar los puntos de recogida", estado: borrador }
       - { id: puntos.mi-punto, fichero: mi-punto.md, titulo: "Consultar mi punto de recogida", estado: provisional }
       - { id: puntos.disponibles, fichero: puntos-disponibles.md, titulo: "Buscar un punto de recogida", estado: provisional }
+  - id: panel
+    titulo: Mi panel y avisos
+    carpeta: 04-panel
+    fichas:
+      - { id: panel.panel-y-avisos, fichero: panel-y-avisos.md, titulo: "Usar «Mi panel» y la campana de avisos", estado: provisional }
   # Pendientes, según se entreguen las historias del backlog:
   - { id: acceso, titulo: "Entrar en la aplicación y cambiar la contraseña", carpeta: 03-acceso, estado: pendiente }
-  - { id: panel, titulo: "Mi panel", carpeta: 04-panel, estado: pendiente }
   - { id: solicitudes, titulo: "Solicitudes de colaboración", carpeta: 06-solicitudes, estado: pendiente }

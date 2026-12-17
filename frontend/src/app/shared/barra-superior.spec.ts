@@ -2,6 +2,7 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { AuthService } from '../core/auth/auth.service';
+import { AvisosService } from '../core/avisos/avisos.service';
 import { BarraSuperior, atajosDe } from './barra-superior';
 
 describe('atajosDe', () => {
@@ -20,6 +21,8 @@ describe('BarraSuperior', () => {
       imports: [BarraSuperior],
       providers: [
         provideRouter([]),
+        // La campana tiene sus propias pruebas; aquí, apagada.
+        { provide: AvisosService, useValue: { modo: signal('apagado'), noLeidos: signal(0), resumen: signal(null), recientes: signal([]) } },
         { provide: AuthService, useValue: {
           user: signal({ fullName: 'Ana López', email: 'ana@amason.es' }),
           hasPermission: (p: string) => permisos.includes(p),
