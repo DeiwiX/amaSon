@@ -28,6 +28,7 @@ export const TEXTOS_BARRA = {
   'barra.mi_ficha': 'Mi ficha',
   'barra.flota': 'Flota',
   'barra.mi_vehiculo': 'Mi vehículo',
+  'barra.puntos': 'Puntos de recogida',
 } as const;
 
 export type ClaveBarra = keyof typeof TEXTOS_BARRA;

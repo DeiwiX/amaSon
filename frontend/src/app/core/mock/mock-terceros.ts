@@ -148,6 +148,27 @@ export class MockTerceros {
       || this.proveedores.some((p) => p.estado === 'alta' && p.email.toLowerCase() === e);
   }
 
+  /**
+   * Solicitud pendiente que el módulo de puntos acepta como punto de recogida (RN-13), como
+   * `terceros::interfaz::aprobar_como_punto`: la marca aceptada y devuelve con qué datos escribió.
+   * Devuelve un error 404/409 si no existe o ya está resuelta.
+   */
+  solicitudParaPunto(id: string): { nombre: string; email: string; telefono: string | null } | MockResult {
+    const s = this.solicitudes.find((x) => x.id === id);
+    if (!s) return problem(404, 'No existe: solicitud', 'no_encontrado');
+    if (s.estado !== 'pendiente') return conflicto('la solicitud ya está resuelta');
+    return { nombre: s.nombre, email: s.email, telefono: s.telefono };
+  }
+
+  /** Marca la solicitud como aceptada como punto de recogida y se lo dice al comercio. */
+  aceptarComoPunto(id: string, motivo: string | null): void {
+    const s = this.solicitudes.find((x) => x.id === id);
+    if (!s) return;
+    const ahora = new Date().toISOString();
+    Object.assign(s, { estado: 'aprobada', tipo: 'punto_recogida', motivo_resolucion: motivo, revisada_en: ahora });
+    s.mensajes.push({ autor: 'amason', texto: 'Tu solicitud ha sido aceptada. Ya eres punto de recogida de amaSón.', momento: ahora });
+  }
+
   /** /terceros/clientes y /terceros/proveedores. null si la ruta no es de aquí. */
   handle(method: string, route: string, query: URLSearchParams, body: unknown, perms: string[]): MockResult | null {
     const r = this.route(method, route, query, body, perms);

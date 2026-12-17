@@ -755,7 +755,7 @@ async fn ordenes_de_envio_bandeja_de_logistica_y_seguimiento_por_http() {
     .expect("cancelada");
     assert!(cancelada.cancelada_en_reparto);
     // Al cerrar la ruta el paquete vuelve al almacén y la cancelación apunta la vuelta (RN-10).
-    interfaz::registrar_entrada_centro(&mut tx, id_almacen, None)
+    interfaz::registrar_entrada_centro(&mut tx, id_almacen, None, None)
         .await
         .expect("vuelta al centro");
     let destino = interfaz::destino_de_orden(&mut tx, id_almacen)
