@@ -168,6 +168,7 @@ pub fn devolver_hasta(entregada: NaiveDate, dias: u32) -> NaiveDate {
 
 #[cfg(test)]
 mod pruebas {
+    // T-MKT-A03 (con la frontera del plazo en `rf78_...` más abajo).
     #[test]
     fn plazo_de_devolucion() {
         use super::*;
@@ -214,6 +215,7 @@ mod pruebas {
         assert!(normalizar_lineas(&muchas).is_err());
     }
 
+    // T-MKT-A01.
     #[test]
     fn solo_cuenta_existencias_del_stock_propio() {
         assert!(cuenta_existencias(true, ORIGEN_ALMACEN_PROPIO));
@@ -253,6 +255,7 @@ mod pruebas {
         assert_eq!(almacen_que_cubre(&[]), None);
     }
 
+    // T-MKT-A02.
     #[test]
     fn el_plazo_salta_los_fines_de_semana() {
         let viernes = NaiveDate::from_ymd_opt(2026, 12, 18).expect("fecha");
@@ -266,5 +269,36 @@ mod pruebas {
             NaiveDate::from_ymd_opt(2026, 12, 17).expect("fecha")
         );
         assert_eq!(dias_de_plazo(ORIGEN_VENDEDOR), 4);
+    }
+
+    // T-MKT-A02: un sábado o un domingo no cuentan como primer día.
+    #[test]
+    fn rf143_el_plazo_desde_el_fin_de_semana_empieza_el_lunes() {
+        let sabado = NaiveDate::from_ymd_opt(2026, 12, 19).expect("fecha");
+        let domingo = NaiveDate::from_ymd_opt(2026, 12, 20).expect("fecha");
+        let lunes = NaiveDate::from_ymd_opt(2026, 12, 21).expect("fecha");
+        assert_eq!(plazo_entrega(sabado, 1), lunes);
+        assert_eq!(plazo_entrega(domingo, 1), lunes);
+        assert_eq!(plazo_entrega(lunes, 0), lunes);
+        let viernes_siguiente = NaiveDate::from_ymd_opt(2026, 12, 25).expect("fecha");
+        assert_eq!(plazo_entrega(lunes, 4), viernes_siguiente);
+    }
+
+    // T-MKT-A03: el último día del plazo es el de la entrega más los días del parámetro, sean
+    // los que sean (RN-09 dice 3; se siembran 14) [PROVISIONAL · PI-55].
+    #[test]
+    fn rf78_el_plazo_de_devolucion_acaba_n_dias_despues_de_la_entrega() {
+        let entrega = NaiveDate::from_ymd_opt(2026, 12, 14).expect("fecha");
+        for dias in [0, 3, 14, 365] {
+            let hasta = devolver_hasta(entrega, dias);
+            assert_eq!((hasta - entrega).num_days(), i64::from(dias));
+        }
+        assert_eq!(dias_de_devolucion(Some("0")), 0);
+        assert_eq!(dias_de_devolucion(Some("365")), 365);
+        assert_eq!(
+            dias_de_devolucion(Some("366")),
+            PLAZO_DEVOLUCION_POR_DEFECTO
+        );
+        assert_eq!(dias_de_devolucion(Some("-1")), PLAZO_DEVOLUCION_POR_DEFECTO);
     }
 }
