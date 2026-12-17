@@ -808,3 +808,52 @@ pub async fn paquetes_de_orden(
     .fetch_all(conexion)
     .await?)
 }
+
+/// Orden que puede mover el simulador: sus datos y desde cuándo está en su estado.
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct FilaOrdenSimulable {
+    pub id: u64,
+    pub tipo: String,
+    pub origen: String,
+    pub estado: String,
+    pub almacen_id: Option<u64>,
+    /// Último cambio de la orden (o su alta, si no ha cambiado).
+    pub cambiada_en: DateTime<Utc>,
+    /// Paquetes ya preparados en el almacén.
+    pub preparados: i64,
+}
+
+/// Órdenes creadas desde un instante que no han terminado (ni entregadas, ni devueltas, ni
+/// canceladas), por id. Las usa el simulador (ADR-0023, D-08).
+pub async fn ordenes_simulables(
+    conexion: &mut MySqlConnection,
+    desde: DateTime<Utc>,
+) -> Resultado<Vec<FilaOrdenSimulable>> {
+    Ok(sqlx::query_as::<_, FilaOrdenSimulable>(
+        "SELECT o.id, CAST(o.tipo AS CHAR) AS tipo, CAST(o.origen AS CHAR) AS origen, \
+                CAST(o.estado AS CHAR) AS estado, o.almacen_id, \
+                COALESCE(o.actualizado_en, o.creado_en) AS cambiada_en, \
+                (SELECT COUNT(*) FROM envios_paquete p JOIN envios_envio e ON e.id = p.envio_id \
+                  WHERE e.orden_id = o.id AND p.preparado_en IS NOT NULL) AS preparados \
+         FROM envios_orden o \
+         WHERE o.creado_en >= ? \
+           AND o.estado NOT IN ('entregada', 'devuelta', 'cancelada') \
+         ORDER BY o.id",
+    )
+    .bind(desde)
+    .fetch_all(conexion)
+    .await?)
+}
+
+/// Cuenta del cliente al que avisar de una orden, si la tiene.
+pub async fn cliente_de_orden(
+    conexion: &mut MySqlConnection,
+    orden_id: u64,
+) -> Resultado<Option<u64>> {
+    let fila: Option<(Option<u64>,)> =
+        sqlx::query_as("SELECT cliente_usuario_id FROM envios_orden WHERE id = ?")
+            .bind(orden_id)
+            .fetch_optional(conexion)
+            .await?;
+    Ok(fila.and_then(|f| f.0))
+}
