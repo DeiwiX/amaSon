@@ -78,3 +78,12 @@ export function toApiError(error: unknown): ApiError {
 
   return new ApiError(-1, 'Error inesperado', 'UNKNOWN', error instanceof Error ? error.message : String(error));
 }
+
+/**
+ * Mensaje de un 422 del servidor sin el «dato no válido en «campo»:» del principio, para enseñarlo
+ * junto al propio campo, donde ya se ve cuál es.
+ */
+export function mensajeSinCampo(detalle: string): string {
+  const m = detalle.match(/^dato no válido en «[^»]*»: (.+)$/);
+  return m ? m[1].charAt(0).toUpperCase() + m[1].slice(1) + '.' : detalle;
+}

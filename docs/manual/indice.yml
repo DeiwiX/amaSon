@@ -34,6 +34,7 @@ capitulos:
       - { id: usuarios.roles-y-permisos, fichero: roles-y-permisos.md, titulo: "Asignar roles y conceder permisos", estado: borrador }
       - { id: usuarios.alta-y-baja-de-cuentas, fichero: alta-y-baja-de-cuentas.md, titulo: "Dar de alta, de baja y gestionar las cuentas del personal", estado: borrador }
       - { id: usuarios.auditoria, fichero: auditoria.md, titulo: "Consultar la auditoría y la actividad de cada empleado", estado: provisional }
+      - { id: usuarios.configuracion, fichero: configuracion.md, titulo: "Cambiar los parámetros del sistema", estado: provisional }
   - id: terceros
     titulo: Clientes y proveedores
     carpeta: 08-terceros
@@ -70,6 +71,7 @@ capitulos:
     fichas:
       - { id: facturacion.facturas, fichero: facturacion.md, titulo: "Consultar las facturas, cobrar y rectificar", estado: borrador }
       - { id: facturacion.mis-facturas, fichero: mis-facturas.md, titulo: "Consultar y pagar mis facturas", estado: borrador }
+      - { id: facturacion.tipos-de-impuesto, fichero: tipos-de-impuesto.md, titulo: "Dar de alta y cerrar tipos de impuesto", estado: borrador }
   - id: puntos
     titulo: Puntos de recogida
     carpeta: 15-puntos
