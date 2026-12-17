@@ -2,7 +2,7 @@
 //! parámetros. No comprueba permisos: eso lo hacen los casos de uso.
 
 use chrono::{DateTime, NaiveDate, Utc};
-use nucleo::Resultado;
+use nucleo::{ErrorNucleo, Resultado};
 use sqlx::{MySqlConnection, QueryBuilder};
 
 // ---------------------------------------------------------------------------------------------
@@ -675,6 +675,7 @@ const SELECT_PAGO: &str = "SELECT id, cliente_id, CAST(tipo AS CHAR) AS tipo, mo
 #[derive(Debug, Clone)]
 pub struct DatosPago<'a> {
     pub cliente_id: Option<u64>,
+    pub pedido_id: Option<u64>,
     /// `cobro` o `reembolso`.
     pub tipo: &'a str,
     pub importe_cent: i64,
@@ -691,11 +692,12 @@ pub struct DatosPago<'a> {
 pub async fn crear_pago(conexion: &mut MySqlConnection, d: &DatosPago<'_>) -> Resultado<u64> {
     let r = sqlx::query(
         "INSERT INTO facturacion_pago \
-         (cliente_id, tipo, momento, importe_cent, moneda, modalidad, estado, referencia_redsys, \
+         (cliente_id, pedido_id, tipo, momento, importe_cent, moneda, modalidad, estado, referencia_redsys, \
           pago_original_id, reclamacion_id, autorizado_por, registrado_por, creado_en, creado_por) \
-         VALUES (?, ?, UTC_TIMESTAMP(3), ?, ?, ?, 'confirmado', ?, ?, ?, ?, ?, UTC_TIMESTAMP(3), ?)",
+         VALUES (?, ?, ?, UTC_TIMESTAMP(3), ?, ?, ?, 'confirmado', ?, ?, ?, ?, ?, UTC_TIMESTAMP(3), ?)",
     )
     .bind(d.cliente_id)
+    .bind(d.pedido_id)
     .bind(d.tipo)
     .bind(d.importe_cent)
     .bind(d.moneda)
@@ -707,8 +709,72 @@ pub async fn crear_pago(conexion: &mut MySqlConnection, d: &DatosPago<'_>) -> Re
     .bind(d.registrado_por)
     .bind(d.registrado_por)
     .execute(conexion)
-    .await?;
+    .await;
+    let r = match r {
+        Err(sqlx::Error::Database(e))
+            if d.pedido_id.is_some()
+                && e.is_unique_violation()
+                && e.message().contains("uk_facturacion_pago_pedido_id") =>
+        {
+            return Err(ErrorNucleo::Conflicto("el pedido ya está cobrado".into()));
+        }
+        otro => otro?,
+    };
     Ok(r.last_insert_id())
+}
+
+/// Busca un cobro a cuenta. El índice único también protege al insertar desde una instantánea
+/// anterior a otro cobro del mismo pedido.
+pub async fn cobro_a_cuenta_de_pedido(
+    conexion: &mut MySqlConnection,
+    pedido_id: u64,
+) -> Resultado<Option<u64>> {
+    Ok(sqlx::query_scalar("SELECT id FROM facturacion_pago WHERE pedido_id = ?")
+        .bind(pedido_id)
+        .fetch_optional(conexion)
+        .await?)
+}
+
+/// Bloquea los cobros a cuenta de los pedidos cuyos albaranes se han ligado a esta factura.
+pub async fn cobros_a_cuenta_de_albaranes(
+    conexion: &mut MySqlConnection,
+    factura_id: u64,
+    cliente_id: u64,
+    moneda: &str,
+) -> Resultado<Vec<(u64, i64)>> {
+    Ok(sqlx::query_as(
+        "SELECT id, importe_cent FROM facturacion_pago \
+         WHERE cliente_id = ? AND moneda = ? AND tipo = 'cobro' AND estado = 'confirmado' \
+           AND pedido_id IN (SELECT pedido_id FROM facturacion_albaran WHERE factura_id = ?) \
+         ORDER BY id FOR UPDATE",
+    )
+    .bind(cliente_id)
+    .bind(moneda)
+    .bind(factura_id)
+    .fetch_all(conexion)
+    .await?)
+}
+
+/// Total que ya se ha aplicado o devuelto. Las lecturas actuales ven los cambios confirmados
+/// antes de adquirir el bloqueo del cobro.
+pub async fn consumido_de_cobro_a_cuenta(
+    conexion: &mut MySqlConnection,
+    pago_id: u64,
+) -> Resultado<i64> {
+    let aplicado: Vec<i64> = sqlx::query_scalar(
+        "SELECT importe_cent FROM facturacion_pago_aplicacion WHERE pago_id = ? FOR UPDATE",
+    )
+    .bind(pago_id)
+    .fetch_all(&mut *conexion)
+    .await?;
+    let reembolsado: Vec<i64> = sqlx::query_scalar(
+        "SELECT importe_cent FROM facturacion_pago \
+         WHERE pago_original_id = ? AND tipo = 'reembolso' AND estado = 'confirmado' FOR UPDATE",
+    )
+    .bind(pago_id)
+    .fetch_all(conexion)
+    .await?;
+    Ok(aplicado.into_iter().chain(reembolsado).sum())
 }
 
 /// Aplica (parte de) un pago a una factura.

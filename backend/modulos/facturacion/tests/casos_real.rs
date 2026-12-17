@@ -536,7 +536,7 @@ async fn rf123_el_cobro_emite_y_vincula_la_factura_al_pedido() {
             .await
             .expect("consulta de repositorio")
             .expect("fila de prueba");
-        assert_eq!(factura.id, cobrado.factura.id);
+        assert_eq!(factura.id, cobrado.factura.expect("factura al contado").id);
         assert_eq!(factura.pedido_id, Some(pedido));
         assert_eq!(factura.cliente_id, cliente);
         assert_eq!(factura.estado, "emitida");
@@ -571,6 +571,7 @@ async fn pi66_los_albaranes_posteriores_apuntan_a_la_factura_del_pedido() {
             )
             .await
             .expect("cobro antes de la salida");
+        let factura_id = cobrado.factura.expect("factura al contado").id;
         for _ in 0..2 {
             let albaran = e.albaran(pedido, 1, None).await;
             let detalle = e
@@ -578,11 +579,11 @@ async fn pi66_los_albaranes_posteriores_apuntan_a_la_factura_del_pedido() {
                 .consultar_albaran(&e.actor, albaran)
                 .await
                 .expect("operación de facturación");
-            assert_eq!(detalle.albaran.factura_id, Some(cobrado.factura.id));
+            assert_eq!(detalle.albaran.factura_id, Some(factura_id));
         }
         let detalle = e
             .servicio
-            .consultar_factura(&e.actor, cobrado.factura.id)
+            .consultar_factura(&e.actor, factura_id)
             .await
             .expect("operación de facturación");
         assert_eq!(detalle.albaranes.len(), 2);
@@ -671,7 +672,7 @@ async fn rf143_marketplace_cobra_por_la_interfaz_de_facturacion() {
         tx.commit().await.expect("confirmar la compra");
         let detalle = e
             .servicio
-            .consultar_factura(&e.actor, cobrado.factura.id)
+            .consultar_factura(&e.actor, cobrado.factura.expect("factura al contado").id)
             .await
             .expect("operación de facturación");
         assert_eq!(detalle.factura.pedido_id, Some(pedido));

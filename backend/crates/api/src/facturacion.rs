@@ -532,10 +532,11 @@ pub struct PeticionCobro {
     pub referencia: Option<String>,
 }
 
-/// Pedido cobrado: su factura y el cobro.
+/// Pedido cobrado, con factura si se emite en el acto.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct PedidoCobradoApi {
-    pub factura: FacturaEmitidaApi,
+    #[schema(required = true)]
+    pub factura: Option<FacturaEmitidaApi>,
     pub pago_id: String,
 }
 
@@ -1183,7 +1184,7 @@ pub async fn anular_albaran(
 // Cobros y reembolsos
 // ---------------------------------------------------------------------------------------------
 
-/// Cobra un pedido entero y emite su factura, directa y vinculada al pedido (permiso
+/// Cobra un pedido entero, a cuenta si el cliente tiene cobro periódico (permiso
 /// `facturacion.pagos_registrar`, PI-66).
 #[utoipa::path(
     post,
@@ -1193,11 +1194,11 @@ pub async fn anular_albaran(
     params(("id" = String, Path, description = "Identificador del pedido")),
     request_body = PeticionCobro,
     responses(
-        (status = 201, description = "Pedido cobrado y facturado", body = PedidoCobradoApi),
+        (status = 201, description = "Pedido cobrado. Si el cobro es a cuenta, factura es null y se emite al cierre del periodo.", body = PedidoCobradoApi),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 404, description = "No existe el pedido", body = crate::error::Problema),
-        (status = 409, description = "Ya está cobrado o está cancelado", body = crate::error::Problema),
+        (status = 409, description = "El pedido ya está cobrado, está cancelado o carece de importe que cobrar a cuenta", body = crate::error::Problema),
         (status = 422, description = "Modalidad no válida", body = crate::error::Problema)
     )
 )]
@@ -1221,7 +1222,7 @@ pub async fn cobrar_pedido(
     Ok((
         StatusCode::CREATED,
         Json(PedidoCobradoApi {
-            factura: cobrado.factura.into(),
+            factura: cobrado.factura.map(Into::into),
             pago_id: cobrado.pago_id.to_string(),
         }),
     )

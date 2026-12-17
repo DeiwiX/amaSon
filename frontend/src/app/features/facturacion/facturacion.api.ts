@@ -83,7 +83,7 @@ export interface FacturaEmitida {
 }
 
 export interface PedidoCobrado {
-  factura: FacturaEmitida;
+  factura: FacturaEmitida | null;
   pago_id: string;
 }
 
@@ -178,7 +178,7 @@ export class FacturacionApi {
     return this.http.get<ResumenIva[]>(this.url('/iva'), { params: params({ anio }) });
   }
 
-  // ---- Cobro del pedido: la factura sale sola (PI-66) ----
+  // ---- Cobro del pedido: factura inmediata o cobro a cuenta (PI-66) ----
 
   cobrarPedido(pedidoId: string, modalidad: Modalidad): Observable<PedidoCobrado> {
     return this.http.post<PedidoCobrado>(this.url(`/pedidos/${encodeURIComponent(pedidoId)}/cobro`), { modalidad });

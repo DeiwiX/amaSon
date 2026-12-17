@@ -1,7 +1,7 @@
 //! Cobros y reembolsos (RF-85, RF-124; PI-59, PI-62, PI-65, PI-66, PI-104).
 //!
-//! - **Cobrar un pedido** (`facturacion.pagos_registrar`): se cobra el pedido entero y en la
-//!   misma transacción se emite su factura, que sale directa (PI-66).
+//! - **Cobrar un pedido** (`facturacion.pagos_registrar`): se cobra el pedido entero. Para cobro
+//!   acumulado o a plazos se registra a cuenta. En las demás modalidades se emite la factura (PI-66).
 //! - **Cobrar una factura** (`facturacion.pagos_registrar`): cobros totales o parciales de una
 //!   factura emitida, por ejemplo la mensual de un cliente con pagos acumulados. No se cobra más
 //!   de lo pendiente.
@@ -147,7 +147,7 @@ pub(crate) async fn cobrar_factura_en(
 }
 
 impl ServicioFacturacion {
-    /// Cobra un pedido entero y emite su factura (`facturacion.pagos_registrar`, PI-66).
+    /// Cobra un pedido entero, a cuenta si el cliente tiene cobro periódico (PI-66).
     pub async fn cobrar_pedido(
         &self,
         actor: &Sujeto,
@@ -332,6 +332,7 @@ impl ServicioFacturacion {
             &mut tx,
             &DatosPago {
                 cliente_id: cobro.cliente_id,
+                pedido_id: None,
                 tipo: "reembolso",
                 importe_cent: importe,
                 moneda: &cobro.moneda,

@@ -142,9 +142,9 @@ pub struct CompraConfirmadaApi {
     pub pedido_codigo: String,
     #[schema(example = "ENV-2026-000123")]
     pub orden_codigo: String,
-    /// Factura emitida al pagar, directa y vinculada al pedido (PI-66).
-    #[schema(example = "A2026-000123")]
-    pub factura_codigo: String,
+    /// Código de la factura inmediata. Es null si el cobro queda a cuenta (PI-66).
+    #[schema(example = "A2026-000123", required = true)]
+    pub factura_codigo: Option<String>,
     /// Total con impuestos.
     pub total: ImporteApi,
     /// Fecha de entrega comprometida (AAAA-MM-DD) [PROVISIONAL · PI-120].

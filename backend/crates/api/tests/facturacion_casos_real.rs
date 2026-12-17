@@ -673,6 +673,109 @@ async fn rf127_registra_reembolsos_y_tramita_reclamaciones() {
 }
 
 #[tokio::test]
+async fn pi66_el_cobro_de_un_cliente_acumulado_espera_al_cierre() {
+    probar(async |e| {
+        let raiz = e.raiz().await;
+        let (_, conta) = sesion(e, &raiz, "CONTABILIDAD", Some("CONT")).await;
+        let cliente = cliente(e, &raiz, 3142).await;
+        correcta(
+            e,
+            Method::PATCH,
+            &format!("/clientes/{cliente}/condiciones"),
+            &raiz,
+            Some(json!({
+                "modalidad_pago": "acumulado",
+                "periodo_facturacion": "mensual",
+                "dia_cobro": 15,
+            })),
+            StatusCode::OK,
+        )
+        .await;
+        let articulo = articulo(e, &raiz).await;
+        let pedido = pedido(e, &raiz, &cliente, &articulo).await;
+        let hasta = Utc::now()
+            .date_naive()
+            .with_day(1)
+            .expect("inicio de mes")
+            .pred_opt()
+            .expect("fin del mes anterior");
+        let salida = albaran(e, &conta, &pedido, Some(hasta), 2).await;
+        let ficha_albaran = format!("{ALBARANES}/{salida}");
+        let ruta_cobro = format!("/pedidos/{pedido}/cobro");
+        let datos = json!({ "modalidad": "efectivo" });
+        let cobrado = correcta(
+            e,
+            Method::POST,
+            &ruta_cobro,
+            &conta,
+            Some(datos.clone()),
+            StatusCode::CREATED,
+        )
+        .await;
+        assert_eq!(cobrado.get("factura"), Some(&Value::Null));
+        let pago_id = cobrado["pago_id"].as_str().expect("id del cobro a cuenta");
+        let registro: (u64, i64) = sqlx::query_as(
+            "SELECT p.pedido_id, (SELECT COUNT(*) FROM facturacion_pago_aplicacion a
+              WHERE a.pago_id = p.id)
+             FROM facturacion_pago p WHERE p.id = ?",
+        )
+        .bind(numero(pago_id))
+        .fetch_one(&e.pool)
+        .await
+        .expect("cobro a cuenta asociado al pedido");
+        assert_eq!(registro, (numero(&pedido), 0));
+        assert_eq!(
+            consultar(e, &conta, &format!("{FACTURAS}?cliente_id={cliente}")).await["total"],
+            0
+        );
+        assert_eq!(
+            consultar(e, &conta, &ficha_albaran).await["albaran"]["factura_id"],
+            Value::Null
+        );
+        let r = pedir(e, Method::POST, &ruta_cobro, &conta, Some(datos)).await;
+        problema(&r, StatusCode::CONFLICT, "conflicto", None);
+        assert_eq!(r.cuerpo["detail"], "conflicto: el pedido ya está cobrado");
+
+        let cierre = correcta(
+            e,
+            Method::POST,
+            &format!("{FACTURAS}/cierre"),
+            &conta,
+            None,
+            StatusCode::OK,
+        )
+        .await;
+        let emitidas: Vec<_> = cierre["emitidas"]
+            .as_array()
+            .expect("facturas emitidas")
+            .iter()
+            .filter(|f| f["cliente_id"] == cliente)
+            .collect();
+        assert_eq!(emitidas.len(), 1, "{cierre}");
+        let factura_id = id(emitidas[0]);
+        let detalle = consultar(e, &conta, &format!("{FACTURAS}/{factura_id}")).await;
+        assert_eq!(detalle["factura"]["periodo_hasta"], hasta.to_string());
+        let fecha_emision = detalle["factura"]["fecha_emision"]
+            .as_str()
+            .expect("fecha de emisión")
+            .parse::<NaiveDate>()
+            .expect("fecha ISO");
+        assert!(fecha_emision > hasta);
+        assert_eq!(detalle["albaranes"].as_array().expect("albaranes").len(), 1);
+        assert_eq!(detalle["albaranes"][0]["id"], salida);
+        assert_eq!(detalle["factura"]["estado_pago"], "pagada");
+        assert_eq!(detalle["factura"]["pendiente"]["centimos"], 0);
+        assert_eq!(
+            detalle["cobros"].as_array().expect("cobros aplicados").len(),
+            1
+        );
+        assert_eq!(detalle["cobros"][0]["pago_id"], pago_id);
+        assert_eq!(detalle["cobros"][0]["importe"]["centimos"], 2420);
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn rn23_cerrar_el_periodo_dos_veces_no_duplica_la_factura() {
     // T-FACT-D07
     probar(async |e| {
