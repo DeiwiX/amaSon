@@ -22,7 +22,7 @@ import { generatePassword } from './password';
   imports: [Icon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './user-account.html',
-  styleUrl: './admin-panel.css',
+  styleUrls: ['../../shared/controles.css', './admin-panel.css'],
 })
 export class UserAccount {
   private readonly api = inject(IdentApi);

@@ -37,7 +37,7 @@ const VACIO: Formulario = {
   imports: [RouterLink, MarketplaceBarra],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './alta-cliente.page.html',
-  styleUrls: ['../marketplace/marketplace.css', './alta-cliente.page.css'],
+  styleUrls: ['../../shared/controles.css', '../marketplace/marketplace.css', './alta-cliente.page.css'],
 })
 export class AltaClientePage {
   private readonly api = inject(AltaClienteApi);

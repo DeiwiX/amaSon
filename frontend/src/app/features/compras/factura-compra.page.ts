@@ -19,7 +19,7 @@ import { aCentimos } from './compras.textos';
   imports: [Icon, SideNav, BarraSuperior, RouterLink, DatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './factura-compra.page.html',
-  styleUrls: ['../pedidos/pedidos.css', './compras.css'],
+  styleUrls: ['../../shared/controles.css', '../pedidos/pedidos.css', './compras.css'],
 })
 export class FacturaCompraPage extends PantallaCompras {
   private readonly api = inject(ComprasApi);

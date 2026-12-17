@@ -34,7 +34,7 @@ const SIGUIENTE: Partial<Record<EstadoPedido, EstadoPedido>> = {
   imports: [Icon, SideNav, BarraSuperior, RouterLink, DatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './pedido.page.html',
-  styleUrls: ['./pedidos.css', './pedido.page.css'],
+  styleUrls: ['../../shared/controles.css', './pedidos.css', './pedido.page.css'],
 })
 export class PedidoPage {
   /** Viene de la ruta /pedidos/:id. */

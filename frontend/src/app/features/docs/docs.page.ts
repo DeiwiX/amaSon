@@ -68,7 +68,7 @@ interface Confirmacion {
   imports: [Icon, SideNav, BarraSuperior, RouterLink, DatePipe, KeyValuePipe, DocsVisor],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './docs.page.html',
-  styleUrl: './docs.page.css',
+  styleUrls: ['../../shared/controles.css', './docs.page.css'],
   // Un fichero soltado fuera de las zonas de subida no debe abrirse en la ventana de la app.
   host: { '(window:dragover)': 'noAbrirFichero($event)', '(window:drop)': 'noAbrirFichero($event)' },
 })

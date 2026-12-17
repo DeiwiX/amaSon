@@ -10,8 +10,6 @@ h2 { margin: 0 0 12px; font-size: 16px; color: var(--navy); }
 .ok { margin: 0; padding: 10px 14px; border-radius: 10px; background: #e3f5e9; color: #1d6b3a; }
 .note { margin: 0; font-size: 12px; color: var(--text-2); }
 .empty { padding: 28px 0; text-align: center; color: var(--text-2); }
-.primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 16px; border: 0; border-radius: 10px; background: var(--grad-orange); color: #fff; font-weight: 700; font-size: 14px; text-decoration: none; box-shadow: var(--sh-1); cursor: pointer; }
-.primary:disabled { opacity: 0.55; cursor: default; }
 .ghost { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: #fff; color: var(--navy); font-weight: 600; font-size: 13px; cursor: pointer; text-decoration: none; }
 .field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: var(--text-2); }
 .field input, .field select { height: 38px; border: 1px solid var(--field-border); border-radius: 10px; padding: 0 10px; background: #f6f8fb; box-shadow: var(--sh-inset-field); font: inherit; font-size: 14px; color: var(--text); }

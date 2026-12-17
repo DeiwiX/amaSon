@@ -101,7 +101,7 @@ interface Empleado {
   imports: [Icon, SideNav, BarraSuperior, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './auditoria.page.html',
-  styleUrls: ['../panel/users.page.css', './auditoria.page.css'],
+  styleUrls: ['../../shared/controles.css', '../panel/users.page.css', './auditoria.page.css'],
 })
 export class AuditoriaPage {
   protected readonly viewport = inject(Viewport);

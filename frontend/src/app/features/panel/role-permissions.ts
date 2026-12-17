@@ -18,7 +18,7 @@ import { Icon } from '../../shared/icon';
   imports: [Icon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './role-permissions.html',
-  styleUrl: './admin-panel.css',
+  styleUrls: ['../../shared/controles.css', './admin-panel.css'],
 })
 export class RolePermissions {
   private readonly api = inject(IdentApi);

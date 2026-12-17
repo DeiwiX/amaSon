@@ -18,7 +18,7 @@ import { ComprasApi, FacturaCompraListado, PedidoCompraFicha } from './compras.a
   imports: [Icon, SideNav, BarraSuperior, RouterLink, DatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './compra.page.html',
-  styleUrls: ['../pedidos/pedidos.css', './compras.css'],
+  styleUrls: ['../../shared/controles.css', '../pedidos/pedidos.css', './compras.css'],
 })
 export class CompraPage extends PantallaCompras {
   private readonly api = inject(ComprasApi);

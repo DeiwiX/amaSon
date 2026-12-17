@@ -25,7 +25,7 @@ import { tm } from './marketplace.textos';
   imports: [RouterLink, Icon, MarketplaceBarra, DatePipe, SelectorPunto],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './confirmar.page.html',
-  styleUrl: './marketplace.css',
+  styleUrls: ['../../shared/controles.css', './marketplace.css'],
 })
 export class ConfirmarPage {
   private readonly api = inject(MarketplaceApi);

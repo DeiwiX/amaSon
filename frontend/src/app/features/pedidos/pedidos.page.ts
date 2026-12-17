@@ -32,7 +32,7 @@ const TAM = 20;
   imports: [Icon, SideNav, BarraSuperior, RouterLink, DatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './pedidos.page.html',
-  styleUrl: './pedidos.css',
+  styleUrls: ['../../shared/controles.css', './pedidos.css'],
 })
 export class PedidosPage {
   protected readonly auth = inject(AuthService);

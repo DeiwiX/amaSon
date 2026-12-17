@@ -19,7 +19,7 @@ import { tm } from './marketplace.textos';
   imports: [RouterLink, Icon, MarketplaceBarra, LoginEmergente],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './carrito.page.html',
-  styleUrl: './marketplace.css',
+  styleUrls: ['../../shared/controles.css', './marketplace.css'],
 })
 export class CarritoPage {
   protected readonly carrito = inject(CarritoService);
