@@ -119,3 +119,45 @@ pub async fn almacen(
             estado: f.estado,
         }))
 }
+
+/// Entrada en el almacén de una línea de compra.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EntradaDeCompra {
+    pub movimiento_id: u64,
+    /// Línea de compra que la origina.
+    pub linea_compra_id: u64,
+    pub articulo_id: u64,
+    pub almacen_id: u64,
+    pub ubicacion_id: Option<u64>,
+    pub cantidad: u32,
+    pub momento: chrono::DateTime<chrono::Utc>,
+    pub usuario_id: Option<u64>,
+    pub observaciones: Option<String>,
+}
+
+/// Entradas registradas para estas líneas de compra, de la más antigua a la más reciente. Es el
+/// historial de recepciones del módulo `compras` (RNF-08).
+pub async fn entradas_de_compra(
+    conexion: &mut MySqlConnection,
+    lineas_compra: &[u64],
+) -> Resultado<Vec<EntradaDeCompra>> {
+    Ok(
+        repo::movimientos_de_origen(conexion, OrigenMovimiento::Compra(0).tipo(), lineas_compra)
+            .await?
+            .into_iter()
+            .filter_map(|f| {
+                Some(EntradaDeCompra {
+                    movimiento_id: f.id,
+                    linea_compra_id: f.origen_id?,
+                    articulo_id: f.articulo_id,
+                    almacen_id: f.almacen_id,
+                    ubicacion_id: f.ubicacion_id,
+                    cantidad: u32::try_from(f.cantidad).unwrap_or(0),
+                    momento: f.momento,
+                    usuario_id: f.usuario_id,
+                    observaciones: f.observaciones,
+                })
+            })
+            .collect(),
+    )
+}

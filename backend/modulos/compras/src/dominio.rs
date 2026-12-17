@@ -72,6 +72,14 @@ impl EstadoCompra {
         matches!(self, EstadoCompra::Borrador | EstadoCompra::Cancelado)
     }
 
+    /// Se puede recibir mercancía: el pedido se ha mandado al proveedor y aún falta algo.
+    pub fn admite_recepcion(self) -> bool {
+        matches!(
+            self,
+            EstadoCompra::Enviado | EstadoCompra::Confirmado | EstadoCompra::RecibidoParcial
+        )
+    }
+
     /// Indica si el pedido puede pasar de este estado a `destino` a mano, sin recepción.
     ///
     /// Solo `enviar` (borrador → enviado) y `confirmar` (enviado → confirmado). La cancelación y la
@@ -83,6 +91,34 @@ impl EstadoCompra {
                 | (EstadoCompra::Enviado, EstadoCompra::Confirmado)
         )
     }
+}
+
+/// Estado de un pedido tras una recepción, según lo pedido y lo recibido en cada línea
+/// (`(cantidad, cantidad_recibida)`): `recibido` si ha llegado todo y `recibido_parcial` si no.
+pub fn estado_tras_recepcion(lineas: &[(u32, u32)]) -> EstadoCompra {
+    if lineas.iter().all(|(pedida, recibida)| recibida >= pedida) {
+        EstadoCompra::Recibido
+    } else {
+        EstadoCompra::RecibidoParcial
+    }
+}
+
+/// Longitud máxima del número de albarán del proveedor.
+pub const MAXIMO_ALBARAN: usize = 60;
+
+/// Comprueba el número de albarán del proveedor: obligatorio, hasta [`MAXIMO_ALBARAN`]
+/// caracteres y en una sola línea.
+pub fn albaran_proveedor(valor: &str) -> Resultado<String> {
+    let valor = valor.trim();
+    if valor.is_empty() || valor.chars().count() > MAXIMO_ALBARAN || valor.contains(['\n', '\r']) {
+        return Err(ErrorNucleo::validacion(
+            "albaran_proveedor",
+            format!(
+                "indica el número del albarán del proveedor, hasta {MAXIMO_ALBARAN} caracteres"
+            ),
+        ));
+    }
+    Ok(valor.to_string())
 }
 
 /// Número máximo de líneas de un pedido de compra.
@@ -218,6 +254,23 @@ mod pruebas {
         assert!(Cancelado.eliminable());
         assert!(!Enviado.eliminable());
         assert!(!Recibido.eliminable());
+    }
+
+    #[test]
+    fn recepcion_parcial_y_total() {
+        use EstadoCompra::*;
+        for e in [Enviado, Confirmado, RecibidoParcial] {
+            assert!(e.admite_recepcion());
+        }
+        for e in [Borrador, Recibido, Cancelado] {
+            assert!(!e.admite_recepcion());
+        }
+        assert_eq!(estado_tras_recepcion(&[(3, 3), (2, 1)]), RecibidoParcial);
+        assert_eq!(estado_tras_recepcion(&[(3, 3), (2, 2)]), Recibido);
+        assert_eq!(albaran_proveedor("  ALB-77 ").expect("válido"), "ALB-77");
+        assert!(albaran_proveedor(" ").is_err());
+        assert!(albaran_proveedor("a\nb").is_err());
+        assert!(albaran_proveedor(&"x".repeat(MAXIMO_ALBARAN + 1)).is_err());
     }
 
     #[test]

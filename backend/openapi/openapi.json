@@ -3468,6 +3468,107 @@
         ]
       }
     },
+    "/api/v1/compras/pedidos/{id}/recepciones": {
+      "post": {
+        "tags": [
+          "compras"
+        ],
+        "summary": "Registra una entrega del proveedor y la mete en el almacén destino (permiso\n`compras.pedidos_modificar` [PROVISIONAL · D-01]; RF-113, RNF-08, PI-99).",
+        "description": "Todo o nada: suma lo recibido a cada línea, registra una entrada en el almacén por línea y\npasa el pedido a `recibido_parcial` o `recibido`.",
+        "operationId": "registrar_recepcion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador del pedido de compra",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionRecepcion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Recepción registrada y mercancía en el almacén",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecepcionRegistradaApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El pedido de compra no existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "El pedido no admite recepciones, o llega más de lo que falta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Algún dato no es válido; `campo` dice cuál",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/contenidos": {
       "get": {
         "tags": [
@@ -24536,6 +24637,63 @@
           }
         }
       },
+      "EntradaRecibidaApi": {
+        "type": "object",
+        "description": "Mercancía recibida de una línea: una entrada en el almacén.",
+        "required": [
+          "movimiento_id",
+          "linea",
+          "articulo_id",
+          "cantidad",
+          "momento"
+        ],
+        "properties": {
+          "articulo_id": {
+            "type": "string",
+            "description": "Identificador del artículo, como texto."
+          },
+          "cantidad": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "linea": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Número de la línea del pedido de compra.",
+            "minimum": 0
+          },
+          "momento": {
+            "type": "string",
+            "description": "Fecha y hora de la entrada, en UTC (RFC 3339)."
+          },
+          "movimiento_id": {
+            "type": "string",
+            "description": "Movimiento de almacén que la registra, como texto."
+          },
+          "observaciones": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Lleva el número del albarán del proveedor."
+          },
+          "ubicacion_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Ubicación donde se dejó, como texto."
+          },
+          "usuario_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Quién la registró, como texto."
+          }
+        }
+      },
       "ErrorCierreApi": {
         "type": "object",
         "description": "Cliente que no se ha podido facturar al cerrar el periodo.",
@@ -25488,6 +25646,36 @@
             ],
             "format": "double",
             "description": "Porcentaje de descuento, de 0 a 100 con dos decimales como mucho. Por defecto, 0."
+          }
+        }
+      },
+      "LineaRecibidaPeticion": {
+        "type": "object",
+        "description": "Lo que llega de una línea del pedido de compra.",
+        "required": [
+          "linea",
+          "cantidad"
+        ],
+        "properties": {
+          "cantidad": {
+            "type": "integer",
+            "format": "int32",
+            "example": 10,
+            "minimum": 0
+          },
+          "linea": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Número de línea del pedido de compra, desde 1.",
+            "example": 1,
+            "minimum": 0
+          },
+          "ubicacion_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Ubicación del almacén destino donde se deja, como texto. Opcional."
           }
         }
       },
@@ -27588,7 +27776,8 @@
           {
             "type": "object",
             "required": [
-              "lineas"
+              "lineas",
+              "recepciones"
             ],
             "properties": {
               "lineas": {
@@ -27596,6 +27785,13 @@
                 "items": {
                   "$ref": "#/components/schemas/LineaCompraApi"
                 }
+              },
+              "recepciones": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/EntradaRecibidaApi"
+                },
+                "description": "Lo recibido, de lo más antiguo a lo más reciente (entradas en el almacén)."
               }
             }
           }
@@ -30321,6 +30517,28 @@
           }
         }
       },
+      "PeticionRecepcion": {
+        "type": "object",
+        "description": "Una entrega del proveedor.",
+        "required": [
+          "albaran_proveedor",
+          "lineas"
+        ],
+        "properties": {
+          "albaran_proveedor": {
+            "type": "string",
+            "description": "Número del albarán del proveedor, hasta 60 caracteres.",
+            "example": "ALB-2026-0042"
+          },
+          "lineas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LineaRecibidaPeticion"
+            },
+            "description": "Una o más líneas del pedido, cada una una vez."
+          }
+        }
+      },
       "PeticionRechazarSolicitud": {
         "type": "object",
         "description": "Rechazo de una solicitud.",
@@ -31106,6 +31324,27 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "RecepcionRegistradaApi": {
+        "type": "object",
+        "description": "Recepción registrada.",
+        "required": [
+          "estado",
+          "movimientos"
+        ],
+        "properties": {
+          "estado": {
+            "type": "string",
+            "description": "Estado del pedido después: `recibido_parcial` o `recibido`."
+          },
+          "movimientos": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Movimientos de almacén creados, como texto."
           }
         }
       },
@@ -32752,7 +32991,7 @@
     },
     {
       "name": "compras",
-      "description": "Compras a proveedores: pedidos de compra a mano para existencias propias (PI-16) o para un pedido de venta (PI-99) (propuesta, ADR-0010)"
+      "description": "Compras a proveedores: pedidos de compra a mano para existencias propias (PI-16) o para un pedido de venta (PI-99) y recepción de la mercancía en el almacén (propuesta, ADR-0010)"
     },
     {
       "name": "almacen",

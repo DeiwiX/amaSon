@@ -727,3 +727,32 @@ pub async fn almacenes_de_alta(conexion: &mut MySqlConnection) -> Resultado<Vec<
             .await?;
     Ok(filas.into_iter().map(|f| f.0).collect())
 }
+
+/// Movimientos que cita un tipo de documento de origen (por ejemplo, líneas de compra), del más
+/// antiguo al más reciente.
+pub async fn movimientos_de_origen(
+    conexion: &mut MySqlConnection,
+    origen_tipo: &str,
+    origen_ids: &[u64],
+) -> Resultado<Vec<FilaMovimiento>> {
+    if origen_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut consulta = QueryBuilder::new(
+        "SELECT id, articulo_id, almacen_id, ubicacion_id, CAST(tipo AS CHAR) AS tipo, cantidad, \
+         momento, CAST(origen_tipo AS CHAR) AS origen_tipo, origen_id, usuario_id, observaciones \
+         FROM almacen_movimiento WHERE origen_tipo = ",
+    );
+    consulta
+        .push_bind(origen_tipo.to_string())
+        .push(" AND origen_id IN (");
+    let mut separados = consulta.separated(", ");
+    for id in origen_ids {
+        separados.push_bind(*id);
+    }
+    consulta.push(") ORDER BY momento, id");
+    Ok(consulta
+        .build_query_as::<FilaMovimiento>()
+        .fetch_all(conexion)
+        .await?)
+}
