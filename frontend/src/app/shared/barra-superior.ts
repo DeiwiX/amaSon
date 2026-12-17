@@ -103,7 +103,7 @@ export function atajosDe(url: string): Atajo[] {
   `,
   styles: `
     :host { display: block; position: sticky; top: 0; z-index: 3; }
-    .barra { display: flex; align-items: center; gap: 6px; min-height: 52px; padding: 6px 24px; background: var(--grad-navy); color: #fff; box-shadow: var(--sh-navy); }
+    .barra { display: flex; align-items: center; gap: 6px; min-height: 52px; padding: calc(6px + env(safe-area-inset-top)) calc(24px + env(safe-area-inset-right)) 6px 24px; background: var(--grad-navy); color: #fff; box-shadow: var(--sh-navy); }
     .marca { display: none; align-items: center; gap: 8px; color: #fff; text-decoration: none; font-weight: 800; font-size: 16px; margin-right: 8px; }
     .atajos { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
     .hueco { flex: 1 1 auto; }

@@ -1,4 +1,4 @@
-import type { ArticuloEscaparate, CompraConfirmada, MiCompra, PeticionCompra } from '../../features/marketplace/marketplace.api';
+import type { ArticuloEscaparate, CompraConfirmada, DireccionPostal, MiCompra, MiDireccion, PeticionCompra } from '../../features/marketplace/marketplace.api';
 import { MockEnvios, PuntoDeEntregaMock } from './mock-envios';
 import { MockResult, problem } from './mock-backend';
 import { ARTICULOS, MockPedidos } from './mock-pedidos';
@@ -35,6 +35,9 @@ export const PLAZO_DEVOLUCION_DIAS = 14;
 export class MockMarketplace {
   private existencias = existenciasIniciales();
   private compras: (MiCompra & { usuarioId: string })[] = [];
+  /** Direcciones de envío añadidas al comprar, por cliente (RF-142). */
+  private direccionesNuevas: Record<string, MiDireccion[]> = {};
+  private siguienteDireccion = 1;
 
   constructor(
     private readonly terceros: MockTerceros,
@@ -47,6 +50,8 @@ export class MockMarketplace {
   reset(): void {
     this.existencias = existenciasIniciales();
     this.compras = [];
+    this.direccionesNuevas = {};
+    this.siguienteDireccion = 1;
   }
 
   /** Rutas públicas del escaparate; null si no es una de ellas. */
@@ -65,7 +70,7 @@ export class MockMarketplace {
   /** /marketplace/compras y /marketplace/mis-compras, con sesión. */
   handle(method: string, route: string, body: unknown, perms: string[], usuarioId: string): MockResult | null {
     const dev = route.match(/^\/marketplace\/compras\/([^/]+)\/devolucion$/);
-    if (route !== '/marketplace/compras' && route !== '/marketplace/mis-compras' && !dev) return null;
+    if (route !== '/marketplace/compras' && route !== '/marketplace/mis-compras' && route !== '/marketplace/mis-direcciones' && !dev) return null;
     if (!perms.includes('marketplace.comprar')) return problem(403, 'No tienes permiso para esta acción', 'prohibido');
     if (dev && method === 'POST') return this.devolver(decodeURIComponent(dev[1]), body as { motivo?: string | null } | null, usuarioId);
     if (route === '/marketplace/mis-compras' && method === 'GET') {
@@ -73,6 +78,10 @@ export class MockMarketplace {
         .map(({ usuarioId: _u, ...c }) => ({ ...c, ...this.envioDe(c.pedido_id) }))
         .sort((a, b) => b.momento.localeCompare(a.momento));
       return { status: 200, body: { datos: mias, pagina: 1, tam: mias.length || 50, total: mias.length } };
+    }
+    if (route === '/marketplace/mis-direcciones' && method === 'GET') {
+      const cliente = this.terceros.clientes.find((c) => c.usuarioId === usuarioId && c.estado === 'alta');
+      return { status: 200, body: cliente ? this.misDirecciones(cliente.id, cliente.direccion) : [] };
     }
     if (route === '/marketplace/compras' && method === 'POST') return this.comprar((body ?? {}) as PeticionCompra, usuarioId);
     return problem(405, 'Método no permitido', 'no_permitido');
@@ -93,6 +102,28 @@ export class MockMarketplace {
       else if (libres !== null && libres !== undefined && libres < l.cantidad) errors.push(`No hay unidades suficientes de ${a.nombre} (quedan ${libres})`);
     }
     if (errors.length) return problem(422, 'Revisa la compra', 'validacion', { lineas: errors });
+    // Dirección: una guardada, una nueva (que se guarda) o, sin ninguna, la predeterminada (RF-142).
+    const guardadas = this.misDirecciones(cliente.id, cliente.direccion);
+    let destino: DireccionPostal;
+    if (b.direccion_entrega_id && b.direccion_nueva) {
+      return problem(422, 'Revisa la compra', 'validacion', { direccion_nueva: ['elige una dirección guardada o escribe una nueva, no las dos'] }, 'direccion_nueva');
+    } else if (b.direccion_nueva) {
+      const n = b.direccion_nueva;
+      const pais = (n.pais ?? 'ES').trim().toUpperCase() || 'ES';
+      const faltan = (['linea1', 'codigo_postal', 'localidad', 'provincia'] as const).filter((k) => !String(n[k] ?? '').trim());
+      if (faltan.length) return problem(422, 'Revisa la dirección', 'validacion', { direccion_nueva: [`faltan datos: ${faltan.join(', ')}`] }, 'direccion_nueva');
+      if (pais === 'ES' && !/^[0-9]{5}$/.test(n.codigo_postal.trim())) return problem(422, 'Revisa la dirección', 'validacion', { direccion_nueva: ['el código postal español tiene 5 dígitos'] }, 'direccion_nueva');
+      destino = { linea1: n.linea1.trim(), linea2: n.linea2?.trim() || null, codigo_postal: n.codigo_postal.trim(), localidad: n.localidad.trim(), provincia: n.provincia.trim(), pais };
+      const lista = (this.direccionesNuevas[cliente.id] ??= []);
+      if (n.predeterminada) lista.forEach((d) => (d.predeterminada = false));
+      lista.push({ id: `dir-nueva-${this.siguienteDireccion++}`, predeterminada: !!n.predeterminada, direccion: destino });
+    } else if (b.direccion_entrega_id) {
+      const d = guardadas.find((x) => x.id === b.direccion_entrega_id);
+      if (!d) return problem(422, 'Revisa la compra', 'validacion', { direccion_entrega_id: ['no es una de tus direcciones'] }, 'direccion_entrega_id');
+      destino = d.direccion;
+    } else {
+      destino = (guardadas.find((x) => x.predeterminada) ?? guardadas[0]).direccion;
+    }
     // Recoger en un punto (RF-63, RF-64): de alta, activo y con hueco; si no, 422 o 409 sin crear nada.
     let punto: PuntoDeEntregaMock | undefined;
     if (b.punto_recogida?.trim()) {
@@ -111,7 +142,7 @@ export class MockMarketplace {
     const delVendedor = lineas.filter((l) => this.pedidos.origenStock(l.articulo_id) === 'vendedor');
     const orden = this.envios.crearOrden({
       pedido_id: pedido.id, pedido_codigo: pedido.codigo, unidades: lineas.reduce((s, l) => s + l.cantidad, 0),
-      destino: { destinatario: [cliente.nombre, cliente.apellidos].filter(Boolean).join(' '), linea2: null, ...cliente.direccion },
+      destino: { destinatario: [cliente.nombre, cliente.apellidos].filter(Boolean).join(' '), ...destino, linea2: destino.linea2 ?? null },
       origen: delVendedor.length ? 'vendedor' : 'almacen_propio', almacen_id: delVendedor.length ? null : 'ALM-SEV', punto,
       recogidas: delVendedor.map((l) => {
         const v = VENDEDOR;
@@ -127,6 +158,13 @@ export class MockMarketplace {
     });
     const r: CompraConfirmada = { pedido_id: pedido.id, plazo_entrega: orden.plazo_entrega, pedido_codigo: pedido.codigo, orden_codigo: orden.codigo, total: pedido.importes.total };
     return { status: 201, body: r };
+  }
+
+  /** Direcciones del cliente: la de su ficha y las que añadió al comprar; la predeterminada primero. */
+  private misDirecciones(clienteId: string, ficha: DireccionPostal): MiDireccion[] {
+    const nuevas = this.direccionesNuevas[clienteId] ?? [];
+    const base: MiDireccion = { id: `dir-${clienteId}`, predeterminada: !nuevas.some((d) => d.predeterminada), direccion: { linea2: null, ...ficha } };
+    return [base, ...nuevas].sort((a, b) => Number(b.predeterminada) - Number(a.predeterminada));
   }
 
   /** Envío y devolución de la compra, como «Mis compras» del servidor (RF-144, RF-78). */

@@ -12,7 +12,7 @@ version_erp: "2026-12-15"
 # Comprar en el Marketplace
 
 > [PROPUESTA · RL2] El Marketplace sale de la 2.ª reunión con Logística y está pendiente de aprobar
-> (PI-09). El pago es de demostración: no se cobra nada ni se pide tarjeta (PI-112). Las capturas
+> (PI-09). El pago es simulado: no se cobra nada ni se piden datos de la tarjeta (PI-112). Las capturas
 > están hechas con datos ficticios (RF-06).
 
 **Para qué sirve.** Para ver los artículos del catálogo de amaSón con su precio y disponibilidad,
@@ -21,8 +21,8 @@ meterlos en el carrito y comprarlos. Al confirmar, amaSón crea el **pedido** y 
 seguimiento público.
 
 **Antes de empezar.** Para mirar el escaparate y llenar el carrito no hace falta cuenta. Para
-confirmar la compra necesitas una cuenta de **cliente** con una dirección de envío guardada; si
-no la tienes, pide el alta (ver [Solicitar el alta como cliente](solicitar-alta.md)).
+confirmar la compra necesitas una cuenta de **cliente**; la dirección de entrega puedes elegirla
+entre las guardadas o escribir una nueva al comprar. Si no eres cliente, pide el alta (ver [Solicitar el alta como cliente](solicitar-alta.md)).
 
 ## Pasos
 
@@ -51,13 +51,21 @@ no la tienes, pide el alta (ver [Solicitar el alta como cliente](solicitar-alta.
 
    ![Ventana de inicio de sesión encima del carrito](../capturas/marketplace/04-iniciar-sesion.jpg)
 
-5. Revisa el resumen. La compra se envía a tu dirección de envío predeterminada. Pulsa
-   «Confirmar la compra».
+5. Revisa el resumen y elige dónde recibirlo:
+   - **A mi dirección**: marca una de tus direcciones guardadas (la «Predeterminada» viene marcada) o
+     «Otra dirección» y escribe la calle, el código postal, la localidad y la provincia. La dirección
+     nueva se guarda entre las tuyas; marca «Usarla por defecto en mis próximas compras» si quieres
+     que sea la predeterminada.
+   - **Recoger en un punto de recogida**: busca y elige el punto.
+
+   Elige cómo pagar (tarjeta, Bizum o transferencia; todos **simulados**) y pulsa «Pagar y confirmar».
+   Verás «Procesando el pago simulado…» un momento. Las unidades que compras quedan **reservadas**
+   para ti: el escaparate ya no las ofrece a otros compradores.
 
    ![Resumen de la compra antes de confirmar](../capturas/marketplace/05-confirmar.jpg)
 
 6. Verás el **número de pedido** (por ejemplo, PED-2042), el número de la **orden de envío** de
-   Logística y el total. Apunta el número de pedido: con él cualquiera puede seguir el envío sin
+   Logística, la dirección de entrega, el pago simulado y el total. Apunta el número de pedido: con él cualquiera puede seguir el envío sin
    cuenta. Pulsa «Seguir el pedido» o «Ver mis compras».
 
    ![Compra confirmada con el número de pedido y la orden de envío](../capturas/marketplace/06-compra-confirmada.jpg)
@@ -81,14 +89,19 @@ no la tienes, pide el alta (ver [Solicitar el alta como cliente](solicitar-alta.
 |---|---|---|
 | El botón «Añadir» está apagado y pone «Agotado» | No quedan unidades libres en el almacén | Elige otro artículo o vuelve más tarde |
 | «Revisa la compra: No hay unidades suficientes de …» | Otra persona ha comprado mientras tanto | Baja la cantidad en el carrito y vuelve a confirmar |
-| «Revisa la compra» en la dirección de entrega | Tu cuenta no tiene dirección de envío | Pide a amaSón que la añada a tu ficha de cliente |
+| «Completa la calle, el código postal, la localidad y la provincia» | Falta un dato de la dirección nueva | Rellénalo y vuelve a pulsar «Pagar y confirmar» |
+| «El código postal tiene 5 dígitos» | El código postal español no es válido | Corrígelo |
 | «Tu cuenta no tiene ficha de cliente» | La cuenta no está vinculada a una ficha de cliente | Pide a amaSón que la vincule |
 | Al pulsar «Continuar con la compra» vuelves a tu panel | Tu cuenta no es de cliente (por ejemplo, eres trabajador) | Entra con una cuenta de cliente |
 
 ## Preguntas frecuentes
 
-**¿Se cobra algo?** No. De momento el pago es de demostración (PI-112): no hay pasarela ni se pide
-tarjeta, y no se emite factura.
+**¿Se cobra algo?** No. De momento el pago es simulado (PI-112): eliges el método, pero no hay
+pasarela ni se piden datos de la tarjeta. La factura se emite igualmente para la demostración.
+
+**¿Qué pasa con las unidades que compro?** Quedan reservadas en el almacén en cuanto confirmas, así
+nadie más puede comprarlas. Se descuentan del almacén cuando el pedido sale y, si se cancela antes,
+vuelven a estar a la venta [PROVISIONAL · PI-120].
 
 **¿El pedido y el envío son lo mismo?** No (RN-22). El **pedido** recoge lo que compras y su precio;
 la **orden de envío** es el trabajo de Logística para llevártelo. Por eso la confirmación enseña los

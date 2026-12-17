@@ -315,6 +315,62 @@ pub async fn crear_direccion(
     Ok((id, direccion))
 }
 
+/// Dirección de un cliente con su uso (`facturacion`, `envio` o `recogida`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DireccionDeCliente {
+    pub id: u64,
+    pub tipo: String,
+    pub predeterminada: bool,
+    pub direccion: Direccion,
+}
+
+/// Direcciones guardadas de un cliente, primero las de envío y la predeterminada. Las usa el
+/// Marketplace para que el comprador elija dónde recibir su compra (RF-142).
+pub async fn direcciones_de_cliente(
+    conexion: &mut MySqlConnection,
+    cliente_id: u64,
+) -> Resultado<Vec<DireccionDeCliente>> {
+    let vinculos = repo::direcciones_de_cliente(conexion, cliente_id).await?;
+    let mut ids: Vec<u64> = vinculos.iter().map(|v| v.0).collect();
+    ids.dedup();
+    let datos = direcciones(conexion, &ids).await?;
+    let mut vistas: Vec<u64> = Vec::new();
+    let mut lista = Vec::new();
+    for (id, tipo, predeterminada) in vinculos {
+        // Una misma dirección puede estar para varios usos: se muestra una vez, con el primero.
+        if vistas.contains(&id) {
+            continue;
+        }
+        if let Some((_, d)) = datos.iter().find(|(i, _)| *i == id) {
+            vistas.push(id);
+            lista.push(DireccionDeCliente {
+                id,
+                tipo,
+                predeterminada,
+                direccion: d.clone(),
+            });
+        }
+    }
+    Ok(lista)
+}
+
+/// Comprueba una dirección nueva (PI-97), la guarda y la añade a las de envío del cliente. Con
+/// `predeterminada`, pasa a ser la de envío por defecto. Devuelve su identificador. La usa el
+/// Marketplace cuando el comprador escribe una dirección nueva al comprar (RF-142). No comprueba
+/// permisos ni apunta en la auditoría: lo hace el caso de uso que la llama.
+pub async fn anadir_direccion_de_envio(
+    conexion: &mut MySqlConnection,
+    cliente_id: u64,
+    datos: &DatosDireccion<'_>,
+    predeterminada: bool,
+    creado_por: u64,
+) -> Resultado<u64> {
+    let direccion = datos.comprobar()?;
+    let id = repo::crear_direccion(conexion, &direccion, creado_por).await?;
+    repo::vincular_direccion_de_envio(conexion, cliente_id, id, predeterminada).await?;
+    Ok(id)
+}
+
 /// Comprueba una dirección (PI-97) y sustituye con ella a la guardada. Devuelve cómo ha quedado.
 pub async fn modificar_direccion(
     conexion: &mut MySqlConnection,

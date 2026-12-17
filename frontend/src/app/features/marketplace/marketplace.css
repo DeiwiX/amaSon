@@ -52,3 +52,14 @@ dl.datos .grande { font-size: 20px; font-weight: 800; color: var(--navy); }
 .modo-entrega label { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; cursor: pointer; }
 .modo-entrega ~ app-selector-punto { margin-bottom: 18px; }
 .punto-elegido { display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 10px; background: #e3f5e9; color: #1d6b3a; }
+
+/* Dirección de entrega: guardadas o nueva (RF-142). */
+.direcciones { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 12px; }
+.direcciones .opcion { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; font-size: 14px; }
+.direcciones .opcion.elegida { border-color: var(--orange, #f08a24); background: #fff6ef; }
+.direcciones .opcion input { margin-top: 3px; }
+.etiqueta { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: #e3f5e9; color: #1d6b3a; font-size: 11px; font-weight: 700; }
+.grid-direccion { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 12px; margin: 0 0 16px; }
+.grid-direccion .ancha { grid-column: 1 / -1; }
+.grid-direccion .check { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; cursor: pointer; }
+@media (max-width: 720px) { .grid-direccion { grid-template-columns: minmax(0, 1fr); } }
