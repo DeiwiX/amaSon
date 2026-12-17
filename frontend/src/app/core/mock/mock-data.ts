@@ -40,6 +40,9 @@ export const MOCK_USERS: MockAccount[] = [
     roles: [{ rol: 'ALMACEN', departamento: 'ALM' }] },
   { id: '7', fullName: 'Laura Prueba Gómez', email: 'cliente@ejemplo.test', type: 'cliente', status: 'activo', superadmin: false, mustChangePassword: false,
     roles: [{ rol: 'CLIENTE', departamento: null }] },
+  // Cuenta del comercio del punto de recogida PUN-000001 (P-14): entra a «Mi punto».
+  { id: '8', fullName: 'Estanco Teatinos', email: 'comercio@ejemplo.test', type: 'comercio', status: 'activo', superadmin: false, mustChangePassword: false,
+    roles: [{ rol: 'COMERCIO', departamento: null }] },
 ];
 
 /** Roles del backend (migración ident_datos_iniciales). */
@@ -72,6 +75,7 @@ export const MOCK_MODULES = [
   { codigo: 'flota', nombre: 'Flota', version: 'simulado' },
   { codigo: 'almacen', nombre: 'Almacén e inventario', version: 'simulado' },
   { codigo: 'facturacion', nombre: 'Facturación y cobros', version: 'simulado' },
+  { codigo: 'puntos', nombre: 'Puntos de recogida', version: 'simulado' },
 ];
 
 export const MOCK_RECIPIENTS: Recipient[] = [

@@ -238,6 +238,29 @@ export const routes: Routes = [
     data: { permission: 'envios.ordenes_ver' },
     loadComponent: () => import('./features/logistica/orden.page').then((m) => m.OrdenPage),
   },
+  // ---- Puntos de recogida (RF-58, RF-63, P-14) ----
+  {
+    // Gestión de los puntos: datos, condiciones, horario, cuenta del comercio, activar, baja y eliminar.
+    path: 'puntos',
+    title: 'Puntos de recogida · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'puntos.puntos_ver' },
+    loadComponent: () => import('./features/puntos/puntos.page').then((m) => m.PuntosPage),
+  },
+  {
+    // Mi punto: lo que ve el comercio colaborador de su punto. Los paquetes (RF-64) llegarán con envíos.
+    path: 'mi-punto',
+    title: 'Mi punto · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'puntos.mi_punto_gestionar' },
+    loadComponent: () => import('./features/puntos/mi-punto.page').then((m) => m.MiPuntoPage),
+  },
+  {
+    // Público, sin sesión: puntos de recogida disponibles por código postal o localidad (RF-63). [PROPUESTA]
+    path: 'puntos-disponibles',
+    title: 'Puntos de recogida · amaSón',
+    loadComponent: () => import('./features/puntos/disponibles.page').then((m) => m.PuntosDisponiblesPage),
+  },
   { path: '', pathMatch: 'full', redirectTo: () => inject(AuthService).homeUrl() },
   { path: '**', redirectTo: '' },
 ];

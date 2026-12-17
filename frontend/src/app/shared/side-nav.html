@@ -19,6 +19,10 @@
     <a class="item" routerLink="/mi-vehiculo" routerLinkActive="current" ariaCurrentWhenActive="page" title="Mi vehículo">
       <app-icon name="van" /><span class="label">Mi vehículo</span></a>
   }
+  @if (auth.canUseMiPunto()) {
+    <a class="item" routerLink="/mi-punto" routerLinkActive="current" ariaCurrentWhenActive="page" title="Mi punto">
+      <app-icon name="pin" /><span class="label">Mi punto</span></a>
+  }
   @for (g of groups(); track g.id) {
     <span class="section label">{{ g.title }}</span>
     @for (m of g.items; track m.id) {
