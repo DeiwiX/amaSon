@@ -51,16 +51,27 @@ aplicación.
 |---|---|---|---|
 | `escritorio/amaSon-escritorio-instalador.exe` | `5ffec32` | 23,0 MB | `54242b0075bcbcd36331f5ec936548da58cf074f636b4e72a0720957fe10684c` |
 
-### Web y Android
+### Web
 
-Compilados el 16 dic 2026 desde `bddcd78` (main tras la PR 107: visor de documentos, flota y
-servidor en la red local). Llevan la dirección del equipo que los compila; si el servidor cambia de IP, se escribe a mano en la pantalla «Servidor».
-Para enseñar la compra, el servidor necesita los módulos `envios` y `marketplace` en
+Compilado el 17 dic 2026 desde `71b14a2` (main tras la PR 150: privilegios por carpeta en
+/documentos e inicio de sesión en ventana emergente sobre el carrito del Marketplace). Lleva la
+dirección del equipo que lo compila; si el servidor cambia de IP, se escribe a mano en la pantalla
+«Servidor». Para enseñar la compra, el servidor necesita los módulos `envios` y `marketplace` en
 `AMASON_MODULOS` y sus migraciones.
 
 | Fichero | Origen | Tamaño | SHA-256 |
 |---|---|---|---|
-| `web/amaSon-web.exe` | `bddcd78` | 15,1 MB | `79c3d85390738f954f11ff539b5e5479cea97f0d4cee69c18c45f273f9a7f603` |
+| `web/amaSon-web.exe` | `71b14a2` | 15,6 MB | `d06090927f3e650685307d6a367cd15a5c9c6a00a8f1ba4e470a0aff8e1c906e` |
+
+### Android
+
+Compilado el 16 dic 2026 desde `bddcd78` (main tras la PR 107: visor de documentos, flota y
+servidor en la red local). Lleva la dirección del equipo que lo compila; si el servidor cambia de
+IP, se escribe a mano en la pantalla «Servidor». Para enseñar la compra, el servidor necesita los
+módulos `envios` y `marketplace` en `AMASON_MODULOS` y sus migraciones.
+
+| Fichero | Origen | Tamaño | SHA-256 |
+|---|---|---|---|
 | `android/amaSon-android.apk` | `bddcd78` | 35,2 MB | `ea514b6877b6d09b198d667dee87443b8f2a4bbb87522a039a34bc1f5ad6b2a2` |
 
 ## Al actualizarlos a mano
