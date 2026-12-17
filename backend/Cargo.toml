@@ -16,6 +16,7 @@ nucleo = { path = "crates/nucleo" }
 api = { path = "crates/api" }
 sftp = { path = "crates/sftp" }
 pop3imap = { path = "crates/pop3imap" }
+simulador = { path = "crates/simulador" }
 # Módulos funcionales (los añade `cargo xtask nuevo-modulo`; no borrar la marca siguiente).
 ident = { path = "modulos/ident" }
 docs = { path = "modulos/docs" }
