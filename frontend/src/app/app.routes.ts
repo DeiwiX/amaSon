@@ -158,6 +158,14 @@ export const routes: Routes = [
     loadComponent: () => import('./features/flota/flota.page').then((m) => m.FlotaPage),
   },
   {
+    // Almacén (RF-30, RF-31, RF-114, RF-117): existencias, movimientos y alertas de existencias bajas.
+    path: 'almacen',
+    title: 'Almacén · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'almacen.existencias_ver' },
+    loadComponent: () => import('./features/almacen/almacen.page').then((m) => m.AlmacenPage),
+  },
+  {
     // Mi vehículo: la furgoneta que el repartidor lleva hoy y sus próximas asignaciones.
     path: 'mi-vehiculo',
     title: 'Mi vehículo · amaSón',
@@ -213,6 +221,23 @@ export const routes: Routes = [
     canActivate: [authGuard, permissionGuard],
     data: { permission: 'catalogo.articulos_ver' },
     loadComponent: () => import('./features/catalogo/articulos.page').then((m) => m.ArticulosPage),
+  },
+  {
+    // Tipos de impuesto (PI-104, RF-126): consulta con catalogo.articulos_ver; alta y cambios con
+    // catalogo.impuestos_gestionar (Administración y Contabilidad).
+    path: 'catalogo/impuestos',
+    title: 'Tipos de impuesto · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'catalogo.articulos_ver' },
+    loadComponent: () => import('./features/catalogo/impuestos.page').then((m) => m.ImpuestosPage),
+  },
+  {
+    // Configuración: parámetros del sistema; solo el superadministrador (§8.1 regla 7, P-07).
+    path: 'configuracion',
+    title: 'Configuración · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'ident.parametros_gestionar' },
+    loadComponent: () => import('./features/configuracion/configuracion.page').then((m) => m.ConfiguracionPage),
   },
   {
     // Bandeja de Logística: órdenes de envío del Marketplace (RF-143, RL2 §4). [PROPUESTA · RL2]

@@ -234,6 +234,18 @@ pub async fn rutas_del_dia(
     Ok(q.build_query_as::<FilaRuta>().fetch_all(conexion).await?)
 }
 
+/// Rutas en marcha: las que están en curso y las planificadas de ese día, por id.
+pub async fn rutas_en_marcha(
+    conexion: &mut MySqlConnection,
+    hoy: NaiveDate,
+) -> Resultado<Vec<FilaRuta>> {
+    let mut q = QueryBuilder::new(SELECT_RUTA);
+    q.push(" WHERE estado = 'en_curso' OR (estado = 'planificada' AND fecha = ")
+        .push_bind(hoy)
+        .push(") ORDER BY id");
+    Ok(q.build_query_as::<FilaRuta>().fetch_all(conexion).await?)
+}
+
 /// Rutas de un repartidor desde una fecha, de la más reciente a la más antigua.
 pub async fn rutas_de_repartidor(
     conexion: &mut MySqlConnection,
@@ -287,6 +299,50 @@ pub async fn cambiar_estado_ruta(
     .execute(conexion)
     .await?;
     Ok(())
+}
+
+/// Apunta desde dónde se inició una ruta (`panel`, `app_repartidor` o `sistema`, ADR-0023).
+pub async fn marcar_iniciada_desde(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    origen: &str,
+) -> Resultado<()> {
+    sqlx::query("UPDATE reparto_ruta SET iniciada_desde = ? WHERE id = ?")
+        .bind(origen)
+        .bind(id)
+        .execute(conexion)
+        .await?;
+    Ok(())
+}
+
+/// Ruta en marcha vista por el simulador (ADR-0023).
+#[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
+pub struct FilaRutaSimulable {
+    pub id: u64,
+    pub fecha: NaiveDate,
+    pub vehiculo_id: u64,
+    pub estado: String,
+    pub version: u32,
+    /// Quién la creó; nadie si la planificó el sistema (el simulador), no una persona.
+    pub creado_por: Option<u64>,
+    /// `panel`, `app_repartidor`, `sistema` o nada si no se ha iniciado (o es anterior).
+    pub iniciada_desde: Option<String>,
+}
+
+/// Rutas en curso y planificadas de `hoy`, por id, con lo que necesita el simulador.
+pub async fn rutas_para_simular(
+    conexion: &mut MySqlConnection,
+    hoy: NaiveDate,
+) -> Resultado<Vec<FilaRutaSimulable>> {
+    Ok(sqlx::query_as::<_, FilaRutaSimulable>(
+        "SELECT id, fecha, vehiculo_id, CAST(estado AS CHAR) AS estado, version, \
+         creado_por, CAST(iniciada_desde AS CHAR) AS iniciada_desde \
+         FROM reparto_ruta \
+         WHERE estado = 'en_curso' OR (estado = 'planificada' AND fecha = ?) ORDER BY id",
+    )
+    .bind(hoy)
+    .fetch_all(conexion)
+    .await?)
 }
 
 /// Sube la versión de una ruta y guarda su distancia y duración estimadas (RF-132).
@@ -348,6 +404,10 @@ pub struct NuevaParada<'a> {
     pub latitud: f64,
     pub longitud: f64,
     pub hora_estimada: Option<DateTime<Utc>>,
+    /// Añadida a mano por alguien (RF-132), con quién la añadió.
+    pub anadida_por: Option<u64>,
+    /// Se avisa pero se permite (RN-25, PI-108).
+    pub fuera_de_ruta: bool,
 }
 
 /// Crea una parada. Devuelve su id.
@@ -358,8 +418,8 @@ pub async fn crear_parada(
 ) -> Resultado<u64> {
     let r = sqlx::query(
         "INSERT INTO reparto_parada (ruta_id, orden, tipo, direccion_id, orden_id, latitud, \
-         longitud, hora_estimada, creado_en, creado_por) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(3), ?)",
+         longitud, hora_estimada, anadida_manualmente, anadida_por, fuera_de_ruta, creado_en, \
+         creado_por) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(3), ?)",
     )
     .bind(parada.ruta_id)
     .bind(parada.orden)
@@ -369,6 +429,9 @@ pub async fn crear_parada(
     .bind(parada.latitud)
     .bind(parada.longitud)
     .bind(parada.hora_estimada)
+    .bind(parada.anadida_por.is_some())
+    .bind(parada.anadida_por)
+    .bind(parada.fuera_de_ruta)
     .bind(creado_por)
     .execute(conexion)
     .await?;
@@ -544,6 +607,368 @@ pub async fn ultimo_intento_de_parada(
          ORDER BY id DESC LIMIT 1",
     )
     .bind(parada_id)
+    .fetch_optional(conexion)
+    .await?)
+}
+
+/// Deja libre el número de orden `desde` en una ruta: las paradas con ese número o mayor suben
+/// uno (en dos pasos, para no chocar con la clave única `(ruta_id, orden)`).
+pub async fn hacer_hueco(
+    conexion: &mut MySqlConnection,
+    ruta_id: u64,
+    desde: u16,
+) -> Resultado<()> {
+    sqlx::query("UPDATE reparto_parada SET orden = orden + 10000 WHERE ruta_id = ? AND orden >= ?")
+        .bind(ruta_id)
+        .bind(desde)
+        .execute(&mut *conexion)
+        .await?;
+    sqlx::query(
+        "UPDATE reparto_parada SET orden = orden - 9999 WHERE ruta_id = ? AND orden >= 10000",
+    )
+    .bind(ruta_id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+/// Cambia el número de orden de una parada (para moverla a mano). Usa un número libre
+/// intermedio para no chocar con la clave única.
+pub async fn mover_parada(
+    conexion: &mut MySqlConnection,
+    ruta_id: u64,
+    parada_id: u64,
+    desde: u16,
+    hasta: u16,
+) -> Resultado<()> {
+    sqlx::query("UPDATE reparto_parada SET orden = 0 WHERE id = ?")
+        .bind(parada_id)
+        .execute(&mut *conexion)
+        .await?;
+    if hasta < desde {
+        sqlx::query(
+            "UPDATE reparto_parada SET orden = orden + 10001 \
+             WHERE ruta_id = ? AND orden >= ? AND orden < ?",
+        )
+        .bind(ruta_id)
+        .bind(hasta)
+        .bind(desde)
+        .execute(&mut *conexion)
+        .await?;
+    } else {
+        sqlx::query(
+            "UPDATE reparto_parada SET orden = orden + 9999 \
+             WHERE ruta_id = ? AND orden > ? AND orden <= ?",
+        )
+        .bind(ruta_id)
+        .bind(desde)
+        .bind(hasta)
+        .execute(&mut *conexion)
+        .await?;
+    }
+    sqlx::query(
+        "UPDATE reparto_parada SET orden = orden - 10000 WHERE ruta_id = ? AND orden > 10000",
+    )
+    .bind(ruta_id)
+    .execute(&mut *conexion)
+    .await?;
+    sqlx::query("UPDATE reparto_parada SET orden = ? WHERE id = ?")
+        .bind(hasta)
+        .bind(parada_id)
+        .execute(conexion)
+        .await?;
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Decisiones pendientes (RN-25, PI-108)
+
+/// Decisión sobre una orden que no cabe en ninguna ruta sin quedar fuera de ruta.
+#[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
+pub struct FilaDecision {
+    pub id: u64,
+    pub orden_id: u64,
+    pub ruta_propuesta_id: Option<u64>,
+    pub coste_m: Option<u32>,
+    pub coste_pct: Option<f64>,
+    pub motivo: String,
+    pub estado: String,
+    pub resuelta_por: Option<u64>,
+    pub resuelta_en: Option<DateTime<Utc>>,
+    pub creado_en: DateTime<Utc>,
+}
+
+const SELECT_DECISION: &str = "SELECT id, orden_id, ruta_propuesta_id, coste_m, \
+     CAST(coste_pct AS DOUBLE) AS coste_pct, motivo, CAST(estado AS CHAR) AS estado, resuelta_por, \
+     resuelta_en, creado_en FROM reparto_decision";
+
+/// Crea una decisión pendiente. Devuelve su id.
+pub async fn crear_decision(
+    conexion: &mut MySqlConnection,
+    orden_id: u64,
+    ruta_propuesta_id: Option<u64>,
+    coste_m: Option<u32>,
+    coste_pct: Option<f64>,
+    motivo: &str,
+    creado_por: Option<u64>,
+) -> Resultado<u64> {
+    let r = sqlx::query(
+        "INSERT INTO reparto_decision (orden_id, ruta_propuesta_id, coste_m, coste_pct, motivo, \
+         creado_en, creado_por) VALUES (?, ?, ?, ?, ?, UTC_TIMESTAMP(3), ?)",
+    )
+    .bind(orden_id)
+    .bind(ruta_propuesta_id)
+    .bind(coste_m)
+    .bind(coste_pct.map(|p| p.min(999.99)))
+    .bind(motivo)
+    .bind(creado_por)
+    .execute(conexion)
+    .await?;
+    Ok(r.last_insert_id())
+}
+
+/// Decisiones, las pendientes primero y de la más antigua a la más reciente.
+pub async fn listar_decisiones(
+    conexion: &mut MySqlConnection,
+    solo_pendientes: bool,
+) -> Resultado<Vec<FilaDecision>> {
+    let mut q = QueryBuilder::new(SELECT_DECISION);
+    if solo_pendientes {
+        q.push(" WHERE estado = 'pendiente'");
+    }
+    q.push(" ORDER BY estado <> 'pendiente', creado_en, id LIMIT 200");
+    Ok(q.build_query_as::<FilaDecision>()
+        .fetch_all(conexion)
+        .await?)
+}
+
+/// Una decisión por id.
+pub async fn decision_por_id(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    bloquear: bool,
+) -> Resultado<Option<FilaDecision>> {
+    let mut q = QueryBuilder::new(SELECT_DECISION);
+    q.push(" WHERE id = ").push_bind(id);
+    if bloquear {
+        q.push(" FOR UPDATE");
+    }
+    Ok(q.build_query_as::<FilaDecision>()
+        .fetch_optional(conexion)
+        .await?)
+}
+
+/// Indica si una orden tiene ya una decisión pendiente.
+pub async fn decision_pendiente_de_orden(
+    conexion: &mut MySqlConnection,
+    orden_id: u64,
+) -> Resultado<bool> {
+    let (n,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM reparto_decision WHERE orden_id = ? AND estado = 'pendiente'",
+    )
+    .bind(orden_id)
+    .fetch_one(conexion)
+    .await?;
+    Ok(n > 0)
+}
+
+/// Resuelve una decisión (aceptada o pospuesta).
+pub async fn resolver_decision(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    estado: &str,
+    usuario_id: u64,
+) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE reparto_decision SET estado = ?, resuelta_por = ?, resuelta_en = UTC_TIMESTAMP(3), \
+         actualizado_en = UTC_TIMESTAMP(3), actualizado_por = ? WHERE id = ?",
+    )
+    .bind(estado)
+    .bind(usuario_id)
+    .bind(usuario_id)
+    .bind(id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Alertas (RF-41, RN-14) y posiciones (PI-35)
+
+/// Alerta de una ruta.
+#[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
+pub struct FilaAlerta {
+    pub id: u64,
+    pub ruta_id: u64,
+    pub tipo: String,
+    pub momento: DateTime<Utc>,
+    pub valor: Option<f64>,
+    pub clave_agrupacion: String,
+    pub estado: String,
+    pub atendida_por: Option<u64>,
+    pub atendida_en: Option<DateTime<Utc>>,
+}
+
+const SELECT_ALERTA: &str = "SELECT id, ruta_id, CAST(tipo AS CHAR) AS tipo, momento, \
+     CAST(valor AS DOUBLE) AS valor, clave_agrupacion, CAST(estado AS CHAR) AS estado, \
+     atendida_por, atendida_en FROM reparto_alerta";
+
+/// Última alerta de un tipo en una ruta.
+pub async fn ultima_alerta(
+    conexion: &mut MySqlConnection,
+    ruta_id: u64,
+    tipo: &str,
+) -> Resultado<Option<FilaAlerta>> {
+    let mut q = QueryBuilder::new(SELECT_ALERTA);
+    q.push(" WHERE ruta_id = ")
+        .push_bind(ruta_id)
+        .push(" AND tipo = ")
+        .push_bind(tipo)
+        .push(" ORDER BY id DESC LIMIT 1");
+    Ok(q.build_query_as::<FilaAlerta>()
+        .fetch_optional(conexion)
+        .await?)
+}
+
+/// Cuántas alertas de un tipo tiene una ruta (para la clave del episodio siguiente).
+pub async fn contar_alertas(
+    conexion: &mut MySqlConnection,
+    ruta_id: u64,
+    tipo: &str,
+) -> Resultado<u32> {
+    let (n,): (i64,) =
+        sqlx::query_as("SELECT COUNT(*) FROM reparto_alerta WHERE ruta_id = ? AND tipo = ?")
+            .bind(ruta_id)
+            .bind(tipo)
+            .fetch_one(conexion)
+            .await?;
+    Ok(u32::try_from(n).unwrap_or(u32::MAX))
+}
+
+/// Crea una alerta, o no hace nada si ese episodio (misma clave) ya la tiene. Devuelve su id si es
+/// nueva.
+pub async fn crear_alerta(
+    conexion: &mut MySqlConnection,
+    ruta_id: u64,
+    tipo: &str,
+    valor: Option<f64>,
+    clave: &str,
+) -> Resultado<Option<u64>> {
+    let r = sqlx::query(
+        "INSERT IGNORE INTO reparto_alerta (ruta_id, tipo, momento, valor, clave_agrupacion, creado_en) \
+         VALUES (?, ?, UTC_TIMESTAMP(3), ?, ?, UTC_TIMESTAMP(3))",
+    )
+    .bind(ruta_id)
+    .bind(tipo)
+    .bind(valor.map(|v| v.min(99_999_999.0)))
+    .bind(clave)
+    .execute(conexion)
+    .await?;
+    Ok((r.rows_affected() > 0).then(|| r.last_insert_id()))
+}
+
+/// Sube el valor de una alerta abierta si el nuevo es mayor (el desvío máximo del episodio).
+pub async fn subir_valor_alerta(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    valor: f64,
+) -> Resultado<()> {
+    sqlx::query("UPDATE reparto_alerta SET valor = GREATEST(COALESCE(valor, 0), ?) WHERE id = ?")
+        .bind(valor.min(99_999_999.0))
+        .bind(id)
+        .execute(conexion)
+        .await?;
+    Ok(())
+}
+
+/// Alertas, las abiertas primero y de la más reciente a la más antigua.
+pub async fn listar_alertas(
+    conexion: &mut MySqlConnection,
+    estado: Option<&str>,
+) -> Resultado<Vec<FilaAlerta>> {
+    let mut q = QueryBuilder::new(SELECT_ALERTA);
+    if let Some(e) = estado {
+        q.push(" WHERE estado = ").push_bind(e.to_string());
+    }
+    q.push(" ORDER BY estado = 'cerrada', id DESC LIMIT 200");
+    Ok(q.build_query_as::<FilaAlerta>().fetch_all(conexion).await?)
+}
+
+/// Una alerta por id.
+pub async fn alerta_por_id(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    bloquear: bool,
+) -> Resultado<Option<FilaAlerta>> {
+    let mut q = QueryBuilder::new(SELECT_ALERTA);
+    q.push(" WHERE id = ").push_bind(id);
+    if bloquear {
+        q.push(" FOR UPDATE");
+    }
+    Ok(q.build_query_as::<FilaAlerta>()
+        .fetch_optional(conexion)
+        .await?)
+}
+
+/// Marca una alerta como vista o cerrada por un usuario.
+pub async fn cambiar_estado_alerta(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    estado: &str,
+    usuario_id: u64,
+) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE reparto_alerta SET estado = ?, atendida_por = ?, atendida_en = UTC_TIMESTAMP(3), \
+         actualizado_en = UTC_TIMESTAMP(3), actualizado_por = ? WHERE id = ?",
+    )
+    .bind(estado)
+    .bind(usuario_id)
+    .bind(usuario_id)
+    .bind(id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+/// Guarda una posición de un vehículo (serie temporal: solo inserción; la misma marca de tiempo
+/// no se repite).
+#[allow(clippy::too_many_arguments)]
+pub async fn guardar_posicion(
+    conexion: &mut MySqlConnection,
+    vehiculo_id: u64,
+    momento: DateTime<Utc>,
+    ruta_id: Option<u64>,
+    latitud: f64,
+    longitud: f64,
+    velocidad_kmh: Option<f64>,
+    origen: &str,
+) -> Resultado<()> {
+    sqlx::query(
+        "INSERT IGNORE INTO reparto_posicion (vehiculo_id, momento, ruta_id, latitud, longitud, \
+         velocidad_kmh, origen) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(vehiculo_id)
+    .bind(momento)
+    .bind(ruta_id)
+    .bind(latitud)
+    .bind(longitud)
+    .bind(velocidad_kmh.map(|v| v.clamp(0.0, 9_999.0)))
+    .bind(origen)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+/// Última posición guardada de una ruta: `(momento, latitud, longitud)`.
+pub async fn ultima_posicion_de_ruta(
+    conexion: &mut MySqlConnection,
+    ruta_id: u64,
+) -> Resultado<Option<(DateTime<Utc>, f64, f64)>> {
+    Ok(sqlx::query_as(
+        "SELECT momento, CAST(latitud AS DOUBLE), CAST(longitud AS DOUBLE) FROM reparto_posicion \
+         WHERE ruta_id = ? ORDER BY momento DESC LIMIT 1",
+    )
+    .bind(ruta_id)
     .fetch_optional(conexion)
     .await?)
 }

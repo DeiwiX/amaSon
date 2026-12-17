@@ -213,6 +213,7 @@ pub(crate) async fn iniciar_en(
         ));
     }
     repo::cambiar_estado_ruta(conexion, ruta_id, "en_curso", usuario_id).await?;
+    repo::marcar_iniciada_desde(conexion, ruta_id, origen.como_texto()).await?;
     for p in repo::paradas_de_ruta(conexion, ruta_id).await? {
         if p.tipo != "entrega" || p.estado != "pendiente" {
             continue;
@@ -334,6 +335,8 @@ pub(crate) async fn registrar_intento_en(
                             latitud: parada.latitud.unwrap_or_default(),
                             longitud: parada.longitud.unwrap_or_default(),
                             hora_estimada: None,
+                            anadida_por: None,
+                            fuera_de_ruta: false,
                         },
                         usuario_id,
                     )
@@ -474,8 +477,8 @@ impl ServicioReparto {
     pub async fn rutas_del_dia(&self, actor: &Sujeto, fecha: NaiveDate) -> Resultado<Vec<Ruta>> {
         let mut conexion = self.pool.acquire().await?;
         let ctx = Contexto::leer(&mut conexion).await?;
-        if !ctx.puede(actor, permiso::RUTAS_VER) {
-            return Err(sin_permiso(permiso::RUTAS_VER));
+        if !ctx.ve_listado(actor, permiso::RUTAS_VER)? {
+            return Ok(Vec::new());
         }
         let mut rutas = Vec::new();
         for f in repo::rutas_del_dia(&mut conexion, fecha).await? {

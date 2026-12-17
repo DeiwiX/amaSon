@@ -11,7 +11,7 @@
 //! plan) o al día siguiente. La mercancía recogida al vendedor pasa por el centro y sale al día
 //! siguiente (plan §2.2).
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use chrono::{Duration, NaiveDate, Utc};
 use envios::interfaz::{self as envios_if, OrigenCambio, TipoOrden};
@@ -95,7 +95,7 @@ impl ServicioReparto {
 
 /// Coordenadas y zona de un código postal; la semilla separa las direcciones del mismo código
 /// postal (D-13).
-async fn situar(
+pub(crate) async fn situar(
     conexion: &mut MySqlConnection,
     codigo_postal: &str,
     semilla: u64,
@@ -111,7 +111,7 @@ async fn situar(
 }
 
 /// Peso en kilos de unos paquetes (sin peso, 1 kg cada uno).
-fn peso_kg(paquetes: &[(u64, Option<u32>)]) -> f64 {
+pub(crate) fn peso_kg(paquetes: &[(u64, Option<u32>)]) -> f64 {
     let total: f64 = paquetes
         .iter()
         .map(|(_, p)| p.map_or(PESO_DEFECTO_KG, |g| f64::from(g) / 1000.0))
@@ -149,6 +149,18 @@ pub async fn planificar_en(
     fecha: NaiveDate,
     usuario_id: Option<u64>,
 ) -> Resultado<ResumenPlanificacion> {
+    planificar_con(conexion, fecha, usuario_id, None).await
+}
+
+/// Como [`planificar_en`], pero si llega `solo`, únicamente con esas órdenes: el simulador
+/// planifica solo las creadas después de encenderlo, para no tocar los datos de la demo (D-08).
+pub(crate) async fn planificar_con(
+    conexion: &mut MySqlConnection,
+    fecha: NaiveDate,
+    usuario_id: Option<u64>,
+    solo: Option<&BTreeSet<u64>>,
+) -> Resultado<ResumenPlanificacion> {
+    let fuera = |orden_id: u64| solo.is_some_and(|s| !s.contains(&orden_id));
     if !repo::rutas_del_dia(conexion, fecha).await?.is_empty() {
         return Err(ErrorNucleo::Conflicto(
             "ese día ya tiene rutas planificadas".into(),
@@ -185,6 +197,9 @@ pub async fn planificar_en(
     // Entregas: paquetes listos en el centro, una parada por orden.
     let mut por_orden: HashMap<u64, Vec<(u64, Option<u32>)>> = HashMap::new();
     for p in envios_if::paquetes_listos(conexion, almacen_id).await? {
+        if fuera(p.orden_id) {
+            continue;
+        }
         por_orden
             .entry(p.orden_id)
             .or_default()
@@ -215,7 +230,7 @@ pub async fn planificar_en(
     // Recogidas en el vendedor o en el comprador (devoluciones), si no están ya en una ruta.
     let ya_en_ruta = repo::ordenes_con_parada_pendiente(conexion).await?;
     for orden_id in envios_if::ordenes_por_recoger(conexion).await? {
-        if ya_en_ruta.contains(&orden_id) {
+        if ya_en_ruta.contains(&orden_id) || fuera(orden_id) {
             continue;
         }
         let Some(destino) = envios_if::destino_de_orden(conexion, orden_id).await? else {
@@ -305,6 +320,8 @@ pub async fn planificar_en(
                     latitud: c.punto.latitud,
                     longitud: c.punto.longitud,
                     hora_estimada: Some(hora),
+                    anadida_por: None,
+                    fuera_de_ruta: false,
                 },
                 usuario_id,
             )

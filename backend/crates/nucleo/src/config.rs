@@ -266,6 +266,9 @@ pub struct Configuracion {
     /// `AMASON_CORS_ORIGENES`, ADR-0014). Vacío = CORS apagado. Por defecto, las aplicaciones
     /// Tauri ([`ORIGENES_APLICACION`]) y el ejecutable web ([`origenes_ejecutable_web`]).
     pub cors_origenes: Vec<String>,
+    /// Trae el simulador del reparto (`AMASON_SIMULADOR=si`, ADR-0023). Aunque lo traiga, arranca
+    /// apagado: se enciende desde «Tráfico» (`simulador.activo`). Por defecto, no.
+    pub simulador: bool,
 }
 
 /// Orígenes de las aplicaciones Tauri: `tauri://localhost` en macOS e iOS y
@@ -376,6 +379,17 @@ impl Configuracion {
             Some(_) => {
                 return Err(ErrorNucleo::validacion(
                     "AMASON_MIGRAR_AL_ARRANCAR",
+                    "debe ser si o no",
+                ));
+            }
+        };
+
+        let simulador = match leer("AMASON_SIMULADOR") {
+            None | Some("no" | "false" | "0") => false,
+            Some("si" | "true" | "1") => true,
+            Some(_) => {
+                return Err(ErrorNucleo::validacion(
+                    "AMASON_SIMULADOR",
                     "debe ser si o no",
                 ));
             }
@@ -630,6 +644,7 @@ impl Configuracion {
             cors_origenes,
             correo_externo,
             buzones,
+            simulador,
         })
     }
 }
@@ -850,6 +865,18 @@ mod pruebas {
         assert_eq!(c.modulos_activos, vec!["identidad", "correo"]);
         assert_eq!(c.formato_registro, FormatoRegistro::Json);
         assert!(!c.migrar_al_arrancar);
+        assert!(!c.simulador);
+    }
+
+    #[test]
+    fn simulador_del_reparto() {
+        let base = ("AMASON_BD_URL", "mysql://u:p@h/db");
+        let c = Configuracion::desde_mapa(&mapa(&[base, ("AMASON_SIMULADOR", "si")]))
+            .expect("configuración válida");
+        assert!(c.simulador);
+        let e = Configuracion::desde_mapa(&mapa(&[base, ("AMASON_SIMULADOR", "quizá")]))
+            .expect_err("valor no válido");
+        assert!(e.to_string().contains("AMASON_SIMULADOR"));
     }
 
     #[test]
