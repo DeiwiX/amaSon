@@ -46,25 +46,18 @@ pub async fn atender_cancelacion(
             continue;
         };
         rutas::recalcular(conexion, &ruta, None).await?;
-        let usuario = rrhh::interfaz::empleado(conexion, ruta.repartidor_id)
-            .await?
-            .and_then(|e| e.usuario_id);
-        if let Some(usuario_id) = usuario {
-            let cuerpo = format!(
-                "La orden {codigo} se ha cancelado: no la entregues y devuélvela al centro al acabar la ruta."
-            );
-            let aviso = notif::interfaz::NuevoAviso::new(EVENTO_CANCELACION, "Entrega cancelada")
-                .critico()
-                .con_cuerpo(&cuerpo)
-                .sobre("reparto_ruta", ruta_id)
-                .con_confirmacion();
-            // [PROVISIONAL · RF-139] texto en el código hasta que haya contenidos en la BD.
-            notif::interfaz::avisar(
-                conexion,
-                &notif::interfaz::Destino::Usuario(usuario_id),
-                &aviso,
-            )
-            .await?;
+        let cuerpo = format!(
+            "La orden {codigo} se ha cancelado: no la entregues y devuélvela al centro al acabar la ruta."
+        );
+        if let Some(usuario_id) = crate::servicio::avisar_repartidor(
+            conexion,
+            &ruta,
+            EVENTO_CANCELACION,
+            "Entrega cancelada",
+            &cuerpo,
+        )
+        .await?
+        {
             avisados.push(usuario_id);
         }
     }
@@ -117,4 +110,30 @@ impl crate::servicio::ServicioReparto {
         tx.commit().await?;
         Ok(avisados)
     }
+}
+
+/// Mete una orden recién preparada en las rutas de hoy en marcha o deja una decisión pendiente
+/// (§2.4 del plan, RN-25, PI-108). Para el simulador.
+pub async fn insertar_orden(
+    conexion: &mut MySqlConnection,
+    orden_id: u64,
+) -> Resultado<crate::insercion::ResultadoInsercion> {
+    crate::insercion::insertar_orden_en(conexion, orden_id, None).await
+}
+
+/// Posición de una ruta en curso (simulador): la guarda si `guardar` (PI-35) y comprueba el
+/// desvío (RF-41). Devuelve la alerta si se abre una nueva.
+pub async fn registrar_posicion(
+    conexion: &mut MySqlConnection,
+    ruta_id: u64,
+    punto: Punto,
+    guardar: bool,
+) -> Resultado<Option<u64>> {
+    let ruta = repo::ruta_por_id(conexion, ruta_id, false)
+        .await?
+        .ok_or_else(|| ErrorNucleo::NoEncontrado("ruta".into()))?;
+    if ruta.estado != "en_curso" {
+        return Ok(None);
+    }
+    crate::alertas::posicion_en(conexion, &ruta, punto, None, "simulacion", guardar).await
 }

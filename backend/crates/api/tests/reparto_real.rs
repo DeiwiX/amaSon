@@ -35,6 +35,21 @@ async fn limpiar(e: &Entorno) {
             empleados.as_str(),
         ),
         (
+            "DELETE a FROM reparto_alerta a JOIN reparto_ruta r ON r.id = a.ruta_id \
+             JOIN flota_vehiculo v ON v.id = r.vehiculo_id WHERE v.matricula = ?",
+            MATRICULA,
+        ),
+        (
+            "DELETE d FROM reparto_decision d JOIN reparto_ruta r ON r.id = d.ruta_propuesta_id \
+             JOIN flota_vehiculo v ON v.id = r.vehiculo_id WHERE v.matricula = ?",
+            MATRICULA,
+        ),
+        (
+            "DELETE p FROM reparto_posicion p JOIN flota_vehiculo v ON v.id = p.vehiculo_id \
+             WHERE v.matricula = ?",
+            MATRICULA,
+        ),
+        (
             "DELETE i FROM reparto_intento i JOIN reparto_parada p ON p.id = i.parada_id \
              JOIN reparto_ruta r ON r.id = p.ruta_id JOIN flota_vehiculo v ON v.id = r.vehiculo_id \
              WHERE v.matricula = ?",
@@ -90,6 +105,12 @@ async fn limpiar(e: &Entorno) {
     .expect("zonas de Málaga");
     // Órdenes, envíos y paquetes de los pedidos de la prueba.
     for (sql, patron) in [
+        (
+            "DELETE d FROM reparto_decision d JOIN envios_orden o ON o.id = d.orden_id \
+             JOIN pedidos_pedido p ON p.id = o.pedido_id \
+             JOIN terceros_cliente c ON c.id = p.cliente_id WHERE c.email LIKE ?",
+            externo.as_str(),
+        ),
         (
             "DELETE x FROM envios_evento x JOIN envios_paquete q ON q.id = x.paquete_id \
              JOIN envios_envio e ON e.id = q.envio_id JOIN envios_orden o ON o.id = e.orden_id \
@@ -707,6 +728,228 @@ async fn reparto_del_dia_por_http() {
     assert_eq!(r.status, StatusCode::CONFLICT);
     assert_eq!(estado_orden(&e, de_ana).await, "en_reparto");
 
+    // --- Envíos nuevos a mitad de ruta (§2.4, PI-108): uno junto al centro entra solo; otro de
+    // otra zona queda pendiente de decidir y se acepta a mano, fuera de ruta (RN-25).
+    let linea_cerca = format!("{CALLE} 5");
+    let linea_lejos = format!("{CALLE} 6");
+    let mut tx = e.pool.begin().await.expect("transacción");
+    let cerca = interfaz::crear_orden(
+        &mut tx,
+        &NuevaOrden {
+            destino: destino("Vecina del Centro", &linea_cerca, "29001"),
+            ..base.clone()
+        },
+        usuario_ana,
+    )
+    .await
+    .expect("orden cercana")
+    .id;
+    let de_otra_zona = interfaz::crear_orden(
+        &mut tx,
+        &NuevaOrden {
+            destino: destino("Vecino del Este", &linea_lejos, "29018"),
+            ..base.clone()
+        },
+        usuario_ana,
+    )
+    .await
+    .expect("orden de otra zona")
+    .id;
+    let mut resultados = Vec::new();
+    for orden in [cerca, de_otra_zona] {
+        interfaz::avanzar(
+            &mut tx,
+            orden,
+            interfaz::Estado::EnPreparacion,
+            interfaz::OrigenCambio::Sistema,
+            None,
+            None,
+        )
+        .await
+        .expect("a preparación");
+        interfaz::marcar_preparada(&mut tx, orden)
+            .await
+            .expect("preparada");
+        resultados.push(
+            reparto::interfaz::insertar_orden(&mut tx, orden)
+                .await
+                .expect("inserción"),
+        );
+    }
+    tx.commit().await.expect("confirma");
+    assert!(
+        matches!(
+            resultados[0],
+            reparto::insercion::ResultadoInsercion::Insertada {
+                fuera_de_ruta: false,
+                ..
+            }
+        ),
+        "{:?}",
+        resultados[0]
+    );
+    assert_eq!(estado_orden(&e, cerca).await, "en_reparto");
+    let reparto::insercion::ResultadoInsercion::Pendiente { decision_id } = resultados[1] else {
+        panic!("se esperaba una decisión pendiente: {:?}", resultados[1]);
+    };
+    let decisiones = "/api/v1/reparto/decisiones";
+    let r = e.pedir(Method::GET, decisiones, Some(&ventas), None).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    let r = e
+        .pedir(Method::GET, decisiones, Some(&logistica), None)
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert!(
+        r.cuerpo
+            .as_array()
+            .expect("lista")
+            .iter()
+            .any(|d| d["id"] == decision_id.to_string().as_str()
+                && d["ruta_propuesta_id"] == ruta.as_str())
+    );
+    let r = e
+        .pedir(
+            Method::POST,
+            &format!("{decisiones}/{decision_id}/aceptar"),
+            Some(&logistica),
+            Some(json!({})),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["fuera_de_ruta"], true);
+    assert_eq!(estado_orden(&e, de_otra_zona).await, "en_reparto");
+    let r = e
+        .pedir(
+            Method::POST,
+            &format!("{decisiones}/{decision_id}/posponer"),
+            Some(&logistica),
+            None,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.cuerpo);
+    // Añadirla otra vez a mano: ya tiene parada (409).
+    let r = e
+        .pedir(
+            Method::POST,
+            &format!("{ficha_ruta}/paradas"),
+            Some(&logistica),
+            Some(json!({ "orden_id": de_otra_zona.to_string() })),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.cuerpo);
+
+    // --- Mover una parada (RF-132): la última pasa a ser la primera pendiente.
+    let r = e
+        .pedir(Method::GET, &ficha_ruta, Some(&logistica), None)
+        .await;
+    let pendientes: Vec<(String, u64)> = r.cuerpo["paradas"]
+        .as_array()
+        .expect("paradas")
+        .iter()
+        .filter(|p| p["estado"] == "pendiente")
+        .map(|p| {
+            (
+                p["id"].as_str().expect("id").to_string(),
+                p["orden"].as_u64().expect("orden"),
+            )
+        })
+        .collect();
+    let (ultima, _) = pendientes.last().expect("última").clone();
+    let primera = pendientes[0].1;
+    let r = e
+        .pedir(
+            Method::PATCH,
+            &format!("/api/v1/reparto/paradas/{ultima}"),
+            Some(&logistica),
+            Some(json!({ "orden": primera })),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert!(
+        r.cuerpo["paradas"]
+            .as_array()
+            .expect("paradas")
+            .iter()
+            .any(|p| p["id"] == ultima.as_str() && p["orden"] == primera)
+    );
+    let r = e
+        .pedir(
+            Method::PATCH,
+            &format!("/api/v1/reparto/paradas/{ultima}"),
+            Some(&logistica),
+            Some(json!({ "orden": 999 })),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.cuerpo);
+
+    // --- Posiciones y alertas (RF-41, PI-36): a 8 km al norte, desvío; la segunda vez el mismo
+    // episodio; Luis no envía posiciones (403).
+    let posiciones = "/api/v1/reparto/posiciones";
+    let lejos = json!({ "ruta_id": ruta, "latitud": 36.80, "longitud": -4.42 });
+    let r = e
+        .pedir(Method::POST, posiciones, Some(&luis), Some(lejos.clone()))
+        .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.cuerpo);
+    let r = e
+        .pedir(
+            Method::POST,
+            posiciones,
+            Some(&reparte),
+            Some(lejos.clone()),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.cuerpo);
+    let alerta = r.cuerpo["alerta_id"].as_str().expect("alerta").to_string();
+    let r = e
+        .pedir(Method::POST, posiciones, Some(&reparte), Some(lejos))
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.cuerpo);
+    assert!(r.cuerpo["alerta_id"].is_null());
+    let alertas = "/api/v1/reparto/alertas";
+    let r = e.pedir(Method::GET, alertas, Some(&ventas), None).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    let r = e
+        .pedir(
+            Method::GET,
+            &format!("{alertas}?estado=abierta"),
+            Some(&logistica),
+            None,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    let tipos: Vec<&str> = r
+        .cuerpo
+        .as_array()
+        .expect("lista")
+        .iter()
+        .filter(|a| a["ruta_id"] == ruta.as_str())
+        .map(|a| a["tipo"].as_str().expect("tipo"))
+        .collect();
+    assert!(
+        tipos.contains(&"desviacion") && tipos.contains(&"fuera_de_ruta"),
+        "{tipos:?}"
+    );
+    let r = e
+        .pedir(
+            Method::POST,
+            &format!("{alertas}/{alerta}/cerrar"),
+            Some(&logistica),
+            None,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["estado"], "cerrada");
+    assert!(r.cuerpo["valor"].as_f64().expect("km") > 5.0);
+    let r = e
+        .pedir(
+            Method::POST,
+            &format!("{alertas}/{alerta}/ver"),
+            Some(&logistica),
+            None,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+
     // --- Primer intento: ausente → otra vez al final de la ruta (D-15); resultado raro, 422.
     let intento = |parada: &str| format!("/api/v1/reparto/paradas/{parada}/intentos");
     let r = e
@@ -728,7 +971,7 @@ async fn reparto_del_dia_por_http() {
         .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
     let paradas = r.cuerpo["paradas"].as_array().expect("paradas").clone();
-    assert_eq!(paradas.len(), 4);
+    assert_eq!(paradas.len(), 6);
     let segunda = paradas
         .iter()
         .filter(|p| p["orden_id"] == de_ana.to_string().as_str())

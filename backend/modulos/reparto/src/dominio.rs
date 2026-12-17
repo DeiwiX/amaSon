@@ -292,6 +292,89 @@ pub fn horas_estimadas(
     horas
 }
 
+/// Distancia en metros de un punto al tramo recto entre `a` y `b` (proyección local
+/// equirrectangular, suficiente para unos pocos kilómetros). Sirve para el desvío respecto a la
+/// ruta (RF-41, PI-36).
+pub fn distancia_a_tramo_m(p: Punto, a: Punto, b: Punto) -> f64 {
+    let coseno = a.latitud.to_radians().cos();
+    let xy = |q: Punto| {
+        (
+            (q.longitud - a.longitud).to_radians() * coseno * RADIO_TIERRA_M,
+            (q.latitud - a.latitud).to_radians() * RADIO_TIERRA_M,
+        )
+    };
+    let (px, py) = xy(p);
+    let (bx, by) = xy(b);
+    let largo2 = bx * bx + by * by;
+    let t = if largo2 == 0.0 {
+        0.0
+    } else {
+        ((px * bx + py * by) / largo2).clamp(0.0, 1.0)
+    };
+    let (dx, dy) = (px - t * bx, py - t * by);
+    (dx * dx + dy * dy).sqrt()
+}
+
+/// Mejor hueco para meter una parada nueva entre las pendientes de una ruta (inserción más
+/// barata, §2.4 del plan). La ruta va de `desde` (la última parada hecha o el almacén) por las
+/// `pendientes` y vuelve al `almacen`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Insercion {
+    /// Posición entre las pendientes (0 = antes de la primera).
+    pub posicion: usize,
+    /// Metros que añade.
+    pub coste_m: f64,
+    /// Porcentaje que añade sobre lo que le queda a la ruta.
+    pub coste_pct: f64,
+}
+
+pub fn mejor_insercion(
+    desde: Punto,
+    pendientes: &[Punto],
+    almacen: Punto,
+    nueva: Punto,
+    enrutador: &dyn Enrutador,
+) -> Insercion {
+    let d = |a: Punto, b: Punto| enrutador.distancia_m(a, b);
+    let mut puntos = Vec::with_capacity(pendientes.len() + 2);
+    puntos.push(desde);
+    puntos.extend_from_slice(pendientes);
+    puntos.push(almacen);
+    let base: f64 = puntos.windows(2).map(|w| d(w[0], w[1])).sum();
+    let mut mejor = Insercion {
+        posicion: 0,
+        coste_m: f64::INFINITY,
+        coste_pct: f64::INFINITY,
+    };
+    for i in 0..puntos.len() - 1 {
+        let coste = d(puntos[i], nueva) + d(nueva, puntos[i + 1]) - d(puntos[i], puntos[i + 1]);
+        if coste < mejor.coste_m - 1e-9 {
+            mejor.posicion = i;
+            mejor.coste_m = coste.max(0.0);
+        }
+    }
+    mejor.coste_pct = if base > 0.0 {
+        mejor.coste_m / base * 100.0
+    } else {
+        0.0
+    };
+    mejor
+}
+
+/// Una parada queda fuera de ruta si cae fuera de la zona de la ruta o si alarga el recorrido más
+/// de `max_pct` por ciento o de `max_km` kilómetros (PI-108; parámetros `reparto.fuera_ruta_pct`
+/// y `reparto.fuera_ruta_km`). Sin zona en la ruta o en la parada, solo cuenta lo que alarga.
+pub fn fuera_de_ruta(
+    insercion: &Insercion,
+    zona_ruta: Option<u64>,
+    zona_parada: Option<u64>,
+    max_pct: f64,
+    max_km: f64,
+) -> bool {
+    let otra_zona = matches!((zona_ruta, zona_parada), (Some(r), Some(p)) if r != p);
+    otra_zona || insercion.coste_pct > max_pct || insercion.coste_m > max_km * 1000.0
+}
+
 /// Hora de un parámetro `HH:MM` (`reparto.hora_salida`…), o `None` si no tiene esa forma.
 pub fn hora_de_parametro(texto: &str) -> Option<NaiveTime> {
     NaiveTime::parse_from_str(texto.trim(), "%H:%M").ok()
@@ -560,6 +643,46 @@ mod pruebas {
             ultimo_domingo(2026, 10),
             NaiveDate::from_ymd_opt(2026, 10, 25).expect("f")
         );
+    }
+
+    #[test]
+    fn desvio_respecto_al_tramo() {
+        let a = malaga();
+        let b = Punto::new(36.7213, -4.3214); // ~9 km al este
+        let encima = Punto::new(36.7213, -4.3700);
+        assert!(distancia_a_tramo_m(encima, a, b) < 1.0);
+        let al_norte = Punto::new(36.7213 + 1_000.0 / 111_195.0, -4.3700);
+        assert!((distancia_a_tramo_m(al_norte, a, b) - 1_000.0).abs() < 5.0);
+        // Más allá de un extremo cuenta la distancia a ese extremo.
+        let detras = Punto::new(36.7213, -4.4314);
+        let d = distancia_a_tramo_m(detras, a, b);
+        assert!((d - distancia_recta_m(detras, a)).abs() < 5.0, "{d}");
+        assert_eq!(distancia_a_tramo_m(a, a, a), 0.0);
+    }
+
+    #[test]
+    fn insercion_mas_barata_y_fuera_de_ruta() {
+        let e = LineaRecta::new(1.0, 25.0);
+        let almacen = malaga();
+        let p1 = Punto::new(36.7213, -4.40);
+        let p2 = Punto::new(36.7213, -4.38);
+        // Entre las dos paradas, de camino (a la ida o a la vuelta): casi no alarga.
+        let de_camino = Punto::new(36.7215, -4.39);
+        let i = mejor_insercion(almacen, &[p1, p2], almacen, de_camino, &e);
+        assert!(i.posicion >= 1, "{i:?}");
+        assert!(i.coste_m < 100.0, "{}", i.coste_m);
+        assert!(!fuera_de_ruta(&i, Some(1), Some(1), 15.0, 5.0));
+        // Lejos, al norte: alarga mucho.
+        let lejos = Punto::new(36.80, -4.39);
+        let i = mejor_insercion(almacen, &[p1, p2], almacen, lejos, &e);
+        assert!(i.coste_pct > 15.0);
+        assert!(fuera_de_ruta(&i, None, None, 15.0, 5.0));
+        // De camino pero de otra zona: fuera de ruta.
+        let i = mejor_insercion(almacen, &[p1, p2], almacen, de_camino, &e);
+        assert!(fuera_de_ruta(&i, Some(1), Some(2), 15.0, 5.0));
+        // Ruta vacía: el primer hueco.
+        let i = mejor_insercion(almacen, &[], almacen, p1, &e);
+        assert_eq!(i.posicion, 0);
     }
 
     #[test]

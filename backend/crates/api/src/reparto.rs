@@ -1,6 +1,7 @@
 //! Rutas HTTP de `reparto` (propuesta, ADR-0010): zonas, planificación del día, rutas con sus
-//! paradas, acciones de la ruta (iniciar, intento, cerrar), «Mis rutas» y el seguimiento del
-//! cliente con sesión (ADR-0023).
+//! paradas, acciones de la ruta (iniciar, intento, cerrar), «Mis rutas», el seguimiento del
+//! cliente con sesión, paradas añadidas y movidas a mano, decisiones pendientes, alertas y
+//! posiciones (ADR-0023).
 //!
 //! Las reglas (quién puede, planificador, estados, auditoría) están en el módulo [`reparto`];
 //! aquí solo se valida el formato y se traduce el resultado. Los identificadores van como texto;
@@ -12,6 +13,8 @@ use axum::routing::{get, patch, post};
 use axum::{Json, Router};
 use chrono::{DateTime, NaiveDate, Utc};
 use nucleo::ErrorNucleo;
+use reparto::alertas::Alerta;
+use reparto::insercion::{Decision, ParadaAnadida};
 use reparto::planificacion::ResumenPlanificacion;
 use reparto::rutas::{Parada, Ruta, SeguimientoCliente};
 use reparto::servicio::ServicioReparto;
@@ -41,6 +44,15 @@ pub fn rutas() -> Router<EstadoApp> {
         .route("/paradas/{id}/intentos", post(registrar_intento))
         .route("/mis-rutas", get(mis_rutas))
         .route("/seguimiento/{numero}", get(seguimiento))
+        .route("/rutas/{id}/paradas", post(anadir_parada))
+        .route("/paradas/{id}", patch(mover_parada))
+        .route("/decisiones", get(listar_decisiones))
+        .route("/decisiones/{id}/aceptar", post(aceptar_decision))
+        .route("/decisiones/{id}/posponer", post(posponer_decision))
+        .route("/alertas", get(listar_alertas))
+        .route("/alertas/{id}/ver", post(ver_alerta))
+        .route("/alertas/{id}/cerrar", post(cerrar_alerta))
+        .route("/posiciones", post(registrar_posicion))
 }
 
 fn servicio(estado: &EstadoApp) -> ServicioReparto {
@@ -649,4 +661,437 @@ pub async fn seguimiento(
         .seguimiento_cliente(&actual.sesion.sujeto, &numero)
         .await?;
     Ok(Json(s.into()))
+}
+
+// ---------------------------------------------------------------------------------------------
+// Paradas a mano y decisiones (RF-132, RN-25, PI-108)
+// ---------------------------------------------------------------------------------------------
+
+fn id_campo(campo: &str, texto: &str) -> Result<u64, ErrorApi> {
+    texto.trim().parse().map_err(|_| {
+        ErrorApi(ErrorNucleo::validacion(
+            campo,
+            "debe ser un identificador numérico",
+        ))
+    })
+}
+
+/// Orden que se añade a una ruta.
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+pub struct NuevaParadaApi {
+    pub orden_id: String,
+}
+
+/// Ruta tras añadir una parada; `fuera_de_ruta` si se avisa pero se permite (RN-25).
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct ParadaAnadidaApi {
+    pub ruta: RutaApi,
+    pub fuera_de_ruta: bool,
+}
+
+impl From<ParadaAnadida> for ParadaAnadidaApi {
+    fn from(p: ParadaAnadida) -> Self {
+        Self {
+            ruta: p.ruta.into(),
+            fuera_de_ruta: p.fuera_de_ruta,
+        }
+    }
+}
+
+/// Añade a mano la parada de una orden lista (o por recoger) a una ruta planificada o en curso,
+/// en el hueco que menos la alarga (permiso `reparto.rutas_modificar`, RF-132). Si queda fuera
+/// de ruta se avisa sin impedirlo (RN-25).
+#[utoipa::path(
+    post,
+    path = "/api/v1/reparto/rutas/{id}/paradas",
+    tag = "reparto",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("id" = String, Path, description = "Identificador de la ruta")),
+    request_body = NuevaParadaApi,
+    responses(
+        (status = 201, description = "Parada añadida", body = ParadaAnadidaApi),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "No existe la ruta o la orden", body = crate::error::Problema),
+        (status = 409, description = "La ruta está cerrada o la orden no está lista", body = crate::error::Problema),
+        (status = 422, description = "Datos no válidos", body = crate::error::Problema)
+    )
+)]
+pub async fn anadir_parada(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(id): Path<String>,
+    Cuerpo(c): Cuerpo<NuevaParadaApi>,
+) -> Result<(StatusCode, Json<ParadaAnadidaApi>), ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let ruta = id_de(&id, "ruta")?;
+    let orden = id_campo("orden_id", &c.orden_id)?;
+    let r = servicio(&estado)
+        .anadir_parada(&actual.sesion.sujeto, ruta, orden)
+        .await?;
+    Ok((StatusCode::CREATED, Json(r.into())))
+}
+
+/// Nueva posición de una parada pendiente en su ruta.
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+pub struct MoverParadaApi {
+    /// Número de orden de otra parada pendiente de la misma ruta.
+    pub orden: u16,
+}
+
+/// Mueve una parada pendiente a otra posición de su ruta y avisa al repartidor (permiso
+/// `reparto.rutas_modificar`, RF-132, PI-107).
+#[utoipa::path(
+    patch,
+    path = "/api/v1/reparto/paradas/{id}",
+    tag = "reparto",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("id" = String, Path, description = "Identificador de la parada")),
+    request_body = MoverParadaApi,
+    responses(
+        (status = 200, description = "Ruta al día", body = RutaApi),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "No existe", body = crate::error::Problema),
+        (status = 409, description = "La parada no está pendiente o la ruta está cerrada", body = crate::error::Problema),
+        (status = 422, description = "Posición no válida", body = crate::error::Problema)
+    )
+)]
+pub async fn mover_parada(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(id): Path<String>,
+    Cuerpo(c): Cuerpo<MoverParadaApi>,
+) -> Result<Json<RutaApi>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let id = id_de(&id, "parada")?;
+    let ruta = servicio(&estado)
+        .mover_parada(&actual.sesion.sujeto, id, c.orden)
+        .await?;
+    Ok(Json(ruta.into()))
+}
+
+/// Envío que no cabe en ninguna ruta en marcha sin quedar fuera de ruta (RN-25, PI-108).
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct DecisionApi {
+    pub id: String,
+    pub orden_id: String,
+    pub orden_codigo: Option<String>,
+    /// La ruta que menos se alarga.
+    pub ruta_propuesta_id: Option<String>,
+    pub coste_m: Option<u32>,
+    pub coste_pct: Option<f64>,
+    pub motivo: String,
+    /// `pendiente`, `aceptada` o `pospuesta`.
+    pub estado: String,
+    #[schema(value_type = String, format = DateTime)]
+    pub creada_en: DateTime<Utc>,
+}
+
+impl From<Decision> for DecisionApi {
+    fn from(d: Decision) -> Self {
+        Self {
+            id: d.id.to_string(),
+            orden_id: d.orden_id.to_string(),
+            orden_codigo: d.orden_codigo,
+            ruta_propuesta_id: d.ruta_propuesta_id.map(|i| i.to_string()),
+            coste_m: d.coste_m,
+            coste_pct: d.coste_pct,
+            motivo: d.motivo,
+            estado: d.estado,
+            creada_en: d.creada_en,
+        }
+    }
+}
+
+/// Filtro de las decisiones.
+#[derive(Debug, Clone, Default, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ConsultaDecisiones {
+    /// `true` para ver también las resueltas (las 200 más recientes).
+    pub todas: Option<bool>,
+}
+
+/// Decisiones pendientes (o todas) (permiso `reparto.rutas_ver`).
+#[utoipa::path(
+    get,
+    path = "/api/v1/reparto/decisiones",
+    tag = "reparto",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(ConsultaDecisiones),
+    responses(
+        (status = 200, description = "Decisiones", body = Vec<DecisionApi>),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema)
+    )
+)]
+pub async fn listar_decisiones(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Consulta(c): Consulta<ConsultaDecisiones>,
+) -> Result<Json<Vec<DecisionApi>>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let lista = servicio(&estado)
+        .listar_decisiones(&actual.sesion.sujeto, !c.todas.unwrap_or(false))
+        .await?;
+    Ok(Json(lista.into_iter().map(Into::into).collect()))
+}
+
+/// Ruta en la que se acepta un envío pendiente.
+#[derive(Debug, Clone, Default, Deserialize, ToSchema)]
+pub struct AceptarDecisionApi {
+    /// Sin ella, la ruta propuesta.
+    pub ruta_id: Option<String>,
+}
+
+/// Acepta un envío pendiente en una ruta, aunque quede fuera de ruta (permiso
+/// `reparto.rutas_modificar`, RN-25).
+#[utoipa::path(
+    post,
+    path = "/api/v1/reparto/decisiones/{id}/aceptar",
+    tag = "reparto",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("id" = String, Path, description = "Identificador de la decisión")),
+    request_body = AceptarDecisionApi,
+    responses(
+        (status = 200, description = "Envío metido en la ruta", body = ParadaAnadidaApi),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "No existe", body = crate::error::Problema),
+        (status = 409, description = "Ya está resuelta, la ruta está cerrada o la orden ya no está lista", body = crate::error::Problema),
+        (status = 422, description = "Falta la ruta", body = crate::error::Problema)
+    )
+)]
+pub async fn aceptar_decision(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(id): Path<String>,
+    Cuerpo(c): Cuerpo<AceptarDecisionApi>,
+) -> Result<Json<ParadaAnadidaApi>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let id = id_de(&id, "decisión")?;
+    let ruta = c
+        .ruta_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .map(|t| id_campo("ruta_id", t))
+        .transpose()?;
+    let r = servicio(&estado)
+        .aceptar_decision(&actual.sesion.sujeto, id, ruta)
+        .await?;
+    Ok(Json(r.into()))
+}
+
+/// Pasa un envío pendiente al día siguiente (permiso `reparto.rutas_modificar`).
+#[utoipa::path(
+    post,
+    path = "/api/v1/reparto/decisiones/{id}/posponer",
+    tag = "reparto",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("id" = String, Path, description = "Identificador de la decisión")),
+    responses(
+        (status = 200, description = "Pospuesta", body = DecisionApi),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "No existe", body = crate::error::Problema),
+        (status = 409, description = "Ya está resuelta", body = crate::error::Problema)
+    )
+)]
+pub async fn posponer_decision(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(id): Path<String>,
+) -> Result<Json<DecisionApi>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let id = id_de(&id, "decisión")?;
+    let d = servicio(&estado)
+        .posponer_decision(&actual.sesion.sujeto, id)
+        .await?;
+    Ok(Json(d.into()))
+}
+
+// ---------------------------------------------------------------------------------------------
+// Alertas y posiciones (RF-41, RN-14, PI-35, PI-36, PI-38)
+// ---------------------------------------------------------------------------------------------
+
+/// Alerta de una ruta.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct AlertaApi {
+    pub id: String,
+    pub ruta_id: String,
+    /// `desviacion` o `fuera_de_ruta`.
+    pub tipo: String,
+    #[schema(value_type = String, format = DateTime)]
+    pub momento: DateTime<Utc>,
+    /// Km de desvío (el máximo del episodio).
+    pub valor: Option<f64>,
+    /// `abierta`, `vista` o `cerrada`.
+    pub estado: String,
+    pub atendida_por: Option<String>,
+    #[schema(value_type = Option<String>, format = DateTime, nullable)]
+    pub atendida_en: Option<DateTime<Utc>>,
+}
+
+impl From<Alerta> for AlertaApi {
+    fn from(a: Alerta) -> Self {
+        Self {
+            id: a.id.to_string(),
+            ruta_id: a.ruta_id.to_string(),
+            tipo: a.tipo,
+            momento: a.momento,
+            valor: a.valor,
+            estado: a.estado,
+            atendida_por: a.atendida_por.map(|i| i.to_string()),
+            atendida_en: a.atendida_en,
+        }
+    }
+}
+
+/// Filtro de las alertas.
+#[derive(Debug, Clone, Default, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ConsultaAlertas {
+    /// `abierta`, `vista` o `cerrada`; sin él, todas (las 200 más recientes).
+    pub estado: Option<String>,
+}
+
+/// Alertas de las rutas, las abiertas primero (permiso `reparto.alertas_gestionar`).
+#[utoipa::path(
+    get,
+    path = "/api/v1/reparto/alertas",
+    tag = "reparto",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(ConsultaAlertas),
+    responses(
+        (status = 200, description = "Alertas", body = Vec<AlertaApi>),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 422, description = "Estado no válido", body = crate::error::Problema)
+    )
+)]
+pub async fn listar_alertas(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Consulta(c): Consulta<ConsultaAlertas>,
+) -> Result<Json<Vec<AlertaApi>>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let lista = servicio(&estado)
+        .listar_alertas(&actual.sesion.sujeto, c.estado.as_deref())
+        .await?;
+    Ok(Json(lista.into_iter().map(Into::into).collect()))
+}
+
+/// Marca una alerta como vista (permiso `reparto.alertas_gestionar`).
+#[utoipa::path(
+    post,
+    path = "/api/v1/reparto/alertas/{id}/ver",
+    tag = "reparto",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("id" = String, Path, description = "Identificador de la alerta")),
+    responses(
+        (status = 200, description = "Alerta vista", body = AlertaApi),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "No existe", body = crate::error::Problema),
+        (status = 409, description = "Ya está cerrada", body = crate::error::Problema)
+    )
+)]
+pub async fn ver_alerta(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(id): Path<String>,
+) -> Result<Json<AlertaApi>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let id = id_de(&id, "alerta")?;
+    let a = servicio(&estado)
+        .atender_alerta(&actual.sesion.sujeto, id, false)
+        .await?;
+    Ok(Json(a.into()))
+}
+
+/// Cierra una alerta: el siguiente desvío abrirá otra (permiso `reparto.alertas_gestionar`).
+#[utoipa::path(
+    post,
+    path = "/api/v1/reparto/alertas/{id}/cerrar",
+    tag = "reparto",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("id" = String, Path, description = "Identificador de la alerta")),
+    responses(
+        (status = 200, description = "Alerta cerrada", body = AlertaApi),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "No existe", body = crate::error::Problema),
+        (status = 409, description = "Ya está cerrada", body = crate::error::Problema)
+    )
+)]
+pub async fn cerrar_alerta(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(id): Path<String>,
+) -> Result<Json<AlertaApi>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let id = id_de(&id, "alerta")?;
+    let a = servicio(&estado)
+        .atender_alerta(&actual.sesion.sujeto, id, true)
+        .await?;
+    Ok(Json(a.into()))
+}
+
+/// Posición del móvil del repartidor en su ruta en curso [PROVISIONAL · PI-112].
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+pub struct PosicionApi {
+    pub ruta_id: String,
+    pub latitud: f64,
+    pub longitud: f64,
+    pub velocidad_kmh: Option<f64>,
+}
+
+/// Resultado de registrar una posición.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct PosicionRegistradaApi {
+    /// Alerta de desvío abierta por esta posición, si la hay.
+    pub alerta_id: Option<String>,
+}
+
+/// Posición del móvil del repartidor de una ruta en curso (permiso
+/// `reparto.mis_entregas_registrar`, solo su ruta). Preparado para el GPS del móvil (PI-33); hoy
+/// lo usa el simulador por la interfaz [PROVISIONAL · PI-112].
+#[utoipa::path(
+    post,
+    path = "/api/v1/reparto/posiciones",
+    tag = "reparto",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    request_body = PosicionApi,
+    responses(
+        (status = 201, description = "Posición registrada", body = PosicionRegistradaApi),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso o no es su ruta", body = crate::error::Problema),
+        (status = 404, description = "No existe la ruta", body = crate::error::Problema),
+        (status = 409, description = "La ruta no está en curso", body = crate::error::Problema),
+        (status = 422, description = "Datos no válidos", body = crate::error::Problema)
+    )
+)]
+pub async fn registrar_posicion(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Cuerpo(c): Cuerpo<PosicionApi>,
+) -> Result<(StatusCode, Json<PosicionRegistradaApi>), ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let ruta = id_campo("ruta_id", &c.ruta_id)?;
+    let alerta = servicio(&estado)
+        .registrar_posicion(
+            &actual.sesion.sujeto,
+            ruta,
+            c.latitud,
+            c.longitud,
+            c.velocidad_kmh,
+        )
+        .await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(PosicionRegistradaApi {
+            alerta_id: alerta.map(|i| i.to_string()),
+        }),
+    ))
 }

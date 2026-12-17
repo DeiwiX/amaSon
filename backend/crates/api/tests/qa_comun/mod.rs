@@ -252,6 +252,23 @@ impl Entorno {
                 interno.as_str(),
             ),
             (
+                "DELETE d FROM reparto_decision d JOIN envios_orden o ON o.id = d.orden_id \
+                 JOIN ident_usuario u ON u.id = o.creado_por WHERE u.login LIKE ?",
+                interno.as_str(),
+            ),
+            (
+                "DELETE a FROM reparto_alerta a JOIN reparto_parada p ON p.ruta_id = a.ruta_id \
+                 JOIN envios_orden o ON o.id = p.orden_id \
+                 JOIN ident_usuario u ON u.id = o.creado_por WHERE u.login LIKE ?",
+                interno.as_str(),
+            ),
+            (
+                "DELETE x FROM reparto_posicion x JOIN reparto_parada p ON p.ruta_id = x.ruta_id \
+                 JOIN envios_orden o ON o.id = p.orden_id \
+                 JOIN ident_usuario u ON u.id = o.creado_por WHERE u.login LIKE ?",
+                interno.as_str(),
+            ),
+            (
                 "DELETE r FROM reparto_ruta r JOIN reparto_parada p ON p.ruta_id = r.id \
                  JOIN envios_orden o ON o.id = p.orden_id \
                  JOIN ident_usuario u ON u.id = o.creado_por WHERE u.login LIKE ?",
