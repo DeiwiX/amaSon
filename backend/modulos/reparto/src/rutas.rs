@@ -1,0 +1,717 @@
+//! Rutas del día y sus acciones (RF-44, RF-49, RN-15; PI-49, PI-50, PI-107; D-15 de ADR-0023).
+//!
+//! Las acciones son las mismas para la aplicación del repartidor y para el panel (y, más
+//! adelante, para el simulador, que las llama por [`crate::interfaz`]):
+//! - **Iniciar:** la ruta pasa a «en curso» y las entregas, a «en reparto».
+//! - **Registrar un intento** en una parada: entregado → orden entregada; recogida hecha → orden
+//!   recogida (una devolución sigue «en tránsito» hacia el centro). Si falla una entrega con el
+//!   destinatario ausente y le quedan intentos, se vuelve a intentar al final de la ruta (D-15).
+//! - **Cerrar:** lo que no se entregó vuelve al centro y su orden pasa a incidencia; lo cancelado
+//!   en reparto y lo recogido entra en el almacén (RN-08, RN-10).
+//!
+//! Cada cambio sube la versión de la ruta y recalcula la hora estimada de lo pendiente (PI-31).
+//! Las altas de rutas las hace la planificación ([`crate::planificacion`]).
+
+use chrono::{DateTime, Duration, NaiveDate, Utc};
+use envios::interfaz::{self as envios_if, Estado, OrigenCambio};
+use ident::permisos::Sujeto;
+use nucleo::auditoria::{self, Accion};
+use nucleo::{ErrorNucleo, Resultado};
+use serde_json::json;
+use sqlx::MySqlConnection;
+
+use crate::dominio::{self, Enrutador, Punto, ResultadoIntento, TrasFallo};
+use crate::permiso;
+use crate::planificacion::centro_logistico;
+use crate::repositorio::{self as repo, FilaParada, FilaRuta, NuevaParada};
+use crate::servicio::{
+    self, Contexto, ENTIDAD_PARADA, ENTIDAD_RUTA, ServicioReparto, denegar, sin_permiso,
+};
+
+/// Parada vista desde fuera, con el destino de su orden.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Parada {
+    pub id: u64,
+    pub orden: u16,
+    /// `entrega`, `recogida`, `recogida_devolucion`…
+    pub tipo: String,
+    pub orden_id: Option<u64>,
+    pub orden_codigo: Option<String>,
+    pub destinatario: Option<String>,
+    pub direccion: Option<String>,
+    pub codigo_postal: Option<String>,
+    pub latitud: Option<f64>,
+    pub longitud: Option<f64>,
+    pub hora_estimada: Option<DateTime<Utc>>,
+    pub hora_real: Option<DateTime<Utc>>,
+    /// `pendiente`, `completada`, `fallida` o `anulada`.
+    pub estado: String,
+}
+
+/// Ruta con sus paradas.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Ruta {
+    pub id: u64,
+    pub fecha: NaiveDate,
+    pub vehiculo_id: u64,
+    pub repartidor_id: u64,
+    pub zona_id: Option<u64>,
+    /// `planificada`, `en_curso`, `finalizada` o `cancelada`.
+    pub estado: String,
+    pub distancia_estimada_m: Option<u32>,
+    pub duracion_estimada_s: Option<u32>,
+    pub inicio_real: Option<DateTime<Utc>>,
+    pub fin_real: Option<DateTime<Utc>>,
+    pub version: u32,
+    pub paradas: Vec<Parada>,
+}
+
+/// Seguimiento de un envío para su comprador con sesión (D-05, RN-26): sin posición.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SeguimientoCliente {
+    pub orden_codigo: String,
+    pub estado: Estado,
+    /// Paradas que el repartidor hará antes de la suya, si su envío va en una ruta.
+    pub paradas_antes: Option<u32>,
+    pub hora_estimada: Option<DateTime<Utc>>,
+    pub plazo_entrega: NaiveDate,
+}
+
+fn ruta_no_encontrada() -> ErrorNucleo {
+    ErrorNucleo::NoEncontrado("ruta".into())
+}
+
+fn parada_no_encontrada() -> ErrorNucleo {
+    ErrorNucleo::NoEncontrado("parada".into())
+}
+
+/// Monta la vista de una ruta con el destino de cada parada.
+pub(crate) async fn vista_ruta(conexion: &mut MySqlConnection, f: FilaRuta) -> Resultado<Ruta> {
+    let mut paradas = Vec::new();
+    for p in repo::paradas_de_ruta(conexion, f.id).await? {
+        let destino = match p.orden_id {
+            Some(id) => envios_if::destino_de_orden(conexion, id).await?,
+            None => None,
+        };
+        let sitio = destino.as_ref().map(|d| {
+            if p.tipo.starts_with("recogida") {
+                d.recogidas
+                    .first()
+                    .cloned()
+                    .unwrap_or_else(|| d.destino.clone())
+            } else {
+                d.destino.clone()
+            }
+        });
+        paradas.push(Parada {
+            id: p.id,
+            orden: p.orden,
+            orden_codigo: destino.as_ref().map(|d| d.codigo.clone()),
+            destinatario: sitio.as_ref().map(|s| s.destinatario.clone()),
+            direccion: sitio.as_ref().map(|s| match &s.linea2 {
+                Some(l2) => format!("{}, {l2}", s.linea1),
+                None => s.linea1.clone(),
+            }),
+            codigo_postal: sitio.map(|s| s.codigo_postal),
+            tipo: p.tipo,
+            orden_id: p.orden_id,
+            latitud: p.latitud,
+            longitud: p.longitud,
+            hora_estimada: p.hora_estimada,
+            hora_real: p.hora_real,
+            estado: p.estado,
+        });
+    }
+    Ok(Ruta {
+        id: f.id,
+        fecha: f.fecha,
+        vehiculo_id: f.vehiculo_id,
+        repartidor_id: f.repartidor_id,
+        zona_id: f.zona_id,
+        estado: f.estado,
+        distancia_estimada_m: f.distancia_estimada_m,
+        duracion_estimada_s: f.duracion_estimada_s,
+        inicio_real: f.inicio_real,
+        fin_real: f.fin_real,
+        version: f.version,
+        paradas,
+    })
+}
+
+/// Punto de una parada (si tiene coordenadas).
+fn punto(p: &FilaParada) -> Option<Punto> {
+    Some(Punto::new(p.latitud?, p.longitud?))
+}
+
+/// Recalcula la hora estimada de las paradas pendientes de una ruta desde la última parada hecha
+/// (o el centro) y sube su versión (RF-132, PI-31). Devuelve la versión nueva.
+pub(crate) async fn recalcular(
+    conexion: &mut MySqlConnection,
+    ruta: &FilaRuta,
+    usuario_id: Option<u64>,
+) -> Resultado<u32> {
+    let enrutador = servicio::enrutador(conexion).await?;
+    let servicio_parada = servicio::tiempo_servicio(conexion).await?;
+    let (_, centro) = centro_logistico(conexion).await?;
+    let paradas = repo::paradas_de_ruta(conexion, ruta.id).await?;
+    let hechas = paradas
+        .iter()
+        .filter(|p| p.estado == "completada" || p.estado == "fallida")
+        .max_by_key(|p| (p.hora_real, p.orden));
+    let desde = hechas.and_then(punto).unwrap_or(centro);
+    let pendientes: Vec<&FilaParada> = paradas.iter().filter(|p| p.estado == "pendiente").collect();
+    let salida = match ruta.estado.as_str() {
+        "en_curso" => Utc::now().max(hechas.and_then(|p| p.hora_real).unwrap_or_default()),
+        _ => pendientes
+            .iter()
+            .filter_map(|p| p.hora_estimada)
+            .min()
+            .unwrap_or_else(Utc::now),
+    };
+    let puntos: Vec<Punto> = pendientes
+        .iter()
+        .map(|p| punto(p).unwrap_or(desde))
+        .collect();
+    let horas = dominio::horas_estimadas(desde, salida, &puntos, servicio_parada, &enrutador);
+    for (p, hora) in pendientes.iter().zip(&horas) {
+        repo::reordenar_parada(conexion, p.id, p.orden, Some(*hora)).await?;
+    }
+    let mut distancia = 0.0;
+    let mut anterior = desde;
+    for p in &puntos {
+        distancia += enrutador.distancia_m(anterior, *p);
+        anterior = *p;
+    }
+    distancia += enrutador.distancia_m(anterior, centro);
+    let fin = horas.last().copied().unwrap_or(salida)
+        + servicio_parada
+        + Duration::seconds(enrutador.tiempo_s(anterior, centro).round() as i64);
+    let inicio = ruta.inicio_real.unwrap_or(salida);
+    repo::nueva_version_ruta(
+        conexion,
+        ruta.id,
+        distancia.round() as u32,
+        (fin - inicio).num_seconds().max(0) as u32,
+        usuario_id,
+    )
+    .await
+}
+
+/// Inicia una ruta planificada: pasa a «en curso» y sus entregas a «en reparto».
+pub(crate) async fn iniciar_en(
+    conexion: &mut MySqlConnection,
+    ruta_id: u64,
+    usuario_id: Option<u64>,
+    origen: OrigenCambio,
+) -> Resultado<()> {
+    let ruta = repo::ruta_por_id(conexion, ruta_id, true)
+        .await?
+        .ok_or_else(ruta_no_encontrada)?;
+    if ruta.estado != "planificada" {
+        return Err(ErrorNucleo::Conflicto(
+            "solo se inicia una ruta planificada".into(),
+        ));
+    }
+    repo::cambiar_estado_ruta(conexion, ruta_id, "en_curso", usuario_id).await?;
+    for p in repo::paradas_de_ruta(conexion, ruta_id).await? {
+        if p.tipo != "entrega" || p.estado != "pendiente" {
+            continue;
+        }
+        let Some(orden_id) = p.orden_id else {
+            continue;
+        };
+        let actual = envios_if::destino_de_orden(conexion, orden_id).await?;
+        if actual.is_some_and(|d| d.estado == Estado::EnTransito) {
+            envios_if::avanzar(
+                conexion,
+                orden_id,
+                Estado::EnReparto,
+                origen,
+                usuario_id,
+                None,
+            )
+            .await?;
+        }
+    }
+    let ruta = repo::ruta_por_id(conexion, ruta_id, false)
+        .await?
+        .ok_or_else(ruta_no_encontrada)?;
+    recalcular(conexion, &ruta, usuario_id).await?;
+    Ok(())
+}
+
+/// Registra el intento en una parada pendiente de una ruta en curso (PI-49, PI-50, D-15).
+pub(crate) async fn registrar_intento_en(
+    conexion: &mut MySqlConnection,
+    parada_id: u64,
+    resultado: ResultadoIntento,
+    observaciones: Option<&str>,
+    usuario_id: Option<u64>,
+    origen: OrigenCambio,
+) -> Resultado<()> {
+    let parada = repo::parada_por_id(conexion, parada_id, true)
+        .await?
+        .ok_or_else(parada_no_encontrada)?;
+    let ruta = repo::ruta_por_id(conexion, parada.ruta_id, true)
+        .await?
+        .ok_or_else(ruta_no_encontrada)?;
+    if ruta.estado != "en_curso" {
+        return Err(ErrorNucleo::Conflicto(
+            "la ruta no está en curso: iníciala antes".into(),
+        ));
+    }
+    if parada.estado != "pendiente" {
+        return Err(ErrorNucleo::Conflicto(
+            "esa parada ya no está pendiente".into(),
+        ));
+    }
+    let observaciones = observaciones.map(str::trim).filter(|o| !o.is_empty());
+    if observaciones.is_some_and(|o| o.chars().count() > 255) {
+        return Err(ErrorNucleo::validacion(
+            "observaciones",
+            "como mucho 255 caracteres",
+        ));
+    }
+    let paquetes = repo::paquetes_de_parada(conexion, parada_id).await?;
+    let mut numero = 1;
+    for paquete_id in &paquetes {
+        let n = repo::intentos_de_paquete(conexion, *paquete_id).await? + 1;
+        if n > 2 {
+            return Err(ErrorNucleo::Conflicto(
+                "ese paquete ya ha agotado sus intentos".into(),
+            ));
+        }
+        numero = numero.max(n);
+        repo::registrar_intento(
+            conexion,
+            *paquete_id,
+            parada_id,
+            n,
+            resultado.como_texto(),
+            observaciones,
+        )
+        .await?;
+    }
+    let nuevo_estado = if resultado.bien() {
+        "completada"
+    } else {
+        "fallida"
+    };
+    repo::cambiar_estado_parada(conexion, parada_id, nuevo_estado, usuario_id).await?;
+
+    if let Some(orden_id) = parada.orden_id {
+        match (parada.tipo.as_str(), resultado.bien()) {
+            ("entrega", true) => {
+                envios_if::avanzar(
+                    conexion,
+                    orden_id,
+                    Estado::Entregada,
+                    origen,
+                    usuario_id,
+                    observaciones,
+                )
+                .await?;
+            }
+            ("entrega", false) => {
+                let maximo = servicio::intentos_max(conexion).await?;
+                if dominio::tras_fallo(resultado, numero, maximo) == TrasFallo::OtroIntento {
+                    // Segundo intento al final de la ruta (D-15).
+                    let siguiente = repo::paradas_de_ruta(conexion, ruta.id)
+                        .await?
+                        .iter()
+                        .map(|p| p.orden)
+                        .max()
+                        .unwrap_or(0)
+                        + 1;
+                    let nueva = repo::crear_parada(
+                        conexion,
+                        &NuevaParada {
+                            ruta_id: ruta.id,
+                            orden: siguiente,
+                            tipo: "entrega",
+                            orden_id: Some(orden_id),
+                            direccion_id: None,
+                            latitud: parada.latitud.unwrap_or_default(),
+                            longitud: parada.longitud.unwrap_or_default(),
+                            hora_estimada: None,
+                        },
+                        usuario_id,
+                    )
+                    .await?;
+                    for paquete_id in &paquetes {
+                        repo::anadir_paquete_a_parada(conexion, nueva, *paquete_id, "entregar")
+                            .await?;
+                    }
+                }
+            }
+            ("recogida" | "recogida_devolucion", true) => {
+                envios_if::avanzar(
+                    conexion,
+                    orden_id,
+                    Estado::Recogida,
+                    origen,
+                    usuario_id,
+                    None,
+                )
+                .await?;
+                if parada.tipo == "recogida_devolucion" {
+                    // La devolución vuelve con la furgoneta al centro (plan §2.3).
+                    envios_if::avanzar(
+                        conexion,
+                        orden_id,
+                        Estado::EnTransito,
+                        OrigenCambio::Sistema,
+                        usuario_id,
+                        None,
+                    )
+                    .await?;
+                }
+            }
+            // Una recogida fallida se vuelve a planificar otro día.
+            _ => {}
+        }
+    }
+    let ruta = repo::ruta_por_id(conexion, ruta.id, false)
+        .await?
+        .ok_or_else(ruta_no_encontrada)?;
+    recalcular(conexion, &ruta, usuario_id).await?;
+    Ok(())
+}
+
+/// Cierra una ruta en curso: anula lo pendiente, devuelve al centro lo no entregado (su orden pasa
+/// a incidencia) y mete en el almacén lo recogido y lo cancelado en reparto (RN-08, RN-10).
+pub(crate) async fn cerrar_en(
+    conexion: &mut MySqlConnection,
+    ruta_id: u64,
+    usuario_id: Option<u64>,
+    origen: OrigenCambio,
+) -> Resultado<()> {
+    let ruta = repo::ruta_por_id(conexion, ruta_id, true)
+        .await?
+        .ok_or_else(ruta_no_encontrada)?;
+    if ruta.estado != "en_curso" {
+        return Err(ErrorNucleo::Conflicto(
+            "solo se cierra una ruta en curso".into(),
+        ));
+    }
+    let (almacen_id, _) = centro_logistico(conexion).await?;
+    let paradas = repo::paradas_de_ruta(conexion, ruta_id).await?;
+    for p in paradas.iter().filter(|p| p.estado == "pendiente") {
+        repo::cambiar_estado_parada(conexion, p.id, "anulada", usuario_id).await?;
+    }
+    let mut vistas: Vec<u64> = Vec::new();
+    for p in &paradas {
+        let Some(orden_id) = p.orden_id else {
+            continue;
+        };
+        if vistas.contains(&orden_id) {
+            continue;
+        }
+        vistas.push(orden_id);
+        let Some(destino) = envios_if::destino_de_orden(conexion, orden_id).await? else {
+            continue;
+        };
+        match (p.tipo.as_str(), destino.estado) {
+            ("entrega", Estado::EnReparto | Estado::EnTransito) => {
+                envios_if::registrar_entrada_centro(
+                    conexion,
+                    orden_id,
+                    Some(almacen_id),
+                    usuario_id,
+                )
+                .await?;
+                envios_if::avanzar(
+                    conexion,
+                    orden_id,
+                    Estado::Incidencia,
+                    origen,
+                    usuario_id,
+                    Some("No se pudo entregar: vuelve al centro logístico"),
+                )
+                .await?;
+            }
+            ("entrega", Estado::Cancelada)
+            | ("recogida", Estado::Recogida)
+            | ("recogida_devolucion", Estado::EnTransito) => {
+                envios_if::registrar_entrada_centro(
+                    conexion,
+                    orden_id,
+                    Some(almacen_id),
+                    usuario_id,
+                )
+                .await?;
+            }
+            _ => {}
+        }
+    }
+    repo::cambiar_estado_ruta(conexion, ruta_id, "finalizada", usuario_id).await?;
+    Ok(())
+}
+
+impl ServicioReparto {
+    /// Comprueba que el actor puede actuar sobre la ruta: con `reparto.rutas_modificar` cualquiera,
+    /// con `reparto.mis_entregas_registrar` solo las suyas. Devuelve el origen del cambio.
+    async fn quien_actua(
+        &self,
+        conexion: &mut MySqlConnection,
+        ctx: &Contexto,
+        actor: &Sujeto,
+        ruta: &FilaRuta,
+    ) -> Resultado<Option<OrigenCambio>> {
+        if ctx.puede(actor, permiso::RUTAS_MODIFICAR) {
+            return Ok(Some(OrigenCambio::Panel));
+        }
+        if ctx.puede_lo_suyo(actor, permiso::MIS_ENTREGAS_REGISTRAR) {
+            let empleado = rrhh::interfaz::empleado_de_usuario(conexion, actor.usuario_id).await?;
+            if empleado.is_some_and(|e| e.id == ruta.repartidor_id) {
+                return Ok(Some(OrigenCambio::AppRepartidor));
+            }
+        }
+        Ok(None)
+    }
+
+    /// Rutas de un día con sus paradas (permiso `reparto.rutas_ver`).
+    pub async fn rutas_del_dia(&self, actor: &Sujeto, fecha: NaiveDate) -> Resultado<Vec<Ruta>> {
+        let mut conexion = self.pool.acquire().await?;
+        let ctx = Contexto::leer(&mut conexion).await?;
+        if !ctx.puede(actor, permiso::RUTAS_VER) {
+            return Err(sin_permiso(permiso::RUTAS_VER));
+        }
+        let mut rutas = Vec::new();
+        for f in repo::rutas_del_dia(&mut conexion, fecha).await? {
+            rutas.push(vista_ruta(&mut conexion, f).await?);
+        }
+        Ok(rutas)
+    }
+
+    /// Una ruta con sus paradas: con `reparto.rutas_ver` cualquiera; con
+    /// `reparto.mis_rutas_ver`, solo las del propio repartidor (404 las demás).
+    pub async fn ruta(&self, actor: &Sujeto, id: u64) -> Resultado<Ruta> {
+        let mut conexion = self.pool.acquire().await?;
+        let ctx = Contexto::leer(&mut conexion).await?;
+        let ve_todas = ctx.puede(actor, permiso::RUTAS_VER);
+        if !ve_todas && !ctx.puede_lo_suyo(actor, permiso::MIS_RUTAS_VER) {
+            return Err(sin_permiso(permiso::RUTAS_VER));
+        }
+        let ruta = repo::ruta_por_id(&mut conexion, id, false)
+            .await?
+            .ok_or_else(ruta_no_encontrada)?;
+        if !ve_todas {
+            let empleado =
+                rrhh::interfaz::empleado_de_usuario(&mut conexion, actor.usuario_id).await?;
+            if !empleado.is_some_and(|e| e.id == ruta.repartidor_id) {
+                return Err(ruta_no_encontrada());
+            }
+        }
+        vista_ruta(&mut conexion, ruta).await
+    }
+
+    /// Rutas del repartidor enlazado a la cuenta desde hace una semana (permiso
+    /// `reparto.mis_rutas_ver`, «Lo suyo»).
+    pub async fn mis_rutas(&self, actor: &Sujeto) -> Resultado<Vec<Ruta>> {
+        let mut conexion = self.pool.acquire().await?;
+        let ctx = Contexto::leer(&mut conexion).await?;
+        if !ctx.puede_lo_suyo(actor, permiso::MIS_RUTAS_VER) {
+            return Err(sin_permiso(permiso::MIS_RUTAS_VER));
+        }
+        let empleado = rrhh::interfaz::empleado_de_usuario(&mut conexion, actor.usuario_id)
+            .await?
+            .ok_or_else(|| {
+                ErrorNucleo::NoEncontrado("ficha de empleado enlazada a tu cuenta".into())
+            })?;
+        let desde = Utc::now().date_naive() - Duration::days(7);
+        let mut rutas = Vec::new();
+        for f in repo::rutas_de_repartidor(&mut conexion, empleado.id, desde).await? {
+            rutas.push(vista_ruta(&mut conexion, f).await?);
+        }
+        Ok(rutas)
+    }
+
+    /// Inicia una ruta planificada (permiso `reparto.rutas_modificar`, o el repartidor de la ruta
+    /// con `reparto.mis_entregas_registrar`). 409 si no está planificada.
+    pub async fn iniciar_ruta(&self, actor: &Sujeto, id: u64) -> Resultado<Ruta> {
+        let mut tx = self.pool.begin().await?;
+        let ctx = Contexto::leer(&mut tx).await?;
+        let ruta = repo::ruta_por_id(&mut tx, id, true)
+            .await?
+            .ok_or_else(ruta_no_encontrada)?;
+        let Some(origen) = self.quien_actua(&mut tx, &ctx, actor, &ruta).await? else {
+            return Err(denegar(
+                tx,
+                actor,
+                Accion::Modificacion,
+                ENTIDAD_RUTA,
+                Some(id),
+                json!({ "iniciar": true }),
+                permiso::RUTAS_MODIFICAR,
+            )
+            .await);
+        };
+        iniciar_en(&mut tx, id, Some(actor.usuario_id), origen).await?;
+        auditoria::registrar(
+            &mut tx,
+            &ctx.apunte(
+                Some(actor.usuario_id),
+                Accion::Modificacion,
+                ENTIDAD_RUTA,
+                id,
+            )
+            .con_antes(json!({ "estado": "planificada" }))
+            .con_despues(json!({ "estado": "en_curso" })),
+        )
+        .await?;
+        let fila = repo::ruta_por_id(&mut tx, id, false)
+            .await?
+            .ok_or_else(ruta_no_encontrada)?;
+        let vista = vista_ruta(&mut tx, fila).await?;
+        tx.commit().await?;
+        Ok(vista)
+    }
+
+    /// Registra el intento en una parada (permiso `reparto.rutas_modificar`, o el repartidor de
+    /// la ruta con `reparto.mis_entregas_registrar`). 422 si el resultado no es válido; 409 si la
+    /// ruta no está en curso o la parada ya no está pendiente.
+    pub async fn registrar_intento(
+        &self,
+        actor: &Sujeto,
+        parada_id: u64,
+        resultado: &str,
+        observaciones: Option<&str>,
+    ) -> Resultado<Ruta> {
+        let mut tx = self.pool.begin().await?;
+        let ctx = Contexto::leer(&mut tx).await?;
+        let parada = repo::parada_por_id(&mut tx, parada_id, false)
+            .await?
+            .ok_or_else(parada_no_encontrada)?;
+        let ruta = repo::ruta_por_id(&mut tx, parada.ruta_id, false)
+            .await?
+            .ok_or_else(ruta_no_encontrada)?;
+        let Some(origen) = self.quien_actua(&mut tx, &ctx, actor, &ruta).await? else {
+            return Err(denegar(
+                tx,
+                actor,
+                Accion::Modificacion,
+                ENTIDAD_PARADA,
+                Some(parada_id),
+                json!({ "resultado": resultado }),
+                permiso::MIS_ENTREGAS_REGISTRAR,
+            )
+            .await);
+        };
+        let resultado = ResultadoIntento::desde_texto(resultado.trim()).ok_or_else(|| {
+            ErrorNucleo::validacion(
+                "resultado",
+                "entregado, ausente, rechazado, direccion_erronea u otro",
+            )
+        })?;
+        registrar_intento_en(
+            &mut tx,
+            parada_id,
+            resultado,
+            observaciones,
+            Some(actor.usuario_id),
+            origen,
+        )
+        .await?;
+        auditoria::registrar(
+            &mut tx,
+            &ctx.apunte(
+                Some(actor.usuario_id),
+                Accion::Modificacion,
+                ENTIDAD_PARADA,
+                parada_id,
+            )
+            .con_despues(
+                json!({ "resultado": resultado.como_texto(), "observaciones": observaciones }),
+            ),
+        )
+        .await?;
+        let fila = repo::ruta_por_id(&mut tx, ruta.id, false)
+            .await?
+            .ok_or_else(ruta_no_encontrada)?;
+        let vista = vista_ruta(&mut tx, fila).await?;
+        tx.commit().await?;
+        Ok(vista)
+    }
+
+    /// Cierra una ruta en curso (permiso `reparto.rutas_modificar`, o su repartidor con
+    /// `reparto.mis_entregas_registrar`). 409 si no está en curso.
+    pub async fn cerrar_ruta(&self, actor: &Sujeto, id: u64) -> Resultado<Ruta> {
+        let mut tx = self.pool.begin().await?;
+        let ctx = Contexto::leer(&mut tx).await?;
+        let ruta = repo::ruta_por_id(&mut tx, id, true)
+            .await?
+            .ok_or_else(ruta_no_encontrada)?;
+        let Some(origen) = self.quien_actua(&mut tx, &ctx, actor, &ruta).await? else {
+            return Err(denegar(
+                tx,
+                actor,
+                Accion::Modificacion,
+                ENTIDAD_RUTA,
+                Some(id),
+                json!({ "cerrar": true }),
+                permiso::RUTAS_MODIFICAR,
+            )
+            .await);
+        };
+        cerrar_en(&mut tx, id, Some(actor.usuario_id), origen).await?;
+        auditoria::registrar(
+            &mut tx,
+            &ctx.apunte(
+                Some(actor.usuario_id),
+                Accion::Modificacion,
+                ENTIDAD_RUTA,
+                id,
+            )
+            .con_antes(json!({ "estado": "en_curso" }))
+            .con_despues(json!({ "estado": "finalizada" })),
+        )
+        .await?;
+        let fila = repo::ruta_por_id(&mut tx, id, false)
+            .await?
+            .ok_or_else(ruta_no_encontrada)?;
+        let vista = vista_ruta(&mut tx, fila).await?;
+        tx.commit().await?;
+        Ok(vista)
+    }
+
+    /// Seguimiento del envío de un pedido para su comprador con sesión (permiso
+    /// `reparto.mi_seguimiento_ver`, D-05): estado, paradas que quedan antes de la suya y hora
+    /// estimada, sin posición. 404 si el pedido no existe o no es suyo.
+    pub async fn seguimiento_cliente(
+        &self,
+        actor: &Sujeto,
+        numero_pedido: &str,
+    ) -> Resultado<SeguimientoCliente> {
+        let mut conexion = self.pool.acquire().await?;
+        let ctx = Contexto::leer(&mut conexion).await?;
+        if !ctx.puede_lo_suyo(actor, permiso::MI_SEGUIMIENTO_VER) {
+            return Err(sin_permiso(permiso::MI_SEGUIMIENTO_VER));
+        }
+        let entrega = envios_if::entrega_por_numero_pedido(&mut conexion, numero_pedido)
+            .await?
+            .filter(|e| e.cliente_usuario_id == Some(actor.usuario_id))
+            .ok_or_else(|| ErrorNucleo::NoEncontrado("pedido".into()))?;
+        let mut seguimiento = SeguimientoCliente {
+            orden_codigo: entrega.orden_codigo,
+            estado: entrega.estado,
+            paradas_antes: None,
+            hora_estimada: None,
+            plazo_entrega: entrega.plazo_entrega,
+        };
+        if let Some(suya) = repo::paradas_pendientes_de_orden(&mut conexion, entrega.orden_id)
+            .await?
+            .into_iter()
+            .find(|p| p.tipo == "entrega")
+        {
+            let antes = repo::paradas_de_ruta(&mut conexion, suya.ruta_id)
+                .await?
+                .iter()
+                .filter(|p| p.estado == "pendiente" && p.orden < suya.orden)
+                .count();
+            seguimiento.paradas_antes = Some(u32::try_from(antes).unwrap_or(u32::MAX));
+            seguimiento.hora_estimada = suya.hora_estimada;
+        }
+        Ok(seguimiento)
+    }
+}

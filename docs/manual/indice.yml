@@ -77,6 +77,13 @@ capitulos:
       - { id: almacen.existencias, fichero: existencias-y-movimientos.md, titulo: "Consultar existencias y registrar movimientos de almacén", estado: borrador }
       - { id: almacen.alertas, fichero: alertas-de-existencias.md, titulo: "Atender las alertas de existencias bajas y cambiar el mínimo", estado: borrador }
       - { id: almacen.almacenes, fichero: almacenes-y-ubicaciones.md, titulo: "Dar de alta almacenes y organizar sus ubicaciones", estado: borrador }
+  - id: puntos
+    titulo: Puntos de recogida
+    carpeta: 15-puntos
+    fichas:
+      - { id: puntos.gestion, fichero: puntos-de-recogida.md, titulo: "Gestionar los puntos de recogida", estado: borrador }
+      - { id: puntos.mi-punto, fichero: mi-punto.md, titulo: "Consultar mi punto de recogida", estado: provisional }
+      - { id: puntos.disponibles, fichero: puntos-disponibles.md, titulo: "Buscar un punto de recogida", estado: provisional }
   # Pendientes, según se entreguen las historias del backlog:
   - { id: acceso, titulo: "Entrar en la aplicación y cambiar la contraseña", carpeta: 03-acceso, estado: pendiente }
   - { id: panel, titulo: "Mi panel", carpeta: 04-panel, estado: pendiente }
