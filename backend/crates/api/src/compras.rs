@@ -11,9 +11,10 @@ use axum::{Json, Router};
 use chrono::NaiveDate;
 use compras::dominio::{EstadoCompra, Importes};
 use compras::pedidos_compra::{
-    CambiosPedidoCompra, FiltroListado, LineaCompra, LineaNueva, NuevoPedidoCompra, PedidoCompra,
-    ResumenPedidoCompra,
+    CambiosPedidoCompra, EntradaRecibida, FiltroListado, LineaCompra, LineaNueva,
+    NuevoPedidoCompra, PedidoCompra, ResumenPedidoCompra,
 };
+use compras::recepciones::{LineaRecibida, NuevaRecepcion};
 use compras::servicio::ServicioCompras;
 use nucleo::ErrorNucleo;
 use nucleo::importe::{Importe, Moneda};
@@ -38,6 +39,7 @@ pub fn rutas() -> Router<EstadoApp> {
         .route("/pedidos/{id}/cancelar", post(cancelar_pedido))
         .route("/pedidos/{id}/reactivar", post(reactivar_pedido))
         .route("/pedidos/{id}/eliminar", post(eliminar_pedido))
+        .route("/pedidos/{id}/recepciones", post(registrar_recepcion))
 }
 
 fn servicio(estado: &EstadoApp) -> ServicioCompras {
@@ -332,12 +334,54 @@ fn linea_api(l: LineaCompra, moneda: &str) -> LineaCompraApi {
     }
 }
 
+/// Mercancía recibida de una línea: una entrada en el almacén.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct EntradaRecibidaApi {
+    /// Movimiento de almacén que la registra, como texto.
+    pub movimiento_id: String,
+    /// Número de la línea del pedido de compra.
+    pub linea: u16,
+    /// Identificador del artículo, como texto.
+    pub articulo_id: String,
+    pub cantidad: u32,
+    /// Ubicación donde se dejó, como texto.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ubicacion_id: Option<String>,
+    /// Fecha y hora de la entrada, en UTC (RFC 3339).
+    pub momento: String,
+    /// Quién la registró, como texto.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub usuario_id: Option<String>,
+    /// Lleva el número del albarán del proveedor.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub observaciones: Option<String>,
+}
+
+impl From<EntradaRecibida> for EntradaRecibidaApi {
+    fn from(e: EntradaRecibida) -> Self {
+        Self {
+            movimiento_id: e.movimiento_id.to_string(),
+            linea: e.linea,
+            articulo_id: e.articulo_id.to_string(),
+            cantidad: e.cantidad,
+            ubicacion_id: e.ubicacion_id.map(|u| u.to_string()),
+            momento: e
+                .momento
+                .to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+            usuario_id: e.usuario_id.map(|u| u.to_string()),
+            observaciones: e.observaciones,
+        }
+    }
+}
+
 /// Ficha completa de un pedido de compra.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct PedidoCompraFicha {
     #[serde(flatten)]
     pub resumen: PedidoCompraListado,
     pub lineas: Vec<LineaCompraApi>,
+    /// Lo recibido, de lo más antiguo a lo más reciente (entradas en el almacén).
+    pub recepciones: Vec<EntradaRecibidaApi>,
 }
 
 impl From<PedidoCompra> for PedidoCompraFicha {
@@ -350,6 +394,7 @@ impl From<PedidoCompra> for PedidoCompraFicha {
                 .into_iter()
                 .map(|l| linea_api(l, &moneda))
                 .collect(),
+            recepciones: p.recepciones.into_iter().map(Into::into).collect(),
         }
     }
 }
@@ -696,4 +741,100 @@ pub async fn eliminar_pedido(
         .eliminar_pedido(&actual.sesion.sujeto, id_de(&id)?)
         .await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Recepción
+// ---------------------------------------------------------------------------------------------
+
+/// Lo que llega de una línea del pedido de compra.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct LineaRecibidaPeticion {
+    /// Número de línea del pedido de compra, desde 1.
+    #[schema(example = 1)]
+    pub linea: u16,
+    #[schema(example = 10)]
+    pub cantidad: u32,
+    /// Ubicación del almacén destino donde se deja, como texto. Opcional.
+    pub ubicacion_id: Option<String>,
+}
+
+/// Una entrega del proveedor.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct PeticionRecepcion {
+    /// Número del albarán del proveedor, hasta 60 caracteres.
+    #[schema(example = "ALB-2026-0042")]
+    pub albaran_proveedor: String,
+    /// Una o más líneas del pedido, cada una una vez.
+    pub lineas: Vec<LineaRecibidaPeticion>,
+}
+
+/// Recepción registrada.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct RecepcionRegistradaApi {
+    /// Estado del pedido después: `recibido_parcial` o `recibido`.
+    pub estado: String,
+    /// Movimientos de almacén creados, como texto.
+    pub movimientos: Vec<String>,
+}
+
+/// Registra una entrega del proveedor y la mete en el almacén destino (permiso
+/// `compras.pedidos_modificar` [PROVISIONAL · D-01]; RF-113, RNF-08, PI-99).
+///
+/// Todo o nada: suma lo recibido a cada línea, registra una entrada en el almacén por línea y
+/// pasa el pedido a `recibido_parcial` o `recibido`.
+#[utoipa::path(
+    post,
+    path = "/api/v1/compras/pedidos/{id}/recepciones",
+    tag = "compras",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("id" = String, Path, description = "Identificador del pedido de compra")),
+    request_body = PeticionRecepcion,
+    responses(
+        (status = 201, description = "Recepción registrada y mercancía en el almacén", body = RecepcionRegistradaApi),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "El pedido de compra no existe", body = crate::error::Problema),
+        (status = 409, description = "El pedido no admite recepciones, o llega más de lo que falta", body = crate::error::Problema),
+        (status = 422, description = "Algún dato no es válido; `campo` dice cuál", body = crate::error::Problema)
+    )
+)]
+pub async fn registrar_recepcion(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(id): Path<String>,
+    Cuerpo(peticion): Cuerpo<PeticionRecepcion>,
+) -> Result<Response, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let id = id_de(&id)?;
+    let lineas = peticion
+        .lineas
+        .iter()
+        .map(|l| {
+            Ok(LineaRecibida {
+                linea: l.linea,
+                cantidad: l.cantidad,
+                ubicacion_id: l
+                    .ubicacion_id
+                    .as_deref()
+                    .map(|t| id_campo("ubicacion_id", t, "ubicación"))
+                    .transpose()?,
+            })
+        })
+        .collect::<Result<Vec<_>, ErrorApi>>()?;
+    let registrada = servicio(&estado)
+        .registrar_recepcion(
+            &actual.sesion.sujeto,
+            id,
+            &NuevaRecepcion {
+                albaran_proveedor: &peticion.albaran_proveedor,
+                lineas: &lineas,
+            },
+        )
+        .await?;
+    let cuerpo = RecepcionRegistradaApi {
+        estado: registrada.estado.como_texto().to_string(),
+        movimientos: registrada.movimientos.iter().map(u64::to_string).collect(),
+    };
+    Ok((StatusCode::CREATED, Json(cuerpo)).into_response())
 }

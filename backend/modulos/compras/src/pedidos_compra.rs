@@ -153,11 +153,31 @@ pub struct LineaCompra {
     pub importes: Importes,
 }
 
+/// Mercancía recibida de una línea: una entrada en el almacén (HU-49, segunda parte). El
+/// historial de recepciones son estas entradas, que el almacén solo añade y nunca cambia
+/// (RNF-08).
+#[derive(Debug, Clone, PartialEq)]
+pub struct EntradaRecibida {
+    /// Movimiento de almacén que la registra.
+    pub movimiento_id: u64,
+    /// Número de la línea del pedido de compra.
+    pub linea: u16,
+    pub articulo_id: u64,
+    pub cantidad: u32,
+    pub ubicacion_id: Option<u64>,
+    pub momento: chrono::DateTime<chrono::Utc>,
+    pub usuario_id: Option<u64>,
+    /// Lleva el número del albarán del proveedor.
+    pub observaciones: Option<String>,
+}
+
 /// Ficha completa de un pedido de compra.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PedidoCompra {
     pub resumen: ResumenPedidoCompra,
     pub lineas: Vec<LineaCompra>,
+    /// Lo recibido, de lo más antiguo a lo más reciente.
+    pub recepciones: Vec<EntradaRecibida>,
 }
 
 fn importes_de(l: &FilaLinea) -> Importes {
@@ -241,8 +261,27 @@ async fn ficha(conexion: &mut MySqlConnection, fila: FilaPedido) -> Resultado<Pe
         .await?
         .pop()
         .ok_or_else(|| ErrorNucleo::NoEncontrado("pedido de compra".into()))?;
+    let ids: Vec<u64> = lineas.iter().map(|l| l.id).collect();
+    let recepciones = almacen::interfaz::entradas_de_compra(conexion, &ids)
+        .await?
+        .into_iter()
+        .filter_map(|e| {
+            let linea = lineas.iter().find(|l| l.id == e.linea_compra_id)?;
+            Some(EntradaRecibida {
+                movimiento_id: e.movimiento_id,
+                linea: linea.linea,
+                articulo_id: e.articulo_id,
+                cantidad: e.cantidad,
+                ubicacion_id: e.ubicacion_id,
+                momento: e.momento,
+                usuario_id: e.usuario_id,
+                observaciones: e.observaciones,
+            })
+        })
+        .collect();
     Ok(PedidoCompra {
         resumen,
+        recepciones,
         lineas: lineas
             .iter()
             .map(|l| {
@@ -431,7 +470,7 @@ fn cabecera_para_auditoria(datos: &DatosPedido<'_>) -> Value {
     })
 }
 
-fn no_encontrado() -> ErrorNucleo {
+pub(crate) fn no_encontrado() -> ErrorNucleo {
     ErrorNucleo::NoEncontrado("pedido de compra".into())
 }
 

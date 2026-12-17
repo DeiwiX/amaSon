@@ -26,16 +26,31 @@ async fn limpiar(e: &Entorno) {
             externo.as_str(),
         ),
         (
+            "DELETE x FROM almacen_alerta_stock x JOIN almacen_almacen a ON a.id = x.almacen_id \
+             WHERE a.codigo LIKE ?",
+            almacen.as_str(),
+        ),
+        (
+            "DELETE x FROM almacen_movimiento x JOIN almacen_almacen a ON a.id = x.almacen_id \
+             WHERE a.codigo LIKE ?",
+            almacen.as_str(),
+        ),
+        (
+            "DELETE x FROM almacen_existencia x JOIN almacen_almacen a ON a.id = x.almacen_id \
+             WHERE a.codigo LIKE ?",
+            almacen.as_str(),
+        ),
+        (
+            "DELETE FROM almacen_almacen WHERE codigo LIKE ?",
+            almacen.as_str(),
+        ),
+        (
             "DELETE FROM catalogo_articulo WHERE nombre LIKE ?",
             nombre.as_str(),
         ),
         (
             "DELETE FROM terceros_proveedor WHERE email LIKE ?",
             externo.as_str(),
-        ),
-        (
-            "DELETE FROM almacen_almacen WHERE codigo LIKE ?",
-            almacen.as_str(),
         ),
         (
             "DELETE d FROM terceros_direccion d LEFT JOIN terceros_proveedor p \
@@ -514,8 +529,7 @@ async fn pedidos_de_compra_a_mano_por_http() {
     let r = e.pedir(Method::GET, &ficha, Some(&compras), None).await;
     assert_eq!(r.cuerpo["estado"], "borrador");
 
-    // --- Con mercancía recibida no se cancela ni se elimina (RNF-08). La recepción llega en la
-    // siguiente entrega: aquí se simula en la BD.
+    // --- Recepción en dos veces (PR 2): entra en el almacén y el estado avanza (PI-99).
     let r = e
         .pedir(
             Method::POST,
@@ -523,27 +537,155 @@ async fn pedidos_de_compra_a_mano_por_http() {
             Some(&compras),
             Some(pedido(
                 &suministros,
-                json!([{ "articulo_id": taza, "cantidad": 4 }]),
+                json!([
+                    { "articulo_id": taza, "cantidad": 4 },
+                    { "articulo_id": plato, "cantidad": 2 },
+                ]),
             )),
         )
         .await;
     assert_eq!(r.status, StatusCode::CREATED, "{}", r.cuerpo);
     let recibida = id(&r.cuerpo);
-    let recibida_id: u64 = recibida.parse().expect("número");
-    sqlx::query("UPDATE compras_linea SET cantidad_recibida = 1 WHERE pedido_id = ?")
-        .bind(recibida_id)
-        .execute(&e.pool)
-        .await
-        .expect("simula una recepción");
-    sqlx::query("UPDATE compras_pedido SET estado = 'recibido_parcial' WHERE id = ?")
-        .bind(recibida_id)
-        .execute(&e.pool)
-        .await
-        .expect("simula una recepción");
+    let recibida_ficha = format!("{pedidos}/{recibida}");
+    let recepciones = format!("{recibida_ficha}/recepciones");
+    let entrega =
+        |albaran: &str, lineas: Value| json!({ "albaran_proveedor": albaran, "lineas": lineas });
+    // En borrador aún no se recibe.
     let r = e
         .pedir(
             Method::POST,
-            &format!("{pedidos}/{recibida}/cancelar"),
+            &recepciones,
+            Some(&compras),
+            Some(entrega("ALB-1", json!([{ "linea": 1, "cantidad": 1 }]))),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.cuerpo);
+    let r = e
+        .pedir(
+            Method::POST,
+            &format!("{recibida_ficha}/enviar"),
+            Some(&compras),
+            None,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.cuerpo);
+    // [PROVISIONAL · D-01] Almacén todavía no registra recepciones.
+    let r = e
+        .pedir(
+            Method::POST,
+            &recepciones,
+            Some(&mozo),
+            Some(entrega("ALB-1", json!([{ "linea": 1, "cantidad": 1 }]))),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.cuerpo);
+    for (cuerpo, campo) in [
+        (
+            entrega(" ", json!([{ "linea": 1, "cantidad": 1 }])),
+            "albaran_proveedor",
+        ),
+        (entrega("ALB-1", json!([])), "lineas"),
+        (
+            entrega("ALB-1", json!([{ "linea": 9, "cantidad": 1 }])),
+            "lineas",
+        ),
+        (
+            entrega("ALB-1", json!([{ "linea": 1, "cantidad": 0 }])),
+            "lineas",
+        ),
+        (
+            entrega(
+                "ALB-1",
+                json!([{ "linea": 1, "cantidad": 1 }, { "linea": 1, "cantidad": 1 }]),
+            ),
+            "lineas",
+        ),
+        (
+            entrega(
+                "ALB-1",
+                json!([{ "linea": 1, "cantidad": 1, "ubicacion_id": "999999999" }]),
+            ),
+            "ubicacion_id",
+        ),
+    ] {
+        let r = e
+            .pedir(Method::POST, &recepciones, Some(&compras), Some(cuerpo))
+            .await;
+        assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.cuerpo);
+        assert_eq!(r.cuerpo["campo"], campo, "{}", r.cuerpo);
+    }
+    // Llegan 3 tazas y 2 platos; luego, de más: 409 y no cambia nada (todo o nada, RNF-08).
+    let r = e
+        .pedir(
+            Method::POST,
+            &recepciones,
+            Some(&compras),
+            Some(entrega(
+                "ALB-2026-0042",
+                json!([{ "linea": 1, "cantidad": 3 }, { "linea": 2, "cantidad": 2 }]),
+            )),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["estado"], "recibido_parcial");
+    assert_eq!(r.cuerpo["movimientos"].as_array().map(Vec::len), Some(2));
+    let r = e
+        .pedir(
+            Method::POST,
+            &recepciones,
+            Some(&compras),
+            Some(entrega(
+                "ALB-2026-0043",
+                json!([{ "linea": 2, "cantidad": 1 }, { "linea": 1, "cantidad": 1 }]),
+            )),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.cuerpo);
+    let existencias = |articulo: String| {
+        let e = &e;
+        let almacen = almacen.clone();
+        let mozo = mozo.clone();
+        async move {
+            let r = e
+                .pedir(
+                    Method::GET,
+                    &format!(
+                        "/api/v1/almacen/existencias?articulo_id={articulo}&almacen_id={almacen}"
+                    ),
+                    Some(&mozo),
+                    None,
+                )
+                .await;
+            assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+            r.cuerpo["datos"][0]["cantidad"].as_u64().unwrap_or(0)
+        }
+    };
+    assert_eq!(existencias(taza.clone()).await, 3);
+    assert_eq!(existencias(plato.clone()).await, 2);
+    let r = e
+        .pedir(Method::GET, &recibida_ficha, Some(&mozo), None)
+        .await;
+    assert_eq!(r.cuerpo["estado"], "recibido_parcial", "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["unidades_recibidas"], 5);
+    assert_eq!(r.cuerpo["lineas"][0]["cantidad_recibida"], 3);
+    let entradas = r.cuerpo["recepciones"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    assert_eq!(entradas.len(), 2, "{}", r.cuerpo);
+    assert_eq!(entradas[0]["linea"], 1);
+    assert!(
+        entradas[0]["observaciones"]
+            .as_str()
+            .is_some_and(|o| o.contains("ALB-2026-0042")),
+        "{}",
+        r.cuerpo
+    );
+    // Con mercancía recibida no se cancela ni se elimina (RNF-08).
+    let r = e
+        .pedir(
+            Method::POST,
+            &format!("{recibida_ficha}/cancelar"),
             Some(&compras),
             None,
         )
@@ -552,9 +694,36 @@ async fn pedidos_de_compra_a_mano_por_http() {
     let r = e
         .pedir(
             Method::POST,
-            &format!("{pedidos}/{recibida}/eliminar"),
+            &format!("{recibida_ficha}/eliminar"),
             Some(&jefe),
             None,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.cuerpo);
+    // Llega la última taza: recibido, y ya no admite más.
+    let r = e
+        .pedir(
+            Method::POST,
+            &recepciones,
+            Some(&compras),
+            Some(entrega(
+                "ALB-2026-0050",
+                json!([{ "linea": 1, "cantidad": 1 }]),
+            )),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["estado"], "recibido");
+    assert_eq!(existencias(taza.clone()).await, 4);
+    let r = e
+        .pedir(
+            Method::POST,
+            &recepciones,
+            Some(&compras),
+            Some(entrega(
+                "ALB-2026-0051",
+                json!([{ "linea": 1, "cantidad": 1 }]),
+            )),
         )
         .await;
     assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.cuerpo);

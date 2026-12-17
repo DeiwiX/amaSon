@@ -263,11 +263,17 @@ compra de existencias propias (PI-16). Cada línea copia el precio de compra de 
 (`catalogo::interfaz::condiciones_de_compra`) y el IVA del artículo, o lleva el precio acordado.
 Código `COM-2026-000001`. Compras lo crea y lo modifica mientras es un borrador, lo marca como
 enviado y confirmado a mano, lo cancela (la baja, PI-98) si no ha llegado nada y lo reactiva; su
-jefe lo elimina (solo borradores o cancelados). Almacén y Contabilidad lo consultan. Rutas en
+jefe lo elimina (solo borradores o cancelados). Almacén y Contabilidad lo consultan. La
+**recepción** (`POST /api/v1/compras/pedidos/{id}/recepciones`, con el número de albarán del
+proveedor y lo que llega de cada línea) suma lo recibido, mete la mercancía en el almacén destino
+con `almacen::interfaz::registrar_movimiento` y pasa el pedido a `recibido_parcial` o `recibido`,
+todo en una transacción; no deja recibir más de lo pedido. El historial de recepciones son esas
+entradas del almacén (`almacen::interfaz::entradas_de_compra`), sin tablas propias. La registra
+Compras con `compras.pedidos_modificar` **[PROVISIONAL · D-01]**. Rutas en
 `/api/v1/compras/pedidos`. Solo en euros **[PROVISIONAL · PI-113]** y sin artículos cuya mercancía
 guarda el vendedor **[PROVISIONAL · PI-120]**. Las tablas de facturas de proveedor, pagos y la
-vista del IVA soportado ya están, pero sus casos de uso, la recepción en el almacén y el pedido
-automático para pedidos sin existencias llegan en las siguientes entregas. Se activa con
+vista del IVA soportado ya están, pero sus casos de uso y el pedido automático para pedidos sin
+existencias llegan en las siguientes entregas. Se activa con
 `AMASON_MODULOS=ident,docs,terceros,catalogo,almacen,pedidos,compras`.
 
 El módulo `envios` (HU-17, HU-20, RF-25, RF-26, RF-73, RF-75; **[PROPUESTA · RL2]**, provisional

@@ -323,3 +323,25 @@ pub async fn borrar_lineas(conexion: &mut MySqlConnection, pedido_id: u64) -> Re
         .await?;
     Ok(())
 }
+
+/// Suma `cantidad` a lo recibido de una línea, sin pasar de lo pedido. Devuelve `false`, sin
+/// cambiar nada, si se pasaría (el CHECK del modelo también lo impide).
+pub async fn sumar_recibida(
+    conexion: &mut MySqlConnection,
+    linea_id: u64,
+    cantidad: u32,
+    actualizado_por: u64,
+) -> Resultado<bool> {
+    let r = sqlx::query(
+        "UPDATE compras_linea SET cantidad_recibida = cantidad_recibida + ?, \
+         actualizado_en = UTC_TIMESTAMP(3), actualizado_por = ? \
+         WHERE id = ? AND cantidad_recibida + ? <= cantidad",
+    )
+    .bind(cantidad)
+    .bind(actualizado_por)
+    .bind(linea_id)
+    .bind(cantidad)
+    .execute(conexion)
+    .await?;
+    Ok(r.rows_affected() == 1)
+}
