@@ -472,6 +472,8 @@ pub struct DocumentoListado {
     pub creado_por: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub actualizado_en: Option<String>,
+    /// Nivel de privilegio de quien consulta en la carpeta del documento (RF-149).
+    pub nivel: NivelApi,
 }
 
 impl From<ResumenDocumento> for DocumentoListado {
@@ -492,6 +494,7 @@ impl From<ResumenDocumento> for DocumentoListado {
             creado_en: fecha(d.creado_en),
             creado_por: d.creado_por.map(|i| i.to_string()),
             actualizado_en: d.actualizado_en.map(fecha),
+            nivel: d.nivel.into(),
         }
     }
 }

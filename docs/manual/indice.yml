@@ -26,6 +26,7 @@ capitulos:
     carpeta: 07-documentos
     fichas:
       - { id: documentos.gestion, fichero: gestion-documental.md, titulo: "Guardar, ver, editar, buscar y recuperar documentos", estado: borrador }
+      - { id: documentos.privilegios, fichero: privilegios.md, titulo: "Dar privilegios en una carpeta", estado: borrador }
       - { id: documentos.sftp, fichero: sftp.md, titulo: "Subir y bajar documentos con un programa de SFTP", estado: provisional }
   - id: usuarios
     titulo: Usuarios y roles

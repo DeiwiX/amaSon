@@ -26930,7 +26930,8 @@
           "version_actual",
           "tamano_bytes",
           "estado",
-          "creado_en"
+          "creado_en",
+          "nivel"
         ],
         "properties": {
           "actualizado_en": {
@@ -26973,6 +26974,10 @@
           },
           "id": {
             "type": "string"
+          },
+          "nivel": {
+            "$ref": "#/components/schemas/NivelApi",
+            "description": "Nivel de privilegio de quien consulta en la carpeta del documento (RF-149)."
           },
           "nombre": {
             "type": "string",

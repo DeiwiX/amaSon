@@ -56,6 +56,8 @@ pub struct ResumenDocumento {
     pub creado_en: DateTime<Utc>,
     pub creado_por: Option<u64>,
     pub actualizado_en: Option<DateTime<Utc>>,
+    /// Nivel de privilegio de quien consulta en la carpeta del documento (RF-149).
+    pub nivel: Nivel,
 }
 
 /// Versión de un documento.
@@ -182,8 +184,14 @@ pub struct Vaciado {
     pub carpetas: u64,
 }
 
-pub(crate) fn resumen(p: &Permisos, f: FilaDocumento, dias: i64) -> ResumenDocumento {
+pub(crate) fn resumen(
+    p: &Permisos,
+    actor: &Sujeto,
+    f: FilaDocumento,
+    dias: i64,
+) -> ResumenDocumento {
     ResumenDocumento {
+        nivel: f.carpeta_id.map_or(Nivel::Oculto, |c| p.nivel(actor, c)),
         id: f.id,
         departamento: p.codigo(f.departamento_id).map(str::to_string),
         propiedades: f
@@ -365,7 +373,10 @@ impl ServicioDocs {
         .await?;
         let dias = dias_de_papelera(&mut conexion).await?;
         Ok(Pagina {
-            datos: filas.into_iter().map(|f| resumen(&p, f, dias)).collect(),
+            datos: filas
+                .into_iter()
+                .map(|f| resumen(&p, actor, f, dias))
+                .collect(),
             pagina: filtro.pagina,
             tam: filtro.tam,
             total,
@@ -409,7 +420,7 @@ impl ServicioDocs {
         .await?;
         tx.commit().await?;
         Ok(Documento {
-            resumen: resumen(&p, fila, dias),
+            resumen: resumen(&p, actor, fila, dias),
             versiones: versiones.into_iter().map(version).collect(),
             vinculos: vinculos.into_iter().map(vinculo).collect(),
         })
@@ -954,7 +965,7 @@ impl ServicioDocs {
             return Ok(None);
         }
         let dias = dias_de_papelera(&mut conexion).await?;
-        Ok(Some(resumen(&p, fila, dias)))
+        Ok(Some(resumen(&p, actor, fila, dias)))
     }
 
     /// Lo que hay en la papelera de las carpetas que el actor puede ver (nivel leer, RF-149).
@@ -982,7 +993,7 @@ impl ServicioDocs {
                         d.sensible,
                     )
                 })
-                .map(|f| resumen(&p, f, dias))
+                .map(|f| resumen(&p, actor, f, dias))
                 .collect(),
             dias,
         })

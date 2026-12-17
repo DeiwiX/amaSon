@@ -2,11 +2,11 @@
 id: documentos.sftp
 titulo: Subir y bajar documentos con un programa de SFTP
 roles: [SUPERADMIN, ADMIN, ADMINISTRATIVO, JEFE_DEPTO, COMPRAS, VENTAS, CONTABILIDAD, LOGISTICA, ALMACEN]
-requisitos: [RF-141, RNF-17, RNF-18, RF-02, RF-16, RF-102, RNF-08]
+requisitos: [RF-141, RF-149, RNF-17, RNF-18, RF-02, RF-16, RF-102, RNF-08]
 pi_abiertos: [PI-112]
 pantallas: []
 estado: provisional
-version_erp: "2026-12-16"
+version_erp: "2026-12-17"
 ---
 
 # Subir y bajar documentos con un programa de SFTP
@@ -32,7 +32,7 @@ WinSCP). Ves y puedes tocar lo mismo que en la aplicación: ni más ni menos.
 2. En «Usuario» escribe tu correo corporativo y en «Contraseña», tu contraseña de amaSón.
 3. La primera vez, el programa te pregunta si te fías de la «clave del servidor». Comprueba con el
    administrador que la huella coincide y acéptala.
-4. Verás una carpeta por cada departamento al que tienes acceso (por ejemplo `VENT` o `COMP`).
+4. Verás las carpetas en las que tienes privilegio, las mismas que en la pantalla «Documentos».
    Dentro están las mismas carpetas que en la aplicación.
 5. Para **bajar** un documento, arrástralo a tu ordenador. Siempre te llevas la última versión.
 6. Para **subir** un documento, arrástralo a una carpeta. Si ya hay uno con el mismo nombre, no se
@@ -43,8 +43,8 @@ WinSCP). Ves y puedes tocar lo mismo que en la aplicación: ni más ni menos.
 | Lo que ves | Qué significa | Qué hacer |
 |---|---|---|
 | «Acceso denegado» al conectar | Contraseña incorrecta, cuenta bloqueada o contraseña inicial sin cambiar | Entra en la aplicación y cambia la contraseña; si sigue fallando, avisa al administrador |
-| «Permiso denegado» al subir o crear | Esa carpeta es de un departamento en el que no tienes ese permiso | Pide el permiso a tu jefe o al administrador |
-| No ves una carpeta o un documento | No es de tu departamento o es un documento sensible | Es normal: pídeselo a quien lo gestiona |
+| «Permiso denegado» al subir o crear | En esa carpeta solo puedes leer | Pide el privilegio «Escribir» a quien la gestiona o al administrador |
+| No ves una carpeta o un documento | No tienes privilegio en ella o es un documento sensible | Es normal: pídeselo a quien la gestiona |
 | «No se puede conectar» o «tiempo agotado» | No estás en la red de la oficina o el servidor está apagado | Conéctate a la red local y comprueba con el administrador que el servidor está en marcha |
 | «Fallo» al subir un fichero muy grande | Pasa de 100 MiB | Divide el fichero o pide ayuda al administrador |
 
@@ -53,8 +53,9 @@ WinSCP). Ves y puedes tocar lo mismo que en la aplicación: ni más ni menos.
 **¿Si borro un documento desde el programa, se pierde?** No. Va a la papelera de la gestión
 documental y se puede recuperar desde la aplicación.
 
-**¿Puedo cambiar el nombre o moverlo a otra carpeta?** Sí, dentro de tu departamento, igual que en
-la aplicación. Queda anotado en el historial.
+**¿Puedo cambiar el nombre o moverlo a otra carpeta?** Un documento, si puedes escribir en su carpeta
+y en la de destino; una carpeta, si la gestionas. Igual que en la aplicación. Queda anotado en el
+historial.
 
-**¿Puedo crear carpetas?** Sí. Una carpeta creada directamente dentro de un departamento es una
-carpeta principal de ese departamento.
+**¿Puedo crear carpetas?** Sí, dentro de una carpeta en la que puedes escribir. Las carpetas
+principales solo las crea administración.
