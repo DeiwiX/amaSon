@@ -417,6 +417,25 @@ episodio, y paradas fuera de ruta; avisan a quien tiene ese permiso en Logístic
 **Posiciones** (`POST /posiciones`): las del móvil del repartidor de su ruta en curso, preparadas
 para el GPS (PI-33) y provisionales por PI-112. Se activa con `AMASON_MODULOS=ident,docs,terceros,puntos,notif,rrhh,flota,catalogo,almacen,pedidos,envios,reparto`.
 
+**Simulador del reparto** (`crates/simulador`, ADR-0023; RF-40, RF-48, PI-34, PI-35). Mueve el mundo
+físico con la lógica real de `envios` y `reparto`: prepara en el almacén las órdenes recibidas
+(`simulador.minutos_preparacion`), planifica el día a `reparto.hora_planificacion`, saca las rutas a
+`reparto.hora_salida`, mueve cada furgoneta en línea recta a la velocidad media, espera
+`reparto.minutos_servicio` en cada puerta y registra el intento (ausente con probabilidad
+`simulador.prob_ausente`; sin DNI ni firma, **[PROVISIONAL · PI-112]**), vuelve al centro y cierra
+la ruta. Un solo reloj (la hora real) con multiplicador `simulador.velocidad` (1 a 1000): divide las
+esperas y acelera el movimiento; a x>1, la planificación y la salida llegan a «la siguiente hora»
+con la espera dividida (D-10). Da un paso cada 2 s; la posición vive en memoria, se empuja por
+`/api/v1/eventos` (`reparto/posicion`) y se guarda al salir, en cada parada y cada
+`max(5, reparto.intervalo_posicion_s ÷ velocidad)` s. Cada paso es una transacción y tras un corte
+se rehace desde la BD (RNF-08). **Seguridad de los datos (D-08):** el servidor lo trae solo con
+`AMASON_SIMULADOR=si` y `reparto` activo, arranca **apagado**, solo toca órdenes creadas después de
+`simulador.desde` (se fija al encenderlo la primera vez) y solo mueve rutas que planificó el sistema;
+si el repartidor inicia su ruta desde la app (`reparto_ruta.iniciada_desde`), no registra sus
+resultados. Se consulta con `GET /api/v1/reparto/simulador` (`reparto.rutas_ver`) y se enciende,
+apaga o acelera con `PUT` (`ident.parametros_gestionar`, cada cambio en la auditoría). La pantalla
+«Tráfico» del frontend llega en la PR 7 del plan.
+
 El módulo `facturacion` (RF-07, RF-71, RF-122, RF-123, PI-66, PI-102 a PI-104) lleva albaranes,
 facturas y cobros en `/api/v1/facturacion`. Según lo decidido por el Product Owner el 16 dic 2026
 (PI-66), **la factura se emite sola al cobrar el pedido** (`POST /pedidos/{id}/cobro`, o la compra
@@ -446,6 +465,7 @@ ahora depende de `facturacion`**, así que donde esté activo hay que añadirlo 
 | `crates/nucleo` | Configuración, errores, BD y migraciones, contrato y registro de módulos, permisos, eventos e importes |
 | `crates/api` | Capa HTTP: rutas `/api/v1`, errores RFC 9457 y contrato OpenAPI |
 | `crates/sftp` | Servidor SSH/SFTP de la gestión documental (RF-141) |
+| `crates/simulador` | Simulador del mundo físico del reparto (ADR-0023); sin tablas ni rutas propias |
 | `crates/servidor` | Binario `amason` |
 | `modulos/<codigo>` | Un crate por módulo funcional, todos con la misma estructura |
 | `xtask` | Tareas de desarrollo: `cargo xtask nuevo-modulo` |

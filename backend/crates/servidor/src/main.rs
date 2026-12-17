@@ -194,6 +194,16 @@ async fn servir(cfg: Configuracion) -> Resultado<()> {
             eventos.clone(),
         ));
     }
+    // Simulador del mundo físico del reparto (ADR-0023): solo con `AMASON_SIMULADOR=si` y el
+    // reparto activo; aun así arranca apagado y se enciende desde «Tráfico» (`simulador.activo`).
+    if cfg.simulador {
+        if cfg.modulos_activos.iter().any(|m| m == reparto::CODIGO) {
+            tokio::spawn(simulador::ejecutar(pool.clone(), eventos.clone()));
+            tracing::info!("simulador del reparto disponible (apagado hasta que se encienda)");
+        } else {
+            tracing::warn!("AMASON_SIMULADOR=si sin el módulo reparto activo: no se arranca");
+        }
+    }
     // Borradores de compra para los pedidos de venta sin existencias (PI-99, HU-49).
     if cfg.modulos_activos.iter().any(|m| m == compras::CODIGO) {
         tokio::spawn(repetir_reposicion_compras(

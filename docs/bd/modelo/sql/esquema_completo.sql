@@ -1701,6 +1701,7 @@ CREATE TABLE IF NOT EXISTS reparto_ruta (
     distancia_estimada_m         INT UNSIGNED NULL,
     duracion_estimada_s          INT UNSIGNED NULL,
     inicio_real                  DATETIME(3) NULL,
+    iniciada_desde               ENUM('panel','app_repartidor','sistema') NULL COMMENT 'Quién la inició: si fue el repartidor desde la app, el simulador no registra sus resultados (ADR-0023).',
     fin_real                     DATETIME(3) NULL,
     version                      INT UNSIGNED NOT NULL DEFAULT 1 COMMENT 'Sube con cada cambio (RF-132).',
     creado_en                    DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Alta del registro (UTC).',

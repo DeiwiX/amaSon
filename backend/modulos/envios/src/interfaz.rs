@@ -670,3 +670,52 @@ pub async fn entrega_por_numero_pedido(
         orden_codigo: f.codigo,
     }))
 }
+
+// ---------------------------------------------------------------------------------------------
+// Para el simulador (PR 6 del plan, ADR-0023)
+
+/// Orden que puede mover el simulador.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OrdenSimulable {
+    pub id: u64,
+    pub tipo: TipoOrden,
+    /// Sale de un almacén propio (se prepara allí); si no, se recoge en el vendedor o en el
+    /// comprador.
+    pub desde_almacen: bool,
+    pub estado: EstadoOrden,
+    /// Último cambio de la orden (o su alta): desde cuándo está en su estado.
+    pub cambiada_en: DateTime<Utc>,
+    /// Sus paquetes ya están preparados en el almacén.
+    pub preparada: bool,
+}
+
+/// Órdenes creadas desde `desde` que no han terminado, por id (D-08: el simulador solo toca las
+/// creadas después de encenderlo).
+pub async fn ordenes_simulables(
+    conexion: &mut MySqlConnection,
+    desde: DateTime<Utc>,
+) -> Resultado<Vec<OrdenSimulable>> {
+    repo::ordenes_simulables(conexion, desde)
+        .await?
+        .into_iter()
+        .map(|f| {
+            Ok(OrdenSimulable {
+                id: f.id,
+                tipo: TipoOrden::desde_texto(&f.tipo)
+                    .ok_or_else(|| ErrorNucleo::Interno(format!("tipo de orden: {}", f.tipo)))?,
+                desde_almacen: f.origen == "almacen_propio" && f.almacen_id.is_some(),
+                estado: estado_de_texto(&f.estado)?,
+                cambiada_en: f.cambiada_en,
+                preparada: f.preparados > 0,
+            })
+        })
+        .collect()
+}
+
+/// Cuenta del cliente dueño de una orden, si la tiene (para el mapa del seguimiento, RN-26).
+pub async fn cliente_de_orden(
+    conexion: &mut MySqlConnection,
+    orden_id: u64,
+) -> Resultado<Option<u64>> {
+    repo::cliente_de_orden(conexion, orden_id).await
+}
