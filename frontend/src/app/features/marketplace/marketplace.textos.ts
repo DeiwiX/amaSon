@@ -77,6 +77,15 @@ export const TEXTOS_MARKETPLACE = {
   'devolucion.codigo': 'Devolución',
   'devolucion.estado': 'Estado',
   'devolucion.pago': 'El envío de vuelta queda pagado; de momento no se cobra nada (provisional PI-112).',
+  'confirmar.domicilio': 'A mi dirección',
+  'confirmar.en_punto': 'Recoger en un punto de recogida',
+  'confirmar.elige_punto': 'Busca y elige el punto donde quieres recogerlo.',
+  'confirmar.punto_elegido': 'Lo recogerás en',
+  'confirmar.falta_punto': 'Elige un punto de recogida o cambia a «A mi dirección».',
+  'confirmar.punto': 'Punto de recogida',
+  'seguimiento.punto': 'Recógelo en',
+  'seguimiento.recoger_antes': 'Ya te espera. Recógelo antes del',
+  'seguimiento.recoger_con': 'Lleva tu DNI o NIE: te pedirán nombre, documento y firma.',
   'devolucion.provisional': 'Plazo de 14 días provisional hasta validar la política de devoluciones (PI-112).',
 } as const;
 

@@ -17,27 +17,34 @@ import { Pagina } from '../pedidos/pedidos.api';
  * las devoluciones. [PROVISIONAL · PI-112, PI-120]
  */
 export type EstadoOrden =
-  | 'recibida' | 'en_preparacion' | 'recogida_pendiente' | 'recogida' | 'en_transito' | 'en_reparto'
+  | 'recibida' | 'en_preparacion' | 'recogida_pendiente' | 'recogida' | 'en_transito' | 'en_reparto' | 'en_punto'
   | 'entregada' | 'en_centro' | 'devuelta' | 'incidencia' | 'cancelada';
 /** De dónde sale la mercancía: `cliente` solo en una devolución. */
 export type OrigenMercancia = 'almacen_propio' | 'vendedor' | 'cliente';
 /** Entrega al comprador o devolución (RF-73). [PROVISIONAL · PI-112] */
 export type TipoOrden = 'entrega' | 'devolucion';
-/** Camino de estados de la orden según el origen. [PROVISIONAL · PI-120] */
-export type Recorrido = 'desde_almacen' | 'desde_vendedor' | 'devolucion';
+/**
+ * Camino de estados de la orden según el origen y si va a un punto de recogida (RF-64): entonces,
+ * tras el reparto, espera «en el punto» hasta que el cliente la recoge. [PROVISIONAL · PI-120]
+ */
+export type Recorrido = 'desde_almacen' | 'desde_vendedor' | 'devolucion' | 'desde_almacen_a_punto' | 'desde_vendedor_a_punto';
 
 /** Pasos de cada recorrido, sin incidencia ni cancelación (los mismos que el servidor). */
 export const PASOS_RECORRIDO: Record<Recorrido, EstadoOrden[]> = {
   desde_almacen: ['recibida', 'en_preparacion', 'en_transito', 'en_reparto', 'entregada'],
   desde_vendedor: ['recibida', 'recogida_pendiente', 'recogida', 'en_transito', 'en_reparto', 'entregada'],
   devolucion: ['recibida', 'recogida_pendiente', 'recogida', 'en_transito', 'en_centro', 'devuelta'],
+  desde_almacen_a_punto: ['recibida', 'en_preparacion', 'en_transito', 'en_reparto', 'en_punto', 'entregada'],
+  desde_vendedor_a_punto: ['recibida', 'recogida_pendiente', 'recogida', 'en_transito', 'en_reparto', 'en_punto', 'entregada'],
 };
 
 /** Orden normal de avance desde un almacén propio, sin incidencia ni cancelación. */
 export const ESTADOS_ORDEN_EN_ORDEN: EstadoOrden[] = PASOS_RECORRIDO.desde_almacen;
 
-export function recorridoDeOrigen(origen: OrigenMercancia): Recorrido {
-  return origen === 'vendedor' ? 'desde_vendedor' : origen === 'cliente' ? 'devolucion' : 'desde_almacen';
+export function recorridoDeOrigen(origen: OrigenMercancia, aPunto = false): Recorrido {
+  if (origen === 'cliente') return 'devolucion';
+  const r = origen === 'vendedor' ? 'desde_vendedor' : 'desde_almacen';
+  return aPunto ? `${r}_a_punto` : r;
 }
 
 /**
@@ -131,6 +138,10 @@ export interface SeguimientoEnvio {
   pasos?: EstadoOrden[];
   destino: { codigo_postal: string; localidad: string };
   plazo_entrega: string | null;
+  /** Si se recoge en un punto (RF-63, RF-64): sus datos públicos. */
+  punto_recogida?: { codigo: string; nombre_comercio: string; linea1: string; codigo_postal: string; localidad: string } | null;
+  /** Si ya espera en el punto: hasta cuándo se puede recoger (PI-45). */
+  recoger_antes_de?: string | null;
   /** Sin la nota: las notas son internas de Logística y no se enseñan sin sesión. */
   eventos: { estado: EstadoOrden; momento: string; nota?: string | null }[];
 }

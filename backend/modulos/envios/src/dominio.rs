@@ -78,6 +78,8 @@ pub enum EstadoOrden {
     Recogida,
     EnTransito,
     EnReparto,
+    /// La mercancía espera en el punto de recogida a que el cliente la recoja (RF-64, PI-45).
+    EnPunto,
     Entregada,
     /// La devolución ha llegado al centro logístico (RN-08).
     EnCentro,
@@ -88,13 +90,14 @@ pub enum EstadoOrden {
 }
 
 impl EstadoOrden {
-    pub const TODOS: [EstadoOrden; 11] = [
+    pub const TODOS: [EstadoOrden; 12] = [
         EstadoOrden::Recibida,
         EstadoOrden::EnPreparacion,
         EstadoOrden::RecogidaPendiente,
         EstadoOrden::Recogida,
         EstadoOrden::EnTransito,
         EstadoOrden::EnReparto,
+        EstadoOrden::EnPunto,
         EstadoOrden::Entregada,
         EstadoOrden::EnCentro,
         EstadoOrden::Devuelta,
@@ -110,6 +113,7 @@ impl EstadoOrden {
             EstadoOrden::Recogida => "recogida",
             EstadoOrden::EnTransito => "en_transito",
             EstadoOrden::EnReparto => "en_reparto",
+            EstadoOrden::EnPunto => "en_punto",
             EstadoOrden::Entregada => "entregada",
             EstadoOrden::EnCentro => "en_centro",
             EstadoOrden::Devuelta => "devuelta",
@@ -131,6 +135,7 @@ impl EstadoOrden {
             EstadoOrden::Recogida => "Recogida",
             EstadoOrden::EnTransito => "En tránsito",
             EstadoOrden::EnReparto => "En reparto",
+            EstadoOrden::EnPunto => "En el punto de recogida",
             EstadoOrden::Entregada => "Entregada",
             EstadoOrden::EnCentro => "En el centro logístico",
             EstadoOrden::Devuelta => "Devuelta",
@@ -148,6 +153,9 @@ impl EstadoOrden {
 /// - Desde el vendedor: recibida → pendiente de recogida → recogida → en tránsito → en reparto →
 ///   entregada. Logística va a buscar la mercancía al local del vendedor (las direcciones de
 ///   recogida van en la orden) y la lleva al destino sin consolidarla antes en un almacén.
+/// - A un punto de recogida (RF-64): igual que a domicilio, pero tras el reparto la mercancía
+///   queda «en el punto de recogida» hasta que el cliente la recoge (entregada) o vence el plazo
+///   de custodia (PI-45) y Logística abre una incidencia para devolverla al almacén (PI-46).
 /// - Devolución (RF-75, RN-07, RN-08): recibida → pendiente de recogida → recogida → en
 ///   tránsito → en el centro logístico → devuelta. Se recoge en casa del comprador.
 ///
@@ -161,22 +169,45 @@ pub enum Recorrido {
     DesdeAlmacen,
     DesdeVendedor,
     Devolucion,
+    /// Desde un almacén propio hasta un punto de recogida (RF-64).
+    DesdeAlmacenAPunto,
+    /// Desde el vendedor hasta un punto de recogida (RF-64).
+    DesdeVendedorAPunto,
 }
 
 impl Recorrido {
-    pub const TODOS: [Recorrido; 3] = [
+    pub const TODOS: [Recorrido; 5] = [
         Recorrido::DesdeAlmacen,
         Recorrido::DesdeVendedor,
         Recorrido::Devolucion,
+        Recorrido::DesdeAlmacenAPunto,
+        Recorrido::DesdeVendedorAPunto,
     ];
 
-    /// Recorrido de una orden según de dónde sale la mercancía (del comprador, una devolución).
+    /// Recorrido de una orden a domicilio según de dónde sale la mercancía (del comprador, una
+    /// devolución).
     pub fn de_origen(origen: Origen) -> Self {
-        match origen {
-            Origen::AlmacenPropio => Recorrido::DesdeAlmacen,
-            Origen::Vendedor => Recorrido::DesdeVendedor,
-            Origen::Cliente => Recorrido::Devolucion,
+        Self::de_orden(origen, false)
+    }
+
+    /// Recorrido de una orden según de dónde sale la mercancía y si va a un punto de recogida
+    /// (RF-64). Una devolución nunca va a un punto.
+    pub fn de_orden(origen: Origen, a_punto: bool) -> Self {
+        match (origen, a_punto) {
+            (Origen::AlmacenPropio, false) => Recorrido::DesdeAlmacen,
+            (Origen::AlmacenPropio, true) => Recorrido::DesdeAlmacenAPunto,
+            (Origen::Vendedor, false) => Recorrido::DesdeVendedor,
+            (Origen::Vendedor, true) => Recorrido::DesdeVendedorAPunto,
+            (Origen::Cliente, _) => Recorrido::Devolucion,
         }
+    }
+
+    /// Indica si el recorrido termina en un punto de recogida (RF-64).
+    pub fn a_punto(self) -> bool {
+        matches!(
+            self,
+            Recorrido::DesdeAlmacenAPunto | Recorrido::DesdeVendedorAPunto
+        )
     }
 
     pub fn como_texto(self) -> &'static str {
@@ -184,6 +215,8 @@ impl Recorrido {
             Recorrido::DesdeAlmacen => "desde_almacen",
             Recorrido::DesdeVendedor => "desde_vendedor",
             Recorrido::Devolucion => "devolucion",
+            Recorrido::DesdeAlmacenAPunto => "desde_almacen_a_punto",
+            Recorrido::DesdeVendedorAPunto => "desde_vendedor_a_punto",
         }
     }
 
@@ -198,6 +231,23 @@ impl Recorrido {
                 Recogida,
                 EnTransito,
                 EnReparto,
+                Entregada,
+            ],
+            Recorrido::DesdeAlmacenAPunto => &[
+                Recibida,
+                EnPreparacion,
+                EnTransito,
+                EnReparto,
+                EnPunto,
+                Entregada,
+            ],
+            Recorrido::DesdeVendedorAPunto => &[
+                Recibida,
+                RecogidaPendiente,
+                Recogida,
+                EnTransito,
+                EnReparto,
+                EnPunto,
                 Entregada,
             ],
             Recorrido::Devolucion => &[
@@ -279,6 +329,8 @@ pub enum OrigenCambio {
     AppRepartidor,
     /// El propio sistema: planificación, simulador o avance automático (ADR-0023).
     Sistema,
+    /// El comercio del punto de recogida desde «Mi punto» (RF-64).
+    PuntoRecogida,
 }
 
 impl OrigenCambio {
@@ -287,6 +339,7 @@ impl OrigenCambio {
             OrigenCambio::Panel => "panel",
             OrigenCambio::AppRepartidor => "app_repartidor",
             OrigenCambio::Sistema => "sistema",
+            OrigenCambio::PuntoRecogida => "punto_recogida",
         }
     }
 }
@@ -570,6 +623,104 @@ pub fn numero_pedido_valido(numero: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'-')
 }
 
+// ---------------------------------------------------------------------------------------------
+// Entrega en un punto de recogida (RF-64, PI-45, PI-48)
+
+/// Días de custodia si el punto no dice otra cosa (PI-45).
+pub const DIAS_CUSTODIA_DEFECTO: u8 = 3;
+
+/// Tamaño máximo de la firma (imagen PNG en data URL): 300 KB.
+pub const MAXIMO_FIRMA: usize = 300_000;
+
+/// Hasta cuándo guarda el punto un paquete que llegó en `llegada` (PI-45). Pasado ese momento
+/// vuelve al almacén (PI-46).
+pub fn vence_custodia(
+    llegada: chrono::DateTime<chrono::Utc>,
+    dias: u8,
+) -> chrono::DateTime<chrono::Utc> {
+    let dias = if dias == 0 {
+        DIAS_CUSTODIA_DEFECTO
+    } else {
+        dias
+    };
+    llegada + chrono::Duration::days(i64::from(dias))
+}
+
+/// Datos de quien recoge un paquete en el punto, ya comprobados (PI-48).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecogidaEnPunto {
+    pub nombre: String,
+    /// DNI o NIE en mayúsculas y sin espacios ni guiones.
+    pub documento: String,
+    /// Imagen PNG en data URL.
+    pub firma: String,
+}
+
+/// Letra de control del DNI: la del resto de dividir el número entre 23.
+const LETRAS_DNI: &[u8; 23] = b"TRWAGMYFPDXBNJZSQVHLCKE";
+
+/// Indica si el texto es un DNI (8 cifras y letra) o un NIE (X, Y o Z, 7 cifras y letra) con la
+/// letra de control correcta.
+pub fn documento_identidad_valido(documento: &str) -> bool {
+    let d = documento.as_bytes();
+    if d.len() != 9 || !d[8].is_ascii_uppercase() {
+        return false;
+    }
+    let prefijo = match d[0] {
+        b'X' => b'0',
+        b'Y' => b'1',
+        b'Z' => b'2',
+        c if c.is_ascii_digit() => c,
+        _ => return false,
+    };
+    let mut cifras = vec![prefijo];
+    cifras.extend_from_slice(&d[1..8]);
+    if !cifras.iter().all(u8::is_ascii_digit) {
+        return false;
+    }
+    let numero: u32 = cifras.iter().fold(0, |n, c| n * 10 + u32::from(c - b'0'));
+    LETRAS_DNI[(numero % 23) as usize] == d[8]
+}
+
+/// Comprueba los datos de quien recoge el paquete (PI-48): nombre, DNI o NIE válido y firma.
+/// **[PROVISIONAL] PI-112:** el tratamiento de estos datos está pendiente de validación legal.
+pub fn validar_recogida_en_punto(
+    nombre: &str,
+    documento: &str,
+    firma: &str,
+) -> Resultado<RecogidaEnPunto> {
+    let nombre = obligatorio("nombre", nombre, 150)?;
+    let documento: String = documento
+        .chars()
+        .filter(|c| !c.is_whitespace() && *c != '-')
+        .collect::<String>()
+        .to_uppercase();
+    if !documento_identidad_valido(&documento) {
+        return Err(ErrorNucleo::validacion(
+            "documento",
+            "no es un DNI ni un NIE válido",
+        ));
+    }
+    let firma = firma.trim();
+    if !firma.starts_with("data:image/png;base64,") || firma.len() <= 22 {
+        return Err(ErrorNucleo::validacion(
+            "firma",
+            "falta la firma de quien recoge",
+        ));
+    }
+    if firma.len() > MAXIMO_FIRMA {
+        return Err(ErrorNucleo::validacion(
+            "firma",
+            "la imagen de la firma es demasiado grande",
+        ));
+    }
+    Ok(RecogidaEnPunto {
+        nombre,
+        documento,
+        firma: firma.to_string(),
+    })
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
@@ -802,5 +953,56 @@ mod pruebas {
         assert!(numero_pedido_valido("PED-2026-000123"));
         assert!(!numero_pedido_valido("PED' OR 1=1"));
         assert!(!numero_pedido_valido(""));
+    }
+    #[test]
+    fn a_un_punto_el_reparto_deja_la_mercancia_en_el_punto() {
+        use EstadoOrden::*;
+        let r = Recorrido::de_orden(Origen::AlmacenPropio, true);
+        assert_eq!(r, Recorrido::DesdeAlmacenAPunto);
+        assert!(r.a_punto());
+        assert!(r.permite(EnReparto, EnPunto));
+        assert!(!r.permite(EnReparto, Entregada));
+        assert!(r.permite(EnPunto, Entregada));
+        assert!(!r.permite(EnPunto, Cancelada));
+        assert!(r.permite(EnPunto, Incidencia));
+        assert!(r.permite(Incidencia, EnPunto));
+        assert_eq!(r.ultimo(), Entregada);
+        let v = Recorrido::de_orden(Origen::Vendedor, true);
+        assert_eq!(v.siguientes(EnReparto)[0], EnPunto);
+        assert_eq!(
+            Recorrido::de_orden(Origen::Cliente, true),
+            Recorrido::Devolucion
+        );
+        assert!(!Recorrido::DesdeAlmacen.permite(EnReparto, EnPunto));
+    }
+
+    #[test]
+    fn la_custodia_vence_a_los_dias_del_punto() {
+        let llegada = chrono::DateTime::parse_from_rfc3339("2026-12-17T10:00:00Z")
+            .expect("fecha")
+            .with_timezone(&chrono::Utc);
+        assert_eq!(
+            vence_custodia(llegada, 3).to_rfc3339(),
+            "2026-12-20T10:00:00+00:00"
+        );
+        assert_eq!(vence_custodia(llegada, 0), vence_custodia(llegada, 3));
+    }
+
+    #[test]
+    fn quien_recoge_da_nombre_dni_y_firma() {
+        assert!(documento_identidad_valido("12345678Z"));
+        assert!(documento_identidad_valido("X1234567L"));
+        assert!(!documento_identidad_valido("12345678A"));
+        assert!(!documento_identidad_valido("1234567Z"));
+        let firma = "data:image/png;base64,iVBORw0KGgo=";
+        let r = validar_recogida_en_punto(" Ana Ficticia ", "12345678-z", firma).expect("válido");
+        assert_eq!(r.nombre, "Ana Ficticia");
+        assert_eq!(r.documento, "12345678Z");
+        assert!(validar_recogida_en_punto("", "12345678Z", firma).is_err());
+        assert!(validar_recogida_en_punto("Ana", "12345678A", firma).is_err());
+        assert!(validar_recogida_en_punto("Ana", "12345678Z", "").is_err());
+        assert!(
+            validar_recogida_en_punto("Ana", "12345678Z", "data:image/jpeg;base64,AAAA").is_err()
+        );
     }
 }

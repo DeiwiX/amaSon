@@ -396,6 +396,7 @@ async fn simulador_de_principio_a_fin() {
         unidades: 2,
         destino: destino("Ana Prueba Simulador", &linea_ana, "29017"),
         direccion_destino_id: None,
+        punto_recogida: None,
         plazo_entrega: plazo,
         peso_g: Some(3_000),
         recogidas: &[],

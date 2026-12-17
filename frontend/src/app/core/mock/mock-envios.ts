@@ -12,7 +12,7 @@ import { MockResult, problem } from './mock-backend';
  */
 
 const ESTADOS: EstadoOrden[] = ['recibida', 'en_preparacion', 'recogida_pendiente', 'recogida', 'en_transito', 'en_reparto',
-  'entregada', 'en_centro', 'devuelta', 'incidencia', 'cancelada'];
+  'en_punto', 'entregada', 'en_centro', 'devuelta', 'incidencia', 'cancelada'];
 /** Centro logístico al que vuelven las devoluciones (RN-08). Ficticio. */
 const CENTRO: DestinoOrden = { destinatario: 'Centro logístico de Sevilla', linea1: 'Polígono Ficticio, nave 3', linea2: null, codigo_postal: '41016', localidad: 'Sevilla', provincia: 'Sevilla', pais: 'ES' };
 /** Peticiones al seguimiento público que se admiten por minuto antes de responder 429. */
@@ -29,7 +29,37 @@ export interface NuevaOrden {
   almacen_id?: string | null;
   /** Dónde recoger lo que custodia el vendedor. [PROVISIONAL · PI-119, PI-120] */
   recogidas?: RecogidaOrden[];
+  /** Punto de recogida al que va (RF-64): el destino pasa a ser su dirección. */
+  punto?: PuntoDeEntregaMock;
 }
+
+/** Lo que Envíos necesita de un punto para llevarle paquetes (puntos::interfaz::PuntoDeEntrega). */
+export interface PuntoDeEntregaMock {
+  codigo: string;
+  nombre_comercio: string;
+  direccion: { linea1: string; codigo_postal: string; localidad: string; provincia: string; pais?: string | null };
+  dias_custodia: number;
+  capacidad_maxima: number;
+}
+
+/** Datos de la orden en el punto: cuál, cuándo llegó y quién la recogió (PI-45, PI-48). */
+interface EnPunto {
+  punto: PuntoDeEntregaMock;
+  llegada_en: string | null;
+  recogida?: { momento: string; nombre: string; documento: string };
+}
+
+/** Letra de control del DNI (también NIE con X, Y, Z delante). */
+export function documentoValido(doc: string): boolean {
+  const d = doc.replace(/[\s-]/g, '').toUpperCase();
+  if (!/^[XYZ0-9]\d{7}[A-Z]$/.test(d)) return false;
+  const n = Number(d.slice(0, 8).replace('X', '0').replace('Y', '1').replace('Z', '2'));
+  return 'TRWAGMYFPDXBNJZSQVHLCKE'[n % 23] === d[8];
+}
+
+const DIA_MS = 86_400_000;
+/** Las órdenes ficticias de «Mi punto» van aparte (901…) para no mover la numeración del resto. */
+const ID_PUNTO = 901;
 
 /** Campos que dependen del tipo y del origen; `siguientes` se calcula al responder. */
 function base(tipo: TipoOrden, origen: OrigenMercancia) {
@@ -81,28 +111,133 @@ export function plazoHabil(desde: Date, dias = 3): string {
 export class MockEnvios {
   private ordenes: OrdenFicha[] = seed();
   private consultas: number[] = [];
+  /** Órdenes que van a un punto de recogida, por id de orden (RF-64). */
+  private enPunto = new Map<string, EnPunto>();
 
   reset(): void {
     this.ordenes = seed();
     this.consultas = [];
+    this.enPunto = new Map();
+  }
+
+  /**
+   * Paquetes ficticios del punto `punto` (RF-06): uno en reparto, dos esperando (uno con el plazo
+   * vencido) y uno recogido ayer. Los llama el simulado de puntos al arrancar.
+   */
+  sembrarPunto(punto: PuntoDeEntregaMock, ahora = new Date()): void {
+    const hace = (dias: number) => new Date(ahora.getTime() - dias * DIA_MS).toISOString();
+    const datos: [string, string, EstadoOrden, number][] = [
+      ['PED-2051', 'Marta Ficticia Ruiz', 'en_reparto', 0],
+      ['PED-2052', 'Jorge Muestra Pérez', 'en_punto', 1],
+      ['PED-2053', 'Elena Prueba Soto', 'en_punto', 4],
+      ['PED-2054', 'Raúl Ejemplo Díaz', 'entregada', 2],
+    ];
+    for (const [i, [pedido, nombre, estado, dias]] of datos.entries()) {
+      const o = this.crearOrden({
+        pedido_id: `P${pedido}`, pedido_codigo: pedido, unidades: 1, punto,
+        destino: { destinatario: nombre, linea1: '', linea2: null, codigo_postal: '', localidad: '', provincia: '', pais: 'ES' },
+      }, new Date(hace(dias + 2)), ID_PUNTO + i);
+      const guardada = this.ordenes.find((x) => x.id === o.id)!;
+      for (const e of ['en_preparacion', 'en_transito', 'en_reparto'] as EstadoOrden[]) this.mover(guardada, e, null, 'Nerea Castro Gil', hace(dias + 1));
+      if (estado !== 'en_reparto') this.mover(guardada, 'en_punto', null, 'Sergio Pardo Lozano', hace(dias));
+      if (estado === 'entregada') {
+        this.enPunto.get(o.id)!.recogida = { momento: hace(1), nombre, documento: '12345678Z' };
+        this.mover(guardada, 'entregada', null, punto.nombre_comercio, hace(1));
+      }
+    }
   }
 
   /** Como envios::interfaz::crear_orden: la orden entra «recibida» (admisión). */
-  crearOrden(n: NuevaOrden, ahora = new Date()): OrdenFicha {
-    const id = this.ordenes.reduce((m, o) => Math.max(m, Number(o.id)), 0) + 1;
+  crearOrden(n: NuevaOrden, ahora = new Date(), idFijo?: number): OrdenFicha {
+    const id = idFijo ?? this.siguienteId();
     const momento = ahora.toISOString();
     const origen = n.origen ?? 'almacen_propio';
+    const recorrido = recorridoDeOrigen(origen, !!n.punto);
+    const destino: DestinoOrden = n.punto
+      ? { destinatario: n.destino.destinatario, linea1: n.punto.direccion.linea1, linea2: n.punto.nombre_comercio,
+          codigo_postal: n.punto.direccion.codigo_postal, localidad: n.punto.direccion.localidad,
+          provincia: n.punto.direccion.provincia, pais: n.punto.direccion.pais ?? 'ES' }
+      : n.destino;
     const o: OrdenFicha = {
-      ...base('entrega', origen),
+      ...base('entrega', origen), recorrido, pasos: PASOS_RECORRIDO[recorrido],
       id: String(id), codigo: `ENV-${ahora.getUTCFullYear()}-${String(id).padStart(6, '0')}`,
       pedido_id: n.pedido_id, pedido_codigo: n.pedido_codigo, origen,
-      almacen_id: origen === 'vendedor' ? null : n.almacen_id ?? 'ALM-SEV', destino: n.destino,
+      almacen_id: origen === 'vendedor' ? null : n.almacen_id ?? 'ALM-SEV', destino,
       plazo_entrega: plazoHabil(ahora, origen === 'vendedor' ? 4 : 3), estado: 'recibida', unidades: n.unidades,
       recogidas: origen === 'vendedor' ? n.recogidas ?? [] : [],
       creada_en: momento, actualizada_en: momento, eventos: [{ estado: 'recibida', momento, nota: null, usuario_nombre: null }],
     };
     this.ordenes.push(o);
+    if (n.punto) this.enPunto.set(o.id, { punto: n.punto, llegada_en: null });
     return structuredClone(o);
+  }
+
+  private siguienteId(): number {
+    return this.ordenes.reduce((m, o) => (Number(o.id) < ID_PUNTO ? Math.max(m, Number(o.id)) : m), 0) + 1;
+  }
+
+  /** Órdenes que ocupan el punto: van hacia él o esperan en él (capacidad máxima). */
+  ocupacion(codigoPunto: string): number {
+    return this.ordenes.filter((o) => this.enPunto.get(o.id)?.punto.codigo === codigoPunto && !['entregada', 'devuelta', 'cancelada'].includes(o.estado)).length;
+  }
+
+  /** GET /envios/mi-punto/paquetes del comercio del punto (P-14: sin teléfono, dirección ni contenido). */
+  paquetesDePunto(punto: PuntoDeEntregaMock, ahora = new Date()): MockResult {
+    const desde = ahora.getTime() - 7 * DIA_MS;
+    const orden: EstadoOrden[] = ['en_punto', 'incidencia', 'en_reparto', 'en_transito', 'entregada'];
+    const paquetes = this.ordenes
+      .filter((o) => this.enPunto.get(o.id)?.punto.codigo === punto.codigo)
+      .filter((o) => ['en_transito', 'en_reparto', 'en_punto', 'incidencia'].includes(o.estado)
+        || (o.estado === 'entregada' && Date.parse(this.enPunto.get(o.id)?.recogida?.momento ?? '') >= desde))
+      .sort((a, b) => orden.indexOf(a.estado) - orden.indexOf(b.estado) || Number(a.id) - Number(b.id))
+      .map((o) => this.paqueteDePunto(o, ahora));
+    return { status: 200, body: {
+      punto_codigo: punto.codigo, nombre_comercio: punto.nombre_comercio, dias_custodia: punto.dias_custodia,
+      capacidad_maxima: punto.capacidad_maxima, ocupacion: this.ocupacion(punto.codigo), paquetes,
+    } };
+  }
+
+  private paqueteDePunto(o: OrdenFicha, ahora = new Date()) {
+    const ep = this.enPunto.get(o.id)!;
+    const llegada = ['en_punto', 'entregada', 'incidencia'].includes(o.estado) ? ep.llegada_en : null;
+    const vence = llegada ? new Date(Date.parse(llegada) + ep.punto.dias_custodia * DIA_MS).toISOString() : null;
+    return {
+      codigo: o.codigo, destinatario: o.destino.destinatario ?? '', estado: o.estado, bultos: 1, llegada_en: llegada, vence_en: vence,
+      plazo_vencido: o.estado === 'en_punto' && !!vence && Date.parse(vence) <= ahora.getTime(), recogido_en: ep.recogida?.momento ?? null,
+    };
+  }
+
+  private ordenDePunto(punto: PuntoDeEntregaMock, codigo: string): OrdenFicha | undefined {
+    const c = decodeURIComponent(codigo).trim().toUpperCase();
+    return this.ordenes.find((o) => o.codigo === c && this.enPunto.get(o.id)?.punto.codigo === punto.codigo);
+  }
+
+  /** POST /envios/mi-punto/paquetes/{codigo}/llegada. */
+  llegadaAPunto(punto: PuntoDeEntregaMock, codigo: string, usuario: string): MockResult {
+    const o = this.ordenDePunto(punto, codigo);
+    if (!o) return problem(404, 'No se ha encontrado', 'no_encontrado', undefined, undefined, 'no encontrado: paquete de tu punto');
+    if (o.estado === 'en_punto') return problem(409, 'La operación entra en conflicto con el estado actual', 'conflicto', undefined, undefined, 'ese paquete ya está en tu punto');
+    if (o.estado !== 'en_reparto' && o.estado !== 'incidencia') {
+      return problem(409, 'La operación entra en conflicto con el estado actual', 'conflicto', undefined, undefined, 'ese paquete todavía no ha salido a reparto hacia tu punto');
+    }
+    this.mover(o, 'en_punto', null, usuario);
+    return { status: 200, body: this.paqueteDePunto(o) };
+  }
+
+  /** POST /envios/mi-punto/paquetes/{codigo}/entrega con nombre, DNI o NIE y firma (PI-48). */
+  entregaEnPunto(punto: PuntoDeEntregaMock, codigo: string, b: { nombre?: string; documento?: string; firma?: string }, usuario: string): MockResult {
+    const campo = (c: string, d: string) => problem(422, 'Revisa los datos del formulario', 'validacion', { [c]: [`dato no válido en «${c}»: ${d}`] }, c, `dato no válido en «${c}»: ${d}`);
+    const nombre = (b.nombre ?? '').trim();
+    if (!nombre) return campo('nombre', 'es obligatorio');
+    if (!documentoValido(b.documento ?? '')) return campo('documento', 'no es un DNI ni un NIE válido');
+    if (!(b.firma ?? '').startsWith('data:image/png;base64,')) return campo('firma', 'falta la firma de quien recoge');
+    const o = this.ordenDePunto(punto, codigo);
+    if (!o) return problem(404, 'No se ha encontrado', 'no_encontrado', undefined, undefined, 'no encontrado: paquete de tu punto');
+    if (o.estado !== 'en_punto') return problem(409, 'La operación entra en conflicto con el estado actual', 'conflicto', undefined, undefined, 'solo se entrega un paquete que está en tu punto');
+    const momento = new Date().toISOString();
+    this.enPunto.get(o.id)!.recogida = { momento, nombre, documento: (b.documento ?? '').replace(/[\s-]/g, '').toUpperCase() };
+    this.mover(o, 'entregada', null, usuario, momento);
+    return { status: 200, body: this.paqueteDePunto(o) };
   }
 
   /** Como envios::interfaz::crear_devolucion: solo de una entrega terminada y sin otra devolución viva. */
@@ -111,7 +246,7 @@ export class MockEnvios {
     if (!entrega || entrega.estado !== 'entregada') return 'Solo se puede devolver un pedido ya entregado';
     const previa = this.ultima(pedidoId, 'devolucion');
     if (previa && previa.estado !== 'cancelada') return `Ese pedido ya tiene la devolución ${previa.codigo}`;
-    const id = this.ordenes.reduce((m, o) => Math.max(m, Number(o.id)), 0) + 1;
+    const id = this.siguienteId();
     const momento = ahora.toISOString();
     const o: OrdenFicha = {
       ...base('devolucion', 'cliente'),
@@ -145,7 +280,8 @@ export class MockEnvios {
   /** El repartidor cerró la parada en «Mi reparto»: la orden lo refleja una sola vez. */
   aplicarResultadoReparto(pedidoCodigo: string, entregado: boolean, momento: string, nota: string | null): void {
     const o = this.ordenes.find((x) => x.pedido_codigo === pedidoCodigo && x.tipo === 'entrega');
-    const estado: EstadoOrden = entregado ? 'entregada' : 'incidencia';
+    // A un punto de recogida, lo que el repartidor entrega queda en el punto (RF-64).
+    const estado: EstadoOrden = entregado ? (this.enPunto.has(o?.id ?? '') ? 'en_punto' : 'entregada') : 'incidencia';
     if (!o || o.estado === estado || o.estado === 'entregada' || o.estado === 'cancelada') return;
     this.mover(o, estado, nota, 'Sergio Pardo Lozano', momento);
   }
@@ -206,13 +342,26 @@ export class MockEnvios {
     const body: SeguimientoEnvio = {
       numero_pedido: o.pedido_codigo, orden_codigo: o.codigo, estado: o.estado, pasos: o.pasos,
       destino: { codigo_postal: o.destino.codigo_postal, localidad: o.destino.localidad }, plazo_entrega: o.plazo_entrega,
+      ...this.puntoDelSeguimiento(o),
       // Sin notas: son internas de Logística.
       eventos: o.eventos.map(({ estado, momento }) => ({ estado, momento })),
     };
     return { status: 200, body };
   }
 
+  private puntoDelSeguimiento(o: OrdenFicha): Pick<SeguimientoEnvio, 'punto_recogida' | 'recoger_antes_de'> {
+    const ep = this.enPunto.get(o.id);
+    if (!ep) return {};
+    const { codigo, nombre_comercio, direccion } = ep.punto;
+    const vence = o.estado === 'en_punto' && ep.llegada_en ? new Date(Date.parse(ep.llegada_en) + ep.punto.dias_custodia * DIA_MS).toISOString() : null;
+    return { punto_recogida: { codigo, nombre_comercio, linea1: direccion.linea1, codigo_postal: direccion.codigo_postal, localidad: direccion.localidad }, recoger_antes_de: vence };
+  }
+
   private mover(o: OrdenFicha, estado: EstadoOrden, nota: string | null, usuario: string, momento = new Date().toISOString()): void {
+    if (estado === 'en_punto') {
+      const ep = this.enPunto.get(o.id);
+      if (ep) ep.llegada_en = momento;
+    }
     o.estado = estado;
     o.actualizada_en = momento;
     o.eventos.push({ estado, momento, nota, usuario_nombre: usuario });

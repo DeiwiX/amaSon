@@ -28,6 +28,15 @@ pub fn rutas(limites: &LimitesPeticiones) -> Router<EstadoApp> {
         .route("/ordenes", get(listar_ordenes))
         .route("/ordenes/{id}", get(consultar_orden))
         .route("/ordenes/{id}/estado", post(cambiar_estado_orden))
+        .route("/mi-punto/paquetes", get(paquetes_de_mi_punto))
+        .route(
+            "/mi-punto/paquetes/{codigo}/llegada",
+            post(registrar_llegada_a_mi_punto),
+        )
+        .route(
+            "/mi-punto/paquetes/{codigo}/entrega",
+            post(entregar_en_mi_punto),
+        )
         .route(
             "/seguimiento/{numero_pedido}",
             get(seguimiento_publico.layer(limite_seguimiento)),
@@ -57,7 +66,8 @@ fn instante(t: chrono::DateTime<chrono::Utc>) -> String {
 /// `en_transito` → `en_reparto` → `entregada`; desde el vendedor: `recibida` →
 /// `recogida_pendiente` → `recogida` → `en_transito` → `en_reparto` → `entregada`; una
 /// devolución: `recibida` → `recogida_pendiente` → `recogida` → `en_transito` → `en_centro` →
-/// `devuelta`; además `incidencia` y `cancelada` (**[PROVISIONAL] PI-112, PI-120, PI-122**).
+/// `devuelta`; a un punto de recogida (RF-64), tras `en_reparto` va `en_punto` y después
+/// `entregada`; además `incidencia` y `cancelada` (**[PROVISIONAL] PI-112, PI-120, PI-122**).
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum EstadoOrdenApi {
@@ -67,6 +77,8 @@ pub enum EstadoOrdenApi {
     Recogida,
     EnTransito,
     EnReparto,
+    /// En el punto de recogida, esperando al cliente (RF-64, PI-45).
+    EnPunto,
     Entregada,
     EnCentro,
     Devuelta,
@@ -83,6 +95,7 @@ impl From<EstadoOrdenApi> for EstadoOrden {
             EstadoOrdenApi::Recogida => EstadoOrden::Recogida,
             EstadoOrdenApi::EnTransito => EstadoOrden::EnTransito,
             EstadoOrdenApi::EnReparto => EstadoOrden::EnReparto,
+            EstadoOrdenApi::EnPunto => EstadoOrden::EnPunto,
             EstadoOrdenApi::Entregada => EstadoOrden::Entregada,
             EstadoOrdenApi::EnCentro => EstadoOrden::EnCentro,
             EstadoOrdenApi::Devuelta => EstadoOrden::Devuelta,
@@ -101,6 +114,7 @@ impl From<EstadoOrden> for EstadoOrdenApi {
             EstadoOrden::Recogida => EstadoOrdenApi::Recogida,
             EstadoOrden::EnTransito => EstadoOrdenApi::EnTransito,
             EstadoOrden::EnReparto => EstadoOrdenApi::EnReparto,
+            EstadoOrden::EnPunto => EstadoOrdenApi::EnPunto,
             EstadoOrden::Entregada => EstadoOrdenApi::Entregada,
             EstadoOrden::EnCentro => EstadoOrdenApi::EnCentro,
             EstadoOrden::Devuelta => EstadoOrdenApi::Devuelta,
@@ -130,7 +144,8 @@ impl From<Origen> for OrigenApi {
     }
 }
 
-/// Recorrido de la orden: `desde_almacen`, `desde_vendedor` o `devolucion`
+/// Recorrido de la orden: `desde_almacen`, `desde_vendedor`, `devolucion` o, hasta un punto de
+/// recogida (RF-64), `desde_almacen_a_punto` y `desde_vendedor_a_punto`
 /// (**[PROVISIONAL] PI-112, PI-120**).
 #[derive(Debug, Clone, Copy, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -138,6 +153,8 @@ pub enum RecorridoApi {
     DesdeAlmacen,
     DesdeVendedor,
     Devolucion,
+    DesdeAlmacenAPunto,
+    DesdeVendedorAPunto,
 }
 
 /// Entrega al comprador o devolución (RF-73, **[PROVISIONAL] PI-112**).
@@ -172,6 +189,8 @@ impl From<Recorrido> for RecorridoApi {
             Recorrido::DesdeAlmacen => RecorridoApi::DesdeAlmacen,
             Recorrido::DesdeVendedor => RecorridoApi::DesdeVendedor,
             Recorrido::Devolucion => RecorridoApi::Devolucion,
+            Recorrido::DesdeAlmacenAPunto => RecorridoApi::DesdeAlmacenAPunto,
+            Recorrido::DesdeVendedorAPunto => RecorridoApi::DesdeVendedorAPunto,
         }
     }
 }
@@ -402,8 +421,23 @@ pub struct SeguimientoApi {
     /// Fecha comprometida de entrega (AAAA-MM-DD).
     #[schema(value_type = String, example = "2026-12-18")]
     pub plazo_entrega: String,
+    /// Si el pedido se recoge en un punto (RF-63, RF-64): cuál. Sin él, va a domicilio.
+    pub punto_recogida: Option<PuntoDelSeguimientoApi>,
+    /// Si ya espera en el punto: hasta cuándo se puede recoger (PI-45). ISO 8601, UTC.
+    pub recoger_antes_de: Option<String>,
     /// Del más antiguo al más reciente.
     pub eventos: Vec<PasoPublicoApi>,
+}
+
+/// Punto de recogida del pedido: los datos públicos de RF-63.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PuntoDelSeguimientoApi {
+    /// `PUN-000001`.
+    pub codigo: String,
+    pub nombre_comercio: String,
+    pub linea1: String,
+    pub codigo_postal: String,
+    pub localidad: String,
 }
 
 impl From<SeguimientoPublico> for SeguimientoApi {
@@ -418,6 +452,14 @@ impl From<SeguimientoPublico> for SeguimientoApi {
                 localidad: s.localidad,
             },
             plazo_entrega: s.plazo_entrega.to_string(),
+            punto_recogida: s.punto_recogida.map(|p| PuntoDelSeguimientoApi {
+                codigo: p.codigo,
+                nombre_comercio: p.nombre_comercio,
+                linea1: p.linea1,
+                codigo_postal: p.codigo_postal,
+                localidad: p.localidad,
+            }),
+            recoger_antes_de: s.recoger_antes_de.map(instante),
             eventos: s
                 .eventos
                 .into_iter()
@@ -570,4 +612,168 @@ pub async fn seguimiento_publico(
         .seguimiento_publico(&numero_pedido)
         .await?;
     Ok(Json(seguimiento.into()))
+}
+
+// ---------------------------------------------------------------------------------------------
+// «Mi punto»: paquetes del punto de recogida del comercio (RF-64, P-14)
+// ---------------------------------------------------------------------------------------------
+
+/// Paquete de un punto como lo ve su comercio: sin teléfono, dirección ni contenido (P-14).
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PaqueteDePuntoApi {
+    /// `ENV-2026-000123`: el número de la etiqueta.
+    pub codigo: String,
+    /// Nombre de quien lo recoge.
+    pub destinatario: String,
+    /// `en_transito` o `en_reparto` (viene), `en_punto` (espera), `entregada` (recogido) o
+    /// `incidencia`.
+    pub estado: EstadoOrdenApi,
+    pub bultos: u32,
+    /// Cuándo llegó al punto. ISO 8601, UTC.
+    pub llegada_en: Option<String>,
+    /// Hasta cuándo lo guarda el punto (PI-45). ISO 8601, UTC.
+    pub vence_en: Option<String>,
+    /// Sigue en el punto y ya pasó el plazo: vuelve al almacén (PI-46).
+    pub plazo_vencido: bool,
+    /// Cuándo lo recogió el cliente. ISO 8601, UTC.
+    pub recogido_en: Option<String>,
+}
+
+impl From<envios::mi_punto::PaqueteDePunto> for PaqueteDePuntoApi {
+    fn from(p: envios::mi_punto::PaqueteDePunto) -> Self {
+        Self {
+            codigo: p.codigo,
+            destinatario: p.destinatario,
+            estado: p.estado.into(),
+            bultos: p.bultos,
+            llegada_en: p.llegada_en.map(instante),
+            vence_en: p.vence_en.map(instante),
+            plazo_vencido: p.plazo_vencido,
+            recogido_en: p.recogido_en.map(instante),
+        }
+    }
+}
+
+/// Paquetes del punto del comercio: los que vienen, los que esperan y los recogidos los últimos
+/// 7 días.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PaquetesDeMiPuntoApi {
+    /// `PUN-000001`.
+    pub punto_codigo: String,
+    pub nombre_comercio: String,
+    /// Días que el punto guarda un paquete (PI-45).
+    pub dias_custodia: u8,
+    pub capacidad_maxima: u32,
+    /// Paquetes que vienen o esperan en el punto.
+    pub ocupacion: u64,
+    /// Primero los que esperan; después los que vienen y los recogidos.
+    pub paquetes: Vec<PaqueteDePuntoApi>,
+}
+
+/// Datos de quien recoge el paquete (PI-48) **[PROVISIONAL] PI-112**.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct PeticionEntregaEnPunto {
+    /// Nombre y apellidos de quien recoge.
+    pub nombre: String,
+    /// DNI o NIE (se admiten espacios y guiones).
+    pub documento: String,
+    /// Firma como imagen PNG en data URL (`data:image/png;base64,…`), hasta 300 KB.
+    pub firma: String,
+}
+
+/// Paquetes del punto de recogida de la cuenta (permiso `puntos.mi_punto_gestionar`; RF-64,
+/// P-14) **[PROPUESTA]**.
+#[utoipa::path(
+    get,
+    path = "/api/v1/envios/mi-punto/paquetes",
+    tag = "envios",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    responses(
+        (status = 200, description = "Paquetes del punto", body = PaquetesDeMiPuntoApi),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "La cuenta no tiene punto de recogida vinculado", body = crate::error::Problema)
+    )
+)]
+pub async fn paquetes_de_mi_punto(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+) -> Result<Json<PaquetesDeMiPuntoApi>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let p = servicio(&estado)
+        .paquetes_de_mi_punto(&actual.sesion.sujeto)
+        .await?;
+    Ok(Json(PaquetesDeMiPuntoApi {
+        punto_codigo: p.punto_codigo,
+        nombre_comercio: p.nombre_comercio,
+        dias_custodia: p.dias_custodia,
+        capacidad_maxima: p.capacidad_maxima,
+        ocupacion: p.ocupacion,
+        paquetes: p.paquetes.into_iter().map(Into::into).collect(),
+    }))
+}
+
+/// El comercio registra que un paquete ha llegado a su punto: pasa a `en_punto` y empieza el
+/// plazo de custodia (permiso `puntos.mi_punto_gestionar`; RF-64, PI-45) **[PROPUESTA]**.
+#[utoipa::path(
+    post,
+    path = "/api/v1/envios/mi-punto/paquetes/{codigo}/llegada",
+    tag = "envios",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("codigo" = String, Path, description = "Número de la etiqueta (`ENV-2026-000123`)")),
+    responses(
+        (status = 200, description = "Llegada registrada", body = PaqueteDePuntoApi),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "No es un paquete de su punto", body = crate::error::Problema),
+        (status = 409, description = "Todavía no ha salido a reparto o ya está en el punto", body = crate::error::Problema)
+    )
+)]
+pub async fn registrar_llegada_a_mi_punto(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(codigo): Path<String>,
+) -> Result<Json<PaqueteDePuntoApi>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let p = servicio(&estado)
+        .registrar_llegada_a_mi_punto(&actual.sesion.sujeto, &codigo)
+        .await?;
+    Ok(Json(p.into()))
+}
+
+/// El comercio entrega un paquete al cliente con su nombre, DNI o NIE y firma (permiso
+/// `puntos.mi_punto_gestionar`; RF-64, PI-48) **[PROPUESTA]** **[PROVISIONAL] PI-112**.
+#[utoipa::path(
+    post,
+    path = "/api/v1/envios/mi-punto/paquetes/{codigo}/entrega",
+    tag = "envios",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("codigo" = String, Path, description = "Número de la etiqueta (`ENV-2026-000123`)")),
+    request_body = PeticionEntregaEnPunto,
+    responses(
+        (status = 200, description = "Entregado al cliente", body = PaqueteDePuntoApi),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "No es un paquete de su punto", body = crate::error::Problema),
+        (status = 409, description = "El paquete no está en el punto", body = crate::error::Problema),
+        (status = 422, description = "Faltan el nombre o la firma, o el documento no es un DNI ni un NIE válido", body = crate::error::Problema)
+    )
+)]
+pub async fn entregar_en_mi_punto(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(codigo): Path<String>,
+    Cuerpo(peticion): Cuerpo<PeticionEntregaEnPunto>,
+) -> Result<Json<PaqueteDePuntoApi>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let p = servicio(&estado)
+        .entregar_en_mi_punto(
+            &actual.sesion.sujeto,
+            &codigo,
+            &peticion.nombre,
+            &peticion.documento,
+            &peticion.firma,
+        )
+        .await?;
+    Ok(Json(p.into()))
 }

@@ -60,6 +60,19 @@ pub async fn punto_por_id(
         .await?)
 }
 
+/// Un punto por su código público (`PUN-000001`).
+pub async fn punto_por_codigo(
+    conexion: &mut MySqlConnection,
+    codigo: &str,
+) -> Resultado<Option<FilaPunto>> {
+    let mut consulta = QueryBuilder::new(SELECT_PUNTO);
+    consulta.push(" WHERE codigo = ").push_bind(codigo);
+    Ok(consulta
+        .build_query_as::<FilaPunto>()
+        .fetch_optional(conexion)
+        .await?)
+}
+
 /// El punto vinculado a una cuenta de comercio, si lo hay (solo puede haber uno).
 pub async fn punto_de_usuario(
     conexion: &mut MySqlConnection,

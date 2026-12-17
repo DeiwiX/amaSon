@@ -44,10 +44,82 @@
         <p class="hint">{{ tp('mi_punto.cambios') }}</p>
       </section>
 
-      <!-- RF-64: los paquetes del punto (código, destinatario y estado, P-14) llegarán con el módulo de envíos. -->
-      <section class="card anim-fade-up" aria-labelledby="mp-paq">
-        <h2 id="mp-paq">{{ tp('mi_punto.paquetes') }}</h2>
-        <p class="hint">{{ tp('mi_punto.paquetes_pendiente') }}</p>
+      <!-- RF-64: paquetes del punto (P-14: solo número, quién lo recoge, estado y bultos). -->
+      <section class="card anim-fade-up paquetes-punto" aria-labelledby="mp-paq">
+        <h2 id="mp-paq">{{ tp('mi_punto.paquetes') }}
+          @if (paquetes(); as pq) { <span class="sub">{{ tp('mi_punto.ocupacion', { n: '' + pq.ocupacion, max: '' + pq.capacidad_maxima }) }}</span> }
+        </h2>
+        <p class="hint">{{ tp('mi_punto.paquetes_ayuda', { dias: '' + p.dias_custodia }) }}</p>
+
+        <form class="llegada" (submit)="$event.preventDefault(); llegada(codigoLlegada())">
+          <label class="field">{{ tp('mi_punto.llegada_codigo') }}
+            <input type="text" name="codigo" autocomplete="off" [value]="codigoLlegada()" (input)="codigoLlegada.set($any($event.target).value)"
+                   [placeholder]="'ENV-2026-000123'" [attr.aria-describedby]="'mp-lleg-ayuda'">
+          </label>
+          <button type="submit" class="primary" [disabled]="!codigoLlegada().trim() || ocupado()">{{ tp('mi_punto.llegada_boton') }}</button>
+          <span class="ayuda" id="mp-lleg-ayuda">{{ tp('mi_punto.llegada_codigo_ayuda') }}</span>
+        </form>
+        @if (aviso()) { <p class="notice" role="status">{{ aviso() }}</p> }
+        @if (errorPaquetes()) { <p class="error" role="alert">{{ errorPaquetes() }}</p> }
+
+        @if (paquetes(); as pq) {
+          @if (!pq.paquetes.length) {
+            <p class="hint">{{ tp('mi_punto.sin_paquetes') }}</p>
+          } @else {
+            <div class="table-wrap">
+              <table>
+                <thead><tr>
+                  <th>{{ tp('mi_punto.col_codigo') }}</th><th>{{ tp('mi_punto.col_destinatario') }}</th>
+                  <th>{{ tp('mi_punto.col_estado') }}</th><th>{{ tp('mi_punto.col_plazo') }}</th>
+                  <th class="num">{{ tp('mi_punto.col_bultos') }}</th><th><span class="sr-only">Acciones</span></th>
+                </tr></thead>
+                <tbody>
+                  @for (q of pq.paquetes; track q.codigo) {
+                    <tr [class.vencido]="q.plazo_vencido">
+                      <td class="mono">{{ q.codigo }}</td>
+                      <td>{{ q.destinatario }}</td>
+                      <td>
+                        <span class="st" [class]="'st ' + q.estado">{{ estadoPaquete(q.estado) }}</span>
+                        @if (q.plazo_vencido) { <span class="st baja">{{ tp('mi_punto.vencido') }}</span> }
+                      </td>
+                      <td>{{ q.estado === 'entregada' ? fechaHora(q.recogido_en) : fechaHora(q.vence_en) }}</td>
+                      <td class="num">{{ q.bultos }}</td>
+                      <td class="acciones-fila">
+                        @if (q.estado === 'en_reparto' || q.estado === 'incidencia') {
+                          <button type="button" class="ghost" [disabled]="ocupado()" (click)="llegada(q.codigo)">{{ tp('mi_punto.ha_llegado') }}</button>
+                        }
+                        @if (q.estado === 'en_punto') {
+                          <button type="button" class="primary" [disabled]="ocupado()" (click)="abrirEntrega(q)">{{ tp('mi_punto.entregar') }}</button>
+                        }
+                      </td>
+                    </tr>
+                    @if (entregando()?.codigo === q.codigo) {
+                      <tr class="entrega-fila"><td colspan="6">
+                        <form class="entrega" (submit)="$event.preventDefault(); confirmarEntrega()" [attr.aria-label]="tp('mi_punto.entregar_titulo', { codigo: q.codigo })">
+                          <h3>{{ tp('mi_punto.entregar_titulo', { codigo: q.codigo }) }}</h3>
+                          <label class="field">{{ tp('mi_punto.entregar_nombre') }}
+                            <input type="text" name="nombre" autocomplete="off" [value]="nombre()" (input)="nombre.set($any($event.target).value)">
+                          </label>
+                          <label class="field">{{ tp('mi_punto.entregar_documento') }}
+                            <input type="text" name="documento" autocomplete="off" [value]="documento()" (input)="documento.set($any($event.target).value)" placeholder="12345678Z">
+                          </label>
+                          <div class="field">{{ tp('mi_punto.entregar_firma') }}
+                            <app-signature-pad (signed)="firma.set($event)" [invalid]="faltaFirma()" />
+                          </div>
+                          <p class="hint">{{ tp('mi_punto.entregar_aviso') }}</p>
+                          <div class="acciones">
+                            <button type="button" class="ghost" (click)="entregando.set(null)">{{ tp('mi_punto.cancelar') }}</button>
+                            <button type="submit" class="primary" [disabled]="ocupado()">{{ tp('mi_punto.entregar_confirmar') }}</button>
+                          </div>
+                        </form>
+                      </td></tr>
+                    }
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        }
       </section>
     }
   </main>

@@ -132,6 +132,11 @@ pub struct PeticionCompra {
     /// Una de las direcciones del cliente. Sin ella (o `null`), se usa su dirección de envío
     /// predeterminada.
     pub direccion_entrega_id: Option<String>,
+    /// Código del punto de recogida (`PUN-000001`, de `GET /puntos/disponibles`) para recogerlo
+    /// allí en lugar de en casa (RF-63, RF-64) **[PROPUESTA]**. 409 si el punto no admite envíos
+    /// o está lleno.
+    #[serde(default)]
+    pub punto_recogida: Option<String>,
 }
 
 /// Compra confirmada: pedido comercial y orden de envío de Logística.
@@ -341,6 +346,7 @@ pub async fn comprar(
             &NuevaCompra {
                 lineas: &lineas,
                 direccion_entrega_id,
+                punto_recogida: peticion.punto_recogida.as_deref(),
             },
         )
         .await?;
