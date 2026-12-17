@@ -10,7 +10,11 @@
   </header>
   <main>
     @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
-    @if (notice()) { <p class="notice" role="status">{{ notice() }}</p> }
+    @if (notice()) {
+      <p class="notice" role="status">{{ notice() }}
+        @if (puntoCreado(); as codigo) { <a routerLink="/puntos" [queryParams]="{ buscar: codigo }">Abrir la ficha del punto</a> }
+      </p>
+    }
 
     @if (openId(); as id) {
       <app-solicitud-ficha [id]="id" (changed)="afterChange($event)" (closed)="openId.set(null)" />

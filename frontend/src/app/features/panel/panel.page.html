@@ -33,6 +33,23 @@
           <span class="t-hint">sin leer en tu bandeja</span>
         </a>
       }
+      @if (auth.canUseMiPunto()) {
+        <a class="tile card anim-fade-up" routerLink="/mi-punto" style="--i: 0">
+          <span class="ic"><app-icon name="pin" [size]="22" /></span>
+          <span class="t-title">Mi punto</span>
+          <span class="t-value">✓</span>
+          <span class="t-hint">horario y condiciones de tu punto</span>
+        </a>
+      }
+      @if (auth.hasPermission('pedidos.mis_pedidos_ver') && auth.isModuleActive('puntos')) {
+        <!-- RF-63: el cliente consulta dónde recoger; la pantalla es pública. -->
+        <a class="tile card anim-fade-up" routerLink="/puntos-disponibles" style="--i: 0">
+          <span class="ic"><app-icon name="pin" [size]="22" /></span>
+          <span class="t-title">Puntos de recogida</span>
+          <span class="t-value">✓</span>
+          <span class="t-hint">dónde recoger tus paquetes</span>
+        </a>
+      }
       @for (m of modules(); track m.id; let i = $index) {
         <a class="tile card anim-fade-up" [id]="m.id" [class.focus]="fragment() === m.id" [class.off]="!m.active" [style.--i]="i + 1"
            [routerLink]="m.active && m.route ? m.route : '/panel'" [fragment]="m.active && m.route ? undefined : m.id">
@@ -43,7 +60,7 @@
           <span class="perm" title="Permiso que da acceso">{{ m.permission }}</span>
         </a>
       }
-      @if (modules().length === 0 && !auth.canUseMail()) {
+      @if (modules().length === 0 && !auth.canUseMail() && !auth.canUseMiPunto()) {
         <p class="muted">Tu rol todavía no tiene opciones asignadas.</p>
       }
     </section>
@@ -53,6 +70,7 @@
     <nav aria-label="Menú principal" class="m-tabs">
       <a class="tab current" aria-current="page"><app-icon name="dashboard" [size]="20" />Panel</a>
       @if (auth.canUseReparto()) { <a class="tab" routerLink="/reparto"><app-icon name="route" [size]="20" />Reparto</a> }
+      @if (auth.canUseMiPunto()) { <a class="tab" routerLink="/mi-punto"><app-icon name="pin" [size]="20" />Mi punto</a> }
       @if (auth.canUsePedidos()) { <a class="tab" routerLink="/pedidos"><app-icon name="cart" [size]="20" />Pedidos</a> }
       @if (auth.canUseMail()) { <a class="tab" routerLink="/correo"><app-icon name="mail" [size]="20" />Correo</a> }
       @if (auth.hasPermission('ident.usuarios_ver')) { <a class="tab" routerLink="/panel/usuarios"><app-icon name="shield" [size]="20" />Usuarios</a> }

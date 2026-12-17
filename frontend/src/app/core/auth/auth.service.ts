@@ -155,12 +155,18 @@ export class AuthService {
     return this.hasPermission('flota.mi_vehiculo_ver') && this.isModuleActive('flota');
   }
 
-  /** Pantalla de inicio: contraseña pendiente, «Mi reparto» para el repartidor, correo, y si no su panel. */
+  /** «Mi punto»: el punto de recogida del comercio colaborador (P-14), si el servidor tiene el módulo puntos. */
+  canUseMiPunto(): boolean {
+    return this.hasPermission('puntos.mi_punto_gestionar') && this.isModuleActive('puntos');
+  }
+
+  /** Pantalla de inicio: contraseña pendiente, «Mi reparto» para el repartidor, «Mi punto» para el comercio, correo, y si no su panel. */
   homeUrl(): string {
     const user = this.currentUser();
     if (!user) return '/paquete';
     if (user.mustChangePassword) return '/cambiar-contrasena';
     if (this.canUseReparto()) return '/reparto';
+    if (this.canUseMiPunto()) return '/mi-punto';
     return this.canUseMail() ? '/correo' : '/panel';
   }
 

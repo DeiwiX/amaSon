@@ -1,5 +1,5 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toApiError } from '../../core/api/api-error';
 import { AuthService } from '../../core/auth/auth.service';
 import { Icon } from '../../shared/icon';
@@ -47,9 +47,19 @@ export class SolicitudesPage {
   protected readonly search = signal('');
   protected readonly estado = signal<EstadoSolicitud | ''>('pendiente');
   protected readonly openId = signal<string | null>(null);
+  /** Código del punto de recogida recién creado al aceptar una solicitud, para ir a su ficha (RF-58). */
+  protected readonly puntoCreado = computed(() =>
+    this.auth.hasPermission('puntos.puntos_ver') ? (this.notice()?.match(/\((PUN-\d+)\)/)?.[1] ?? null) : null,
+  );
   private timer: ReturnType<typeof setTimeout> | undefined;
 
   constructor() {
+    // Desde la ficha de un punto de recogida: abre la solicitud de la que salió (RN-13).
+    const id = inject(ActivatedRoute).snapshot.queryParamMap.get('id');
+    if (id) {
+      this.estado.set('');
+      this.openId.set(id);
+    }
     this.load();
   }
 

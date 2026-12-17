@@ -36,6 +36,7 @@ const A = {
   miFicha: { clave: 'barra.mi_ficha', ruta: '/mi-ficha', icono: 'badge', permisos: ['rrhh.mi_ficha_ver'], modulo: 'rrhh' },
   flota: { clave: 'barra.flota', ruta: '/flota', icono: 'van', permisos: ['flota.vehiculos_ver'], modulo: 'flota' },
   miVehiculo: { clave: 'barra.mi_vehiculo', ruta: '/mi-vehiculo', icono: 'van', permisos: ['flota.mi_vehiculo_ver'], modulo: 'flota' },
+  puntos: { clave: 'barra.puntos', ruta: '/puntos', icono: 'pin', permisos: ['puntos.puntos_ver'], modulo: 'puntos' },
   escanear: { clave: 'barra.escanear', ruta: '/reparto/escanear', icono: 'box', permisos: ['reparto.mis_entregas_registrar'], modulo: 'reparto' },
 } satisfies Record<string, Atajo>;
 
@@ -51,7 +52,8 @@ export const ATAJOS_POR_PANTALLA: [string, Atajo[]][] = [
   ['/catalogo', [A.pedidos, A.proveedores, A.ordenes]],
   ['/clientes', [A.pedidos, A.proveedores, A.solicitudes, A.documentos]],
   ['/proveedores', [A.clientes, A.pedidos, A.solicitudes, A.documentos]],
-  ['/solicitudes', [A.clientes, A.proveedores, A.correo]],
+  ['/solicitudes', [A.clientes, A.proveedores, A.puntos, A.correo]],
+  ['/puntos', [A.solicitudes, A.ordenes, A.usuarios]],
   ['/documentos', [A.correo, A.clientes, A.proveedores]],
   ['/correo', [A.documentos, A.solicitudes, A.clientes]],
   ['/auditoria', [A.usuarios, A.plantilla]],
