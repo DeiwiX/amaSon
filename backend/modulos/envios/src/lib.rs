@@ -33,6 +33,7 @@ pub mod avisos;
 pub mod catalogo;
 pub mod dominio;
 pub mod interfaz;
+pub mod mi_punto;
 pub mod ordenes;
 pub mod repositorio;
 pub mod seguimiento;

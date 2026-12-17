@@ -78,7 +78,7 @@ export class MockBackend {
   /** Órdenes de envío de Logística y su seguimiento público (módulo `envios`). [PROPUESTA · RL2] */
   readonly envios = new MockEnvios();
   /** Escaparate y compras del Marketplace: crea el pedido y la orden de envío (módulo `marketplace`). [PROPUESTA · RL2] */
-  readonly marketplace = new MockMarketplace(this.terceros, this.pedidos, this.envios);
+  readonly marketplace = new MockMarketplace(this.terceros, this.pedidos, this.envios, (codigo) => this.puntos.puntoParaEntrega(codigo));
   /** Empleados, horarios, ausencias y documentos laborales (módulo `rrhh`, con su contrato). [PROVISIONAL · PI-112] */
   readonly rrhh = new MockRrhh();
   /** Vehículos, talleres, mantenimiento y asignaciones (módulo `flota`); los repartidores salen de `rrhh`. */
@@ -90,7 +90,7 @@ export class MockBackend {
   /** Tipos de impuesto del catálogo (`/catalogo/impuestos`, PI-104). */
   readonly impuestos = new MockImpuestos();
   /** Puntos de recogida (módulo `puntos`): se dan de alta aceptando solicitudes de `terceros` (RN-13). */
-  readonly puntos = new MockPuntos(this.terceros, () => this.ident.usuarios);
+  readonly puntos = new MockPuntos(this.terceros, () => this.ident.usuarios, this.envios);
 
   /**
    * Correo de TODOS los buzones simulados. Cada mensaje es la copia de un buzón (`owner`, la dirección

@@ -304,6 +304,12 @@ impl Entorno {
                  JOIN ident_usuario u ON u.id = o.creado_por WHERE u.login LIKE ?",
                 interno.as_str(),
             ),
+            // Quién recogió en un punto de recogida (RF-64, PI-48).
+            (
+                "DELETE x FROM envios_entrega_punto x JOIN envios_orden o ON o.id = x.orden_id \
+                 JOIN ident_usuario u ON u.id = o.creado_por WHERE u.login LIKE ?",
+                interno.as_str(),
+            ),
             // Primero las devoluciones: apuntan a su orden de entrega.
             (
                 "DELETE o FROM envios_orden o JOIN ident_usuario u ON u.id = o.creado_por \

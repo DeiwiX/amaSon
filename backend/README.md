@@ -228,7 +228,8 @@ con turnos partidos (PI-41 a PI-47); logística lo consulta, lo modifica, lo act
 le vincula la cuenta del comercio; administración lo da de baja, lo reactiva o lo elimina (PI-98).
 El comercio ve su punto en `GET /api/v1/puntos/mi-punto` (P-14) y cualquiera puede consultar los
 puntos disponibles en la ruta pública `GET /api/v1/puntos/disponibles` (RF-63, **[PROPUESTA]**).
-Los paquetes del punto (RF-64) llegarán con `envios`. Se activa con
+Los paquetes del punto (RF-64) los lleva `envios` (ver más abajo). `puntos::interfaz` da a otros
+módulos el punto por código, por id o por la cuenta del comercio. Se activa con
 `AMASON_MODULOS=ident,docs,terceros,puntos`.
 
 El módulo `catalogo` (RF-05, RF-113, RF-114) lleva las fichas de artículos con su precio de venta,
@@ -288,8 +289,19 @@ reparto anule la parada y avise al repartidor (RF-55). Para el reparto automáti
 (ADR-0023), `envios::interfaz` ofrece `paquetes_listos`, `avanzar` (el mismo camino que el cambio
 manual, sin comprobar permisos), `marcar_preparada`, `registrar_entrada_centro` y
 `destino_de_orden`. Tipos de paquete y tarifas son ficticios (**[PROVISIONAL · PI-15]**).
-Incidencias y el resto llegan con sus historias. Depende de `puntos` por las claves
-foráneas a los puntos de recogida. Se activa con
+**Entrega en un punto de recogida (RF-64, PI-45 a PI-48; [PROPUESTA])**: la compra puede llevar
+`punto_recogida` (código `PUN-…`); el punto debe estar de alta y activo y con hueco (órdenes vivas <
+`capacidad_maxima`, si no 409). La orden copia la dirección del punto (el comercio en `linea2`),
+guarda `punto_destino_id` y usa los recorridos `desde_almacen_a_punto` / `desde_vendedor_a_punto`,
+que añaden el estado `en_punto` entre `en_reparto` y `entregada`; reparto y simulador no cambian,
+porque `avanzar(entregada)` sobre una orden a punto la deja `en_punto`. El comercio usa
+`/api/v1/envios/mi-punto/paquetes` (lista de solo código, destinatario, estado, bultos y fechas,
+P-14), `…/{codigo}/llegada` y `…/{codigo}/entrega` (nombre, DNI/NIE con letra válida y firma PNG,
+guardados en `envios_entrega_punto`, **[PROVISIONAL · PI-112]**; el DNI no va a la auditoría), con
+el permiso `puntos.mi_punto_gestionar`. El plazo de custodia es la llegada + `dias_custodia` (0 =
+3) y sale en el seguimiento; la vuelta al almacén al vencer la gestiona Logística con una
+incidencia (**[PROVISIONAL · PI-46]**). Incidencias y el resto llegan con sus historias. Depende de
+`puntos` por las claves foráneas y por `puntos::interfaz`. Se activa con
 `AMASON_MODULOS=ident,docs,terceros,puntos,catalogo,almacen,pedidos,envios`.
 
 El módulo `marketplace` (RF-142, RF-143, RF-144; HU-18) **[PROPUESTA · RL2]** es el escaparate

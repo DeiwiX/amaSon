@@ -48,3 +48,9 @@ dl.datos { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px;
 dl.datos dt { color: var(--text-2); font-weight: 600; font-size: 12px; }
 dl.datos dd { margin: 0; }
 dl.datos .grande { font-size: 20px; font-weight: 800; color: var(--navy); }
+
+/* Entrega a domicilio o en un punto de recogida (RF-64). */
+.modo-entrega { display: flex; flex-wrap: wrap; gap: 16px; margin: 4px 0 10px; }
+.modo-entrega label { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; cursor: pointer; }
+.modo-entrega ~ app-selector-punto { margin-bottom: 18px; }
+.punto-elegido { display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 10px; background: #e3f5e9; color: #1d6b3a; }

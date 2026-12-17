@@ -105,6 +105,36 @@ describe('MockMarketplace', () => {
     expect(orden).toMatchObject({ origen: 'vendedor', recorrido: 'desde_vendedor' });
   });
 
+  it('se puede recoger en un punto: el reparto lo deja allí y el comercio lo entrega (RF-63, RF-64)', () => {
+    const conPunto = (punto: string) =>
+      b.marketplace.handle('POST', '/marketplace/compras', { lineas: [{ articulo_id: '1', cantidad: 1 }], direccion_entrega_id: null, punto_recogida: punto }, CLIENTE, '7');
+    expect(conPunto('PUN-999999')?.status).toBe(422);
+    // Librería Centro está desactivada: no admite envíos.
+    expect(conPunto('PUN-000003')?.status).toBe(409);
+    const r = conPunto('PUN-000001');
+    expect(r?.status).toBe(201);
+    const c = r?.body as Compra;
+    const seg = () => b.handlePublic('GET', `/envios/seguimiento/${c.pedido_codigo}`)?.body as {
+      estado: string; pasos: string[]; punto_recogida: { codigo: string; nombre_comercio: string } | null; recoger_antes_de: string | null };
+    expect(seg().punto_recogida?.codigo).toBe('PUN-000001');
+    expect(seg().pasos).toContain('en_punto');
+    // Logística la lleva al reparto; el comercio la marca como llegada y la entrega con DNI y firma.
+    const orden = (b.envios.handle('GET', '/envios/ordenes', q(`q=${c.orden_codigo}`), null, LOGISTICA, 'Nerea')?.body as { datos: { id: string }[] }).datos[0];
+    for (const estado of ['en_preparacion', 'en_transito', 'en_reparto']) {
+      expect(b.envios.handle('POST', `/envios/ordenes/${orden.id}/estado`, q(), { estado }, LOGISTICA, 'Nerea')?.status).toBe(200);
+    }
+    const comercio = { id: '8', permissions: ['puntos.mi_punto_gestionar'] };
+    const mi = (ruta: string, body: unknown = null) => b.puntos.handle(ruta.endsWith('paquetes') ? 'GET' : 'POST', `/envios/mi-punto/paquetes${ruta}`, q(), body, comercio);
+    expect(mi(`/${c.orden_codigo}/llegada`)?.status).toBe(200);
+    expect(seg().estado).toBe('en_punto');
+    expect(seg().recoger_antes_de).toBeTruthy();
+    expect(mi(`/${c.orden_codigo}/entrega`, { nombre: 'Laura Prueba Gómez', documento: '12345678A', firma: 'data:image/png;base64,AAAA' })?.status).toBe(422);
+    expect(mi(`/${c.orden_codigo}/entrega`, { nombre: 'Laura Prueba Gómez', documento: '12345678Z', firma: 'data:image/png;base64,AAAA' })?.status).toBe(200);
+    expect(seg().estado).toBe('entregada');
+    // Otra cuenta sin el permiso no ve los paquetes del punto.
+    expect(b.puntos.handle('GET', '/envios/mi-punto/paquetes', q(), null, { id: '7', permissions: CLIENTE })?.status).toBe(403);
+  });
+
   it('otro cliente no ve las compras ajenas', () => {
     comprar([{ articulo_id: '5', cantidad: 1 }]);
     const ajenas = b.marketplace.handle('GET', '/marketplace/mis-compras', null, CLIENTE, '99')?.body as MisCompras;

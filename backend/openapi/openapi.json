@@ -7519,6 +7519,245 @@
         ]
       }
     },
+    "/api/v1/envios/mi-punto/paquetes": {
+      "get": {
+        "tags": [
+          "envios"
+        ],
+        "summary": "Paquetes del punto de recogida de la cuenta (permiso `puntos.mi_punto_gestionar`; RF-64,\nP-14) **[PROPUESTA]**.",
+        "operationId": "paquetes_de_mi_punto",
+        "responses": {
+          "200": {
+            "description": "Paquetes del punto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaquetesDeMiPuntoApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "La cuenta no tiene punto de recogida vinculado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/envios/mi-punto/paquetes/{codigo}/entrega": {
+      "post": {
+        "tags": [
+          "envios"
+        ],
+        "summary": "El comercio entrega un paquete al cliente con su nombre, DNI o NIE y firma (permiso\n`puntos.mi_punto_gestionar`; RF-64, PI-48) **[PROPUESTA]** **[PROVISIONAL] PI-112**.",
+        "operationId": "entregar_en_mi_punto",
+        "parameters": [
+          {
+            "name": "codigo",
+            "in": "path",
+            "description": "Número de la etiqueta (`ENV-2026-000123`)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionEntregaEnPunto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Entregado al cliente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaqueteDePuntoApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No es un paquete de su punto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "El paquete no está en el punto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Faltan el nombre o la firma, o el documento no es un DNI ni un NIE válido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/envios/mi-punto/paquetes/{codigo}/llegada": {
+      "post": {
+        "tags": [
+          "envios"
+        ],
+        "summary": "El comercio registra que un paquete ha llegado a su punto: pasa a `en_punto` y empieza el\nplazo de custodia (permiso `puntos.mi_punto_gestionar`; RF-64, PI-45) **[PROPUESTA]**.",
+        "operationId": "registrar_llegada_a_mi_punto",
+        "parameters": [
+          {
+            "name": "codigo",
+            "in": "path",
+            "description": "Número de la etiqueta (`ENV-2026-000123`)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Llegada registrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaqueteDePuntoApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No es un paquete de su punto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Todavía no ha salido a reparto o ya está en el punto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/envios/ordenes": {
       "get": {
         "tags": [
@@ -24732,7 +24971,7 @@
       },
       "EstadoOrdenApi": {
         "type": "string",
-        "description": "Estado de una orden de envío. Desde un almacén propio: `recibida` → `en_preparacion` →\n`en_transito` → `en_reparto` → `entregada`; desde el vendedor: `recibida` →\n`recogida_pendiente` → `recogida` → `en_transito` → `en_reparto` → `entregada`; una\ndevolución: `recibida` → `recogida_pendiente` → `recogida` → `en_transito` → `en_centro` →\n`devuelta`; además `incidencia` y `cancelada` (**[PROVISIONAL] PI-112, PI-120, PI-122**).",
+        "description": "Estado de una orden de envío. Desde un almacén propio: `recibida` → `en_preparacion` →\n`en_transito` → `en_reparto` → `entregada`; desde el vendedor: `recibida` →\n`recogida_pendiente` → `recogida` → `en_transito` → `en_reparto` → `entregada`; una\ndevolución: `recibida` → `recogida_pendiente` → `recogida` → `en_transito` → `en_centro` →\n`devuelta`; a un punto de recogida (RF-64), tras `en_reparto` va `en_punto` y después\n`entregada`; además `incidencia` y `cancelada` (**[PROVISIONAL] PI-112, PI-120, PI-122**).",
         "enum": [
           "recibida",
           "en_preparacion",
@@ -24740,6 +24979,7 @@
           "recogida",
           "en_transito",
           "en_reparto",
+          "en_punto",
           "entregada",
           "en_centro",
           "devuelta",
@@ -27498,6 +27738,106 @@
           }
         }
       },
+      "PaqueteDePuntoApi": {
+        "type": "object",
+        "description": "Paquete de un punto como lo ve su comercio: sin teléfono, dirección ni contenido (P-14).",
+        "required": [
+          "codigo",
+          "destinatario",
+          "estado",
+          "bultos",
+          "plazo_vencido"
+        ],
+        "properties": {
+          "bultos": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "codigo": {
+            "type": "string",
+            "description": "`ENV-2026-000123`: el número de la etiqueta."
+          },
+          "destinatario": {
+            "type": "string",
+            "description": "Nombre de quien lo recoge."
+          },
+          "estado": {
+            "$ref": "#/components/schemas/EstadoOrdenApi",
+            "description": "`en_transito` o `en_reparto` (viene), `en_punto` (espera), `entregada` (recogido) o\n`incidencia`."
+          },
+          "llegada_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Cuándo llegó al punto. ISO 8601, UTC."
+          },
+          "plazo_vencido": {
+            "type": "boolean",
+            "description": "Sigue en el punto y ya pasó el plazo: vuelve al almacén (PI-46)."
+          },
+          "recogido_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Cuándo lo recogió el cliente. ISO 8601, UTC."
+          },
+          "vence_en": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Hasta cuándo lo guarda el punto (PI-45). ISO 8601, UTC."
+          }
+        }
+      },
+      "PaquetesDeMiPuntoApi": {
+        "type": "object",
+        "description": "Paquetes del punto del comercio: los que vienen, los que esperan y los recogidos los últimos\n7 días.",
+        "required": [
+          "punto_codigo",
+          "nombre_comercio",
+          "dias_custodia",
+          "capacidad_maxima",
+          "ocupacion",
+          "paquetes"
+        ],
+        "properties": {
+          "capacidad_maxima": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "dias_custodia": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Días que el punto guarda un paquete (PI-45).",
+            "minimum": 0
+          },
+          "nombre_comercio": {
+            "type": "string"
+          },
+          "ocupacion": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Paquetes que vienen o esperan en el punto.",
+            "minimum": 0
+          },
+          "paquetes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PaqueteDePuntoApi"
+            },
+            "description": "Primero los que esperan; después los que vienen y los recogidos."
+          },
+          "punto_codigo": {
+            "type": "string",
+            "description": "`PUN-000001`."
+          }
+        }
+      },
       "ParadaAnadidaApi": {
         "type": "object",
         "description": "Ruta tras añadir una parada; `fuera_de_ruta` si se avisa pero se permite (RN-25).",
@@ -28247,6 +28587,13 @@
               "$ref": "#/components/schemas/LineaCompraApi"
             },
             "description": "Entre 1 y 50 artículos distintos."
+          },
+          "punto_recogida": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Código del punto de recogida (`PUN-000001`, de `GET /puntos/disponibles`) para recogerlo\nallí en lugar de en casa (RF-63, RF-64) **[PROPUESTA]**. 409 si el punto no admite envíos\no está lleno."
           }
         }
       },
@@ -28388,6 +28735,29 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "PeticionEntregaEnPunto": {
+        "type": "object",
+        "description": "Datos de quien recoge el paquete (PI-48) **[PROVISIONAL] PI-112**.",
+        "required": [
+          "nombre",
+          "documento",
+          "firma"
+        ],
+        "properties": {
+          "documento": {
+            "type": "string",
+            "description": "DNI o NIE (se admiten espacios y guiones)."
+          },
+          "firma": {
+            "type": "string",
+            "description": "Firma como imagen PNG en data URL (`data:image/png;base64,…`), hasta 300 KB."
+          },
+          "nombre": {
+            "type": "string",
+            "description": "Nombre y apellidos de quien recoge."
           }
         }
       },
@@ -30875,6 +31245,35 @@
           }
         }
       },
+      "PuntoDelSeguimientoApi": {
+        "type": "object",
+        "description": "Punto de recogida del pedido: los datos públicos de RF-63.",
+        "required": [
+          "codigo",
+          "nombre_comercio",
+          "linea1",
+          "codigo_postal",
+          "localidad"
+        ],
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "description": "`PUN-000001`."
+          },
+          "codigo_postal": {
+            "type": "string"
+          },
+          "linea1": {
+            "type": "string"
+          },
+          "localidad": {
+            "type": "string"
+          },
+          "nombre_comercio": {
+            "type": "string"
+          }
+        }
+      },
       "PuntoDisponibleApi": {
         "type": "object",
         "description": "Punto que puede elegir un cliente: nombre, dirección y horario.",
@@ -31173,11 +31572,13 @@
       },
       "RecorridoApi": {
         "type": "string",
-        "description": "Recorrido de la orden: `desde_almacen`, `desde_vendedor` o `devolucion`\n(**[PROVISIONAL] PI-112, PI-120**).",
+        "description": "Recorrido de la orden: `desde_almacen`, `desde_vendedor`, `devolucion` o, hasta un punto de\nrecogida (RF-64), `desde_almacen_a_punto` y `desde_vendedor_a_punto`\n(**[PROVISIONAL] PI-112, PI-120**).",
         "enum": [
           "desde_almacen",
           "desde_vendedor",
-          "devolucion"
+          "devolucion",
+          "desde_almacen_a_punto",
+          "desde_vendedor_a_punto"
         ]
       },
       "ReferenciaApi": {
@@ -31715,6 +32116,24 @@
             "type": "string",
             "description": "Fecha comprometida de entrega (AAAA-MM-DD).",
             "example": "2026-12-18"
+          },
+          "punto_recogida": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PuntoDelSeguimientoApi",
+                "description": "Si el pedido se recoge en un punto (RF-63, RF-64): cuál. Sin él, va a domicilio."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recoger_antes_de": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Si ya espera en el punto: hasta cuándo se puede recoger (PI-45). ISO 8601, UTC."
           }
         }
       },

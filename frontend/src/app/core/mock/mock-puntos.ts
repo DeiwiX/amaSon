@@ -1,6 +1,7 @@
 import type { Direccion, PuntoFicha, Turno } from '../../features/puntos/puntos.api';
 import { MockResult, problem } from './mock-backend';
 import type { MockAccount } from './mock-data';
+import type { MockEnvios, PuntoDeEntregaMock } from './mock-envios';
 import { MockTerceros, documentoFiscal } from './mock-terceros';
 
 /**
@@ -118,11 +119,43 @@ export class MockPuntos {
   constructor(
     private readonly terceros: MockTerceros,
     private readonly cuentas: () => MockAccount[],
+    private readonly envios?: MockEnvios,
   ) {}
+
+  /** Ya se han dejado los paquetes de ejemplo del comercio en el simulado de envíos. */
+  private sembrado = false;
 
   reset(): void {
     this.puntos = semilla();
     this.seq = 100;
+    this.sembrado = false;
+  }
+
+  /**
+   * Paquetes ficticios del punto del comercio de ejemplo (PUN-000001). Se dejan la primera vez que el
+   * comercio abre sus paquetes, para no cambiar la bandeja de Logística del resto de la demo.
+   */
+  private sembrarPaquetes(): void {
+    const p = this.puntos.find((x) => x.codigo === 'PUN-000001');
+    if (this.sembrado || !p || !this.envios) return;
+    this.sembrado = true;
+    this.envios.sembrarPunto(this.deEntrega(p));
+  }
+
+  private deEntrega(p: PuntoMock): PuntoDeEntregaMock {
+    return { codigo: p.codigo, nombre_comercio: p.nombre_comercio, direccion: { ...p.direccion }, dias_custodia: p.dias_custodia, capacidad_maxima: p.capacidad_maxima };
+  }
+
+  /**
+   * Punto al que se puede mandar un paquete (como envios::interfaz::punto_que_admite): de alta, activo y
+   * sin llenar. Devuelve el problema (422 o 409) si no.
+   */
+  puntoParaEntrega(codigo: string): PuntoDeEntregaMock | MockResult {
+    const p = this.puntos.find((x) => x.codigo === codigo.trim().toUpperCase());
+    if (!p) return validacion('punto_recogida', 'no existe ese punto de recogida');
+    if (p.estado !== 'alta' || !p.activo) return conflicto('ese punto de recogida no admite envíos ahora mismo: elige otro');
+    if (this.envios && this.envios.ocupacion(p.codigo) >= p.capacidad_maxima) return conflicto('ese punto de recogida está lleno: elige otro');
+    return this.deEntrega(p);
   }
 
   /** GET /puntos/disponibles: pública (RF-63). null si la ruta no es de aquí. */
@@ -142,10 +175,26 @@ export class MockPuntos {
 
   /** Rutas con sesión de /puntos/... null si la ruta no es de aquí. */
   handle(method: string, route: string, q: URLSearchParams, body: unknown, actor: ActorPuntos): MockResult | null {
+    if (route.startsWith('/envios/mi-punto/')) return this.paquetesMiPunto(method, route, (body ?? {}) as Record<string, string>, actor);
     if (!route.startsWith('/puntos/')) return null;
     const r = this.route(method, route, q, (body ?? {}) as Record<string, unknown>, actor);
     // Como por HTTP: cada respuesta es una copia, nunca el objeto guardado.
     return r && r.body !== undefined ? { ...r, body: structuredClone(r.body) } : r;
+  }
+
+  /** /envios/mi-punto/paquetes… del comercio (puntos.mi_punto_gestionar; RF-64, P-14). */
+  private paquetesMiPunto(method: string, route: string, b: Record<string, string>, actor: ActorPuntos): MockResult | null {
+    if (!this.envios) return null;
+    if (!actor.permissions.includes('puntos.mi_punto_gestionar')) return prohibido('puntos.mi_punto_gestionar');
+    const p = this.puntos.find((x) => x.usuario_id === actor.id);
+    if (!p) return noEncontrado('punto de recogida de tu cuenta');
+    this.sembrarPaquetes();
+    const punto = this.deEntrega(p);
+    if (route === '/envios/mi-punto/paquetes' && method === 'GET') return this.envios.paquetesDePunto(punto);
+    const m = route.match(/^\/envios\/mi-punto\/paquetes\/([^/]+)\/(llegada|entrega)$/);
+    if (!m || method !== 'POST') return null;
+    const r = m[2] === 'llegada' ? this.envios.llegadaAPunto(punto, m[1], p.nombre_comercio) : this.envios.entregaEnPunto(punto, m[1], b, p.nombre_comercio);
+    return r.body !== undefined ? { ...r, body: structuredClone(r.body) } : r;
   }
 
   private route(method: string, route: string, q: URLSearchParams, b: Record<string, unknown>, actor: ActorPuntos): MockResult | null {

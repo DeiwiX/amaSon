@@ -34,6 +34,8 @@ export interface PeticionCompra {
   lineas: LineaCompra[];
   /** null: la dirección de envío predeterminada del cliente (422 en este campo si no tiene ninguna). */
   direccion_entrega_id: string | null;
+  /** Código del punto de recogida (PUN-000001) para recogerlo allí en lugar de en casa (RF-63, RF-64). [PROPUESTA] */
+  punto_recogida?: string | null;
 }
 
 export interface CompraConfirmada {

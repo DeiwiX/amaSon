@@ -36,6 +36,8 @@ pub struct FilaOrden {
     pub provincia: String,
     pub pais: String,
     pub direccion_destino_id: Option<u64>,
+    /// Punto de recogida al que va la entrega (RF-64).
+    pub punto_destino_id: Option<u64>,
     pub plazo_entrega: NaiveDate,
     pub estado: String,
     pub creado_en: DateTime<Utc>,
@@ -45,8 +47,8 @@ pub struct FilaOrden {
 const SELECT_ORDEN: &str = "SELECT id, codigo, CAST(tipo AS CHAR) AS tipo, orden_origen_id, \
      motivo, CAST(pago_vuelta AS CHAR) AS pago_vuelta, pedido_id, pedido_codigo, cliente_usuario_id, \
      CAST(origen AS CHAR) AS origen, almacen_id, unidades, destinatario, linea1, linea2, \
-     codigo_postal, localidad, provincia, pais, direccion_destino_id, plazo_entrega, \
-     CAST(estado AS CHAR) AS estado, creado_en, actualizado_en FROM envios_orden";
+     codigo_postal, localidad, provincia, pais, direccion_destino_id, punto_destino_id, \
+     plazo_entrega, CAST(estado AS CHAR) AS estado, creado_en, actualizado_en FROM envios_orden";
 
 /// Datos de una orden nueva ya comprobados.
 #[derive(Debug, Clone)]
@@ -63,6 +65,7 @@ pub struct DatosOrden<'a> {
     pub unidades: u32,
     pub destino: &'a DestinoValido,
     pub direccion_destino_id: Option<u64>,
+    pub punto_destino_id: Option<u64>,
     pub plazo_entrega: NaiveDate,
     pub estado: &'a str,
 }
@@ -80,9 +83,9 @@ pub async fn crear_orden(
          (codigo, tipo, orden_origen_id, motivo, pago_vuelta, pedido_id, pedido_codigo, \
           cliente_usuario_id, origen, almacen_id, unidades, \
           destinatario, linea1, linea2, codigo_postal, localidad, provincia, pais, \
-          direccion_destino_id, plazo_entrega, estado, creado_en, creado_por) \
+          direccion_destino_id, punto_destino_id, plazo_entrega, estado, creado_en, creado_por) \
          VALUES (CONCAT('~', LEFT(REPLACE(UUID(), '-', ''), 19)), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \
-                 ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(3), ?)",
+                 ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(3), ?)",
     )
     .bind(datos.tipo)
     .bind(datos.orden_origen_id)
@@ -102,6 +105,7 @@ pub async fn crear_orden(
     .bind(&datos.destino.provincia)
     .bind(&datos.destino.pais)
     .bind(datos.direccion_destino_id)
+    .bind(datos.punto_destino_id)
     .bind(datos.plazo_entrega)
     .bind(datos.estado)
     .bind(creado_por)
@@ -541,6 +545,7 @@ pub struct DatosEnvio<'a> {
     pub remitente_nombre: &'a str,
     pub destinatario_nombre: &'a str,
     pub direccion_destino_id: Option<u64>,
+    pub punto_destino_id: Option<u64>,
     pub estado: &'a str,
     pub fecha_estimada: NaiveDate,
 }
@@ -553,9 +558,9 @@ pub async fn crear_envio(
 ) -> Resultado<u64> {
     let r = sqlx::query(
         "INSERT INTO envios_envio (codigo_seguimiento, orden_id, etiqueta, pedido_id, \
-         remitente_nombre, destinatario_nombre, direccion_destino_id, moneda, estado_codigo, \
-         fecha_estimada, creado_en, creado_por) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, 'EUR', ?, ?, UTC_TIMESTAMP(3), ?)",
+         remitente_nombre, destinatario_nombre, direccion_destino_id, punto_destino_id, moneda, \
+         estado_codigo, fecha_estimada, creado_en, creado_por) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'EUR', ?, ?, UTC_TIMESTAMP(3), ?)",
     )
     .bind(datos.codigo_seguimiento)
     .bind(datos.orden_id)
@@ -564,6 +569,7 @@ pub async fn crear_envio(
     .bind(datos.remitente_nombre)
     .bind(datos.destinatario_nombre)
     .bind(datos.direccion_destino_id)
+    .bind(datos.punto_destino_id)
     .bind(datos.estado)
     .bind(datos.fecha_estimada)
     .bind(creado_por)
@@ -652,7 +658,7 @@ pub async fn sincronizar_envio(
     sqlx::query(
         "UPDATE envios_paquete p JOIN envios_envio e ON e.id = p.envio_id \
          SET p.estado_codigo = ?, \
-             p.almacen_id = IF(? IN ('en_transito', 'en_reparto', 'entregada'), NULL, p.almacen_id), \
+             p.almacen_id = IF(? IN ('en_transito', 'en_reparto', 'en_punto', 'entregada'), NULL, p.almacen_id), \
              p.actualizado_en = UTC_TIMESTAMP(3), p.actualizado_por = ? \
          WHERE e.orden_id = ?",
     )
@@ -856,4 +862,162 @@ pub async fn cliente_de_orden(
             .fetch_optional(conexion)
             .await?;
     Ok(fila.and_then(|f| f.0))
+}
+
+// ---------------------------------------------------------------------------------------------
+// Entrega en un punto de recogida (RF-64)
+
+/// Los paquetes de una orden llegan a un punto: quedan en él desde ahora (PI-45) y el evento de
+/// llegada que se acaba de apuntar lleva el punto.
+pub async fn paquetes_en_punto(
+    conexion: &mut MySqlConnection,
+    orden_id: u64,
+    punto_id: u64,
+) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE envios_paquete p JOIN envios_envio e ON e.id = p.envio_id \
+         SET p.punto_id = ?, p.llegada_punto_en = UTC_TIMESTAMP(3), p.almacen_id = NULL, \
+             p.ubicacion_id = NULL \
+         WHERE e.orden_id = ?",
+    )
+    .bind(punto_id)
+    .bind(orden_id)
+    .execute(&mut *conexion)
+    .await?;
+    sqlx::query(
+        "UPDATE envios_evento v JOIN envios_paquete p ON p.id = v.paquete_id \
+         JOIN envios_envio e ON e.id = p.envio_id \
+         SET v.punto_id = ? \
+         WHERE e.orden_id = ? AND v.estado_codigo = 'en_punto' AND v.punto_id IS NULL",
+    )
+    .bind(punto_id)
+    .bind(orden_id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+/// Los paquetes de una orden salen del punto (entregados al cliente o de vuelta al almacén). La
+/// hora de llegada se queda como historia.
+pub async fn paquetes_fuera_de_punto(
+    conexion: &mut MySqlConnection,
+    orden_id: u64,
+) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE envios_paquete p JOIN envios_envio e ON e.id = p.envio_id \
+         SET p.punto_id = NULL WHERE e.orden_id = ?",
+    )
+    .bind(orden_id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+/// Guarda quién recogió la orden en el punto (PI-48).
+pub async fn apuntar_entrega_en_punto(
+    conexion: &mut MySqlConnection,
+    orden_id: u64,
+    punto_id: u64,
+    recogida: &crate::dominio::RecogidaEnPunto,
+    usuario_id: u64,
+) -> Resultado<()> {
+    sqlx::query(
+        "INSERT INTO envios_entrega_punto (orden_id, punto_id, nombre, documento, firma, momento, \
+         usuario_id) VALUES (?, ?, ?, ?, ?, UTC_TIMESTAMP(3), ?)",
+    )
+    .bind(orden_id)
+    .bind(punto_id)
+    .bind(&recogida.nombre)
+    .bind(&recogida.documento)
+    .bind(&recogida.firma)
+    .bind(usuario_id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+/// Orden que va a un punto o está en él, como la ve el comercio (P-14: sin teléfono, dirección
+/// ni contenido).
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaPaqueteDePunto {
+    pub id: u64,
+    pub codigo: String,
+    pub destinatario: String,
+    pub estado: String,
+    pub bultos: i64,
+    /// Cuándo llegó al punto, si ya llegó.
+    pub llegada_en: Option<DateTime<Utc>>,
+    /// Cuándo se recogió, si ya se recogió.
+    pub recogida_en: Option<DateTime<Utc>>,
+}
+
+/// Órdenes de un punto: las que van de camino (en tránsito o en reparto), las que esperan en él y
+/// las recogidas en los últimos `dias_historial` días. Primero las que esperan, por llegada.
+pub async fn paquetes_de_punto(
+    conexion: &mut MySqlConnection,
+    punto_id: u64,
+    dias_historial: u32,
+) -> Resultado<Vec<FilaPaqueteDePunto>> {
+    Ok(sqlx::query_as::<_, FilaPaqueteDePunto>(
+        "SELECT o.id, o.codigo, o.destinatario, CAST(o.estado AS CHAR) AS estado, \
+                (SELECT COUNT(*) FROM envios_paquete p JOIN envios_envio e ON e.id = p.envio_id \
+                  WHERE e.orden_id = o.id) AS bultos, \
+                (SELECT MAX(p.llegada_punto_en) FROM envios_paquete p \
+                  JOIN envios_envio e ON e.id = p.envio_id WHERE e.orden_id = o.id) AS llegada_en, \
+                x.momento AS recogida_en \
+         FROM envios_orden o \
+         LEFT JOIN envios_entrega_punto x ON x.orden_id = o.id \
+         WHERE o.punto_destino_id = ? \
+           AND (o.estado IN ('en_transito', 'en_reparto', 'en_punto', 'incidencia') \
+                OR (x.momento IS NOT NULL AND x.momento >= UTC_TIMESTAMP(3) - INTERVAL ? DAY)) \
+         ORDER BY FIELD(o.estado, 'en_punto', 'incidencia', 'en_reparto', 'en_transito', 'entregada'), \
+                  o.id",
+    )
+    .bind(punto_id)
+    .bind(dias_historial)
+    .fetch_all(conexion)
+    .await?)
+}
+
+/// Una orden por su código (`ENV-2026-000123`), bloqueada hasta el final de la transacción.
+pub async fn orden_por_codigo(
+    conexion: &mut MySqlConnection,
+    codigo: &str,
+) -> Resultado<Option<FilaOrden>> {
+    let mut consulta = QueryBuilder::new(SELECT_ORDEN);
+    consulta
+        .push(" WHERE codigo = ")
+        .push_bind(codigo)
+        .push(" FOR UPDATE");
+    Ok(consulta
+        .build_query_as::<FilaOrden>()
+        .fetch_optional(conexion)
+        .await?)
+}
+
+/// Cuándo llegaron al punto los paquetes de una orden (el último), si llegaron.
+pub async fn llegada_a_punto(
+    conexion: &mut MySqlConnection,
+    orden_id: u64,
+) -> Resultado<Option<DateTime<Utc>>> {
+    let (llegada,): (Option<DateTime<Utc>>,) = sqlx::query_as(
+        "SELECT MAX(p.llegada_punto_en) FROM envios_paquete p \
+         JOIN envios_envio e ON e.id = p.envio_id WHERE e.orden_id = ?",
+    )
+    .bind(orden_id)
+    .fetch_one(conexion)
+    .await?;
+    Ok(llegada)
+}
+
+/// Órdenes que ocupan un punto: van de camino hacia él o esperan en él.
+pub async fn ocupacion_de_punto(conexion: &mut MySqlConnection, punto_id: u64) -> Resultado<u64> {
+    let (n,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM envios_orden WHERE punto_destino_id = ? \
+         AND estado NOT IN ('entregada', 'devuelta', 'cancelada')",
+    )
+    .bind(punto_id)
+    .fetch_one(conexion)
+    .await?;
+    Ok(u64::try_from(n).unwrap_or(0))
 }
