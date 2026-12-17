@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { AuthService } from '../../core/auth/auth.service';
 import { Icon } from '../../shared/icon';
 import { formatImporte } from '../pedidos/pedidos.api';
 import { CarritoService } from './carrito.service';
@@ -20,6 +21,7 @@ import { tm } from './marketplace.textos';
 })
 export class CarritoPage {
   protected readonly carrito = inject(CarritoService);
+  protected readonly auth = inject(AuthService);
   protected readonly t = tm;
   protected readonly unidad = (centimos: number, moneda: string) => formatImporte({ centimos, moneda });
   protected readonly conIva = conIva;

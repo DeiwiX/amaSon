@@ -228,6 +228,12 @@ export const routes: Routes = [
     loadComponent: () => import('./features/reparto/escaneo.page').then((m) => m.EscaneoPage),
   },
   {
+    // Solicitar el alta como cliente, sin sesión (PI-68, 17 dic 2026): no hay autorregistro; la acepta administración.
+    path: 'alta-cliente',
+    title: 'Solicitar el alta como cliente · amaSón',
+    loadComponent: () => import('./features/alta-cliente/alta-cliente.page').then((m) => m.AltaClientePage),
+  },
+  {
     // Marketplace (RF-142, HU-18): escaparate, artículo y carrito públicos, sin sesión. [PROPUESTA · RL2]
     path: 'marketplace',
     title: 'Marketplace · amaSón',

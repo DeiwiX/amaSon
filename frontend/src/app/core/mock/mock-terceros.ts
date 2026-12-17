@@ -105,6 +105,8 @@ interface SolicitudMock {
   revisada_en: string | null;
   recibida_en: string;
   mensajes: MensajeMock[];
+  /** Solo en las solicitudes de alta como cliente (PI-68). */
+  alta_cliente?: { tipo_cliente: 'particular' | 'empresa'; apellidos: string | null; documento_fiscal: string; direccion: DireccionMock };
 }
 
 function solicitudes(): SolicitudMock[] {
@@ -134,11 +136,52 @@ export class MockTerceros {
   clientes: ClienteMock[] = clientes();
   private proveedores: ProveedorMock[] = proveedores();
   private solicitudes: SolicitudMock[] = solicitudes();
+  /** Contraseña elegida en cada solicitud de alta pendiente; nunca sale en las respuestas. */
+  private clavesDeAlta = new Map<string, string>();
+  /** ¿Hay ya una cuenta con ese correo? Lo conecta el backend simulado con `ident`. */
+  existeCuenta: (email: string) => boolean = () => false;
+  /** Crea la cuenta del cliente con el rol CLIENTE y devuelve su id. Lo conecta el backend simulado. */
+  crearCuentaDeCliente: (email: string, nombre: string, clave: string) => string = () => '0';
 
   reset(): void {
     this.clientes = clientes();
     this.proveedores = proveedores();
     this.solicitudes = solicitudes();
+    this.clavesDeAlta.clear();
+  }
+
+  /**
+   * POST /terceros/solicitudes/alta-cliente, sin sesión (PI-68, 17 dic 2026): el cliente no se
+   * registra él mismo; pide el alta y queda en la cola de solicitudes. Como
+   * backend/modulos/terceros/src/alta_clientes.rs.
+   */
+  solicitarAlta(body: unknown): MockResult {
+    const b = (body ?? {}) as Record<string, unknown>;
+    const tipo = b['tipo'] === 'empresa' ? 'empresa' : b['tipo'] === 'particular' ? 'particular' : null;
+    if (!tipo) return validacion('tipo', 'debe ser «particular» o «empresa»');
+    const nombre = nombreYApellidos(tipo === 'empresa', b['nombre'], b['apellidos']);
+    if ('status' in nombre) return nombre;
+    const comun = comprobarComun(b, true);
+    if ('status' in comun) return comun;
+    const clave = typeof b['contrasena'] === 'string' ? b['contrasena'] : '';
+    if ([...clave].length < 10) return validacion('contrasena', 'debe tener al menos 10 caracteres');
+    if (clave !== clave.trim()) return validacion('contrasena', 'no puede empezar ni acabar en espacio');
+    const email = comun.email!;
+    if (this.existeCuenta(email)) return conflicto('ya hay una cuenta con ese correo: entra con ella o pide a amaSón que te ayude');
+    if (this.clientes.some((c) => c.documento_fiscal === comun.documento_fiscal)) return conflicto('ya hay un cliente con ese documento: pide a amaSón que te dé acceso');
+    if (this.clientes.some((c) => c.email === email)) return conflicto('ya hay un cliente con ese correo: pide a amaSón que te dé acceso');
+    if (this.solicitudes.some((x) => x.estado === 'pendiente' && x.email === email)) return conflicto('ya tenemos una solicitud con ese correo; espera a que la revisemos');
+    const comentario = typeof b['comentario'] === 'string' && b['comentario'].trim() ? b['comentario'].trim() : null;
+    const id = String(Math.max(0, ...this.solicitudes.map((x) => Number(x.id))) + 1);
+    const ahora = new Date().toISOString();
+    this.solicitudes.push({
+      id, origen: 'alta', tipo: 'cliente', nombre: nombre.nombre, email, telefono: comun.telefono!, destinatario_email: null,
+      asunto: 'Solicitud de alta como cliente', texto: comentario, estado: 'pendiente', motivo_resolucion: null, revisada_en: null,
+      recibida_en: ahora, mensajes: comentario ? [{ autor: 'solicitante', texto: comentario, momento: ahora }] : [],
+      alta_cliente: { tipo_cliente: tipo, apellidos: nombre.apellidos, documento_fiscal: comun.documento_fiscal!, direccion: comun.direccion! },
+    });
+    this.clavesDeAlta.set(id, clave);
+    return { status: 201, body: { id } };
   }
 
   /** Colaborador validado al que se puede escribir (RF-95, PI-114): empresa cliente o proveedor de alta. */
@@ -182,7 +225,7 @@ export class MockTerceros {
   }
 
   private route(method: string, route: string, query: URLSearchParams, body: unknown, perms: string[]): MockResult | null {
-    const sol = route.match(/^\/terceros\/solicitudes(?:\/([^/]+))?(?:\/(responder|aprobar|rechazar))?$/);
+    const sol = route.match(/^\/terceros\/solicitudes(?:\/([^/]+))?(?:\/(responder|aprobar|aprobar-alta|rechazar))?$/);
     if (sol) return this.rutaSolicitudes(method, sol[1] ? decodeURIComponent(sol[1]) : null, sol[2] ?? null, query, (body ?? {}) as Record<string, unknown>, perms);
     const m = route.match(/^\/terceros\/(clientes|proveedores)(?:\/([^/]+))?(\/reactivar)?$/);
     if (!m) return null;
@@ -367,9 +410,31 @@ export class MockTerceros {
       const motivo = texto('motivo', b['motivo'], 500);
       if (typeof motivo !== 'string') return motivo;
       Object.assign(s, { estado: 'rechazada', motivo_resolucion: motivo, revisada_en: ahora });
+      this.clavesDeAlta.delete(s.id);
       escribir(`Tu solicitud no ha sido aceptada. Motivo: ${motivo}`);
       return { status: 204 };
     }
+    if (accion === 'aprobar-alta') {
+      const alta = s.alta_cliente;
+      const clave = this.clavesDeAlta.get(s.id);
+      if (!alta || !clave) return conflicto('no es una solicitud de alta como cliente: acéptala como colaborador');
+      if (this.existeCuenta(s.email)) return conflicto('ya existe una cuenta con ese correo');
+      const creada = this.create('clientes', {
+        tipo: alta.tipo_cliente, nombre: s.nombre, apellidos: alta.apellidos, documento_fiscal: alta.documento_fiscal, email: s.email,
+        telefono: s.telefono, direccion: alta.direccion, es_comercial: true, es_logistico: true,
+      });
+      if (creada.status !== 201) return creada;
+      const ficha = creada.body as { id: string; codigo: string };
+      const usuarioId = this.crearCuentaDeCliente(s.email, alta.apellidos ? `${s.nombre} ${alta.apellidos}` : s.nombre, clave);
+      const cliente = this.clientes.find((c) => c.id === ficha.id);
+      if (cliente) cliente.usuarioId = usuarioId;
+      const motivo = typeof b['motivo'] === 'string' && b['motivo'].trim() ? b['motivo'].trim() : null;
+      Object.assign(s, { estado: 'aprobada', motivo_resolucion: motivo, revisada_en: ahora });
+      this.clavesDeAlta.delete(s.id);
+      escribir('Tu solicitud de alta como cliente ha sido aceptada. Ya puedes entrar en amaSón con tu correo y la contraseña que elegiste al pedir el alta.');
+      return { status: 200, body: { ficha_id: ficha.id, codigo: ficha.codigo, usuario_id: usuarioId } };
+    }
+    if (s.alta_cliente) return conflicto('es una solicitud de alta como cliente: acéptala con «Aceptar alta», que crea también su cuenta');
     // Aceptar: da de alta la ficha con el correo con el que escribió (PI-114).
     const tipo = b['tipo'];
     if (tipo === 'punto_recogida') return conflicto('los puntos de recogida se aceptan desde el módulo de puntos de recogida');

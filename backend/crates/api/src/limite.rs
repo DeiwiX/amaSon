@@ -168,6 +168,9 @@ pub struct LimitesPeticiones {
     /// `GET /api/v1/envios/seguimiento/{numero_pedido}` (RF-26, PI-71): frena recorrer números
     /// de pedido.
     pub seguimiento: Limitador,
+    /// `POST /api/v1/terceros/solicitudes/alta-cliente` (PI-68): formulario público, con las
+    /// mismas cifras que el correo de fuera pero su propio recuento.
+    pub alta_cliente: Limitador,
 }
 
 impl LimitesPeticiones {
@@ -182,6 +185,10 @@ impl LimitesPeticiones {
                 (cfg.correo_entrada_por_hora, HORA),
             ]),
             seguimiento: Limitador::new(&[(cfg.seguimiento_por_minuto, MINUTO)]),
+            alta_cliente: Limitador::new(&[
+                (cfg.correo_entrada_por_minuto, MINUTO),
+                (cfg.correo_entrada_por_hora, HORA),
+            ]),
         }
     }
 }

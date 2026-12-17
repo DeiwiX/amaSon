@@ -161,6 +161,8 @@ pub struct Solicitud {
     pub recibida_en: DateTime<Utc>,
     /// Conversación; en los listados va vacía.
     pub mensajes: Vec<MensajeDeSolicitud>,
+    /// Datos que trae una solicitud de alta como cliente (PI-68); en los listados no vienen.
+    pub alta_cliente: Option<crate::alta_clientes::DatosDeAltaCliente>,
 }
 
 fn solicitud_de(f: FilaSolicitud, entera: bool) -> Solicitud {
@@ -180,6 +182,7 @@ fn solicitud_de(f: FilaSolicitud, entera: bool) -> Solicitud {
         revisada_en: f.revisada_en,
         recibida_en: f.creado_en,
         mensajes: Vec::new(),
+        alta_cliente: None,
     }
 }
 
@@ -360,7 +363,9 @@ impl ServicioTerceros {
         let fila = repo::solicitud_por_id(&mut conexion, id, false)
             .await?
             .ok_or_else(|| ErrorNucleo::NoEncontrado("solicitud".into()))?;
+        let alta_cliente = Self::datos_de_alta_cliente(&mut conexion, &fila).await?;
         let mut solicitud = solicitud_de(fila, true);
+        solicitud.alta_cliente = alta_cliente;
         solicitud.mensajes = repo::mensajes_de_solicitud(&mut conexion, id)
             .await?
             .into_iter()
@@ -425,6 +430,7 @@ impl ServicioTerceros {
             actor.usuario_id,
         )
         .await?;
+        repo::olvidar_clave_de_solicitud(&mut tx, id).await?;
         repo::crear_mensaje_de_solicitud(
             &mut tx,
             id,
@@ -478,6 +484,13 @@ impl ServicioTerceros {
             ));
         }
         let solicitud = self.pendiente(&mut tx, id).await?;
+        if solicitud.origen == "alta" && solicitud.tipo.as_deref() == Some("cliente") {
+            return Err(ErrorNucleo::Conflicto(
+                "es una solicitud de alta como cliente: acéptala con «Aceptar alta», que crea \
+                 también su cuenta"
+                    .into(),
+            ));
+        }
         let nombre = dominio::texto(
             "nombre",
             aprobacion.nombre.unwrap_or(&solicitud.nombre),

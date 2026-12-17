@@ -22,6 +22,7 @@ import { tm } from './marketplace.textos';
       @if (auth.hasPermission('pedidos.mis_pedidos_ver') || auth.hasPermission('marketplace.comprar')) {
         <a class="enlace" routerLink="/pedidos"><app-icon name="bag" [size]="18" /><span class="txt">{{ t('escaparate.mis_pedidos') }}</span></a>
       } @else if (!auth.isAuthenticated()) {
+        <a class="enlace" routerLink="/alta-cliente"><app-icon name="pen" [size]="18" /><span class="txt">{{ t('escaparate.alta') }}</span></a>
         <a class="enlace" routerLink="/login" [queryParams]="{ returnUrl: '/marketplace' }"><app-icon name="user" [size]="18" /><span class="txt">{{ t('escaparate.entrar') }}</span></a>
       }
       @if (auth.user(); as u) {

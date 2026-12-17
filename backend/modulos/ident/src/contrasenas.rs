@@ -60,6 +60,14 @@ pub fn generar_hash(clave: &str) -> Resultado<String> {
         .map_err(|e| ErrorNucleo::Interno(format!("no se pudo cifrar la contraseña: {e}")))
 }
 
+/// Como [`generar_hash`], pero fuera del hilo de la petición: Argon2id tarda a propósito.
+pub async fn generar_hash_aparte(clave: &str) -> Resultado<String> {
+    let clave = clave.to_owned();
+    tokio::task::spawn_blocking(move || generar_hash(&clave))
+        .await
+        .map_err(|e| ErrorNucleo::Interno(format!("cifrado de contraseña: {e}")))?
+}
+
 /// Comprueba una contraseña contra su hash. Devuelve `false` si no coincide o el hash no es válido.
 pub fn verificar(clave: &str, hash: &str) -> bool {
     match PasswordHash::new(hash) {
