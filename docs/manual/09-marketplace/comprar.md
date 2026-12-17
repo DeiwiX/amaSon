@@ -21,7 +21,8 @@ meterlos en el carrito y comprarlos. Al confirmar, amaSón crea el **pedido** y 
 seguimiento público.
 
 **Antes de empezar.** Para mirar el escaparate y llenar el carrito no hace falta cuenta. Para
-confirmar la compra necesitas una cuenta de **cliente** con una dirección de envío guardada.
+confirmar la compra necesitas una cuenta de **cliente** con una dirección de envío guardada; si
+no la tienes, pide el alta (ver [Solicitar el alta como cliente](solicitar-alta.md)).
 
 ## Pasos
 

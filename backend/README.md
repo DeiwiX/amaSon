@@ -82,7 +82,11 @@ borradores, archivo, spam y papelera con sus totales, leído, destacado y conver
 `/api/v1/correo/...`. Depende de `puntos` (puntos de recogida). El correo de fuera entra por la ruta pública
 `POST /api/v1/correo/entrada` o por POP3 (ver más abajo): el de un colaborador validado se entrega y el de un remitente no
 registrado abre una solicitud de colaboración (RF-98), que administración y los jefes consultan,
-responden, aceptan o rechazan en `/api/v1/terceros/solicitudes`. Antes pasa el filtro de spam
+responden, aceptan o rechazan en `/api/v1/terceros/solicitudes`. Los clientes no se registran
+ellos mismos (PI-68, 17 dic 2026): piden el alta sin sesión en
+`POST /api/v1/terceros/solicitudes/alta-cliente` (con límite por IP y la contraseña que eligen,
+guardada solo como hash hasta resolverla) y `POST /api/v1/terceros/solicitudes/{id}/aprobar-alta`
+crea su ficha de cliente y su cuenta `CLIENTE` ya vinculadas. Antes pasa el filtro de spam
 (RF-99, `modulos/correo/src/filtro.rs`): reglas que gestiona administración en
 `/api/v1/correo/reglas` y una puntuación **[PROVISIONAL]** con umbral en el parámetro
 `correo.umbral_spam`; el spam de un colaborador va a su carpeta de spam y el de un desconocido no
