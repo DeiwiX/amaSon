@@ -85,7 +85,7 @@ npm run ejecutables -- escritorio -SinPublicar   # sin dejarlo en el servidor
 - Sin nada simulado: los módulos que el servidor aún no tiene no aparecen.
 - No cierran la decisión de plataformas (PI-72 y §10 de los requisitos). Al regenerarlos a mano, actualiza la tabla de [`../ejecutables/LEEME.md`](../ejecutables/LEEME.md) y súbelos en una PR propia.
 - Requisitos para compilar: Rust (con los destinos `aarch64-linux-android` y `armv7-linux-androideabi`), C++ de Visual Studio y, para la APK, Android SDK con NDK. La primera vez, Tauri descarga NSIS para el instalador.
-- iOS y macOS se compilarían igual (`tauri … --config src-tauri/tauri.conectado.conf.json`), pero no se ha probado. El proyecto de Xcode para iOS (`src-tauri/gen/apple/`, generado con `tauri ios init`) sí se sube al repositorio; el de Android (`gen/android/`) no. **[PROVISIONAL]** hasta cerrar la elección de plataformas (PI-72).
+- iOS y macOS se compilan igual en un Mac (`npm run tauri -- build|ios build --config src-tauri/tauri.conectado.conf.json`); compilan, pero la conexión con el servidor por HTTP no se ha probado. iOS pide la versión 15 como mínimo (lo exige Xcode 27). Para abrir el proyecto en Xcode: `npm run tauri -- ios build --open --config src-tauri/tauri.conectado.conf.json`, y elegir el equipo de firma en «Signing & Capabilities»; no cierres esa terminal mientras compilas, porque Xcode la necesita. El proyecto de Xcode para iOS (`src-tauri/gen/apple/`, generado con `tauri ios init`) sí se sube al repositorio; el de Android (`gen/android/`) no. **[PROVISIONAL]** hasta cerrar la elección de plataformas (PI-72).
 
 ---
 
