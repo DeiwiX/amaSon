@@ -37,6 +37,7 @@ pub mod ordenes;
 pub mod repositorio;
 pub mod seguimiento;
 pub mod servicio;
+pub mod transiciones;
 
 use nucleo::modulo::{Dependencia, DescriptorModulo, Modulo};
 use nucleo::permisos::Permiso;

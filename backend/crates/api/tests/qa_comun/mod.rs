@@ -235,6 +235,31 @@ impl Entorno {
                 interno.as_str(),
             ),
             (
+                "DELETE x FROM envios_evento x JOIN envios_paquete q ON q.id = x.paquete_id \
+                 JOIN envios_envio e ON e.id = q.envio_id \
+                 JOIN envios_orden o ON o.id = e.orden_id \
+                 JOIN ident_usuario u ON u.id = o.creado_por WHERE u.login LIKE ?",
+                interno.as_str(),
+            ),
+            (
+                "DELETE x FROM envios_cancelacion x JOIN envios_envio e ON e.id = x.envio_id \
+                 JOIN envios_orden o ON o.id = e.orden_id \
+                 JOIN ident_usuario u ON u.id = o.creado_por WHERE u.login LIKE ?",
+                interno.as_str(),
+            ),
+            (
+                "DELETE x FROM envios_paquete x JOIN envios_envio e ON e.id = x.envio_id \
+                 JOIN envios_orden o ON o.id = e.orden_id \
+                 JOIN ident_usuario u ON u.id = o.creado_por WHERE u.login LIKE ?",
+                interno.as_str(),
+            ),
+            (
+                "DELETE e FROM envios_envio e \
+                 JOIN envios_orden o ON o.id = e.orden_id \
+                 JOIN ident_usuario u ON u.id = o.creado_por WHERE u.login LIKE ?",
+                interno.as_str(),
+            ),
+            (
                 "DELETE ev FROM envios_orden_evento ev JOIN envios_orden o ON o.id = ev.orden_id \
                  JOIN ident_usuario u ON u.id = o.creado_por WHERE u.login LIKE ?",
                 interno.as_str(),

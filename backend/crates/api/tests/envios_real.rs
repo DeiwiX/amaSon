@@ -21,6 +21,7 @@ use serde_json::{Value, json};
 
 const NOMBRE: &str = "Prueba API envios";
 const CALLE: &str = "Calle de la Prueba Envios";
+const ALMACEN: &str = "PRUEBA-ENV-1";
 
 async fn limpiar(e: &Entorno) {
     e.limpiar_facturacion().await;
@@ -42,6 +43,35 @@ async fn limpiar(e: &Entorno) {
         ),
         (
             "DELETE r FROM envios_orden_recogida r JOIN envios_orden o ON o.id = r.orden_id \
+             JOIN pedidos_pedido p ON p.id = o.pedido_id \
+             JOIN terceros_cliente c ON c.id = p.cliente_id WHERE c.email LIKE ?",
+            externo.as_str(),
+        ),
+        (
+            "DELETE x FROM envios_evento x JOIN envios_paquete q ON q.id = x.paquete_id \
+             JOIN envios_envio e ON e.id = q.envio_id \
+             JOIN envios_orden o ON o.id = e.orden_id \
+             JOIN pedidos_pedido p ON p.id = o.pedido_id \
+             JOIN terceros_cliente c ON c.id = p.cliente_id WHERE c.email LIKE ?",
+            externo.as_str(),
+        ),
+        (
+            "DELETE x FROM envios_cancelacion x JOIN envios_envio e ON e.id = x.envio_id \
+             JOIN envios_orden o ON o.id = e.orden_id \
+             JOIN pedidos_pedido p ON p.id = o.pedido_id \
+             JOIN terceros_cliente c ON c.id = p.cliente_id WHERE c.email LIKE ?",
+            externo.as_str(),
+        ),
+        (
+            "DELETE x FROM envios_paquete x JOIN envios_envio e ON e.id = x.envio_id \
+             JOIN envios_orden o ON o.id = e.orden_id \
+             JOIN pedidos_pedido p ON p.id = o.pedido_id \
+             JOIN terceros_cliente c ON c.id = p.cliente_id WHERE c.email LIKE ?",
+            externo.as_str(),
+        ),
+        (
+            "DELETE e FROM envios_envio e \
+             JOIN envios_orden o ON o.id = e.orden_id \
              JOIN pedidos_pedido p ON p.id = o.pedido_id \
              JOIN terceros_cliente c ON c.id = p.cliente_id WHERE c.email LIKE ?",
             externo.as_str(),
@@ -71,6 +101,7 @@ async fn limpiar(e: &Entorno) {
             "DELETE FROM terceros_cliente WHERE email LIKE ?",
             externo.as_str(),
         ),
+        ("DELETE FROM almacen_almacen WHERE codigo = ?", ALMACEN),
         (
             "DELETE FROM terceros_direccion WHERE linea1 LIKE ?",
             calle.as_str(),
@@ -252,6 +283,8 @@ async fn ordenes_de_envio_bandeja_de_logistica_y_seguimiento_por_http() {
         destino,
         direccion_destino_id: None,
         plazo_entrega: plazo,
+        // Más que el paquete más grande (30 kg): sale en tres (RN-01).
+        peso_g: Some(65_000),
         recogidas: &recogidas,
     };
     // Sin dónde recoger, la orden del vendedor no vale (422).
@@ -278,6 +311,35 @@ async fn ordenes_de_envio_bandeja_de_logistica_y_seguimiento_por_http() {
     tx.commit().await.expect("confirma");
     assert!(creada.codigo.starts_with("ENV-"), "{}", creada.codigo);
     let orden = creada.id.to_string();
+    // Su envío (código de seguimiento = número de la orden) y sus paquetes (RF-20, RF-21, RN-01).
+    let envio: (String, String, String) = sqlx::query_as(
+        "SELECT codigo_seguimiento, CAST(etiqueta AS CHAR), estado_codigo FROM envios_envio \
+         WHERE orden_id = ?",
+    )
+    .bind(creada.id)
+    .fetch_one(&e.pool)
+    .await
+    .expect("envío de la orden");
+    assert_eq!(
+        envio,
+        (creada.codigo.clone(), "comercial".into(), "recibida".into())
+    );
+    let paquetes: Vec<(String, u32)> = sqlx::query_as(
+        "SELECT p.codigo_qr, p.peso_g FROM envios_paquete p \
+         JOIN envios_envio e ON e.id = p.envio_id WHERE e.orden_id = ? ORDER BY p.id",
+    )
+    .bind(creada.id)
+    .fetch_all(&e.pool)
+    .await
+    .expect("paquetes");
+    assert_eq!(
+        paquetes,
+        [
+            (format!("{}-1", creada.codigo), 30_000),
+            (format!("{}-2", creada.codigo), 30_000),
+            (format!("{}-3", creada.codigo), 5_000),
+        ]
+    );
     let mut conexion = e.pool.acquire().await.expect("conexión");
     let estado = interfaz::estado_por_pedido(&mut conexion, numero(&pedido_id))
         .await
@@ -526,6 +588,220 @@ async fn ordenes_de_envio_bandeja_de_logistica_y_seguimiento_por_http() {
     .expect("auditoría");
     // Alta, intento denegado y tres cambios.
     assert_eq!(apuntes, 5);
+
+    // --- El envío y los paquetes siguen a la orden, con un evento de trazabilidad por paquete y
+    // cambio (RF-25): alta, recogida pendiente, recogida y en tránsito.
+    let estados: Vec<(String,)> = sqlx::query_as(
+        "SELECT DISTINCT p.estado_codigo FROM envios_paquete p \
+         JOIN envios_envio e ON e.id = p.envio_id WHERE e.orden_id = ? \
+         UNION SELECT estado_codigo FROM envios_envio WHERE orden_id = ?",
+    )
+    .bind(creada.id)
+    .bind(creada.id)
+    .fetch_all(&e.pool)
+    .await
+    .expect("estados del envío");
+    assert_eq!(estados, [("en_transito".to_string(),)]);
+    let (eventos_paquetes,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM envios_evento x JOIN envios_paquete p ON p.id = x.paquete_id \
+         JOIN envios_envio e ON e.id = p.envio_id WHERE e.orden_id = ?",
+    )
+    .bind(creada.id)
+    .fetch_one(&e.pool)
+    .await
+    .expect("eventos de los paquetes");
+    assert_eq!(eventos_paquetes, 3 * 4);
+
+    // --- Cancelar en reparto (RF-74, RN-10): se puede, queda apuntado como cancelación durante
+    // el reparto y el paquete aún no ha vuelto al almacén.
+    let r = e
+        .pedir(
+            Method::POST,
+            &cambiar,
+            Some(&logistica),
+            Some(json!({ "estado": "cancelada", "nota": "El cliente ya no lo quiere" })),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["estado"], "cancelada");
+    let cancelacion: (String, bool, Option<String>) = sqlx::query_as(
+        "SELECT c.estado_al_cancelar, c.durante_reparto, \
+         CAST(c.retorno_almacen_en AS CHAR) FROM envios_cancelacion c \
+         JOIN envios_envio e ON e.id = c.envio_id WHERE e.orden_id = ?",
+    )
+    .bind(creada.id)
+    .fetch_one(&e.pool)
+    .await
+    .expect("cancelación");
+    assert_eq!(cancelacion, ("en_transito".into(), true, None));
+    let (estado_envio,): (String,) =
+        sqlx::query_as("SELECT estado_codigo FROM envios_envio WHERE orden_id = ?")
+            .bind(creada.id)
+            .fetch_one(&e.pool)
+            .await
+            .expect("estado del envío");
+    assert_eq!(estado_envio, "cancelada");
+
+    // --- Lo que usan el reparto y el simulador (ADR-0023), con una orden desde un almacén propio.
+    let (direccion_id,): (u64,) =
+        sqlx::query_as("SELECT id FROM terceros_direccion WHERE linea1 = ?")
+            .bind(format!("{CALLE} 1"))
+            .fetch_one(&e.pool)
+            .await
+            .expect("dirección");
+    let almacen_id = sqlx::query(
+        "INSERT INTO almacen_almacen (codigo, nombre, direccion_id) \
+         VALUES (?, 'Centro de prueba de envíos', ?)",
+    )
+    .bind(ALMACEN)
+    .bind(direccion_id)
+    .execute(&e.pool)
+    .await
+    .expect("almacén")
+    .last_insert_id();
+    let usuario = numero(&usuario_ana);
+    let mut tx = e.pool.begin().await.expect("transacción");
+    let desde_almacen = interfaz::crear_orden(
+        &mut tx,
+        &NuevaOrden {
+            origen: Origen::AlmacenPropio,
+            almacen_id: Some(almacen_id),
+            // Sin peso: 3 unidades × 1000 g por defecto, un paquete mediano.
+            peso_g: None,
+            recogidas: &[],
+            ..nueva.clone()
+        },
+        usuario,
+    )
+    .await
+    .expect("orden desde almacén");
+    let id_almacen = desde_almacen.id;
+    // Solo se prepara lo que está en preparación (409).
+    assert!(matches!(
+        interfaz::marcar_preparada(&mut tx, id_almacen).await,
+        Err(nucleo::ErrorNucleo::Conflicto(_))
+    ));
+    let cambio = interfaz::avanzar(
+        &mut tx,
+        id_almacen,
+        interfaz::Estado::EnPreparacion,
+        interfaz::OrigenCambio::Sistema,
+        None,
+        None,
+    )
+    .await
+    .expect("a preparación");
+    assert_eq!(cambio.anterior, interfaz::Estado::Recibida);
+    assert!(
+        interfaz::paquetes_listos(&mut tx, almacen_id)
+            .await
+            .expect("listos")
+            .is_empty()
+    );
+    interfaz::marcar_preparada(&mut tx, id_almacen)
+        .await
+        .expect("preparada");
+    let listos = interfaz::paquetes_listos(&mut tx, almacen_id)
+        .await
+        .expect("listos");
+    assert_eq!(listos.len(), 1);
+    assert_eq!(listos[0].orden_id, id_almacen);
+    assert_eq!(listos[0].peso_g, Some(3_000));
+    // El recorrido manda también para el sistema (409).
+    assert!(matches!(
+        interfaz::avanzar(
+            &mut tx,
+            id_almacen,
+            interfaz::Estado::Entregada,
+            interfaz::OrigenCambio::Sistema,
+            None,
+            None,
+        )
+        .await,
+        Err(nucleo::ErrorNucleo::Conflicto(_))
+    ));
+    interfaz::avanzar(
+        &mut tx,
+        id_almacen,
+        interfaz::Estado::EnTransito,
+        interfaz::OrigenCambio::Sistema,
+        None,
+        None,
+    )
+    .await
+    .expect("planificada");
+    // Cancelar exige saber quién cancela (422).
+    assert!(matches!(
+        interfaz::avanzar(
+            &mut tx,
+            id_almacen,
+            interfaz::Estado::Cancelada,
+            interfaz::OrigenCambio::Sistema,
+            None,
+            None,
+        )
+        .await,
+        Err(nucleo::ErrorNucleo::Validacion { .. })
+    ));
+    let cancelada = interfaz::avanzar(
+        &mut tx,
+        id_almacen,
+        interfaz::Estado::Cancelada,
+        interfaz::OrigenCambio::Panel,
+        Some(usuario),
+        Some("Cancelada por la clienta"),
+    )
+    .await
+    .expect("cancelada");
+    assert!(cancelada.cancelada_en_reparto);
+    // Al cerrar la ruta el paquete vuelve al almacén y la cancelación apunta la vuelta (RN-10).
+    interfaz::registrar_entrada_centro(&mut tx, id_almacen, None)
+        .await
+        .expect("vuelta al centro");
+    let destino = interfaz::destino_de_orden(&mut tx, id_almacen)
+        .await
+        .expect("destino")
+        .expect("existe");
+    assert_eq!(destino.destino.codigo_postal, "29001");
+    assert_eq!(destino.almacen_id, Some(almacen_id));
+    assert!(
+        interfaz::destino_de_orden(&mut tx, 0)
+            .await
+            .expect("destino")
+            .is_none()
+    );
+    tx.commit().await.expect("confirma");
+    let (en_almacen, vuelta): (Option<u64>, bool) = sqlx::query_as(
+        "SELECT p.almacen_id, c.retorno_almacen_en IS NOT NULL FROM envios_paquete p \
+         JOIN envios_envio e ON e.id = p.envio_id \
+         JOIN envios_cancelacion c ON c.envio_id = e.id WHERE e.orden_id = ?",
+    )
+    .bind(id_almacen)
+    .fetch_one(&e.pool)
+    .await
+    .expect("paquete de vuelta");
+    assert_eq!((en_almacen, vuelta), (Some(almacen_id), true));
+    let origenes: Vec<(String, String)> = sqlx::query_as(
+        "SELECT CAST(estado AS CHAR), CAST(origen AS CHAR) FROM envios_orden_evento \
+         WHERE orden_id = ? ORDER BY id",
+    )
+    .bind(id_almacen)
+    .fetch_all(&e.pool)
+    .await
+    .expect("historial");
+    let origenes: Vec<(&str, &str)> = origenes
+        .iter()
+        .map(|(a, b)| (a.as_str(), b.as_str()))
+        .collect();
+    assert_eq!(
+        origenes,
+        [
+            ("recibida", "sistema"),
+            ("en_preparacion", "sistema"),
+            ("en_transito", "sistema"),
+            ("cancelada", "panel"),
+        ]
+    );
 
     limpiar(&e).await;
 }

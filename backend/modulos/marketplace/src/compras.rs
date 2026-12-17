@@ -231,6 +231,18 @@ impl ServicioMarketplace {
             dominio::dias_de_plazo(origen.como_texto()),
         );
         let unidades: u32 = lineas.iter().map(|l| l.cantidad).sum();
+        // Peso del envío si se conoce el de todos los artículos; si no, Envíos pone el de por
+        // defecto a cada unidad (RN-01, ADR-0023).
+        let peso_g: Option<u32> = lineas
+            .iter()
+            .map(|l| {
+                articulos
+                    .iter()
+                    .find(|a| a.id == l.articulo_id)
+                    .and_then(|a| a.peso_g)
+                    .map(|p| p.saturating_mul(l.cantidad))
+            })
+            .try_fold(0u32, |total, p| p.map(|p| total.saturating_add(p)));
 
         // 1. Pedido comercial (RF-18, RN-22).
         let lineas_pedido: Vec<LineaMarketplace> = lineas
@@ -310,6 +322,7 @@ impl ServicioMarketplace {
                 },
                 direccion_destino_id: Some(direccion_id),
                 plazo_entrega,
+                peso_g,
                 recogidas: &recogidas,
             },
             actor.usuario_id,

@@ -43,6 +43,35 @@ async fn limpiar(e: &Entorno) {
             externo.as_str(),
         ),
         (
+            "DELETE x FROM envios_evento x JOIN envios_paquete q ON q.id = x.paquete_id \
+             JOIN envios_envio e ON e.id = q.envio_id \
+             JOIN envios_orden o ON o.id = e.orden_id \
+             JOIN pedidos_pedido p ON p.id = o.pedido_id \
+             JOIN terceros_cliente c ON c.id = p.cliente_id WHERE c.email LIKE ?",
+            externo.as_str(),
+        ),
+        (
+            "DELETE x FROM envios_cancelacion x JOIN envios_envio e ON e.id = x.envio_id \
+             JOIN envios_orden o ON o.id = e.orden_id \
+             JOIN pedidos_pedido p ON p.id = o.pedido_id \
+             JOIN terceros_cliente c ON c.id = p.cliente_id WHERE c.email LIKE ?",
+            externo.as_str(),
+        ),
+        (
+            "DELETE x FROM envios_paquete x JOIN envios_envio e ON e.id = x.envio_id \
+             JOIN envios_orden o ON o.id = e.orden_id \
+             JOIN pedidos_pedido p ON p.id = o.pedido_id \
+             JOIN terceros_cliente c ON c.id = p.cliente_id WHERE c.email LIKE ?",
+            externo.as_str(),
+        ),
+        (
+            "DELETE e FROM envios_envio e \
+             JOIN envios_orden o ON o.id = e.orden_id \
+             JOIN pedidos_pedido p ON p.id = o.pedido_id \
+             JOIN terceros_cliente c ON c.id = p.cliente_id WHERE c.email LIKE ?",
+            externo.as_str(),
+        ),
+        (
             "DELETE ev FROM envios_orden_evento ev JOIN envios_orden o ON o.id = ev.orden_id \
              JOIN pedidos_pedido p ON p.id = o.pedido_id \
              JOIN terceros_cliente c ON c.id = p.cliente_id WHERE c.email LIKE ?",

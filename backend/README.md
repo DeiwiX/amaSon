@@ -275,11 +275,20 @@ la auditoría y deja un aviso en `envios_aviso` (bandeja de salida) que el servi
 firmado al Marketplace (ADR-0018, variables `AMASON_AVISOS_LOGISTICA_*`). `envios` ya no avisa al
 comprador: lo hace el Marketplace. Cualquiera con el número de pedido ve la entrega en
 `GET /api/v1/envios/seguimiento/{numero_pedido}` (sin sesión, con límite de peticiones y sin datos
-personales). Permisos `envios.ordenes_ver` y `envios.ordenes_gestionar`. Ya están las tablas de
-envíos y paquetes del modelo (`envios_envio`, con `orden_id` hacia su orden; `envios_paquete`,
-`envios_evento`, `envios_estado` con los mismos estados que las órdenes, `envios_tipo_paquete` y
-`envios_tarifa` con datos ficticios, **[PROVISIONAL · PI-15]**); las rellena el reparto automático
-(ADR-0023). Incidencias y el resto llegan con sus historias. Depende de `puntos` por las claves
+personales). Permisos `envios.ordenes_ver` y `envios.ordenes_gestionar`. Cada orden tiene su
+envío (`envios_envio`, código de seguimiento = número de la orden, PI-14) y sus paquetes
+(`envios_paquete`, `ENV-…-1`, `-2`…): uno del tipo más pequeño que admite el peso o varios si pesa
+más que el mayor (RN-01). El peso lo da el Marketplace con el de los artículos; sin él, cada unidad
+pesa lo del parámetro `envios.peso_defecto_g` (1000). Envío y paquetes siguen a la orden en cada
+cambio y cada paquete apunta su evento de trazabilidad (`envios_evento`, RF-25); el historial de la
+orden guarda quién lo provocó (`origen`: panel, app del repartidor o sistema). Una entrega se puede
+cancelar también en tránsito o en reparto (RF-74, RN-10): queda en `envios_cancelacion` con
+`durante_reparto`, y la API publica el suceso `envios.orden_cancelada` en el bus para que el
+reparto anule la parada y avise al repartidor (RF-55). Para el reparto automático y el simulador
+(ADR-0023), `envios::interfaz` ofrece `paquetes_listos`, `avanzar` (el mismo camino que el cambio
+manual, sin comprobar permisos), `marcar_preparada`, `registrar_entrada_centro` y
+`destino_de_orden`. Tipos de paquete y tarifas son ficticios (**[PROVISIONAL · PI-15]**).
+Incidencias y el resto llegan con sus historias. Depende de `puntos` por las claves
 foráneas a los puntos de recogida. Se activa con
 `AMASON_MODULOS=ident,docs,terceros,puntos,catalogo,almacen,pedidos,envios`.
 
