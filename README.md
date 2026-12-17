@@ -18,6 +18,7 @@ Proyecto gestionado con **Scrum**.
 | [Enunciado BD v0.7](docs/bd/enunciado/amaSon_enunciado_BD_v0.7.pdf) · [cambios en la BD](docs/bd/enunciado/amaSon_cambios_BD_v0.7.pdf) | Enunciado de la base de datos para la subcontrata (vigente), que describe exactamente la base de datos que crean hoy las migraciones, y documento con los cambios desde la v0.6. Junto a ellos, los enunciados de modificación de la v0.6 para cada grupo ([grupo 1](docs/bd/enunciado/amaSon_enunciado_BD_v0.6_grupo1.pdf), [grupo 2](docs/bd/enunciado/amaSon_enunciado_BD_v0.6_grupo2.pdf)). Las versiones anteriores están en el historial de git. |
 | [Revisiones de la BD](docs/bd/revisiones/) | Revisiones de las entregas de la subcontrata frente al modelo de referencia. |
 | [Informe de QA](docs/qa/informe-qa.md) | Revisión de calidad del 14 dic 2026: pruebas de permisos, sesiones y correo público, defectos (5 siguen abiertos), cómo ejecutar las pruebas y prompt para corregirlos. |
+| [Batería E2E](pruebas/e2e/README.md) | Pruebas de extremo a extremo de todo el sistema (API, protocolos y pantallas, un perfil por rol) con informe HTML de lo que hay que corregir; para lanzarla en el portátil contra un servidor de pruebas. |
 | [Backlog v0.4 (PDF)](docs/backlog/amaSon_backlog_v0.4.pdf) · [CSV](docs/backlog/amaSon_backlog_v0.4.csv) · [Markdown](docs/backlog/amaSon_backlog_v0.4.md) | Product Backlog alineado con requisitos v0.4 y la 2ª reunión con Logística (RL2): épicas e historias de usuario trazadas a RF y PI. Las versiones anteriores están en el historial de git. |
 | [Planning Poker](docs/backlog/planning-poker/README.md) | Estimaciones del equipo por módulo (sesión del 14 dic 2026) y registro original de la sesión. |
 | [Decisiones de arquitectura (ADR)](docs/adr/README.md) | Decisiones técnicas y su justificación (ADR-0001 a ADR-0023; las últimas, documentos en el disco del servidor, el servidor dentro de la app de escritorio, menos viajes a la BD para que la app cargue antes y el reparto automático con simulador). |
@@ -42,6 +43,7 @@ docs/
   guia-modulos.md
 backend/        Servidor Rust (workspace de Cargo): núcleo, API, servidor, POP3/IMAP, SFTP, módulos y xtask
 frontend/       Aplicación Angular, Tauri 2 (src-tauri/) y ejecutable web (ejecutable-web/)
+pruebas/e2e/    Batería de pruebas de extremo a extremo e informe (python pruebas/e2e/ejecutar.py --ayuda)
 ejecutables/    Ejecutables compilados que hablan con el servidor (escritorio, web y Android)
 despliegue/     Docker Compose de servicios locales, .env.example y guía del correo con el exterior (Gmail)
 .github/        CI, CODEOWNERS y plantilla de PR
@@ -59,6 +61,7 @@ tools/
 | Ver la web con el backend simulado | `cd frontend && npm ci && npm start` → <http://localhost:4200> |
 | Probar contra el servidor real | MariaDB (`docker compose --profile bd` en `despliegue/`), luego en `backend/`: `cargo run -p servidor -- migrar`, `alta-superadmin` y `cargo run -p servidor`; en `frontend/`: `npm run start:servidor` (o `start:demo` para correo y seguimiento simulados). Detalles en [`backend/README.md`](backend/README.md). |
 | Llenar RR. HH., flota y facturación con datos de ejemplo | Con el servidor en marcha: `python tools/poblar_modulos.py --correo <cuenta de administración>` (pide la contraseña; `--simular` solo cuenta). Datos ficticios, repetible sin duplicar [PROVISIONAL · PI-112]. |
+| Probar todo de extremo a extremo | Con un servidor **de pruebas** en marcha: `python pruebas/e2e/ejecutar.py --servidor http://127.0.0.1:8090 --correo <superadmin de pruebas> --entorno pruebas --escritura --abrir`. Deja un informe HTML con fallos, hallazgos y cobertura; ver [`pruebas/e2e/README.md`](pruebas/e2e/README.md). |
 | Enviar y recibir correo con el exterior | Con una cuenta gratuita de Gmail: el Product Owner decidió el 16 dic que el correo debe poder hablar con el exterior (PI-86). El correo entre trabajadores es interno, no la usa y viaja por el SMTP propio (RNF-17, RNF-18): [`despliegue/correo-exterior-gmail.md`](despliegue/correo-exterior-gmail.md). |
 | Usar Thunderbird u otro programa de correo | El servidor abre POP3, IMAP y SMTP (este solo para administración, superadministración y jefes) en la red local, cifrados con un certificado propio; ver [`backend/README.md`](backend/README.md). |
 
