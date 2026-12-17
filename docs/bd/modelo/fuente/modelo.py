@@ -814,6 +814,7 @@ tabla("reparto", "reparto_ruta", "Ruta de un día de un vehículo y un repartido
        "distancia_estimada_m INT UNSIGNED?",
        "duracion_estimada_s INT UNSIGNED?",
        "inicio_real FECHAHORA?",
+       "iniciada_desde ENUM('panel','app_repartidor','sistema')? // Quién la inició: si fue el repartidor desde la app, el simulador no registra sus resultados (ADR-0023).",
        "fin_real FECHAHORA?",
        "version INT UNSIGNED def=1 // Sube con cada cambio (RF-132)."],
       indices=["fecha, vehiculo_id", "repartidor_id, fecha"])

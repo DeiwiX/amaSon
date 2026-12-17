@@ -182,6 +182,9 @@ async fn el_correo_interno_de_la_aplicacion_viaja_por_smtp() {
     // La aplicación lo entrega enseguida con el SMTP bueno; para probar el fallo, se vuelve a
     // dejar pendiente y se intenta con el caído.
     assert_eq!(esperar_entrega(&e, &luis).await, "entregado");
+    // La pasada en segundo plano que lanzó el envío aún mira la cola una vez más antes de acabar:
+    // si se deja pendiente antes, se lo lleva ella (con el SMTP bueno) y no el caído.
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
     sqlx::query(
         "UPDATE correo_entrega x JOIN correo_mensaje m ON m.id = x.mensaje_id \
          JOIN correo_buzon b ON b.id = m.buzon_id SET x.estado = 'pendiente', \

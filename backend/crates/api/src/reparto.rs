@@ -1,7 +1,7 @@
 //! Rutas HTTP de `reparto` (propuesta, ADR-0010): zonas, planificación del día, rutas con sus
 //! paradas, acciones de la ruta (iniciar, intento, cerrar), «Mis rutas», el seguimiento del
 //! cliente con sesión, paradas añadidas y movidas a mano, decisiones pendientes, alertas y
-//! posiciones (ADR-0023).
+//! posiciones, y el interruptor del simulador (ADR-0023).
 //!
 //! Las reglas (quién puede, planificador, estados, auditoría) están en el módulo [`reparto`];
 //! aquí solo se valida el formato y se traduce el resultado. Los identificadores van como texto;
@@ -53,6 +53,10 @@ pub fn rutas() -> Router<EstadoApp> {
         .route("/alertas/{id}/ver", post(ver_alerta))
         .route("/alertas/{id}/cerrar", post(cerrar_alerta))
         .route("/posiciones", post(registrar_posicion))
+        .route(
+            "/simulador",
+            get(consultar_simulador).put(cambiar_simulador),
+        )
 }
 
 fn servicio(estado: &EstadoApp) -> ServicioReparto {
@@ -1094,4 +1098,104 @@ pub async fn registrar_posicion(
             alerta_id: alerta.map(|i| i.to_string()),
         }),
     ))
+}
+
+// ---------------------------------------------------------------------------------------------
+// Simulador (ADR-0023, PR 6 del plan)
+// ---------------------------------------------------------------------------------------------
+
+/// Estado del simulador del reparto.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct SimuladorApi {
+    /// Este servidor trae el simulador (`AMASON_SIMULADOR=si`). Si no, encenderlo no mueve nada.
+    pub disponible: bool,
+    /// Encendido (`simulador.activo`). Arranca apagado.
+    pub activo: bool,
+    /// Multiplicador del reloj: 1, 10, 60… (de 1 a 1000).
+    pub velocidad: u32,
+    /// Solo toca las órdenes creadas desde este instante (RFC 3339, UTC); nulo si nunca se ha
+    /// encendido.
+    #[schema(value_type = Option<String>, format = DateTime, nullable)]
+    pub desde: Option<DateTime<Utc>>,
+    /// Minutos que tarda en prepararse una orden (a x1).
+    pub minutos_preparacion: f64,
+    /// Probabilidad de que el destinatario esté ausente (0 a 1).
+    pub prob_ausente: f64,
+}
+
+impl From<simulador::EstadoSimulador> for SimuladorApi {
+    fn from(e: simulador::EstadoSimulador) -> Self {
+        Self {
+            disponible: e.disponible,
+            activo: e.activo,
+            velocidad: e.velocidad,
+            desde: e.desde,
+            minutos_preparacion: e.minutos_preparacion,
+            prob_ausente: e.prob_ausente,
+        }
+    }
+}
+
+/// Cambios del simulador; lo que no se manda no cambia.
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+pub struct CambioSimuladorApi {
+    /// Encender (`true`) o apagar (`false`). La primera vez que se enciende se fija `desde`.
+    pub activo: Option<bool>,
+    /// Multiplicador, de 1 a 1000.
+    pub velocidad: Option<u32>,
+}
+
+/// Estado del simulador del reparto (permiso `reparto.rutas_ver`; ADR-0023).
+#[utoipa::path(
+    get,
+    path = "/api/v1/reparto/simulador",
+    tag = "reparto",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    responses(
+        (status = 200, description = "Estado del simulador", body = SimuladorApi),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema)
+    )
+)]
+pub async fn consultar_simulador(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+) -> Result<Json<SimuladorApi>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let e = simulador::control::consultar(&estado.pool, &actual.sesion.sujeto).await?;
+    Ok(Json(e.into()))
+}
+
+/// Enciende o apaga el simulador y cambia su velocidad (permiso `ident.parametros_gestionar`;
+/// ADR-0023, D-08, D-10). Al encenderlo por primera vez fija `desde`: solo toca las órdenes
+/// creadas a partir de entonces. Cada cambio queda en la auditoría.
+#[utoipa::path(
+    put,
+    path = "/api/v1/reparto/simulador",
+    tag = "reparto",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    request_body = CambioSimuladorApi,
+    responses(
+        (status = 200, description = "Estado del simulador tras el cambio", body = SimuladorApi),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 422, description = "Velocidad fuera de 1 a 1000", body = crate::error::Problema)
+    )
+)]
+pub async fn cambiar_simulador(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Cuerpo(c): Cuerpo<CambioSimuladorApi>,
+) -> Result<Json<SimuladorApi>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let e = simulador::control::cambiar(
+        &estado.pool,
+        &actual.sesion.sujeto,
+        simulador::control::CambioSimulador {
+            activo: c.activo,
+            velocidad: c.velocidad,
+        },
+    )
+    .await?;
+    Ok(Json(e.into()))
 }

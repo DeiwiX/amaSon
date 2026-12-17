@@ -46,7 +46,7 @@ export const APP_MODULES: AppModule[] = [
   { id: 'escaneo', title: 'Escanear bultos', icon: 'box', permission: 'reparto.mis_entregas_registrar', backendModule: 'reparto', group: 'operaciones', route: '/reparto/escanear' },
   { id: 'flota', title: 'Flota', icon: 'van', permission: 'flota.vehiculos_ver', backendModule: 'flota', group: 'operaciones', route: '/flota' },
   { id: 'puntos', title: 'Puntos de recogida', icon: 'pin', permission: 'puntos.puntos_ver', backendModule: 'puntos', group: 'operaciones', route: '/puntos' },
-  { id: 'stock', title: 'Almacén', icon: 'stock', permission: 'almacen.existencias_ver', backendModule: 'almacen', group: 'operaciones' },
+  { id: 'stock', title: 'Almacén', icon: 'stock', permission: 'almacen.existencias_ver', backendModule: 'almacen', group: 'operaciones', route: '/almacen' },
   { id: 'articulos', title: 'Artículos', icon: 'box', permission: 'catalogo.articulos_ver', backendModule: 'catalogo', group: 'gestion', route: '/catalogo/articulos' },
   { id: 'pedidos', title: 'Pedidos', icon: 'cart', permission: 'pedidos.pedidos_ver', alsoWith: ['pedidos.mis_pedidos_ver'], backendModule: 'pedidos', group: 'gestion', route: '/pedidos' },
   { id: 'impuestos', title: 'Impuestos', icon: 'invoice', permission: 'catalogo.impuestos_gestionar', backendModule: 'catalogo', group: 'gestion', route: '/catalogo/impuestos' },

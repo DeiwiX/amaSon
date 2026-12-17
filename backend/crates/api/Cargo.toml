@@ -23,6 +23,7 @@ envios.workspace = true
 rrhh.workspace = true
 flota.workspace = true
 reparto.workspace = true
+simulador.workspace = true
 facturacion.workspace = true
 compras.workspace = true
 chrono.workspace = true
