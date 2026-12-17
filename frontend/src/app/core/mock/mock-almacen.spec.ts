@@ -1,6 +1,6 @@
 import { MockAlmacen, UMBRAL_GENERAL } from './mock-almacen';
 
-const TODO = ['almacen.existencias_ver', 'almacen.movimientos_crear', 'almacen.alertas_gestionar'];
+const TODO = ['almacen.existencias_ver', 'almacen.movimientos_crear', 'almacen.alertas_gestionar', 'almacen.ubicaciones_gestionar'];
 const q = (o: Record<string, string> = {}) => new URLSearchParams(o);
 
 /** Almacén simulado con las reglas del servidor (dominio.rs del módulo almacen). */
@@ -79,5 +79,53 @@ describe('MockAlmacen', () => {
     expect(mover('entrada', 1, '1', ['almacen.existencias_ver']).status).toBe(403);
     expect(almacen.handle('POST', '/almacen/alertas/1/atender', q(), null, ['almacen.existencias_ver'], '2')!.status).toBe(403);
     expect(almacen.handle('GET', '/almacen/existencias', q(), null, [], '2')!.status).toBe(403);
+  });
+
+  describe('almacenes y ubicaciones (RF-30; PI-17, PI-18)', () => {
+    const dir = { linea1: 'Calle Falsa 2', codigo_postal: '41001', localidad: 'Sevilla', provincia: 'Sevilla' };
+    const h = (m: string, r: string, b: unknown = null, o: Record<string, string> = {}, perms = TODO) => almacen.handle(m, r, q(o), b, perms, '2')!;
+
+    it('da de alta un almacén con su dirección y no repite código', () => {
+      expect(h('POST', '/almacen/almacenes', { codigo: 'alm-02', nombre: 'Sevilla', direccion: { ...dir, codigo_postal: '410' } }).status).toBe(422);
+      const r = h('POST', '/almacen/almacenes', { codigo: 'alm-02', nombre: 'Sevilla', direccion: dir });
+      expect(r.status).toBe(201);
+      const ficha = h('GET', `/almacen/almacenes/${(r.body as { id: string }).id}`).body as { codigo: string; direccion: { pais: string } };
+      expect(ficha.codigo).toBe('ALM-02');
+      expect(ficha.direccion.pais).toBe('ES');
+      expect(h('POST', '/almacen/almacenes', { codigo: 'ALM-02', nombre: 'Otro', direccion: dir }).status).toBe(409);
+    });
+
+    it('no da de baja un almacén con existencias; uno vacío sí, y se reactiva (RNF-08)', () => {
+      expect(h('DELETE', '/almacen/almacenes/1', null, { motivo: 'Cierre' }).status).toBe(409);
+      const id = (h('POST', '/almacen/almacenes', { codigo: 'ALM-03', nombre: 'Vacío', direccion: dir }).body as { id: string }).id;
+      expect(h('DELETE', `/almacen/almacenes/${id}`).status).toBe(422);
+      expect(h('DELETE', `/almacen/almacenes/${id}`, null, { motivo: 'Cierre' }).status).toBe(204);
+      expect((h('GET', '/almacen/almacenes', null, { estado: 'alta' }).body as { total: number }).total).toBe(1);
+      expect(h('POST', `/almacen/almacenes/${id}/reactivar`).status).toBe(204);
+    });
+
+    it('crea, cambia y borra ubicaciones; la usada en un movimiento no se borra', () => {
+      expect(h('POST', '/almacen/almacenes/1/ubicaciones', { codigo: 'b-02-01', tipo: 'articulos', capacidad: 50 }).status).toBe(201);
+      expect(h('POST', '/almacen/almacenes/1/ubicaciones', { codigo: 'B-02-01', tipo: 'articulos' }).status).toBe(409);
+      expect(h('PATCH', '/almacen/almacenes/1/ubicaciones/2', { tipo: 'paquetes', capacidad: null }).status).toBe(204);
+      const ficha = h('GET', '/almacen/almacenes/1').body as { unidades: number; ubicaciones: { id: string; tipo: string; capacidad: number | null }[] };
+      expect(ficha.unidades).toBe(437);
+      expect(ficha.ubicaciones.find((u) => u.id === '2')).toMatchObject({ tipo: 'paquetes', capacidad: null });
+      expect(h('DELETE', '/almacen/almacenes/1/ubicaciones/1').status).toBe(409);
+      expect(h('DELETE', '/almacen/almacenes/1/ubicaciones/4').status).toBe(204);
+    });
+
+    it('el movimiento acepta una ubicación del mismo almacén y rechaza otra', () => {
+      const ok = h('POST', '/almacen/movimientos', { almacen_id: '1', articulo_id: '2', tipo: 'entrada', cantidad: 5, ubicacion_id: '2' });
+      expect(ok.status).toBe(201);
+      expect(h('POST', '/almacen/movimientos', { almacen_id: '1', articulo_id: '2', tipo: 'entrada', cantidad: 5, ubicacion_id: '99' }).status).toBe(422);
+    });
+
+    it('sin almacen.ubicaciones_gestionar solo se consulta (RNF-05)', () => {
+      const ver = ['almacen.existencias_ver', 'almacen.movimientos_crear'];
+      expect(h('GET', '/almacen/almacenes/1', null, {}, ver).status).toBe(200);
+      expect(h('POST', '/almacen/almacenes', { codigo: 'X', nombre: 'X', direccion: dir }, {}, ver).status).toBe(403);
+      expect(h('POST', '/almacen/almacenes/1/ubicaciones', { codigo: 'X', tipo: 'muelle' }, {}, ver).status).toBe(403);
+    });
   });
 });

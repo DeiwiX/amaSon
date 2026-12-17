@@ -3,11 +3,12 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { API_CONFIG, apiUrl } from '../../core/api/api-config';
 import { Pagina } from '../../core/auth/ident.models';
+import { DireccionApi } from '../terceros/terceros.api';
 
 /**
  * Cliente del módulo `almacen` del servidor (backend/openapi/openapi.json, etiqueta «almacen»):
- * existencias, movimientos y alertas de existencias bajas (RF-30, RF-31, RF-114, RF-117; PI-19,
- * PI-22, PI-100). Los tipos son los del contrato, tal cual (snake_case).
+ * almacenes y ubicaciones, existencias, movimientos y alertas de existencias bajas (RF-30, RF-31, RF-114, RF-117; PI-19,
+ * PI-22, PI-17, PI-18, PI-100). Los tipos son los del contrato, tal cual (snake_case).
  */
 
 /** Tipos de movimiento (`TipoMovimientoApi`). */
@@ -15,6 +16,8 @@ export type TipoMovimiento = 'entrada' | 'salida' | 'ajuste' | 'devolucion' | 'i
 /** Documento que origina un movimiento. */
 export type OrigenMovimiento = 'compra' | 'albaran' | 'devolucion' | 'inventario' | 'manual';
 export type EstadoAlerta = 'abierta' | 'atendida';
+/** Uso de una ubicación (`TipoUbicacionApi`). */
+export type TipoUbicacion = 'articulos' | 'paquetes' | 'devoluciones' | 'cancelados' | 'muelle';
 
 /** Almacén en los listados (`AlmacenListado`). */
 export interface Almacen {
@@ -22,6 +25,49 @@ export interface Almacen {
   codigo: string;
   nombre: string;
   estado: 'alta' | 'baja';
+}
+
+/** Ubicación de un almacén (`UbicacionApi`): pasillo-estante-hueco (PI-18). */
+export interface Ubicacion {
+  id: string;
+  codigo: string;
+  tipo: TipoUbicacion;
+  capacidad?: number | null;
+}
+
+/** Ficha completa de un almacén (`AlmacenFicha`). */
+export interface AlmacenFicha extends Almacen {
+  direccion?: DireccionApi | null;
+  /** AAAA-MM-DD. */
+  fecha_alta: string;
+  fecha_baja?: string | null;
+  motivo_baja?: string | null;
+  ubicaciones: Ubicacion[];
+  /** Unidades guardadas, sumando todos los artículos. */
+  unidades: number;
+}
+
+export interface PeticionNuevoAlmacen {
+  codigo: string;
+  nombre: string;
+  direccion: DireccionApi;
+}
+
+export interface PeticionModificarAlmacen {
+  nombre?: string;
+  direccion?: DireccionApi;
+}
+
+export interface PeticionNuevaUbicacion {
+  codigo: string;
+  tipo: TipoUbicacion;
+  capacidad?: number | null;
+}
+
+/** `capacidad: null` la borra; el código no cambia. */
+export interface PeticionModificarUbicacion {
+  tipo?: TipoUbicacion;
+  capacidad?: number | null;
 }
 
 /** Existencias de un artículo en un almacén (`ExistenciaApi`). */
@@ -66,6 +112,8 @@ export interface PeticionMovimiento {
   tipo: TipoMovimiento;
   /** Positiva en entradas, salidas, devoluciones y mermas; con signo en ajustes; lo contado en inventarios. */
   cantidad: number;
+  /** Hueco donde se deja o de donde se coge, si se sabe (PI-18: «dentro de lo posible»). */
+  ubicacion_id?: string | null;
   observaciones?: string | null;
 }
 
@@ -130,6 +178,46 @@ export class AlmacenApi {
   /** almacen.existencias_ver */
   almacenes(estado: 'alta' | 'baja' | '' = 'alta'): Observable<Pagina<Almacen>> {
     return this.http.get<Pagina<Almacen>>(apiUrl(this.config, '/almacen/almacenes'), { params: limpiar({ estado, tam: 200 }) });
+  }
+
+  /** almacen.existencias_ver: con su dirección, sus ubicaciones y las unidades que guarda. */
+  almacen(id: string): Observable<AlmacenFicha> {
+    return this.http.get<AlmacenFicha>(apiUrl(this.config, `/almacen/almacenes/${encodeURIComponent(id)}`));
+  }
+
+  /** almacen.ubicaciones_gestionar */
+  crearAlmacen(body: PeticionNuevoAlmacen): Observable<{ id: string }> {
+    return this.http.post<{ id: string }>(apiUrl(this.config, '/almacen/almacenes'), body);
+  }
+
+  /** almacen.ubicaciones_gestionar */
+  modificarAlmacen(id: string, body: PeticionModificarAlmacen): Observable<void> {
+    return this.http.patch<void>(apiUrl(this.config, `/almacen/almacenes/${encodeURIComponent(id)}`), body);
+  }
+
+  /** almacen.ubicaciones_gestionar. Solo si está vacío (409 si guarda existencias; RNF-08). */
+  darDeBajaAlmacen(id: string, motivo: string): Observable<void> {
+    return this.http.delete<void>(apiUrl(this.config, `/almacen/almacenes/${encodeURIComponent(id)}`), { params: { motivo } });
+  }
+
+  /** almacen.ubicaciones_gestionar */
+  reactivarAlmacen(id: string): Observable<void> {
+    return this.http.post<void>(apiUrl(this.config, `/almacen/almacenes/${encodeURIComponent(id)}/reactivar`), null);
+  }
+
+  /** almacen.ubicaciones_gestionar */
+  crearUbicacion(almacenId: string, body: PeticionNuevaUbicacion): Observable<{ id: string }> {
+    return this.http.post<{ id: string }>(apiUrl(this.config, `/almacen/almacenes/${encodeURIComponent(almacenId)}/ubicaciones`), body);
+  }
+
+  /** almacen.ubicaciones_gestionar */
+  modificarUbicacion(almacenId: string, id: string, body: PeticionModificarUbicacion): Observable<void> {
+    return this.http.patch<void>(apiUrl(this.config, `/almacen/almacenes/${encodeURIComponent(almacenId)}/ubicaciones/${encodeURIComponent(id)}`), body);
+  }
+
+  /** almacen.ubicaciones_gestionar. Solo si ningún movimiento la cita (409). */
+  borrarUbicacion(almacenId: string, id: string): Observable<void> {
+    return this.http.delete<void>(apiUrl(this.config, `/almacen/almacenes/${encodeURIComponent(almacenId)}/ubicaciones/${encodeURIComponent(id)}`));
   }
 
   /** almacen.existencias_ver */

@@ -40,3 +40,15 @@ td.neg { color: #8a1f1f; font-weight: 700; }
 .nowrap { white-space: nowrap; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 button.sm { height: 30px; padding: 0 10px; font-size: 13px; }
+/* Pestaña Almacenes (RF-30; PI-17, PI-18). */
+.tres { display: grid; grid-template-columns: 1fr 2fr 2fr; gap: 10px; }
+.alm-detalle { display: flex; flex-direction: column; gap: 12px; padding: 6px 4px 10px; }
+.alm-detalle h3 { margin: 8px 0 0; font-size: 15px; color: var(--navy); }
+tr.detalle td { background: #fafbfd; }
+.dir { margin: 0; font-size: 14px; }
+.resumen dd.peq { font-size: 14px; font-weight: 600; }
+.baja-linea, .nueva-ubic { display: flex; flex-direction: row; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.baja-linea .grow { flex: 1; min-width: 220px; }
+table.ubicaciones select, table.ubicaciones input.capacidad { height: 32px; border: 1px solid var(--field-border); border-radius: 8px; padding: 0 8px; font: inherit; font-size: 13px; background: #fff; }
+table.ubicaciones input.capacidad { width: 110px; text-align: right; }
+@media (max-width: 720px) { .tres, .dos { grid-template-columns: 1fr; } }

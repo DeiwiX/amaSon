@@ -1,0 +1,4 @@
+/* La pestaña va dentro de <main> de la página: no ocupa toda la pantalla como la página. */
+:host { display: flex; flex-direction: column; gap: 20px; min-height: 0; }
+.filters.client { grid-template-columns: minmax(160px, 240px) auto; justify-content: start; }
+h2 { margin-top: 16px; }

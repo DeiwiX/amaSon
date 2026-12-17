@@ -7,10 +7,12 @@ import { SideNav } from '../../shared/side-nav';
 import { Viewport } from '../../shared/viewport';
 import { ArticuloCatalogo, CatalogoApi } from '../catalogo/catalogo.api';
 import { PackageService } from '../package/package.service';
-import { Alerta, Almacen, AlmacenApi, EstadoAlerta, Existencia, Movimiento, TipoMovimiento } from './almacen.api';
+import { Alerta, Almacen, AlmacenApi, EstadoAlerta, Existencia, Movimiento, TipoMovimiento, Ubicacion } from './almacen.api';
+import { AlmacenesGestion } from './almacenes-gestion';
 import {
   ClaveAlmacen,
   TIPO_MOVIMIENTO_TEXTOS,
+  USO_UBICACION_TEXTOS,
   conSigno,
   errorAlmacen,
   etiquetaCantidad,
@@ -21,8 +23,8 @@ import {
   variacionDe,
 } from './almacen.textos';
 
-export type PestanaAlmacen = 'existencias' | 'movimientos' | 'alertas';
-const PESTANAS: PestanaAlmacen[] = ['existencias', 'movimientos', 'alertas'];
+export type PestanaAlmacen = 'existencias' | 'movimientos' | 'alertas' | 'almacenes';
+const PESTANAS: PestanaAlmacen[] = ['existencias', 'movimientos', 'alertas', 'almacenes'];
 const TAM = 25;
 
 /** Artículo elegido en el panel lateral. */
@@ -34,15 +36,15 @@ export interface ArticuloElegido {
 
 /**
  * Almacén (RF-30, RF-31, RF-114, RF-117; PI-19, PI-22, PI-100). Basada en la pantalla de juanjito05
- * (PR 101). Existencias por artículo y almacén, historial de movimientos y alertas de existencias
- * bajas. Quien tiene `almacen.movimientos_crear` registra entradas, salidas, ajustes, devoluciones,
+ * (PR 101). Existencias por artículo y almacén, historial de movimientos, alertas de existencias
+ * bajas y la pestaña «Almacenes» con sus ubicaciones (`AlmacenesGestion`). Quien tiene `almacen.movimientos_crear` registra entradas, salidas, ajustes, devoluciones,
  * recuentos y mermas; quien tiene `almacen.alertas_gestionar` atiende alertas y cambia el mínimo del
  * artículo. La interfaz solo oculta: el servidor decide (RNF-05). Los movimientos no se cambian ni se
  * borran (RNF-08).
  */
 @Component({
   selector: 'app-almacen-page',
-  imports: [Icon, SideNav, BarraSuperior, RouterLink],
+  imports: [Icon, SideNav, BarraSuperior, RouterLink, AlmacenesGestion],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './almacen.page.html',
   styleUrls: ['../pedidos/pedidos.css', './almacen.css'],
@@ -119,6 +121,10 @@ export class AlmacenPage {
   protected readonly errorPanel = signal<string | null>(null);
   protected readonly avisoPanel = signal<string | null>(null);
   protected readonly umbral = signal('');
+  /** Ubicaciones del almacén del formulario (PI-18: «dentro de lo posible»). */
+  protected readonly ubicaciones = signal<Ubicacion[]>([]);
+  protected readonly ubicacionId = signal('');
+  protected readonly usoTexto = (t: string) => USO_UBICACION_TEXTOS[t as keyof typeof USO_UBICACION_TEXTOS] ?? t;
 
   private timer: ReturnType<typeof setTimeout> | undefined;
   private timerArt: ReturnType<typeof setTimeout> | undefined;
@@ -126,6 +132,13 @@ export class AlmacenPage {
   constructor() {
     const buscar = this.route.snapshot.queryParamMap.get('buscar');
     if (buscar) this.q.set(buscar);
+    this.recargarAlmacenes();
+    this.contarAlertas();
+    this.cargar();
+  }
+
+  /** Almacenes de alta para filtros y formulario; también al cambiarlos en la pestaña «Almacenes». */
+  protected recargarAlmacenes(): void {
     this.api.almacenes().subscribe({
       next: (p) => {
         this.almacenes.set(p.datos);
@@ -133,8 +146,6 @@ export class AlmacenPage {
       },
       error: () => this.almacenesCargados.set(true),
     });
-    this.contarAlertas();
-    this.cargar();
   }
 
   private pestanaInicial(): PestanaAlmacen {
@@ -179,6 +190,10 @@ export class AlmacenPage {
       case 'alertas':
         this.api.alertas({ ...pag, estado: this.estadoAlertas() })
           .subscribe({ next: fin<Alerta>((d) => this.alertas.set(d)), error: fallo });
+        return;
+      case 'almacenes':
+        // La pestaña la lleva `AlmacenesGestion`, con su propia carga.
+        this.loading.set(false);
         return;
     }
   }
@@ -307,6 +322,7 @@ export class AlmacenPage {
     this.formAlmacen.set(almacenId || this.almacenId() || this.almacenes()[0]?.id || '');
     this.existenciaSel.set(existencia);
     if (a && !existencia) this.refrescarExistencia();
+    this.cargarUbicaciones();
     setTimeout(() => document.getElementById('panel-h')?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' }));
   }
 
@@ -317,6 +333,14 @@ export class AlmacenPage {
   protected setFormAlmacen(v: string): void {
     this.formAlmacen.set(v);
     this.refrescarExistencia();
+    this.cargarUbicaciones();
+  }
+
+  private cargarUbicaciones(): void {
+    this.ubicacionId.set('');
+    this.ubicaciones.set([]);
+    if (!this.puede.mover || !this.formAlmacen()) return;
+    this.api.almacen(this.formAlmacen()).subscribe({ next: (f) => this.ubicaciones.set(f.ubicaciones), error: () => undefined });
   }
 
   /** Vuelve a pedir las existencias del artículo elegido en el almacén del formulario. */
@@ -378,7 +402,7 @@ export class AlmacenPage {
     this.guardando.set(true);
     this.errorPanel.set(null);
     this.avisoPanel.set(null);
-    this.api.registrar({ almacen_id: this.formAlmacen(), articulo_id: art!.id, tipo: this.tipo(), cantidad: n, observaciones: this.obs().trim() || null }).subscribe({
+    this.api.registrar({ almacen_id: this.formAlmacen(), articulo_id: art!.id, tipo: this.tipo(), cantidad: n, ubicacion_id: this.ubicacionId() || null, observaciones: this.obs().trim() || null }).subscribe({
       next: (r) => {
         this.guardando.set(false);
         let msg = r.id ? tal('almacen.registrado', { n: r.existencias }) : tal('almacen.sin_cambio');

@@ -25,6 +25,9 @@
       <p class="note aviso" role="status">{{ t('almacen.sin_almacen') }}</p>
     }
 
+    @if (pestana() === 'almacenes') {
+      <app-almacenes-gestion (cambiado)="recargarAlmacenes()" />
+    } @else {
     <section class="card anim-fade-up" aria-label="Filtros">
       <div class="filters client">
         @switch (pestana()) {
@@ -250,6 +253,15 @@
                     </select>
                   </label>
                 </div>
+                @if (ubicaciones().length) {
+                  <label class="field" [class.invalid]="errores()['ubicacion_id']">{{ t('almacen.form_ubicacion') }}
+                    <select id="alm-f-ubicacion" (change)="ubicacionId.set($any($event.target).value)">
+                      <option value="" [selected]="!ubicacionId()">{{ t('almacen.form_sin_ubicacion') }}</option>
+                      @for (u of ubicaciones(); track u.id) { <option [value]="u.id" [selected]="u.id === ubicacionId()">{{ u.codigo }} · {{ usoTexto(u.tipo) }}</option> }
+                    </select>
+                    @if (errores()['ubicacion_id']) { <span class="err">{{ errores()['ubicacion_id'] }}</span> }
+                  </label>
+                }
                 <label class="field" [class.invalid]="errores()['cantidad']">{{ etiquetaCantidad(tipo()) }}
                   <input id="alm-f-cantidad" type="number" step="1" inputmode="numeric" [min]="tipo() === 'ajuste' ? null : (tipo() === 'inventario' ? 0 : 1)" [value]="cantidad()" (input)="cantidad.set($any($event.target).value)">
                   @if (errores()['cantidad']) { <span class="err">{{ errores()['cantidad'] }}</span> }
@@ -281,5 +293,6 @@
       }
     </div>
     <p class="note">{{ t('almacen.nota') }}</p>
+    }
   </main>
 </div>
