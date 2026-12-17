@@ -24187,6 +24187,68 @@
         ]
       }
     },
+    "/api/v1/terceros/solicitudes/alta-cliente": {
+      "post": {
+        "tags": [
+          "terceros"
+        ],
+        "summary": "Pide el alta como cliente del portal, sin sesión (PI-68, precisión del 17 dic 2026; RN-21).",
+        "description": "No crea la cuenta: deja la solicitud en la cola, y administración, jefatura o\nsuperadministración la acepta con `POST /solicitudes/{id}/aprobar-alta`. La contraseña solo se\nguarda cifrada y se borra al resolver. Lleva límite de peticiones por IP.",
+        "operationId": "solicitar_alta_de_cliente",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionAltaCliente"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Solicitud registrada; queda pendiente de revisión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SolicitudRegistrada"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya hay una cuenta, un cliente o una solicitud pendiente con ese correo o documento",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Algún dato no es válido; `campo` dice cuál",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas peticiones desde esta dirección",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/terceros/solicitudes/{id}": {
       "get": {
         "tags": [
@@ -24329,6 +24391,107 @@
           },
           "409": {
             "description": "Ya está resuelta, ya existe una ficha con ese documento o correo, o es un punto de recogida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Algún dato no es válido; `campo` dice cuál",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/terceros/solicitudes/{id}/aprobar-alta": {
+      "post": {
+        "tags": [
+          "terceros"
+        ],
+        "summary": "Acepta una solicitud de alta como cliente: crea su ficha y su cuenta, ya vinculadas\n(permiso `terceros.solicitudes_resolver`; PI-68).",
+        "description": "El cliente entra con su correo y la contraseña que eligió. Si el módulo de correo está activo,\nse le avisa por correo (RF-98).",
+        "operationId": "aprobar_alta_de_cliente",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la solicitud",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionAprobarAlta"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Alta aceptada: ficha y cuenta creadas y vinculadas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AltaClienteAprobada"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "La solicitud no existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya está resuelta, no es de alta como cliente o ya existe una ficha o cuenta con esos datos",
             "content": {
               "application/json": {
                 "schema": {
@@ -24808,6 +24971,29 @@
           },
           "nombre": {
             "type": "string"
+          }
+        }
+      },
+      "AltaClienteAprobada": {
+        "type": "object",
+        "description": "Ficha y cuenta creadas al aceptar el alta de un cliente.",
+        "required": [
+          "ficha_id",
+          "codigo",
+          "usuario_id"
+        ],
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "example": "CLI-000123"
+          },
+          "ficha_id": {
+            "type": "string",
+            "description": "Identificador de la ficha de cliente, como texto."
+          },
+          "usuario_id": {
+            "type": "string",
+            "description": "Identificador de la cuenta creada, como texto."
           }
         }
       },
@@ -26138,6 +26324,34 @@
           "id": {
             "type": "string",
             "description": "Identificador, como texto."
+          }
+        }
+      },
+      "DatosAltaClienteApi": {
+        "type": "object",
+        "description": "Datos que trae una solicitud de alta como cliente.",
+        "required": [
+          "tipo_cliente",
+          "documento_fiscal",
+          "direccion"
+        ],
+        "properties": {
+          "apellidos": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "direccion": {
+            "$ref": "#/components/schemas/DireccionApi",
+            "description": "Dirección de facturación y de envío."
+          },
+          "documento_fiscal": {
+            "type": "string"
+          },
+          "tipo_cliente": {
+            "type": "string",
+            "description": "`particular` o `empresa`."
           }
         }
       },
@@ -30769,6 +30983,75 @@
           }
         }
       },
+      "PeticionAltaCliente": {
+        "type": "object",
+        "description": "Formulario público «Solicitar alta como cliente».",
+        "required": [
+          "tipo",
+          "nombre",
+          "documento_fiscal",
+          "email",
+          "telefono",
+          "direccion",
+          "contrasena"
+        ],
+        "properties": {
+          "apellidos": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Obligatorios en particulares; las empresas no los llevan."
+          },
+          "comentario": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Lo que quiera contar a amaSón (hasta 2000 caracteres)."
+          },
+          "contrasena": {
+            "type": "string",
+            "description": "Contraseña con la que entrará cuando se acepte el alta (10 caracteres o más)."
+          },
+          "direccion": {
+            "$ref": "#/components/schemas/DireccionApi",
+            "description": "Dirección de facturación, que también se usa para los envíos."
+          },
+          "documento_fiscal": {
+            "type": "string",
+            "description": "DNI, NIE o CIF, con su letra o dígito de control.",
+            "example": "12345678Z"
+          },
+          "email": {
+            "type": "string",
+            "description": "Será también el nombre con el que entre en la aplicación."
+          },
+          "nombre": {
+            "type": "string",
+            "description": "Nombre, o razón social si es una empresa."
+          },
+          "telefono": {
+            "type": "string"
+          },
+          "tipo": {
+            "$ref": "#/components/schemas/TipoClienteApi"
+          }
+        }
+      },
+      "PeticionAprobarAlta": {
+        "type": "object",
+        "description": "Aceptación de una solicitud de alta como cliente.",
+        "properties": {
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Criterio aplicado (hasta 500 caracteres)."
+          }
+        }
+      },
       "PeticionAprobarSolicitud": {
         "type": "object",
         "description": "Datos con los que se acepta una solicitud y se da de alta al colaborador.",
@@ -34988,6 +35271,17 @@
           "mensajes"
         ],
         "properties": {
+          "alta_cliente": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DatosAltaClienteApi",
+                "description": "Datos de una solicitud de alta como cliente (origen `alta`, tipo `cliente`; PI-68). En el\nlistado no vienen."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "asunto": {
             "type": [
               "string",
@@ -35092,6 +35386,19 @@
           "tipo": {
             "type": "string",
             "description": "`cliente` o `proveedor`."
+          }
+        }
+      },
+      "SolicitudRegistrada": {
+        "type": "object",
+        "description": "Solicitud registrada.",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Identificador de la solicitud, como texto."
           }
         }
       },

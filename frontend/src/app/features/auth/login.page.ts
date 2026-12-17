@@ -21,6 +21,7 @@ export class LoginPage {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   protected readonly packages = inject(PackageService);
+  protected readonly ta = ta;
 
   /** Parámetros de la URL (withComponentInputBinding). */
   readonly returnUrl = input<string>();

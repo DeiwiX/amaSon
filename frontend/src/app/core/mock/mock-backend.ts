@@ -74,6 +74,11 @@ export class MockBackend {
   readonly compras = new MockCompras(this.terceros, this.pedidos);
   /** Roles, permisos y asignaciones (módulo `ident`), con las reglas del servidor. */
   readonly ident = new MockIdent();
+  /** La solicitud de alta como cliente (PI-68) consulta y crea cuentas en `ident`, como el servidor. */
+  private readonly altaDeClientes = Object.assign(this.terceros, {
+    existeCuenta: (email: string) => this.ident.existeCuenta(email),
+    crearCuentaDeCliente: (email: string, nombre: string, clave: string) => this.ident.crearCuentaDeCliente(email, nombre, clave),
+  });
   /** Auditoría (GET /ident/auditoria): actividad ficticia más lo que se haga en el simulado. */
   readonly auditoria = new MockAuditoria(() => this.ident.usuarios, (u) => this.ident.rolesOf(u));
   /** Carpetas, documentos, versiones y papelera (módulo `docs`, con el contrato del backend). */
@@ -190,6 +195,9 @@ export class MockBackend {
       this.sessionUserId = null;
       return { status: 204 };
     }
+
+    // ---- Solicitud de alta como cliente, sin sesión (PI-68, 17 dic 2026) ----
+    if (method === 'POST' && route === '/terceros/solicitudes/alta-cliente') return this.terceros.solicitarAlta(req.body);
 
     // ---- Seguimiento público [PROPUESTA: aún no está en el backend] ----
     const pub = this.handlePublic(method, route, req.body, new URLSearchParams(req.params.toString()));

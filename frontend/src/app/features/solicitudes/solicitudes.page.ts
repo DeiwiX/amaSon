@@ -12,7 +12,7 @@ import { EstadoSolicitud, Solicitud, SolicitudesApi } from './solicitudes.api';
 
 /** Nombre visible de cada estado y de cada origen. [PROVISIONAL, RF-139] En el código hasta que el backend sirva /contenidos. */
 export const ESTADOS: Record<EstadoSolicitud, string> = { pendiente: 'Pendiente', aprobada: 'Aceptada', rechazada: 'Rechazada' };
-export const ORIGENES: Record<string, string> = { correo: 'Correo', alta: 'Formulario' };
+export const ORIGENES: Record<string, string> = { correo: 'Correo', alta: 'Formulario de alta' };
 export const TIPOS: Record<string, string> = { cliente: 'Empresa cliente', proveedor: 'Proveedor', punto_recogida: 'Punto de recogida' };
 
 /**

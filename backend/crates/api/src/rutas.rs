@@ -65,7 +65,7 @@ pub fn router_completo(
         v1 = v1.nest("/docs", crate::docs::rutas());
     }
     if estado.modulo_activo(::terceros::CODIGO) {
-        v1 = v1.nest("/terceros", crate::terceros::rutas());
+        v1 = v1.nest("/terceros", crate::terceros::rutas(&limites));
     }
     if estado.modulo_activo(::puntos::CODIGO) {
         v1 = v1.nest("/puntos", crate::puntos::rutas());
