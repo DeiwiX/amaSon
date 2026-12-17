@@ -6,7 +6,7 @@ desde `frontend/` con `npm run ejecutables` (detalles en
 [`frontend/README.md`](../frontend/README.md#ejecutables-provisional--pi-72)).
 
 Desde el 16 dic 2026 **no hay ejecutables de demostración** con datos ficticios, ni los de macOS e
-iOS (ADR-0019): lo que antes estaba en `conectados/` está ahora aquí.
+iOS (ADR-0019; los de macOS conectados, ver abajo): lo que antes estaba en `conectados/` está ahora aquí.
 
 | Fichero | Qué es |
 |---|---|
@@ -65,14 +65,28 @@ dirección del equipo que lo compila; si el servidor cambia de IP, se escribe a 
 
 ### Android
 
-Compilado el 16 dic 2026 desde `bddcd78` (main tras la PR 107: visor de documentos, flota y
-servidor en la red local). Lleva la dirección del equipo que lo compila; si el servidor cambia de
-IP, se escribe a mano en la pantalla «Servidor». Para enseñar la compra, el servidor necesita los
-módulos `envios` y `marketplace` en `AMASON_MODULOS` y sus migraciones.
+Compilado el 17 dic 2026 en un Mac desde `88d4261` (main tras la PR 153). No lleva la dirección del
+servidor: lo busca en la red o se escribe en la pantalla «Servidor». Va firmado con la clave de
+pruebas de ese Mac: si ya hay una versión firmada en otro equipo, hay que desinstalarla antes. Para
+enseñar la compra, el servidor necesita los módulos `envios` y `marketplace` en `AMASON_MODULOS` y
+sus migraciones.
 
 | Fichero | Origen | Tamaño | SHA-256 |
 |---|---|---|---|
-| `android/amaSon-android.apk` | `bddcd78` | 35,2 MB | `ea514b6877b6d09b198d667dee87443b8f2a4bbb87522a039a34bc1f5ad6b2a2` |
+| `android/amaSon-android.apk` | `88d4261` | 35,4 MB | `ee3076bb25ea6c30ee4723b90ac301e25099e22395df1a9ef2604a9e0c0a30f7` |
+
+### macOS [PROPUESTA · PI-72]
+
+Compilados el 17 dic 2026 desde `88d4261`, solo para Mac con Apple Silicon. El ADR-0019 sacó del
+repositorio los de macOS: se añaden aquí a petición de Pablo, pendiente de acordarlo con el equipo.
+Sin notarizar: en otro Mac hay que autorizarlos en Ajustes del Sistema → Privacidad y seguridad. No
+llevan el servidor dentro, ni su dirección, ni el actualizador. iOS no tiene ejecutable: se compila
+con el proyecto de Xcode (`frontend/src-tauri/gen/apple/amason-demo.xcodeproj`).
+
+| Fichero | Origen | Tamaño | SHA-256 |
+|---|---|---|---|
+| `macos/amaSon-macos.dmg` | `88d4261` | 14,9 MB | `b19567a8a89c11a247cba4c981e869c103b3f536a9f10b56ef5a4aa9a9c1500e` |
+| `macos/amaSon-web-macos` | `88d4261` | 15,8 MB | `5787e341c45554c93f5908007d1750b898e05400cbda2d9cf2aff158fd416146` |
 
 ## Al actualizarlos a mano
 
