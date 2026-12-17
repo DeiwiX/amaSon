@@ -46,7 +46,7 @@ Departamento responsable de los datos: El del usuario (según su rol).
 
 ## Documentos (`docs`)
 
-Departamento responsable de los datos: El propietario de la carpeta (P-16).
+Departamento responsable de los datos: El propietario de la carpeta (P-16). Desde el 17 dic 2026 los documentos se rigen además por privilegios por carpeta a usuarios y roles (RF-149, §8.1 punto 14); la matriz se adapta en la PR que los programe.
 
 | Permiso | S | Administrador | Administrativo | Jefe de departamento | Compras | Ventas | Contabilidad | Logística | Almacén | Repartidor | Cliente | Comercio |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|

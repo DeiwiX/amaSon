@@ -20,13 +20,13 @@ use serde_json::{Value, json};
 
 use crate::carpetas::{self, Carpeta};
 use crate::dominio::{self, Estado};
+use crate::privilegios::Nivel;
 use crate::repositorio::{
     self as repo, DatosDocumento, DatosVersion, FilaDocumento, FilaVersion, FilaVinculo,
     FiltroDocumentos,
 };
 use crate::servicio::{
-    Pagina, Permisos, ServicioDocs, borrar_ficheros, denegar, dias_de_papelera, prohibido,
-    validar_paginacion,
+    Pagina, Permisos, ServicioDocs, borrar_ficheros, denegar, dias_de_papelera, validar_paginacion,
 };
 use crate::{CODIGO, permiso};
 
@@ -56,6 +56,8 @@ pub struct ResumenDocumento {
     pub creado_en: DateTime<Utc>,
     pub creado_por: Option<u64>,
     pub actualizado_en: Option<DateTime<Utc>>,
+    /// Nivel de privilegio de quien consulta en la carpeta del documento (RF-149).
+    pub nivel: Nivel,
 }
 
 /// Versión de un documento.
@@ -182,8 +184,14 @@ pub struct Vaciado {
     pub carpetas: u64,
 }
 
-pub(crate) fn resumen(p: &Permisos, f: FilaDocumento, dias: i64) -> ResumenDocumento {
+pub(crate) fn resumen(
+    p: &Permisos,
+    actor: &Sujeto,
+    f: FilaDocumento,
+    dias: i64,
+) -> ResumenDocumento {
     ResumenDocumento {
+        nivel: f.carpeta_id.map_or(Nivel::Oculto, |c| p.nivel(actor, c)),
         id: f.id,
         departamento: p.codigo(f.departamento_id).map(str::to_string),
         propiedades: f
@@ -234,12 +242,17 @@ fn no_encontrado() -> ErrorNucleo {
 /// no existen.
 async fn documento_propio(
     conexion: &mut sqlx::MySqlConnection,
+    p: &Permisos,
+    actor: &Sujeto,
     id: u64,
     bloquear: bool,
 ) -> Resultado<FilaDocumento> {
     repo::documento_por_id(conexion, id, bloquear)
         .await?
-        .filter(|d| d.carpeta_id.is_some())
+        .filter(|d| {
+            d.carpeta_id
+                .is_some_and(|c| p.nivel(actor, c) >= Nivel::Leer)
+        })
         .ok_or_else(no_encontrado)
 }
 
@@ -318,34 +331,23 @@ impl ServicioDocs {
         };
         let mut conexion = self.pool.acquire().await?;
         let p = Permisos::leer(&mut conexion).await?;
-        let mut departamentos = p.alcance(actor, permiso::DOCUMENTOS_VER);
-        if departamentos.as_ref().is_some_and(Vec::is_empty) {
-            return Err(prohibido(permiso::DOCUMENTOS_VER));
-        }
-        if let Some(codigo) = filtro.departamento {
-            let id = p
-                .de_alta(codigo)
-                .ok_or_else(|| {
-                    ErrorNucleo::validacion("departamento", "el departamento no existe")
-                })?
-                .id;
-            departamentos = Some(match departamentos {
-                None => vec![id],
-                Some(ids) => ids.into_iter().filter(|d| *d == id).collect(),
-            });
-        }
+        p.exigir_uso(actor)?;
+        let visibles = p.visibles(actor);
+        let departamentos = match filtro.departamento {
+            Some(codigo) => Some(vec![
+                p.de_alta(codigo)
+                    .ok_or_else(|| {
+                        ErrorNucleo::validacion("departamento", "el departamento no existe")
+                    })?
+                    .id,
+            ]),
+            None => None,
+        };
         if let Some(carpeta_id) = filtro.carpeta_id {
-            let carpeta = repo::carpeta_por_id(&mut conexion, carpeta_id, false)
+            repo::carpeta_por_id(&mut conexion, carpeta_id, false)
                 .await?
+                .filter(|c| p.nivel(actor, c.id) >= Nivel::Leer)
                 .ok_or_else(|| ErrorNucleo::NoEncontrado("carpeta".into()))?;
-            if !p.puede(
-                actor,
-                permiso::DOCUMENTOS_VER,
-                carpeta.departamento_id,
-                false,
-            ) {
-                return Err(prohibido(permiso::DOCUMENTOS_VER));
-            }
         }
         let sensibles = p.sensibles_de(actor);
         let estado = match filtro.estado.unwrap_or(Estado::Activo) {
@@ -357,6 +359,7 @@ impl ServicioDocs {
             &FiltroDocumentos {
                 carpeta: filtro.carpeta_id,
                 estado,
+                carpetas: visibles.as_deref(),
                 departamentos: departamentos.as_deref(),
                 sensibles_de: sensibles.as_deref(),
                 buscar,
@@ -370,7 +373,10 @@ impl ServicioDocs {
         .await?;
         let dias = dias_de_papelera(&mut conexion).await?;
         Ok(Pagina {
-            datos: filas.into_iter().map(|f| resumen(&p, f, dias)).collect(),
+            datos: filas
+                .into_iter()
+                .map(|f| resumen(&p, actor, f, dias))
+                .collect(),
             pagina: filtro.pagina,
             tam: filtro.tam,
             total,
@@ -382,9 +388,10 @@ impl ServicioDocs {
     pub async fn consultar_documento(&self, actor: &Sujeto, id: u64) -> Resultado<Documento> {
         let mut tx = self.pool.begin().await?;
         let p = Permisos::leer(&mut tx).await?;
-        let fila = documento_propio(&mut tx, id, false).await?;
-        if !p.puede(
+        let fila = documento_propio(&mut tx, &p, actor, id, false).await?;
+        if !p.permite(
             actor,
+            fila.carpeta_id,
             permiso::DOCUMENTOS_VER,
             fila.departamento_id,
             fila.sensible,
@@ -413,7 +420,7 @@ impl ServicioDocs {
         .await?;
         tx.commit().await?;
         Ok(Documento {
-            resumen: resumen(&p, fila, dias),
+            resumen: resumen(&p, actor, fila, dias),
             versiones: versiones.into_iter().map(version).collect(),
             vinculos: vinculos.into_iter().map(vinculo).collect(),
         })
@@ -430,9 +437,10 @@ impl ServicioDocs {
     ) -> Resultado<Descarga> {
         let mut tx = self.pool.begin().await?;
         let p = Permisos::leer(&mut tx).await?;
-        let fila = documento_propio(&mut tx, id, false).await?;
-        if !p.puede(
+        let fila = documento_propio(&mut tx, &p, actor, id, false).await?;
+        if !p.permite(
             actor,
+            fila.carpeta_id,
             permiso::DOCUMENTOS_VER,
             fila.departamento_id,
             fila.sensible,
@@ -484,9 +492,11 @@ impl ServicioDocs {
         let p = Permisos::leer(&mut tx).await?;
         let carpeta = repo::carpeta_por_id(&mut tx, nuevo.carpeta_id, true)
             .await?
+            .filter(|c| p.nivel(actor, c.id) >= Nivel::Leer)
             .ok_or_else(|| ErrorNucleo::validacion("carpeta_id", "la carpeta no existe"))?;
-        if !p.puede(
+        if !p.permite(
             actor,
+            Some(carpeta.id),
             permiso::DOCUMENTOS_CREAR,
             carpeta.departamento_id,
             nuevo.sensible,
@@ -579,9 +589,10 @@ impl ServicioDocs {
     ) -> Resultado<u32> {
         let mut tx = self.pool.begin().await?;
         let p = Permisos::leer(&mut tx).await?;
-        let actual = documento_propio(&mut tx, id, true).await?;
-        if !p.puede(
+        let actual = documento_propio(&mut tx, &p, actor, id, true).await?;
+        if !p.permite(
             actor,
+            actual.carpeta_id,
             permiso::DOCUMENTOS_MODIFICAR,
             actual.departamento_id,
             actual.sensible,
@@ -672,10 +683,11 @@ impl ServicioDocs {
         }
         let mut tx = self.pool.begin().await?;
         let p = Permisos::leer(&mut tx).await?;
-        let actual = documento_propio(&mut tx, id, true).await?;
+        let actual = documento_propio(&mut tx, &p, actor, id, true).await?;
         let sensible = cambios.sensible.unwrap_or(actual.sensible);
-        if !p.puede(
+        if !p.permite(
             actor,
+            actual.carpeta_id,
             permiso::DOCUMENTOS_MODIFICAR,
             actual.departamento_id,
             actual.sensible || sensible,
@@ -708,15 +720,15 @@ impl ServicioDocs {
             Some(destino_id) if Some(destino_id) != actual.carpeta_id => {
                 let destino = repo::carpeta_por_id(&mut tx, destino_id, true)
                     .await?
+                    .filter(|c| p.nivel(actor, c.id) >= Nivel::Leer)
                     .ok_or_else(|| ErrorNucleo::validacion("carpeta_id", "la carpeta no existe"))?;
-                if destino.departamento_id != actual.departamento_id
-                    && !p.puede(
-                        actor,
-                        permiso::DOCUMENTOS_CREAR,
-                        destino.departamento_id,
-                        sensible,
-                    )
-                {
+                if !p.permite(
+                    actor,
+                    Some(destino.id),
+                    permiso::DOCUMENTOS_CREAR,
+                    destino.departamento_id,
+                    sensible,
+                ) {
                     return Err(denegar(
                         tx,
                         actor,
@@ -812,9 +824,10 @@ impl ServicioDocs {
         };
         let mut tx = self.pool.begin().await?;
         let p = Permisos::leer(&mut tx).await?;
-        let actual = documento_propio(&mut tx, id, true).await?;
-        if !p.puede(
+        let actual = documento_propio(&mut tx, &p, actor, id, true).await?;
+        if !p.permite(
             actor,
+            actual.carpeta_id,
             permiso::DOCUMENTOS_DAR_BAJA,
             actual.departamento_id,
             actual.sensible,
@@ -884,9 +897,10 @@ impl ServicioDocs {
     pub async fn eliminar_documento(&self, actor: &Sujeto, id: u64) -> Resultado<()> {
         let mut tx = self.pool.begin().await?;
         let p = Permisos::leer(&mut tx).await?;
-        let actual = documento_propio(&mut tx, id, true).await?;
-        if !p.puede(
+        let actual = documento_propio(&mut tx, &p, actor, id, true).await?;
+        if !p.permite(
             actor,
+            actual.carpeta_id,
             permiso::DOCUMENTOS_ELIMINAR,
             actual.departamento_id,
             actual.sensible,
@@ -927,21 +941,23 @@ impl ServicioDocs {
         let carpeta = repo::carpeta_por_id(&mut conexion, carpeta_id, false)
             .await?
             .ok_or_else(|| ErrorNucleo::NoEncontrado("carpeta".into()))?;
-        if !p.puede(
+        if !p.permite(
             actor,
+            Some(carpeta.id),
             permiso::DOCUMENTOS_VER,
             carpeta.departamento_id,
             false,
         ) {
-            return Err(prohibido(permiso::DOCUMENTOS_VER));
+            return Err(ErrorNucleo::NoEncontrado("carpeta".into()));
         }
         let Some(fila) =
             repo::documento_activo_por_nombre(&mut conexion, carpeta_id, nombre).await?
         else {
             return Ok(None);
         };
-        if !p.puede(
+        if !p.permite(
             actor,
+            fila.carpeta_id,
             permiso::DOCUMENTOS_VER,
             fila.departamento_id,
             fila.sensible,
@@ -949,45 +965,42 @@ impl ServicioDocs {
             return Ok(None);
         }
         let dias = dias_de_papelera(&mut conexion).await?;
-        Ok(Some(resumen(&p, fila, dias)))
+        Ok(Some(resumen(&p, actor, fila, dias)))
     }
 
-    /// Lo que hay en la papelera de los departamentos que el actor puede consultar (permiso
-    /// `docs.documentos_ver`).
+    /// Lo que hay en la papelera de las carpetas que el actor puede ver (nivel leer, RF-149).
     pub async fn consultar_papelera(&self, actor: &Sujeto) -> Resultado<Papelera> {
         let mut conexion = self.pool.acquire().await?;
         let p = Permisos::leer(&mut conexion).await?;
-        let departamentos = p.alcance(actor, permiso::DOCUMENTOS_VER);
-        if departamentos.as_ref().is_some_and(Vec::is_empty) {
-            return Err(prohibido(permiso::DOCUMENTOS_VER));
-        }
+        p.exigir_uso(actor)?;
+        let visibles = p.visibles(actor);
         let dias = dias_de_papelera(&mut conexion).await?;
-        let carpetas = repo::carpetas_en_papelera(&mut conexion, departamentos.as_deref()).await?;
-        let documentos =
-            repo::documentos_en_papelera(&mut conexion, departamentos.as_deref()).await?;
+        let carpetas = repo::carpetas_en_papelera(&mut conexion, visibles.as_deref()).await?;
+        let documentos = repo::documentos_en_papelera(&mut conexion, visibles.as_deref()).await?;
         Ok(Papelera {
             carpetas: carpetas
                 .into_iter()
-                .map(|f| carpetas::carpeta(&p, f, dias))
+                .map(|f| carpetas::carpeta(&p, actor, f, dias))
                 .collect(),
             documentos: documentos
                 .into_iter()
                 .filter(|d| {
-                    p.puede(
+                    p.permite(
                         actor,
+                        d.carpeta_id,
                         permiso::DOCUMENTOS_VER,
                         d.departamento_id,
                         d.sensible,
                     )
                 })
-                .map(|f| resumen(&p, f, dias))
+                .map(|f| resumen(&p, actor, f, dias))
                 .collect(),
             dias,
         })
     }
 
-    /// Vacía la papelera de los departamentos en los que el actor puede eliminar (permiso
-    /// `docs.documentos_eliminar`; P-08). Sin `todo`, solo elimina lo que ya ha cumplido el
+    /// Vacía la papelera de las carpetas que el actor gestiona, en los departamentos en los que
+    /// puede eliminar (nivel gestionar y permiso `docs.documentos_eliminar`; RF-149, P-08). Sin `todo`, solo elimina lo que ya ha cumplido el
     /// plazo de recuperación; con `todo`, también lo que aún está en plazo.
     ///
     /// **La papelera se vacía a mano** (decisión del Product Owner del 16 dic 2026, PI-93 y RN-18):
@@ -997,7 +1010,10 @@ impl ServicioDocs {
         let mut tx = self.pool.begin().await?;
         let p = Permisos::leer(&mut tx).await?;
         let departamentos = p.alcance(actor, permiso::DOCUMENTOS_ELIMINAR);
-        if departamentos.as_ref().is_some_and(Vec::is_empty) {
+        let gestionadas = p.con_nivel(actor, Nivel::Gestionar);
+        if departamentos.as_ref().is_some_and(Vec::is_empty)
+            || gestionadas.as_ref().is_some_and(Vec::is_empty)
+        {
             return Err(denegar(
                 tx,
                 actor,
@@ -1019,10 +1035,11 @@ impl ServicioDocs {
             documentos: 0,
             carpetas: 0,
         };
-        for doc in repo::documentos_en_papelera(&mut tx, departamentos.as_deref()).await? {
+        for doc in repo::documentos_en_papelera(&mut tx, gestionadas.as_deref()).await? {
             if toca(doc.en_papelera_desde)
-                && p.puede(
+                && p.permite(
                     actor,
+                    doc.carpeta_id,
                     permiso::DOCUMENTOS_ELIMINAR,
                     doc.departamento_id,
                     doc.sensible,
@@ -1035,8 +1052,14 @@ impl ServicioDocs {
         // Las carpetas vacías, de dentro afuera: se repite mientras se vacíe alguna.
         loop {
             let mut alguna = false;
-            for c in repo::carpetas_en_papelera(&mut tx, departamentos.as_deref()).await? {
+            for c in repo::carpetas_en_papelera(&mut tx, gestionadas.as_deref()).await? {
                 if toca(c.en_papelera_desde)
+                    && p.puede(
+                        actor,
+                        permiso::DOCUMENTOS_ELIMINAR,
+                        c.departamento_id,
+                        false,
+                    )
                     && repo::contenido_de_carpeta(&mut tx, c.id, false).await? == (0, 0)
                 {
                     repo::eliminar_carpeta(&mut tx, c.id).await?;
@@ -1077,9 +1100,10 @@ impl ServicioDocs {
     ) -> Resultado<u64> {
         let mut tx = self.pool.begin().await?;
         let p = Permisos::leer(&mut tx).await?;
-        let actual = documento_propio(&mut tx, id, true).await?;
-        if !p.puede(
+        let actual = documento_propio(&mut tx, &p, actor, id, true).await?;
+        if !p.permite(
             actor,
+            actual.carpeta_id,
             permiso::DOCUMENTOS_MODIFICAR,
             actual.departamento_id,
             actual.sensible,
@@ -1133,9 +1157,10 @@ impl ServicioDocs {
     ) -> Resultado<()> {
         let mut tx = self.pool.begin().await?;
         let p = Permisos::leer(&mut tx).await?;
-        let actual = documento_propio(&mut tx, id, true).await?;
-        if !p.puede(
+        let actual = documento_propio(&mut tx, &p, actor, id, true).await?;
+        if !p.permite(
             actor,
+            actual.carpeta_id,
             permiso::DOCUMENTOS_MODIFICAR,
             actual.departamento_id,
             actual.sensible,

@@ -25,8 +25,9 @@ migraciones los textos de sus pantallas; resumen de las rutas para el frontend e
 [`frontend/docs/INTEGRACION.md`](../frontend/docs/INTEGRACION.md), §7.
 
 El módulo `docs` (gestión documental: RF-02, RF-102, RF-103, RF-106) tiene sus casos de uso en
-`/api/v1/docs/...`: carpetas por departamento (el departamento propietario decide los permisos,
-P-16), documentos de cualquier formato con versiones, propiedades libres y vínculos con registros
+`/api/v1/docs/...`: carpetas con privilegios por rama para usuarios y roles (oculto, leer,
+escribir, gestionar; se heredan y manda la asignación más cercana; quien no tiene ninguno no ve la
+rama; `/api/v1/docs/carpetas/{id}/privilegios`; RF-149, ADR-0024, sustituye P-16), documentos de cualquier formato con versiones, propiedades libres y vínculos con registros
 de otros módulos, búsqueda combinando esos filtros, descarga con comprobación de huella, papelera de
 7 días (`docs.papelera_dias`, PI-93) y eliminación definitiva manual (P-08, RN-18): la papelera se
 vacía a mano con `POST /api/v1/docs/papelera/vaciar`, nada se borra solo (decisión del 16 dic 2026). Los ficheros se
@@ -39,10 +40,10 @@ está activo, `amason` abre también un servidor SSH que solo ofrece SFTP, en
 `AMASON_SFTP_DIRECCION` (por defecto `127.0.0.1:2222`; `0.0.0.0:2222` en la red local, ADR-0016; `no` lo apaga). Se entra con el correo
 corporativo y la contraseña de la aplicación (sesión de tipo aplicación, con el mismo bloqueo por
 intentos fallidos; con la contraseña inicial sin cambiar no se entra) y se ve un árbol
-`/<DEPARTAMENTO>/<carpeta>/.../<documento>` con solo lo que la matriz deja ver. Cada operación
+`/<DEPARTAMENTO>/<carpeta>/.../<documento>` con solo lo que dejan ver sus privilegios (RF-149). Cada operación
 pasa por los casos de uso de `docs`, así que los permisos, los sensibles y la auditoría son los
 mismos que en la API: subir un fichero con un nombre que ya existe crea una versión nueva, borrar
-manda a la papelera y `mkdir` directamente bajo un departamento crea una carpeta raíz suya. No hay
+manda a la papelera y `mkdir` directamente bajo un departamento crea una carpeta raíz suya (solo la administración). No hay
 FTP sin cifrar (la contraseña viajaría en claro). La clave de host se genera la primera vez en
 `AMASON_SFTP_CLAVE_HOST` (por defecto `datos/sftp_clave_host`, fuera del repositorio). Para
 probarlo: `sftp -P 2222 correo@amason.example@127.0.0.1` o FileZilla/WinSCP con protocolo SFTP.
@@ -82,7 +83,11 @@ borradores, archivo, spam y papelera con sus totales, leído, destacado y conver
 `/api/v1/correo/...`. Depende de `puntos` (puntos de recogida). El correo de fuera entra por la ruta pública
 `POST /api/v1/correo/entrada` o por POP3 (ver más abajo): el de un colaborador validado se entrega y el de un remitente no
 registrado abre una solicitud de colaboración (RF-98), que administración y los jefes consultan,
-responden, aceptan o rechazan en `/api/v1/terceros/solicitudes`. Antes pasa el filtro de spam
+responden, aceptan o rechazan en `/api/v1/terceros/solicitudes`. Los clientes no se registran
+ellos mismos (PI-68, 17 dic 2026): piden el alta sin sesión en
+`POST /api/v1/terceros/solicitudes/alta-cliente` (con límite por IP y la contraseña que eligen,
+guardada solo como hash hasta resolverla) y `POST /api/v1/terceros/solicitudes/{id}/aprobar-alta`
+crea su ficha de cliente y su cuenta `CLIENTE` ya vinculadas. Antes pasa el filtro de spam
 (RF-99, `modulos/correo/src/filtro.rs`): reglas que gestiona administración en
 `/api/v1/correo/reglas` y una puntuación **[PROVISIONAL]** con umbral en el parámetro
 `correo.umbral_spam`; el spam de un colaborador va a su carpeta de spam y el de un desconocido no

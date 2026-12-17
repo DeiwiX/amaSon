@@ -16,6 +16,7 @@
 //!
 //! El módulo no sabe nada de HTTP: sus rutas se montan en el crate `api`.
 
+pub mod alta_clientes;
 pub mod catalogo;
 pub mod clientes;
 pub mod dominio;

@@ -29,7 +29,7 @@ export const TEXTOS: Record<TipoTercero, { titulo: string; uno: string; nuevo: s
   imports: [Icon, SideNav, BarraSuperior, RouterLink, TerceroFichaPanel],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './terceros.page.html',
-  styleUrls: ['../panel/users.page.css', './terceros.page.css'],
+  styleUrls: ['../../shared/controles.css', '../panel/users.page.css', './terceros.page.css'],
 })
 export class TercerosPage {
   protected readonly viewport = inject(Viewport);

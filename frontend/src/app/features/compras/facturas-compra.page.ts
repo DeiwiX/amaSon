@@ -27,7 +27,7 @@ interface Tipo {
   imports: [Icon, SideNav, BarraSuperior, RouterLink, DatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './facturas-compra.page.html',
-  styleUrls: ['../pedidos/pedidos.css', './compras.css'],
+  styleUrls: ['../../shared/controles.css', '../pedidos/pedidos.css', './compras.css'],
 })
 export class FacturasCompraPage extends PantallaCompras {
   private readonly api = inject(ComprasApi);

@@ -352,8 +352,9 @@ pub async fn modificar_direccion(
 pub async fn crear_direccion(
     conexion: &mut MySqlConnection,
     direccion: &Direccion,
-    creado_por: u64,
+    creado_por: impl Into<Option<u64>>,
 ) -> Resultado<u64> {
+    let creado_por: Option<u64> = creado_por.into();
     let r = sqlx::query(
         "INSERT INTO terceros_direccion \
          (linea1, linea2, codigo_postal, localidad, provincia, pais, creado_por) \
@@ -709,6 +710,98 @@ pub async fn crear_solicitud_de_correo(
         Err(sqlx::Error::Database(e)) if e.is_unique_violation() => Ok(None),
         Err(e) => Err(e.into()),
     }
+}
+
+/// Solicitud de alta como cliente del portal, ya comprobada (PI-68).
+#[derive(Debug, Clone)]
+pub struct DatosSolicitudDeAlta<'a> {
+    /// Nombre, o razón social si es una empresa.
+    pub nombre: &'a str,
+    pub documento_fiscal: &'a str,
+    pub email: &'a str,
+    pub telefono: &'a str,
+    pub direccion_id: u64,
+    /// `{"tipo_cliente": "particular" | "empresa", "apellidos": ...}`.
+    pub datos: &'a serde_json::Value,
+    pub clave_hash: &'a str,
+    pub asunto: &'a str,
+    /// Comentario del solicitante, si lo deja.
+    pub texto: Option<&'a str>,
+}
+
+/// Abre una solicitud de alta como cliente. Devuelve `None` si ese correo ya tiene una
+/// solicitud pendiente.
+pub async fn crear_solicitud_de_alta(
+    conexion: &mut MySqlConnection,
+    d: &DatosSolicitudDeAlta<'_>,
+) -> Resultado<Option<u64>> {
+    let r = sqlx::query(
+        "INSERT INTO terceros_solicitud (origen, tipo, nombre, documento_fiscal, email, telefono, \
+         asunto, texto, direccion_id, datos, cuenta_clave_hash) \
+         VALUES ('alta', 'cliente', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(d.nombre)
+    .bind(d.documento_fiscal)
+    .bind(d.email)
+    .bind(d.telefono)
+    .bind(d.asunto)
+    .bind(d.texto)
+    .bind(d.direccion_id)
+    .bind(d.datos.to_string())
+    .bind(d.clave_hash)
+    .execute(conexion)
+    .await;
+    match r {
+        Ok(r) => Ok(Some(r.last_insert_id())),
+        Err(sqlx::Error::Database(e)) if e.is_unique_violation() => Ok(None),
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// Lo que guarda una solicitud de alta como cliente para crear la ficha y la cuenta.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaDatosDeAlta {
+    pub direccion_id: Option<u64>,
+    pub datos: Option<String>,
+    pub cuenta_clave_hash: Option<String>,
+}
+
+/// Dirección, datos adicionales y hash de la contraseña de una solicitud.
+pub async fn datos_de_alta(conexion: &mut MySqlConnection, id: u64) -> Resultado<FilaDatosDeAlta> {
+    Ok(sqlx::query_as::<_, FilaDatosDeAlta>(
+        "SELECT direccion_id, datos, cuenta_clave_hash FROM terceros_solicitud WHERE id = ?",
+    )
+    .bind(id)
+    .fetch_one(conexion)
+    .await?)
+}
+
+/// Borra el hash de la contraseña de una solicitud ya resuelta: no se guarda más de lo necesario.
+pub async fn olvidar_clave_de_solicitud(conexion: &mut MySqlConnection, id: u64) -> Resultado<()> {
+    sqlx::query("UPDATE terceros_solicitud SET cuenta_clave_hash = NULL WHERE id = ?")
+        .bind(id)
+        .execute(conexion)
+        .await?;
+    Ok(())
+}
+
+/// Vincula una ficha de cliente con la cuenta con la que entra al portal.
+pub async fn vincular_cuenta_de_cliente(
+    conexion: &mut MySqlConnection,
+    cliente_id: u64,
+    usuario_id: u64,
+    por: u64,
+) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE terceros_cliente SET usuario_id = ?, actualizado_en = UTC_TIMESTAMP(3), \
+         actualizado_por = ? WHERE id = ?",
+    )
+    .bind(usuario_id)
+    .bind(por)
+    .bind(cliente_id)
+    .execute(conexion)
+    .await?;
+    Ok(())
 }
 
 /// Mensaje de la conversación de una solicitud.

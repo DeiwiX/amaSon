@@ -89,3 +89,18 @@ que se construya ahora tiene que servir entonces.
   antigua, así que un reinicio del servidor no retrasa el plan.
 - Se implementa por fases (requisitos, modelo de datos, `envios`, `reparto`, simulador y frontend).
   Antes hay que fusionar la PR 100, que aporta envíos y paquetes.
+
+## Revisión con Logística (17 dic 2026)
+
+En la 3ª reunión con Logística se validan y corrigen las decisiones provisionales:
+
+- **Se confirman:** una sola sede, sin delegaciones (PI-34), y la cancelación en reparto: el paquete se
+  queda en la furgoneta y vuelve a la sede al terminar la ruta (RF-74, §7.3).
+- **Cambia quién ve la posición (PI-110, RF-135):** ya no hace falta sesión. Cualquier persona con el
+  número de seguimiento ve por dónde va el paquete cuando quedan menos de N paradas (N es un parámetro;
+  siete era un ejemplo), y el comprador recibe además avisos con la posición en su correo. Se mantiene
+  el redondeo a unos 100 m **[PROVISIONAL · PI-112]** porque mostrar en público la posición de un
+  trabajador necesita validación legal. El Product Owner decide que esos correos salen por la
+  cuenta de Gmail solo en momentos clave: al salir a reparto, al quedar menos de N paradas y al
+  entregar (RNF-18, RN-20 amplía su excepción a los clientes dados de alta).
+- Siguen provisionales PI-36 y PI-38 (no se trataron).

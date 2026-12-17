@@ -180,7 +180,7 @@ fn ficha(f: FilaCliente, d: Option<FilaDireccion>) -> Cliente {
 
 /// Nombre y apellidos según la clase de cliente: obligatorios en particulares, sin apellidos en
 /// empresas.
-fn nombre_y_apellidos(
+pub(crate) fn nombre_y_apellidos(
     es_empresa: bool,
     nombre: &str,
     apellidos: Option<&str>,
@@ -212,7 +212,7 @@ fn usos(es_comercial: bool, es_logistico: bool) -> Resultado<()> {
     }
 }
 
-fn duplicado(campo: &'static str) -> ErrorNucleo {
+pub(crate) fn duplicado(campo: &'static str) -> ErrorNucleo {
     ErrorNucleo::Conflicto(match campo {
         "documento_fiscal" => "ya existe un cliente con ese documento fiscal".into(),
         _ => "ya existe un cliente con ese correo".into(),

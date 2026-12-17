@@ -8,7 +8,7 @@ import { scrollIntoViewOnOpen } from '../../shared/scroll-into-view';
 import { DatosAceptacion, Solicitud, SolicitudesApi, TipoColaborador } from './solicitudes.api';
 import { ESTADOS, ORIGENES, TIPOS } from './solicitudes.page';
 
-type Modo = 'ver' | 'aceptar' | 'rechazar';
+type Modo = 'ver' | 'aceptar' | 'aceptar_alta' | 'rechazar';
 
 function vacio(s: Solicitud | null): DatosAceptacion {
   const tipo: TipoColaborador = s?.tipo === 'proveedor' || s?.tipo === 'punto_recogida' ? s.tipo : 'cliente';
@@ -31,7 +31,7 @@ function vacio(s: Solicitud | null): DatosAceptacion {
   imports: [Icon, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './solicitud-ficha.html',
-  styleUrls: ['../panel/admin-panel.css', '../terceros/tercero-ficha.css', './solicitudes.page.css'],
+  styleUrls: ['../../shared/controles.css', '../panel/admin-panel.css', '../terceros/tercero-ficha.css', './solicitudes.page.css'],
 })
 export class SolicitudFichaPanel {
   private readonly api = inject(SolicitudesApi);
@@ -99,6 +99,25 @@ export class SolicitudFichaPanel {
     this.badField.set(null);
     this.ok.set(null);
     this.mode.set('aceptar');
+  }
+
+  /** Solicitud de alta como cliente (PI-68): se acepta con sus propios datos, sin formulario. */
+  protected abrirAceptarAlta(): void {
+    this.motivo.set('');
+    this.error.set(null);
+    this.badField.set(null);
+    this.ok.set(null);
+    this.mode.set('aceptar_alta');
+  }
+
+  protected aceptarAlta(): void {
+    const s = this.sol();
+    if (!s || this.busy()) return;
+    this.run(this.api.aceptarAlta(s.id, this.motivo()), (r) => {
+      const a = r as { codigo: string };
+      this.load(s.id, `Alta aceptada: ${s.nombre} ya es cliente con el código ${a.codigo} y puede entrar con ${s.email}. Se le ha avisado por correo.`);
+      this.changed.emit(`Solicitud nº ${s.id} aceptada (${a.codigo}).`);
+    });
   }
 
   protected abrirRechazar(): void {
@@ -183,7 +202,7 @@ export class SolicitudFichaPanel {
 
 /** Nombre de cada campo en los mensajes de error del servidor. */
 const NOMBRES_CAMPO: Record<string, string> = {
-  nombre: 'Razón social', nombre_comercio: 'Nombre del comercio', documento_fiscal: 'Documento fiscal', telefono: 'Teléfono',
+  nombre: 'Razón social', apellidos: 'Apellidos', email: 'Correo', nombre_comercio: 'Nombre del comercio', documento_fiscal: 'Documento fiscal', telefono: 'Teléfono',
   linea1: 'Dirección', linea2: 'Piso, puerta…', codigo_postal: 'Código postal', localidad: 'Localidad', provincia: 'Provincia',
   pais: 'País', motivo: 'Motivo', texto: 'Respuesta', capacidad_maxima: 'Capacidad', persona_contacto: 'Persona de contacto',
 };

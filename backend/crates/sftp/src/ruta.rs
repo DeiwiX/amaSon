@@ -1,7 +1,8 @@
 //! Rutas del árbol que ve el cliente SFTP y tipo de contenido por extensión.
 //!
-//! El árbol es `/<DEPARTAMENTO>/<carpeta raíz>/<subcarpeta>/…/<documento>`: el primer nivel son
-//! los códigos de los departamentos cuyos documentos se pueden consultar (P-16).
+//! El árbol es `/<DEPARTAMENTO>/<carpeta>/<subcarpeta>/…/<documento>`: el primer nivel son los
+//! códigos de los departamentos de las carpetas de primer nivel que el usuario ve por sus
+//! privilegios (RF-149); debajo, esas carpetas.
 
 /// Normaliza una ruta del cliente (absoluta o relativa a `/`) a sus partes, resolviendo `.` y
 /// `..`. `None` si la ruta no es texto UTF-8 válido.

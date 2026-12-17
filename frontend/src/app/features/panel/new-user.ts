@@ -25,7 +25,7 @@ const ROLES_EXTERNOS = ['CLIENTE', 'COMERCIO'];
   imports: [Icon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './new-user.html',
-  styleUrl: './admin-panel.css',
+  styleUrls: ['../../shared/controles.css', './admin-panel.css'],
 })
 export class NewUser {
   private readonly api = inject(IdentApi);

@@ -3,14 +3,15 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Observable, firstValueFrom } from 'rxjs';
 import { toApiError } from '../../core/api/api-error';
-import { DEPARTMENT_NAMES } from '../../core/auth/auth.models';
+import { DEPARTMENT_NAMES, ROLE_NAMES } from '../../core/auth/auth.models';
+import { IdentApi } from '../../core/auth/app-modules';
 import { AuthService } from '../../core/auth/auth.service';
 import { Icon } from '../../shared/icon';
 import { SideNav } from '../../shared/side-nav';
 import { BarraSuperior } from '../../shared/barra-superior';
 import { Viewport } from '../../shared/viewport';
 import { PackageService } from '../package/package.service';
-import { AccionDoc, departamentosParaCrear, puedeDoc } from './docs-permisos';
+import { AccionDoc, Destinatario, NIVELES, Nivel, departamentosParaCrear, puedeDoc } from './docs-permisos';
 import { DocVisor, DocsVisor } from './visor/docs-visor';
 import { EDITABLES, claseDe } from './visor/clase';
 import {
@@ -21,6 +22,8 @@ import {
   DocumentoListado,
   ENTIDADES,
   Papelera,
+  Privilegio,
+  PrivilegiosCarpeta,
   TIPOS,
   formatTamano,
   tipoCorto,
@@ -29,7 +32,15 @@ import {
 const TAM = 50;
 
 type Vista = 'carpetas' | 'papelera';
-type Formulario = 'carpeta' | 'subir' | 'renombrar-carpeta' | null;
+type Formulario = 'carpeta' | 'subir' | 'renombrar-carpeta' | 'privilegios' | null;
+
+/** Qué significa cada nivel, para el panel de privilegios (RF-149). */
+const NIVEL_TEXTO: Record<Nivel, { nombre: string; ayuda: string }> = {
+  oculto: { nombre: 'Oculto', ayuda: 'No ve la carpeta ni lo que hay dentro' },
+  leer: { nombre: 'Leer', ayuda: 'Ve y descarga los documentos' },
+  escribir: { nombre: 'Escribir', ayuda: 'Además sube, cambia y envía documentos a la papelera, y crea subcarpetas' },
+  gestionar: { nombre: 'Gestionar', ayuda: 'Además renombra, mueve y borra carpetas y da privilegios' },
+};
 
 interface Confirmacion {
   texto: string;
@@ -39,14 +50,16 @@ interface Confirmacion {
 }
 
 /**
- * Gestión documental (RF-02, RF-102, RF-103, RF-106, RF-108, RN-24). Se navega por carpetas, que
- * son de un departamento (P-16); dentro se suben, descargan y versionan documentos (PI-92), se
+ * Gestión documental (RF-02, RF-102, RF-103, RF-106, RF-108, RN-24). Se navega por carpetas; cada
+ * persona ve y hace en cada carpeta lo que le deja su privilegio (oculto, leer, escribir o gestionar,
+ * RF-149, ADR-0024), que se hereda hacia abajo y se da a usuarios o a roles desde el panel
+ * «Privilegios» de la carpeta. Dentro se suben, descargan y versionan documentos (PI-92), se
  * buscan por nombre y tipo en todo lo que el usuario puede ver (RF-103) y lo borrado va a la
  * papelera, de donde se recupera durante una semana (PI-93). Los documentos se ven y se editan
  * dentro de la app (visor/, PI-92) y se suben también arrastrándolos a la carpeta abierta o, para una
  * versión nueva, a su ficha. Nada se borra solo (RN-18): vaciar la
  * papelera o eliminar para siempre es manual y solo para quien tiene `docs.documentos_eliminar` (P-08).
- * Los botones salen según permiso y departamento; el servidor vuelve a comprobarlo todo (RNF-05).
+ * Los botones salen según el nivel que manda el servidor con cada carpeta y documento; el servidor vuelve a comprobarlo todo (RNF-05).
  *
  * [PROVISIONAL, RF-139] Los textos están en el código hasta que el backend sirva /contenidos.
  */
@@ -55,7 +68,7 @@ interface Confirmacion {
   imports: [Icon, SideNav, BarraSuperior, RouterLink, DatePipe, KeyValuePipe, DocsVisor],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './docs.page.html',
-  styleUrl: './docs.page.css',
+  styleUrls: ['../../shared/controles.css', './docs.page.css'],
   // Un fichero soltado fuera de las zonas de subida no debe abrirse en la ventana de la app.
   host: { '(window:dragover)': 'noAbrirFichero($event)', '(window:drop)': 'noAbrirFichero($event)' },
 })
@@ -66,8 +79,11 @@ export class DocsPage {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly packages = inject(PackageService);
+  private readonly ident = inject(IdentApi);
 
   protected readonly deptName = DEPARTMENT_NAMES;
+  protected readonly niveles = NIVELES;
+  protected readonly nivelTexto = NIVEL_TEXTO;
   protected readonly tipos = TIPOS;
   protected readonly entidades = ENTIDADES;
   protected readonly tamano = formatTamano;
@@ -112,15 +128,28 @@ export class DocsPage {
   protected readonly entidad = signal(ENTIDADES[0].codigo);
   protected readonly entidadId = signal('');
 
+  // Panel de privilegios de la carpeta abierta (RF-149)
+  protected readonly privilegios = signal<PrivilegiosCarpeta | null>(null);
+  /** Usuarios que se pueden elegir; vacío si no hay permiso para listarlos (se escribe el número). */
+  protected readonly usuarios = signal<{ id: string; nombre: string }[]>([]);
+  protected readonly roles = signal<{ codigo: string; nombre: string }[]>([]);
+  protected readonly paraQuien = signal<'usuario' | 'rol'>('usuario');
+  protected readonly usuarioSel = signal('');
+  protected readonly rolSel = signal('');
+  protected readonly deptSel = signal('');
+  protected readonly nivelSel = signal<Nivel>('leer');
+
   /** Buscando en todo lo que puede ver, no en la carpeta abierta. */
   protected readonly buscando = computed(() => !!(this.buscar().trim() || this.tipoMime()));
   protected readonly pages = computed(() => Math.max(1, Math.ceil(this.total() / TAM)));
   /** Departamento de la carpeta abierta (el de la raíz de su ruta). */
   protected readonly deptActual = computed(() => this.carpeta()?.departamento ?? null);
+  /** Nivel de quien consulta en la carpeta abierta (RF-149). */
+  protected readonly nivelActual = computed(() => this.carpeta()?.nivel ?? null);
   protected readonly deptsCrear = computed(() => departamentosParaCrear(this.auth.user(), Object.keys(DEPARTMENT_NAMES)));
   protected readonly puedeEliminarAlgo = computed(() => this.auth.hasPermission('docs.documentos_eliminar'));
   /** Se puede soltar ficheros en la carpeta abierta. */
-  protected readonly admiteArrastre = computed(() => this.vista() === 'carpetas' && !this.buscando() && !!this.carpeta() && this.puede('crear', this.deptActual()));
+  protected readonly admiteArrastre = computed(() => this.vista() === 'carpetas' && !this.buscando() && !!this.carpeta() && this.puede('crear', this.nivelActual()));
 
   private searchTimer: ReturnType<typeof setTimeout> | undefined;
   private ultimaCarpeta: string | null | undefined;
@@ -134,8 +163,8 @@ export class DocsPage {
     });
   }
 
-  protected puede(accion: AccionDoc, departamento: string | null | undefined): boolean {
-    return puedeDoc(this.auth.user(), accion, departamento);
+  protected puede(accion: AccionDoc, nivel: Nivel | null | undefined): boolean {
+    return puedeDoc(this.auth.user(), accion, nivel);
   }
 
   // ---------------------------------------------------------------- Navegación
@@ -351,8 +380,8 @@ export class DocsPage {
   // ---------------------------------------------------------------- Ver y editar (PI-92)
 
   /** Se puede editar dentro de la app: Word, Excel, CSV o texto, con permiso de modificar. */
-  protected editable(d: { tipo_mime: string; nombre: string; departamento?: string | null }): boolean {
-    return EDITABLES.includes(claseDe(d.tipo_mime, d.nombre)) && this.puede('modificar', d.departamento);
+  protected editable(d: { tipo_mime: string; nombre: string; nivel?: Nivel }): boolean {
+    return EDITABLES.includes(claseDe(d.tipo_mime, d.nombre)) && this.puede('modificar', d.nivel);
   }
 
   protected ver(d: DocumentoListado, version?: number, editar = false): void {
@@ -382,7 +411,7 @@ export class DocsPage {
   protected sobreArrastre(e: DragEvent, zona: 'carpeta' | 'ficha'): void {
     if (!traeFicheros(e)) return;
     const f = this.ficha();
-    const admite = zona === 'carpeta' ? this.admiteArrastre() : !!f && this.puede('modificar', f.departamento);
+    const admite = zona === 'carpeta' ? this.admiteArrastre() : !!f && this.puede('modificar', f.nivel);
     if (!admite) return;
     e.preventDefault();
     e.stopPropagation();
@@ -478,6 +507,7 @@ export class DocsPage {
       this.comentario.set('');
     }
     if (f === 'renombrar-carpeta') this.nombreCarpeta.set(this.carpeta()?.nombre ?? '');
+    if (f === 'privilegios' && this.formulario() === 'privilegios') this.abrirPrivilegios();
   }
 
   private cerrarFormularios(): void {
@@ -519,6 +549,94 @@ export class DocsPage {
         if (this.carpeta()?.id === c.id) this.ir(c.carpeta_padre_id ?? null);
         else this.refrescar();
       }),
+    );
+  }
+
+  // ---------------------------------------------------------------- Privilegios (RF-149)
+
+  private abrirPrivilegios(): void {
+    this.privilegios.set(null);
+    this.usuarioSel.set('');
+    this.rolSel.set('');
+    this.deptSel.set('');
+    this.nivelSel.set('leer');
+    this.cargarPrivilegios();
+    // Para elegir de una lista; si no hay permiso para ver usuarios o roles, se escribe el número
+    // del usuario y los roles salen de la lista fija.
+    if (!this.usuarios().length) {
+      this.ident.users({ size: 200 }).subscribe({
+        next: (p) => this.usuarios.set(p.datos.map((u) => ({ id: u.id, nombre: u.fullName ? `${u.fullName} (${u.email})` : u.email }))),
+        error: () => undefined,
+      });
+    }
+    if (!this.roles().length) {
+      const fijos = Object.entries(ROLE_NAMES).map(([codigo, nombre]) => ({ codigo, nombre }));
+      this.roles.set(fijos);
+      this.ident.roles().subscribe({
+        next: (r) => r.length && this.roles.set(r.filter((x) => x.active).map((x) => ({ codigo: x.code, nombre: x.name }))),
+        error: () => undefined,
+      });
+    }
+  }
+
+  private cargarPrivilegios(): void {
+    const c = this.carpeta();
+    if (!c) return;
+    this.api.privilegios(c.id).subscribe({ next: (p) => this.privilegios.set(p), error: (e) => this.fallo(e) });
+  }
+
+  /** «Ana Ruiz (ana@…)» o «Ventas · Comercial», para enseñar a quién va una asignación. */
+  protected destinatario(p: Privilegio): string {
+    if (p.usuario_id) return this.usuarios().find((u) => u.id === p.usuario_id)?.nombre ?? `Usuario n.º ${p.usuario_id}`;
+    const rol = this.roles().find((r) => r.codigo === p.rol)?.nombre ?? ROLE_NAMES[p.rol ?? ''] ?? p.rol ?? '';
+    const dept = p.departamento ? ` · ${this.deptName[p.departamento] ?? p.departamento}` : ' · todos los departamentos';
+    return `Rol ${rol}${dept}`;
+  }
+
+  /** Nombre de la carpeta de arriba de la que viene un privilegio heredado. */
+  protected carpetaDe(id: string): string {
+    return this.carpeta()?.ruta.find((r) => r.id === id)?.nombre ?? 'una carpeta de arriba';
+  }
+
+  protected asignarPrivilegio(): void {
+    const c = this.carpeta();
+    if (!c) return;
+    let destino: Destinatario;
+    if (this.paraQuien() === 'usuario') {
+      const id = this.usuarioSel().trim();
+      if (!/^\d+$/.test(id)) {
+        this.fieldErrors.set({ usuario_id: ['Elige un usuario o escribe su número'] });
+        return;
+      }
+      destino = { usuario_id: id };
+    } else {
+      if (!this.rolSel()) {
+        this.fieldErrors.set({ rol: ['Elige un rol'] });
+        return;
+      }
+      destino = { rol: this.rolSel(), departamento: this.deptSel() || null };
+    }
+    this.hacer(this.api.asignarPrivilegio(c.id, destino, this.nivelSel()), 'Privilegio guardado', () => {
+      this.usuarioSel.set('');
+      this.cargarPrivilegios();
+    });
+  }
+
+  protected cambiarNivel(p: Privilegio, nivel: Nivel): void {
+    const c = this.carpeta();
+    if (!c || nivel === p.nivel) return;
+    const destino: Destinatario = p.usuario_id ? { usuario_id: p.usuario_id } : { rol: p.rol ?? '', departamento: p.departamento ?? null };
+    this.hacer(this.api.asignarPrivilegio(c.id, destino, nivel), 'Privilegio cambiado', () => this.cargarPrivilegios());
+  }
+
+  protected retirarPrivilegio(p: Privilegio): void {
+    const c = this.carpeta();
+    if (!c) return;
+    this.confirmar(
+      `Se quitará el privilegio de ${this.destinatario(p)} en «${c.nombre}». Pasará a valer el de la carpeta de arriba, si lo hay; si no, dejará de verla.`,
+      'Quitar',
+      false,
+      () => this.hacer(this.api.retirarPrivilegio(c.id, p.id), 'Privilegio quitado', () => this.cargarPrivilegios()),
     );
   }
 

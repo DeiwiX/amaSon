@@ -7,7 +7,7 @@
       <h1>{{ vista() === 'papelera' ? 'Papelera de documentos' : 'Documentos' }}</h1>
       <p>
         @if (vista() === 'papelera') { Lo borrado se puede recuperar durante {{ papelera()?.dias ?? 7 }} días. Nada se elimina solo. }
-        @else { Carpetas de cada departamento con sus documentos, versiones y vínculos. }
+        @else { Carpetas con sus documentos, versiones y vínculos. Ves las que te dejan tus privilegios. }
       </p>
     </div>
     @if (vista() === 'carpetas') {
@@ -61,14 +61,15 @@
           }
           @if (deptActual(); as d) { <span class="dept" title="Departamento propietario de la carpeta">{{ deptName[d] ?? d }}</span> }
           <span class="grow"></span>
-          @if (carpeta() ? puede('crear', deptActual()) : deptsCrear().length) {
+          @if (carpeta() ? puede('crear', nivelActual()) : deptsCrear().length) {
             <button type="button" class="ghost" (click)="abrirFormulario('carpeta')"><app-icon name="plus" [size]="16" />Nueva carpeta</button>
           }
-          @if (carpeta() && puede('crear', deptActual())) {
+          @if (carpeta() && puede('crear', nivelActual())) {
             <button type="button" class="primary" (click)="abrirFormulario('subir')"><app-icon name="send" [size]="16" />Subir documento</button>
           }
-          @if (carpeta() && puede('modificar', deptActual())) {
+          @if (carpeta() && puede('gestionar', nivelActual())) {
             <button type="button" class="ghost" title="Renombrar la carpeta" (click)="abrirFormulario('renombrar-carpeta')"><app-icon name="pen" [size]="16" /><span class="sr">Renombrar</span></button>
+            <button type="button" class="ghost" [class.on]="formulario() === 'privilegios'" title="Quién puede ver y cambiar esta carpeta" (click)="abrirFormulario('privilegios')"><app-icon name="shield" [size]="16" />Privilegios</button>
           }
         </nav>
 
@@ -110,6 +111,86 @@
           </form>
         }
 
+        @if (formulario() === 'privilegios') {
+          <section class="card form privs" aria-labelledby="privs-h">
+            <h2 id="privs-h">Privilegios de «{{ carpeta()?.nombre }}»</h2>
+            <p class="hint">Quien no tiene ningún privilegio aquí ni en las carpetas de arriba no ve esta carpeta. Lo que se da aquí vale también para las subcarpetas, salvo que alguna tenga el suyo. Administración lo ve todo.</p>
+            @if (!privilegios()) {
+              <p class="empty small">Cargando…</p>
+            } @else {
+              <h3>Dados en esta carpeta</h3>
+              @if (!privilegios()!.propios.length) { <p class="empty small">Ninguno: vale lo que venga de arriba.</p> }
+              <ul class="privs-list">
+                @for (p of privilegios()!.propios; track p.id) {
+                  <li>
+                    <span class="grow">{{ destinatario(p) }}</span>
+                    <select [attr.aria-label]="'Nivel de ' + destinatario(p)" [disabled]="busy()" (change)="cambiarNivel(p, $any($event.target).value)">
+                      @for (n of niveles; track n) { <option [value]="n" [selected]="n === p.nivel">{{ nivelTexto[n].nombre }}</option> }
+                    </select>
+                    <button type="button" class="icon-btn" title="Quitar el privilegio" (click)="retirarPrivilegio(p)"><app-icon name="close" [size]="14" /></button>
+                  </li>
+                }
+              </ul>
+              @if (privilegios()!.heredados.length) {
+                <h3>Heredados de arriba</h3>
+                <ul class="privs-list">
+                  @for (p of privilegios()!.heredados; track p.id) {
+                    <li><span class="grow">{{ destinatario(p) }}<span class="sub">De «{{ carpetaDe(p.carpeta_id) }}»</span></span><span class="tag">{{ nivelTexto[p.nivel].nombre }}</span></li>
+                  }
+                </ul>
+              }
+            }
+            <form class="add-priv" (submit)="$event.preventDefault(); asignarPrivilegio()">
+              <h3>Dar o cambiar un privilegio</h3>
+              <div class="row">
+                <label class="field">Para
+                  <select (change)="paraQuien.set($any($event.target).value)">
+                    <option value="usuario" [selected]="paraQuien() === 'usuario'">Un usuario</option>
+                    <option value="rol" [selected]="paraQuien() === 'rol'">Un rol</option>
+                  </select>
+                </label>
+                @if (paraQuien() === 'usuario') {
+                  <label class="field wide" [class.invalid]="fieldErrors()['usuario_id']">Usuario
+                    @if (usuarios().length) {
+                      <select (change)="usuarioSel.set($any($event.target).value)">
+                        <option value="" [selected]="!usuarioSel()">Elige…</option>
+                        @for (u of usuarios(); track u.id) { <option [value]="u.id" [selected]="u.id === usuarioSel()">{{ u.nombre }}</option> }
+                      </select>
+                    } @else {
+                      <input inputmode="numeric" placeholder="Número del usuario" [value]="usuarioSel()" (input)="usuarioSel.set($any($event.target).value)">
+                    }
+                    @if (fieldErrors()['usuario_id']?.[0]; as e) { <span class="err">{{ e }}</span> }
+                  </label>
+                } @else {
+                  <label class="field" [class.invalid]="fieldErrors()['rol']">Rol
+                    <select (change)="rolSel.set($any($event.target).value)">
+                      <option value="" [selected]="!rolSel()">Elige…</option>
+                      @for (r of roles(); track r.codigo) { <option [value]="r.codigo" [selected]="r.codigo === rolSel()">{{ r.nombre }}</option> }
+                    </select>
+                    @if (fieldErrors()['rol']?.[0]; as e) { <span class="err">{{ e }}</span> }
+                  </label>
+                  <label class="field">Departamento
+                    <select (change)="deptSel.set($any($event.target).value)">
+                      <option value="" [selected]="!deptSel()">Cualquiera</option>
+                      @for (d of deptName | keyvalue; track d.key) { <option [value]="d.key" [selected]="d.key === deptSel()">{{ d.value }}</option> }
+                    </select>
+                  </label>
+                }
+                <label class="field">Nivel
+                  <select (change)="nivelSel.set($any($event.target).value)">
+                    @for (n of niveles; track n) { <option [value]="n" [selected]="n === nivelSel()">{{ nivelTexto[n].nombre }}</option> }
+                  </select>
+                </label>
+              </div>
+              <p class="hint">{{ nivelTexto[nivelSel()].nombre }}: {{ nivelTexto[nivelSel()].ayuda }}.@if (nivelSel() === 'oculto') { Sirve para esconder esta rama a alguien que la vería por una carpeta de arriba. }</p>
+              <div class="actions">
+                <button type="button" class="ghost" (click)="formulario.set(null)">Cerrar</button>
+                <button type="submit" class="primary" [disabled]="busy()">Guardar privilegio</button>
+              </div>
+            </form>
+          </section>
+        }
+
         @if (formulario() === 'subir') {
           <form class="card form" (submit)="$event.preventDefault(); subir()">
             <h2>Subir un documento a «{{ carpeta()?.nombre }}»</h2>
@@ -149,7 +230,7 @@
                     <span class="name">{{ c.nombre }}</span>
                     @if (!carpeta() && c.departamento && deptName[c.departamento] !== c.nombre) { <span class="sub">{{ deptName[c.departamento] ?? c.departamento }}</span> }
                   </button>
-                  @if (puede('dar_baja', c.departamento ?? deptActual())) {
+                  @if (puede('gestionar', c.nivel)) {
                     <button type="button" class="icon-btn" title="Enviar a la papelera (si está vacía)" (click)="carpetaAPapelera(c)"><app-icon name="trash" [size]="16" /></button>
                   }
                 </li>
@@ -185,7 +266,7 @@
                       <td class="row-actions">
                         <button type="button" class="icon-btn" title="Ver" (click)="$event.stopPropagation(); ver(d)"><app-icon name="eye" [size]="16" /></button>
                         <button type="button" class="icon-btn" title="Descargar" (click)="$event.stopPropagation(); descargar(d)"><app-icon name="download" [size]="16" /></button>
-                        @if (puede('dar_baja', d.departamento)) {
+                        @if (puede('dar_baja', d.nivel)) {
                           <button type="button" class="icon-btn" title="Enviar a la papelera" (click)="$event.stopPropagation(); docAPapelera(d)"><app-icon name="trash" [size]="16" /></button>
                         }
                       </td>
@@ -227,10 +308,10 @@
                     @if (!viewport.mobile()) { <td>{{ c.en_papelera_desde | date: 'd MMM y, HH:mm' }}</td> }
                     <td>{{ c.recuperable_hasta ? (c.recuperable_hasta | date: 'd MMM y, HH:mm') : 'Plazo cumplido' }}</td>
                     <td class="row-actions">
-                      @if (puede('dar_baja', c.departamento)) {
+                      @if (puede('gestionar', c.nivel)) {
                         <button type="button" class="ghost" [disabled]="busy()" (click)="restaurarCarpeta(c)"><app-icon name="restore" [size]="14" />Recuperar</button>
                       }
-                      @if (puede('eliminar', c.departamento)) {
+                      @if (puede('eliminar', c.nivel)) {
                         <button type="button" class="icon-btn danger" title="Eliminar para siempre" (click)="eliminarCarpeta(c)"><app-icon name="close" [size]="16" /></button>
                       }
                     </td>
@@ -243,10 +324,10 @@
                     @if (!viewport.mobile()) { <td>{{ d.en_papelera_desde | date: 'd MMM y, HH:mm' }}</td> }
                     <td>{{ d.recuperable_hasta ? (d.recuperable_hasta | date: 'd MMM y, HH:mm') : 'Plazo cumplido' }}</td>
                     <td class="row-actions">
-                      @if (puede('dar_baja', d.departamento)) {
+                      @if (puede('dar_baja', d.nivel)) {
                         <button type="button" class="ghost" [disabled]="busy()" (click)="restaurarDoc(d)"><app-icon name="restore" [size]="14" />Recuperar</button>
                       }
-                      @if (puede('eliminar', d.departamento)) {
+                      @if (puede('eliminar', d.nivel)) {
                         <button type="button" class="icon-btn danger" title="Eliminar para siempre" (click)="eliminarDoc(d)"><app-icon name="close" [size]="16" /></button>
                       }
                     </td>
@@ -287,12 +368,12 @@
         <button type="button" class="ghost" (click)="ver(f, undefined, true)"><app-icon name="pen" [size]="16" />Editar</button>
       }
       <button type="button" class="ghost" (click)="descargar(f)"><app-icon name="download" [size]="16" />Descargar</button>
-      @if (puede('dar_baja', f.departamento)) {
+      @if (puede('dar_baja', f.nivel)) {
         <button type="button" class="ghost" (click)="docAPapelera(f)"><app-icon name="trash" [size]="16" />Papelera</button>
       }
     </div>
 
-    @if (puede('modificar', f.departamento)) {
+    @if (puede('modificar', f.nivel)) {
       <section class="d-sec">
         <h3>Datos</h3>
         <form class="inline" (submit)="$event.preventDefault(); guardarNombre()">
@@ -324,7 +405,7 @@
           </li>
         }
       </ol>
-      @if (puede('modificar', f.departamento)) {
+      @if (puede('modificar', f.nivel)) {
         <div class="upload-version">
           <label class="field">Comentario de la versión nueva (opcional)
             <input [value]="comentario()" (input)="comentario.set($any($event.target).value)" maxlength="500">
@@ -342,13 +423,13 @@
       <ul class="links">
         @for (v of f.vinculos; track v.id) {
           <li><span>{{ entidadNombre(v.entidad) }} <span class="mono">#{{ v.entidad_id }}</span></span>
-            @if (puede('modificar', f.departamento)) {
+            @if (puede('modificar', f.nivel)) {
               <button type="button" class="icon-btn" title="Quitar el vínculo" (click)="desvincular(v.id)"><app-icon name="close" [size]="14" /></button>
             }
           </li>
         }
       </ul>
-      @if (puede('modificar', f.departamento)) {
+      @if (puede('modificar', f.nivel)) {
         <form class="inline" (submit)="$event.preventDefault(); vincular()">
           <label class="field">Registro
             <select (change)="entidad.set($any($event.target).value)">

@@ -104,6 +104,8 @@ npm run ejecutables -- escritorio -SinPublicar   # sin dejarlo en el servidor
 | **Prettier** | Formato | Un único estilo de código sin discusiones |
 | **CSS propio** (sin librería de componentes) | Estilos | Angular Material o Bootstrap añadirían cientos de kB. Con variables CSS en `styles.css` y CSS por componente se mantiene el peso bajo |
 
+**Controles comunes** (`src/app/shared/controles.css`): el botón principal (`.primary`, naranja con texto blanco; `.primary.sm` en tablas) y las pestañas de los subapartados de un módulo (`<nav class="tabs">` con botones `.tab-btn`, la actual con `.current`) tienen un solo estilo para todos los módulos. Las pantallas del panel lo cargan el primero en `styleUrls` y no redefinen `.primary` ni `.tabs`; solo ajustan tamaños si hace falta.
+
 **Presupuesto de tamaño** (`angular.json`): aviso a partir de 500 kB iniciales y error a partir de 1 MB; cada hoja de estilos de componente, máximo 20 kB. Una dependencia nueva hay que justificarla en la PR, igual que en el backend.
 
 ---
@@ -209,7 +211,7 @@ frontend/
 | `/mi-ficha` | Datos, horario y vacaciones del propio empleado; pedir vacaciones o un permiso y retirar la solicitud pendiente | `rrhh.mi_ficha_ver` (pedir: `rrhh.mis_ausencias_solicitar`) | RF-04, RF-118; **[PROVISIONAL · PI-112]** |
 | `/configuracion` | Configuración: parámetros del sistema agrupados por módulo, con el valor editable en la fila (control según el tipo; los decimales admiten coma) y la fecha del último cambio. Moneda e idioma salen bloqueados | `ident.parametros_gestionar` (solo el superadministrador) | §8.1 regla 7 (P-07), RNF-05, RF-106; **[PROVISIONAL · PI-113]** |
 | `/catalogo/impuestos` | Tipos de impuesto: lista con vigente, cerrado o futuro; alta, cambio de nombre o de fin de vigencia y «Cerrar hoy». El código y el porcentaje no cambian. En el menú solo para quien los gestiona | `catalogo.articulos_ver` (gestionar: `catalogo.impuestos_gestionar`) | PI-104, RF-126, HU-99, RN-22 |
-| `/documentos` | Gestión documental: carpetas por departamento, subir (también arrastrando) y descargar, versiones, vínculos, búsqueda y papelera (`?carpeta=<id>` abre una carpeta). Visor y editor sencillo dentro de la app (`features/docs/visor/`): imágenes, PDF, texto; Word por párrafos y Excel celda a celda, sin dependencias (ZIP con `CompressionStream`); guardar sube una versión nueva | `docs.documentos_ver`; los botones según `docs.documentos_*` y el departamento de la carpeta | RF-02, RF-102, RF-103, RF-106, RF-108, RN-24, P-16, PI-92, PI-93 |
+| `/documentos` | Gestión documental: carpetas con privilegios por usuario y rol (panel «Privilegios» de cada carpeta), subir (también arrastrando) y descargar, versiones, vínculos, búsqueda y papelera (`?carpeta=<id>` abre una carpeta). Visor y editor sencillo dentro de la app (`features/docs/visor/`): imágenes, PDF, texto; Word por párrafos y Excel celda a celda, sin dependencias (ZIP con `CompressionStream`); guardar sube una versión nueva | `docs.documentos_ver`; los botones según el `nivel` (oculto, leer, escribir, gestionar) que manda el servidor con cada carpeta y documento, y eliminar además con `docs.documentos_eliminar` | RF-02, RF-149, RF-102, RF-103, RF-106, RF-108, RN-24, PI-92, PI-93, ADR-0024 |
 
 ---
 
@@ -257,7 +259,7 @@ frontend/
   - Los estados del pedido dependen de **PI-12**. El detalle todavía no muestra la fecha de cada cambio de estado.
   - En los módulos simulados (correo, reparto, pedidos…) los permisos salen de la matriz aprobada, no de lo concedido en el servidor: retirar uno de esos permisos no oculta la opción hasta que el módulo exista en el servidor.
   - Los datos de DNI y firma en la entrega tienen la **validación normativa pendiente** (PI-112); solo se guardan iniciales y el documento enmascarado.
-  - Documentos: la sesión dice qué permisos tiene el usuario pero no su ámbito, así que la pantalla deduce el departamento de sus roles (`features/docs/docs-permisos.ts`): administración y superadministración, todos; el jefe consulta todos y modifica el suyo; el resto, su departamento. Solo oculta botones: decide el servidor. Los documentos sensibles siguen la regla provisional del servidor (PI-112).
+  - Documentos: cada carpeta y documento llega con el `nivel` de privilegio de quien consulta (RF-149, ADR-0024) y `features/docs/docs-permisos.ts` decide con él qué botones enseñar (leer: ver; escribir: subir, cambiar, papelera; gestionar: carpetas y privilegios). Las carpetas principales solo las crea administración. El simulado (`core/mock/mock-docs.ts`) calcula el nivel con la misma regla que el servidor. Solo oculta botones: decide el servidor. Los documentos sensibles siguen la regla provisional del servidor (PI-112).
 - **Bloqueado o pendiente:** HU-13, HU-14 y HU-15; vincular el envío al pedido, hasta que exista el módulo `envios`; GPS real, porque ahora es simulación (RF-40, RF-48).
 
 Más detalle de la conexión con el backend: [`docs/INTEGRACION.md`](docs/INTEGRACION.md).

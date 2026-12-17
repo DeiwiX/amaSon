@@ -1,0 +1,77 @@
+<app-marketplace-barra />
+<header>
+  <h1>{{ t('alta_cliente.titulo') }}</h1>
+  <p>{{ t('alta_cliente.subtitulo') }}</p>
+</header>
+<main>
+  @if (hecho()) {
+    <section class="card anim-fade-up" aria-labelledby="ac-ok">
+      <h2 id="ac-ok">{{ t('alta_cliente.hecho_titulo') }}</h2>
+      <p class="ok" role="status">{{ t('alta_cliente.hecho') }}</p>
+      <p class="acciones"><a class="primary" routerLink="/marketplace">{{ t('alta_cliente.ir_escaparate') }}</a></p>
+    </section>
+  } @else {
+    @let f = form();
+    <form class="card anim-fade-up" (submit)="$event.preventDefault(); enviar()" novalidate [attr.aria-label]="t('alta_cliente.titulo')">
+      <div class="form">
+        <fieldset class="tipo full">
+          <legend>{{ t('alta_cliente.quien') }}</legend>
+          <label><input type="radio" name="ac-tipo" value="particular" [checked]="f.tipo === 'particular'" (change)="set('tipo', 'particular')"> {{ t('alta_cliente.particular') }}</label>
+          <label><input type="radio" name="ac-tipo" value="empresa" [checked]="f.tipo === 'empresa'" (change)="set('tipo', 'empresa')"> {{ t('alta_cliente.empresa') }}</label>
+        </fieldset>
+        <label class="field" [class.bad]="bad('nombre')">{{ f.tipo === 'empresa' ? t('alta_cliente.razon_social') : t('alta_cliente.nombre') }}
+          <input id="ac-nombre" type="text" maxlength="150" autocomplete="name" [value]="f.nombre" (input)="set('nombre', $any($event.target).value)">
+        </label>
+        @if (f.tipo === 'particular') {
+          <label class="field" [class.bad]="bad('apellidos')">{{ t('alta_cliente.apellidos') }}
+            <input id="ac-apellidos" type="text" maxlength="150" autocomplete="family-name" [value]="f.apellidos" (input)="set('apellidos', $any($event.target).value)">
+          </label>
+        }
+        <label class="field" [class.bad]="bad('documento_fiscal')">{{ f.tipo === 'empresa' ? t('alta_cliente.documento_empresa') : t('alta_cliente.documento') }}
+          <input id="ac-doc" type="text" maxlength="20" autocomplete="off" [value]="f.documento_fiscal" (input)="set('documento_fiscal', $any($event.target).value)">
+        </label>
+        <label class="field" [class.bad]="bad('email')">{{ t('alta_cliente.email') }} <span class="ayuda">{{ t('alta_cliente.email_ayuda') }}</span>
+          <input id="ac-email" type="email" maxlength="254" autocomplete="email" [value]="f.email" (input)="set('email', $any($event.target).value)">
+        </label>
+        <label class="field" [class.bad]="bad('telefono')">{{ t('alta_cliente.telefono') }}
+          <input id="ac-tel" type="tel" maxlength="20" autocomplete="tel" placeholder="600123456" [value]="f.telefono" (input)="set('telefono', $any($event.target).value)">
+        </label>
+
+        <h2 class="full">{{ t('alta_cliente.direccion') }}</h2>
+        <p class="note full">{{ t('alta_cliente.direccion_ayuda') }}</p>
+        <label class="field wide" [class.bad]="bad('linea1')">{{ t('alta_cliente.linea1') }}
+          <input id="ac-l1" type="text" maxlength="150" autocomplete="address-line1" [value]="f.linea1" (input)="set('linea1', $any($event.target).value)">
+        </label>
+        <label class="field" [class.bad]="bad('linea2')">{{ t('alta_cliente.linea2') }}
+          <input id="ac-l2" type="text" maxlength="150" autocomplete="address-line2" [value]="f.linea2" (input)="set('linea2', $any($event.target).value)">
+        </label>
+        <label class="field" [class.bad]="bad('codigo_postal')">{{ t('alta_cliente.codigo_postal') }}
+          <input id="ac-cp" type="text" inputmode="numeric" maxlength="10" autocomplete="postal-code" [value]="f.codigo_postal" (input)="set('codigo_postal', $any($event.target).value)">
+        </label>
+        <label class="field" [class.bad]="bad('localidad')">{{ t('alta_cliente.localidad') }}
+          <input id="ac-loc" type="text" maxlength="100" autocomplete="address-level2" [value]="f.localidad" (input)="set('localidad', $any($event.target).value)">
+        </label>
+        <label class="field" [class.bad]="bad('provincia')">{{ t('alta_cliente.provincia') }}
+          <input id="ac-prov" type="text" maxlength="100" autocomplete="address-level1" [value]="f.provincia" (input)="set('provincia', $any($event.target).value)">
+        </label>
+
+        <h2 class="full">{{ t('alta_cliente.acceso') }}</h2>
+        <p class="note full">{{ t('alta_cliente.contrasena_ayuda') }}</p>
+        <label class="field" [class.bad]="bad('contrasena')">{{ t('alta_cliente.contrasena') }}
+          <input id="ac-clave" type="password" maxlength="128" autocomplete="new-password" [value]="f.contrasena" (input)="set('contrasena', $any($event.target).value)">
+        </label>
+        <label class="field" [class.bad]="bad('repetir')">{{ t('alta_cliente.repetir') }}
+          <input id="ac-repetir" type="password" maxlength="128" autocomplete="new-password" [value]="f.repetir" (input)="set('repetir', $any($event.target).value)">
+        </label>
+        <label class="field full" [class.bad]="bad('comentario')">{{ t('alta_cliente.comentario') }}
+          <textarea id="ac-comentario" maxlength="2000" [value]="f.comentario" (input)="set('comentario', $any($event.target).value)"></textarea>
+        </label>
+      </div>
+      @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+      <div class="acciones">
+        <button type="submit" class="primary" [disabled]="enviando()">{{ enviando() ? t('alta_cliente.enviando') : t('alta_cliente.enviar') }}</button>
+        <span class="note">{{ t('alta_cliente.ya_cuenta') }} <a routerLink="/login" [queryParams]="{ returnUrl: '/marketplace' }">{{ t('alta_cliente.entrar') }}</a></span>
+      </div>
+    </form>
+  }
+</main>

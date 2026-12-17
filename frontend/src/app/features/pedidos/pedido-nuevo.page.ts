@@ -26,7 +26,7 @@ interface Linea {
   imports: [Icon, SideNav, BarraSuperior, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './pedido-nuevo.page.html',
-  styleUrls: ['./pedidos.css', './pedido-nuevo.page.css'],
+  styleUrls: ['../../shared/controles.css', './pedidos.css', './pedido-nuevo.page.css'],
 })
 export class PedidoNuevoPage {
   protected readonly auth = inject(AuthService);

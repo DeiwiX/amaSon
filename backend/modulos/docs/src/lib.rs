@@ -1,12 +1,13 @@
-//! Módulo de gestión documental (RF-02, RF-102, RF-103, RF-106, RF-16, RF-108, RN-18, RN-24,
-//! RNF-08; PI-91, PI-92, PI-93, PI-94, PI-96).
+//! Módulo de gestión documental (RF-02, RF-102, RF-103, RF-106, RF-149, RN-18, RNF-08; PI-91,
+//! PI-92, PI-93, PI-94, PI-96).
 //!
-//! Estado: **casos de uso**. Carpetas por departamento ([`carpetas`]); documentos con
+//! Estado: **casos de uso**. Carpetas con privilegios por rama para usuarios y roles
+//! ([`carpetas`], [`privilegios`], [`asignaciones`]; RF-149, ADR-0024); documentos con
 //! versiones, propiedades libres, vínculos con registros de otros módulos, búsqueda, descarga
 //! con comprobación de huella, papelera de una semana y eliminación definitiva
 //! ([`documentos`]); y una [`interfaz`] para que otros módulos (el correo, para sus adjuntos)
 //! guarden y lean ficheros. Los ficheros están en el [`almacen`]: de momento un directorio del
-//! servidor, **[PROVISIONAL]** hasta el adaptador de MinIO (decisión D-08).
+//! servidor (ADR-0020).
 //!
 //! Las migraciones son copia fiel del modelo de datos de referencia
 //! (`docs/bd/modelo/sql/03_docs.sql`) y siembran los permisos y las concesiones de las filas
@@ -21,11 +22,13 @@
 //! El módulo no sabe nada de HTTP: sus rutas se montan en el crate `api`.
 
 pub mod almacen;
+pub mod asignaciones;
 pub mod carpetas;
 pub mod catalogo;
 pub mod documentos;
 pub mod dominio;
 pub mod interfaz;
+pub mod privilegios;
 pub mod repositorio;
 pub mod servicio;
 
@@ -57,7 +60,7 @@ impl Modulo for ModuloDocs {
         DescriptorModulo {
             codigo: CODIGO,
             nombre: "Gestión documental",
-            version: Version::new(0, 2, 0),
+            version: Version::new(0, 3, 0),
             dependencias: vec![Dependencia {
                 modulo: "ident",
                 version_minima: Version::new(0, 1, 0),

@@ -15,7 +15,7 @@ import { tm } from './marketplace.textos';
   imports: [RouterLink, Icon, MarketplaceBarra],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './articulo.page.html',
-  styleUrls: ['./marketplace.css', './escaparate.page.css'],
+  styleUrls: ['../../shared/controles.css', './marketplace.css', './escaparate.page.css'],
 })
 export class ArticuloPage {
   /** /marketplace/articulo/:id (withComponentInputBinding). */

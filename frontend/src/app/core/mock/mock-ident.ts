@@ -71,6 +71,28 @@ export class MockIdent {
     );
   }
 
+  /** ¿Hay alguna cuenta con ese correo? */
+  existeCuenta(email: string): boolean {
+    const e = email.trim().toLowerCase();
+    return this.usuarios.some((u) => u.email.toLowerCase() === e);
+  }
+
+  /**
+   * Cuenta de cliente creada al aceptar su solicitud de alta (PI-68), como
+   * `ident::interfaz::crear_cuenta_de_cliente`: rol CLIENTE, con la contraseña que eligió y sin
+   * obligarle a cambiarla. Devuelve su id.
+   */
+  crearCuentaDeCliente(email: string, nombre: string, clave: string): string {
+    const id = String(Math.max(0, ...this.usuarios.map((u) => Number(u.id) || 0)) + 1);
+    this.usuarios.push({
+      id, fullName: nombre, email: email.trim().toLowerCase(), type: 'cliente', status: 'activo', superadmin: false,
+      mustChangePassword: false, roles: [{ rol: 'CLIENTE', departamento: null }],
+    });
+    this.asignaciones.set(id, [{ id: this.nextId(), rol: 'CLIENTE', departamento: null, desde: new Date().toISOString().slice(0, 10), hasta: null }]);
+    this.passwords.set(id, clave);
+    return id;
+  }
+
   /** Roles vigentes del usuario, como los devuelve GET /ident/sesion. */
   rolesOf(user: MockAccount): { rol: string; departamento: string | null }[] {
     return this.vigentes(user.id).map((a) => ({ rol: a.rol, departamento: a.departamento }));

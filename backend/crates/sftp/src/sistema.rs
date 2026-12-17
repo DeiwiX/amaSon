@@ -1,17 +1,17 @@
 //! Subsistema SFTP: traduce las órdenes del cliente a los casos de uso de `docs`.
 //!
 //! No tiene reglas de negocio: quién puede ver, subir, mover o borrar lo deciden los casos de
-//! uso de [`docs`], que comprueban los permisos por departamento y dejan la auditoría (RF-16,
+//! uso de [`docs`], que comprueban los privilegios por carpeta y dejan la auditoría (RF-149,
 //! RF-106). Equivalencias:
 //!
 //! | Cliente SFTP | Gestión documental |
 //! |---|---|
-//! | `ls /` | departamentos que se pueden consultar |
+//! | `ls /` | departamentos de las carpetas de primer nivel que se ven (RF-149) |
 //! | `ls`, `cd` | carpetas y documentos activos |
 //! | `get` | descarga de la versión actual (auditada) |
 //! | `put` de un nombre nuevo | documento nuevo |
 //! | `put` de un nombre que ya existe | versión nueva del documento (PI-92) |
-//! | `mkdir` | carpeta nueva (en `/<DEPTO>`, carpeta raíz de ese departamento) |
+//! | `mkdir` | carpeta nueva (en `/<DEPTO>`, carpeta raíz de ese departamento: solo administración) |
 //! | `rename` | renombrar o mover dentro de lo que permitan los casos de uso |
 //! | `rm`, `rmdir` | enviar a la papelera (PI-93); no hay borrado definitivo por SFTP |
 //!
