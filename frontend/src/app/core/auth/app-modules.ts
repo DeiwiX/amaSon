@@ -114,8 +114,7 @@ export function availableModules(active: readonly string[] | null = null, simula
 
 /**
  * Opciones que se enseñan: con permiso y disponibles en este servidor ({@link availableModules}).
- * Las que aún no tienen pantalla tampoco se enseñan, y quien solo ve «lo suyo» recibe su nombre y
- * su ruta (`suyo`).
+ * Quien solo ve «lo suyo» recibe su nombre y su ruta (`suyo`) cuando la opción los tiene.
  */
 export function visibleModules(user: User | null, active: readonly string[] | null = null, simulated: readonly string[] = []): AppModule[] {
   const perms = new Set(user?.permissions ?? []);
@@ -125,11 +124,10 @@ export function visibleModules(user: User | null, active: readonly string[] | nu
     .map((m) => {
       // Solo «lo suyo»: su nombre y su pantalla (el envío del cliente se ve en «Mis pedidos», RF-144).
       const soloLoSuyo = !perms.has(m.permission);
-      const route = soloLoSuyo ? m.suyo?.route : m.route;
+      const route = soloLoSuyo && m.suyo ? m.suyo.route : m.route;
       const title = soloLoSuyo && m.suyo ? texto(`modulos.${m.id}_suyo`, m.suyo.title) : texto(`modulos.${m.id}`, m.title);
       return { ...m, title, route };
-    })
-    .filter((m) => !!m.route);
+    });
 }
 
 /** Usuario del listado, ya traducido para la pantalla. */

@@ -36,7 +36,7 @@ describe('Modo demo (servidor real + correo y seguimiento simulados)', () => {
 
   it('añade los módulos que falten en el servidor, también envíos y Marketplace (RL2)', () => {
     const auth = TestBed.inject(AuthService);
-    expect(auth.activeModules()).toEqual(['ident', 'correo', 'envios', 'marketplace', 'reparto', 'pedidos', 'terceros', 'docs', 'notif', 'catalogo', 'almacen']);
+    expect(auth.activeModules()).toEqual(['ident', 'correo', 'envios', 'marketplace', 'reparto', 'pedidos', 'terceros', 'docs', 'notif']);
   });
 
   it('el seguimiento por número de pedido no llega al servidor', async () => {

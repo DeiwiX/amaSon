@@ -19,8 +19,8 @@ tu pedido cambia de estado.
 
 ## Pasos
 
-1. En «Mi panel», pulsa una tarjeta para ir a su pantalla. Solo ves las que tu rol tiene concedidas y
-   que ya tienen pantalla. Si eres cliente, verás «Mis pedidos», donde está también el estado del envío.
+1. En «Mi panel», pulsa una tarjeta para ir a su pantalla. Solo ves las que tu rol tiene concedidas.
+   Si eres cliente, verás «Mis pedidos», donde está también el estado del envío.
 
    ![Panel de un cliente](../capturas/panel/01-panel-cliente.jpg)
 

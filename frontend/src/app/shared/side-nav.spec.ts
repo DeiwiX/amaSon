@@ -35,10 +35,7 @@ describe('SideNav por rol', () => {
     const { items, role } = await menuFor('ernesto.cazzo@amason.es');
     expect(role).toBe('Administrador · Administración');
     expect(items).toContain('Usuarios y roles');
-    expect(items).toContain('Almacén');
-    expect(items).toContain('Catálogo');
-    // Sin pantalla todavía, no se enseña: no hay opciones que no lleven a ninguna parte.
-    expect(items).not.toContain('Envíos');
+    expect(items).toContain('Envíos');
   });
 
   it('oculta lo que el servidor no tiene activo aunque el rol tenga permiso', async () => {
@@ -63,17 +60,15 @@ describe('SideNav por rol', () => {
     expect(text).not.toContain('sin permiso');
   });
 
-  it('el cliente ve «Mis pedidos» y no la tarjeta de envíos, que se sigue desde sus pedidos (RF-144)', async () => {
+  it('el cliente ve «Mis pedidos» en vez de «Pedidos» (RF-144)', async () => {
     const { items } = await menuFor('cliente@ejemplo.test');
     expect(items).toContain('Mis pedidos');
     expect(items).not.toContain('Pedidos');
-    expect(items).not.toContain('Envíos');
   });
 
   it('el superadministrador lo ve todo', async () => {
     const { items } = await menuFor('irene.vidal@amason.es');
-    expect(items).toContain('Catálogo');
+    expect(items).toContain('Configuración');
     expect(items).toContain('Auditoría');
-    expect(items).not.toContain('Configuración');
   });
 });

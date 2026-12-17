@@ -175,7 +175,7 @@ frontend/
 | `core/auth/auth.service.ts` | Usuario en sesión, módulos activos del servidor y `hasPermission()`. También los atajos `canUseMail()`, `canUseReparto()`, `canUsePedidos()` y `homeUrl()` (al entrar, todos van a «Mi panel» salvo que tengan que cambiar la contraseña) |
 | `core/auth/auth.guard.ts` | `authGuard` (pide sesión) y `permissionGuard('permiso' \| ['p1','p2'])` (basta con tener uno) |
 | `core/auth/auth.interceptor.ts` | Envía la cookie de sesión. Con un 401 lleva al login; con un 409 por contraseña inicial, a cambiarla |
-| `core/auth/app-modules.ts` | Catálogo de opciones del menú: permiso necesario, módulo del backend, ruta y, para quien solo ve «lo suyo», su nombre y ruta (`suyo`). Las opciones sin ruta no se enseñan |
+| `core/auth/app-modules.ts` | Catálogo de opciones del menú: permiso necesario, módulo del backend, ruta y, para quien solo ve «lo suyo», su nombre y ruta (`suyo`) |
 | `core/auth/matriz-permisos.ts` | **Generado** desde `docs/requisitos/permisos/matriz-permisos.csv`; no se edita a mano |
 | `core/contenidos/contenidos.ts` | `texto(clave, respaldo, datos?)` e `imagen(clave)`: lo que mande el servidor o la copia del código. Cada pantalla tiene su `*.textos.ts` con las claves y su función corta (`tb`, `tc`, `tal`…). `ContenidosService` lo carga al arrancar y apunta las claves que faltan |
 | `core/avisos/avisos.service.ts` | Canal WebSocket `/api/v1/eventos`: globo de la campana (`notif/resumen`), avisos nuevos (`notif/aviso`), reconexión con espera creciente y cierre 4401. Con `notif` simulado, consulta el resumen cada 30 s |

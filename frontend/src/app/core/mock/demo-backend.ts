@@ -12,7 +12,7 @@ import { MOCK_MODULES } from './mock-data';
  * Módulos que el modo demo añade a los del servidor real si aún no los tiene. Envíos y Marketplace
  * entran para enseñar el recorrido de la compra hasta la bandeja de Logística (RL2). [PROPUESTA · RL2]
  */
-const SIMULATED = MOCK_MODULES.filter((m) => ['correo', 'envios', 'reparto', 'pedidos', 'terceros', 'docs', 'marketplace', 'notif', 'catalogo', 'almacen'].includes(m.codigo));
+const SIMULATED = MOCK_MODULES.filter((m) => ['correo', 'envios', 'reparto', 'pedidos', 'terceros', 'docs', 'marketplace', 'notif'].includes(m.codigo));
 
 /**
  * MODO DEMO (`npm run start:demo`): todo va al servidor real del equipo salvo lo que el backend aún
@@ -82,19 +82,14 @@ export const demoBackendInterceptor: HttpInterceptorFn = (req, next): Observable
     const res = backend.terceros.handle(req.method, route, new URLSearchParams(req.params.toString()), req.body, user.permissions);
     return mockResponse(backend, req, res ?? problem(404, 'No se ha encontrado', 'no_encontrado'));
   }
-  // Catálogo, almacén y avisos: al simulado solo si el servidor no tiene el módulo. Los artículos van
-  // también al simulado si los pedidos lo son (un pedido simulado cita artículos simulados).
-  const propio = route.match(/^\/(catalogo|almacen|notif)\//)?.[1];
-  if (propio && (auth.isModuleSimulated(propio) || (propio === 'catalogo' && pedidosSimulados))) {
+  // Avisos: al simulado solo si el servidor no tiene el módulo notif.
+  if (auth.isModuleSimulated('notif') && route.startsWith('/notif/')) {
     const user = auth.user();
     if (!user) return mockResponse(backend, req, problem(401, 'No has iniciado sesión', 'no_autenticado'));
-    const q = new URLSearchParams(req.params.toString());
-    const res = propio === 'catalogo' ? backend.pedidos.handle(req.method, route, q, req.body, user.permissions, user.id)
-      : propio === 'almacen' ? backend.almacen.handle(req.method, route, q, req.body, user.permissions, user.id)
-      : backend.notif.handle(req.method, route, q, user.permissions, user.id);
+    const res = backend.notif.handle(req.method, route, new URLSearchParams(req.params.toString()), user.permissions, user.id);
     return mockResponse(backend, req, res ?? problem(404, 'No se ha encontrado', 'no_encontrado'));
   }
-  if (pedidosSimulados && /^\/pedidos(\/|$)/.test(route)) {
+  if (pedidosSimulados && /^\/(pedidos|catalogo\/articulos)(\/|$)/.test(route)) {
     const user = auth.user();
     if (!user) return mockResponse(backend, req, problem(401, 'No has iniciado sesión', 'no_autenticado'));
     const res = backend.pedidos.handle(req.method, route, new URLSearchParams(req.params.toString()), req.body, user.permissions, user.id);
