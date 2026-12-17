@@ -1,11 +1,10 @@
 //! Condiciones de cobro de un cliente (RF-124; RN-12, RN-23; PI-63, PI-64, PI-66, PI-103).
 //!
 //! - Las consultan quienes tienen `facturacion.pagos_ver`.
-//! - Las cambian quienes autorizan pagos aplazados (`facturacion.pagos_aplazados_autorizar`):
-//!   administración, el superadministrador y los jefes de Contabilidad y de Ventas (PI-64, P-17),
-//!   que también cambian el periodo de facturación (§8.1, regla 15).
-//! - Pasar a pago acumulado o a plazos es autorizarlo: queda quién lo autorizó (PI-63). El cobro
-//!   acumulado necesita además el día del mes en que se cobra (RN-12).
+//! - Las cambian quienes tienen `terceros.clientes_condiciones_modificar` (PI-103, P-17).
+//! - Cambiar la modalidad a pago acumulado o a plazos exige además
+//!   `facturacion.pagos_aplazados_autorizar` (PI-64). Queda quién lo autorizó (PI-63) y el cobro
+//!   acumulado necesita el día del mes en que se cobra (RN-12).
 //! - Los datos están en la ficha del cliente (`terceros`); se cambian por su interfaz pública.
 
 use ident::permisos::Sujeto;
@@ -51,8 +50,9 @@ impl ServicioFacturacion {
             .ok_or_else(no_encontrado)
     }
 
-    /// Cambia las condiciones de cobro de un cliente
-    /// (`facturacion.pagos_aplazados_autorizar`, PI-64).
+    /// Cambia las condiciones de cobro con `terceros.clientes_condiciones_modificar` (PI-103, P-17).
+    /// Cambiar la modalidad a plazos o acumulado exige `facturacion.pagos_aplazados_autorizar`
+    /// (PI-64). El cobro acumulado requiere un día de cobro (RN-12).
     pub async fn cambiar_condiciones(
         &self,
         actor: &Sujeto,
@@ -64,9 +64,32 @@ impl ServicioFacturacion {
         let actuales = terceros_if::condiciones_cobro(&mut tx, cliente_id, true)
             .await?
             .ok_or_else(no_encontrado)?;
-        // Este permiso se concede a los jefes de Contabilidad y de Ventas para todos los datos:
-        // basta con tenerlo.
-        if !ctx.tiene(actor, permiso::PAGOS_APLAZADOS_AUTORIZAR) {
+        if !ctx.tiene(actor, permiso::CLIENTES_CONDICIONES_MODIFICAR) {
+            return Err(denegar(
+                tx,
+                actor,
+                Accion::Modificacion,
+                ENTIDAD,
+                Some(cliente_id),
+                json!({ "condiciones_de_cobro": cliente_id }),
+                permiso::CLIENTES_CONDICIONES_MODIFICAR,
+            )
+            .await);
+        }
+        let modalidad_actual = Modalidad::desde_texto(&actuales.modalidad_pago);
+        let modalidad = match cambio.modalidad_pago {
+            Some(m) => Modalidad::desde_texto(m.trim()).ok_or_else(|| {
+                ErrorNucleo::validacion(
+                    "modalidad_pago",
+                    "debe ser efectivo, tarjeta, plazos o acumulado",
+                )
+            })?,
+            None => modalidad_actual.unwrap_or(Modalidad::Tarjeta),
+        };
+        if modalidad.es_periodica()
+            && modalidad_actual != Some(modalidad)
+            && !ctx.tiene(actor, permiso::PAGOS_APLAZADOS_AUTORIZAR)
+        {
             return Err(denegar(
                 tx,
                 actor,
@@ -78,15 +101,6 @@ impl ServicioFacturacion {
             )
             .await);
         }
-        let modalidad = match cambio.modalidad_pago {
-            Some(m) => Modalidad::desde_texto(m.trim()).ok_or_else(|| {
-                ErrorNucleo::validacion(
-                    "modalidad_pago",
-                    "debe ser efectivo, tarjeta, plazos o acumulado",
-                )
-            })?,
-            None => Modalidad::desde_texto(&actuales.modalidad_pago).unwrap_or(Modalidad::Tarjeta),
-        };
         let periodo = match cambio.periodo_facturacion {
             Some(p) => Periodo::desde_texto(p.trim()).ok_or_else(|| {
                 ErrorNucleo::validacion(
@@ -121,8 +135,7 @@ impl ServicioFacturacion {
         }
         // Pasar a pago aplazado es autorizarlo (PI-63); si ya lo estaba, se conserva quién.
         let autorizado_por = if modalidad.es_periodica() {
-            let ya = Modalidad::desde_texto(&actuales.modalidad_pago)
-                .is_some_and(Modalidad::es_periodica);
+            let ya = modalidad_actual.is_some_and(Modalidad::es_periodica);
             if ya {
                 actuales.acumulado_autorizado_por.or(Some(actor.usuario_id))
             } else {

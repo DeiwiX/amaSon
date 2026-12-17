@@ -386,8 +386,9 @@ facturar; también se puede lanzar a mano (`POST /facturas/cierre`). Las series 
 emitida no se toca: se corrige con una rectificativa total (`/facturas/{id}/rectificar`, con motivo).
 Además: albaranes de cada salida (`/albaranes`, líneas por número de línea del pedido; no se puede
 servir más de lo pedido), cobros de facturas y reembolsos (`/pagos`), condiciones de cobro del cliente
-(`/clientes/{id}/condiciones`; pasar a pagos acumulados pide `facturacion.pagos_aplazados_autorizar`,
-PI-63/PI-64), reclamaciones, resumen de IVA por trimestre (`/iva`), PDF de cada factura generado al
+(`/clientes/{id}/condiciones`; modificarlas exige `terceros.clientes_condiciones_modificar`, PI-103,
+y cambiar la modalidad a plazos o acumulado exige además `facturacion.pagos_aplazados_autorizar`,
+PI-64), reclamaciones, resumen de IVA por trimestre (`/iva`), PDF de cada factura generado al
 vuelo y, para el cliente, `/mis-facturas` (ver, descargar el PDF y pagar con pago ficticio). Los
 pagos y las reclamaciones son de Contabilidad: con un ámbito que no llega ahí, los listados salen
 vacíos. **[PROVISIONAL]**: el PDF no se guarda en `docs` todavía (PI-112, PI-116), no se avisa del
