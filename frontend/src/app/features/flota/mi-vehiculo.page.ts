@@ -18,7 +18,7 @@ import { CARACTERISTICAS, SITUACIONES, SITUACIONES_ASIGNACION, errorFlota, fecha
   imports: [Icon, SideNav, BarraSuperior, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './mi-vehiculo.page.html',
-  styleUrls: ['../panel/admin-panel.css', '../terceros/tercero-ficha.css', '../panel/users.page.css', '../rrhh/rrhh.css', './flota.css'],
+  styleUrls: ['../../shared/controles.css', '../panel/admin-panel.css', '../terceros/tercero-ficha.css', '../panel/users.page.css', '../rrhh/rrhh.css', './flota.css'],
 })
 export class MiVehiculoPage {
   protected readonly viewport = inject(Viewport);

@@ -22,7 +22,7 @@ import { ClavePuntos, DIAS, diaDeHoy, direccionEnLinea, errorPuntos, euros, tp, 
   imports: [Icon, SideNav, BarraSuperior, RouterLink, SignaturePad],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './mi-punto.page.html',
-  styleUrls: ['../panel/admin-panel.css', '../terceros/tercero-ficha.css', '../panel/users.page.css', '../rrhh/rrhh.css', './puntos.css'],
+  styleUrls: ['../../shared/controles.css', '../panel/admin-panel.css', '../terceros/tercero-ficha.css', '../panel/users.page.css', '../rrhh/rrhh.css', './puntos.css'],
 })
 export class MiPuntoPage {
   protected readonly viewport = inject(Viewport);

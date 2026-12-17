@@ -37,7 +37,7 @@ function datosDe(f: FichaTercero): DatosTercero {
   imports: [Icon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './tercero-ficha.html',
-  styleUrls: ['../panel/admin-panel.css', './tercero-ficha.css'],
+  styleUrls: ['../../shared/controles.css', '../panel/admin-panel.css', './tercero-ficha.css'],
 })
 export class TerceroFichaPanel {
   private readonly api = inject(TercerosApi);

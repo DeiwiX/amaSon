@@ -86,7 +86,7 @@ const hoy = (): string => {
   imports: [Icon, SideNav, BarraSuperior, RouterLink, EmpleadoFichaPanel],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './plantilla.page.html',
-  styleUrls: ['../panel/admin-panel.css', '../panel/users.page.css', './rrhh.css'],
+  styleUrls: ['../../shared/controles.css', '../panel/admin-panel.css', '../panel/users.page.css', './rrhh.css'],
 })
 export class PlantillaPage {
   protected readonly viewport = inject(Viewport);

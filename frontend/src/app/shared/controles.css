@@ -1,0 +1,25 @@
+/*
+ * Controles comunes de las pantallas del panel: botón principal y pestañas de los subapartados.
+ * Un solo estilo para todos los módulos (RNF-01). Va el primero en styleUrls para que cada pantalla
+ * pueda ajustar tamaños en su propia hoja (p. ej. `.primary.sm` o botones dentro de tablas).
+ */
+
+/* Botón principal: naranja con texto blanco, icono y texto en una sola línea. */
+.primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 16px; border: 0; border-radius: 10px;
+  background: var(--grad-orange); color: #fff; font-size: 14px; font-weight: 700; line-height: 1; white-space: nowrap; text-decoration: none;
+  box-shadow: var(--sh-1); cursor: pointer; transition: filter 0.15s, box-shadow 0.15s; }
+.primary:hover:not(:disabled) { filter: brightness(1.04); box-shadow: var(--sh-orange); }
+.primary:focus-visible { outline: none; box-shadow: var(--ring); }
+.primary:disabled { opacity: 0.55; cursor: default; }
+.primary.sm { height: 30px; padding: 0 10px; gap: 6px; font-size: 12px; }
+.primary.danger { background: #b3261e; }
+
+/* Pestañas de los subapartados de un módulo (Vehículos, Mantenimiento…): píldoras, la actual en azul marino. */
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.tab-btn { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--border);
+  background: var(--grad-raised); color: var(--navy); font-size: 13px; font-weight: 700; white-space: nowrap; cursor: pointer; box-shadow: var(--sh-1); }
+.tab-btn:hover:not(.current) { border-color: var(--navy-2, var(--navy)); }
+.tab-btn:focus-visible { outline: none; box-shadow: var(--ring); }
+.tab-btn.current { background: var(--grad-navy); color: #fff; border-color: transparent; box-shadow: var(--sh-navy); }
+/* Contador dentro de una pestaña (p. ej. alertas abiertas). */
+.tab-btn .cuenta { padding: 1px 7px; border-radius: 999px; background: #fdecec; color: #8a1f1f; font-size: 11px; }

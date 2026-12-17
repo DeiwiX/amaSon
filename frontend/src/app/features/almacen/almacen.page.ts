@@ -47,7 +47,7 @@ export interface ArticuloElegido {
   imports: [Icon, SideNav, BarraSuperior, RouterLink, AlmacenesGestion],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './almacen.page.html',
-  styleUrls: ['../pedidos/pedidos.css', './almacen.css'],
+  styleUrls: ['../../shared/controles.css', '../pedidos/pedidos.css', './almacen.css'],
 })
 export class AlmacenPage {
   protected readonly viewport = inject(Viewport);

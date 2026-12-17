@@ -31,7 +31,7 @@ function vacio(s: Solicitud | null): DatosAceptacion {
   imports: [Icon, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './solicitud-ficha.html',
-  styleUrls: ['../panel/admin-panel.css', '../terceros/tercero-ficha.css', './solicitudes.page.css'],
+  styleUrls: ['../../shared/controles.css', '../panel/admin-panel.css', '../terceros/tercero-ficha.css', './solicitudes.page.css'],
 })
 export class SolicitudFichaPanel {
   private readonly api = inject(SolicitudesApi);
