@@ -27,8 +27,10 @@ main { flex-grow: 1; padding: 24px 28px; display: flex; min-height: 0; }
   border-radius: 12px; background: var(--grad-navy); color: #fff; font-size: 14px; box-shadow: var(--sh-float), inset 0 1px 0 rgba(255, 255, 255, 0.12); }
 .toast button { height: 32px; border: 0; border-radius: 8px; background: transparent; color: var(--orange); font-size: 13px; font-weight: 700; }
 
-@media (max-width: 1280px) {
+@media (max-width: 1024px) {
   .toast { left: 96px; }
+}
+@media (max-width: 1280px) {
   .crumb { display: none; }
   main { padding: 16px; }
   .card { height: calc(100vh - 64px - 32px - 52px); grid-template-columns: 64px minmax(300px, 380px) minmax(0, 1fr); }

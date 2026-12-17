@@ -164,6 +164,8 @@ function seedAsignaciones(ahora: number): AsignacionMock[] {
     { id: '2', vehiculo_id: '2', empleado_id: '7', desde: t, hasta: t + 10 * HORA },
     { id: '3', vehiculo_id: '3', empleado_id: '12', desde: t + 24 * HORA, hasta: t + 34 * HORA },
     { id: '4', vehiculo_id: '9', empleado_id: '6', desde: t - 20 * 24 * HORA, hasta: t - 5 * 24 * HORA },
+    // Ejemplo para «Mi vehículo» de la superadministradora (ficha 14).
+    { id: '5', vehiculo_id: '8', empleado_id: '14', desde: t - 3 * 24 * HORA, hasta: null },
   ];
 }
 
