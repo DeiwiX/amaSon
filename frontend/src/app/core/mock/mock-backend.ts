@@ -32,6 +32,8 @@ import { MockFlota } from './mock-flota';
 import { MockAlmacen } from './mock-almacen';
 import { MockPuntos } from './mock-puntos';
 import { MockRrhh } from './mock-rrhh';
+import { MockParametros } from './mock-parametros';
+import { MockImpuestos } from './mock-impuestos';
 import { refreshTomTomRoute } from './tomtom';
 
 export type Author = { id: string; fullName: string; email: string };
@@ -83,6 +85,10 @@ export class MockBackend {
   readonly flota = new MockFlota(this.rrhh);
   /** Existencias, movimientos y alertas de existencias bajas (módulo `almacen`). */
   readonly almacen = new MockAlmacen();
+  /** Parámetros del sistema (`/ident/parametros`), solo para el superadministrador (P-07). */
+  readonly parametros = new MockParametros();
+  /** Tipos de impuesto del catálogo (`/catalogo/impuestos`, PI-104). */
+  readonly impuestos = new MockImpuestos();
   /** Puntos de recogida (módulo `puntos`): se dan de alta aceptando solicitudes de `terceros` (RN-13). */
   readonly puntos = new MockPuntos(this.terceros, () => this.ident.usuarios);
 
@@ -114,6 +120,8 @@ export class MockBackend {
     this.rrhh.reset();
     this.flota.reset();
     this.almacen.reset();
+    this.parametros.reset();
+    this.impuestos.reset();
     this.puntos.reset();
     this.facturacion.reset();
   }
@@ -208,6 +216,10 @@ export class MockBackend {
     }
     const aud = this.auditoria.handle(method, route, new URLSearchParams(req.params.toString()), actor);
     if (aud) return aud;
+    const par = this.parametros.handle(method, route, req.body, perms);
+    if (par) return par;
+    const imp = this.impuestos.handle(method, route, new URLSearchParams(req.params.toString()), req.body, perms);
+    if (imp) return imp;
     const ident = this.ident.handle(method, route, req.body, user, perms);
     if (ident) return ident;
 

@@ -1,0 +1,90 @@
+@if (!viewport.mobile()) { <app-side-nav (logout)="logout()" /> }
+<div class="content">
+  @if (!viewport.mobile()) { <app-barra-superior (salir)="logout()" /> }
+  <header>
+    @if (viewport.mobile()) { <a class="back" routerLink="/panel" aria-label="Volver al panel"><app-icon name="back" [size]="20" /></a> }
+    <div class="grow">
+      <h1>{{ t('configuracion.titulo') }}</h1>
+      <p>{{ t('configuracion.subtitulo') }}</p>
+    </div>
+  </header>
+
+  <main>
+    <section class="card anim-fade-up" [attr.aria-label]="t('configuracion.buscar')">
+      <div class="filters client">
+        <label class="field wide">{{ t('configuracion.buscar') }}
+          <input type="search" [placeholder]="t('configuracion.buscar_ayuda')" [value]="q()" (input)="q.set($any($event.target).value)">
+        </label>
+      </div>
+    </section>
+
+    @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+    @if (guardado(); as g) { <p class="ok" role="status"><span class="mono">{{ g }}</span> · {{ t('configuracion.guardado') }}</p> }
+
+    @if (!loading() && !grupos().length) {
+      <section class="card"><p class="empty">{{ t('configuracion.vacio') }}</p></section>
+    }
+
+    @for (g of grupos(); track g.titulo) {
+      <section class="card anim-fade-up" [attr.aria-labelledby]="'grupo-' + g.prefijo" [attr.aria-busy]="loading()">
+        <h2 [id]="'grupo-' + g.prefijo">{{ g.titulo }}</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>{{ t('configuracion.col_parametro') }}</th><th>{{ t('configuracion.col_valor') }}</th><th>{{ t('configuracion.col_cambio') }}</th><th></th></tr>
+            </thead>
+            <tbody>
+              @for (p of g.parametros; track p.clave) {
+                <tr [class.sucio]="cambiado(p)">
+                  <td class="desc">
+                    {{ p.descripcion || p.clave }}
+                    <span class="sub mono">{{ p.clave }}</span>
+                    @if (bloqueo(p.clave); as b) { <span class="aviso">{{ t(b) }}</span> }
+                    @if (nota(p.clave); as n) { <span class="aviso">{{ t(n) }}</span> }
+                  </td>
+                  <td class="valor">
+                    <div class="field" [class.invalid]="errores()[p.clave]">
+                      @switch (p.tipo) {
+                        @case ('booleano') {
+                          <label class="check">
+                            <input type="checkbox" [attr.aria-label]="p.clave" [checked]="valor(p) === 'true'" [disabled]="!!bloqueo(p.clave)"
+                                   (change)="escribir(p, $any($event.target).checked ? 'true' : 'false')">
+                            {{ t('configuracion.si') }}
+                          </label>
+                        }
+                        @case ('json') {
+                          <textarea [attr.aria-label]="p.clave" [value]="valor(p)" [disabled]="!!bloqueo(p.clave)" (input)="escribir(p, $any($event.target).value)"></textarea>
+                        }
+                        @case ('entero') {
+                          <input type="number" step="1" [attr.aria-label]="p.clave" [value]="valor(p)" [disabled]="!!bloqueo(p.clave)"
+                                 (input)="escribir(p, $any($event.target).value)" (keydown.enter)="guardar(p)">
+                        }
+                        @case ('decimal') {
+                          <input type="text" inputmode="decimal" [attr.aria-label]="p.clave" [value]="valor(p)" [disabled]="!!bloqueo(p.clave)"
+                                 (input)="escribir(p, $any($event.target).value)" (keydown.enter)="guardar(p)">
+                        }
+                        @default {
+                          <input type="text" [attr.aria-label]="p.clave" [value]="valor(p)" [disabled]="!!bloqueo(p.clave)"
+                                 (input)="escribir(p, $any($event.target).value)" (keydown.enter)="guardar(p)">
+                        }
+                      }
+                      @if (megas(p); as mb) { <span class="sub">{{ mb }} {{ t('configuracion.megas') }}</span> }
+                      @if (errores()[p.clave]; as e) { <span class="err" role="alert">{{ e }}</span> }
+                    </div>
+                  </td>
+                  <td class="cambio">{{ fecha(p.actualizado_en) }}</td>
+                  <td class="acciones">
+                    @if (!bloqueo(p.clave)) {
+                      <button type="button" class="primary" [disabled]="!cambiado(p) || guardando() === p.clave" (click)="guardar(p)">{{ t('configuracion.guardar') }}</button>
+                      @if (cambiado(p)) { <button type="button" class="ghost" (click)="deshacer(p)">{{ t('configuracion.deshacer') }}</button> }
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+    }
+  </main>
+</div>

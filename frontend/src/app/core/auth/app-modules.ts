@@ -49,6 +49,7 @@ export const APP_MODULES: AppModule[] = [
   { id: 'stock', title: 'Almacén', icon: 'stock', permission: 'almacen.existencias_ver', backendModule: 'almacen', group: 'operaciones', route: '/almacen' },
   { id: 'articulos', title: 'Artículos', icon: 'box', permission: 'catalogo.articulos_ver', backendModule: 'catalogo', group: 'gestion', route: '/catalogo/articulos' },
   { id: 'pedidos', title: 'Pedidos', icon: 'cart', permission: 'pedidos.pedidos_ver', alsoWith: ['pedidos.mis_pedidos_ver'], backendModule: 'pedidos', group: 'gestion', route: '/pedidos' },
+  { id: 'impuestos', title: 'Impuestos', icon: 'invoice', permission: 'catalogo.impuestos_gestionar', backendModule: 'catalogo', group: 'gestion', route: '/catalogo/impuestos' },
   { id: 'marketplace', title: 'Marketplace', icon: 'bag', permission: 'marketplace.comprar', backendModule: 'marketplace', group: 'gestion', route: '/marketplace' },
   { id: 'compras', title: 'Compras', icon: 'bag', permission: 'compras.pedidos_ver', backendModule: 'compras', group: 'gestion' },
   { id: 'facturas', title: 'Facturación', icon: 'invoice', permission: 'facturacion.facturas_ver', alsoWith: ['facturacion.mis_facturas_ver'], backendModule: 'facturacion', group: 'gestion', route: '/facturacion' },
@@ -59,7 +60,7 @@ export const APP_MODULES: AppModule[] = [
   { id: 'empleados', title: 'Plantilla', icon: 'badge', permission: 'rrhh.empleados_ver', alsoWith: ['rrhh.horarios_ver', 'rrhh.ausencias_ver'], backendModule: 'rrhh', group: 'administracion', route: '/plantilla' },
   { id: 'usuarios', title: 'Usuarios y roles', icon: 'shield', permission: 'ident.usuarios_ver', backendModule: 'ident', group: 'administracion', route: '/panel/usuarios' },
   { id: 'auditoria', title: 'Auditoría', icon: 'eye', permission: 'ident.auditoria_ver', backendModule: 'ident', group: 'administracion', route: '/auditoria' },
-  { id: 'configuracion', title: 'Configuración', icon: 'gear', permission: 'ident.parametros_gestionar', backendModule: 'ident', group: 'administracion' },
+  { id: 'configuracion', title: 'Configuración', icon: 'gear', permission: 'ident.parametros_gestionar', backendModule: 'ident', group: 'administracion', route: '/configuracion' },
 ];
 
 export const GROUP_TITLES: Record<AppModule['group'], string> = {

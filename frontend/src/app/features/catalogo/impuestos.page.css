@@ -1,0 +1,20 @@
+.ok { margin: 0; padding: 10px 14px; border-radius: 10px; background: #e3f5e9; color: #1d6b3a; }
+.alta { display: grid; grid-template-columns: 140px minmax(180px, 2fr) 120px 160px 160px; gap: 10px; align-items: start; }
+.alta .botones { grid-column: 1 / -1; display: flex; gap: 8px; }
+.alta > .error { grid-column: 1 / -1; }
+.cabecera { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.cabecera h2 { margin-bottom: 8px; }
+.check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--text-2); }
+td.acciones { white-space: nowrap; text-align: right; }
+td.acciones button + button { margin-left: 6px; }
+td.acciones .primary { height: 34px; padding: 0 12px; font-size: 13px; }
+tr.editando td { background: #fffaf2; }
+tr.ayuda td { padding-top: 0; background: #fffaf2; }
+.field input { width: 100%; box-sizing: border-box; }
+.enlace { margin-top: 4px; border: 0; background: none; padding: 0; color: var(--navy); font-size: 12px; text-decoration: underline; cursor: pointer; }
+.st.vigente { background: #e3f5e9; color: #1d6b3a; }
+.st.cerrado { background: #eceef2; color: #5b6472; }
+.st.futuro { background: #fff1e0; color: #9a4b00; }
+@media (max-width: 900px) {
+  .alta { grid-template-columns: 1fr 1fr; }
+}
