@@ -3,6 +3,7 @@
 //! Aquí no hay base de datos ni HTTP. Los importes son céntimos enteros y los porcentajes,
 //! centésimas enteras (21 % → 2100), para no perder precisión (ADR-0007).
 
+use chrono::NaiveDate;
 use nucleo::{ErrorNucleo, Resultado};
 
 /// Estado de un pedido de compra (modelo de datos, `compras_pedido.estado`).
@@ -442,6 +443,78 @@ pub fn faltas(
     faltas
 }
 
+// ---------------------------------------------------------------------------------------------
+// Exportación para la gestoría (PI-101) [PROVISIONAL · D-06]
+// ---------------------------------------------------------------------------------------------
+
+/// Importe en céntimos como lo escribe Excel en español: `1234,56` (sin separador de miles).
+pub fn importe_csv(centimos: i64) -> String {
+    let signo = if centimos < 0 { "-" } else { "" };
+    let absoluto = centimos.unsigned_abs();
+    format!("{signo}{},{:02}", absoluto / 100, absoluto % 100)
+}
+
+/// Fecha como la lee Excel en español: `dd/mm/aaaa`.
+pub fn fecha_csv(fecha: NaiveDate) -> String {
+    fecha.format("%d/%m/%Y").to_string()
+}
+
+/// Un campo de CSV: entre comillas si lleva `;`, comillas o saltos de línea, y con un apóstrofo
+/// delante si empieza como una fórmula (`=`, `+`, `-`, `@`), para que Excel no la ejecute. Los
+/// importes no pasan por aquí: los números negativos se escriben tal cual.
+fn campo_csv(texto: &str) -> String {
+    let texto = if texto.starts_with(['=', '+', '-', '@', '\t', '\r']) {
+        format!("'{texto}")
+    } else {
+        texto.to_string()
+    };
+    if texto.contains([';', '"', '\n', '\r']) {
+        format!("\"{}\"", texto.replace('"', "\"\""))
+    } else {
+        texto
+    }
+}
+
+/// Celda de una exportación: texto (se protege) o número ya formateado (va tal cual).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Celda {
+    Texto(String),
+    Numero(String),
+}
+
+impl Celda {
+    pub fn texto(valor: impl Into<String>) -> Self {
+        Self::Texto(valor.into())
+    }
+
+    pub fn importe(centimos: i64) -> Self {
+        Self::Numero(importe_csv(centimos))
+    }
+
+    pub fn fecha(fecha: NaiveDate) -> Self {
+        Self::Numero(fecha_csv(fecha))
+    }
+}
+
+/// CSV que abre Excel en español sin preguntar: UTF-8 con BOM, separado por `;` y con saltos de
+/// línea `\r\n` [PROVISIONAL · D-06: CSV en vez de .xlsx, sin dependencias nuevas (RNF-03)].
+pub fn csv(cabecera: &[&str], filas: &[Vec<Celda>]) -> Vec<u8> {
+    let mut salida = String::from("\u{feff}");
+    let linea = |celdas: Vec<String>| celdas.join(";") + "\r\n";
+    salida.push_str(&linea(cabecera.iter().map(|c| campo_csv(c)).collect()));
+    for fila in filas {
+        salida.push_str(&linea(
+            fila.iter()
+                .map(|c| match c {
+                    Celda::Texto(t) => campo_csv(t),
+                    Celda::Numero(n) => n.clone(),
+                })
+                .collect(),
+        ));
+    }
+    salida.into_bytes()
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
@@ -592,5 +665,27 @@ mod pruebas {
             &BTreeSet::new(),
         );
         assert_eq!(f, vec![d(20, 3, 3)]);
+    }
+
+    #[test]
+    fn exportacion_csv() {
+        assert_eq!(importe_csv(123_456), "1234,56");
+        assert_eq!(importe_csv(5), "0,05");
+        assert_eq!(importe_csv(-1_050), "-10,50");
+        let fecha = NaiveDate::from_ymd_opt(2026, 12, 5).expect("fecha válida");
+        assert_eq!(fecha_csv(fecha), "05/12/2026");
+        let datos = csv(
+            &["Número", "Total"],
+            &[
+                vec![Celda::texto("F;1"), Celda::importe(-100)],
+                vec![Celda::texto("=SUMA(A1)"), Celda::importe(12_100)],
+                vec![Celda::texto("dice \"hola\""), Celda::fecha(fecha)],
+            ],
+        );
+        let texto = String::from_utf8(datos).expect("UTF-8");
+        assert_eq!(
+            texto,
+            "\u{feff}Número;Total\r\n\"F;1\";-1,00\r\n'=SUMA(A1);121,00\r\n\"dice \"\"hola\"\"\";05/12/2026\r\n"
+        );
     }
 }

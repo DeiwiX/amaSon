@@ -393,5 +393,37 @@ async fn borradores_de_compra_para_pedidos_sin_existencias() {
     .expect("auditoría");
     assert_eq!(automaticos, 1);
 
+    // --- Margen venta − compra (PI-99): pide ver pedidos de compra y facturas.
+    let r = e
+        .pedir(Method::GET, "/api/v1/compras/margen", Some(&ventas), None)
+        .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.cuerpo);
+    let r = e
+        .pedir(
+            Method::GET,
+            "/api/v1/compras/margen?desde=2026-12-31&hasta=2026-01-01",
+            Some(&raiz),
+            None,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.cuerpo);
+    let r = e
+        .pedir(Method::GET, "/api/v1/compras/margen", Some(&raiz), None)
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    let fila = r.cuerpo["pedidos"]
+        .as_array()
+        .and_then(|p| {
+            p.iter()
+                .find(|x| x["pedido_venta_id"] == venta.as_str())
+                .cloned()
+        })
+        .unwrap_or_default();
+    assert_eq!(fila["compras"], 1, "{}", r.cuerpo);
+    assert_eq!(fila["compra"]["centimos"], 3 * 499, "{}", r.cuerpo);
+    let venta_base = fila["venta"]["centimos"].as_i64().unwrap_or(0);
+    assert!(venta_base > 0, "{}", r.cuerpo);
+    assert_eq!(fila["margen"]["centimos"], venta_base - 3 * 499);
+
     limpiar(&e).await;
 }

@@ -6,7 +6,7 @@
 //! valida el formato y se traduce el resultado.
 
 use axum::extract::{Path, State};
-use axum::http::StatusCode;
+use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -16,6 +16,7 @@ use compras::facturas::{
     DatosFacturaProveedor, FacturaGuardada, FacturaProveedor, FiltroFacturas, IvaSoportado,
     NuevoPago, PagoProveedor, ResumenFactura,
 };
+use compras::informes::{Conjunto, FiltroExportacion, Margen, MargenPedido};
 use compras::pedidos_compra::{
     CambiosPedidoCompra, EntradaRecibida, FiltroListado, LineaCompra, LineaNueva,
     NuevoPedidoCompra, PedidoCompra, ResumenPedidoCompra,
@@ -28,6 +29,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
 use crate::catalogo::{ImporteApi, anulable};
+use crate::docs::{Fichero, disposicion};
 use crate::error::ErrorApi;
 use crate::estado::EstadoApp;
 use crate::ident::{Consulta, Cuerpo, SesionActual};
@@ -57,6 +59,8 @@ pub fn rutas() -> Router<EstadoApp> {
         )
         .route("/iva", get(iva_soportado))
         .route("/reposicion", post(revisar_reposicion))
+        .route("/margen", get(margen))
+        .route("/exportar/{conjunto}", get(exportar))
 }
 
 fn servicio(estado: &EstadoApp) -> ServicioCompras {
@@ -1564,4 +1568,178 @@ pub async fn revisar_reposicion(
             .collect(),
         sin_proveedor: r.sin_proveedor.iter().map(u64::to_string).collect(),
     }))
+}
+
+// ---------------------------------------------------------------------------------------------
+// Margen y exportación (PI-99, PI-101)
+// ---------------------------------------------------------------------------------------------
+
+/// Periodo del margen, por la fecha de las compras. Sin fechas, todas.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ConsultaMargenCompra {
+    #[param(value_type = Option<String>, format = Date, example = "2026-10-01")]
+    pub desde: Option<NaiveDate>,
+    #[param(value_type = Option<String>, format = Date, example = "2026-12-31")]
+    pub hasta: Option<NaiveDate>,
+}
+
+/// Margen de un pedido de venta: base de la venta menos base de lo comprado para él.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct MargenPedidoCompraApi {
+    pub pedido_venta_id: String,
+    /// `PED-2026-000123`; vacío si el pedido ya no existe.
+    pub pedido_codigo: String,
+    pub estado_venta: String,
+    /// Compras no canceladas para este pedido.
+    pub compras: u32,
+    /// Fecha de la primera compra.
+    #[schema(value_type = String, format = Date)]
+    pub fecha: NaiveDate,
+    pub venta: ImporteApi,
+    pub compra: ImporteApi,
+    pub margen: ImporteApi,
+}
+
+/// Margen venta − compra de un periodo (sin IVA) [PROVISIONAL · PI-99].
+#[derive(Debug, Serialize, ToSchema)]
+pub struct MargenCompraApi {
+    #[schema(value_type = Option<String>, format = Date)]
+    pub desde: Option<NaiveDate>,
+    #[schema(value_type = Option<String>, format = Date)]
+    pub hasta: Option<NaiveDate>,
+    pub pedidos: Vec<MargenPedidoCompraApi>,
+    pub venta: ImporteApi,
+    pub compra: ImporteApi,
+    pub margen: ImporteApi,
+}
+
+fn euros(centimos: i64, moneda: &str) -> ImporteApi {
+    ImporteApi {
+        centimos,
+        moneda: moneda.to_string(),
+    }
+}
+
+impl From<MargenPedido> for MargenPedidoCompraApi {
+    fn from(p: MargenPedido) -> Self {
+        Self {
+            pedido_venta_id: p.pedido_venta_id.to_string(),
+            pedido_codigo: p.pedido_codigo,
+            estado_venta: p.estado_venta,
+            compras: p.compras,
+            fecha: p.fecha,
+            venta: euros(p.venta_base_cent, &p.moneda),
+            compra: euros(p.compra_base_cent, &p.moneda),
+            margen: euros(p.margen_cent, &p.moneda),
+        }
+    }
+}
+
+impl From<Margen> for MargenCompraApi {
+    fn from(m: Margen) -> Self {
+        // [PROVISIONAL · PI-113] Solo euros.
+        Self {
+            desde: m.desde,
+            hasta: m.hasta,
+            venta: euros(m.venta_base_cent, "EUR"),
+            compra: euros(m.compra_base_cent, "EUR"),
+            margen: euros(m.margen_cent, "EUR"),
+            pedidos: m.pedidos.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+/// Margen venta − compra por pedido de venta, con las compras del periodo (permisos
+/// `compras.pedidos_ver` y `compras.facturas_ver`; PI-99) [PROVISIONAL · PI-99].
+#[utoipa::path(
+    get,
+    path = "/api/v1/compras/margen",
+    tag = "compras",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(ConsultaMargenCompra),
+    responses(
+        (status = 200, description = "Margen por pedido de venta y total", body = MargenCompraApi),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 422, description = "Fechas no válidas", body = crate::error::Problema)
+    )
+)]
+pub async fn margen(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Consulta(consulta): Consulta<ConsultaMargenCompra>,
+) -> Result<Json<MargenCompraApi>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let m = servicio(&estado)
+        .margen(&actual.sesion.sujeto, consulta.desde, consulta.hasta)
+        .await?;
+    Ok(Json(m.into()))
+}
+
+/// Filtro de la exportación: fechas para facturas y pagos; año para el IVA (sin él, el actual).
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ConsultaExportacionCompra {
+    #[param(value_type = Option<String>, format = Date, example = "2026-10-01")]
+    pub desde: Option<NaiveDate>,
+    #[param(value_type = Option<String>, format = Date, example = "2026-12-31")]
+    pub hasta: Option<NaiveDate>,
+    #[param(example = 2026)]
+    pub anio: Option<i32>,
+}
+
+/// Exporta en CSV (UTF-8 con BOM, separado por `;`, para Excel) las facturas recibidas
+/// (`facturas`, permiso `compras.facturas_ver`), los pagos (`pagos`, `compras.pagos_ver`, queda
+/// en la auditoría) o el IVA soportado del año (`iva`, `compras.facturas_ver`) para la gestoría
+/// (PI-101) [PROVISIONAL · D-06].
+#[utoipa::path(
+    get,
+    path = "/api/v1/compras/exportar/{conjunto}",
+    tag = "compras",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(
+        ("conjunto" = String, Path, description = "`facturas`, `pagos` o `iva`"),
+        ConsultaExportacionCompra
+    ),
+    responses(
+        (status = 200, description = "Fichero CSV", content_type = "text/csv", body = Fichero),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "No existe ese conjunto", body = crate::error::Problema),
+        (status = 422, description = "Fechas o año no válidos", body = crate::error::Problema)
+    )
+)]
+pub async fn exportar(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(conjunto): Path<String>,
+    Consulta(consulta): Consulta<ConsultaExportacionCompra>,
+) -> Result<Response, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let conjunto = Conjunto::desde_texto(&conjunto)
+        .ok_or_else(|| ErrorApi::from(ErrorNucleo::NoEncontrado("exportación".into())))?;
+    let e = servicio(&estado)
+        .exportar(
+            &actual.sesion.sujeto,
+            conjunto,
+            FiltroExportacion {
+                desde: consulta.desde,
+                hasta: consulta.hasta,
+                anio: consulta.anio,
+            },
+        )
+        .await?;
+    let mut r = (StatusCode::OK, e.datos).into_response();
+    let h = r.headers_mut();
+    h.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("text/csv; charset=utf-8"),
+    );
+    h.insert(header::CONTENT_DISPOSITION, disposicion(&e.nombre));
+    h.insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("private, no-store"),
+    );
+    Ok(r)
 }

@@ -2672,6 +2672,116 @@
         ]
       }
     },
+    "/api/v1/compras/exportar/{conjunto}": {
+      "get": {
+        "tags": [
+          "compras"
+        ],
+        "summary": "Exporta en CSV (UTF-8 con BOM, separado por `;`, para Excel) las facturas recibidas\n(`facturas`, permiso `compras.facturas_ver`), los pagos (`pagos`, `compras.pagos_ver`, queda\nen la auditoría) o el IVA soportado del año (`iva`, `compras.facturas_ver`) para la gestoría\n(PI-101) [PROVISIONAL · D-06].",
+        "operationId": "exportar",
+        "parameters": [
+          {
+            "name": "conjunto",
+            "in": "path",
+            "description": "`facturas`, `pagos` o `iva`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "desde",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "example": "2026-10-01"
+          },
+          {
+            "name": "hasta",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "example": "2026-12-31"
+          },
+          {
+            "name": "anio",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "example": 2026
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Fichero CSV",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "$ref": "#/components/schemas/Fichero"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe ese conjunto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Fechas o año no válidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/compras/facturas": {
       "get": {
         "tags": [
@@ -3292,6 +3402,87 @@
           },
           "422": {
             "description": "Año o trimestre fuera de rango",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/compras/margen": {
+      "get": {
+        "tags": [
+          "compras"
+        ],
+        "summary": "Margen venta − compra por pedido de venta, con las compras del periodo (permisos\n`compras.pedidos_ver` y `compras.facturas_ver`; PI-99) [PROVISIONAL · PI-99].",
+        "operationId": "margen",
+        "parameters": [
+          {
+            "name": "desde",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "example": "2026-10-01"
+          },
+          {
+            "name": "hasta",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "example": "2026-12-31"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Margen por pedido de venta y total",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MargenCompraApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Fechas no válidas",
             "content": {
               "application/json": {
                 "schema": {
@@ -27715,6 +27906,93 @@
           }
         }
       },
+      "MargenCompraApi": {
+        "type": "object",
+        "description": "Margen venta − compra de un periodo (sin IVA) [PROVISIONAL · PI-99].",
+        "required": [
+          "pedidos",
+          "venta",
+          "compra",
+          "margen"
+        ],
+        "properties": {
+          "compra": {
+            "$ref": "#/components/schemas/ImporteApi"
+          },
+          "desde": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "hasta": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "margen": {
+            "$ref": "#/components/schemas/ImporteApi"
+          },
+          "pedidos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MargenPedidoCompraApi"
+            }
+          },
+          "venta": {
+            "$ref": "#/components/schemas/ImporteApi"
+          }
+        }
+      },
+      "MargenPedidoCompraApi": {
+        "type": "object",
+        "description": "Margen de un pedido de venta: base de la venta menos base de lo comprado para él.",
+        "required": [
+          "pedido_venta_id",
+          "pedido_codigo",
+          "estado_venta",
+          "compras",
+          "fecha",
+          "venta",
+          "compra",
+          "margen"
+        ],
+        "properties": {
+          "compra": {
+            "$ref": "#/components/schemas/ImporteApi"
+          },
+          "compras": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Compras no canceladas para este pedido.",
+            "minimum": 0
+          },
+          "estado_venta": {
+            "type": "string"
+          },
+          "fecha": {
+            "type": "string",
+            "format": "date",
+            "description": "Fecha de la primera compra."
+          },
+          "margen": {
+            "$ref": "#/components/schemas/ImporteApi"
+          },
+          "pedido_codigo": {
+            "type": "string",
+            "description": "`PED-2026-000123`; vacío si el pedido ya no existe."
+          },
+          "pedido_venta_id": {
+            "type": "string"
+          },
+          "venta": {
+            "$ref": "#/components/schemas/ImporteApi"
+          }
+        }
+      },
       "MensajeApi": {
         "type": "object",
         "description": "Un correo del buzón.",
@@ -35232,7 +35510,7 @@
     },
     {
       "name": "compras",
-      "description": "Compras a proveedores: pedidos de compra a mano para existencias propias (PI-16) o para un pedido de venta (PI-99), recepción de la mercancía en el almacén, facturas de proveedor, pagos e IVA soportado (PI-101) y borradores automáticos para los pedidos sin existencias (PI-99) (propuesta, ADR-0010)"
+      "description": "Compras a proveedores: pedidos de compra a mano para existencias propias (PI-16) o para un pedido de venta (PI-99), recepción de la mercancía en el almacén, facturas de proveedor, pagos e IVA soportado (PI-101), borradores automáticos para los pedidos sin existencias (PI-99), margen venta − compra (PI-99) y exportación en CSV para la gestoría (PI-101) (propuesta, ADR-0010)"
     },
     {
       "name": "almacen",

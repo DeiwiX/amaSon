@@ -719,3 +719,104 @@ pub async fn en_camino(
         .fetch_all(conexion)
         .await?)
 }
+
+// ---------------------------------------------------------------------------------------------
+// Margen y exportación (PI-99, PI-101)
+// ---------------------------------------------------------------------------------------------
+
+/// Lo comprado para un pedido de venta: compras no canceladas y su base sin IVA.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaCompraDeVenta {
+    pub pedido_venta_id: u64,
+    pub compras: i64,
+    pub base_cent: i64,
+    pub moneda: String,
+    pub primera: NaiveDate,
+}
+
+/// Compras no canceladas ligadas a un pedido de venta, agrupadas por pedido, con la fecha de la
+/// compra entre `desde` y `hasta` (incluidas).
+pub async fn compras_por_venta(
+    conexion: &mut MySqlConnection,
+    desde: Option<NaiveDate>,
+    hasta: Option<NaiveDate>,
+) -> Resultado<Vec<FilaCompraDeVenta>> {
+    let mut consulta = QueryBuilder::new(
+        "SELECT p.pedido_venta_id, CAST(COUNT(DISTINCT p.id) AS SIGNED) AS compras, \
+         CAST(COALESCE(SUM(l.cantidad * l.precio_unitario_cent), 0) AS SIGNED) AS base_cent, \
+         MIN(p.moneda) AS moneda, MIN(p.fecha) AS primera \
+         FROM compras_pedido p JOIN compras_linea l ON l.pedido_id = p.id \
+         WHERE p.pedido_venta_id IS NOT NULL AND p.estado <> 'cancelado'",
+    );
+    if let Some(d) = desde {
+        consulta.push(" AND p.fecha >= ").push_bind(d);
+    }
+    if let Some(h) = hasta {
+        consulta.push(" AND p.fecha <= ").push_bind(h);
+    }
+    consulta.push(" GROUP BY p.pedido_venta_id ORDER BY primera DESC, p.pedido_venta_id DESC");
+    Ok(consulta
+        .build_query_as::<FilaCompraDeVenta>()
+        .fetch_all(conexion)
+        .await?)
+}
+
+/// Pago con el número de su factura y el proveedor, para exportarlo.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaPagoExportado {
+    pub fecha: NaiveDate,
+    pub importe_cent: i64,
+    pub moneda: String,
+    pub metodo: String,
+    pub referencia: Option<String>,
+    pub factura_id: u64,
+    pub numero_proveedor: String,
+    pub proveedor_id: u64,
+}
+
+/// Pagos con fecha entre `desde` y `hasta` (incluidas), del más antiguo al más reciente.
+pub async fn pagos_entre(
+    conexion: &mut MySqlConnection,
+    desde: Option<NaiveDate>,
+    hasta: Option<NaiveDate>,
+) -> Resultado<Vec<FilaPagoExportado>> {
+    let mut consulta = QueryBuilder::new(
+        "SELECT p.fecha, p.importe_cent, p.moneda, CAST(p.metodo AS CHAR) AS metodo, \
+         p.referencia, p.factura_id, f.numero_proveedor, f.proveedor_id \
+         FROM compras_pago p JOIN compras_factura f ON f.id = p.factura_id WHERE 1 = 1",
+    );
+    if let Some(d) = desde {
+        consulta.push(" AND p.fecha >= ").push_bind(d);
+    }
+    if let Some(h) = hasta {
+        consulta.push(" AND p.fecha <= ").push_bind(h);
+    }
+    consulta.push(" ORDER BY p.fecha, p.id");
+    Ok(consulta
+        .build_query_as::<FilaPagoExportado>()
+        .fetch_all(conexion)
+        .await?)
+}
+
+/// Fila del IVA soportado de un año, con su trimestre.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaIvaAnual {
+    pub trimestre: i64,
+    pub moneda: String,
+    pub porcentaje_centesimas: i64,
+    pub base_cent: i64,
+    pub cuota_cent: i64,
+}
+
+/// IVA soportado de los cuatro trimestres de un año, por moneda y tipo (PI-101).
+pub async fn iva_anio(conexion: &mut MySqlConnection, anio: i32) -> Resultado<Vec<FilaIvaAnual>> {
+    Ok(sqlx::query_as::<_, FilaIvaAnual>(
+        "SELECT CAST(trimestre AS SIGNED) AS trimestre, moneda, \
+         CAST(ROUND(porcentaje * 100) AS SIGNED) AS porcentaje_centesimas, \
+         CAST(base_cent AS SIGNED) AS base_cent, CAST(cuota_cent AS SIGNED) AS cuota_cent \
+         FROM compras_v_iva_trimestre WHERE anio = ? ORDER BY trimestre, moneda, porcentaje DESC",
+    )
+    .bind(anio)
+    .fetch_all(conexion)
+    .await?)
+}

@@ -171,7 +171,7 @@ fn no_encontrada() -> ErrorNucleo {
     ErrorNucleo::NoEncontrado("factura de proveedor".into())
 }
 
-fn hoy() -> NaiveDate {
+pub(crate) fn hoy() -> NaiveDate {
     Utc::now().date_naive()
 }
 
@@ -199,7 +199,7 @@ async fn diferencia_con_pedido(
     Ok(Some(total_cent - recibido))
 }
 
-async fn resumenes(
+pub(crate) async fn resumenes(
     conexion: &mut MySqlConnection,
     filas: Vec<FilaFactura>,
 ) -> Resultado<Vec<ResumenFactura>> {
