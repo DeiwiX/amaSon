@@ -271,9 +271,17 @@ todo en una transacción; no deja recibir más de lo pedido. El historial de rec
 entradas del almacén (`almacen::interfaz::entradas_de_compra`), sin tablas propias. La registra
 Compras con `compras.pedidos_modificar` **[PROVISIONAL · D-01]**. Rutas en
 `/api/v1/compras/pedidos`. Solo en euros **[PROVISIONAL · PI-113]** y sin artículos cuya mercancía
-guarda el vendedor **[PROVISIONAL · PI-120]**. Las tablas de facturas de proveedor, pagos y la
-vista del IVA soportado ya están, pero sus casos de uso y el pedido automático para pedidos sin
-existencias llegan en las siguientes entregas. Se activa con
+guarda el vendedor **[PROVISIONAL · PI-120]**. Las **facturas de proveedor**
+(`/api/v1/compras/facturas`) las registra y corrige Contabilidad con `compras.facturas_gestionar`:
+número del proveedor (único por proveedor), fechas, total y desglose de IVA por tipo, que tiene que
+cuadrar con el total (±1 céntimo); si citan un pedido, devuelven la diferencia con lo recibido
+valorado a precio de compra (PI-99). El PDF se sube antes a `docs` y se cita con `documento_id`. Los
+**pagos** (`/facturas/{id}/pagos`, permisos sensibles `compras.pagos_*`, cada consulta queda en la
+auditoría) no pueden superar el total; el estado de pago (`pendiente`, `parcial`, `pagada`,
+`vencida`) se calcula. Ni facturas ni pagos se borran, y una factura con pagos ya no se corrige
+**[PROVISIONAL · PI-112]**. `GET /api/v1/compras/iva?anio=&trimestre=` da el IVA soportado por tipo
+(PI-101), complemento del repercutido de facturación. El pedido automático para pedidos sin
+existencias llega en la siguiente entrega. Se activa con
 `AMASON_MODULOS=ident,docs,terceros,catalogo,almacen,pedidos,compras`.
 
 El módulo `envios` (HU-17, HU-20, RF-25, RF-26, RF-73, RF-75; **[PROPUESTA · RL2]**, provisional

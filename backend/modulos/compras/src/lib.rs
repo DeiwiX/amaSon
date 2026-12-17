@@ -1,12 +1,13 @@
 //! Módulo de compras a proveedores (RF-113, RF-114, RN-22; PI-16, PI-97, PI-98, PI-99).
 //!
-//! Estado: **tablas, permisos y pedidos de compra a mano** (HU-49, primera parte). amaSón compra
+//! Estado: **pedidos de compra a mano, su recepción en el almacén, facturas de proveedor, pagos
+//! e IVA soportado** (HU-49, partes 1 a 3). amaSón compra
 //! a sus proveedores para tener existencias propias (PI-16) o para servir un pedido de venta sin
 //! existencias (dropshipping, PI-99): el proveedor manda la mercancía al centro logístico.
 //!
 //! Un pedido de compra **no es** una recepción (albarán del proveedor), una factura de proveedor
-//! ni un pago (RN-22): la recepción, las facturas, los pagos y el IVA soportado (PI-101) llegan en
-//! las siguientes entregas de HU-49 y citan al pedido.
+//! ni un pago (RN-22): la recepción está en [`recepciones`]; las facturas de proveedor, sus pagos
+//! y el IVA soportado (PI-101), en [`facturas`].
 //!
 //! Las migraciones son copia fiel del modelo de datos de referencia
 //! (`docs/bd/modelo/sql/12_compras.sql`) y siembran los permisos y las concesiones de las filas
@@ -15,7 +16,7 @@
 //! Estructura común de todos los módulos (ADR-0004):
 //! - [`dominio`]: tipos y reglas de negocio puras (estados, importes, código), sin BD ni HTTP.
 //! - [`servicio`]: servicio del módulo y utilidades comunes; los casos de uso de los pedidos de
-//!   compra están en [`pedidos_compra`].
+//!   compra están en [`pedidos_compra`], [`recepciones`] y [`facturas`].
 //! - [`repositorio`]: consultas SQL sobre las tablas `compras_*`, siempre con parámetros.
 //!
 //! Lo que necesita de otros módulos lo pide a su interfaz pública: proveedores a `terceros`,
@@ -24,6 +25,7 @@
 
 pub mod catalogo;
 pub mod dominio;
+pub mod facturas;
 pub mod pedidos_compra;
 pub mod recepciones;
 pub mod repositorio;

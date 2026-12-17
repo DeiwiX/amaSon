@@ -345,3 +345,333 @@ pub async fn sumar_recibida(
     .await?;
     Ok(r.rows_affected() == 1)
 }
+
+// ---------------------------------------------------------------------------------------------
+// Facturas de proveedor, su desglose de IVA y sus pagos (PI-101)
+// ---------------------------------------------------------------------------------------------
+
+/// Factura de proveedor guardada, con lo pagado hasta ahora.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaFactura {
+    pub id: u64,
+    pub proveedor_id: u64,
+    pub numero_proveedor: String,
+    pub pedido_id: Option<u64>,
+    pub fecha: NaiveDate,
+    pub vencimiento: Option<NaiveDate>,
+    pub moneda: String,
+    pub total_cent: i64,
+    pub documento_id: Option<u64>,
+    pub pagado_cent: i64,
+}
+
+const SELECT_FACTURA: &str = "SELECT f.id, f.proveedor_id, f.numero_proveedor, f.pedido_id, \
+     f.fecha, f.vencimiento, f.moneda, f.total_cent, f.documento_id, \
+     CAST(COALESCE((SELECT SUM(p.importe_cent) FROM compras_pago p WHERE p.factura_id = f.id), 0) \
+     AS SIGNED) AS pagado_cent FROM compras_factura f";
+
+/// Una factura de proveedor por su identificador; con `bloquear`, la fila queda bloqueada hasta
+/// el final de la transacción (para que dos pagos a la vez no superen el total).
+pub async fn factura_por_id(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    bloquear: bool,
+) -> Resultado<Option<FilaFactura>> {
+    let mut consulta = QueryBuilder::new(SELECT_FACTURA);
+    consulta.push(" WHERE f.id = ").push_bind(id);
+    if bloquear {
+        consulta.push(" FOR UPDATE");
+    }
+    Ok(consulta
+        .build_query_as::<FilaFactura>()
+        .fetch_optional(conexion)
+        .await?)
+}
+
+/// Datos de una factura de proveedor ya comprobados.
+#[derive(Debug, Clone)]
+pub struct DatosFactura<'a> {
+    pub proveedor_id: u64,
+    pub numero_proveedor: &'a str,
+    pub pedido_id: Option<u64>,
+    pub fecha: NaiveDate,
+    pub vencimiento: Option<NaiveDate>,
+    pub moneda: &'a str,
+    pub total_cent: i64,
+    pub documento_id: Option<u64>,
+}
+
+/// Inserta una factura de proveedor. Devuelve `None` si ese proveedor ya tiene una factura con
+/// ese número.
+pub async fn crear_factura(
+    conexion: &mut MySqlConnection,
+    datos: &DatosFactura<'_>,
+    creado_por: u64,
+) -> Resultado<Option<u64>> {
+    let r = sqlx::query(
+        "INSERT INTO compras_factura \
+         (proveedor_id, numero_proveedor, pedido_id, fecha, vencimiento, moneda, total_cent, \
+          documento_id, creado_en, creado_por) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(3), ?)",
+    )
+    .bind(datos.proveedor_id)
+    .bind(datos.numero_proveedor)
+    .bind(datos.pedido_id)
+    .bind(datos.fecha)
+    .bind(datos.vencimiento)
+    .bind(datos.moneda)
+    .bind(datos.total_cent)
+    .bind(datos.documento_id)
+    .bind(creado_por)
+    .execute(conexion)
+    .await;
+    match r {
+        Ok(r) => Ok(Some(r.last_insert_id())),
+        Err(sqlx::Error::Database(e)) if e.is_unique_violation() => Ok(None),
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// Cambia una factura de proveedor. Devuelve `false` si el número choca con otra factura del
+/// mismo proveedor.
+pub async fn modificar_factura(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    datos: &DatosFactura<'_>,
+    actualizado_por: u64,
+) -> Resultado<bool> {
+    let r = sqlx::query(
+        "UPDATE compras_factura SET proveedor_id = ?, numero_proveedor = ?, pedido_id = ?, \
+         fecha = ?, vencimiento = ?, moneda = ?, total_cent = ?, documento_id = ?, \
+         actualizado_en = UTC_TIMESTAMP(3), actualizado_por = ? WHERE id = ?",
+    )
+    .bind(datos.proveedor_id)
+    .bind(datos.numero_proveedor)
+    .bind(datos.pedido_id)
+    .bind(datos.fecha)
+    .bind(datos.vencimiento)
+    .bind(datos.moneda)
+    .bind(datos.total_cent)
+    .bind(datos.documento_id)
+    .bind(actualizado_por)
+    .bind(id)
+    .execute(conexion)
+    .await;
+    match r {
+        Ok(_) => Ok(true),
+        Err(sqlx::Error::Database(e)) if e.is_unique_violation() => Ok(false),
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// Fila del desglose de IVA de una factura de proveedor.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaImpuesto {
+    pub factura_id: u64,
+    pub porcentaje_centesimas: i64,
+    pub base_cent: i64,
+    pub cuota_cent: i64,
+}
+
+/// Desglose de IVA de varias facturas, por factura y porcentaje.
+pub async fn impuestos_de(
+    conexion: &mut MySqlConnection,
+    facturas: &[u64],
+) -> Resultado<Vec<FilaImpuesto>> {
+    if facturas.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut consulta = QueryBuilder::new(
+        "SELECT factura_id, CAST(ROUND(porcentaje * 100) AS SIGNED) AS porcentaje_centesimas, \
+         base_cent, cuota_cent FROM compras_factura_impuesto WHERE factura_id IN (",
+    );
+    let mut separados = consulta.separated(", ");
+    for id in facturas {
+        separados.push_bind(*id);
+    }
+    consulta.push(") ORDER BY factura_id, porcentaje DESC");
+    Ok(consulta
+        .build_query_as::<FilaImpuesto>()
+        .fetch_all(conexion)
+        .await?)
+}
+
+/// Sustituye el desglose de IVA de una factura.
+pub async fn guardar_impuestos(
+    conexion: &mut MySqlConnection,
+    factura_id: u64,
+    desglose: &[crate::dominio::TipoImpuesto],
+) -> Resultado<()> {
+    sqlx::query("DELETE FROM compras_factura_impuesto WHERE factura_id = ?")
+        .bind(factura_id)
+        .execute(&mut *conexion)
+        .await?;
+    for t in desglose {
+        sqlx::query(
+            "INSERT INTO compras_factura_impuesto (factura_id, porcentaje, base_cent, cuota_cent) \
+             VALUES (?, ? / 100, ?, ?)",
+        )
+        .bind(factura_id)
+        .bind(t.porcentaje_centesimas)
+        .bind(t.base_cent)
+        .bind(t.cuota_cent)
+        .execute(&mut *conexion)
+        .await?;
+    }
+    Ok(())
+}
+
+/// Filtros del listado de facturas de proveedor.
+#[derive(Debug, Clone, Default)]
+pub struct FiltroFacturas<'a> {
+    pub proveedor_id: Option<u64>,
+    pub pedido_id: Option<u64>,
+    /// `pendiente`, `parcial`, `pagada` o `vencida`.
+    pub estado_pago: Option<&'a str>,
+    /// Texto contenido en el número del proveedor.
+    pub numero: Option<&'a str>,
+    pub desde: Option<NaiveDate>,
+    pub hasta: Option<NaiveDate>,
+    pub limite: u32,
+    pub desplazamiento: u64,
+}
+
+fn condiciones_facturas(consulta: &mut QueryBuilder<sqlx::MySql>, filtro: &FiltroFacturas<'_>) {
+    consulta.push(" WHERE 1 = 1");
+    if let Some(id) = filtro.proveedor_id {
+        consulta.push(" AND f.proveedor_id = ").push_bind(id);
+    }
+    if let Some(id) = filtro.pedido_id {
+        consulta.push(" AND f.pedido_id = ").push_bind(id);
+    }
+    if let Some(numero) = filtro.numero {
+        consulta
+            .push(" AND f.numero_proveedor LIKE ")
+            .push_bind(patron_contiene(numero));
+    }
+    if let Some(d) = filtro.desde {
+        consulta.push(" AND f.fecha >= ").push_bind(d);
+    }
+    if let Some(h) = filtro.hasta {
+        consulta.push(" AND f.fecha <= ").push_bind(h);
+    }
+    if let Some(estado) = filtro.estado_pago {
+        const PAGADO: &str = "COALESCE((SELECT SUM(p.importe_cent) FROM compras_pago p WHERE p.factura_id = f.id), 0)";
+        let vencida = "(f.vencimiento IS NOT NULL AND f.vencimiento < UTC_DATE())";
+        let condicion = match estado {
+            "pagada" => format!(" AND {PAGADO} >= f.total_cent"),
+            "vencida" => format!(" AND {PAGADO} < f.total_cent AND {vencida}"),
+            "parcial" => format!(" AND {PAGADO} > 0 AND {PAGADO} < f.total_cent AND NOT {vencida}"),
+            _ => format!(" AND {PAGADO} = 0 AND NOT {vencida}"),
+        };
+        consulta.push(condicion);
+    }
+}
+
+/// Página de facturas de proveedor, de la más reciente a la más antigua, y el total.
+pub async fn listar_facturas(
+    conexion: &mut MySqlConnection,
+    filtro: &FiltroFacturas<'_>,
+) -> Resultado<(Vec<FilaFactura>, u64)> {
+    let mut cuenta = QueryBuilder::new("SELECT COUNT(*) FROM compras_factura f");
+    condiciones_facturas(&mut cuenta, filtro);
+    let (total,): (i64,) = cuenta.build_query_as().fetch_one(&mut *conexion).await?;
+
+    let mut consulta = QueryBuilder::new(SELECT_FACTURA);
+    condiciones_facturas(&mut consulta, filtro);
+    consulta
+        .push(" ORDER BY f.fecha DESC, f.id DESC LIMIT ")
+        .push_bind(filtro.limite)
+        .push(" OFFSET ")
+        .push_bind(filtro.desplazamiento);
+    let filas = consulta
+        .build_query_as::<FilaFactura>()
+        .fetch_all(conexion)
+        .await?;
+    Ok((filas, u64::try_from(total).unwrap_or(0)))
+}
+
+/// Pago a un proveedor guardado.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaPago {
+    pub id: u64,
+    pub factura_id: u64,
+    pub fecha: NaiveDate,
+    pub importe_cent: i64,
+    pub moneda: String,
+    pub metodo: String,
+    pub referencia: Option<String>,
+    pub creado_por: Option<u64>,
+}
+
+/// Pagos de una factura, del más antiguo al más reciente.
+pub async fn pagos_de(conexion: &mut MySqlConnection, factura_id: u64) -> Resultado<Vec<FilaPago>> {
+    Ok(sqlx::query_as::<_, FilaPago>(
+        "SELECT id, factura_id, fecha, importe_cent, moneda, CAST(metodo AS CHAR) AS metodo, \
+         referencia, creado_por FROM compras_pago WHERE factura_id = ? ORDER BY fecha, id",
+    )
+    .bind(factura_id)
+    .fetch_all(conexion)
+    .await?)
+}
+
+/// Datos de un pago ya comprobados.
+#[derive(Debug, Clone)]
+pub struct DatosPago<'a> {
+    pub factura_id: u64,
+    pub fecha: NaiveDate,
+    pub importe_cent: i64,
+    pub moneda: &'a str,
+    pub metodo: &'a str,
+    pub referencia: Option<&'a str>,
+}
+
+/// Inserta un pago a un proveedor y devuelve su id.
+pub async fn crear_pago(
+    conexion: &mut MySqlConnection,
+    datos: &DatosPago<'_>,
+    creado_por: u64,
+) -> Resultado<u64> {
+    let r = sqlx::query(
+        "INSERT INTO compras_pago \
+         (factura_id, fecha, importe_cent, moneda, metodo, referencia, creado_en, creado_por) \
+         VALUES (?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(3), ?)",
+    )
+    .bind(datos.factura_id)
+    .bind(datos.fecha)
+    .bind(datos.importe_cent)
+    .bind(datos.moneda)
+    .bind(datos.metodo)
+    .bind(datos.referencia)
+    .bind(creado_por)
+    .execute(conexion)
+    .await?;
+    Ok(r.last_insert_id())
+}
+
+/// Fila del resumen trimestral de IVA soportado (vista `compras_v_iva_trimestre`).
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaIva {
+    pub moneda: String,
+    pub porcentaje_centesimas: i64,
+    pub base_cent: i64,
+    pub cuota_cent: i64,
+}
+
+/// IVA soportado de un trimestre por moneda y tipo (PI-101).
+pub async fn iva_trimestre(
+    conexion: &mut MySqlConnection,
+    anio: i32,
+    trimestre: u8,
+) -> Resultado<Vec<FilaIva>> {
+    Ok(sqlx::query_as::<_, FilaIva>(
+        "SELECT moneda, CAST(ROUND(porcentaje * 100) AS SIGNED) AS porcentaje_centesimas, \
+         CAST(base_cent AS SIGNED) AS base_cent, CAST(cuota_cent AS SIGNED) AS cuota_cent \
+         FROM compras_v_iva_trimestre WHERE anio = ? AND trimestre = ? \
+         ORDER BY moneda, porcentaje DESC",
+    )
+    .bind(anio)
+    .bind(trimestre)
+    .fetch_all(conexion)
+    .await?)
+}

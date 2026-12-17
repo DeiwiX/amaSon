@@ -1,8 +1,8 @@
 //! Rutas de `compras` de principio a fin, contra una MariaDB real.
 //!
 //! Solo se ejecuta si existe `AMASON_BD_URL_PRUEBAS`. Datos ficticios (RF-06): los usuarios, los
-//! proveedores, los artículos, el almacén y los pedidos de compra de prueba se borran al empezar y
-//! al terminar.
+//! proveedores, los artículos, el almacén, los pedidos de compra, las facturas de proveedor y sus
+//! pagos de prueba se borran al empezar y al terminar.
 
 mod qa_comun;
 
@@ -20,6 +20,16 @@ async fn limpiar(e: &Entorno) {
     let calle = format!("{CALLE}%");
     let almacen = format!("{ALMACEN}%");
     for (sql, patron) in [
+        (
+            "DELETE x FROM compras_pago x JOIN compras_factura f ON f.id = x.factura_id \
+             JOIN terceros_proveedor p ON p.id = f.proveedor_id WHERE p.email LIKE ?",
+            externo.as_str(),
+        ),
+        (
+            "DELETE f FROM compras_factura f JOIN terceros_proveedor p ON p.id = f.proveedor_id \
+             WHERE p.email LIKE ?",
+            externo.as_str(),
+        ),
         (
             "DELETE c FROM compras_pedido c JOIN terceros_proveedor p ON p.id = c.proveedor_id \
              WHERE p.email LIKE ?",
@@ -727,6 +737,271 @@ async fn pedidos_de_compra_a_mano_por_http() {
         )
         .await;
     assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.cuerpo);
+
+    // --- Facturas de proveedor, pagos e IVA soportado (PR 3; RN-22, PI-101).
+    let facturas = "/api/v1/compras/facturas";
+    // Lo recibido: 4 tazas a 4,99 € con IVA 21 % y 2 platos a 10 € con IVA 10 %.
+    let factura =
+        |proveedor: &str, numero: &str, total: i64, impuestos: Value, pedido: Option<&str>| {
+            json!({
+                "proveedor_id": proveedor,
+                "numero_proveedor": numero,
+                "pedido_id": pedido,
+                "fecha": "2026-12-15",
+                "vencimiento": "2027-01-15",
+                "total": { "centimos": total, "moneda": "EUR" },
+                "impuestos": impuestos,
+            })
+        };
+    let desglose = json!([
+        { "porcentaje": 21, "base_cent": 1996, "cuota_cent": 419 },
+        { "porcentaje": 10, "base_cent": 2000, "cuota_cent": 200 },
+    ]);
+    // Compras ve las facturas pero no las registra; Ventas ni las ve.
+    let r = e
+        .pedir(
+            Method::POST,
+            facturas,
+            Some(&compras),
+            Some(factura(
+                &suministros,
+                "F-1",
+                4615,
+                desglose.clone(),
+                Some(&recibida),
+            )),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.cuerpo);
+    let r = e.pedir(Method::GET, facturas, Some(&ventas), None).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.cuerpo);
+    for (cuerpo, campo) in [
+        (
+            factura(&suministros, "F-1", 4700, desglose.clone(), Some(&recibida)),
+            "impuestos",
+        ),
+        (
+            factura(&suministros, " ", 4615, desglose.clone(), Some(&recibida)),
+            "numero_proveedor",
+        ),
+        (
+            factura(&mayorista, "F-1", 4615, desglose.clone(), Some(&recibida)),
+            "pedido_id",
+        ),
+        (
+            factura(&suministros, "F-1", 4615, json!([]), Some(&recibida)),
+            "impuestos",
+        ),
+        (
+            factura(&suministros, "F-1", 4615, desglose.clone(), Some("abc")),
+            "pedido_id",
+        ),
+    ] {
+        let r = e
+            .pedir(Method::POST, facturas, Some(&contable), Some(cuerpo))
+            .await;
+        assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.cuerpo);
+        assert_eq!(r.cuerpo["campo"], campo, "{}", r.cuerpo);
+    }
+    let r = e
+        .pedir(
+            Method::POST,
+            facturas,
+            Some(&contable),
+            Some(factura(
+                &suministros,
+                "F-1",
+                4615,
+                desglose.clone(),
+                Some(&recibida),
+            )),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["diferencia_cent"], 0, "{}", r.cuerpo);
+    let f1 = id(&r.cuerpo);
+    // El mismo número del mismo proveedor: 409.
+    let r = e
+        .pedir(
+            Method::POST,
+            facturas,
+            Some(&contable),
+            Some(factura(&suministros, "F-1", 4615, desglose.clone(), None)),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.cuerpo);
+    // Una factura suelta ya vencida.
+    let mut vencida = factura(
+        &suministros,
+        "F-2",
+        12_100,
+        json!([{ "porcentaje": 21, "base_cent": 10_000, "cuota_cent": 2_100 }]),
+        None,
+    );
+    vencida["fecha"] = json!("2026-01-01");
+    vencida["vencimiento"] = json!("2026-01-31");
+    let r = e
+        .pedir(
+            Method::POST,
+            facturas,
+            Some(&contable),
+            Some(vencida.clone()),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.cuerpo);
+    assert!(r.cuerpo["diferencia_cent"].is_null(), "{}", r.cuerpo);
+    let f2 = id(&r.cuerpo);
+    // Ficha y listado con filtros (RF-114).
+    let r = e
+        .pedir(
+            Method::GET,
+            &format!("{facturas}/{f1}"),
+            Some(&compras),
+            None,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["estado_pago"], "pendiente", "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["impuestos"].as_array().map(Vec::len), Some(2));
+    assert_eq!(r.cuerpo["pedido_id"], recibida.as_str());
+    let r = e
+        .pedir(
+            Method::GET,
+            &format!("{facturas}?proveedor_id={suministros}"),
+            Some(&contable),
+            None,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["total"], 2, "{}", r.cuerpo);
+    let r = e
+        .pedir(
+            Method::GET,
+            &format!("{facturas}?proveedor_id={suministros}&estado_pago=vencida"),
+            Some(&contable),
+            None,
+        )
+        .await;
+    assert_eq!(r.cuerpo["total"], 1, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["datos"][0]["id"], f2.as_str());
+    // Pagos: sensibles, solo Contabilidad; no se paga de más.
+    let pagos = format!("{facturas}/{f1}/pagos");
+    let pago = |centimos: i64| {
+        json!({
+            "fecha": "2026-12-16",
+            "importe": { "centimos": centimos, "moneda": "EUR" },
+            "metodo": "transferencia",
+            "referencia": "TRF-PRUEBA",
+        })
+    };
+    let r = e
+        .pedir(Method::POST, &pagos, Some(&compras), Some(pago(1000)))
+        .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.cuerpo);
+    let r = e
+        .pedir(Method::POST, &pagos, Some(&contable), Some(pago(1000)))
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.cuerpo);
+    let r = e
+        .pedir(Method::POST, &pagos, Some(&contable), Some(pago(4000)))
+        .await;
+    assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.cuerpo);
+    let r = e
+        .pedir(Method::POST, &pagos, Some(&contable), Some(pago(0)))
+        .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.cuerpo);
+    let r = e.pedir(Method::GET, &pagos, Some(&compras), None).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.cuerpo);
+    let r = e.pedir(Method::GET, &pagos, Some(&contable), None).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo.as_array().map(Vec::len), Some(1), "{}", r.cuerpo);
+    let r = e
+        .pedir(
+            Method::GET,
+            &format!("{facturas}/{f1}"),
+            Some(&contable),
+            None,
+        )
+        .await;
+    assert_eq!(r.cuerpo["estado_pago"], "parcial", "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["pagado"]["centimos"], 1000, "{}", r.cuerpo);
+    // Con pagos no se corrige (PI-112); sin pagos, sí.
+    let r = e
+        .pedir(
+            Method::PUT,
+            &format!("{facturas}/{f1}"),
+            Some(&contable),
+            Some(factura(
+                &suministros,
+                "F-1B",
+                4615,
+                desglose.clone(),
+                Some(&recibida),
+            )),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.cuerpo);
+    vencida["numero_proveedor"] = json!("F-2B");
+    let r = e
+        .pedir(
+            Method::PUT,
+            &format!("{facturas}/{f2}"),
+            Some(&contable),
+            Some(vencida),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    let r = e
+        .pedir(Method::POST, &pagos, Some(&contable), Some(pago(3615)))
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.cuerpo);
+    let r = e
+        .pedir(
+            Method::GET,
+            &format!("{facturas}/{f1}"),
+            Some(&contable),
+            None,
+        )
+        .await;
+    assert_eq!(r.cuerpo["estado_pago"], "pagada", "{}", r.cuerpo);
+    // IVA soportado del trimestre (PI-101).
+    let r = e
+        .pedir(
+            Method::GET,
+            "/api/v1/compras/iva?anio=2026&trimestre=4",
+            Some(&contable),
+            None,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    let al_10 = r.cuerpo["tipos"]
+        .as_array()
+        .and_then(|t| t.iter().find(|x| x["porcentaje"] == 10.0).cloned())
+        .unwrap_or_default();
+    assert!(
+        al_10["base"]["centimos"].as_i64().unwrap_or(0) >= 2000,
+        "{}",
+        r.cuerpo
+    );
+    let r = e
+        .pedir(
+            Method::GET,
+            "/api/v1/compras/iva?anio=2026&trimestre=5",
+            Some(&contable),
+            None,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.cuerpo);
+    // Las consultas de pagos quedan en la auditoría (permiso sensible).
+    let (consultas,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM nucleo_auditoria WHERE modulo = 'compras' \
+         AND entidad = 'compras_pago' AND accion = 'consulta' AND entidad_id = ?",
+    )
+    .bind(f1.parse::<u64>().expect("número"))
+    .fetch_one(&e.pool)
+    .await
+    .expect("auditoría");
+    assert_eq!(consultas, 1);
 
     // --- Eliminar definitivamente: solo el jefe (P-08).
     let r = e

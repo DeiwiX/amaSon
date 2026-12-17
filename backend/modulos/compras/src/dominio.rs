@@ -224,6 +224,170 @@ pub fn se_puede_comprar(gestiona_stock: bool, origen_stock: &str) -> Result<(), 
     Ok(())
 }
 
+// ---------------------------------------------------------------------------------------------
+// Facturas de proveedor y pagos (HU-49, tercera parte; PI-101)
+// ---------------------------------------------------------------------------------------------
+
+/// Largo máximo del número que pone el proveedor en su factura (modelo de datos).
+pub const MAXIMO_NUMERO_FACTURA: usize = 40;
+
+/// Tipos de impuesto distintos como mucho en una factura de proveedor.
+pub const MAXIMO_TIPOS_IMPUESTO: usize = 10;
+
+/// Total máximo de una factura de proveedor: un millón de euros.
+pub const MAXIMO_TOTAL_FACTURA_CENT: i64 = 100_000_000;
+
+/// Diferencia máxima, en céntimos, entre el total y la suma del desglose (redondeos).
+pub const TOLERANCIA_DESGLOSE_CENT: i64 = 1;
+
+/// Largo máximo de la referencia de un pago (modelo de datos).
+pub const MAXIMO_REFERENCIA_PAGO: usize = 80;
+
+/// Métodos de pago a proveedores del modelo de datos (`compras_pago.metodo`).
+pub const METODOS_PAGO: [&str; 4] = ["transferencia", "tarjeta", "efectivo", "domiciliacion"];
+
+/// Comprueba el número de la factura del proveedor: obligatorio y de hasta 40 caracteres.
+pub fn numero_factura(valor: &str) -> Resultado<String> {
+    let valor = valor.trim();
+    if valor.is_empty() || valor.chars().count() > MAXIMO_NUMERO_FACTURA {
+        return Err(ErrorNucleo::validacion(
+            "numero_proveedor",
+            format!(
+                "indica el número de la factura del proveedor (hasta {MAXIMO_NUMERO_FACTURA} caracteres)"
+            ),
+        ));
+    }
+    Ok(valor.to_string())
+}
+
+/// Comprueba el método de pago.
+pub fn metodo_pago(valor: &str) -> Resultado<&'static str> {
+    METODOS_PAGO
+        .iter()
+        .find(|m| **m == valor.trim())
+        .copied()
+        .ok_or_else(|| {
+            ErrorNucleo::validacion(
+                "metodo",
+                "debe ser transferencia, tarjeta, efectivo o domiciliacion",
+            )
+        })
+}
+
+/// Una fila del desglose de IVA de una factura de proveedor, en céntimos y centésimas.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TipoImpuesto {
+    /// Porcentaje en centésimas (21 % → 2100).
+    pub porcentaje_centesimas: i64,
+    pub base_cent: i64,
+    pub cuota_cent: i64,
+}
+
+/// Comprueba el total y el desglose de IVA de una factura de proveedor (PI-101):
+///
+/// - el total está entre 1 céntimo y [`MAXIMO_TOTAL_FACTURA_CENT`];
+/// - hay entre 1 y [`MAXIMO_TIPOS_IMPUESTO`] tipos, sin repetir, entre 0 % y 100 %;
+/// - bases y cuotas no son negativas;
+/// - la suma de bases y cuotas es el total, con [`TOLERANCIA_DESGLOSE_CENT`] de margen.
+pub fn validar_desglose(total_cent: i64, desglose: &[TipoImpuesto]) -> Resultado<()> {
+    if total_cent <= 0 || total_cent > MAXIMO_TOTAL_FACTURA_CENT {
+        return Err(ErrorNucleo::validacion(
+            "total",
+            format!("debe estar entre 1 y {MAXIMO_TOTAL_FACTURA_CENT} céntimos"),
+        ));
+    }
+    if desglose.is_empty() || desglose.len() > MAXIMO_TIPOS_IMPUESTO {
+        return Err(ErrorNucleo::validacion(
+            "impuestos",
+            format!("indica entre 1 y {MAXIMO_TIPOS_IMPUESTO} tipos de IVA"),
+        ));
+    }
+    let mut porcentajes: Vec<i64> = desglose.iter().map(|t| t.porcentaje_centesimas).collect();
+    porcentajes.sort_unstable();
+    if porcentajes.windows(2).any(|w| w[0] == w[1]) {
+        return Err(ErrorNucleo::validacion(
+            "impuestos",
+            "cada tipo de IVA solo puede aparecer una vez",
+        ));
+    }
+    let mut suma: i64 = 0;
+    for t in desglose {
+        if !(0..=10_000).contains(&t.porcentaje_centesimas) {
+            return Err(ErrorNucleo::validacion(
+                "impuestos",
+                "el porcentaje debe estar entre 0 y 100",
+            ));
+        }
+        if t.base_cent < 0 || t.cuota_cent < 0 {
+            return Err(ErrorNucleo::validacion(
+                "impuestos",
+                "las bases y las cuotas no pueden ser negativas",
+            ));
+        }
+        suma = suma
+            .saturating_add(t.base_cent)
+            .saturating_add(t.cuota_cent);
+    }
+    if (suma - total_cent).abs() > TOLERANCIA_DESGLOSE_CENT {
+        return Err(ErrorNucleo::validacion(
+            "impuestos",
+            format!("las bases más las cuotas suman {suma} céntimos y el total es {total_cent}"),
+        ));
+    }
+    Ok(())
+}
+
+/// Estado de pago de una factura de proveedor, calculado a partir de sus pagos.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EstadoPago {
+    Pendiente,
+    Parcial,
+    Pagada,
+    /// Vencida y sin pagar del todo.
+    Vencida,
+}
+
+impl EstadoPago {
+    pub const TODOS: [EstadoPago; 4] = [
+        EstadoPago::Pendiente,
+        EstadoPago::Parcial,
+        EstadoPago::Pagada,
+        EstadoPago::Vencida,
+    ];
+
+    pub fn como_texto(self) -> &'static str {
+        match self {
+            EstadoPago::Pendiente => "pendiente",
+            EstadoPago::Parcial => "parcial",
+            EstadoPago::Pagada => "pagada",
+            EstadoPago::Vencida => "vencida",
+        }
+    }
+
+    pub fn desde_texto(texto: &str) -> Option<Self> {
+        Self::TODOS.into_iter().find(|e| e.como_texto() == texto)
+    }
+}
+
+/// Calcula el estado de pago: pagada si lo pagado cubre el total; vencida si no y el
+/// vencimiento ya pasó; parcial si hay algo pagado; pendiente si no.
+pub fn estado_pago(
+    total_cent: i64,
+    pagado_cent: i64,
+    vencimiento: Option<chrono::NaiveDate>,
+    hoy: chrono::NaiveDate,
+) -> EstadoPago {
+    if pagado_cent >= total_cent {
+        EstadoPago::Pagada
+    } else if vencimiento.is_some_and(|v| v < hoy) {
+        EstadoPago::Vencida
+    } else if pagado_cent > 0 {
+        EstadoPago::Parcial
+    } else {
+        EstadoPago::Pendiente
+    }
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
@@ -314,5 +478,40 @@ mod pruebas {
         assert!(se_puede_comprar(true, "almacen_propio").is_ok());
         assert!(se_puede_comprar(false, "almacen_propio").is_err());
         assert!(se_puede_comprar(true, ORIGEN_VENDEDOR).is_err());
+    }
+
+    #[test]
+    fn desglose_de_iva() {
+        let t = |p, b, c| TipoImpuesto {
+            porcentaje_centesimas: p,
+            base_cent: b,
+            cuota_cent: c,
+        };
+        assert!(validar_desglose(12_100, &[t(2100, 10_000, 2_100)]).is_ok());
+        assert!(validar_desglose(12_101, &[t(2100, 10_000, 2_100)]).is_ok());
+        assert!(validar_desglose(12_102, &[t(2100, 10_000, 2_100)]).is_err());
+        assert!(validar_desglose(0, &[t(2100, 0, 0)]).is_err());
+        assert!(validar_desglose(100, &[]).is_err());
+        assert!(validar_desglose(200, &[t(2100, 100, 0), t(2100, 100, 0)]).is_err());
+        assert!(validar_desglose(100, &[t(10_001, 100, 0)]).is_err());
+        assert!(validar_desglose(11_500, &[t(2100, 5_000, 1_050), t(1000, 5_000, 350)]).is_err());
+        assert!(validar_desglose(11_550, &[t(2100, 5_000, 1_050), t(1000, 5_000, 500)]).is_ok());
+    }
+
+    #[test]
+    fn estado_de_pago() {
+        let hoy = chrono::NaiveDate::from_ymd_opt(2026, 12, 17).expect("fecha");
+        let ayer = hoy.pred_opt();
+        assert_eq!(estado_pago(100, 0, None, hoy), EstadoPago::Pendiente);
+        assert_eq!(estado_pago(100, 40, Some(hoy), hoy), EstadoPago::Parcial);
+        assert_eq!(estado_pago(100, 40, ayer, hoy), EstadoPago::Vencida);
+        assert_eq!(estado_pago(100, 100, ayer, hoy), EstadoPago::Pagada);
+        for e in EstadoPago::TODOS {
+            assert_eq!(EstadoPago::desde_texto(e.como_texto()), Some(e));
+        }
+        assert!(metodo_pago("transferencia").is_ok());
+        assert!(metodo_pago("bizum").is_err());
+        assert!(numero_factura("  ").is_err());
+        assert_eq!(numero_factura(" F-1 ").expect("válido"), "F-1");
     }
 }
