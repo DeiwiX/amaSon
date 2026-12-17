@@ -1,7 +1,8 @@
 //! Módulo de compras a proveedores (RF-113, RF-114, RN-22; PI-16, PI-97, PI-98, PI-99).
 //!
 //! Estado: **pedidos de compra a mano, su recepción en el almacén, facturas de proveedor, pagos
-//! e IVA soportado** (HU-49, partes 1 a 3). amaSón compra
+//! e IVA soportado, y borradores automáticos para los pedidos de venta sin existencias** (HU-49,
+//! partes 1 a 4; PI-99, en [`reposicion`]). amaSón compra
 //! a sus proveedores para tener existencias propias (PI-16) o para servir un pedido de venta sin
 //! existencias (dropshipping, PI-99): el proveedor manda la mercancía al centro logístico.
 //!
@@ -20,14 +21,16 @@
 //! - [`repositorio`]: consultas SQL sobre las tablas `compras_*`, siempre con parámetros.
 //!
 //! Lo que necesita de otros módulos lo pide a su interfaz pública: proveedores a `terceros`,
-//! artículos y condiciones de compra a `catalogo`, almacenes a `almacen` y pedidos de venta a
-//! `pedidos`. El módulo no sabe nada de HTTP: sus rutas se montan en el crate `api`.
+//! artículos y condiciones de compra a `catalogo`, almacenes y existencias a `almacen`, pedidos de
+//! venta a `pedidos` y avisos a `notif`. El módulo no sabe nada de HTTP: sus rutas se montan en
+//! el crate `api`.
 
 pub mod catalogo;
 pub mod dominio;
 pub mod facturas;
 pub mod pedidos_compra;
 pub mod recepciones;
+pub mod reposicion;
 pub mod repositorio;
 pub mod servicio;
 
@@ -79,6 +82,8 @@ impl Modulo for ModuloCompras {
                 dependencia("catalogo"),
                 dependencia("almacen"),
                 dependencia("pedidos"),
+                // Avisos del pedido de compra automático (PI-99); notif solo depende de ident.
+                dependencia("notif"),
             ],
             permisos: vec![
                 Permiso::new(permiso::PEDIDOS_VER, "Consultar pedidos de compra (RF-113)"),
@@ -139,6 +144,7 @@ mod pruebas {
         registro
             .registrar(pedidos::ModuloPedidos)
             .expect("dependencia");
+        registro.registrar(notif::ModuloNotif).expect("dependencia");
         registro.registrar(ModuloCompras).expect("código válido");
         let activos = registro
             .resolver(&[
@@ -148,10 +154,11 @@ mod pruebas {
                 "catalogo".to_string(),
                 "almacen".to_string(),
                 "pedidos".to_string(),
+                "notif".to_string(),
                 CODIGO.to_string(),
             ])
             .expect("dependencias y permisos bien formados");
-        assert_eq!(activos.len(), 7);
+        assert_eq!(activos.len(), 8);
         let declarados: Vec<&str> = ModuloCompras
             .descriptor()
             .permisos

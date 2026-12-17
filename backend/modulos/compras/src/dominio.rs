@@ -388,6 +388,60 @@ pub fn estado_pago(
     }
 }
 
+// ---------------------------------------------------------------------------------------------
+// Pedido de compra automático (HU-49, cuarta parte; PI-99)
+// ---------------------------------------------------------------------------------------------
+
+/// Lo que pide una línea de un pedido de venta en preparación, o lo que le falta.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Demanda {
+    pub pedido_venta_id: u64,
+    pub articulo_id: u64,
+    pub cantidad: u32,
+}
+
+/// Calcula qué falta comprar para servir los pedidos de venta (PI-99).
+///
+/// - `demanda` va del pedido más antiguo al más nuevo: las existencias se reparten por
+///   antigüedad.
+/// - `libre` dice, por artículo, lo que hay en el almacén sin reservar más lo que falta por
+///   recibir de compras abiertas que no son de ningún pedido de venta.
+/// - `cubiertos` son los pares (pedido de venta, artículo) que ya tienen su compra abierta: no
+///   gastan existencias ni se vuelven a pedir (así, revisar dos veces no duplica).
+///
+/// **[PROVISIONAL]:** es aproximado mientras pedidos y Marketplace no reserven existencias.
+pub fn faltas(
+    demanda: &[Demanda],
+    libre: &std::collections::BTreeMap<u64, i64>,
+    cubiertos: &std::collections::BTreeSet<(u64, u64)>,
+) -> Vec<Demanda> {
+    let mut libre = libre.clone();
+    let mut faltas: Vec<Demanda> = Vec::new();
+    for d in demanda {
+        if cubiertos.contains(&(d.pedido_venta_id, d.articulo_id)) {
+            continue;
+        }
+        let queda = libre.entry(d.articulo_id).or_insert(0);
+        let usa = (*queda).clamp(0, i64::from(d.cantidad));
+        *queda -= usa;
+        let falta = u32::try_from(i64::from(d.cantidad) - usa).unwrap_or(0);
+        if falta == 0 {
+            continue;
+        }
+        match faltas
+            .iter_mut()
+            .find(|f| f.pedido_venta_id == d.pedido_venta_id && f.articulo_id == d.articulo_id)
+        {
+            Some(f) => f.cantidad = f.cantidad.saturating_add(falta),
+            None => faltas.push(Demanda {
+                cantidad: falta,
+                ..*d
+            }),
+        }
+    }
+    faltas
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
@@ -513,5 +567,30 @@ mod pruebas {
         assert!(metodo_pago("bizum").is_err());
         assert!(numero_factura("  ").is_err());
         assert_eq!(numero_factura(" F-1 ").expect("válido"), "F-1");
+    }
+
+    #[test]
+    fn faltas_por_antiguedad() {
+        use std::collections::{BTreeMap, BTreeSet};
+        let d = |pedido_venta_id, articulo_id, cantidad| Demanda {
+            pedido_venta_id,
+            articulo_id,
+            cantidad,
+        };
+        // Hay 5 tazas (artículo 1): el pedido 10 se sirve, al 11 le faltan 3 y al 12, 4.
+        let demanda = [d(10, 1, 4), d(11, 1, 4), d(11, 2, 1), d(12, 1, 4)];
+        let libre = BTreeMap::from([(1, 5), (2, 1)]);
+        let f = faltas(&demanda, &libre, &BTreeSet::new());
+        assert_eq!(f, vec![d(11, 1, 3), d(12, 1, 4)]);
+        // El pedido 11 ya tiene su compra: no gasta existencias y el 12 se sirve en parte.
+        let f = faltas(&demanda, &libre, &BTreeSet::from([(11, 1)]));
+        assert_eq!(f, vec![d(12, 1, 3)]);
+        // Sin existencias registradas falta todo; dos líneas del mismo artículo se suman.
+        let f = faltas(
+            &[d(20, 3, 2), d(20, 3, 1)],
+            &BTreeMap::new(),
+            &BTreeSet::new(),
+        );
+        assert_eq!(f, vec![d(20, 3, 3)]);
     }
 }

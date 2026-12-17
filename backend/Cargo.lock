@@ -423,12 +423,14 @@ dependencies = [
  "chrono",
  "docs",
  "ident",
+ "notif",
  "nucleo",
  "pedidos",
  "serde_json",
  "sqlx",
  "terceros",
  "tokio",
+ "tracing",
 ]
 
 [[package]]

@@ -362,3 +362,26 @@ pub async fn lineas_por_ids(
         .fetch_all(conexion)
         .await?)
 }
+
+/// Línea de un pedido en preparación, con el código y el momento de alta de su pedido.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaLineaPendiente {
+    pub pedido_id: u64,
+    pub codigo: String,
+    pub creado_en: chrono::DateTime<chrono::Utc>,
+    pub articulo_id: u64,
+    pub cantidad: u32,
+}
+
+/// Líneas de los pedidos en preparación, del pedido más antiguo al más nuevo.
+pub async fn lineas_en_preparacion(
+    conexion: &mut MySqlConnection,
+) -> Resultado<Vec<FilaLineaPendiente>> {
+    Ok(sqlx::query_as::<_, FilaLineaPendiente>(
+        "SELECT p.id AS pedido_id, p.codigo, p.creado_en, l.articulo_id, l.cantidad \
+         FROM pedidos_pedido p JOIN pedidos_linea l ON l.pedido_id = p.id \
+         WHERE p.estado = 'en_preparacion' ORDER BY p.creado_en, p.id, l.linea",
+    )
+    .fetch_all(conexion)
+    .await?)
+}

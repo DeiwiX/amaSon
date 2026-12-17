@@ -194,6 +194,12 @@ async fn servir(cfg: Configuracion) -> Resultado<()> {
             eventos.clone(),
         ));
     }
+    // Borradores de compra para los pedidos de venta sin existencias (PI-99, HU-49).
+    if cfg.modulos_activos.iter().any(|m| m == compras::CODIGO) {
+        tokio::spawn(repetir_reposicion_compras(
+            compras::servicio::ServicioCompras::new(pool.clone()),
+        ));
+    }
     // Facturas de los clientes con pago periódico al vencer su periodo (RF-123, PI-66, PI-103).
     if cfg.modulos_activos.iter().any(|m| m == facturacion::CODIGO) {
         tokio::spawn(repetir_cierre_facturacion(
@@ -466,6 +472,30 @@ async fn repetir_cierre_facturacion(servicio: facturacion::servicio::ServicioFac
                 }
             }
             Err(e) => tracing::warn!(error = %e, "fallo al cerrar los periodos de facturación"),
+        }
+    }
+}
+
+/// Revisa cada `compras.reposicion_intervalo_min` minutos los pedidos de venta sin existencias
+/// y crea sus borradores de compra si `compras.reposicion_activa = si` (PI-99). El intervalo se
+/// vuelve a leer en cada vuelta, así que cambiarlo no exige reiniciar. Repetirlo no duplica.
+async fn repetir_reposicion_compras(servicio: compras::servicio::ServicioCompras) {
+    loop {
+        let espera = servicio
+            .intervalo_reposicion()
+            .await
+            .unwrap_or(Duration::from_secs(5 * 60));
+        tokio::time::sleep(espera).await;
+        match servicio.revisar_reposicion_programada().await {
+            Ok(Some(r)) if !r.creados.is_empty() || !r.sin_proveedor.is_empty() => {
+                tracing::info!(
+                    borradores = r.creados.len(),
+                    sin_proveedor = r.sin_proveedor.len(),
+                    "pedidos de venta sin existencias revisados"
+                );
+            }
+            Ok(_) => {}
+            Err(e) => tracing::warn!(error = %e, "fallo al revisar los pedidos sin existencias"),
         }
     }
 }

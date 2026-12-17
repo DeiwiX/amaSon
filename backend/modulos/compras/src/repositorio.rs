@@ -62,7 +62,7 @@ pub struct DatosPedido<'a> {
 pub async fn crear_pedido(
     conexion: &mut MySqlConnection,
     datos: &DatosPedido<'_>,
-    creado_por: u64,
+    creado_por: Option<u64>,
 ) -> Resultado<(u64, String, NaiveDate)> {
     // Código provisional único y, ya con el id, el definitivo (como en pedidos).
     let r = sqlx::query(
@@ -293,7 +293,7 @@ pub async fn crear_lineas(
     conexion: &mut MySqlConnection,
     pedido_id: u64,
     lineas: &[DatosLinea],
-    creado_por: u64,
+    creado_por: Option<u64>,
 ) -> Resultado<()> {
     for (i, l) in lineas.iter().enumerate() {
         sqlx::query(
@@ -674,4 +674,48 @@ pub async fn iva_trimestre(
     .bind(trimestre)
     .fetch_all(conexion)
     .await?)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Pedido de compra automático (PI-99)
+// ---------------------------------------------------------------------------------------------
+
+/// Lo que falta por recibir de un artículo en compras abiertas a un almacén, por pedido de venta
+/// (`None`: compras de existencias propias).
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaEnCamino {
+    pub articulo_id: u64,
+    pub pedido_venta_id: Option<u64>,
+    pub pendiente: i64,
+}
+
+/// Unidades pendientes de recibir de estos artículos en las compras abiertas (borrador, enviado,
+/// confirmado o recibido en parte) que van a un almacén.
+pub async fn en_camino(
+    conexion: &mut MySqlConnection,
+    almacen_id: u64,
+    articulos: &[u64],
+) -> Resultado<Vec<FilaEnCamino>> {
+    if articulos.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut consulta = QueryBuilder::new(
+        "SELECT l.articulo_id, p.pedido_venta_id, \
+         CAST(SUM(l.cantidad - l.cantidad_recibida) AS SIGNED) AS pendiente \
+         FROM compras_linea l JOIN compras_pedido p ON p.id = l.pedido_id \
+         WHERE p.estado IN ('borrador', 'enviado', 'confirmado', 'recibido_parcial') \
+         AND p.almacen_destino_id = ",
+    );
+    consulta
+        .push_bind(almacen_id)
+        .push(" AND l.articulo_id IN (");
+    let mut separados = consulta.separated(", ");
+    for id in articulos {
+        separados.push_bind(*id);
+    }
+    consulta.push(") GROUP BY l.articulo_id, p.pedido_venta_id");
+    Ok(consulta
+        .build_query_as::<FilaEnCamino>()
+        .fetch_all(conexion)
+        .await?)
 }

@@ -280,9 +280,19 @@ valorado a precio de compra (PI-99). El PDF se sube antes a `docs` y se cita con
 auditoría) no pueden superar el total; el estado de pago (`pendiente`, `parcial`, `pagada`,
 `vencida`) se calcula. Ni facturas ni pagos se borran, y una factura con pagos ya no se corrige
 **[PROVISIONAL · PI-112]**. `GET /api/v1/compras/iva?anio=&trimestre=` da el IVA soportado por tipo
-(PI-101), complemento del repercutido de facturación. El pedido automático para pedidos sin
-existencias llega en la siguiente entrega. Se activa con
-`AMASON_MODULOS=ident,docs,terceros,catalogo,almacen,pedidos,compras`.
+(PI-101), complemento del repercutido de facturación. El **pedido de compra automático** (PI-99)
+lee por `pedidos::interfaz::lineas_pendientes_de_servir` los pedidos de venta en preparación,
+reparte por antigüedad lo que hay en el almacén destino sin reservar más lo que falta por recibir
+de compras de existencias, y crea un borrador por pedido de venta y proveedor preferente con el
+precio del catálogo; un pedido que ya tiene compra abierta de ese artículo no se repite. Avisa por
+`notif` a quien tiene `compras.pedidos_crear` de cada borrador y, una vez por artículo, de los que
+no tienen proveedor preferente. Lo lanza una tarea del servidor cada
+`compras.reposicion_intervalo_min` minutos si `compras.reposicion_activa = si`, o
+`POST /api/v1/compras/reposicion` («Revisar ahora»); el almacén destino es el de código
+`compras.almacen_destino_defecto` o el primero de alta. Los borradores no se mandan al proveedor
+**[PROVISIONAL · D-02]** y el cálculo es aproximado mientras no haya reservas de existencias
+**[PROVISIONAL]**. Se activa con
+`AMASON_MODULOS=ident,docs,terceros,catalogo,almacen,pedidos,notif,compras`.
 
 El módulo `envios` (HU-17, HU-20, RF-25, RF-26, RF-73, RF-75; **[PROPUESTA · RL2]**, provisional
 por PI-112, PI-120 y PI-122) lleva por ahora las **órdenes de envío** que Logística recibe del
