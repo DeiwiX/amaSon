@@ -91,14 +91,12 @@ where
     async fn from_request(peticion: Request, estado: &S) -> Result<Self, Self::Rejection> {
         match Json::<T>::from_request(peticion, estado).await {
             Ok(Json(valor)) => Ok(Cuerpo(valor)),
-            Err(rechazo) if rechazo.status() == StatusCode::PAYLOAD_TOO_LARGE => {
-                Err(problema(
-                    StatusCode::PAYLOAD_TOO_LARGE,
-                    "demasiado_grande",
-                    "El cuerpo supera el tamaño máximo permitido",
-                    None,
-                ))
-            }
+            Err(rechazo) if rechazo.status() == StatusCode::PAYLOAD_TOO_LARGE => Err(problema(
+                StatusCode::PAYLOAD_TOO_LARGE,
+                "demasiado_grande",
+                "El cuerpo supera el tamaño máximo permitido",
+                None,
+            )),
             Err(rechazo) => Err(cuerpo_no_valido(&rechazo)),
         }
     }

@@ -71,7 +71,10 @@ fn consulta_no_valida(rechazo: &QueryRejection) -> Response {
             }
         })
         .filter(|campo| {
-            !campo.is_empty() && campo.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+            !campo.is_empty()
+                && campo
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'_')
         });
     let detalle = match campo {
         Some(campo) => format!("El parámetro «{campo}» no tiene un valor válido"),
