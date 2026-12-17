@@ -100,6 +100,7 @@ En la 3ª reunión con Logística se validan y corrigen las decisiones provision
   número de seguimiento ve por dónde va el paquete cuando quedan menos de N paradas (N es un parámetro;
   siete era un ejemplo), y el comprador recibe además avisos con la posición en su correo. Se mantiene
   el redondeo a unos 100 m **[PROVISIONAL · PI-112]** porque mostrar en público la posición de un
-  trabajador necesita validación legal. La frecuencia y el canal de esos correos quedan
-  **[PROVISIONAL]** hasta que decida el Product Owner (RNF-18, RN-20).
+  trabajador necesita validación legal. El Product Owner decide que esos correos salen por la
+  cuenta de Gmail solo en momentos clave: al salir a reparto, al quedar menos de N paradas y al
+  entregar (RNF-18, RN-20 amplía su excepción a los clientes dados de alta).
 - Siguen provisionales PI-36 y PI-38 (no se trataron).
