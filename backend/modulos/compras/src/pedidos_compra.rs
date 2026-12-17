@@ -584,8 +584,9 @@ impl ServicioCompras {
             almacen_destino_id: datos.almacen_destino_id,
             moneda: dominio::MONEDA,
         };
-        let (id, codigo, fecha) = repo::crear_pedido(&mut tx, &cabecera, actor.usuario_id).await?;
-        repo::crear_lineas(&mut tx, id, &lineas, actor.usuario_id).await?;
+        let (id, codigo, fecha) =
+            repo::crear_pedido(&mut tx, &cabecera, Some(actor.usuario_id)).await?;
+        repo::crear_lineas(&mut tx, id, &lineas, Some(actor.usuario_id)).await?;
         let departamento = interfaz::id_de_departamento(&mut tx, DEPARTAMENTO_COMPRAS).await?;
         let mut despues = cabecera_para_auditoria(&cabecera);
         despues["codigo"] = json!(codigo);
@@ -687,7 +688,7 @@ impl ServicioCompras {
         if let Some(nuevas) = a_preparar {
             let preparadas = preparar_lineas(&mut tx, proveedor_id, &nuevas).await?;
             repo::borrar_lineas(&mut tx, pedido_id).await?;
-            repo::crear_lineas(&mut tx, pedido_id, &preparadas, actor.usuario_id).await?;
+            repo::crear_lineas(&mut tx, pedido_id, &preparadas, Some(actor.usuario_id)).await?;
             lineas_despues = Some(preparadas);
         }
         let cabecera = DatosPedido {

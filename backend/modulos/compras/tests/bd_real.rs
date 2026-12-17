@@ -39,6 +39,7 @@ async fn migra_y_siembra_permisos_y_concesiones() {
     registro
         .registrar(pedidos::ModuloPedidos)
         .expect("dependencia");
+    registro.registrar(notif::ModuloNotif).expect("dependencia");
     registro.registrar(ModuloCompras).expect("registro");
     let activos = registro
         .resolver(&[
@@ -48,6 +49,7 @@ async fn migra_y_siembra_permisos_y_concesiones() {
             catalogo::CODIGO.to_string(),
             almacen::CODIGO.to_string(),
             pedidos::CODIGO.to_string(),
+            "notif".to_string(),
             compras::CODIGO.to_string(),
         ])
         .expect("resuelve");
@@ -132,5 +134,21 @@ async fn migra_y_siembra_permisos_y_concesiones() {
     assert_eq!(
         sensibles.into_iter().map(|s| s.0).collect::<Vec<_>>(),
         ["compras.pagos_registrar", "compras.pagos_ver"]
+    );
+
+    // Parámetros del pedido de compra automático (PI-99).
+    let parametros: Vec<(String,)> = sqlx::query_as(
+        "SELECT clave FROM nucleo_parametro WHERE clave LIKE 'compras.%' ORDER BY clave",
+    )
+    .fetch_all(&pool)
+    .await
+    .expect("parámetros");
+    assert_eq!(
+        parametros.into_iter().map(|p| p.0).collect::<Vec<_>>(),
+        [
+            "compras.almacen_destino_defecto",
+            "compras.reposicion_activa",
+            "compras.reposicion_intervalo_min",
+        ]
     );
 }

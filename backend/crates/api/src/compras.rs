@@ -56,6 +56,7 @@ pub fn rutas() -> Router<EstadoApp> {
             get(pagos_de_factura).post(registrar_pago),
         )
         .route("/iva", get(iva_soportado))
+        .route("/reposicion", post(revisar_reposicion))
 }
 
 fn servicio(estado: &EstadoApp) -> ServicioCompras {
@@ -1493,4 +1494,74 @@ pub async fn iva_soportado(
         .iva_soportado(&actual.sesion.sujeto, anio, trimestre)
         .await?;
     Ok(Json(iva.into()))
+}
+
+// ---------------------------------------------------------------------------------------------
+// Pedido de compra automático (PI-99)
+// ---------------------------------------------------------------------------------------------
+
+/// Borrador creado por la revisión.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct BorradorAutomaticoApi {
+    /// Identificador del pedido de compra, como texto.
+    pub id: String,
+    #[schema(example = "COM-2026-000007")]
+    pub codigo: String,
+    pub pedido_venta_id: String,
+    pub proveedor_id: String,
+    pub lineas: usize,
+}
+
+/// Resultado de revisar los pedidos de venta sin existencias.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ReposicionRevisadaApi {
+    /// Almacén al que manda el proveedor, como texto; vacío si no hay ninguno de alta.
+    pub almacen_destino_id: Option<String>,
+    /// Borradores creados (no se mandan al proveedor: los revisa Compras).
+    pub creados: Vec<BorradorAutomaticoApi>,
+    /// Artículos con faltas que no tienen proveedor preferente, como texto.
+    pub sin_proveedor: Vec<String>,
+}
+
+/// Revisa ahora los pedidos de venta en preparación sin existencias y crea un borrador de compra
+/// por pedido de venta y proveedor preferente (permiso `compras.pedidos_crear`; PI-99).
+///
+/// El servidor también lo hace solo cada `compras.reposicion_intervalo_min` minutos si
+/// `compras.reposicion_activa = si`. Revisar dos veces no duplica. Los borradores no se mandan
+/// al proveedor [PROVISIONAL · D-02]. Cálculo aproximado mientras no haya reservas de
+/// existencias [PROVISIONAL].
+#[utoipa::path(
+    post,
+    path = "/api/v1/compras/reposicion",
+    tag = "compras",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    responses(
+        (status = 200, description = "Revisión hecha", body = ReposicionRevisadaApi),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema)
+    )
+)]
+pub async fn revisar_reposicion(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+) -> Result<Json<ReposicionRevisadaApi>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let r = servicio(&estado)
+        .revisar_reposicion(&actual.sesion.sujeto)
+        .await?;
+    Ok(Json(ReposicionRevisadaApi {
+        almacen_destino_id: r.almacen_destino_id.map(|i| i.to_string()),
+        creados: r
+            .creados
+            .into_iter()
+            .map(|c| BorradorAutomaticoApi {
+                id: c.id.to_string(),
+                codigo: c.codigo,
+                pedido_venta_id: c.pedido_venta_id.to_string(),
+                proveedor_id: c.proveedor_id.to_string(),
+                lineas: c.lineas,
+            })
+            .collect(),
+        sin_proveedor: r.sin_proveedor.iter().map(u64::to_string).collect(),
+    }))
 }

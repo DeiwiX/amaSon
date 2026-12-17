@@ -4208,6 +4208,56 @@
         ]
       }
     },
+    "/api/v1/compras/reposicion": {
+      "post": {
+        "tags": [
+          "compras"
+        ],
+        "summary": "Revisa ahora los pedidos de venta en preparación sin existencias y crea un borrador de compra\npor pedido de venta y proveedor preferente (permiso `compras.pedidos_crear`; PI-99).",
+        "description": "El servidor también lo hace solo cada `compras.reposicion_intervalo_min` minutos si\n`compras.reposicion_activa = si`. Revisar dos veces no duplica. Los borradores no se mandan\nal proveedor [PROVISIONAL · D-02]. Cálculo aproximado mientras no haya reservas de\nexistencias [PROVISIONAL].",
+        "operationId": "revisar_reposicion",
+        "responses": {
+          "200": {
+            "description": "Revisión hecha",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReposicionRevisadaApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/contenidos": {
       "get": {
         "tags": [
@@ -24990,6 +25040,37 @@
           }
         }
       },
+      "BorradorAutomaticoApi": {
+        "type": "object",
+        "description": "Borrador creado por la revisión.",
+        "required": [
+          "id",
+          "codigo",
+          "pedido_venta_id",
+          "proveedor_id",
+          "lineas"
+        ],
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "example": "COM-2026-000007"
+          },
+          "id": {
+            "type": "string",
+            "description": "Identificador del pedido de compra, como texto."
+          },
+          "lineas": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "pedido_venta_id": {
+            "type": "string"
+          },
+          "proveedor_id": {
+            "type": "string"
+          }
+        }
+      },
       "BuzonAccesibleApi": {
         "type": "object",
         "description": "Un buzón con el que puede trabajar el usuario.",
@@ -33659,6 +33740,37 @@
           }
         }
       },
+      "ReposicionRevisadaApi": {
+        "type": "object",
+        "description": "Resultado de revisar los pedidos de venta sin existencias.",
+        "required": [
+          "creados",
+          "sin_proveedor"
+        ],
+        "properties": {
+          "almacen_destino_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Almacén al que manda el proveedor, como texto; vacío si no hay ninguno de alta."
+          },
+          "creados": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BorradorAutomaticoApi"
+            },
+            "description": "Borradores creados (no se mandan al proveedor: los revisa Compras)."
+          },
+          "sin_proveedor": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Artículos con faltas que no tienen proveedor preferente, como texto."
+          }
+        }
+      },
       "RespuestaCreado": {
         "type": "object",
         "description": "Recurso recién creado.",
@@ -35120,7 +35232,7 @@
     },
     {
       "name": "compras",
-      "description": "Compras a proveedores: pedidos de compra a mano para existencias propias (PI-16) o para un pedido de venta (PI-99), recepción de la mercancía en el almacén, facturas de proveedor, pagos e IVA soportado (PI-101) (propuesta, ADR-0010)"
+      "description": "Compras a proveedores: pedidos de compra a mano para existencias propias (PI-16) o para un pedido de venta (PI-99), recepción de la mercancía en el almacén, facturas de proveedor, pagos e IVA soportado (PI-101) y borradores automáticos para los pedidos sin existencias (PI-99) (propuesta, ADR-0010)"
     },
     {
       "name": "almacen",
