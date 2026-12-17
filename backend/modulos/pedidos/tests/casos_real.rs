@@ -46,7 +46,13 @@ async fn preparar() -> Option<MySqlPool> {
         .registrar(catalogo::ModuloCatalogo)
         .expect("catálogo");
     registro.registrar(pedidos::ModuloPedidos).expect("pedidos");
-    let modulos = ["ident", "docs", "terceros", catalogo::CODIGO, pedidos::CODIGO];
+    let modulos = [
+        "ident",
+        "docs",
+        "terceros",
+        catalogo::CODIGO,
+        pedidos::CODIGO,
+    ];
     let activos = registro
         .resolver(&modulos.map(str::to_string))
         .expect("módulos");
@@ -234,7 +240,10 @@ async fn rf18_un_pedido_admite_varios_articulos() {
             .collect();
         assert_eq!(
             guardadas,
-            [(1, primero, 3, 1250, 0.0, 21.0), (2, segundo, 2, 501, 12.5, 10.0)]
+            [
+                (1, primero, 3, 1250, 0.0, 21.0),
+                (2, segundo, 2, 501, 12.5, 10.0)
+            ]
         );
         assert_eq!(
             ficha.resumen.importes,
