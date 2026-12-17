@@ -54,6 +54,7 @@ fn registrar_modulos() -> Resultado<RegistroModulos> {
     registro.registrar(rrhh::ModuloRrhh)?;
     registro.registrar(flota::ModuloFlota)?;
     registro.registrar(facturacion::ModuloFacturacion)?;
+    registro.registrar(reparto::ModuloReparto)?;
     // xtask:modulos (no borrar: `cargo xtask nuevo-modulo` añade aquí los módulos nuevos)
     Ok(registro)
 }
@@ -181,6 +182,14 @@ async fn servir(cfg: Configuracion) -> Resultado<()> {
     if cfg.modulos_activos.iter().any(|m| m == flota::CODIGO) {
         tokio::spawn(repetir_avisos_flota(
             flota::servicio::ServicioFlota::new(pool.clone()),
+            eventos.clone(),
+        ));
+    }
+    // El reparto anula la parada de una orden cancelada y avisa al repartidor (RF-55, RF-74,
+    // ADR-0023): escucha el suceso `envios.orden_cancelada` del bus.
+    if cfg.modulos_activos.iter().any(|m| m == reparto::CODIGO) {
+        tokio::spawn(atender_cancelaciones(
+            reparto::servicio::ServicioReparto::new(pool.clone()),
             eventos.clone(),
         ));
     }
@@ -402,6 +411,36 @@ async fn repetir_avisos_flota(servicio: flota::servicio::ServicioFlota, eventos:
             Err(e) => {
                 tracing::warn!(error = %e, "fallo al avisar de las revisiones e ITV de la flota")
             }
+        }
+    }
+}
+
+/// Atiende las cancelaciones de órdenes que publica `envios`: anula su parada, recalcula la ruta
+/// y avisa al repartidor (RF-55, RF-74, ADR-0023). Si se pierde un suceso (bus lleno), la
+/// cancelación sigue guardada y la parada se queda sin entregar al cerrar la ruta (RNF-08).
+async fn atender_cancelaciones(servicio: reparto::servicio::ServicioReparto, eventos: BusEventos) {
+    let mut rx = eventos.suscribir();
+    loop {
+        match rx.recv().await {
+            Ok(e)
+                if e.modulo == envios::CODIGO
+                    && e.tipo == envios::interfaz::SUCESO_ORDEN_CANCELADA =>
+            {
+                let Some(orden_id) = e.datos.get("orden_id").and_then(|v| v.as_u64()) else {
+                    continue;
+                };
+                match servicio.atender_cancelacion(orden_id).await {
+                    Ok(avisados) => notif::interfaz::anunciar(&eventos, &avisados),
+                    Err(error) => {
+                        tracing::warn!(%error, orden_id, "fallo al anular la parada de una orden cancelada")
+                    }
+                }
+            }
+            Ok(_) => {}
+            Err(tokio::sync::broadcast::error::RecvError::Lagged(perdidos)) => {
+                tracing::warn!(perdidos, "el reparto se ha perdido sucesos del bus")
+            }
+            Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
         }
     }
 }

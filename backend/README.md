@@ -341,7 +341,29 @@ fechas de revisión e ITV y, cuando faltan `flota.dias_aviso_mantenimiento` día
 una sola vez por fecha a quien tiene `flota.mantenimientos_gestionar` en Logística
 (`flota.revision_proxima`, `flota.itv_proxima`; decisión del Product Owner del 16 dic 2026). Los
 listados con un ámbito que no llega a Logística salen vacíos. `flota::interfaz` da a `reparto` el
-vehículo de un empleado. Se activa con `AMASON_MODULOS=ident,docs,notif,terceros,rrhh,flota`.
+vehículo de un empleado y las furgonetas con repartidor de un día. Se activa con
+`AMASON_MODULOS=ident,docs,notif,terceros,rrhh,flota`.
+
+El módulo `reparto` (RF-37, RF-38, RF-44, RF-47, RF-49, RN-01, RN-15, PI-28, PI-29, PI-31, PI-49,
+PI-50; ADR-0023) lleva zonas y rutas en `/api/v1/reparto`. **Zonas** (`/zonas`): grupos de códigos
+postales; se siembran seis de Málaga y el centro aproximado de cada código postal
+(`reparto_codigo_postal`, datos de prueba), que da coordenadas a las direcciones sin servicios
+externos (RNF-18). **Planificar** (`POST /planificar`, `reparto.rutas_crear`): con las furgonetas
+de alta, fuera del taller y con un repartidor asignado que no esté ausente, reparte los paquetes
+listos del centro y las recogidas pendientes (vendedor y devoluciones con la vuelta pagada) por
+capacidad y zona, ordena cada ruta (inserción más barata y 2-opt con distancia en línea recta × 1,3
+y 25 km/h; parámetros `reparto.factor_rodeo` y `reparto.velocidad_media_kmh`) y pone la hora
+estimada de cada parada desde `reparto.hora_salida` (hora peninsular). Un día se planifica una vez.
+**Rutas** (`/rutas?fecha=`, `/rutas/{id}`, `/mis-rutas`) y sus acciones, iguales para el panel
+(`reparto.rutas_modificar`) y para el repartidor de la ruta (`reparto.mis_entregas_registrar`):
+`/rutas/{id}/iniciar`, `/paradas/{id}/intentos` (entregado, ausente…; ausente con intentos por
+gastar: otro al final de la ruta; `reparto.intentos_max` = 2) y `/rutas/{id}/cerrar` (lo no
+entregado vuelve al centro con incidencia; lo recogido y lo cancelado entra en el almacén). Cada
+cambio sube la versión de la ruta y recalcula las horas pendientes. Al oír
+`envios.orden_cancelada` en el bus, el servidor anula la parada y avisa al repartidor con un aviso
+que debe confirmar (RF-55). **Seguimiento** (`/seguimiento/{numero}`, `reparto.mi_seguimiento_ver`):
+el comprador con sesión ve estado, paradas que quedan y hora estimada, sin posición (D-05). Se
+activa con `AMASON_MODULOS=ident,docs,terceros,puntos,notif,rrhh,flota,catalogo,almacen,pedidos,envios,reparto`.
 
 El módulo `facturacion` (RF-07, RF-71, RF-122, RF-123, PI-66, PI-102 a PI-104) lleva albaranes,
 facturas y cobros en `/api/v1/facturacion`. Según lo decidido por el Product Owner el 16 dic 2026

@@ -1,0 +1,217 @@
+@if (!viewport.mobile()) { <app-side-nav (logout)="logout()" /> }
+<div class="content">
+  @if (!viewport.mobile()) { <app-barra-superior (salir)="logout()" /> }
+  <header>
+    @if (viewport.mobile()) { <a class="back" routerLink="/panel" aria-label="Volver al panel"><app-icon name="back" [size]="20" /></a> }
+    <div>
+      <h1>{{ tp('puntos.titulo') }}</h1>
+      <p>{{ tp('puntos.aviso') }}</p>
+    </div>
+  </header>
+  <main>
+    @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+    @if (notice()) { <p class="notice" role="status">{{ notice() }}</p> }
+
+    <section class="card anim-fade-up" aria-labelledby="pr-h">
+      <div class="filters">
+        <h2 id="pr-h">{{ total() }} {{ total() === 1 ? 'punto' : 'puntos' }}</h2>
+        @if (puede.crear) {
+          <button type="button" class="ghost" (click)="mostrarNuevo.set(!mostrarNuevo())" [attr.aria-expanded]="mostrarNuevo()"><app-icon name="plus" [size]="14" /> {{ tp('puntos.nuevo') }}</button>
+        }
+      </div>
+      @if (mostrarNuevo()) {
+        <p class="hint nuevo-ayuda">{{ tp('puntos.nuevo_ayuda') }}
+          @if (puede.solicitudes) { <a routerLink="/solicitudes">Ir a Solicitudes</a> }
+        </p>
+      }
+      <div class="filters">
+        <label class="sr-only" for="pr-buscar">Buscar</label>
+        <input id="pr-buscar" type="search" [placeholder]="tp('puntos.buscar')" [value]="buscar()" (input)="setBuscar($any($event.target).value)">
+        <span class="selects">
+          <label class="sr-only" for="pr-estado">Estado</label>
+          <select id="pr-estado" (change)="setEstado($any($event.target).value)">
+            <option value="alta" [selected]="estado() === 'alta'">De alta</option>
+            <option value="baja" [selected]="estado() === 'baja'">De baja</option>
+            <option value="" [selected]="estado() === ''">Todos</option>
+          </select>
+          <label class="sr-only" for="pr-activo">Se ofrece a clientes</label>
+          <select id="pr-activo" (change)="setActivo($any($event.target).value)">
+            <option value="" [selected]="activo() === ''">Ofrecidos o no</option>
+            <option value="si" [selected]="activo() === 'si'">Se ofrecen a clientes</option>
+            <option value="no" [selected]="activo() === 'no'">Desactivados</option>
+          </select>
+        </span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Código</th><th>Comercio</th><th>Localidad</th><th>Teléfono</th><th class="num">Capacidad</th><th>Clientes</th><th>Estado</th><th><span class="sr-only">Acciones</span></th></tr></thead>
+          <tbody>
+            @for (p of puntos(); track p.id) {
+              <tr [class.off]="p.estado === 'baja'" [class.sel]="p.id === openId()">
+                <td class="mono"><strong>{{ p.codigo }}</strong></td>
+                <td>{{ p.nombre_comercio }}<span class="sub">{{ p.email }}</span></td>
+                <td>{{ p.localidad || '—' }}@if (p.provincia && p.provincia !== p.localidad) { <span class="sub">{{ p.provincia }}</span> }</td>
+                <td class="nowrap">{{ p.telefono || '—' }}</td>
+                <td class="num">{{ p.capacidad_maxima }}</td>
+                <td>@if (p.activo) { <span class="st alta">Se ofrece</span> } @else { <span class="st off">Desactivado</span> }</td>
+                <td><span [class]="'st ' + p.estado">{{ p.estado === 'alta' ? 'De alta' : 'De baja' }}</span></td>
+                <td><button type="button" class="ghost sm" (click)="abrir(p)" [attr.aria-expanded]="openId() === p.id" [attr.aria-label]="'Ficha de ' + p.nombre_comercio">Ficha</button></td>
+              </tr>
+              @if (openId() === p.id) {
+                <tr class="detail">
+                  <td colspan="8">
+                    @if (ficha(); as f) {
+                      @if (editando() && form(); as d) {
+                        <form class="grid-form" (submit)="$event.preventDefault(); guardar()" novalidate aria-label="Modificar el punto">
+                          <h3 class="full">{{ tp('puntos.bloque_datos') }}</h3>
+                          <label class="field wide" [class.bad]="bad('nombre_comercio')">Nombre del comercio
+                            <input type="text" maxlength="150" [value]="d.nombre_comercio" (input)="setCampo('nombre_comercio', $any($event.target).value)"></label>
+                          <label class="field" [class.bad]="bad('documento_fiscal')">CIF o NIF
+                            <input type="text" maxlength="20" [value]="d.documento_fiscal" (input)="setCampo('documento_fiscal', $any($event.target).value)"></label>
+                          <label class="field" [class.bad]="bad('persona_contacto')">Persona de contacto
+                            <input type="text" maxlength="150" [value]="d.persona_contacto" (input)="setCampo('persona_contacto', $any($event.target).value)"></label>
+                          <label class="field" [class.bad]="bad('email')">Correo
+                            <input type="email" maxlength="254" [value]="d.email" (input)="setCampo('email', $any($event.target).value)"></label>
+                          <label class="field" [class.bad]="bad('telefono')">Teléfono
+                            <input type="tel" maxlength="30" [value]="d.telefono" (input)="setCampo('telefono', $any($event.target).value)"></label>
+                          <label class="field wide" [class.bad]="bad('direccion', 'linea1')">Dirección
+                            <input type="text" maxlength="200" [value]="d.linea1" (input)="setCampo('linea1', $any($event.target).value)"></label>
+                          <label class="field" [class.bad]="bad('linea2')">Piso, local… (opcional)
+                            <input type="text" maxlength="200" [value]="d.linea2" (input)="setCampo('linea2', $any($event.target).value)"></label>
+                          <label class="field" [class.bad]="bad('codigo_postal')">Código postal
+                            <input type="text" inputmode="numeric" maxlength="10" [value]="d.codigo_postal" (input)="setCampo('codigo_postal', $any($event.target).value)"></label>
+                          <label class="field" [class.bad]="bad('localidad')">Localidad
+                            <input type="text" maxlength="100" [value]="d.localidad" (input)="setCampo('localidad', $any($event.target).value)"></label>
+                          <label class="field" [class.bad]="bad('provincia')">Provincia
+                            <input type="text" maxlength="100" [value]="d.provincia" (input)="setCampo('provincia', $any($event.target).value)"></label>
+
+                          <h3 class="full">{{ tp('puntos.bloque_condiciones') }}</h3>
+                          <label class="field" [class.bad]="bad('capacidad_maxima')">Capacidad (paquetes)
+                            <input type="text" inputmode="numeric" [value]="d.capacidad_maxima" (input)="setCampo('capacidad_maxima', $any($event.target).value)">
+                            <span class="hint">{{ tp('puntos.capacidad_ayuda') }}</span></label>
+                          <label class="field" [class.bad]="bad('dias_custodia')">Días de custodia
+                            <input type="text" inputmode="numeric" [value]="d.dias_custodia" (input)="setCampo('dias_custodia', $any($event.target).value)">
+                            <span class="hint">{{ tp('puntos.custodia_ayuda') }}</span></label>
+                          <label class="field" [class.bad]="bad('comision')">Comisión por paquete (€)
+                            <input type="text" inputmode="decimal" placeholder="0,50" [value]="d.comision" (input)="setCampo('comision', $any($event.target).value)">
+                            <span class="hint">{{ tp('puntos.comision_ayuda') }}</span></label>
+
+                          <h3 class="full">{{ tp('puntos.bloque_horario') }}</h3>
+                          <div class="full" [class.bad]="bad('horarios')">
+                            <app-horario-editor [valor]="horario()" (cambio)="horario.set($event)" />
+                          </div>
+                          <div class="full actions">
+                            <button type="submit" class="primary" [disabled]="busy() || !!horarioMal()">Guardar</button>
+                            <button type="button" class="ghost" (click)="editando.set(false)">Cancelar</button>
+                          </div>
+                        </form>
+                      } @else {
+                        <h3>{{ tp('puntos.bloque_datos') }}</h3>
+                        <dl class="ficha">
+                          <div><dt>CIF o NIF</dt><dd class="mono">{{ f.documento_fiscal }}</dd></div>
+                          <div><dt>Persona de contacto</dt><dd>{{ f.persona_contacto || '—' }}</dd></div>
+                          <div><dt>Correo</dt><dd>{{ f.email }}</dd></div>
+                          <div><dt>Teléfono</dt><dd>{{ f.telefono || '—' }}</dd></div>
+                          <div class="wide"><dt>Dirección</dt><dd>{{ direccionEnLinea(f.direccion) || '—' }}</dd></div>
+                        </dl>
+                        <h3>{{ tp('puntos.bloque_condiciones') }}</h3>
+                        <dl class="ficha">
+                          <div><dt>Capacidad</dt><dd>{{ f.capacidad_maxima }} paquetes</dd></div>
+                          <div><dt>Custodia</dt><dd>{{ f.dias_custodia }} {{ f.dias_custodia === 1 ? 'día' : 'días' }}</dd></div>
+                          <div><dt>Comisión por paquete</dt><dd>{{ euros(f.comision.centimos, f.comision.moneda) }}</dd></div>
+                        </dl>
+                        <h3>{{ tp('puntos.bloque_horario') }}</h3>
+                        <dl class="ficha semana">
+                          @for (d of dias; track d) { <div><dt>{{ DIAS[d] }}</dt><dd>{{ turnosDelDia(f.horarios, d) }}</dd></div> }
+                        </dl>
+
+                        <h3>{{ tp('puntos.bloque_cuenta') }}</h3>
+                        <div class="cuenta">
+                          @if (f.usuario_id) {
+                            <p>Cuenta n.º <span class="mono">{{ f.usuario_id }}</span> vinculada: puede entrar a «Mi punto».</p>
+                            @if (puede.modificar && f.estado === 'alta') { <button type="button" class="ghost sm" [disabled]="busy()" (click)="desvincular(f)">Desvincular</button> }
+                          } @else {
+                            <p class="hint">{{ tp('puntos.sin_cuenta') }}</p>
+                          }
+                          @if (puede.modificar && puede.cuentas && f.estado === 'alta') {
+                            <button type="button" class="ghost sm" (click)="abrirCuenta()" [attr.aria-expanded]="buscandoCuenta()">{{ f.usuario_id ? 'Cambiar la cuenta' : 'Vincular una cuenta' }}</button>
+                          }
+                        </div>
+                        @if (buscandoCuenta()) {
+                          <div class="buscar-cuenta">
+                            <p class="hint">{{ tp('puntos.cuenta_ayuda') }} @if (puede.cuentas) { <a routerLink="/panel/usuarios">Usuarios y roles</a> }</p>
+                            <label class="sr-only" for="pr-cuenta">Buscar cuenta</label>
+                            <input id="pr-cuenta" type="search" placeholder="Correo o nombre" [value]="textoCuenta()" (input)="setTextoCuenta($any($event.target).value)">
+                            @if (cuentas(); as cs) {
+                              <ul class="cuentas">
+                                @for (u of cs; track u.id) {
+                                  <li><span>{{ u.nombre_visible }} <span class="sub">{{ u.correo }}</span></span>
+                                    <button type="button" class="primary sm" [disabled]="busy() || u.id === f.usuario_id" (click)="vincular(f, u)">{{ u.id === f.usuario_id ? 'Ya vinculada' : 'Vincular' }}</button></li>
+                                } @empty { <li class="hint">{{ tp('puntos.cuenta_vacia') }}</li> }
+                              </ul>
+                            }
+                          </div>
+                        }
+
+                        <h3>{{ tp('puntos.bloque_origen') }}</h3>
+                        <dl class="ficha">
+                          <div><dt>Alta</dt><dd>{{ fecha(f.fecha_alta) }}</dd></div>
+                          <div><dt>Solicitud</dt><dd>@if (puede.solicitudes) { <a routerLink="/solicitudes" [queryParams]="{ id: f.solicitud_id }">n.º {{ f.solicitud_id }}</a> } @else { n.º {{ f.solicitud_id }} }</dd></div>
+                          @if (f.estado === 'baja') {
+                            <div><dt>Baja</dt><dd>{{ fecha(f.fecha_baja) }}</dd></div>
+                            <div class="wide"><dt>Motivo de la baja</dt><dd>{{ f.motivo_baja || '—' }}</dd></div>
+                          }
+                        </dl>
+                        <p class="hint">{{ tp('puntos.paquetes_pendiente') }}</p>
+
+                        <div class="actions acts" style="margin-top: 14px">
+                          @if (f.estado === 'alta') {
+                            @if (puede.modificar) {
+                              <button type="button" class="primary sm" (click)="editar()">Modificar</button>
+                              @if (f.activo) {
+                                <button type="button" class="ghost sm" [disabled]="busy()" (click)="activar(f, false)">Dejar de ofrecer a clientes</button>
+                              } @else {
+                                <button type="button" class="ghost sm" [disabled]="busy()" (click)="activar(f, true)">Volver a ofrecer a clientes</button>
+                              }
+                            }
+                          } @else {
+                            @if (puede.baja) { <button type="button" class="ghost sm" [disabled]="busy()" (click)="reactivar(f)">Reactivar</button> }
+                            @if (puede.eliminar) {
+                              <button type="button" class="ghost sm danger" [disabled]="busy()" (click)="eliminar(f)">{{ confirmandoEliminar() === f.id ? 'Sí, eliminar para siempre' : 'Eliminar' }}</button>
+                              @if (confirmandoEliminar() === f.id) { <button type="button" class="ghost sm" (click)="confirmandoEliminar.set(null)">Cancelar</button> }
+                            }
+                          }
+                        </div>
+                        @if (puede.modificar && f.estado === 'alta') { <p class="hint">{{ tp('puntos.desactivar_ayuda') }}</p> }
+                        @if (f.estado === 'alta' && puede.baja) {
+                          <form class="baja-form" (submit)="$event.preventDefault(); darDeBaja(f)" novalidate aria-label="Dar de baja">
+                            <label class="field grow" [class.bad]="bad('motivo')">Motivo de la baja (opcional)
+                              <input id="pr-motivo" type="text" maxlength="255" [value]="motivoBaja()" (input)="motivoBaja.set($any($event.target).value)">
+                            </label>
+                            <button type="submit" class="ghost danger" [disabled]="busy()">Dar de baja</button>
+                            <span class="hint full-row">{{ tp('puntos.baja_ayuda') }}</span>
+                          </form>
+                        } @else if (f.estado === 'baja' && puede.eliminar) {
+                          <p class="hint">{{ confirmandoEliminar() === f.id ? tp('puntos.eliminar_confirmar', { codigo: f.codigo }) : tp('puntos.eliminar_ayuda') }}</p>
+                        }
+                      }
+                    } @else { <p class="hint">Cargando la ficha…</p> }
+                  </td>
+                </tr>
+              }
+            }
+          </tbody>
+        </table>
+        @if (loading()) { <p class="hint">Cargando…</p> }
+        @if (!loading() && !puntos().length && !error()) { <p class="hint">{{ tp('puntos.vacio') }}</p> }
+      </div>
+      @if (paginas() > 1) {
+        <nav class="pager" aria-label="Páginas">
+          <button type="button" class="ghost sm" [disabled]="pagina() <= 1 || loading()" (click)="cargar(pagina() - 1)">Anterior</button>
+          <span>Página {{ pagina() }} de {{ paginas() }}</span>
+          <button type="button" class="ghost sm" [disabled]="pagina() >= paginas() || loading()" (click)="cargar(pagina() + 1)">Siguiente</button>
+        </nav>
+      }
+    </section>
+  </main>
+</div>

@@ -29,6 +29,7 @@ import { MockMarketplace } from './mock-marketplace';
 import { MockRepartoEscaneo } from './mock-reparto-escaneo';
 import { MockFacturacion } from './mock-facturacion';
 import { MockFlota } from './mock-flota';
+import { MockPuntos } from './mock-puntos';
 import { MockRrhh } from './mock-rrhh';
 import { MockParametros } from './mock-parametros';
 import { MockImpuestos } from './mock-impuestos';
@@ -85,6 +86,8 @@ export class MockBackend {
   readonly parametros = new MockParametros();
   /** Tipos de impuesto del catálogo (`/catalogo/impuestos`, PI-104). */
   readonly impuestos = new MockImpuestos();
+  /** Puntos de recogida (módulo `puntos`): se dan de alta aceptando solicitudes de `terceros` (RN-13). */
+  readonly puntos = new MockPuntos(this.terceros, () => this.ident.usuarios);
 
   /**
    * Correo de TODOS los buzones simulados. Cada mensaje es la copia de un buzón (`owner`, la dirección
@@ -115,6 +118,7 @@ export class MockBackend {
     this.flota.reset();
     this.parametros.reset();
     this.impuestos.reset();
+    this.puntos.reset();
     this.facturacion.reset();
   }
 
@@ -182,6 +186,10 @@ export class MockBackend {
     // ---- Seguimiento público [PROPUESTA: aún no está en el backend] ----
     const pub = this.handlePublic(method, route, req.body, new URLSearchParams(req.params.toString()));
     if (pub) return pub;
+    // Puntos de recogida disponibles para los clientes (RF-63), sin cuenta. [PROPUESTA] No va en
+    // handlePublic: el modo demo usa el módulo puntos del servidor real.
+    const pun = this.puntos.handlePublic(method, route, new URLSearchParams(req.params.toString()));
+    if (pun) return pun;
 
     // ---- A partir de aquí, sesión obligatoria ----
     const user = this.ident.usuarios.find((u) => u.id === this.sessionUserId) ?? null;
@@ -228,6 +236,8 @@ export class MockBackend {
     if (rh) return rh;
     const fl = this.flota.handle(method, route, new URLSearchParams(req.params.toString()), req.body, actor);
     if (fl) return fl;
+    const pu = this.puntos.handle(method, route, new URLSearchParams(req.params.toString()), req.body, { id: user.id, permissions: perms });
+    if (pu) return pu;
     const fac = this.facturacion.handle(method, route, new URLSearchParams(req.params.toString()), req.body, perms, user.id);
     if (fac) return fac;
     const ped = this.pedidos.handle(method, route, new URLSearchParams(req.params.toString()), req.body, perms, user.id);
