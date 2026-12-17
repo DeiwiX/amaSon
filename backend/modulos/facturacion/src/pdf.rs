@@ -421,7 +421,8 @@ mod pruebas {
 
     // [PROVISIONAL · PI-112]
     #[test]
-    fn pi104_el_pdf_rectificativo_muestra_importes_negativos_y_la_original() { // T-FACT-A03
+    fn pi104_el_pdf_rectificativo_muestra_importes_negativos_y_la_original() {
+        // T-FACT-A03
         let mut rectificativa = detalle(1);
         rectificativa.factura.codigo = "R2027-000002".into();
         rectificativa.factura.serie = "R2027".into();

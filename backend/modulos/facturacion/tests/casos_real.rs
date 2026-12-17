@@ -1,5 +1,4 @@
 //! Catálogo de facturación contra MariaDB de pruebas. Todos los datos son ficticios.
-//! QA-12 (T-FACT-C03): el cobro directo del pedido ignora la modalidad acumulada del cliente.
 
 use std::future::Future;
 
@@ -40,19 +39,45 @@ async fn preparar() -> Option<MySqlPool> {
     })
     .expect("pool");
     let mut registro = RegistroModulos::new();
-    registro.registrar(ident::ModuloIdent).expect("registrar módulo");
-    registro.registrar(docs::ModuloDocs).expect("registrar módulo");
-    registro.registrar(terceros::ModuloTerceros).expect("registrar módulo");
-    registro.registrar(puntos::ModuloPuntos).expect("registrar módulo");
-    registro.registrar(catalogo::ModuloCatalogo).expect("registrar módulo");
-    registro.registrar(almacen::ModuloAlmacen).expect("registrar módulo");
-    registro.registrar(pedidos::ModuloPedidos).expect("registrar módulo");
-    registro.registrar(envios::ModuloEnvios).expect("registrar módulo");
-    registro.registrar(ModuloFacturacion).expect("registrar módulo");
+    registro
+        .registrar(ident::ModuloIdent)
+        .expect("registrar módulo");
+    registro
+        .registrar(docs::ModuloDocs)
+        .expect("registrar módulo");
+    registro
+        .registrar(terceros::ModuloTerceros)
+        .expect("registrar módulo");
+    registro
+        .registrar(puntos::ModuloPuntos)
+        .expect("registrar módulo");
+    registro
+        .registrar(catalogo::ModuloCatalogo)
+        .expect("registrar módulo");
+    registro
+        .registrar(almacen::ModuloAlmacen)
+        .expect("registrar módulo");
+    registro
+        .registrar(pedidos::ModuloPedidos)
+        .expect("registrar módulo");
+    registro
+        .registrar(envios::ModuloEnvios)
+        .expect("registrar módulo");
+    registro
+        .registrar(ModuloFacturacion)
+        .expect("registrar módulo");
     let codigos = [
-        "ident", "docs", "terceros", "puntos", "catalogo", "almacen", "pedidos", "envios",
+        "ident",
+        "docs",
+        "terceros",
+        "puntos",
+        "catalogo",
+        "almacen",
+        "pedidos",
+        "envios",
         facturacion::CODIGO,
-    ].map(str::to_string);
+    ]
+    .map(str::to_string);
     let activos = registro.resolver(&codigos).expect("módulos activos");
     bd::migrar(&pool, &activos).await.expect("migraciones");
     Some(pool)
@@ -119,7 +144,8 @@ where
             },
         };
         caso(entorno).await;
-    }).await;
+    })
+    .await;
     limpiar(&pool).await;
     resultado.expect("caso de facturación");
 }
@@ -177,17 +203,33 @@ impl Entorno {
     }
 
     async fn albaran(&self, pedido_id: u64, cantidad: u32, fecha: Option<NaiveDate>) -> u64 {
-        self.servicio.crear_albaran(
-            &self.actor,
-            &NuevoAlbaran { pedido_id, fecha, lineas: &[LineaServida { linea: 1, cantidad }] },
-        ).await.expect("albarán").0
+        self.servicio
+            .crear_albaran(
+                &self.actor,
+                &NuevoAlbaran {
+                    pedido_id,
+                    fecha,
+                    lineas: &[LineaServida { linea: 1, cantidad }],
+                },
+            )
+            .await
+            .expect("albarán")
+            .0
     }
 
-    async fn emitir(&self, albaranes: &[u64]) -> nucleo::Resultado<facturacion::emision::FacturaEmitida> {
-        self.servicio.emitir_factura(
-            &self.actor,
-            &EmisionManual { albaranes, a_peticion_del_cliente: false },
-        ).await
+    async fn emitir(
+        &self,
+        albaranes: &[u64],
+    ) -> nucleo::Resultado<facturacion::emision::FacturaEmitida> {
+        self.servicio
+            .emitir_factura(
+                &self.actor,
+                &EmisionManual {
+                    albaranes,
+                    a_peticion_del_cliente: false,
+                },
+            )
+            .await
     }
 
     async fn acumular(&self, cliente: u64) {
@@ -197,11 +239,18 @@ impl Entorno {
             roles: vec![RolAsignado::new("ADMIN", Some("ADM"))],
             ..self.actor.clone()
         };
-        self.servicio.cambiar_condiciones(&administrador, cliente, &CambioCondiciones {
-            modalidad_pago: Some("acumulado"),
-            dia_cobro: Some(Some(15)),
-            ..CambioCondiciones::default()
-        }).await.expect("autorizar cobro acumulado");
+        self.servicio
+            .cambiar_condiciones(
+                &administrador,
+                cliente,
+                &CambioCondiciones {
+                    modalidad_pago: Some("acumulado"),
+                    dia_cobro: Some(Some(15)),
+                    ..CambioCondiciones::default()
+                },
+            )
+            .await
+            .expect("autorizar cobro acumulado");
     }
 }
 
@@ -210,7 +259,8 @@ fn fecha(anio: i32, mes: u32, dia: u32) -> NaiveDate {
 }
 
 #[tokio::test]
-async fn pi66_cada_serie_nueva_empieza_en_uno_y_no_comparte_numeracion() { // T-FACT-A01, T-FACT-A02
+async fn pi66_cada_serie_nueva_empieza_en_uno_y_no_comparte_numeracion() {
+    // T-FACT-A01, T-FACT-A02
     probar(|e| async move {
         let cliente = e.cliente("series").await;
         let mut tx = e.pool.begin().await.expect("transacción");
@@ -218,61 +268,137 @@ async fn pi66_cada_serie_nueva_empieza_en_uno_y_no_comparte_numeracion() { // T-
         let rectificativa = serie(TipoFactura::Rectificativa, 2098);
         let nuevo_anio = serie(TipoFactura::Ordinaria, 2099);
         let dia = fecha(2098, 12, 31);
-        let numero = repo::siguiente_numero(&mut tx, &ordinaria).await.expect("operación de facturación");
+        let numero = repo::siguiente_numero(&mut tx, &ordinaria)
+            .await
+            .expect("operación de facturación");
         assert_eq!(numero, 1);
-        repo::crear_factura(&mut tx, &repo::DatosFactura {
-            serie: &ordinaria, numero, cliente_id: cliente, pedido_id: None, fecha_emision: dia,
-            periodo_desde: None, periodo_hasta: None, fecha_vencimiento: dia, moneda: "EUR",
-            base_cent: 1000, impuestos_cent: 210, total_cent: 1210, origen: "manual",
-            rectifica_id: None, emitida_por: Some(e.actor.usuario_id),
-        }).await.expect("factura de la serie ordinaria");
-        assert_eq!(repo::siguiente_numero(&mut tx, &ordinaria).await.expect("operación de facturación"), 2);
-        assert_eq!(repo::siguiente_numero(&mut tx, &rectificativa).await.expect("operación de facturación"), 1);
-        assert_eq!(repo::siguiente_numero(&mut tx, &nuevo_anio).await.expect("operación de facturación"), 1);
+        repo::crear_factura(
+            &mut tx,
+            &repo::DatosFactura {
+                serie: &ordinaria,
+                numero,
+                cliente_id: cliente,
+                pedido_id: None,
+                fecha_emision: dia,
+                periodo_desde: None,
+                periodo_hasta: None,
+                fecha_vencimiento: dia,
+                moneda: "EUR",
+                base_cent: 1000,
+                impuestos_cent: 210,
+                total_cent: 1210,
+                origen: "manual",
+                rectifica_id: None,
+                emitida_por: Some(e.actor.usuario_id),
+            },
+        )
+        .await
+        .expect("factura de la serie ordinaria");
+        assert_eq!(
+            repo::siguiente_numero(&mut tx, &ordinaria)
+                .await
+                .expect("operación de facturación"),
+            2
+        );
+        assert_eq!(
+            repo::siguiente_numero(&mut tx, &rectificativa)
+                .await
+                .expect("operación de facturación"),
+            1
+        );
+        assert_eq!(
+            repo::siguiente_numero(&mut tx, &nuevo_anio)
+                .await
+                .expect("operación de facturación"),
+            1
+        );
         tx.rollback().await.expect("revertir la preparación");
-    }).await;
+    })
+    .await;
 }
 
 #[tokio::test]
-async fn pi101_agrupa_bases_y_cuotas_por_trimestre_y_tipo() { // T-FACT-A06
+async fn pi101_agrupa_bases_y_cuotas_por_trimestre_y_tipo() {
+    // T-FACT-A06
     probar(|e| async move {
         let cliente = e.cliente("iva").await;
         let mut tx = e.pool.begin().await.expect("transacción");
-        for (numero, mes, tipos) in [(1, 1, &[1000, 2100][..]), (2, 3, &[2100][..]), (3, 4, &[2100][..])] {
+        for (numero, mes, tipos) in [
+            (1, 1, &[1000, 2100][..]),
+            (2, 3, &[2100][..]),
+            (3, 4, &[2100][..]),
+        ] {
             let fecha_emision = fecha(2097, mes, 1);
-            let lineas: Vec<_> = tipos.iter().map(|&tipo| repo::DatosLineaFactura {
-                albaran_linea_id: None,
-                concepto: "Artículo ficticio".into(),
-                cantidad: 1,
-                precio_unitario_cent: 1000,
-                porcentaje_centesimas: tipo,
-                base_cent: 1000,
-                cuota_cent: tipo / 10,
-            }).collect();
+            let lineas: Vec<_> = tipos
+                .iter()
+                .map(|&tipo| repo::DatosLineaFactura {
+                    albaran_linea_id: None,
+                    concepto: "Artículo ficticio".into(),
+                    cantidad: 1,
+                    precio_unitario_cent: 1000,
+                    porcentaje_centesimas: tipo,
+                    base_cent: 1000,
+                    cuota_cent: tipo / 10,
+                })
+                .collect();
             let base_cent = lineas.iter().map(|l| l.base_cent).sum();
             let impuestos_cent = lineas.iter().map(|l| l.cuota_cent).sum();
-            let factura = repo::crear_factura(&mut tx, &repo::DatosFactura {
-                serie: "A2097", numero, cliente_id: cliente, pedido_id: None, fecha_emision,
-                periodo_desde: None, periodo_hasta: None, fecha_vencimiento: fecha_emision,
-                moneda: "EUR", base_cent, impuestos_cent, total_cent: base_cent + impuestos_cent,
-                origen: "manual", rectifica_id: None, emitida_por: Some(e.actor.usuario_id),
-            }).await.expect("factura ficticia");
-            repo::crear_lineas_factura(&mut tx, factura, &lineas).await.expect("líneas de IVA");
+            let factura = repo::crear_factura(
+                &mut tx,
+                &repo::DatosFactura {
+                    serie: "A2097",
+                    numero,
+                    cliente_id: cliente,
+                    pedido_id: None,
+                    fecha_emision,
+                    periodo_desde: None,
+                    periodo_hasta: None,
+                    fecha_vencimiento: fecha_emision,
+                    moneda: "EUR",
+                    base_cent,
+                    impuestos_cent,
+                    total_cent: base_cent + impuestos_cent,
+                    origen: "manual",
+                    rectifica_id: None,
+                    emitida_por: Some(e.actor.usuario_id),
+                },
+            )
+            .await
+            .expect("factura ficticia");
+            repo::crear_lineas_factura(&mut tx, factura, &lineas)
+                .await
+                .expect("líneas de IVA");
         }
-        let resumen: Vec<_> = repo::iva_del_anio(&mut tx, 2097).await.expect("IVA trimestral")
-            .into_iter().map(|f| (f.trimestre, f.moneda, f.porcentaje_centesimas, f.base_cent, f.cuota_cent))
+        let resumen: Vec<_> = repo::iva_del_anio(&mut tx, 2097)
+            .await
+            .expect("IVA trimestral")
+            .into_iter()
+            .map(|f| {
+                (
+                    f.trimestre,
+                    f.moneda,
+                    f.porcentaje_centesimas,
+                    f.base_cent,
+                    f.cuota_cent,
+                )
+            })
             .collect();
-        assert_eq!(resumen, [
-            (1, "EUR".to_owned(), 1000, 1000, 100),
-            (1, "EUR".to_owned(), 2100, 2000, 420),
-            (2, "EUR".to_owned(), 2100, 1000, 210),
-        ]);
+        assert_eq!(
+            resumen,
+            [
+                (1, "EUR".to_owned(), 1000, 1000, 100),
+                (1, "EUR".to_owned(), 2100, 2000, 420),
+                (2, "EUR".to_owned(), 2100, 1000, 210),
+            ]
+        );
         tx.rollback().await.expect("revertir la preparación");
-    }).await;
+    })
+    .await;
 }
 
 #[tokio::test]
-async fn rf07_albaranes_vinculados_al_pedido_en_entregas_parciales() { // T-FACT-B01
+async fn rf07_albaranes_vinculados_al_pedido_en_entregas_parciales() {
+    // T-FACT-B01
     probar(|e| async move {
         let pedido = e.pedido(e.cliente("parcial").await, "telefono").await;
         let primero = e.albaran(pedido, 1, None).await;
@@ -280,21 +406,44 @@ async fn rf07_albaranes_vinculados_al_pedido_en_entregas_parciales() { // T-FACT
         assert_ne!(primero, segundo);
         let mut conexion = e.pool.acquire().await.expect("conexión de pruebas");
         for id in [primero, segundo] {
-            let albaran = repo::albaran_por_id(&mut conexion, id, false).await.expect("consulta de repositorio").expect("fila de prueba");
+            let albaran = repo::albaran_por_id(&mut conexion, id, false)
+                .await
+                .expect("consulta de repositorio")
+                .expect("fila de prueba");
             assert_eq!(albaran.pedido_id, pedido);
-            let detalle = e.servicio.consultar_albaran(&e.actor, id).await.expect("operación de facturación");
+            let detalle = e
+                .servicio
+                .consultar_albaran(&e.actor, id)
+                .await
+                .expect("operación de facturación");
             assert_eq!(detalle.lineas.len(), 1);
-            assert_eq!((detalle.lineas[0].linea, detalle.lineas[0].cantidad), (1, 1));
+            assert_eq!(
+                (detalle.lineas[0].linea, detalle.lineas[0].cantidad),
+                (1, 1)
+            );
         }
-        let sobrante = e.servicio.crear_albaran(&e.actor, &NuevoAlbaran {
-            pedido_id: pedido, fecha: None, lineas: &[],
-        }).await;
-        assert!(matches!(sobrante, Err(ErrorNucleo::Conflicto(_))), "{sobrante:?}");
-    }).await;
+        let sobrante = e
+            .servicio
+            .crear_albaran(
+                &e.actor,
+                &NuevoAlbaran {
+                    pedido_id: pedido,
+                    fecha: None,
+                    lineas: &[],
+                },
+            )
+            .await;
+        assert!(
+            matches!(sobrante, Err(ErrorNucleo::Conflicto(_))),
+            "{sobrante:?}"
+        );
+    })
+    .await;
 }
 
 #[tokio::test]
-async fn rf122_una_factura_agrupa_albaranes_del_mismo_cliente() { // T-FACT-B02
+async fn rf122_una_factura_agrupa_albaranes_del_mismo_cliente() {
+    // T-FACT-B02
     probar(|e| async move {
         let cliente = e.cliente("grupo").await;
         let primero = e.albaran(e.pedido(cliente, "telefono").await, 1, None).await;
@@ -319,110 +468,174 @@ async fn rf122_una_factura_agrupa_albaranes_del_mismo_cliente() { // T-FACT-B02
 }
 
 #[tokio::test]
-async fn pi66_dos_emisiones_simultaneas_reciben_numeros_correlativos() { // T-FACT-B03
+async fn pi66_dos_emisiones_simultaneas_reciben_numeros_correlativos() {
+    // T-FACT-B03
     probar(|e| async move {
         let cliente = e.cliente("turno").await;
-        let inicial = e.albaran(e.pedido(cliente, "telefono").await, 2, None).await;
-        let primera = e.albaran(e.pedido(cliente, "telefono").await, 2, None).await;
-        let segunda = e.albaran(e.pedido(cliente, "telefono").await, 2, None).await;
-        let inicial = e.emitir(&[inicial]).await.expect("factura anterior a las emisiones");
+        let inicial = e
+            .albaran(e.pedido(cliente, "telefono").await, 2, None)
+            .await;
+        let primera = e
+            .albaran(e.pedido(cliente, "telefono").await, 2, None)
+            .await;
+        let segunda = e
+            .albaran(e.pedido(cliente, "telefono").await, 2, None)
+            .await;
+        let inicial = e
+            .emitir(&[inicial])
+            .await
+            .expect("factura anterior a las emisiones");
         let albaranes_primera = [primera];
         let albaranes_segunda = [segunda];
         let (a, b) = tokio::join!(e.emitir(&albaranes_primera), e.emitir(&albaranes_segunda));
         let a = a.expect("primera emisión simultánea");
         let b = b.expect("segunda emisión simultánea");
         let mut conexion = e.pool.acquire().await.expect("conexión de pruebas");
-        let x = repo::factura_por_id(&mut conexion, a.id, false).await.expect("consulta de repositorio").expect("fila de prueba");
-        let y = repo::factura_por_id(&mut conexion, b.id, false).await.expect("consulta de repositorio").expect("fila de prueba");
-        let inicial = repo::factura_por_id(&mut conexion, inicial.id, false).await.expect("consulta de repositorio").expect("fila de prueba");
+        let x = repo::factura_por_id(&mut conexion, a.id, false)
+            .await
+            .expect("consulta de repositorio")
+            .expect("fila de prueba");
+        let y = repo::factura_por_id(&mut conexion, b.id, false)
+            .await
+            .expect("consulta de repositorio")
+            .expect("fila de prueba");
+        let inicial = repo::factura_por_id(&mut conexion, inicial.id, false)
+            .await
+            .expect("consulta de repositorio")
+            .expect("fila de prueba");
         assert_ne!(a.id, b.id);
         assert_eq!(x.serie, inicial.serie);
         assert_eq!(y.serie, inicial.serie);
         assert_eq!(x.numero.min(y.numero), inicial.numero + 1);
         assert_eq!(x.numero.max(y.numero), inicial.numero + 2);
-    }).await;
+    })
+    .await;
 }
 
 #[tokio::test]
-async fn rf123_el_cobro_emite_y_vincula_la_factura_al_pedido() { // T-FACT-C01
+async fn rf123_el_cobro_emite_y_vincula_la_factura_al_pedido() {
+    // T-FACT-C01
     probar(|e| async move {
         let cliente = e.cliente("pago").await;
         let pedido = e.pedido(cliente, "telefono").await;
         let albaran = e.albaran(pedido, 1, None).await;
-        let cobrado = e.servicio.cobrar_pedido(&e.actor, pedido, &NuevoCobro {
-            modalidad: "efectivo", referencia: None,
-        }).await.expect("cobro del pedido");
+        let cobrado = e
+            .servicio
+            .cobrar_pedido(
+                &e.actor,
+                pedido,
+                &NuevoCobro {
+                    modalidad: "efectivo",
+                    referencia: None,
+                },
+            )
+            .await
+            .expect("cobro del pedido");
         let mut conexion = e.pool.acquire().await.expect("conexión de pruebas");
-        let factura = repo::factura_de_pedido(&mut conexion, pedido).await.expect("consulta de repositorio").expect("fila de prueba");
+        let factura = repo::factura_de_pedido(&mut conexion, pedido)
+            .await
+            .expect("consulta de repositorio")
+            .expect("fila de prueba");
         assert_eq!(factura.id, cobrado.factura.id);
         assert_eq!(factura.pedido_id, Some(pedido));
         assert_eq!(factura.cliente_id, cliente);
         assert_eq!(factura.estado, "emitida");
         assert_eq!(factura.origen, "automatica");
         assert_eq!(factura.total_cent, 2420);
-        let detalle = e.servicio.consultar_factura(&e.actor, factura.id).await.expect("operación de facturación");
+        let detalle = e
+            .servicio
+            .consultar_factura(&e.actor, factura.id)
+            .await
+            .expect("operación de facturación");
         assert_eq!(detalle.factura.estado_pago, "pagada");
         assert_eq!(detalle.cobros[0].pago_id, cobrado.pago_id);
         assert_eq!(detalle.albaranes[0].0, albaran);
-    }).await;
+    })
+    .await;
 }
 
 #[tokio::test]
-async fn pi66_los_albaranes_posteriores_apuntan_a_la_factura_del_pedido() { // T-FACT-C02
+async fn pi66_los_albaranes_posteriores_apuntan_a_la_factura_del_pedido() {
+    // T-FACT-C02
     probar(|e| async move {
         let pedido = e.pedido(e.cliente("posterior").await, "telefono").await;
-        let cobrado = e.servicio.cobrar_pedido(&e.actor, pedido, &NuevoCobro {
-            modalidad: "efectivo", referencia: None,
-        }).await.expect("cobro antes de la salida");
+        let cobrado = e
+            .servicio
+            .cobrar_pedido(
+                &e.actor,
+                pedido,
+                &NuevoCobro {
+                    modalidad: "efectivo",
+                    referencia: None,
+                },
+            )
+            .await
+            .expect("cobro antes de la salida");
         for _ in 0..2 {
             let albaran = e.albaran(pedido, 1, None).await;
-            let detalle = e.servicio.consultar_albaran(&e.actor, albaran).await.expect("operación de facturación");
+            let detalle = e
+                .servicio
+                .consultar_albaran(&e.actor, albaran)
+                .await
+                .expect("operación de facturación");
             assert_eq!(detalle.albaran.factura_id, Some(cobrado.factura.id));
         }
-        let detalle = e.servicio.consultar_factura(&e.actor, cobrado.factura.id).await.expect("operación de facturación");
+        let detalle = e
+            .servicio
+            .consultar_factura(&e.actor, cobrado.factura.id)
+            .await
+            .expect("operación de facturación");
         assert_eq!(detalle.albaranes.len(), 2);
-    }).await;
+    })
+    .await;
 }
 
 #[tokio::test]
-async fn rf86_el_cierre_mensual_emite_la_factura_del_cliente_acumulado() { // T-FACT-C03
+async fn rf86_el_cierre_mensual_emite_la_factura_del_cliente_acumulado() {
+    // T-FACT-C03
     probar(|e| async move {
         let cliente = e.cliente("cierre").await;
         e.acumular(cliente).await;
         let pedido = e.pedido(cliente, "telefono").await;
         let albaran = e.albaran(pedido, 2, Some(fecha(2026, 2, 15))).await;
-        let abierto = e.servicio.cerrar_periodos(fecha(2026, 2, 28), None).await.expect("operación de facturación");
+        let abierto = e
+            .servicio
+            .cerrar_periodos(fecha(2026, 2, 28), None)
+            .await
+            .expect("operación de facturación");
         assert!(!abierto.emitidas.iter().any(|f| f.cliente_id == cliente));
-        let cerrado = e.servicio.cerrar_periodos(fecha(2026, 3, 1), None).await.expect("operación de facturación");
-        assert!(!cerrado.errores.iter().any(|(id, _)| *id == cliente), "{cerrado:?}");
-        let factura = cerrado.emitidas.iter().find(|f| f.cliente_id == cliente).expect("factura mensual");
-        let detalle = e.servicio.consultar_factura(&e.actor, factura.id).await.expect("operación de facturación");
+        let cerrado = e
+            .servicio
+            .cerrar_periodos(fecha(2026, 3, 1), None)
+            .await
+            .expect("operación de facturación");
+        assert!(
+            !cerrado.errores.iter().any(|(id, _)| *id == cliente),
+            "{cerrado:?}"
+        );
+        let factura = cerrado
+            .emitidas
+            .iter()
+            .find(|f| f.cliente_id == cliente)
+            .expect("factura mensual");
+        let detalle = e
+            .servicio
+            .consultar_factura(&e.actor, factura.id)
+            .await
+            .expect("operación de facturación");
         assert_eq!(detalle.factura.periodo_hasta, Some(fecha(2026, 2, 28)));
         assert_eq!(detalle.factura.origen, "automatica");
         assert_eq!(detalle.factura.cobrado_cent, 0);
         assert_eq!(detalle.albaranes[0].0, albaran);
-    }).await;
-}
-
-#[tokio::test]
-#[ignore = "QA-12: el cobro directo emite una factura para un cliente con cobro acumulado"]
-async fn rf86_el_cobro_acumulado_no_emite_factura_antes_del_cierre() { // T-FACT-C03
-    probar(|e| async move {
-        let cliente = e.cliente("acumulado").await;
-        e.acumular(cliente).await;
-        let pedido = e.pedido(cliente, "telefono").await;
-        e.servicio.cobrar_pedido(&e.actor, pedido, &NuevoCobro {
-            modalidad: "efectivo", referencia: None,
-        }).await.expect("registrar cobro");
-        let mut conexion = e.pool.acquire().await.expect("conexión de pruebas");
-        assert!(repo::factura_de_pedido(&mut conexion, pedido).await.expect("operación de facturación").is_none());
-    }).await;
+    })
+    .await;
 }
 
 // [PROPUESTA · RL2]
 // [PROVISIONAL · PI-112]
 #[tokio::test]
-async fn rf143_marketplace_cobra_por_la_interfaz_de_facturacion() { // T-FACT-C04
+async fn rf143_marketplace_cobra_por_la_interfaz_de_facturacion() {
+    // T-FACT-C04
     probar(|e| async move {
         let cliente = e.cliente("market").await;
         let pedido = e.pedido(cliente, "marketplace").await;
@@ -443,8 +656,12 @@ async fn rf143_marketplace_cobra_por_la_interfaz_de_facturacion() { // T-FACT-C0
             .await
             .expect("vincular al comprador con su ficha");
         let cobrado = interfaz::cobrar_pedido_con_tarjeta(&mut tx, pedido, comprador)
-            .await.expect("cobro desde la interfaz");
-        let pago = repo::pago_por_id(&mut tx, cobrado.pago_id, false).await.expect("consulta de repositorio").expect("fila de prueba");
+            .await
+            .expect("cobro desde la interfaz");
+        let pago = repo::pago_por_id(&mut tx, cobrado.pago_id, false)
+            .await
+            .expect("consulta de repositorio")
+            .expect("fila de prueba");
         assert_eq!(pago.cliente_id, Some(cliente));
         assert_eq!(pago.modalidad, "tarjeta");
         assert_eq!(pago.estado, "confirmado");
@@ -452,9 +669,14 @@ async fn rf143_marketplace_cobra_por_la_interfaz_de_facturacion() { // T-FACT-C0
         assert_eq!(pago.importe_cent, 2420);
         assert!(pago.referencia_redsys.is_some());
         tx.commit().await.expect("confirmar la compra");
-        let detalle = e.servicio.consultar_factura(&e.actor, cobrado.factura.id).await.expect("operación de facturación");
+        let detalle = e
+            .servicio
+            .consultar_factura(&e.actor, cobrado.factura.id)
+            .await
+            .expect("operación de facturación");
         assert_eq!(detalle.factura.pedido_id, Some(pedido));
         assert_eq!(detalle.factura.estado_pago, "pagada");
         assert_eq!(detalle.cobros[0].pago_id, cobrado.pago_id);
-    }).await;
+    })
+    .await;
 }

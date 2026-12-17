@@ -305,7 +305,8 @@ mod pruebas {
     }
 
     #[test]
-    fn pi66_serie_por_tipo_y_anio() { // T-FACT-A01, T-FACT-A02
+    fn pi66_serie_por_tipo_y_anio() {
+        // T-FACT-A01, T-FACT-A02
         assert_eq!(serie(TipoFactura::Ordinaria, 2026), "A2026");
         assert_eq!(serie(TipoFactura::Rectificativa, 2026), "R2026");
         assert_eq!(serie(TipoFactura::Ordinaria, 2027), "A2027");
@@ -316,7 +317,8 @@ mod pruebas {
     }
 
     #[test]
-    fn rn23_periodo_mensual_por_defecto_y_maximo_trimestral() { // T-FACT-A05
+    fn rn23_periodo_mensual_por_defecto_y_maximo_trimestral() {
+        // T-FACT-A05
         assert_eq!(Periodo::PorEnvio.meses(), 1);
         assert_eq!(Periodo::Trimestral.meses(), 3);
         assert_eq!(Periodo::desde_texto("cuatrimestral"), None);
@@ -367,7 +369,8 @@ mod pruebas {
     }
 
     #[test]
-    fn pi101_calcula_base_y_cuota_segun_el_tipo_de_iva() { // T-FACT-A06
+    fn pi101_calcula_base_y_cuota_segun_el_tipo_de_iva() {
+        // T-FACT-A06
         assert_eq!(importes_linea(2, 1_000, 0, 1_000), (2_000, 200));
         assert_eq!(importes_linea(2, 1_000, 0, 2_100), (2_000, 420));
     }

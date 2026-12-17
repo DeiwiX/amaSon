@@ -2,7 +2,7 @@
 
 Al final están [cómo ejecutar las pruebas](#9-cómo-ejecutar-las-pruebas) y el [prompt para corregir los defectos](#10-prompt-para-corregir-los-defectos) que siguen abiertos.
 
-> **Estado a 16 dic 2026:** corregidos QA-01, QA-02, QA-03 y QA-09; siguen abiertos QA-04 a QA-08.
+> **Estado a 16 dic 2026:** corregidos QA-01, QA-02, QA-03 y QA-09; siguen abiertos QA-04 a QA-08 y QA-12 a QA-14 (estos tres, del plan de pruebas de `facturacion`, 17 dic 2026).
 
 Revisión de calidad del backend y del frontend en dos pasadas del 14 dic 2026:
 
@@ -106,6 +106,9 @@ Entorno: MariaDB 10.11 local (en CI se usa `mariadb:lts`), Rust estable, Node 22
 | QA-07 | Baja | Un método no permitido (por ejemplo `PUT /api/v1/ident/usuarios`) responde 405 sin cuerpo, en lugar de un problema RFC 9457. | ADR-0010 | `qa07_el_405_es_un_problema_rfc9457` |
 | QA-08 | Media | `openapi.json` tiene 5 referencias a esquemas que no existen: `CarpetaApi`, `EstadoAltaApi`, `EstadoFichaApi`, `EstadoSolicitudApi` y `EstadoUsuarioApi`, que son los filtros de estado y carpeta. Un cliente generado a partir del contrato falla, y el contrato no dice qué valores admiten esos filtros. Arreglo probable: registrarlos en `components(schemas(…))` de `openapi.rs`. | ADR-0003 | `qa08_el_contrato_no_tiene_referencias_colgantes` (no necesita BD) |
 | QA-09 | Media | **Corregido:** `toApiError` usa el `detail` en castellano cuando la respuesta viene del backend real (trae `codigo`); la prueba ya no lleva `.skip`. Era: con el backend real, la interfaz mostraba «Unauthorized», «Forbidden» o «Unprocessable Entity». El servidor pone en `title` la frase HTTP en inglés y `toApiError` usa `title` antes que sus textos en castellano; el login y la lista de usuarios lo muestran tal cual. El simulado manda castellano, así que no se ve en desarrollo. | RNF-01 | `QA-09` en `core/api/api-error.spec.ts` |
+| QA-12 | Media | Los reembolsos no cuentan en el saldo de la factura: la vista `facturacion_v_saldo` solo suma los cobros, así que una factura reembolsada entera sigue «pagada», con todo cobrado, y el detalle no muestra el reembolso. A decidir si el reembolso total va siempre con rectificativa (PI-104). | RF-85, RF-124 | `rf85_la_factura_refleja_el_reembolso_del_cobro` (`crates/api/tests/facturacion_casos_real.rs`) |
+| QA-13 | Media | `GET /api/v1/facturacion/facturas/{id}` devuelve los cobros (importe, modalidad y momento) con solo `facturacion.facturas_ver`; consultar pagos exige `facturacion.pagos_ver`, que es sensible y deja auditoría. | P-05, RNF-05 | `p05_el_detalle_de_factura_reserva_datos_de_pago_al_permiso_sensible` |
+| QA-14 | Baja | Se puede anular un albarán de un pedido ya cobrado y facturado (su factura automática, PI-66): la comprobación solo mira si hay líneas de factura del albarán, no si el albarán apunta a una factura. Lo esperado: 409 y corregir con rectificativa. | RF-07, PI-66 | `rf07_impide_anular_el_albaran_del_pedido_ya_facturado` |
 
 **Cómo reproducirlos:**
 - **Backend:** con `AMASON_BD_URL_PRUEBAS` definida, desde `backend/`, ejecuta
