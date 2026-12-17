@@ -153,8 +153,9 @@ impl EstadoOrden {
 ///
 /// Además, desde cualquier estado abierto se puede abrir una incidencia, y desde ella se vuelve a
 /// cualquier paso intermedio del recorrido. Se puede cancelar mientras la mercancía no ha salido
-/// (recibida, en preparación, pendiente de recogida o con incidencia); en tránsito o en reparto,
-/// la vuelta al almacén pasa por una incidencia (RN-10). Los cambios son manuales (RN-16).
+/// (recibida, en preparación, pendiente de recogida o con incidencia) y, en una entrega, también
+/// en tránsito o en reparto: se anula la parada y la mercancía vuelve con la furgoneta (RN-10,
+/// RF-74, ADR-0023). Los cambia Logística a mano o el reparto automático (ADR-0023).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Recorrido {
     DesdeAlmacen,
@@ -222,10 +223,12 @@ impl Recorrido {
 
     fn cancelable(self, estado: EstadoOrden) -> bool {
         use EstadoOrden::*;
-        matches!(
-            estado,
-            Recibida | EnPreparacion | RecogidaPendiente | Incidencia
-        ) && (estado == Incidencia || self.pasos().contains(&estado))
+        let antes_de_salir = matches!(estado, Recibida | EnPreparacion | RecogidaPendiente)
+            && self.pasos().contains(&estado);
+        // En reparto solo se cancela una entrega (RF-74); una devolución en camino al centro no.
+        let en_reparto =
+            matches!(estado, EnTransito | EnReparto) && self.pasos().contains(&EnReparto);
+        estado == Incidencia || antes_de_salir || en_reparto
     }
 
     /// Indica si una orden de este recorrido puede pasar a mano de `desde` a `hasta`.
@@ -259,6 +262,65 @@ impl Recorrido {
             .filter(|h| self.permite(desde, *h))
             .collect()
     }
+}
+
+/// Indica si cancelar en este estado es cancelar durante el reparto: la mercancía ya va en la
+/// furgoneta y vuelve al almacén al cerrar la ruta (RN-10, RF-74).
+pub fn cancelacion_durante_reparto(estado: EstadoOrden) -> bool {
+    matches!(estado, EstadoOrden::EnTransito | EstadoOrden::EnReparto)
+}
+
+/// Quién provoca un cambio de estado (`envios_evento.origen`, `envios_orden_evento.origen`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OrigenCambio {
+    /// Una persona desde el panel de Logística.
+    Panel,
+    /// El repartidor desde su aplicación.
+    AppRepartidor,
+    /// El propio sistema: planificación, simulador o avance automático (ADR-0023).
+    Sistema,
+}
+
+impl OrigenCambio {
+    pub fn como_texto(self) -> &'static str {
+        match self {
+            OrigenCambio::Panel => "panel",
+            OrigenCambio::AppRepartidor => "app_repartidor",
+            OrigenCambio::Sistema => "sistema",
+        }
+    }
+}
+
+/// Tipo de paquete disponible: su id y el peso máximo que admite (`envios_tipo_paquete`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TipoPaquete {
+    pub id: u64,
+    pub peso_max_g: u32,
+}
+
+/// Reparte el peso de una orden en paquetes (RN-01): uno solo, del tipo más pequeño que lo
+/// admite; si pesa más que el mayor tipo, varios de ese tipo y el resto en el que le toque.
+/// Devuelve `(tipo_id, peso_g)` por paquete. Sin tipos, error interno.
+pub fn repartir_en_paquetes(peso_g: u32, tipos: &[TipoPaquete]) -> Resultado<Vec<(u64, u32)>> {
+    let mut tipos: Vec<TipoPaquete> = tipos.iter().copied().filter(|t| t.peso_max_g > 0).collect();
+    tipos.sort_by_key(|t| t.peso_max_g);
+    let mayor = *tipos
+        .last()
+        .ok_or_else(|| ErrorNucleo::Interno("no hay tipos de paquete".into()))?;
+    let tipo_para = |peso: u32| {
+        tipos
+            .iter()
+            .find(|t| t.peso_max_g >= peso)
+            .map_or(mayor.id, |t| t.id)
+    };
+    let mut paquetes = Vec::new();
+    let mut resto = peso_g.max(1);
+    while resto > mayor.peso_max_g {
+        paquetes.push((mayor.id, mayor.peso_max_g));
+        resto -= mayor.peso_max_g;
+    }
+    paquetes.push((tipo_para(resto), resto));
+    Ok(paquetes)
 }
 
 /// Punto de recogida de la mercancía en el local del vendedor (RL2 §6.2), copiado en la orden.
@@ -533,7 +595,11 @@ mod pruebas {
         assert!(r.permite(EnTransito, EnReparto));
         assert!(r.permite(EnReparto, Entregada));
         assert!(!r.permite(Recibida, Entregada));
-        assert!(!r.permite(EnTransito, Cancelada));
+        // Cancelar en reparto: la parada se anula y la mercancía vuelve (RF-74, ADR-0023).
+        assert!(r.permite(EnTransito, Cancelada));
+        assert!(r.permite(EnReparto, Cancelada));
+        assert!(cancelacion_durante_reparto(EnReparto));
+        assert!(!cancelacion_durante_reparto(EnPreparacion));
         assert!(!r.permite(Recibida, Recibida));
         // La recogida es del recorrido del vendedor.
         assert!(!r.permite(Recibida, RecogidaPendiente));
@@ -581,6 +647,8 @@ mod pruebas {
         assert!(!r.es_final(Entregada));
         assert!(r.permite(RecogidaPendiente, Cancelada));
         assert!(!r.permite(EnCentro, Cancelada));
+        // La devolución que ya vuelve al centro no se cancela.
+        assert!(!r.permite(EnTransito, Cancelada));
         assert_eq!(
             codigo_de_tipo(TipoOrden::Devolucion, 2026, 7),
             "DEV-2026-000007"
@@ -601,6 +669,42 @@ mod pruebas {
             assert!(r.es_final(r.ultimo()));
             assert!(r.siguientes(r.ultimo()).is_empty());
         }
+    }
+
+    #[test]
+    fn el_peso_se_reparte_en_paquetes() {
+        let tipos = [
+            TipoPaquete {
+                id: 3,
+                peso_max_g: 10_000,
+            },
+            TipoPaquete {
+                id: 1,
+                peso_max_g: 500,
+            },
+            TipoPaquete {
+                id: 4,
+                peso_max_g: 30_000,
+            },
+            TipoPaquete {
+                id: 2,
+                peso_max_g: 2_000,
+            },
+        ];
+        assert_eq!(
+            repartir_en_paquetes(300, &tipos).expect("ok"),
+            vec![(1, 300)]
+        );
+        assert_eq!(
+            repartir_en_paquetes(1_000, &tipos).expect("ok"),
+            vec![(2, 1_000)]
+        );
+        assert_eq!(repartir_en_paquetes(0, &tipos).expect("ok"), vec![(1, 1)]);
+        assert_eq!(
+            repartir_en_paquetes(65_000, &tipos).expect("ok"),
+            vec![(4, 30_000), (4, 30_000), (3, 5_000)]
+        );
+        assert!(repartir_en_paquetes(1, &[]).is_err());
     }
 
     #[test]

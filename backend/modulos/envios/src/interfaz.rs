@@ -12,12 +12,18 @@
 //! - [`crear_orden`] sí apunta el alta en la auditoría (RF-106) y su primer evento en el
 //!   historial (RF-25).
 //!
+//! También lo usan `reparto` y el simulador (ADR-0023): paquetes listos, avance de estado por el
+//! mismo camino que el panel ([`avanzar`]), preparación, entrada en el centro y destino de cada
+//! orden. La cancelación se anuncia en el bus ([`anunciar_cancelacion`]) para que `reparto` anule
+//! la parada sin que `envios` dependa de él.
+//!
 //! **[PROPUESTA · RL2] [PROVISIONAL] PI-122:** el contrato de la orden (qué datos lleva y qué
 //! estados devuelve) es una propuesta hasta que se cierre el esquema de eventos de retorno.
 
 use chrono::{DateTime, NaiveDate, Utc};
 use ident::interfaz as ident_interfaz;
 use nucleo::auditoria::{self, Accion, Apunte};
+use nucleo::eventos::{BusEventos, EventoDominio};
 use nucleo::{ErrorNucleo, Resultado};
 use serde_json::json;
 use sqlx::MySqlConnection;
@@ -25,11 +31,14 @@ use sqlx::MySqlConnection;
 use crate::dominio::{self, EstadoOrden};
 use crate::repositorio::{self as repo, DatosOrden, FilaOrden};
 use crate::servicio::{DEPARTAMENTO_ENVIOS, ENTIDAD_ORDEN};
-use crate::{CODIGO, avisos};
+use crate::{CODIGO, avisos, transiciones};
 
 pub use crate::dominio::{
     DatosRecogida, DireccionDestino, EstadoOrden as Estado, Origen, TipoOrden,
 };
+pub use crate::dominio::{DestinoValido, OrigenCambio};
+pub use crate::repositorio::FilaPaqueteListo as PaqueteListo;
+pub use crate::transiciones::CambioAplicado;
 
 /// Datos de una orden de envío nueva: el manifiesto que Logística necesita para admitir y
 /// transportar la mercancía (RL2 §4). Nada de precios ni de condiciones de venta (RL2 §6.3).
@@ -55,6 +64,9 @@ pub struct NuevaOrden<'a> {
     pub direccion_destino_id: Option<u64>,
     /// Fecha comprometida de entrega.
     pub plazo_entrega: NaiveDate,
+    /// Peso total en gramos, si se conoce el de todos los artículos; si no, cada unidad cuenta
+    /// lo que diga el parámetro `envios.peso_defecto_g` (RN-01).
+    pub peso_g: Option<u32>,
     /// Dónde recoger la mercancía del vendedor: al menos uno con [`Origen::Vendedor`] y ninguno
     /// con [`Origen::AlmacenPropio`] (**[PROVISIONAL] PI-120**).
     pub recogidas: &'a [DatosRecogida<'a>],
@@ -166,7 +178,34 @@ pub async fn crear_orden(
     )
     .await?;
     repo::crear_recogidas(conexion, id, &recogidas).await?;
-    repo::apuntar_evento(conexion, id, estado.como_texto(), Some(creado_por), None).await?;
+    repo::apuntar_evento(
+        conexion,
+        id,
+        estado.como_texto(),
+        Some(creado_por),
+        OrigenCambio::Sistema.como_texto(),
+        None,
+    )
+    .await?;
+    // Su envío y sus paquetes (RF-20, RF-21, RN-01, ADR-0023).
+    transiciones::crear_envio_de_orden(
+        conexion,
+        &transiciones::EnvioDeOrden {
+            orden_id: id,
+            orden_codigo: &codigo,
+            tipo: TipoOrden::Entrega,
+            pedido_id: datos.pedido_id,
+            remitente: recogidas.first().map(|r| r.direccion.destinatario.as_str()),
+            destinatario: &destino.destinatario,
+            direccion_destino_id: datos.direccion_destino_id,
+            plazo_entrega: plazo,
+            almacen_id: datos.almacen_id,
+            peso_g: datos.peso_g,
+            unidades,
+            creado_por,
+        },
+    )
+    .await?;
     avisos::apuntar(
         conexion,
         avisos::ORDEN_ADMITIDA,
@@ -359,7 +398,28 @@ pub async fn crear_devolucion(
         id,
         estado.como_texto(),
         Some(creado_por),
+        OrigenCambio::Sistema.como_texto(),
         motivo.as_deref(),
+    )
+    .await?;
+    // Su envío y sus paquetes, con el peso de la entrega que deshace (RF-20, RN-07).
+    let peso_g = repo::peso_de_orden(conexion, entrega.id).await?;
+    transiciones::crear_envio_de_orden(
+        conexion,
+        &transiciones::EnvioDeOrden {
+            orden_id: id,
+            orden_codigo: &codigo,
+            tipo: TipoOrden::Devolucion,
+            pedido_id: entrega.pedido_id,
+            remitente: Some(&entrega.destinatario),
+            destinatario: &destino.destinatario,
+            direccion_destino_id: None,
+            plazo_entrega: plazo,
+            almacen_id: None,
+            peso_g,
+            unidades: entrega.unidades,
+            creado_por,
+        },
     )
     .await?;
     avisos::apuntar(
@@ -401,4 +461,160 @@ pub async fn crear_devolucion(
     )
     .await?;
     Ok(OrdenCreada { id, codigo })
+}
+
+// ---------------------------------------------------------------------------------------------
+// Para el reparto automático y el simulador (ADR-0023)
+
+/// Tipo del suceso que se publica en el bus al cancelar una orden (`envios.orden_cancelada`).
+pub const SUCESO_ORDEN_CANCELADA: &str = "orden_cancelada";
+
+/// Anuncia en el bus que una orden se ha cancelado, para que `reparto` anule su parada y avise
+/// al repartidor (RF-55, RF-74). Se llama después de confirmar la transacción. Si nadie escucha
+/// no pasa nada: la cancelación ya está guardada y `reparto` la ve al recalcular (RNF-08).
+pub fn anunciar_cancelacion(bus: &BusEventos, orden_id: u64) {
+    bus.publicar(EventoDominio::new(
+        CODIGO,
+        SUCESO_ORDEN_CANCELADA,
+        json!({ "orden_id": orden_id }),
+    ));
+}
+
+/// Paquetes preparados en un almacén que aún esperan ruta (su orden sigue en preparación).
+pub async fn paquetes_listos(
+    conexion: &mut MySqlConnection,
+    almacen_id: u64,
+) -> Resultado<Vec<PaqueteListo>> {
+    repo::paquetes_listos(conexion, almacen_id).await
+}
+
+/// Pasa una orden a otro estado por el mismo camino que el cambio manual del panel: mismas
+/// comprobaciones, historial, trazabilidad, auditoría y aviso (RF-25, RF-106, PI-122). No
+/// comprueba permisos: lo hace quien llama. `usuario_id` es obligatorio para cancelar.
+///
+/// Errores: 404 si la orden no existe, 409 si el recorrido no lo permite y 422 si falta la nota
+/// de una incidencia.
+pub async fn avanzar(
+    conexion: &mut MySqlConnection,
+    orden_id: u64,
+    estado: EstadoOrden,
+    origen: OrigenCambio,
+    usuario_id: Option<u64>,
+    nota: Option<&str>,
+) -> Resultado<CambioAplicado> {
+    let fila = repo::orden_por_id(conexion, orden_id, true)
+        .await?
+        .ok_or_else(|| ErrorNucleo::NoEncontrado("orden de envío".into()))?;
+    transiciones::aplicar_cambio(conexion, &fila, estado, nota, usuario_id, origen).await
+}
+
+/// Marca como preparados los paquetes de una orden que sale de un almacén propio y está en
+/// preparación: quedan listos para la planificación del día (ADR-0023).
+///
+/// Errores: 404 si la orden no existe y 409 si no está en preparación.
+pub async fn marcar_preparada(conexion: &mut MySqlConnection, orden_id: u64) -> Resultado<()> {
+    let fila = repo::orden_por_id(conexion, orden_id, true)
+        .await?
+        .ok_or_else(|| ErrorNucleo::NoEncontrado("orden de envío".into()))?;
+    if estado_de_texto(&fila.estado)? != EstadoOrden::EnPreparacion {
+        return Err(ErrorNucleo::Conflicto(
+            "solo se prepara una orden en preparación".into(),
+        ));
+    }
+    repo::marcar_preparada(conexion, orden_id).await?;
+    Ok(())
+}
+
+/// La mercancía de una orden entra en su almacén al cerrar la ruta (lo no entregado, lo cancelado
+/// en reparto o una devolución): los paquetes quedan en el almacén, la cancelación apunta la hora
+/// de vuelta (RN-10) y una devolución en camino pasa a «en el centro logístico» (RN-08).
+///
+/// Errores: 404 si la orden no existe y 409 si no tiene almacén (sale del vendedor).
+pub async fn registrar_entrada_centro(
+    conexion: &mut MySqlConnection,
+    orden_id: u64,
+    usuario_id: Option<u64>,
+) -> Resultado<()> {
+    let fila = repo::orden_por_id(conexion, orden_id, true)
+        .await?
+        .ok_or_else(|| ErrorNucleo::NoEncontrado("orden de envío".into()))?;
+    let almacen_id = fila
+        .almacen_id
+        .ok_or_else(|| ErrorNucleo::Conflicto("la orden no tiene almacén al que volver".into()))?;
+    repo::registrar_entrada_almacen(conexion, orden_id, almacen_id).await?;
+    if fila.tipo == TipoOrden::Devolucion.como_texto()
+        && estado_de_texto(&fila.estado)? == EstadoOrden::EnTransito
+    {
+        transiciones::aplicar_cambio(
+            conexion,
+            &fila,
+            EstadoOrden::EnCentro,
+            None,
+            usuario_id,
+            OrigenCambio::Sistema,
+        )
+        .await?;
+    }
+    Ok(())
+}
+
+/// A dónde va una orden y de dónde se recoge, copiado en ella al admitirla (RNF-08). Las
+/// coordenadas las pone `reparto` con el código postal (ADR-0023, RNF-18).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DestinoDeOrden {
+    pub orden_id: u64,
+    pub codigo: String,
+    pub tipo: TipoOrden,
+    pub estado: EstadoOrden,
+    /// Almacén propio de salida o, en una devolución, al que vuelve.
+    pub almacen_id: Option<u64>,
+    pub destino: DestinoValido,
+    /// Dirección de la libreta del cliente de la que se copió, si la hay.
+    pub direccion_destino_id: Option<u64>,
+    /// Sitios donde recoger la mercancía (vendedor o comprador en una devolución).
+    pub recogidas: Vec<DestinoValido>,
+    pub plazo_entrega: NaiveDate,
+}
+
+/// Destino y recogidas de una orden, o `None` si no existe.
+pub async fn destino_de_orden(
+    conexion: &mut MySqlConnection,
+    orden_id: u64,
+) -> Resultado<Option<DestinoDeOrden>> {
+    let Some(f) = repo::orden_por_id(conexion, orden_id, false).await? else {
+        return Ok(None);
+    };
+    let recogidas = repo::recogidas_de_orden(conexion, orden_id)
+        .await?
+        .into_iter()
+        .map(|r| DestinoValido {
+            destinatario: r.nombre,
+            linea1: r.linea1,
+            linea2: r.linea2,
+            codigo_postal: r.codigo_postal,
+            localidad: r.localidad,
+            provincia: r.provincia,
+            pais: r.pais,
+        })
+        .collect();
+    Ok(Some(DestinoDeOrden {
+        orden_id: f.id,
+        tipo: TipoOrden::desde_texto(&f.tipo)
+            .ok_or_else(|| ErrorNucleo::Interno(format!("tipo de orden: {}", f.tipo)))?,
+        estado: estado_de_texto(&f.estado)?,
+        almacen_id: f.almacen_id,
+        destino: DestinoValido {
+            destinatario: f.destinatario,
+            linea1: f.linea1,
+            linea2: f.linea2,
+            codigo_postal: f.codigo_postal,
+            localidad: f.localidad,
+            provincia: f.provincia,
+            pais: f.pais,
+        },
+        direccion_destino_id: f.direccion_destino_id,
+        recogidas,
+        plazo_entrega: f.plazo_entrega,
+        codigo: f.codigo,
+    }))
 }

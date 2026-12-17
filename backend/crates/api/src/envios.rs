@@ -538,6 +538,11 @@ pub async fn cambiar_estado_orden(
             peticion.nota.as_deref(),
         )
         .await?;
+    // Una cancelación se anuncia para que el reparto anule la parada y avise al repartidor
+    // (RF-55, RF-74, ADR-0023).
+    if ficha.orden.estado == envios::interfaz::Estado::Cancelada {
+        envios::interfaz::anunciar_cancelacion(&estado.eventos, ficha.orden.id);
+    }
     // El aviso al comprador lo da el Marketplace cuando le llega el de Logística (PI-122).
     Ok(Json(ficha.into()))
 }

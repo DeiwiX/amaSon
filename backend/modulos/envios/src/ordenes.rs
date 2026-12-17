@@ -4,8 +4,9 @@
 //!   (RNF-01) y ficha con su historial (RF-25).
 //! - Cambiar el estado: permiso `envios.ordenes_gestionar`. Cada cambio queda en el historial y
 //!   en la auditoría (RF-106) y deja un aviso para el Marketplace, que es quien avisa al
-//!   comprador ([`crate::avisos`], HU-20, **[PROVISIONAL] PI-122**). Los cambios son manuales
-//!   (RN-16).
+//!   comprador ([`crate::avisos`], HU-20, **[PROVISIONAL] PI-122**). Logística puede cambiar
+//!   cualquier orden a mano; el reparto automático usa el mismo camino ([`crate::transiciones`],
+//!   ADR-0023).
 //!
 //! Las consultas no se apuntan en la auditoría (las denegadas las apunta la capa HTTP, PI-94):
 //! la orden no lleva datos sensibles más allá de la dirección de entrega.
@@ -13,22 +14,22 @@
 use chrono::{DateTime, NaiveDate, Utc};
 use ident::interfaz;
 use ident::permisos::Sujeto;
-use nucleo::auditoria::{self, Accion, Apunte};
+use nucleo::auditoria::Accion;
 use nucleo::{ErrorNucleo, Resultado};
 use serde_json::json;
 use sqlx::MySqlConnection;
 
-use crate::dominio::{self, DestinoValido, EstadoOrden, Origen, Recorrido, TipoOrden};
+use crate::dominio::{DestinoValido, EstadoOrden, Origen, OrigenCambio, Recorrido, TipoOrden};
 use crate::interfaz::estado_de_texto;
 use crate::permiso;
 use crate::repositorio::{
     self as repo, FilaEvento, FilaOrden, FilaRecogida, FiltroOrdenes as FiltroRepo,
 };
 use crate::servicio::{
-    DEPARTAMENTO_ENVIOS, ENTIDAD_ORDEN, Pagina, ServicioEnvios, denegar, patron_contiene,
-    permitido, prohibido, texto_de_busqueda, validar_paginacion,
+    Pagina, ServicioEnvios, denegar, patron_contiene, permitido, prohibido, texto_de_busqueda,
+    validar_paginacion,
 };
-use crate::{CODIGO, avisos};
+use crate::transiciones;
 
 /// Orden de envío tal y como la ve Logística.
 #[derive(Debug, Clone)]
@@ -301,69 +302,16 @@ impl ServicioEnvios {
                  en_reparto, entregada, en_centro, devuelta, incidencia o cancelada",
             )
         })?;
-        let nota = dominio::validar_nota(nota, destino)?;
         let fila = repo::orden_por_id(&mut tx, id, true)
             .await?
             .ok_or_else(no_encontrada)?;
-        let origen = estado_de_texto(&fila.estado)?;
-        let orden = Orden::try_from(fila.clone())?;
-        let recorrido = orden.recorrido;
-        if !recorrido.permite(origen, destino) {
-            return Err(ErrorNucleo::Conflicto(format!(
-                "una orden {} no puede pasar a {}",
-                origen.nombre().to_lowercase(),
-                destino.nombre().to_lowercase()
-            )));
-        }
-        // RF-57: la vuelta se paga antes de recoger. Hoy se marca pagada sin cobro real al
-        // crearla (**[PROVISIONAL] PI-112**, RN-03), así que esto solo salta si algún día queda
-        // pendiente.
-        if orden.tipo == TipoOrden::Devolucion
-            && destino == EstadoOrden::Recogida
-            && orden.pago_vuelta == "pendiente"
-        {
-            return Err(ErrorNucleo::Conflicto(
-                "la devolución no se recoge hasta que esté pagado el envío de vuelta".into(),
-            ));
-        }
-        repo::cambiar_estado(&mut tx, id, destino.como_texto(), actor.usuario_id).await?;
-        repo::apuntar_evento(
+        transiciones::aplicar_cambio(
             &mut tx,
-            id,
-            destino.como_texto(),
+            &fila,
+            destino,
+            nota,
             Some(actor.usuario_id),
-            nota.as_deref(),
-        )
-        .await?;
-        let departamento = interfaz::id_de_departamento(&mut tx, DEPARTAMENTO_ENVIOS).await?;
-        auditoria::registrar(
-            &mut tx,
-            &Apunte::new(CODIGO, Accion::Modificacion, ENTIDAD_ORDEN)
-                .con_usuario(actor.usuario_id)
-                .con_entidad_id(id)
-                .con_departamento(departamento)
-                .con_antes(json!({ "estado": origen.como_texto() }))
-                .con_despues(json!({ "estado": destino.como_texto(), "nota": nota })),
-        )
-        .await?;
-
-        // Aviso para el Marketplace (HU-20, [PROVISIONAL] PI-122): él decide si avisa al
-        // comprador. Sin cuenta, el comprador consulta el seguimiento con su número de pedido.
-        avisos::apuntar(
-            &mut tx,
-            avisos::ORDEN_ESTADO_CAMBIADO,
-            &avisos::DatosAviso {
-                tipo: orden.tipo,
-                orden_id: id,
-                orden_codigo: &fila.codigo,
-                pedido_id: fila.pedido_id,
-                pedido_codigo: &fila.pedido_codigo,
-                cliente_usuario_id: fila.cliente_usuario_id,
-                recorrido,
-                estado: destino,
-                anterior: Some(origen),
-                plazo_entrega: fila.plazo_entrega,
-            },
+            OrigenCambio::Panel,
         )
         .await?;
 

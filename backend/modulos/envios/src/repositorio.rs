@@ -35,6 +35,7 @@ pub struct FilaOrden {
     pub localidad: String,
     pub provincia: String,
     pub pais: String,
+    pub direccion_destino_id: Option<u64>,
     pub plazo_entrega: NaiveDate,
     pub estado: String,
     pub creado_en: DateTime<Utc>,
@@ -44,8 +45,8 @@ pub struct FilaOrden {
 const SELECT_ORDEN: &str = "SELECT id, codigo, CAST(tipo AS CHAR) AS tipo, orden_origen_id, \
      motivo, CAST(pago_vuelta AS CHAR) AS pago_vuelta, pedido_id, pedido_codigo, cliente_usuario_id, \
      CAST(origen AS CHAR) AS origen, almacen_id, unidades, destinatario, linea1, linea2, \
-     codigo_postal, localidad, provincia, pais, plazo_entrega, CAST(estado AS CHAR) AS estado, \
-     creado_en, actualizado_en FROM envios_orden";
+     codigo_postal, localidad, provincia, pais, direccion_destino_id, plazo_entrega, \
+     CAST(estado AS CHAR) AS estado, creado_en, actualizado_en FROM envios_orden";
 
 /// Datos de una orden nueva ya comprobados.
 #[derive(Debug, Clone)]
@@ -279,7 +280,7 @@ pub async fn cambiar_estado(
     conexion: &mut MySqlConnection,
     id: u64,
     estado: &str,
-    actualizado_por: u64,
+    actualizado_por: Option<u64>,
 ) -> Resultado<()> {
     sqlx::query(
         "UPDATE envios_orden SET estado = ?, actualizado_en = UTC_TIMESTAMP(3), \
@@ -314,15 +315,17 @@ pub async fn apuntar_evento(
     orden_id: u64,
     estado: &str,
     usuario_id: Option<u64>,
+    origen: &str,
     nota: Option<&str>,
 ) -> Resultado<u64> {
     let r = sqlx::query(
-        "INSERT INTO envios_orden_evento (orden_id, estado, momento, usuario_id, nota) \
-         VALUES (?, ?, UTC_TIMESTAMP(3), ?, ?)",
+        "INSERT INTO envios_orden_evento (orden_id, estado, momento, usuario_id, origen, nota) \
+         VALUES (?, ?, UTC_TIMESTAMP(3), ?, ?, ?)",
     )
     .bind(orden_id)
     .bind(estado)
     .bind(usuario_id)
+    .bind(origen)
     .bind(nota)
     .execute(conexion)
     .await?;
@@ -506,4 +509,270 @@ pub async fn avisos_sin_entregar(conexion: &mut MySqlConnection) -> Resultado<u6
             .fetch_one(conexion)
             .await?;
     Ok(u64::try_from(n).unwrap_or(0))
+}
+
+// ---------------------------------------------------------------------------------------------
+// Envíos y paquetes de cada orden (RF-20, RF-21, ADR-0023)
+
+/// Tipos de paquete de alta con su peso máximo.
+pub async fn tipos_paquete(
+    conexion: &mut MySqlConnection,
+) -> Resultado<Vec<crate::dominio::TipoPaquete>> {
+    let filas: Vec<(u64, Option<u32>)> = sqlx::query_as(
+        "SELECT id, peso_max_g FROM envios_tipo_paquete WHERE estado = 'alta' ORDER BY id",
+    )
+    .fetch_all(conexion)
+    .await?;
+    Ok(filas
+        .into_iter()
+        .filter_map(|(id, peso)| {
+            peso.map(|peso_max_g| crate::dominio::TipoPaquete { id, peso_max_g })
+        })
+        .collect())
+}
+
+/// Datos de un envío nuevo de una orden.
+#[derive(Debug, Clone)]
+pub struct DatosEnvio<'a> {
+    pub orden_id: u64,
+    pub codigo_seguimiento: &'a str,
+    pub etiqueta: &'a str,
+    pub pedido_id: u64,
+    pub remitente_nombre: &'a str,
+    pub destinatario_nombre: &'a str,
+    pub direccion_destino_id: Option<u64>,
+    pub estado: &'a str,
+    pub fecha_estimada: NaiveDate,
+}
+
+/// Crea el envío de una orden. Devuelve su id.
+pub async fn crear_envio(
+    conexion: &mut MySqlConnection,
+    datos: &DatosEnvio<'_>,
+    creado_por: Option<u64>,
+) -> Resultado<u64> {
+    let r = sqlx::query(
+        "INSERT INTO envios_envio (codigo_seguimiento, orden_id, etiqueta, pedido_id, \
+         remitente_nombre, destinatario_nombre, direccion_destino_id, moneda, estado_codigo, \
+         fecha_estimada, creado_en, creado_por) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'EUR', ?, ?, UTC_TIMESTAMP(3), ?)",
+    )
+    .bind(datos.codigo_seguimiento)
+    .bind(datos.orden_id)
+    .bind(datos.etiqueta)
+    .bind(datos.pedido_id)
+    .bind(datos.remitente_nombre)
+    .bind(datos.destinatario_nombre)
+    .bind(datos.direccion_destino_id)
+    .bind(datos.estado)
+    .bind(datos.fecha_estimada)
+    .bind(creado_por)
+    .execute(conexion)
+    .await?;
+    Ok(r.last_insert_id())
+}
+
+/// Crea un paquete de un envío. Devuelve su id.
+#[allow(clippy::too_many_arguments)]
+pub async fn crear_paquete(
+    conexion: &mut MySqlConnection,
+    envio_id: u64,
+    codigo_qr: &str,
+    tipo_paquete_id: u64,
+    peso_g: u32,
+    estado: &str,
+    almacen_id: Option<u64>,
+    creado_por: Option<u64>,
+) -> Resultado<u64> {
+    let r = sqlx::query(
+        "INSERT INTO envios_paquete (envio_id, codigo_qr, tipo_paquete_id, peso_g, estado_codigo, \
+         almacen_id, creado_en, creado_por) VALUES (?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(3), ?)",
+    )
+    .bind(envio_id)
+    .bind(codigo_qr)
+    .bind(tipo_paquete_id)
+    .bind(peso_g)
+    .bind(estado)
+    .bind(almacen_id)
+    .bind(creado_por)
+    .execute(conexion)
+    .await?;
+    Ok(r.last_insert_id())
+}
+
+/// Envío de una orden, si lo tiene: `(id, pedido_id)`.
+pub async fn envio_de_orden(
+    conexion: &mut MySqlConnection,
+    orden_id: u64,
+) -> Resultado<Option<(u64, Option<u64>)>> {
+    Ok(
+        sqlx::query_as("SELECT id, pedido_id FROM envios_envio WHERE orden_id = ?")
+            .bind(orden_id)
+            .fetch_optional(conexion)
+            .await?,
+    )
+}
+
+/// Peso total de los paquetes de una orden, si tiene alguno con peso.
+pub async fn peso_de_orden(
+    conexion: &mut MySqlConnection,
+    orden_id: u64,
+) -> Resultado<Option<u32>> {
+    let (peso,): (Option<i64>,) = sqlx::query_as(
+        "SELECT CAST(SUM(p.peso_g) AS SIGNED) FROM envios_paquete p \
+         JOIN envios_envio e ON e.id = p.envio_id WHERE e.orden_id = ?",
+    )
+    .bind(orden_id)
+    .fetch_one(conexion)
+    .await?;
+    Ok(peso.and_then(|p| u32::try_from(p).ok()))
+}
+
+/// Pasa el envío de una orden y sus paquetes al estado de la orden y apunta un evento de
+/// trazabilidad por paquete (RF-25). Con `entregado`, guarda la hora de entrega del envío.
+pub async fn sincronizar_envio(
+    conexion: &mut MySqlConnection,
+    orden_id: u64,
+    estado: &str,
+    origen: &str,
+    usuario_id: Option<u64>,
+    nota: Option<&str>,
+) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE envios_envio SET estado_codigo = ?, \
+         entregado_en = IF(? = 'entregada', UTC_TIMESTAMP(3), entregado_en), \
+         actualizado_en = UTC_TIMESTAMP(3), actualizado_por = ? WHERE orden_id = ?",
+    )
+    .bind(estado)
+    .bind(estado)
+    .bind(usuario_id)
+    .bind(orden_id)
+    .execute(&mut *conexion)
+    .await?;
+    sqlx::query(
+        "UPDATE envios_paquete p JOIN envios_envio e ON e.id = p.envio_id \
+         SET p.estado_codigo = ?, \
+             p.almacen_id = IF(? IN ('en_transito', 'en_reparto', 'entregada'), NULL, p.almacen_id), \
+             p.actualizado_en = UTC_TIMESTAMP(3), p.actualizado_por = ? \
+         WHERE e.orden_id = ?",
+    )
+    .bind(estado)
+    .bind(estado)
+    .bind(usuario_id)
+    .bind(orden_id)
+    .execute(&mut *conexion)
+    .await?;
+    sqlx::query(
+        "INSERT INTO envios_evento (paquete_id, estado_codigo, momento, origen, usuario_id, observaciones) \
+         SELECT p.id, ?, UTC_TIMESTAMP(3), ?, ?, ? FROM envios_paquete p \
+         JOIN envios_envio e ON e.id = p.envio_id WHERE e.orden_id = ?",
+    )
+    .bind(estado)
+    .bind(origen)
+    .bind(usuario_id)
+    .bind(nota)
+    .bind(orden_id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+/// Marca como preparados los paquetes de una orden que aún no lo estaban. Devuelve cuántos.
+pub async fn marcar_preparada(conexion: &mut MySqlConnection, orden_id: u64) -> Resultado<u64> {
+    let r = sqlx::query(
+        "UPDATE envios_paquete p JOIN envios_envio e ON e.id = p.envio_id \
+         SET p.preparado_en = UTC_TIMESTAMP(3), p.actualizado_en = UTC_TIMESTAMP(3) \
+         WHERE e.orden_id = ? AND p.preparado_en IS NULL",
+    )
+    .bind(orden_id)
+    .execute(conexion)
+    .await?;
+    Ok(r.rows_affected())
+}
+
+/// Paquete preparado que espera ruta.
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct FilaPaqueteListo {
+    pub paquete_id: u64,
+    pub envio_id: u64,
+    pub orden_id: u64,
+    pub codigo_qr: String,
+    pub peso_g: Option<u32>,
+    pub caracteristicas: Option<String>,
+    pub preparado_en: DateTime<Utc>,
+}
+
+/// Paquetes preparados de las órdenes que salen de un almacén y aún no tienen ruta: su orden
+/// sigue en preparación (al planificar pasa a «en tránsito», ADR-0023).
+pub async fn paquetes_listos(
+    conexion: &mut MySqlConnection,
+    almacen_id: u64,
+) -> Resultado<Vec<FilaPaqueteListo>> {
+    Ok(sqlx::query_as::<_, FilaPaqueteListo>(
+        "SELECT p.id AS paquete_id, p.envio_id, o.id AS orden_id, p.codigo_qr, p.peso_g, \
+                CAST(p.caracteristicas AS CHAR) AS caracteristicas, p.preparado_en \
+         FROM envios_paquete p \
+         JOIN envios_envio e ON e.id = p.envio_id \
+         JOIN envios_orden o ON o.id = e.orden_id \
+         WHERE o.almacen_id = ? AND o.estado = 'en_preparacion' AND p.preparado_en IS NOT NULL \
+         ORDER BY p.preparado_en, p.id",
+    )
+    .bind(almacen_id)
+    .fetch_all(conexion)
+    .await?)
+}
+
+/// Apunta una cancelación (RN-10, RF-74).
+#[allow(clippy::too_many_arguments)]
+pub async fn apuntar_cancelacion(
+    conexion: &mut MySqlConnection,
+    envio_id: Option<u64>,
+    pedido_id: u64,
+    solicitada_por: u64,
+    estado_al_cancelar: &str,
+    durante_reparto: bool,
+    motivo: Option<&str>,
+) -> Resultado<u64> {
+    let r = sqlx::query(
+        "INSERT INTO envios_cancelacion (envio_id, pedido_id, solicitada_por, momento, \
+         estado_al_cancelar, durante_reparto, motivo, creado_en, creado_por) \
+         VALUES (?, ?, ?, UTC_TIMESTAMP(3), ?, ?, ?, UTC_TIMESTAMP(3), ?)",
+    )
+    .bind(envio_id)
+    .bind(pedido_id)
+    .bind(solicitada_por)
+    .bind(estado_al_cancelar)
+    .bind(durante_reparto)
+    .bind(motivo)
+    .bind(solicitada_por)
+    .execute(conexion)
+    .await?;
+    Ok(r.last_insert_id())
+}
+
+/// Vuelve a dejar en el almacén los paquetes de una orden y, si se canceló en reparto, apunta la
+/// hora de vuelta (RN-10). Devuelve cuántos paquetes entraron.
+pub async fn registrar_entrada_almacen(
+    conexion: &mut MySqlConnection,
+    orden_id: u64,
+    almacen_id: u64,
+) -> Resultado<u64> {
+    let r = sqlx::query(
+        "UPDATE envios_paquete p JOIN envios_envio e ON e.id = p.envio_id \
+         SET p.almacen_id = ?, p.actualizado_en = UTC_TIMESTAMP(3) \
+         WHERE e.orden_id = ? AND p.punto_id IS NULL",
+    )
+    .bind(almacen_id)
+    .bind(orden_id)
+    .execute(&mut *conexion)
+    .await?;
+    sqlx::query(
+        "UPDATE envios_cancelacion c JOIN envios_envio e ON e.id = c.envio_id \
+         SET c.retorno_almacen_en = UTC_TIMESTAMP(3), c.actualizado_en = UTC_TIMESTAMP(3) \
+         WHERE e.orden_id = ? AND c.durante_reparto AND c.retorno_almacen_en IS NULL",
+    )
+    .bind(orden_id)
+    .execute(conexion)
+    .await?;
+    Ok(r.rows_affected())
 }
