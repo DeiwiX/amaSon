@@ -1,0 +1,12 @@
+.ok { margin: 0; padding: 10px 14px; border-radius: 10px; background: #e3f5e9; color: #1d6b3a; }
+td.desc { min-width: 260px; }
+.aviso { display: block; margin-top: 4px; font-size: 12px; color: #9a4b00; }
+td.valor { width: 220px; }
+td.valor .field input, td.valor .field textarea { width: 100%; box-sizing: border-box; }
+td.cambio { white-space: nowrap; color: var(--text-2); font-size: 12px; }
+td.acciones { white-space: nowrap; text-align: right; }
+td.acciones .primary { height: 34px; padding: 0 12px; font-size: 13px; }
+td.acciones .ghost { margin-left: 6px; }
+tr.sucio td { background: #fffaf2; }
+.check { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--text); }
+.check input { width: 18px; height: 18px; }

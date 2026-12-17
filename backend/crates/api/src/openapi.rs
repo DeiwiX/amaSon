@@ -306,6 +306,15 @@ impl Modify for Seguridad {
         reparto::registrar_intento,
         reparto::mis_rutas,
         reparto::seguimiento,
+        reparto::anadir_parada,
+        reparto::mover_parada,
+        reparto::listar_decisiones,
+        reparto::aceptar_decision,
+        reparto::posponer_decision,
+        reparto::listar_alertas,
+        reparto::ver_alerta,
+        reparto::cerrar_alerta,
+        reparto::registrar_posicion,
         facturacion::listar_facturas,
         facturacion::emitir_factura,
         facturacion::cerrar_periodos,
@@ -352,7 +361,7 @@ impl Modify for Seguridad {
         (name = "facturacion", description = "Facturación: facturas emitidas al pagar o a mes vencido, sin validación (PI-66), albaranes, cobros, reembolsos, rectificativas, condiciones de cobro, reclamaciones y «Mis facturas» (propuesta, ADR-0010)"),
         (name = "rrhh", description = "Recursos humanos: fichas de empleado, horarios, vacaciones y ausencias, y contratos y nóminas archivados [PROVISIONAL · PI-112] (propuesta, ADR-0010)"),
         (name = "flota", description = "Flota: vehículos, talleres, mantenimiento con aviso de revisión e ITV (RF-137) y asignación a repartidores (RF-36) (propuesta, ADR-0010)"),
-        (name = "reparto", description = "Reparto: zonas, planificación del día, rutas y paradas, intentos de entrega y seguimiento del cliente con sesión (ADR-0023) (propuesta, ADR-0010)")
+        (name = "reparto", description = "Reparto: zonas, planificación del día, rutas y paradas, intentos de entrega, seguimiento del cliente con sesión, paradas a mano, decisiones, alertas y posiciones (ADR-0023) (propuesta, ADR-0010)")
     )
 )]
 pub struct DocApi;

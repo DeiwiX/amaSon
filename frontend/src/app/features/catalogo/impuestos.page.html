@@ -1,0 +1,116 @@
+@if (!viewport.mobile()) { <app-side-nav (logout)="logout()" /> }
+<div class="content">
+  @if (!viewport.mobile()) { <app-barra-superior (salir)="logout()" /> }
+  <header>
+    @if (viewport.mobile()) { <a class="back" routerLink="/panel" aria-label="Volver al panel"><app-icon name="back" [size]="20" /></a> }
+    <div class="grow">
+      <h1>{{ t('impuestos.titulo') }}</h1>
+      <p>{{ t('impuestos.subtitulo') }}</p>
+    </div>
+    @if (puedeGestionar && !creando()) {
+      <button type="button" class="primary" (click)="abrirNuevo()"><app-icon name="plus" [size]="16" /> {{ t('impuestos.nuevo') }}</button>
+    }
+  </header>
+
+  <main>
+    @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+    @if (ok(); as o) { <p class="ok" role="status">{{ o }}</p> }
+
+    @if (creando()) {
+      <section class="card anim-fade-up" aria-labelledby="nuevo-h">
+        <h2 id="nuevo-h">{{ t('impuestos.nuevo') }}</h2>
+        <form class="alta" (submit)="$event.preventDefault(); crear()">
+          <label class="field" [class.invalid]="erroresNuevo()['codigo']">{{ t('impuestos.col_codigo') }}
+            <input type="text" required maxlength="20" [placeholder]="t('impuestos.ayuda_codigo')" [value]="nuevo().codigo" (input)="campo('codigo', $any($event.target).value)">
+            @if (erroresNuevo()['codigo']; as e) { <span class="err">{{ e }}</span> }
+          </label>
+          <label class="field" [class.invalid]="erroresNuevo()['nombre']">{{ t('impuestos.col_nombre') }}
+            <input type="text" required maxlength="60" [value]="nuevo().nombre" (input)="campo('nombre', $any($event.target).value)">
+            @if (erroresNuevo()['nombre']; as e) { <span class="err">{{ e }}</span> }
+          </label>
+          <label class="field" [class.invalid]="erroresNuevo()['porcentaje']">{{ t('impuestos.col_porcentaje') }}
+            <input type="text" inputmode="decimal" required [value]="nuevo().porcentaje" (input)="campo('porcentaje', $any($event.target).value)">
+            @if (erroresNuevo()['porcentaje']; as e) { <span class="err">{{ e }}</span> }
+          </label>
+          <label class="field" [class.invalid]="erroresNuevo()['vigente_desde']">{{ t('impuestos.col_desde') }}
+            <input type="date" required [value]="nuevo().vigente_desde" (input)="campo('vigente_desde', $any($event.target).value)">
+            @if (erroresNuevo()['vigente_desde']; as e) { <span class="err">{{ e }}</span> }
+          </label>
+          <label class="field" [class.invalid]="erroresNuevo()['vigente_hasta']">{{ t('impuestos.col_hasta') }}
+            <input type="date" [value]="nuevo().vigente_hasta" (input)="campo('vigente_hasta', $any($event.target).value)">
+            @if (erroresNuevo()['vigente_hasta']; as e) { <span class="err">{{ e }}</span> }
+          </label>
+          <div class="botones">
+            <button type="submit" class="primary" [disabled]="ocupado()">{{ t('impuestos.guardar') }}</button>
+            <button type="button" class="ghost" (click)="creando.set(false)">{{ t('impuestos.cancelar') }}</button>
+          </div>
+          @if (erroresNuevo()['_']; as e) { <p class="error" role="alert">{{ e }}</p> }
+        </form>
+      </section>
+    }
+
+    <section class="card anim-fade-up" aria-labelledby="imp-h" [attr.aria-busy]="loading()">
+      <div class="cabecera">
+        <h2 id="imp-h">{{ tipos().length }} {{ t('impuestos.total') }}</h2>
+        <label class="check"><input type="checkbox" [checked]="soloVigentes()" (change)="filtrar($any($event.target).checked)"> {{ t('impuestos.solo_vigentes') }}</label>
+      </div>
+      @if (!puedeGestionar) { <p class="note">{{ t('impuestos.solo_lectura') }}</p> }
+      @if (errorFila(); as e) { <p class="error" role="alert">{{ e }}</p> }
+      @if (!loading() && !tipos().length) {
+        <p class="empty">{{ t('impuestos.vacio') }}</p>
+      } @else {
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>{{ t('impuestos.col_codigo') }}</th><th>{{ t('impuestos.col_nombre') }}</th><th class="num">{{ t('impuestos.col_porcentaje') }}</th>
+                <th>{{ t('impuestos.col_desde') }}</th><th>{{ t('impuestos.col_hasta') }}</th><th>{{ t('impuestos.col_estado') }}</th>
+                @if (puedeGestionar) { <th></th> }
+              </tr>
+            </thead>
+            <tbody>
+              @for (f of filas(); track f.t.id) {
+                @let e = editando();
+                @if (e && e.id === f.t.id) {
+                  <tr class="editando">
+                    <td class="mono">{{ f.t.codigo }}</td>
+                    <td><div class="field"><input type="text" maxlength="60" [attr.aria-label]="t('impuestos.col_nombre')" [value]="e.nombre" (input)="campoEdicion('nombre', $any($event.target).value)"></div></td>
+                    <td class="num" [title]="t('impuestos.ayuda_porcentaje')">{{ pct(f.t.porcentaje) }}</td>
+                    <td>{{ fecha(f.t.vigente_desde) }}</td>
+                    <td>
+                      <div class="field"><input type="date" [attr.aria-label]="t('impuestos.col_hasta')" [value]="e.vigente_hasta" (input)="campoEdicion('vigente_hasta', $any($event.target).value)"></div>
+                      @if (e.vigente_hasta) { <button type="button" class="enlace" (click)="campoEdicion('vigente_hasta', '')">{{ t('impuestos.quitar_fin') }}</button> }
+                    </td>
+                    <td><span [class]="'st ' + f.estado">{{ estadoTexto(f.estado) }}</span></td>
+                    <td class="acciones">
+                      <button type="button" class="primary" [disabled]="ocupado()" (click)="guardarEdicion(f.t)">{{ t('impuestos.guardar') }}</button>
+                      <button type="button" class="ghost" (click)="editando.set(null)">{{ t('impuestos.cancelar') }}</button>
+                    </td>
+                  </tr>
+                  <tr class="ayuda"><td colspan="7" class="note">{{ t('impuestos.ayuda_porcentaje') }}</td></tr>
+                } @else {
+                  <tr>
+                    <td class="mono">{{ f.t.codigo }}</td>
+                    <td>{{ f.t.nombre }}</td>
+                    <td class="num">{{ pct(f.t.porcentaje) }}</td>
+                    <td>{{ fecha(f.t.vigente_desde) }}</td>
+                    <td>{{ f.t.vigente_hasta ? fecha(f.t.vigente_hasta) : t('impuestos.sin_fin') }}</td>
+                    <td><span [class]="'st ' + f.estado">{{ estadoTexto(f.estado) }}</span></td>
+                    @if (puedeGestionar) {
+                      <td class="acciones">
+                        <button type="button" class="ghost" (click)="editar(f.t)">{{ t('impuestos.modificar') }}</button>
+                        @if (f.cerrable) {
+                          <button type="button" class="ghost danger" [title]="t('impuestos.cerrar_hoy_ayuda')" [disabled]="ocupado()" (click)="cerrarHoy(f.t)">{{ t('impuestos.cerrar_hoy') }}</button>
+                        }
+                      </td>
+                    }
+                  </tr>
+                }
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+  </main>
+</div>

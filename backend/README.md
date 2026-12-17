@@ -382,8 +382,17 @@ entregado vuelve al centro con incidencia; lo recogido y lo cancelado entra en e
 cambio sube la versión de la ruta y recalcula las horas pendientes. Al oír
 `envios.orden_cancelada` en el bus, el servidor anula la parada y avisa al repartidor con un aviso
 que debe confirmar (RF-55). **Seguimiento** (`/seguimiento/{numero}`, `reparto.mi_seguimiento_ver`):
-el comprador con sesión ve estado, paradas que quedan y hora estimada, sin posición (D-05). Se
-activa con `AMASON_MODULOS=ident,docs,terceros,puntos,notif,rrhh,flota,catalogo,almacen,pedidos,envios,reparto`.
+el comprador con sesión ve estado, paradas que quedan y hora estimada, sin posición (D-05).
+**Envíos a mitad de ruta** (§2.4 del plan; `reparto::interfaz::insertar_orden`, que usará el
+simulador): la orden lista entra en la ruta en marcha que menos se alarga; si queda fuera de ruta en
+todas (otra zona, o más de `reparto.fuera_ruta_pct` % o `reparto.fuera_ruta_km` km, PI-108) o no hay
+rutas, queda una **decisión** pendiente (`/decisiones`, aceptar en una ruta aunque quede fuera de
+ruta, RN-25, o posponer). A mano: `POST /rutas/{id}/paradas` y `PATCH /paradas/{id}` (mover),
+avisando al repartidor (PI-107). **Alertas** (`/alertas`, `reparto.alertas_gestionar`): desvío
+respecto al tramo que toca de más de `reparto.alerta_desvio_km` km (1, provisional, PI-36), una por
+episodio, y paradas fuera de ruta; avisan a quien tiene ese permiso en Logística (PI-38).
+**Posiciones** (`POST /posiciones`): las del móvil del repartidor de su ruta en curso, preparadas
+para el GPS (PI-33) y provisionales por PI-112. Se activa con `AMASON_MODULOS=ident,docs,terceros,puntos,notif,rrhh,flota,catalogo,almacen,pedidos,envios,reparto`.
 
 El módulo `facturacion` (RF-07, RF-71, RF-122, RF-123, PI-66, PI-102 a PI-104) lleva albaranes,
 facturas y cobros en `/api/v1/facturacion`. Según lo decidido por el Product Owner el 16 dic 2026

@@ -18046,6 +18046,482 @@
         ]
       }
     },
+    "/api/v1/reparto/alertas": {
+      "get": {
+        "tags": [
+          "reparto"
+        ],
+        "summary": "Alertas de las rutas, las abiertas primero (permiso `reparto.alertas_gestionar`).",
+        "operationId": "listar_alertas",
+        "parameters": [
+          {
+            "name": "estado",
+            "in": "query",
+            "description": "`abierta`, `vista` o `cerrada`; sin él, todas (las 200 más recientes).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Alertas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AlertaApi"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Estado no válido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/reparto/alertas/{id}/cerrar": {
+      "post": {
+        "tags": [
+          "reparto"
+        ],
+        "summary": "Cierra una alerta: el siguiente desvío abrirá otra (permiso `reparto.alertas_gestionar`).",
+        "operationId": "cerrar_alerta",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la alerta",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Alerta cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertaApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya está cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/reparto/alertas/{id}/ver": {
+      "post": {
+        "tags": [
+          "reparto"
+        ],
+        "summary": "Marca una alerta como vista (permiso `reparto.alertas_gestionar`).",
+        "operationId": "ver_alerta",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la alerta",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Alerta vista",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertaApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya está cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/reparto/decisiones": {
+      "get": {
+        "tags": [
+          "reparto"
+        ],
+        "summary": "Decisiones pendientes (o todas) (permiso `reparto.rutas_ver`).",
+        "operationId": "listar_decisiones",
+        "parameters": [
+          {
+            "name": "todas",
+            "in": "query",
+            "description": "`true` para ver también las resueltas (las 200 más recientes).",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Decisiones",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DecisionApi"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/reparto/decisiones/{id}/aceptar": {
+      "post": {
+        "tags": [
+          "reparto"
+        ],
+        "summary": "Acepta un envío pendiente en una ruta, aunque quede fuera de ruta (permiso\n`reparto.rutas_modificar`, RN-25).",
+        "operationId": "aceptar_decision",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la decisión",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AceptarDecisionApi"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Envío metido en la ruta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParadaAnadidaApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya está resuelta, la ruta está cerrada o la orden ya no está lista",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Falta la ruta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/reparto/decisiones/{id}/posponer": {
+      "post": {
+        "tags": [
+          "reparto"
+        ],
+        "summary": "Pasa un envío pendiente al día siguiente (permiso `reparto.rutas_modificar`).",
+        "operationId": "posponer_decision",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la decisión",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Pospuesta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya está resuelta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/reparto/mis-rutas": {
       "get": {
         "tags": [
@@ -18089,6 +18565,106 @@
           },
           "404": {
             "description": "La cuenta no está enlazada a ninguna ficha",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/reparto/paradas/{id}": {
+      "patch": {
+        "tags": [
+          "reparto"
+        ],
+        "summary": "Mueve una parada pendiente a otra posición de su ruta y avisa al repartidor (permiso\n`reparto.rutas_modificar`, RF-132, PI-107).",
+        "operationId": "mover_parada",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la parada",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoverParadaApi"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Ruta al día",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RutaApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "La parada no está pendiente o la ruta está cerrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Posición no válida",
             "content": {
               "application/json": {
                 "schema": {
@@ -18268,6 +18844,95 @@
           },
           "422": {
             "description": "Fecha no válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/reparto/posiciones": {
+      "post": {
+        "tags": [
+          "reparto"
+        ],
+        "summary": "Posición del móvil del repartidor de una ruta en curso (permiso\n`reparto.mis_entregas_registrar`, solo su ruta). Preparado para el GPS del móvil (PI-33); hoy\nlo usa el simulador por la interfaz [PROVISIONAL · PI-112].",
+        "operationId": "registrar_posicion",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PosicionApi"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Posición registrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PosicionRegistradaApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso o no es su ruta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe la ruta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "La ruta no está en curso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
             "content": {
               "application/json": {
                 "schema": {
@@ -18571,6 +19236,106 @@
           },
           "409": {
             "description": "No está planificada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/reparto/rutas/{id}/paradas": {
+      "post": {
+        "tags": [
+          "reparto"
+        ],
+        "summary": "Añade a mano la parada de una orden lista (o por recoger) a una ruta planificada o en curso,\nen el hueco que menos la alarga (permiso `reparto.rutas_modificar`, RF-132). Si queda fuera\nde ruta se avisa sin impedirlo (RN-25).",
+        "operationId": "anadir_parada",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la ruta",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NuevaParadaApi"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Parada añadida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ParadaAnadidaApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe la ruta o la orden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "La ruta está cerrada o la orden no está lista",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
             "content": {
               "application/json": {
                 "schema": {
@@ -22560,6 +23325,19 @@
           "bloquear"
         ]
       },
+      "AceptarDecisionApi": {
+        "type": "object",
+        "description": "Ruta en la que se acepta un envío pendiente.",
+        "properties": {
+          "ruta_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Sin ella, la ruta propuesta."
+          }
+        }
+      },
       "AdjuntoApi": {
         "type": "object",
         "description": "Fichero adjunto a un correo.",
@@ -22666,39 +23444,21 @@
       },
       "AlertaApi": {
         "type": "object",
-        "description": "Alerta de existencias bajas.",
+        "description": "Alerta de una ruta.",
         "required": [
           "id",
-          "articulo_id",
-          "articulo_codigo",
-          "articulo_nombre",
-          "almacen_id",
-          "almacen_codigo",
+          "ruta_id",
+          "tipo",
           "momento",
-          "cantidad",
           "estado"
         ],
         "properties": {
-          "almacen_codigo": {
-            "type": "string"
-          },
-          "almacen_id": {
-            "type": "string"
-          },
-          "articulo_codigo": {
-            "type": "string"
-          },
-          "articulo_id": {
-            "type": "string"
-          },
-          "articulo_nombre": {
-            "type": "string"
-          },
           "atendida_en": {
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "format": "date-time"
           },
           "atendida_por": {
             "type": [
@@ -22706,22 +23466,31 @@
               "null"
             ]
           },
-          "cantidad": {
-            "type": "integer",
-            "format": "int32",
-            "description": "Existencias cuando saltó."
-          },
           "estado": {
             "type": "string",
-            "description": "`abierta` o `atendida`."
+            "description": "`abierta`, `vista` o `cerrada`."
           },
           "id": {
-            "type": "string",
-            "description": "Identificador, como texto."
+            "type": "string"
           },
           "momento": {
             "type": "string",
-            "description": "Cuándo saltó, en UTC (RFC 3339)."
+            "format": "date-time"
+          },
+          "ruta_id": {
+            "type": "string"
+          },
+          "tipo": {
+            "type": "string",
+            "description": "`desviacion` o `fuera_de_ruta`."
+          },
+          "valor": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Km de desvío (el máximo del episodio)."
           }
         }
       },
@@ -24081,6 +24850,64 @@
           "id": {
             "type": "string",
             "description": "Identificador, como texto."
+          }
+        }
+      },
+      "DecisionApi": {
+        "type": "object",
+        "description": "Envío que no cabe en ninguna ruta en marcha sin quedar fuera de ruta (RN-25, PI-108).",
+        "required": [
+          "id",
+          "orden_id",
+          "motivo",
+          "estado",
+          "creada_en"
+        ],
+        "properties": {
+          "coste_m": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "coste_pct": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "creada_en": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "estado": {
+            "type": "string",
+            "description": "`pendiente`, `aceptada` o `pospuesta`."
+          },
+          "id": {
+            "type": "string"
+          },
+          "motivo": {
+            "type": "string"
+          },
+          "orden_codigo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "orden_id": {
+            "type": "string"
+          },
+          "ruta_propuesta_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "La ruta que menos se alarga."
           }
         }
       },
@@ -26051,6 +26878,21 @@
           }
         }
       },
+      "MoverParadaApi": {
+        "type": "object",
+        "description": "Nueva posición de una parada pendiente en su ruta.",
+        "required": [
+          "orden"
+        ],
+        "properties": {
+          "orden": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Número de orden de otra parada pendiente de la misma ruta.",
+            "minimum": 0
+          }
+        }
+      },
       "MovimientoApi": {
         "type": "object",
         "description": "Movimiento de almacén.",
@@ -26162,6 +27004,18 @@
             "type": "integer",
             "format": "int64",
             "description": "Lo que se ha sumado o restado."
+          }
+        }
+      },
+      "NuevaParadaApi": {
+        "type": "object",
+        "description": "Orden que se añade a una ruta.",
+        "required": [
+          "orden_id"
+        ],
+        "properties": {
+          "orden_id": {
+            "type": "string"
           }
         }
       },
@@ -27574,6 +28428,22 @@
             "items": {
               "$ref": "#/components/schemas/DocumentoListado"
             }
+          }
+        }
+      },
+      "ParadaAnadidaApi": {
+        "type": "object",
+        "description": "Ruta tras añadir una parada; `fuera_de_ruta` si se avisa pero se permite (RN-25).",
+        "required": [
+          "ruta",
+          "fuera_de_ruta"
+        ],
+        "properties": {
+          "fuera_de_ruta": {
+            "type": "boolean"
+          },
+          "ruta": {
+            "$ref": "#/components/schemas/RutaApi"
           }
         }
       },
@@ -30880,6 +31750,48 @@
           }
         }
       },
+      "PosicionApi": {
+        "type": "object",
+        "description": "Posición del móvil del repartidor en su ruta en curso [PROVISIONAL · PI-112].",
+        "required": [
+          "ruta_id",
+          "latitud",
+          "longitud"
+        ],
+        "properties": {
+          "latitud": {
+            "type": "number",
+            "format": "double"
+          },
+          "longitud": {
+            "type": "number",
+            "format": "double"
+          },
+          "ruta_id": {
+            "type": "string"
+          },
+          "velocidad_kmh": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "PosicionRegistradaApi": {
+        "type": "object",
+        "description": "Resultado de registrar una posición.",
+        "properties": {
+          "alerta_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Alerta de desvío abierta por esta posición, si la hay."
+          }
+        }
+      },
       "PrioridadApi": {
         "type": "string",
         "description": "Urgencia del aviso. Las críticas se muestran en cuanto llegan (RNF-12).",
@@ -33019,7 +33931,7 @@
     },
     {
       "name": "reparto",
-      "description": "Reparto: zonas, planificación del día, rutas y paradas, intentos de entrega y seguimiento del cliente con sesión (ADR-0023) (propuesta, ADR-0010)"
+      "description": "Reparto: zonas, planificación del día, rutas y paradas, intentos de entrega, seguimiento del cliente con sesión, paradas a mano, decisiones, alertas y posiciones (ADR-0023) (propuesta, ADR-0010)"
     }
   ]
 }
