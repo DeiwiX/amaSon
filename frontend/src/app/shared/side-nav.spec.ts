@@ -38,9 +38,9 @@ describe('SideNav por rol', () => {
   });
 
   it('oculta lo que el servidor no tiene activo aunque el rol tenga permiso', async () => {
-    // El simulado declara activos ident, correo, envíos, reparto, rrhh, flota, facturación y compras; almacén aún no.
+    // El simulado declara activos ident, correo, envíos, reparto, rrhh, flota, facturación, almacén y compras; catálogo aún no.
     const { items } = await menuFor('ernesto.cazzo@amason.es');
-    expect(items).not.toContain('Almacén');
+    expect(items).not.toContain('Impuestos');
     expect(items).toContain('Compras');
     expect(items).toContain('Facturación');
     expect(items).toContain('Flota');

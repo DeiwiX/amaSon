@@ -81,5 +81,11 @@ que se construya ahora tiene que servir entonces.
 - Quedan fuera: delegaciones y camión troncal, GPS real (RF-40), DNI y firma (RF-52), mensajes entre
   cliente y repartidor (RF-130, RF-131), pausas cronometradas (PI-37) y efectividad del reparto
   (RF-39).
+- Al implementar el simulador (PR 6 del plan, 17 dic 2026) se precisó: solo mueve las rutas que
+  planificó el propio sistema (`creado_por` nulo), porque una ruta planificada a mano puede llevar
+  pedidos anteriores de la demo (D-08); y cada ruta guarda desde dónde se inició
+  (`reparto_ruta.iniciada_desde`: panel, app del repartidor o sistema) para no registrar resultados
+  en las que inició el repartidor. A x>1, la hora de planificación se cuenta desde la orden lista más
+  antigua, así que un reinicio del servidor no retrasa el plan.
 - Se implementa por fases (requisitos, modelo de datos, `envios`, `reparto`, simulador y frontend).
   Antes hay que fusionar la PR 100, que aporta envíos y paquetes.

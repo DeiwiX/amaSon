@@ -12,7 +12,7 @@ import { MockTerceros } from './mock-terceros';
 
 /**
  * Compras a proveedores simuladas con el contrato del módulo `compras` del backend Rust
- * (/compras/pedidos, /recepciones, /facturas, /pagos, /iva, /reposicion) y, para elegir destino,
+ * (/compras/pedidos, /recepciones, /facturas, /pagos, /iva, /reposicion); el destino se elige con
  * /almacen/almacenes. Reglas como en el servidor: estados, recepción sin pasarse de lo pedido,
  * desglose de IVA que cuadra con el total y pagos que no superan lo pendiente. Datos FICTICIOS
  * (RF-06), en memoria: se pierden al recargar.
@@ -20,11 +20,8 @@ import { MockTerceros } from './mock-terceros';
 
 const EUR = (centimos: number): Importe => ({ centimos, moneda: 'EUR' });
 
-/** Almacenes simulados (`/almacen/almacenes`). */
-const ALMACENES = [
-  { id: '1', codigo: 'ALM-MLG-01', nombre: 'Centro logístico de Málaga', estado: 'alta' },
-  { id: '2', codigo: 'ALM-SEV-01', nombre: 'Almacén de Sevilla', estado: 'alta' },
-];
+/** Almacén destino: el mismo del simulado de `almacen` (que sirve `/almacen/almacenes`). */
+const ALMACENES = [{ id: '1', codigo: 'ALM-01', nombre: 'Centro logístico', estado: 'alta' }];
 
 /** Qué proveedor sirve cada artículo y a qué precio (proveedor preferente primero; PI-99). */
 const CONDICIONES: { articulo: string; proveedor: string; precio: number }[] = [
@@ -100,9 +97,6 @@ export class MockCompras {
   }
 
   handle(method: string, route: string, q: URLSearchParams, body: unknown, perms: string[], userId: string): MockResult | null {
-    if (method === 'GET' && route === '/almacen/almacenes') {
-      return { status: 200, body: { datos: ALMACENES, pagina: 1, tam: 200, total: ALMACENES.length } };
-    }
     if (!route.startsWith('/compras/')) return null;
     const puede = (p: string) => perms.includes(`compras.${p}`);
     const prohibido = () => problem(403, 'No tienes permiso para esta acción', 'prohibido');

@@ -1,0 +1,172 @@
+@if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+@if (notice()) { <p class="ok" role="status">{{ notice() }}</p> }
+
+<ng-template #formAlmacen>
+  <form class="alm-form" (submit)="$event.preventDefault(); guardar()" novalidate>
+    <fieldset [disabled]="busy()">
+      <div class="dos">
+        <label class="field" [class.invalid]="bad('codigo')">{{ t('almacenes.codigo') }}
+          <input id="alm-a-codigo" maxlength="20" [value]="form().codigo" [disabled]="!!ficha()" (input)="setCampo('codigo', $any($event.target).value)">
+          @if (!ficha()) { <span class="sub">{{ t('almacenes.codigo_ayuda') }}</span> }
+        </label>
+        <label class="field" [class.invalid]="bad('nombre')">{{ t('almacenes.nombre') }}
+          <input id="alm-a-nombre" maxlength="100" [value]="form().nombre" (input)="setCampo('nombre', $any($event.target).value)">
+        </label>
+      </div>
+      <label class="field" [class.invalid]="bad('linea1')">{{ t('almacenes.linea1') }}
+        <input id="alm-a-linea1" [value]="form().direccion.linea1" (input)="setDir('linea1', $any($event.target).value)">
+      </label>
+      <label class="field">{{ t('almacenes.linea2') }}
+        <input id="alm-a-linea2" [value]="form().direccion.linea2" (input)="setDir('linea2', $any($event.target).value)">
+      </label>
+      <div class="tres">
+        <label class="field" [class.invalid]="bad('codigo_postal')">{{ t('almacenes.codigo_postal') }}
+          <input id="alm-a-cp" inputmode="numeric" maxlength="10" [value]="form().direccion.codigo_postal" (input)="setDir('codigo_postal', $any($event.target).value)">
+        </label>
+        <label class="field" [class.invalid]="bad('localidad')">{{ t('almacenes.localidad') }}
+          <input id="alm-a-localidad" [value]="form().direccion.localidad" (input)="setDir('localidad', $any($event.target).value)">
+        </label>
+        <label class="field" [class.invalid]="bad('provincia')">{{ t('almacenes.provincia') }}
+          <input id="alm-a-provincia" [value]="form().direccion.provincia" (input)="setDir('provincia', $any($event.target).value)">
+        </label>
+      </div>
+    </fieldset>
+    <div class="acciones">
+      <button type="submit" class="primary" [disabled]="busy()">{{ ficha() ? t('almacenes.guardar') : t('almacenes.dar_alta') }}</button>
+      <button type="button" class="ghost" (click)="ficha() ? editando.set(false) : abierto.set(null)">{{ t('almacenes.cancelar') }}</button>
+    </div>
+  </form>
+</ng-template>
+
+<section class="card anim-fade-up" aria-labelledby="alm-a-h">
+  <div class="filters client">
+    <label class="field">{{ t('almacenes.col_estado') }}
+      <select id="alm-a-estado" (change)="setEstado($any($event.target).value)">
+        <option value="alta" [selected]="estado() === 'alta'">{{ t('almacenes.de_alta') }}</option>
+        <option value="baja" [selected]="estado() === 'baja'">{{ t('almacenes.de_baja') }}</option>
+        <option value="" [selected]="estado() === ''">{{ t('almacenes.todos') }}</option>
+      </select>
+    </label>
+    @if (gestiona) {
+      <button type="button" class="ghost" (click)="abrir('nuevo')" [attr.aria-expanded]="abierto() === 'nuevo'"><app-icon name="plus" [size]="14" /> {{ t('almacenes.nuevo') }}</button>
+    }
+  </div>
+  @if (!gestiona) { <p class="sub">{{ t('almacenes.solo_consulta') }}</p> }
+
+  @if (abierto() === 'nuevo') {
+    <div class="alm-detalle">
+      <h3 id="alm-a-nuevo-h">{{ t('almacenes.nuevo') }}</h3>
+      <ng-container *ngTemplateOutlet="formAlmacen" />
+    </div>
+  }
+
+  <h2 id="alm-a-h">{{ lista().length }} {{ lista().length === 1 ? 'almacén' : 'almacenes' }}</h2>
+  @if (!loading() && !lista().length) {
+    <p class="empty">{{ t('almacenes.vacio') }}</p>
+  } @else {
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>{{ t('almacenes.col_codigo') }}</th><th>{{ t('almacenes.col_nombre') }}</th><th>{{ t('almacenes.col_estado') }}</th><th><span class="sr-only">Acciones</span></th></tr></thead>
+        <tbody>
+          @for (a of lista(); track a.id) {
+            <tr [class.sel]="abierto() === a.id">
+              <td class="mono"><strong>{{ a.codigo }}</strong></td>
+              <td>{{ a.nombre }}</td>
+              <td><span class="st" [class.ok-st]="a.estado === 'alta'" [class.bajo]="a.estado === 'baja'">{{ a.estado === 'alta' ? t('almacenes.de_alta') : t('almacenes.de_baja') }}</span></td>
+              <td><div class="acciones-fila"><button type="button" class="ghost sm" (click)="abrir(a.id)" [attr.aria-expanded]="abierto() === a.id" [attr.aria-label]="'Ficha de ' + a.codigo">{{ t('almacenes.ficha') }}</button></div></td>
+            </tr>
+            @if (abierto() === a.id && ficha(); as f) {
+              <tr class="detalle">
+                <td colspan="4">
+                  <div class="alm-detalle">
+                    @if (editando()) {
+                      <ng-container *ngTemplateOutlet="formAlmacen" />
+                    } @else {
+                      <dl class="resumen">
+                        <div><dt>{{ t('almacenes.unidades') }}</dt><dd>{{ f.unidades }}</dd></div>
+                        <div><dt>{{ t('almacenes.alta') }}</dt><dd class="peq">{{ f.fecha_alta }}</dd></div>
+                        @if (f.fecha_baja) { <div><dt>{{ t('almacenes.baja') }}</dt><dd class="peq">{{ f.fecha_baja }}</dd></div> }
+                      </dl>
+                      @if (f.direccion; as d) {
+                        <p class="dir">{{ d.linea1 }}{{ d.linea2 ? ', ' + d.linea2 : '' }} · {{ d.codigo_postal }} {{ d.localidad }} ({{ d.provincia }})</p>
+                      }
+                      @if (f.motivo_baja) { <p class="sub">{{ t('almacenes.motivo_baja') }}: {{ f.motivo_baja }}</p> }
+                      @if (gestiona) {
+                        <div class="acciones">
+                          @if (f.estado === 'alta') {
+                            <button type="button" class="primary sm" (click)="editar(f)">{{ t('almacenes.modificar') }}</button>
+                          } @else {
+                            <button type="button" class="ghost sm" [disabled]="busy()" (click)="reactivar(f)">{{ t('almacenes.reactivar') }}</button>
+                          }
+                        </div>
+                        @if (f.estado === 'alta') {
+                          <form class="baja-linea" (submit)="$event.preventDefault(); darDeBaja(f)" novalidate>
+                            <label class="field grow" [class.invalid]="bad('motivo')">{{ t('almacenes.motivo_baja') }}
+                              <input id="alm-a-motivo" maxlength="255" [value]="motivo()" (input)="motivo.set($any($event.target).value)">
+                            </label>
+                            <button type="submit" class="ghost danger" [disabled]="busy() || !motivo().trim()">{{ t('almacenes.dar_baja') }}</button>
+                          </form>
+                          <p class="sub">{{ t('almacenes.baja_ayuda') }}</p>
+                        }
+                      }
+                    }
+
+                    <h3>{{ t('almacenes.ubicaciones') }}</h3>
+                    <p class="sub">{{ t('almacenes.ubicaciones_ayuda') }}</p>
+                    @if (!f.ubicaciones.length) {
+                      <p class="empty">{{ t('almacenes.sin_ubicaciones') }}</p>
+                    } @else {
+                      <table class="ubicaciones">
+                        <thead><tr><th>{{ t('almacenes.col_ubicacion') }}</th><th>{{ t('almacenes.col_uso') }}</th><th class="num">{{ t('almacenes.col_capacidad') }}</th><th><span class="sr-only">Acciones</span></th></tr></thead>
+                        <tbody>
+                          @for (u of f.ubicaciones; track u.id) {
+                            <tr>
+                              <td class="mono">{{ u.codigo }}</td>
+                              @if (gestiona && f.estado === 'alta') {
+                                <td>
+                                  <select [attr.aria-label]="'Uso de ' + u.codigo" (change)="setEdicion(u.id, 'tipo', $any($event.target).value)">
+                                    @for (x of usos; track x[0]) { <option [value]="x[0]" [selected]="edicion()[u.id]?.tipo === x[0]">{{ x[1] }}</option> }
+                                  </select>
+                                </td>
+                                <td class="num"><input class="capacidad" type="number" min="0" step="1" [attr.aria-label]="'Capacidad de ' + u.codigo" [placeholder]="t('almacenes.capacidad_ayuda')"
+                                  [value]="edicion()[u.id]?.capacidad ?? ''" (input)="setEdicion(u.id, 'capacidad', $any($event.target).value)"></td>
+                                <td><div class="acciones-fila">
+                                  @if (cambiada(u)) { <button type="button" class="primary sm" [disabled]="busy()" (click)="guardarUbicacion(f, u)">{{ t('almacenes.guardar_ubicacion') }}</button> }
+                                  <button type="button" class="ghost sm danger" [disabled]="busy()" (click)="borrarUbicacion(f, u)" [attr.aria-label]="'Borrar ' + u.codigo">{{ t('almacenes.borrar_ubicacion') }}</button>
+                                </div></td>
+                              } @else {
+                                <td>{{ usoTexto(u.tipo) }}</td>
+                                <td class="num">{{ u.capacidad ?? '—' }}</td>
+                                <td></td>
+                              }
+                            </tr>
+                          }
+                        </tbody>
+                      </table>
+                    }
+                    @if (gestiona && f.estado === 'alta') {
+                      <form class="nueva-ubic" (submit)="$event.preventDefault(); anadirUbicacion(f)" novalidate>
+                        <label class="field" [class.invalid]="bad('codigo')">{{ t('almacenes.col_ubicacion') }}
+                          <input id="alm-u-codigo" maxlength="30" placeholder="A-01-03" [value]="nuevaUbic().codigo" (input)="setNuevaUbic('codigo', $any($event.target).value)">
+                        </label>
+                        <label class="field">{{ t('almacenes.col_uso') }}
+                          <select id="alm-u-tipo" (change)="setNuevaUbic('tipo', $any($event.target).value)">
+                            @for (x of usos; track x[0]) { <option [value]="x[0]" [selected]="nuevaUbic().tipo === x[0]">{{ x[1] }}</option> }
+                          </select>
+                        </label>
+                        <label class="field" [class.invalid]="bad('capacidad')">{{ t('almacenes.col_capacidad') }}
+                          <input id="alm-u-capacidad" type="number" min="0" step="1" [placeholder]="t('almacenes.capacidad_ayuda')" [value]="nuevaUbic().capacidad" (input)="setNuevaUbic('capacidad', $any($event.target).value)">
+                        </label>
+                        <button type="submit" class="ghost" [disabled]="busy() || !nuevaUbic().codigo.trim()"><app-icon name="plus" [size]="14" /> {{ t('almacenes.anadir_ubicacion') }}</button>
+                      </form>
+                    }
+                  </div>
+                </td>
+              </tr>
+            }
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</section>

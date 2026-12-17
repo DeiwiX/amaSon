@@ -213,6 +213,7 @@ pub(crate) async fn iniciar_en(
         ));
     }
     repo::cambiar_estado_ruta(conexion, ruta_id, "en_curso", usuario_id).await?;
+    repo::marcar_iniciada_desde(conexion, ruta_id, origen.como_texto()).await?;
     for p in repo::paradas_de_ruta(conexion, ruta_id).await? {
         if p.tipo != "entrega" || p.estado != "pendiente" {
             continue;

@@ -61,7 +61,7 @@ describe('PlantillaPage y MiFichaPage (QA)', () => {
     const el = await abrir('/plantilla', 'ernesto.cazzo@amason.es');
     const pestanas = [...el.querySelectorAll('.tab-btn')].map((b) => b.textContent?.trim());
     expect(pestanas).toEqual(['Empleados', 'Horarios', 'Ausencias', 'Calendario']);
-    expect(el.querySelectorAll('tbody tr').length).toBe(12);
+    expect(el.querySelectorAll('tbody tr').length).toBe(13);
     expect(el.querySelector('tbody')?.textContent).toContain('EMP-000003');
   });
 
@@ -94,7 +94,7 @@ describe('PlantillaPage y MiFichaPage (QA)', () => {
     escribir(el, 'ef-permiso', 'B');
     boton(el, 'Crear la ficha').click();
     await estable();
-    expect(el.querySelector('.notice')?.textContent).toContain('EMP-000014');
+    expect(el.querySelector('.notice')?.textContent).toContain('EMP-000015');
   });
 
   it('aprueba una solicitud pendiente', async () => {

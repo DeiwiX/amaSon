@@ -197,6 +197,14 @@ export const routes: Routes = [
     loadComponent: () => import('./features/flota/flota.page').then((m) => m.FlotaPage),
   },
   {
+    // Almacén (RF-30, RF-31, RF-114, RF-117): existencias, movimientos y alertas de existencias bajas.
+    path: 'almacen',
+    title: 'Almacén · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'almacen.existencias_ver' },
+    loadComponent: () => import('./features/almacen/almacen.page').then((m) => m.AlmacenPage),
+  },
+  {
     // Mi vehículo: la furgoneta que el repartidor lleva hoy y sus próximas asignaciones.
     path: 'mi-vehiculo',
     title: 'Mi vehículo · amaSón',
