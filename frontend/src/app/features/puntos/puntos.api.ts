@@ -174,6 +174,42 @@ export function cambiosDePunto(antes: PuntoFicha, d: DatosPunto, horario: Turno[
   return c;
 }
 
+/**
+ * Paquete de un punto como lo ve su comercio (GET /envios/mi-punto/paquetes, RF-64): sin teléfono,
+ * dirección ni contenido (P-14). `en_transito`/`en_reparto` vienen, `en_punto` espera, `entregada`
+ * ya se recogió.
+ */
+export interface PaqueteDePunto {
+  codigo: string;
+  destinatario: string;
+  estado: 'en_transito' | 'en_reparto' | 'en_punto' | 'entregada' | 'incidencia';
+  bultos: number;
+  llegada_en: string | null;
+  /** Hasta cuándo lo guarda el punto (PI-45). */
+  vence_en: string | null;
+  /** Sigue en el punto y pasó el plazo: vuelve al almacén (PI-46). */
+  plazo_vencido: boolean;
+  recogido_en: string | null;
+}
+
+export interface PaquetesDeMiPunto {
+  punto_codigo: string;
+  nombre_comercio: string;
+  dias_custodia: number;
+  capacidad_maxima: number;
+  ocupacion: number;
+  paquetes: PaqueteDePunto[];
+}
+
+/** Quién recoge el paquete (PI-48). [PROVISIONAL · PI-112] */
+export interface EntregaEnPunto {
+  nombre: string;
+  /** DNI o NIE. */
+  documento: string;
+  /** PNG en data URL. */
+  firma: string;
+}
+
 @Injectable({ providedIn: 'root' })
 export class PuntosApi {
   private readonly http = inject(HttpClient);
@@ -240,6 +276,21 @@ export class PuntosApi {
   /** GET /puntos/mi-punto (puntos.mi_punto_gestionar). 404 si la cuenta no está vinculada. */
   miPunto(): Observable<PuntoFicha> {
     return this.http.get<PuntoFicha>(this.url('/mi-punto'));
+  }
+
+  /** GET /envios/mi-punto/paquetes (puntos.mi_punto_gestionar; RF-64, P-14). */
+  paquetesDeMiPunto(): Observable<PaquetesDeMiPunto> {
+    return this.http.get<PaquetesDeMiPunto>(apiUrl(this.config, '/envios/mi-punto/paquetes'));
+  }
+
+  /** POST /envios/mi-punto/paquetes/{codigo}/llegada: el paquete ha llegado al punto (PI-45). */
+  registrarLlegada(codigo: string): Observable<PaqueteDePunto> {
+    return this.http.post<PaqueteDePunto>(apiUrl(this.config, `/envios/mi-punto/paquetes/${encodeURIComponent(codigo.trim().toUpperCase())}/llegada`), {});
+  }
+
+  /** POST /envios/mi-punto/paquetes/{codigo}/entrega: entregado al cliente con nombre, DNI y firma (PI-48). */
+  entregar(codigo: string, datos: EntregaEnPunto): Observable<PaqueteDePunto> {
+    return this.http.post<PaqueteDePunto>(apiUrl(this.config, `/envios/mi-punto/paquetes/${encodeURIComponent(codigo)}/entrega`), datos);
   }
 
   /** GET /puntos/disponibles, pública (RF-63). `codigo_postal` admite el comienzo («29»). */

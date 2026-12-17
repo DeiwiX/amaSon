@@ -53,6 +53,10 @@ pub struct NuevaCompra<'a> {
     /// Una de las direcciones del cliente. Sin ella, se usa su dirección de envío
     /// predeterminada.
     pub direccion_entrega_id: Option<u64>,
+    /// Código del punto de recogida (`PUN-000001`) si el comprador lo recoge allí en lugar de
+    /// recibirlo en casa (RF-63, RF-64). La dirección sigue siendo la del pedido; la orden de
+    /// envío va al punto. **[PROPUESTA]**
+    pub punto_recogida: Option<&'a str>,
 }
 
 /// Compra confirmada.
@@ -321,6 +325,7 @@ impl ServicioMarketplace {
                     pais: &direccion.pais,
                 },
                 direccion_destino_id: Some(direccion_id),
+                punto_recogida: datos.punto_recogida,
                 plazo_entrega,
                 peso_g,
                 recogidas: &recogidas,

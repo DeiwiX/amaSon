@@ -70,6 +70,7 @@ export const ESTADO_ORDEN_TEXTOS: Record<EstadoOrden, string> = {
   recogida: 'Recogida',
   en_transito: 'En transporte',
   en_reparto: 'En reparto',
+  en_punto: 'En el punto de recogida',
   entregada: 'Entregada',
   en_centro: 'En el centro logístico',
   devuelta: 'Devuelta',

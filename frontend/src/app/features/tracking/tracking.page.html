@@ -42,6 +42,17 @@
       </div>
     </section>
 
+    @if (t.pickupPoint; as pp) {
+      <section class="card anim-fade-up" aria-labelledby="pp-h">
+        <h2 id="pp-h"><app-icon name="pin" [size]="18" /> {{ tx('seguimiento.punto') }} {{ pp.name }}</h2>
+        <p>{{ pp.address }}</p>
+        @if (pp.deadline && t.status.code === 'en_punto') {
+          <p><strong>{{ tx('seguimiento.recoger_antes') }} {{ pp.deadline | date: "EEEE d 'de' MMMM, HH:mm" }}</strong></p>
+          <p class="fine">{{ tx('seguimiento.recoger_con') }}</p>
+        }
+      </section>
+    }
+
     <section class="card journey anim-fade-up" aria-labelledby="journey-h">
       <h2 id="journey-h">Recorrido del paquete</h2>
       <app-journey [tracking]="t" />

@@ -29,9 +29,10 @@ export class Journey {
   protected readonly stages = computed<Stage[]>(() => {
     const t = this.tracking();
     const atOf = (code: string) => [...t.events].reverse().find((e) => e.status === code)?.at ?? null;
-    const last = t.status.code === 'en_punto'
+    // A un punto de recogida (RF-64), la última etapa es el punto hasta que el cliente lo recoge.
+    const last = t.status.code === 'en_punto' || (t.pickupPoint && t.status.code !== 'entregado')
       ? { code: 'en_punto', name: 'En punto de recogida', icon: 'bag' }
-      : { code: 'entregado', name: 'Entregado', icon: 'check' };
+      : { code: 'entregado', name: t.pickupPoint ? 'Recogido' : 'Entregado', icon: 'check' };
     const base = [
       { code: 'registrado', name: 'Registrado', icon: 'box' },
       t.fromSeller

@@ -23,6 +23,16 @@ pub struct PasoPublico {
     pub momento: DateTime<Utc>,
 }
 
+/// Punto de recogida al que va el pedido: los mismos datos públicos de RF-63.
+#[derive(Debug, Clone)]
+pub struct PuntoDelSeguimiento {
+    pub codigo: String,
+    pub nombre_comercio: String,
+    pub linea1: String,
+    pub codigo_postal: String,
+    pub localidad: String,
+}
+
 /// Lo que ve cualquiera con el número de pedido.
 #[derive(Debug, Clone)]
 pub struct SeguimientoPublico {
@@ -34,6 +44,10 @@ pub struct SeguimientoPublico {
     pub codigo_postal: String,
     pub localidad: String,
     pub plazo_entrega: NaiveDate,
+    /// Si se recoge en un punto (RF-64): cuál.
+    pub punto_recogida: Option<PuntoDelSeguimiento>,
+    /// Si ya espera en el punto: hasta cuándo se puede recoger (PI-45).
+    pub recoger_antes_de: Option<DateTime<Utc>>,
     pub eventos: Vec<PasoPublico>,
 }
 
@@ -62,9 +76,30 @@ impl ServicioEnvios {
             .collect::<Resultado<Vec<_>>>()?;
         let origen = Origen::desde_texto(&fila.origen)
             .ok_or_else(|| ErrorNucleo::Interno(format!("origen desconocido: {}", fila.origen)))?;
+        let estado = estado_de_texto(&fila.estado)?;
+        let mut punto_recogida = None;
+        let mut recoger_antes_de = None;
+        if let Some(punto_id) = fila.punto_destino_id
+            && let Some(p) = puntos::interfaz::punto_por_id(&mut conexion, punto_id).await?
+        {
+            if estado == EstadoOrden::EnPunto {
+                recoger_antes_de = repo::llegada_a_punto(&mut conexion, fila.id)
+                    .await?
+                    .map(|l| dominio::vence_custodia(l, p.dias_custodia));
+            }
+            punto_recogida = Some(PuntoDelSeguimiento {
+                codigo: p.codigo,
+                nombre_comercio: p.nombre_comercio,
+                linea1: p.direccion.linea1,
+                codigo_postal: p.direccion.codigo_postal,
+                localidad: p.direccion.localidad,
+            });
+        }
         Ok(SeguimientoPublico {
-            estado: estado_de_texto(&fila.estado)?,
-            recorrido: Recorrido::de_origen(origen),
+            estado,
+            punto_recogida,
+            recoger_antes_de,
+            recorrido: Recorrido::de_orden(origen, fila.punto_destino_id.is_some()),
             numero_pedido: fila.pedido_codigo,
             orden_codigo: fila.codigo,
             codigo_postal: fila.codigo_postal,

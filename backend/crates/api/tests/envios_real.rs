@@ -282,6 +282,7 @@ async fn ordenes_de_envio_bandeja_de_logistica_y_seguimiento_por_http() {
         unidades: 3,
         destino,
         direccion_destino_id: None,
+        punto_recogida: None,
         plazo_entrega: plazo,
         // Más que el paquete más grande (30 kg): sale en tres (RN-01).
         peso_g: Some(65_000),
