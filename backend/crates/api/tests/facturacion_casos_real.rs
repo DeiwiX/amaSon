@@ -1,7 +1,5 @@
 //! Catálogo HTTP de facturación. Datos ficticios, aislados por prefijo.
 //! QA-12 (T-FACT-A04): los reembolsos no se aplican al saldo ni aparecen en el detalle de la factura.
-//! QA-13 (T-FACT-E04): consultar una factura revela sus cobros sin facturacion.pagos_ver.
-//! QA-14 (T-FACT-D01): se permite anular un albarán ligado a la factura automática de su pedido.
 //! T-FACT-D11 sigue [PROVISIONAL · PI-15] hasta que envíos ofrezca tarifas.
 
 mod qa_comun;
@@ -327,7 +325,6 @@ async fn rf07_crea_entrega_y_anula_albaranes_y_protege_el_facturado() {
 }
 
 #[tokio::test]
-#[ignore = "QA-14: se puede anular un albarán ligado a la factura automática de su pedido"]
 async fn rf07_impide_anular_el_albaran_del_pedido_ya_facturado() {
     // T-FACT-D01
     probar(async |e| {
@@ -1173,7 +1170,6 @@ async fn p05_listar_pagos_exige_permiso_sensible_y_deja_auditoria() {
 }
 
 #[tokio::test]
-#[ignore = "QA-13: el detalle de factura muestra los cobros sin facturacion.pagos_ver"]
 async fn p05_el_detalle_de_factura_reserva_datos_de_pago_al_permiso_sensible() {
     // T-FACT-E04
     probar(async |e| {

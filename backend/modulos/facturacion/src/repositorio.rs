@@ -627,15 +627,16 @@ pub async fn servido_por_linea(
         .collect())
 }
 
-/// Indica si alguna línea del albarán ya está en una factura.
-pub async fn albaran_tiene_lineas_facturadas(
-    conexion: &mut MySqlConnection,
-    albaran_id: u64,
-) -> Resultado<bool> {
+/// Indica si el albarán apunta a una factura o si alguna de sus líneas está facturada.
+pub async fn albaran_facturado(conexion: &mut MySqlConnection, albaran_id: u64) -> Resultado<bool> {
     let (n,): (i64,) = sqlx::query_as(
-        "SELECT COUNT(*) FROM facturacion_factura_linea fl \
-         JOIN facturacion_albaran_linea al ON al.id = fl.albaran_linea_id \
-         WHERE al.albaran_id = ?",
+        "SELECT COUNT(*) FROM facturacion_albaran a WHERE a.id = ? AND ( \
+             a.factura_id IS NOT NULL OR EXISTS ( \
+                 SELECT 1 FROM facturacion_albaran_linea al \
+                 JOIN facturacion_factura_linea fl ON fl.albaran_linea_id = al.id \
+                 WHERE al.albaran_id = a.id \
+             ) \
+         )",
     )
     .bind(albaran_id)
     .fetch_one(conexion)

@@ -10567,7 +10567,8 @@
         "tags": [
           "facturacion"
         ],
-        "summary": "Una factura con sus líneas, albaranes, cobros y rectificativa (permiso\n`facturacion.facturas_ver`).",
+        "summary": "Una factura con su saldo, líneas, albaranes y rectificativa (permiso `facturacion.facturas_ver`).",
+        "description": "Los cobros solo se incluyen con `facturacion.pagos_ver` y su consulta queda auditada.",
         "operationId": "consultar_factura",
         "parameters": [
           {

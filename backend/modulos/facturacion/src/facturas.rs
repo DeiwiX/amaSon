@@ -22,7 +22,7 @@ use serde_json::json;
 use sqlx::MySqlConnection;
 
 use crate::dominio::{self, TipoFactura};
-use crate::emision::{self, ENTIDAD_FACTURA, FacturaEmitida, NuevaFactura};
+use crate::emision::{self, ENTIDAD_FACTURA, ENTIDAD_PAGO, FacturaEmitida, NuevaFactura};
 use crate::permiso;
 use crate::repositorio::{self as repo, DatosLineaFactura, FilaFacturaSaldo, FiltroFacturas};
 use crate::servicio::{
@@ -238,6 +238,14 @@ pub(crate) async fn detalle(
     conexion: &mut MySqlConnection,
     fila: FilaFacturaSaldo,
 ) -> Resultado<FacturaDetalle> {
+    construir_detalle(conexion, fila, true).await
+}
+
+async fn construir_detalle(
+    conexion: &mut MySqlConnection,
+    fila: FilaFacturaSaldo,
+    incluir_cobros: bool,
+) -> Resultado<FacturaDetalle> {
     let id = fila.factura.id;
     let pedido_id = fila.factura.pedido_id;
     let rectifica_id = fila.factura.rectifica_id;
@@ -268,17 +276,21 @@ pub(crate) async fn detalle(
         },
     )
     .await?;
-    let cobros = repo::pagos_de_factura(conexion, id)
-        .await?
-        .into_iter()
-        .map(|p| CobroDeFactura {
-            pago_id: p.id,
-            momento: p.momento,
-            tipo: p.tipo,
-            importe_cent: p.importe_cent,
-            modalidad: p.modalidad,
-        })
-        .collect();
+    let cobros = if incluir_cobros {
+        repo::pagos_de_factura(conexion, id)
+            .await?
+            .into_iter()
+            .map(|p| CobroDeFactura {
+                pago_id: p.id,
+                momento: p.momento,
+                tipo: p.tipo,
+                importe_cent: p.importe_cent,
+                modalidad: p.modalidad,
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
     let rectificada_por = repo::rectificativa_de(conexion, id)
         .await?
         .map(|r| (r.id, dominio::codigo_factura(&r.serie, r.numero)));
@@ -322,17 +334,32 @@ impl ServicioFacturacion {
         pagina_de_facturas(&mut conexion, filtro, pagina, tam).await
     }
 
-    /// Una factura con sus líneas, albaranes, cobros y rectificativa (`facturacion.facturas_ver`).
+    /// Una factura con su saldo, líneas, albaranes y rectificativa (`facturacion.facturas_ver`).
+    /// Los cobros solo se incluyen con `facturacion.pagos_ver` y su consulta queda auditada.
     pub async fn consultar_factura(&self, actor: &Sujeto, id: u64) -> Resultado<FacturaDetalle> {
-        let mut conexion = self.pool.acquire().await?;
-        let ctx = Contexto::leer(&mut conexion).await?;
+        let mut tx = self.pool.begin().await?;
+        let ctx = Contexto::leer(&mut tx).await?;
         if !ctx.puede(actor, permiso::FACTURAS_VER) {
             return Err(sin_permiso(permiso::FACTURAS_VER));
         }
-        let fila = repo::factura_con_saldo(&mut conexion, id)
+        let fila = repo::factura_con_saldo(&mut tx, id)
             .await?
             .ok_or_else(no_encontrada)?;
-        detalle(&mut conexion, fila).await
+        let incluir_cobros = ctx.puede(actor, permiso::PAGOS_VER);
+        let detalle = construir_detalle(&mut tx, fila, incluir_cobros).await?;
+        if !detalle.cobros.is_empty() {
+            auditoria::registrar(
+                &mut tx,
+                &ctx.apunte(actor, Accion::Consulta, ENTIDAD_PAGO, 0)
+                    .con_despues(json!({
+                        "factura_id": id,
+                        "resultados": detalle.cobros.len(),
+                    })),
+            )
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(detalle)
     }
 
     /// IVA repercutido de un año por trimestre y tipo (PI-101; `facturacion.facturas_ver`).

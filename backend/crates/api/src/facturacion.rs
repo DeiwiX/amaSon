@@ -843,8 +843,9 @@ pub async fn cerrar_periodos(
     }))
 }
 
-/// Una factura con sus líneas, albaranes, cobros y rectificativa (permiso
-/// `facturacion.facturas_ver`).
+/// Una factura con su saldo, líneas, albaranes y rectificativa (permiso `facturacion.facturas_ver`).
+///
+/// Los cobros solo se incluyen con `facturacion.pagos_ver` y su consulta queda auditada.
 #[utoipa::path(
     get,
     path = "/api/v1/facturacion/facturas/{id}",
