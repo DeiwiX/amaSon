@@ -108,6 +108,7 @@ async fn no_se_pierde_informacion_y_la_auditoria_se_conserva() {
     registro
         .registrar(facturacion::ModuloFacturacion)
         .expect("facturacion");
+    registro.registrar(compras::ModuloCompras).expect("compras");
     let activos = registro
         .resolver(&MODULOS.map(str::to_string))
         .expect("resuelve");

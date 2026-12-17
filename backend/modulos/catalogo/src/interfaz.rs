@@ -100,6 +100,39 @@ pub async fn proveedor_preferente(
         .map(|p| p.proveedor_id))
 }
 
+/// Condiciones a las que un proveedor sirve un artículo (PI-99).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CondicionesCompra {
+    /// Precio de compra sin impuestos, en céntimos.
+    pub precio_compra_cent: i64,
+    pub moneda: String,
+    /// Referencia del artículo en el catálogo del proveedor.
+    pub referencia_proveedor: Option<String>,
+    pub plazo_entrega_dias: Option<u16>,
+    /// Es el proveedor preferente del artículo.
+    pub preferente: bool,
+}
+
+/// Condiciones de compra de un artículo a un proveedor, si ese proveedor lo sirve. `compras` las
+/// copia en las líneas de sus pedidos (RF-113, PI-99).
+pub async fn condiciones_de_compra(
+    conexion: &mut MySqlConnection,
+    articulo_id: u64,
+    proveedor_id: u64,
+) -> Resultado<Option<CondicionesCompra>> {
+    Ok(
+        repo::articulo_proveedor(conexion, articulo_id, proveedor_id, false)
+            .await?
+            .map(|f| CondicionesCompra {
+                precio_compra_cent: f.precio_compra_cent,
+                moneda: f.moneda,
+                referencia_proveedor: f.referencia_proveedor,
+                plazo_entrega_dias: f.plazo_entrega_dias,
+                preferente: f.preferente,
+            }),
+    )
+}
+
 /// Identificadores de los artículos cuyo nombre, código, EAN o fabricante contiene el texto, por
 /// nombre y hasta `limite`. Sirve para que otro módulo filtre sus listados por artículo (RF-114).
 pub async fn buscar_articulos(
