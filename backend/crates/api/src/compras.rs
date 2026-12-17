@@ -921,7 +921,7 @@ pub struct ConsultaFacturasCompra {
 
 /// Una fila del desglose de IVA.
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
-pub struct TipoImpuestoApi {
+pub struct DesgloseIvaCompraApi {
     /// Porcentaje, por ejemplo 21 o 10.
     #[schema(example = 21.0)]
     pub porcentaje: f64,
@@ -933,7 +933,7 @@ pub struct TipoImpuestoApi {
     pub cuota_cent: i64,
 }
 
-impl From<&TipoImpuesto> for TipoImpuestoApi {
+impl From<&TipoImpuesto> for DesgloseIvaCompraApi {
     fn from(t: &TipoImpuesto) -> Self {
         Self {
             porcentaje: t.porcentaje_centesimas as f64 / 100.0,
@@ -962,7 +962,7 @@ pub struct PeticionFacturaCompra {
     /// Total con IVA. Solo en euros por ahora [PROVISIONAL · PI-113].
     pub total: ImporteApi,
     /// Desglose de IVA por tipo; bases más cuotas deben sumar el total (±1 céntimo).
-    pub impuestos: Vec<TipoImpuestoApi>,
+    pub impuestos: Vec<DesgloseIvaCompraApi>,
     /// PDF recibido, ya subido a documentos, como texto. Opcional.
     pub documento_id: Option<String>,
 }
@@ -1045,7 +1045,7 @@ pub struct PaginaFacturasCompra {
 pub struct FacturaCompraFicha {
     #[serde(flatten)]
     pub resumen: FacturaCompraListado,
-    pub impuestos: Vec<TipoImpuestoApi>,
+    pub impuestos: Vec<DesgloseIvaCompraApi>,
     /// Ver `FacturaCompraGuardada.diferencia_cent`.
     pub diferencia_cent: Option<i64>,
 }
@@ -1132,15 +1132,15 @@ impl From<PagoProveedor> for PagoCompraApi {
     }
 }
 
-/// Trimestre del IVA soportado.
+/// Trimestre del IVA soportado. Sin año ni trimestre, los de hoy.
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct ConsultaIvaCompra {
     #[param(example = 2026)]
-    pub anio: i32,
+    pub anio: Option<i32>,
     /// Del 1 al 4.
     #[param(example = 4)]
-    pub trimestre: u8,
+    pub trimestre: Option<u8>,
 }
 
 /// IVA soportado de un tipo.
@@ -1482,8 +1482,15 @@ pub async fn iva_soportado(
     Consulta(consulta): Consulta<ConsultaIvaCompra>,
 ) -> Result<Json<IvaSoportadoApi>, ErrorApi> {
     actual.exigir_contrasena_cambiada()?;
+    let hoy = chrono::Utc::now().date_naive();
+    let anio = consulta
+        .anio
+        .unwrap_or_else(|| chrono::Datelike::year(&hoy));
+    let trimestre = consulta
+        .trimestre
+        .unwrap_or_else(|| u8::try_from(chrono::Datelike::month0(&hoy) / 3 + 1).unwrap_or(1));
     let iva = servicio(&estado)
-        .iva_soportado(&actual.sesion.sujeto, consulta.anio, consulta.trimestre)
+        .iva_soportado(&actual.sesion.sujeto, anio, trimestre)
         .await?;
     Ok(Json(iva.into()))
 }

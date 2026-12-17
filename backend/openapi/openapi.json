@@ -3239,7 +3239,7 @@
           {
             "name": "anio",
             "in": "query",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "integer",
               "format": "int32"
@@ -3250,7 +3250,7 @@
             "name": "trimestre",
             "in": "query",
             "description": "Del 1 al 4.",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "integer",
               "format": "int32",
@@ -25588,6 +25588,35 @@
           }
         }
       },
+      "DesgloseIvaCompraApi": {
+        "type": "object",
+        "description": "Una fila del desglose de IVA.",
+        "required": [
+          "porcentaje",
+          "base_cent",
+          "cuota_cent"
+        ],
+        "properties": {
+          "base_cent": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Base imponible en céntimos.",
+            "example": 10000
+          },
+          "cuota_cent": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Cuota de IVA en céntimos.",
+            "example": 2100
+          },
+          "porcentaje": {
+            "type": "number",
+            "format": "double",
+            "description": "Porcentaje, por ejemplo 21 o 10.",
+            "example": 21.0
+          }
+        }
+      },
       "DestinoApi": {
         "type": "object",
         "description": "Dirección de entrega copiada en la orden al admitirla.",
@@ -26444,7 +26473,7 @@
               "impuestos": {
                 "type": "array",
                 "items": {
-                  "$ref": "#/components/schemas/TipoImpuestoApi"
+                  "$ref": "#/components/schemas/DesgloseIvaCompraApi"
                 }
               }
             }
@@ -30514,7 +30543,7 @@
           "impuestos": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/TipoImpuestoApi"
+              "$ref": "#/components/schemas/DesgloseIvaCompraApi"
             },
             "description": "Desglose de IVA por tipo; bases más cuotas deben sumar el total (±1 céntimo)."
           },
@@ -34225,30 +34254,45 @@
       },
       "TipoImpuestoApi": {
         "type": "object",
-        "description": "Una fila del desglose de IVA.",
+        "description": "Tipo de impuesto (PI-104).",
         "required": [
+          "id",
+          "codigo",
+          "nombre",
           "porcentaje",
-          "base_cent",
-          "cuota_cent"
+          "vigente_desde",
+          "vigente"
         ],
         "properties": {
-          "base_cent": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Base imponible en céntimos.",
-            "example": 10000
+          "codigo": {
+            "type": "string",
+            "example": "IVA21"
           },
-          "cuota_cent": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Cuota de IVA en céntimos.",
-            "example": 2100
+          "id": {
+            "type": "string",
+            "description": "Identificador, como texto."
+          },
+          "nombre": {
+            "type": "string"
           },
           "porcentaje": {
             "type": "number",
             "format": "double",
-            "description": "Porcentaje, por ejemplo 21 o 10.",
             "example": 21.0
+          },
+          "vigente": {
+            "type": "boolean",
+            "description": "Vigente hoy."
+          },
+          "vigente_desde": {
+            "type": "string",
+            "description": "AAAA-MM-DD."
+          },
+          "vigente_hasta": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
