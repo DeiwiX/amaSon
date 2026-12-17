@@ -144,6 +144,7 @@ frontend/
         │   ├── flota/       «Flota» (vehículos, mantenimiento, asignaciones, talleres) y «Mi vehículo»
         │   ├── almacen/     «Almacén» (existencias, movimientos, alertas de existencias bajas, almacenes y ubicaciones)
         │   ├── puntos/      «Puntos de recogida», «Mi punto» del comercio y la consulta pública de puntos con su selector
+        │   ├── compras/     «Compras»: pedidos a proveedor, recepción, facturas de proveedor, pagos e IVA soportado
         │   ├── facturacion/ «Facturación» (facturas, albaranes, cobros, IVA) y «Mis facturas» del cliente
         │   ├── rrhh/        «Plantilla» (empleados, horarios, ausencias, calendario, documentos) y «Mi ficha» [PROVISIONAL · PI-112]
         │   └── docs/        gestión documental: carpetas, versiones, búsqueda y papelera
@@ -203,6 +204,8 @@ frontend/
 | `/mi-punto` | Lo que ve el comercio de su punto: estado, horario y condiciones, sin editar. Es su pantalla de inicio. Los paquetes llegarán con envíos | `puntos.mi_punto_gestionar` | P-14, RF-64 [PROVISIONAL] |
 | `/puntos-disponibles` | Pública, sin sesión: puntos de alta y activos por código postal o localidad, con horario. `<app-selector-punto>` sirve para elegir punto cuando `envios` lo admita | — | RF-63 [PROPUESTA] |
 | `/facturacion` | Facturas con ficha (líneas, albaranes, cobros), PDF, cobro de lo pendiente, rectificativa y cierre de periodos vencidos; pestañas `?pestana=facturas\|albaranes\|cobros\|iva`. El cliente ve «Mis facturas» con PDF y pago de prueba | `facturacion.facturas_ver` o `facturacion.mis_facturas_ver` (cada acción con su permiso) | RF-07, RF-123, PI-66, PI-102 a PI-104 |
+| `/compras`, `/compras/nuevo`, `/compras/:id` | Compras a proveedores: listado con filtros, alta de borrador, ficha con enviar, confirmar, cancelar, reactivar y eliminar, registro de lo que llega con el albarán del proveedor y «Revisar pedidos sin existencias» (pedido automático) | `compras.pedidos_ver` (cada acción con su permiso) | HU-49, RF-113, RF-114, PI-16, PI-99; **[PROVISIONAL · PI-113, PI-120, D-01, D-02]** |
+| `/compras/facturas`, `/compras/facturas/:id` | Facturas de proveedor con filtros, alta con desglose de IVA (avisa si no cuadra con lo recibido), ficha con pagos y registro de pagos, e IVA soportado del trimestre | `compras.facturas_ver` (pagos: `compras.pagos_ver` y `compras.pagos_registrar`) | HU-49, PI-101; **[PROVISIONAL · PI-112]** |
 | `/mi-ficha` | Datos, horario y vacaciones del propio empleado; pedir vacaciones o un permiso y retirar la solicitud pendiente | `rrhh.mi_ficha_ver` (pedir: `rrhh.mis_ausencias_solicitar`) | RF-04, RF-118; **[PROVISIONAL · PI-112]** |
 | `/configuracion` | Configuración: parámetros del sistema agrupados por módulo, con el valor editable en la fila (control según el tipo; los decimales admiten coma) y la fecha del último cambio. Moneda e idioma salen bloqueados | `ident.parametros_gestionar` (solo el superadministrador) | §8.1 regla 7 (P-07), RNF-05, RF-106; **[PROVISIONAL · PI-113]** |
 | `/catalogo/impuestos` | Tipos de impuesto: lista con vigente, cerrado o futuro; alta, cambio de nombre o de fin de vigencia y «Cerrar hoy». El código y el porcentaje no cambian. En el menú solo para quien los gestiona | `catalogo.articulos_ver` (gestionar: `catalogo.impuestos_gestionar`) | PI-104, RF-126, HU-99, RN-22 |

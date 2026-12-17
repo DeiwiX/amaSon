@@ -1,0 +1,170 @@
+@if (!viewport.mobile()) { <app-side-nav (logout)="logout()" /> }
+<div class="content">
+  @if (!viewport.mobile()) { <app-barra-superior (salir)="logout()" /> }
+  <header>
+    <a class="back" routerLink="/compras" [attr.aria-label]="tc('facturas.volver')"><app-icon name="back" [size]="20" /></a>
+    <div class="grow">
+      <h1>{{ tc('facturas.titulo') }}</h1>
+      <p>{{ tc('facturas.subtitulo') }}</p>
+    </div>
+    @if (canGestionar && !abierta()) { <button type="button" class="primary" (click)="abierta.set(true)"><app-icon name="plus" [size]="16" />{{ tc('facturas.nueva') }}</button> }
+  </header>
+
+  <main>
+    @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+
+    @if (abierta() && canGestionar) {
+      <section class="card anim-fade-up" aria-labelledby="nueva-h">
+        <h2 id="nueva-h">{{ tc('facturas.nueva_titulo') }}</h2>
+        <form (submit)="$event.preventDefault(); guardar()" novalidate>
+          <div class="row">
+            <label class="field" [class.invalid]="err('proveedor_id')">{{ tc('compras.proveedor') }}
+              <select (change)="fProveedor.set($any($event.target).value)">
+                <option value="" [selected]="!fProveedor()">{{ tc('nueva.elige') }}</option>
+                @for (p of proveedores(); track p.id) { <option [value]="p.id" [selected]="p.id === fProveedor()">{{ p.razon_social }}</option> }
+              </select>
+              @if (err('proveedor_id'); as e) { <span class="err">{{ e }}</span> }
+            </label>
+            <label class="field" [class.invalid]="err('numero_proveedor')">{{ tc('facturas.numero') }}
+              <input type="text" maxlength="40" [value]="fNumero()" (input)="fNumero.set($any($event.target).value)">
+              @if (err('numero_proveedor'); as e) { <span class="err">{{ e }}</span> }
+            </label>
+            <label class="field" [class.invalid]="err('pedido_id')">{{ tc('facturas.pedido') }}
+              <input type="text" inputmode="numeric" [value]="fPedido()" (input)="fPedido.set($any($event.target).value)">
+              @if (err('pedido_id'); as e) { <span class="err">{{ e }}</span> }
+            </label>
+          </div>
+          <div class="row" style="margin-top: 10px">
+            <label class="field" [class.invalid]="err('fecha')">{{ tc('facturas.fecha') }}
+              <input type="date" [value]="fFecha()" (change)="fFecha.set($any($event.target).value)">
+              @if (err('fecha'); as e) { <span class="err">{{ e }}</span> }
+            </label>
+            <label class="field" [class.invalid]="err('vencimiento')">{{ tc('facturas.vencimiento') }}
+              <input type="date" [value]="fVence()" (change)="fVence.set($any($event.target).value)">
+              @if (err('vencimiento'); as e) { <span class="err">{{ e }}</span> }
+            </label>
+            <label class="field" [class.invalid]="err('total')">{{ tc('facturas.total') }}
+              <input type="text" inputmode="decimal" [value]="fTotal()" (input)="fTotal.set($any($event.target).value)">
+              @if (err('total'); as e) { <span class="err">{{ e }}</span> }
+            </label>
+            <label class="field" [class.invalid]="err('documento_id')">{{ tc('facturas.documento') }}
+              <input type="text" inputmode="numeric" [value]="fDocumento()" (input)="fDocumento.set($any($event.target).value)">
+              @if (err('documento_id'); as e) { <span class="err">{{ e }}</span> }
+            </label>
+          </div>
+          <h3 class="note" style="margin-top: 14px">{{ tc('facturas.desglose') }} · {{ tc('facturas.desglose_ayuda') }}</h3>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th class="num">{{ tc('facturas.porcentaje') }}</th><th class="num">{{ tc('facturas.base') }}</th><th class="num">{{ tc('facturas.cuota') }}</th><th><span class="sr-only">{{ tc('nueva.quitar') }}</span></th></tr></thead>
+              <tbody>
+                @for (t of tipos(); track $index; let i = $index) {
+                  <tr>
+                    <td class="num"><input class="qty" type="text" inputmode="decimal" [attr.aria-label]="tc('facturas.porcentaje')" [value]="t.porcentaje" (input)="setTipo(i, 'porcentaje', $any($event.target).value)"></td>
+                    <td class="num"><input class="qty" type="text" inputmode="decimal" [attr.aria-label]="tc('facturas.base')" [value]="t.base" (input)="setTipo(i, 'base', $any($event.target).value)" (blur)="sugerirCuota(i)"></td>
+                    <td class="num"><input class="qty" type="text" inputmode="decimal" [attr.aria-label]="tc('facturas.cuota')" [value]="t.cuota" (input)="setTipo(i, 'cuota', $any($event.target).value)"></td>
+                    <td>@if (tipos().length > 1) { <button type="button" class="icon-btn" [attr.aria-label]="tc('nueva.quitar')" (click)="removeTipo(i)"><app-icon name="trash" [size]="16" /></button> }</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          @if (err('impuestos'); as e) { <p class="error">{{ e }}</p> }
+          <div class="submit">
+            <button type="button" class="ghost" (click)="addTipo()">{{ tc('facturas.anadir_tipo') }}</button>
+            <button type="button" class="ghost" (click)="abierta.set(false)">{{ tc('nueva.cancelar') }}</button>
+            <button type="submit" class="primary" [disabled]="saving()">{{ saving() ? tc('nueva.guardando') : tc('facturas.guardar') }}</button>
+          </div>
+        </form>
+      </section>
+    }
+
+    <div class="dos">
+      <div class="grid">
+        <section class="card anim-fade-up" aria-label="Filtros">
+          <div class="filters facturas">
+            <label class="field">{{ tc('facturas.numero') }}
+              <input type="search" [value]="numero()" (input)="buscar($any($event.target).value)">
+            </label>
+            <label class="field">{{ tc('compras.proveedor') }}
+              <select (change)="set('proveedor', $any($event.target).value)">
+                <option value="" [selected]="!proveedor()">{{ tc('compras.todos') }}</option>
+                @for (p of proveedores(); track p.id) { <option [value]="p.id" [selected]="p.id === proveedor()">{{ p.razon_social }}</option> }
+              </select>
+            </label>
+            <label class="field">{{ tc('facturas.estado_pago') }}
+              <select (change)="set('estado', $any($event.target).value)">
+                <option value="" [selected]="!estadoPago()">{{ tc('compras.todos') }}</option>
+                @for (e of estadosPago; track e) { <option [value]="e" [selected]="e === estadoPago()">{{ te('pago', e) }}</option> }
+              </select>
+            </label>
+          </div>
+        </section>
+
+        <section class="card anim-fade-up" aria-labelledby="lista-h" [attr.aria-busy]="loading()">
+          <h2 id="lista-h">{{ total() }} {{ tc('facturas.n_facturas') }}</h2>
+          @if (!loading() && !facturas().length) { <p class="empty">{{ tc('facturas.vacio') }}</p> }
+          @else {
+            <div class="table-wrap">
+              <table>
+                <thead><tr>
+                  <th>{{ tc('facturas.col_numero') }}</th><th>{{ tc('compras.col_proveedor') }}</th><th>{{ tc('facturas.col_fecha') }}</th><th>{{ tc('facturas.col_vence') }}</th>
+                  <th>{{ tc('facturas.col_pedido') }}</th><th class="num">{{ tc('facturas.col_total') }}</th><th class="num">{{ tc('facturas.col_pagado') }}</th><th>{{ tc('facturas.col_estado') }}</th>
+                </tr></thead>
+                <tbody>
+                  @for (f of facturas(); track f.id) {
+                    <tr class="link" tabindex="0" (click)="open(f)" (keydown.enter)="open(f)">
+                      <td><a class="mono" [routerLink]="['/compras/facturas', f.id]" (click)="$event.stopPropagation()">{{ f.numero_proveedor }}</a></td>
+                      <td>{{ f.proveedor_nombre }}</td>
+                      <td>{{ f.fecha | date: 'd MMM y' }}</td>
+                      <td>{{ f.vencimiento ? (f.vencimiento | date: 'd MMM y') : '—' }}</td>
+                      <td class="mono">{{ f.pedido_codigo ?? '—' }}</td>
+                      <td class="num"><strong>{{ importe(f.total) }}</strong></td>
+                      <td class="num">{{ importe(f.pagado) }}</td>
+                      <td><span [class]="'st ' + f.estado_pago">{{ te('pago', f.estado_pago) }}</span></td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            @if (pages() > 1) {
+              <div class="pager">
+                <button type="button" class="ghost" [disabled]="pagina() === 1" (click)="goPage(pagina() - 1)">{{ tc('compras.anterior') }}</button>
+                <span>{{ tc('compras.pagina') }} {{ pagina() }} {{ tc('compras.de') }} {{ pages() }}</span>
+                <button type="button" class="ghost" [disabled]="pagina() === pages()" (click)="goPage(pagina() + 1)">{{ tc('compras.siguiente') }}</button>
+              </div>
+            }
+          }
+        </section>
+      </div>
+
+      <section class="card anim-fade-up" aria-labelledby="iva-h">
+        <h2 id="iva-h">{{ tc('facturas.iva') }}</h2>
+        <div class="row">
+          <label class="field">{{ tc('facturas.anio') }}
+            <input type="number" min="2000" max="2100" [value]="anio()" (change)="setIva('anio', $any($event.target).value)">
+          </label>
+          <label class="field">{{ tc('facturas.trimestre') }}
+            <select (change)="setIva('trimestre', $any($event.target).value)">
+              @for (t of trimestres; track t) { <option [value]="t" [selected]="t === trimestre()">{{ t }}T</option> }
+            </select>
+          </label>
+        </div>
+        @if (iva(); as i) {
+          @if (!i.tipos.length) { <p class="empty">{{ tc('facturas.iva_vacio') }}</p> }
+          @else {
+            <table>
+              <thead><tr><th class="num">{{ tc('facturas.porcentaje') }}</th><th class="num">{{ tc('facturas.base') }}</th><th class="num">{{ tc('facturas.cuota') }}</th></tr></thead>
+              <tbody>
+                @for (t of i.tipos; track t.porcentaje) {
+                  <tr><td class="num">{{ t.porcentaje }} %</td><td class="num">{{ importe(t.base) }}</td><td class="num">{{ importe(t.cuota) }}</td></tr>
+                }
+                <tr><td class="num"><strong>{{ tc('ficha.total') }}</strong></td><td class="num"><strong>{{ eur(i.base_cent) }}</strong></td><td class="num"><strong>{{ eur(i.cuota_cent) }}</strong></td></tr>
+              </tbody>
+            </table>
+          }
+        }
+      </section>
+    </div>
+    <p class="note">{{ tc('facturas.provisional') }}</p>
+  </main>
+</div>

@@ -1,0 +1,83 @@
+@if (!viewport.mobile()) { <app-side-nav (logout)="logout()" /> }
+<div class="content">
+  @if (!viewport.mobile()) { <app-barra-superior (salir)="logout()" /> }
+  <header>
+    <a class="back" routerLink="/compras" [attr.aria-label]="tc('ficha.volver')"><app-icon name="back" [size]="20" /></a>
+    <div class="grow">
+      <h1>{{ tc('nueva.titulo') }}</h1>
+      <p>{{ tc('nueva.subtitulo') }}</p>
+    </div>
+  </header>
+
+  <main>
+    <form class="grid" (submit)="$event.preventDefault(); save()" novalidate>
+      <section class="card anim-fade-up" aria-labelledby="cab-h">
+        <h2 id="cab-h">{{ tc('nueva.cabecera') }}</h2>
+        <div class="row">
+          <label class="field" [class.invalid]="err('proveedor_id')">{{ tc('compras.proveedor') }}
+            <select (change)="proveedor.set($any($event.target).value)">
+              <option value="" [selected]="!proveedor()">{{ tc('nueva.elige') }}</option>
+              @for (p of proveedores(); track p.id) { <option [value]="p.id" [selected]="p.id === proveedor()">{{ p.razon_social }} · {{ p.codigo }}</option> }
+            </select>
+            @if (err('proveedor_id'); as e) { <span class="err">{{ e }}</span> }
+          </label>
+          <label class="field" [class.invalid]="err('almacen_destino_id')">{{ tc('nueva.almacen') }}
+            <select (change)="almacen.set($any($event.target).value)">
+              <option value="" [selected]="!almacen()">{{ tc('nueva.elige') }}</option>
+              @for (a of almacenes(); track a.id) { <option [value]="a.id" [selected]="a.id === almacen()">{{ a.nombre }} · {{ a.codigo }}</option> }
+            </select>
+            @if (err('almacen_destino_id'); as e) { <span class="err">{{ e }}</span> }
+          </label>
+          <label class="field" [class.invalid]="err('pedido_venta_id')">{{ tc('nueva.venta') }}
+            <input type="text" inputmode="numeric" [value]="venta()" (input)="venta.set($any($event.target).value)">
+            @if (err('pedido_venta_id'); as e) { <span class="err">{{ e }}</span> } @else { <span class="note">{{ tc('nueva.venta_ayuda') }}</span> }
+          </label>
+        </div>
+      </section>
+
+      <section class="card anim-fade-up" aria-labelledby="art-h">
+        <h2 id="art-h">{{ tc('nueva.articulos') }}</h2>
+        <label class="field" [class.invalid]="err('lineas')">{{ tc('nueva.anadir') }}
+          <input type="search" autocomplete="off" [placeholder]="tc('nueva.anadir_ayuda')" [value]="query()" (input)="search($any($event.target).value)">
+          @if (err('lineas'); as e) { <span class="err">{{ e }}</span> }
+        </label>
+        @if (articulos().length) {
+          <ul class="results" role="listbox" [attr.aria-label]="tc('nueva.articulos')">
+            @for (a of articulos(); track a.id) {
+              <li><button type="button" (click)="add(a)"><strong>{{ a.nombre }}</strong><span class="sub mono">{{ a.codigo }} · {{ a.porcentaje_impuesto }} % IVA</span></button></li>
+            }
+          </ul>
+        } @else if (query().trim().length >= 2) {
+          <p class="note">{{ tc('nueva.sin_resultados') }}</p>
+        }
+        @if (lineas().length) {
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>{{ tc('ficha.col_articulo') }}</th><th class="num">{{ tc('nueva.cantidad') }}</th><th class="num">{{ tc('nueva.precio') }}</th><th><span class="sr-only">{{ tc('nueva.quitar') }}</span></th></tr></thead>
+              <tbody>
+                @for (l of lineas(); track l.articulo.id; let i = $index) {
+                  <tr>
+                    <td><strong>{{ l.articulo.nombre }}</strong><span class="sub mono">{{ l.articulo.codigo }}</span></td>
+                    <td class="num"><input class="qty" type="number" min="1" step="1" [attr.aria-label]="tc('nueva.cantidad') + ' · ' + l.articulo.nombre" [class.bad]="err('cantidad' + i)" [value]="l.cantidad" (input)="setLinea(i, 'cantidad', $any($event.target).value)">
+                      @if (err('cantidad' + i); as e) { <span class="err">{{ e }}</span> }</td>
+                    <td class="num"><input class="qty" type="text" inputmode="decimal" [placeholder]="tc('nueva.precio_ayuda')" [attr.aria-label]="tc('nueva.precio') + ' · ' + l.articulo.nombre" [class.bad]="err('precio' + i)" [value]="l.precio" (input)="setLinea(i, 'precio', $any($event.target).value)">
+                      @if (err('precio' + i); as e) { <span class="err">{{ e }}</span> }</td>
+                    <td><button type="button" class="icon-btn" [attr.aria-label]="tc('nueva.quitar') + ' ' + l.articulo.nombre" (click)="remove(i)"><app-icon name="trash" [size]="16" /></button></td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </section>
+
+      @if (serverError()) { <p class="error" role="alert">{{ serverError() }}</p> }
+
+      <div class="submit">
+        <a class="ghost" routerLink="/compras">{{ tc('nueva.cancelar') }}</a>
+        <button type="submit" class="primary" [disabled]="saving()">{{ saving() ? tc('nueva.guardando') : tc('nueva.guardar') }}</button>
+      </div>
+      <p class="note">{{ tc('compras.nota') }}</p>
+    </form>
+  </main>
+</div>

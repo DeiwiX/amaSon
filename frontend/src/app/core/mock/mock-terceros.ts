@@ -36,7 +36,7 @@ export interface ClienteMock {
   usuarioId: string | null;
 }
 
-interface ProveedorMock {
+export interface ProveedorMock {
   id: string;
   codigo: string;
   razon_social: string;
@@ -142,6 +142,11 @@ export class MockTerceros {
   }
 
   /** Colaborador validado al que se puede escribir (RF-95, PI-114): empresa cliente o proveedor de alta. */
+  /** Proveedores simulados, para compras (solo lectura). */
+  listaProveedores(): readonly ProveedorMock[] {
+    return this.proveedores;
+  }
+
   esColaborador(email: string): boolean {
     const e = email.trim().toLowerCase();
     return this.clientes.some((c) => c.tipo === 'empresa' && c.estado === 'alta' && c.email.toLowerCase() === e)

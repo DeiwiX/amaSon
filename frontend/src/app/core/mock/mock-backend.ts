@@ -22,6 +22,7 @@ import { MockAuditoria } from './mock-auditoria';
 import { MockDocs } from './mock-docs';
 import { MockIdent } from './mock-ident';
 import { MockPedidos } from './mock-pedidos';
+import { MockCompras } from './mock-compras';
 import { MockTerceros } from './mock-terceros';
 import { MockReparto } from './mock-reparto';
 import { MockEnvios } from './mock-envios';
@@ -69,6 +70,8 @@ export class MockBackend {
   readonly pedidos = new MockPedidos(this.terceros);
   /** Facturas, albaranes y cobros (módulo `facturacion`): la factura sale al cobrar el pedido (PI-66). */
   readonly facturacion = new MockFacturacion(this.pedidos, this.terceros);
+  /** Pedidos a proveedor, recepción, facturas de proveedor, pagos e IVA soportado (módulo `compras`). */
+  readonly compras = new MockCompras(this.terceros, this.pedidos);
   /** Roles, permisos y asignaciones (módulo `ident`), con las reglas del servidor. */
   readonly ident = new MockIdent();
   /** Auditoría (GET /ident/auditoria): actividad ficticia más lo que se haga en el simulado. */
@@ -124,6 +127,7 @@ export class MockBackend {
     this.impuestos.reset();
     this.puntos.reset();
     this.facturacion.reset();
+    this.compras.reset();
   }
 
   /** Para pruebas: la sesión caduca, como si el servidor hubiera borrado la cookie. */
@@ -246,6 +250,8 @@ export class MockBackend {
     if (pu) return pu;
     const fac = this.facturacion.handle(method, route, new URLSearchParams(req.params.toString()), req.body, perms, user.id);
     if (fac) return fac;
+    const com = this.compras.handle(method, route, new URLSearchParams(req.params.toString()), req.body, perms, user.id);
+    if (com) return com;
     const ped = this.pedidos.handle(method, route, new URLSearchParams(req.params.toString()), req.body, perms, user.id);
     if (ped) return ped;
 
