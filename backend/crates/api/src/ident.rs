@@ -91,20 +91,75 @@ where
     async fn from_request(peticion: Request, estado: &S) -> Result<Self, Self::Rejection> {
         match Json::<T>::from_request(peticion, estado).await {
             Ok(Json(valor)) => Ok(Cuerpo(valor)),
+            Err(rechazo) if rechazo.status() == StatusCode::PAYLOAD_TOO_LARGE => {
+                Err(problema(
+                    StatusCode::PAYLOAD_TOO_LARGE,
+                    "demasiado_grande",
+                    "El cuerpo supera el tamaño máximo permitido",
+                    None,
+                ))
+            }
             Err(rechazo) => Err(cuerpo_no_valido(&rechazo)),
         }
     }
 }
 
 fn cuerpo_no_valido(rechazo: &JsonRejection) -> Response {
+    let (detalle, campo) = match rechazo {
+        JsonRejection::JsonSyntaxError(_) => ("El cuerpo no es JSON válido".into(), None),
+        JsonRejection::MissingJsonContentType(_) => {
+            ("El cuerpo debe enviarse como application/json".into(), None)
+        }
+        JsonRejection::JsonDataError(error) => {
+            let texto = error.body_text();
+            let error = texto
+                .strip_prefix("Failed to deserialize the JSON body into the target type: ")
+                .unwrap_or_default();
+            let (ruta, motivo) = error
+                .split_once(": ")
+                .filter(|(ruta, _)| {
+                    !ruta.is_empty()
+                        && ruta.bytes().all(|b| {
+                            b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'[' | b']')
+                        })
+                })
+                .unwrap_or(("", error));
+            let ruta = (!ruta.is_empty() && ruta != ".").then_some(ruta);
+            let campo_id = motivo
+                .strip_prefix("missing field `")
+                .map(|nombre| (nombre, "Falta el campo"))
+                .or_else(|| {
+                    motivo
+                        .strip_prefix("duplicate field `")
+                        .map(|nombre| (nombre, "Está repetido el campo"))
+                })
+                .and_then(|(nombre, detalle)| {
+                    nombre.split_once('`').map(|(campo, _)| (campo, detalle))
+                });
+            if let Some((campo, detalle)) = campo_id {
+                let campo = match ruta {
+                    Some(ruta) => format!("{ruta}.{campo}"),
+                    None => campo.to_owned(),
+                };
+                (format!("{detalle} «{campo}»"), Some(campo))
+            } else if let Some(campo) = ruta {
+                let detalle = if motivo.starts_with("invalid type: ") {
+                    format!("El campo «{campo}» no tiene el tipo esperado")
+                } else {
+                    format!("El campo «{campo}» no tiene un valor válido")
+                };
+                (detalle, Some(campo.to_owned()))
+            } else {
+                ("El cuerpo JSON no tiene el formato esperado".into(), None)
+            }
+        }
+        _ => ("No se ha podido leer el cuerpo de la petición".into(), None),
+    };
     problema(
-        rechazo.status(),
+        StatusCode::UNPROCESSABLE_ENTITY,
         "cuerpo_no_valido",
-        &format!(
-            "El cuerpo debe ser JSON (application/json) con los campos esperados: {}",
-            rechazo.body_text()
-        ),
-        None,
+        &detalle,
+        campo,
     )
 }
 
@@ -402,7 +457,7 @@ fn respuesta_de_sesion(
     responses(
         (status = 200, description = "Sesión iniciada. En sesiones web, la cookie `amason_sesion` va en `Set-Cookie`", body = RespuestaSesion),
         (status = 401, description = "Correo o contraseña incorrectos", body = crate::error::Problema),
-        (status = 422, description = "Cuerpo no válido", body = crate::error::Problema),
+        (status = 422, description = "JSON o tipo de contenido no válidos", body = crate::error::Problema),
         (status = 429, description = "Demasiados intentos desde la misma IP (**[PROVISIONAL]** por defecto, 10 por minuto); `Retry-After` dice cuántos segundos esperar", body = crate::error::Problema,
             headers(("Retry-After" = u64, description = "Segundos que hay que esperar antes de reintentar")))
     )

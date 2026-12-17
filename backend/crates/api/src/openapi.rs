@@ -61,7 +61,9 @@ impl Modify for Seguridad {
 #[openapi(
     info(
         title = "API de amaSón",
-        description = "API REST del ERP de amaSón. Errores en formato RFC 9457 (Problema).",
+        description = "API REST del ERP de amaSón. Errores en formato RFC 9457 (Problema). \
+            Una consulta o un cuerpo JSON no válidos devuelven 422. Un método no admitido \
+            por la ruta devuelve 405 (`metodo_no_permitido`) con la cabecera `Allow`.",
         version = "1.0.0"
     ),
     paths(
@@ -356,7 +358,28 @@ impl Modify for Seguridad {
         facturacion::pdf_mi_factura,
         facturacion::pagar_mi_factura
     ),
-    components(schemas(RespuestaSalud, InfoModulo, Problema, actualizaciones::VersionEscritorio, actualizaciones::InstaladorPlataforma, contenidos::ImagenContenido, eventos::MensajeEvento)),
+    components(schemas(
+        RespuestaSalud,
+        InfoModulo,
+        Problema,
+        actualizaciones::VersionEscritorio,
+        actualizaciones::InstaladorPlataforma,
+        almacen::EstadoAlertaApi,
+        catalogo::EstadoFichaApi,
+        compras::EstadoCompraApi,
+        compras::EstadoPagoApi,
+        contenidos::ImagenContenido,
+        docs::EstadoApi,
+        eventos::MensajeEvento,
+        flota::EstadoFlotaApi,
+        ident::EstadoAltaApi,
+        ident::EstadoUsuarioApi,
+        puntos::EstadoPuntoApi,
+        rrhh::EstadoAusenciaApi,
+        rrhh::EstadoEmpleadoApi,
+        rrhh::TipoDocumentoApi,
+        terceros::EstadoSolicitudApi
+    )),
     modifiers(&Seguridad),
     tags(
         (name = "nucleo", description = "Estado del servidor y de los módulos, y canal de eventos en tiempo real (WebSocket)"),

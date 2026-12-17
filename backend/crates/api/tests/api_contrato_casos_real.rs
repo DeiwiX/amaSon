@@ -306,9 +306,6 @@ async fn adr0003_cada_operacion_del_contrato_esta_montada() {
                 errores.push(format!("{que}: 405, el método no está montado"));
             } else if r.status == StatusCode::NOT_FOUND && r.cuerpo["detail"] == detalle_ruta {
                 errores.push(format!("{que}: 404 de ruta inexistente"));
-            } else if r.cuerpo["codigo"] == "cuerpo_no_valido" {
-                // El `detail` en inglés de los cuerpos no válidos es QA-18 (caso T-API-D08).
-                continue;
             } else if !r.status.is_success() {
                 revisar_error(&r, &que, &mut errores);
             }
@@ -635,7 +632,6 @@ async fn adr0010_los_listados_admiten_el_parametro_orden() {
 /// campos de tipo equivocado da 422 (ADR-0010: «422 dato no válido») con el `detail` en
 /// castellano, nunca 500 ni texto interno de la librería.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[ignore = "QA-18: los cuerpos JSON no válidos dan 400/415 con el detalle en inglés"]
 async fn adr0010_un_cuerpo_json_no_valido_da_422_en_castellano() {
     probar(async |e| {
         let raiz = e.raiz().await;
@@ -647,6 +643,8 @@ async fn adr0010_un_cuerpo_json_no_valido_da_422_en_castellano() {
             "/api/v1/catalogo/articulos",
             "/api/v1/pedidos/pedidos",
             "/api/v1/flota/vehiculos",
+            "/api/v1/ident/sesion",
+            "/api/v1/correo/entrada",
         ] {
             for (tipo, cuerpo, que) in [
                 (Some("application/json"), "{", "JSON cortado"),
@@ -673,8 +671,38 @@ async fn adr0010_un_cuerpo_json_no_valido_da_422_en_castellano() {
                 if r.status != StatusCode::UNPROCESSABLE_ENTITY {
                     errores.push(format!("{que}: {} (se esperaba 422)", r.status));
                 }
+                if r.cuerpo["codigo"] != "cuerpo_no_valido" {
+                    errores.push(format!(
+                        "{que}: código de problema inesperado: {}",
+                        r.cuerpo
+                    ));
+                }
                 revisar_error(&r, &que, &mut errores);
             }
+        }
+        for (ruta, cuerpo, campo, detalle) in [
+            (
+                "/api/v1/ident/sesion",
+                "{}",
+                "correo",
+                "Falta el campo «correo»",
+            ),
+            (
+                "/api/v1/terceros/clientes",
+                r#"{"tipo":"empresa","nombre":"Cliente","email":[]}"#,
+                "email",
+                "El campo «email» no tiene el tipo esperado",
+            ),
+        ] {
+            let r = enviar_crudo(e, ruta, &raiz, Some("application/json"), cuerpo).await;
+            if r.status != StatusCode::UNPROCESSABLE_ENTITY
+                || r.cuerpo["codigo"] != "cuerpo_no_valido"
+                || r.cuerpo["campo"] != campo
+                || r.cuerpo["detail"] != detalle
+            {
+                errores.push(format!("POST {ruta} ({cuerpo}): {} {}", r.status, r.cuerpo));
+            }
+            revisar_error(&r, ruta, &mut errores);
         }
         assert!(errores.is_empty(), "{}", errores.join("\n"));
     })

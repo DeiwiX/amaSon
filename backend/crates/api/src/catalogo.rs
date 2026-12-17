@@ -493,11 +493,10 @@ pub struct PeticionModificarImpuesto {
     params(ConsultaArticulos),
     responses(
         (status = 200, description = "Página de artículos, ordenados por nombre", body = PaginaArticulos),
-        (status = 400, description = "Parámetros con formato no válido", body = crate::error::Problema),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 409, description = "Falta cambiar la contraseña inicial", body = crate::error::Problema),
-        (status = 422, description = "Página, tamaño o filtro fuera de rango", body = crate::error::Problema)
+        (status = 422, description = "Formato de consulta no válido. Página, tamaño o filtro fuera de rango", body = crate::error::Problema)
     )
 )]
 pub async fn listar_articulos(
@@ -899,7 +898,7 @@ pub async fn quitar_proveedor_de_articulo(
     params(ConsultaImpuestos),
     responses(
         (status = 200, description = "Tipos de impuesto, del porcentaje mayor al menor", body = [TipoImpuestoApi]),
-        (status = 400, description = "Parámetros con formato no válido", body = crate::error::Problema),
+        (status = 422, description = "Parámetros con formato no válido", body = crate::error::Problema),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema)
     )

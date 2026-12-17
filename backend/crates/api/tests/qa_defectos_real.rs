@@ -1,10 +1,9 @@
-//! QA · Defectos abiertos, demostrados con pruebas que hoy fallan.
+//! QA · Pruebas de regresión de los defectos del informe.
 //!
-//! Cada prueba describe el comportamiento esperado según los requisitos y está marcada con
-//! `#[ignore]` y el identificador del defecto del informe (`docs/qa/informe-qa.md`), para que CI
-//! siga en verde mientras el defecto está abierto. Al corregirlo, quita el `#[ignore]`.
+//! Cada prueba describe el comportamiento esperado según el informe (`docs/qa/informe-qa.md`).
+//! Las de defectos abiertos llevan `#[ignore]`, que se quita al corregirlos.
 //!
-//! Para ejecutarlas: `cargo test -p api --test qa_defectos_real -- --ignored`
+//! Para ejecutarlas: `cargo test -p api --test qa_defectos_real`
 //! (con `AMASON_BD_URL_PRUEBAS` definida).
 
 mod qa_comun;
@@ -132,12 +131,8 @@ async fn qa03_la_entrada_no_revela_si_un_correo_es_de_un_trabajador() {
     );
 }
 
-/// QA-04 · Faltan cabeceras de seguridad en las respuestas (RNF-05).
-///
-/// Ninguna respuesta lleva `X-Content-Type-Options: nosniff` ni `X-Frame-Options`/CSP
-/// `frame-ancestors`. Lo esperado: al menos `nosniff` y protección contra el enmarcado.
+/// QA-04 · Las respuestas llevan nosniff y protección contra el enmarcado (RNF-05).
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[ignore = "QA-04: faltan cabeceras de seguridad"]
 async fn qa04_las_respuestas_llevan_cabeceras_de_seguridad() {
     let Some(e) = preparar("qa04").await else {
         return;
@@ -155,10 +150,8 @@ async fn qa04_las_respuestas_llevan_cabeceras_de_seguridad() {
         if valor("x-content-type-options") != "nosniff" {
             faltan.push(format!("{ruta}: X-Content-Type-Options"));
         }
-        if valor("x-frame-options").is_empty()
-            && !valor("content-security-policy").contains("frame-ancestors")
-        {
-            faltan.push(format!("{ruta}: X-Frame-Options o frame-ancestors"));
+        if valor("x-frame-options") != "deny" {
+            faltan.push(format!("{ruta}: X-Frame-Options"));
         }
     }
     e.limpiar().await;
@@ -169,14 +162,9 @@ async fn qa04_las_respuestas_llevan_cabeceras_de_seguridad() {
     );
 }
 
-/// QA-06 · Un parámetro de consulta mal formado da 400 sin campo y con texto interno en inglés
+/// QA-06 · Un parámetro de consulta mal formado da 422 con campo y detalle en castellano
 /// (ADR-0010, RNF-01).
-///
-/// `?tam=abc` o `?pagina=-1` responden 400 `consulta_no_valida` con «Failed to deserialize query
-/// string: …». ADR-0010 reserva 422 para el dato no válido, con `campo`, y los textos para el
-/// usuario van en español. Lo esperado: 422, `campo` con el parámetro y un detalle en español.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[ignore = "QA-06: parámetros de consulta mal formados dan 400 sin campo"]
 async fn qa06_parametros_mal_formados_dan_422_con_campo() {
     let Some(e) = preparar("qa06").await else {
         return;
@@ -190,10 +178,12 @@ async fn qa06_parametros_mal_formados_dan_422_con_campo() {
     ] {
         let ruta = format!("/api/v1/terceros/clientes?{consulta}");
         let r = e.pedir(Method::GET, &ruta, Some(&raiz), None).await;
-        let detalle = r.cuerpo["detail"].as_str().unwrap_or_default();
+        let detalle = format!("El parámetro «{campo}» no tiene un valor válido");
         if r.status != StatusCode::UNPROCESSABLE_ENTITY
+            || r.tipo() != "application/problem+json"
+            || r.cuerpo["codigo"] != "consulta_no_valida"
             || r.cuerpo["campo"] != campo
-            || detalle.contains("Failed to deserialize")
+            || r.cuerpo["detail"] != detalle
         {
             fallos.push(format!("{ruta}: {} {}", r.status, r.cuerpo));
         }
@@ -202,12 +192,8 @@ async fn qa06_parametros_mal_formados_dan_422_con_campo() {
     assert!(fallos.is_empty(), "{}", fallos.join("\n"));
 }
 
-/// QA-07 · Un método no permitido responde 405 sin cuerpo (ADR-0010).
-///
-/// ADR-0010 pide que todos los errores sean `application/problem+json`. Hoy un 405 (por ejemplo
-/// `PUT /api/v1/ident/usuarios`) llega vacío y sin tipo.
+/// QA-07 · Un método no permitido responde 405 como problema RFC 9457 (ADR-0010).
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[ignore = "QA-07: el 405 llega sin cuerpo de problema"]
 async fn qa07_el_405_es_un_problema_rfc9457() {
     let Some(e) = preparar("qa07").await else {
         return;
@@ -219,19 +205,20 @@ async fn qa07_el_405_es_un_problema_rfc9457() {
     e.limpiar().await;
     assert_eq!(r.status, StatusCode::METHOD_NOT_ALLOWED);
     assert_eq!(r.tipo(), "application/problem+json", "cuerpo: {}", r.cuerpo);
+    assert_eq!(r.cuerpo["codigo"], "metodo_no_permitido");
+    assert_eq!(
+        r.cuerpo["detail"],
+        "El método HTTP no está permitido en esta ruta"
+    );
+    let permitir = r.cabeceras["allow"].to_str().expect("cabecera Allow");
+    assert!(permitir.split(',').any(|metodo| metodo.trim() == "GET"));
 }
 
-/// QA-08 · El contrato OpenAPI tiene referencias a esquemas que no existen (ADR-0003).
-///
-/// Los filtros de estado y carpeta (`estado` de usuarios, clientes, proveedores y solicitudes, y
-/// `carpeta` del correo) apuntan a `#/components/schemas/…` que no están en `components`. Un
-/// cliente generado a partir del contrato falla. Lo esperado: todas las referencias resuelven.
-/// No necesita base de datos.
+/// QA-08 · Todas las referencias del contrato OpenAPI generado resuelven (ADR-0003).
 #[test]
-#[ignore = "QA-08: referencias colgantes en openapi.json"]
 fn qa08_el_contrato_no_tiene_referencias_colgantes() {
-    let contrato = qa_comun::contrato();
-    let texto = contrato.to_string();
+    let texto = api::openapi::json();
+    let contrato: serde_json::Value = serde_json::from_str(&texto).expect("contrato OpenAPI");
     let esquemas = contrato["components"]["schemas"]
         .as_object()
         .expect("schemas");

@@ -821,11 +821,10 @@ pub async fn eliminar_carpeta(
     params(ConsultaDocumentos),
     responses(
         (status = 200, description = "Página de documentos, por nombre", body = PaginaDocumentos),
-        (status = 400, description = "Parámetros con formato no válido", body = crate::error::Problema),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 404, description = "La carpeta no existe", body = crate::error::Problema),
-        (status = 422, description = "Algún filtro no es válido; `campo` dice cuál", body = crate::error::Problema)
+        (status = 422, description = "Formato de consulta no válido. Algún filtro no es válido; `campo` dice cuál", body = crate::error::Problema)
     )
 )]
 pub async fn listar_documentos(

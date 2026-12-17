@@ -289,7 +289,8 @@ async fn servir(cfg: Configuracion) -> Resultado<()> {
             origenes = cfg.cors_origenes.len(),
             "CORS activo para las aplicaciones"
         );
-        router = router.layer(cors);
+        // CORS responde a las peticiones previas sin pasar por las capas de la API.
+        router = api::rutas::con_cabeceras_de_seguridad(router.layer(cors));
     }
     let servicio = router.into_make_service_with_connect_info::<SocketAddr>();
     axum::serve(oyente, servicio)

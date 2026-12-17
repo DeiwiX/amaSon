@@ -249,8 +249,7 @@ fn pagina_escaparate(p: Pagina<ArticuloEscaparate>) -> PaginaEscaparate {
     params(ConsultaEscaparate),
     responses(
         (status = 200, description = "Página del escaparate", body = PaginaEscaparate),
-        (status = 400, description = "Parámetros con formato no válido", body = crate::error::Problema),
-        (status = 422, description = "Página, tamaño o búsqueda fuera de rango", body = crate::error::Problema)
+        (status = 422, description = "Formato de consulta no válido. Página, tamaño o búsqueda fuera de rango", body = crate::error::Problema)
     )
 )]
 pub async fn listar_escaparate(
@@ -374,11 +373,10 @@ pub async fn comprar(
     params(ConsultaMisCompras),
     responses(
         (status = 200, description = "Página de compras propias", body = PaginaCompras),
-        (status = 400, description = "Parámetros con formato no válido", body = crate::error::Problema),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 409, description = "Falta cambiar la contraseña inicial", body = crate::error::Problema),
-        (status = 422, description = "Página o tamaño fuera de rango", body = crate::error::Problema)
+        (status = 422, description = "Formato de consulta no válido. Página o tamaño fuera de rango", body = crate::error::Problema)
     )
 )]
 pub async fn listar_mis_compras(
