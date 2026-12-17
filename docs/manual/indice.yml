@@ -72,6 +72,13 @@ capitulos:
       - { id: facturacion.facturas, fichero: facturacion.md, titulo: "Consultar las facturas, cobrar y rectificar", estado: borrador }
       - { id: facturacion.mis-facturas, fichero: mis-facturas.md, titulo: "Consultar y pagar mis facturas", estado: borrador }
       - { id: facturacion.tipos-de-impuesto, fichero: tipos-de-impuesto.md, titulo: "Dar de alta y cerrar tipos de impuesto", estado: borrador }
+  - id: almacen
+    titulo: Almacén
+    carpeta: 14-almacen
+    fichas:
+      - { id: almacen.existencias, fichero: existencias-y-movimientos.md, titulo: "Consultar existencias y registrar movimientos de almacén", estado: borrador }
+      - { id: almacen.alertas, fichero: alertas-de-existencias.md, titulo: "Atender las alertas de existencias bajas y cambiar el mínimo", estado: borrador }
+      - { id: almacen.almacenes, fichero: almacenes-y-ubicaciones.md, titulo: "Dar de alta almacenes y organizar sus ubicaciones", estado: borrador }
   - id: puntos
     titulo: Puntos de recogida
     carpeta: 15-puntos

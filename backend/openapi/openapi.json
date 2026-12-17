@@ -20064,6 +20064,122 @@
         ]
       }
     },
+    "/api/v1/reparto/simulador": {
+      "get": {
+        "tags": [
+          "reparto"
+        ],
+        "summary": "Estado del simulador del reparto (permiso `reparto.rutas_ver`; ADR-0023).",
+        "operationId": "consultar_simulador",
+        "responses": {
+          "200": {
+            "description": "Estado del simulador",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimuladorApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "reparto"
+        ],
+        "summary": "Enciende o apaga el simulador y cambia su velocidad (permiso `ident.parametros_gestionar`;\nADR-0023, D-08, D-10). Al encenderlo por primera vez fija `desde`: solo toca las órdenes\ncreadas a partir de entonces. Cada cambio queda en la auditoría.",
+        "operationId": "cambiar_simulador",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CambioSimuladorApi"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Estado del simulador tras el cambio",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimuladorApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Velocidad fuera de 1 a 1000",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/reparto/zonas": {
       "get": {
         "tags": [
@@ -24959,6 +25075,28 @@
             "items": {
               "$ref": "#/components/schemas/AusenciaCalendarioApi"
             }
+          }
+        }
+      },
+      "CambioSimuladorApi": {
+        "type": "object",
+        "description": "Cambios del simulador; lo que no se manda no cambia.",
+        "properties": {
+          "activo": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Encender (`true`) o apagar (`false`). La primera vez que se enciende se fija `desde`."
+          },
+          "velocidad": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Multiplicador, de 1 a 1000.",
+            "minimum": 0
           }
         }
       },
@@ -33971,6 +34109,51 @@
           "plazo_entrega": {
             "type": "string",
             "format": "date"
+          }
+        }
+      },
+      "SimuladorApi": {
+        "type": "object",
+        "description": "Estado del simulador del reparto.",
+        "required": [
+          "disponible",
+          "activo",
+          "velocidad",
+          "minutos_preparacion",
+          "prob_ausente"
+        ],
+        "properties": {
+          "activo": {
+            "type": "boolean",
+            "description": "Encendido (`simulador.activo`). Arranca apagado."
+          },
+          "desde": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Solo toca las órdenes creadas desde este instante (RFC 3339, UTC); nulo si nunca se ha\nencendido."
+          },
+          "disponible": {
+            "type": "boolean",
+            "description": "Este servidor trae el simulador (`AMASON_SIMULADOR=si`). Si no, encenderlo no mueve nada."
+          },
+          "minutos_preparacion": {
+            "type": "number",
+            "format": "double",
+            "description": "Minutos que tarda en prepararse una orden (a x1)."
+          },
+          "prob_ausente": {
+            "type": "number",
+            "format": "double",
+            "description": "Probabilidad de que el destinatario esté ausente (0 a 1)."
+          },
+          "velocidad": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Multiplicador del reloj: 1, 10, 60… (de 1 a 1000).",
+            "minimum": 0
           }
         }
       },

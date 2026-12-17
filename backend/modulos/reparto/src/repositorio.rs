@@ -301,6 +301,50 @@ pub async fn cambiar_estado_ruta(
     Ok(())
 }
 
+/// Apunta desde dónde se inició una ruta (`panel`, `app_repartidor` o `sistema`, ADR-0023).
+pub async fn marcar_iniciada_desde(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    origen: &str,
+) -> Resultado<()> {
+    sqlx::query("UPDATE reparto_ruta SET iniciada_desde = ? WHERE id = ?")
+        .bind(origen)
+        .bind(id)
+        .execute(conexion)
+        .await?;
+    Ok(())
+}
+
+/// Ruta en marcha vista por el simulador (ADR-0023).
+#[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
+pub struct FilaRutaSimulable {
+    pub id: u64,
+    pub fecha: NaiveDate,
+    pub vehiculo_id: u64,
+    pub estado: String,
+    pub version: u32,
+    /// Quién la creó; nadie si la planificó el sistema (el simulador), no una persona.
+    pub creado_por: Option<u64>,
+    /// `panel`, `app_repartidor`, `sistema` o nada si no se ha iniciado (o es anterior).
+    pub iniciada_desde: Option<String>,
+}
+
+/// Rutas en curso y planificadas de `hoy`, por id, con lo que necesita el simulador.
+pub async fn rutas_para_simular(
+    conexion: &mut MySqlConnection,
+    hoy: NaiveDate,
+) -> Resultado<Vec<FilaRutaSimulable>> {
+    Ok(sqlx::query_as::<_, FilaRutaSimulable>(
+        "SELECT id, fecha, vehiculo_id, CAST(estado AS CHAR) AS estado, version, \
+         creado_por, CAST(iniciada_desde AS CHAR) AS iniciada_desde \
+         FROM reparto_ruta \
+         WHERE estado = 'en_curso' OR (estado = 'planificada' AND fecha = ?) ORDER BY id",
+    )
+    .bind(hoy)
+    .fetch_all(conexion)
+    .await?)
+}
+
 /// Sube la versión de una ruta y guarda su distancia y duración estimadas (RF-132).
 pub async fn nueva_version_ruta(
     conexion: &mut MySqlConnection,
