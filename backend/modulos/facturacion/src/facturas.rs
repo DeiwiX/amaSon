@@ -390,9 +390,19 @@ impl ServicioFacturacion {
 
     /// PDF de una factura (`facturacion.facturas_ver`): nombre del fichero y contenido.
     pub async fn pdf_factura(&self, actor: &Sujeto, id: u64) -> Resultado<(String, Vec<u8>)> {
-        let detalle = self.consultar_factura(actor, id).await?;
-        let mut conexion = self.pool.acquire().await?;
-        crate::pdf::documento(&mut conexion, &detalle).await
+        let mut conexion = self.pool.begin().await?;
+        let ctx = Contexto::leer(&mut conexion).await?;
+        if !ctx.puede(actor, permiso::FACTURAS_VER) {
+            return Err(sin_permiso(permiso::FACTURAS_VER));
+        }
+        let fila = repo::factura_con_saldo(&mut conexion, id)
+            .await?
+            .ok_or_else(no_encontrada)?;
+        // El PDF solo usa el saldo: se construye sin los cobros, que son datos sensibles (P-05) y cuya consulta se audita.
+        let detalle = construir_detalle(&mut conexion, fila, false).await?;
+        let documento = crate::pdf::documento(&mut conexion, &detalle).await?;
+        conexion.commit().await?;
+        Ok(documento)
     }
 
     /// Factura a mano unos albaranes pendientes del mismo cliente (`facturacion.facturas_emitir`).

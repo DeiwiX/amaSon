@@ -729,10 +729,12 @@ pub async fn cobro_a_cuenta_de_pedido(
     conexion: &mut MySqlConnection,
     pedido_id: u64,
 ) -> Resultado<Option<u64>> {
-    Ok(sqlx::query_scalar("SELECT id FROM facturacion_pago WHERE pedido_id = ?")
-        .bind(pedido_id)
-        .fetch_optional(conexion)
-        .await?)
+    Ok(
+        sqlx::query_scalar("SELECT id FROM facturacion_pago WHERE pedido_id = ?")
+            .bind(pedido_id)
+            .fetch_optional(conexion)
+            .await?,
+    )
 }
 
 /// Bloquea los cobros a cuenta de los pedidos cuyos albaranes se han ligado a esta factura.

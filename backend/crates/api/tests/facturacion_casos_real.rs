@@ -766,7 +766,10 @@ async fn pi66_el_cobro_de_un_cliente_acumulado_espera_al_cierre() {
         assert_eq!(detalle["factura"]["estado_pago"], "pagada");
         assert_eq!(detalle["factura"]["pendiente"]["centimos"], 0);
         assert_eq!(
-            detalle["cobros"].as_array().expect("cobros aplicados").len(),
+            detalle["cobros"]
+                .as_array()
+                .expect("cobros aplicados")
+                .len(),
             1
         );
         assert_eq!(detalle["cobros"][0]["pago_id"], pago_id);
