@@ -2,35 +2,43 @@
 id: documentos.gestion
 titulo: Guardar, ver, editar, buscar y recuperar documentos
 roles: [SUPERADMIN, ADMIN, ADMINISTRATIVO, JEFE_DEPTO, COMPRAS, VENTAS, CONTABILIDAD, LOGISTICA, ALMACEN]
-requisitos: [RF-02, PI-92, RF-102, RF-103, RF-106, RF-108, RF-16, RN-24, RN-18, RNF-08]
+requisitos: [RF-149, RF-02, PI-92, RF-102, RF-103, RF-106, RF-108, RF-16, RN-24, RN-18, RNF-08]
 pi_abiertos: [PI-112]
 pantallas: [documentos.carpetas, documentos.ficha, documentos.visor, documentos.papelera]
 estado: borrador
-version_erp: "2026-12-16"
+version_erp: "2026-12-17"
 ---
 
 # Guardar, ver, editar, buscar y recuperar documentos
 
 **Para qué sirve.** Para tener los contratos, hojas de Excel, facturas en PDF y demás ficheros de la
-empresa en un único sitio, ordenados en carpetas por departamento, con todas sus versiones y sin
+empresa en un único sitio, ordenados en carpetas, con todas sus versiones y sin
 perder ninguno: lo que se borra va a una papelera de la que se recupera durante una semana.
 
 **Antes de empezar.** Entra con tu cuenta y pulsa «Documentos» en el menú de la izquierda (en el
-móvil, en la tarjeta «Documentos» de «Mi panel»). Lo que puedes hacer depende de tu rol:
+móvil, en la tarjeta «Documentos» de «Mi panel»). En cada carpeta puedes hacer lo que te deje tu
+**privilegio** en ella, que te da administración o quien gestiona la carpeta (ver [Dar privilegios en
+una carpeta](privilegios.md)):
 
-| Rol | Ve | Sube, cambia y manda a la papelera | Elimina para siempre |
-|---|---|---|---|
-| Superadministrador y administrador | Todos los departamentos | Todos | Todos |
-| Jefe de departamento | Todos los departamentos | Solo el suyo | Solo el suyo |
-| Resto de trabajadores | Su departamento | Su departamento | No |
+| Privilegio | Qué puedes hacer en la carpeta y en sus subcarpetas |
+|---|---|
+| Sin privilegio u «Oculto» | Nada: ni siquiera la ves |
+| Leer | Ver y descargar los documentos |
+| Escribir | Además, subir documentos y versiones nuevas, cambiarlos, mandarlos a la papelera y crear subcarpetas |
+| Gestionar | Además, renombrar, mover y mandar carpetas a la papelera y dar privilegios a otros |
 
-Los documentos marcados como **sensibles** solo los ven su departamento y administración, aunque seas
-jefe de otro departamento.
+El administrador y el superadministrador lo ven y lo gestionan todo, y son los únicos que crean
+carpetas principales. Al estrenar los privilegios, cada jefe de departamento gestiona la carpeta de
+su departamento y sus trabajadores pueden escribir en ella; los jefes ven otros departamentos solo si
+se les da privilegio allí. Eliminar para siempre pide además que tu rol pueda hacerlo.
+
+Los documentos marcados como **sensibles** solo los ven su departamento y administración, aunque
+tengas privilegio en la carpeta.
 
 ## Pasos
 
-1. **Elige una carpeta.** Arriba está el buscador y debajo, las carpetas de cada departamento. Pulsa
-   una para abrirla.
+1. **Elige una carpeta.** Arriba está el buscador y debajo, las carpetas que puedes ver. Pulsa una para
+   abrirla.
 
    ![Carpetas de cada departamento](../capturas/documentos/01-carpetas.jpg)
 
@@ -43,8 +51,8 @@ jefe de otro departamento.
 
 3. **Sube un documento.** Pulsa «Subir documento», elige el fichero y, si quieres, cambia el nombre con
    el que se verá y añade un comentario. Marca «Documento sensible» si solo debe verlo tu departamento y
-   administración. Pulsa «Subir». Para crear una carpeta, pulsa «Nueva carpeta»; si estás en «Todas las
-   carpetas», elige también su departamento.
+   administración. Pulsa «Subir». Para crear una subcarpeta, pulsa «Nueva carpeta». Las carpetas principales
+   (en «Todas las carpetas») solo las crea administración, que elige también su departamento.
 
    ![Subir un documento](../capturas/documentos/03-subir.jpg)
 
@@ -114,19 +122,20 @@ jefe de otro departamento.
 
 | Lo que ves | Qué significa | Qué hacer |
 |---|---|---|
-| No aparece «Subir documento» | La carpeta es de otro departamento, o tu rol no puede subir | Pide al jefe de ese departamento que lo suba, o a administración que te dé acceso |
+| No ves una carpeta | No tienes privilegio en ella, o te la han ocultado | Pide a quien la gestiona o a administración que te dé privilegio |
+| No aparece «Subir documento» | Solo puedes leer en esa carpeta | Pide a quien la gestiona el privilegio «Escribir» |
 | «ya hay un documento con ese nombre en la carpeta» | No se repiten nombres dentro de una carpeta | Abre ese documento y usa «Subir versión nueva», o cambia el nombre |
 | «No se ha podido abrir Word/Excel aquí» | Es un formato antiguo, está protegido con contraseña o dañado | Pulsa «Descargar» y ábrelo en tu equipo |
-| No aparece «Editar» | Tu rol no puede modificar en ese departamento, estás viendo una versión anterior o el formato no se edita en la aplicación (PDF, imágenes, .doc, .xls) | Abre la versión actual, o descarga, edita y sube una versión nueva |
+| No aparece «Editar» | Solo puedes leer en esa carpeta, estás viendo una versión anterior o el formato no se edita en la aplicación (PDF, imágenes, .doc, .xls) | Abre la versión actual, o descarga, edita y sube una versión nueva |
 | El PDF sale en blanco | Algunos móviles no enseñan PDF dentro de la aplicación | Pulsa «Descargar» |
 | «la carpeta tiene contenido» | Solo se borra una carpeta vacía | Manda antes a la papelera lo que contiene |
-| «ha vencido el plazo para restaurar el documento» | Lleva más de 7 días en la papelera | Solo administración o el jefe del departamento pueden eliminarlo definitivamente |
-| «No tienes permiso para esta acción» | El servidor ha comprobado que tu rol no puede hacerlo en ese departamento | Pídelo a administración |
+| «ha vencido el plazo para restaurar el documento» | Lleva más de 7 días en la papelera | Solo quien gestiona la carpeta y puede eliminar lo borra definitivamente |
+| «No tienes permiso para esta acción» | Tu privilegio en esa carpeta no llega para hacerlo | Pídelo a quien la gestiona o a administración |
 
 ## Preguntas frecuentes
 
 **¿Puedo subir muchos ficheros de golpe?** Sí: arrástralos todos a la carpeta abierta. También con un programa de SFTP: ver [Subir y bajar documentos
-con un programa de SFTP](sftp.md). Ves las mismas carpetas y se aplican los mismos permisos.
+con un programa de SFTP](sftp.md). Ves las mismas carpetas y se aplican los mismos privilegios.
 
 **¿Qué pasa con la versión anterior al subir una nueva?** Se conserva. En la ficha aparecen todas,
 de la más reciente (en naranja) a la más antigua, cada una con su comentario.

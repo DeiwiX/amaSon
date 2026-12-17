@@ -584,6 +584,8 @@ async fn gestion_documental_por_http() {
     assert_eq!(f["tipo_mime"], "text/plain");
     assert_eq!(f["propiedades"]["anio"], 2026);
     assert_eq!(f["versiones"][0]["comentario"], "primera");
+    // El documento trae el nivel de quien consulta en su carpeta, para los botones de la pantalla.
+    assert_eq!(f["nivel"], "leer");
     let r = pedir(
         &app,
         Method::PATCH,

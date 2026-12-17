@@ -2,11 +2,13 @@ import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { API_CONFIG, apiUrl } from '../../core/api/api-config';
+import type { Destinatario, Nivel } from './docs-permisos';
 
 /**
  * Gestión documental (RF-02, RF-102, RF-103, RF-106, RF-108). Contrato real del módulo `docs` del
- * backend Rust (backend/crates/api/src/docs.rs, /api/v1/docs/...): carpetas por departamento,
- * documentos con versiones y vínculos, búsqueda y papelera de una semana (PI-93).
+ * backend Rust (backend/crates/api/src/docs.rs, /api/v1/docs/...): carpetas con privilegios por
+ * rama para usuarios y roles (RF-149, ADR-0024), documentos con versiones y vínculos, búsqueda y
+ * papelera de una semana (PI-93).
  *
  * Aviso: en backend/openapi/openapi.json el esquema `CarpetaApi` de docs queda tapado por el del
  * correo (los dos se llaman igual); los tipos de aquí siguen el código del servidor.
@@ -20,10 +22,12 @@ export interface Carpeta {
   id: string;
   nombre: string;
   carpeta_padre_id?: string | null;
-  /** Código del departamento propietario (P-16). */
+  /** Código del departamento propietario; ya no da acceso, lo da el privilegio (RF-149). */
   departamento?: string | null;
   /** Ojo: en femenino, a diferencia del documento. */
   estado: 'activa' | 'papelera';
+  /** Nivel de privilegio de quien consulta en esta carpeta (RF-149). */
+  nivel?: Nivel;
   en_papelera_desde?: string | null;
   recuperable_hasta?: string | null;
   creado_en: string;
@@ -58,6 +62,29 @@ export interface DocumentoListado {
   creado_en: string;
   creado_por?: string | null;
   actualizado_en?: string | null;
+  /** Nivel de privilegio de quien consulta en la carpeta del documento (RF-149). */
+  nivel?: Nivel;
+}
+
+/** Asignación de privilegio en una carpeta: a un usuario o a un rol (RF-149). */
+export interface Privilegio {
+  id: string;
+  /** Carpeta en la que está hecha (en los heredados, una de arriba). */
+  carpeta_id: string;
+  usuario_id?: string | null;
+  rol?: string | null;
+  /** Con rol: solo quien lo tiene en este departamento. */
+  departamento?: string | null;
+  nivel: Nivel;
+  creado_en: string;
+}
+
+/** GET /docs/carpetas/{id}/privilegios. */
+export interface PrivilegiosCarpeta {
+  carpeta_id: string;
+  propios: Privilegio[];
+  /** De la carpeta de arriba más cercana a la raíz; la más cercana manda. */
+  heredados: Privilegio[];
 }
 
 export interface Version {
@@ -201,7 +228,7 @@ export class DocsApi {
     return this.http.get<CarpetaFicha>(this.url(`/carpetas/${encodeURIComponent(id)}`));
   }
 
-  /** Crea una carpeta; la raíz necesita departamento (docs.documentos_crear). */
+  /** Crea una carpeta: una subcarpeta pide escribir en la que la contiene; la raíz, que necesita departamento, solo administración (RF-149). */
   crearCarpeta(nombre: string, padreId: string | null, departamento: string | null): Observable<{ id: string }> {
     return this.http.post<{ id: string }>(this.url('/carpetas'), { nombre, carpeta_padre_id: padreId, departamento: padreId ? null : departamento });
   }
@@ -221,6 +248,20 @@ export class DocsApi {
 
   eliminarCarpeta(id: string): Observable<unknown> {
     return this.http.post(this.url(`/carpetas/${encodeURIComponent(id)}/eliminar`), null);
+  }
+
+  /** Privilegios de la carpeta, propios y heredados (nivel gestionar; RF-149). */
+  privilegios(id: string): Observable<PrivilegiosCarpeta> {
+    return this.http.get<PrivilegiosCarpeta>(this.url(`/carpetas/${encodeURIComponent(id)}/privilegios`));
+  }
+
+  /** Da o cambia el privilegio de un usuario o de un rol en la carpeta; se hereda hacia abajo. */
+  asignarPrivilegio(id: string, destinatario: Destinatario, nivel: Nivel): Observable<{ id: string }> {
+    return this.http.put<{ id: string }>(this.url(`/carpetas/${encodeURIComponent(id)}/privilegios`), { ...destinatario, nivel });
+  }
+
+  retirarPrivilegio(id: string, privilegioId: string): Observable<unknown> {
+    return this.http.delete(this.url(`/carpetas/${encodeURIComponent(id)}/privilegios/${encodeURIComponent(privilegioId)}`));
   }
 
   /** Busca documentos (RF-103). */

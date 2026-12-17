@@ -14,21 +14,22 @@ const JEFE_ALM: ActorDocs = {
 const VENTAS: ActorDocs = { id: '9', permissions: DOCS, isSuperAdmin: false, roles: ['VENTAS'], roleAssignments: [{ role: 'VENTAS', department: 'VENT' }] };
 const SIN: ActorDocs = { id: '9', permissions: [], isSuperAdmin: false, roles: ['REPARTIDOR'], roleAssignments: [{ role: 'REPARTIDOR', department: 'LOG' }] };
 
-/** Gestión documental simulada: permisos por departamento de la carpeta (P-16, P-03), versiones y papelera (PI-93). */
+/** Gestión documental simulada: privilegios por carpeta (RF-149, ADR-0024), versiones y papelera (PI-93). */
 describe('MockDocs', () => {
   let m: MockDocs;
   beforeEach(() => (m = new MockDocs()));
   const raices = (a: ActorDocs) => (as(m.handle('GET', '/docs/carpetas', q(), null, null, a)) as { departamento: string }[]).map((c) => c.departamento);
 
-  it('cada uno ve las carpetas de su departamento; el jefe y administración, todas', () => {
+  it('cada uno ve las carpetas en las que tiene privilegio; administración, todas', () => {
     expect(raices(VENTAS)).toEqual(['VENT']);
-    expect(raices(JEFE_ALM).length).toBe(6);
+    expect(raices(JEFE_ALM)).toEqual(['ALM']);
     expect(raices(ADMIN).length).toBe(6);
     expect(m.handle('GET', '/docs/carpetas', q(), null, null, SIN)?.status).toBe(403);
   });
 
-  it('el jefe consulta otros departamentos pero solo modifica el suyo, y no ve los sensibles ajenos', () => {
-    expect(m.handle('PATCH', '/docs/documentos/5', q(), { nombre: 'x.xlsx' }, null, JEFE_ALM)?.status).toBe(403);
+  it('sin privilegio el documento no existe; con el suyo modifica, y no ve los sensibles ajenos', () => {
+    expect(m.handle('GET', '/docs/documentos/5', q(), null, null, JEFE_ALM)?.status).toBe(404);
+    expect(m.handle('PATCH', '/docs/documentos/5', q(), { nombre: 'x.xlsx' }, null, JEFE_ALM)?.status).toBe(404);
     expect(m.handle('PATCH', '/docs/documentos/6', q(), { nombre: 'Inventario.xlsx' }, null, JEFE_ALM)?.status).toBe(204);
     const todos = as(m.handle('GET', '/docs/documentos', q('tam=200'), null, null, JEFE_ALM)) as Lista;
     expect(todos.datos.some((d) => d.sensible)).toBe(false);
@@ -53,7 +54,7 @@ describe('MockDocs', () => {
     expect(ficha.version_actual).toBe(2);
     expect(ficha.versiones.map((v) => v.numero)).toEqual([2, 1]);
     expect((m.handle('GET', `/docs/documentos/${id}/contenido`, q('version=1'), null, null, VENTAS)?.body as Blob).size).toBe(4);
-    expect(m.handle('POST', '/docs/documentos', q('carpeta_id=7&nombre=No.docx'), new Blob(['x']), null, VENTAS)?.status).toBe(403);
+    expect(m.handle('POST', '/docs/documentos', q('carpeta_id=7&nombre=No.docx'), new Blob(['x']), null, VENTAS)?.status).toBe(422);
   });
 
   it('papelera: enviar, recuperar y eliminar para siempre solo con permiso', () => {
@@ -68,14 +69,34 @@ describe('MockDocs', () => {
     expect(m.handle('GET', '/docs/documentos/8', q(), null, null, JEFE_ALM)?.status).toBe(404);
   });
 
-  it('una carpeta solo va a la papelera vacía; la raíz necesita departamento', () => {
+  it('una carpeta solo va a la papelera vacía; la raíz la crea administración y necesita departamento', () => {
     expect(m.handle('DELETE', '/docs/carpetas/7', q(), null, null, JEFE_ALM)?.status).toBe(409);
     expect(m.handle('POST', '/docs/carpetas', q(), { nombre: 'Nueva' }, null, ADMIN)?.status).toBe(422);
-    const r = m.handle('POST', '/docs/carpetas', q(), { nombre: 'Nueva', departamento: 'ALM' }, null, JEFE_ALM);
+    expect(m.handle('POST', '/docs/carpetas', q(), { nombre: 'Nueva', departamento: 'ALM' }, null, JEFE_ALM)?.status).toBe(403);
+    const r = m.handle('POST', '/docs/carpetas', q(), { nombre: 'Nueva', carpeta_padre_id: '6' }, null, JEFE_ALM);
     expect(r?.status).toBe(201);
     const id = (r?.body as { id: string }).id;
     expect(m.handle('DELETE', `/docs/carpetas/${id}`, q(), null, null, JEFE_ALM)?.status).toBe(204);
     const vaciado = m.handle('POST', '/docs/papelera/vaciar', q('todo=true'), null, null, { ...ADMIN, permissions: [...TODOS_LOS_PERMISOS] });
     expect(vaciado?.body).toEqual({ documentos: 1, carpetas: 1 });
+  });
+
+  it('privilegios: leer deja ver sin cambiar, oculto esconde una rama y lo da quien gestiona', () => {
+    // Ventas no gestiona Almacén: no puede dar privilegios ahí (ni sabe que existe).
+    expect(m.handle('PUT', '/docs/carpetas/6/privilegios', q(), { usuario_id: '9', nivel: 'leer' }, null, VENTAS)?.status).toBe(404);
+    // El jefe de almacén da lectura a una persona de Ventas en Almacén y le oculta Inventarios.
+    expect(m.handle('PUT', '/docs/carpetas/6/privilegios', q(), { usuario_id: '9', nivel: 'leer' }, null, JEFE_ALM)?.status).toBe(200);
+    expect(raices(VENTAS).sort()).toEqual(['ALM', 'VENT']);
+    const ficha = as(m.handle('GET', '/docs/carpetas/6', q(), null, null, VENTAS)) as { nivel: string };
+    expect(ficha.nivel).toBe('leer');
+    expect(m.handle('POST', '/docs/documentos', q('carpeta_id=6&nombre=No.docx'), new Blob(['x']), null, VENTAS)?.status).toBe(403);
+    expect(m.handle('PUT', '/docs/carpetas/7/privilegios', q(), { usuario_id: '9', nivel: 'oculto' }, null, JEFE_ALM)?.status).toBe(200);
+    expect(as(m.handle('GET', '/docs/carpetas', q('padre_id=6'), null, null, VENTAS))).toEqual([]);
+    expect(m.handle('GET', '/docs/carpetas/7', q(), null, null, VENTAS)?.status).toBe(404);
+    const lista = as(m.handle('GET', '/docs/carpetas/7/privilegios', q(), null, null, JEFE_ALM)) as { propios: { id: string; nivel: string }[]; heredados: { rol: string }[] };
+    expect(lista.propios.map((p) => p.nivel)).toEqual(['oculto']);
+    expect(lista.heredados.some((p) => p.rol === 'JEFE_DEPTO')).toBe(true);
+    expect(m.handle('DELETE', `/docs/carpetas/7/privilegios/${lista.propios[0].id}`, q(), null, null, JEFE_ALM)?.status).toBe(204);
+    expect(m.handle('GET', '/docs/carpetas/7', q(), null, null, VENTAS)?.status).toBe(200);
   });
 });
