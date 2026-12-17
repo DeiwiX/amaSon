@@ -231,6 +231,7 @@ pub fn direccion(
 mod pruebas {
     use super::*;
 
+    // T-TERC-A01 (PI-02).
     #[test]
     fn documentos_fiscales() {
         // Datos ficticios (RF-06): números de ejemplo con el control bien calculado.
@@ -261,6 +262,7 @@ mod pruebas {
         }
     }
 
+    // T-TERC-A02.
     #[test]
     fn correos_y_telefonos() {
         assert_eq!(
@@ -288,6 +290,7 @@ mod pruebas {
         }
     }
 
+    // T-TERC-A02 (código postal).
     #[test]
     fn direcciones() {
         let d = direccion(

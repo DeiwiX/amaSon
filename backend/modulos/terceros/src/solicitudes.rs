@@ -637,3 +637,17 @@ impl ServicioTerceros {
         Ok(fila)
     }
 }
+
+#[cfg(test)]
+mod pruebas {
+    use super::{EstadoSolicitud, PENDIENTE};
+
+    // T-TERC-A03. Las transiciones se comprueban por HTTP en terceros_casos_real.rs.
+    #[test]
+    fn rf98_los_estados_tienen_un_codigo_estable() {
+        assert_eq!(PENDIENTE, "pendiente");
+        assert_eq!(EstadoSolicitud::Pendiente.como_texto(), PENDIENTE);
+        assert_eq!(EstadoSolicitud::Aprobada.como_texto(), "aprobada");
+        assert_eq!(EstadoSolicitud::Rechazada.como_texto(), "rechazada");
+    }
+}
