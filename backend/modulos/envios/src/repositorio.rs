@@ -699,11 +699,13 @@ pub struct FilaPaqueteListo {
     pub codigo_qr: String,
     pub peso_g: Option<u32>,
     pub caracteristicas: Option<String>,
-    pub preparado_en: DateTime<Utc>,
+    /// Cuándo se preparó en el almacén; nulo si llegó recogida del vendedor.
+    pub preparado_en: Option<DateTime<Utc>>,
 }
 
-/// Paquetes preparados de las órdenes que salen de un almacén y aún no tienen ruta: su orden
-/// sigue en preparación (al planificar pasa a «en tránsito», ADR-0023).
+/// Paquetes que esperan ruta en un almacén: los preparados de las órdenes que salen de él y
+/// siguen en preparación, y los recogidos al vendedor que ya han entrado en él (al planificar
+/// pasan a «en tránsito», ADR-0023).
 pub async fn paquetes_listos(
     conexion: &mut MySqlConnection,
     almacen_id: u64,
@@ -714,9 +716,11 @@ pub async fn paquetes_listos(
          FROM envios_paquete p \
          JOIN envios_envio e ON e.id = p.envio_id \
          JOIN envios_orden o ON o.id = e.orden_id \
-         WHERE o.almacen_id = ? AND o.estado = 'en_preparacion' AND p.preparado_en IS NOT NULL \
-         ORDER BY p.preparado_en, p.id",
+         WHERE (o.almacen_id = ? AND o.estado = 'en_preparacion' AND p.preparado_en IS NOT NULL) \
+            OR (o.estado = 'recogida' AND o.tipo = 'entrega' AND p.almacen_id = ?) \
+         ORDER BY p.preparado_en IS NULL, p.preparado_en, p.id",
     )
+    .bind(almacen_id)
     .bind(almacen_id)
     .fetch_all(conexion)
     .await?)
@@ -775,4 +779,32 @@ pub async fn registrar_entrada_almacen(
     .execute(conexion)
     .await?;
     Ok(r.rows_affected())
+}
+
+/// Órdenes con mercancía por recoger (en el vendedor o, en una devolución, en el comprador):
+/// recibidas o con la recogida pendiente; las devoluciones, solo con la vuelta pagada (RF-57).
+pub async fn ordenes_por_recoger(conexion: &mut MySqlConnection) -> Resultado<Vec<u64>> {
+    let filas: Vec<(u64,)> = sqlx::query_as(
+        "SELECT id FROM envios_orden \
+         WHERE estado IN ('recibida', 'recogida_pendiente') AND origen IN ('vendedor', 'cliente') \
+           AND (tipo <> 'devolucion' OR pago_vuelta <> 'pendiente') \
+         ORDER BY id",
+    )
+    .fetch_all(conexion)
+    .await?;
+    Ok(filas.into_iter().map(|f| f.0).collect())
+}
+
+/// Paquetes de una orden: `(id, peso_g)`, por id.
+pub async fn paquetes_de_orden(
+    conexion: &mut MySqlConnection,
+    orden_id: u64,
+) -> Resultado<Vec<(u64, Option<u32>)>> {
+    Ok(sqlx::query_as(
+        "SELECT p.id, p.peso_g FROM envios_paquete p JOIN envios_envio e ON e.id = p.envio_id \
+         WHERE e.orden_id = ? ORDER BY p.id",
+    )
+    .bind(orden_id)
+    .fetch_all(conexion)
+    .await?)
 }

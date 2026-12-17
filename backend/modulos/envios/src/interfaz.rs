@@ -525,21 +525,23 @@ pub async fn marcar_preparada(conexion: &mut MySqlConnection, orden_id: u64) -> 
     Ok(())
 }
 
-/// La mercancía de una orden entra en su almacén al cerrar la ruta (lo no entregado, lo cancelado
-/// en reparto o una devolución): los paquetes quedan en el almacén, la cancelación apunta la hora
-/// de vuelta (RN-10) y una devolución en camino pasa a «en el centro logístico» (RN-08).
+/// La mercancía de una orden entra en un almacén al cerrar la ruta (lo no entregado, lo
+/// cancelado en reparto, lo recogido al vendedor o una devolución): los paquetes quedan en el
+/// almacén, la cancelación apunta la hora de vuelta (RN-10) y una devolución en camino pasa a «en
+/// el centro logístico» (RN-08). Sin `almacen_id`, el de la orden.
 ///
-/// Errores: 404 si la orden no existe y 409 si no tiene almacén (sale del vendedor).
+/// Errores: 404 si la orden no existe y 409 si no se sabe a qué almacén entra.
 pub async fn registrar_entrada_centro(
     conexion: &mut MySqlConnection,
     orden_id: u64,
+    almacen_id: Option<u64>,
     usuario_id: Option<u64>,
 ) -> Resultado<()> {
     let fila = repo::orden_por_id(conexion, orden_id, true)
         .await?
         .ok_or_else(|| ErrorNucleo::NoEncontrado("orden de envío".into()))?;
-    let almacen_id = fila
-        .almacen_id
+    let almacen_id = almacen_id
+        .or(fila.almacen_id)
         .ok_or_else(|| ErrorNucleo::Conflicto("la orden no tiene almacén al que volver".into()))?;
     repo::registrar_entrada_almacen(conexion, orden_id, almacen_id).await?;
     if fila.tipo == TipoOrden::Devolucion.como_texto()
@@ -616,5 +618,55 @@ pub async fn destino_de_orden(
         recogidas,
         plazo_entrega: f.plazo_entrega,
         codigo: f.codigo,
+    }))
+}
+
+/// Órdenes con mercancía por recoger en el vendedor o en el comprador (devoluciones con la vuelta
+/// pagada, RF-57), recibidas o con la recogida pendiente, por id.
+pub async fn ordenes_por_recoger(conexion: &mut MySqlConnection) -> Resultado<Vec<u64>> {
+    repo::ordenes_por_recoger(conexion).await
+}
+
+/// Paquetes de una orden: `(id, peso en gramos)`, por id.
+pub async fn paquetes_de_orden(
+    conexion: &mut MySqlConnection,
+    orden_id: u64,
+) -> Resultado<Vec<(u64, Option<u32>)>> {
+    repo::paquetes_de_orden(conexion, orden_id).await
+}
+
+/// Entrega más reciente de un pedido por su número, con quién la compró, para el seguimiento del
+/// cliente con sesión (D-05).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EntregaDePedido {
+    pub orden_id: u64,
+    pub orden_codigo: String,
+    pub estado: EstadoOrden,
+    pub cliente_usuario_id: Option<u64>,
+    pub plazo_entrega: NaiveDate,
+}
+
+/// Entrega más reciente del pedido con ese número, o `None` (también si el número no tiene buena
+/// forma).
+pub async fn entrega_por_numero_pedido(
+    conexion: &mut MySqlConnection,
+    numero_pedido: &str,
+) -> Resultado<Option<EntregaDePedido>> {
+    let numero = numero_pedido.trim().to_ascii_uppercase();
+    if !dominio::numero_pedido_valido(&numero) {
+        return Ok(None);
+    }
+    let Some(f) =
+        repo::ultima_orden_por_numero_pedido(conexion, &numero, TipoOrden::Entrega.como_texto())
+            .await?
+    else {
+        return Ok(None);
+    };
+    Ok(Some(EntregaDePedido {
+        orden_id: f.id,
+        estado: estado_de_texto(&f.estado)?,
+        cliente_usuario_id: f.cliente_usuario_id,
+        plazo_entrega: f.plazo_entrega,
+        orden_codigo: f.codigo,
     }))
 }

@@ -1,0 +1,54 @@
+@if (!viewport.mobile()) { <app-side-nav (logout)="logout()" /> }
+<div class="content">
+  @if (!viewport.mobile()) { <app-barra-superior (salir)="logout()" /> }
+  <header>
+    @if (viewport.mobile()) { <a class="back" routerLink="/panel" aria-label="Volver al panel"><app-icon name="back" [size]="20" /></a> }
+    <div><h1>{{ tp('mi_punto.titulo') }}</h1></div>
+  </header>
+  <main class="mi-punto">
+    @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+    @if (loading()) { <p class="hint">Cargando…</p> }
+    @if (sinPunto()) { <p class="hint card">{{ tp('mi_punto.sin_punto') }}</p> }
+
+    @if (punto(); as p) {
+      <section class="card anim-fade-up" aria-labelledby="mp-h">
+        <h2 id="mp-h">{{ p.nombre_comercio }} <span class="sub mono">{{ p.codigo }}</span></h2>
+        <p>{{ direccionEnLinea(p.direccion) }}</p>
+        @if (p.estado === 'baja') {
+          <p class="estado-punto baja" role="status">{{ tp('mi_punto.de_baja') }}</p>
+        } @else if (p.activo) {
+          <p class="estado-punto alta">{{ tp('mi_punto.activo') }}</p>
+        } @else {
+          <p class="estado-punto off" role="status">{{ tp('mi_punto.desactivado') }}</p>
+        }
+      </section>
+
+      <section class="card anim-fade-up" aria-labelledby="mp-hor">
+        <h2 id="mp-hor">{{ tp('puntos.bloque_horario') }}</h2>
+        <dl class="ficha semana">
+          @for (d of dias; track d) {
+            <div [class.hoy]="d === hoy"><dt>{{ DIAS[d] }}@if (d === hoy) { · hoy }</dt><dd>{{ turnosDelDia(p.horarios, d) }}</dd></div>
+          }
+        </dl>
+      </section>
+
+      <section class="card anim-fade-up" aria-labelledby="mp-cond">
+        <h2 id="mp-cond">{{ tp('puntos.bloque_condiciones') }}</h2>
+        <dl class="ficha">
+          <div><dt>Capacidad</dt><dd>{{ p.capacidad_maxima }} paquetes a la vez</dd></div>
+          <div><dt>Custodia</dt><dd>{{ p.dias_custodia }} {{ p.dias_custodia === 1 ? 'día' : 'días' }}; después vuelve al almacén</dd></div>
+          <div><dt>Comisión por paquete</dt><dd>{{ euros(p.comision.centimos, p.comision.moneda) }}</dd></div>
+          <div><dt>Correo</dt><dd>{{ p.email }}</dd></div>
+          <div><dt>Teléfono</dt><dd>{{ p.telefono || '—' }}</dd></div>
+        </dl>
+        <p class="hint">{{ tp('mi_punto.cambios') }}</p>
+      </section>
+
+      <!-- RF-64: los paquetes del punto (código, destinatario y estado, P-14) llegarán con el módulo de envíos. -->
+      <section class="card anim-fade-up" aria-labelledby="mp-paq">
+        <h2 id="mp-paq">{{ tp('mi_punto.paquetes') }}</h2>
+        <p class="hint">{{ tp('mi_punto.paquetes_pendiente') }}</p>
+      </section>
+    }
+  </main>
+</div>

@@ -45,6 +45,7 @@ Cambios en `modelo.py` y `extra.py`, con el SQL regenerado. El PDF **no** se ha 
 - `envios_estado` se siembra con una sola lista, la de `envios_orden`: `recibida`, `en_preparacion`, `recogida_pendiente`, `recogida`, `en_transito`, `en_reparto`, `entregada`, `en_centro`, `devuelta`, `incidencia` y `cancelada` (PI-12 con su equivalencia).
 - `envios_envio.orden_id` (única, nula): la orden de envío que lo origina. `envios_orden` la crean las migraciones del backend (ADR-0015) y no está en este modelo, así que aquí la columna no lleva FK; la pone la migración. Lo mismo vale para `reparto_parada.orden_id` y `reparto_decision.orden_id`.
 - `reparto_parada.latitud` y `longitud`: se copian al planificar para que la ruta no cambie si luego cambia la dirección (RNF-08).
+- `reparto_parada`: una parada de una orden de envío puede no tener dirección de la libreta ni punto, porque el destino va copiado en la orden (`ck_reparto_parada_1`; 17 dic 2026, con el módulo `reparto`).
 - `reparto_decision` (nueva): una orden lista que no cabe en ninguna ruta en curso sin quedar fuera de ruta queda pendiente para que Administración la acepte en una ruta o la pase al día siguiente (RN-25, PI-108).
 - `reparto_codigo_postal` (nueva): centro de cada código postal, para dar coordenadas sin geocodificación externa (RNF-18). Se siembra con datos de prueba de Málaga en el módulo (RF-06).
 - `reparto_alerta.tipo` admite `fuera_de_ruta`.

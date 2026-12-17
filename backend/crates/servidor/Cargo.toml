@@ -37,6 +37,7 @@ marketplace.workspace = true
 rrhh.workspace = true
 flota.workspace = true
 facturacion.workspace = true
+reparto.workspace = true
 compras.workspace = true
 # xtask:modulos
 

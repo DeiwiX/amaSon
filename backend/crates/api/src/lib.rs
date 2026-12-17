@@ -32,6 +32,7 @@ pub mod notif;
 pub mod openapi;
 pub mod pedidos;
 pub mod puntos;
+pub mod reparto;
 pub mod rrhh;
 pub mod rutas;
 pub mod terceros;

@@ -17945,6 +17945,1016 @@
         ]
       }
     },
+    "/api/v1/reparto/mis-rutas": {
+      "get": {
+        "tags": [
+          "reparto"
+        ],
+        "summary": "Rutas del repartidor de la cuenta desde hace una semana (permiso `reparto.mis_rutas_ver`).",
+        "operationId": "mis_rutas",
+        "responses": {
+          "200": {
+            "description": "Sus rutas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RutaApi"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "La cuenta no está enlazada a ninguna ficha",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/reparto/paradas/{id}/intentos": {
+      "post": {
+        "tags": [
+          "reparto"
+        ],
+        "summary": "Registra el intento en una parada (permiso `reparto.rutas_modificar`, o el repartidor de la\nruta con `reparto.mis_entregas_registrar`). Devuelve la ruta al día.",
+        "operationId": "registrar_intento",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la parada",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IntentoApi"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Intento registrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RutaApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "La ruta no está en curso o la parada no está pendiente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Resultado no válido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/reparto/planificar": {
+      "post": {
+        "tags": [
+          "reparto"
+        ],
+        "summary": "Planifica las rutas de un día (permiso `reparto.rutas_crear`).",
+        "operationId": "planificar",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanificarApi"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Día planificado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanificacionApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ese día ya tiene rutas, o no hay almacén o furgonetas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Fecha no válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/reparto/rutas": {
+      "get": {
+        "tags": [
+          "reparto"
+        ],
+        "summary": "Rutas de un día con sus paradas (permiso `reparto.rutas_ver`).",
+        "operationId": "rutas_del_dia",
+        "parameters": [
+          {
+            "name": "fecha",
+            "in": "query",
+            "description": "`AAAA-MM-DD`; sin ella, hoy.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Rutas del día",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RutaApi"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Fecha no válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/reparto/rutas/{id}": {
+      "get": {
+        "tags": [
+          "reparto"
+        ],
+        "summary": "Una ruta con sus paradas (permiso `reparto.rutas_ver`; el repartidor, las suyas con\n`reparto.mis_rutas_ver`).",
+        "operationId": "consultar_ruta",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la ruta",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ruta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RutaApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es suya",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/reparto/rutas/{id}/cerrar": {
+      "post": {
+        "tags": [
+          "reparto"
+        ],
+        "summary": "Cierra una ruta en curso: lo no entregado vuelve al centro (permiso\n`reparto.rutas_modificar`, o su repartidor con `reparto.mis_entregas_registrar`).",
+        "operationId": "cerrar_ruta",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la ruta",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ruta finalizada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RutaApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No está en curso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/reparto/rutas/{id}/iniciar": {
+      "post": {
+        "tags": [
+          "reparto"
+        ],
+        "summary": "Inicia una ruta planificada (permiso `reparto.rutas_modificar`, o su repartidor con\n`reparto.mis_entregas_registrar`).",
+        "operationId": "iniciar_ruta",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la ruta",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ruta en curso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RutaApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No está planificada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/reparto/seguimiento/{numero}": {
+      "get": {
+        "tags": [
+          "reparto"
+        ],
+        "summary": "Seguimiento del envío de un pedido suyo (permiso `reparto.mi_seguimiento_ver`, RN-26).",
+        "operationId": "seguimiento",
+        "parameters": [
+          {
+            "name": "numero",
+            "in": "path",
+            "description": "Número del pedido",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Seguimiento",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeguimientoClienteApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es suyo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/reparto/zonas": {
+      "get": {
+        "tags": [
+          "reparto"
+        ],
+        "summary": "Zonas de reparto, de alta primero (permiso `reparto.rutas_ver`).",
+        "operationId": "listar_zonas",
+        "responses": {
+          "200": {
+            "description": "Zonas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ZonaApi"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "reparto"
+        ],
+        "summary": "Crea una zona (permiso `reparto.zonas_gestionar`).",
+        "operationId": "crear_zona",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NuevaZonaApi"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Zona creada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZonaApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya hay una zona con ese código",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/reparto/zonas/{id}": {
+      "delete": {
+        "tags": [
+          "reparto"
+        ],
+        "summary": "Da de baja una zona, con motivo (permiso `reparto.zonas_gestionar`; PI-98).",
+        "operationId": "dar_de_baja_zona",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la zona",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "motivo",
+            "in": "query",
+            "description": "Motivo de la baja, hasta 255 caracteres.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Zona dada de baja",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZonaApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya estaba de baja",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Falta el motivo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "reparto"
+        ],
+        "summary": "Cambia el nombre y los códigos postales de una zona (permiso `reparto.zonas_gestionar`).",
+        "operationId": "modificar_zona",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la zona",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CambiosZonaApi"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Zona cambiada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZonaApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/reparto/zonas/{id}/reactivar": {
+      "post": {
+        "tags": [
+          "reparto"
+        ],
+        "summary": "Reactiva una zona dada de baja (permiso `reparto.zonas_gestionar`; PI-98).",
+        "operationId": "reactivar_zona",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la zona",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Zona reactivada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZonaApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya estaba de alta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/rrhh/ausencias": {
       "get": {
         "tags": [
@@ -22443,6 +23453,25 @@
           }
         }
       },
+      "CambiosZonaApi": {
+        "type": "object",
+        "description": "Cambios de una zona (el código no cambia).",
+        "required": [
+          "nombre",
+          "codigos_postales"
+        ],
+        "properties": {
+          "codigos_postales": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "nombre": {
+            "type": "string"
+          }
+        }
+      },
       "CanalApi": {
         "type": "string",
         "description": "Canal por el que llega el pedido (PI-10).",
@@ -24237,6 +25266,26 @@
           }
         }
       },
+      "IntentoApi": {
+        "type": "object",
+        "description": "Intento de entrega o recogida.",
+        "required": [
+          "resultado"
+        ],
+        "properties": {
+          "observaciones": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Hasta 255 caracteres."
+          },
+          "resultado": {
+            "type": "string",
+            "description": "`entregado`, `ausente`, `rechazado`, `direccion_erronea` u `otro`."
+          }
+        }
+      },
       "LineaAlbaranApi": {
         "type": "object",
         "description": "Línea de un albarán.",
@@ -24925,6 +25974,31 @@
             "type": "integer",
             "format": "int64",
             "description": "Lo que se ha sumado o restado."
+          }
+        }
+      },
+      "NuevaZonaApi": {
+        "type": "object",
+        "description": "Datos de una zona nueva.",
+        "required": [
+          "codigo",
+          "nombre",
+          "codigos_postales"
+        ],
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "description": "De 2 a 20 letras sin tildes, cifras o guiones; se guarda en mayúsculas."
+          },
+          "codigos_postales": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Códigos postales de cinco cifras."
+          },
+          "nombre": {
+            "type": "string"
           }
         }
       },
@@ -26312,6 +27386,92 @@
             "items": {
               "$ref": "#/components/schemas/DocumentoListado"
             }
+          }
+        }
+      },
+      "ParadaApi": {
+        "type": "object",
+        "description": "Parada de una ruta.",
+        "required": [
+          "id",
+          "orden",
+          "tipo",
+          "estado"
+        ],
+        "properties": {
+          "codigo_postal": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "destinatario": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "direccion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "estado": {
+            "type": "string",
+            "description": "`pendiente`, `completada`, `fallida` o `anulada`."
+          },
+          "hora_estimada": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "hora_real": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string"
+          },
+          "latitud": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "longitud": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "orden": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "orden_codigo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "orden_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tipo": {
+            "type": "string",
+            "description": "`entrega`, `recogida` o `recogida_devolucion`."
           }
         }
       },
@@ -29446,6 +30606,62 @@
           }
         }
       },
+      "PlanificacionApi": {
+        "type": "object",
+        "description": "Resultado de planificar un día.",
+        "required": [
+          "fecha",
+          "rutas",
+          "paradas",
+          "sin_hueco",
+          "sin_coordenadas"
+        ],
+        "properties": {
+          "fecha": {
+            "type": "string",
+            "format": "date"
+          },
+          "paradas": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "rutas": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Rutas creadas."
+          },
+          "sin_coordenadas": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Órdenes cuyo código postal no tiene coordenadas: hay que darlo de alta."
+          },
+          "sin_hueco": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Órdenes que no caben en ninguna furgoneta: quedan para otro día."
+          }
+        }
+      },
+      "PlanificarApi": {
+        "type": "object",
+        "description": "Día que se planifica.",
+        "properties": {
+          "fecha": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`AAAA-MM-DD`; sin ella, hoy."
+          }
+        }
+      },
       "PrioridadApi": {
         "type": "string",
         "description": "Urgencia del aviso. Las críticas se muestran en cuanto llegan (RNF-12).",
@@ -30407,6 +31623,86 @@
           }
         }
       },
+      "RutaApi": {
+        "type": "object",
+        "description": "Ruta de un día con sus paradas.",
+        "required": [
+          "id",
+          "fecha",
+          "vehiculo_id",
+          "repartidor_id",
+          "estado",
+          "version",
+          "paradas"
+        ],
+        "properties": {
+          "distancia_estimada_m": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "duracion_estimada_s": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "estado": {
+            "type": "string",
+            "description": "`planificada`, `en_curso`, `finalizada` o `cancelada`."
+          },
+          "fecha": {
+            "type": "string",
+            "format": "date"
+          },
+          "fin_real": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string"
+          },
+          "inicio_real": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "paradas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ParadaApi"
+            }
+          },
+          "repartidor_id": {
+            "type": "string"
+          },
+          "vehiculo_id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Sube con cada cambio (RF-132).",
+            "minimum": 0
+          },
+          "zona_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "SeguimientoApi": {
         "type": "object",
         "description": "Seguimiento público de un pedido (RF-26, PI-71).",
@@ -30452,6 +31748,44 @@
             "type": "string",
             "description": "Fecha comprometida de entrega (AAAA-MM-DD).",
             "example": "2026-12-18"
+          }
+        }
+      },
+      "SeguimientoClienteApi": {
+        "type": "object",
+        "description": "Seguimiento del envío para su comprador con sesión: sin posición (D-05).",
+        "required": [
+          "orden_codigo",
+          "estado",
+          "plazo_entrega"
+        ],
+        "properties": {
+          "estado": {
+            "type": "string",
+            "description": "Estado de la orden de envío."
+          },
+          "hora_estimada": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "orden_codigo": {
+            "type": "string"
+          },
+          "paradas_antes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Paradas que el repartidor hará antes de la suya, si va en una ruta.",
+            "minimum": 0
+          },
+          "plazo_entrega": {
+            "type": "string",
+            "format": "date"
           }
         }
       },
@@ -31327,6 +32661,38 @@
             "type": "string"
           }
         }
+      },
+      "ZonaApi": {
+        "type": "object",
+        "description": "Zona de reparto: grupo de códigos postales (PI-28).",
+        "required": [
+          "id",
+          "codigo",
+          "nombre",
+          "codigos_postales",
+          "de_alta"
+        ],
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "description": "`MLG-CENTRO`."
+          },
+          "codigos_postales": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "de_alta": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "nombre": {
+            "type": "string"
+          }
+        }
       }
     },
     "securitySchemes": {
@@ -31411,6 +32777,10 @@
     {
       "name": "flota",
       "description": "Flota: vehículos, talleres, mantenimiento con aviso de revisión e ITV (RF-137) y asignación a repartidores (RF-36) (propuesta, ADR-0010)"
+    },
+    {
+      "name": "reparto",
+      "description": "Reparto: zonas, planificación del día, rutas y paradas, intentos de entrega y seguimiento del cliente con sesión (ADR-0023) (propuesta, ADR-0010)"
     }
   ]
 }
