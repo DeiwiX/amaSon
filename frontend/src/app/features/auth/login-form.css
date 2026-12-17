@@ -1,0 +1,16 @@
+:host { display: block; width: 100%; max-width: 440px; }
+.panel { max-width: none; }
+
+/* Enlace para solicitar el alta como cliente (PI-68, RF-98): tarjeta destacada en naranja, no un texto pequeño. */
+.alta { margin-top: 16px; padding: 12px 12px 12px 14px; border-radius: 14px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  background: linear-gradient(180deg, #fff6ef, #ffe9d9); border: 1px solid #f7d2b6; box-shadow: var(--hi), var(--sh-1); }
+.alta-ic { flex: 0 0 auto; width: 36px; height: 36px; border-radius: 10px; display: flex; align-items: center; justify-content: center;
+  color: var(--navy); background: var(--grad-orange); box-shadow: var(--sh-orange); }
+.alta-txt { flex: 1 1 180px; display: flex; flex-direction: column; gap: 2px; line-height: 1.35; }
+.alta-txt strong { font-size: 13px; color: var(--text); }
+.alta-txt span { font-size: 12px; color: var(--text-2); }
+.alta-btn { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 14px; border-radius: 10px;
+  background: var(--navy); color: #fff; font-size: 14px; font-weight: 700; text-decoration: none; box-shadow: var(--sh-1);
+  transition: transform 0.15s, filter 0.15s; }
+.alta-btn:hover { transform: translateY(-1px); filter: brightness(1.15); }
+.alta-btn:focus-visible { outline: none; box-shadow: var(--ring); }

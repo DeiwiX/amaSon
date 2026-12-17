@@ -23,8 +23,9 @@ y la dirección donde quieres recibir los pedidos. No hace falta cuenta.
 
 ## Pasos
 
-1. Pulsa «Hazte cliente» en la barra del Marketplace, «Solicitar el alta» en el carrito o «Solicita
-   el alta» en la pantalla de inicio de sesión (`/alta-cliente`).
+1. Pulsa «Hazte cliente» en la barra del Marketplace, «Solicitar el alta» en el carrito o el botón
+   «Solicitar el alta» del recuadro naranja de la pantalla o la ventana de inicio de sesión
+   (`/alta-cliente`).
 2. Elige si eres «Particular» o «Empresa o autónomo» y rellena tus datos y tu dirección. El correo
    que pongas será también con el que entres.
 3. Escribe dos veces la contraseña que quieras usar (10 caracteres o más). Solo se guarda cifrada y
