@@ -6,6 +6,7 @@ use utoipa::{Modify, OpenApi};
 use crate::actualizaciones;
 use crate::almacen;
 use crate::catalogo;
+use crate::compras;
 use crate::contenidos;
 use crate::correo;
 use crate::docs;
@@ -212,6 +213,26 @@ impl Modify for Seguridad {
         pedidos::eliminar_pedido,
         pedidos::listar_mis_pedidos,
         pedidos::consultar_mi_pedido,
+        compras::listar_pedidos,
+        compras::crear_pedido,
+        compras::consultar_pedido,
+        compras::modificar_pedido,
+        compras::enviar_pedido,
+        compras::confirmar_pedido,
+        compras::cancelar_pedido,
+        compras::reactivar_pedido,
+        compras::eliminar_pedido,
+        compras::registrar_recepcion,
+        compras::listar_facturas,
+        compras::registrar_factura,
+        compras::consultar_factura,
+        compras::corregir_factura,
+        compras::pagos_de_factura,
+        compras::registrar_pago,
+        compras::iva_soportado,
+        compras::revisar_reposicion,
+        compras::margen,
+        compras::exportar,
         marketplace::listar_escaparate,
         marketplace::consultar_articulo,
         marketplace::comprar,
@@ -348,6 +369,7 @@ impl Modify for Seguridad {
         (name = "notif", description = "Avisos del propio ERP a cada usuario: cambios de estado, cancelaciones, cambios de ruta y alertas (propuesta, ADR-0010)"),
         (name = "catalogo", description = "Catálogo de artículos: fichas, proveedores de cada artículo y tipos de impuesto (propuesta, ADR-0010)"),
         (name = "pedidos", description = "Pedidos comerciales desde la gestión y pedidos propios del panel del cliente (propuesta, ADR-0010)"),
+        (name = "compras", description = "Compras a proveedores: pedidos de compra a mano para existencias propias (PI-16) o para un pedido de venta (PI-99), recepción de la mercancía en el almacén, facturas de proveedor, pagos e IVA soportado (PI-101), borradores automáticos para los pedidos sin existencias (PI-99), margen venta − compra (PI-99) y exportación en CSV para la gestoría (PI-101) (propuesta, ADR-0010)"),
         (name = "almacen", description = "Almacenes y ubicaciones, existencias, movimientos y alertas de existencias bajas (propuesta, ADR-0010)"),
         (name = "envios", description = "Órdenes de envío de Logística y seguimiento público por número de pedido [PROPUESTA · RL2] (propuesta, ADR-0010)"),
         (name = "marketplace", description = "Escaparate público y compras del cliente en el Marketplace [PROPUESTA · RL2] (propuesta, ADR-0010)"),

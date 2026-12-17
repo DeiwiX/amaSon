@@ -85,6 +85,45 @@ export const routes: Routes = [
     loadComponent: () => import('./features/pedidos/pedido.page').then((m) => m.PedidoPage),
   },
   {
+    // Pedidos de compra a proveedores (HU-49, RF-113, RF-114).
+    path: 'compras',
+    title: 'Compras · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'compras.pedidos_ver' },
+    loadComponent: () => import('./features/compras/compras.page').then((m) => m.ComprasPage),
+  },
+  {
+    // Va antes de compras/:id para que «nuevo» y «facturas» no se tomen por un id.
+    path: 'compras/nuevo',
+    title: 'Nuevo pedido de compra · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'compras.pedidos_crear' },
+    loadComponent: () => import('./features/compras/compra-nueva.page').then((m) => m.CompraNuevaPage),
+  },
+  {
+    // Facturas de proveedor, alta y IVA soportado (HU-49, PI-101).
+    path: 'compras/facturas',
+    title: 'Facturas de proveedor · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'compras.facturas_ver' },
+    loadComponent: () => import('./features/compras/facturas-compra.page').then((m) => m.FacturasCompraPage),
+  },
+  {
+    path: 'compras/facturas/:id',
+    title: 'Factura de proveedor · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'compras.facturas_ver' },
+    loadComponent: () => import('./features/compras/factura-compra.page').then((m) => m.FacturaCompraPage),
+  },
+  {
+    // Ficha de un pedido de compra: estados, recepción y facturas (HU-49, RN-22).
+    path: 'compras/:id',
+    title: 'Pedido de compra · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'compras.pedidos_ver' },
+    loadComponent: () => import('./features/compras/compra.page').then((m) => m.CompraPage),
+  },
+  {
     // Clientes (RF-03): listado con filtros, ficha, alta, modificación, baja y reactivación.
     path: 'clientes',
     title: 'Clientes · amaSón',

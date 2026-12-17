@@ -257,6 +257,49 @@ general (`stock.minimo_defecto`, 50). Rutas en `/api/v1/almacen` (`almacenes`, `
 `movimientos`, `alertas`, `umbrales`). Compras, facturación y envíos registrarán sus movimientos
 por `almacen::interfaz`. Se activa con `AMASON_MODULOS=ident,docs,terceros,catalogo,almacen`.
 
+El módulo `compras` (HU-49; RF-113, RF-114, RN-22; PI-16, PI-97, PI-98, PI-99) lleva por ahora los
+**pedidos de compra a mano**: un proveedor de alta, un almacén destino al que el proveedor manda la
+mercancía y, si lo hay, el pedido de venta que lo origina (dropshipping, PI-99); sin él, es una
+compra de existencias propias (PI-16). Cada línea copia el precio de compra de ese proveedor
+(`catalogo::interfaz::condiciones_de_compra`) y el IVA del artículo, o lleva el precio acordado.
+Código `COM-2026-000001`. Compras lo crea y lo modifica mientras es un borrador, lo marca como
+enviado y confirmado a mano, lo cancela (la baja, PI-98) si no ha llegado nada y lo reactiva; su
+jefe lo elimina (solo borradores o cancelados). Almacén y Contabilidad lo consultan. La
+**recepción** (`POST /api/v1/compras/pedidos/{id}/recepciones`, con el número de albarán del
+proveedor y lo que llega de cada línea) suma lo recibido, mete la mercancía en el almacén destino
+con `almacen::interfaz::registrar_movimiento` y pasa el pedido a `recibido_parcial` o `recibido`,
+todo en una transacción; no deja recibir más de lo pedido. El historial de recepciones son esas
+entradas del almacén (`almacen::interfaz::entradas_de_compra`), sin tablas propias. La registra
+Compras con `compras.pedidos_modificar` **[PROVISIONAL · D-01]**. Rutas en
+`/api/v1/compras/pedidos`. Solo en euros **[PROVISIONAL · PI-113]** y sin artículos cuya mercancía
+guarda el vendedor **[PROVISIONAL · PI-120]**. Las **facturas de proveedor**
+(`/api/v1/compras/facturas`) las registra y corrige Contabilidad con `compras.facturas_gestionar`:
+número del proveedor (único por proveedor), fechas, total y desglose de IVA por tipo, que tiene que
+cuadrar con el total (±1 céntimo); si citan un pedido, devuelven la diferencia con lo recibido
+valorado a precio de compra (PI-99). El PDF se sube antes a `docs` y se cita con `documento_id`. Los
+**pagos** (`/facturas/{id}/pagos`, permisos sensibles `compras.pagos_*`, cada consulta queda en la
+auditoría) no pueden superar el total; el estado de pago (`pendiente`, `parcial`, `pagada`,
+`vencida`) se calcula. Ni facturas ni pagos se borran, y una factura con pagos ya no se corrige
+**[PROVISIONAL · PI-112]**. `GET /api/v1/compras/iva?anio=&trimestre=` da el IVA soportado por tipo
+(PI-101), complemento del repercutido de facturación. El **pedido de compra automático** (PI-99)
+lee por `pedidos::interfaz::lineas_pendientes_de_servir` los pedidos de venta en preparación,
+reparte por antigüedad lo que hay en el almacén destino sin reservar más lo que falta por recibir
+de compras de existencias, y crea un borrador por pedido de venta y proveedor preferente con el
+precio del catálogo; un pedido que ya tiene compra abierta de ese artículo no se repite. Avisa por
+`notif` a quien tiene `compras.pedidos_crear` de cada borrador y, una vez por artículo, de los que
+no tienen proveedor preferente. Lo lanza una tarea del servidor cada
+`compras.reposicion_intervalo_min` minutos si `compras.reposicion_activa = si`, o
+`POST /api/v1/compras/reposicion` («Revisar ahora»); el almacén destino es el de código
+`compras.almacen_destino_defecto` o el primero de alta. Los borradores no se mandan al proveedor
+**[PROVISIONAL · D-02]** y el cálculo es aproximado mientras no haya reservas de existencias
+**[PROVISIONAL]**. `GET /api/v1/compras/margen?desde=&hasta=` da el margen venta − compra sin IVA
+por pedido de venta (base de la venta por `pedidos::interfaz` menos lo pedido al proveedor a precio
+de compra; pide `compras.pedidos_ver` y `compras.facturas_ver`) **[PROVISIONAL · PI-99]**, y
+`GET /api/v1/compras/exportar/{facturas|pagos|iva}` baja para la gestoría un CSV que abre Excel
+(UTF-8 con BOM, `;`, importes `1234,56`, fechas `dd/mm/aaaa`; exportar pagos queda en la auditoría)
+**[PROVISIONAL · D-06]**. Se activa con
+`AMASON_MODULOS=ident,docs,terceros,catalogo,almacen,pedidos,notif,compras`.
+
 El módulo `envios` (HU-17, HU-20, RF-25, RF-26, RF-73, RF-75; **[PROPUESTA · RL2]**, provisional
 por PI-112, PI-120 y PI-122) lleva por ahora las **órdenes de envío** que Logística recibe del
 Marketplace: al confirmar una compra, `marketplace` llama a `envios::interfaz::crear_orden` en su

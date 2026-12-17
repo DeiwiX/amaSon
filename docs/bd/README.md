@@ -10,6 +10,15 @@ La base de datos real la crean las migraciones de cada módulo (`backend/modulos
 Las versiones anteriores de los enunciados (v0.1 a v0.6) y del modelo (v0.1) están en el historial
 de git.
 
+## Pendiente de llevar al modelo y al enunciado v0.8
+
+- `compras` (HU-49, 17 dic 2026): depende también de `notif` (avisos del pedido de compra
+  automático, PI-99), que solo depende de `ident`, sin ciclos. Siembra en `nucleo_parametro`
+  `compras.reposicion_activa`, `compras.reposicion_intervalo_min` y
+  `compras.almacen_destino_defecto`. Las tablas se copian tal cual del modelo (D-07): sin columna
+  `origen` en `compras_pedido` (el borrador automático se distingue en la auditoría) ni estado
+  `anulada` en `compras_factura`.
+
 ## Regenerar el enunciado y el documento de cambios
 
 Desde `enunciado/fuente/` (necesita `playwright` de Node y `pypdf`):

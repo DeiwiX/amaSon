@@ -1,0 +1,38 @@
+/* Estilos propios de las pantallas de compras; los comunes son los de pedidos. */
+.acciones { display: flex; flex-wrap: wrap; gap: 8px; }
+.aviso { margin: 0; padding: 10px 14px; border-radius: 10px; background: #e8eef8; color: var(--navy); font-size: 14px; }
+.aviso.ok { background: #e3f5e9; color: #1d6b3a; }
+.aviso.warn { background: #fff1e0; color: #9a4b00; }
+.datos { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px 20px; margin: 0; }
+.datos dt { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-2); }
+.datos dd { margin: 2px 0 0; font-weight: 600; color: var(--text); }
+.st.enviado, .st.confirmado, .st.parcial { background: #fff1e0; color: #9a4b00; }
+.st.recibido_parcial { background: #fff7d6; color: #7a5b00; }
+.st.recibido, .st.pagada { background: #e3f5e9; color: #1d6b3a; }
+.st.vencida { background: #fdecec; color: #8a1f1f; }
+.st.borrador, .st.pendiente { background: #e8eef8; color: var(--navy); }
+.qty { width: 96px; height: 34px; border: 1px solid var(--field-border); border-radius: 8px; padding: 0 8px; text-align: right; font: inherit; background: #f6f8fb; }
+.qty.bad { border-color: #d9534f; }
+td .err { display: block; color: #b3261e; font-size: 11px; font-weight: 600; }
+.row { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+.row .field { min-width: 180px; flex: 1 1 180px; }
+.results { list-style: none; margin: 6px 0 0; padding: 4px; border: 1px solid var(--border); border-radius: 10px; background: #fff; box-shadow: var(--sh-1); max-height: 240px; overflow-y: auto; }
+.results button { width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 10px; border: 0; border-radius: 8px; background: transparent; text-align: left; font: inherit; cursor: pointer; }
+.results button:hover, .results button:focus-visible { background: #f3f6fb; }
+.icon-btn { display: flex; padding: 6px; border: 0; border-radius: 8px; background: transparent; color: var(--text-2); cursor: pointer; }
+.icon-btn:hover { background: #fdecec; color: #8a1f1f; }
+.totals { display: grid; grid-template-columns: 1fr auto; gap: 6px 24px; margin: 14px 0 0 auto; max-width: 320px; font-size: 14px; }
+.totals dt { color: var(--text-2); }
+.totals dd { margin: 0; text-align: right; font-weight: 600; }
+.totals .grand { font-size: 18px; font-weight: 800; color: var(--navy); padding-top: 6px; border-top: 1px solid var(--border); }
+.submit { display: flex; justify-content: flex-end; gap: 10px; margin-top: 12px; }
+.grid { display: flex; flex-direction: column; gap: 20px; max-width: 1080px; }
+.dos { display: grid; grid-template-columns: 2fr 1fr; gap: 20px; align-items: start; }
+.lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.lista li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.filters.compras { grid-template-columns: minmax(160px, 1.4fr) minmax(160px, 1.4fr) repeat(4, minmax(120px, 1fr)) auto; }
+.filters.facturas { grid-template-columns: minmax(160px, 1.4fr) repeat(4, minmax(120px, 1fr)) auto; }
+@media (max-width: 900px) {
+  .dos { grid-template-columns: 1fr; }
+  .filters.compras, .filters.facturas { grid-template-columns: 1fr 1fr; }
+}

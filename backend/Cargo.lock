@@ -86,6 +86,7 @@ dependencies = [
  "axum",
  "catalogo",
  "chrono",
+ "compras",
  "correo",
  "docs",
  "envios",
@@ -413,6 +414,25 @@ name = "cmov"
 version = "0.5.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0c9ea0ac24bc397ab3c98583a3c9ba74fa56b09a4449bbe172b9b1ddb016027a"
+
+[[package]]
+name = "compras"
+version = "0.1.0"
+dependencies = [
+ "almacen",
+ "catalogo",
+ "chrono",
+ "docs",
+ "ident",
+ "notif",
+ "nucleo",
+ "pedidos",
+ "serde_json",
+ "sqlx",
+ "terceros",
+ "tokio",
+ "tracing",
+]
 
 [[package]]
 name = "const-oid"
@@ -2440,6 +2460,7 @@ dependencies = [
  "api",
  "axum",
  "catalogo",
+ "compras",
  "correo",
  "docs",
  "dotenvy",
