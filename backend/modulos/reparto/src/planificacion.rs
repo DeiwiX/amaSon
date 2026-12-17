@@ -95,7 +95,7 @@ impl ServicioReparto {
 
 /// Coordenadas y zona de un código postal; la semilla separa las direcciones del mismo código
 /// postal (D-13).
-async fn situar(
+pub(crate) async fn situar(
     conexion: &mut MySqlConnection,
     codigo_postal: &str,
     semilla: u64,
@@ -111,7 +111,7 @@ async fn situar(
 }
 
 /// Peso en kilos de unos paquetes (sin peso, 1 kg cada uno).
-fn peso_kg(paquetes: &[(u64, Option<u32>)]) -> f64 {
+pub(crate) fn peso_kg(paquetes: &[(u64, Option<u32>)]) -> f64 {
     let total: f64 = paquetes
         .iter()
         .map(|(_, p)| p.map_or(PESO_DEFECTO_KG, |g| f64::from(g) / 1000.0))
@@ -305,6 +305,8 @@ pub async fn planificar_en(
                     latitud: c.punto.latitud,
                     longitud: c.punto.longitud,
                     hora_estimada: Some(hora),
+                    anadida_por: None,
+                    fuera_de_ruta: false,
                 },
                 usuario_id,
             )

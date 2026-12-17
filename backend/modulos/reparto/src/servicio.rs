@@ -10,7 +10,7 @@
 
 use chrono::Duration;
 use ident::interfaz;
-use ident::permisos::{MatrizPermisos, Sujeto};
+use ident::permisos::{Alcance, MatrizPermisos, Sujeto};
 use nucleo::auditoria::{self, Accion, Apunte, ResultadoAccion};
 use nucleo::{ErrorNucleo, Resultado, parametros};
 use serde_json::Value;
@@ -57,6 +57,16 @@ impl Contexto {
         self.matriz
             .alcance(actor, permiso)
             .cubre(Some(DEPARTAMENTO_LOGISTICA))
+    }
+
+    /// Para los listados: sin el permiso, 403; con él pero para otro departamento (un jefe de
+    /// otro departamento), `false`, y el listado sale vacío porque todo es de Logística.
+    pub(crate) fn ve_listado(&self, actor: &Sujeto, permiso: &str) -> Resultado<bool> {
+        let alcance = self.matriz.alcance(actor, permiso);
+        if alcance == Alcance::Ninguno {
+            return Err(sin_permiso(permiso));
+        }
+        Ok(alcance.cubre(Some(DEPARTAMENTO_LOGISTICA)))
     }
 
     /// Indica si el actor tiene un permiso «lo suyo» (repartidor, cliente).
@@ -158,4 +168,51 @@ pub(crate) async fn tiempo_servicio(conexion: &mut MySqlConnection) -> Resultado
 pub(crate) async fn intentos_max(conexion: &mut MySqlConnection) -> Resultado<u8> {
     let n = parametro_f64(conexion, "reparto.intentos_max", 2.0).await?;
     Ok(n.clamp(1.0, 2.0) as u8)
+}
+
+/// Avisa al repartidor de una ruta (si tiene cuenta) con un aviso crítico que debe confirmar: un
+/// cambio de ruta o una cancelación (RF-55, PI-107). Devuelve su usuario si se le avisó.
+/// [PROVISIONAL · RF-139] títulos y textos en el código hasta que haya contenidos en la BD.
+pub(crate) async fn avisar_repartidor(
+    conexion: &mut MySqlConnection,
+    ruta: &crate::repositorio::FilaRuta,
+    evento: &str,
+    titulo: &str,
+    cuerpo: &str,
+) -> Resultado<Option<u64>> {
+    let Some(usuario_id) = rrhh::interfaz::empleado(conexion, ruta.repartidor_id)
+        .await?
+        .and_then(|e| e.usuario_id)
+    else {
+        return Ok(None);
+    };
+    let aviso = notif::interfaz::NuevoAviso::new(evento, titulo)
+        .critico()
+        .con_cuerpo(cuerpo)
+        .sobre("reparto_ruta", ruta.id)
+        .con_confirmacion();
+    notif::interfaz::avisar(
+        conexion,
+        &notif::interfaz::Destino::Usuario(usuario_id),
+        &aviso,
+    )
+    .await?;
+    Ok(Some(usuario_id))
+}
+
+/// Avisa a quien tiene un permiso sobre los datos de Logística (y al superadministrador, que lo
+/// puede todo). Devuelve los usuarios avisados.
+pub(crate) async fn avisar_a_logistica(
+    conexion: &mut MySqlConnection,
+    permiso: &str,
+    evento: &str,
+    titulo: &str,
+    cuerpo: &str,
+    referencia: (&str, u64),
+) -> Resultado<Vec<u64>> {
+    let aviso = notif::interfaz::NuevoAviso::new(evento, titulo)
+        .con_cuerpo(cuerpo)
+        .sobre(referencia.0, referencia.1);
+    notif::interfaz::avisar_a_quien_puede(conexion, permiso, Some(DEPARTAMENTO_LOGISTICA), &aviso)
+        .await
 }

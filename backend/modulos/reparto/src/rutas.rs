@@ -334,6 +334,8 @@ pub(crate) async fn registrar_intento_en(
                             latitud: parada.latitud.unwrap_or_default(),
                             longitud: parada.longitud.unwrap_or_default(),
                             hora_estimada: None,
+                            anadida_por: None,
+                            fuera_de_ruta: false,
                         },
                         usuario_id,
                     )
@@ -474,8 +476,8 @@ impl ServicioReparto {
     pub async fn rutas_del_dia(&self, actor: &Sujeto, fecha: NaiveDate) -> Resultado<Vec<Ruta>> {
         let mut conexion = self.pool.acquire().await?;
         let ctx = Contexto::leer(&mut conexion).await?;
-        if !ctx.puede(actor, permiso::RUTAS_VER) {
-            return Err(sin_permiso(permiso::RUTAS_VER));
+        if !ctx.ve_listado(actor, permiso::RUTAS_VER)? {
+            return Ok(Vec::new());
         }
         let mut rutas = Vec::new();
         for f in repo::rutas_del_dia(&mut conexion, fecha).await? {

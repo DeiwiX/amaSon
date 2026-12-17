@@ -10,7 +10,7 @@ use serde_json::json;
 use crate::dominio;
 use crate::permiso;
 use crate::repositorio::{self as repo, FilaZona};
-use crate::servicio::{Contexto, ENTIDAD_ZONA, ServicioReparto, denegar, sin_permiso};
+use crate::servicio::{Contexto, ENTIDAD_ZONA, ServicioReparto, denegar};
 
 /// Zona de reparto.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -51,8 +51,8 @@ impl ServicioReparto {
     pub async fn listar_zonas(&self, actor: &Sujeto) -> Resultado<Vec<Zona>> {
         let mut conexion = self.pool.acquire().await?;
         let ctx = Contexto::leer(&mut conexion).await?;
-        if !ctx.puede(actor, permiso::RUTAS_VER) {
-            return Err(sin_permiso(permiso::RUTAS_VER));
+        if !ctx.ve_listado(actor, permiso::RUTAS_VER)? {
+            return Ok(Vec::new());
         }
         Ok(repo::listar_zonas(&mut conexion)
             .await?
