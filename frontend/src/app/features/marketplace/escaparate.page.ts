@@ -20,7 +20,7 @@ const TAM = 24;
   imports: [RouterLink, Icon, MarketplaceBarra],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './escaparate.page.html',
-  styleUrls: ['./marketplace.css', './escaparate.page.css'],
+  styleUrls: ['../../shared/controles.css', './marketplace.css', './escaparate.page.css'],
 })
 export class EscaparatePage {
   private readonly api = inject(MarketplaceApi);

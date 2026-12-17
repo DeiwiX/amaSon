@@ -39,7 +39,7 @@ type RoleRow = AdminRole & { permissions: number | null };
   imports: [Icon, SideNav, BarraSuperior, RouterLink, DatePipe, UserRoles, RolePermissions, NewUser, UserAccount],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './users.page.html',
-  styleUrl: './users.page.css',
+  styleUrls: ['../../shared/controles.css', './users.page.css'],
 })
 export class UsersPage {
   protected readonly viewport = inject(Viewport);

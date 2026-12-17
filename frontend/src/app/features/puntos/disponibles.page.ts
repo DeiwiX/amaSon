@@ -15,7 +15,7 @@ import { SelectorPunto } from './selector-punto';
   selector: 'app-puntos-disponibles-page',
   imports: [RouterLink, Icon, Logo, SelectorPunto],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  styleUrls: ['../marketplace/marketplace.css'],
+  styleUrls: ['../../shared/controles.css', '../marketplace/marketplace.css'],
   template: `
     <nav class="barra" aria-label="amaSón">
       <a class="marca" routerLink="/paquete"><app-logo [size]="30" /><span>amaSón</span></a>

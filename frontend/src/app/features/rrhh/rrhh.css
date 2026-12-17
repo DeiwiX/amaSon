@@ -1,7 +1,4 @@
 /* Plantilla y Mi ficha (RF-04, RF-118): pestañas, editor de horario, calendario y documentos. */
-.tabs { display: flex; gap: 6px; flex-wrap: wrap; }
-.tab-btn { height: 36px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--border); background: var(--grad-raised); color: var(--navy); font-size: 13px; font-weight: 700; cursor: pointer; }
-.tab-btn.current { background: var(--grad-navy); color: #fff; border-color: transparent; box-shadow: var(--sh-navy); }
 .selects { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .filters select { height: 38px; border: 1px solid var(--field-border); border-radius: 999px; padding: 0 12px; background: #f6f8fb; box-shadow: var(--sh-inset-field); font-size: 13px; color: var(--text); }
 .check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text); }
@@ -9,7 +6,6 @@
 .pager { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 14px; font-size: 13px; color: var(--text-2); }
 tr.detail td { background: #f6f8fb; }
 .full-row { flex: 1 1 100%; margin: 0; }
-.primary.sm { height: 30px; padding: 0 10px; font-size: 12px; }
 .acts .primary + .ghost { margin-left: 6px; }
 .registro { margin: 0 0 14px; padding: 12px; border-radius: 12px; background: #f6f8fb; }
 

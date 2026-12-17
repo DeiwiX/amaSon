@@ -104,6 +104,8 @@ npm run ejecutables -- escritorio -SinPublicar   # sin dejarlo en el servidor
 | **Prettier** | Formato | Un único estilo de código sin discusiones |
 | **CSS propio** (sin librería de componentes) | Estilos | Angular Material o Bootstrap añadirían cientos de kB. Con variables CSS en `styles.css` y CSS por componente se mantiene el peso bajo |
 
+**Controles comunes** (`src/app/shared/controles.css`): el botón principal (`.primary`, naranja con texto blanco; `.primary.sm` en tablas) y las pestañas de los subapartados de un módulo (`<nav class="tabs">` con botones `.tab-btn`, la actual con `.current`) tienen un solo estilo para todos los módulos. Las pantallas del panel lo cargan el primero en `styleUrls` y no redefinen `.primary` ni `.tabs`; solo ajustan tamaños si hace falta.
+
 **Presupuesto de tamaño** (`angular.json`): aviso a partir de 500 kB iniciales y error a partir de 1 MB; cada hoja de estilos de componente, máximo 20 kB. Una dependencia nueva hay que justificarla en la PR, igual que en el backend.
 
 ---

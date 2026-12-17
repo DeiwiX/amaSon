@@ -20,7 +20,7 @@ const TAM = 20;
   imports: [Icon, SideNav, BarraSuperior, RouterLink, DatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './compras.page.html',
-  styleUrls: ['../pedidos/pedidos.css', './compras.css'],
+  styleUrls: ['../../shared/controles.css', '../pedidos/pedidos.css', './compras.css'],
 })
 export class ComprasPage extends PantallaCompras {
   private readonly api = inject(ComprasApi);

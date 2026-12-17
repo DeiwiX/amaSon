@@ -30,7 +30,7 @@ interface FormNuevo {
   imports: [Icon, SideNav, BarraSuperior, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './impuestos.page.html',
-  styleUrls: ['../pedidos/pedidos.css', './impuestos.page.css'],
+  styleUrls: ['../../shared/controles.css', '../pedidos/pedidos.css', './impuestos.page.css'],
 })
 export class ImpuestosPage {
   protected readonly viewport = inject(Viewport);

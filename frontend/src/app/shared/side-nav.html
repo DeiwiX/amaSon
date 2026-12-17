@@ -1,5 +1,5 @@
 <div class="brand"><app-logo [size]="34" /><span class="label">amaSón</span></div>
-<div class="menu">
+<div class="menu" #menu (scroll)="guardarDesplazamiento($event)">
   <a class="item" routerLink="/panel" routerLinkActive="current" [routerLinkActiveOptions]="exactWithFragment" ariaCurrentWhenActive="page" title="Mi panel">
     <app-icon name="dashboard" /><span class="label">Mi panel</span></a>
   @if (auth.canUseReparto()) {

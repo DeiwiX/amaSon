@@ -41,8 +41,6 @@ tr.off td { opacity: 0.55; }
 .notice { margin: 0; padding: 10px 14px; border-radius: 10px; background: #e3f5e9; color: #1d6b3a; }
 .ghost { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--grad-raised); color: var(--navy); font-size: 13px; font-weight: 700; }
 .ghost.sm { height: 30px; padding: 0 10px; font-size: 12px; }
-.primary { height: 38px; padding: 0 14px; border: 0; border-radius: 10px; background: var(--grad-orange); color: var(--navy); box-shadow: var(--sh-orange); font-size: 13px; font-weight: 700; }
-.primary:disabled { opacity: 0.6; }
 .new-role { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin: 0 0 14px; padding: 12px; border-radius: 12px; background: #f6f8fb; }
 .new-role .field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: var(--text-2); min-width: 160px; }
 .new-role .field.grow { flex: 1 1 240px; }
