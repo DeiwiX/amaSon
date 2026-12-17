@@ -11,7 +11,7 @@ iOS (ADR-0019): lo que antes estaba en `conectados/` está ahora aquí.
 | Fichero | Qué es |
 |---|---|
 | `escritorio/amaSon-escritorio-instalador.exe` | Instalador de la aplicación Tauri 2 para Windows (por usuario, sin pedir administrador). **Se actualiza sola** desde el servidor. Necesita WebView2 (incluido en Windows 11) |
-| [`web/amaSon-web.exe`](web/amaSon-web.exe) | Sirve la web en `127.0.0.1:4300` y abre el navegador |
+| [`web/amaSon-web.exe`](web/amaSon-web.exe) | Sirve la web en `127.0.0.1:4300` y abre el navegador. Ya no hace falta: el servidor sirve la web (ver abajo) |
 | [`android/amaSon-android.apk`](android/amaSon-android.apk) | La misma aplicación para Android 8 o posterior, con firma de pruebas |
 
 - **El servidor va dentro del instalador de escritorio (ADR-0021).** En el equipo que hace de
@@ -36,7 +36,15 @@ iOS (ADR-0019): lo que antes estaba en `conectados/` está ahora aquí.
 - **Cómo se publica una versión nueva:** en el equipo del servidor, desde `frontend/`,
   `npm run ejecutables -- escritorio` (añade `-SoloPublicar` para no tocar esta carpeta). La deja
   en `backend/datos/actualizaciones/` y las apps la cogen la próxima vez que se abran.
-- Android y la web no se actualizan solos: tardan demasiado en compilarse. Se recompilan a mano.
+- Android y el `.exe` web no se actualizan solos: tardan demasiado en compilarse. Se recompilan a mano.
+
+## La web la sirve el servidor (ADR-0025)
+
+- Desde cualquier equipo de la red local, abre en el navegador `http://<servidor>:8080`: no hay
+  que instalar nada y es la misma versión que reparte el servidor a la app de escritorio.
+- Se publica a la vez que el instalador: `npm run ejecutables -- escritorio` (o `-- web`) deja la
+  web en `backend/datos/actualizaciones/web/`; `-SinPublicar` lo evita. Basta con recargar la
+  página para ver la versión nueva.
 
 ## Versión actual
 

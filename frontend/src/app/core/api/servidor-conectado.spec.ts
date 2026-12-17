@@ -101,6 +101,14 @@ describe('servidor de los ejecutables conectados (ADR-0014, ADR-0016)', () => {
       expect(servidor.estado()).toBe('conectado');
     });
 
+    it('en la web servida por el servidor, usa ese mismo servidor antes que la escrita a mano (ADR-0025)', async () => {
+      servidor.fijarManual('http://10.0.0.5:8080');
+      vi.stubGlobal('location', { origin: EQUIPO, protocol: 'http:' });
+      vi.stubGlobal('fetch', fetchFalso(['http://10.0.0.5:8080', EQUIPO]));
+      await servidor.descubrir();
+      expect(servidor.direccion()).toBe(EQUIPO);
+    });
+
     it('la escrita a mano va primero; si no responde, sigue con las demás', async () => {
       servidor.fijarManual('http://10.0.0.5:8080');
       vi.stubGlobal('fetch', fetchFalso(['http://10.0.0.5:8080', EQUIPO]));

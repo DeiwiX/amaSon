@@ -55,7 +55,7 @@ tools/
 
 | Quiero… | Cómo |
 |---------|------|
-| Enseñar la aplicación con el servidor real | Instala la app de escritorio de [`ejecutables/`](ejecutables/LEEME.md) y, en el equipo que hace de servidor, márcalo una vez en la pantalla «Servidor»: al abrir la app, arranca el servidor (ADR-0021, provisional por PI-72). El de escritorio se actualiza solo (ADR-0019). |
+| Enseñar la aplicación con el servidor real | Instala la app de escritorio de [`ejecutables/`](ejecutables/LEEME.md) y, en el equipo que hace de servidor, márcalo una vez en la pantalla «Servidor»: al abrir la app, arranca el servidor (ADR-0021, provisional por PI-72). El de escritorio se actualiza solo (ADR-0019). Desde otro equipo, también basta con abrir `http://<servidor>:8080` en el navegador: el servidor sirve la web (ADR-0025). |
 | Ver la web con el backend simulado | `cd frontend && npm ci && npm start` → <http://localhost:4200> |
 | Probar contra el servidor real | MariaDB (`docker compose --profile bd` en `despliegue/`), luego en `backend/`: `cargo run -p servidor -- migrar`, `alta-superadmin` y `cargo run -p servidor`; en `frontend/`: `npm run start:servidor` (o `start:demo` para correo y seguimiento simulados). Detalles en [`backend/README.md`](backend/README.md). |
 | Llenar RR. HH., flota y facturación con datos de ejemplo | Con el servidor en marcha: `python tools/poblar_modulos.py --correo <cuenta de administración>` (pide la contraseña; `--simular` solo cuenta). Datos ficticios, repetible sin duplicar [PROVISIONAL · PI-112]. También enlaza cada cuenta interna a una ficha y da una furgoneta de ejemplo a repartidores y superadministración, para que «Mi ficha» y «Mi vehículo» no salgan vacíos (solo eso: `--solo cuentas`). |

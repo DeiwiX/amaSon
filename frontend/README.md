@@ -67,12 +67,14 @@ npm run ejecutables -- escritorio -SinPublicar   # sin dejarlo en el servidor
 | Fichero en [`../ejecutables/`](../ejecutables/LEEME.md) (se sube al repositorio) | Qué es |
 |---|---|
 | `escritorio/amaSon-escritorio-instalador.exe` | Instalador de Windows (NSIS, por usuario) de la aplicación Tauri 2 (`src-tauri/`); se actualiza sola desde el servidor. Necesita WebView2, incluido en Windows 11 |
-| `web/amaSon-web.exe` | Sirve la web en `127.0.0.1:4300` y abre el navegador (`ejecutable-web/`) |
+| `web/amaSon-web.exe` | Sirve la web en `127.0.0.1:4300` y abre el navegador (`ejecutable-web/`). Ya no hace falta: el servidor sirve la web (ADR-0025) |
 | `android/amaSon-android.apk` | La misma aplicación Tauri para Android 8 o posterior, con firma de pruebas |
 
 1. Compila los ejecutables en el equipo del servidor (con `backend/.env` ya configurado): `npm run ejecutables`. Escribe el nombre (también `NOMBRE.local`) y las IP del equipo en `public/conexion.local.json` (fuera del repositorio), compila el servidor en release (`cargo build --release -p servidor`) y lo mete en el instalador de escritorio (`src-tauri/binaries/`, fuera del repositorio; `bundle.externalBin`). En Android se permite HTTP (`usesCleartextTraffic`).
 2. **El servidor lo arranca la app (ADR-0021).** En el equipo del servidor, una vez, pantalla **Servidor** → «Este equipo es el servidor» con la carpeta del `.env` (`src-tauri/src/servidor_propio.rs`, `core/api/servidor-propio.ts`). Abre el cortafuegos solo a la red local (pide administrador una vez). Desde entonces, al abrirse, la app de ese equipo arranca el servidor si no responde, sin ventana, en esa carpeta y escuchando en la red local (pasa a `0.0.0.0` por variables de entorno lo que el `.env` tenga en `127.0.0.1`), con el registro en `datos/servidor.log`. Sigue en marcha al cerrar la app; se cierra para instalar una versión nueva.
 3. Al abrirse, la app prueba la dirección escrita a mano en la pantalla **Servidor** (`/servidor`, enlazada desde el inicio de sesión), las del equipo del servidor, la última que funcionó y `127.0.0.1:8080`, y se queda con la primera que responde. Si ninguna responde (por ejemplo, el servidor ha pasado al punto de acceso de otro móvil y tiene otra IP), la de escritorio y la de Android recorren su propia subred /24 y lo encuentran solas en unos segundos; en la web hay que escribir la dirección en esa pantalla.
+
+**La web la sirve el servidor (ADR-0025).** `npm run ejecutables -- escritorio` (y `-- web`) copia la web conectada (`dist/conectado/browser`, la misma del instalador) a `backend/datos/actualizaciones/web/`, salvo con `-SinPublicar`. Se abre en `http://<servidor>:8080` desde cualquier equipo de la red local y, al arrancar, la web usa antes que nada el servidor que la ha servido (`origenDeLaPagina` en `core/api/servidor-conectado.ts`).
 
 **El escritorio se actualiza solo (ADR-0019).** Solo el de escritorio: Android e iOS tardan demasiado en compilarse.
 

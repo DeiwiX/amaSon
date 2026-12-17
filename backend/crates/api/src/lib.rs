@@ -36,6 +36,7 @@ pub mod reparto;
 pub mod rrhh;
 pub mod rutas;
 pub mod terceros;
+pub mod web;
 
 pub use estado::EstadoApp;
 pub use limite::LimitesPeticiones;
