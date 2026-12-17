@@ -1263,6 +1263,21 @@ pub async fn roles_vigentes_de_activos(
     .await?)
 }
 
+/// Correo y nombre de una cuenta activa de fuera (cliente o comercio), por su identificador.
+/// Las cuentas internas no cuentan: su nombre de acceso es el correo corporativo.
+pub async fn contacto_externo(
+    conexion: &mut MySqlConnection,
+    id: u64,
+) -> Resultado<Option<(String, String)>> {
+    Ok(sqlx::query_as(
+        "SELECT login, nombre_visible FROM ident_usuario \
+         WHERE id = ? AND estado = 'activo' AND tipo IN ('cliente', 'comercio')",
+    )
+    .bind(id)
+    .fetch_optional(conexion)
+    .await?)
+}
+
 /// Indica si existe una cuenta activa con ese identificador.
 pub async fn usuario_activo(conexion: &mut MySqlConnection, id: u64) -> Resultado<bool> {
     let fila: Option<(u64,)> =

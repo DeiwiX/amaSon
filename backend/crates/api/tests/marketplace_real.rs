@@ -484,6 +484,28 @@ async fn escaparate_compra_y_mis_compras_por_http() {
     assert_eq!(unidades, 3);
     assert_eq!(estado, "recibida");
 
+    // --- Confirmación a Ana en la campana y en la cola de correo con la factura en PDF (PI-65;
+    // ampliación de PI-86 y RN-20 del 17 dic 2026).
+    let (titulo, adjunto, tipo, pdf, estado_correo): (String, String, String, Vec<u8>, String) =
+        sqlx::query_as(
+            "SELECT n.titulo, c.adjunto_nombre, c.adjunto_tipo, c.adjunto, \
+             CAST(c.estado AS CHAR) FROM notif_notificacion n \
+             JOIN notif_correo c ON c.notificacion_id = n.id \
+             WHERE n.usuario_id = ? AND n.evento = 'marketplace.compra_confirmada'",
+        )
+        .bind(&usuario_ana)
+        .fetch_one(&e.pool)
+        .await
+        .expect("confirmación por correo");
+    assert!(titulo.contains(&pedido_codigo), "{titulo}");
+    assert!(
+        adjunto.starts_with("factura-") && adjunto.ends_with(".pdf"),
+        "{adjunto}"
+    );
+    assert_eq!(tipo, "application/pdf");
+    assert!(pdf.starts_with(b"%PDF"));
+    assert_eq!(estado_correo, "pendiente");
+
     // --- La gestión no puede registrar pedidos con canal marketplace.
     let r = e
         .pedir(
@@ -724,6 +746,16 @@ async fn escaparate_compra_y_mis_compras_por_http() {
     .await
     .expect("aviso");
     assert!(titulo.contains("pendiente de recogida"), "{titulo}");
+    // «Pendiente de recogida» no es un momento clave: no va por correo.
+    let (por_correo,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM notif_notificacion n JOIN notif_correo c ON c.notificacion_id = n.id \
+         WHERE n.usuario_id = ? AND n.evento = 'envios.estado_cambiado'",
+    )
+    .bind(&usuario_ana)
+    .fetch_one(&e.pool)
+    .await
+    .expect("correos");
+    assert_eq!(por_correo, 0);
 
     // El receptor rechaza firmas malas (401) y no repite un aviso ya atendido.
     let (aviso_id, contenido, creado): (u64, String, String) = sqlx::query_as(

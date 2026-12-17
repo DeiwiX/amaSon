@@ -29,13 +29,16 @@ use crate::dominio::{self, Canal, MAXIMO_DESTINATARIOS};
 use crate::repositorio::{self as repo, Para};
 use crate::servicio::Aviso;
 
-pub use crate::dominio::{Destino, NuevoAviso, Prioridad, rellenar};
+pub use crate::dominio::{Adjunto, Destino, NuevoAviso, Prioridad, rellenar};
 
 /// Deja un aviso a un destinatario. Devuelve su identificador.
 ///
-/// - A un usuario: tiene que ser una cuenta activa; lo verá en la aplicación.
-/// - A una dirección externa: se envía por correo (**[PROVISIONAL] PI-86**, simulado) y no
-///   puede pedir confirmación, porque nadie podría darla.
+/// - A un usuario: tiene que ser una cuenta activa; lo verá en la aplicación. Si el aviso lleva
+///   [`NuevoAviso::tambien_por_correo`] y el usuario es un cliente o un comercio, se deja además
+///   en la cola de correo real ([`crate::correo`]; PI-86 y RN-20, decisión del 17 dic 2026).
+/// - A una dirección externa: queda registrado como enviado por correo, pero **no sale**: el
+///   correo real solo va a quien está dado de alta (RN-20). No puede pedir confirmación, porque
+///   nadie podría darla.
 pub async fn avisar(
     conexion: &mut MySqlConnection,
     destino: &Destino,
@@ -51,7 +54,10 @@ pub async fn avisar(
                     "no es una cuenta activa",
                 ));
             }
-            repo::insertar(conexion, &[Para::Usuario(*usuario_id)], canal, &valido).await?
+            let ids =
+                repo::insertar(conexion, &[Para::Usuario(*usuario_id)], canal, &valido).await?;
+            encolar_correos(conexion, &[*usuario_id], &ids, &valido).await?;
+            ids
         }
         Destino::Externo(correo) => {
             if valido.requiere_confirmacion {
@@ -92,7 +98,41 @@ pub async fn avisar_a_usuarios(
             destinos.push(Para::Usuario(id));
         }
     }
-    repo::insertar(conexion, &destinos, Canal::App, &valido).await
+    let ids = repo::insertar(conexion, &destinos, Canal::App, &valido).await?;
+    let usuarios: Vec<u64> = destinos
+        .iter()
+        .filter_map(|d| match d {
+            Para::Usuario(id) => Some(*id),
+            Para::Externo(_) => None,
+        })
+        .collect();
+    encolar_correos(conexion, &usuarios, &ids, &valido).await?;
+    Ok(ids)
+}
+
+/// Deja en la cola de correo real los avisos que lo piden, solo para los usuarios que son
+/// clientes o comercios dados de alta (RN-20, excepción del 17 dic 2026). `usuarios` e `ids`
+/// van en el mismo orden.
+async fn encolar_correos(
+    conexion: &mut MySqlConnection,
+    usuarios: &[u64],
+    ids: &[u64],
+    aviso: &dominio::AvisoValido,
+) -> Resultado<()> {
+    if !aviso.por_correo {
+        return Ok(());
+    }
+    for (usuario_id, aviso_id) in usuarios.iter().zip(ids) {
+        if let Some(contacto) = ident_interfaz::contacto_externo(conexion, *usuario_id).await? {
+            let Ok(destino) = dominio::correo_externo(&contacto.correo) else {
+                // Un nombre de acceso que no es una dirección válida: el aviso se queda en la
+                // aplicación.
+                continue;
+            };
+            repo::encolar_correo(conexion, *aviso_id, &destino, aviso.adjunto.as_ref()).await?;
+        }
+    }
+    Ok(())
 }
 
 /// Avisa a quien tiene `permiso` sobre un dato de `departamento` (`None`: dato sin
@@ -125,6 +165,15 @@ pub async fn avisos_de(
         .into_iter()
         .map(Into::into)
         .collect())
+}
+
+/// Cómo va el envío por correo real de un aviso: `None` si no se dejó en la cola (no lo pedía o
+/// el destinatario no es un cliente ni un comercio), o `pendiente`, `enviado` o `error`.
+pub async fn estado_correo(
+    conexion: &mut MySqlConnection,
+    aviso_id: u64,
+) -> Resultado<Option<String>> {
+    repo::estado_correo(conexion, aviso_id).await
 }
 
 /// Tipo del evento del bus que anuncia avisos nuevos a sus destinatarios.

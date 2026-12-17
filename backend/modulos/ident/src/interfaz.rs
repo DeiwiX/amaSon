@@ -144,6 +144,28 @@ pub async fn usuario_activo(conexion: &mut MySqlConnection, id: u64) -> Resultad
     repo::usuario_activo(conexion, id).await
 }
 
+/// Dirección de correo y nombre de una cuenta activa de un cliente o un comercio (gente de fuera
+/// dada de alta), para escribirle los avisos automáticos (RN-20, excepción del 17 dic 2026).
+/// `None` si la cuenta no existe, no está activa o es de un trabajador.
+///
+/// La usa `notif` para enviar por correo real los avisos que lo piden.
+pub async fn contacto_externo(
+    conexion: &mut MySqlConnection,
+    id: u64,
+) -> Resultado<Option<ContactoExterno>> {
+    Ok(repo::contacto_externo(conexion, id)
+        .await?
+        .map(|(correo, nombre)| ContactoExterno { correo, nombre }))
+}
+
+/// Contacto de una cuenta de fuera (ver [`contacto_externo`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContactoExterno {
+    /// Su nombre de acceso, que es su dirección de correo.
+    pub correo: String,
+    pub nombre: String,
+}
+
 /// Cuentas activas con el rol de superadministrador vigente, ordenadas por identificador.
 ///
 /// La usa `correo` para que el correo de fuera que no tiene a quién llegar lo reciban también

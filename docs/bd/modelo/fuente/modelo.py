@@ -210,6 +210,20 @@ tabla("notif", "notif_notificacion", "Avisos del propio ERP (PI-77): cambios de 
       checks=["usuario_id IS NOT NULL OR destino_externo IS NOT NULL"],
       indices=["usuario_id, leida_en", "entidad, entidad_id"])
 
+tabla("notif", "notif_correo", "Cola de envío por correo real de los avisos a clientes dados de alta: confirmación de compra con su factura y cambios de estado del envío. Sale por la cuenta de Gmail del correo con el exterior y se reintenta hasta que sale (RNF-08). Ampliación de PI-86 y RN-20 decidida por el Product Owner el 17 dic 2026.", "PI-86, PI-65, RN-20, RF-135, RNF-08",
+      ["notificacion_id ID uk fk=notif_notificacion:cascade // Aviso que se envía también por correo.",
+       "destino EMAIL // Dirección del cliente (su nombre de acceso) al encolarlo.",
+       "adjunto_nombre VARCHAR(200)? // Nombre del fichero adjunto (la factura en PDF).",
+       "adjunto_tipo VARCHAR(100)? // Tipo MIME del adjunto.",
+       "adjunto MEDIUMBLOB? // Contenido del adjunto, tal como se envió.",
+       "estado ENUM('pendiente','enviado','error') def='pendiente' // Situación.",
+       "intentos SMALLINT def=0 // Intentos hechos.",
+       "proximo_intento FECHAHORA def=CURRENT_TIMESTAMP(3) // Cuándo se vuelve a intentar.",
+       "ultimo_error VARCHAR(500)? // Respuesta del servidor SMTP en el último fallo.",
+       "enviado_en FECHAHORA? // Cuándo lo aceptó el servidor SMTP."],
+      checks=["(adjunto IS NULL) = (adjunto_nombre IS NULL)"],
+      indices=["estado, proximo_intento"])
+
 # ============================================================================ terceros
 tabla("terceros", "terceros_direccion", "Direcciones postales reutilizables.", "RF-03, RF-20",
       ["linea1 VARCHAR(150) // Calle y número.",
