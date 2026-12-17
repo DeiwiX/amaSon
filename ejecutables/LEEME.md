@@ -42,14 +42,14 @@ iOS (ADR-0019): lo que antes estaba en `conectados/` está ahora aquí.
 
 ### Escritorio
 
-Instalador compilado el 16 dic 2026 desde `75bb255` (main tras la PR 109), versión `0.1.183`. Es
-la misma versión que reparte el servidor; las siguientes llegan solas al abrir la aplicación.
-Sustituye al ejecutable suelto anterior (`amaSon-escritorio.exe`, sin actualizador), que se ha
-quitado.
+Instalador compilado el 17 dic 2026 desde `5ffec32` (main tras la PR 137: menú lateral con
+nombres en ventanas no maximizadas y Mi ficha/Mi vehículo con datos de ejemplo), versión
+`0.1.220`. Es la misma versión que reparte el servidor; las siguientes llegan solas al abrir la
+aplicación.
 
 | Fichero | Origen | Tamaño | SHA-256 |
 |---|---|---|---|
-| `escritorio/amaSon-escritorio-instalador.exe` | `75bb255` | 15,4 MB | `384ae45929317f242e4870eaf1230cd5de3b9d4bf9818d2c66d3aa3d8ebca339` |
+| `escritorio/amaSon-escritorio-instalador.exe` | `5ffec32` | 23,0 MB | `54242b0075bcbcd36331f5ec936548da58cf074f636b4e72a0720957fe10684c` |
 
 ### Web y Android
 
