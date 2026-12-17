@@ -112,6 +112,31 @@ pub async fn departamentos(conexion: &mut MySqlConnection) -> Resultado<Vec<Depa
         .collect())
 }
 
+/// Rol, con su identificador y su código.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Rol {
+    pub id: u64,
+    pub codigo: String,
+    pub nombre: String,
+    /// `false` si está dado de baja.
+    pub de_alta: bool,
+}
+
+/// Todos los roles, de alta o no, por código. La usa `docs` para los privilegios por carpeta
+/// que se dan a un rol (RF-149).
+pub async fn roles(conexion: &mut MySqlConnection) -> Resultado<Vec<Rol>> {
+    Ok(repo::roles(conexion)
+        .await?
+        .into_iter()
+        .map(|r| Rol {
+            id: r.id,
+            codigo: r.codigo,
+            nombre: r.nombre,
+            de_alta: r.estado == "alta",
+        })
+        .collect())
+}
+
 /// Indica si existe una cuenta activa (ni bloqueada ni de baja) con ese identificador.
 ///
 /// La usa `notif` para no dejar avisos a cuentas que no pueden leerlos.

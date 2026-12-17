@@ -23,12 +23,14 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use chrono::{DateTime, SecondsFormat, Utc};
 use docs::almacen::Almacen;
+use docs::asignaciones::{NuevoDestinatario, Privilegio, PrivilegiosDeCarpeta};
 use docs::carpetas::{CambiosCarpeta, Carpeta, CarpetaConRuta, NuevaCarpeta};
 use docs::documentos::{
     CambiosDocumento, Documento, FiltroListado, NuevaVersion, NuevoDocumento, Papelera,
     ResumenDocumento,
 };
 use docs::dominio::Estado;
+use docs::privilegios::Nivel;
 use docs::servicio::ServicioDocs;
 use nucleo::ErrorNucleo;
 use serde::{Deserialize, Serialize};
@@ -73,6 +75,14 @@ pub fn rutas() -> Router<EstadoApp> {
         )
         .route("/carpetas/{id}/restaurar", post(restaurar_carpeta))
         .route("/carpetas/{id}/eliminar", post(eliminar_carpeta))
+        .route(
+            "/carpetas/{id}/privilegios",
+            get(listar_privilegios).put(asignar_privilegio),
+        )
+        .route(
+            "/carpetas/{id}/privilegios/{privilegio_id}",
+            axum::routing::delete(retirar_privilegio),
+        )
         .route(
             "/documentos",
             get(listar_documentos).post(subir_documento.layer(subidas)),
@@ -212,11 +222,13 @@ pub struct CarpetaApi {
     /// Carpeta que la contiene; sin ella, es raíz.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub carpeta_padre_id: Option<String>,
-    /// Código del departamento propietario (P-16).
+    /// Código del departamento propietario. Ya no da acceso: lo da el privilegio (RF-149).
     #[schema(example = "VENT")]
     pub departamento: Option<String>,
     /// `activa` o `papelera`.
     pub estado: String,
+    /// Nivel de privilegio de quien consulta en esta carpeta (RF-149).
+    pub nivel: NivelApi,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub en_papelera_desde: Option<String>,
     /// Hasta cuándo se puede restaurar, si está en la papelera (PI-93).
@@ -233,11 +245,112 @@ impl From<Carpeta> for CarpetaApi {
             carpeta_padre_id: c.carpeta_padre_id.map(|i| i.to_string()),
             departamento: c.departamento,
             estado: c.estado,
+            nivel: c.nivel.into(),
             en_papelera_desde: c.en_papelera_desde.map(fecha),
             recuperable_hasta: c.recuperable_hasta.map(fecha),
             creado_en: fecha(c.creado_en),
         }
     }
+}
+
+/// Nivel de privilegio en una carpeta (RF-149): `oculto` no ve la rama; `leer` ve y descarga;
+/// `escribir` además sube, modifica y da de baja documentos y crea subcarpetas; `gestionar`
+/// además renombra, mueve y elimina carpetas y concede privilegios.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum NivelApi {
+    Oculto,
+    Leer,
+    Escribir,
+    Gestionar,
+}
+
+impl From<Nivel> for NivelApi {
+    fn from(n: Nivel) -> Self {
+        match n {
+            Nivel::Oculto => NivelApi::Oculto,
+            Nivel::Leer => NivelApi::Leer,
+            Nivel::Escribir => NivelApi::Escribir,
+            Nivel::Gestionar => NivelApi::Gestionar,
+        }
+    }
+}
+
+impl From<NivelApi> for Nivel {
+    fn from(n: NivelApi) -> Self {
+        match n {
+            NivelApi::Oculto => Nivel::Oculto,
+            NivelApi::Leer => Nivel::Leer,
+            NivelApi::Escribir => Nivel::Escribir,
+            NivelApi::Gestionar => Nivel::Gestionar,
+        }
+    }
+}
+
+/// Asignación de privilegio en una carpeta: a un usuario o a un rol.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PrivilegioApi {
+    pub id: String,
+    /// Carpeta en la que está hecha (en los heredados, una de arriba).
+    pub carpeta_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub usuario_id: Option<String>,
+    /// Código del rol.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(example = "VENTAS")]
+    pub rol: Option<String>,
+    /// Con rol: solo quien lo tiene en este departamento.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(example = "VENT")]
+    pub departamento: Option<String>,
+    pub nivel: NivelApi,
+    pub creado_en: String,
+}
+
+impl From<Privilegio> for PrivilegioApi {
+    fn from(p: Privilegio) -> Self {
+        Self {
+            id: p.id.to_string(),
+            carpeta_id: p.carpeta_id.to_string(),
+            usuario_id: p.usuario_id.map(|u| u.to_string()),
+            rol: p.rol,
+            departamento: p.departamento,
+            nivel: p.nivel.into(),
+            creado_en: fecha(p.creado_en),
+        }
+    }
+}
+
+/// Privilegios de una carpeta: los suyos y los que hereda de las de arriba.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PrivilegiosCarpetaApi {
+    pub carpeta_id: String,
+    /// Asignaciones hechas en esta carpeta.
+    pub propios: Vec<PrivilegioApi>,
+    /// Asignaciones de las carpetas de arriba, de la más cercana a la raíz. La más cercana manda.
+    pub heredados: Vec<PrivilegioApi>,
+}
+
+impl From<PrivilegiosDeCarpeta> for PrivilegiosCarpetaApi {
+    fn from(p: PrivilegiosDeCarpeta) -> Self {
+        Self {
+            carpeta_id: p.carpeta_id.to_string(),
+            propios: p.propios.into_iter().map(Into::into).collect(),
+            heredados: p.heredados.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+/// Privilegio que se da en una carpeta: a un usuario (`usuario_id`) o a un rol (`rol`, y si se
+/// quiere, `departamento`). Si ya tenía uno en esa carpeta, se cambia.
+#[derive(Deserialize, ToSchema)]
+pub struct PeticionPrivilegio {
+    pub usuario_id: Option<String>,
+    #[schema(example = "VENTAS")]
+    pub rol: Option<String>,
+    #[schema(example = "VENT")]
+    pub departamento: Option<String>,
+    pub nivel: NivelApi,
 }
 
 /// Paso de la ruta de una carpeta.
@@ -615,10 +728,9 @@ pub async fn listar_carpetas(
     Ok(Json(carpetas.into_iter().map(Into::into).collect()))
 }
 
-/// Crea una carpeta (permiso `docs.documentos_crear` sobre su departamento).
-///
-/// Una carpeta raíz necesita el departamento propietario; una subcarpeta hereda el de la
-/// carpeta que la contiene (P-16).
+/// Crea una carpeta (RF-149): una subcarpeta pide escribir en la que la contiene y hereda su
+/// departamento; una carpeta raíz, que necesita el departamento propietario, solo la crea la
+/// administración. Una carpeta nueva no da privilegios a nadie más que los que hereda.
 #[utoipa::path(
     post,
     path = "/api/v1/docs/carpetas",
@@ -800,6 +912,121 @@ pub async fn eliminar_carpeta(
     actual.exigir_contrasena_cambiada()?;
     servicio(&estado)
         .eliminar_carpeta(&actual.sesion.sujeto, id_de(&id, "carpeta")?)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Privilegios de una carpeta, propios y heredados (RF-149; nivel gestionar en la carpeta).
+#[utoipa::path(
+    get,
+    path = "/api/v1/docs/carpetas/{id}/privilegios",
+    tag = "docs",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("id" = String, Path, description = "Identificador de la carpeta")),
+    responses(
+        (status = 200, description = "Privilegios de la carpeta", body = PrivilegiosCarpetaApi),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "No gestiona la carpeta", body = crate::error::Problema),
+        (status = 404, description = "La carpeta no existe o no la ve", body = crate::error::Problema)
+    )
+)]
+pub async fn listar_privilegios(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(id): Path<String>,
+) -> Result<Json<PrivilegiosCarpetaApi>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let privilegios = servicio(&estado)
+        .listar_privilegios(&actual.sesion.sujeto, id_de(&id, "carpeta")?)
+        .await?;
+    Ok(Json(privilegios.into()))
+}
+
+/// Da o cambia el privilegio de un usuario o de un rol en una carpeta (RF-149; nivel
+/// gestionar en la carpeta). Se hereda hacia abajo y surte efecto al instante.
+#[utoipa::path(
+    put,
+    path = "/api/v1/docs/carpetas/{id}/privilegios",
+    tag = "docs",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("id" = String, Path, description = "Identificador de la carpeta")),
+    request_body = PeticionPrivilegio,
+    responses(
+        (status = 200, description = "Privilegio dado o cambiado", body = Creado),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "No gestiona la carpeta", body = crate::error::Problema),
+        (status = 404, description = "La carpeta no existe o no la ve", body = crate::error::Problema),
+        (status = 422, description = "Falta el usuario o el rol, o no existe; `campo` dice cuál", body = crate::error::Problema)
+    )
+)]
+pub async fn asignar_privilegio(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(id): Path<String>,
+    Cuerpo(peticion): Cuerpo<PeticionPrivilegio>,
+) -> Result<Json<Creado>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let usuario = id_en("usuario_id", peticion.usuario_id.as_deref())?;
+    let rol = peticion
+        .rol
+        .as_deref()
+        .map(str::trim)
+        .filter(|r| !r.is_empty());
+    let destinatario = match (usuario, rol) {
+        (Some(u), None) => NuevoDestinatario::Usuario(u),
+        (None, Some(r)) => NuevoDestinatario::Rol {
+            rol: r,
+            departamento: peticion.departamento.as_deref(),
+        },
+        _ => {
+            return Err(ErrorApi(ErrorNucleo::validacion(
+                "usuario_id",
+                "indica un usuario o un rol, no los dos",
+            )));
+        }
+    };
+    let creado = servicio(&estado)
+        .asignar_privilegio(
+            &actual.sesion.sujeto,
+            id_de(&id, "carpeta")?,
+            destinatario,
+            peticion.nivel.into(),
+        )
+        .await?;
+    Ok(Json(Creado {
+        id: creado.to_string(),
+    }))
+}
+
+/// Quita una asignación de privilegio de una carpeta (RF-149; nivel gestionar en la carpeta).
+#[utoipa::path(
+    delete,
+    path = "/api/v1/docs/carpetas/{id}/privilegios/{privilegio_id}",
+    tag = "docs",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(
+        ("id" = String, Path, description = "Identificador de la carpeta"),
+        ("privilegio_id" = String, Path, description = "Identificador de la asignación")
+    ),
+    responses(
+        (status = 204, description = "Privilegio quitado"),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "No gestiona la carpeta", body = crate::error::Problema),
+        (status = 404, description = "La carpeta o la asignación no existen", body = crate::error::Problema)
+    )
+)]
+pub async fn retirar_privilegio(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path((id, privilegio_id)): Path<(String, String)>,
+) -> Result<StatusCode, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    servicio(&estado)
+        .retirar_privilegio(
+            &actual.sesion.sujeto,
+            id_de(&id, "carpeta")?,
+            id_de(&privilegio_id, "privilegio")?,
+        )
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }
