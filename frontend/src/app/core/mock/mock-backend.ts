@@ -140,6 +140,14 @@ export class MockBackend {
     this.sessionUserId = null;
   }
 
+  constructor() {
+    // La zona de documentos de cada cliente (RF-150) se nombra con su ficha de `terceros`.
+    this.docs.fichaDeCliente = (q) => {
+      const c = this.terceros.clientes.find((x) => (q.id !== undefined ? x.id === q.id : x.usuarioId === q.usuarioId));
+      return c ? { id: c.id, codigo: c.codigo, nombre: [c.nombre, c.apellidos].filter(Boolean).join(' ') } : null;
+    };
+  }
+
   handle(req: HttpRequest<unknown>, path: string): MockResult {
     const result = this.route(req, path);
     this.audit(req.method, path.split('?')[0], result);

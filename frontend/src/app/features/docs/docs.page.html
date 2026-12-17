@@ -60,6 +60,7 @@
             <button type="button" class="crumb" [class.current]="last" [attr.aria-current]="last ? 'page' : null" (click)="ir(p.id)">{{ p.nombre }}</button>
           }
           @if (deptActual(); as d) { <span class="dept" title="Departamento propietario de la carpeta">{{ deptName[d] ?? d }}</span> }
+          @if (carpeta()?.zona; as z) { <span class="zona" [class.publica]="z === 'publica'" [title]="zonaTexto[z].ayuda">{{ zonaTexto[z].nombre }}</span> }
           <span class="grow"></span>
           @if (carpeta() ? puede('crear', nivelActual()) : deptsCrear().length) {
             <button type="button" class="ghost" (click)="abrirFormulario('carpeta')"><app-icon name="plus" [size]="16" />Nueva carpeta</button>
@@ -68,7 +69,9 @@
             <button type="button" class="primary" (click)="abrirFormulario('subir')"><app-icon name="send" [size]="16" />Subir documento</button>
           }
           @if (carpeta() && puede('gestionar', nivelActual())) {
-            <button type="button" class="ghost" title="Renombrar la carpeta" (click)="abrirFormulario('renombrar-carpeta')"><app-icon name="pen" [size]="16" /><span class="sr">Renombrar</span></button>
+            @if (!carpeta()!.zona) {
+              <button type="button" class="ghost" title="Renombrar la carpeta" (click)="abrirFormulario('renombrar-carpeta')"><app-icon name="pen" [size]="16" /><span class="sr">Renombrar</span></button>
+            }
             <button type="button" class="ghost" [class.on]="formulario() === 'privilegios'" title="Quién puede ver y cambiar esta carpeta" (click)="abrirFormulario('privilegios')"><app-icon name="shield" [size]="16" />Privilegios</button>
           }
         </nav>
@@ -229,8 +232,9 @@
                     <span class="ic"><app-icon name="archive" [size]="20" /></span>
                     <span class="name">{{ c.nombre }}</span>
                     @if (!carpeta() && c.departamento && deptName[c.departamento] !== c.nombre) { <span class="sub">{{ deptName[c.departamento] ?? c.departamento }}</span> }
+                    @if (c.zona === 'privada' || c.zona === 'publica') { <span class="sub">{{ zonaTexto[c.zona].ayuda }}</span> }
                   </button>
-                  @if (puede('gestionar', c.nivel)) {
+                  @if (puede('gestionar', c.nivel) && !c.zona) {
                     <button type="button" class="icon-btn" title="Enviar a la papelera (si está vacía)" (click)="carpetaAPapelera(c)"><app-icon name="trash" [size]="16" /></button>
                   }
                 </li>

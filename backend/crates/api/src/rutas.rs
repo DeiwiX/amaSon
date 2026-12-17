@@ -62,7 +62,12 @@ pub fn router_completo(
         v1 = v1.nest("/ident", crate::ident::rutas(&limites));
     }
     if estado.modulo_activo(::docs::CODIGO) {
-        v1 = v1.nest("/docs", crate::docs::rutas());
+        let mut docs = crate::docs::rutas();
+        // La zona de documentos de cada cliente necesita su ficha, que es de terceros (RF-150).
+        if estado.modulo_activo(::terceros::CODIGO) {
+            docs = docs.merge(crate::docs_zonas::rutas());
+        }
+        v1 = v1.nest("/docs", docs);
     }
     if estado.modulo_activo(::terceros::CODIGO) {
         v1 = v1.nest("/terceros", crate::terceros::rutas(&limites));

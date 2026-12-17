@@ -10,6 +10,7 @@ use crate::compras;
 use crate::contenidos;
 use crate::correo;
 use crate::docs;
+use crate::docs_zonas;
 use crate::envios;
 use crate::error::Problema;
 use crate::estado::InfoModulo;
@@ -120,6 +121,13 @@ impl Modify for Seguridad {
         docs::desvincular_documento,
         docs::consultar_papelera,
         docs::vaciar_papelera,
+        docs_zonas::consultar_mi_zona,
+        docs_zonas::subir_a_mi_zona,
+        docs_zonas::descargar_de_mi_zona,
+        docs_zonas::renombrar_en_mi_zona,
+        docs_zonas::sustituir_en_mi_zona,
+        docs_zonas::borrar_de_mi_zona,
+        docs_zonas::abrir_zona_de_cliente,
         terceros::listar_clientes,
         terceros::crear_cliente,
         terceros::consultar_cliente,

@@ -151,6 +151,12 @@ impl Permisos {
             )
     }
 
+    /// Indica si el actor tiene un permiso de la matriz sobre lo suyo (por ejemplo, el cliente
+    /// con `docs.mi_zona_usar`), sin mirar departamentos.
+    pub(crate) fn tiene(&self, actor: &Sujeto, permiso: &str) -> bool {
+        self.matriz.puede(actor, permiso, None)
+    }
+
     /// Exige que el actor use la gestión documental (403 si no).
     pub(crate) fn exigir_uso(&self, actor: &Sujeto) -> Resultado<()> {
         if self.usa_documentos(actor) {

@@ -109,19 +109,19 @@ pub fn rutas() -> Router<EstadoApp> {
         .route("/papelera/vaciar", post(vaciar_papelera))
 }
 
-fn servicio(estado: &EstadoApp) -> ServicioDocs {
+pub(crate) fn servicio(estado: &EstadoApp) -> ServicioDocs {
     ServicioDocs::new(estado.pool.clone(), almacen())
 }
 
 /// Un identificador que no es un número no puede existir: 404, no 400.
-fn id_de(texto: &str, que: &str) -> Result<u64, ErrorApi> {
+pub(crate) fn id_de(texto: &str, que: &str) -> Result<u64, ErrorApi> {
     texto
         .parse()
         .map_err(|_| ErrorApi(ErrorNucleo::NoEncontrado(que.into())))
 }
 
 /// Identificador opcional de la URL o del cuerpo: si no es un número, 422 en ese campo.
-fn id_en(campo: &'static str, texto: Option<&str>) -> Result<Option<u64>, ErrorApi> {
+pub(crate) fn id_en(campo: &'static str, texto: Option<&str>) -> Result<Option<u64>, ErrorApi> {
     match texto.map(str::trim).filter(|t| !t.is_empty()) {
         None => Ok(None),
         Some(t) => t
@@ -154,7 +154,7 @@ pub(crate) fn contenido(cuerpo: Result<Bytes, BytesRejection>) -> Result<Vec<u8>
 }
 
 /// Fecha ISO 8601 en UTC con milisegundos (ADR-0010).
-fn fecha(d: DateTime<Utc>) -> String {
+pub(crate) fn fecha(d: DateTime<Utc>) -> String {
     d.to_rfc3339_opts(SecondsFormat::Millis, true)
 }
 
@@ -213,8 +213,10 @@ impl From<EstadoApi> for Estado {
     }
 }
 
-/// Carpeta.
+/// Carpeta de documentos. En el contrato se llama `CarpetaDocsApi` para no chocar con la
+/// carpeta del buzón del correo (`CarpetaApi`).
 #[derive(Debug, Serialize, ToSchema)]
+#[schema(as = CarpetaDocsApi)]
 pub struct CarpetaApi {
     /// Identificador, como texto.
     pub id: String,
@@ -229,6 +231,11 @@ pub struct CarpetaApi {
     pub estado: String,
     /// Nivel de privilegio de quien consulta en esta carpeta (RF-149).
     pub nivel: NivelApi,
+    /// Carpeta de las zonas de clientes (RF-150): `clientes` (la raíz), `cliente`, `privada` o
+    /// `publica`. Esas no se renombran, ni se mueven, ni van a la papelera.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(example = "publica")]
+    pub zona: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub en_papelera_desde: Option<String>,
     /// Hasta cuándo se puede restaurar, si está en la papelera (PI-93).
@@ -246,6 +253,7 @@ impl From<Carpeta> for CarpetaApi {
             departamento: c.departamento,
             estado: c.estado,
             nivel: c.nivel.into(),
+            zona: c.zona,
             en_papelera_desde: c.en_papelera_desde.map(fecha),
             recuperable_hasta: c.recuperable_hasta.map(fecha),
             creado_en: fecha(c.creado_en),

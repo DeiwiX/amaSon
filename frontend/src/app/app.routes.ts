@@ -156,6 +156,14 @@ export const routes: Routes = [
     loadComponent: () => import('./features/docs/docs.page').then((m) => m.DocsPage),
   },
   {
+    // Mis documentos del cliente (RF-150, RN-28): sube a la parte pública de su zona y ve solo lo suyo.
+    path: 'mis-documentos',
+    title: 'Mis documentos · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'docs.mi_zona_usar' },
+    loadComponent: () => import('./features/docs/mi-zona.page').then((m) => m.MiZonaPage),
+  },
+  {
     // Auditoría: qué hace cada empleado y cuándo (RF-106, PI-94). [PROVISIONAL, PI-112]
     path: 'auditoria',
     title: 'Auditoría · amaSón',

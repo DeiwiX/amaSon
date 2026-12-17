@@ -1,9 +1,11 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { Router } from '@angular/router';
 import { Observable } from 'rxjs';
 import { toApiError } from '../../core/api/api-error';
 import { AuthService } from '../../core/auth/auth.service';
 import { Icon } from '../../shared/icon';
 import { scrollIntoViewOnOpen } from '../../shared/scroll-into-view';
+import { DocsApi } from '../docs/docs.api';
 import { DatosTercero, FichaTercero, TercerosApi, TipoTercero, cambiosDeTercero } from './terceros.api';
 
 type Modo = 'ver' | 'editar' | 'baja';
@@ -42,6 +44,8 @@ function datosDe(f: FichaTercero): DatosTercero {
 export class TerceroFichaPanel {
   private readonly api = inject(TercerosApi);
   private readonly auth = inject(AuthService);
+  private readonly docs = inject(DocsApi);
+  private readonly router = inject(Router);
 
   readonly kind = input.required<TipoTercero>();
   /** Id de la ficha, o «nuevo» para el alta. */
@@ -52,6 +56,8 @@ export class TerceroFichaPanel {
   protected readonly isNew = computed(() => this.id() === 'nuevo');
   protected readonly isClient = computed(() => this.kind() === 'clientes');
   protected readonly canEdit = computed(() => this.auth.hasPermission(`terceros.${this.kind()}_modificar`));
+  /** La zona de documentos del cliente (RF-150) la abre quien usa la gestión documental. */
+  protected readonly canDocs = computed(() => this.isClient() && this.auth.hasPermission('docs.documentos_ver'));
   protected readonly canDeactivate = computed(() => this.auth.hasPermission(`terceros.${this.kind()}_dar_baja`));
 
   protected readonly ficha = signal<FichaTercero | null>(null);
@@ -137,6 +143,23 @@ export class TerceroFichaPanel {
     this.run(this.api.update(kind, antes.id, cambios), () => {
       this.load(kind, antes.id);
       this.changed.emit({ message: 'Ficha guardada.' });
+    });
+  }
+
+  /** Abre (y crea si falta) la carpeta del cliente en /documentos, con su parte privada y su parte pública. */
+  protected abrirDocumentos(): void {
+    const f = this.ficha();
+    if (!f) return;
+    this.busy.set(true);
+    this.docs.zonaDeCliente(f.id).subscribe({
+      next: (z) => {
+        this.busy.set(false);
+        this.router.navigate(['/documentos'], { queryParams: { carpeta: z.carpeta_id } });
+      },
+      error: (e) => {
+        this.busy.set(false);
+        this.error.set(toApiError(e).message);
+      },
     });
   }
 

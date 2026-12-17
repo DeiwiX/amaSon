@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import { TODOS_LOS_PERMISOS } from '../auth/matriz-permisos';
 import { ActorDocs, MockDocs } from './mock-docs';
 
@@ -98,5 +99,47 @@ describe('MockDocs', () => {
     expect(lista.heredados.some((p) => p.rol === 'JEFE_DEPTO')).toBe(true);
     expect(m.handle('DELETE', `/docs/carpetas/7/privilegios/${lista.propios[0].id}`, q(), null, null, JEFE_ALM)?.status).toBe(204);
     expect(m.handle('GET', '/docs/carpetas/7', q(), null, null, VENTAS)?.status).toBe(200);
+  });
+  describe('zonas de clientes (RF-150, RN-28)', () => {
+    const LAURA: ActorDocs = { id: '7', permissions: ['docs.mi_zona_usar'], isSuperAdmin: false, roles: ['CLIENTE'], roleAssignments: [{ role: 'CLIENTE', department: null }] };
+    const OTRO: ActorDocs = { ...LAURA, id: '70' };
+    type Zona = { publica_id: string; carpetas: { id: string }[]; archivos: { id: string; nombre: string; cambiable_hasta: string }[] };
+    beforeEach(() => {
+      m.fichaDeCliente = (f) =>
+        f.usuarioId === '7' || f.id === '1' ? { id: '1', codigo: 'CLI-000001', nombre: 'Laura Ejemplo' } : f.usuarioId === '70' ? { id: '2', codigo: 'CLI-000002', nombre: 'Otra' } : null;
+    });
+    const zona = (a: ActorDocs) => as(m.handle('GET', '/docs/mi-zona', q(), null, null, a)) as Zona;
+
+    it('el cliente sube a su parte pública y solo ve lo suyo', () => {
+      const z = zona(LAURA);
+      expect(z.archivos).toEqual([]);
+      expect(m.handle('POST', '/docs/mi-zona/archivos', q('nombre=Factura.pdf'), new Blob(['x']), 'application/pdf', LAURA)?.status).toBe(201);
+      expect(m.handle('POST', '/docs/mi-zona/archivos', q('nombre=factura.pdf'), new Blob(['y']), 'application/pdf', LAURA)?.status).toBe(201);
+      expect(zona(LAURA).archivos.map((a) => a.nombre).sort()).toEqual(['Factura.pdf', 'factura (2).pdf']);
+      expect(zona(OTRO).archivos).toEqual([]);
+      expect(m.handle('GET', '/docs/carpetas', q(), null, null, LAURA)?.status).toBe(403);
+    });
+
+    it('la gente de amaSón abre la zona y sus carpetas no se renombran ni van a la papelera', () => {
+      const r = as(m.handle('POST', '/docs/clientes/1/zona', q(), null, null, ADMIN)) as { carpeta_id: string; privada_id: string; publica_id: string };
+      expect(r.publica_id).toBe(zona(LAURA).publica_id);
+      expect(m.handle('PATCH', `/docs/carpetas/${r.privada_id}`, q(), { nombre: 'Otra' }, null, ADMIN)?.status).toBe(409);
+      expect(m.handle('POST', '/docs/clientes/1/zona', q(), null, null, VENTAS)?.status).toBe(404);
+    });
+
+    it('pasada la media hora ya no lo cambia ni lo borra, pero lo descarga', () => {
+      const id = (m.handle('POST', '/docs/mi-zona/archivos', q('nombre=Escaneo.pdf'), new Blob(['x']), null, LAURA)?.body as { id: string }).id;
+      expect(m.handle('PATCH', `/docs/mi-zona/archivos/${id}`, q(), { nombre: 'Escaneo 2.pdf' }, null, LAURA)?.status).toBe(204);
+      const hace31 = new Date(Date.now() + 31 * 60_000);
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(hace31);
+      try {
+        expect(m.handle('DELETE', `/docs/mi-zona/archivos/${id}`, q(), null, null, LAURA)?.status).toBe(409);
+        expect(m.handle('GET', `/docs/mi-zona/archivos/${id}/contenido`, q(), null, null, LAURA)?.status).toBe(200);
+      } finally {
+        vi.useRealTimers();
+      }
+      expect(m.handle('DELETE', `/docs/mi-zona/archivos/${id}`, q(), null, null, OTRO)?.status).toBe(404);
+    });
   });
 });

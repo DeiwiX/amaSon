@@ -1,5 +1,5 @@
 import { DEPARTMENT_NAMES, User } from '../auth/auth.models';
-import type { Carpeta, DocumentoListado, Version, Vinculo } from '../../features/docs/docs.api';
+import type { ArchivoDeZona, Carpeta, CarpetaDeZona, DocumentoListado, Version, Vinculo, ZonaCarpeta } from '../../features/docs/docs.api';
 import { AccionDoc, AsignacionNivel, Nivel, esAdministracion, nivelEn, puedeDoc } from '../../features/docs/docs-permisos';
 import { MockResult, problem } from './mock-backend';
 import { docxMinimo } from '../../features/docs/visor/word';
@@ -24,7 +24,20 @@ export type ActorDocs = Pick<User, 'id' | 'permissions' | 'isSuperAdmin' | 'role
 const DIAS_PAPELERA = 7;
 const DIA_MS = 86_400_000;
 
-interface CarpetaMock extends Carpeta {}
+interface CarpetaMock extends Carpeta {
+  /** Ficha de cliente de la zona (RF-150). */
+  cliente_id?: string | null;
+}
+
+/** Datos de la ficha de un cliente para su zona de documentos (los pone el simulado de terceros). */
+export interface FichaDeZona {
+  id: string;
+  codigo: string;
+  nombre: string;
+}
+
+/** Minutos que tiene el cliente para cambiar o borrar lo que sube (RN-28). */
+const MINUTOS_ZONA = 30;
 
 interface VersionMock extends Version {
   contenido: Blob;
@@ -49,6 +62,8 @@ interface PrivilegioMock extends AsignacionNivel {
 const ROLES_EMPLEADO = ['ADMINISTRATIVO', 'COMPRAS', 'VENTAS', 'CONTABILIDAD', 'LOGISTICA', 'ALMACEN'];
 
 export class MockDocs {
+  /** Ficha de cliente por su cuenta o por su identificador; la conecta el simulado general con terceros. */
+  fichaDeCliente: (q: { usuarioId?: string; id?: string }) => FichaDeZona | null = () => null;
   private carpetas: CarpetaMock[] = [];
   private privilegios: PrivilegioMock[] = [];
   private documentos: DocumentoMock[] = [];
@@ -168,7 +183,10 @@ export class MockDocs {
   /** Rutas de /docs. null si la ruta no es de aquí. */
   handle(method: string, route: string, q: URLSearchParams, body: unknown, contentType: string | null, actor: ActorDocs): MockResult | null {
     if (!route.startsWith('/docs/')) return null;
+    if (route.startsWith('/docs/mi-zona')) return this.miZona(method, route, q, body, contentType, actor);
     if (!actor.permissions.includes('docs.documentos_ver')) return prohibido();
+    const z = route.match(/^\/docs\/clientes\/([^/]+)\/zona$/);
+    if (z && method === 'POST') return this.zonaDeCliente(z[1], actor);
 
     if (route === '/docs/carpetas') {
       if (method === 'GET') return this.listarCarpetas(q.get('padre_id'), actor);
@@ -360,6 +378,7 @@ export class MockDocs {
 
   private modificarCarpeta(c: CarpetaMock, b: { nombre?: string }, actor: ActorDocs): MockResult {
     if (!this.puede(actor, 'gestionar', c.id)) return prohibido();
+    if (c.zona) return conflicto(ES_DE_ZONA);
     const nombre = (b?.nombre ?? '').trim();
     if (b?.nombre !== undefined && !nombre) return validacion('nombre', 'no puede estar vacío');
     if (nombre) c.nombre = nombre;
@@ -368,6 +387,7 @@ export class MockDocs {
 
   private carpetaAPapelera(c: CarpetaMock, actor: ActorDocs): MockResult {
     if (!this.puede(actor, 'gestionar', c.id)) return prohibido();
+    if (c.zona) return conflicto(ES_DE_ZONA);
     if (c.estado === 'papelera') return conflicto('Ya está en la papelera');
     const llena = this.carpetas.some((x) => x.carpeta_padre_id === c.id && x.estado === 'activa') || this.documentos.some((d) => d.carpeta_id === c.id && d.estado === 'activo');
     if (llena) return conflicto('la carpeta tiene contenido: envíalo antes a la papelera o muévelo');
@@ -551,10 +571,145 @@ export class MockDocs {
     return this.privilegios.length < antes ? { status: 204 } : noEncontrado('El privilegio no existe');
   }
 
+  // ------------------------------------------------------------------ Zona del cliente (RF-150, RN-28)
+
+  private carpetaDeZona(zona: ZonaCarpeta, clienteId: string | null): CarpetaMock | undefined {
+    return this.carpetas.find((c) => c.zona === zona && (c.cliente_id ?? null) === clienteId);
+  }
+
+  private asegurarCarpeta(zona: ZonaCarpeta, clienteId: string | null, padre: string | null, nombre: string): CarpetaMock {
+    let c = this.carpetaDeZona(zona, clienteId);
+    if (!c) {
+      c = { id: this.nextId(), nombre, carpeta_padre_id: padre, departamento: null, zona, cliente_id: clienteId, estado: 'activa', creado_en: new Date().toISOString() };
+      this.carpetas.push(c);
+    }
+    return c;
+  }
+
+  /** Crea, si falta, la zona del cliente: «Clientes y empresas» › «Nombre (CLI-…)» › Privada y Pública. */
+  private asegurarZona(f: FichaDeZona): { carpeta: CarpetaMock; privada: CarpetaMock; publica: CarpetaMock } {
+    const raiz = this.asegurarCarpeta('clientes', null, null, 'Clientes y empresas');
+    const carpeta = this.asegurarCarpeta('cliente', f.id, raiz.id, `${f.nombre} (${f.codigo})`);
+    return {
+      carpeta,
+      privada: this.asegurarCarpeta('privada', f.id, carpeta.id, 'Privada'),
+      publica: this.asegurarCarpeta('publica', f.id, carpeta.id, 'Pública'),
+    };
+  }
+
+  /** La parte pública y sus subcarpetas activas. */
+  private carpetasPublicas(publicaId: string): CarpetaDeZona[] {
+    const ids = [publicaId];
+    for (let i = 0; i < ids.length; i++) {
+      for (const c of this.carpetas) if (c.carpeta_padre_id === ids[i] && c.estado === 'activa' && !ids.includes(c.id)) ids.push(c.id);
+    }
+    return this.carpetas
+      .filter((c) => ids.includes(c.id))
+      .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
+      .map((c) => ({ id: c.id, nombre: c.nombre, carpeta_padre_id: c.id === publicaId ? null : c.carpeta_padre_id }));
+  }
+
+  private archivo(d: DocumentoMock): ArchivoDeZona {
+    return {
+      id: d.id, nombre: d.nombre, carpeta_id: d.carpeta_id ?? '', tipo_mime: d.tipo_mime, tamano_bytes: d.tamano_bytes,
+      version_actual: d.version_actual, creado_en: d.creado_en, actualizado_en: d.actualizado_en ?? null,
+      cambiable_hasta: new Date(new Date(d.creado_en).getTime() + MINUTOS_ZONA * 60_000).toISOString(),
+    };
+  }
+
+  private zonaDeCliente(clienteId: string, actor: ActorDocs): MockResult {
+    const f = this.fichaDeCliente({ id: clienteId });
+    if (!f) return noEncontrado('El cliente no existe');
+    const existente = this.carpetaDeZona('cliente', f.id);
+    if (existente) {
+      if (!this.puede(actor, 'ver', existente.id)) return noEncontrado('La zona de documentos no existe');
+    } else {
+      const raiz = this.carpetaDeZona('clientes', null);
+      if (!esAdministracion(actor) && !(raiz && this.puede(actor, 'crear', raiz.id))) return prohibido();
+    }
+    const z = this.asegurarZona(f);
+    return { status: 200, body: { carpeta_id: z.carpeta.id, privada_id: z.privada.id, publica_id: z.publica.id } };
+  }
+
+  private miZona(method: string, route: string, q: URLSearchParams, body: unknown, contentType: string | null, actor: ActorDocs): MockResult | null {
+    const f = this.fichaDeCliente({ usuarioId: actor.id });
+    if (!f) return noEncontrado('ficha de cliente vinculada a tu cuenta');
+    if (!actor.permissions.includes('docs.mi_zona_usar') && !actor.isSuperAdmin) return prohibido();
+    const { publica } = this.asegurarZona(f);
+    const carpetas = this.carpetasPublicas(publica.id);
+    const suyos = () => this.documentos.filter((d) => d.estado === 'activo' && d.creado_por === actor.id && carpetas.some((c) => c.id === d.carpeta_id));
+    if (route === '/docs/mi-zona' && method === 'GET') {
+      const archivos = suyos()
+        .sort((a, b) => b.creado_en.localeCompare(a.creado_en))
+        .map((d) => this.archivo(d));
+      return { status: 200, body: { publica_id: publica.id, carpetas, archivos, minutos_para_cambiar: MINUTOS_ZONA } };
+    }
+    if (route === '/docs/mi-zona/archivos' && method === 'POST') {
+      const destino = q.get('carpeta_id') || publica.id;
+      if (!carpetas.some((c) => c.id === destino)) return validacion('carpeta_id', 'la carpeta no existe');
+      const pedido = (q.get('nombre') ?? '').trim();
+      if (!pedido) return validacion('nombre', 'no puede estar vacío');
+      const contenido = asBlob(body);
+      if (!contenido.size) return validacion('contenido', 'el fichero está vacío');
+      const ocupado = (n: string) => this.documentos.some((d) => d.carpeta_id === destino && d.estado === 'activo' && d.nombre.toLowerCase() === n.toLowerCase());
+      let nombre = pedido;
+      const punto = pedido.lastIndexOf('.');
+      const [base, ext] = punto > 0 ? [pedido.slice(0, punto), pedido.slice(punto)] : [pedido, ''];
+      for (let n = 2; ocupado(nombre); n++) nombre = `${base} (${n})${ext}`;
+      const ahora = new Date().toISOString();
+      const id = this.nextId();
+      this.documentos.push({
+        id, nombre, carpeta_id: destino, tipo_mime: contentType || 'application/octet-stream', sensible: false, propiedades: null,
+        version_actual: 1, tamano_bytes: contenido.size, estado: 'activo', creado_en: ahora, creado_por: actor.id, actualizado_en: null, vinculos: [],
+        versiones: [{ numero: 1, tamano_bytes: contenido.size, hash_sha256: fakeHash(nombre + ahora), subido_por: actor.id, comentario: 'Subido por el cliente', creado_en: ahora, contenido }],
+      });
+      return { status: 201, body: { id } };
+    }
+    const m = route.match(/^\/docs\/mi-zona\/archivos\/([^/]+)(\/contenido)?$/);
+    if (!m) return null;
+    const d = suyos().find((x) => x.id === m[1]);
+    if (!d) return noEncontrado('El documento no existe');
+    if (m[2] && method === 'GET') return { status: 200, body: d.versiones.find((v) => v.numero === d.version_actual)!.contenido };
+    // Pasada la media hora, solo un responsable de amaSón (RN-28).
+    if (Date.now() > new Date(d.creado_en).getTime() + MINUTOS_ZONA * 60_000) {
+      return conflicto(`han pasado más de ${MINUTOS_ZONA} minutos desde que lo subiste: pide el cambio a un responsable de amaSón`);
+    }
+    const ahora = new Date().toISOString();
+    if (!m[2] && method === 'PATCH') {
+      const nombre = String((body as { nombre?: string })?.nombre ?? '').trim();
+      if (!nombre) return validacion('nombre', 'no puede estar vacío');
+      if (this.documentos.some((x) => x !== d && x.carpeta_id === d.carpeta_id && x.estado === 'activo' && x.nombre.toLowerCase() === nombre.toLowerCase())) {
+        return conflicto('ese nombre ya está en uso en la carpeta: elige otro');
+      }
+      d.nombre = nombre;
+      d.actualizado_en = ahora;
+      return { status: 204 };
+    }
+    if (m[2] && method === 'PUT') {
+      const contenido = asBlob(body);
+      if (!contenido.size) return validacion('contenido', 'el fichero está vacío');
+      const numero = d.version_actual + 1;
+      d.versiones.unshift({ numero, tamano_bytes: contenido.size, hash_sha256: fakeHash(String(contenido.size) + ahora), subido_por: actor.id, comentario: 'Sustituido por el cliente', creado_en: ahora, contenido });
+      d.version_actual = numero;
+      d.tamano_bytes = contenido.size;
+      if (contentType && contentType !== 'application/octet-stream') d.tipo_mime = contentType;
+      d.actualizado_en = ahora;
+      return { status: 200, body: { numero } };
+    }
+    if (!m[2] && method === 'DELETE') {
+      d.estado = 'papelera';
+      d.en_papelera_desde = ahora;
+      return { status: 204 };
+    }
+    return null;
+  }
+
   private nextId(): string {
     return String(++this.seq);
   }
 }
+
+const ES_DE_ZONA = 'es una carpeta de las zonas de clientes: no se renombra, ni se mueve, ni va a la papelera';
 
 /** Hasta cuándo se puede recuperar; null si ya pasó el plazo (PI-93). */
 function recuperableHasta(desde: string | null | undefined): string | null {

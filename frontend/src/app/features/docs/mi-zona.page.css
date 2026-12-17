@@ -1,0 +1,52 @@
+/* «Mis documentos» del cliente: misma base visual que /documentos. */
+:host { display: flex; min-height: 100vh; }
+.content { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+header { display: flex; align-items: center; gap: 12px; padding: 28px 32px 4px; }
+header .grow { flex: 1 1 auto; min-width: 0; }
+h1 { margin: 0; font-size: 24px; color: var(--navy); }
+header p { margin: 4px 0 0; color: var(--text-2); font-size: 14px; max-width: 720px; }
+.back { width: 40px; height: 40px; flex: none; display: flex; align-items: center; justify-content: center; border-radius: 12px; color: var(--navy); background: var(--grad-raised); box-shadow: var(--sh-1); }
+main { padding: 20px 32px 96px; display: flex; flex-direction: column; gap: 16px; }
+.card { background: var(--grad-surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--sh-card); padding: 18px 20px; }
+h2 { margin: 0 0 12px; font-size: 16px; color: var(--navy); }
+.error { margin: 0; padding: 10px 14px; border-radius: 10px; background: #fdecec; color: #8a1f1f; }
+.ok { margin: 0; padding: 10px 14px; border-radius: 10px; background: #e3f5e9; color: #1d6b3a; }
+.note { margin: 10px 0 0; font-size: 12px; color: var(--text-2); }
+.vacio { margin: 0; color: var(--text-2); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.primary { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 16px; border: 0; border-radius: 10px; background: var(--grad-orange); color: #fff; font-weight: 700; font-size: 14px; box-shadow: var(--sh-1); cursor: pointer; }
+.primary:disabled { opacity: 0.55; cursor: default; }
+.primary.danger { background: #b3261e; }
+.ghost { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: #fff; color: var(--navy); font-weight: 600; font-size: 13px; cursor: pointer; white-space: nowrap; }
+.ghost:disabled { opacity: 0.5; cursor: default; }
+.icon-btn { position: relative; width: 32px; height: 32px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--navy); cursor: pointer; }
+.icon-btn:hover { background: #eef2f8; border-color: var(--border); }
+.icon-btn.danger { color: #8a1f1f; }
+.actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.confirm { border-color: #f0c9a6; background: #fff8f1; }
+.confirm p { margin: 0; color: var(--text); }
+
+.form { display: grid; grid-template-columns: minmax(200px, 2fr) minmax(180px, 2fr) minmax(160px, 1.5fr) auto; gap: 10px; align-items: end; }
+.field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: var(--text-2); min-width: 0; }
+.field input, .field select, .renombrar input { height: 38px; border: 1px solid var(--field-border); border-radius: 10px; padding: 0 10px; background: #f6f8fb; box-shadow: var(--sh-inset-field); font: inherit; font-size: 14px; color: var(--text); min-width: 0; }
+.field input[type='file'] { padding: 6px 10px; }
+
+.archivos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.archivos li { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--border); }
+.archivos li:first-child { border-top: 0; }
+.info { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.info strong { color: var(--navy); overflow-wrap: anywhere; }
+.meta { font-size: 12px; color: var(--text-2); }
+.plazo { font-size: 12px; font-weight: 600; }
+.plazo.abierto { color: #1d6b3a; }
+.plazo.cerrado { color: #8a5a1f; }
+.botones { display: flex; gap: 4px; flex: none; }
+.renombrar { display: flex; gap: 6px; flex-wrap: wrap; }
+
+@media (max-width: 720px) {
+  header { padding: 18px 16px 4px; }
+  main { padding: 14px 16px 96px; }
+  .form { grid-template-columns: 1fr; }
+  .archivos li { flex-direction: column; align-items: stretch; }
+}
