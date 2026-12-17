@@ -43,6 +43,9 @@ use crate::{CODIGO, permiso};
 /// Entidad de los apuntes de auditoría del módulo: la compra (pedido más orden de envío).
 const ENTIDAD: &str = "marketplace_compra";
 
+/// Evento del aviso que confirma una compra al comprador (con la factura por correo).
+pub const EVENTO_COMPRA_CONFIRMADA: &str = "marketplace.compra_confirmada";
+
 /// Tamaño de página máximo de «Mis compras» (ADR-0010).
 pub const TAM_MAXIMO_COMPRAS: u32 = 200;
 
@@ -339,6 +342,32 @@ impl ServicioMarketplace {
             facturacion::interfaz::cobrar_pedido_con_tarjeta(&mut tx, pedido.id, actor.usuario_id)
                 .await?;
 
+        // Confirmación al comprador, en la campana y por correo con la factura en PDF (PI-65;
+        // ampliación de PI-86 y RN-20 decidida el 17 dic 2026). Va en la misma transacción: si
+        // la compra se deshace, el aviso también. [PROVISIONAL · RF-139] textos en el código.
+        let (nombre_pdf, pdf) =
+            facturacion::interfaz::pdf_factura(&mut tx, cobro.factura.id).await?;
+        let titulo = format!("Pedido {} confirmado", pedido.codigo);
+        let cuerpo = texto_confirmacion(
+            &cliente.nombre,
+            &pedido.codigo,
+            &facturacion::dominio::formatear_importe(pedido.importes.total, &pedido.moneda),
+            &cobro.factura.codigo,
+            &orden.codigo,
+            plazo_entrega,
+        );
+        let aviso = notif::interfaz::NuevoAviso::new(EVENTO_COMPRA_CONFIRMADA, &titulo)
+            .con_cuerpo(&cuerpo)
+            .sobre(crate::logistica::ENTIDAD_PEDIDO, pedido.id)
+            .por(actor.usuario_id)
+            .con_adjunto(&nombre_pdf, "application/pdf", &pdf);
+        notif::interfaz::avisar(
+            &mut tx,
+            &notif::interfaz::Destino::Usuario(actor.usuario_id),
+            &aviso,
+        )
+        .await?;
+
         let departamento = interfaz::id_de_departamento(&mut tx, "VENT").await?;
         auditoria::registrar(
             &mut tx,
@@ -448,4 +477,23 @@ impl ServicioMarketplace {
             total,
         })
     }
+}
+
+/// Texto del aviso de confirmación de una compra. **[PROVISIONAL · RF-139]**
+fn texto_confirmacion(
+    nombre: &str,
+    pedido: &str,
+    total: &str,
+    factura: &str,
+    seguimiento: &str,
+    plazo: NaiveDate,
+) -> String {
+    format!(
+        "{nombre}, gracias por tu compra en amaSón.\n\n\
+         Hemos recibido tu pedido {pedido} y el pago de {total}. Te adjuntamos la factura \
+         {factura}.\n\n\
+         Te lo entregamos como tarde el {plazo}. Puedes seguir el envío con el código {seguimiento} \
+         o con el número de pedido, en «Mis compras» o en la página de seguimiento.",
+        plazo = plazo.format("%d/%m/%Y"),
+    )
 }

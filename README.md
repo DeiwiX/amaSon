@@ -20,7 +20,7 @@ Proyecto gestionado con **Scrum**.
 | [Informe de QA](docs/qa/informe-qa.md) | Revisión de calidad del 14 dic 2026: pruebas de permisos, sesiones y correo público, defectos (5 siguen abiertos), cómo ejecutar las pruebas y prompt para corregirlos. |
 | [Backlog v0.4 (PDF)](docs/backlog/amaSon_backlog_v0.4.pdf) · [CSV](docs/backlog/amaSon_backlog_v0.4.csv) · [Markdown](docs/backlog/amaSon_backlog_v0.4.md) | Product Backlog alineado con requisitos v0.4 y la 2ª reunión con Logística (RL2): épicas e historias de usuario trazadas a RF y PI. Las versiones anteriores están en el historial de git. |
 | [Planning Poker](docs/backlog/planning-poker/README.md) | Estimaciones del equipo por módulo (sesión del 14 dic 2026) y registro original de la sesión. |
-| [Decisiones de arquitectura (ADR)](docs/adr/README.md) | Decisiones técnicas y su justificación (ADR-0001 a ADR-0023; las últimas, documentos en el disco del servidor, el servidor dentro de la app de escritorio, menos viajes a la BD para que la app cargue antes y el reparto automático con simulador). |
+| [Decisiones de arquitectura (ADR)](docs/adr/README.md) | Decisiones técnicas y su justificación (ADR-0001 a ADR-0025; las últimas, el reparto automático con simulador, los privilegios por carpeta y los avisos por correo real a los clientes dados de alta). |
 | [Guía de módulos](docs/guia-modulos.md) | Cómo crear o ampliar un módulo del backend, paso a paso y con plantilla de prompt para Claude. |
 | [Backend](backend/README.md) | Servidor Rust: estructura, puesta en marcha y cómo añadir un módulo. |
 | [Frontend](frontend/README.md) · [Integración](frontend/docs/INTEGRACION.md) | Aplicación Angular: puesta en marcha, modos (simulado, servidor real y demo), tecnologías, estructura del código, decisiones y qué partes del contrato son reales. |
@@ -73,6 +73,7 @@ tools/
   - `notif`: avisos del ERP y canal WebSocket `/api/v1/eventos` en tiempo real.
   - `puntos`, `catalogo`, `pedidos` y `almacen`: puntos de recogida, catálogo, pedidos comerciales y almacén.
   - Consola Telnet de diagnóstico solo en local (ADR-0013).
+  - Avisos por correo real a los clientes dados de alta (17 dic, ADR-0025): confirmación de compra con la factura en PDF y momentos clave del envío y la devolución, por la cuenta de Gmail.
   - `envios` y `marketplace`: órdenes de envío del Marketplace, bandeja de Logística, seguimiento público y escaparate con compra **[PROPUESTA · RL2]**. Desde el 16 dic, artículos «del vendedor» con recorrido de recogida, avisos de Logística al Marketplace por HTTP firmado en la red local (ADR-0018) y devoluciones con 14 días de plazo y envío de vuelta sin cobro real, todo **[PROVISIONAL · PI-112, PI-119, PI-120, PI-122]**.
   - `rrhh` (16 dic): fichas de empleados, horarios, ausencias con solicitudes del propio empleado, calendario, contratos y nóminas **[PROVISIONAL · PI-112]** (RF-04, RF-118, PI-101).
   - `flota` (16 dic): vehículos, talleres, mantenimiento y averías con su factura (RF-137, aprobado ese día), asignaciones a repartidores (RF-36, RN-01) y aviso a Logística antes de la revisión y la ITV.

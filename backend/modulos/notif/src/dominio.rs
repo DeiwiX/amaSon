@@ -16,6 +16,12 @@ pub const MAXIMO_CODIGO: usize = 64;
 pub const MAXIMO_CORREO: usize = 254;
 /// Destinatarios como mucho en un mismo aviso de grupo.
 pub const MAXIMO_DESTINATARIOS: usize = 500;
+/// Tamaño máximo del adjunto de un aviso por correo (la factura en PDF). Gmail admite 25 MB por
+/// correo; se deja muy por debajo porque un aviso lleva, como mucho, un documento corto.
+pub const MAXIMO_ADJUNTO: usize = 5 * 1024 * 1024;
+/// Longitud máxima del nombre y del tipo del adjunto (columnas `adjunto_nombre` y `adjunto_tipo`).
+pub const MAXIMO_NOMBRE_ADJUNTO: usize = 200;
+const MAXIMO_TIPO_ADJUNTO: usize = 100;
 
 /// Por dónde se entrega el aviso (PI-77).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -101,6 +107,21 @@ pub struct NuevoAviso<'a> {
     pub requiere_confirmacion: bool,
     /// Usuario que provoca el aviso, si lo hay (se guarda en `creado_por`).
     pub creado_por: Option<u64>,
+    /// Además de en la aplicación, se envía por correo real si el destinatario es un cliente o
+    /// un comercio dado de alta (PI-86, RN-20, decisión del 17 dic 2026).
+    pub por_correo: bool,
+    /// Fichero que acompaña al correo (la factura en PDF). Solo con [`Self::tambien_por_correo`].
+    pub adjunto: Option<Adjunto<'a>>,
+}
+
+/// Fichero adjunto a un aviso por correo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Adjunto<'a> {
+    /// Nombre con el que lo ve el destinatario: `Factura-A2026-000123.pdf`.
+    pub nombre: &'a str,
+    /// Tipo MIME: `application/pdf`.
+    pub tipo: &'a str,
+    pub datos: &'a [u8],
 }
 
 impl<'a> NuevoAviso<'a> {
@@ -114,6 +135,8 @@ impl<'a> NuevoAviso<'a> {
             referencia: None,
             requiere_confirmacion: false,
             creado_por: None,
+            por_correo: false,
+            adjunto: None,
         }
     }
 
@@ -141,6 +164,32 @@ impl<'a> NuevoAviso<'a> {
         self.creado_por = Some(usuario_id);
         self
     }
+
+    /// Envía además el aviso por correo real a los clientes y comercios dados de alta; a los
+    /// trabajadores solo les llega en la aplicación (RN-20, decisión del 17 dic 2026).
+    pub fn tambien_por_correo(mut self) -> Self {
+        self.por_correo = true;
+        self
+    }
+
+    /// Adjunta un fichero al correo (la factura en PDF). Implica [`Self::tambien_por_correo`].
+    pub fn con_adjunto(mut self, nombre: &'a str, tipo: &'a str, datos: &'a [u8]) -> Self {
+        self.por_correo = true;
+        self.adjunto = Some(Adjunto {
+            nombre,
+            tipo,
+            datos,
+        });
+        self
+    }
+}
+
+/// Adjunto ya validado.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AdjuntoValido {
+    pub nombre: String,
+    pub tipo: String,
+    pub datos: Vec<u8>,
 }
 
 /// Aviso ya validado y normalizado, listo para guardar.
@@ -153,6 +202,8 @@ pub struct AvisoValido {
     pub entidad: Option<(String, u64)>,
     pub requiere_confirmacion: bool,
     pub creado_por: Option<u64>,
+    pub por_correo: bool,
+    pub adjunto: Option<AdjuntoValido>,
 }
 
 /// Comprueba un aviso antes de guardarlo y lo normaliza (quita espacios sobrantes).
@@ -182,6 +233,10 @@ pub fn validar(aviso: &NuevoAviso<'_>) -> Resultado<AvisoValido> {
         None => None,
         Some(r) => Some((codigo("entidad", r.entidad, false)?, r.id)),
     };
+    let adjunto = match aviso.adjunto {
+        None => None,
+        Some(a) => Some(validar_adjunto(a)?),
+    };
     Ok(AvisoValido {
         evento,
         prioridad: aviso.prioridad,
@@ -190,6 +245,54 @@ pub fn validar(aviso: &NuevoAviso<'_>) -> Resultado<AvisoValido> {
         entidad,
         requiere_confirmacion: aviso.requiere_confirmacion,
         creado_por: aviso.creado_por,
+        por_correo: aviso.por_correo || adjunto.is_some(),
+        adjunto,
+    })
+}
+
+fn validar_adjunto(a: Adjunto<'_>) -> Resultado<AdjuntoValido> {
+    let nombre = a.nombre.trim();
+    let nombre_valido = !nombre.is_empty()
+        && nombre.chars().count() <= MAXIMO_NOMBRE_ADJUNTO
+        && !nombre.contains(['/', '\\', '"'])
+        && !nombre.chars().any(char::is_control);
+    if !nombre_valido {
+        return Err(ErrorNucleo::validacion(
+            "adjunto_nombre",
+            format!(
+                "debe tener entre 1 y {MAXIMO_NOMBRE_ADJUNTO} caracteres, sin barras ni comillas"
+            ),
+        ));
+    }
+    let tipo = a.tipo.trim();
+    let tipo_valido = tipo.len() <= MAXIMO_TIPO_ADJUNTO
+        && tipo.split_once('/').is_some_and(|(t, s)| {
+            let parte = |x: &str| {
+                !x.is_empty()
+                    && x.chars()
+                        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '+' | '-'))
+            };
+            parte(t) && parte(s)
+        });
+    if !tipo_valido {
+        return Err(ErrorNucleo::validacion(
+            "adjunto_tipo",
+            "debe ser un tipo MIME como «application/pdf»",
+        ));
+    }
+    if a.datos.is_empty() || a.datos.len() > MAXIMO_ADJUNTO {
+        return Err(ErrorNucleo::validacion(
+            "adjunto",
+            format!(
+                "debe ocupar entre 1 byte y {} MB",
+                MAXIMO_ADJUNTO / (1024 * 1024)
+            ),
+        ));
+    }
+    Ok(AdjuntoValido {
+        nombre: nombre.to_string(),
+        tipo: tipo.to_string(),
+        datos: a.datos.to_vec(),
     })
 }
 

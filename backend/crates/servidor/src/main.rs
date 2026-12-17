@@ -9,7 +9,8 @@
 //!   instalación nueva. La contraseña se lee de la entrada estándar, nunca de los argumentos.
 //! - `amason correo`: hace una pasada de envío por SMTP y de recogida por POP3 o IMAP y termina
 //!   (para probar la configuración `AMASON_SMTP_*`, `AMASON_POP3_*` y `AMASON_IMAP_*`). Con
-//!   `servir`, la pasada se repite sola cada `AMASON_CORREO_INTERVALO` segundos.
+//!   `servir`, la pasada se repite sola cada `AMASON_CORREO_INTERVALO` segundos. Con el módulo
+//!   `notif` activo, la pasada envía también los avisos por correo a los clientes (ADR-0025).
 //!
 //! Con el módulo `correo` activo, `servir` abre además el servidor POP3 (127.0.0.1:1100) e IMAP
 //! (127.0.0.1:1430) para que cada trabajador lea su buzón con su programa de correo
@@ -123,6 +124,19 @@ async fn servir(cfg: Configuracion) -> Resultado<()> {
                 "sin AMASON_SMTP_SERVIDOR, AMASON_POP3_SERVIDOR ni AMASON_IMAP_SERVIDOR: el correo con el exterior sigue simulado (PI-86)"
             );
         }
+    }
+
+    // Avisos por correo real a clientes y comercios dados de alta: confirmación con factura y
+    // momentos clave del envío (PI-86 y RN-20, decisión del 17 dic 2026; ADR-0025).
+    if let Some(avisos) = avisos_por_correo(&cfg, pool.clone())? {
+        tokio::spawn(repetir_avisos_por_correo(
+            avisos,
+            cfg.correo_externo.intervalo_segundos,
+        ));
+    } else if cfg.modulos_activos.iter().any(|m| m == notif::CODIGO) {
+        tracing::info!(
+            "sin AMASON_SMTP_SERVIDOR: los avisos a clientes se quedan en la campana y su correo espera en la cola"
+        );
     }
 
     // El correo entre trabajadores enviado desde la aplicación viaja por el SMTP propio
@@ -628,18 +642,63 @@ impl CorreoExterno {
     }
 }
 
-/// Orden `amason correo`: una pasada de envío y recogida.
+/// Envío de los avisos por correo (módulo `notif`), si el módulo está activo y hay SMTP.
+type AvisosPorCorreo = (
+    notif::servicio::ServicioNotif,
+    notif::correo::EnviadorAvisos,
+);
+
+fn avisos_por_correo(cfg: &Configuracion, pool: PoolBd) -> Resultado<Option<AvisosPorCorreo>> {
+    if !cfg.modulos_activos.iter().any(|m| m == notif::CODIGO) {
+        return Ok(None);
+    }
+    let Some(smtp) = &cfg.correo_externo.smtp else {
+        return Ok(None);
+    };
+    let enviador = notif::correo::EnviadorAvisos::new(smtp, cfg.correo_externo.cuenta.as_deref())?;
+    Ok(Some((notif::servicio::ServicioNotif::new(pool), enviador)))
+}
+
+/// Una pasada por la cola de avisos por correo.
+async fn pasada_avisos_por_correo((servicio, enviador): &AvisosPorCorreo) -> Resultado<()> {
+    match servicio.enviar_correos(enviador).await {
+        Ok(r) if r == Default::default() => Ok(()),
+        Ok(r) => {
+            tracing::info!(resumen = ?r, "avisos enviados por correo");
+            Ok(())
+        }
+        Err(e) => {
+            tracing::warn!(error = %e, "fallo al enviar los avisos por correo");
+            Err(e)
+        }
+    }
+}
+
+async fn repetir_avisos_por_correo(avisos: AvisosPorCorreo, segundos: u64) {
+    let mut reloj = tokio::time::interval(Duration::from_secs(segundos));
+    reloj.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        reloj.tick().await;
+        let _ = pasada_avisos_por_correo(&avisos).await;
+    }
+}
+
+/// Orden `amason correo`: una pasada de envío y recogida, y de los avisos por correo.
 async fn correo_una_vez(cfg: Configuracion) -> Resultado<()> {
     let pool = bd::crear_pool(&cfg.bd)?;
     let almacen = docs::almacen::Almacen::new(cfg.directorio_documentos.clone());
-    let mut externo = CorreoExterno::new(&cfg, pool, almacen)?;
+    let mut externo = CorreoExterno::new(&cfg, pool.clone(), almacen)?;
     if !externo.configurado() {
         return Err(ErrorNucleo::validacion(
             "AMASON_SMTP_SERVIDOR",
             "configura AMASON_SMTP_SERVIDOR, AMASON_POP3_SERVIDOR o AMASON_IMAP_SERVIDOR (ver .env.example)",
         ));
     }
-    externo.pasada().await?;
+    let resultado = externo.pasada().await;
+    if let Some(avisos) = avisos_por_correo(&cfg, pool)? {
+        pasada_avisos_por_correo(&avisos).await?;
+    }
+    resultado?;
     println!("Pasada de correo hecha (detalle en el registro).");
     Ok(())
 }

@@ -39,6 +39,13 @@ que añade una etiqueta con `+` a la cuenta (Gmail entrega en la cuenta todo lo 
   deja cambiar el remitente, así que va «De: Ana López `<amason.erp@gmail.com>`» con «Responder a:
   `amason.erp+ana.lopez@gmail.com`»: la respuesta vuelve al buzón de Ana.
 - Cada trabajador ve su dirección para fuera en `GET /api/v1/correo/buzon` (`direccion_externa`).
+- **Avisos a clientes (ADR-0025, 17 dic 2026).** Con el módulo `notif` activo, por la misma
+  cuenta salen los avisos automáticos a los clientes y comercios dados de alta: la confirmación
+  de cada compra del Marketplace con su factura en PDF y los momentos clave del envío (sale del
+  almacén, sale a reparto, está en el punto de recogida, entregado, incidencia, cancelación) y de
+  la devolución. Van «De: amaSón `<amason.erp@gmail.com>`» a la dirección con la que el cliente
+  entra en la aplicación. A los trabajadores y a quien no está dado de alta no se les escribe
+  (RN-20). Si el SMTP falla, se reintenta; mientras, el aviso está en la campana.
 
 Gmail permite unos 500 envíos al día con una cuenta gratuita: de sobra para la demostración.
 
@@ -90,6 +97,11 @@ Gmail permite unos 500 envíos al día con una cuenta gratuita: de sobra para la
    un intervalo aparece en su bandeja de entrada en amaSón.
 3. Contesta desde amaSón: llega al correo de fuera, y su respuesta vuelve a la misma
    conversación.
+4. Para los avisos: da de alta un cliente del portal **con un correo tuyo** (nunca el de otra
+   persona), entra con él en el Marketplace y haz una compra. En menos de un intervalo te llega
+   «Pedido PED-… confirmado» con la factura adjunta. Al mover su orden de envío a «En tránsito»,
+   «En reparto» o «Entregada» llega otro correo. Para forzar la pasada sin esperar:
+   `amason correo`.
 
 ## Si algún día hay dominio propio
 
