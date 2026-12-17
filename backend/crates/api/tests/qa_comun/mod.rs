@@ -25,7 +25,7 @@ use tower::ServiceExt;
 
 pub const CLAVE_INICIAL: &str = "clave-inicial-de-prueba";
 pub const CLAVE_NUEVA: &str = "otra-clave-bastante-larga";
-pub const MODULOS: [&str; 14] = [
+pub const MODULOS: [&str; 15] = [
     "ident",
     "docs",
     "terceros",
@@ -40,6 +40,7 @@ pub const MODULOS: [&str; 14] = [
     "rrhh",
     "flota",
     "facturacion",
+    "reparto",
 ];
 
 /// BD de pruebas y API montada. `None` si no hay `AMASON_BD_URL_PRUEBAS`.
@@ -109,6 +110,7 @@ async fn preparar_completo(
         .expect("marketplace");
     registro.registrar(rrhh::ModuloRrhh).expect("rrhh");
     registro.registrar(flota::ModuloFlota).expect("flota");
+    registro.registrar(reparto::ModuloReparto).expect("reparto");
     let activos = registro
         .resolver(&MODULOS.map(str::to_string))
         .expect("resuelve");
@@ -231,6 +233,27 @@ impl Entorno {
             ),
             (
                 "DELETE r FROM envios_orden_recogida r JOIN envios_orden o ON o.id = r.orden_id \
+                 JOIN ident_usuario u ON u.id = o.creado_por WHERE u.login LIKE ?",
+                interno.as_str(),
+            ),
+            // Lo que el reparto haya hecho con esas órdenes (rutas, paradas e intentos).
+            (
+                "DELETE i FROM reparto_intento i JOIN envios_paquete q ON q.id = i.paquete_id \
+                 JOIN envios_envio e ON e.id = q.envio_id \
+                 JOIN envios_orden o ON o.id = e.orden_id \
+                 JOIN ident_usuario u ON u.id = o.creado_por WHERE u.login LIKE ?",
+                interno.as_str(),
+            ),
+            (
+                "DELETE pp FROM reparto_parada_paquete pp JOIN envios_paquete q ON q.id = pp.paquete_id \
+                 JOIN envios_envio e ON e.id = q.envio_id \
+                 JOIN envios_orden o ON o.id = e.orden_id \
+                 JOIN ident_usuario u ON u.id = o.creado_por WHERE u.login LIKE ?",
+                interno.as_str(),
+            ),
+            (
+                "DELETE r FROM reparto_ruta r JOIN reparto_parada p ON p.ruta_id = r.id \
+                 JOIN envios_orden o ON o.id = p.orden_id \
                  JOIN ident_usuario u ON u.id = o.creado_por WHERE u.login LIKE ?",
                 interno.as_str(),
             ),

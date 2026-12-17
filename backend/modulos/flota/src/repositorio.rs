@@ -867,3 +867,28 @@ pub async fn borrar_asignacion(conexion: &mut MySqlConnection, id: u64) -> Resul
         .await?;
     Ok(())
 }
+
+/// Vehículos de alta fuera del taller con un repartidor asignado en ese instante (UTC):
+/// `(vehículo, empleado)`. Para el reparto del día (ADR-0023).
+pub async fn vehiculos_con_repartidor(
+    conexion: &mut MySqlConnection,
+    instante: chrono::NaiveDateTime,
+) -> Resultado<Vec<(FilaVehiculo, u64)>> {
+    let pares: Vec<(u64, u64)> = sqlx::query_as(
+        "SELECT v.id, a.empleado_id FROM flota_vehiculo v \
+         JOIN flota_asignacion a ON a.vehiculo_id = v.id \
+           AND a.desde <= ? AND (a.hasta IS NULL OR a.hasta > ?) \
+         WHERE v.estado = 'alta' AND v.situacion <> 'en_taller' ORDER BY v.id",
+    )
+    .bind(instante)
+    .bind(instante)
+    .fetch_all(&mut *conexion)
+    .await?;
+    let mut filas = Vec::with_capacity(pares.len());
+    for (vehiculo_id, empleado_id) in pares {
+        if let Some(v) = vehiculo_por_id(conexion, vehiculo_id, false).await? {
+            filas.push((v, empleado_id));
+        }
+    }
+    Ok(filas)
+}

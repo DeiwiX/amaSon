@@ -834,7 +834,7 @@ tabla("reparto", "reparto_parada", "Paradas ordenadas: entregas, recogidas de de
        "orden_id ID? // Orden de envío que mueve la parada (envios_orden, ADR-0015), sin pasar por los paquetes.",
        "latitud COORD? // Copiada al planificar: la ruta no cambia si luego cambia la dirección (RNF-08).",
        "longitud COORD? // Copiada al planificar (RNF-08)."],
-      uniques=["ruta_id, orden"], checks=["tipo = 'almacen' OR (direccion_id IS NULL) <> (punto_id IS NULL)"])
+      uniques=["ruta_id, orden"], checks=["tipo = 'almacen' OR orden_id IS NOT NULL OR (direccion_id IS NULL) <> (punto_id IS NULL)"])
 
 tabla("reparto", "reparto_parada_paquete", "Paquetes que se entregan o recogen en cada parada.", "RF-37, RF-44",
       ["parada_id ID fk=reparto_parada:cascade",
