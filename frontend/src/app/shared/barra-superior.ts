@@ -4,6 +4,7 @@ import { NavigationEnd, Router, RouterLink } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { AuthService } from '../core/auth/auth.service';
 import { ClaveBarra, tb } from './barra-superior.textos';
+import { CampanaAvisos } from './campana-avisos';
 import { Icon } from './icon';
 import { Logo } from './logo';
 
@@ -83,7 +84,7 @@ export function atajosDe(url: string): Atajo[] {
  */
 @Component({
   selector: 'app-barra-superior',
-  imports: [RouterLink, Icon, Logo],
+  imports: [RouterLink, Icon, Logo, CampanaAvisos],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <nav class="barra" [attr.aria-label]="t('barra.atajos')">
@@ -97,6 +98,7 @@ export function atajosDe(url: string): Atajo[] {
       @if (!enPanel()) {
         <a class="enlace" routerLink="/panel" [attr.aria-label]="t('barra.panel')" [title]="t('barra.panel')"><app-icon name="dashboard" [size]="16" /><span>{{ t('barra.panel') }}</span></a>
       }
+      @if (verAvisos()) { <app-campana-avisos /> }
       @if (auth.user(); as u) { <span class="quien" [title]="u.email">{{ u.fullName }}</span> }
       <button type="button" class="enlace" (click)="salir.emit()" [attr.aria-label]="t('barra.salir')" [title]="t('barra.salir')"><app-icon name="logout" [size]="16" /><span>{{ t('barra.salir') }}</span></button>
     </nav>
@@ -125,6 +127,12 @@ export class BarraSuperior {
     this.router.events.pipe(filter((e) => e instanceof NavigationEnd), map(() => this.router.url)),
     { initialValue: this.router.url },
   );
+
+  /** La campana de avisos (RF-55, RNF-12) solo si hay permiso y el servidor tiene el módulo notif. */
+  protected readonly verAvisos = computed(() => {
+    this.auth.user();
+    return this.auth.hasPermission('notif.mis_avisos_ver') && this.auth.isModuleActive('notif');
+  });
 
   protected readonly enPanel = computed(() => this.url().split(/[?#]/)[0] === '/panel');
 
