@@ -424,6 +424,8 @@ pub struct FiltroArticulos<'a> {
     pub gestiona_stock: Option<bool>,
     /// `almacen_propio` o `vendedor` **[PROVISIONAL · PI-120]**.
     pub origen_stock: Option<&'a str>,
+    /// Con unidades (`true`) o sin ellas (`false`), según la lista de `almacen` (RF-114).
+    pub existencias: Option<(bool, &'a [u64])>,
     pub limite: u32,
     pub desplazamiento: u64,
 }
@@ -464,6 +466,26 @@ fn condiciones_articulos(consulta: &mut QueryBuilder<sqlx::MySql>, filtro: &Filt
         consulta
             .push(" AND a.origen_stock = ")
             .push_bind(origen.to_string());
+    }
+    if let Some((con, ids)) = filtro.existencias {
+        match (con, ids.is_empty()) {
+            (true, true) => {
+                consulta.push(" AND 1 = 0");
+            }
+            (false, true) => {}
+            (con, false) => {
+                consulta.push(if con {
+                    " AND a.id IN ("
+                } else {
+                    " AND a.id NOT IN ("
+                });
+                let mut lista = consulta.separated(", ");
+                for id in ids {
+                    lista.push_bind(*id);
+                }
+                consulta.push(")");
+            }
+        }
     }
     if let Some(proveedor) = filtro.proveedor_id {
         consulta

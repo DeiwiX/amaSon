@@ -98,6 +98,15 @@ impl CambiosArticulo<'_> {
     }
 }
 
+/// Filtro por existencias reales (RF-114).
+#[derive(Debug, Clone, Copy)]
+pub struct FiltroExistencias<'a> {
+    /// `true`: solo los que tienen unidades; `false`: solo los que no.
+    pub con: bool,
+    /// Artículos con unidades libres, según `almacen::interfaz::articulos_con_existencias`.
+    pub articulos_con_unidades: &'a [u64],
+}
+
 /// Filtros y página del listado de artículos (RF-114: filtros combinables).
 #[derive(Debug, Clone)]
 pub struct FiltroListado<'a> {
@@ -117,6 +126,10 @@ pub struct FiltroListado<'a> {
     pub gestiona_stock: Option<bool>,
     /// Solo los de este origen de la mercancía **[PROVISIONAL · PI-120]**.
     pub origen_stock: Option<&'a str>,
+    /// Con unidades libres en almacén (`con: true`) o sin ellas. La lista de artículos con
+    /// unidades la da el módulo `almacen` (`articulos_con_existencias`), que es quien las guarda:
+    /// `catalogo` no lee sus tablas (RF-114, QA-20).
+    pub existencias: Option<FiltroExistencias<'a>>,
     /// Página, empezando en 1.
     pub pagina: u32,
     /// Elementos por página, entre 1 y [`crate::servicio::TAM_MAXIMO`].
@@ -135,6 +148,7 @@ impl Default for FiltroListado<'_> {
             precio_hasta: None,
             gestiona_stock: None,
             origen_stock: None,
+            existencias: None,
             pagina: 1,
             tam: 50,
         }
@@ -324,6 +338,9 @@ impl ServicioCatalogo {
                 precio_hasta: filtro.precio_hasta,
                 gestiona_stock: filtro.gestiona_stock,
                 origen_stock,
+                existencias: filtro
+                    .existencias
+                    .map(|e| (e.con, e.articulos_con_unidades)),
                 limite: filtro.tam,
                 desplazamiento: u64::from(filtro.pagina - 1) * u64::from(filtro.tam),
             },
@@ -338,7 +355,7 @@ impl ServicioCatalogo {
     }
 
     /// Devuelve la ficha completa de un artículo con sus proveedores (permiso
-    /// `catalogo.articulos_ver`).
+    /// `catalogo.articulos_ver`). El precio de compra solo va con `catalogo.articulos_modificar`.
     pub async fn consultar_articulo(
         &self,
         actor: &Sujeto,
@@ -357,7 +374,16 @@ impl ServicioCatalogo {
         let f = repo::articulo_por_id(&mut conexion, articulo_id, false)
             .await?
             .ok_or_else(|| ErrorNucleo::NoEncontrado("artículo".into()))?;
-        let proveedores = proveedores_con_nombre(&mut conexion, articulo_id).await?;
+        // QA-21 (RNF-05) [PROPUESTA]: el precio de compra es dato de compras; solo lo ve quien
+        // mantiene los artículos y sus proveedores (`catalogo.articulos_modificar`). La matriz no
+        // tiene un permiso propio para él.
+        let con_precio = permitido(
+            &matriz,
+            actor,
+            permiso::ARTICULOS_MODIFICAR,
+            DEPARTAMENTO_ARTICULOS,
+        );
+        let proveedores = proveedores_con_nombre(&mut conexion, articulo_id, con_precio).await?;
         Ok(Articulo {
             id: f.id,
             codigo: f.codigo,

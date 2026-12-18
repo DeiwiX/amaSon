@@ -35,7 +35,7 @@
         @if (t.deliveredAt) {
           <span class="eta">Entregado el {{ t.deliveredAt | date: "d 'de' MMMM, HH:mm" }}</span>
         } @else if (t.live.enabled) {
-          <span class="eta">Llega en unos <strong>{{ t.live.etaMinutes }} min</strong></span>
+          @if (t.live.etaMinutes !== null) { <span class="eta">Llega en unos <strong>{{ t.live.etaMinutes }} min</strong></span> }
         } @else if (t.estimatedDelivery) {
           <span class="eta">Entrega prevista: {{ t.estimatedDelivery | date: "EEEE d 'de' MMMM" }}</span>
         }
@@ -70,6 +70,8 @@
           Posición actualizada cada {{ refreshSeconds }} s.
           @if (t.live.source === 'linea') { Ruta aproximada (el servicio de rutas no respondió). }
           @if (t.live.source === 'tomtom') { Ruta y tiempo con tráfico real (TomTom). }
+          <!-- [PROVISIONAL · RF-139] texto aún en el código hasta que /contenidos lo sirva. -->
+          @if (t.live.source === 'servidor') { Posición y destino aproximados (unos 100 m); el tiempo se calcula en línea recta. }
           @if (t.notification.sent) { · Te enviamos este seguimiento por {{ t.notification.channel }} el {{ t.notification.at | date: 'd/M HH:mm' }}. }
         </p>
       </section>

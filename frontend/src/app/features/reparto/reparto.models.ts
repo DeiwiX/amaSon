@@ -1,8 +1,8 @@
 import { DOC_LABELS, DocType, normalizeDoc } from '../../shared/documento';
 
 /**
- * Tipos del escaneo de bultos del repartidor. [PROPUESTA] El backend aún no tiene los módulos
- * `envios` ni `reparto`: el contrato propuesto está en docs/api/openapi.yaml (etiqueta reparto).
+ * Tipos del escaneo de bultos del repartidor: GET /reparto/mi-ruta y POST /reparto/lecturas del
+ * servidor (backend/openapi/openapi.json). El simulado sigue el mismo contrato.
  * Nombres de estados y resultados iguales al modelo de datos (envios_estado, reparto_intento).
  */
 
@@ -41,7 +41,7 @@ export interface BultoRuta {
 
 export interface ParadaRuta {
   orden: number;
-  tipo: 'entrega' | 'recogida_devolucion';
+  tipo: 'entrega' | 'recogida' | 'recogida_devolucion';
   destinatario: string;
   direccion: string;
   bultos: BultoRuta[];
@@ -52,6 +52,8 @@ export interface MiRuta {
   id: string;
   fecha: string;
   vehiculo: string;
+  /** `planificada` o `en_curso`: para entregar hay que empezar la ruta en «Mi reparto». */
+  estado?: string;
   paradas: ParadaRuta[];
 }
 

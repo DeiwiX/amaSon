@@ -495,10 +495,25 @@ estimada de cada parada desde `reparto.hora_salida` (hora peninsular). Un día s
 `/rutas/{id}/iniciar`, `/paradas/{id}/intentos` (entregado, ausente…; ausente con intentos por
 gastar: otro al final de la ruta; `reparto.intentos_max` = 2) y `/rutas/{id}/cerrar` (lo no
 entregado vuelve al centro con incidencia; lo recogido y lo cancelado entra en el almacén). Cada
-cambio sube la versión de la ruta y recalcula las horas pendientes. Al oír
+cambio sube la versión de la ruta y recalcula las horas pendientes. Una entrega hecha necesita la
+**prueba de entrega** (RN-02, PI-53): quién recibe, su documento y su firma en PNG; la firma se
+guarda en la gestión documental (ADR-0020) y el documento **solo enmascarado** (`****678Z`) hasta
+acordar el cifrado **[PROVISIONAL · PI-112]**; sin firma, el intento queda como `sin_firma` con el
+motivo. **Escaneo de bultos** (RF-21, RF-25, RF-49): `GET /mi-ruta` (`reparto.mis_rutas_ver`) da
+la ruta en curso, la de hoy o la próxima, con los bultos de cada parada y su estado deducido, y
+`POST /lecturas` (`reparto.mis_entregas_registrar`) apunta cada lectura del QR en
+`reparto_lectura`: cargar y vuelta al almacén solo quedan en la trazabilidad; entregar, recoger y
+no entregado registran el intento de toda la parada. Al oír
 `envios.orden_cancelada` en el bus, el servidor anula la parada y avisa al repartidor con un aviso
 que debe confirmar (RF-55). **Seguimiento** (`/seguimiento/{numero}`, `reparto.mi_seguimiento_ver`):
 el comprador con sesión ve estado, paradas que quedan y hora estimada, sin posición (D-05).
+**Mapa en el seguimiento público** (RF-135, PI-109, PI-110; `reparto::directo`): con `reparto` activo,
+`GET /api/v1/envios/seguimiento/{numero_pedido}` añade `directo` si el envío va en una ruta
+planificada o en curso: paradas de antes, umbral y hora estimada; con la ruta en curso y menos de
+`reparto.paradas_ver_posicion` paradas antes (7 por defecto), también la última posición guardada de
+la ruta (o la del centro si aún no hay ninguna), el destino y los minutos en línea recta, redondeados
+a unos 100 m **[PROVISIONAL · PI-112]**. Lo ve cualquiera con el número, sin sesión. Un envío pasado a
+«en reparto» a mano desde Envíos no va en ninguna ruta: no trae `directo` ni mapa.
 **Envíos a mitad de ruta** (§2.4 del plan; `reparto::interfaz::insertar_orden`, que usará el
 simulador): la orden lista entra en la ruta en marcha que menos se alarga; si queda fuera de ruta en
 todas (otra zona, o más de `reparto.fuera_ruta_pct` % o `reparto.fuera_ruta_km` km, PI-108) o no hay

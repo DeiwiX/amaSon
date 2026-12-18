@@ -29,9 +29,9 @@ describe('visibleModules', () => {
     expect(APP_MODULES.filter((m) => !m.route).map((m) => m.id)).toEqual([]);
   });
 
-  it('con el reparto del servidor real no ofrece «Escanear bultos», que solo funciona con el simulado', () => {
-    expect(visibleModules(todos, null, []).map((m) => m.id)).not.toContain('escaneo');
-    expect(visibleModules(todos, ['reparto'], []).map((m) => m.id)).not.toContain('escaneo');
+  it('ofrece «Escanear bultos» con el reparto del servidor real o simulado, no sin el módulo', () => {
+    expect(visibleModules(todos, ['reparto'], []).map((m) => m.id)).toContain('escaneo');
     expect(visibleModules(todos, ['reparto'], ['reparto']).map((m) => m.id)).toContain('escaneo');
+    expect(visibleModules(todos, ['pedidos'], []).map((m) => m.id)).not.toContain('escaneo');
   });
 });

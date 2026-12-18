@@ -128,6 +128,16 @@ impl ServicioMarketplace {
                 avisados: Vec::new(),
             });
         }
+        // El pedido comercial sigue a su envío de entrega (PI-12, ADR-0023).
+        if aviso.tipo == "orden.estado_cambiado" && !aviso.es_devolucion {
+            pedidos::interfaz::seguir_envio(
+                &mut tx,
+                aviso.pedido_id,
+                &aviso.estado,
+                &aviso.orden_codigo,
+            )
+            .await?;
+        }
         let mut avisados = Vec::new();
         if aviso.tipo == "orden.estado_cambiado"
             && let Some(cliente) = aviso.cliente_usuario_id
@@ -173,6 +183,41 @@ impl ServicioMarketplace {
             nuevo: true,
             avisados,
         })
+    }
+}
+
+impl ServicioMarketplace {
+    /// Pone al día el estado de los pedidos del Marketplace que siguen abiertos con el de su
+    /// orden de envío de entrega (PI-12). El servidor lo llama al arrancar: arregla los pedidos
+    /// anteriores a este cambio y los avisos que se perdieron. Devuelve cuántos ha cambiado.
+    pub async fn poner_al_dia_estados_de_pedidos(&self) -> Resultado<usize> {
+        let mut tx = self.pool.begin().await?;
+        let abiertos =
+            pedidos::interfaz::pedidos_abiertos(&mut tx, pedidos::dominio::Canal::Marketplace)
+                .await?;
+        let mut cambiados = 0;
+        for trozo in abiertos.chunks(500) {
+            for orden in envios::interfaz::estados_por_pedidos(&mut tx, trozo).await? {
+                let Some(pedido_id) = orden.pedido_id else {
+                    continue;
+                };
+                if orden.tipo != envios::interfaz::TipoOrden::Entrega {
+                    continue;
+                }
+                if pedidos::interfaz::seguir_envio(
+                    &mut tx,
+                    pedido_id,
+                    orden.estado.como_texto(),
+                    &orden.codigo,
+                )
+                .await?
+                {
+                    cambiados += 1;
+                }
+            }
+        }
+        tx.commit().await?;
+        Ok(cambiados)
     }
 }
 

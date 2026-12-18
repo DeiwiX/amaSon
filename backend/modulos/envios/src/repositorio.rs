@@ -757,6 +757,32 @@ pub async fn paquetes_listos(
     .await?)
 }
 
+/// Identificador del paquete con ese código QR.
+pub async fn paquete_por_qr(
+    conexion: &mut MySqlConnection,
+    codigo_qr: &str,
+) -> Resultado<Option<u64>> {
+    Ok(
+        sqlx::query_scalar::<_, u64>("SELECT id FROM envios_paquete WHERE codigo_qr = ?")
+            .bind(codigo_qr)
+            .fetch_optional(conexion)
+            .await?,
+    )
+}
+
+/// Código QR de un paquete.
+pub async fn codigo_qr_de_paquete(
+    conexion: &mut MySqlConnection,
+    paquete_id: u64,
+) -> Resultado<Option<String>> {
+    Ok(
+        sqlx::query_scalar::<_, String>("SELECT codigo_qr FROM envios_paquete WHERE id = ?")
+            .bind(paquete_id)
+            .fetch_optional(conexion)
+            .await?,
+    )
+}
+
 /// Apunta una cancelación (RN-10, RF-74).
 #[allow(clippy::too_many_arguments)]
 pub async fn apuntar_cancelacion(
