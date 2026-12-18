@@ -34,9 +34,13 @@ export class MailApi {
   private readonly auth = inject(AuthService);
   private readonly servidor = inject(CorreoServidor);
 
-  /** true si el servidor ha dicho que tiene el módulo `correo` y no es el simulado. */
+  /**
+   * true si el correo lo atiende el servidor: tiene el módulo `correo` (o no se ha podido saber) y
+   * no es el simulado. Si /modulos falló al arrancar (el servidor aún no estaba listo), las rutas
+   * /mail/* no existen en el servidor y la pantalla mostraba «no encontrado: ruta».
+   */
   private real(): boolean {
-    return (this.auth.activeModules() ?? []).includes('correo') && !this.auth.isModuleSimulated('correo');
+    return this.auth.isModuleActive('correo') && !this.auth.isModuleSimulated('correo');
   }
 
   private url(path: string): string {

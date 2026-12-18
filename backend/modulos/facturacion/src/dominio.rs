@@ -197,6 +197,53 @@ pub fn importes_linea(
     (i.base, i.impuesto)
 }
 
+/// Parte de una línea de factura en un reembolso parcial: índice de la línea original y base y
+/// cuota (positivas) que se rectifican.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ParteReembolso {
+    pub indice: usize,
+    pub base_cent: i64,
+    pub cuota_cent: i64,
+}
+
+/// Reparte un reembolso parcial (IVA incluido) entre las líneas de la factura, en proporción a lo
+/// que suma cada una (base + cuota), para la rectificativa que lo documenta (PI-104, decisión del
+/// 18 dic 2026). `lineas` son `(total_cent, porcentaje_centesimas)` de cada línea. La última
+/// línea con importe se lleva el resto del redondeo, así que las partes suman exactamente
+/// `importe_cent`. En cada parte el IVA se separa del total con el tipo de su línea.
+pub fn repartir_reembolso(importe_cent: i64, lineas: &[(i64, i64)]) -> Vec<ParteReembolso> {
+    let total: i64 = lineas.iter().map(|l| l.0.max(0)).sum();
+    if importe_cent <= 0 || total <= 0 {
+        return Vec::new();
+    }
+    let importe = importe_cent.min(total);
+    let ultima = lineas.iter().rposition(|l| l.0 > 0).unwrap_or(0);
+    let mut repartido = 0i64;
+    let mut partes = Vec::new();
+    for (indice, &(total_linea, porcentaje)) in lineas.iter().enumerate() {
+        if total_linea <= 0 {
+            continue;
+        }
+        let parte = if indice == ultima {
+            importe - repartido
+        } else {
+            (i128::from(importe) * i128::from(total_linea) / i128::from(total)) as i64
+        };
+        repartido += parte;
+        if parte <= 0 {
+            continue;
+        }
+        let divisor = 10_000 + i128::from(porcentaje.max(0));
+        let base = ((i128::from(parte) * 10_000 + divisor / 2) / divisor) as i64;
+        partes.push(ParteReembolso {
+            indice,
+            base_cent: base,
+            cuota_cent: parte - base,
+        });
+    }
+    partes
+}
+
 /// Importe en céntimos como texto para un documento: `1.234,56 EUR`.
 pub fn formatear_importe(centimos: i64, moneda: &str) -> String {
     let signo = if centimos < 0 { "-" } else { "" };
@@ -299,6 +346,33 @@ pub fn referencia_ficticia(prefijo: &str, momento_ms: i64) -> String {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn reembolso_parcial_repartido_entre_lineas() {
+        // Una línea de 30,25 € al 21 %: 5 € son 4,13 de base y 0,87 de IVA.
+        assert_eq!(
+            repartir_reembolso(500, &[(3025, 2100)]),
+            vec![ParteReembolso {
+                indice: 0,
+                base_cent: 413,
+                cuota_cent: 87
+            }]
+        );
+        // Dos líneas (12,10 € al 21 % y 11,00 € al 10 %): suman exactamente lo reembolsado.
+        let partes = repartir_reembolso(1001, &[(1210, 2100), (0, 2100), (1100, 1000)]);
+        assert_eq!(partes.len(), 2);
+        assert_eq!(partes[0].indice, 0);
+        assert_eq!(partes[1].indice, 2);
+        let suma: i64 = partes.iter().map(|p| p.base_cent + p.cuota_cent).sum();
+        assert_eq!(suma, 1001);
+        assert_eq!(partes[0].base_cent + partes[0].cuota_cent, 524);
+        // Sin nada que repartir no hay partes; nunca se reparte más que el total.
+        assert!(repartir_reembolso(0, &[(1000, 2100)]).is_empty());
+        assert!(repartir_reembolso(100, &[(0, 2100)]).is_empty());
+        let todo = repartir_reembolso(5000, &[(1000, 0)]);
+        assert_eq!(todo[0].base_cent, 1000);
+        assert_eq!(todo[0].cuota_cent, 0);
+    }
 
     fn d(a: i32, m: u32, dia: u32) -> NaiveDate {
         NaiveDate::from_ymd_opt(a, m, dia).expect("fecha")

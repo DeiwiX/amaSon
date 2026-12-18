@@ -51,6 +51,8 @@ export class AuthService {
       tap((r) => {
         if (this.porToken) guardarToken(r.token);
       }),
+      // Si al arrancar no se pudieron leer los módulos (servidor aún sin levantar), se piden ahora.
+      switchMap((r) => (this.modules() === null ? this.loadModules() : of(null)).pipe(map(() => r))),
       // El servidor ya manda roles y permisos al entrar; si no (versiones anteriores), se piden.
       switchMap((r) => (r.sesion ? of(this.guardarUsuario(r.sesion)) : this.me())),
     );
@@ -155,9 +157,12 @@ export class AuthService {
     return this.hasPermission('flota.mi_vehiculo_ver') && this.isModuleActive('flota');
   }
 
-  /** «Mi punto»: el punto de recogida del comercio colaborador (P-14), si el servidor tiene el módulo puntos. */
+  /**
+   * «Mi punto»: el punto de recogida del comercio colaborador (P-14), si el servidor tiene el módulo puntos.
+   * Quien gestiona todos los puntos (puntos.puntos_ver) ya los tiene en «Puntos de recogida» y no ve «Mi punto».
+   */
   canUseMiPunto(): boolean {
-    return this.hasPermission('puntos.mi_punto_gestionar') && this.isModuleActive('puntos');
+    return this.hasPermission('puntos.mi_punto_gestionar') && !this.hasPermission('puntos.puntos_ver') && this.isModuleActive('puntos');
   }
 
   /** Pantalla de inicio: contraseña pendiente, «Mi reparto» para el repartidor, «Mi punto» para el comercio, correo, y si no su panel. */

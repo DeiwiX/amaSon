@@ -32,6 +32,11 @@ export interface AppModule {
   permission: string;
   /** Permisos «de lo suyo» que también dan acceso (p. ej. el repartidor ve sus rutas). */
   alsoWith?: string[];
+  /**
+   * Si el usuario tiene alguno de estos permisos, la opción no se enseña: es la versión «de lo suyo»
+   * de otra que ya ve completa (p. ej. «Mis documentos» frente a «Documentos»). Solo afecta a menú y panel.
+   */
+  hiddenWith?: string[];
   /** Código del módulo del backend que la sirve (GET /api/v1/modulos). */
   backendModule: string;
   group: 'operaciones' | 'gestion' | 'administracion';
@@ -40,8 +45,7 @@ export interface AppModule {
 }
 
 export const APP_MODULES: AppModule[] = [
-  { id: 'envios', title: 'Envíos', icon: 'truck', permission: 'envios.envios_ver', alsoWith: ['envios.mis_envios_ver'], backendModule: 'envios', group: 'operaciones' },
-  { id: 'ordenes-envio', title: 'Órdenes de envío', icon: 'truck', permission: 'envios.ordenes_ver', backendModule: 'envios', group: 'operaciones', route: '/logistica/ordenes' },
+  { id: 'ordenes-envio', title: 'Envíos', icon: 'truck', permission: 'envios.ordenes_ver', backendModule: 'envios', group: 'operaciones', route: '/logistica/ordenes' },
   { id: 'rutas', title: 'Rutas', icon: 'route', permission: 'reparto.rutas_ver', alsoWith: ['reparto.mis_rutas_ver'], backendModule: 'reparto', group: 'operaciones' },
   { id: 'escaneo', title: 'Escanear bultos', icon: 'box', permission: 'reparto.mis_entregas_registrar', backendModule: 'reparto', group: 'operaciones', route: '/reparto/escanear' },
   { id: 'flota', title: 'Flota', icon: 'van', permission: 'flota.vehiculos_ver', backendModule: 'flota', group: 'operaciones', route: '/flota' },
@@ -56,7 +60,7 @@ export const APP_MODULES: AppModule[] = [
   { id: 'compras', title: 'Compras', icon: 'bag', permission: 'compras.pedidos_ver', backendModule: 'compras', group: 'gestion', route: '/compras' },
   { id: 'facturas', title: 'Facturación', icon: 'invoice', permission: 'facturacion.facturas_ver', alsoWith: ['facturacion.mis_facturas_ver'], backendModule: 'facturacion', group: 'gestion', route: '/facturacion' },
   { id: 'documentos', title: 'Documentos', icon: 'archive', permission: 'docs.documentos_ver', backendModule: 'docs', group: 'gestion', route: '/documentos' },
-  { id: 'mis-documentos', title: 'Mis documentos', icon: 'archive', permission: 'docs.mi_zona_usar', backendModule: 'docs', group: 'gestion', route: '/mis-documentos' },
+  { id: 'mis-documentos', title: 'Mis documentos', icon: 'archive', permission: 'docs.mi_zona_usar', hiddenWith: ['docs.documentos_ver'], backendModule: 'docs', group: 'gestion', route: '/mis-documentos' },
   { id: 'clientes', title: 'Clientes', icon: 'people', permission: 'terceros.clientes_ver', backendModule: 'terceros', group: 'gestion', route: '/clientes' },
   { id: 'proveedores', title: 'Proveedores', icon: 'factory', permission: 'terceros.proveedores_ver', backendModule: 'terceros', group: 'gestion', route: '/proveedores' },
   { id: 'solicitudes', title: 'Solicitudes', icon: 'inbox', permission: 'terceros.solicitudes_ver', backendModule: 'terceros', group: 'gestion', route: '/solicitudes' },
@@ -75,7 +79,10 @@ export const GROUP_TITLES: Record<AppModule['group'], string> = {
 /** Opciones a las que el usuario tiene permiso, aunque su módulo aún no esté en el servidor. */
 export function permittedModules(user: User | null): AppModule[] {
   const perms = new Set(user?.permissions ?? []);
-  return APP_MODULES.filter((m) => perms.has(m.permission) || (m.alsoWith ?? []).some((p) => perms.has(p)));
+  return APP_MODULES.filter(
+    (m) =>
+      (perms.has(m.permission) || (m.alsoWith ?? []).some((p) => perms.has(p))) && !(m.hiddenWith ?? []).some((p) => perms.has(p)),
+  );
 }
 
 /**

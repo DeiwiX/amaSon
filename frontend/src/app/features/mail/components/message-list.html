@@ -72,8 +72,17 @@
     } @empty {
       <div class="empty anim-fade-up">
         <span class="empty-ic"><app-icon name="inbox" [size]="30" [stroke]="1.6" /></span>
-        <strong>{{ store.query() ? 'Sin resultados' : store.unreadOnly() ? 'Todo leído' : 'Carpeta vacía' }}</strong>
-        <span>{{ store.query() ? 'Ningún correo coincide con «' + store.query() + '».' : 'No hay correos aquí.' }}</span>
+        <!-- [PROVISIONAL] RF-139: textos fijos hasta que el servidor sirva /contenidos. -->
+        @if (store.query()) {
+          <strong>Sin resultados</strong>
+          <span>Ningún correo coincide con «{{ store.query() }}».</span>
+        } @else if (store.folderId() === 'inbox' || store.unreadOnly()) {
+          <strong>No tienes ningún mensaje pendiente</strong>
+          <span>Cuando te escriban, los correos aparecerán aquí.</span>
+        } @else {
+          <strong>Carpeta vacía</strong>
+          <span>No hay correos aquí.</span>
+        }
       </div>
     }
   }

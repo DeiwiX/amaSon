@@ -166,7 +166,9 @@ pub struct FacturaApi {
     pub total: ImporteApi,
     pub cobrado: ImporteApi,
     pub pendiente: ImporteApi,
-    /// `pendiente`, `parcial`, `pagada`, `vencida` o `anulada`.
+    /// Lo devuelto al cliente de los cobros de la factura.
+    pub reembolsado: ImporteApi,
+    /// `pendiente`, `parcial`, `pagada`, `vencida`, `reembolsada` o `anulada`.
     pub estado_pago: String,
     /// `automatica`, `manual` o `solicitud_cliente`.
     pub origen: String,
@@ -183,6 +185,7 @@ impl From<Factura> for FacturaApi {
             total: importe(f.total_cent, m),
             cobrado: importe(f.cobrado_cent, m),
             pendiente: importe(f.pendiente_cent, m),
+            reembolsado: importe(f.reembolsado_cent, m),
             codigo: f.codigo,
             serie: f.serie,
             numero: f.numero,
@@ -259,6 +262,15 @@ fn referencia((id, codigo): (u64, String)) -> ReferenciaApi {
     }
 }
 
+/// Rectificativa de un reembolso parcial (total negativo).
+#[derive(Debug, Serialize, ToSchema)]
+pub struct RectificativaApi {
+    pub id: String,
+    #[schema(example = "R2026-000004")]
+    pub codigo: String,
+    pub total: ImporteApi,
+}
+
 /// Factura con sus líneas, sus albaranes, sus cobros y su rectificativa.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct FacturaDetalleApi {
@@ -267,8 +279,10 @@ pub struct FacturaDetalleApi {
     pub lineas: Vec<LineaFacturaApi>,
     pub albaranes: Vec<ReferenciaApi>,
     pub cobros: Vec<CobroFacturaApi>,
-    /// Rectificativa que la anula, si la tiene.
+    /// Rectificativa que la anula entera, si la tiene.
     pub rectificada_por: Option<ReferenciaApi>,
+    /// Rectificativas de sus reembolsos parciales, por orden de emisión.
+    pub rectificativas_parciales: Vec<RectificativaApi>,
     /// Factura que rectifica, si es rectificativa.
     pub rectifica: Option<ReferenciaApi>,
 }
@@ -306,6 +320,15 @@ impl From<FacturaDetalle> for FacturaDetalleApi {
                 })
                 .collect(),
             rectificada_por: d.rectificada_por.map(referencia),
+            rectificativas_parciales: d
+                .rectificativas_parciales
+                .into_iter()
+                .map(|(id, codigo, total)| RectificativaApi {
+                    id: id.to_string(),
+                    codigo,
+                    total: importe(total, m),
+                })
+                .collect(),
             rectifica: d.rectifica.map(referencia),
         }
     }
@@ -342,7 +365,7 @@ pub struct ConsultaFacturas {
     pub pedido_id: Option<String>,
     /// `ordinaria` o `rectificativa`.
     pub tipo: Option<String>,
-    /// `pendiente`, `parcial`, `pagada`, `vencida` o `anulada`.
+    /// `pendiente`, `parcial`, `pagada`, `vencida`, `reembolsada` o `anulada`.
     pub estado_pago: Option<String>,
     /// Emitidas desde esta fecha (AAAA-MM-DD).
     pub desde: Option<String>,
@@ -604,6 +627,19 @@ pub struct ConsultaPagos {
 pub struct PeticionReembolso {
     pub importe_cent: Option<i64>,
     pub motivo: String,
+}
+
+/// Reembolso registrado y su efecto en la factura del cobro (decisión del 18 dic 2026, PI-104).
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ReembolsoApi {
+    /// Identificador del reembolso.
+    pub id: String,
+    /// Factura del cobro, si el cobro está aplicado a una sola factura ordinaria.
+    pub factura: Option<ReferenciaApi>,
+    /// Con este reembolso la factura queda devuelta entera: su estado pasa a `reembolsada`.
+    pub factura_reembolsada: bool,
+    /// Rectificativa emitida por un reembolso parcial.
+    pub rectificativa: Option<FacturaEmitidaApi>,
 }
 
 /// Condiciones de cobro de un cliente (RF-124; RN-12, RN-23; PI-63, PI-103).
@@ -1267,7 +1303,9 @@ pub async fn listar_pagos(
     }))
 }
 
-/// Reembolsa todo o parte de un cobro (permiso `facturacion.pagos_registrar`).
+/// Reembolsa todo o parte de un cobro (permiso `facturacion.pagos_registrar`). Si con él la
+/// factura del cobro queda devuelta entera, pasa a `reembolsada`; si no, se emite una
+/// rectificativa por lo reembolsado (PI-104, [PROVISIONAL · PI-112]).
 #[utoipa::path(
     post,
     path = "/api/v1/facturacion/pagos/{id}/reembolsos",
@@ -1276,7 +1314,7 @@ pub async fn listar_pagos(
     params(("id" = String, Path, description = "Identificador del cobro")),
     request_body = PeticionReembolso,
     responses(
-        (status = 201, description = "Reembolso registrado", body = Creado),
+        (status = 201, description = "Reembolso registrado", body = ReembolsoApi),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 404, description = "No existe", body = crate::error::Problema),
@@ -1299,7 +1337,16 @@ pub async fn reembolsar(
             &p.motivo,
         )
         .await?;
-    Ok((StatusCode::CREATED, Json(Creado { id: r.to_string() })).into_response())
+    Ok((
+        StatusCode::CREATED,
+        Json(ReembolsoApi {
+            id: r.id.to_string(),
+            factura: r.factura.map(referencia),
+            factura_reembolsada: r.factura_reembolsada,
+            rectificativa: r.rectificativa.map(Into::into),
+        }),
+    )
+        .into_response())
 }
 
 // ---------------------------------------------------------------------------------------------

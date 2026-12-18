@@ -311,7 +311,7 @@ export const routes: Routes = [
   {
     // Bandeja de Logística: órdenes de envío del Marketplace (RF-143, RL2 §4). [PROPUESTA · RL2]
     path: 'logistica/ordenes',
-    title: 'Órdenes de envío · amaSón',
+    title: 'Envíos · amaSón',
     canActivate: [authGuard, permissionGuard],
     data: { permission: 'envios.ordenes_ver' },
     loadComponent: () => import('./features/logistica/ordenes.page').then((m) => m.OrdenesPage),
