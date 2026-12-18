@@ -54,6 +54,7 @@ export const APP_MODULES: AppModule[] = [
   { id: 'articulos', title: 'Artículos', icon: 'box', permission: 'catalogo.articulos_ver', backendModule: 'catalogo', group: 'gestion', route: '/catalogo/articulos' },
   { id: 'pedidos', title: 'Pedidos', icon: 'cart', permission: 'pedidos.pedidos_ver', alsoWith: ['pedidos.mis_pedidos_ver'], backendModule: 'pedidos', group: 'gestion', route: '/pedidos' },
   { id: 'impuestos', title: 'Impuestos', icon: 'invoice', permission: 'catalogo.impuestos_gestionar', backendModule: 'catalogo', group: 'gestion', route: '/catalogo/impuestos' },
+  { id: 'mis-envios', title: 'Mis envíos', icon: 'truck', permission: 'envios.mis_envios_contratar', backendModule: 'envios', group: 'gestion', route: '/mis-envios' },
   { id: 'marketplace', title: 'Marketplace', icon: 'bag', permission: 'marketplace.comprar', backendModule: 'marketplace', group: 'gestion', route: '/marketplace' },
   { id: 'compras', title: 'Compras', icon: 'bag', permission: 'compras.pedidos_ver', backendModule: 'compras', group: 'gestion', route: '/compras' },
   { id: 'facturas', title: 'Facturación', icon: 'invoice', permission: 'facturacion.facturas_ver', alsoWith: ['facturacion.mis_facturas_ver'], backendModule: 'facturacion', group: 'gestion', route: '/facturacion' },

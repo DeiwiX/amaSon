@@ -1,0 +1,9 @@
+/* Formulario de «Enviar un paquete» (RF-145): se suma a pedido-nuevo.page.css. */
+.dir { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+.dir .wide { grid-column: 1 / -1; }
+.opciones { display: flex; flex-wrap: wrap; gap: 18px; font-size: 14px; }
+.opciones label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.cotizacion .totals { margin: 0; max-width: none; }
+.acciones { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+@media (max-width: 700px) { .dir { grid-template-columns: 1fr; } .row { flex-direction: column; } }
+h2.sep { margin-top: 20px; }

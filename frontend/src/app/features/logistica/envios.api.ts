@@ -19,10 +19,13 @@ import { Pagina } from '../pedidos/pedidos.api';
 export type EstadoOrden =
   | 'recibida' | 'en_preparacion' | 'recogida_pendiente' | 'recogida' | 'en_transito' | 'en_reparto' | 'en_punto'
   | 'entregada' | 'en_centro' | 'devuelta' | 'incidencia' | 'cancelada';
-/** De dónde sale la mercancía: `cliente` solo en una devolución. */
+/** De dónde sale la mercancía: `cliente` en una devolución o en un envío directo (RF-145). */
 export type OrigenMercancia = 'almacen_propio' | 'vendedor' | 'cliente';
-/** Entrega al comprador o devolución (RF-73). [PROVISIONAL · PI-112] */
-export type TipoOrden = 'entrega' | 'devolucion';
+/**
+ * Entrega al comprador, devolución (RF-73) o envío directo de un particular o una empresa sin compra
+ * en el Marketplace (RF-145, PI-124). [PROVISIONAL · PI-112] [PROPUESTA · RL2]
+ */
+export type TipoOrden = 'entrega' | 'devolucion' | 'directo';
 /**
  * Camino de estados de la orden según el origen y si va a un punto de recogida (RF-64): entonces,
  * tras el reparto, espera «en el punto» hasta que el cliente la recoge. [PROVISIONAL · PI-120]
@@ -40,6 +43,12 @@ export const PASOS_RECORRIDO: Record<Recorrido, EstadoOrden[]> = {
 
 /** Orden normal de avance desde un almacén propio, sin incidencia ni cancelación. */
 export const ESTADOS_ORDEN_EN_ORDEN: EstadoOrden[] = PASOS_RECORRIDO.desde_almacen;
+
+/** Recorrido según el tipo: un envío directo se recoge en casa del cliente, como en el vendedor (RF-145). */
+export function recorridoDeTipo(tipo: TipoOrden, origen: OrigenMercancia, aPunto = false): Recorrido {
+  if (tipo === 'directo') return aPunto ? 'desde_vendedor_a_punto' : 'desde_vendedor';
+  return recorridoDeOrigen(origen, aPunto);
+}
 
 export function recorridoDeOrigen(origen: OrigenMercancia, aPunto = false): Recorrido {
   if (origen === 'cliente') return 'devolucion';
@@ -89,7 +98,9 @@ export interface OrdenListado {
   recorrido: Recorrido;
   /** Pasos del recorrido, del primero al último. */
   pasos: EstadoOrden[];
-  pedido_id: string;
+  /** Nulo en un envío directo: no hay pedido comercial (RN-22). */
+  pedido_id: string | null;
+  /** En un envío directo, el número de la orden, que es su código de seguimiento. */
   pedido_codigo: string;
   /** Origen de la mercancía; el enrutado real con cross-docking está fuera de alcance (PI-120). */
   origen: OrigenMercancia;

@@ -19,13 +19,16 @@
           <h2 id="datos-h">{{ t('orden.datos') }}</h2>
           <dl class="datos">
             <dt>{{ t('orden.tipo') }}</dt><dd>{{ tipoTexto[o.tipo] ?? o.tipo }}</dd>
-            <dt>{{ t('orden.pedido') }}</dt><dd class="mono">{{ o.pedido_codigo }}</dd>
+            <dt>{{ t('orden.pedido') }}</dt><dd [class.mono]="o.tipo !== 'directo'">{{ o.tipo === 'directo' ? t('orden.sin_pedido') : o.pedido_codigo }}</dd>
             @if (o.motivo) { <dt>{{ t('orden.motivo') }}</dt><dd>{{ o.motivo }}</dd> }
             @if (o.tipo === 'devolucion') {
               <dt>{{ t('orden.pago_vuelta') }}</dt>
               <dd>{{ o.pago_vuelta === 'pendiente' ? t('orden.pago_pendiente') : t('orden.pago_simulado') }}</dd>
+            } @else if (o.tipo === 'directo') {
+              <dt>{{ t('orden.pago_envio') }}</dt>
+              <dd>{{ o.pago_vuelta === 'pendiente' ? t('orden.pago_envio_pendiente') : t('orden.pago_simulado') }}</dd>
             }
-            <dt>{{ t('orden.origen') }}</dt><dd>{{ origenTexto[o.origen] ?? o.origen }}</dd>
+            <dt>{{ t('orden.origen') }}</dt><dd>{{ o.tipo === 'directo' ? origenDirecto : origenTexto[o.origen] ?? o.origen }}</dd>
             @if (o.almacen_id) { <dt>{{ t('orden.almacen') }}</dt><dd>{{ o.almacen_id }}</dd> }
             <dt>{{ o.tipo === 'devolucion' ? t('orden.destino_devolucion') : t('orden.destino') }}</dt>
             <dd>
@@ -46,7 +49,7 @@
         @if (o.recogidas?.length) {
           <section class="card anim-fade-up" aria-labelledby="recogida-h">
             <h2 id="recogida-h">{{ t('orden.recogidas') }}</h2>
-            <p class="note">{{ o.tipo === 'devolucion' ? t('orden.recogidas_cliente') : t('orden.recogidas_vendedor') }}</p>
+            <p class="note">{{ o.tipo === 'devolucion' ? t('orden.recogidas_cliente') : o.tipo === 'directo' ? t('orden.recogidas_directo') : t('orden.recogidas_vendedor') }}</p>
             @for (r of o.recogidas; track $index) {
               <dl class="datos">
                 <dt>{{ t('orden.destino') }}</dt>

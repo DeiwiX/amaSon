@@ -50,6 +50,7 @@ capitulos:
       - { id: marketplace.comprar, fichero: comprar.md, titulo: "Comprar en el Marketplace", estado: provisional }
       - { id: marketplace.devolver, fichero: devolver.md, titulo: "Devolver una compra del Marketplace", estado: provisional }
       - { id: marketplace.solicitar-alta, fichero: solicitar-alta.md, titulo: "Solicitar el alta como cliente", estado: borrador }
+      - { id: marketplace.enviar-paquete, fichero: enviar-paquete.md, titulo: "Enviar un paquete sin comprar en el Marketplace", estado: provisional }
   - id: logistica
     titulo: Logística
     carpeta: 10-logistica
