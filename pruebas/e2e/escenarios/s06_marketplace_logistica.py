@@ -18,17 +18,25 @@ import datetime as dt
 from bateria.datos import HOY
 from bateria.nucleo import Contexto, escenario
 
-from ._comun import crear, esperar_aviso, generador, sql
+from ._comun import aplanar, clave_nueva, crear, entrar, esperar_aviso, generador, sql
 
 SECCION = "6 · Marketplace, envío y reparto (§7)"
 
 
 def _fecha_reparto(c: Contexto, desplazamiento: int = 0) -> str:
-    """Un día laborable lejano y distinto en cada ejecución: un día solo se planifica una vez."""
+    """Un día laborable lejano y sin rutas todavía: un día solo se planifica una vez. Cada llamada de
+    la misma ejecución devuelve un día distinto."""
+    usadas = c.compartido.setdefault("fechas_reparto", set())
     d = HOY + dt.timedelta(days=90 + int(c.ejecucion[-5:]) % 600 + desplazamiento)
-    while d.weekday() >= 5:
+    for _ in range(60):
+        if d.weekday() < 5 and d.isoformat() not in usadas:
+            r = c.sesion("LOGISTICA").get("/reparto/rutas", fecha=d.isoformat())
+            if r.estado == 200 and not r.datos:
+                usadas.add(d.isoformat())
+                return d.isoformat()
         d += dt.timedelta(days=1)
-    return d.isoformat()
+    c.saltar("no se encuentra un día sin rutas planificadas en los próximos dos meses")
+    return ""
 
 
 def _centro_logistico(c: Contexto) -> dict:
@@ -55,9 +63,10 @@ def _orden_por_codigo(c: Contexto, codigo: str) -> dict:
 
 
 def _preparar_paquetes(c: Contexto, orden_codigo: str) -> None:
-    c.hallazgo("No hay ruta en la API para marcar en el almacén los paquetes de una orden como preparados: "
-               "sin eso el reparto automático no encuentra nada que planificar. Lo hará el simulador "
-               "(ADR-0023); la batería lo hace con --mysql en la BD de pruebas.", ["RF-37", "RF-51", "PI-110"], "alta")
+    c.hallazgo("No hay ruta en la API para que Almacén marque los paquetes de una orden como preparados: "
+               "con el simulador apagado el reparto automático no encuentra nada que planificar. Con el "
+               "simulador encendido (ADR-0023) lo hace él; la batería lo hace con --mysql en la BD de pruebas "
+               "para no depender de sus tiempos.", ["RF-37", "RF-51", "PI-110"], "media")
     sql(c, "UPDATE envios_paquete p JOIN envios_envio e ON e.id = p.envio_id JOIN envios_orden o ON "
            f"o.id = e.orden_id SET p.preparado_en = UTC_TIMESTAMP(3) WHERE o.codigo = '{orden_codigo}' "
            "AND p.preparado_en IS NULL")
@@ -124,12 +133,52 @@ def escaparate(c: Contexto):
                     "la ficha pública enseña proveedores o precio de compra")
 
 
-@escenario("MKT-02", "La cuenta del cliente queda vinculada a su ficha", seccion=SECCION, escritura=True,
-           modulos=["marketplace", "terceros"], requisitos=["RF-26", "RF-70", "PI-68"], depende=["IDE-01"])
+@escenario("MKT-02", "Una clienta se registra en el portal y administración acepta su alta", seccion=SECCION,
+           escritura=True, modulos=["marketplace", "terceros"], requisitos=["RF-26", "RF-70", "PI-68", "RN-21", "RF-98"],
+           depende=["IDE-01"])
 def vincular(c: Contexto):
-    """Ventas crea la ficha de cliente con el mismo correo que la cuenta del portal. Hoy la API no
-    tiene forma de vincularlas (registro propio pendiente, PI-68): se comprueba y, con --mysql, se
-    vincula en la BD de pruebas para poder seguir."""
+    """Registro propio del portal (PI-68): sin sesión pide el alta con su contraseña; queda en la cola
+    de solicitudes; Ventas no la puede aceptar y administración sí, lo que crea su ficha y su cuenta ya
+    vinculadas. La clienta entra con la contraseña que eligió y ve «Mis compras». Desde aquí es la
+    clienta de los escenarios del Marketplace y del reparto.
+
+    Si el servidor aún no tiene el registro propio, se vincula la cuenta de IDE-01 a una ficha con
+    --mysql en la BD de pruebas y se apunta el hallazgo."""
+    g = generador(c)
+    if not c.ruta_existe("POST", "/terceros/solicitudes/alta-cliente"):
+        return _vincular_por_sql(c)
+    correo = f"e2e.{c.ejecucion[2:]}.lucia@amason.es"
+    clave = clave_nueva()
+    cuerpo = {"tipo": "particular", "nombre": c.nombre("Lucía"), "apellidos": "Compradora Ficticia",
+              "documento_fiscal": g.dni(), "email": correo, "telefono": g.telefono(), "direccion": g.direccion(7),
+              "contrasena": clave, "comentario": "Alta de prueba de la batería E2E"}
+    with c.paso("Pide el alta sin sesión; datos incompletos → 422"):
+        c.esperar(c.sin_sesion().post("/terceros/solicitudes/alta-cliente", {**cuerpo, "email": "no-es-correo"}), 422)
+        sol = c.esperar(c.sin_sesion().post("/terceros/solicitudes/alta-cliente", cuerpo), 201)["id"]
+    with c.paso("Antes de aceptarla no puede entrar"):
+        r = c.cliente.peticion("POST", "/ident/sesion", json_={"correo": correo, "contrasena": clave,
+                                                               "tipo": "aplicacion"}, quien="CLIENTA")
+        c.comprobar(r.estado in (401, 403, 422), f"entra antes de aceptar el alta ({r.estado})")
+    with c.paso("Ventas no la acepta; administración sí"):
+        c.esperar(c.sesion("VENTAS").post(f"/terceros/solicitudes/{sol}/aprobar-alta", {}), 403)
+        r = c.esperar(c.admin.post(f"/terceros/solicitudes/{sol}/aprobar-alta", {}), 200)
+        c.esperar(c.admin.post(f"/terceros/solicitudes/{sol}/aprobar-alta", {}), 409)
+        ficha_id = r.get("ficha_id")
+        c.comprobar(ficha_id, f"la respuesta no dice qué ficha se ha creado: {r.texto[:300]}")
+        ficha = aplanar(c.esperar(c.admin.get(f"/terceros/clientes/{ficha_id}"), 200).json, ficha_id)
+        c.compartido["ficha_cliente"] = ficha
+        c.al_terminar("ficha de la clienta", lambda: c.admin.delete(f"/terceros/clientes/{ficha_id}",
+                                                                    motivo="Limpieza E2E"))
+    with c.paso("Entra con su contraseña y ve «Mis compras»"):
+        s = entrar(c, correo, clave, "CLIENTE")
+        c.al_terminar("cuenta de la clienta", lambda: c.admin.delete(f"/ident/usuarios/{s.usuario_id}",
+                                                                     motivo="Limpieza E2E"))
+        c.esperar(s.get("/marketplace/mis-compras"), 200)
+        c.sesiones["CLIENTE"] = s
+        c.compartido["clave_CLIENTE"] = clave
+
+
+def _vincular_por_sql(c: Contexto):
     s, g = c.sesion("CLIENTE"), generador(c)
     with c.paso("Ficha de cliente con el correo de la cuenta"):
         ficha = crear(c, c.sesion("VENTAS"), "/terceros/clientes", {
@@ -138,13 +187,9 @@ def vincular(c: Contexto):
         c.compartido["ficha_cliente"] = ficha
         c.al_terminar("ficha de la clienta", lambda: c.admin.delete(f"/terceros/clientes/{ficha['id']}",
                                                                     motivo="Limpieza E2E"))
-    with c.paso("¿La cuenta ya ve sus compras?"):
-        r = s.get("/marketplace/mis-compras")
-        if r.estado == 200 and ficha.get("tiene_cuenta"):
-            return
-        c.hallazgo("No hay forma por la API de vincular una cuenta de cliente a su ficha (ni por el correo ni "
-                   "con un campo usuario_id): un cliente del portal no puede comprar ni ver sus pedidos hasta "
-                   "que exista el registro propio.", ["PI-68", "RF-70", "RF-142"], "alta")
+    c.hallazgo("El servidor no tiene el registro propio de clientes del portal (POST /terceros/solicitudes/"
+               "alta-cliente): una cuenta de cliente no se puede vincular a su ficha por la API.",
+               ["PI-68", "RF-70", "RF-142"], "alta")
     with c.paso("Vincular en la BD de pruebas (--mysql)"):
         sql(c, f"UPDATE terceros_cliente SET usuario_id = {int(s.usuario_id)} WHERE id = {int(ficha['id'])}")
         c.esperar(s.get("/marketplace/mis-compras"), 200)
@@ -171,6 +216,14 @@ def compra(c: Contexto):
         esperado = round(a["precio_venta"]["centimos"] * 2 * 1.21)
         c.comprobar(abs((compra.get("total") or {}).get("centimos", 0) - esperado) <= 1,
                     f"total {compra.get('total')} y se esperaba {esperado} (2 × precio + 21 %)")
+    if c.args.mysql and c.args.entorno == "pruebas":
+        with c.paso("Correo de confirmación con la factura en PDF en la cola de salida (ADR-0025)"):
+            uid = int(c.sesion("CLIENTE").usuario_id)
+            filas = sql(c, "SELECT c.adjunto_tipo FROM notif_correo c JOIN notif_notificacion n ON "
+                           f"n.id = c.notificacion_id WHERE n.usuario_id = {uid} "
+                           "AND n.evento = 'marketplace.compra_confirmada'")
+            c.comprobar(filas.strip(), "no hay correo de confirmación de la compra para la clienta")
+            c.comprobar("pdf" in filas.lower(), f"el correo de confirmación no lleva la factura en PDF: {filas!r}")
     with c.paso("La gestión no crea pedidos del canal marketplace"):
         r = c.esperar(c.sesion("VENTAS").post("/pedidos/pedidos", {
             "cliente_id": c.compartido["ficha_cliente"]["id"], "canal": "marketplace",
@@ -305,7 +358,7 @@ def entrega(c: Contexto):
         c.igual(x.get("estado_envio"), "entregada", "estado del envío en Mis compras")
         c.comprobar(x.get("puede_devolver"), "no deja devolver una compra recién entregada (RF-73, RF-78)")
     with c.paso("La clienta tiene avisos del envío (RF-88)"):
-        if not esperar_aviso(c, c.sesion("CLIENTE"), "envios.estado_cambiado", 3):
+        if not esperar_aviso(c, c.sesion("CLIENTE"), "envios.estado_cambiado", 20):
             c.aviso("la clienta no tiene avisos de los cambios de estado (RF-88; con el Marketplace "
                     "configurado llegan por el aviso firmado de ADR-0018)")
 
@@ -400,3 +453,24 @@ def devolucion(c: Contexto):
         r = c.esperar(cli.get("/marketplace/mis-compras"), 200)
         x = next((x for x in r.datos if x.get("pedido_codigo") == compra["pedido_codigo"]), {})
         c.igual(x.get("estado_devolucion"), "devuelta", "estado de la devolución")
+
+
+@escenario("SIM-01", "Simulador del reparto: consultar, encender y apagar", seccion=SECCION, escritura=True,
+           modulos=["reparto"], requisitos=["RF-40", "RF-48", "ADR-0023", "PI-110"], depende=["REP-05", "DEV-01"])
+def simulador(c: Contexto):
+    """Logística ve el estado del simulador pero no lo cambia (es un parámetro del sistema). La
+    administración lo enciende con una velocidad, lo ve encendido y lo deja como estaba. Va al final
+    de la sección para no mover las órdenes de los escenarios anteriores."""
+    log = c.sesion("LOGISTICA")
+    with c.paso("Logística lo consulta pero no lo cambia"):
+        antes = c.esperar(log.get("/reparto/simulador"), 200).json
+        c.esperar(log.put("/reparto/simulador", {"activo": True}), 403)
+    with c.paso("Velocidad absurda → 422"):
+        c.esperar(c.admin.put("/reparto/simulador", {"velocidad": -5}), 422)
+    with c.paso("Encender y volver a dejarlo como estaba"):
+        c.al_terminar("estado del simulador", lambda: c.admin.put(
+            "/reparto/simulador", {"activo": bool(antes.get("activo")), "velocidad": antes.get("velocidad")}))
+        c.esperar(c.admin.put("/reparto/simulador", {"activo": True, "velocidad": 10}), 200)
+        r = c.esperar(log.get("/reparto/simulador"), 200)
+        c.comprobar(r.get("activo") is True, f"no sale encendido: {r.texto[:200]}")
+        c.esperar(c.admin.put("/reparto/simulador", {"activo": bool(antes.get("activo"))}), 200)

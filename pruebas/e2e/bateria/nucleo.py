@@ -239,7 +239,8 @@ class Contexto:
 
     def ruta_existe(self, metodo: str, plantilla: str) -> bool:
         """Según el contrato OpenAPI del repositorio."""
-        return metodo.lower() in self.contrato.get("paths", {}).get(plantilla, {})
+        rutas = self.contrato.get("paths", {})
+        return metodo.lower() in (rutas.get(plantilla) or rutas.get("/api/v1" + plantilla) or {})
 
 
 # ---------------------------------------------------------------------- ejecución

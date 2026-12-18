@@ -6,8 +6,8 @@ manda correos, sube documentos por SFTP y abre las pantallas en un navegador. Al
 **informe completo** para revisar y corregir lo que falle.
 
 Está pensada para lanzarse **en el portátil del servidor cuando estén todos los módulos hechos**.
-Lo que aún no exista (hoy, el módulo `compras` de Pablo y partes de la logística de Kenneth) se salta
-con aviso y entra solo en cuanto el servidor lo active: no hay que tocar la batería.
+Lo que aún no exista en el servidor que se prueba (un módulo sin activar, una ruta nueva) se salta con
+aviso y entra solo en cuanto el servidor lo active.
 
 Requisitos de referencia: v0.4 (`docs/requisitos/requisitos.md`). Complementa, no sustituye, al plan
 de pruebas por módulos de `pruebas/` y a las pruebas `*_real.rs` del backend.
@@ -64,8 +64,10 @@ en otros puertos y con otra base de datos, para que no se pisen.
    cargo run -p servidor
    ```
 
-4. (Opcional) Frontend para la sección de pantallas: en `frontend\`, `npm run start:servidor`
-   redirige `/api` al 8080; para el 8090 cambia el destino en `proxy.conf.json` solo en tu copia.
+4. (Opcional) Frontend para la sección de pantallas: si el servidor de pruebas sirve la web
+   publicada (ADR-0026), basta `--web` con su misma dirección (`http://127.0.0.1:8090`). Si no, en
+   `frontend\` `npm run start:servidor` redirige `/api` al 8080; para el 8090 cambia el destino en
+   `proxy.conf.json` solo en tu copia y usa `--web http://localhost:4200`.
 
 ### 2. Lanzar la batería
 
@@ -124,25 +126,24 @@ batería) y **Saltado** (módulo sin activar, falta una dependencia o una herram
 | 3 · Catálogo y almacén | CAT-01…03, ALM-01…02 | Impuestos, artículos, proveedores, ubicaciones, movimientos, inventario y alertas |
 | 4 · Pedidos y facturación | PED-01…02, FAC-01…05 | Pedidos, estados, albaranes, facturas, cobros, rectificativas, reembolsos, reclamaciones, IVA |
 | 5 · RR. HH. y flota | RRH-01…03, FLO-01…02 | Empleados, horarios, vacaciones, nóminas, vehículos, talleres, averías |
-| 6 · Marketplace, envío y reparto (§7) | MKT-01…03, LOG-01, REP-01…05, DEV-01 | Proceso completo: compra → orden de envío → reparto automático → intentos → entrega; cancelación en reparto y devolución |
+| 6 · Marketplace, envío y reparto (§7) | MKT-01…03, LOG-01, REP-01…05, DEV-01, SIM-01 | Registro de la clienta en el portal y alta por administración, compra con correo de confirmación y factura en PDF, orden de envío, reparto automático, intentos, entrega, cancelación en reparto, devolución y simulador |
 | 7 · Puntos de recogida | PUN-01…02 | Solicitud del comercio, alta, puntos disponibles |
-| 8 · Gestión documental | DOC-01…02 | Carpetas, versiones, vínculos, búsqueda, papelera |
+| 8 · Gestión documental | DOC-01…03 | Privilegios por carpeta (ADR-0024), versiones, vínculos, búsqueda, papelera y zona de documentos del cliente con la regla de 30 minutos (RF-150, RN-28) |
 | 9 · Correo interno | COR-01…04 | Enviar, responder, borradores con adjunto, exterior solo para rangos superiores, reglas del filtro |
 | 10 · Avisos y textos | NOT-01, CON-01…02 | Avisos del ERP y textos en la BD con historial (RF-139) |
 | 11 · Protocolos de red | PRO-01…06 | SMTP, POP3, IMAP, SFTP, WebSocket y Telnet (RNF-17) |
-| 12 · Compras | COM-01…02 | **[PROVISIONAL]** según el plan del módulo; se ajustará cuando el módulo esté en el contrato |
+| 12 · Compras | COM-01…04 | Pedido a proveedor, recepciones parciales que entran en el almacén, factura y pago por Contabilidad, IVA soportado, exportación para la gestoría, cancelar y reactivar, reposición sin duplicar y margen (lo provisional del módulo se respeta como está) |
 | 13 · Seguridad y auditoría | SEG-01…05 | CORS, textos raros en buscadores, bajas, auditoría, seguimiento público sin datos personales |
 | 14 · Tiempos de respuesta | RND-01…02 | Mediana de los listados y 20 usuarios a la vez (RNF-03, RNF-04) |
 | 15 · Pantallas | PAN-01…02 | Cada perfil abre sus pantallas sin errores de JavaScript, sin 5xx, sin claves sin traducir, y no ve las ajenas |
 
-## Hallazgos conocidos (17 dic 2026)
+## Hallazgos conocidos (18 dic 2026)
 
 Salen como avisos en el informe; no son fallos de la batería:
 
-- **Vincular la cuenta de un cliente con su ficha** no se puede hacer por la API (PI-68, RF-70): la
-  batería lo hace con `--mysql` en la BD de pruebas.
-- **Marcar los paquetes como preparados** no tiene ruta: lo hará el simulador (ADR-0023, PI-110);
-  la batería también lo hace con `--mysql`.
+- **Marcar los paquetes como preparados** no tiene ruta para Almacén: con el simulador apagado, el
+  reparto automático no encuentra nada que planificar (ADR-0023, PI-110). La batería lo hace con
+  `--mysql` en la BD de pruebas.
 - **El cliente no puede cancelar su pedido**: el permiso `envios.mis_envios_cancelar_devolver` existe
   pero ninguna ruta lo usa (RF-74).
 - Los títulos de los errores llegan en inglés (`Not Found`) y la interfaz los enseña (RNF-01).

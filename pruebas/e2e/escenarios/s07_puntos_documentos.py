@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import json
 
-from bateria.datos import CSV_PRUEBA, importe
+from bateria.datos import CSV_PRUEBA, PDF_MINIMO, importe
 from bateria.nucleo import Contexto, escenario
 
-from ._comun import crear, generador
+from ._comun import crear, generador, sql
 
 SECCION_PUNTOS = "7 · Puntos de recogida"
 SECCION_DOCS = "8 · Gestión documental"
@@ -83,34 +83,75 @@ def _subir(c: Contexto, quien, carpeta: str, nombre: str, contenido: bytes, **ex
     return quien.subir("POST", "/docs/documentos", contenido, "text/csv", carpeta_id=carpeta, nombre=nombre, **extra)
 
 
-@escenario("DOC-01", "Carpeta de departamento, subida, versiones y descarga", seccion=SECCION_DOCS, escritura=True,
-           modulos=["docs"], requisitos=["RF-02", "RF-102", "RF-106", "RF-16", "RN-24", "RNF-08"], depende=["IDE-01"])
+@escenario("DOC-01", "Carpeta con privilegios por rama, subida, versiones y descarga", seccion=SECCION_DOCS,
+           escritura=True, modulos=["docs"],
+           requisitos=["RF-149", "RF-102", "RF-106", "RF-16", "RN-24", "RNF-08", "ADR-0024", "P-21"],
+           depende=["IDE-01"])
 def documentos(c: Contexto):
-    """Ventas crea una carpeta de su departamento y sube un Excel (CSV) con propiedades. Compras no puede
-    crear carpetas en Ventas ni ver su documento. Una segunda versión pasa a ser la actual y la primera
-    sigue descargable."""
-    ventas = c.sesion("VENTAS")
-    with c.paso("Carpeta de Ventas; Compras no puede crearla allí"):
-        car = crear(c, ventas, "/docs/carpetas", {"nombre": c.nombre("Tarifas"), "departamento": "VENT"})
+    """ADR-0024: solo administración crea carpetas raíz y, sin privilegio, nadie ve nada (404, no 403).
+    Administración da «escribir» al rol de Ventas y «leer» al jefe de Logística. Ventas sube un Excel
+    (CSV) con propiedades; Compras no lo ve; el jefe lo ve pero no lo cambia. Una subcarpeta marcada
+    «oculto» para el jefe corta la herencia. Al quitarle el privilegio deja de verlo al instante. Una
+    segunda versión pasa a ser la actual y la primera sigue descargable."""
+    ventas, jefe, compras = c.sesion("VENTAS"), c.sesion("JEFE_DEPTO"), c.sesion("COMPRAS")
+    with c.paso("Solo administración crea carpetas raíz"):
+        c.esperar(ventas.post("/docs/carpetas", {"nombre": c.nombre("raiz de ventas"), "departamento": "VENT"}), 403)
+        car = crear(c, c.admin, "/docs/carpetas", {"nombre": c.nombre("Tarifas"), "departamento": "VENT"})
         c.compartido["carpeta"] = car
-        c.esperar(c.sesion("COMPRAS").post("/docs/carpetas", {"nombre": c.nombre("ajena"), "departamento": "VENT"}), 403)
+        subcarpetas: list[str] = []
 
         def quitar():
-            for d in c.admin.get("/docs/documentos", carpeta_id=car["id"]).datos:
-                c.admin.delete(f"/docs/documentos/{d['id']}")
-                c.admin.post(f"/docs/documentos/{d['id']}/eliminar")
-            c.admin.delete(f"/docs/carpetas/{car['id']}")
+            nuestras = {str(x) for x in [*subcarpetas, car["id"]]}
+            for d in c.admin.get("/docs/papelera").get("documentos") or []:
+                if str(d.get("carpeta_id")) in nuestras:
+                    c.admin.post(f"/docs/documentos/{d['id']}/eliminar")
+            for id_ in [*subcarpetas, car["id"]]:
+                for d in c.admin.get("/docs/documentos", carpeta_id=id_).datos:
+                    c.admin.delete(f"/docs/documentos/{d['id']}")
+                    c.admin.post(f"/docs/documentos/{d['id']}/eliminar")
+                r = c.admin.delete(f"/docs/carpetas/{id_}")
+                if id_ in subcarpetas and r.estado < 300:
+                    c.admin.post(f"/docs/carpetas/{id_}/eliminar")
             return c.admin.post(f"/docs/carpetas/{car['id']}/eliminar")
         c.al_terminar("carpeta de documentos", quitar)
+    with c.paso("Sin privilegio nadie la ve, ni siquiera su departamento (404)"):
+        c.esperar(ventas.get(f"/docs/carpetas/{car['id']}"), 404, 403)
+        r = c.esperar(ventas.get("/docs/carpetas"), 200)
+        c.comprobar(all(str(x.get("id")) != str(car["id"]) for x in r.datos),
+                    "Ventas ve en la lista una carpeta sin privilegio")
+    with c.paso("Privilegios: Ventas escribe, el jefe de Logística lee; un nivel inventado → 422"):
+        c.esperar(c.admin.put(f"/docs/carpetas/{car['id']}/privilegios",
+                              {"rol": "VENTAS", "departamento": "VENT", "nivel": "escribir"}), 200, 201, 204)
+        c.esperar(c.admin.put(f"/docs/carpetas/{car['id']}/privilegios",
+                              {"usuario_id": str(jefe.usuario_id), "nivel": "leer"}), 200, 201, 204)
+        c.esperar(c.admin.put(f"/docs/carpetas/{car['id']}/privilegios",
+                              {"usuario_id": str(jefe.usuario_id), "nivel": "todo"}), 422, 400)
+        c.esperar(ventas.get(f"/docs/carpetas/{car['id']}/privilegios"), 403, 404)  # pide gestionar
     with c.paso("Subir el documento con propiedades"):
         r = c.esperar(_subir(c, ventas, car["id"], "tarifas-2027.csv", CSV_PRUEBA, comentario="primera",
                              propiedades=json.dumps({"anio": 2027})), 201)
         doc = r["id"]
         c.compartido["documento"] = doc
-    with c.paso("Compras no lo ve; el jefe de otro departamento sí, pero no lo modifica (RF-108)"):
-        c.esperar(c.sesion("COMPRAS").get(f"/docs/documentos/{doc}"), 403, 404)
-        c.esperar(c.sesion("JEFE_DEPTO").get(f"/docs/documentos/{doc}"), 200)
-        c.esperar(c.sesion("JEFE_DEPTO").patch(f"/docs/documentos/{doc}", {"nombre": "otro.csv"}), 403)
+    with c.paso("Compras no lo ve (404); el jefe lo lee pero no lo cambia"):
+        c.esperar(compras.get(f"/docs/documentos/{doc}"), 404)
+        c.esperar(jefe.get(f"/docs/documentos/{doc}"), 200)
+        c.esperar(jefe.patch(f"/docs/documentos/{doc}", {"nombre": "otro.csv"}), 403)
+    with c.paso("Subcarpeta «oculto» para el jefe: corta la herencia"):
+        sub = crear(c, ventas, "/docs/carpetas", {"nombre": c.nombre("Privado de ventas"),
+                                                 "carpeta_padre_id": str(car["id"])})
+        subcarpetas.append(sub["id"])
+        c.esperar(c.admin.put(f"/docs/carpetas/{sub['id']}/privilegios",
+                              {"usuario_id": str(jefe.usuario_id), "nivel": "oculto"}), 200, 201, 204)
+        c.esperar(jefe.get(f"/docs/carpetas/{sub['id']}"), 404)
+        c.esperar(ventas.get(f"/docs/carpetas/{sub['id']}"), 200)
+    with c.paso("Quitar el privilegio al jefe surte efecto al instante (P-21)"):
+        r = c.esperar(c.admin.get(f"/docs/carpetas/{car['id']}/privilegios"), 200)
+        filas = r.get("propios") or []
+        del_jefe = [x for x in filas if str(x.get("usuario_id")) == str(jefe.usuario_id)
+                    and str(x.get("carpeta_id", car["id"])) == str(car["id"])]
+        c.comprobar(del_jefe, f"no aparece la asignación del jefe en {r.texto[:300]}")
+        c.esperar(c.admin.delete(f"/docs/carpetas/{car['id']}/privilegios/{del_jefe[0]['id']}"), 200, 204)
+        c.esperar(jefe.get(f"/docs/documentos/{doc}"), 404)
     with c.paso("Segunda versión y descarga de las dos"):
         nueva = CSV_PRUEBA + b"E2E-2;5\n"
         c.esperar(ventas.subir("POST", f"/docs/documentos/{doc}/versiones", nueva, "text/csv", comentario="segunda"),
@@ -144,7 +185,41 @@ def vinculos(c: Contexto):
     with c.paso("Papelera y restauración"):
         c.esperar(ventas.delete(f"/docs/documentos/{doc}"), 200, 204)
         r = c.esperar(ventas.get("/docs/papelera"), 200)
-        c.comprobar(str(doc) in r.texto, "el documento no está en la papelera")
+        c.comprobar(any(str(x.get("id")) == str(doc) for x in r.get("documentos") or []),
+                    "el documento no está en la papelera")
         c.esperar(ventas.post(f"/docs/documentos/{doc}/eliminar"), 403)
         c.esperar(ventas.post(f"/docs/documentos/{doc}/restaurar"), 200, 204)
         c.esperar(ventas.get(f"/docs/documentos/{doc}"), 200)
+
+
+@escenario("DOC-03", "Zona de documentos del cliente: sube a su parte pública y la regla de 30 minutos",
+           seccion=SECCION_DOCS, escritura=True, modulos=["docs", "terceros"],
+           requisitos=["RF-150", "RN-28", "ADR-0024"], depende=["MKT-02"])
+def zona_cliente(c: Contexto):
+    """Administración abre la zona del cliente. El cliente ve su parte pública, sube un archivo, lo
+    renombra y lo descarga. Otro cliente no lo ve, ni Ventas sin privilegio. Pasados 30 minutos
+    (se simula con --mysql en la BD de pruebas) ya no puede cambiarlo: 409 (RN-28)."""
+    cli, otro = c.sesion("CLIENTE"), c.sesion("CLIENTE2")
+    ficha = c.compartido["ficha_cliente"]
+    with c.paso("Administración abre la zona; Ventas no puede"):
+        c.esperar(c.sesion("VENTAS").post(f"/docs/clientes/{ficha['id']}/zona"), 403, 404)
+        c.esperar(c.admin.post(f"/docs/clientes/{ficha['id']}/zona"), 200, 201)
+    with c.paso("El cliente ve su parte pública"):
+        r = c.esperar(cli.get("/docs/mi-zona"), 200)
+        publica = r.get("publica_id")
+        c.comprobar(publica, f"mi-zona no dice cuál es la parte pública: {r.texto[:300]}")
+    with c.paso("Sube un archivo, lo renombra y lo descarga"):
+        r = c.esperar(cli.subir("POST", "/docs/mi-zona/archivos", PDF_MINIMO, "application/octet-stream",
+                                carpeta_id=publica, nombre="factura-proveedor.pdf"), 201)
+        archivo = r["id"]
+        c.al_terminar("archivo de la zona del cliente", lambda: c.admin.delete(f"/docs/documentos/{archivo}"))
+        c.esperar(cli.patch(f"/docs/mi-zona/archivos/{archivo}", {"nombre": "factura-octubre.pdf"}), 200, 204)
+        c.igual(c.esperar(cli.get(f"/docs/mi-zona/archivos/{archivo}/contenido"), 200).bruto, PDF_MINIMO,
+                "contenido descargado")
+    with c.paso("Otro cliente y Ventas no lo ven"):
+        c.esperar(otro.get(f"/docs/mi-zona/archivos/{archivo}/contenido"), 404, 403)
+        c.esperar(c.sesion("VENTAS").get(f"/docs/documentos/{archivo}"), 404)
+    with c.paso("Pasados 30 minutos ya no lo cambia (RN-28)"):
+        sql(c, f"UPDATE docs_documento SET creado_en = creado_en - INTERVAL 31 MINUTE WHERE id = {int(archivo)}")
+        c.esperar(cli.patch(f"/docs/mi-zona/archivos/{archivo}", {"nombre": "tarde.pdf"}), 409)
+        c.esperar(cli.delete(f"/docs/mi-zona/archivos/{archivo}"), 409)
