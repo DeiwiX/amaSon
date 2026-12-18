@@ -383,6 +383,19 @@ pub async fn existencias_de_articulo(
         .await?)
 }
 
+/// Artículos con unidades libres en algún almacén de alta, sin repetir y por identificador.
+pub async fn articulos_con_existencias(conexion: &mut MySqlConnection) -> Resultado<Vec<u64>> {
+    let filas: Vec<(u64,)> = sqlx::query_as(
+        "SELECT DISTINCT e.articulo_id FROM almacen_existencia e \
+         JOIN almacen_almacen a ON a.id = e.almacen_id \
+         WHERE a.estado = 'alta' AND e.cantidad > e.cantidad_reservada \
+         ORDER BY e.articulo_id",
+    )
+    .fetch_all(conexion)
+    .await?;
+    Ok(filas.into_iter().map(|(id,)| id).collect())
+}
+
 /// Guarda la cantidad que resulta de un movimiento (caché de los movimientos).
 pub async fn fijar_cantidad(
     conexion: &mut MySqlConnection,

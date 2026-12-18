@@ -3,6 +3,7 @@ import type {
   Canal,
   Direccion,
   EstadoPedido,
+  Importe,
   LineaPedido,
   PedidoFicha,
   PedidoNuevo,
@@ -90,6 +91,13 @@ export class MockPedidos {
   private origenes: Record<string, 'almacen_propio' | 'vendedor'> = { '6': 'vendedor' };
   /** Foto de cada artículo (URL); null si se quitó. [PROPUESTA · RF-142] */
   private fotos: Record<string, string | null> = { ...FOTOS_ARTICULOS };
+  /** Artículos dados de alta en el simulado y cambios en las fichas (RF-05). */
+  private altas: ArticuloListado[] = [];
+  private cambiosFicha: Record<string, Partial<ArticuloListado> & { fabricante?: string | null }> = {};
+  /** Unidades libres en almacén; lo conecta MockBackend con el almacén simulado (RF-114). */
+  disponible: (articuloId: string) => number = () => 0;
+  /** Proveedores del artículo; lo conecta MockBackend con las compras simuladas (RF-113). */
+  proveedoresDe: (articuloId: string) => { precio_compra?: Importe }[] = () => [];
 
   constructor(private readonly terceros: MockTerceros = new MockTerceros()) {
     this.pedidos = seed(terceros.clientes);
@@ -100,6 +108,13 @@ export class MockPedidos {
     this.seq = 2042;
     this.origenes = { '6': 'vendedor' };
     this.fotos = { ...FOTOS_ARTICULOS };
+    this.altas = [];
+    this.cambiosFicha = {};
+  }
+
+  /** Catálogo con las altas y los cambios del simulado. */
+  private catalogo(): (ArticuloListado & { origen_stock: string; fabricante?: string | null })[] {
+    return [...ARTICULOS, ...this.altas].map((a) => ({ ...a, ...this.cambiosFicha[a.id], origen_stock: this.origenStock(a.id), imagen: this.foto(a.id) }));
   }
 
   /** Pedidos guardados, para la facturación simulada (como `pedidos::interfaz`). Solo lectura. */
@@ -117,6 +132,18 @@ export class MockPedidos {
     return this.fotos[articuloId] ?? null;
   }
 
+  /** Validación de la ficha como el servidor (422 con el campo); `alta` exige los obligatorios. */
+  private erroresFicha(b: { nombre?: string; precio_venta?: Importe; impuesto?: string }, alta: boolean): MockResult | null {
+    const errores: Record<string, string[]> = {};
+    if ((alta || b.nombre !== undefined) && !b.nombre?.trim()) errores['nombre'] = ['Es obligatorio'];
+    if (alta || b.precio_venta !== undefined) {
+      const c = b.precio_venta?.centimos;
+      if (c === undefined || !Number.isInteger(c) || c < 0) errores['precio_venta'] = ['No puede ser negativo'];
+    }
+    if ((alta || b.impuesto !== undefined) && !b.impuesto?.trim()) errores['impuesto'] = ['Es obligatorio'];
+    return Object.keys(errores).length ? problem(422, 'Algún dato no es válido', 'validacion', errores) : null;
+  }
+
   /** /pedidos/* y /catalogo/articulos. `userId` es la cuenta con sesión. */
   handle(method: string, route: string, query: URLSearchParams, body: unknown, perms: string[], userId: string): MockResult | null {
     // Como por HTTP: cada respuesta es una copia, nunca el objeto guardado.
@@ -131,15 +158,34 @@ export class MockPedidos {
     if (route === '/catalogo/articulos' && method === 'GET') {
       if (!has('catalogo.articulos_ver') && !has('pedidos.pedidos_crear')) return deny();
       const q = (query.get('buscar') ?? '').toLowerCase();
-      const lista = ARTICULOS.filter((a) => `${a.codigo} ${a.nombre}`.toLowerCase().includes(q))
-        .map((a) => ({ ...a, origen_stock: this.origenStock(a.id), imagen: this.foto(a.id) }));
+      const desde = query.get('precio_desde');
+      const hasta = query.get('precio_hasta');
+      const conExistencias = query.get('con_existencias');
+      const lista = this.catalogo().filter((a) =>
+        `${a.codigo} ${a.nombre}`.toLowerCase().includes(q) &&
+        (desde === null || a.precio_venta.centimos >= Number(desde)) &&
+        (hasta === null || a.precio_venta.centimos <= Number(hasta)) &&
+        (conExistencias === null || (this.disponible(a.id) > 0) === (conExistencias === 'true')));
       return { status: 200, body: page(lista, query) };
+    }
+    if (route === '/catalogo/articulos' && method === 'POST') {
+      if (!has('catalogo.articulos_crear')) return deny();
+      const b = (body ?? {}) as { nombre?: string; precio_venta?: Importe; impuesto?: string; fabricante?: string | null };
+      const errores = this.erroresFicha(b, true);
+      if (errores) return errores;
+      const id = String(1000 + this.altas.length);
+      const a: ArticuloListado & { fabricante?: string | null } = {
+        id, codigo: `ART-${id.padStart(6, '0')}`, nombre: b.nombre!.trim(), precio_venta: EUR(b.precio_venta!.centimos),
+        impuesto: b.impuesto!, porcentaje_impuesto: 21, gestiona_stock: true, estado: 'alta', fabricante: b.fabricante ?? null,
+      };
+      this.altas.push(a);
+      return { status: 201, body: { id, codigo: a.codigo } };
     }
     const foto = route.match(/^\/catalogo\/articulos\/([^/]+)\/imagen$/);
     if (foto && (method === 'PUT' || method === 'DELETE')) {
       // Foto del artículo [PROPUESTA · RF-142]: en el simulado se guarda en memoria.
       if (!has('catalogo.articulos_modificar')) return deny();
-      const a = ARTICULOS.find((x) => x.id === decodeURIComponent(foto[1]));
+      const a = this.catalogo().find((x) => x.id === decodeURIComponent(foto[1]));
       if (!a) return problem(404, 'No encontramos ese artículo', 'no_encontrado');
       if (method === 'DELETE') {
         if (!this.fotos[a.id]) return problem(404, 'Ese artículo no tiene foto', 'no_encontrado');
@@ -152,17 +198,36 @@ export class MockPedidos {
       return { status: 200, body: { imagen: url } };
     }
     const art = route.match(/^\/catalogo\/articulos\/([^/]+)$/);
-    if (art && method === 'PATCH') {
-      // Solo el origen de la mercancía (HU-21). [PROVISIONAL · PI-119, PI-120]
-      if (!has('catalogo.articulos_modificar')) return deny();
-      const a = ARTICULOS.find((x) => x.id === decodeURIComponent(art[1]));
+    if (art && method === 'GET') {
+      if (!has('catalogo.articulos_ver')) return deny();
+      const a = this.catalogo().find((x) => x.id === decodeURIComponent(art[1]));
       if (!a) return problem(404, 'No encontramos ese artículo', 'no_encontrado');
-      const origen = (body as { origen_stock?: string } | null)?.origen_stock;
-      if (origen !== 'almacen_propio' && origen !== 'vendedor') {
-        return problem(422, 'Origen no válido', 'validacion', { origen_stock: ['Debe ser almacen_propio o vendedor'] });
+      // El precio de compra solo va a quien mantiene los artículos (QA-21, RNF-05).
+      const conPrecio = has('catalogo.articulos_modificar');
+      const proveedores = this.proveedoresDe(a.id).map(({ precio_compra, ...p }) => (conPrecio ? { ...p, precio_compra } : p));
+      return { status: 200, body: { ...a, proveedores } };
+    }
+    if (art && method === 'PATCH') {
+      if (!has('catalogo.articulos_modificar')) return deny();
+      const a = this.catalogo().find((x) => x.id === decodeURIComponent(art[1]));
+      if (!a) return problem(404, 'No encontramos ese artículo', 'no_encontrado');
+      const b = (body ?? {}) as { origen_stock?: string; nombre?: string; precio_venta?: Importe; impuesto?: string; fabricante?: string | null };
+      // Dónde está la mercancía (HU-21). [PROVISIONAL · PI-119, PI-120]
+      if (b.origen_stock !== undefined) {
+        if (b.origen_stock !== 'almacen_propio' && b.origen_stock !== 'vendedor') {
+          return problem(422, 'Origen no válido', 'validacion', { origen_stock: ['Debe ser almacen_propio o vendedor'] });
+        }
+        this.origenes[a.id] = b.origen_stock;
       }
-      this.origenes[a.id] = origen;
-      return { status: 200, body: { ...a, origen_stock: origen } };
+      const errores = this.erroresFicha(b, false);
+      if (errores) return errores;
+      const cambio = { ...this.cambiosFicha[a.id] };
+      if (b.nombre !== undefined) cambio.nombre = b.nombre.trim();
+      if (b.precio_venta !== undefined) cambio.precio_venta = EUR(b.precio_venta.centimos);
+      if (b.impuesto !== undefined) cambio.impuesto = b.impuesto;
+      if (b.fabricante !== undefined) cambio.fabricante = b.fabricante;
+      this.cambiosFicha[a.id] = cambio;
+      return { status: 200, body: this.catalogo().find((x) => x.id === a.id) };
     }
     // ---- Cliente: solo sus pedidos (HU-10, HU-11) ----
     if (route.startsWith('/pedidos/mis-pedidos')) {
