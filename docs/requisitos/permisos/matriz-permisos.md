@@ -14,7 +14,7 @@
 - **S** marca los permisos **sensibles** (P-05): no entran en el acceso transversal de los jefes, se conceden expresamente y cada uso queda en la auditoría.
 - Departamentos: ADM administración (incluye recursos humanos, P-18), COMP compras, VENT ventas, CONT contabilidad, LOG logística, ALM almacén.
 
-Total: 129 permisos en 16 módulos.
+Total: 130 permisos en 16 módulos.
 
 ## Identidad y acceso (`ident`)
 
@@ -224,12 +224,14 @@ Departamento responsable de los datos: Logística.
 | `envios.ordenes_ver`<br>Consultar las órdenes de envío y su historial (RF-143, RL2 §4) |  | Todos | — | Todos | — | — | — | Su dpto. | Todos | — | — | — |
 | `envios.ordenes_gestionar`<br>Cambiar el estado de las órdenes de envío: admisión, transporte, ruteo y entrega (RF-143, RF-144) |  | Todos | — | Su dpto. | — | — | — | Su dpto. | Todos | — | — | — |
 | `envios.mis_envios_contratar`<br>Contratar y pagar sus propios envíos directos (RF-145) |  | — | — | — | — | — | — | — | — | — | Lo suyo | — |
+| `envios.credenciales_api_gestionar`<br>Emitir y revocar las claves de la API para empresas (RF-147, PI-123) | S | Todos | — | Su dpto. | — | — | — | — | — | — | — | — |
 
 - `envios.mis_envios_ver`: El cliente no registrado consulta con un código de un solo uso (PI-70, PI-71).
 - `envios.mis_envios_cancelar_devolver`: Plazos y coste pendientes de validación legal (PI-112).
 - `envios.ordenes_ver`: [PROPUESTA · RL2] Bandeja de Logística con las órdenes que llegan del Marketplace.
 - `envios.ordenes_gestionar`: [PROPUESTA · RL2] Cada cambio avisa al comprador (RF-144, PI-122).
 - `envios.mis_envios_contratar`: [PROPUESTA · RL2] Recogida y entrega a domicilio; pago simulado sin pasarela (PI-112, RNF-18).
+- `envios.credenciales_api_gestionar`: [PROPUESTA · RL2] [PROVISIONAL · PI-121, PI-123] La clave se enseña una vez; se revoca, no se borra (RNF-08).
 
 ## Flota (`flota`)
 

@@ -346,6 +346,14 @@ export const routes: Routes = [
     data: { permission: 'envios.mis_envios_contratar' },
     loadComponent: () => import('./features/envios-directos/mi-envio.page').then((m) => m.MiEnvioPage),
   },
+  {
+    // Claves de la API para empresas (RF-147) [PROVISIONAL · PI-121, PI-123].
+    path: 'logistica/claves-api',
+    title: 'Claves de la API · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'envios.credenciales_api_gestionar' },
+    loadComponent: () => import('./features/envios-directos/claves-api.page').then((m) => m.ClavesApiPage),
+  },
   // ---- Puntos de recogida (RF-58, RF-63, P-14) ----
   {
     // Gestión de los puntos: datos, condiciones, horario, cuenta del comercio, activar, baja y eliminar.

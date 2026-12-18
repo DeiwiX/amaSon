@@ -48,6 +48,7 @@ pub fn rutas(limites: &LimitesPeticiones) -> Router<EstadoApp> {
         )
         .merge(crate::envios_tarifas::rutas())
         .merge(crate::envios_directos::rutas(limites))
+        .merge(crate::envios_api_empresas::rutas(limites))
 }
 
 fn servicio(estado: &EstadoApp) -> ServicioEnvios {

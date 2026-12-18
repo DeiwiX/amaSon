@@ -41,7 +41,7 @@ fn servicio(estado: &EstadoApp) -> ServicioEnvios {
     ServicioEnvios::new(estado.pool.clone())
 }
 
-fn id_de(texto: &str) -> Result<u64, ErrorApi> {
+pub(crate) fn id_de(texto: &str) -> Result<u64, ErrorApi> {
     texto
         .parse()
         .map_err(|_| ErrorApi(ErrorNucleo::NoEncontrado("orden de envío".into())))
@@ -140,6 +140,20 @@ pub struct PeticionEnvioDirecto {
     pub destinatario_telefono: Option<String>,
     /// Para avisarle (no sale correo a quien no está dado de alta, RN-20).
     pub destinatario_email: Option<String>,
+}
+
+impl PeticionEnvioDirecto {
+    pub(crate) fn como_dominio(&self) -> NuevoEnvioDirecto<'_> {
+        NuevoEnvioDirecto {
+            tipo_paquete: &self.tipo_paquete,
+            peso_g: self.peso_g,
+            recogida: self.recogida.as_ref().map(DireccionEnvioApi::como_dominio),
+            recogida_telefono: self.recogida_telefono.as_deref(),
+            destino: self.destino.como_dominio(),
+            destinatario_telefono: self.destinatario_telefono.as_deref(),
+            destinatario_email: self.destinatario_email.as_deref(),
+        }
+    }
 }
 
 /// Envío directo en «Mis envíos».
@@ -279,18 +293,7 @@ pub async fn contratar_envio(
 ) -> Result<Response, ErrorApi> {
     actual.exigir_contrasena_cambiada()?;
     let ficha = servicio(&estado)
-        .contratar_envio_directo(
-            &actual.sesion.sujeto,
-            &NuevoEnvioDirecto {
-                tipo_paquete: &p.tipo_paquete,
-                peso_g: p.peso_g,
-                recogida: p.recogida.as_ref().map(DireccionEnvioApi::como_dominio),
-                recogida_telefono: p.recogida_telefono.as_deref(),
-                destino: p.destino.como_dominio(),
-                destinatario_telefono: p.destinatario_telefono.as_deref(),
-                destinatario_email: p.destinatario_email.as_deref(),
-            },
-        )
+        .contratar_envio_directo(&actual.sesion.sujeto, &p.como_dominio())
         .await?;
     Ok((StatusCode::CREATED, Json(FichaEnvioDirectoApi::from(ficha))).into_response())
 }

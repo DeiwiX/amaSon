@@ -333,6 +333,12 @@ impl Entorno {
                 "DELETE FROM terceros_solicitud WHERE email LIKE ?",
                 externo.as_str(),
             ),
+            // Claves de la API para empresas de los clientes de prueba (RF-147).
+            (
+                "DELETE k FROM envios_credencial_api k JOIN terceros_cliente c \
+                 ON c.id = k.cliente_id WHERE c.email LIKE ?",
+                externo.as_str(),
+            ),
             (
                 "DELETE cd FROM terceros_cliente_direccion cd \
                  JOIN terceros_cliente c ON c.id = cd.cliente_id WHERE c.email LIKE ?",
