@@ -12,6 +12,7 @@ use crate::correo;
 use crate::docs;
 use crate::docs_zonas;
 use crate::envios;
+use crate::envios_tarifas;
 use crate::error::Problema;
 use crate::estado::InfoModulo;
 use crate::eventos;
@@ -274,6 +275,13 @@ impl Modify for Seguridad {
         envios::paquetes_de_mi_punto,
         envios::registrar_llegada_a_mi_punto,
         envios::entregar_en_mi_punto,
+        envios_tarifas::listar_tipos_paquete,
+        envios_tarifas::crear_tipo_paquete,
+        envios_tarifas::dar_baja_tipo_paquete,
+        envios_tarifas::reactivar_tipo_paquete,
+        envios_tarifas::listar_tarifas,
+        envios_tarifas::crear_tarifa,
+        envios_tarifas::cerrar_tarifa,
         rrhh::listar_empleados,
         rrhh::crear_empleado,
         rrhh::consultar_empleado,

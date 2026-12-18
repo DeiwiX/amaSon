@@ -355,7 +355,15 @@ cancelar también en tránsito o en reparto (RF-74, RN-10): queda en `envios_can
 reparto anule la parada y avise al repartidor (RF-55). Para el reparto automático y el simulador
 (ADR-0023), `envios::interfaz` ofrece `paquetes_listos`, `avanzar` (el mismo camino que el cambio
 manual, sin comprobar permisos), `marcar_preparada`, `registrar_entrada_centro` y
-`destino_de_orden`. Tipos de paquete y tarifas son ficticios (**[PROVISIONAL · PI-15]**).
+`destino_de_orden`. **Tipos de paquete y tarifas por tramos (RF-23, RF-24, PI-15, rescatado de la
+PR 100)**: `GET /api/v1/envios/tipos-paquete` es pública (para cotizar); con
+`envios.tarifas_gestionar` (ámbito que cubra Logística) se dan de alta tipos
+(`POST …/tipos-paquete`), se dan de baja con motivo y se reactivan (`…/{codigo}/baja`,
+`…/{codigo}/reactivacion`, PI-98), y se mantienen los tramos (`GET`/`POST /api/v1/envios/tarifas`,
+`POST …/tarifas/{id}/cierre`). Un tramo no se borra ni cambia de precio: se cierra y se da de alta
+otro (RNF-08); los vigentes del mismo tipo y modalidad no se solapan en peso (409). Consultar los
+tramos basta con tener el permiso con cualquier ámbito. Los precios de partida son ficticios y los
+«extras» de PI-15 aún no tienen tabla (**[PROVISIONAL · PI-15]**).
 **Entrega en un punto de recogida (RF-64, PI-45 a PI-48; [PROPUESTA])**: la compra puede llevar
 `punto_recogida` (código `PUN-…`); el punto debe estar de alta y activo y con hueco (órdenes vivas <
 `capacidad_maxima`, si no 409). La orden copia la dirección del punto (el comercio en `linea2`),
