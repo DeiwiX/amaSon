@@ -54,8 +54,8 @@ export const APP_MODULES: AppModule[] = [
   { id: 'claves-api', title: 'Claves de la API', icon: 'shield', permission: 'envios.credenciales_api_gestionar', backendModule: 'envios', group: 'operaciones', route: '/logistica/claves-api' },
   // «Rutas» (reparto.rutas_ver) no sale hasta que tenga pantalla (PR 7 del plan de reparto, ADR-0023):
   // sin ella llevaba a «Mi panel». Los repartidores tienen «Mi reparto».
-  // [PROVISIONAL · PR 8 del plan de reparto] El escaneo usa /reparto/mi-ruta y /reparto/lecturas, que el servidor aún no tiene.
-  { id: 'escaneo', title: 'Escanear bultos', icon: 'box', permission: 'reparto.mis_entregas_registrar', soloSimulado: true, backendModule: 'reparto', group: 'operaciones', route: '/reparto/escanear' },
+  // El escaneo usa /reparto/mi-ruta y /reparto/lecturas (RF-21, RF-49); DNI y firma [PROVISIONAL · PI-112].
+  { id: 'escaneo', title: 'Escanear bultos', icon: 'box', permission: 'reparto.mis_entregas_registrar', backendModule: 'reparto', group: 'operaciones', route: '/reparto/escanear' },
   { id: 'flota', title: 'Flota', icon: 'van', permission: 'flota.vehiculos_ver', backendModule: 'flota', group: 'operaciones', route: '/flota' },
   { id: 'puntos', title: 'Puntos de recogida', icon: 'pin', permission: 'puntos.puntos_ver', backendModule: 'puntos', group: 'operaciones', route: '/puntos' },
   { id: 'stock', title: 'Almacén', icon: 'stock', permission: 'almacen.existencias_ver', backendModule: 'almacen', group: 'operaciones', route: '/almacen' },

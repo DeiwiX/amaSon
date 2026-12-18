@@ -75,6 +75,7 @@ async fn migra_y_siembra_permisos_y_concesiones() {
         "reparto_codigo_postal",
         "reparto_decision",
         "reparto_intento",
+        "reparto_lectura",
         "reparto_mensaje",
         "reparto_parada",
         "reparto_parada_paquete",

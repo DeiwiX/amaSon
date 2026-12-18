@@ -28,7 +28,23 @@ async fn limpiar(e: &Entorno) {
     let calle = format!("{CALLE}%");
     let nombre = format!("{NOMBRE}%");
     let externo = format!("{}%@externo.example", e.prefijo);
+    // Firmas de las entregas de la prueba: se borran tras sus intentos.
+    let firmas: Vec<(u64,)> = sqlx::query_as(
+        "SELECT pe.firma_documento_id FROM reparto_prueba_entrega pe \
+         JOIN reparto_intento i ON i.id = pe.intento_id JOIN reparto_parada p ON p.id = i.parada_id \
+         JOIN reparto_ruta r ON r.id = p.ruta_id JOIN flota_vehiculo v ON v.id = r.vehiculo_id \
+         WHERE v.matricula = ?",
+    )
+    .bind(MATRICULA)
+    .fetch_all(&e.pool)
+    .await
+    .expect("firmas");
     for (sql, patron) in [
+        (
+            "DELETE l FROM reparto_lectura l JOIN reparto_ruta r ON r.id = l.ruta_id \
+             JOIN flota_vehiculo v ON v.id = r.vehiculo_id WHERE v.matricula = ?",
+            MATRICULA,
+        ),
         (
             "DELETE FROM notif_notificacion WHERE usuario_id IN \
              (SELECT id FROM ident_usuario WHERE login LIKE ?)",
@@ -93,6 +109,18 @@ async fn limpiar(e: &Entorno) {
             .execute(&e.pool)
             .await
             .expect("limpieza");
+    }
+    for (firma,) in firmas {
+        for sql in [
+            "DELETE FROM docs_version WHERE documento_id = ?",
+            "DELETE FROM docs_documento WHERE id = ?",
+        ] {
+            sqlx::query(sql)
+                .bind(firma)
+                .execute(&e.pool)
+                .await
+                .expect("firma");
+        }
     }
     // Las zonas de prueba de Málaga vuelven a tener sus códigos postales.
     sqlx::query(
@@ -702,6 +730,76 @@ async fn reparto_del_dia_por_http() {
     .expect("aviso al repartidor");
     assert!(confirmar);
 
+    // --- Escaneo de bultos (RF-21, RF-49): la hoja por bultos y «cargar» antes de salir.
+    let (qr_ana,): (String,) = sqlx::query_as(
+        "SELECT p.codigo_qr FROM envios_paquete p JOIN envios_envio e ON e.id = p.envio_id \
+         WHERE e.orden_id = ? ORDER BY p.id LIMIT 1",
+    )
+    .bind(de_ana)
+    .fetch_one(&e.pool)
+    .await
+    .expect("QR de Ana");
+    let r = e
+        .pedir(Method::GET, "/api/v1/reparto/mi-ruta", Some(&ventas), None)
+        .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    let r = e
+        .pedir(Method::GET, "/api/v1/reparto/mi-ruta", Some(&reparte), None)
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["id"], ruta.as_str());
+    assert_eq!(r.cuerpo["vehiculo"], MATRICULA);
+    let bulto_ana = |hoja: &Value| -> Value {
+        hoja["paradas"]
+            .as_array()
+            .expect("paradas")
+            .iter()
+            .flat_map(|p| p["bultos"].as_array().expect("bultos").clone())
+            .find(|b| b["codigo_qr"] == qr_ana.as_str())
+            .expect("bulto de Ana")
+    };
+    let b = bulto_ana(&r.cuerpo);
+    assert_eq!(b["estado"], "preparado");
+    assert_eq!(b["accion"], "entregar");
+    let lecturas = "/api/v1/reparto/lecturas";
+    let r = e
+        .pedir(
+            Method::POST,
+            lecturas,
+            Some(&reparte),
+            Some(json!({ "codigo_qr": "NO-EXISTE-01", "accion": "cargar" })),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND, "{}", r.cuerpo);
+    let r = e
+        .pedir(
+            Method::POST,
+            lecturas,
+            Some(&ventas),
+            Some(json!({ "codigo_qr": qr_ana, "accion": "cargar" })),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    let r = e
+        .pedir(
+            Method::POST,
+            lecturas,
+            Some(&reparte),
+            Some(json!({ "codigo_qr": qr_ana.to_lowercase(), "accion": "cargar" })),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["estado"], "en_reparto");
+    let r = e
+        .pedir(
+            Method::POST,
+            lecturas,
+            Some(&reparte),
+            Some(json!({ "codigo_qr": qr_ana, "accion": "cargar" })),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.cuerpo);
+
     // --- Iniciar: solo planificada; la entrega pasa a «en reparto».
     let r = e
         .pedir(
@@ -1036,6 +1134,7 @@ async fn reparto_del_dia_por_http() {
         )
         .await;
     assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.cuerpo);
+    // Sin la prueba no se entrega (RN-02); con ella, por el escaneo del bulto.
     let r = e
         .pedir(
             Method::POST,
@@ -1044,8 +1143,62 @@ async fn reparto_del_dia_por_http() {
             Some(json!({ "resultado": "entregado" })),
         )
         .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.cuerpo);
+    let firma = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+    let receptor = |numero: &str| {
+        json!({
+            "nombre": "Ana Prueba",
+            "es_destinatario": true,
+            "documento_tipo": "dni",
+            "documento_numero": numero,
+            "firma": firma,
+        })
+    };
+    let r = e
+        .pedir(
+            Method::POST,
+            lecturas,
+            Some(&reparte),
+            Some(json!({ "codigo_qr": qr_ana, "accion": "entregar", "receptor": receptor("1") })),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.cuerpo);
+    let r = e
+        .pedir(
+            Method::POST,
+            lecturas,
+            Some(&reparte),
+            Some(json!({ "codigo_qr": qr_ana, "accion": "entregar", "receptor": receptor("12345678Z") })),
+        )
+        .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["estado"], "recibido");
+    assert_eq!(r.cuerpo["intento"], 2);
+    assert_eq!(r.cuerpo["documento"], "DNI ****678Z");
     assert_eq!(estado_orden(&e, de_ana).await, "entregada");
+    let (documento, firma_id): (Vec<u8>, u64) = sqlx::query_as(
+        "SELECT pe.documento_cifrado, pe.firma_documento_id FROM reparto_prueba_entrega pe \
+         JOIN reparto_intento i ON i.id = pe.intento_id WHERE i.parada_id = ?",
+    )
+    .bind(numero(&segunda))
+    .fetch_one(&e.pool)
+    .await
+    .expect("prueba de entrega");
+    assert_eq!(documento, b"****678Z");
+    let mut conexion = e.pool.acquire().await.expect("conexión");
+    let ficha = docs::interfaz::ficha_documento(&mut conexion, firma_id)
+        .await
+        .expect("firma")
+        .expect("documento de la firma");
+    assert_eq!(ficha.tipo_mime, "image/png");
+    drop(conexion);
+    let r = e
+        .pedir(Method::GET, "/api/v1/reparto/mi-ruta", Some(&reparte), None)
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    let b = bulto_ana(&r.cuerpo);
+    assert_eq!(b["estado"], "recibido");
+    assert_eq!(b["intentos"], 2);
     let (intentos,): (u8,) = sqlx::query_as(
         "SELECT MAX(i.numero) FROM reparto_intento i JOIN envios_paquete p ON p.id = i.paquete_id \
          JOIN envios_envio e ON e.id = p.envio_id WHERE e.orden_id = ?",
