@@ -49,6 +49,7 @@ export const TEXTOS_ALMACEN = {
   'almacen.atender': 'Marcar como atendida',
   'almacen.atendida': 'Atendida',
   'almacen.cambiar_minimo': 'Cambiar mínimo',
+  'almacen.pedir_proveedor': 'Pedir al proveedor',
   'almacen.ver_movimientos': 'Ver sus movimientos',
   'almacen.filtro_articulo': 'Solo el artículo',
   'almacen.filtro_tipo': 'Tipo',

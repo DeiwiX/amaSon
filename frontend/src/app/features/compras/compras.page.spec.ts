@@ -265,7 +265,7 @@ describe('Compras (QA)', () => {
 
   // --- H05 · Desde una alerta de almacén --------------------------------------------------------
 
-  it.skip('QA-30: «Pedir al proveedor» desde una alerta de almacén abre el pedido nuevo con el artículo (T-COMP-H05)', async () => {
+  it('QA-30: «Pedir al proveedor» desde una alerta de almacén abre el pedido nuevo con el artículo (T-COMP-H05)', async () => {
     const el = await abrir('/almacen');
     [...el.querySelectorAll<HTMLButtonElement>('[role=tab]')].find((b) => b.textContent?.trim().startsWith('Alertas'))!.click();
     await estable();
