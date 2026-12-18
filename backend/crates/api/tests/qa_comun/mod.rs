@@ -333,6 +333,12 @@ impl Entorno {
                 "DELETE FROM terceros_solicitud WHERE email LIKE ?",
                 externo.as_str(),
             ),
+            // Claves de la API para empresas de los clientes de prueba (RF-147).
+            (
+                "DELETE k FROM envios_credencial_api k JOIN terceros_cliente c \
+                 ON c.id = k.cliente_id WHERE c.email LIKE ?",
+                externo.as_str(),
+            ),
             (
                 "DELETE cd FROM terceros_cliente_direccion cd \
                  JOIN terceros_cliente c ON c.id = cd.cliente_id WHERE c.email LIKE ?",
@@ -467,7 +473,18 @@ impl Entorno {
     }
 
     /// Entra desde la aplicación, cambia la contraseña inicial y devuelve el token.
+    ///
+    /// Quita la bienvenida que deja ese primer cambio de contraseña, para que las pruebas que
+    /// cuentan correos o avisos empiecen de cero; la bienvenida la prueba `bienvenida_real`
+    /// con [`Entorno::entrar_con_bienvenida`].
     pub async fn entrar(&self, correo: &str) -> String {
+        let token = self.entrar_con_bienvenida(correo).await;
+        quitar_bienvenida(&self.pool, correo).await;
+        token
+    }
+
+    /// Como [`Entorno::entrar`], sin quitar la bienvenida.
+    pub async fn entrar_con_bienvenida(&self, correo: &str) -> String {
         let token = self.token(correo, CLAVE_INICIAL).await;
         let r = self
             .pedir(
@@ -581,4 +598,21 @@ pub fn permiso_de(operacion: &Value) -> Option<String> {
 pub fn dni(numero: u32) -> String {
     const LETRAS: &[u8] = b"TRWAGMYFPDXBNJZSQVHLCKE";
     format!("{numero:08}{}", LETRAS[(numero % 23) as usize] as char)
+}
+
+/// Borra el correo y el aviso de bienvenida de un usuario (ver [`Entorno::entrar`]).
+pub async fn quitar_bienvenida(pool: &MySqlPool, login: &str) {
+    for sql in [
+        "DELETE m FROM correo_mensaje m JOIN correo_buzon b ON b.id = m.buzon_id \
+         JOIN ident_usuario u ON u.id = b.usuario_id \
+         WHERE u.login = ? AND m.message_id LIKE '<bienvenida-%'",
+        "DELETE n FROM notif_notificacion n JOIN ident_usuario u ON u.id = n.usuario_id \
+         WHERE u.login = ? AND n.evento = 'ident.bienvenida'",
+    ] {
+        sqlx::query(sql)
+            .bind(login)
+            .execute(pool)
+            .await
+            .expect("quitar la bienvenida");
+    }
 }

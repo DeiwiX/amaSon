@@ -12,7 +12,7 @@ header p { margin: 0; color: var(--text-2); font-size: 14px; }
 main { padding: 20px 32px 32px; display: flex; flex-direction: column; gap: 20px; }
 .card { background: var(--grad-surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--sh-card); }
 .access { display: flex; align-items: center; gap: 18px; padding: 18px 20px; }
-.lvl-ring { --p: 0%; width: 64px; height: 64px; border-radius: 50%; flex-shrink: 0; display: grid; place-items: center;
+.lvl-ring { --p: 100%; width: 64px; height: 64px; border-radius: 50%; flex-shrink: 0; display: grid; place-items: center;
   background: radial-gradient(closest-side, #fff 76%, transparent 78%), conic-gradient(var(--orange) var(--p), #e6ebf3 0); box-shadow: var(--sh-1); }
 .lvl-ring span { font-size: 18px; font-weight: 800; color: var(--navy); }
 .access-txt { display: flex; flex-direction: column; gap: 6px; min-width: 0; }

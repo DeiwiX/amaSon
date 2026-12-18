@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { APP_MODULES, visibleModules } from '../../core/auth/app-modules';
+import { visibleModules } from '../../core/auth/app-modules';
 import { roleLabel } from '../../core/auth/auth.models';
 import { AuthService } from '../../core/auth/auth.service';
 import { Icon } from '../../shared/icon';
@@ -30,11 +30,6 @@ export class PanelPage {
   private readonly packages = inject(PackageService);
   private readonly route = inject(ActivatedRoute);
 
-  /** Opciones que ya existen en el servidor (las demás no se cuentan ni se enseñan). */
-  protected readonly total = computed(() => {
-    const active = this.auth.activeModules();
-    return APP_MODULES.filter((m) => active === null || active.includes(m.backendModule)).length;
-  });
   protected readonly today = new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
   protected readonly unread = inject(UnreadService).count;
   protected readonly fragment = toSignal(this.route.fragment, { initialValue: null });
@@ -44,10 +39,8 @@ export class PanelPage {
   );
   protected readonly modules = computed(() =>
     // Solo los módulos que el servidor tiene activos; el resto no se enseña hasta que exista.
-    visibleModules(this.auth.user(), this.auth.activeModules()).map((m) => ({ ...m, active: true, hint: 'Disponible' })),
+    visibleModules(this.auth.user(), this.auth.activeModules(), this.auth.simulatedModules()).map((m) => ({ ...m, active: true, hint: 'Disponible' })),
   );
-  /** Porcentaje de opciones del ERP a las que tiene acceso (anillo del panel). */
-  protected readonly share = computed(() => Math.round((this.modules().length / Math.max(1, this.total())) * 100));
 
   constructor() {
     effect(() => {

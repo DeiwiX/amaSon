@@ -100,6 +100,16 @@ fn esquema_respuesta(operacion: &Value, status: StatusCode) -> Option<&Value> {
 }
 
 /// true si el 200 de la operación es un fichero (`application/octet-stream`).
+/// La API para empresas (RF-147) entra con `X-Api-Key`, no con sesión: se prueba de principio a
+/// fin en `envios_api_empresas_real.rs`.
+fn usa_clave_api(operacion: &Value) -> bool {
+    operacion["security"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .any(|s| s.get("clave_api").is_some())
+}
+
 fn es_binaria(operacion: &Value) -> bool {
     operacion["responses"]["200"]["content"]
         .get("application/octet-stream")
@@ -214,6 +224,9 @@ async fn la_api_cumple_su_contrato() {
         let Some(operacion) = operaciones.get("get") else {
             continue;
         };
+        if usa_clave_api(operacion) {
+            continue;
+        }
         // El canal WebSocket (`/eventos`, 101) no responde 200 a un GET normal: se prueba de
         // principio a fin en `eventos_real.rs`.
         if operacion["responses"].get("101").is_some() {
@@ -292,6 +305,9 @@ async fn la_api_cumple_su_contrato() {
         let Some(operacion) = operaciones.get("get") else {
             continue;
         };
+        if usa_clave_api(operacion) {
+            continue;
+        }
         let parametros: Vec<&str> = operacion["parameters"]
             .as_array()
             .into_iter()
@@ -375,6 +391,9 @@ async fn la_api_cumple_su_contrato() {
         let Some(operacion) = operaciones.get("get") else {
             continue;
         };
+        if usa_clave_api(operacion) {
+            continue;
+        }
         let con_buscar = operacion["parameters"]
             .as_array()
             .into_iter()
@@ -444,6 +463,7 @@ async fn la_api_cumple_su_contrato() {
             || !operaciones
                 .as_object()
                 .is_some_and(|o| o.contains_key("get"))
+            || usa_clave_api(&operaciones["get"])
         {
             continue;
         }

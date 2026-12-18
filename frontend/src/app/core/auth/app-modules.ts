@@ -32,6 +32,16 @@ export interface AppModule {
   permission: string;
   /** Permisos «de lo suyo» que también dan acceso (p. ej. el repartidor ve sus rutas). */
   alsoWith?: string[];
+  /**
+   * Si el usuario tiene alguno de estos permisos, la opción no se enseña: es la versión «de lo suyo»
+   * de otra que ya ve completa (p. ej. «Mis documentos» frente a «Documentos»). Solo afecta a menú y panel.
+   */
+  hiddenWith?: string[];
+  /**
+   * [PROVISIONAL] La pantalla solo funciona con el módulo simulado (desarrollo y demo): con el servidor
+   * real pediría rutas que no tiene. No se enseña hasta que se adapte al servidor.
+   */
+  soloSimulado?: boolean;
   /** Código del módulo del backend que la sirve (GET /api/v1/modulos). */
   backendModule: string;
   group: 'operaciones' | 'gestion' | 'administracion';
@@ -40,9 +50,11 @@ export interface AppModule {
 }
 
 export const APP_MODULES: AppModule[] = [
-  { id: 'envios', title: 'Envíos', icon: 'truck', permission: 'envios.envios_ver', alsoWith: ['envios.mis_envios_ver'], backendModule: 'envios', group: 'operaciones' },
-  { id: 'ordenes-envio', title: 'Órdenes de envío', icon: 'truck', permission: 'envios.ordenes_ver', backendModule: 'envios', group: 'operaciones', route: '/logistica/ordenes' },
-  { id: 'rutas', title: 'Rutas', icon: 'route', permission: 'reparto.rutas_ver', alsoWith: ['reparto.mis_rutas_ver'], backendModule: 'reparto', group: 'operaciones' },
+  { id: 'ordenes-envio', title: 'Envíos', icon: 'truck', permission: 'envios.ordenes_ver', backendModule: 'envios', group: 'operaciones', route: '/logistica/ordenes' },
+  { id: 'claves-api', title: 'Claves de la API', icon: 'shield', permission: 'envios.credenciales_api_gestionar', backendModule: 'envios', group: 'operaciones', route: '/logistica/claves-api' },
+  // «Rutas» (reparto.rutas_ver) no sale hasta que tenga pantalla (PR 7 del plan de reparto, ADR-0023):
+  // sin ella llevaba a «Mi panel». Los repartidores tienen «Mi reparto».
+  // El escaneo usa /reparto/mi-ruta y /reparto/lecturas (RF-21, RF-49); DNI y firma [PROVISIONAL · PI-112].
   { id: 'escaneo', title: 'Escanear bultos', icon: 'box', permission: 'reparto.mis_entregas_registrar', backendModule: 'reparto', group: 'operaciones', route: '/reparto/escanear' },
   { id: 'flota', title: 'Flota', icon: 'van', permission: 'flota.vehiculos_ver', backendModule: 'flota', group: 'operaciones', route: '/flota' },
   { id: 'puntos', title: 'Puntos de recogida', icon: 'pin', permission: 'puntos.puntos_ver', backendModule: 'puntos', group: 'operaciones', route: '/puntos' },
@@ -50,11 +62,14 @@ export const APP_MODULES: AppModule[] = [
   { id: 'articulos', title: 'Artículos', icon: 'box', permission: 'catalogo.articulos_ver', backendModule: 'catalogo', group: 'gestion', route: '/catalogo/articulos' },
   { id: 'pedidos', title: 'Pedidos', icon: 'cart', permission: 'pedidos.pedidos_ver', alsoWith: ['pedidos.mis_pedidos_ver'], backendModule: 'pedidos', group: 'gestion', route: '/pedidos' },
   { id: 'impuestos', title: 'Impuestos', icon: 'invoice', permission: 'catalogo.impuestos_gestionar', backendModule: 'catalogo', group: 'gestion', route: '/catalogo/impuestos' },
+  { id: 'mis-envios', title: 'Mis envíos', icon: 'truck', permission: 'envios.mis_envios_contratar', backendModule: 'envios', group: 'gestion', route: '/mis-envios' },
   { id: 'marketplace', title: 'Marketplace', icon: 'bag', permission: 'marketplace.comprar', backendModule: 'marketplace', group: 'gestion', route: '/marketplace' },
+  { id: 'mis-productos', title: 'Mis productos', icon: 'box', permission: 'marketplace.mis_productos_proponer', backendModule: 'marketplace', group: 'gestion', route: '/mis-productos' },
+  { id: 'productos-clientes', title: 'Productos de clientes', icon: 'box', permission: 'marketplace.productos_publicar', backendModule: 'marketplace', group: 'gestion', route: '/marketplace/productos' },
   { id: 'compras', title: 'Compras', icon: 'bag', permission: 'compras.pedidos_ver', backendModule: 'compras', group: 'gestion', route: '/compras' },
   { id: 'facturas', title: 'Facturación', icon: 'invoice', permission: 'facturacion.facturas_ver', alsoWith: ['facturacion.mis_facturas_ver'], backendModule: 'facturacion', group: 'gestion', route: '/facturacion' },
   { id: 'documentos', title: 'Documentos', icon: 'archive', permission: 'docs.documentos_ver', backendModule: 'docs', group: 'gestion', route: '/documentos' },
-  { id: 'mis-documentos', title: 'Mis documentos', icon: 'archive', permission: 'docs.mi_zona_usar', backendModule: 'docs', group: 'gestion', route: '/mis-documentos' },
+  { id: 'mis-documentos', title: 'Mis documentos', icon: 'archive', permission: 'docs.mi_zona_usar', hiddenWith: ['docs.documentos_ver'], backendModule: 'docs', group: 'gestion', route: '/mis-documentos' },
   { id: 'clientes', title: 'Clientes', icon: 'people', permission: 'terceros.clientes_ver', backendModule: 'terceros', group: 'gestion', route: '/clientes' },
   { id: 'proveedores', title: 'Proveedores', icon: 'factory', permission: 'terceros.proveedores_ver', backendModule: 'terceros', group: 'gestion', route: '/proveedores' },
   { id: 'solicitudes', title: 'Solicitudes', icon: 'inbox', permission: 'terceros.solicitudes_ver', backendModule: 'terceros', group: 'gestion', route: '/solicitudes' },
@@ -73,15 +88,27 @@ export const GROUP_TITLES: Record<AppModule['group'], string> = {
 /** Opciones a las que el usuario tiene permiso, aunque su módulo aún no esté en el servidor. */
 export function permittedModules(user: User | null): AppModule[] {
   const perms = new Set(user?.permissions ?? []);
-  return APP_MODULES.filter((m) => perms.has(m.permission) || (m.alsoWith ?? []).some((p) => perms.has(p)));
+  return APP_MODULES.filter(
+    (m) =>
+      (perms.has(m.permission) || (m.alsoWith ?? []).some((p) => perms.has(p))) && !(m.hiddenWith ?? []).some((p) => perms.has(p)),
+  );
 }
 
 /**
- * Opciones que se enseñan: con permiso y con su módulo activo en el servidor (GET /modulos).
- * Si no se sabe qué módulos hay (`active` null), no se oculta ninguna por eso.
+ * Opciones que existen en este servidor: su módulo está activo (GET /modulos) y, si la pantalla solo
+ * funciona con el simulado, ese módulo es el simulado. Si no se sabe qué módulos hay (`active` null),
+ * no se oculta ninguna por estar inactiva.
  */
-export function visibleModules(user: User | null, active: readonly string[] | null = null): AppModule[] {
-  return permittedModules(user).filter((m) => active === null || active.includes(m.backendModule));
+export function availableModules(active: readonly string[] | null = null, simulated: readonly string[] = []): AppModule[] {
+  return APP_MODULES.filter(
+    (m) => (active === null || active.includes(m.backendModule)) && (!m.soloSimulado || simulated.includes(m.backendModule)),
+  );
+}
+
+/** Opciones que se enseñan: con permiso y disponibles en este servidor ({@link availableModules}). */
+export function visibleModules(user: User | null, active: readonly string[] | null = null, simulated: readonly string[] = []): AppModule[] {
+  const available = new Set(availableModules(active, simulated));
+  return permittedModules(user).filter((m) => available.has(m));
 }
 
 /** Usuario del listado, ya traducido para la pantalla. */

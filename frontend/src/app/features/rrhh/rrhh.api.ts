@@ -142,6 +142,8 @@ export interface FiltroEmpleados {
   departamento?: string;
   estado?: EstadoEmpleado | '';
   es_repartidor?: boolean | null;
+  /** Solo la ficha enlazada a esta cuenta. */
+  usuario_id?: string;
   buscar?: string;
 }
 
@@ -162,6 +164,37 @@ function params(f: object): HttpParams {
 }
 
 const opcional = (v: string): string | null => (v.trim() ? v.trim() : null);
+
+/** «Lucía Moreno Prieto» → nombre «Lucía» y apellidos «Moreno Prieto» (la primera palabra es el nombre). */
+export function separarNombre(completo: string): { nombre: string; apellidos: string } {
+  const partes = completo.trim().split(/\s+/).filter(Boolean);
+  return { nombre: partes[0] ?? '', apellidos: partes.slice(1).join(' ') };
+}
+
+/** Cuenta de la que se copian los datos de una ficha nueva. */
+export interface CuentaParaFicha {
+  id: string;
+  nombre: string;
+  correo: string;
+  /** Código del departamento de su rol, si tiene. */
+  departamento: string | null;
+}
+
+/**
+ * Rellena en la ficha lo que ya se sabe por la cuenta: nombre y apellidos, correo corporativo,
+ * departamento y el enlace a la cuenta. Lo que ya estaba escrito en el formulario no se pisa.
+ */
+export function rellenarDesdeCuenta(d: DatosEmpleado, c: CuentaParaFicha): DatosEmpleado {
+  const { nombre, apellidos } = separarNombre(c.nombre);
+  return {
+    ...d,
+    nombre: d.nombre.trim() || nombre,
+    apellidos: d.apellidos.trim() || apellidos,
+    email_corporativo: d.email_corporativo.trim() || c.correo,
+    departamento: c.departamento ?? d.departamento,
+    usuario_id: c.id,
+  };
+}
 
 /** Cuerpo de POST /rrhh/empleados a partir del formulario. */
 export function peticionAlta(d: DatosEmpleado): Record<string, unknown> {

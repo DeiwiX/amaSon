@@ -179,3 +179,114 @@ pub async fn escaparate(
     .await?;
     Ok((filas.into_iter().map(Into::into).collect(), total))
 }
+
+/// Datos de un artículo que vende un cliente en el Marketplace, tal como los publica
+/// administración (RF-146) **[PROPUESTA]**.
+#[derive(Debug, Clone)]
+pub struct ArticuloDeVendedor<'a> {
+    /// SKU propio. Sin él, el sistema pone `ART-000123`.
+    pub codigo: Option<&'a str>,
+    pub ean: Option<&'a str>,
+    pub nombre: &'a str,
+    pub descripcion: Option<&'a str>,
+    pub fabricante: Option<&'a str>,
+    /// Precio de venta sin impuestos, en céntimos.
+    pub precio_venta_cent: i64,
+    /// Código ISO 4217 (`EUR`).
+    pub moneda: &'a str,
+    /// Código del tipo de impuesto vigente (`IVA21`).
+    pub impuesto: &'a str,
+    pub peso_g: Option<u32>,
+    pub largo_mm: Option<u32>,
+    pub ancho_mm: Option<u32>,
+    pub alto_mm: Option<u32>,
+    /// Ficha de proveedor del vendedor: de su domicilio recoge Logística la mercancía
+    /// **[PROVISIONAL · PI-119, PI-120]**.
+    pub proveedor_id: u64,
+    /// Lo que amaSón paga al vendedor por unidad, sin impuestos, en céntimos
+    /// **[PROVISIONAL · PI-119, PI-112]**.
+    pub precio_compra_cent: i64,
+    /// Referencia del vendedor (la ficha de su propuesta, `PRP-000123`).
+    pub referencia_proveedor: Option<&'a str>,
+}
+
+/// Da de alta un artículo cuya mercancía custodia un vendedor del Marketplace: sale con origen
+/// `vendedor`, sin existencias propias (PI-16) y con el vendedor como proveedor preferente
+/// (RF-146) **[PROPUESTA]**. Devuelve su identificador y su código.
+///
+/// Comprueba los datos igual que el alta desde el catálogo (código, EAN, precio, impuesto
+/// vigente). No apunta en la auditoría: lo hace el caso de uso del Marketplace que publica.
+pub async fn crear_articulo_de_vendedor(
+    conexion: &mut MySqlConnection,
+    datos: &ArticuloDeVendedor<'_>,
+    creado_por: u64,
+) -> Resultado<(u64, String)> {
+    use crate::articulos::{MAXIMO_DESCRIPCION, duplicado, ean_opcional, impuesto_vigente};
+    use crate::dominio;
+
+    let codigo = match datos.codigo.map(str::trim).filter(|c| !c.is_empty()) {
+        Some(c) => Some(dominio::codigo_articulo(c)?),
+        None => None,
+    };
+    let ean = ean_opcional(datos.ean)?;
+    let nombre = dominio::texto("nombre", datos.nombre, 150)?;
+    let descripcion = dominio::texto_largo("descripcion", datos.descripcion, MAXIMO_DESCRIPCION)?;
+    let fabricante = dominio::texto_opcional("fabricante", datos.fabricante, 100)?;
+    let precio = dominio::precio("precio_venta", datos.precio_venta_cent)?;
+    let precio_compra = dominio::precio("precio_compra", datos.precio_compra_cent)?;
+    let moneda = dominio::moneda("moneda", datos.moneda)?;
+    let referencia =
+        dominio::texto_opcional("referencia_proveedor", datos.referencia_proveedor, 60)?;
+    let (impuesto_id, _) = impuesto_vigente(conexion, datos.impuesto).await?;
+    if let Some(campo) =
+        repo::duplicado_de_articulo(conexion, codigo.as_deref(), ean.as_deref(), None).await?
+    {
+        return Err(duplicado(campo));
+    }
+    let guardar = repo::DatosArticulo {
+        ean: ean.as_deref(),
+        nombre: &nombre,
+        descripcion: descripcion.as_deref(),
+        fabricante: fabricante.as_deref(),
+        precio_venta_cent: precio,
+        moneda: &moneda,
+        tipo_impuesto_id: impuesto_id,
+        peso_g: dominio::medida("peso_g", datos.peso_g)?,
+        largo_mm: dominio::medida("largo_mm", datos.largo_mm)?,
+        ancho_mm: dominio::medida("ancho_mm", datos.ancho_mm)?,
+        alto_mm: dominio::medida("alto_mm", datos.alto_mm)?,
+        gestiona_stock: false,
+        stock_minimo: None,
+        origen_stock: dominio::ORIGEN_VENDEDOR,
+    };
+    let (id, codigo) =
+        repo::crear_articulo(conexion, codigo.as_deref(), &guardar, creado_por).await?;
+    repo::crear_articulo_proveedor(
+        conexion,
+        id,
+        datos.proveedor_id,
+        &repo::DatosArticuloProveedor {
+            referencia_proveedor: referencia.as_deref(),
+            precio_compra_cent: precio_compra,
+            moneda: &moneda,
+            plazo_entrega_dias: None,
+            preferente: true,
+        },
+        creado_por,
+    )
+    .await?;
+    Ok((id, codigo))
+}
+
+/// Retira de la venta (baja lógica, PI-98) o vuelve a poner a la venta un artículo. Lo usa el
+/// Marketplace cuando el vendedor retira su producto o administración lo vuelve a publicar
+/// (RF-146) **[PROPUESTA]**. No apunta en la auditoría: lo hace quien llama.
+pub async fn cambiar_venta_de_articulo(
+    conexion: &mut MySqlConnection,
+    articulo_id: u64,
+    a_la_venta: bool,
+    motivo: Option<&str>,
+    actualizado_por: u64,
+) -> Resultado<()> {
+    repo::cambiar_estado_articulo(conexion, articulo_id, !a_la_venta, motivo, actualizado_por).await
+}

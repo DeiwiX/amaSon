@@ -164,6 +164,22 @@ export const routes: Routes = [
     loadComponent: () => import('./features/docs/mi-zona.page').then((m) => m.MiZonaPage),
   },
   {
+    // Mis productos del cliente (RF-146) [PROPUESTA]: propone productos para el Marketplace y sigue su revisión.
+    path: 'mis-productos',
+    title: 'Mis productos · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'marketplace.mis_productos_proponer' },
+    loadComponent: () => import('./features/marketplace/productos/mis-productos.page').then((m) => m.MisProductosPage),
+  },
+  {
+    // Productos de clientes (RF-146) [PROPUESTA]: administración los publica, rechaza o retira.
+    path: 'marketplace/productos',
+    title: 'Productos de clientes · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'marketplace.productos_publicar' },
+    loadComponent: () => import('./features/marketplace/productos/productos-revision.page').then((m) => m.ProductosRevisionPage),
+  },
+  {
     // Auditoría: qué hace cada empleado y cuándo (RF-106, PI-94). [PROVISIONAL, PI-112]
     path: 'auditoria',
     title: 'Auditoría · amaSón',
@@ -295,7 +311,7 @@ export const routes: Routes = [
   {
     // Bandeja de Logística: órdenes de envío del Marketplace (RF-143, RL2 §4). [PROPUESTA · RL2]
     path: 'logistica/ordenes',
-    title: 'Órdenes de envío · amaSón',
+    title: 'Envíos · amaSón',
     canActivate: [authGuard, permissionGuard],
     data: { permission: 'envios.ordenes_ver' },
     loadComponent: () => import('./features/logistica/ordenes.page').then((m) => m.OrdenesPage),
@@ -307,6 +323,36 @@ export const routes: Routes = [
     canActivate: [authGuard, permissionGuard],
     data: { permission: 'envios.ordenes_ver' },
     loadComponent: () => import('./features/logistica/orden.page').then((m) => m.OrdenPage),
+  },
+  // ---- Envíos directos de particulares y empresas (RF-145, PI-124) [PROPUESTA · RL2] ----
+  {
+    path: 'mis-envios',
+    title: 'Mis envíos · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'envios.mis_envios_contratar' },
+    loadComponent: () => import('./features/envios-directos/mis-envios.page').then((m) => m.MisEnviosPage),
+  },
+  {
+    path: 'mis-envios/nuevo',
+    title: 'Enviar un paquete · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'envios.mis_envios_contratar' },
+    loadComponent: () => import('./features/envios-directos/nuevo-envio.page').then((m) => m.NuevoEnvioPage),
+  },
+  {
+    path: 'mis-envios/:id',
+    title: 'Envío · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'envios.mis_envios_contratar' },
+    loadComponent: () => import('./features/envios-directos/mi-envio.page').then((m) => m.MiEnvioPage),
+  },
+  {
+    // Claves de la API para empresas (RF-147) [PROVISIONAL · PI-121, PI-123].
+    path: 'logistica/claves-api',
+    title: 'Claves de la API · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'envios.credenciales_api_gestionar' },
+    loadComponent: () => import('./features/envios-directos/claves-api.page').then((m) => m.ClavesApiPage),
   },
   // ---- Puntos de recogida (RF-58, RF-63, P-14) ----
   {

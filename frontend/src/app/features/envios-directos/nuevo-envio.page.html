@@ -1,0 +1,91 @@
+@if (!viewport.mobile()) { <app-side-nav (logout)="logout()" /> }
+<div class="content">
+  @if (!viewport.mobile()) { <app-barra-superior (salir)="logout()" /> }
+  <header>
+    <a class="back" routerLink="/mis-envios" [attr.aria-label]="t('nuevo.volver')"><app-icon name="back" [size]="20" /></a>
+    <div class="grow"><h1>{{ t('nuevo.titulo') }}</h1></div>
+  </header>
+
+  <main>
+    <form class="grid" (submit)="$event.preventDefault(); cotizacion() ? contratar() : cotizar()" novalidate>
+      <section class="card anim-fade-up" aria-labelledby="paq-h">
+        <h2 id="paq-h">{{ t('nuevo.paquete') }}</h2>
+        <div class="row">
+          <label class="field" [class.invalid]="err('tipo_paquete')">{{ t('nuevo.tipo') }}
+            <select name="tipo" (change)="tipo.set($any($event.target).value); cambio()">
+              <option value="" [selected]="!tipo()">{{ t('nuevo.elige_tipo') }}</option>
+              @for (tp of tipos(); track tp.codigo) {
+                <option [value]="tp.codigo" [selected]="tp.codigo === tipo()">{{ tp.nombre }}@if (tp.peso_max_g) { ({{ t('nuevo.hasta') }} {{ tp.peso_max_g / 1000 }} kg) }</option>
+              }
+            </select>
+            @if (err('tipo_paquete'); as e) { <span class="err">{{ e }}</span> }
+          </label>
+          <label class="field" [class.invalid]="err('peso_g')">{{ t('nuevo.peso') }}
+            <input name="peso" type="number" min="1" step="1" inputmode="numeric" [placeholder]="t('nuevo.peso_ayuda')" [value]="peso()" (input)="peso.set($any($event.target).value); cambio()">
+            @if (err('peso_g'); as e) { <span class="err">{{ e }}</span> }
+          </label>
+        </div>
+      </section>
+
+      <section class="card anim-fade-up" aria-labelledby="rec-h">
+        <h2 id="rec-h">{{ t('nuevo.recogida') }}</h2>
+        <div class="opciones" role="radiogroup">
+          <label><input type="radio" name="recogida" [checked]="!otraRecogida()" (change)="otraRecogida.set(false); cambio()"> {{ t('nuevo.recogida_ficha') }}</label>
+          <label><input type="radio" name="recogida" [checked]="otraRecogida()" (change)="otraRecogida.set(true); cambio()"> {{ t('nuevo.recogida_otra') }}</label>
+        </div>
+        @if (otraRecogida()) {
+          <div class="dir">
+            <label class="field wide">{{ t('nuevo.nombre') }}<input name="r_nombre" [value]="recogida().destinatario" (input)="setRecogida('destinatario', $any($event.target).value)"></label>
+            <label class="field wide">{{ t('nuevo.linea1') }}<input name="r_linea1" [value]="recogida().linea1" (input)="setRecogida('linea1', $any($event.target).value)"></label>
+            <label class="field wide">{{ t('nuevo.linea2') }}<input name="r_linea2" [value]="recogida().linea2 ?? ''" (input)="setRecogida('linea2', $any($event.target).value)"></label>
+            <label class="field" [class.invalid]="err('codigo_postal_origen')">{{ t('nuevo.cp') }}<input name="r_cp" inputmode="numeric" maxlength="10" [value]="recogida().codigo_postal" (input)="setRecogida('codigo_postal', $any($event.target).value)"></label>
+            <label class="field">{{ t('nuevo.localidad') }}<input name="r_localidad" [value]="recogida().localidad" (input)="setRecogida('localidad', $any($event.target).value)"></label>
+            <label class="field">{{ t('nuevo.provincia') }}<input name="r_provincia" [value]="recogida().provincia" (input)="setRecogida('provincia', $any($event.target).value)"></label>
+            <label class="field">{{ t('nuevo.telefono') }}<input name="r_tel" type="tel" [value]="recogidaTelefono()" (input)="recogidaTelefono.set($any($event.target).value)"></label>
+          </div>
+        } @else {
+          <div class="row">
+          <label class="field" [class.invalid]="err('codigo_postal_origen')">{{ t('nuevo.cp') }}
+              <input name="cp_ficha" inputmode="numeric" maxlength="10" [value]="cpFicha()" (input)="cpFicha.set($any($event.target).value); cambio()">
+            </label>
+          </div>
+        }
+      </section>
+
+      <section class="card anim-fade-up" aria-labelledby="des-h">
+        <h2 id="des-h">{{ t('nuevo.destino') }}</h2>
+        <div class="dir">
+          <label class="field wide" [class.invalid]="err('destino.destinatario')">{{ t('nuevo.nombre') }}<input name="d_nombre" [value]="destino().destinatario" (input)="setDestino('destinatario', $any($event.target).value)"></label>
+          <label class="field wide" [class.invalid]="err('destino.linea1')">{{ t('nuevo.linea1') }}<input name="d_linea1" [value]="destino().linea1" (input)="setDestino('linea1', $any($event.target).value)"></label>
+          <label class="field wide">{{ t('nuevo.linea2') }}<input name="d_linea2" [value]="destino().linea2 ?? ''" (input)="setDestino('linea2', $any($event.target).value)"></label>
+          <label class="field" [class.invalid]="err('codigo_postal_destino') || err('destino.codigo_postal')">{{ t('nuevo.cp') }}<input name="d_cp" inputmode="numeric" maxlength="10" [value]="destino().codigo_postal" (input)="setDestino('codigo_postal', $any($event.target).value)"></label>
+          <label class="field" [class.invalid]="err('destino.localidad')">{{ t('nuevo.localidad') }}<input name="d_localidad" [value]="destino().localidad" (input)="setDestino('localidad', $any($event.target).value)"></label>
+          <label class="field" [class.invalid]="err('destino.provincia')">{{ t('nuevo.provincia') }}<input name="d_provincia" [value]="destino().provincia" (input)="setDestino('provincia', $any($event.target).value)"></label>
+          <label class="field">{{ t('nuevo.pais') }}<input name="d_pais" maxlength="2" [value]="destino().pais ?? ''" (input)="setDestino('pais', $any($event.target).value.toUpperCase())"></label>
+          <label class="field">{{ t('nuevo.telefono') }}<input name="d_tel" type="tel" [value]="destinoTelefono()" (input)="destinoTelefono.set($any($event.target).value)"></label>
+          <label class="field">{{ t('nuevo.email') }}<input name="d_email" type="email" [value]="destinoEmail()" (input)="destinoEmail.set($any($event.target).value)"></label>
+        </div>
+      </section>
+
+      @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+
+      @if (cotizacion(); as c) {
+        <section class="card anim-fade-up cotizacion" aria-live="polite">
+          <dl class="totals">
+            <dt>{{ t('nuevo.precio') }}</dt><dd class="grand">{{ importe(c.precio) }}</dd>
+            <dt>{{ t('nuevo.llega') }}</dt><dd>{{ c.fecha_estimada | date: "d 'de' MMMM" }} ({{ c.dias_laborables }} {{ t('nuevo.dias') }})</dd>
+          </dl>
+          <p class="note">{{ t('nuevo.estimada_nota') }}</p>
+        </section>
+      }
+
+      <div class="submit">
+        @if (cotizacion()) {
+          <button type="submit" class="primary" [disabled]="enviando()">{{ t('nuevo.contratar') }}</button>
+        } @else {
+          <button type="submit" class="primary" [disabled]="!listoParaCotizar()">{{ t('nuevo.cotizar') }}</button>
+        }
+      </div>
+    </form>
+  </main>
+</div>

@@ -8,13 +8,14 @@
     <dl class="credentials">
       <dt>Correo</dt><dd class="mono">{{ d.email }}</dd>
       <dt>Contraseña inicial</dt><dd class="mono" id="nu-clave-hecha">{{ d.password }}</dd>
+      @if (d.ficha) { <dt>Ficha de empleado</dt><dd class="mono" id="nu-ficha-hecha">{{ d.ficha }}</dd> }
     </dl>
     <div class="row">
       <button type="button" class="primary" (click)="another()">Dar de alta otra</button>
       <button type="button" class="ghost" (click)="closed.emit()">Cerrar</button>
     </div>
   } @else {
-    <p class="note">Empleados y comercios colaboradores. Los clientes del portal se registran ellos mismos (PI-68). La ficha laboral de RR. HH. llegará con su módulo.</p>
+    <p class="note">Empleados y comercios colaboradores. Los clientes piden el alta y se acepta desde «Solicitudes» (PI-68).</p>
     @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
     <form class="row" (submit)="$event.preventDefault(); submit()" novalidate aria-label="Nueva cuenta">
       <label class="field">Nombre y apellidos
@@ -46,11 +47,63 @@
       }
       <label class="field">Contraseña inicial
         <span class="pw">
-          <input id="nu-clave" type="text" minlength="10" maxlength="128" autocomplete="off" spellcheck="false" [value]="password()" (input)="password.set($any($event.target).value)">
-          <button type="button" class="ghost" (click)="regenerate()" title="Generar otra">Otra</button>
+          <input id="nu-clave" type="text" minlength="10" maxlength="128" autocomplete="off" spellcheck="false" [value]="password()" (input)="password.set($any($event.target).value)" [disabled]="!!pendingAccount()">
+          <button type="button" class="ghost" (click)="regenerate()" title="Generar otra" [disabled]="!!pendingAccount()">Otra</button>
         </span>
       </label>
-      <button type="submit" class="primary" [disabled]="!ready()">Dar de alta</button>
+      @if (type() === 'interno') {
+        @if (canFicha()) {
+          <label class="nu-check nu-full"><input id="nu-con-ficha" type="checkbox" [checked]="withFicha()" [disabled]="!!pendingAccount()" (change)="withFicha.set($any($event.target).checked)"> {{ tr('alta_ficha.crear') }}</label>
+        } @else {
+          <p class="note nu-full">{{ tr('alta_ficha.sin_permiso') }}</p>
+        }
+      }
+      @if (fichaOn()) {
+        <fieldset class="ficha-alta nu-full" aria-labelledby="nu-ficha-h">
+          <h3 id="nu-ficha-h">Ficha de empleado</h3>
+          <p class="note">{{ tr('alta_ficha.ayuda') }}</p>
+          <div class="row">
+            <label class="field" [class.bad]="bad('documento_identidad')">DNI o NIE
+              <input id="nu-dni" type="text" maxlength="20" autocomplete="off" [value]="dni()" (input)="dni.set($any($event.target).value)">
+            </label>
+            <label class="field" [class.bad]="bad('telefono')">Teléfono
+              <input id="nu-tel" type="tel" maxlength="20" placeholder="600123456" [value]="phone()" (input)="phone.set($any($event.target).value)">
+            </label>
+            <label class="field" [class.bad]="bad('puesto')">Puesto (opcional)
+              <input id="nu-puesto" type="text" maxlength="80" [value]="job()" (input)="job.set($any($event.target).value)">
+            </label>
+          </div>
+          <div class="row">
+            <label class="field grow" [class.bad]="bad('linea1')">Calle y número
+              <input id="nu-l1" type="text" maxlength="150" [value]="street()" (input)="street.set($any($event.target).value)">
+            </label>
+            <label class="field" [class.bad]="bad('linea2')">Piso, puerta… (opcional)
+              <input id="nu-l2" type="text" maxlength="150" [value]="street2()" (input)="street2.set($any($event.target).value)">
+            </label>
+            <label class="field" [class.bad]="bad('codigo_postal')">Código postal
+              <input id="nu-cp" type="text" inputmode="numeric" maxlength="10" [value]="zip()" (input)="zip.set($any($event.target).value)">
+            </label>
+            <label class="field" [class.bad]="bad('localidad')">Localidad
+              <input id="nu-loc" type="text" maxlength="100" [value]="town()" (input)="town.set($any($event.target).value)">
+            </label>
+            <label class="field" [class.bad]="bad('provincia')">Provincia
+              <input id="nu-prov" type="text" maxlength="100" [value]="province()" (input)="province.set($any($event.target).value)">
+            </label>
+          </div>
+          <div class="row">
+            <label class="nu-check"><input id="nu-rep" type="checkbox" [checked]="driver()" (change)="driver.set($any($event.target).checked)"> Es repartidor</label>
+            @if (driver()) {
+              <label class="field" [class.bad]="bad('permiso_conducir')">Permiso de conducir
+                <input id="nu-permiso" type="text" maxlength="20" placeholder="B, C1" [value]="licence()" (input)="licence.set($any($event.target).value)">
+              </label>
+            }
+          </div>
+        </fieldset>
+      }
+      <div class="row nu-full">
+        <button type="submit" class="primary" [disabled]="!ready()">{{ pendingAccount() ? 'Crear la ficha' : 'Dar de alta' }}</button>
+        @if (pendingAccount()) { <button type="button" class="ghost" (click)="skipFicha()">Seguir sin ficha</button> }
+      </div>
     </form>
     <p class="note">Al menos 10 caracteres, sin espacios al principio ni al final. Más roles y departamentos se añaden después con «Roles».</p>
   }

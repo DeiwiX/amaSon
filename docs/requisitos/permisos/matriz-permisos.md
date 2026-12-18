@@ -14,7 +14,7 @@
 - **S** marca los permisos **sensibles** (P-05): no entran en el acceso transversal de los jefes, se conceden expresamente y cada uso queda en la auditoría.
 - Departamentos: ADM administración (incluye recursos humanos, P-18), COMP compras, VENT ventas, CONT contabilidad, LOG logística, ALM almacén.
 
-Total: 126 permisos en 16 módulos.
+Total: 130 permisos en 16 módulos.
 
 ## Identidad y acceso (`ident`)
 
@@ -223,11 +223,15 @@ Departamento responsable de los datos: Logística.
 | `envios.mis_envios_cancelar_devolver`<br>Cancelar o devolver sus propios envíos (PI-70) |  | — | — | — | — | — | — | — | — | — | Lo suyo | — |
 | `envios.ordenes_ver`<br>Consultar las órdenes de envío y su historial (RF-143, RL2 §4) |  | Todos | — | Todos | — | — | — | Su dpto. | Todos | — | — | — |
 | `envios.ordenes_gestionar`<br>Cambiar el estado de las órdenes de envío: admisión, transporte, ruteo y entrega (RF-143, RF-144) |  | Todos | — | Su dpto. | — | — | — | Su dpto. | Todos | — | — | — |
+| `envios.mis_envios_contratar`<br>Contratar y pagar sus propios envíos directos (RF-145) |  | — | — | — | — | — | — | — | — | — | Lo suyo | — |
+| `envios.credenciales_api_gestionar`<br>Emitir y revocar las claves de la API para empresas (RF-147, PI-123) | S | Todos | — | Su dpto. | — | — | — | — | — | — | — | — |
 
 - `envios.mis_envios_ver`: El cliente no registrado consulta con un código de un solo uso (PI-70, PI-71).
 - `envios.mis_envios_cancelar_devolver`: Plazos y coste pendientes de validación legal (PI-112).
 - `envios.ordenes_ver`: [PROPUESTA · RL2] Bandeja de Logística con las órdenes que llegan del Marketplace.
 - `envios.ordenes_gestionar`: [PROPUESTA · RL2] Cada cambio avisa al comprador (RF-144, PI-122).
+- `envios.mis_envios_contratar`: [PROPUESTA · RL2] Recogida y entrega a domicilio; pago simulado sin pasarela (PI-112, RNF-18).
+- `envios.credenciales_api_gestionar`: [PROPUESTA · RL2] [PROVISIONAL · PI-121, PI-123] La clave se enseña una vez; se revoca, no se borra (RNF-08).
 
 ## Flota (`flota`)
 
@@ -296,8 +300,12 @@ Departamento responsable de los datos: Ventas. [PROPUESTA · RL2] Reabre PI-09. 
 | Permiso | S | Administrador | Administrativo | Jefe de departamento | Compras | Ventas | Contabilidad | Logística | Almacén | Repartidor | Cliente | Comercio |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
 | `marketplace.comprar`<br>Confirmar compras en el Marketplace y consultar las suyas (RF-142, RF-143, RF-144) |  | — | — | — | — | — | — | — | — | — | Lo suyo | — |
+| `marketplace.mis_productos_proponer`<br>Proponer productos propios para vender en el Marketplace y seguir su revisión (RF-146) |  | — | — | — | — | — | — | — | — | — | Lo suyo | — |
+| `marketplace.productos_publicar`<br>Revisar, publicar, rechazar y retirar los productos que proponen los clientes (RF-146) |  | Todos | — | — | — | — | — | — | — | — | — | — |
 
 - `marketplace.comprar`: [PROPUESTA · RL2] Pago ficticio, sin pasarela (PI-112).
+- `marketplace.mis_productos_proponer`: [PROPUESTA] El cliente dado de alta rellena la ficha del producto; lo publica administración (18 dic 2026).
+- `marketplace.productos_publicar`: [PROPUESTA] Administración por bloque (PI-119). Al publicar, el cliente queda como proveedor del artículo [PROVISIONAL · PI-119].
 
 ## Criterios aplicados al rellenarla
 

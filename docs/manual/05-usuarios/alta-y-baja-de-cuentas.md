@@ -6,15 +6,16 @@ requisitos: [RF-04, RF-14, RNF-05]
 pi_abiertos: []
 pantallas: [usuarios]
 estado: borrador
-version_erp: "2026-12-14"
+version_erp: "2026-12-18"
 ---
 
 # Dar de alta, de baja y gestionar las cuentas del personal
 
 **Para qué sirve.** Crear la cuenta con la que un empleado nuevo (o un comercio colaborador) entra en
 el ERP, cambiar su nombre o su correo, darle una contraseña nueva si la ha olvidado y darle de baja
-cuando se va. Los **clientes del portal** no se dan de alta aquí: se registran ellos mismos (PI-68).
-La ficha laboral de recursos humanos (contrato, horario, vacaciones) todavía no está en la aplicación.
+cuando se va. Con la cuenta de un empleado se crea a la vez su **ficha de empleado** de RR. HH.
+(RF-04), para que le salga «Mi ficha» al entrar. Los **clientes** no se dan de alta aquí: piden el
+alta y se acepta desde «Solicitudes» (PI-68).
 
 **Antes de empezar.** Entra en **Usuarios y roles** (apartado «Administración»). Según tu rol (§8.1 de
 los requisitos, regla 12):
@@ -31,12 +32,22 @@ los requisitos, regla 12):
 2. Escribe el **nombre y apellidos** y el **correo con el que entrará** (el corporativo, `nombre.apellido@amason.es`).
 3. Elige la **clase de cuenta** (Empleado o Comercio colaborador), el **rol inicial** y el **departamento**.
 4. La **contraseña inicial** se genera sola; pulsa «Otra» si quieres otra distinta.
-5. Pulsa «Dar de alta».
+5. Si es un empleado y tienes permiso para crear fichas (administración), deja marcado **«Crear también
+   su ficha de empleado»** y escribe su **DNI o NIE**, su **teléfono** y su **domicilio** (el puesto es
+   opcional; si reparte, marca «Es repartidor» y escribe su permiso de conducir). El nombre, el
+   apellido, el correo y el departamento se copian solos de la cuenta, así que el nombre tiene que
+   llevar al menos un apellido y hay que elegir departamento. Si no quieres crearla todavía, desmárcalo.
+6. Pulsa «Dar de alta».
 
-   ![Formulario «Nueva cuenta» relleno](../capturas/usuarios/06-nueva-cuenta.jpg)
+   ![Formulario «Nueva cuenta» con la ficha de empleado](../capturas/usuarios/06-nueva-cuenta.jpg)
 
-6. Aparecen el correo y la contraseña inicial. **Dáselos a la persona en mano o por teléfono**, no
-   por correo. Al entrar por primera vez tendrá que poner una contraseña suya.
+7. Aparecen el correo, la contraseña inicial y el código de su ficha (`EMP-…`). **Dáselos a la
+   persona en mano o por teléfono**, no por correo. Al entrar por primera vez tendrá que poner una
+   contraseña suya.
+
+Si la cuenta se crea pero la ficha no (por ejemplo, porque la letra del DNI no cuadra), la cuenta se
+queda creada: corrige el dato marcado en rojo y pulsa «Crear la ficha», o «Seguir sin ficha» para
+crearla más tarde desde la cuenta o desde [Plantilla](../11-rrhh/plantilla.md).
 
    ![Cuenta creada, con el correo y la contraseña inicial](../capturas/usuarios/07-cuenta-creada.jpg)
 
@@ -54,6 +65,9 @@ Pulsa «Cuenta» en la fila de la persona:
   se cierran y tendrá que cambiarla al entrar (PI-69).
 - **Dar de baja**: deja de poder entrar al instante y se cierran sus sesiones. La cuenta se conserva;
   «Reactivar» la devuelve.
+- **Ficha de empleado**: enseña el código de su ficha de RR. HH. y el botón «Abrir y editar su
+  ficha», que lleva a Plantilla con ella abierta. Si no tiene ficha, «Crear su ficha» abre el alta ya
+  rellena con su nombre, su correo y su departamento. Solo lo ve quien tiene permiso sobre las fichas.
 - **Eliminar definitivamente**: solo con la cuenta ya de baja, y pide confirmarlo. Si la persona
   figura en otros registros (correos, pedidos…), el sistema no la borra y la deja de baja.
 
@@ -69,4 +83,6 @@ Tu propia cuenta no la puedes dar de baja ni restablecer desde aquí: tu contras
 | «ya existe un usuario con ese correo» | El correo ya tiene cuenta, quizá de baja | Busca la cuenta y reactívala |
 | «la contraseña debe tener al menos 10 caracteres» | Contraseña inicial demasiado corta | Pulsa «Otra» |
 | «no puede empezar ni acabar en espacio» | La contraseña inicial tiene un espacio al principio o al final, a menudo por copiar y pegar | Bórralo o pulsa «Otra» |
+| «La cuenta ya está creada, pero la ficha no se ha podido crear» | La cuenta existe; un dato de la ficha no es válido (DNI, teléfono, código postal…) | Corrige el campo en rojo y pulsa «Crear la ficha» |
+| «ya existe un empleado con ese documento de identidad» | Esa persona ya tiene ficha | Pulsa «Seguir sin ficha» y enlaza su ficha a la cuenta desde Plantilla |
 | «es el único superadministrador activo» | No puede quedarse el sistema sin superadministrador | Da antes el rol a otra persona |

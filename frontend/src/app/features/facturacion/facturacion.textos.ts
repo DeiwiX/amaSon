@@ -41,6 +41,7 @@ export const ESTADOS_PAGO: Record<EstadoPago, string> = {
   parcial: 'Cobro parcial',
   pagada: 'Pagada',
   vencida: 'Vencida',
+  reembolsada: 'Reembolsada',
   anulada: 'Anulada',
 };
 

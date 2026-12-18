@@ -1,0 +1,80 @@
+@if (!viewport.mobile()) { <app-side-nav (logout)="logout()" /> }
+<div class="content">
+  @if (!viewport.mobile()) { <app-barra-superior (salir)="logout()" /> }
+  <header>
+    <a class="back" routerLink="/mis-envios" [attr.aria-label]="t('envio.volver')"><app-icon name="back" [size]="20" /></a>
+    <div class="grow">
+      <h1>{{ t('envio.titulo') }} @if (envio(); as e) { <span class="mono">{{ e.codigo }}</span> }</h1>
+      @if (envio(); as e) { <p><span [class]="'st o-' + e.estado">{{ estadoTexto[e.estado] ?? e.estado }}</span></p> }
+    </div>
+  </header>
+
+  <main>
+    @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+    @if (aviso()) { <p class="ok" role="status">{{ aviso() }}</p> }
+
+    @if (envio(); as e) {
+      <div class="grid2">
+        <section class="card anim-fade-up" aria-labelledby="datos-h">
+          <h2 id="datos-h">{{ t('envio.datos') }}</h2>
+          <dl class="datos">
+            <dt>{{ t('envio.seguimiento') }}</dt>
+            <dd><a class="mono" [routerLink]="['/seguimiento', e.codigo]">{{ e.codigo }}</a><br><small class="note">{{ t('envio.seguimiento_ayuda') }}</small></dd>
+            <dt>{{ t('envio.paquete') }}</dt><dd>{{ nombreTipo(e.tipo_paquete) }}</dd>
+            @if (e.peso_g) { <dt>{{ t('envio.peso') }}</dt><dd>{{ e.peso_g }} g</dd> }
+            <dt>{{ t('envio.precio') }}</dt><dd>{{ importe(e.precio) }}</dd>
+            <dt>{{ t('envio.pago') }}</dt><dd>{{ e.pagado ? t('envio.pagado') : t('envio.sin_pagar') }}</dd>
+            @for (r of e.recogidas; track $index) {
+              <dt>{{ t('envio.recogida') }}</dt>
+              <dd>
+                @if (r.direccion.destinatario) { <strong>{{ r.direccion.destinatario }}</strong><br> }
+                @if (r.direccion.linea1) { {{ r.direccion.linea1 }}<br> }
+                {{ r.direccion.codigo_postal }} {{ r.direccion.localidad }}
+              </dd>
+            }
+            <dt>{{ t('envio.destino') }}</dt>
+            <dd>
+              @if (e.destino.destinatario) { <strong>{{ e.destino.destinatario }}</strong><br> }
+              @if (e.destino.linea1) { {{ e.destino.linea1 }}<br> }
+              @if (e.destino.linea2) { {{ e.destino.linea2 }}<br> }
+              {{ e.destino.codigo_postal }} {{ e.destino.localidad }}@if (e.destino.provincia) {, {{ e.destino.provincia }}}
+            </dd>
+            <dt>{{ t('envio.llega') }}</dt><dd>{{ e.plazo_entrega | date: "d 'de' MMMM y" }}</dd>
+          </dl>
+        </section>
+
+        <section class="card anim-fade-up" aria-labelledby="acc-h">
+          <h2 id="acc-h">{{ t('envio.pago') }}</h2>
+          @if (pagable()) {
+            <p class="note">{{ t('envio.sin_pagar') }}</p>
+            <div><button type="button" class="primary" [disabled]="ocupado()" (click)="pagar()">{{ t('envio.pagar') }} · {{ importe(e.precio) }}</button></div>
+          } @else {
+            <p class="note">{{ e.pagado ? t('envio.pagado') : estadoTexto[e.estado] }}</p>
+          }
+          @if (cancelable()) {
+            <h2 class="sep">{{ t('envio.cancelar') }}</h2>
+            <p class="note">{{ t('envio.cancelar_ayuda') }}</p>
+            <div class="acciones">
+              <label class="field">{{ t('envio.motivo') }}
+                <input name="motivo" maxlength="500" [value]="motivo()" (input)="motivo.set($any($event.target).value)">
+              </label>
+              <button type="button" class="ghost" [disabled]="ocupado()" (click)="cancelar()">{{ t('envio.cancelar') }}</button>
+            </div>
+          }
+        </section>
+      </div>
+
+      <section class="card anim-fade-up" aria-labelledby="hist-h">
+        <h2 id="hist-h">{{ t('envio.historial') }}</h2>
+        <ol class="historial">
+          @for (ev of historial(); track $index) {
+            <li>
+              <span [class]="'st o-' + ev.estado">{{ estadoTexto[ev.estado] ?? ev.estado }}</span>
+              <span class="cuando">{{ ev.momento | date: 'd MMM y, HH:mm' }}</span>
+            </li>
+          }
+        </ol>
+      </section>
+    }
+  </main>
+</div>

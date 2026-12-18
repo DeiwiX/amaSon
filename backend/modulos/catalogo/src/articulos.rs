@@ -29,7 +29,7 @@ use crate::{CODIGO, permiso};
 pub(crate) const ENTIDAD: &str = "catalogo_articulo";
 const ESTADO_BAJA: &str = "baja";
 /// Longitud máxima de la descripción.
-const MAXIMO_DESCRIPCION: usize = 5000;
+pub(crate) const MAXIMO_DESCRIPCION: usize = 5000;
 
 /// Datos para dar de alta un artículo.
 #[derive(Debug, Clone)]
@@ -213,7 +213,7 @@ pub struct Articulo {
     pub imagen_huella: Option<String>,
 }
 
-fn duplicado(campo: &'static str) -> ErrorNucleo {
+pub(crate) fn duplicado(campo: &'static str) -> ErrorNucleo {
     ErrorNucleo::Conflicto(match campo {
         "codigo" => "ya existe un artículo con ese código".into(),
         _ => "ya existe un artículo con ese EAN".into(),
@@ -240,7 +240,7 @@ fn para_auditoria(d: &DatosArticulo<'_>, impuesto: &str) -> Value {
 }
 
 /// Tipo de impuesto vigente por su código (id y código canónico).
-async fn impuesto_vigente(
+pub(crate) async fn impuesto_vigente(
     conexion: &mut sqlx::MySqlConnection,
     codigo: &str,
 ) -> Resultado<(u64, String)> {
@@ -263,7 +263,7 @@ fn opcion_texto(campo: &str, valor: Option<&str>, maximo: usize) -> Resultado<Op
     dominio::texto_opcional(campo, valor, maximo)
 }
 
-fn ean_opcional(valor: Option<&str>) -> Resultado<Option<String>> {
+pub(crate) fn ean_opcional(valor: Option<&str>) -> Resultado<Option<String>> {
     match valor.map(str::trim).filter(|t| !t.is_empty()) {
         Some(e) => dominio::ean(e).map(Some),
         None => Ok(None),

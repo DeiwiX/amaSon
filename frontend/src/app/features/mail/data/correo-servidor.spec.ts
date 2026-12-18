@@ -65,3 +65,34 @@ describe('Correo contra el módulo real del servidor', () => {
     expect(err.status).toBe(501);
   });
 });
+
+/**
+ * Si al arrancar no se pudo leer /modulos (el servidor aún no estaba listo), el correo no debe irse a
+ * las rutas simuladas /mail/*, que el servidor no tiene («no encontrado: ruta» en una cuenta nueva).
+ */
+describe('Correo con los módulos sin leer al arrancar', () => {
+  let ctrl: HttpTestingController;
+  let api: MailApi;
+
+  beforeEach(async () => {
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), provideApi({ production: false, apiBaseUrl: '/api/v1', mockBackend: null }), provideHttpClientTesting()],
+    });
+    ctrl = TestBed.inject(HttpTestingController);
+    ctrl.match('/api/v1/modulos').forEach((r) => r.error(new ProgressEvent('error'), { status: 0, statusText: 'Unknown Error' }));
+    await settle();
+    ctrl.match('/api/v1/ident/sesion').forEach((r) => r.flush({ codigo: 'no_autenticado' }, { status: 401, statusText: 'Unauthorized' }));
+    await settle();
+    api = TestBed.inject(MailApi);
+  });
+
+  afterEach(() => ctrl.verify());
+
+  it('pide la bandeja al módulo real y una bandeja vacía no es un error', async () => {
+    const done = firstValueFrom(api.list({ folder: 'inbox', pageSize: 20 }));
+    ctrl.expectOne((r) => r.url === '/api/v1/correo/mensajes').flush({ datos: [], pagina: 1, tam: 20, total: 0 });
+    const page = await done;
+    expect(page.total).toBe(0);
+    expect(page.items).toEqual([]);
+  });
+});

@@ -93,6 +93,8 @@ Envíos, devoluciones e incidencias;envios.mis_envios_ver;Consultar sus propios 
 Envíos, devoluciones e incidencias;envios.mis_envios_cancelar_devolver;Cancelar o devolver sus propios envíos (PI-70);;;;;;;;;;;Lo suyo;;Plazos y coste pendientes de validación legal (PI-112).
 Envíos, devoluciones e incidencias;envios.ordenes_ver;Consultar las órdenes de envío y su historial (RF-143, RL2 §4);;Todos;;Todos;;;;Su dpto.;Todos;;;;[PROPUESTA · RL2] Bandeja de Logística con las órdenes que llegan del Marketplace.
 Envíos, devoluciones e incidencias;envios.ordenes_gestionar;Cambiar el estado de las órdenes de envío: admisión, transporte, ruteo y entrega (RF-143, RF-144);;Todos;;Su dpto.;;;;Su dpto.;Todos;;;;[PROPUESTA · RL2] Cada cambio avisa al comprador (RF-144, PI-122).
+Envíos, devoluciones e incidencias;envios.mis_envios_contratar;Contratar y pagar sus propios envíos directos (RF-145);;;;;;;;;;;Lo suyo;;"[PROPUESTA · RL2] Recogida y entrega a domicilio; pago simulado sin pasarela (PI-112, RNF-18)."
+Envíos, devoluciones e incidencias;envios.credenciales_api_gestionar;Emitir y revocar las claves de la API para empresas (RF-147, PI-123);Sí;Todos;;Su dpto.;;;;;;;;;"[PROPUESTA · RL2] [PROVISIONAL · PI-121, PI-123] La clave se enseña una vez; se revoca, no se borra (RNF-08)."
 Flota;flota.vehiculos_ver;Consultar vehículos y talleres;;Todos;;Todos;;;;Su dpto.;;;;;
 Flota;flota.vehiculos_crear;Crear vehículos y talleres;;Todos;;Su dpto.;;;;Su dpto.;;;;;
 Flota;flota.vehiculos_modificar;Modificar vehículos y talleres;;Todos;;Su dpto.;;;;Su dpto.;;;;;
@@ -125,3 +127,5 @@ Albaranes, facturas y cobros;facturacion.reclamaciones_gestionar;Registrar y seg
 Albaranes, facturas y cobros;facturacion.mis_facturas_ver;Consultar y descargar sus propias facturas (RF-26);;;;;;;;;;;Lo suyo;;
 Albaranes, facturas y cobros;facturacion.mis_pagos_realizar;Pagar sus propias facturas y envíos;;;;;;;;;;;Lo suyo;;
 Marketplace;marketplace.comprar;Confirmar compras en el Marketplace y consultar las suyas (RF-142, RF-143, RF-144);;;;;;;;;;;Lo suyo;;[PROPUESTA · RL2] Pago ficticio, sin pasarela (PI-112).
+Marketplace;marketplace.mis_productos_proponer;Proponer productos propios para vender en el Marketplace y seguir su revisión (RF-146);;;;;;;;;;;Lo suyo;;"[PROPUESTA] El cliente dado de alta rellena la ficha del producto; lo publica administración (18 dic 2026)."
+Marketplace;marketplace.productos_publicar;Revisar, publicar, rechazar y retirar los productos que proponen los clientes (RF-146);;Todos;;;;;;;;;;;[PROPUESTA] Administración por bloque (PI-119). Al publicar, el cliente queda como proveedor del artículo [PROVISIONAL · PI-119].

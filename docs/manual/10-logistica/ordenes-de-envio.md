@@ -2,7 +2,7 @@
 id: logistica.ordenes-de-envio
 titulo: Gestionar las órdenes de envío del Marketplace
 roles: [Logística, Almacén, Jefe de departamento, Administración]
-requisitos: [RF-143, RF-144, RF-73, RF-75, RN-07, RN-08, RNF-01, RNF-05, RN-22]
+requisitos: [RF-143, RF-144, RF-73, RF-75, RF-51, RF-37, RN-07, RN-08, RNF-01, RNF-05, RN-22]
 pi_abiertos: [PI-112, PI-119, PI-120, PI-122]
 pantallas: [ordenes, orden]
 estado: provisional
@@ -15,7 +15,7 @@ version_erp: "2026-12-16 (demostración, datos ficticios)"
 > permitidos son provisionales hasta validarlos con Logística.
 
 **Para qué sirve.** Cada compra que se confirma en el Marketplace crea sola una **orden de envío**
-(RF-143). Desde «Órdenes de envío» Logística la ve llegar y la mueve por sus etapas: admisión,
+(RF-143). Desde «Envíos» Logística la ve llegar y la mueve por sus etapas: admisión,
 preparación, transporte, reparto y entrega. Cada cambio llega al comprador, que lo ve en «Mis pedidos»
 y en el seguimiento público (RF-144).
 
@@ -32,7 +32,7 @@ escribas la dirección a mano (RNF-05).
 
 ### Ver la bandeja
 
-1. Inicia sesión y pulsa «Órdenes de envío» en el menú de la izquierda.
+1. Inicia sesión y pulsa «Envíos» en el menú de la izquierda.
 2. Verás una **tabla como la de Excel** con una fila por orden, la que cambió más recientemente arriba:
    «Orden» (código ENV-AAAA-NNNNNN), «Pedido», «Origen» (de dónde sale la mercancía), «Destino»
    (código postal y localidad), «Plazo», «Estado» y «Último cambio».
@@ -67,6 +67,20 @@ escribas la dirección a mano (RNF-05).
    primero en el historial.
 
    ![Cambio de estado guardado](../capturas/logistica/04-cambio-guardado.jpg)
+
+### Dejar preparados los paquetes en el almacén (RF-51, ADR-0023)
+
+Una orden que sale de un almacén de amaSón se queda «En preparación» mientras Almacén la prepara.
+Cuando los paquetes estén listos para salir:
+
+9. Abre la ficha de la orden. En el recuadro **«Preparación en el almacén»** pulsa **«Marcar los
+   paquetes como preparados»**.
+10. Verás «Paquetes preparados. Entrarán en la próxima ruta de reparto.» y, en el recuadro, la fecha
+    y la hora en que se prepararon. La orden **sigue «En preparación»**: pasa a «En transporte» sola
+    cuando el reparto la mete en una ruta. Si el día ya está planificado, entra en las rutas que ya
+    están en marcha o deja una decisión pendiente a Logística.
+
+> Capturas pendientes de este apartado (se harán con datos ficticios en la próxima ronda del manual).
 
 ### Las etapas **[PROVISIONAL · PI-120]**
 

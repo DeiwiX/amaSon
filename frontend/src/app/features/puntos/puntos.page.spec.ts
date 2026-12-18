@@ -159,7 +159,8 @@ describe('Puntos de recogida (QA)', () => {
     expect(el.textContent).toContain('3 días');
     expect(el.querySelectorAll('.ficha.semana div').length).toBe(7);
     expect([...el.querySelectorAll('button')].some((b) => b.textContent?.includes('Modificar'))).toBe(false);
-    expect(TestBed.inject(AuthService).homeUrl()).toBe('/mi-punto');
+    // Al entrar, todos van a «Mi panel» (18 dic); «Mi punto» sigue en el menú.
+    expect(TestBed.inject(AuthService).homeUrl()).toBe('/panel');
   });
 
   it('«Mi punto» lista los paquetes y registra llegada y entrega con DNI y firma (RF-64, PI-45, PI-48, P-14)', async () => {

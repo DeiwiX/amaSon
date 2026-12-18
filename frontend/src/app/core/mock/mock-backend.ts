@@ -27,6 +27,7 @@ import { MockTerceros } from './mock-terceros';
 import { MockReparto } from './mock-reparto';
 import { MockEnvios } from './mock-envios';
 import { MockMarketplace } from './mock-marketplace';
+import { MockProductos } from './mock-productos';
 import { MockRepartoEscaneo } from './mock-reparto-escaneo';
 import { MockFacturacion } from './mock-facturacion';
 import { MockFlota } from './mock-flota';
@@ -86,6 +87,8 @@ export class MockBackend {
   /** Órdenes de envío de Logística y su seguimiento público (módulo `envios`). [PROPUESTA · RL2] */
   readonly envios = new MockEnvios();
   /** Escaparate y compras del Marketplace: crea el pedido y la orden de envío (módulo `marketplace`). [PROPUESTA · RL2] */
+  /** Productos que proponen los clientes y que publica administración (RF-146). [PROPUESTA] */
+  readonly productos = new MockProductos();
   readonly marketplace = new MockMarketplace(this.terceros, this.pedidos, this.envios, (codigo) => this.puntos.puntoParaEntrega(codigo));
   /** Empleados, horarios, ausencias y documentos laborales (módulo `rrhh`, con su contrato). [PROVISIONAL · PI-112] */
   readonly rrhh = new MockRrhh();
@@ -125,6 +128,7 @@ export class MockBackend {
     this.auditoria.reset();
     this.envios.reset();
     this.marketplace.reset();
+    this.productos.reset();
     this.rrhh.reset();
     this.flota.reset();
     this.almacen.reset();
@@ -252,8 +256,10 @@ export class MockBackend {
     if (ter) return ter;
     const doc = this.docs.handle(method, route, new URLSearchParams(req.params.toString()), req.body, req.headers.get('Content-Type'), actor);
     if (doc) return doc;
-    const env = this.envios.handle(method, route, new URLSearchParams(req.params.toString()), req.body, perms, user.fullName);
+    const env = this.envios.handle(method, route, new URLSearchParams(req.params.toString()), req.body, perms, user.fullName, user.id);
     if (env) return env;
+    const prd = this.productos.handle(method, route, new URLSearchParams(req.params.toString()), req.body, perms, user.id);
+    if (prd) return prd;
     const mkt = this.marketplace.handle(method, route, req.body, perms, user.id);
     if (mkt) return mkt;
     const rh = this.rrhh.handle(method, route, new URLSearchParams(req.params.toString()), req.body, actor, user.fullName);
@@ -281,6 +287,9 @@ export class MockBackend {
   handlePublic(method: string, route: string, body: unknown = null, query = new URLSearchParams()): MockResult | null {
     const mkt = this.marketplace.handlePublic(method, route, query);
     if (mkt) return mkt;
+    // Tipos de paquete y cotización de un envío directo (RF-145), sin cuenta.
+    const dir = this.envios.handlePublicDirectos(method, route, body);
+    if (dir) return dir;
     // Autorizar a otra persona a recibir el pedido (PI-51): exige el código de verificación del aviso.
     const auth = this.reparto.handlePublic(method, route, body, (numero) => MOCK_PEDIDOS[numero]);
     if (auth) return auth;

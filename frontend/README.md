@@ -170,7 +170,7 @@ frontend/
 
 | Fichero | Qué hace |
 |---|---|
-| `core/auth/auth.service.ts` | Usuario en sesión, módulos activos del servidor y `hasPermission()`. También los atajos `canUseMail()`, `canUseReparto()`, `canUsePedidos()` y `homeUrl()` (a qué pantalla va cada rol al entrar) |
+| `core/auth/auth.service.ts` | Usuario en sesión, módulos activos del servidor y `hasPermission()`. También los atajos `canUseMail()`, `canUseReparto()`, `canUsePedidos()` y `homeUrl()` (al entrar, todos van a «Mi panel» salvo que tengan que cambiar la contraseña) |
 | `core/auth/auth.guard.ts` | `authGuard` (pide sesión) y `permissionGuard('permiso' \| ['p1','p2'])` (basta con tener uno) |
 | `core/auth/auth.interceptor.ts` | Envía la cookie de sesión. Con un 401 lleva al login; con un 409 por contraseña inicial, a cambiarla |
 | `core/auth/app-modules.ts` | Catálogo de opciones del menú: permiso necesario, módulo del backend y ruta |
@@ -192,8 +192,8 @@ frontend/
 | `/proveedores` | Proveedores (los «distribuidores» del dropshipping), en la misma pantalla (`terceros.proveedores_*`) | `terceros.proveedores_ver` | RF-112, RF-114, PI-97, PI-98 |
 | `/solicitudes` | Solicitudes de colaboración: correo de remitentes no registrados y peticiones de alta; responder, aceptar (empresa cliente, proveedor o punto de recogida) y rechazar con motivo (`terceros.solicitudes_resolver`) | `terceros.solicitudes_ver` | RF-98, RN-13, RN-16, PI-89 |
 | `/correo` | Correo interno y contador de no leídos | Permisos de correo | HU-08, RF-100, RNF-12 |
-| `/reparto` | Mi reparto (repartidor) | `reparto.mis_rutas_ver` | Vista repartidor, PI-49, PI-51, PI-52 |
-| `/reparto/escanear` | Escanear bultos con lector, a mano o con la cámara; ficha del bulto y entrega con documento y firma | `reparto.mis_entregas_registrar` | RF-21, RF-25, RF-49, PI-50, PI-53; DNI y firma **[PROVISIONAL, PI-112]** |
+| `/reparto` | Mi reparto (repartidor). Con el servidor real usa `/reparto/mis-rutas`, `/reparto/rutas/{id}/iniciar` y `cerrar` y `/reparto/paradas/{id}/intentos` con la prueba de entrega (ADR-0023, RN-02). DNI y firma **[PROVISIONAL · PI-112]**; si recibe otra persona se apunta cómo consta la autorización, y el aviso al destinatario solo está en el simulado **[PROVISIONAL · PI-51]** | `reparto.mis_rutas_ver` | Vista repartidor, PI-49, PI-51, PI-52 |
+| `/reparto/escanear` | Escanear bultos con lector, a mano o con la cámara; ficha del bulto y entrega con documento y firma. Con el servidor real usa `/reparto/mi-ruta` y `/reparto/lecturas` | `reparto.mis_entregas_registrar` | RF-21, RF-25, RF-49, PI-50, PI-53; DNI y firma **[PROVISIONAL, PI-112]** |
 | `/pedidos` | Listado: gestión (todos) o cliente (los suyos) | `pedidos.pedidos_ver` o `pedidos.mis_pedidos_ver` | HU-10, HU-12, RF-26, RF-70 |
 | `/pedidos/:id` | Detalle con estados, importes y acciones | Igual que el listado | HU-11, RF-18 |
 | `/pedidos/nuevo` | Alta de pedido comercial | `pedidos.pedidos_crear` | HU-09, RF-18, RN-22 |
@@ -205,7 +205,7 @@ frontend/
 | `/mi-vehiculo` | La furgoneta que lleva ahora el repartidor y sus asignaciones en curso o previstas | `flota.mi_vehiculo_ver` | RF-36 |
 | `/almacen` | Almacén en cuatro pestañas (`?pestana=existencias\|movimientos\|alertas\|almacenes`): existencias con filtros combinables y panel lateral para registrar entradas, salidas, ajustes, devoluciones, recuentos y mermas (con ubicación opcional) y cambiar el mínimo del artículo; historial de movimientos (solo lectura); alertas de existencias bajas que se marcan como atendidas; almacenes con su dirección, baja y reactivación, y sus ubicaciones | `almacen.existencias_ver` (registrar: `almacen.movimientos_crear`; alertas y mínimo: `almacen.alertas_gestionar`; almacenes y ubicaciones: `almacen.ubicaciones_gestionar`) | RF-30, RF-31, RF-114, RF-117, PI-17, PI-18, PI-19, PI-22, PI-100 |
 | `/puntos` | Puntos de recogida con filtros (`?buscar=`); ficha con datos, condiciones, horario por turnos y cuenta del comercio; activar o desactivar, baja, reactivación y eliminación con confirmación. El alta sale de «Solicitudes» (RN-13) | `puntos.puntos_ver` (cada acción con su permiso) | RF-58, RF-17, RN-13, PI-43 a PI-47 |
-| `/mi-punto` | Lo que ve el comercio de su punto: estado, horario y condiciones, sin editar, y sus paquetes (ocupación, «Ha llegado» por número o en la fila, entrega con nombre, DNI/NIE y firma, plazo de custodia vencido). Es su pantalla de inicio | `puntos.mi_punto_gestionar` | P-14, RF-64, PI-45, PI-48; **[PROVISIONAL · PI-112]** |
+| `/mi-punto` | Lo que ve el comercio de su punto: estado, horario y condiciones, sin editar, y sus paquetes (ocupación, «Ha llegado» por número o en la fila, entrega con nombre, DNI/NIE y firma, plazo de custodia vencido) | `puntos.mi_punto_gestionar` | P-14, RF-64, PI-45, PI-48; **[PROVISIONAL · PI-112]** |
 | `/puntos-disponibles` | Pública, sin sesión: puntos de alta y activos por código postal o localidad, con horario. `<app-selector-punto>` es también el que usa `/marketplace/confirmar` para recoger en un punto | — | RF-63 [PROPUESTA] |
 | `/facturacion` | Facturas con ficha (líneas, albaranes, cobros), PDF, cobro de lo pendiente, rectificativa y cierre de periodos vencidos; pestañas `?pestana=facturas\|albaranes\|cobros\|iva`. El cliente ve «Mis facturas» con PDF y pago de prueba | `facturacion.facturas_ver` o `facturacion.mis_facturas_ver` (cada acción con su permiso) | RF-07, RF-123, PI-66, PI-102 a PI-104 |
 | `/compras`, `/compras/nuevo`, `/compras/:id` | Compras a proveedores: listado con filtros, alta de borrador, ficha con enviar, confirmar, cancelar, reactivar y eliminar, registro de lo que llega con el albarán del proveedor y «Revisar pedidos sin existencias» (pedido automático) | `compras.pedidos_ver` (cada acción con su permiso) | HU-49, RF-113, RF-114, PI-16, PI-99; **[PROVISIONAL · PI-113, PI-120, D-01, D-02]** |
@@ -256,7 +256,7 @@ frontend/
 - **Real contra el servidor:** también clientes y proveedores (módulo `terceros`), salvo en la demo mientras los pedidos sean simulados (ver `docs/INTEGRACION.md`).
 - **Contrato tomado del backend, pero simulado** porque el servidor arrancado aún no tiene el módulo: **pedidos**, junto con el catálogo de artículos.
 - **Real contra el servidor [PROPUESTA · RL2]:** Marketplace (módulo `marketplace`), bandeja de Logística y seguimiento público por número de pedido (módulo `envios`, `GET /api/v1/envios/seguimiento/{numero}`); en la demo se simulan con `core/mock/mock-marketplace.ts` y `core/mock/mock-envios.ts`. El mapa en directo y la autorización a otra persona siguen solo en el simulado.
-- **[PROPUESTA], simulado:** correo interno; reparto, escaneo de bultos y autorización a otra persona (PI-49, PI-51, PI-52, `/reparto/mi-ruta` y `/reparto/lecturas`).
+- **[PROPUESTA], simulado:** correo interno; aviso al destinatario y autorización a otra persona desde su seguimiento (PI-49, PI-51). Reparto y escaneo de bultos ya usan el servidor real (`/reparto/mi-ruta`, `/reparto/lecturas`).
   - El correo simulado tiene un buzón por cuenta, como el módulo `correo` del servidor: lo que se envía queda en «Enviados» del remitente y llega a «Recibidos» de cada destinatario. Solo Ernesto Cazzo empieza con correos de ejemplo. Vive en memoria: se pierde al cerrar la aplicación o recargar la página.
 - **PROVISIONAL:**
   - Los estados del pedido dependen de **PI-12**. El detalle todavía no muestra la fecha de cada cambio de estado.

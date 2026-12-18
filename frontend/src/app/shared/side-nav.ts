@@ -1,6 +1,6 @@
 import { afterNextRender, ChangeDetectionStrategy, Component, computed, effect, ElementRef, inject, input, output, signal, viewChild } from '@angular/core';
 import { IsActiveMatchOptions, RouterLink, RouterLinkActive } from '@angular/router';
-import { APP_MODULES, GROUP_TITLES, visibleModules } from '../core/auth/app-modules';
+import { GROUP_TITLES, visibleModules } from '../core/auth/app-modules';
 import { roleLabel } from '../core/auth/auth.models';
 import { AuthService } from '../core/auth/auth.service';
 import { UnreadService } from '../features/mail/data/unread.service';
@@ -61,16 +61,10 @@ export class SideNav {
   protected readonly exactWithFragment: IsActiveMatchOptions = { paths: 'exact', queryParams: 'exact', fragment: 'exact', matrixParams: 'ignored' };
 
   protected readonly groups = computed(() => {
-    const mods = visibleModules(this.auth.user(), this.auth.activeModules());
+    const mods = visibleModules(this.auth.user(), this.auth.activeModules(), this.auth.simulatedModules());
     return (Object.keys(GROUP_TITLES) as (keyof typeof GROUP_TITLES)[])
       .map((id) => ({ id, title: GROUP_TITLES[id], items: mods.filter((m) => m.group === id) }))
       .filter((g) => g.items.length);
-  });
-  /** Opciones de módulos ya activos que su rol no tiene concedidas. */
-  protected readonly hidden = computed(() => {
-    const active = this.auth.activeModules();
-    const available = APP_MODULES.filter((m) => active === null || active.includes(m.backendModule)).length;
-    return available - visibleModules(this.auth.user(), active).length;
   });
   protected readonly roleNames = computed(() => (this.auth.user()?.roleAssignments ?? []).map(roleLabel));
   protected readonly roleText = computed(() => this.roleNames().join(', '));

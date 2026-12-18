@@ -32,7 +32,10 @@ function fetchFalso(vivos: string[], fichero: string[] | null = [EQUIPO, IP]) {
 }
 
 describe('servidor de los ejecutables conectados (ADR-0014, ADR-0016)', () => {
-  beforeEach(() => localStorage.clear());
+  beforeEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+  });
   afterEach(() => vi.unstubAllGlobals());
 
   it('normaliza la dirección escrita a mano', () => {
@@ -188,6 +191,8 @@ describe('servidor de los ejecutables conectados (ADR-0014, ADR-0016)', () => {
         correo: 'ana@amason.es',
         contrasena: 'una-clave-larga',
         tipo: 'aplicacion',
+        mantener: false,
+        equipo: expect.any(String),
       });
       expect(post.request.withCredentials).toBe(false);
       post.flush({
@@ -208,12 +213,38 @@ describe('servidor de los ejecutables conectados (ADR-0014, ADR-0016)', () => {
       });
       await done;
       expect(leerToken()).toBe('tok-123');
+      // Sin «Mantener la sesión iniciada», solo mientras la app sigue abierta (RF-152).
+      expect(sessionStorage.getItem('amason.token')).toBe('tok-123');
+      expect(localStorage.getItem('amason.token')).toBeNull();
 
       auth.logout().subscribe();
       ctrl
         .expectOne({ method: 'DELETE', url: `${api}/ident/sesion` })
         .flush(null, { status: 204, statusText: 'No Content' });
       expect(leerToken()).toBeNull();
+    });
+
+    it('con «Mantener la sesión iniciada» guarda el token en el equipo y manda siempre el mismo equipo', async () => {
+      const auth = TestBed.inject(AuthService);
+      const sesion = { usuario: { id: '9', nombre_visible: 'Ana' }, correo: 'ana@amason.es', es_superadministrador: false, debe_cambiar_contrasena: false, roles: [], permisos: [] };
+      const done = firstValueFrom(auth.login({ email: 'ana@amason.es', password: 'una-clave-larga', keep: true }));
+      const post = ctrl.expectOne({ method: 'POST', url: `${api}/ident/sesion` });
+      expect(post.request.body.mantener).toBe(true);
+      const equipo = post.request.body.equipo as string;
+      expect(equipo.length).toBeGreaterThanOrEqual(16);
+      post.flush({ usuario: sesion.usuario, debe_cambiar_contrasena: false, expira_en: '2027-01-14T08:00:00Z', token: 'tok-456', sesion });
+      await done;
+      expect(localStorage.getItem('amason.token')).toBe('tok-456');
+      expect(sessionStorage.getItem('amason.token')).toBeNull();
+
+      // El identificador del equipo no cambia de un inicio de sesión a otro.
+      const otra = firstValueFrom(auth.login({ email: 'ana@amason.es', password: 'una-clave-larga' }));
+      const post2 = ctrl.expectOne({ method: 'POST', url: `${api}/ident/sesion` });
+      expect(post2.request.body.equipo).toBe(equipo);
+      post2.flush({ usuario: sesion.usuario, debe_cambiar_contrasena: false, expira_en: '2027-01-14T08:00:00Z', token: 'tok-789', sesion });
+      await otra;
+      expect(localStorage.getItem('amason.token')).toBeNull();
+      expect(sessionStorage.getItem('amason.token')).toBe('tok-789');
     });
 
     it('si el inicio de sesión ya trae roles y permisos, no los vuelve a pedir', async () => {

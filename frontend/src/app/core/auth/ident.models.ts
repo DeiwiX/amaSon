@@ -9,6 +9,10 @@ export interface PeticionSesion {
   contrasena: string;
   /** `web`: sesión en cookie HttpOnly (amason_sesion). `aplicacion`: token (ejecutables conectados, ADR-0014). */
   tipo?: 'web' | 'aplicacion';
+  /** «Mantener la sesión iniciada» (RF-152): en web, la cookie sobrevive al cierre del navegador. */
+  mantener?: boolean;
+  /** Identificador al azar de este equipo: volver a entrar desde él sustituye la sesión anterior (RF-151). */
+  equipo?: string;
 }
 
 export interface UsuarioSesion {

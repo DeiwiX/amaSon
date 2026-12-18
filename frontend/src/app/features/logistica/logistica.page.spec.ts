@@ -71,7 +71,7 @@ describe('Bandeja de Logística (QA)', () => {
   describe('bandeja', () => {
     it('lista las órdenes con pedido, destino y estado, la más reciente primero', async () => {
       const el = await abrir('/logistica/ordenes');
-      expect(el.querySelector('h1')?.textContent).toContain('Órdenes de envío');
+      expect(el.querySelector('h1')?.textContent).toContain('Envíos');
       expect(el.querySelector('h2')?.textContent).toContain('3 órdenes');
       const f = filas(el);
       expect(f.length).toBe(3);
@@ -204,6 +204,30 @@ describe('Bandeja de Logística (QA)', () => {
       const el = harness.routeNativeElement as HTMLElement;
       expect(el.querySelector('form.cambio')).toBeNull();
       expect(el.textContent).toContain('La orden está cerrada');
+    });
+
+    it('Almacén marca los paquetes como preparados y la orden sigue en preparación (RF-51, ADR-0023)', async () => {
+      const el = await abrir('/logistica/ordenes/3');
+      boton(el, 'Marcar los paquetes como preparados').click();
+      await estable();
+      expect(el.querySelector('[role="status"]')?.textContent).toContain('Paquetes preparados');
+      expect(el.textContent).toContain('Paquetes preparados el');
+      expect(el.querySelector('header .st')?.textContent).toContain('En preparación');
+      // Dos veces no (409); una orden que no está en preparación, tampoco.
+      const api = TestBed.inject(EnviosApi);
+      await expect(firstValueFrom(api.marcarPreparada('3'))).rejects.toMatchObject({ status: 409 });
+      await expect(firstValueFrom(api.marcarPreparada('2'))).rejects.toMatchObject({ status: 409 });
+    });
+
+    it('el cliente cancela el envío de su pedido; Logística no puede usar esa ruta (RF-74)', async () => {
+      await entrar();
+      const api = TestBed.inject(EnviosApi);
+      await expect(firstValueFrom(api.cancelarMiEnvio('3', null))).rejects.toMatchObject({ status: 403 });
+      await entrar('cliente@ejemplo.test');
+      const r = await firstValueFrom(api.cancelarMiEnvio('2', 'Ya no lo necesito'));
+      expect(r).toMatchObject({ pedido_codigo: 'PED-2017', anterior: 'en_reparto', durante_reparto: true });
+      // Ya cancelado: no se cancela otra vez (409).
+      await expect(firstValueFrom(api.cancelarMiEnvio('2', null))).rejects.toMatchObject({ status: 409 });
     });
 
     it('una orden que no existe muestra el aviso del servidor', async () => {

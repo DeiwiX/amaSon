@@ -43,6 +43,8 @@ pub fn rutas() -> Router<EstadoApp> {
         .route("/rutas/{id}/cerrar", post(cerrar_ruta))
         .route("/paradas/{id}/intentos", post(registrar_intento))
         .route("/mis-rutas", get(mis_rutas))
+        .route("/mi-ruta", get(hoja_bultos))
+        .route("/lecturas", post(registrar_lectura))
         .route("/seguimiento/{numero}", get(seguimiento))
         .route("/rutas/{id}/paradas", post(anadir_parada))
         .route("/paradas/{id}", patch(mover_parada))
@@ -550,10 +552,42 @@ pub async fn cerrar_ruta(
 /// Intento de entrega o recogida.
 #[derive(Debug, Clone, Deserialize, ToSchema)]
 pub struct IntentoApi {
-    /// `entregado`, `ausente`, `rechazado`, `direccion_erronea` u `otro`.
+    /// `entregado`, `ausente`, `rechazado`, `sin_firma`, `direccion_erronea` u `otro`.
     pub resultado: String,
-    /// Hasta 255 caracteres.
+    /// Hasta 255 caracteres; obligatorias con `sin_firma` (PI-53).
     pub observaciones: Option<String>,
+    /// Obligatoria en una entrega hecha (`entregado` en una parada de entrega, RN-02).
+    pub prueba: Option<PruebaEntregaApi>,
+}
+
+/// Prueba de entrega: quién recibe, su documento y su firma (RN-02, PI-48, PI-51, PI-52).
+/// **[PROVISIONAL · PI-112]** Pendiente de validación legal: el servidor guarda el documento solo
+/// enmascarado y la firma como documento; nunca devuelve el número completo.
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+pub struct PruebaEntregaApi {
+    /// Nombre de quien recibe (de 2 a 150 caracteres).
+    pub nombre: String,
+    pub es_destinatario: bool,
+    /// Obligatoria si recibe otra persona: cómo consta la autorización (PI-51).
+    pub autorizacion: Option<String>,
+    /// `dni`, `nie` o `pasaporte`.
+    pub documento_tipo: String,
+    pub documento_numero: String,
+    /// Firma en PNG: `data:image/png;base64,...` (hasta unos 512 KiB).
+    pub firma: String,
+}
+
+impl PruebaEntregaApi {
+    fn datos(&self) -> reparto::rutas::DatosPrueba<'_> {
+        reparto::rutas::DatosPrueba {
+            receptor_nombre: &self.nombre,
+            es_destinatario: self.es_destinatario,
+            autorizacion: self.autorizacion.as_deref(),
+            documento_tipo: &self.documento_tipo,
+            documento_numero: &self.documento_numero,
+            firma: &self.firma,
+        }
+    }
 }
 
 /// Registra el intento en una parada (permiso `reparto.rutas_modificar`, o el repartidor de la
@@ -571,7 +605,7 @@ pub struct IntentoApi {
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 404, description = "No existe", body = crate::error::Problema),
         (status = 409, description = "La ruta no está en curso o la parada no está pendiente", body = crate::error::Problema),
-        (status = 422, description = "Resultado no válido", body = crate::error::Problema)
+        (status = 422, description = "Resultado no válido o falta la prueba de la entrega", body = crate::error::Problema)
     )
 )]
 pub async fn registrar_intento(
@@ -588,6 +622,8 @@ pub async fn registrar_intento(
             id,
             &c.resultado,
             c.observaciones.as_deref(),
+            c.prueba.as_ref().map(PruebaEntregaApi::datos).as_ref(),
+            &crate::docs::almacen(),
         )
         .await?;
     Ok(Json(ruta.into()))
@@ -613,6 +649,184 @@ pub async fn mis_rutas(
     actual.exigir_contrasena_cambiada()?;
     let rutas = servicio(&estado).mis_rutas(&actual.sesion.sujeto).await?;
     Ok(Json(rutas.into_iter().map(Into::into).collect()))
+}
+
+// ---------------------------------------------------------------------------------------------
+// Escaneo de bultos del repartidor
+// ---------------------------------------------------------------------------------------------
+
+/// Bulto de la hoja de ruta.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct BultoRutaApi {
+    pub codigo_qr: String,
+    /// Código de la orden de envío.
+    pub envio: String,
+    /// `preparado`, `en_reparto`, `recibido`, `problema`, `registrado`, `devuelto_almacen` o
+    /// `cancelado` (`envios_estado`).
+    pub estado: String,
+    /// `entregar` o `recoger`.
+    pub accion: String,
+    pub intentos: u8,
+}
+
+/// Parada de la hoja de ruta por bultos.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct ParadaBultosApi {
+    pub orden: u16,
+    /// `entrega`, `recogida` o `recogida_devolucion`.
+    pub tipo: String,
+    pub destinatario: String,
+    pub direccion: String,
+    pub bultos: Vec<BultoRutaApi>,
+}
+
+/// Hoja de ruta del día por bultos (RF-49).
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct MiRutaApi {
+    pub id: String,
+    #[schema(value_type = String, format = Date)]
+    pub fecha: NaiveDate,
+    /// Matrícula de la furgoneta, o `—`.
+    pub vehiculo: String,
+    /// `planificada`, `en_curso`, `finalizada`.
+    pub estado: String,
+    pub paradas: Vec<ParadaBultosApi>,
+}
+
+impl From<reparto::bultos::HojaBultos> for MiRutaApi {
+    fn from(h: reparto::bultos::HojaBultos) -> Self {
+        Self {
+            id: h.id.to_string(),
+            fecha: h.fecha,
+            vehiculo: h.vehiculo,
+            estado: h.estado,
+            paradas: h
+                .paradas
+                .into_iter()
+                .map(|p| ParadaBultosApi {
+                    orden: p.orden,
+                    tipo: p.tipo,
+                    destinatario: p.destinatario,
+                    direccion: p.direccion,
+                    bultos: p
+                        .bultos
+                        .into_iter()
+                        .map(|b| BultoRutaApi {
+                            codigo_qr: b.codigo_qr,
+                            envio: b.envio,
+                            estado: b.estado.into(),
+                            accion: b.accion,
+                            intentos: b.intentos,
+                        })
+                        .collect(),
+                })
+                .collect(),
+        }
+    }
+}
+
+/// Hoja de ruta por bultos del repartidor de la cuenta: la ruta en curso, la de hoy o la próxima
+/// (permiso `reparto.mis_rutas_ver`).
+#[utoipa::path(
+    get,
+    path = "/api/v1/reparto/mi-ruta",
+    tag = "reparto",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    responses(
+        (status = 200, description = "Hoja de ruta", body = MiRutaApi),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "Hoy no tiene ruta o la cuenta no está enlazada a una ficha", body = crate::error::Problema)
+    )
+)]
+pub async fn hoja_bultos(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+) -> Result<Json<MiRutaApi>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let hoja = servicio(&estado).hoja_bultos(&actual.sesion.sujeto).await?;
+    Ok(Json(hoja.into()))
+}
+
+/// Lectura del QR de un bulto.
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+pub struct LecturaApi {
+    pub codigo_qr: String,
+    /// `cargar`, `entregar`, `no_entregado`, `recoger` o `devolver_almacen`.
+    pub accion: String,
+    /// Con `no_entregado`: `ausente`, `rechazado`, `sin_firma`, `direccion_erronea` u `otro`.
+    pub resultado: Option<String>,
+    /// Con `entregar`: quién recibe, su documento y su firma (RN-02).
+    pub receptor: Option<PruebaEntregaApi>,
+    /// Hasta 255 caracteres; obligatorias con `sin_firma` (PI-53).
+    pub observaciones: Option<String>,
+}
+
+/// Resultado de la lectura.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct RespuestaLecturaApi {
+    pub codigo_qr: String,
+    pub envio: String,
+    pub estado: String,
+    #[schema(value_type = String, format = DateTime)]
+    pub momento: DateTime<Utc>,
+    /// Número de intento, si la lectura lo es (máximo 2, PI-50).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub intento: Option<u8>,
+    /// Aviso para el repartidor.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub aviso: Option<String>,
+    /// Documento del receptor, enmascarado (`DNI ****678Z`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub documento: Option<String>,
+}
+
+/// Registra la lectura del QR de un bulto de la ruta de hoy (permiso
+/// `reparto.mis_entregas_registrar`): cargar, entregar con la prueba, intento fallido, recoger o
+/// vuelta al almacén (RF-21, RF-25, RN-02).
+#[utoipa::path(
+    post,
+    path = "/api/v1/reparto/lecturas",
+    tag = "reparto",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    request_body = LecturaApi,
+    responses(
+        (status = 200, description = "Lectura registrada", body = RespuestaLecturaApi),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "El bulto no existe o no va en su ruta de hoy", body = crate::error::Problema),
+        (status = 409, description = "La acción no toca en el estado del bulto o la ruta no está en curso", body = crate::error::Problema),
+        (status = 422, description = "Faltan datos o no son válidos", body = crate::error::Problema)
+    )
+)]
+pub async fn registrar_lectura(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Cuerpo(c): Cuerpo<LecturaApi>,
+) -> Result<Json<RespuestaLecturaApi>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let l = servicio(&estado)
+        .registrar_lectura(
+            &actual.sesion.sujeto,
+            &reparto::bultos::DatosLectura {
+                codigo_qr: &c.codigo_qr,
+                accion: &c.accion,
+                resultado: c.resultado.as_deref(),
+                receptor: c.receptor.as_ref().map(PruebaEntregaApi::datos),
+                observaciones: c.observaciones.as_deref(),
+            },
+            &crate::docs::almacen(),
+        )
+        .await?;
+    Ok(Json(RespuestaLecturaApi {
+        codigo_qr: l.codigo_qr,
+        envio: l.envio,
+        estado: l.estado.into(),
+        momento: l.momento,
+        intento: l.intento,
+        aviso: l.aviso,
+        documento: l.documento,
+    }))
 }
 
 /// Seguimiento del envío para su comprador con sesión: sin posición (D-05).
