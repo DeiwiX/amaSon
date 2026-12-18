@@ -74,6 +74,11 @@ impl Modulo for ModuloAlmacen {
                     modulo: "catalogo",
                     version_minima: Version::new(0, 1, 0),
                 },
+                // Avisos de existencias bajas (RF-117, PI-100).
+                Dependencia {
+                    modulo: "notif",
+                    version_minima: Version::new(0, 1, 0),
+                },
             ],
             permisos: vec![
                 Permiso::new(
@@ -114,6 +119,7 @@ mod pruebas {
         registro
             .registrar(terceros::ModuloTerceros)
             .expect("dependencia");
+        registro.registrar(notif::ModuloNotif).expect("dependencia");
         registro
             .registrar(::catalogo::ModuloCatalogo)
             .expect("dependencia");
@@ -123,11 +129,12 @@ mod pruebas {
                 "ident".to_string(),
                 "docs".to_string(),
                 "terceros".to_string(),
+                "notif".to_string(),
                 "catalogo".to_string(),
                 CODIGO.to_string(),
             ])
             .expect("dependencias y permisos bien formados");
-        assert_eq!(activos.len(), 5);
+        assert_eq!(activos.len(), 6);
         let declarados: Vec<&str> = ModuloAlmacen
             .descriptor()
             .permisos

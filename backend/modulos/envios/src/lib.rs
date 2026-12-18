@@ -188,6 +188,7 @@ mod pruebas {
         registro
             .registrar(puntos::ModuloPuntos)
             .expect("dependencia");
+        registro.registrar(notif::ModuloNotif).expect("dependencia");
         registro
             .registrar(::catalogo::ModuloCatalogo)
             .expect("dependencia");
@@ -204,6 +205,7 @@ mod pruebas {
                 "ident".to_string(),
                 "docs".to_string(),
                 "terceros".to_string(),
+                "notif".to_string(),
                 "puntos".to_string(),
                 "catalogo".to_string(),
                 "almacen".to_string(),

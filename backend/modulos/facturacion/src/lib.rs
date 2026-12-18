@@ -160,6 +160,7 @@ mod pruebas {
         registro
             .registrar(puntos::ModuloPuntos)
             .expect("dependencia");
+        registro.registrar(notif::ModuloNotif).expect("dependencia");
         registro
             .registrar(::catalogo::ModuloCatalogo)
             .expect("dependencia");

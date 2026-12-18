@@ -34,6 +34,7 @@ async fn migra_y_siembra_permisos_y_concesiones() {
     registro
         .registrar(puntos::ModuloPuntos)
         .expect("dependencia");
+    registro.registrar(notif::ModuloNotif).expect("dependencia");
     registro
         .registrar(catalogo::ModuloCatalogo)
         .expect("dependencia");
@@ -53,6 +54,7 @@ async fn migra_y_siembra_permisos_y_concesiones() {
         "notif",
         "terceros",
         "puntos",
+        "notif",
         "catalogo",
         "almacen",
         "pedidos",

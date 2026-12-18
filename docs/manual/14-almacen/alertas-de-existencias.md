@@ -6,7 +6,7 @@ requisitos: [RF-117, PI-100, RNF-05]
 pi_abiertos: []
 pantallas: [almacen]
 estado: borrador
-version_erp: "2026-12-17"
+version_erp: "2026-12-18"
 ---
 
 # Atender las alertas de existencias bajas y cambiar el mínimo
@@ -43,5 +43,6 @@ sin que nadie lo vea.
 
 ## Preguntas frecuentes
 
-**¿Me llega un aviso cuando salta una alerta?** Todavía no: de momento se ve en esta pantalla. El
-aviso a los departamentos llegará con la campana de avisos.
+**¿Me llega un aviso cuando salta una alerta?** Sí: cuando se abre una alerta, quien puede atenderla
+en el departamento de almacén recibe un aviso en la campana. Solo uno por alerta, aunque el artículo
+siga bajando.

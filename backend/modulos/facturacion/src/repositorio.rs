@@ -427,9 +427,10 @@ pub async fn crear_lineas_albaran(
     conexion: &mut MySqlConnection,
     albaran_id: u64,
     lineas: &[(u64, u32)],
-) -> Resultado<()> {
+) -> Resultado<Vec<u64>> {
+    let mut ids = Vec::with_capacity(lineas.len());
     for (pedido_linea_id, cantidad) in lineas {
-        sqlx::query(
+        let r = sqlx::query(
             "INSERT INTO facturacion_albaran_linea (albaran_id, pedido_linea_id, cantidad) \
              VALUES (?, ?, ?)",
         )
@@ -438,8 +439,9 @@ pub async fn crear_lineas_albaran(
         .bind(cantidad)
         .execute(&mut *conexion)
         .await?;
+        ids.push(r.last_insert_id());
     }
-    Ok(())
+    Ok(ids)
 }
 
 /// Un albarán por su identificador; con `bloquear`, la fila queda bloqueada.
