@@ -20,7 +20,7 @@ estás.
 ## Pasos
 
 1. Arriba tienes la **barra superior**. A la izquierda, los atajos de la pantalla en la que estás. Por
-   ejemplo, en «Pedidos» salen «Nuevo pedido», «Clientes», «Órdenes de envío» y «Seguir un pedido». A la
+   ejemplo, en «Pedidos» salen «Nuevo pedido», «Clientes», «Envíos» y «Seguir un pedido». A la
    derecha, «Mi panel», tu nombre y «Cerrar sesión».
 
    ![Barra superior en la pantalla de pedidos](../capturas/introduccion/barra-superior.jpg)

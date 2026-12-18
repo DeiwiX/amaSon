@@ -71,7 +71,7 @@ describe('Bandeja de Logística (QA)', () => {
   describe('bandeja', () => {
     it('lista las órdenes con pedido, destino y estado, la más reciente primero', async () => {
       const el = await abrir('/logistica/ordenes');
-      expect(el.querySelector('h1')?.textContent).toContain('Órdenes de envío');
+      expect(el.querySelector('h1')?.textContent).toContain('Envíos');
       expect(el.querySelector('h2')?.textContent).toContain('3 órdenes');
       const f = filas(el);
       expect(f.length).toBe(3);
