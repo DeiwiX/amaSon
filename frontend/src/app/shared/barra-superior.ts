@@ -36,13 +36,13 @@ const A = {
   correo: { clave: 'barra.correo', ruta: '/correo', icono: 'mail', permisos: ['correo.mi_buzon_usar'], modulo: 'correo' },
   usuarios: { clave: 'barra.usuarios', ruta: '/panel/usuarios', icono: 'shield', permisos: ['ident.usuarios_ver'], modulo: 'ident' },
   auditoria: { clave: 'barra.auditoria', ruta: '/auditoria', icono: 'eye', permisos: ['ident.auditoria_ver'], modulo: 'ident' },
-  miReparto: { clave: 'barra.mi_reparto', ruta: '/reparto', icono: 'route', permisos: ['reparto.mis_rutas_ver'], modulo: 'reparto', soloSimulado: true },
+  miReparto: { clave: 'barra.mi_reparto', ruta: '/reparto', icono: 'route', permisos: ['reparto.mis_rutas_ver'], modulo: 'reparto' },
   plantilla: { clave: 'barra.plantilla', ruta: '/plantilla', icono: 'badge', permisos: ['rrhh.empleados_ver', 'rrhh.horarios_ver', 'rrhh.ausencias_ver'], modulo: 'rrhh' },
   miFicha: { clave: 'barra.mi_ficha', ruta: '/mi-ficha', icono: 'badge', permisos: ['rrhh.mi_ficha_ver'], modulo: 'rrhh' },
   flota: { clave: 'barra.flota', ruta: '/flota', icono: 'van', permisos: ['flota.vehiculos_ver'], modulo: 'flota' },
   miVehiculo: { clave: 'barra.mi_vehiculo', ruta: '/mi-vehiculo', icono: 'van', permisos: ['flota.mi_vehiculo_ver'], modulo: 'flota' },
   puntos: { clave: 'barra.puntos', ruta: '/puntos', icono: 'pin', permisos: ['puntos.puntos_ver'], modulo: 'puntos' },
-  escanear: { clave: 'barra.escanear', ruta: '/reparto/escanear', icono: 'box', permisos: ['reparto.mis_entregas_registrar'], modulo: 'reparto', soloSimulado: true },
+  escanear: { clave: 'barra.escanear', ruta: '/reparto/escanear', icono: 'box', permisos: ['reparto.mis_entregas_registrar'], modulo: 'reparto' },
 } satisfies Record<string, Atajo>;
 
 /**
@@ -107,7 +107,7 @@ export function atajosDe(url: string): Atajo[] {
   `,
   styles: `
     :host { display: block; position: sticky; top: 0; z-index: 3; view-transition-name: barra-superior; }
-    .barra { display: flex; align-items: center; gap: 6px; min-height: 52px; padding: 6px 24px; background: var(--grad-navy); color: #fff; box-shadow: var(--sh-navy); }
+    .barra { display: flex; align-items: center; gap: 6px; min-height: 52px; padding: calc(6px + env(safe-area-inset-top)) calc(24px + env(safe-area-inset-right)) 6px 24px; background: var(--grad-navy); color: #fff; box-shadow: var(--sh-navy); }
     .marca { display: none; align-items: center; gap: 8px; color: #fff; text-decoration: none; font-weight: 800; font-size: 16px; margin-right: 8px; }
     .atajos { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
     .hueco { flex: 1 1 auto; }

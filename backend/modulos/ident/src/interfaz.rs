@@ -144,6 +144,19 @@ pub async fn usuario_activo(conexion: &mut MySqlConnection, id: u64) -> Resultad
     repo::usuario_activo(conexion, id).await
 }
 
+/// Quién es una cuenta a efectos de permisos: sus roles vigentes y si está activa. `None` si no
+/// existe. La usa `envios` para que la API para empresas actúe con la cuenta del portal de la
+/// empresa y pase las mismas comprobaciones que su sesión (RF-147 [PROPUESTA · RL2]).
+pub async fn sujeto_de_usuario(
+    conexion: &mut MySqlConnection,
+    id: u64,
+) -> Resultado<Option<Sujeto>> {
+    match repo::usuario_por_id(conexion, id).await? {
+        Some(usuario) => Ok(Some(crate::servicio::sujeto_de(conexion, &usuario).await?)),
+        None => Ok(None),
+    }
+}
+
 /// Dirección de correo y nombre de una cuenta activa de un cliente o un comercio (gente de fuera
 /// dada de alta), para escribirle los avisos automáticos (RN-20, excepción del 17 dic 2026).
 /// `None` si la cuenta no existe, no está activa o es de un trabajador.

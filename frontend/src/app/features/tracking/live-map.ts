@@ -16,6 +16,9 @@ const BASE_2D = {
   maxNativeZoom: 17,
 };
 
+/** Centro logístico de Málaga, la única sede (PI-34, ADR-0023): vista inicial antes de tener ruta. */
+const VISTA_INICIAL: LatLng = [36.7213, -4.4214];
+
 /**
  * Mapa de seguimiento con Leaflet. Base: mapa 2D propio de Sevilla (datos de OpenStreetMap) con la
  * paleta de amaSón; fuera de su zona, teselas de OpenStreetMap teñidas con la misma paleta.
@@ -56,8 +59,10 @@ export class LiveMap implements OnDestroy {
     afterNextRender(() => {
       const base = L.latLngBounds(BASE_2D.bounds);
       this.map = L.map(this.el().nativeElement, {
+        // Sin encajar el mapa en la zona del mapa propio: el reparto es en Málaga (ADR-0023) y,
+        // fuera de esa zona, se ven las teselas generales.
         zoomControl: false, attributionControl: true, scrollWheelZoom: false,
-        minZoom: BASE_2D.minZoom, maxZoom: 19, maxBounds: base.pad(0.15), maxBoundsViscosity: 0.8,
+        minZoom: 5, maxZoom: 19,
       });
       L.control.zoom({ position: 'bottomright' }).addTo(this.map);
       this.map.attributionControl.setPrefix(false);
@@ -80,7 +85,7 @@ export class LiveMap implements OnDestroy {
           pane: 'labels', tileSize: 512, zoomOffset: -1, minZoom: 15, maxZoom: 19, className: 'street-labels',
         }).addTo(this.map);
       });
-      this.map.setView([37.389, -5.984], 13);
+      this.map.setView(VISTA_INICIAL, 13);
       this.update();
     });
     effect(() => {
@@ -125,7 +130,10 @@ export class LiveMap implements OnDestroy {
     this.lastPath = path;
 
     if (!this.fitted && path.length > 1) {
-      map.fitBounds(L.latLngBounds(path), { padding: [40, 40] });
+      map.fitBounds(L.latLngBounds(path), { padding: [40, 40], maxZoom: 16 });
+      this.fitted = true;
+    } else if (!this.fitted) {
+      map.setView(target, 15);
       this.fitted = true;
     }
   }

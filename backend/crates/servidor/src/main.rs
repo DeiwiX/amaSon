@@ -96,6 +96,8 @@ async fn servir(cfg: Configuracion) -> Resultado<()> {
     // Sesiones y permisos recordados unos segundos: menos viajes a la BD remota (RNF-03, RNF-18).
     // Se olvidan en cuanto cambia algo de identidad (P-21).
     ident::cache::activar(pool.clone());
+    // Una sola persona por cuenta (RNF-05): un segundo equipo no entra mientras la sesión se use.
+    ident::servicio::encender_sesion_unica();
 
     let modulos: Vec<InfoModulo> = activos
         .iter()
@@ -201,7 +203,8 @@ async fn servir(cfg: Configuracion) -> Resultado<()> {
         ));
     }
     // El reparto anula la parada de una orden cancelada y avisa al repartidor (RF-55, RF-74,
-    // ADR-0023): escucha el suceso `envios.orden_cancelada` del bus.
+    // ADR-0023) y mete en las rutas del día las que Almacén prepara a mano: escucha los sucesos
+    // `envios.orden_cancelada` y `envios.orden_preparada` del bus.
     if cfg.modulos_activos.iter().any(|m| m == reparto::CODIGO) {
         tokio::spawn(atender_cancelaciones(
             reparto::servicio::ServicioReparto::new(pool.clone()),
@@ -217,6 +220,25 @@ async fn servir(cfg: Configuracion) -> Resultado<()> {
         } else {
             tracing::warn!("AMASON_SIMULADOR=si sin el módulo reparto activo: no se arranca");
         }
+    }
+    // El estado de los pedidos del Marketplace sigue al de su envío (PI-12, ADR-0023); al
+    // arrancar se ponen al día los que se quedaron atrás (pedidos anteriores o avisos perdidos).
+    if ["marketplace", "envios"]
+        .iter()
+        .all(|m| cfg.modulos_activos.iter().any(|a| a == m))
+    {
+        let servicio = marketplace::servicio::ServicioMarketplace::new(pool.clone());
+        tokio::spawn(async move {
+            match servicio.poner_al_dia_estados_de_pedidos().await {
+                Ok(0) => {}
+                Ok(n) => {
+                    tracing::info!(pedidos = n, "estado de pedidos puesto al día con su envío")
+                }
+                Err(e) => {
+                    tracing::warn!(error = %e, "no se pudo poner al día el estado de los pedidos")
+                }
+            }
+        });
     }
     // Borradores de compra para los pedidos de venta sin existencias (PI-99, HU-49).
     if cfg.modulos_activos.iter().any(|m| m == compras::CODIGO) {
@@ -465,6 +487,20 @@ async fn atender_cancelaciones(servicio: reparto::servicio::ServicioReparto, eve
                     Err(error) => {
                         tracing::warn!(%error, orden_id, "fallo al anular la parada de una orden cancelada")
                     }
+                }
+            }
+            // Almacén ha preparado una orden a mano: si el día ya está planificado, entra en las
+            // rutas en marcha como haría con el simulador (ADR-0023, RF-37).
+            Ok(e)
+                if e.modulo == envios::CODIGO
+                    && e.tipo == envios::interfaz::SUCESO_ORDEN_PREPARADA =>
+            {
+                let Some(orden_id) = e.datos.get("orden_id").and_then(|v| v.as_u64()) else {
+                    continue;
+                };
+                let hoy = simulador::agenda::hoy();
+                if let Err(error) = servicio.atender_preparada(orden_id, hoy).await {
+                    tracing::warn!(%error, orden_id, "fallo al meter en ruta una orden preparada")
                 }
             }
             Ok(_) => {}

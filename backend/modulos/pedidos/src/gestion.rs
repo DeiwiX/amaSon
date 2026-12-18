@@ -732,7 +732,13 @@ impl ServicioPedidos {
                 ),
             }));
         }
-        repo::cambiar_estado(&mut tx, pedido_id, destino.como_texto(), actor.usuario_id).await?;
+        repo::cambiar_estado(
+            &mut tx,
+            pedido_id,
+            destino.como_texto(),
+            Some(actor.usuario_id),
+        )
+        .await?;
         let departamento = interfaz::id_de_departamento(&mut tx, DEPARTAMENTO_PEDIDOS).await?;
         auditoria::registrar(
             &mut tx,

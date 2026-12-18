@@ -1204,3 +1204,48 @@ pub async fn direccion_de_facturacion_preferida(
     .await?;
     Ok(fila.map(|f| f.0))
 }
+
+/// Direcciones de un cliente con su uso, para elegir dónde recibir una compra (RF-142):
+/// `(direccion_id, tipo, predeterminada)`, primero las de envío y la predeterminada.
+pub async fn direcciones_de_cliente(
+    conexion: &mut MySqlConnection,
+    cliente_id: u64,
+) -> Resultado<Vec<(u64, String, bool)>> {
+    Ok(sqlx::query_as::<_, (u64, String, bool)>(
+        "SELECT direccion_id, CAST(tipo AS CHAR) AS tipo, predeterminada \
+         FROM terceros_cliente_direccion WHERE cliente_id = ? \
+         ORDER BY (tipo = 'envio') DESC, predeterminada DESC, id",
+    )
+    .bind(cliente_id)
+    .fetch_all(conexion)
+    .await?)
+}
+
+/// Vincula una dirección ya guardada al cliente como dirección de envío. Con `predeterminada`,
+/// pasa a ser la de envío por defecto y deja de serlo la anterior.
+pub async fn vincular_direccion_de_envio(
+    conexion: &mut MySqlConnection,
+    cliente_id: u64,
+    direccion_id: u64,
+    predeterminada: bool,
+) -> Resultado<()> {
+    if predeterminada {
+        sqlx::query(
+            "UPDATE terceros_cliente_direccion SET predeterminada = FALSE \
+             WHERE cliente_id = ? AND tipo = 'envio'",
+        )
+        .bind(cliente_id)
+        .execute(&mut *conexion)
+        .await?;
+    }
+    sqlx::query(
+        "INSERT INTO terceros_cliente_direccion (cliente_id, direccion_id, tipo, predeterminada) \
+         VALUES (?, ?, 'envio', ?)",
+    )
+    .bind(cliente_id)
+    .bind(direccion_id)
+    .bind(predeterminada)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}

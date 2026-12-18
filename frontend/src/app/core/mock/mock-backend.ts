@@ -256,7 +256,7 @@ export class MockBackend {
     if (ter) return ter;
     const doc = this.docs.handle(method, route, new URLSearchParams(req.params.toString()), req.body, req.headers.get('Content-Type'), actor);
     if (doc) return doc;
-    const env = this.envios.handle(method, route, new URLSearchParams(req.params.toString()), req.body, perms, user.fullName);
+    const env = this.envios.handle(method, route, new URLSearchParams(req.params.toString()), req.body, perms, user.fullName, user.id);
     if (env) return env;
     const prd = this.productos.handle(method, route, new URLSearchParams(req.params.toString()), req.body, perms, user.id);
     if (prd) return prd;
@@ -287,6 +287,9 @@ export class MockBackend {
   handlePublic(method: string, route: string, body: unknown = null, query = new URLSearchParams()): MockResult | null {
     const mkt = this.marketplace.handlePublic(method, route, query);
     if (mkt) return mkt;
+    // Tipos de paquete y cotización de un envío directo (RF-145), sin cuenta.
+    const dir = this.envios.handlePublicDirectos(method, route, body);
+    if (dir) return dir;
     // Autorizar a otra persona a recibir el pedido (PI-51): exige el código de verificación del aviso.
     const auth = this.reparto.handlePublic(method, route, body, (numero) => MOCK_PEDIDOS[numero]);
     if (auth) return auth;

@@ -412,6 +412,21 @@ fn tipo_de_ruta(tipo: &str) -> Result<TipoContenido, ErrorApi> {
     }
 }
 
+/// Indica si el `Content-Type` de la petición es uno de los formatos de imagen admitidos.
+pub(crate) fn tipo_de_imagen_admitido(cabeceras: &HeaderMap) -> bool {
+    cabeceras
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .map(|v| {
+            v.split(';')
+                .next()
+                .unwrap_or_default()
+                .trim()
+                .to_ascii_lowercase()
+        })
+        .is_some_and(|t| TIPOS_IMAGEN.contains(&t.as_str()))
+}
+
 /// Indica si `If-None-Match` contiene la etiqueta (o `*`).
 fn coincide_etag(cabeceras: &HeaderMap, etiqueta: &str) -> bool {
     cabeceras
@@ -428,7 +443,11 @@ fn cabecera(valor: &str) -> HeaderValue {
 }
 
 /// Responde con una imagen, o con 304 si el cliente ya la tiene.
-fn responder_imagen(cabeceras: &HeaderMap, imagen: DatosImagen, cache: &'static str) -> Response {
+pub(crate) fn responder_imagen(
+    cabeceras: &HeaderMap,
+    imagen: DatosImagen,
+    cache: &'static str,
+) -> Response {
     let etiqueta = format!("\"{}\"", imagen.huella);
     let mut respuesta = if coincide_etag(cabeceras, &etiqueta) {
         StatusCode::NOT_MODIFIED.into_response()
@@ -855,17 +874,7 @@ pub async fn sustituir_imagen(
     cuerpo: Bytes,
 ) -> Result<Response, ErrorApi> {
     actual.exigir_contrasena_cambiada()?;
-    let tipo = cabeceras
-        .get(header::CONTENT_TYPE)
-        .and_then(|v| v.to_str().ok())
-        .map(|v| {
-            v.split(';')
-                .next()
-                .unwrap_or_default()
-                .trim()
-                .to_ascii_lowercase()
-        });
-    if !tipo.as_deref().is_some_and(|t| TIPOS_IMAGEN.contains(&t)) {
+    if !tipo_de_imagen_admitido(&cabeceras) {
         return Ok(problema(
             StatusCode::UNSUPPORTED_MEDIA_TYPE,
             "tipo_no_admitido",

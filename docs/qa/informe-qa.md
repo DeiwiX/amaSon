@@ -111,6 +111,11 @@ Entorno: MariaDB 10.11 local (en CI se usa `mariadb:lts`), Rust estable, Node 22
 | QA-22 | Media | La pantalla de artículos permite buscar por texto. Faltan los filtros combinables de existencias y precio y el orden por columna. | RF-114, RNF-01 | T-CAT-H01 · `articulos.page.spec.ts` |
 | QA-23 | Media | La pantalla de artículos permite cambiar el origen de la mercancía. Faltan los formularios de alta y edición, incluida la validación del precio de venta en castellano y la entrada con coma decimal. | RF-05, RNF-01 | T-CAT-H02 · `articulos.page.spec.ts` |
 | QA-24 | Media | La pantalla de artículos carece de una ficha que muestre los proveedores y señale el preferente. | RF-113, PI-99 | T-CAT-H03 · `articulos.page.spec.ts` |
+| QA-25 | Media | Emitir un albarán registra lo servido en facturación sin descontar las unidades en almacén ni guardar la línea de albarán como origen de una salida. | RF-31 | `T-ALM-C01` · `rf31_facturacion_registra_la_salida_con_su_albaran` |
+| QA-26 | Media | Al recibir una devolución en el centro logístico, Envíos coloca el paquete en su almacén y cambia la orden a «en el centro», pero el inventario del artículo no aumenta ni queda un movimiento que cite la orden de devolución. | RF-32, RN-08 | `T-ALM-C02` · `rf32_recibir_la_devolucion_suma_existencias_con_su_orden` |
+| QA-27 | Media | Al cerrar la ruta, Reparto devuelve al centro el paquete de un pedido cancelado durante la entrega, pero el inventario del artículo sigue sin las unidades devueltas y falta el movimiento de entrada. | RF-31, RN-10 | `T-ALM-C03` · `rn10_cerrar_la_ruta_repone_lo_no_entregado_con_su_pedido` |
+| QA-28 | Baja | El filtro `con_alerta=true` selecciona alertas abiertas y devuelve existencias que ya se han repuesto por encima del umbral. La API carece del filtro por existencias actualmente bajas que pide el catálogo. | RF-114, RF-117 | `T-ALM-D02` · `rf114_el_filtro_de_stock_bajo_excluye_existencias_recuperadas` |
+| QA-29 | Media | La primera bajada de existencias por debajo del umbral abre una alerta, pero no genera el aviso de `notif` para el departamento de almacén. | RF-117, PI-100 | `T-ALM-G01` · `pi100_una_alerta_nueva_avisa_una_vez_al_departamento` |
 
 **Cómo reproducirlos:**
 - **Backend:** con `AMASON_BD_URL_PRUEBAS` definida, desde `backend/`, ejecuta

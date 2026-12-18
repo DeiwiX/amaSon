@@ -138,6 +138,8 @@ MODULOS = [
         ("envios.mis_envios_cancelar_devolver", "Cancelar o devolver sus propios envíos (PI-70)", False, "CL:S", "Plazos y coste pendientes de validación legal (PI-112)."),
         ("envios.ordenes_ver", "Consultar las órdenes de envío y su historial (RF-143, RL2 §4)", False, "AD:T JF:T LG:D AL:T", "[PROPUESTA · RL2] Bandeja de Logística con las órdenes que llegan del Marketplace."),
         ("envios.ordenes_gestionar", "Cambiar el estado de las órdenes de envío: admisión, transporte, ruteo y entrega (RF-143, RF-144)", False, "AD:T JF:D LG:D AL:T", "[PROPUESTA · RL2] Cada cambio avisa al comprador (RF-144, PI-122)."),
+        ("envios.mis_envios_contratar", "Contratar y pagar sus propios envíos directos (RF-145)", False, "CL:S", "[PROPUESTA · RL2] Recogida y entrega a domicilio; pago simulado sin pasarela (PI-112, RNF-18)."),
+        ("envios.credenciales_api_gestionar", "Emitir y revocar las claves de la API para empresas (RF-147, PI-123)", True, "AD:T JF:D", "[PROPUESTA · RL2] [PROVISIONAL · PI-121, PI-123] La clave se enseña una vez; se revoca, no se borra (RNF-08)."),
     ]),
     ("flota", "Flota", "Logística", "", [
         *abmb("flota.vehiculos", "vehículos y talleres", "AD:T JF:T LG:D", "AD:T JF:D LG:D"),

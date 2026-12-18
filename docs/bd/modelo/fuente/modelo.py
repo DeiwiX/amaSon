@@ -698,7 +698,7 @@ tabla("envios", "envios_evento", "Trazabilidad: cada lectura de QR o cambio de e
       ["paquete_id ID fk=envios_paquete",
        "estado_codigo VARCHAR(30) fk=envios_estado",
        "momento FECHAHORA def=CURRENT_TIMESTAMP(3)",
-       "origen ENUM('app_repartidor','panel','punto_recogida','almacen','cinta','sistema') // Cinta transportadora (PI-23).",
+       "origen ENUM('app_repartidor','panel','punto_recogida','almacen','cinta','sistema','cliente') // Cinta transportadora (PI-23).",
        "usuario_id ID? fk=ident_usuario",
        "almacen_id ID? fk=almacen_almacen",
        "punto_id ID? fk=puntos_punto",
@@ -878,6 +878,17 @@ tabla("reparto", "reparto_prueba_entrega", "DNI y firma del receptor (RN-02, PI-
        "documento_metodo ENUM('manual','escaneado') // PI-52.",
        "firma_documento_id ID fk=docs_documento // Imagen de la firma, cifrada en disco (ADR-0020)."],
       checks=["receptor_es_destinatario OR autorizacion IS NOT NULL"], solo_insercion=True, prov="PI-112")
+
+tabla("reparto", "reparto_lectura", "Lecturas del QR de los bultos por el repartidor (RF-21, RF-25).", "RF-21, RF-25, RF-49",
+      ["paquete_id ID fk=envios_paquete",
+       "ruta_id ID fk=reparto_ruta:cascade",
+       "parada_id ID? fk=reparto_parada",
+       "usuario_id ID fk=ident_usuario // Quién leyó el QR.",
+       "accion ENUM('cargar','entregar','no_entregado','recoger','devolver_almacen')",
+       "momento FECHAHORA def=CURRENT_TIMESTAMP(3)",
+       "observaciones VARCHAR(255)?"],
+      indices=["paquete_id, ruta_id", "ruta_id"], solo_insercion=True,
+      notas=["«Cargar» y «vuelta al almacén» no cambian la orden; las entregas e intentos van además a reparto_intento."])
 
 tabla("reparto", "reparto_posicion", "Posición de cada vehículo cada minuto (PI-35); simulada hoy, GPS del móvil después (PI-33). Serie temporal: solo inserción.", "RF-40, RF-48, RF-135",
       ["vehiculo_id ID fk=flota_vehiculo",
