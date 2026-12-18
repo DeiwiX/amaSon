@@ -554,3 +554,24 @@ impl ServicioFacturacion {
         Ok(emitida)
     }
 }
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn rf85_valida_los_filtros_de_estado_de_cobro() {
+        // T-FACT-A04
+        for estado in ["pendiente", "parcial", "pagada"] {
+            let filtro = format!(" {estado} ");
+            assert_eq!(
+                estado_pago(&filtro).expect("estado de cobro válido"),
+                estado
+            );
+        }
+        assert!(matches!(
+            estado_pago("en_revision"),
+            Err(ErrorNucleo::Validacion { campo, .. }) if campo == "estado_pago"
+        ));
+    }
+}

@@ -3,6 +3,7 @@
 Al final están [cómo ejecutar las pruebas](#9-cómo-ejecutar-las-pruebas) y el [prompt para corregir los defectos](#10-prompt-para-corregir-los-defectos) que siguen abiertos.
 
 > **Estado a 16 dic 2026:** corregidos QA-01, QA-02, QA-03 y QA-09; siguen abiertos QA-04 a QA-08, QA-10 y QA-11 (estos dos, del plan de pruebas de `terceros`, 17 dic 2026).
+> **Estado a 16 dic 2026:** corregidos QA-01, QA-02, QA-03 y QA-09; siguen abiertos QA-04 a QA-08 y QA-12 a QA-14 (estos tres, del plan de pruebas de `facturacion`, 17 dic 2026).
 
 Revisión de calidad del backend y del frontend en dos pasadas del 14 dic 2026:
 
@@ -118,6 +119,9 @@ Entorno: MariaDB 10.11 local (en CI se usa `mariadb:lts`), Rust estable, Node 22
 | QA-29 | Media | **Corregido:** la alerta nueva avisa por `notif` a quien puede gestionar alertas en el departamento de almacén. Era: La primera bajada de existencias por debajo del umbral abre una alerta, pero no genera el aviso de `notif` para el departamento de almacén. | RF-117, PI-100 | `T-ALM-G01` · `pi100_una_alerta_nueva_avisa_una_vez_al_departamento` |
 | QA-10 | Baja | El listado de clientes (`GET /api/v1/terceros/clientes`) no admite filtrar por población: `FiltroListado` solo tiene estado, tipo, texto, página y tamaño. El catálogo de pruebas (T-TERC-B03) pide filtros combinables por estado, tipo, texto y población. | RF-114 | `rf114_combina_filtros_de_clientes_y_pagina_sin_perder_filas` (`modulos/terceros/tests/casos_repositorio_real.rs`) |
 | QA-11 | Baja | `PATCH /api/v1/facturacion/clientes/{id}/condiciones` exige `facturacion.pagos_aplazados_autorizar`; el permiso `terceros.clientes_condiciones_modificar` de la matriz («cambiar el periodo de facturación y el vencimiento») está sembrado pero ningún código lo comprueba. Hoy los dos los tienen los mismos jefes (CONT y VENT), así que no abre acceso, pero conceder uno sin el otro no hace lo que dice la matriz. | PI-103, P-17, RNF-05 | `p05_leer_y_cambiar_condiciones_exige_el_permiso_de_cada_accion` (`crates/api/tests/terceros_casos_real.rs`) |
+| QA-12 | Media | Los reembolsos no cuentan en el saldo de la factura: la vista `facturacion_v_saldo` solo suma los cobros, así que una factura reembolsada entera sigue «pagada», con todo cobrado, y el detalle no muestra el reembolso. A decidir si el reembolso total va siempre con rectificativa (PI-104). | RF-85, RF-124 | `rf85_la_factura_refleja_el_reembolso_del_cobro` (`crates/api/tests/facturacion_casos_real.rs`) |
+| QA-13 | Media | `GET /api/v1/facturacion/facturas/{id}` devuelve los cobros (importe, modalidad y momento) con solo `facturacion.facturas_ver`; consultar pagos exige `facturacion.pagos_ver`, que es sensible y deja auditoría. | P-05, RNF-05 | `p05_el_detalle_de_factura_reserva_datos_de_pago_al_permiso_sensible` |
+| QA-14 | Baja | Se puede anular un albarán de un pedido ya cobrado y facturado (su factura automática, PI-66): la comprobación solo mira si hay líneas de factura del albarán, no si el albarán apunta a una factura. Lo esperado: 409 y corregir con rectificativa. | RF-07, PI-66 | `rf07_impide_anular_el_albaran_del_pedido_ya_facturado` |
 
 **Cómo reproducirlos:**
 - **Backend:** con `AMASON_BD_URL_PRUEBAS` definida, desde `backend/`, ejecuta

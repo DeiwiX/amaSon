@@ -436,6 +436,32 @@ mod pruebas {
         assert!(pdf.contains(&0xF1));
     }
 
+    // [PROVISIONAL · PI-112]
+    #[test]
+    fn pi104_el_pdf_rectificativo_muestra_importes_negativos_y_la_original() {
+        // T-FACT-A03
+        let mut rectificativa = detalle(1);
+        rectificativa.factura.codigo = "R2027-000002".into();
+        rectificativa.factura.serie = "R2027".into();
+        rectificativa.factura.tipo = "rectificativa".into();
+        rectificativa.factura.base_cent = -1000;
+        rectificativa.factura.impuestos_cent = -210;
+        rectificativa.factura.total_cent = -1210;
+        rectificativa.lineas[0].precio_unitario_cent = -1000;
+        rectificativa.lineas[0].base_cent = -1000;
+        rectificativa.lineas[0].cuota_cent = -210;
+        rectificativa.rectifica = Some((1, "A2027-000001".into()));
+
+        let pdf = generar(&rectificativa, None);
+        let texto = String::from_utf8_lossy(&pdf);
+        assert!(texto.contains("Factura rectificativa R2027-000002"));
+        assert!(texto.contains("Rectifica a:"));
+        assert!(texto.contains("A2027-000001"));
+        for importe in ["-10,00 EUR", "-2,10 EUR", "-12,10 EUR"] {
+            assert!(texto.contains(importe), "falta {importe}");
+        }
+    }
+
     #[test]
     fn muchas_lineas_ocupan_varias_paginas() {
         let pdf = generar(&detalle(120), None);
