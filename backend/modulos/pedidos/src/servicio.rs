@@ -11,6 +11,7 @@
 
 use ident::permisos::{MatrizPermisos, Sujeto};
 use nucleo::auditoria::{self, Accion, Apunte, ResultadoAccion};
+use nucleo::eventos::BusEventos;
 use nucleo::{ErrorNucleo, Resultado};
 use serde_json::Value;
 use sqlx::MySqlPool;
@@ -24,14 +25,21 @@ pub const DEPARTAMENTO_PEDIDOS: &str = "VENT";
 pub const TAM_MAXIMO: u32 = 200;
 
 /// Casos de uso del módulo.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct ServicioPedidos {
     pub(crate) pool: MySqlPool,
+    pub(crate) bus: BusEventos,
+    /// Si Envíos está desactivado, sus tablas pueden no estar instaladas.
+    pub(crate) envios_activo: bool,
 }
 
 impl ServicioPedidos {
-    pub fn new(pool: MySqlPool) -> Self {
-        Self { pool }
+    pub fn new(pool: MySqlPool, bus: BusEventos, envios_activo: bool) -> Self {
+        Self {
+            pool,
+            bus,
+            envios_activo,
+        }
     }
 }
 

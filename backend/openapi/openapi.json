@@ -21634,7 +21634,7 @@
           "pedidos"
         ],
         "summary": "Cancela un pedido, también durante el reparto (permiso `pedidos.pedidos_dar_baja`; RF-74).",
-        "description": "La cancelación es la baja del pedido: se puede reactivar.",
+        "description": "El pedido se puede reactivar. Con Envíos activo, una orden de entrega pendiente se cancela\nen la misma transacción. Si Envíos rechaza el cambio, se devuelve su error y se revierte\nla cancelación del pedido.",
         "operationId": "cancelar_pedido",
         "parameters": [
           {
@@ -21681,7 +21681,7 @@
             }
           },
           "404": {
-            "description": "El pedido no existe",
+            "description": "El pedido o la orden de entrega no existe",
             "content": {
               "application/json": {
                 "schema": {
@@ -21691,7 +21691,7 @@
             }
           },
           "409": {
-            "description": "Ya estaba cancelado, o ya se recibió",
+            "description": "El pedido ya estaba cancelado o recibido, o la orden de entrega no admite la cancelación",
             "content": {
               "application/json": {
                 "schema": {
