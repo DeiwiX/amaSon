@@ -396,6 +396,16 @@ firma mala), los apunta en `marketplace_aviso_logistica` para no repetirlos y av
 `notif`. El almacén de salida, el plazo y el recorrido son **[PROVISIONAL · PI-120]**. Se activa con
 `AMASON_MODULOS=ident,docs,notif,terceros,puntos,catalogo,almacen,pedidos,envios,marketplace`.
 
+Los clientes venden en el Marketplace (RF-146, **[PROPUESTA]**): con `marketplace.mis_productos_proponer`
+(rol CLIENTE) el cliente propone productos en `/marketplace/mis-productos` (`GET`, `POST`, `PUT /{id}`,
+`POST /{id}/retirar`) y los sigue; con `marketplace.productos_publicar` (administración) se revisan en
+`/marketplace/productos` (`GET`, `GET /{id}`, `POST /{id}/publicar`, `/rechazar` y `/retirar`, estos dos
+con motivo obligatorio). Al publicar, en la misma transacción, `catalogo::interfaz::crear_articulo_de_vendedor`
+crea el artículo con origen `vendedor` y `terceros::interfaz::proveedor_de_cliente` busca (por documento
+fiscal) o crea la ficha de proveedor del cliente, que queda como proveedor preferente: de su domicilio
+recoge Logística la mercancía al venderse **[PROVISIONAL · PI-119]**. Se guarda en `marketplace_producto`
+y cada paso avisa por `notif` a la otra parte.
+
 El módulo `rrhh` (RF-04, RF-118, PI-101, PI-03; **[PROVISIONAL · PI-112]**: datos de RR. HH.
 pendientes de validación legal, solo datos ficticios) lleva la plantilla en `/api/v1/rrhh`:
 fichas de empleados (`/empleados`, código `EMP-000001`, DNI o NIE con letra, permiso de conducir

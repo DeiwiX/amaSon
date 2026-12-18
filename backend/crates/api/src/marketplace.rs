@@ -10,12 +10,15 @@ use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{get, post, put};
 use axum::{Json, Router, handler::Handler, middleware};
 use marketplace::compras::{Compra, FiltroMisCompras, NuevaCompra};
 use marketplace::dominio::{LineaCompra, TAM_ESCAPARATE};
 use marketplace::escaparate::{ArticuloEscaparate, FiltroEscaparate};
 use marketplace::logistica::AvisoLogistica;
+use marketplace::productos::{
+    EstadoProducto, FichaProducto, FiltroProductos, Producto, Publicacion,
+};
 use marketplace::servicio::{Pagina, ServicioMarketplace};
 use nucleo::ErrorNucleo;
 use serde::{Deserialize, Serialize};
@@ -36,7 +39,8 @@ const LIMITE_AVISO: usize = 64 * 1024;
 /// Todas las del comprador llevan límite de peticiones por IP (QA-01, RF-142 a RF-144): las
 /// lecturas comparten un cupo y las compras y devoluciones tienen otro más estricto. El aviso de
 /// Logística no lo lleva, porque llega en ráfagas desde el propio servidor de Logística y sin
-/// firma válida no toca la base de datos; solo tiene un tope de tamaño.
+/// firma válida no toca la base de datos; solo tiene un tope de tamaño. Las fichas de productos
+/// de clientes (RF-146) exigen sesión y permiso, como el resto del ERP, y no llevan límite.
 pub fn rutas(limites: &LimitesPeticiones) -> Router<EstadoApp> {
     let lecturas = middleware::from_fn_with_state(limites.marketplace.clone(), limitar);
     let compras = middleware::from_fn_with_state(limites.marketplace_compras.clone(), limitar);
@@ -59,6 +63,7 @@ pub fn rutas(limites: &LimitesPeticiones) -> Router<EstadoApp> {
             "/logistica/avisos",
             post(recibir_aviso_logistica.layer(DefaultBodyLimit::max(LIMITE_AVISO))),
         )
+        .merge(rutas_productos())
 }
 
 fn servicio(estado: &EstadoApp) -> ServicioMarketplace {
@@ -556,4 +561,498 @@ pub async fn recibir_aviso_logistica(
     Ok(Json(AvisoAtendidoApi {
         nuevo: atendido.nuevo,
     }))
+}
+
+// ---------------------------------------------------------------------------------------------
+// Productos que proponen los clientes (RF-146) [PROPUESTA]
+// ---------------------------------------------------------------------------------------------
+
+/// Rutas de los productos de clientes, relativas a `/api/v1/marketplace`.
+pub fn rutas_productos() -> Router<EstadoApp> {
+    Router::new()
+        .route(
+            "/mis-productos",
+            get(listar_mis_productos).post(proponer_producto),
+        )
+        .route("/mis-productos/{producto_id}", put(modificar_mi_producto))
+        .route(
+            "/mis-productos/{producto_id}/retirar",
+            post(retirar_mi_producto),
+        )
+        .route("/productos", get(listar_productos))
+        .route("/productos/{producto_id}", get(consultar_producto))
+        .route("/productos/{producto_id}/publicar", post(publicar_producto))
+        .route("/productos/{producto_id}/rechazar", post(rechazar_producto))
+        .route("/productos/{producto_id}/retirar", post(retirar_producto))
+}
+
+/// Ficha del producto que rellena el cliente.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct PeticionProducto {
+    /// Hasta 150 caracteres.
+    #[schema(example = "Cuenco de cerámica pintado a mano")]
+    pub nombre: String,
+    /// Descripción para el comprador, hasta 5000 caracteres.
+    pub descripcion: String,
+    /// Marca o fabricante, hasta 100 caracteres.
+    pub fabricante: Option<String>,
+    /// Código de barras EAN-8 o EAN-13, si lo tiene.
+    pub ean: Option<String>,
+    /// Precio que propones, sin impuestos.
+    pub precio_venta: ImporteApi,
+    /// Peso en gramos, para calcular el envío.
+    pub peso_g: Option<u32>,
+    pub largo_mm: Option<u32>,
+    pub ancho_mm: Option<u32>,
+    pub alto_mm: Option<u32>,
+}
+
+impl PeticionProducto {
+    fn ficha(&self) -> FichaProducto<'_> {
+        FichaProducto {
+            nombre: &self.nombre,
+            descripcion: &self.descripcion,
+            fabricante: self.fabricante.as_deref(),
+            ean: self.ean.as_deref(),
+            precio_venta_cent: self.precio_venta.centimos,
+            moneda: Some(&self.precio_venta.moneda),
+            peso_g: self.peso_g,
+            largo_mm: self.largo_mm,
+            ancho_mm: self.ancho_mm,
+            alto_mm: self.alto_mm,
+        }
+    }
+}
+
+/// Producto propuesto por un cliente.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ProductoApi {
+    pub id: String,
+    #[schema(example = "PRP-000123")]
+    pub codigo: String,
+    pub cliente_id: String,
+    #[schema(example = "CLI-000123")]
+    pub cliente_codigo: String,
+    pub cliente_nombre: String,
+    pub nombre: String,
+    pub descripcion: String,
+    pub fabricante: Option<String>,
+    pub ean: Option<String>,
+    /// Precio que propuso el cliente, sin impuestos.
+    pub precio_venta: ImporteApi,
+    pub peso_g: Option<u32>,
+    pub largo_mm: Option<u32>,
+    pub ancho_mm: Option<u32>,
+    pub alto_mm: Option<u32>,
+    /// `pendiente`, `publicado`, `rechazado` o `retirado`.
+    #[schema(example = "pendiente")]
+    pub estado: String,
+    /// Motivo del rechazo o de la retirada.
+    pub motivo: Option<String>,
+    /// Artículo del catálogo, si se ha publicado.
+    pub articulo_id: Option<String>,
+    #[schema(example = "ART-000123")]
+    pub articulo_codigo: Option<String>,
+    /// Precio al que se vende en el escaparate, sin impuestos, si se ha publicado.
+    pub precio_publicado: Option<ImporteApi>,
+    /// Cuándo se propuso (UTC).
+    pub creado_en: String,
+    /// Cuándo se publicó o se rechazó por última vez (UTC).
+    pub revisado_en: Option<String>,
+}
+
+impl From<Producto> for ProductoApi {
+    fn from(p: Producto) -> Self {
+        Self {
+            id: p.id.to_string(),
+            codigo: p.codigo,
+            cliente_id: p.cliente_id.to_string(),
+            cliente_codigo: p.cliente_codigo,
+            cliente_nombre: p.cliente_nombre,
+            nombre: p.nombre,
+            descripcion: p.descripcion,
+            fabricante: p.fabricante,
+            ean: p.ean,
+            precio_venta: ImporteApi {
+                centimos: p.precio_venta_cent,
+                moneda: p.moneda.clone(),
+            },
+            peso_g: p.peso_g,
+            largo_mm: p.largo_mm,
+            ancho_mm: p.ancho_mm,
+            alto_mm: p.alto_mm,
+            estado: p.estado,
+            motivo: p.motivo,
+            articulo_id: p.articulo_id.map(|a| a.to_string()),
+            articulo_codigo: p.articulo_codigo,
+            precio_publicado: p.precio_publicado_cent.map(|c| ImporteApi {
+                centimos: c,
+                moneda: p.moneda,
+            }),
+            creado_en: instante(p.creado_en),
+            revisado_en: p.revisado_en.map(instante),
+        }
+    }
+}
+
+/// Página de productos.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PaginaProductos {
+    pub datos: Vec<ProductoApi>,
+    pub pagina: u32,
+    pub tam: u32,
+    /// Productos que cumplen el filtro, en todas las páginas.
+    pub total: u64,
+}
+
+impl From<Pagina<Producto>> for PaginaProductos {
+    fn from(p: Pagina<Producto>) -> Self {
+        Self {
+            datos: p.datos.into_iter().map(Into::into).collect(),
+            pagina: p.pagina,
+            tam: p.tam,
+            total: p.total,
+        }
+    }
+}
+
+/// Filtro y página de los productos.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ConsultaProductos {
+    /// `pendiente`, `publicado`, `rechazado` o `retirado`; sin él, todos.
+    pub estado: Option<String>,
+    /// Página, empezando en 1. Por defecto, 1.
+    pub pagina: Option<u32>,
+    /// Elementos por página, entre 1 y 200. Por defecto, 50.
+    pub tam: Option<u32>,
+}
+
+impl ConsultaProductos {
+    fn filtro(&self) -> Result<FiltroProductos, ErrorApi> {
+        Ok(FiltroProductos {
+            estado: self
+                .estado
+                .as_deref()
+                .filter(|e| !e.trim().is_empty())
+                .map(EstadoProducto::desde_texto)
+                .transpose()?,
+            pagina: self.pagina.unwrap_or(1),
+            tam: self.tam.unwrap_or(50),
+        })
+    }
+}
+
+/// Lo que decide administración al publicar.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct PeticionPublicar {
+    /// Código del tipo de impuesto vigente (`IVA21`), de `GET /catalogo/impuestos`.
+    #[schema(example = "IVA21")]
+    pub impuesto: String,
+    /// Precio de venta al público sin impuestos; sin él, el que propuso el cliente. Va en la
+    /// moneda del producto.
+    pub precio_venta_centimos: Option<i64>,
+    /// SKU propio del artículo; sin él, `ART-000123`.
+    pub codigo_articulo: Option<String>,
+}
+
+/// Motivo de un rechazo o de una retirada.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct PeticionMotivo {
+    /// Lo lee el cliente. Obligatorio, hasta 500 caracteres.
+    pub motivo: Option<String>,
+}
+
+fn id_producto(texto: &str) -> Result<u64, ErrorApi> {
+    texto
+        .parse()
+        .map_err(|_| ErrorApi(ErrorNucleo::NoEncontrado("producto".into())))
+}
+
+/// Productos que ha propuesto el cliente, del más reciente al más antiguo (permiso
+/// `marketplace.mis_productos_proponer`; RF-146) [PROPUESTA].
+#[utoipa::path(
+    get,
+    path = "/api/v1/marketplace/mis-productos",
+    tag = "marketplace",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(ConsultaProductos),
+    responses(
+        (status = 200, description = "Página de productos propios", body = PaginaProductos),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 422, description = "Estado, página o tamaño no válidos", body = crate::error::Problema)
+    )
+)]
+pub async fn listar_mis_productos(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Consulta(consulta): Consulta<ConsultaProductos>,
+) -> Result<Json<PaginaProductos>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let pagina = servicio(&estado)
+        .mis_productos(&actual.sesion.sujeto, &consulta.filtro()?)
+        .await?;
+    Ok(Json(pagina.into()))
+}
+
+/// El cliente propone un producto para vender en el Marketplace (permiso
+/// `marketplace.mis_productos_proponer`; RF-146) [PROPUESTA]. Queda pendiente hasta que
+/// administración lo publica o lo rechaza.
+#[utoipa::path(
+    post,
+    path = "/api/v1/marketplace/mis-productos",
+    tag = "marketplace",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    request_body = PeticionProducto,
+    responses(
+        (status = 201, description = "Producto propuesto, pendiente de revisión", body = ProductoApi),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 409, description = "La cuenta no tiene ficha de cliente o está de baja", body = crate::error::Problema),
+        (status = 422, description = "Ficha no válida; `campo` dice cuál", body = crate::error::Problema)
+    )
+)]
+pub async fn proponer_producto(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Cuerpo(peticion): Cuerpo<PeticionProducto>,
+) -> Result<Response, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let (producto, avisados) = servicio(&estado)
+        .proponer_producto(&actual.sesion.sujeto, &peticion.ficha())
+        .await?;
+    notif::interfaz::anunciar(&estado.eventos, &avisados);
+    Ok((StatusCode::CREATED, Json(ProductoApi::from(producto))).into_response())
+}
+
+/// Corrige un producto propio pendiente o rechazado; vuelve a quedar pendiente (permiso
+/// `marketplace.mis_productos_proponer`; RF-146) [PROPUESTA].
+#[utoipa::path(
+    put,
+    path = "/api/v1/marketplace/mis-productos/{producto_id}",
+    tag = "marketplace",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("producto_id" = String, Path, description = "Producto")),
+    request_body = PeticionProducto,
+    responses(
+        (status = 200, description = "Producto corregido y pendiente de revisión", body = ProductoApi),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "No existe o no es tuyo", body = crate::error::Problema),
+        (status = 409, description = "Ya está publicado o retirado", body = crate::error::Problema),
+        (status = 422, description = "Ficha no válida; `campo` dice cuál", body = crate::error::Problema)
+    )
+)]
+pub async fn modificar_mi_producto(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(producto_id): Path<String>,
+    Cuerpo(peticion): Cuerpo<PeticionProducto>,
+) -> Result<Json<ProductoApi>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let producto = servicio(&estado)
+        .modificar_mi_producto(
+            &actual.sesion.sujeto,
+            id_producto(&producto_id)?,
+            &peticion.ficha(),
+        )
+        .await?;
+    Ok(Json(producto.into()))
+}
+
+/// El cliente retira un producto propio pendiente o a la venta (permiso
+/// `marketplace.mis_productos_proponer`; RF-146) [PROPUESTA]. Si estaba a la venta, deja de verse
+/// en el escaparate.
+#[utoipa::path(
+    post,
+    path = "/api/v1/marketplace/mis-productos/{producto_id}/retirar",
+    tag = "marketplace",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("producto_id" = String, Path, description = "Producto")),
+    responses(
+        (status = 200, description = "Producto retirado", body = ProductoApi),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "No existe o no es tuyo", body = crate::error::Problema),
+        (status = 409, description = "Ya estaba rechazado o retirado", body = crate::error::Problema)
+    )
+)]
+pub async fn retirar_mi_producto(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(producto_id): Path<String>,
+) -> Result<Json<ProductoApi>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let producto = servicio(&estado)
+        .retirar_mi_producto(&actual.sesion.sujeto, id_producto(&producto_id)?)
+        .await?;
+    Ok(Json(producto.into()))
+}
+
+/// Productos de todos los clientes para revisarlos, del más reciente al más antiguo (permiso
+/// `marketplace.productos_publicar`; RF-146) [PROPUESTA].
+#[utoipa::path(
+    get,
+    path = "/api/v1/marketplace/productos",
+    tag = "marketplace",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(ConsultaProductos),
+    responses(
+        (status = 200, description = "Página de productos", body = PaginaProductos),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 422, description = "Estado, página o tamaño no válidos", body = crate::error::Problema)
+    )
+)]
+pub async fn listar_productos(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Consulta(consulta): Consulta<ConsultaProductos>,
+) -> Result<Json<PaginaProductos>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let pagina = servicio(&estado)
+        .listar_productos(&actual.sesion.sujeto, &consulta.filtro()?)
+        .await?;
+    Ok(Json(pagina.into()))
+}
+
+/// Un producto propuesto: lo ve administración (`marketplace.productos_publicar`) y el cliente
+/// que lo propuso (RF-146) [PROPUESTA].
+#[utoipa::path(
+    get,
+    path = "/api/v1/marketplace/productos/{producto_id}",
+    tag = "marketplace",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("producto_id" = String, Path, description = "Producto")),
+    responses(
+        (status = 200, description = "Producto", body = ProductoApi),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "No existe o no es tuyo", body = crate::error::Problema)
+    )
+)]
+pub async fn consultar_producto(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(producto_id): Path<String>,
+) -> Result<Json<ProductoApi>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let producto = servicio(&estado)
+        .consultar_producto(&actual.sesion.sujeto, id_producto(&producto_id)?)
+        .await?;
+    Ok(Json(producto.into()))
+}
+
+/// Publica un producto pendiente (permiso `marketplace.productos_publicar`; RF-146)
+/// [PROPUESTA]: crea su artículo en el catálogo con origen `vendedor`, con el cliente como
+/// proveedor preferente [PROVISIONAL · PI-119], y avisa al cliente.
+#[utoipa::path(
+    post,
+    path = "/api/v1/marketplace/productos/{producto_id}/publicar",
+    tag = "marketplace",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("producto_id" = String, Path, description = "Producto")),
+    request_body = PeticionPublicar,
+    responses(
+        (status = 200, description = "Producto publicado: ya está en el escaparate", body = ProductoApi),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "No existe", body = crate::error::Problema),
+        (status = 409, description = "No está pendiente, el cliente está de baja o sin dirección, o el código o el EAN ya existen", body = crate::error::Problema),
+        (status = 422, description = "Impuesto, precio o código no válidos", body = crate::error::Problema)
+    )
+)]
+pub async fn publicar_producto(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(producto_id): Path<String>,
+    Cuerpo(peticion): Cuerpo<PeticionPublicar>,
+) -> Result<Json<ProductoApi>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let (producto, avisado) = servicio(&estado)
+        .publicar_producto(
+            &actual.sesion.sujeto,
+            id_producto(&producto_id)?,
+            &Publicacion {
+                precio_venta_cent: peticion.precio_venta_centimos,
+                impuesto: &peticion.impuesto,
+                codigo_articulo: peticion.codigo_articulo.as_deref(),
+            },
+        )
+        .await?;
+    notif::interfaz::anunciar(&estado.eventos, avisado.as_slice());
+    Ok(Json(producto.into()))
+}
+
+/// Rechaza un producto pendiente con un motivo para el cliente (permiso
+/// `marketplace.productos_publicar`; RF-146) [PROPUESTA].
+#[utoipa::path(
+    post,
+    path = "/api/v1/marketplace/productos/{producto_id}/rechazar",
+    tag = "marketplace",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("producto_id" = String, Path, description = "Producto")),
+    request_body = PeticionMotivo,
+    responses(
+        (status = 200, description = "Producto rechazado", body = ProductoApi),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "No existe", body = crate::error::Problema),
+        (status = 409, description = "No está pendiente", body = crate::error::Problema),
+        (status = 422, description = "Falta el motivo o es demasiado largo", body = crate::error::Problema)
+    )
+)]
+pub async fn rechazar_producto(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(producto_id): Path<String>,
+    Cuerpo(peticion): Cuerpo<PeticionMotivo>,
+) -> Result<Json<ProductoApi>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let (producto, avisado) = servicio(&estado)
+        .rechazar_producto(
+            &actual.sesion.sujeto,
+            id_producto(&producto_id)?,
+            peticion.motivo.as_deref(),
+        )
+        .await?;
+    notif::interfaz::anunciar(&estado.eventos, avisado.as_slice());
+    Ok(Json(producto.into()))
+}
+
+/// Retira un producto a la venta o descarta uno pendiente, con un motivo para el cliente
+/// (permiso `marketplace.productos_publicar`; RF-146) [PROPUESTA]. Su artículo se da de baja.
+#[utoipa::path(
+    post,
+    path = "/api/v1/marketplace/productos/{producto_id}/retirar",
+    tag = "marketplace",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("producto_id" = String, Path, description = "Producto")),
+    request_body = PeticionMotivo,
+    responses(
+        (status = 200, description = "Producto retirado", body = ProductoApi),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "No existe", body = crate::error::Problema),
+        (status = 409, description = "Ya estaba rechazado o retirado", body = crate::error::Problema),
+        (status = 422, description = "Falta el motivo o es demasiado largo", body = crate::error::Problema)
+    )
+)]
+pub async fn retirar_producto(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(producto_id): Path<String>,
+    Cuerpo(peticion): Cuerpo<PeticionMotivo>,
+) -> Result<Json<ProductoApi>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let (producto, avisado) = servicio(&estado)
+        .retirar_producto(
+            &actual.sesion.sujeto,
+            id_producto(&producto_id)?,
+            peticion.motivo.as_deref(),
+        )
+        .await?;
+    notif::interfaz::anunciar(&estado.eventos, avisado.as_slice());
+    Ok(Json(producto.into()))
 }

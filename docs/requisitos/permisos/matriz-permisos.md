@@ -14,7 +14,7 @@
 - **S** marca los permisos **sensibles** (P-05): no entran en el acceso transversal de los jefes, se conceden expresamente y cada uso queda en la auditoría.
 - Departamentos: ADM administración (incluye recursos humanos, P-18), COMP compras, VENT ventas, CONT contabilidad, LOG logística, ALM almacén.
 
-Total: 126 permisos en 16 módulos.
+Total: 128 permisos en 16 módulos.
 
 ## Identidad y acceso (`ident`)
 
@@ -296,8 +296,12 @@ Departamento responsable de los datos: Ventas. [PROPUESTA · RL2] Reabre PI-09. 
 | Permiso | S | Administrador | Administrativo | Jefe de departamento | Compras | Ventas | Contabilidad | Logística | Almacén | Repartidor | Cliente | Comercio |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
 | `marketplace.comprar`<br>Confirmar compras en el Marketplace y consultar las suyas (RF-142, RF-143, RF-144) |  | — | — | — | — | — | — | — | — | — | Lo suyo | — |
+| `marketplace.mis_productos_proponer`<br>Proponer productos propios para vender en el Marketplace y seguir su revisión (RF-146) |  | — | — | — | — | — | — | — | — | — | Lo suyo | — |
+| `marketplace.productos_publicar`<br>Revisar, publicar, rechazar y retirar los productos que proponen los clientes (RF-146) |  | Todos | — | — | — | — | — | — | — | — | — | — |
 
 - `marketplace.comprar`: [PROPUESTA · RL2] Pago ficticio, sin pasarela (PI-112).
+- `marketplace.mis_productos_proponer`: [PROPUESTA] El cliente dado de alta rellena la ficha del producto; lo publica administración (18 dic 2026).
+- `marketplace.productos_publicar`: [PROPUESTA] Administración por bloque (PI-119). Al publicar, el cliente queda como proveedor del artículo [PROVISIONAL · PI-119].
 
 ## Criterios aplicados al rellenarla
 
