@@ -821,7 +821,10 @@ mod pruebas {
         assert_eq!(bytes.len(), 70);
         assert!(firma_png("data:image/png;base64,aG9sYQ==").is_err());
         assert!(firma_png("no es base64!").is_err());
-        assert_eq!(numero_documento(" 12345678-z ").expect("documento"), "12345678Z");
+        assert_eq!(
+            numero_documento(" 12345678-z ").expect("documento"),
+            "12345678Z"
+        );
         assert!(numero_documento("12").is_err());
         assert_eq!(enmascarar_documento("12345678Z"), "****678Z");
         assert!(tipo_documento("carnet").is_err());
