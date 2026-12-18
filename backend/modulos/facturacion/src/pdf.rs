@@ -341,6 +341,21 @@ pub(crate) fn generar(
             false,
         );
     }
+    for (_, r, total) in &detalle.rectificativas_parciales {
+        l.fila(
+            &[(
+                50.0,
+                &format!(
+                    "Reembolso parcial documentado en la factura rectificativa {r} ({}).",
+                    importe(*total)
+                ),
+            )],
+            false,
+        );
+    }
+    if f.estado_pago == "reembolsada" {
+        l.fila(&[(50.0, "Importe reembolsado por completo.")], false);
+    }
     l.espacio();
     l.fila(
         &[(
@@ -381,6 +396,7 @@ mod pruebas {
                 total_cent: 1210,
                 cobrado_cent: 0,
                 pendiente_cent: 1210,
+                reembolsado_cent: 0,
                 estado_pago: "pendiente".into(),
                 origen: "automatica".into(),
                 rectifica_id: None,
@@ -401,6 +417,7 @@ mod pruebas {
             albaranes: vec![],
             cobros: vec![],
             rectificada_por: None,
+            rectificativas_parciales: vec![],
             rectifica: None,
         }
     }

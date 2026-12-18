@@ -206,14 +206,21 @@ nunca se acepta en claro desde otra máquina (RNF-05, ADR-0013).
 
 **Límite de peticiones por IP** (`crates/api/src/limite.rs`, QA-01 y QA-02). El inicio de sesión
 (`POST /api/v1/ident/sesion`, ADR-0009), la entrada pública de correo
-(`POST /api/v1/correo/entrada`, RF-98 y RF-99) y el seguimiento público de envíos
-(`GET /api/v1/envios/seguimiento/{numero_pedido}`, RF-26 y PI-71) admiten un número máximo de peticiones por IP; al
+(`POST /api/v1/correo/entrada`, RF-98 y RF-99), el seguimiento público de envíos
+(`GET /api/v1/envios/seguimiento/{numero_pedido}`, RF-26 y PI-71) y las rutas del comprador en el
+Marketplace (`/api/v1/marketplace/escaparate`, `mis-compras`, `compras` y la devolución, RF-142 a
+RF-144) admiten un número máximo de peticiones por IP; al
 pasarse responden `429` en formato de problema (`codigo` `demasiadas_peticiones`) con la cabecera
 `Retry-After` en segundos. **[PROVISIONAL]** Ningún requisito fija las cifras; por defecto, 10
-inicios de sesión por minuto, 5 correos por minuto y 30 por hora, y 30 consultas del seguimiento
-por minuto. Se cambian con `AMASON_LIMITE_SESION_MINUTO`, `AMASON_LIMITE_CORREO_ENTRADA_MINUTO`,
-`AMASON_LIMITE_CORREO_ENTRADA_HORA` y `AMASON_LIMITE_SEGUIMIENTO_MINUTO` (`0` desactiva esa regla). Los contadores están en memoria: se
-reinician al reiniciar el servidor. La IP es la de la conexión (no se lee `X-Forwarded-For`), así
+inicios de sesión por minuto, 5 correos por minuto y 30 por hora, 30 consultas del seguimiento
+por minuto, 60 lecturas del Marketplace por minuto (escaparate, ficha de artículo y «Mis compras»,
+con un mismo recuento) y 10 compras o devoluciones del Marketplace por minuto y 60 por hora. Se
+cambian con `AMASON_LIMITE_SESION_MINUTO`, `AMASON_LIMITE_CORREO_ENTRADA_MINUTO`,
+`AMASON_LIMITE_CORREO_ENTRADA_HORA`, `AMASON_LIMITE_SEGUIMIENTO_MINUTO`,
+`AMASON_LIMITE_MARKETPLACE_MINUTO`, `AMASON_LIMITE_MARKETPLACE_COMPRAS_MINUTO` y
+`AMASON_LIMITE_MARKETPLACE_COMPRAS_HORA` (`0` desactiva esa regla). El aviso firmado de Logística
+(`POST /marketplace/logistica/avisos`) no tiene límite de peticiones, pero su cuerpo no pasa de
+64 KiB. Los contadores están en memoria: se reinician al reiniciar el servidor. La IP es la de la conexión (no se lee `X-Forwarded-For`), así
 que detrás de un proxy inverso todos los clientes compartirían cupo: habrá que configurarlo cuando
 se decida el despliegue. Las pruebas que montan el router sin servidor no tienen IP y comparten la
 clave «desconocida»; las que entran muchas veces usan `router_con_limites` con
@@ -348,7 +355,15 @@ cancelar también en tránsito o en reparto (RF-74, RN-10): queda en `envios_can
 reparto anule la parada y avise al repartidor (RF-55). Para el reparto automático y el simulador
 (ADR-0023), `envios::interfaz` ofrece `paquetes_listos`, `avanzar` (el mismo camino que el cambio
 manual, sin comprobar permisos), `marcar_preparada`, `registrar_entrada_centro` y
-`destino_de_orden`. Tipos de paquete y tarifas son ficticios (**[PROVISIONAL · PI-15]**).
+`destino_de_orden`. **Tipos de paquete y tarifas por tramos (RF-23, RF-24, PI-15, rescatado de la
+PR 100)**: `GET /api/v1/envios/tipos-paquete` es pública (para cotizar); con
+`envios.tarifas_gestionar` (ámbito que cubra Logística) se dan de alta tipos
+(`POST …/tipos-paquete`), se dan de baja con motivo y se reactivan (`…/{codigo}/baja`,
+`…/{codigo}/reactivacion`, PI-98), y se mantienen los tramos (`GET`/`POST /api/v1/envios/tarifas`,
+`POST …/tarifas/{id}/cierre`). Un tramo no se borra ni cambia de precio: se cierra y se da de alta
+otro (RNF-08); los vigentes del mismo tipo y modalidad no se solapan en peso (409). Consultar los
+tramos basta con tener el permiso con cualquier ámbito. Los precios de partida son ficticios y los
+«extras» de PI-15 aún no tienen tabla (**[PROVISIONAL · PI-15]**).
 **Entrega en un punto de recogida (RF-64, PI-45 a PI-48; [PROPUESTA])**: la compra puede llevar
 `punto_recogida` (código `PUN-…`); el punto debe estar de alta y activo y con hueco (órdenes vivas <
 `capacidad_maxima`, si no 409). La orden copia la dirección del punto (el comercio en `linea2`),
@@ -475,6 +490,8 @@ periodo (mes por defecto, bimestre o trimestre, PI-103) y emite una factura con 
 facturar; también se puede lanzar a mano (`POST /facturas/cierre`). Las series son por tipo y año
 (`A2026` ordinarias, `R2026` rectificativas), correlativas y sin huecos (`A2026-000123`). Una factura
 emitida no se toca: se corrige con una rectificativa total (`/facturas/{id}/rectificar`, con motivo).
+Al reembolsar un cobro (`/pagos/{id}/reembolsos`), si la factura queda devuelta entera pasa a
+`reembolsada`; si no, sale sola una rectificativa parcial por lo devuelto (PI-104, 18 dic 2026).
 Además: albaranes de cada salida (`/albaranes`, líneas por número de línea del pedido; no se puede
 servir más de lo pedido), cobros de facturas y reembolsos (`/pagos`), condiciones de cobro del cliente
 (`/clientes/{id}/condiciones`; pasar a pagos acumulados pide `facturacion.pagos_aplazados_autorizar`,

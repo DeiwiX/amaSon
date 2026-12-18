@@ -3,6 +3,7 @@
 .st.pendiente, .st.emitido { background: #e8eefb; color: #1f3d7a; }
 .st.parcial { background: #fff4ea; color: #8a4a12; }
 .st.vencida { background: #fdecec; color: #8a1f1f; }
+.st.reembolsada { background: #fff4e0; color: #7a4b00; }
 .st.anulada, .st.anulado { background: #eef0f4; color: #4a5568; }
 .st.entregado { background: #e3f5e9; color: #1d6b3a; }
 .num { text-align: right; white-space: nowrap; }

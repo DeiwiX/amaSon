@@ -149,7 +149,7 @@ async fn limite_de_peticiones_por_ip() {
             sesion_por_minuto: 2,
             correo_entrada_por_minuto: 1,
             correo_entrada_por_hora: 10,
-            seguimiento_por_minuto: 0,
+            ..ConfigLimites::SIN_LIMITE
         }),
     );
     let pedir = |metodo: Method, ruta: &str, ip: &str| {
@@ -211,4 +211,96 @@ async fn limite_de_peticiones_por_ip() {
         .expect("r");
     assert_eq!(r.status(), StatusCode::TOO_MANY_REQUESTS);
     assert!(r.headers().contains_key(header::RETRY_AFTER));
+}
+
+/// Marketplace (RF-142 a RF-144): las lecturas comparten un cupo por IP, las compras y
+/// devoluciones tienen otro, y el límite va antes de pedir la sesión. Sin BD: sin sesión, la
+/// respuesta es 401 antes de llegar a ella; con el cupo agotado, 429 sin tocarla.
+#[tokio::test]
+async fn limite_de_peticiones_del_marketplace() {
+    use std::net::SocketAddr;
+
+    use axum::extract::ConnectInfo;
+    use axum::http::Method;
+    use nucleo::config::ConfigLimites;
+
+    let mut estado = estado_sin_bd();
+    estado.modulos = Arc::new(
+        ["ident", "marketplace"]
+            .iter()
+            .map(|c| InfoModulo {
+                codigo: (*c).into(),
+                nombre: (*c).into(),
+                version: "0.1.0".into(),
+            })
+            .collect(),
+    );
+    let app = api::router_con_limites(
+        estado,
+        api::LimitesPeticiones::new(&ConfigLimites {
+            marketplace_por_minuto: 2,
+            marketplace_compras_por_minuto: 1,
+            marketplace_compras_por_hora: 10,
+            ..ConfigLimites::SIN_LIMITE
+        }),
+    );
+    let pedir = |metodo: Method, ruta: &str, ip: &str, cuerpo: Vec<u8>| {
+        let mut peticion = Request::builder()
+            .method(metodo)
+            .uri(ruta)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(cuerpo))
+            .expect("petición");
+        let ip: SocketAddr = ip.parse().expect("IP");
+        peticion.extensions_mut().insert(ConnectInfo(ip));
+        app.clone().oneshot(peticion)
+    };
+    let mis_compras = "/api/v1/marketplace/mis-compras";
+    let compras = "/api/v1/marketplace/compras";
+    let ip = "192.0.2.10:1000";
+
+    // Lecturas: dos por minuto, compartidas entre «Mis compras» y el escaparate.
+    for _ in 0..2 {
+        let r = pedir(Method::GET, mis_compras, ip, Vec::new())
+            .await
+            .expect("r");
+        assert_eq!(r.status(), StatusCode::UNAUTHORIZED);
+    }
+    for ruta in [
+        mis_compras,
+        "/api/v1/marketplace/escaparate",
+        "/api/v1/marketplace/escaparate/1",
+    ] {
+        let r = pedir(Method::GET, ruta, ip, Vec::new()).await.expect("r");
+        assert_eq!(r.status(), StatusCode::TOO_MANY_REQUESTS, "{ruta}");
+        assert!(r.headers().contains_key(header::RETRY_AFTER));
+    }
+    // Otra IP tiene su propio cupo.
+    let r = pedir(Method::GET, mis_compras, "192.0.2.11:1000", Vec::new())
+        .await
+        .expect("r");
+    assert_eq!(r.status(), StatusCode::UNAUTHORIZED);
+
+    // Compras y devoluciones: su propio cupo, uno por minuto, aunque las lecturas estén agotadas.
+    let r = pedir(Method::POST, compras, ip, b"{}".to_vec())
+        .await
+        .expect("r");
+    assert_eq!(r.status(), StatusCode::UNAUTHORIZED);
+    for ruta in [compras, "/api/v1/marketplace/compras/1/devolucion"] {
+        let r = pedir(Method::POST, ruta, ip, b"{}".to_vec())
+            .await
+            .expect("r");
+        assert_eq!(r.status(), StatusCode::TOO_MANY_REQUESTS, "{ruta}");
+    }
+
+    // El aviso de Logística no tiene límite de peticiones, pero sí de tamaño.
+    let r = pedir(
+        Method::POST,
+        "/api/v1/marketplace/logistica/avisos",
+        ip,
+        vec![b' '; 65 * 1024],
+    )
+    .await
+    .expect("r");
+    assert_eq!(r.status(), StatusCode::PAYLOAD_TOO_LARGE);
 }

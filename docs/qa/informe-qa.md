@@ -232,6 +232,14 @@ npm run build
 python3 tools/qa_rendimiento.py --url http://127.0.0.1:8080 --correo super@amason.example
 ```
 
+**De extremo a extremo** (todo el sistema con un perfil de cada rol, protocolos y pantallas), contra
+un servidor de pruebas; deja un informe HTML y un `fallos.md` con prompt para corregir. Ver
+[`pruebas/e2e/README.md`](../../pruebas/e2e/README.md):
+
+```
+python3 pruebas/e2e/ejecutar.py --servidor http://127.0.0.1:8090 --correo super@amason.example --entorno pruebas --escritura
+```
+
 ## 10. Prompt para corregir los defectos
 
 Pega esto en Claude Code desde la raíz del repo:

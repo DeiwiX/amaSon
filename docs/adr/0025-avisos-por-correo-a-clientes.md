@@ -31,6 +31,8 @@ línea.
    - `marketplace` manda por correo los momentos clave del envío: `en_transito`, `en_reparto`,
      `en_punto`, `entregada`, `incidencia` y `cancelada`; y de la devolución: `recibida`,
      `devuelta`, `incidencia` y `cancelada`. El resto de cambios solo van a la campana.
+   - `notif` da la bienvenida (`ident.bienvenida`) al cliente o comercio que cambia por primera
+     vez su contraseña inicial (ampliación del 18 dic 2026, abajo).
 3. **Cómo sale.** `notif` deja el correo en la tabla `notif_correo` dentro de la transacción del
    aviso, con una copia del adjunto (RNF-08: queda lo que se envió). El servidor vacía la cola cada
    `AMASON_CORREO_INTERVALO` segundos (y en `amason correo`) por el SMTP del correo con el
@@ -54,3 +56,21 @@ línea.
   falta, será un parámetro de su cuenta.
 - Quedan por programar el correo de «quedan menos de N paradas» de RF-135 (lo dará `reparto`
   cuando calcule las paradas que faltan) y el aviso de impago de PI-65.
+
+## Ampliación (18 dic 2026): correo de bienvenida
+
+El Product Owner pide que, al entrar por primera vez después de cambiar la contraseña, llegue un
+correo de bienvenida, y elige por tarjeta que llegue «a todos»:
+
+- **Clientes y comercios:** aviso `ident.bienvenida` en la campana y, por la cola `notif_correo`,
+  en su correo por la cuenta de Gmail (`notif::bienvenida`). Amplía otra vez la excepción de RN-20.
+- **Trabajadores:** un correo en su buzón corporativo, que deja el sistema sin pasar por Gmail
+  ni por la cola del SMTP propio, porque no lo envía ningún trabajador (`correo::bienvenida`).
+  Sigue siendo cierto que a un trabajador no se le escribe por Gmail.
+- **Cuándo:** al cambiar con éxito una contraseña que había que cambiar
+  (`POST /ident/sesion/cambiar-contrasena` con `debe_cambiar_contrasena`). Llega **una sola vez
+  por cuenta**: si luego le restablecen la contraseña, no se repite (lo marca el propio aviso o el
+  `Message-ID` fijo `<bienvenida-ID@amason>` del correo). Si falla, la contraseña queda cambiada
+  igual y el fallo va al registro del servidor.
+- **[PROVISIONAL · RF-139]** Asunto y texto en el código. **[PROPUESTA]** Remitente
+  `no-responder@amason.es` en el buzón del trabajador.

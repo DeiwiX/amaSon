@@ -40,6 +40,8 @@
           <div><dt>Estado</dt><dd><span [class]="'st ' + d.factura.estado_pago">{{ ESTADOS_PAGO[d.factura.estado_pago] }}</span></dd></div>
           @if (d.rectifica) { <div><dt>Rectifica a</dt><dd><button type="button" class="link-btn mono" (click)="abrir(d.rectifica.id)">{{ d.rectifica.codigo }}</button></dd></div> }
           @if (d.rectificada_por) { <div><dt>Rectificada por</dt><dd><button type="button" class="link-btn mono" (click)="abrir(d.rectificada_por.id)">{{ d.rectificada_por.codigo }}</button></dd></div> }
+          @if (d.rectificativas_parciales?.length) { <div><dt>Reembolsos parciales</dt><dd>@for (r of d.rectificativas_parciales; track r.id; let ultimo = $last) { <button type="button" class="link-btn mono" (click)="abrir(r.id)">{{ r.codigo }}</button> ({{ importe(r.total) }}){{ ultimo ? '' : ', ' }} }</dd></div> }
+          @if (d.factura.reembolsado?.centimos) { <div><dt>Reembolsado</dt><dd>{{ importe(d.factura.reembolsado!) }}</dd></div> }
           @if (d.albaranes.length) { <div><dt>Albaranes</dt><dd class="mono">@for (a of d.albaranes; track a.id; let ultimo = $last) { {{ a.codigo }}{{ ultimo ? '' : ', ' }} }</dd></div> }
         </dl>
 
@@ -87,7 +89,7 @@
             <button type="button" class="primary" [disabled]="ocupado()" (click)="pagar(d.factura)">{{ tf('mis_facturas.pagar') }} ({{ importe(d.factura.pendiente) }})</button>
             <span class="hint">{{ tf('mis_facturas.pago_ficticio') }}</span>
           }
-          @if (gestion && puede.rectificar && d.factura.tipo === 'ordinaria' && !d.rectificada_por) {
+          @if (gestion && puede.rectificar && d.factura.tipo === 'ordinaria' && !d.rectificada_por && !d.rectificativas_parciales?.length) {
             <button type="button" class="ghost" [attr.aria-expanded]="rectificando()" (click)="rectificando.set(!rectificando())">{{ tf('facturacion.rectificar') }}</button>
           }
         </div>
