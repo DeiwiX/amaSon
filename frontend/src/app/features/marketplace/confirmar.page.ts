@@ -9,7 +9,7 @@ import { PackageService } from '../package/package.service';
 import { formatImporte } from '../pedidos/pedidos.api';
 import { CarritoService } from './carrito.service';
 import { conIva } from './disponibilidad';
-import { MarketplaceBarra } from './marketplace-barra';
+import { MarketplaceMarco } from './marketplace-marco';
 import { CompraConfirmada, DireccionNueva, DireccionPostal, MarketplaceApi, MiDireccion } from './marketplace.api';
 import { ClaveMarketplace, tm } from './marketplace.textos';
 
@@ -37,7 +37,7 @@ const TEXTO_METODO = {
 const NUEVA = 'nueva';
 @Component({
   selector: 'app-confirmar-page',
-  imports: [RouterLink, Icon, MarketplaceBarra, DatePipe, SelectorPunto],
+  imports: [RouterLink, Icon, MarketplaceMarco, DatePipe, SelectorPunto],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './confirmar.page.html',
   styleUrls: ['../../shared/controles.css', './marketplace.css'],
