@@ -1,0 +1,23 @@
+/* Productos de clientes del Marketplace (RF-146): estados y ficha. */
+.st.pendiente { background: #fff4e0; color: #8a5a00; }
+.st.publicado { background: #e3f5e9; color: #1d6b3a; }
+.st.rechazado { background: #fdecec; color: #8a1f1f; }
+.st.retirado { background: #eef0f4; color: #4a5568; }
+td .sub { display: block; font-size: 12px; color: var(--text-2); }
+.field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: var(--text-2); }
+.field.bad input, .field.bad textarea { border-color: #b3261e; }
+.field textarea { min-height: 90px; resize: vertical; font: inherit; }
+.medidas { display: flex; gap: 8px; }
+.medidas input { min-width: 0; flex: 1 1 0; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; }
+.motivo { margin-top: 8px; color: #8a1f1f; font-size: 13px; }
+.acciones { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+.pre { white-space: pre-wrap; }
+/* Recuadro de la ficha abierta (como en el panel de administración, sin su :host). */
+.editor { border-color: #f3c29c; }
+.ed-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.sub-inline { font-size: 13px; color: var(--text-2); font-weight: 500; margin-left: 6px; }
+.icon-btn { width: 34px; height: 34px; padding: 0; display: flex; align-items: center; justify-content: center; }
+.field input, .field select, .field textarea { min-height: 38px; box-sizing: border-box; border: 1px solid var(--field-border); border-radius: 10px; padding: 0 10px; background: #f6f8fb; box-shadow: var(--sh-inset-field); font: inherit; font-size: 14px; color: var(--text); }
+.field textarea { padding: 8px 10px; }
+.field input:focus, .field select:focus, .field textarea:focus { outline: none; border-color: var(--orange); box-shadow: var(--ring); }

@@ -10,19 +10,22 @@
 //! en «Mis compras» (RF-144).
 //!
 //! Reabre PI-09: el alcance (§2 de los requisitos) admitía una tienda «salvo nueva petición», y
-//! esta lo es. Fuera de alcance: vendedores y su catálogo, API pública y credenciales (PI-123),
+//! esta lo es. Los clientes dados de alta proponen productos propios y administración los publica
+//! ([`productos`], RF-146) **[PROPUESTA]**. Fuera de alcance: API pública y credenciales (PI-123),
 //! pago real y facturación (PI-112) y enrutado real con cross-docking (PI-120).
 //!
 //! Marketplace y Logística son módulos separados que no leen las tablas del otro (RL2 §4 y §5,
 //! ADR-0015). Al comprar, el Marketplace crea la orden por la interfaz de `envios`; de vuelta,
 //! Logística le manda avisos por HTTP firmado ([`logistica`], ADR-0018) y es el Marketplace quien
-//! avisa al comprador. Su única tabla, `marketplace_aviso_logistica`, apunta los avisos atendidos.
+//! avisa al comprador. Sus tablas son `marketplace_aviso_logistica` (avisos atendidos) y
+//! `marketplace_producto` (productos propuestos por los clientes).
 //!
 //! Estructura común de todos los módulos (ADR-0004):
 //! - [`dominio`]: reglas puras (líneas, disponibilidad, origen y plazo), sin BD ni HTTP.
 //! - [`servicio`]: servicio del módulo y utilidades comunes; los casos de uso están en
 //!   [`escaparate`] (público), [`compras`] y [`devoluciones`] (el cliente con sesión).
 //! - [`logistica`]: avisos que llegan de Logística (PI-122).
+//! - [`productos`]: productos que proponen los clientes y que publica administración (RF-146).
 //! - [`repositorio`]: SQL de su única tabla, los avisos atendidos.
 //!
 //! El módulo no sabe nada de HTTP: sus rutas se montan en el crate `api`.
@@ -33,6 +36,7 @@ pub mod devoluciones;
 pub mod dominio;
 pub mod escaparate;
 pub mod logistica;
+pub mod productos;
 pub mod repositorio;
 pub mod servicio;
 
@@ -51,6 +55,12 @@ static MIGRACIONES: Migrator = sqlx::migrate!("./migraciones");
 pub mod permiso {
     /// Confirmar compras y consultar las propias (rol CLIENTE, «lo suyo»).
     pub const COMPRAR: &str = "marketplace.comprar";
+    /// Proponer productos propios para vender y seguir su revisión (rol CLIENTE, «lo suyo»;
+    /// RF-146) **[PROPUESTA]**.
+    pub const MIS_PRODUCTOS_PROPONER: &str = "marketplace.mis_productos_proponer";
+    /// Revisar, publicar, rechazar y retirar los productos de los clientes (administración;
+    /// RF-146) **[PROPUESTA]**.
+    pub const PRODUCTOS_PUBLICAR: &str = "marketplace.productos_publicar";
 }
 
 /// Módulo «Marketplace».
@@ -78,10 +88,20 @@ impl Modulo for ModuloMarketplace {
                 // Avisos al comprador cuando Logística cambia el estado del envío (PI-122).
                 dependencia("notif"),
             ],
-            permisos: vec![Permiso::new(
-                permiso::COMPRAR,
-                "Confirmar compras en el Marketplace y consultar las suyas (RF-142, RF-143, RF-144)",
-            )],
+            permisos: vec![
+                Permiso::new(
+                    permiso::COMPRAR,
+                    "Confirmar compras en el Marketplace y consultar las suyas (RF-142, RF-143, RF-144)",
+                ),
+                Permiso::new(
+                    permiso::MIS_PRODUCTOS_PROPONER,
+                    "Proponer productos propios para vender en el Marketplace y seguir su revisión (RF-146)",
+                ),
+                Permiso::new(
+                    permiso::PRODUCTOS_PUBLICAR,
+                    "Revisar, publicar, rechazar y retirar los productos que proponen los clientes (RF-146)",
+                ),
+            ],
         }
     }
 
@@ -151,7 +171,14 @@ mod pruebas {
             .iter()
             .map(|p| p.codigo)
             .collect();
-        assert_eq!(declarados, vec![permiso::COMPRAR]);
+        assert_eq!(
+            declarados,
+            vec![
+                permiso::COMPRAR,
+                permiso::MIS_PRODUCTOS_PROPONER,
+                permiso::PRODUCTOS_PUBLICAR
+            ]
+        );
         assert!(
             catalogo::CONCESIONES
                 .iter()
