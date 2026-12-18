@@ -22,6 +22,7 @@ import { MockAuditoria } from './mock-auditoria';
 import { MockDocs } from './mock-docs';
 import { MockIdent } from './mock-ident';
 import { MockPedidos } from './mock-pedidos';
+import { MockCompras } from './mock-compras';
 import { MockTerceros } from './mock-terceros';
 import { MockReparto } from './mock-reparto';
 import { MockEnvios } from './mock-envios';
@@ -69,8 +70,15 @@ export class MockBackend {
   readonly pedidos = new MockPedidos(this.terceros);
   /** Facturas, albaranes y cobros (módulo `facturacion`): la factura sale al cobrar el pedido (PI-66). */
   readonly facturacion = new MockFacturacion(this.pedidos, this.terceros);
+  /** Pedidos a proveedor, recepción, facturas de proveedor, pagos e IVA soportado (módulo `compras`). */
+  readonly compras = new MockCompras(this.terceros, this.pedidos);
   /** Roles, permisos y asignaciones (módulo `ident`), con las reglas del servidor. */
   readonly ident = new MockIdent();
+  /** La solicitud de alta como cliente (PI-68) consulta y crea cuentas en `ident`, como el servidor. */
+  private readonly altaDeClientes = Object.assign(this.terceros, {
+    existeCuenta: (email: string) => this.ident.existeCuenta(email),
+    crearCuentaDeCliente: (email: string, nombre: string, clave: string) => this.ident.crearCuentaDeCliente(email, nombre, clave),
+  });
   /** Auditoría (GET /ident/auditoria): actividad ficticia más lo que se haga en el simulado. */
   readonly auditoria = new MockAuditoria(() => this.ident.usuarios, (u) => this.ident.rolesOf(u));
   /** Carpetas, documentos, versiones y papelera (módulo `docs`, con el contrato del backend). */
@@ -78,7 +86,7 @@ export class MockBackend {
   /** Órdenes de envío de Logística y su seguimiento público (módulo `envios`). [PROPUESTA · RL2] */
   readonly envios = new MockEnvios();
   /** Escaparate y compras del Marketplace: crea el pedido y la orden de envío (módulo `marketplace`). [PROPUESTA · RL2] */
-  readonly marketplace = new MockMarketplace(this.terceros, this.pedidos, this.envios);
+  readonly marketplace = new MockMarketplace(this.terceros, this.pedidos, this.envios, (codigo) => this.puntos.puntoParaEntrega(codigo));
   /** Empleados, horarios, ausencias y documentos laborales (módulo `rrhh`, con su contrato). [PROVISIONAL · PI-112] */
   readonly rrhh = new MockRrhh();
   /** Vehículos, talleres, mantenimiento y asignaciones (módulo `flota`); los repartidores salen de `rrhh`. */
@@ -90,7 +98,7 @@ export class MockBackend {
   /** Tipos de impuesto del catálogo (`/catalogo/impuestos`, PI-104). */
   readonly impuestos = new MockImpuestos();
   /** Puntos de recogida (módulo `puntos`): se dan de alta aceptando solicitudes de `terceros` (RN-13). */
-  readonly puntos = new MockPuntos(this.terceros, () => this.ident.usuarios);
+  readonly puntos = new MockPuntos(this.terceros, () => this.ident.usuarios, this.envios);
 
   /**
    * Correo de TODOS los buzones simulados. Cada mensaje es la copia de un buzón (`owner`, la dirección
@@ -124,11 +132,20 @@ export class MockBackend {
     this.impuestos.reset();
     this.puntos.reset();
     this.facturacion.reset();
+    this.compras.reset();
   }
 
   /** Para pruebas: la sesión caduca, como si el servidor hubiera borrado la cookie. */
   expireSession(): void {
     this.sessionUserId = null;
+  }
+
+  constructor() {
+    // La zona de documentos de cada cliente (RF-150) se nombra con su ficha de `terceros`.
+    this.docs.fichaDeCliente = (q) => {
+      const c = this.terceros.clientes.find((x) => (q.id !== undefined ? x.id === q.id : x.usuarioId === q.usuarioId));
+      return c ? { id: c.id, codigo: c.codigo, nombre: [c.nombre, c.apellidos].filter(Boolean).join(' ') } : null;
+    };
   }
 
   handle(req: HttpRequest<unknown>, path: string): MockResult {
@@ -186,6 +203,9 @@ export class MockBackend {
       this.sessionUserId = null;
       return { status: 204 };
     }
+
+    // ---- Solicitud de alta como cliente, sin sesión (PI-68, 17 dic 2026) ----
+    if (method === 'POST' && route === '/terceros/solicitudes/alta-cliente') return this.terceros.solicitarAlta(req.body);
 
     // ---- Seguimiento público [PROPUESTA: aún no está en el backend] ----
     const pub = this.handlePublic(method, route, req.body, new URLSearchParams(req.params.toString()));
@@ -246,6 +266,8 @@ export class MockBackend {
     if (pu) return pu;
     const fac = this.facturacion.handle(method, route, new URLSearchParams(req.params.toString()), req.body, perms, user.id);
     if (fac) return fac;
+    const com = this.compras.handle(method, route, new URLSearchParams(req.params.toString()), req.body, perms, user.id);
+    if (com) return com;
     const ped = this.pedidos.handle(method, route, new URLSearchParams(req.params.toString()), req.body, perms, user.id);
     if (ped) return ped;
 

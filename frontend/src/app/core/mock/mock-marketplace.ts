@@ -1,5 +1,5 @@
 import type { ArticuloEscaparate, CompraConfirmada, MiCompra, PeticionCompra } from '../../features/marketplace/marketplace.api';
-import { MockEnvios } from './mock-envios';
+import { MockEnvios, PuntoDeEntregaMock } from './mock-envios';
 import { MockResult, problem } from './mock-backend';
 import { ARTICULOS, MockPedidos } from './mock-pedidos';
 import { MockTerceros } from './mock-terceros';
@@ -40,6 +40,8 @@ export class MockMarketplace {
     private readonly terceros: MockTerceros,
     private readonly pedidos: MockPedidos,
     private readonly envios: MockEnvios,
+    /** Punto de recogida que admite el envío, o el problema (RF-64). */
+    private readonly puntoParaEntrega: (codigo: string) => PuntoDeEntregaMock | MockResult = () => problem(422, 'Revisa la compra', 'validacion', { punto_recogida: ['no existe ese punto de recogida'] }, 'punto_recogida'),
   ) {}
 
   reset(): void {
@@ -91,6 +93,13 @@ export class MockMarketplace {
       else if (libres !== null && libres !== undefined && libres < l.cantidad) errors.push(`No hay unidades suficientes de ${a.nombre} (quedan ${libres})`);
     }
     if (errors.length) return problem(422, 'Revisa la compra', 'validacion', { lineas: errors });
+    // Recoger en un punto (RF-63, RF-64): de alta, activo y con hueco; si no, 422 o 409 sin crear nada.
+    let punto: PuntoDeEntregaMock | undefined;
+    if (b.punto_recogida?.trim()) {
+      const r = this.puntoParaEntrega(b.punto_recogida);
+      if ('status' in r) return r;
+      punto = r;
+    }
 
     // Misma operación: pedido comercial + reserva + orden de envío (RF-143).
     const pedido = this.pedidos.crearPedidoMarketplace(cliente.id, lineas);
@@ -103,7 +112,7 @@ export class MockMarketplace {
     const orden = this.envios.crearOrden({
       pedido_id: pedido.id, pedido_codigo: pedido.codigo, unidades: lineas.reduce((s, l) => s + l.cantidad, 0),
       destino: { destinatario: [cliente.nombre, cliente.apellidos].filter(Boolean).join(' '), linea2: null, ...cliente.direccion },
-      origen: delVendedor.length ? 'vendedor' : 'almacen_propio', almacen_id: delVendedor.length ? null : 'ALM-SEV',
+      origen: delVendedor.length ? 'vendedor' : 'almacen_propio', almacen_id: delVendedor.length ? null : 'ALM-SEV', punto,
       recogidas: delVendedor.map((l) => {
         const v = VENDEDOR;
         return {

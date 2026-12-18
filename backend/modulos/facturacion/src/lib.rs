@@ -22,7 +22,9 @@
 //! **[PROVISIONAL]** Sin pasarela de pago, los cobros con tarjeta son ficticios (PI-112). El PDF no
 //! lleva aún los datos fiscales del emisor ni las menciones legales (PI-112). Las claves hacia
 //! envíos, cancelaciones, devoluciones e incidencias esperan a que `envios` cree esas tablas.
-//! Quedan para más adelante el envío de la factura por correo y el aviso de impago (PI-65).
+//! La factura de una compra del Marketplace sale por correo al cliente con el aviso de confirmación
+//! ([`interfaz::pdf_factura`], decisión del 17 dic 2026). Queda para más adelante el aviso de
+//! impago (PI-65).
 //!
 //! Los datos de facturación son del departamento de Contabilidad: con él se comprueba el ámbito
 //! de quien tiene un permiso «para su departamento» (matriz de permisos).

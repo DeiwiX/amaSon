@@ -198,6 +198,20 @@ pub struct LineaParaFacturar {
     pub porcentaje_centesimas: i64,
 }
 
+impl LineaParaFacturar {
+    /// Base de la línea sin impuestos, con el descuento aplicado y redondeada al céntimo (RF-18).
+    /// Compras la usa para el margen venta − compra (PI-99).
+    pub fn base_cent(&self) -> i64 {
+        crate::dominio::importes_linea(
+            self.cantidad,
+            self.precio_unitario_cent,
+            self.descuento_centesimas,
+            self.porcentaje_centesimas,
+        )
+        .base
+    }
+}
+
 impl From<repo::FilaLinea> for LineaParaFacturar {
     fn from(l: repo::FilaLinea) -> Self {
         Self {
@@ -274,4 +288,36 @@ pub async fn codigos_de_pedidos(
         }
     }
     Ok(codigos)
+}
+
+/// Línea de un pedido de venta que aún hay que servir.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LineaPendiente {
+    pub pedido_id: u64,
+    /// `PED-2026-000123`.
+    pub codigo: String,
+    pub creado_en: chrono::DateTime<chrono::Utc>,
+    pub articulo_id: u64,
+    pub cantidad: u32,
+}
+
+/// Líneas de los pedidos en preparación (sin cancelar), del pedido más antiguo al más nuevo.
+/// `compras` calcula con ellas qué falta comprar al proveedor (PI-99).
+///
+/// **[PROVISIONAL]:** se cuenta la línea entera; las entregas parciales (PI-102) aún no restan
+/// lo ya servido.
+pub async fn lineas_pendientes_de_servir(
+    conexion: &mut MySqlConnection,
+) -> Resultado<Vec<LineaPendiente>> {
+    Ok(repo::lineas_en_preparacion(conexion)
+        .await?
+        .into_iter()
+        .map(|l| LineaPendiente {
+            pedido_id: l.pedido_id,
+            codigo: l.codigo,
+            creado_en: l.creado_en,
+            articulo_id: l.articulo_id,
+            cantidad: l.cantidad,
+        })
+        .collect())
 }

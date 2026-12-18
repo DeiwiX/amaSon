@@ -40,9 +40,20 @@
       </div>
       <p class="note">{{ t('carrito.total_ayuda') }}</p>
     </section>
+    @if (!auth.isAuthenticated()) {
+      <p class="note">{{ t('carrito.sin_cuenta') }} <a routerLink="/alta-cliente">{{ t('carrito.solicitar_alta') }}</a></p>
+    }
     <div class="acciones">
       <a class="ghost" routerLink="/marketplace">{{ t('carrito.seguir_comprando') }}</a>
-      <a class="primary" routerLink="/marketplace/confirmar">{{ t('carrito.confirmar') }}<app-icon name="forward" [size]="16" /></a>
+      @if (auth.isAuthenticated()) {
+        <a class="primary" routerLink="/marketplace/confirmar">{{ t('carrito.confirmar') }}<app-icon name="forward" [size]="16" /></a>
+      } @else {
+        <!-- Sin sesión: se entra en una ventana emergente sobre el carrito, sin salir de él. -->
+        <button type="button" class="primary" (click)="loginAbierto.set(true)">{{ t('carrito.confirmar') }}<app-icon name="forward" [size]="16" /></button>
+      }
     </div>
   }
 </main>
+@if (loginAbierto()) {
+  <app-login-emergente returnUrl="/marketplace/confirmar" [subtitulo]="t('carrito.login_subtitulo')" (cerrar)="loginAbierto.set(false)" />
+}

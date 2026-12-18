@@ -38,7 +38,7 @@ function datosDe(f: EmpleadoFicha): DatosEmpleado {
   imports: [Icon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './empleado-ficha.html',
-  styleUrls: ['../panel/admin-panel.css', '../terceros/tercero-ficha.css', './rrhh.css'],
+  styleUrls: ['../../shared/controles.css', '../panel/admin-panel.css', '../terceros/tercero-ficha.css', './rrhh.css'],
 })
 export class EmpleadoFichaPanel {
   private readonly api = inject(RrhhApi);

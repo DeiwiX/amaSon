@@ -11,6 +11,8 @@ import { ServidorPropio } from './servidor-propio';
  * (`ServidorPropio`, ADR-0021). Al arrancar se prueban A LA VEZ las direcciones que haya y se
  * queda la que responde a GET /api/v1/salud?bd=no (sin consultar la BD remota, para que su
  * latencia no cuente); si responden varias, gana la primera de esta lista:
+ *   0. en el navegador, la del propio servidor que ha servido la página (ADR-0026): la web que
+ *      se abre en http://<servidor>:8080 habla con ese mismo servidor;
  *   1. la que se haya escrito a mano en la pantalla «Servidor» (/servidor);
  *   2. las del equipo del servidor (su nombre y su IP en la red local), que
  *      `npm run ejecutables` deja en `conexion.local.json` y van dentro de la app;
@@ -123,6 +125,7 @@ export class ServidorConectado {
     // En el equipo servidor, la app arranca antes el servidor que lleva dentro (ADR-0021).
     await this.propio.arrancar();
     const candidatas: (string | null)[] = [
+      origenDeLaPagina(),
       this.manual(),
       ...(await this.delFichero()),
       almacen()?.getItem(CLAVE_ULTIMO) ?? null,
@@ -180,6 +183,17 @@ export class ServidorConectado {
       return [];
     }
   }
+}
+
+/**
+ * Origen de la página si la ha servido un servidor por http(s) (la web publicada en el servidor,
+ * ADR-0026). Null en las apps de Tauri, cuyo origen es el de la propia app.
+ */
+export function origenDeLaPagina(): string | null {
+  if ((globalThis as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__) return null;
+  const origen = (globalThis as { location?: { origin?: string; protocol?: string } }).location;
+  if (!origen?.origin || !/^https?:$/.test(origen.protocol ?? '')) return null;
+  return normalizarDireccion(origen.origin);
 }
 
 /** IP propias del aparato (orden nativa de Tauri). Vacío en la web o si falla. */

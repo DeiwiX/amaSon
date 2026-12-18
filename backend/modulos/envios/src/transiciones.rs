@@ -41,6 +41,7 @@ pub(crate) struct EnvioDeOrden<'a> {
     pub remitente: Option<&'a str>,
     pub destinatario: &'a str,
     pub direccion_destino_id: Option<u64>,
+    pub punto_destino_id: Option<u64>,
     pub plazo_entrega: NaiveDate,
     /// Almacén donde está la mercancía al crearla (solo si sale de uno propio).
     pub almacen_id: Option<u64>,
@@ -72,6 +73,7 @@ pub(crate) async fn crear_envio_de_orden(
             remitente_nombre: datos.remitente.unwrap_or(REMITENTE_AMASON),
             destinatario_nombre: datos.destinatario,
             direccion_destino_id: datos.direccion_destino_id,
+            punto_destino_id: datos.punto_destino_id,
             estado,
             fecha_estimada: datos.plazo_entrega,
         },
@@ -140,9 +142,10 @@ pub(crate) async fn aplicar_cambio(
     let anterior = estado_de_texto(&fila.estado)?;
     let tipo = TipoOrden::desde_texto(&fila.tipo)
         .ok_or_else(|| ErrorNucleo::Interno(format!("tipo de orden: {}", fila.tipo)))?;
-    let recorrido = Recorrido::de_origen(
+    let recorrido = Recorrido::de_orden(
         dominio::Origen::desde_texto(&fila.origen)
             .ok_or_else(|| ErrorNucleo::Interno(format!("origen de orden: {}", fila.origen)))?,
+        fila.punto_destino_id.is_some(),
     );
     if !recorrido.permite(anterior, destino) {
         return Err(ErrorNucleo::Conflicto(format!(
@@ -198,6 +201,15 @@ pub(crate) async fn aplicar_cambio(
         nota.as_deref(),
     )
     .await?;
+    // Entrega en un punto de recogida (RF-64, PI-45): los paquetes quedan en el punto desde que
+    // llegan y salen de él al recogerlos el cliente o al volver al almacén.
+    if let Some(punto_id) = fila.punto_destino_id {
+        if destino == EstadoOrden::EnPunto {
+            repo::paquetes_en_punto(conexion, fila.id, punto_id).await?;
+        } else if anterior == EstadoOrden::EnPunto && destino != EstadoOrden::Incidencia {
+            repo::paquetes_fuera_de_punto(conexion, fila.id).await?;
+        }
+    }
     let departamento = ident_interfaz::id_de_departamento(conexion, DEPARTAMENTO_ENVIOS).await?;
     let mut apunte = Apunte::new(CODIGO, Accion::Modificacion, ENTIDAD_ORDEN)
         .con_entidad_id(fila.id)

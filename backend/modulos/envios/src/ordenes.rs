@@ -76,7 +76,7 @@ impl TryFrom<FilaOrden> for Orden {
             pago_vuelta: f.pago_vuelta,
             estado: estado_de_texto(&f.estado)?,
             origen,
-            recorrido: Recorrido::de_origen(origen),
+            recorrido: Recorrido::de_orden(origen, f.punto_destino_id.is_some()),
             codigo: f.codigo,
             pedido_id: f.pedido_id,
             pedido_codigo: f.pedido_codigo,
@@ -299,7 +299,7 @@ impl ServicioEnvios {
             ErrorNucleo::validacion(
                 "estado",
                 "debe ser recibida, en_preparacion, recogida_pendiente, recogida, en_transito, \
-                 en_reparto, entregada, en_centro, devuelta, incidencia o cancelada",
+                 en_reparto, en_punto, entregada, en_centro, devuelta, incidencia o cancelada",
             )
         })?;
         let fila = repo::orden_por_id(&mut tx, id, true)

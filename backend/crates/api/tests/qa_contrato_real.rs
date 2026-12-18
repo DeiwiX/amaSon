@@ -244,12 +244,15 @@ async fn la_api_cumple_su_contrato() {
             continue;
         }
         let r = e.pedir(Method::GET, &concreta, Some(&raiz), None).await;
-        // «Mi punto» de quien no es un comercio, y «Mi ficha», «Mi vehículo» y «Mis rutas» de
-        // quien no tiene ficha de empleado, no existen: 404 en formato de problema.
+        // «Mi punto» (y sus paquetes) de quien no es un comercio, y «Mi ficha», «Mi vehículo» y «Mis rutas» de
+        // quien no tiene ficha de empleado, y «Mi zona» de documentos de quien no tiene ficha de cliente,
+        // no existen: 404 en formato de problema.
         if (ruta.ends_with("/mi-punto")
+            || ruta.ends_with("/mi-punto/paquetes")
             || ruta.ends_with("/mi-ficha")
             || ruta.ends_with("/mi-vehiculo")
-            || ruta.ends_with("/mis-rutas"))
+            || ruta.ends_with("/mis-rutas")
+            || ruta.ends_with("/mi-zona"))
             && r.status == StatusCode::NOT_FOUND
         {
             revisar_error(&contrato, &r, &format!("GET {ruta}"), &mut errores);

@@ -25,7 +25,7 @@ use tower::ServiceExt;
 
 pub const CLAVE_INICIAL: &str = "clave-inicial-de-prueba";
 pub const CLAVE_NUEVA: &str = "otra-clave-bastante-larga";
-pub const MODULOS: [&str; 15] = [
+pub const MODULOS: [&str; 16] = [
     "ident",
     "docs",
     "terceros",
@@ -41,6 +41,7 @@ pub const MODULOS: [&str; 15] = [
     "flota",
     "facturacion",
     "reparto",
+    "compras",
 ];
 
 /// BD de pruebas y API montada. `None` si no hay `AMASON_BD_URL_PRUEBAS`.
@@ -111,6 +112,7 @@ async fn preparar_completo(
     registro.registrar(rrhh::ModuloRrhh).expect("rrhh");
     registro.registrar(flota::ModuloFlota).expect("flota");
     registro.registrar(reparto::ModuloReparto).expect("reparto");
+    registro.registrar(compras::ModuloCompras).expect("compras");
     let activos = registro
         .resolver(&MODULOS.map(str::to_string))
         .expect("resuelve");
@@ -218,6 +220,12 @@ impl Entorno {
         let externo = format!("{}%@externo.example", self.prefijo);
         let rol = format!("{}%", self.prefijo_rol.replace('_', "\\_"));
         for (sql, patron) in [
+            // Pedidos de compra de los usuarios de prueba (sus líneas se borran en cascada).
+            (
+                "DELETE c FROM compras_pedido c JOIN ident_usuario u ON u.id = c.creado_por \
+                 WHERE u.login LIKE ?",
+                interno.as_str(),
+            ),
             // Órdenes de envío de los usuarios de prueba (solo inserción en la aplicación; aquí
             // se borran porque son datos ficticios de la prueba).
             (
@@ -301,6 +309,12 @@ impl Entorno {
             ),
             (
                 "DELETE ev FROM envios_orden_evento ev JOIN envios_orden o ON o.id = ev.orden_id \
+                 JOIN ident_usuario u ON u.id = o.creado_por WHERE u.login LIKE ?",
+                interno.as_str(),
+            ),
+            // Quién recogió en un punto de recogida (RF-64, PI-48).
+            (
+                "DELETE x FROM envios_entrega_punto x JOIN envios_orden o ON o.id = x.orden_id \
                  JOIN ident_usuario u ON u.id = o.creado_por WHERE u.login LIKE ?",
                 interno.as_str(),
             ),

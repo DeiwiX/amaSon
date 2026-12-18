@@ -58,4 +58,5 @@ terminar, el aviso trae un enlace para abrir la ficha del punto.
 
 ## Preguntas frecuentes
 
-**¿Qué paquetes hay ahora en un punto?** Todavía no se ve: llegará con el módulo de envíos (RF-64).
+**¿Qué paquetes hay ahora en un punto?** Los ve el comercio en **Mi punto** (RF-64); en Logística
+salen en la bandeja de órdenes con el estado **En el punto de recogida**.

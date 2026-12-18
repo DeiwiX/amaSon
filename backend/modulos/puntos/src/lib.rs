@@ -23,6 +23,7 @@
 
 pub mod catalogo;
 pub mod dominio;
+pub mod interfaz;
 pub mod puntos;
 pub mod repositorio;
 pub mod servicio;

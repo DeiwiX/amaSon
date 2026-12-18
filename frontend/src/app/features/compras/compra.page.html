@@ -1,0 +1,152 @@
+@if (!viewport.mobile()) { <app-side-nav (logout)="logout()" /> }
+<div class="content">
+  @if (!viewport.mobile()) { <app-barra-superior (salir)="logout()" /> }
+  <header>
+    <a class="back" routerLink="/compras" [attr.aria-label]="tc('ficha.volver')"><app-icon name="back" [size]="20" /></a>
+    <div class="grow">
+      @if (pedido(); as p) {
+        <h1><span class="mono">{{ p.codigo }}</span> <span [class]="'st ' + p.estado">{{ te('estado', p.estado) }}</span></h1>
+        <p>{{ p.proveedor_nombre }} · {{ p.proveedor_codigo }}</p>
+      } @else { <h1>{{ tc('compras.titulo') }}</h1> }
+    </div>
+  </header>
+
+  <main [attr.aria-busy]="loading()">
+    @if (ok()) { <p class="aviso ok" role="status">{{ ok() }}</p> }
+    @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+
+    @if (pedido(); as p) {
+      <section class="card anim-fade-up" aria-labelledby="datos-h">
+        <h2 id="datos-h">{{ tc('ficha.datos') }}</h2>
+        <dl class="datos">
+          <div><dt>{{ tc('ficha.fecha') }}</dt><dd>{{ p.fecha | date: "d 'de' MMMM y" }}</dd></div>
+          <div><dt>{{ tc('ficha.almacen') }}</dt><dd>{{ p.almacen_nombre }} <span class="mono">{{ p.almacen_codigo }}</span></dd></div>
+          <div><dt>{{ tc('ficha.venta') }}</dt><dd>
+            @if (p.pedido_venta_id) { <a class="mono" [routerLink]="['/pedidos', p.pedido_venta_id]">{{ p.pedido_venta_codigo }}</a> } @else { {{ tc('ficha.sin_venta') }} }
+          </dd></div>
+          <div><dt>{{ tc('compras.col_recibido') }}</dt><dd>{{ p.unidades_recibidas }} / {{ p.unidades }}</dd></div>
+        </dl>
+        <div class="acciones" style="margin-top: 14px">
+          @if (canModify && p.estado === 'borrador') { <button type="button" class="primary" [disabled]="busy()" (click)="accion('enviar')">{{ tc('ficha.enviar') }}</button> }
+          @if (canModify && p.estado === 'enviado') { <button type="button" class="ghost" [disabled]="busy()" (click)="accion('confirmar')">{{ tc('ficha.confirmar') }}</button> }
+          @if (cancelable()) { <button type="button" class="ghost danger" [disabled]="busy()" (click)="cancelando.set(!cancelando())">{{ tc('ficha.cancelar') }}</button> }
+          @if (canBaja && p.estado === 'cancelado') { <button type="button" class="ghost" [disabled]="busy()" (click)="accion('reactivar')">{{ tc('ficha.reactivar') }}</button> }
+          @if (canDelete && (p.estado === 'borrador' || p.estado === 'cancelado')) {
+            <button type="button" class="ghost danger" [disabled]="busy()" (click)="eliminando.set(!eliminando())">{{ tc('ficha.eliminar') }}</button>
+          }
+        </div>
+        @if (cancelando()) {
+          <div class="row" style="margin-top: 12px">
+            <label class="field">{{ tc('ficha.motivo') }}
+              <input type="text" maxlength="255" [value]="motivo()" (input)="motivo.set($any($event.target).value)">
+            </label>
+            <button type="button" class="ghost danger" [disabled]="busy()" (click)="cancelar()">{{ tc('ficha.cancelar') }}</button>
+          </div>
+        }
+        @if (eliminando()) {
+          <div class="row" style="margin-top: 12px">
+            <p class="aviso warn">{{ tc('ficha.confirmar_eliminar') }}</p>
+            <button type="button" class="ghost danger" [disabled]="busy()" (click)="accion('eliminar')">{{ tc('ficha.eliminar') }}</button>
+          </div>
+        }
+      </section>
+
+      <section class="card anim-fade-up" aria-labelledby="lin-h">
+        <h2 id="lin-h">{{ tc('ficha.lineas') }}</h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr>
+              <th>#</th><th>{{ tc('ficha.col_articulo') }}</th><th class="num">{{ tc('ficha.col_pedido') }}</th><th class="num">{{ tc('ficha.col_recibido') }}</th>
+              <th class="num">{{ tc('ficha.col_precio') }}</th><th class="num">{{ tc('ficha.col_iva') }}</th><th class="num">{{ tc('ficha.col_total') }}</th>
+            </tr></thead>
+            <tbody>
+              @for (l of p.lineas; track l.linea) {
+                <tr>
+                  <td>{{ l.linea }}</td>
+                  <td><strong>{{ l.articulo_nombre }}</strong><span class="sub mono">{{ l.articulo_codigo }}</span></td>
+                  <td class="num">{{ l.cantidad }}</td>
+                  <td class="num">{{ l.cantidad_recibida }}</td>
+                  <td class="num">{{ importe(l.precio_unitario) }}</td>
+                  <td class="num">{{ l.porcentaje_impuesto }} %</td>
+                  <td class="num"><strong>{{ importe(l.importes.total) }}</strong></td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <dl class="totals">
+          <dt>{{ tc('ficha.base') }}</dt><dd>{{ importe(p.importes.base) }}</dd>
+          <dt>{{ tc('ficha.impuesto') }}</dt><dd>{{ importe(p.importes.impuesto) }}</dd>
+          <dt class="grand">{{ tc('ficha.total') }}</dt><dd class="grand">{{ importe(p.importes.total) }}</dd>
+        </dl>
+      </section>
+
+      @if (recibible()) {
+        <section class="card anim-fade-up" aria-labelledby="rec-h">
+          <h2 id="rec-h">{{ tc('ficha.recibir') }}</h2>
+          <p class="note">{{ tc('ficha.recibir_ayuda') }}</p>
+          <form (submit)="$event.preventDefault(); recibir()" novalidate>
+            <div class="row" style="margin-top: 10px">
+              <label class="field" [class.invalid]="triedRecepcion() && erroresRecepcion()['albaran']">{{ tc('ficha.albaran') }}
+                <input type="text" maxlength="60" [value]="albaran()" (input)="albaran.set($any($event.target).value)">
+                @if (triedRecepcion() && erroresRecepcion()['albaran']; as e) { <span class="err">{{ e }}</span> }
+              </label>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>#</th><th>{{ tc('ficha.col_articulo') }}</th><th class="num">{{ tc('ficha.pendiente') }}</th><th class="num">{{ tc('ficha.llegan') }}</th></tr></thead>
+                <tbody>
+                  @for (l of p.lineas; track l.linea) {
+                    @if (pendiente(l.linea) > 0) {
+                      <tr>
+                        <td>{{ l.linea }}</td>
+                        <td>{{ l.articulo_nombre }}</td>
+                        <td class="num">{{ pendiente(l.linea) }}</td>
+                        <td class="num"><input class="qty" type="number" min="0" step="1" [attr.aria-label]="tc('ficha.llegan') + ' · ' + l.articulo_nombre"
+                          [class.bad]="triedRecepcion() && erroresRecepcion()['l' + l.linea]" [value]="llegan()[l.linea] ?? ''" (input)="setLlegan(l.linea, $any($event.target).value)">
+                          @if (triedRecepcion() && erroresRecepcion()['l' + l.linea]; as e) { <span class="err">{{ e }}</span> }</td>
+                      </tr>
+                    }
+                  }
+                </tbody>
+              </table>
+            </div>
+            @if (triedRecepcion() && erroresRecepcion()['lineas']; as e) { <p class="error">{{ e }}</p> }
+            <div class="submit"><button type="submit" class="primary" [disabled]="busy()">{{ tc('ficha.guardar_recepcion') }}</button></div>
+            <p class="note">{{ tc('ficha.provisional_recepcion') }}</p>
+          </form>
+        </section>
+      }
+
+      <div class="dos">
+        <section class="card anim-fade-up" aria-labelledby="rcp-h">
+          <h2 id="rcp-h">{{ tc('ficha.recepciones') }}</h2>
+          @if (!p.recepciones.length) { <p class="empty">{{ tc('ficha.sin_recepciones') }}</p> }
+          @else {
+            <ul class="lista">
+              @for (r of p.recepciones; track r.movimiento_id) {
+                <li><span>{{ r.momento | date: 'd MMM y, HH:mm' }} · #{{ r.linea }} · {{ r.observaciones }}</span><strong>+{{ r.cantidad }}</strong></li>
+              }
+            </ul>
+          }
+        </section>
+        @if (canFacturas) {
+          <section class="card anim-fade-up" aria-labelledby="fac-h">
+            <h2 id="fac-h">{{ tc('ficha.facturas') }}</h2>
+            @if (!facturas().length) { <p class="empty">{{ tc('ficha.sin_facturas') }}</p> }
+            @else {
+              <ul class="lista">
+                @for (f of facturas(); track f.id) {
+                  <li><a class="mono" [routerLink]="['/compras/facturas', f.id]">{{ f.numero_proveedor }}</a><span [class]="'st ' + f.estado_pago">{{ te('pago', f.estado_pago) }}</span><strong>{{ importe(f.total) }}</strong></li>
+                }
+              </ul>
+            }
+            @if (canGestionarFacturas && p.estado !== 'borrador' && p.estado !== 'cancelado') {
+              <a class="ghost" style="margin-top: 10px" [routerLink]="['/compras/facturas']" [queryParams]="{ nueva: 1, pedido: p.id, proveedor: p.proveedor_id }">{{ tc('ficha.registrar_factura') }}</a>
+            }
+          </section>
+        }
+      </div>
+    }
+  </main>
+</div>

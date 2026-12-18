@@ -108,6 +108,7 @@
     } @else {
       <div class="row">
         @if (canEdit() && f.activo) { <button type="button" class="primary" (click)="edit()">Modificar</button> }
+        @if (canDocs()) { <button type="button" class="ghost" [disabled]="busy()" (click)="abrirDocumentos()"><app-icon name="archive" [size]="16" />Documentos del cliente</button> }
         @if (canDeactivate() && f.activo) { <button type="button" class="ghost danger" (click)="mode.set('baja')">Dar de baja</button> }
         @if (canDeactivate() && !f.activo) { <button type="button" class="primary" [disabled]="busy()" (click)="reactivate()">Reactivar</button> }
       </div>

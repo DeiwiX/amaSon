@@ -159,6 +159,19 @@ pub async fn crear_usuario(
     Ok(r.last_insert_id())
 }
 
+/// Marca que el usuario ya no tiene que cambiar la contraseña al entrar: la eligió él (p. ej. al
+/// pedir el alta como cliente, PI-68).
+pub async fn no_debe_cambiar_clave(
+    conexion: &mut MySqlConnection,
+    usuario_id: u64,
+) -> Resultado<()> {
+    sqlx::query("UPDATE ident_usuario SET debe_cambiar_clave = FALSE WHERE id = ?")
+        .bind(usuario_id)
+        .execute(conexion)
+        .await?;
+    Ok(())
+}
+
 /// Indica si ya existe un usuario con ese login.
 pub async fn existe_login(conexion: &mut MySqlConnection, login: &str) -> Resultado<bool> {
     let fila: Option<(u64,)> = sqlx::query_as("SELECT id FROM ident_usuario WHERE login = ?")
@@ -1247,6 +1260,21 @@ pub async fn roles_vigentes_de_activos(
          ORDER BY ur.usuario_id",
     )
     .fetch_all(conexion)
+    .await?)
+}
+
+/// Correo y nombre de una cuenta activa de fuera (cliente o comercio), por su identificador.
+/// Las cuentas internas no cuentan: su nombre de acceso es el correo corporativo.
+pub async fn contacto_externo(
+    conexion: &mut MySqlConnection,
+    id: u64,
+) -> Resultado<Option<(String, String)>> {
+    Ok(sqlx::query_as(
+        "SELECT login, nombre_visible FROM ident_usuario \
+         WHERE id = ? AND estado = 'activo' AND tipo IN ('cliente', 'comercio')",
+    )
+    .bind(id)
+    .fetch_optional(conexion)
     .await?)
 }
 

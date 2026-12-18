@@ -25,24 +25,25 @@ migraciones los textos de sus pantallas; resumen de las rutas para el frontend e
 [`frontend/docs/INTEGRACION.md`](../frontend/docs/INTEGRACION.md), §7.
 
 El módulo `docs` (gestión documental: RF-02, RF-102, RF-103, RF-106) tiene sus casos de uso en
-`/api/v1/docs/...`: carpetas por departamento (el departamento propietario decide los permisos,
-P-16), documentos de cualquier formato con versiones, propiedades libres y vínculos con registros
+`/api/v1/docs/...`: carpetas con privilegios por rama para usuarios y roles (oculto, leer,
+escribir, gestionar; se heredan y manda la asignación más cercana; quien no tiene ninguno no ve la
+rama; `/api/v1/docs/carpetas/{id}/privilegios`; RF-149, ADR-0024, sustituye P-16), documentos de cualquier formato con versiones, propiedades libres y vínculos con registros
 de otros módulos, búsqueda combinando esos filtros, descarga con comprobación de huella, papelera de
 7 días (`docs.papelera_dias`, PI-93) y eliminación definitiva manual (P-08, RN-18): la papelera se
 vacía a mano con `POST /api/v1/docs/papelera/vaciar`, nada se borra solo (decisión del 16 dic 2026). Los ficheros se
 suben tal cual en el cuerpo de la petición (hasta 100 MiB) y se guardan en el directorio
 `AMASON_DOCS_DIRECTORIO` (por defecto `datos/documentos`) del disco del servidor, sin MinIO
-(decisión del 16 dic 2026, ADR-0020); la copia diaria debe incluir ese directorio (PI-74, RNF-08). Otros módulos guardan y leen sus ficheros (los adjuntos del correo) con `docs::interfaz`.
+(decisión del 16 dic 2026, ADR-0020); la copia diaria debe incluir ese directorio (PI-74, RNF-08). Otros módulos guardan y leen sus ficheros (los adjuntos del correo) con `docs::interfaz`. Cada cliente tiene su zona de documentos (RF-150, RN-28): la gente de amaSón la abre con `POST /api/v1/docs/clientes/{id}/zona` y el cliente usa `/api/v1/docs/mi-zona` (permiso `docs.mi_zona_usar`): sube a la parte pública, ve solo lo suyo y lo cambia o lo borra durante 30 minutos; esas rutas solo están si `terceros` está activo.
 
 **Acceso SFTP a los documentos** (`crates/sftp`, RF-141, PI-117, ADR-0013). Cuando `docs`
 está activo, `amason` abre también un servidor SSH que solo ofrece SFTP, en
 `AMASON_SFTP_DIRECCION` (por defecto `127.0.0.1:2222`; `0.0.0.0:2222` en la red local, ADR-0016; `no` lo apaga). Se entra con el correo
 corporativo y la contraseña de la aplicación (sesión de tipo aplicación, con el mismo bloqueo por
 intentos fallidos; con la contraseña inicial sin cambiar no se entra) y se ve un árbol
-`/<DEPARTAMENTO>/<carpeta>/.../<documento>` con solo lo que la matriz deja ver. Cada operación
+`/<DEPARTAMENTO>/<carpeta>/.../<documento>` con solo lo que dejan ver sus privilegios (RF-149). Cada operación
 pasa por los casos de uso de `docs`, así que los permisos, los sensibles y la auditoría son los
 mismos que en la API: subir un fichero con un nombre que ya existe crea una versión nueva, borrar
-manda a la papelera y `mkdir` directamente bajo un departamento crea una carpeta raíz suya. No hay
+manda a la papelera y `mkdir` directamente bajo un departamento crea una carpeta raíz suya (solo la administración). No hay
 FTP sin cifrar (la contraseña viajaría en claro). La clave de host se genera la primera vez en
 `AMASON_SFTP_CLAVE_HOST` (por defecto `datos/sftp_clave_host`, fuera del repositorio). Para
 probarlo: `sftp -P 2222 correo@amason.example@127.0.0.1` o FileZilla/WinSCP con protocolo SFTP.
@@ -63,6 +64,12 @@ se admite. Para usar el servidor en la red local, sin servicios en la nube (RNF-
 las aplicaciones lo encuentren solas, el instalador de escritorio lleva el servidor y lo arranca en el equipo marcado como servidor (ADR-0021, ver `frontend/README.md`). El código está en
 `crates/api/src/cors.rs`.
 
+**La web, servida por el propio servidor** (ADR-0026, **[PROVISIONAL]** por PI-72). Fuera de
+`/api`, el servidor sirve la web publicada en la carpeta `web/` del directorio de actualizaciones
+(`crates/api/src/web.rs`): solo `GET`/`HEAD`, las rutas de Angular devuelven `index.html`, nada sale
+de esa carpeta y `/api/...` sigue dando el 404 de la API. Sin web publicada, todo es 404 como antes.
+La publica `npm run ejecutables` junto al instalador de escritorio.
+
 **Versión nueva de la app de escritorio** (ADR-0019, **[PROVISIONAL]** por PI-72). El servidor
 reparte la última versión publicada del instalador de escritorio: `GET /api/v1/app/escritorio` (en el
 formato del actualizador de Tauri 2; 204 si no hay ninguna) y `GET /api/v1/app/escritorio/instalador`.
@@ -82,7 +89,11 @@ borradores, archivo, spam y papelera con sus totales, leído, destacado y conver
 `/api/v1/correo/...`. Depende de `puntos` (puntos de recogida). El correo de fuera entra por la ruta pública
 `POST /api/v1/correo/entrada` o por POP3 (ver más abajo): el de un colaborador validado se entrega y el de un remitente no
 registrado abre una solicitud de colaboración (RF-98), que administración y los jefes consultan,
-responden, aceptan o rechazan en `/api/v1/terceros/solicitudes`. Antes pasa el filtro de spam
+responden, aceptan o rechazan en `/api/v1/terceros/solicitudes`. Los clientes no se registran
+ellos mismos (PI-68, 17 dic 2026): piden el alta sin sesión en
+`POST /api/v1/terceros/solicitudes/alta-cliente` (con límite por IP y la contraseña que eligen,
+guardada solo como hash hasta resolverla) y `POST /api/v1/terceros/solicitudes/{id}/aprobar-alta`
+crea su ficha de cliente y su cuenta `CLIENTE` ya vinculadas. Antes pasa el filtro de spam
 (RF-99, `modulos/correo/src/filtro.rs`): reglas que gestiona administración en
 `/api/v1/correo/reglas` y una puntuación **[PROVISIONAL]** con umbral en el parámetro
 `correo.umbral_spam`; el spam de un colaborador va a su carpeta de spam y el de un desconocido no
@@ -216,9 +227,15 @@ críticos que piden confirmación (cancelaciones y cambios de ruta, RF-55 y PI-1
 con «leer todos» y su confirmación queda en la auditoría. El tiempo real (RNF-12) va por el canal
 WebSocket `/api/v1/eventos` (ADR-0010): envía cada aviso nuevo y el resumen cuando cambia. Los
 avisos llegan al momento si el módulo que los crea llama a `notif::interfaz::anunciar` después de
-confirmar su transacción, y si no, en la comprobación del canal cada 5 segundos. Provisional: los
-avisos a externos no salen por correo (PI-86) y el módulo que avisa pasa los textos ya resueltos hasta
-que haya contenidos en la BD (RF-139).
+confirmar su transacción, y si no, en la comprobación del canal cada 5 segundos.
+Los avisos a clientes y comercios dados de alta pueden ir también por correo real
+(`NuevoAviso::tambien_por_correo()` o `con_adjunto(...)`; ADR-0025, PI-86 y RN-20, 17 dic 2026): se
+guardan en la cola `notif_correo` dentro de la misma transacción y el servidor la vacía cada
+`AMASON_CORREO_INTERVALO` segundos (y con `amason correo`) por el SMTP del correo con el exterior
+(`AMASON_SMTP_*`, remitente `AMASON_CORREO_CUENTA`). Hoy lo usa `marketplace` para la confirmación de
+compra con la factura en PDF y para los momentos clave del envío. A trabajadores y a direcciones sin
+cuenta no se les escribe. Provisional: el saludo y el pie del correo, y los textos que pasa el
+módulo que avisa, están en el código hasta que haya contenidos en la BD (RF-139).
 Solo depende de `ident`: `AMASON_MODULOS=ident,notif`.
 
 El módulo `puntos` (puntos físicos de recogida, RF-58) tiene sus casos de uso en
@@ -228,7 +245,8 @@ con turnos partidos (PI-41 a PI-47); logística lo consulta, lo modifica, lo act
 le vincula la cuenta del comercio; administración lo da de baja, lo reactiva o lo elimina (PI-98).
 El comercio ve su punto en `GET /api/v1/puntos/mi-punto` (P-14) y cualquiera puede consultar los
 puntos disponibles en la ruta pública `GET /api/v1/puntos/disponibles` (RF-63, **[PROPUESTA]**).
-Los paquetes del punto (RF-64) llegarán con `envios`. Se activa con
+Los paquetes del punto (RF-64) los lleva `envios` (ver más abajo). `puntos::interfaz` da a otros
+módulos el punto por código, por id o por la cuenta del comercio. Se activa con
 `AMASON_MODULOS=ident,docs,terceros,puntos`.
 
 El módulo `catalogo` (RF-05, RF-113, RF-114) lleva las fichas de artículos con su precio de venta,
@@ -255,6 +273,49 @@ existencias no quedan en negativo) y las alertas de existencias bajas con umbral
 general (`stock.minimo_defecto`, 50). Rutas en `/api/v1/almacen` (`almacenes`, `existencias`,
 `movimientos`, `alertas`, `umbrales`). Compras, facturación y envíos registrarán sus movimientos
 por `almacen::interfaz`. Se activa con `AMASON_MODULOS=ident,docs,terceros,catalogo,almacen`.
+
+El módulo `compras` (HU-49; RF-113, RF-114, RN-22; PI-16, PI-97, PI-98, PI-99) lleva por ahora los
+**pedidos de compra a mano**: un proveedor de alta, un almacén destino al que el proveedor manda la
+mercancía y, si lo hay, el pedido de venta que lo origina (dropshipping, PI-99); sin él, es una
+compra de existencias propias (PI-16). Cada línea copia el precio de compra de ese proveedor
+(`catalogo::interfaz::condiciones_de_compra`) y el IVA del artículo, o lleva el precio acordado.
+Código `COM-2026-000001`. Compras lo crea y lo modifica mientras es un borrador, lo marca como
+enviado y confirmado a mano, lo cancela (la baja, PI-98) si no ha llegado nada y lo reactiva; su
+jefe lo elimina (solo borradores o cancelados). Almacén y Contabilidad lo consultan. La
+**recepción** (`POST /api/v1/compras/pedidos/{id}/recepciones`, con el número de albarán del
+proveedor y lo que llega de cada línea) suma lo recibido, mete la mercancía en el almacén destino
+con `almacen::interfaz::registrar_movimiento` y pasa el pedido a `recibido_parcial` o `recibido`,
+todo en una transacción; no deja recibir más de lo pedido. El historial de recepciones son esas
+entradas del almacén (`almacen::interfaz::entradas_de_compra`), sin tablas propias. La registra
+Compras con `compras.pedidos_modificar` **[PROVISIONAL · D-01]**. Rutas en
+`/api/v1/compras/pedidos`. Solo en euros **[PROVISIONAL · PI-113]** y sin artículos cuya mercancía
+guarda el vendedor **[PROVISIONAL · PI-120]**. Las **facturas de proveedor**
+(`/api/v1/compras/facturas`) las registra y corrige Contabilidad con `compras.facturas_gestionar`:
+número del proveedor (único por proveedor), fechas, total y desglose de IVA por tipo, que tiene que
+cuadrar con el total (±1 céntimo); si citan un pedido, devuelven la diferencia con lo recibido
+valorado a precio de compra (PI-99). El PDF se sube antes a `docs` y se cita con `documento_id`. Los
+**pagos** (`/facturas/{id}/pagos`, permisos sensibles `compras.pagos_*`, cada consulta queda en la
+auditoría) no pueden superar el total; el estado de pago (`pendiente`, `parcial`, `pagada`,
+`vencida`) se calcula. Ni facturas ni pagos se borran, y una factura con pagos ya no se corrige
+**[PROVISIONAL · PI-112]**. `GET /api/v1/compras/iva?anio=&trimestre=` da el IVA soportado por tipo
+(PI-101), complemento del repercutido de facturación. El **pedido de compra automático** (PI-99)
+lee por `pedidos::interfaz::lineas_pendientes_de_servir` los pedidos de venta en preparación,
+reparte por antigüedad lo que hay en el almacén destino sin reservar más lo que falta por recibir
+de compras de existencias, y crea un borrador por pedido de venta y proveedor preferente con el
+precio del catálogo; un pedido que ya tiene compra abierta de ese artículo no se repite. Avisa por
+`notif` a quien tiene `compras.pedidos_crear` de cada borrador y, una vez por artículo, de los que
+no tienen proveedor preferente. Lo lanza una tarea del servidor cada
+`compras.reposicion_intervalo_min` minutos si `compras.reposicion_activa = si`, o
+`POST /api/v1/compras/reposicion` («Revisar ahora»); el almacén destino es el de código
+`compras.almacen_destino_defecto` o el primero de alta. Los borradores no se mandan al proveedor
+**[PROVISIONAL · D-02]** y el cálculo es aproximado mientras no haya reservas de existencias
+**[PROVISIONAL]**. `GET /api/v1/compras/margen?desde=&hasta=` da el margen venta − compra sin IVA
+por pedido de venta (base de la venta por `pedidos::interfaz` menos lo pedido al proveedor a precio
+de compra; pide `compras.pedidos_ver` y `compras.facturas_ver`) **[PROVISIONAL · PI-99]**, y
+`GET /api/v1/compras/exportar/{facturas|pagos|iva}` baja para la gestoría un CSV que abre Excel
+(UTF-8 con BOM, `;`, importes `1234,56`, fechas `dd/mm/aaaa`; exportar pagos queda en la auditoría)
+**[PROVISIONAL · D-06]**. Se activa con
+`AMASON_MODULOS=ident,docs,terceros,catalogo,almacen,pedidos,notif,compras`.
 
 El módulo `envios` (HU-17, HU-20, RF-25, RF-26, RF-73, RF-75; **[PROPUESTA · RL2]**, provisional
 por PI-112, PI-120 y PI-122) lleva por ahora las **órdenes de envío** que Logística recibe del
@@ -288,8 +349,19 @@ reparto anule la parada y avise al repartidor (RF-55). Para el reparto automáti
 (ADR-0023), `envios::interfaz` ofrece `paquetes_listos`, `avanzar` (el mismo camino que el cambio
 manual, sin comprobar permisos), `marcar_preparada`, `registrar_entrada_centro` y
 `destino_de_orden`. Tipos de paquete y tarifas son ficticios (**[PROVISIONAL · PI-15]**).
-Incidencias y el resto llegan con sus historias. Depende de `puntos` por las claves
-foráneas a los puntos de recogida. Se activa con
+**Entrega en un punto de recogida (RF-64, PI-45 a PI-48; [PROPUESTA])**: la compra puede llevar
+`punto_recogida` (código `PUN-…`); el punto debe estar de alta y activo y con hueco (órdenes vivas <
+`capacidad_maxima`, si no 409). La orden copia la dirección del punto (el comercio en `linea2`),
+guarda `punto_destino_id` y usa los recorridos `desde_almacen_a_punto` / `desde_vendedor_a_punto`,
+que añaden el estado `en_punto` entre `en_reparto` y `entregada`; reparto y simulador no cambian,
+porque `avanzar(entregada)` sobre una orden a punto la deja `en_punto`. El comercio usa
+`/api/v1/envios/mi-punto/paquetes` (lista de solo código, destinatario, estado, bultos y fechas,
+P-14), `…/{codigo}/llegada` y `…/{codigo}/entrega` (nombre, DNI/NIE con letra válida y firma PNG,
+guardados en `envios_entrega_punto`, **[PROVISIONAL · PI-112]**; el DNI no va a la auditoría), con
+el permiso `puntos.mi_punto_gestionar`. El plazo de custodia es la llegada + `dias_custodia` (0 =
+3) y sale en el seguimiento; la vuelta al almacén al vencer la gestiona Logística con una
+incidencia (**[PROVISIONAL · PI-46]**). Incidencias y el resto llegan con sus historias. Depende de
+`puntos` por las claves foráneas y por `puntos::interfaz`. Se activa con
 `AMASON_MODULOS=ident,docs,terceros,puntos,catalogo,almacen,pedidos,envios`.
 
 El módulo `marketplace` (RF-142, RF-143, RF-144; HU-18) **[PROPUESTA · RL2]** es el escaparate

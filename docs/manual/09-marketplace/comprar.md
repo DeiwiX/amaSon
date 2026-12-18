@@ -21,7 +21,8 @@ meterlos en el carrito y comprarlos. Al confirmar, amaSón crea el **pedido** y 
 seguimiento público.
 
 **Antes de empezar.** Para mirar el escaparate y llenar el carrito no hace falta cuenta. Para
-confirmar la compra necesitas una cuenta de **cliente** con una dirección de envío guardada.
+confirmar la compra necesitas una cuenta de **cliente** con una dirección de envío guardada; si
+no la tienes, pide el alta (ver [Solicitar el alta como cliente](solicitar-alta.md)).
 
 ## Pasos
 
@@ -42,10 +43,13 @@ confirmar la compra necesitas una cuenta de **cliente** con una dirección de en
 
    ![Carrito con dos artículos y el total orientativo](../capturas/marketplace/03-carrito.jpg)
 
-4. Si no habías iniciado sesión, la aplicación te la pide. Escribe tu correo y tu contraseña de
-   cliente y pulsa «Entrar»: vuelves a la compra sin perder el carrito.
+4. Si no habías iniciado sesión, se abre una ventana para entrar encima del carrito, que queda
+   difuminado detrás. Escribe tu correo y tu contraseña de cliente y pulsa «Entrar»: pasas al resumen
+   de la compra sin perder el carrito. Para volver al carrito sin entrar, pulsa la X de la esquina,
+   pincha fuera de la ventana o pulsa Esc. Si aún no eres cliente, pulsa «Solicitar el alta» en la
+   misma ventana.
 
-   ![Inicio de sesión con la cuenta de cliente](../capturas/marketplace/04-iniciar-sesion.jpg)
+   ![Ventana de inicio de sesión encima del carrito](../capturas/marketplace/04-iniciar-sesion.jpg)
 
 5. Revisa el resumen. La compra se envía a tu dirección de envío predeterminada. Pulsa
    «Confirmar la compra».

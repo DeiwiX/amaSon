@@ -480,6 +480,7 @@ async fn reparto_del_dia_por_http() {
         unidades: 2,
         destino: destino("Ana Prueba Reparto", &linea_ana, "29017"),
         direccion_destino_id: None,
+        punto_recogida: None,
         plazo_entrega: plazo,
         peso_g: Some(3_000),
         recogidas: &[],

@@ -22,6 +22,8 @@ export interface Tracking {
   fromSeller?: boolean;
   /** Solo código postal y localidad (o el punto de recogida): nunca la dirección exacta. */
   destination: { label: string };
+  /** Si se recoge en un punto (RF-64): cuál y, si ya espera allí, hasta cuándo (PI-45). */
+  pickupPoint?: { code: string; name: string; address: string; deadline: string | null } | null;
   estimatedDelivery: string | null;
   deliveredAt: string | null;
   events: { status: string; name: string; at: string; place: string | null; note: string | null }[];
@@ -85,6 +87,7 @@ const CODIGO_ETAPA: Record<EstadoOrden, string> = {
   recogida: 'en_almacen',
   en_transito: 'en_transito',
   en_reparto: 'en_reparto',
+  en_punto: 'en_punto',
   entregada: 'entregado',
   en_centro: 'en_centro',
   devuelta: 'devuelto',
@@ -105,7 +108,15 @@ export function aTracking(s: SeguimientoConExtras): Tracking {
     trackingCode: s.orden_codigo,
     status: { code: CODIGO_ETAPA[s.estado] ?? s.estado, name: nombre(s.estado), final: s.estado === 'entregada' || s.estado === 'cancelada' },
     fromSeller: s.pasos?.includes('recogida') ?? false,
-    destination: { label: `${s.destino.codigo_postal} ${s.destino.localidad}`.trim() },
+    destination: { label: s.punto_recogida ? s.punto_recogida.nombre_comercio : `${s.destino.codigo_postal} ${s.destino.localidad}`.trim() },
+    pickupPoint: s.punto_recogida
+      ? {
+          code: s.punto_recogida.codigo,
+          name: s.punto_recogida.nombre_comercio,
+          address: `${s.punto_recogida.linea1}, ${s.punto_recogida.codigo_postal} ${s.punto_recogida.localidad}`,
+          deadline: s.recoger_antes_de ?? null,
+        }
+      : null,
     estimatedDelivery: s.plazo_entrega,
     deliveredAt: entrega?.momento ?? null,
     events: s.eventos.map((e) => ({ status: CODIGO_ETAPA[e.estado] ?? e.estado, name: nombre(e.estado), at: e.momento, place: null, note: e.nota ?? null })),

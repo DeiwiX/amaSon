@@ -62,6 +62,10 @@ pub struct NuevaOrden<'a> {
     pub destino: DireccionDestino<'a>,
     /// Dirección de la libreta del cliente de la que sale el destino, si sale de una.
     pub direccion_destino_id: Option<u64>,
+    /// Código del punto de recogida (`PUN-000001`) si el comprador lo recoge allí (RF-63,
+    /// RF-64). Entonces el destino es la dirección del punto con el nombre de `destino`, y
+    /// `direccion_destino_id` no se guarda.
+    pub punto_recogida: Option<&'a str>,
     /// Fecha comprometida de entrega.
     pub plazo_entrega: NaiveDate,
     /// Peso total en gramos, si se conoce el de todos los artículos; si no, cada unidad cuenta
@@ -137,7 +141,29 @@ pub async fn crear_orden(
     datos: &NuevaOrden<'_>,
     creado_por: u64,
 ) -> Resultado<OrdenCreada> {
-    let destino = dominio::validar_destino(&datos.destino)?;
+    let mut destino = dominio::validar_destino(&datos.destino)?;
+    let mut direccion_destino_id = datos.direccion_destino_id;
+    let punto = match datos
+        .punto_recogida
+        .map(str::trim)
+        .filter(|c| !c.is_empty())
+    {
+        Some(codigo) => {
+            let punto = punto_que_admite(conexion, codigo).await?;
+            destino = DestinoValido {
+                destinatario: destino.destinatario,
+                linea1: punto.direccion.linea1.clone(),
+                linea2: Some(punto.nombre_comercio.clone()),
+                codigo_postal: punto.direccion.codigo_postal.clone(),
+                localidad: punto.direccion.localidad.clone(),
+                provincia: punto.direccion.provincia.clone(),
+                pais: punto.direccion.pais.clone(),
+            };
+            direccion_destino_id = None;
+            Some(punto)
+        }
+        None => None,
+    };
     if datos.origen == Origen::Cliente {
         return Err(ErrorNucleo::validacion(
             "origen",
@@ -170,7 +196,8 @@ pub async fn crear_orden(
             almacen_id: datos.almacen_id,
             unidades,
             destino: &destino,
-            direccion_destino_id: datos.direccion_destino_id,
+            direccion_destino_id,
+            punto_destino_id: punto.as_ref().map(|p| p.id),
             plazo_entrega: plazo,
             estado: estado.como_texto(),
         },
@@ -197,7 +224,8 @@ pub async fn crear_orden(
             pedido_id: datos.pedido_id,
             remitente: recogidas.first().map(|r| r.direccion.destinatario.as_str()),
             destinatario: &destino.destinatario,
-            direccion_destino_id: datos.direccion_destino_id,
+            direccion_destino_id,
+            punto_destino_id: punto.as_ref().map(|p| p.id),
             plazo_entrega: plazo,
             almacen_id: datos.almacen_id,
             peso_g: datos.peso_g,
@@ -216,7 +244,7 @@ pub async fn crear_orden(
             pedido_id: datos.pedido_id,
             pedido_codigo,
             cliente_usuario_id: datos.cliente_usuario_id,
-            recorrido: dominio::Recorrido::de_origen(datos.origen),
+            recorrido: dominio::Recorrido::de_orden(datos.origen, punto.is_some()),
             estado,
             anterior: None,
             plazo_entrega: plazo,
@@ -245,7 +273,8 @@ pub async fn crear_orden(
                 },
                 "plazo_entrega": plazo.to_string(),
                 "estado": estado.como_texto(),
-                "recorrido": dominio::Recorrido::de_origen(datos.origen).como_texto(),
+                "recorrido": dominio::Recorrido::de_orden(datos.origen, punto.is_some()).como_texto(),
+                "punto_recogida": punto.as_ref().map(|p| p.codigo.as_str()),
                 "recogidas": recogidas
                     .iter()
                     .map(|r| json!({
@@ -258,6 +287,32 @@ pub async fn crear_orden(
     )
     .await?;
     Ok(OrdenCreada { id, codigo })
+}
+
+/// Punto de recogida por su código, si puede recibir un paquete más: de alta, activo y sin
+/// llenar (capacidad máxima, contando lo que va de camino y lo que espera en él).
+///
+/// Errores: 422 si no existe y 409 si no admite envíos o está lleno.
+async fn punto_que_admite(
+    conexion: &mut MySqlConnection,
+    codigo: &str,
+) -> Resultado<puntos::interfaz::PuntoDeEntrega> {
+    let punto = puntos::interfaz::punto_por_codigo(conexion, codigo)
+        .await?
+        .ok_or_else(|| {
+            ErrorNucleo::validacion("punto_recogida", "no existe ese punto de recogida")
+        })?;
+    if !punto.admite_envios {
+        return Err(ErrorNucleo::Conflicto(
+            "ese punto de recogida no admite envíos ahora mismo: elige otro".into(),
+        ));
+    }
+    if repo::ocupacion_de_punto(conexion, punto.id).await? >= u64::from(punto.capacidad_maxima) {
+        return Err(ErrorNucleo::Conflicto(
+            "ese punto de recogida está lleno: elige otro".into(),
+        ));
+    }
+    Ok(punto)
 }
 
 /// Estado de la orden de entrega más reciente de un pedido, o `None` si el pedido no tiene.
@@ -386,6 +441,7 @@ pub async fn crear_devolucion(
             unidades: entrega.unidades,
             destino: &destino,
             direccion_destino_id: None,
+            punto_destino_id: None,
             plazo_entrega: plazo,
             estado: estado.como_texto(),
         },
@@ -414,6 +470,7 @@ pub async fn crear_devolucion(
             remitente: Some(&entrega.destinatario),
             destinatario: &destino.destinatario,
             direccion_destino_id: None,
+            punto_destino_id: None,
             plazo_entrega: plazo,
             almacen_id: None,
             peso_g,
@@ -492,6 +549,10 @@ pub async fn paquetes_listos(
 /// comprobaciones, historial, trazabilidad, auditoría y aviso (RF-25, RF-106, PI-122). No
 /// comprueba permisos: lo hace quien llama. `usuario_id` es obligatorio para cancelar.
 ///
+/// Si la orden va a un punto de recogida y está en reparto, pedir «entregada» (parada de entrega
+/// completada) la deja «en el punto de recogida» (RF-64): el devuelto
+/// [`CambioAplicado::estado`] dice el estado real.
+///
 /// Errores: 404 si la orden no existe, 409 si el recorrido no lo permite y 422 si falta la nota
 /// de una incidencia.
 pub async fn avanzar(
@@ -505,6 +566,16 @@ pub async fn avanzar(
     let fila = repo::orden_por_id(conexion, orden_id, true)
         .await?
         .ok_or_else(|| ErrorNucleo::NoEncontrado("orden de envío".into()))?;
+    // En una orden a un punto de recogida, lo que el reparto da por entregado es la llegada al
+    // punto: allí la recoge después el cliente (RF-64).
+    let estado = if estado == EstadoOrden::Entregada
+        && fila.punto_destino_id.is_some()
+        && estado_de_texto(&fila.estado)? == EstadoOrden::EnReparto
+    {
+        EstadoOrden::EnPunto
+    } else {
+        estado
+    };
     transiciones::aplicar_cambio(conexion, &fila, estado, nota, usuario_id, origen).await
 }
 
@@ -573,6 +644,8 @@ pub struct DestinoDeOrden {
     pub destino: DestinoValido,
     /// Dirección de la libreta del cliente de la que se copió, si la hay.
     pub direccion_destino_id: Option<u64>,
+    /// Punto de recogida al que va, si va a uno (RF-64); `destino` es entonces su dirección.
+    pub punto_destino_id: Option<u64>,
     /// Sitios donde recoger la mercancía (vendedor o comprador en una devolución).
     pub recogidas: Vec<DestinoValido>,
     pub plazo_entrega: NaiveDate,
@@ -615,6 +688,7 @@ pub async fn destino_de_orden(
             pais: f.pais,
         },
         direccion_destino_id: f.direccion_destino_id,
+        punto_destino_id: f.punto_destino_id,
         recogidas,
         plazo_entrega: f.plazo_entrega,
         codigo: f.codigo,

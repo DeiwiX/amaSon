@@ -70,6 +70,7 @@ MODULOS = [
         ("docs.documentos_modificar", "Editar, renombrar, mover y versionar documentos (PI-92)", False, "AD:T AV:D JF:D CO:D VE:D CT:D LG:D AL:D", "Un jefe modifica los de otro departamento solo si el superadministrador le da un rol en él (P-03)."),
         ("docs.documentos_dar_baja", "Enviar a la papelera y restaurar durante una semana (PI-93)", False, "AD:T AV:D JF:D CO:D VE:D CT:D LG:D AL:D", ""),
         ("docs.documentos_eliminar", "Eliminar definitivamente o vaciar la papelera antes de plazo (P-08)", False, "AD:T JF:D", ""),
+        ("docs.mi_zona_usar", "Subir y consultar sus propios archivos en la parte pública de su zona de documentos (RF-150, RN-28)", False, "CL:S", "Ve solo lo que ha subido él; lo cambia o lo borra durante 30 minutos (RN-28)."),
     ]),
     ("notif", "Notificaciones", "—", "", [
         ("notif.mis_avisos_ver", "Consultar y marcar como leídos sus propios avisos (PI-77)", False, todos("S") + " CL:S CM:S", "Cada usuario ve solo los suyos."),

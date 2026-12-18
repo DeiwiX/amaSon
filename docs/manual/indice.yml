@@ -26,6 +26,8 @@ capitulos:
     carpeta: 07-documentos
     fichas:
       - { id: documentos.gestion, fichero: gestion-documental.md, titulo: "Guardar, ver, editar, buscar y recuperar documentos", estado: borrador }
+      - { id: documentos.privilegios, fichero: privilegios.md, titulo: "Dar privilegios en una carpeta", estado: borrador }
+      - { id: documentos.zonas-clientes, fichero: zonas-de-clientes.md, titulo: "Documentos de cada cliente («Mis documentos»)", estado: borrador }
       - { id: documentos.sftp, fichero: sftp.md, titulo: "Subir y bajar documentos con un programa de SFTP", estado: provisional }
   - id: usuarios
     titulo: Usuarios y roles
@@ -47,6 +49,7 @@ capitulos:
     fichas:
       - { id: marketplace.comprar, fichero: comprar.md, titulo: "Comprar en el Marketplace", estado: provisional }
       - { id: marketplace.devolver, fichero: devolver.md, titulo: "Devolver una compra del Marketplace", estado: provisional }
+      - { id: marketplace.solicitar-alta, fichero: solicitar-alta.md, titulo: "Solicitar el alta como cliente", estado: borrador }
   - id: logistica
     titulo: Logística
     carpeta: 10-logistica
@@ -79,6 +82,12 @@ capitulos:
       - { id: almacen.existencias, fichero: existencias-y-movimientos.md, titulo: "Consultar existencias y registrar movimientos de almacén", estado: borrador }
       - { id: almacen.alertas, fichero: alertas-de-existencias.md, titulo: "Atender las alertas de existencias bajas y cambiar el mínimo", estado: borrador }
       - { id: almacen.almacenes, fichero: almacenes-y-ubicaciones.md, titulo: "Dar de alta almacenes y organizar sus ubicaciones", estado: borrador }
+  - id: compras
+    titulo: Compras a proveedores
+    carpeta: 16-compras
+    fichas:
+      - { id: compras.pedidos, fichero: pedidos-de-compra.md, titulo: "Pedir mercancía a un proveedor y registrar lo que llega", estado: provisional }
+      - { id: compras.facturas, fichero: facturas-de-proveedor.md, titulo: "Registrar facturas de proveedor y sus pagos", estado: provisional }
   - id: puntos
     titulo: Puntos de recogida
     carpeta: 15-puntos

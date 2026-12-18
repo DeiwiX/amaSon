@@ -14,7 +14,7 @@
 - **S** marca los permisos **sensibles** (P-05): no entran en el acceso transversal de los jefes, se conceden expresamente y cada uso queda en la auditoría.
 - Departamentos: ADM administración (incluye recursos humanos, P-18), COMP compras, VENT ventas, CONT contabilidad, LOG logística, ALM almacén.
 
-Total: 125 permisos en 16 módulos.
+Total: 126 permisos en 16 módulos.
 
 ## Identidad y acceso (`ident`)
 
@@ -55,9 +55,11 @@ Departamento responsable de los datos: El propietario de la carpeta (P-16).
 | `docs.documentos_modificar`<br>Editar, renombrar, mover y versionar documentos (PI-92) |  | Todos | Su dpto. | Su dpto. | Su dpto. | Su dpto. | Su dpto. | Su dpto. | Su dpto. | — | — | — |
 | `docs.documentos_dar_baja`<br>Enviar a la papelera y restaurar durante una semana (PI-93) |  | Todos | Su dpto. | Su dpto. | Su dpto. | Su dpto. | Su dpto. | Su dpto. | Su dpto. | — | — | — |
 | `docs.documentos_eliminar`<br>Eliminar definitivamente o vaciar la papelera antes de plazo (P-08) |  | Todos | — | Su dpto. | — | — | — | — | — | — | — | — |
+| `docs.mi_zona_usar`<br>Subir y consultar sus propios archivos en la parte pública de su zona de documentos (RF-150, RN-28) |  | — | — | — | — | — | — | — | — | — | Lo suyo | — |
 
 - `docs.documentos_ver`: Los jefes consultan los de todos los departamentos (P-03).
 - `docs.documentos_modificar`: Un jefe modifica los de otro departamento solo si el superadministrador le da un rol en él (P-03).
+- `docs.mi_zona_usar`: Ve solo lo que ha subido él; lo cambia o lo borra durante 30 minutos (RN-28).
 
 ## Notificaciones (`notif`)
 

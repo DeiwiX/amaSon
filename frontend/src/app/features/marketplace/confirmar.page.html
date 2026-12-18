@@ -10,6 +10,7 @@
         <dt>{{ t('confirmar.pedido') }}</dt><dd class="mono grande">{{ h.pedido_codigo }}</dd>
         <dt>{{ t('confirmar.orden') }}</dt><dd class="mono">{{ h.orden_codigo }}</dd>
         @if (h.plazo_entrega) { <dt>{{ t('confirmar.plazo') }}</dt><dd>{{ h.plazo_entrega | date: "EEEE d 'de' MMMM" }}</dd> }
+        @if (puntoConfirmado(); as p) { <dt>{{ t('confirmar.punto') }}</dt><dd>{{ p.nombre_comercio }}, {{ p.direccion.linea1 }}</dd> }
         <dt>{{ t('confirmar.total') }}</dt><dd><strong>{{ importe(h.total) }}</strong></dd>
       </dl>
       <p class="note">{{ t('confirmar.pago_ficticio') }}</p>
@@ -40,7 +41,20 @@
     </section>
     <section class="card anim-fade-up" aria-labelledby="ent-h">
       <h2 id="ent-h">{{ t('confirmar.entrega') }}</h2>
-      <p>{{ t('confirmar.direccion') }}</p>
+      <div class="modo-entrega" role="radiogroup" [attr.aria-label]="t('confirmar.entrega')">
+        <label><input type="radio" name="modo" value="domicilio" [checked]="modo() === 'domicilio'" (change)="modo.set('domicilio')"> {{ t('confirmar.domicilio') }}</label>
+        <label><input type="radio" name="modo" value="punto" [checked]="modo() === 'punto'" (change)="modo.set('punto')"> {{ t('confirmar.en_punto') }}</label>
+      </div>
+      @if (modo() === 'domicilio') {
+        <p>{{ t('confirmar.direccion') }}</p>
+      } @else {
+        @if (punto(); as p) {
+          <p class="punto-elegido" role="status"><app-icon name="pin" [size]="16" /><span>{{ t('confirmar.punto_elegido') }} <strong>{{ p.nombre_comercio }}</strong>, {{ p.direccion.linea1 }} ({{ p.direccion.codigo_postal }} {{ p.direccion.localidad }})</span></p>
+        } @else {
+          <p class="note">{{ t('confirmar.elige_punto') }}</p>
+        }
+        <app-selector-punto [elegible]="true" [elegido]="punto()?.codigo ?? null" (eleccion)="punto.set($event)" />
+      }
       <h2>{{ t('confirmar.pago') }}</h2>
       <p class="note">{{ t('confirmar.pago_ficticio') }}</p>
     </section>

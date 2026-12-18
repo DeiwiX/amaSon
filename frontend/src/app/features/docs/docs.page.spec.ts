@@ -35,16 +35,31 @@ describe('DocsPage (QA)', () => {
     fixture.detectChanges();
   }
 
-  it('el jefe de almacén ve las carpetas de todos y solo crea carpetas raíz en el suyo', async () => {
-    const { fixture, el } = await montar('lucia.moreno@amason.es');
-    expect(el.querySelectorAll('.folder').length).toBe(6);
-    // Solo puede mandar a la papelera la carpeta de su departamento.
+  it('el jefe de almacén solo ve la carpeta en la que tiene privilegio y no crea carpetas raíz (RF-149)', async () => {
+    const { el } = await montar('lucia.moreno@amason.es');
+    expect([...el.querySelectorAll('.folder .name')].map((n) => n.textContent)).toEqual(['Almacén']);
+    // Gestiona Almacén: puede mandarla a la papelera; las raíces nuevas son de administración.
     expect(el.querySelectorAll('.folder .icon-btn').length).toBe(1);
-    const nueva = [...el.querySelectorAll<HTMLButtonElement>('nav.crumbs button')].find((b) => b.textContent?.includes('Nueva carpeta'))!;
-    nueva.click();
+    const botones = [...el.querySelectorAll<HTMLButtonElement>('nav.crumbs button')].map((b) => b.textContent ?? '');
+    expect(botones.some((t) => t.includes('Nueva carpeta'))).toBe(false);
+  });
+
+  it('administración da a una persona lectura en una carpeta desde el panel de privilegios', async () => {
+    const { fixture, el } = await montar('irene.vidal@amason.es');
+    expect(el.querySelectorAll('.folder').length).toBe(6);
+    [...el.querySelectorAll<HTMLButtonElement>('.folder .open')].find((b) => b.textContent?.includes('Ventas'))!.click();
     await estable(fixture);
-    const opciones = [...el.querySelectorAll<HTMLOptionElement>('form select option')].map((o) => o.value);
-    expect(opciones).toEqual(['ALM']);
+    [...el.querySelectorAll<HTMLButtonElement>('nav.crumbs button')].find((b) => b.textContent?.includes('Privilegios'))!.click();
+    await hasta(fixture, () => !!el.querySelector('.privs-list'));
+    expect(el.querySelector('.privs')?.textContent).toContain('Rol Jefe');
+    await hasta(fixture, () => !!el.querySelector('.add-priv select option[value="3"]'));
+    const selects = el.querySelectorAll<HTMLSelectElement>('.add-priv select');
+    selects[1].value = '3';
+    selects[1].dispatchEvent(new Event('change'));
+    await estable(fixture);
+    el.querySelector<HTMLButtonElement>('.add-priv button[type="submit"]')!.click();
+    await hasta(fixture, () => !!el.querySelector('.privs-list')?.textContent?.includes('Lucía Moreno'));
+    expect(el.querySelector('[role="status"]')?.textContent).toContain('Privilegio guardado');
   });
 
   it('abre una carpeta, enseña sus documentos y la ficha con las versiones', async () => {
@@ -119,7 +134,11 @@ describe('DocsPage (QA)', () => {
     expect(el.querySelector('tbody')?.textContent).toContain('v4');
   });
 
-  it('quien solo consulta otro departamento ve el documento pero no lo edita', async () => {
+  it('quien solo puede leer una carpeta ve el documento pero no lo edita', async () => {
+    const docs = TestBed.inject(MockBackend).docs;
+    const ok = docs.handle('PUT', '/docs/carpetas/4/privilegios', new URLSearchParams(), { usuario_id: '3', nivel: 'leer' }, null,
+      { id: '1', permissions: ['docs.documentos_ver'], isSuperAdmin: true, roles: [], roleAssignments: [] });
+    expect(ok?.status).toBe(200);
     const { fixture, el } = await montar('lucia.moreno@amason.es');
     [...el.querySelectorAll<HTMLButtonElement>('.folder .open')].find((b) => b.textContent?.includes('Ventas'))!.click();
     await estable(fixture);
@@ -127,6 +146,10 @@ describe('DocsPage (QA)', () => {
     await hasta(fixture, () => !!el.querySelector('app-docs-visor table.grid'));
     const botones = [...el.querySelectorAll<HTMLButtonElement>('app-docs-visor header button')].map((b) => b.textContent ?? '');
     expect(botones.some((t) => t.includes('Editar'))).toBe(false);
+    // Ni sube, ni manda a la papelera, ni gestiona privilegios.
+    const enCarpeta = [...el.querySelectorAll<HTMLButtonElement>('nav.crumbs button')].map((b) => b.textContent ?? '');
+    expect(enCarpeta.some((t) => t.includes('Subir') || t.includes('Privilegios'))).toBe(false);
+    expect(el.querySelector('tbody button[title="Enviar a la papelera"]')).toBeNull();
   });
 
   it('sube los ficheros soltados en la carpeta, y como versión nueva si ya hay uno con ese nombre', async () => {

@@ -3,6 +3,8 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { RouterLink } from '@angular/router';
 import { toApiError } from '../../core/api/api-error';
 import { Icon } from '../../shared/icon';
+import { PuntoDisponible } from '../puntos/puntos.api';
+import { SelectorPunto } from '../puntos/selector-punto';
 import { PackageService } from '../package/package.service';
 import { formatImporte } from '../pedidos/pedidos.api';
 import { CarritoService } from './carrito.service';
@@ -15,13 +17,15 @@ import { tm } from './marketplace.textos';
  * Confirmar la compra (RF-142, RF-143; marketplace.comprar). Al confirmar, el servidor crea en la misma
  * operación el pedido comercial (canal «marketplace») y la orden de envío de Logística, y devuelve sus
  * números. Pago ficticio, sin pasarela ni datos de tarjeta (PI-112). [PROPUESTA · RL2]
+ * El comprador elige entre su dirección y un punto de recogida (RF-63, RF-64), con el buscador de puntos
+ * disponibles. [PROPUESTA]
  */
 @Component({
   selector: 'app-confirmar-page',
-  imports: [RouterLink, Icon, MarketplaceBarra, DatePipe],
+  imports: [RouterLink, Icon, MarketplaceBarra, DatePipe, SelectorPunto],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './confirmar.page.html',
-  styleUrl: './marketplace.css',
+  styleUrls: ['../../shared/controles.css', './marketplace.css'],
 })
 export class ConfirmarPage {
   private readonly api = inject(MarketplaceApi);
@@ -36,14 +40,24 @@ export class ConfirmarPage {
   protected readonly enviando = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly hecho = signal<CompraConfirmada | null>(null);
+  /** A su dirección o a un punto de recogida (RF-64). */
+  protected readonly modo = signal<'domicilio' | 'punto'>('domicilio');
+  protected readonly punto = signal<PuntoDisponible | null>(null);
+  protected readonly puntoConfirmado = signal<PuntoDisponible | null>(null);
 
   protected confirmar(): void {
     const lineas = this.carrito.lineas().map((l) => ({ articulo_id: l.articulo.id, cantidad: l.cantidad }));
     if (!lineas.length || this.enviando()) return;
+    const punto = this.modo() === 'punto' ? this.punto() : null;
+    if (this.modo() === 'punto' && !punto) {
+      this.error.set(this.t('confirmar.falta_punto'));
+      return;
+    }
     this.enviando.set(true);
     this.error.set(null);
-    this.api.comprar({ lineas, direccion_entrega_id: null }).subscribe({
+    this.api.comprar({ lineas, direccion_entrega_id: null, punto_recogida: punto?.codigo ?? null }).subscribe({
       next: (r) => {
+        this.puntoConfirmado.set(punto);
         this.hecho.set(r);
         this.carrito.vaciar();
         // Para que «Seguir un pedido» lo ofrezca sin tener que escribirlo.

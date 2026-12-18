@@ -15,7 +15,7 @@
   <main>
     <div class="tabs" role="tablist" aria-label="Secciones del almacén">
       @for (p of pestanas; track p) {
-        <button type="button" role="tab" [attr.aria-selected]="pestana() === p" (click)="cambiarPestana(p)">
+        <button type="button" role="tab" class="tab-btn" [class.current]="pestana() === p" [attr.aria-selected]="pestana() === p" (click)="cambiarPestana(p)">
           {{ nombrePestana(p) }}@if (p === 'alertas' && abiertas()) { <span class="cuenta">{{ abiertas() }}</span> }
         </button>
       }
