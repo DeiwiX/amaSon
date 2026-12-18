@@ -28,7 +28,7 @@ describe('SesionViva', () => {
     ctrl = TestBed.inject(HttpTestingController);
     ctrl.match('/api/v1/modulos').forEach((r) => r.flush([]));
     await Promise.resolve();
-    ctrl.match('/api/v1/ident/sesion').forEach((r) => r.flush({ status: 401 }, { status: 401, statusText: 'Unauthorized' }));
+    ctrl.match('/api/v1/ident/sesion').forEach((r) => r.flush({ status: 401 }, { status: 401, statusText: 'Unauthorized' }));    ctrl.match((r) => r.url.includes('/contenidos')).forEach((r) => r.flush({ idioma: 'es', textos: {}, imagenes: {} }));
   });
 
   afterEach(() => {

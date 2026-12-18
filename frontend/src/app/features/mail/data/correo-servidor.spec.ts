@@ -87,6 +87,7 @@ describe('Correo con los módulos sin leer al arrancar', () => {
     await settle();
     ctrl.match('/api/v1/ident/sesion').forEach((r) => r.flush({ codigo: 'no_autenticado' }, { status: 401, statusText: 'Unauthorized' }));
     await settle();
+    ctrl.match((r) => r.url.includes('/contenidos')).forEach((r) => r.flush({ idioma: 'es', textos: {}, imagenes: {} }));
     api = TestBed.inject(MailApi);
   });
 
