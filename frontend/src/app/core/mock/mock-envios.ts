@@ -143,12 +143,15 @@ export class MockEnvios {
   private enPunto = new Map<string, EnPunto>();
   /** Envíos directos por id de orden (RF-145). */
   private directos = new Map<string, DatosDirecto>();
+  /** Claves de la API para empresas (RF-147); la clave en claro no se guarda. */
+  private credenciales: { id: string; cliente_id: string; nombre: string; prefijo: string; estado: 'activa' | 'revocada'; ultimo_uso_en: string | null; creado_en: string; revocada_en: string | null }[] = [];
 
   reset(): void {
     this.ordenes = seed();
     this.consultas = [];
     this.enPunto = new Map();
     this.directos = new Map();
+    this.credenciales = [];
   }
 
   /**
@@ -319,6 +322,10 @@ export class MockEnvios {
 
   /** /envios/ordenes* con sesión. */
   handle(method: string, route: string, query: URLSearchParams, body: unknown, perms: string[], usuario: string, usuarioId = usuario): MockResult | null {
+    if (route.startsWith('/envios/credenciales-api')) {
+      const r = this.claves(method, route, query, body, perms);
+      return r.body !== undefined ? { ...r, body: structuredClone(r.body) } : r;
+    }
     if (route.startsWith('/envios/directos')) {
       const r = this.misEnvios(method, route, query, body, perms, usuarioId, usuario);
       return r.body !== undefined ? { ...r, body: structuredClone(r.body) } : r;
@@ -369,6 +376,37 @@ export class MockEnvios {
       return { status: 200, body: vista(o) };
     }
     return problem(405, 'Método no permitido', 'no_permitido');
+  }
+
+  /** /envios/credenciales-api* (envios.credenciales_api_gestionar). Clave ficticia. */
+  private claves(method: string, route: string, query: URLSearchParams, body: unknown, perms: string[]): MockResult {
+    if (!perms.includes('envios.credenciales_api_gestionar')) return problem(403, 'No tienes permiso para esta acción', 'prohibido');
+    if (route === '/envios/credenciales-api' && method === 'GET') {
+      const c = query.get('cliente_id');
+      return { status: 200, body: this.credenciales.filter((k) => !c || k.cliente_id === c).slice().reverse() };
+    }
+    if (route === '/envios/credenciales-api' && method === 'POST') {
+      const b = (body ?? {}) as { cliente_id?: string; nombre?: string };
+      const nombre = (b.nombre ?? '').trim();
+      if (!nombre) return problem(422, 'Revisa los datos del formulario', 'validacion', { nombre: ['es obligatorio'] }, 'nombre');
+      if (!b.cliente_id) return problem(422, 'Revisa los datos del formulario', 'validacion', { cliente_id: ['no es un cliente de alta'] }, 'cliente_id');
+      if (this.credenciales.filter((k) => k.cliente_id === b.cliente_id && k.estado === 'activa').length >= 5) {
+        return problem(409, 'La operación entra en conflicto con el estado actual', 'conflicto', undefined, undefined, 'el cliente ya tiene 5 claves activas: revoca alguna');
+      }
+      const clave = Array.from({ length: 64 }, () => '0123456789abcdef'[Math.floor(Math.random() * 16)]).join('');
+      const k = { id: String(this.credenciales.length + 1), cliente_id: b.cliente_id, nombre, prefijo: clave.slice(0, 8), estado: 'activa' as const,
+        ultimo_uso_en: null, creado_en: new Date().toISOString(), revocada_en: null };
+      this.credenciales.push(k);
+      return { status: 201, body: { ...k, clave } };
+    }
+    const m = route.match(/^\/envios\/credenciales-api\/([^/]+)\/revocacion$/);
+    const k = m ? this.credenciales.find((x) => x.id === decodeURIComponent(m[1])) : undefined;
+    if (!m || method !== 'POST') return problem(404, 'No se ha encontrado', 'no_encontrado');
+    if (!k) return problem(404, 'No encontramos esa credencial', 'no_encontrado');
+    if (k.estado !== 'activa') return problem(409, 'La operación entra en conflicto con el estado actual', 'conflicto', undefined, undefined, 'esa credencial ya está revocada');
+    k.estado = 'revocada';
+    k.revocada_en = new Date().toISOString();
+    return { status: 200, body: k };
   }
 
   /** Rutas públicas de los envíos directos: tipos de paquete y cotización (RF-145). */

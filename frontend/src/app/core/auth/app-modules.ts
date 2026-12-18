@@ -51,6 +51,7 @@ export interface AppModule {
 
 export const APP_MODULES: AppModule[] = [
   { id: 'ordenes-envio', title: 'Envíos', icon: 'truck', permission: 'envios.ordenes_ver', backendModule: 'envios', group: 'operaciones', route: '/logistica/ordenes' },
+  { id: 'claves-api', title: 'Claves de la API', icon: 'shield', permission: 'envios.credenciales_api_gestionar', backendModule: 'envios', group: 'operaciones', route: '/logistica/claves-api' },
   // «Rutas» (reparto.rutas_ver) no sale hasta que tenga pantalla (PR 7 del plan de reparto, ADR-0023):
   // sin ella llevaba a «Mi panel». Los repartidores tienen «Mi reparto».
   // [PROVISIONAL · PR 8 del plan de reparto] El escaneo usa /reparto/mi-ruta y /reparto/lecturas, que el servidor aún no tiene.

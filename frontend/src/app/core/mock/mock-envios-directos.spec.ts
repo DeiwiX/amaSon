@@ -53,4 +53,17 @@ describe('MockEnvios · envíos directos', () => {
     const g = env('POST', '/envios/directos', { tipo_paquete: 'CARTA', peso_g: 100, destino: DESTINO })?.body as Ficha;
     expect((env('POST', `/envios/directos/${g.id}/cancelacion`, { motivo: 'Ya no' })?.body as Ficha).estado).toBe('cancelada');
   });
+
+  it('Logística emite y revoca claves de la API (RF-147)', () => {
+    const ADMIN = ['envios.credenciales_api_gestionar'];
+    const api = (method: string, route: string, body: unknown = null, perms = ADMIN) => b.envios.handle(method, route, q(), body, perms, 'Admin', '2');
+    expect(api('POST', '/envios/credenciales-api', { cliente_id: '1', nombre: 'ERP' }, [])?.status).toBe(403);
+    const k = api('POST', '/envios/credenciales-api', { cliente_id: '1', nombre: 'ERP' })?.body as { id: string; clave: string; prefijo: string };
+    expect(k.clave.slice(0, 8)).toBe(k.prefijo);
+    const lista = api('GET', '/envios/credenciales-api')?.body as object[];
+    expect(lista.length).toBe(1);
+    expect('clave' in lista[0]).toBe(false);
+    expect((api('POST', `/envios/credenciales-api/${k.id}/revocacion`)?.body as { estado: string }).estado).toBe('revocada');
+    expect(api('POST', `/envios/credenciales-api/${k.id}/revocacion`)?.status).toBe(409);
+  });
 });

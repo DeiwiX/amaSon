@@ -221,12 +221,7 @@ async fn logistica_emite_claves_y_la_empresa_envia_por_api() {
     // --- La cuenta del portal ve lo mismo en «Mis envíos».
     let portal = e.entrar(&e.interno("emp")).await;
     let r = e
-        .pedir(
-            Method::GET,
-            "/api/v1/envios/mis-envios",
-            Some(&portal),
-            None,
-        )
+        .pedir(Method::GET, "/api/v1/envios/directos", Some(&portal), None)
         .await;
     assert_eq!(r.cuerpo["total"], 2, "{}", r.cuerpo);
 
