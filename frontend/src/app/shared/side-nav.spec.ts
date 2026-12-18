@@ -27,6 +27,7 @@ describe('SideNav por rol', () => {
     return {
       items: [...el.querySelectorAll('a.item')].map((a) => a.textContent?.trim()),
       role: el.querySelector('.role-txt strong')?.textContent?.trim(),
+      text: el.textContent ?? '',
     };
   }
 
@@ -52,6 +53,11 @@ describe('SideNav por rol', () => {
     // «Mi reparto» y «Escanear bultos» salen con el módulo reparto (simulado), «Mi ficha» con rrhh
     // y «Mi vehículo» con flota; la gestión de la flota no es suya. «Rutas» no sale: aún no tiene pantalla.
     expect(items).toEqual(['Mi panel', 'Mi reparto', 'Correo', 'Mi ficha', 'Mi vehículo', 'Escanear bultos']);
+  });
+
+  it('no dice cuántas opciones quedan fuera de su permiso (RNF-05)', async () => {
+    const { text } = await menuFor('sergio.pardo@amason.es');
+    expect(text).not.toContain('sin permiso');
   });
 
   it('el superadministrador lo ve todo', async () => {

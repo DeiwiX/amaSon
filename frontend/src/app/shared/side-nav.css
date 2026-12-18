@@ -14,7 +14,6 @@
 .grow { flex-grow: 1; }
 .badge { background: var(--grad-navy); box-shadow: var(--sh-navy); color: #fff; font-size: 11px; font-weight: 700; border-radius: 999px; padding: 2px 7px; }
 .badge.bump { animation: badge-bump 0.45s var(--ease-spring); }
-.locked { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding: 8px 12px; font-size: 12px; opacity: 0.6; border: 1px dashed rgba(255, 255, 255, 0.2); border-radius: 10px; }
 .foot { display: flex; flex-direction: column; gap: 8px; }
 .role { display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 12px; background: rgba(255, 255, 255, 0.06); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08); }
 .lvl { width: 36px; height: 36px; border-radius: 10px; background: var(--grad-orange); color: var(--navy); font-weight: 800; font-size: 14px;
