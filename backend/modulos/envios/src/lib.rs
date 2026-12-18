@@ -40,6 +40,7 @@ pub mod preparacion;
 pub mod repositorio;
 pub mod seguimiento;
 pub mod servicio;
+pub mod tarifas;
 pub mod transiciones;
 
 use nucleo::modulo::{Dependencia, DescriptorModulo, Modulo};

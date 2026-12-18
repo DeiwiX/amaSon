@@ -1040,3 +1040,267 @@ pub async fn ocupacion_de_punto(conexion: &mut MySqlConnection, punto_id: u64) -
     .await?;
     Ok(u64::try_from(n).unwrap_or(0))
 }
+
+// ---------------------------------------------------------------------------------------------
+// Tipos de paquete y tarifas por tramos (RF-23, RF-24, PI-15)
+// ---------------------------------------------------------------------------------------------
+
+/// Tipo de paquete.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaTipoPaquete {
+    pub id: u64,
+    pub codigo: String,
+    pub nombre: String,
+    pub peso_max_g: Option<u32>,
+    pub largo_max_mm: Option<u32>,
+    pub ancho_max_mm: Option<u32>,
+    pub alto_max_mm: Option<u32>,
+    pub estado: String,
+    pub motivo_baja: Option<String>,
+}
+
+const SELECT_TIPO: &str = "SELECT id, codigo, nombre, peso_max_g, largo_max_mm, ancho_max_mm, \
+     alto_max_mm, CAST(estado AS CHAR) AS estado, motivo_baja FROM envios_tipo_paquete";
+
+/// Tipos de paquete; con `solo_alta`, los que están de alta.
+pub async fn listar_tipos_paquete(
+    conexion: &mut MySqlConnection,
+    solo_alta: bool,
+) -> Resultado<Vec<FilaTipoPaquete>> {
+    let mut q = QueryBuilder::<sqlx::MySql>::new(SELECT_TIPO);
+    if solo_alta {
+        q.push(" WHERE estado = 'alta'");
+    }
+    q.push(" ORDER BY COALESCE(peso_max_g, 4294967295), codigo");
+    Ok(q.build_query_as::<FilaTipoPaquete>()
+        .fetch_all(conexion)
+        .await?)
+}
+
+/// Un tipo de paquete por su código, de alta o de baja.
+pub async fn tipo_paquete_por_codigo(
+    conexion: &mut MySqlConnection,
+    codigo: &str,
+) -> Resultado<Option<FilaTipoPaquete>> {
+    let mut q = QueryBuilder::<sqlx::MySql>::new(SELECT_TIPO);
+    q.push(" WHERE codigo = ").push_bind(codigo);
+    Ok(q.build_query_as::<FilaTipoPaquete>()
+        .fetch_optional(conexion)
+        .await?)
+}
+
+/// Datos de un tipo de paquete nuevo ya comprobados.
+#[derive(Debug, Clone)]
+pub struct DatosTipoPaquete<'a> {
+    pub codigo: &'a str,
+    pub nombre: &'a str,
+    pub peso_max_g: Option<u32>,
+    pub largo_max_mm: Option<u32>,
+    pub ancho_max_mm: Option<u32>,
+    pub alto_max_mm: Option<u32>,
+}
+
+/// Inserta un tipo de paquete y devuelve su id.
+pub async fn crear_tipo_paquete(
+    conexion: &mut MySqlConnection,
+    d: &DatosTipoPaquete<'_>,
+    usuario: u64,
+) -> Resultado<u64> {
+    let r = sqlx::query(
+        "INSERT INTO envios_tipo_paquete (codigo, nombre, peso_max_g, largo_max_mm, ancho_max_mm, \
+         alto_max_mm, creado_en, creado_por) VALUES (?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(3), ?)",
+    )
+    .bind(d.codigo)
+    .bind(d.nombre)
+    .bind(d.peso_max_g)
+    .bind(d.largo_max_mm)
+    .bind(d.ancho_max_mm)
+    .bind(d.alto_max_mm)
+    .bind(usuario)
+    .execute(conexion)
+    .await?;
+    Ok(r.last_insert_id())
+}
+
+/// Da de baja (con motivo) o reactiva un tipo de paquete.
+pub async fn cambiar_alta_tipo_paquete(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    alta: bool,
+    motivo: Option<&str>,
+    usuario: u64,
+) -> Resultado<()> {
+    if alta {
+        sqlx::query(
+            "UPDATE envios_tipo_paquete SET estado = 'alta', fecha_baja = NULL, motivo_baja = NULL, \
+             actualizado_en = UTC_TIMESTAMP(3), actualizado_por = ? WHERE id = ?",
+        )
+        .bind(usuario)
+        .bind(id)
+        .execute(conexion)
+        .await?;
+    } else {
+        sqlx::query(
+            "UPDATE envios_tipo_paquete SET estado = 'baja', fecha_baja = UTC_DATE(), \
+             motivo_baja = ?, actualizado_en = UTC_TIMESTAMP(3), actualizado_por = ? WHERE id = ?",
+        )
+        .bind(motivo)
+        .bind(usuario)
+        .bind(id)
+        .execute(conexion)
+        .await?;
+    }
+    Ok(())
+}
+
+/// Tramo de tarifa con su tipo de paquete.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaTramoTarifa {
+    pub id: u64,
+    pub tipo_paquete_id: u64,
+    pub tipo_codigo: String,
+    pub tipo_nombre: String,
+    pub modalidad: String,
+    pub peso_desde_g: u32,
+    pub peso_hasta_g: Option<u32>,
+    pub precio_cent: i64,
+    pub moneda: String,
+    pub vigente_desde: NaiveDate,
+    pub vigente_hasta: Option<NaiveDate>,
+}
+
+const SELECT_TRAMO: &str = "SELECT t.id, t.tipo_paquete_id, p.codigo AS tipo_codigo, \
+     p.nombre AS tipo_nombre, CAST(t.modalidad AS CHAR) AS modalidad, t.peso_desde_g, \
+     t.peso_hasta_g, t.precio_cent, t.moneda, t.vigente_desde, t.vigente_hasta \
+     FROM envios_tarifa t JOIN envios_tipo_paquete p ON p.id = t.tipo_paquete_id";
+
+/// Tramos de tarifa; con `solo_vigentes`, los que valen hoy o más adelante.
+pub async fn listar_tramos(
+    conexion: &mut MySqlConnection,
+    solo_vigentes: bool,
+    hoy: NaiveDate,
+) -> Resultado<Vec<FilaTramoTarifa>> {
+    let mut q = QueryBuilder::<sqlx::MySql>::new(SELECT_TRAMO);
+    if solo_vigentes {
+        q.push(" WHERE t.vigente_hasta IS NULL OR t.vigente_hasta >= ")
+            .push_bind(hoy);
+    }
+    q.push(" ORDER BY p.codigo, t.modalidad, t.vigente_desde, t.peso_desde_g, t.id");
+    Ok(q.build_query_as::<FilaTramoTarifa>()
+        .fetch_all(conexion)
+        .await?)
+}
+
+/// Un tramo por su id, bloqueado para modificarlo.
+pub async fn tramo_por_id(
+    conexion: &mut MySqlConnection,
+    id: u64,
+) -> Resultado<Option<FilaTramoTarifa>> {
+    let mut q = QueryBuilder::<sqlx::MySql>::new(SELECT_TRAMO);
+    q.push(" WHERE t.id = ").push_bind(id).push(" FOR UPDATE");
+    Ok(q.build_query_as::<FilaTramoTarifa>()
+        .fetch_optional(conexion)
+        .await?)
+}
+
+/// Tramo que vale un día para un tipo, una modalidad y un peso (desde sin incluir, hasta
+/// incluido; el primer tramo de un tipo empieza en 0 e incluye el 0).
+pub async fn tramo_aplicable(
+    conexion: &mut MySqlConnection,
+    tipo_paquete_id: u64,
+    modalidad: &str,
+    peso_g: u32,
+    dia: NaiveDate,
+) -> Resultado<Option<FilaTramoTarifa>> {
+    let mut q = QueryBuilder::<sqlx::MySql>::new(SELECT_TRAMO);
+    q.push(" WHERE t.tipo_paquete_id = ")
+        .push_bind(tipo_paquete_id)
+        .push(" AND t.modalidad = ")
+        .push_bind(modalidad)
+        .push(" AND (t.peso_desde_g < ")
+        .push_bind(peso_g)
+        .push(" OR t.peso_desde_g = 0) AND (t.peso_hasta_g IS NULL OR t.peso_hasta_g >= ")
+        .push_bind(peso_g)
+        .push(") AND t.vigente_desde <= ")
+        .push_bind(dia)
+        .push(" AND (t.vigente_hasta IS NULL OR t.vigente_hasta >= ")
+        .push_bind(dia)
+        .push(") ORDER BY t.peso_desde_g DESC, t.vigente_desde DESC LIMIT 1");
+    Ok(q.build_query_as::<FilaTramoTarifa>()
+        .fetch_optional(conexion)
+        .await?)
+}
+
+/// Datos de un tramo nuevo ya comprobados.
+#[derive(Debug, Clone)]
+pub struct DatosTramo<'a> {
+    pub tipo_paquete_id: u64,
+    pub modalidad: &'a str,
+    pub peso_desde_g: u32,
+    pub peso_hasta_g: Option<u32>,
+    pub precio_cent: i64,
+    pub moneda: &'a str,
+    pub vigente_desde: NaiveDate,
+}
+
+/// ¿Hay otro tramo del mismo tipo y modalidad que se solape en peso mientras ambos valen?
+pub async fn tramo_solapado(conexion: &mut MySqlConnection, d: &DatosTramo<'_>) -> Resultado<bool> {
+    let hasta = d.peso_hasta_g.unwrap_or(u32::MAX);
+    let (n,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM envios_tarifa \
+         WHERE tipo_paquete_id = ? AND modalidad = ? \
+           AND peso_desde_g < ? AND (peso_hasta_g IS NULL OR peso_hasta_g > ?) \
+           AND (vigente_hasta IS NULL OR vigente_hasta >= ?)",
+    )
+    .bind(d.tipo_paquete_id)
+    .bind(d.modalidad)
+    .bind(hasta)
+    .bind(d.peso_desde_g)
+    .bind(d.vigente_desde)
+    .fetch_one(conexion)
+    .await?;
+    Ok(n > 0)
+}
+
+/// Inserta un tramo y devuelve su id.
+pub async fn crear_tramo(
+    conexion: &mut MySqlConnection,
+    d: &DatosTramo<'_>,
+    usuario: u64,
+) -> Resultado<u64> {
+    let r = sqlx::query(
+        "INSERT INTO envios_tarifa (tipo_paquete_id, modalidad, peso_desde_g, peso_hasta_g, \
+         precio_cent, moneda, vigente_desde, creado_en, creado_por) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(3), ?)",
+    )
+    .bind(d.tipo_paquete_id)
+    .bind(d.modalidad)
+    .bind(d.peso_desde_g)
+    .bind(d.peso_hasta_g)
+    .bind(d.precio_cent)
+    .bind(d.moneda)
+    .bind(d.vigente_desde)
+    .bind(usuario)
+    .execute(conexion)
+    .await?;
+    Ok(r.last_insert_id())
+}
+
+/// Cierra la vigencia de un tramo: deja de valer después de `hasta`.
+pub async fn cerrar_tramo(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    hasta: NaiveDate,
+    usuario: u64,
+) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE envios_tarifa SET vigente_hasta = ?, actualizado_en = UTC_TIMESTAMP(3), \
+         actualizado_por = ? WHERE id = ?",
+    )
+    .bind(hasta)
+    .bind(usuario)
+    .bind(id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
