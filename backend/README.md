@@ -499,6 +499,13 @@ cambio sube la versión de la ruta y recalcula las horas pendientes. Al oír
 `envios.orden_cancelada` en el bus, el servidor anula la parada y avisa al repartidor con un aviso
 que debe confirmar (RF-55). **Seguimiento** (`/seguimiento/{numero}`, `reparto.mi_seguimiento_ver`):
 el comprador con sesión ve estado, paradas que quedan y hora estimada, sin posición (D-05).
+**Mapa en el seguimiento público** (RF-135, PI-109, PI-110; `reparto::directo`): con `reparto` activo,
+`GET /api/v1/envios/seguimiento/{numero_pedido}` añade `directo` si el envío va en una ruta
+planificada o en curso: paradas de antes, umbral y hora estimada; con la ruta en curso y menos de
+`reparto.paradas_ver_posicion` paradas antes (7 por defecto), también la última posición guardada de
+la ruta (o la del centro si aún no hay ninguna), el destino y los minutos en línea recta, redondeados
+a unos 100 m **[PROVISIONAL · PI-112]**. Lo ve cualquiera con el número, sin sesión. Un envío pasado a
+«en reparto» a mano desde Envíos no va en ninguna ruta: no trae `directo` ni mapa.
 **Envíos a mitad de ruta** (§2.4 del plan; `reparto::interfaz::insertar_orden`, que usará el
 simulador): la orden lista entra en la ruta en marcha que menos se alarga; si queda fuera de ruta en
 todas (otra zona, o más de `reparto.fuera_ruta_pct` % o `reparto.fuera_ruta_km` km, PI-108) o no hay
