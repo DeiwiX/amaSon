@@ -221,6 +221,25 @@ async fn servir(cfg: Configuracion) -> Resultado<()> {
             tracing::warn!("AMASON_SIMULADOR=si sin el módulo reparto activo: no se arranca");
         }
     }
+    // El estado de los pedidos del Marketplace sigue al de su envío (PI-12, ADR-0023); al
+    // arrancar se ponen al día los que se quedaron atrás (pedidos anteriores o avisos perdidos).
+    if ["marketplace", "envios"]
+        .iter()
+        .all(|m| cfg.modulos_activos.iter().any(|a| a == m))
+    {
+        let servicio = marketplace::servicio::ServicioMarketplace::new(pool.clone());
+        tokio::spawn(async move {
+            match servicio.poner_al_dia_estados_de_pedidos().await {
+                Ok(0) => {}
+                Ok(n) => {
+                    tracing::info!(pedidos = n, "estado de pedidos puesto al día con su envío")
+                }
+                Err(e) => {
+                    tracing::warn!(error = %e, "no se pudo poner al día el estado de los pedidos")
+                }
+            }
+        });
+    }
     // Borradores de compra para los pedidos de venta sin existencias (PI-99, HU-49).
     if cfg.modulos_activos.iter().any(|m| m == compras::CODIGO) {
         tokio::spawn(repetir_reposicion_compras(

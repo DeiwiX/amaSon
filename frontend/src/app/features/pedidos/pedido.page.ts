@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Observable } from 'rxjs';
 import { toApiError } from '../../core/api/api-error';
@@ -92,9 +92,10 @@ export class PedidoPage {
       state: i < 0 ? 'todo' : n < i ? 'done' : n === i ? 'now' : 'todo',
     }));
   });
+  /** Los pedidos del Marketplace siguen a su envío (PI-12): su estado no se avanza a mano. */
   protected readonly next = computed(() => {
     const p = this.pedido();
-    return p ? (SIGUIENTE[p.estado] ?? null) : null;
+    return p && p.canal !== 'marketplace' ? (SIGUIENTE[p.estado] ?? null) : null;
   });
   protected readonly cancellable = computed(() => {
     const e = this.pedido()?.estado;
@@ -102,7 +103,25 @@ export class PedidoPage {
   });
 
   constructor() {
-    effect(() => this.load(this.id()));
+    effect(() => {
+      const id = this.id();
+      untracked(() => this.load(id));
+    });
+    // El estado del pedido lo mueve Logística (PI-12, ADR-0023): mientras el pedido sigue abierto
+    // y la ventana se ve, se vuelve a pedir cada 30 s y al volver a la ventana, como la campana
+    // de avisos. [PROVISIONAL · RNF-12] hasta escuchar el WebSocket /eventos.
+    const refrescar = () => {
+      const e = this.pedido()?.estado;
+      if (document.visibilityState === 'visible' && e && e !== 'recibido' && e !== 'cancelado') {
+        this.load(this.id());
+      }
+    };
+    const reloj = setInterval(refrescar, 30_000);
+    document.addEventListener('visibilitychange', refrescar);
+    inject(DestroyRef).onDestroy(() => {
+      clearInterval(reloj);
+      document.removeEventListener('visibilitychange', refrescar);
+    });
   }
 
   private load(id: string): void {
