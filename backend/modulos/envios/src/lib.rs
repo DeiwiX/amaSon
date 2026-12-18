@@ -209,7 +209,6 @@ mod pruebas {
                 "catalogo".to_string(),
                 "almacen".to_string(),
                 "pedidos".to_string(),
-                "notif".to_string(),
                 CODIGO.to_string(),
             ])
             .expect("dependencias y permisos bien formados");

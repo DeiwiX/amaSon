@@ -27,7 +27,6 @@ envios.workspace = true
 facturacion.workspace = true
 flota.workspace = true
 futures-util.workspace = true
-notif.workspace = true
 pedidos.workspace = true
 puntos.workspace = true
 reparto.workspace = true
