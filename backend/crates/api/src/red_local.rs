@@ -63,7 +63,10 @@ mod pruebas {
             "192.168.1.20",
             "169.254.1.1",
         ] {
-            assert!(es_de_red_local(direccion.parse().expect("IP")), "{direccion}");
+            assert!(
+                es_de_red_local(direccion.parse().expect("IP")),
+                "{direccion}"
+            );
         }
         for direccion in [
             "8.8.8.8",
@@ -74,17 +77,26 @@ mod pruebas {
             "169.255.0.1",
             "0.0.0.0",
         ] {
-            assert!(!es_de_red_local(direccion.parse().expect("IP")), "{direccion}");
+            assert!(
+                !es_de_red_local(direccion.parse().expect("IP")),
+                "{direccion}"
+            );
         }
     }
 
     #[test]
     fn rnf18_clasifica_ipv6() {
         for direccion in ["::1", "fc00::1", "fdff::1", "fe80::1", "febf::1"] {
-            assert!(es_de_red_local(direccion.parse().expect("IP")), "{direccion}");
+            assert!(
+                es_de_red_local(direccion.parse().expect("IP")),
+                "{direccion}"
+            );
         }
         for direccion in ["::", "2001:db8::1", "fe7f::1", "fec0::1", "ff02::1"] {
-            assert!(!es_de_red_local(direccion.parse().expect("IP")), "{direccion}");
+            assert!(
+                !es_de_red_local(direccion.parse().expect("IP")),
+                "{direccion}"
+            );
         }
     }
 
@@ -97,10 +109,16 @@ mod pruebas {
             "::ffff:192.168.1.20",
             "::ffff:169.254.1.1",
         ] {
-            assert!(es_de_red_local(direccion.parse().expect("IP")), "{direccion}");
+            assert!(
+                es_de_red_local(direccion.parse().expect("IP")),
+                "{direccion}"
+            );
         }
         for direccion in ["::ffff:8.8.8.8", "::ffff:0.0.0.0", "::192.168.1.20"] {
-            assert!(!es_de_red_local(direccion.parse().expect("IP")), "{direccion}");
+            assert!(
+                !es_de_red_local(direccion.parse().expect("IP")),
+                "{direccion}"
+            );
         }
     }
 }
