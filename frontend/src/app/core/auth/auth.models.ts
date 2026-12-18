@@ -29,6 +29,8 @@ export interface User {
 export interface LoginRequest {
   email: string;
   password: string;
+  /** «Mantener la sesión iniciada» (RF-152). Sin marcar, al cerrar la app hay que volver a entrar. */
+  keep?: boolean;
 }
 
 /** Nombres legibles de los roles de sistema (backend: migración ident_datos_iniciales). */

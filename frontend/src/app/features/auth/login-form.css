@@ -14,3 +14,8 @@
   transition: transform 0.15s, filter 0.15s; }
 .alta-btn:hover { transform: translateY(-1px); filter: brightness(1.15); }
 .alta-btn:focus-visible { outline: none; box-shadow: var(--ring); }
+
+/* «Mantener la sesión iniciada» (RF-152): casilla con su texto al lado y una ayuda breve debajo. */
+.mantener { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 14px; font-weight: 600; color: var(--text); cursor: pointer; }
+.mantener input { width: 18px; height: 18px; margin: 0; accent-color: var(--navy); cursor: pointer; }
+.mantener-ayuda { margin: 4px 0 0 26px; font-size: 12px; line-height: 1.35; color: var(--text-2); }

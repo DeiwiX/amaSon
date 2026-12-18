@@ -9,7 +9,15 @@ sus tablas y sus casos de uso: inicio, renovación y cierre de sesión, bloqueo 
 listado, modificación, baja, reactivación y eliminación definitiva de usuarios, asignación de
 roles con fecha de fin, creación de roles, concesión y retirada de permisos, contraseñas, permisos
 por rol y departamento (ADR-0011) y los permisos vigentes de quien ha entrado en `GET /ident/sesion`, consulta de la auditoría por departamento y parámetros del
-sistema (`nucleo::parametros`), todo con auditoría. Las lecturas denegadas (403) de cualquier módulo las apunta la capa
+sistema (`nucleo::parametros`), todo con auditoría. Una cuenta solo puede estar abierta en un equipo a la vez (RF-151): el
+segundo inicio de sesión responde 409 `sesion_en_uso` mientras la otra sesión se haya usado en los últimos
+`ident.sesion_minutos_inactividad` minutos (5 por defecto; las más viejas se cierran y se entra). La regla la enciende el
+servidor al arrancar (`ident::servicio::encender_sesion_unica`), se apaga con el parámetro `ident.sesion_unica` y no
+afecta a SFTP, POP3, IMAP ni SMTP (`iniciar_sesion_protocolo`); las pruebas trabajan sin ella salvo `qa_sesion_unica_real.rs`.
+«Mantener la sesión iniciada» (RF-152): `POST /ident/sesion` admite `mantener` (en web, sin él la cookie no lleva
+`Max-Age` y dura 8 h; con él, 30 días) y `equipo` (identificador al azar del equipo; se guarda su huella en
+`ident_sesion.equipo_hash` y, al volver a entrar desde el mismo equipo, la sesión anterior se sustituye en vez de dar 409).
+Ojo con `tools/poblar_modulos.py` y `tools/qa_rendimiento.py`: si la cuenta que usan está abierta en la app, reciben 409. Las lecturas denegadas (403) de cualquier módulo las apunta la capa
 `crates/api/src/denegados.rs` **[PROPUESTA]**. Sus rutas HTTP
 (`/api/v1/ident/...`, en `crates/api/src/ident.rs` y `crates/api/src/ident/`) son una propuesta pendiente de acordar con API y
 frontend (ADR-0010); el contrato está en `openapi/openapi.json`. Las tablas salen del modelo de datos

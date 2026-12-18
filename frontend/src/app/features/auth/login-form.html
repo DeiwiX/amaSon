@@ -23,6 +23,12 @@
     <button type="button" (click)="showPassword.set(!showPassword())" [attr.aria-label]="showPassword() ? 'Ocultar contraseña' : 'Mostrar contraseña'"><app-icon name="eye" /></button>
   </div>
 
+  <label class="mantener" for="mantener">
+    <input id="mantener" type="checkbox" [checked]="keep()" (change)="keep.set($any($event.target).checked)" aria-describedby="mantener-ayuda">
+    <span>{{ ta('acceso.mantener') }}</span>
+  </label>
+  <p id="mantener-ayuda" class="mantener-ayuda">{{ ta('acceso.mantener_ayuda') }}</p>
+
   @if (error(); as err) { <p role="alert" class="error">{{ err }}</p> }
 
   <button type="submit" class="primary" [disabled]="loading()">
