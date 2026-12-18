@@ -23,6 +23,8 @@ from __future__ import annotations
 import os
 import re
 import time
+import urllib.error
+import urllib.request
 
 from bateria.nucleo import Contexto, escenario
 
@@ -67,6 +69,12 @@ def rutas_del_frontend() -> list[tuple[str, list[str]]]:
 def _playwright(c: Contexto):
     if not c.args.web:
         c.saltar("sin --web: no se prueban las pantallas (p. ej. --web http://localhost:4200)")
+    try:
+        urllib.request.urlopen(c.args.web, timeout=10).close()
+    except urllib.error.HTTPError:
+        pass  # responde, aunque sea con un error: la web está ahí
+    except OSError as e:
+        c.saltar(f"la web de --web ({c.args.web}) no responde: {e}")
     try:
         from playwright.sync_api import sync_playwright  # type: ignore[import-not-found]
     except ImportError:
