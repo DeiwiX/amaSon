@@ -5,8 +5,8 @@
     <div class="hello">
       <span class="kicker">{{ today }}</span>
       <h1>Mi reparto</h1>
-      @if (route()) {
-        <p><app-icon name="van" [size]="15" /> {{ route()!.vehicle.model }} · {{ route()!.vehicle.plate }}</p>
+      @if (route()?.vehicle) {
+        <p><app-icon name="van" [size]="15" /> {{ route()!.vehicle!.model }} · {{ route()!.vehicle!.plate }}</p>
       }
     </div>
     @if (viewport.mobile()) {
@@ -35,6 +35,11 @@
         </div>
         <div class="bar" role="progressbar" [attr.aria-valuenow]="progress()" aria-valuemin="0" aria-valuemax="100"><span [style.width.%]="progress()"></span></div>
         <span class="muted">{{ delivered() }} entregadas · {{ done() - delivered() }} con incidencia · {{ stops().length - done() }} pendientes</span>
+        @if (real && route()!.status === 'planificada') {
+          <button type="button" class="btn primary" (click)="changeRoute('iniciar')" [disabled]="changing()">Empezar la ruta</button>
+        } @else if (real && route()!.status === 'en_curso' && !next()) {
+          <button type="button" class="btn primary" (click)="changeRoute('cerrar')" [disabled]="changing()">Terminar la ruta</button>
+        }
       </section>
 
       @if (next(); as n) {
@@ -55,7 +60,7 @@
             @if (mapUrl(n); as url) {
               <a class="btn ghost" [href]="url" target="_blank" rel="noopener"><app-icon name="pin" [size]="18" /> Cómo llegar</a>
             }
-            <button type="button" class="btn primary" (click)="startDelivery(n)"><app-icon name="check" [size]="18" /> Confirmar entrega</button>
+            <button type="button" class="btn primary" (click)="startDelivery(n)" [disabled]="real && route()!.status !== 'en_curso'"><app-icon name="check" [size]="18" /> Confirmar entrega</button>
           </div>
         </section>
       } @else {
@@ -93,7 +98,7 @@
               </div>
               <span class="chip" [attr.data-s]="s.status">{{ s.status === 'pendiente' ? time(s.eta) : s.status === 'completada' ? 'Entregada' : s.status === 'fallida' ? 'Incidencia' : 'Anulada' }}</span>
               @if (s.status === 'pendiente' && s.id !== next()?.id) {
-                <button type="button" class="mini" (click)="startDelivery(s)" [attr.aria-label]="'Confirmar parada ' + s.order">Confirmar</button>
+                <button type="button" class="mini" (click)="startDelivery(s)" [disabled]="real && route()!.status !== 'en_curso'" [attr.aria-label]="'Confirmar parada ' + s.order">Confirmar</button>
               }
             </li>
           }
@@ -137,7 +142,7 @@
         </div>
       </fieldset>
 
-      @if (delivering()) {
+      @if (delivering() && !real) {
         <fieldset>
           <legend>Quién recibe</legend>
           <div class="seg two">

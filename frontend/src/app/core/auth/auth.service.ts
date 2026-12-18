@@ -147,14 +147,12 @@ export class AuthService {
   }
 
   /**
-   * «Mi reparto» y «Escanear bultos»: el repartidor registra sus entregas (DNI y firma) y lee los bultos.
-   * [PROVISIONAL · PR 8 del plan de reparto, ADR-0023] Estas dos pantallas piden rutas que solo tiene
-   * el simulado (/reparto/ruta, /reparto/mi-ruta, /reparto/lecturas…); el servidor real tiene otras
-   * (/reparto/mis-rutas, /reparto/paradas/{id}/intentos). Hasta adaptarlas, solo se ofrecen con el
-   * reparto simulado, para no enseñar «no encontrado: ruta».
+   * «Mi reparto»: el repartidor ve su ruta y registra cada parada. Con el servidor real usa
+   * /reparto/mis-rutas y /reparto/paradas/{id}/intentos (ADR-0023); DNI y firma solo en el simulado (PI-112).
+   * «Escanear bultos» sigue solo en el simulado [PROVISIONAL · PR 8 del plan de reparto]: ver AppModule.soloSimulado.
    */
   canUseReparto(): boolean {
-    return this.hasPermission('reparto.mis_entregas_registrar') && this.isModuleSimulated('reparto');
+    return this.hasPermission('reparto.mis_entregas_registrar') && (this.isModuleSimulated('reparto') || this.isModuleActive('reparto'));
   }
 
   /** «Mi ficha»: datos, horario y vacaciones del propio empleado, si el servidor tiene el módulo rrhh. */

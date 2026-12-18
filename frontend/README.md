@@ -192,7 +192,7 @@ frontend/
 | `/proveedores` | Proveedores (los «distribuidores» del dropshipping), en la misma pantalla (`terceros.proveedores_*`) | `terceros.proveedores_ver` | RF-112, RF-114, PI-97, PI-98 |
 | `/solicitudes` | Solicitudes de colaboración: correo de remitentes no registrados y peticiones de alta; responder, aceptar (empresa cliente, proveedor o punto de recogida) y rechazar con motivo (`terceros.solicitudes_resolver`) | `terceros.solicitudes_ver` | RF-98, RN-13, RN-16, PI-89 |
 | `/correo` | Correo interno y contador de no leídos | Permisos de correo | HU-08, RF-100, RNF-12 |
-| `/reparto` | Mi reparto (repartidor). **[PROVISIONAL]** Solo se ofrece con el reparto simulado: el servidor real aún no tiene sus rutas (PR 8 del plan de reparto, ADR-0023) | `reparto.mis_rutas_ver` | Vista repartidor, PI-49, PI-51, PI-52 |
+| `/reparto` | Mi reparto (repartidor). Con el servidor real usa `/reparto/mis-rutas`, `/reparto/rutas/{id}/iniciar` y `cerrar` y `/reparto/paradas/{id}/intentos` (ADR-0023): resultado y observaciones. **[PROVISIONAL · PI-112]** DNI, firma y autorizaciones solo en el simulado | `reparto.mis_rutas_ver` | Vista repartidor, PI-49, PI-51, PI-52 |
 | `/reparto/escanear` | Escanear bultos con lector, a mano o con la cámara; ficha del bulto y entrega con documento y firma. **[PROVISIONAL]** Igual que `/reparto`, solo con el reparto simulado | `reparto.mis_entregas_registrar` | RF-21, RF-25, RF-49, PI-50, PI-53; DNI y firma **[PROVISIONAL, PI-112]** |
 | `/pedidos` | Listado: gestión (todos) o cliente (los suyos) | `pedidos.pedidos_ver` o `pedidos.mis_pedidos_ver` | HU-10, HU-12, RF-26, RF-70 |
 | `/pedidos/:id` | Detalle con estados, importes y acciones | Igual que el listado | HU-11, RF-18 |

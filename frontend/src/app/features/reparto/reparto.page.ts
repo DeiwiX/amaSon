@@ -48,7 +48,10 @@ export class RepartoPage {
   protected readonly results = Object.keys(RESULT_LABELS) as DeliveryResult[];
   protected readonly today = new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
 
+  /** Servidor real: solo resultado y observaciones; DNI y firma esperan a PI-112. */
+  protected readonly real = this.api.real;
   protected readonly route = signal<DeliveryRoute | null | undefined>(undefined);
+  protected readonly changing = signal(false);
   protected readonly loadError = signal<string | null>(null);
   protected readonly toast = signal<string | null>(null);
 
@@ -80,7 +83,7 @@ export class RepartoPage {
   protected readonly delivering = computed(() => this.result() === 'entregado');
   protected readonly errors = computed(() => {
     const e: Record<string, string> = {};
-    if (this.delivering()) {
+    if (this.delivering() && !this.real) {
       if (this.receiverName().trim().length < 2) e['receiverName'] = 'Escribe el nombre de quien recibe';
       const d = docError(this.docType(), this.docNumber());
       if (d) e['docNumber'] = d;
@@ -121,6 +124,24 @@ export class RepartoPage {
     this.api.route().subscribe({
       next: (r) => { this.route.set(r.route); this.loadError.set(null); },
       error: (e) => { if (!quiet) this.loadError.set(toApiError(e).title); },
+    });
+  }
+
+  /** Empezar o terminar la ruta (servidor real): sin ruta en curso el servidor no admite intentos. */
+  protected changeRoute(action: 'iniciar' | 'cerrar'): void {
+    const r = this.route();
+    if (!r || this.changing()) return;
+    this.changing.set(true);
+    this.api.changeRoute(r.id, action).subscribe({
+      next: (nueva) => {
+        this.changing.set(false);
+        this.route.set(nueva);
+        this.flash(action === 'iniciar' ? 'Ruta iniciada' : 'Ruta terminada');
+      },
+      error: (e) => {
+        this.changing.set(false);
+        this.loadError.set(toApiError(e).title);
+      },
     });
   }
 
@@ -215,7 +236,7 @@ export class RepartoPage {
       .confirm(stop.id, {
         result: this.result(),
         notes: this.notes().trim() || undefined,
-        ...(delivering
+        ...(delivering && !this.real
           ? {
               receiverName: this.receiverName().trim(),
               receiverIsRecipient: this.isRecipient(),
