@@ -137,6 +137,8 @@ pub struct ConsultaClientes {
     pub tipo: Option<TipoClienteApi>,
     /// Texto contenido en el nombre, los apellidos, el correo, el código o el documento fiscal.
     pub buscar: Option<String>,
+    /// Localidad de una dirección del cliente, hasta 100 caracteres.
+    pub poblacion: Option<String>,
 }
 
 /// Motivo opcional de una baja.
@@ -367,6 +369,7 @@ pub async fn listar_clientes(
                 estado: consulta.estado.map(Into::into),
                 tipo: consulta.tipo.map(Into::into),
                 buscar: consulta.buscar.as_deref(),
+                poblacion: consulta.poblacion.as_deref(),
                 pagina: consulta.pagina.unwrap_or(1),
                 tam: consulta.tam.unwrap_or(50),
             },

@@ -13321,7 +13321,7 @@
         "tags": [
           "facturacion"
         ],
-        "summary": "Cambia las condiciones de cobro de un cliente: autorizar el pago acumulado o a plazos, el\nperiodo de facturación y el vencimiento (permiso `facturacion.pagos_aplazados_autorizar`,\nPI-64).",
+        "summary": "Cambia las condiciones de cobro de un cliente (permiso `terceros.clientes_condiciones_modificar`).",
         "operationId": "cambiar_condiciones",
         "parameters": [
           {
@@ -27096,6 +27096,15 @@
             "name": "buscar",
             "in": "query",
             "description": "Texto contenido en el nombre, los apellidos, el correo, el código o el documento fiscal.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "poblacion",
+            "in": "query",
+            "description": "Localidad de una dirección del cliente, hasta 100 caracteres.",
             "required": false,
             "schema": {
               "type": "string"

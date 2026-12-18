@@ -438,7 +438,7 @@ pub async fn clientes_con_cobro_periodico(
 }
 
 /// Guarda las condiciones de cobro de un cliente ya comprobadas por el módulo que las cambia
-/// (`facturacion`, con su permiso de autorizar pagos aplazados, PI-64, P-17), y deja el apunte en
+/// (`facturacion`, con los permisos de PI-103 y PI-64), y deja el apunte en
 /// la auditoría de la ficha del cliente (RF-106).
 pub async fn cambiar_condiciones_cobro(
     conexion: &mut MySqlConnection,

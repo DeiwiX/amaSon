@@ -1,7 +1,5 @@
 //! Casos del catálogo de terceros contra la BD de pruebas. PI-89 y la matriz conceden
 //! `terceros.solicitudes_resolver` también a los jefes de departamento (T-TERC-E02).
-//! QA-11 (T-TERC-E03): PATCH de condiciones comprueba el permiso de autorizar aplazados
-//! en lugar del permiso específico para cambiar las condiciones de un cliente.
 
 mod qa_comun;
 
@@ -618,7 +616,6 @@ async fn sesion_con_permiso(e: &Entorno, raiz: &str, sufijo: &str, permiso: &str
 
 // T-TERC-E03 · PI-103, P-17.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[ignore = "QA-11: PATCH exige facturacion.pagos_aplazados_autorizar en vez de terceros.clientes_condiciones_modificar"]
 async fn p05_leer_y_cambiar_condiciones_exige_el_permiso_de_cada_accion() {
     probar(async |e| {
         let raiz = e.raiz().await;

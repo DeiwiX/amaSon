@@ -64,8 +64,10 @@ pub const CODIGO: &str = "facturacion";
 /// Migraciones del módulo (carpeta `migraciones/`).
 static MIGRACIONES: Migrator = sqlx::migrate!("./migraciones");
 
-/// Permisos que declara el módulo, con la forma `facturacion.dato_accion` (ADR-0011).
+/// Permisos que usa el módulo (ADR-0011).
 pub mod permiso {
+    pub use terceros::permiso::CLIENTES_CONDICIONES_MODIFICAR;
+
     pub const ALBARANES_VER: &str = "facturacion.albaranes_ver";
     pub const ALBARANES_GESTIONAR: &str = "facturacion.albaranes_gestionar";
     pub const FACTURAS_VER: &str = "facturacion.facturas_ver";

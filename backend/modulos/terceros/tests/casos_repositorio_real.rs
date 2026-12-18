@@ -1,5 +1,4 @@
 //! Casos de repositorio e interfaz de terceros con datos ficticios (RF-06).
-//! QA-10 (T-TERC-B03): el listado no admite filtrar por población.
 
 use std::future::Future;
 use std::panic::resume_unwind;
@@ -316,7 +315,6 @@ async fn rf112_proveedor_con_direccion_y_contactos_conserva_su_ficha() {
 
 // T-TERC-B03.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[ignore = "QA-10: el listado de clientes no admite filtrar por poblacion"]
 async fn rf114_combina_filtros_de_clientes_y_pagina_sin_perder_filas() {
     probar(|pool| async move {
         let servicio = ServicioTerceros::new(pool);
@@ -373,7 +371,6 @@ async fn rf114_combina_filtros_de_clientes_y_pagina_sin_perder_filas() {
         let mut ids = Vec::new();
         let mut totales = Vec::new();
         for pagina in 1..=2 {
-            // Falta pasar también el filtro de población a FiltroListado cuando se implemente.
             let resultado = servicio
                 .listar_clientes(
                     &actor,
@@ -381,6 +378,7 @@ async fn rf114_combina_filtros_de_clientes_y_pagina_sin_perder_filas() {
                         estado: Some(EstadoFicha::Alta),
                         tipo: Some(TipoCliente::Particular),
                         buscar: Some(&texto),
+                        poblacion: Some(poblacion),
                         pagina,
                         tam: 2,
                     },

@@ -1379,9 +1379,7 @@ pub async fn condiciones(
     Ok(Json(c.into()))
 }
 
-/// Cambia las condiciones de cobro de un cliente: autorizar el pago acumulado o a plazos, el
-/// periodo de facturación y el vencimiento (permiso `facturacion.pagos_aplazados_autorizar`,
-/// PI-64).
+/// Cambia las condiciones de cobro de un cliente (permiso `terceros.clientes_condiciones_modificar`).
 #[utoipa::path(
     patch,
     path = "/api/v1/facturacion/clientes/{id}/condiciones",
