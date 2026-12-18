@@ -1,6 +1,6 @@
 /* Disposición de las pantallas de acceso (paquete e inicio de sesión): panel de marca y zona central.
    El aspecto de la tarjeta y del formulario está en auth-panel.css. */
-:host { display: flex; min-height: 100vh; }
+:host { position: relative; display: flex; min-height: 100vh; }
 .brand-panel { position: relative; flex: 0 0 44%; color: #fff; padding: 48px; display: flex; flex-direction: column; justify-content: space-between; overflow: hidden;
   background: var(--tex-lines), radial-gradient(90% 60% at 10% 0%, rgba(255, 156, 85, 0.22), transparent 60%), linear-gradient(160deg, #1b3a66 0%, var(--navy) 50%, var(--navy-deep) 100%);
   box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.06), 8px 0 30px -10px rgba(16, 41, 77, 0.45); z-index: 1; }
@@ -18,12 +18,21 @@
 
 main { flex-grow: 1; display: flex; align-items: center; justify-content: center; padding: 32px; }
 
+/* «Volver» del inicio de sesión: arriba a la derecha, por debajo de la barra de estado del iPhone. */
+.volver { position: absolute; z-index: 3; top: calc(18px + env(safe-area-inset-top)); right: calc(18px + env(safe-area-inset-right)); display: inline-flex; align-items: center; gap: 4px; height: 36px;
+  padding: 0 12px 0 8px; border: 1px solid var(--border); border-radius: 10px; background: #fff; color: var(--navy); font: inherit; font-size: 14px;
+  font-weight: 600; cursor: pointer; box-shadow: var(--sh-1); }
+.volver:hover { background: #f6f8fb; }
+.volver:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
+
 @media (max-width: 800px) {
   :host { flex-direction: column; }
-  .brand-panel { flex: 0 0 auto; padding: 28px 24px 26px; border-radius: 0 0 26px 26px; }
+  .brand-panel { flex: 0 0 auto; padding: calc(28px + env(safe-area-inset-top)) 24px 26px; border-radius: 0 0 26px 26px; }
   .brand-panel::after { width: 220px; height: 220px; right: -70px; bottom: -90px; }
   .claim { margin-top: 26px; }
   .claim h2 { font-size: 24px; }
   .claim p { font-size: 14px; }
-  main { align-items: flex-start; padding: 0 16px 24px; margin-top: -14px; z-index: 2; }
+  main { align-items: flex-start; padding: 0 16px calc(24px + env(safe-area-inset-bottom)); margin-top: -14px; z-index: 2; }
+  /* En el móvil, «Volver» queda sobre el panel de marca, a la altura del logotipo. */
+  .volver { top: calc(24px + env(safe-area-inset-top)); right: 16px; }
 }

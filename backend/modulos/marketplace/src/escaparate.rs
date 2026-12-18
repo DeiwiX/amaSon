@@ -34,6 +34,8 @@ pub struct ArticuloEscaparate {
     pub existencias: Option<u64>,
     /// `almacen_propio` o `vendedor` **[PROVISIONAL · PI-120]**.
     pub origen_stock: String,
+    /// Primeros 16 caracteres de la huella de su foto, si tiene **[PROPUESTA · RF-142]**.
+    pub imagen_huella: Option<String>,
 }
 
 /// Filtro y página del escaparate.
@@ -96,6 +98,7 @@ async fn para_escaparate(
         disponible: existencias.is_none_or(|e| e > 0),
         existencias,
         origen_stock: articulo.origen_stock,
+        imagen_huella: articulo.imagen_huella,
     })
 }
 
