@@ -284,7 +284,10 @@ export class MockRrhh {
     const buscar = (q.get('buscar') ?? '').trim().toLowerCase();
     const dep = q.get('departamento');
     const rep = q.get('es_repartidor');
+    const usuario = q.get('usuario_id');
+    if (usuario !== null && !/^\d+$/.test(usuario)) return validacion('usuario_id', 'debe ser el identificador de una cuenta');
     const lista = this.empleados
+      .filter((e) => usuario === null || e.usuario_id === usuario)
       .filter((e) => a === null || a.includes(e.departamento))
       .filter((e) => !dep || e.departamento === dep)
       .filter((e) => !estado || e.estado === estado)

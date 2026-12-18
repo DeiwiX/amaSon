@@ -20,7 +20,7 @@
     @switch (pestana()) {
       @case ('empleados') {
         @if (openId(); as id) {
-          <app-empleado-ficha [id]="id" (changed)="trasCambio($event)" (closed)="openId.set(null)" />
+          <app-empleado-ficha [id]="id" [cuenta]="cuentaNueva()" (changed)="trasCambio($event)" (closed)="openId.set(null)" />
         }
         <section class="card anim-fade-up" aria-labelledby="pe-h">
           <div class="filters">
