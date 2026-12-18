@@ -537,6 +537,21 @@ pub fn anunciar_cancelacion(bus: &BusEventos, orden_id: u64) {
     ));
 }
 
+/// Tipo del suceso que se publica en el bus cuando Almacén deja preparada una orden
+/// (`envios.orden_preparada`).
+pub const SUCESO_ORDEN_PREPARADA: &str = "orden_preparada";
+
+/// Anuncia en el bus que Almacén ha preparado una orden, para que `reparto` la meta en las rutas
+/// del día si ya está planificado (ADR-0023). Se llama después de confirmar la transacción. Si
+/// nadie escucha no pasa nada: la orden entra en la siguiente planificación.
+pub fn anunciar_preparada(bus: &BusEventos, orden_id: u64) {
+    bus.publicar(EventoDominio::new(
+        CODIGO,
+        SUCESO_ORDEN_PREPARADA,
+        json!({ "orden_id": orden_id }),
+    ));
+}
+
 /// Paquetes preparados en un almacén que aún esperan ruta (su orden sigue en preparación).
 pub async fn paquetes_listos(
     conexion: &mut MySqlConnection,

@@ -288,6 +288,8 @@ export class MockEnvios {
 
   /** /envios/ordenes* con sesión. */
   handle(method: string, route: string, query: URLSearchParams, body: unknown, perms: string[], usuario: string): MockResult | null {
+    const mio = route.match(/^\/envios\/mis-envios\/([^/]+)\/cancelacion$/);
+    if (mio && method === 'POST') return this.cancelarMio(decodeURIComponent(mio[1]), body, perms);
     if (!route.startsWith('/envios/ordenes')) return null;
     const r = this.route(method, route, query, body, perms, usuario);
     return r.body !== undefined ? { ...r, body: structuredClone(r.body) } : r;
@@ -307,10 +309,17 @@ export class MockEnvios {
         .map(({ eventos: _e, recogidas: _r, siguientes: _s, ...r }) => r);
       return { status: 200, body: page(list, query) };
     }
-    const m = route.match(/^\/envios\/ordenes\/([^/]+)(\/estado)?$/);
+    const m = route.match(/^\/envios\/ordenes\/([^/]+)(\/estado|\/preparada)?$/);
     if (!m) return problem(404, 'No se ha encontrado', 'no_encontrado');
     const o = this.ordenes.find((x) => x.id === decodeURIComponent(m[1]));
     if (!o) return problem(404, 'No encontramos esa orden de envío', 'no_encontrado');
+    if (m[2] === '/preparada' && method === 'POST') {
+      if (!perms.includes('envios.ordenes_gestionar')) return deny();
+      if (o.estado !== 'en_preparacion') return problem(409, 'Solo se preparan los paquetes de una orden en preparación', 'conflicto');
+      if (o.preparada_en) return problem(409, 'Los paquetes de esta orden ya estaban preparados', 'conflicto');
+      o.preparada_en = new Date().toISOString();
+      return { status: 200, body: vista(o) };
+    }
     if (!m[2] && method === 'GET') return { status: 200, body: vista(o) };
     if (m[2] && method === 'POST') {
       if (!perms.includes('envios.ordenes_gestionar')) return deny();
@@ -355,6 +364,27 @@ export class MockEnvios {
     const { codigo, nombre_comercio, direccion } = ep.punto;
     const vence = o.estado === 'en_punto' && ep.llegada_en ? new Date(Date.parse(ep.llegada_en) + ep.punto.dias_custodia * DIA_MS).toISOString() : null;
     return { punto_recogida: { codigo, nombre_comercio, linea1: direccion.linea1, codigo_postal: direccion.codigo_postal, localidad: direccion.localidad }, recoger_antes_de: vence };
+  }
+
+  /** Como ServicioEnvios::cancelar_mi_envio: la orden de entrega más reciente del pedido (RF-74). */
+  private cancelarMio(pedidoId: string, body: unknown, perms: string[]): MockResult {
+    if (!perms.includes('envios.mis_envios_cancelar_devolver')) return problem(403, 'No tienes permiso para esta acción', 'prohibido');
+    const motivo = ((body ?? {}) as { motivo?: string | null }).motivo?.trim() || null;
+    if ((motivo ?? '').length > 255) return problem(422, 'admite hasta 255 caracteres', 'validacion', { motivo: ['Como mucho 255 caracteres'] });
+    const o = this.ordenes.filter((x) => x.pedido_id === pedidoId && x.tipo === 'entrega').at(-1);
+    if (!o) return problem(404, 'No encontramos ese pedido', 'no_encontrado');
+    if (!siguientesDe(o.recorrido, o.estado).includes('cancelada')) {
+      return problem(409, `Este pedido ya no se puede cancelar: su envío está ${o.estado.replace('_', ' ')}`, 'conflicto');
+    }
+    const anterior = o.estado;
+    this.mover(o, 'cancelada', motivo, '');
+    return {
+      status: 200,
+      body: {
+        pedido_id: o.pedido_id, pedido_codigo: o.pedido_codigo, orden_codigo: o.codigo, anterior,
+        durante_reparto: anterior === 'en_transito' || anterior === 'en_reparto',
+      },
+    };
   }
 
   private mover(o: OrdenFicha, estado: EstadoOrden, nota: string | null, usuario: string, momento = new Date().toISOString()): void {

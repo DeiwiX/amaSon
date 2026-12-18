@@ -338,7 +338,13 @@ mientras la mercancía no ha salido. Las **devoluciones** son órdenes de tipo `
 `recogida_pendiente` → `recogida` → `en_transito` → `en_centro` → `devuelta` (RN-07, RN-08), con el
 envío de vuelta marcado como pagado sin cobro real (`pago_vuelta = simulado`, RN-03, RF-57, PI-112).
 Logística las gestiona en `/api/v1/envios/ordenes` (filtro por tipo y estado, búsqueda, ficha con
-`recogidas`, `siguientes` e historial, y `POST …/{id}/estado`); cada cambio queda en el historial y
+`recogidas`, `siguientes`, `preparada_en` e historial, y `POST …/{id}/estado`); Almacén deja listos
+los paquetes de una orden en preparación con `POST …/{id}/preparada` (RF-51, ADR-0023: la orden
+sigue en preparación y, si el día ya está planificado, el servidor la mete en las rutas en marcha
+al oír `envios.orden_preparada`), y el cliente cancela su propio envío, también en reparto, con
+`POST /api/v1/envios/mis-envios/{pedido_id}/cancelacion` (`envios.mis_envios_cancelar_devolver`,
+RF-74, origen `cliente` en el historial, **[PROVISIONAL · PI-112]**: sin coste ni reembolso
+automático); cada cambio queda en el historial y
 la auditoría y deja un aviso en `envios_aviso` (bandeja de salida) que el servidor manda por HTTP
 firmado al Marketplace (ADR-0018, variables `AMASON_AVISOS_LOGISTICA_*`). `envios` ya no avisa al
 comprador: lo hace el Marketplace. Cualquiera con el número de pedido ve la entrega en
@@ -349,7 +355,7 @@ envío (`envios_envio`, código de seguimiento = número de la orden, PI-14) y s
 más que el mayor (RN-01). El peso lo da el Marketplace con el de los artículos; sin él, cada unidad
 pesa lo del parámetro `envios.peso_defecto_g` (1000). Envío y paquetes siguen a la orden en cada
 cambio y cada paquete apunta su evento de trazabilidad (`envios_evento`, RF-25); el historial de la
-orden guarda quién lo provocó (`origen`: panel, app del repartidor o sistema). Una entrega se puede
+orden guarda quién lo provocó (`origen`: panel, app del repartidor, sistema, punto de recogida o cliente). Una entrega se puede
 cancelar también en tránsito o en reparto (RF-74, RN-10): queda en `envios_cancelacion` con
 `durante_reparto`, y la API publica el suceso `envios.orden_cancelada` en el bus para que el
 reparto anule la parada y avise al repartidor (RF-55). Para el reparto automático y el simulador

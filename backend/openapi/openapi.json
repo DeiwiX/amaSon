@@ -10336,6 +10336,106 @@
         ]
       }
     },
+    "/api/v1/envios/mis-envios/{pedido_id}/cancelacion": {
+      "post": {
+        "tags": [
+          "envios"
+        ],
+        "summary": "El cliente cancela el envío de un pedido suyo, también durante el reparto (permiso\n`envios.mis_envios_cancelar_devolver`; RF-74, §7.3, RN-10) **[PROVISIONAL · PI-112]**. Se\navisa al repartidor si ya iba en reparto (RF-55) y al comprador por el Marketplace (PI-122).\nNo devuelve el dinero por sí sola: el reembolso lo tramita Contabilidad.",
+        "operationId": "cancelar_mi_envio",
+        "parameters": [
+          {
+            "name": "pedido_id",
+            "in": "path",
+            "description": "Pedido cuyo envío se cancela",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionCancelacion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Envío cancelado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvioCanceladoApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El pedido no tiene envío o no es tuyo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya no se puede cancelar (entregado, cancelado…)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Motivo demasiado largo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/envios/ordenes": {
       "get": {
         "tags": [
@@ -10626,6 +10726,86 @@
           },
           "422": {
             "description": "Estado inexistente o falta la nota de una incidencia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/envios/ordenes/{id}/preparada": {
+      "post": {
+        "tags": [
+          "envios"
+        ],
+        "summary": "Almacén deja preparados los paquetes de una orden en preparación (permiso\n`envios.ordenes_gestionar`; RF-51, ADR-0023). La orden sigue «en preparación» hasta que el\nreparto la mete en una ruta; si el día ya está planificado, se intenta meter en las rutas en\nmarcha. Devuelve la ficha con `preparada_en`.",
+        "operationId": "marcar_orden_preparada",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la orden",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paquetes preparados; ficha actualizada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FichaOrdenApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "La orden no existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "La orden no está en preparación o ya estaba preparada",
             "content": {
               "application/json": {
                 "schema": {
@@ -28111,6 +28291,38 @@
           }
         }
       },
+      "EnvioCanceladoApi": {
+        "type": "object",
+        "description": "Envío cancelado por su cliente.",
+        "required": [
+          "pedido_id",
+          "pedido_codigo",
+          "orden_codigo",
+          "anterior",
+          "durante_reparto"
+        ],
+        "properties": {
+          "anterior": {
+            "$ref": "#/components/schemas/EstadoOrdenApi",
+            "description": "Estado en el que estaba al cancelarlo."
+          },
+          "durante_reparto": {
+            "type": "boolean",
+            "description": "Ya iba en la furgoneta: no se entrega y vuelve a la sede al terminar la ruta (RF-74,\nRN-10)."
+          },
+          "orden_codigo": {
+            "type": "string",
+            "example": "ENV-2026-000123"
+          },
+          "pedido_codigo": {
+            "type": "string",
+            "example": "PED-2026-000123"
+          },
+          "pedido_id": {
+            "type": "string"
+          }
+        }
+      },
       "ErrorCierreApi": {
         "type": "object",
         "description": "Cliente que no se ha podido facturar al cerrar el periodo.",
@@ -28611,6 +28823,13 @@
                 "items": {
                   "$ref": "#/components/schemas/EventoOrdenApi"
                 }
+              },
+              "preparada_en": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Cuándo dejó Almacén preparados todos sus paquetes (RF-51, ADR-0023); nulo si falta alguno.\nSolo cuenta en una orden en preparación: hasta entonces no entra en el reparto."
               },
               "recogidas": {
                 "type": "array",
@@ -32436,6 +32655,19 @@
           }
         }
       },
+      "PeticionCancelacion": {
+        "type": "object",
+        "description": "Cancelación de un envío propio.",
+        "properties": {
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Por qué se cancela, hasta 255 caracteres. Opcional."
+          }
+        }
+      },
       "PeticionCobro": {
         "type": "object",
         "description": "Cobro de un pedido entero.",
@@ -35256,7 +35488,7 @@
           },
           "title": {
             "type": "string",
-            "description": "Resumen corto del problema."
+            "description": "Resumen corto del problema, en castellano (`Sin permiso`, `No encontrado`...)."
           },
           "type": {
             "type": "string",
