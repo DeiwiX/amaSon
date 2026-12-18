@@ -11372,7 +11372,7 @@
         "tags": [
           "facturacion"
         ],
-        "summary": "Reembolsa todo o parte de un cobro (permiso `facturacion.pagos_registrar`).",
+        "summary": "Reembolsa todo o parte de un cobro (permiso `facturacion.pagos_registrar`).\nPara devolver todo lo cobrado de una factura se exige una rectificativa previa (PI-104).",
         "operationId": "reembolsar",
         "parameters": [
           {
@@ -11437,7 +11437,7 @@
             }
           },
           "409": {
-            "description": "No es un cobro o ya está reembolsado",
+            "description": "No es un cobro confirmado, ya está reembolsado o falta la rectificativa de la factura",
             "content": {
               "application/json": {
                 "schema": {
