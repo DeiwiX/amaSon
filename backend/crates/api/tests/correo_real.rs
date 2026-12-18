@@ -100,7 +100,7 @@ async fn pedir(
 }
 
 /// Entra desde la aplicación, cambia la contraseña inicial y devuelve el token.
-async fn entrar(app: &Router, correo: &str) -> String {
+async fn entrar(app: &Router, pool: &MySqlPool, correo: &str) -> String {
     let r = pedir(
         app,
         Method::POST,
@@ -120,6 +120,16 @@ async fn entrar(app: &Router, correo: &str) -> String {
     )
     .await;
     assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.cuerpo);
+    // Sin el correo de bienvenida de ese primer cambio: la prueba cuenta los correos del buzón.
+    sqlx::query(
+        "DELETE m FROM correo_mensaje m JOIN correo_buzon b ON b.id = m.buzon_id \
+         JOIN ident_usuario u ON u.id = b.usuario_id \
+         WHERE u.login = ? AND m.message_id LIKE '<bienvenida-%'",
+    )
+    .bind(correo)
+    .execute(pool)
+    .await
+    .expect("quitar la bienvenida");
     token
 }
 
@@ -186,7 +196,7 @@ async fn correo_entre_trabajadores_por_http() {
     assert_eq!(r.status, StatusCode::NOT_FOUND);
 
     // --- Tres trabajadores, un proveedor de alta y un contacto de confianza.
-    let token_root = entrar(&app, root).await;
+    let token_root = entrar(&app, &pool, root).await;
     let ana = "prueba-api-correo-ana@amason.example";
     let luis = "prueba-api-correo-luis@amason.example";
     let jefa = "prueba-api-correo-jefa@amason.example";
@@ -212,9 +222,9 @@ async fn correo_entre_trabajadores_por_http() {
         .await;
         assert_eq!(r.status, StatusCode::CREATED, "{}", r.cuerpo);
     }
-    let t_ana = entrar(&app, ana).await;
-    let t_luis = entrar(&app, luis).await;
-    let t_jefa = entrar(&app, jefa).await;
+    let t_ana = entrar(&app, &pool, ana).await;
+    let t_luis = entrar(&app, &pool, luis).await;
+    let t_jefa = entrar(&app, &pool, jefa).await;
     let r = pedir(
         &app,
         Method::POST,

@@ -124,7 +124,7 @@ Los textos de los avisos (`titulo`, `cuerpo`) ya vienen resueltos del servidor; 
 
 1. `/paquete` es la primera pantalla pública (seguimiento sin cuenta, [PROPUESTA]). Si el módulo de envíos no está activo, lo avisa y ofrece iniciar sesión.
 2. `/login` ya no exige un paquete: trabajadores, clientes y comercios entran con su correo.
-3. Con la contraseña inicial, el servidor responde 409 a todo salvo la sesión: el front lleva a `/cambiar-contrasena` (10 a 128 caracteres, sin espacios al principio ni al final y distinta del correo; la contraseña nunca se recorta al entrar, el correo sí).
+3. Con la contraseña inicial, el servidor responde 409 a todo salvo la sesión: el front lleva a `/cambiar-contrasena` (10 a 128 caracteres, sin espacios al principio ni al final y distinta del correo; la contraseña nunca se recorta al entrar, el correo sí). Al cambiar la contraseña inicial, el servidor da la bienvenida una sola vez por cuenta (18 dic 2026, ADR-0025): el trabajador la encuentra en su bandeja de entrada del correo y el cliente o comercio, en la campana de avisos y en su correo. El front no tiene que hacer nada.
 
 ## Versión móvil y animaciones
 
