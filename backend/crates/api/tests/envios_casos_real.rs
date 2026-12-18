@@ -162,7 +162,6 @@ fn destino() -> Value {
         "codigo_postal": "29005",
         "localidad": "Málaga",
         "provincia": "Málaga",
-        "telefono": "699 111 222",
     })
 }
 
@@ -212,6 +211,7 @@ async fn directo_pagado(e: &Entorno) -> (String, String, String, String, String)
                 "peso_g": 800,
                 "destino": destino(),
                 "destinatario_email": "rosario.privada@ejemplo.example",
+                "destinatario_telefono": "699 111 222",
             })),
         )
         .await;
@@ -278,6 +278,25 @@ async fn pi12_el_cambio_de_estado_distingue_validacion_y_conflicto() {
     let r = pedir(json!({ "estado": "recogida_pendiente", "nota": "Avisado el cliente" })).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
     assert_eq!(r.cuerpo["estado"], "recogida_pendiente");
+    let eventos = r.cuerpo["eventos"].as_array().expect("historial");
+    let ultimo = eventos
+        .iter()
+        .find(|ev| ev["estado"] == "recogida_pendiente")
+        .expect("el cambio está en el historial");
+    assert_eq!(ultimo["nota"], "Avisado el cliente");
+    assert!(
+        ultimo["usuario_nombre"].is_string(),
+        "con su autor: {ultimo}"
+    );
+    assert!(ultimo["momento"].is_string());
+    // Los intentos rechazados no dejan rastro en el historial.
+    assert!(
+        !eventos
+            .iter()
+            .any(|ev| ev["estado"] == "entregada" || ev["estado"] == "incidencia"),
+        "{}",
+        r.cuerpo
+    );
 
     limpiar(&e).await;
 }
@@ -290,7 +309,17 @@ async fn rnf05_el_seguimiento_publico_omite_los_datos_privados() {
         return;
     };
     limpiar(&e).await;
-    let (_, _, _, _, codigo) = directo_pagado(&e).await;
+    let (logistica, clienta, _, id, codigo) = directo_pagado(&e).await;
+    let nota_interna = "Nota interna: portero con malas pulgas";
+    let r = e
+        .pedir(
+            Method::POST,
+            &format!("/api/v1/envios/ordenes/{id}/estado"),
+            Some(&logistica),
+            Some(json!({ "estado": "recogida_pendiente", "nota": nota_interna })),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
 
     let r = e
         .pedir(
@@ -306,7 +335,7 @@ async fn rnf05_el_seguimiento_publico_omite_los_datos_privados() {
         "con el código en minúsculas: {}",
         r.cuerpo
     );
-    assert_eq!(r.cuerpo["estado"], "recibida");
+    assert_eq!(r.cuerpo["estado"], "recogida_pendiente");
     let texto = r.cuerpo.to_string();
     for privado in [
         "Rosario",
@@ -314,6 +343,7 @@ async fn rnf05_el_seguimiento_publico_omite_los_datos_privados() {
         "699 111 222",
         "rosario.privada",
         CALLE,
+        "malas pulgas",
     ] {
         assert!(!texto.contains(privado), "{privado} en {texto}");
     }
@@ -339,6 +369,43 @@ async fn rnf05_el_seguimiento_publico_omite_los_datos_privados() {
     assert_eq!(inexistente.status, StatusCode::NOT_FOUND);
     assert_eq!(mal.cuerpo["detail"], inexistente.cuerpo["detail"]);
     assert_eq!(mal.cuerpo["codigo"], inexistente.cuerpo["codigo"]);
+
+    // En el portal, el envío de otro cliente es como uno que no existe (RF-14, RNF-05).
+    let raiz = e.token(&e.interno("root"), qa_comun::CLAVE_NUEVA).await;
+    let otro = e
+        .alta(&raiz, &e.interno("otra"), "cliente", "CLIENTE", None)
+        .await;
+    let ventas = e.token(&e.interno("ventas"), qa_comun::CLAVE_NUEVA).await;
+    cliente(&e, &ventas, "particular", Some(&otro), 5).await;
+    let otra = e.entrar(&e.interno("otra")).await;
+    let ajeno = e
+        .pedir(
+            Method::GET,
+            &format!("/api/v1/envios/directos/{id}"),
+            Some(&otra),
+            None,
+        )
+        .await;
+    let nada = e
+        .pedir(
+            Method::GET,
+            "/api/v1/envios/directos/999999999",
+            Some(&otra),
+            None,
+        )
+        .await;
+    assert_eq!(ajeno.status, StatusCode::NOT_FOUND);
+    assert_eq!(nada.status, StatusCode::NOT_FOUND);
+    assert_eq!(ajeno.cuerpo["detail"], nada.cuerpo["detail"]);
+    let propio = e
+        .pedir(
+            Method::GET,
+            &format!("/api/v1/envios/directos/{id}"),
+            Some(&clienta),
+            None,
+        )
+        .await;
+    assert_eq!(propio.status, StatusCode::OK, "{}", propio.cuerpo);
 
     limpiar(&e).await;
 }
@@ -371,12 +438,15 @@ async fn rf24_la_cotizacion_incorpora_los_extras_configurados() {
         )
         .await;
     assert_eq!(con.status, StatusCode::OK, "{}", con.cuerpo);
-    assert!(
-        con.cuerpo["precio"]["centimos"].as_i64() > sin.cuerpo["precio"]["centimos"].as_i64(),
-        "el extra no suma: {} frente a {}",
-        con.cuerpo,
-        sin.cuerpo
-    );
+    let precio = |r: &Value| {
+        r["precio"]["centimos"]
+            .as_i64()
+            .expect("precio en céntimos")
+    };
+    let (sin, con) = (precio(&sin.cuerpo), precio(&con.cuerpo));
+    // Cuando exista el alta de extras, darlo de alta aquí con un importe conocido y comparar
+    // la diferencia exacta.
+    assert!(con > sin, "el extra no suma: {con} frente a {sin}");
 }
 
 // T-ENV-A04 (segunda parte) · RF-28 · [PROVISIONAL · PI-31] para la fórmula y el calendario
@@ -403,11 +473,49 @@ async fn rf28_el_plazo_responde_a_la_configuracion() {
             .as_str()
             .is_some_and(|c| c.starts_with("envios.") && c.contains("dias"))
     });
+    let Some(plazo) = plazo.cloned() else {
+        limpiar(&e).await;
+        panic!("no hay ningún parámetro de plazos de entrega: {}", r.cuerpo);
+    };
+    // Mismo envío, con el parámetro cambiado: cambian los días y la fecha estimada.
+    let clave = plazo["clave"].as_str().expect("clave").to_string();
+    let original = plazo["valor"].as_str().expect("valor").to_string();
+    let cotizar = || {
+        e.pedir(
+            Method::POST,
+            "/api/v1/envios/cotizacion",
+            None,
+            Some(cotizacion("PAQ_PEQ", 800, "29001", "29590")),
+        )
+    };
+    let antes = cotizar().await;
+    let otro = (original.parse::<u32>().expect("entero") + 2).to_string();
+    let cambio = format!("/api/v1/ident/parametros/{clave}");
+    let r = e
+        .pedir(
+            Method::PATCH,
+            &cambio,
+            Some(&raiz),
+            Some(json!({ "valor": otro })),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    let despues = cotizar().await;
+    e.pedir(
+        Method::PATCH,
+        &cambio,
+        Some(&raiz),
+        Some(json!({ "valor": original })),
+    )
+    .await;
     limpiar(&e).await;
-    assert!(
-        plazo.is_some(),
-        "no hay ningún parámetro de plazos de entrega: {}",
-        r.cuerpo
+    assert_ne!(
+        antes.cuerpo["dias_laborables"],
+        despues.cuerpo["dias_laborables"]
+    );
+    assert_ne!(
+        antes.cuerpo["fecha_estimada"],
+        despues.cuerpo["fecha_estimada"]
     );
 }
 
@@ -444,11 +552,18 @@ async fn rf147_solo_una_empresa_puede_recibir_claves() {
         .await;
     let rechazada =
         r.status == StatusCode::CONFLICT || r.status == StatusCode::UNPROCESSABLE_ENTITY;
+    let (claves,): (i64,) =
+        sqlx::query_as("SELECT COUNT(*) FROM envios_credencial_api WHERE cliente_id = ?")
+            .bind(numero(&particular))
+            .fetch_one(&e.pool)
+            .await
+            .expect("claves");
     limpiar(&e).await;
     assert!(rechazada, "a un particular: {} {}", r.status, r.cuerpo);
+    assert_eq!(claves, 0, "no se crea ninguna clave");
 }
 
-// T-ENV-D14 (concurrencia) · RF-147, RNF-08 · [PROPUESTA · RL2] [PROVISIONAL · PI-123]
+// T-ENV-D14 (concurrencia) · RF-147, RNF-08 · [PROPUESTA · RL2] [PROVISIONAL · PI-121, PI-123]
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "QA-36: dos emisiones a la vez superan el máximo de cinco claves activas"]
 async fn rf147_dos_emisiones_no_superan_el_maximo_de_claves() {
@@ -493,11 +608,18 @@ async fn rf147_dos_emisiones_no_superan_el_maximo_de_claves() {
             assert_eq!(r.status, StatusCode::CREATED, "{}", r.cuerpo);
         }
         let (a, b) = tokio::join!(pedir(10 + intento), pedir(20 + intento));
-        let creadas = [a.status, b.status]
-            .iter()
-            .filter(|s| **s == StatusCode::CREATED)
-            .count();
-        if creadas > 1 {
+        let mut estados = [a.status, b.status];
+        estados.sort();
+        let (activas,): (i64,) = sqlx::query_as(
+            "SELECT COUNT(*) FROM envios_credencial_api WHERE cliente_id = ? \
+             AND revocada_en IS NULL",
+        )
+        .bind(numero(&empresa))
+        .fetch_one(&e.pool)
+        .await
+        .expect("activas");
+        // Una entra y la otra choca con el límite; quedan exactamente cinco.
+        if estados != [StatusCode::CREATED, StatusCode::CONFLICT] || activas != 5 {
             superado = true;
             break;
         }
@@ -513,7 +635,7 @@ async fn rf147_dos_emisiones_no_superan_el_maximo_de_claves() {
     limpiar(&e).await;
     assert!(
         !superado,
-        "dos emisiones a la vez dejaron {activas} claves activas"
+        "dos emisiones a la vez no dan un 201 y un 409, o dejan {activas} claves activas"
     );
 }
 
@@ -640,8 +762,9 @@ async fn rf144_el_aviso_devuelve_fecha_y_detalle_comunicable() {
     limpiar(&e).await;
     let datos: Value = serde_json::from_str(&contenido).expect("JSON");
     assert_eq!(datos["estado"], "incidencia");
-    assert!(
-        datos.to_string().contains(nota),
+    // [PROPUESTA · RL2] Nombre del campo por acordar con Marketplace (PI-122): «nota».
+    assert_eq!(
+        datos["nota"], nota,
         "el aviso no lleva la nota de la incidencia: {datos}"
     );
 }
@@ -703,6 +826,7 @@ async fn rf145_el_cambio_manual_del_directo_actualiza_la_campana() {
     let mut anunciado = false;
     while let Ok(Ok(ev)) = tokio::time::timeout(Duration::from_millis(300), escucha.recv()).await {
         if ev.modulo == "notif"
+            && ev.tipo == notif::interfaz::EVENTO_AVISOS_NUEVOS
             && ev.datos["usuarios"]
                 .as_array()
                 .is_some_and(|u| u.iter().any(|x| x == usuario.as_str()))

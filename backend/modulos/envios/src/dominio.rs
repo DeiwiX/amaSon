@@ -1038,6 +1038,84 @@ mod casos_qa {
     // T-ENV-A01 · RF-20, PI-12, ADR-0023
     #[test]
     fn pi12_cada_recorrido_admite_sus_transiciones() {
+        // Los recorridos, fijados aquí: si cambia un paso, la prueba lo dice.
+        let esperados: [(Recorrido, &[EstadoOrden]); 5] = [
+            (
+                Recorrido::DesdeAlmacen,
+                &[Recibida, EnPreparacion, EnTransito, EnReparto, Entregada],
+            ),
+            (
+                Recorrido::DesdeVendedor,
+                &[
+                    Recibida,
+                    RecogidaPendiente,
+                    Recogida,
+                    EnTransito,
+                    EnReparto,
+                    Entregada,
+                ],
+            ),
+            (
+                Recorrido::DesdeAlmacenAPunto,
+                &[
+                    Recibida,
+                    EnPreparacion,
+                    EnTransito,
+                    EnReparto,
+                    EnPunto,
+                    Entregada,
+                ],
+            ),
+            (
+                Recorrido::DesdeVendedorAPunto,
+                &[
+                    Recibida,
+                    RecogidaPendiente,
+                    Recogida,
+                    EnTransito,
+                    EnReparto,
+                    EnPunto,
+                    Entregada,
+                ],
+            ),
+            (
+                Recorrido::Devolucion,
+                &[
+                    Recibida,
+                    RecogidaPendiente,
+                    Recogida,
+                    EnTransito,
+                    EnCentro,
+                    Devuelta,
+                ],
+            ),
+        ];
+        for (r, pasos) in esperados {
+            assert_eq!(r.pasos(), pasos, "{r:?}");
+        }
+        // Lo que se ofrece desde cada estado, completo y en orden.
+        assert_eq!(
+            Recorrido::DesdeAlmacen.siguientes(Recibida),
+            vec![EnPreparacion, Incidencia, Cancelada]
+        );
+        assert_eq!(
+            Recorrido::DesdeAlmacen.siguientes(EnReparto),
+            vec![Entregada, Incidencia, Cancelada]
+        );
+        assert_eq!(
+            Recorrido::Devolucion.siguientes(EnTransito),
+            vec![EnCentro, Incidencia]
+        );
+        assert_eq!(
+            Recorrido::DesdeVendedor.siguientes(Incidencia),
+            vec![
+                RecogidaPendiente,
+                Recogida,
+                EnTransito,
+                EnReparto,
+                Cancelada
+            ]
+        );
         for r in Recorrido::TODOS {
             let pasos = r.pasos();
             // Avanza de uno en uno y no se salta pasos.
@@ -1101,7 +1179,8 @@ mod casos_qa {
         assert!(!r.permite(Entregada, Cancelada));
     }
 
-    // T-ENV-A03 · RF-143, PI-120 · [PROPUESTA · RL2] [PROVISIONAL · PI-120]
+    // T-ENV-A03 · RF-143, PI-120 · [PROPUESTA · RL2] [PROVISIONAL · PI-120]; la variante del
+    // envío directo, RF-145 [PROPUESTA · RL2]
     #[test]
     fn pi120_el_origen_determina_si_se_prepara_o_se_recoge() {
         let almacen = Recorrido::de_orden(Origen::AlmacenPropio, false);
@@ -1148,9 +1227,9 @@ mod casos_qa {
         );
     }
 
-    // T-ENV-A06 · RF-21, RN-01
+    // T-ENV-A06 · RF-20, RF-23
     #[test]
-    fn rf21_el_peso_se_reparte_en_bultos_validos() {
+    fn rf23_el_peso_se_reparte_en_bultos_validos() {
         let tipos = [
             TipoPaquete {
                 id: 1,
@@ -1197,7 +1276,7 @@ mod casos_qa {
         );
     }
 
-    // T-ENV-A07 · RF-25, PI-58
+    // T-ENV-A07 · RF-25
     #[test]
     fn rf25_una_incidencia_exige_una_nota_valida() {
         assert!(validar_nota(None, Incidencia).is_err());
@@ -1226,9 +1305,10 @@ mod casos_qa {
             vence_custodia(llegada, 5),
             llegada + chrono::Duration::days(5)
         );
+        // Sin días del punto, los tres de PI-45.
         assert_eq!(
             vence_custodia(llegada, 0),
-            llegada + chrono::Duration::days(i64::from(DIAS_CUSTODIA_DEFECTO))
+            llegada + chrono::Duration::days(3)
         );
         assert!(documento_identidad_valido("12345678Z"));
         assert!(documento_identidad_valido("X1234567L"));

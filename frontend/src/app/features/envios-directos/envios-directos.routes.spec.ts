@@ -1,5 +1,7 @@
 import { Route } from '@angular/router';
 import { routes } from '../../app.routes';
+import { User } from '../../core/auth/auth.models';
+import { permittedModules } from '../../core/auth/app-modules';
 
 /**
  * QA · Envíos directos, rutas del portal (T-ENV-H06; RF-14, RF-70, RF-145, RNF-05)
@@ -19,5 +21,11 @@ describe('Envíos directos · permisos de las rutas (QA)', () => {
   it.skip('QA-37: la lista y la ficha de mis envíos piden el permiso de consultar, como el servidor (T-ENV-H06)', () => {
     expect(permiso('mis-envios')).toBe('envios.mis_envios_ver');
     expect(permiso('mis-envios/:id')).toBe('envios.mis_envios_ver');
+  });
+
+  // T-ENV-H06 · QA-37
+  it.skip('QA-37: quien solo puede consultar sus envíos ve «Mis envíos» en el menú (T-ENV-H06)', () => {
+    const soloConsulta = { permissions: ['envios.mis_envios_ver'] } as unknown as User;
+    expect(permittedModules(soloConsulta).map((m) => m.id)).toContain('mis-envios');
   });
 });
