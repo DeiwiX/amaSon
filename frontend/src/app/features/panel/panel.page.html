@@ -14,9 +14,9 @@
 
   <main>
     <section class="access card anim-fade-up" aria-label="Tu acceso">
-      <div class="lvl-ring" [style.--p]="share() + '%'"><span>{{ modules().length }}</span></div>
+      <div class="lvl-ring"><span>{{ modules().length }}</span></div>
       <div class="access-txt">
-        <strong>{{ modules().length }} de {{ total() }} opciones del ERP</strong>
+        <strong>{{ modules().length }} opciones a tu alcance</strong>
         <div class="chips">
           @for (r of roleNames(); track r) { <span class="chip">{{ r }}</span> }
         </div>

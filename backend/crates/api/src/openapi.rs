@@ -12,6 +12,8 @@ use crate::correo;
 use crate::docs;
 use crate::docs_zonas;
 use crate::envios;
+use crate::envios_api_empresas;
+use crate::envios_directos;
 use crate::envios_tarifas;
 use crate::error::Problema;
 use crate::estado::InfoModulo;
@@ -51,6 +53,14 @@ impl Modify for Seguridad {
                     ))
                     .build(),
             ),
+        );
+        componentes.add_security_scheme(
+            "clave_api",
+            SecurityScheme::ApiKey(ApiKey::Header(ApiKeyValue::with_description(
+                "X-Api-Key",
+                "API para empresas [PROPUESTA · RL2]: clave que emite Logística \
+                 (POST /api/v1/envios/credenciales-api). Solo en la red local (RNF-18).",
+            ))),
         );
     }
 }
@@ -297,6 +307,20 @@ impl Modify for Seguridad {
         envios_tarifas::listar_tarifas,
         envios_tarifas::crear_tarifa,
         envios_tarifas::cerrar_tarifa,
+        envios_directos::cotizar,
+        envios_directos::contratar_envio,
+        envios_directos::listar_mis_envios,
+        envios_directos::consultar_mi_envio,
+        envios_directos::pagar_mi_envio,
+        envios_directos::cancelar_mi_envio,
+        envios_api_empresas::listar_credenciales,
+        envios_api_empresas::emitir_credencial,
+        envios_api_empresas::revocar_credencial,
+        envios_api_empresas::contratar_envio_externo,
+        envios_api_empresas::listar_envios_externo,
+        envios_api_empresas::consultar_envio_externo,
+        envios_api_empresas::pagar_envio_externo,
+        envios_api_empresas::cancelar_envio_externo,
         rrhh::listar_empleados,
         rrhh::crear_empleado,
         rrhh::consultar_empleado,
@@ -354,6 +378,8 @@ impl Modify for Seguridad {
         reparto::cerrar_ruta,
         reparto::registrar_intento,
         reparto::mis_rutas,
+        reparto::hoja_bultos,
+        reparto::registrar_lectura,
         reparto::seguimiento,
         reparto::anadir_parada,
         reparto::mover_parada,

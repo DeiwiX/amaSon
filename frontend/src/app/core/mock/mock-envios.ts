@@ -1,5 +1,6 @@
 import type { DestinoOrden, EstadoOrden, OrdenFicha, OrigenMercancia, RecogidaOrden, SeguimientoEnvio, TipoOrden } from '../../features/logistica/envios.api';
 import { PASOS_RECORRIDO, recorridoDeOrigen, siguientesDe } from '../../features/logistica/envios.api';
+import type { DireccionEnvio, Importe, NuevoEnvioDirecto, TipoPaquete } from '../../features/envios-directos/envios-directos.api';
 import { MockResult, problem } from './mock-backend';
 
 /**
@@ -17,6 +18,33 @@ const ESTADOS: EstadoOrden[] = ['recibida', 'en_preparacion', 'recogida_pendient
 const CENTRO: DestinoOrden = { destinatario: 'Centro logístico de Sevilla', linea1: 'Polígono Ficticio, nave 3', linea2: null, codigo_postal: '41016', localidad: 'Sevilla', provincia: 'Sevilla', pais: 'ES' };
 /** Peticiones al seguimiento público que se admiten por minuto antes de responder 429. */
 export const LIMITE_SEGUIMIENTO = 60;
+
+/** Tipos de paquete y tramos de partida, los mismos que siembra el servidor (RF-23, RF-24). Ficticios. */
+export const TIPOS_PAQUETE_MOCK: TipoPaquete[] = [
+  { codigo: 'CARTA', nombre: 'Carta o sobre', peso_max_g: 500, largo_max_mm: 353, ancho_max_mm: 250, alto_max_mm: 20, estado: 'alta', motivo_baja: null },
+  { codigo: 'PAQ_PEQ', nombre: 'Paquete pequeño', peso_max_g: 2000, largo_max_mm: 400, ancho_max_mm: 300, alto_max_mm: 150, estado: 'alta', motivo_baja: null },
+  { codigo: 'PAQ_MED', nombre: 'Paquete mediano', peso_max_g: 10000, largo_max_mm: 600, ancho_max_mm: 400, alto_max_mm: 400, estado: 'alta', motivo_baja: null },
+  { codigo: 'PAQ_GRA', nombre: 'Paquete grande', peso_max_g: 30000, largo_max_mm: 1000, ancho_max_mm: 600, alto_max_mm: 600, estado: 'alta', motivo_baja: null },
+];
+/** [tipo, desde (sin incluir), hasta (incluido), céntimos]; el primer tramo incluye el 0. */
+const TRAMOS_MOCK: [string, number, number, number][] = [
+  ['CARTA', 0, 500, 350], ['PAQ_PEQ', 0, 2000, 595], ['PAQ_MED', 0, 5000, 895], ['PAQ_MED', 5000, 10000, 1195],
+  ['PAQ_GRA', 0, 15000, 1495], ['PAQ_GRA', 15000, 30000, 1995],
+];
+
+/** Como envios::directos::dias_de_transporte: 2 en la misma provincia, 3 en España, 5 fuera. [PROVISIONAL · PI-31] */
+export function diasDeTransporte(cpOrigen: string, cpDestino: string, pais = 'ES'): number {
+  if (pais.toUpperCase() !== 'ES') return 5;
+  return cpOrigen.slice(0, 2) === cpDestino.slice(0, 2) ? 2 : 3;
+}
+
+/** Datos propios de un envío directo (RF-145), aparte de la orden. */
+interface DatosDirecto {
+  clienteUsuarioId: string;
+  tipo_paquete: string;
+  peso_g: number;
+  precio: Importe;
+}
 
 const sevilla = (destinatario: string, linea1: string, codigo_postal: string): DestinoOrden => ({ destinatario, linea1, linea2: null, codigo_postal, localidad: 'Sevilla', provincia: 'Sevilla', pais: 'ES' });
 
@@ -63,7 +91,7 @@ const ID_PUNTO = 901;
 
 /** Campos que dependen del tipo y del origen; `siguientes` se calcula al responder. */
 function base(tipo: TipoOrden, origen: OrigenMercancia) {
-  const recorrido = recorridoDeOrigen(origen);
+  const recorrido = tipo === 'directo' ? 'desde_vendedor' : recorridoDeOrigen(origen);
   return { tipo, orden_origen_id: null, motivo: null, pago_vuelta: 'no_aplica' as const, recorrido, pasos: PASOS_RECORRIDO[recorrido], recogidas: [], siguientes: [] };
 }
 
@@ -113,11 +141,17 @@ export class MockEnvios {
   private consultas: number[] = [];
   /** Órdenes que van a un punto de recogida, por id de orden (RF-64). */
   private enPunto = new Map<string, EnPunto>();
+  /** Envíos directos por id de orden (RF-145). */
+  private directos = new Map<string, DatosDirecto>();
+  /** Claves de la API para empresas (RF-147); la clave en claro no se guarda. */
+  private credenciales: { id: string; cliente_id: string; nombre: string; prefijo: string; estado: 'activa' | 'revocada'; ultimo_uso_en: string | null; creado_en: string; revocada_en: string | null }[] = [];
 
   reset(): void {
     this.ordenes = seed();
     this.consultas = [];
     this.enPunto = new Map();
+    this.directos = new Map();
+    this.credenciales = [];
   }
 
   /**
@@ -287,7 +321,15 @@ export class MockEnvios {
   }
 
   /** /envios/ordenes* con sesión. */
-  handle(method: string, route: string, query: URLSearchParams, body: unknown, perms: string[], usuario: string): MockResult | null {
+  handle(method: string, route: string, query: URLSearchParams, body: unknown, perms: string[], usuario: string, usuarioId = usuario): MockResult | null {
+    if (route.startsWith('/envios/credenciales-api')) {
+      const r = this.claves(method, route, query, body, perms);
+      return r.body !== undefined ? { ...r, body: structuredClone(r.body) } : r;
+    }
+    if (route.startsWith('/envios/directos')) {
+      const r = this.misEnvios(method, route, query, body, perms, usuarioId, usuario);
+      return r.body !== undefined ? { ...r, body: structuredClone(r.body) } : r;
+    }
     const mio = route.match(/^\/envios\/mis-envios\/([^/]+)\/cancelacion$/);
     if (mio && method === 'POST') return this.cancelarMio(decodeURIComponent(mio[1]), body, perms);
     if (!route.startsWith('/envios/ordenes')) return null;
@@ -336,6 +378,132 @@ export class MockEnvios {
     return problem(405, 'Método no permitido', 'no_permitido');
   }
 
+  /** /envios/credenciales-api* (envios.credenciales_api_gestionar). Clave ficticia. */
+  private claves(method: string, route: string, query: URLSearchParams, body: unknown, perms: string[]): MockResult {
+    if (!perms.includes('envios.credenciales_api_gestionar')) return problem(403, 'No tienes permiso para esta acción', 'prohibido');
+    if (route === '/envios/credenciales-api' && method === 'GET') {
+      const c = query.get('cliente_id');
+      return { status: 200, body: this.credenciales.filter((k) => !c || k.cliente_id === c).slice().reverse() };
+    }
+    if (route === '/envios/credenciales-api' && method === 'POST') {
+      const b = (body ?? {}) as { cliente_id?: string; nombre?: string };
+      const nombre = (b.nombre ?? '').trim();
+      if (!nombre) return problem(422, 'Revisa los datos del formulario', 'validacion', { nombre: ['es obligatorio'] }, 'nombre');
+      if (!b.cliente_id) return problem(422, 'Revisa los datos del formulario', 'validacion', { cliente_id: ['no es un cliente de alta'] }, 'cliente_id');
+      if (this.credenciales.filter((k) => k.cliente_id === b.cliente_id && k.estado === 'activa').length >= 5) {
+        return problem(409, 'La operación entra en conflicto con el estado actual', 'conflicto', undefined, undefined, 'el cliente ya tiene 5 claves activas: revoca alguna');
+      }
+      const clave = Array.from({ length: 64 }, () => '0123456789abcdef'[Math.floor(Math.random() * 16)]).join('');
+      const k = { id: String(this.credenciales.length + 1), cliente_id: b.cliente_id, nombre, prefijo: clave.slice(0, 8), estado: 'activa' as const,
+        ultimo_uso_en: null, creado_en: new Date().toISOString(), revocada_en: null };
+      this.credenciales.push(k);
+      return { status: 201, body: { ...k, clave } };
+    }
+    const m = route.match(/^\/envios\/credenciales-api\/([^/]+)\/revocacion$/);
+    const k = m ? this.credenciales.find((x) => x.id === decodeURIComponent(m[1])) : undefined;
+    if (!m || method !== 'POST') return problem(404, 'No se ha encontrado', 'no_encontrado');
+    if (!k) return problem(404, 'No encontramos esa credencial', 'no_encontrado');
+    if (k.estado !== 'activa') return problem(409, 'La operación entra en conflicto con el estado actual', 'conflicto', undefined, undefined, 'esa credencial ya está revocada');
+    k.estado = 'revocada';
+    k.revocada_en = new Date().toISOString();
+    return { status: 200, body: k };
+  }
+
+  /** Rutas públicas de los envíos directos: tipos de paquete y cotización (RF-145). */
+  handlePublicDirectos(method: string, route: string, body: unknown, ahora = new Date()): MockResult | null {
+    if (route === '/envios/tipos-paquete' && method === 'GET') return { status: 200, body: structuredClone(TIPOS_PAQUETE_MOCK) };
+    if (route === '/envios/cotizacion' && method === 'POST') {
+      const b = (body ?? {}) as { tipo_paquete?: string; peso_g?: number; codigo_postal_origen?: string; codigo_postal_destino?: string; pais_destino?: string | null };
+      const c = this.cotizar(b.tipo_paquete ?? '', Number(b.peso_g), b.codigo_postal_origen ?? '', b.codigo_postal_destino ?? '', b.pais_destino ?? 'ES', ahora);
+      return 'status' in c ? c : { status: 200, body: c };
+    }
+    return null;
+  }
+
+  private cotizar(tipo: string, peso: number, cpOrigen: string, cpDestino: string, pais: string, ahora: Date) {
+    const campo = (c: string, d: string) => problem(422, 'Revisa los datos del formulario', 'validacion', { [c]: [`dato no válido en «${c}»: ${d}`] }, c, `dato no válido en «${c}»: ${d}`);
+    const t = TIPOS_PAQUETE_MOCK.find((x) => x.codigo === tipo && x.estado === 'alta');
+    if (!t) return campo('tipo_paquete', 'no es un tipo de paquete de alta');
+    if (!Number.isInteger(peso) || peso <= 0) return campo('peso_g', 'debe ser mayor que 0');
+    if (t.peso_max_g !== null && peso > t.peso_max_g) return campo('peso_g', `este tipo admite hasta ${t.peso_max_g} g`);
+    if (!/^\d{5}$/.test(cpOrigen.trim())) return campo('codigo_postal_origen', 'debe tener 5 cifras');
+    if (!cpDestino.trim()) return campo('codigo_postal_destino', 'es obligatorio');
+    const tramo = TRAMOS_MOCK.filter(([tp, desde, hasta]) => tp === tipo && (desde < peso || desde === 0) && hasta >= peso).at(-1);
+    if (!tramo) return problem(409, 'La operación entra en conflicto con el estado actual', 'conflicto', undefined, undefined, 'no hay tarifa vigente para ese tipo y peso');
+    const dias = diasDeTransporte(cpOrigen.trim(), cpDestino.trim(), pais || 'ES');
+    return { tipo_paquete: tipo, peso_g: peso, precio: { centimos: tramo[3], moneda: 'EUR' }, dias_laborables: dias, fecha_estimada: plazoHabil(ahora, dias) };
+  }
+
+  /** /envios/directos* del cliente (envios.mis_envios_contratar, ámbito propio). */
+  private misEnvios(method: string, route: string, query: URLSearchParams, body: unknown, perms: string[], usuarioId: string, usuario: string): MockResult {
+    if (!perms.includes('envios.mis_envios_contratar')) return problem(403, 'No tienes permiso para esta acción', 'prohibido');
+    if (route === '/envios/directos' && method === 'GET') {
+      const list = this.ordenes
+        .filter((o) => this.directos.get(o.id)?.clienteUsuarioId === usuarioId)
+        .sort((a, b) => b.creada_en.localeCompare(a.creada_en))
+        .map((o) => { const { eventos: _e, recogidas: _r, siguientes: _s, ...r } = this.fichaDirecto(o); return r; });
+      return { status: 200, body: page(list, query) };
+    }
+    if (route === '/envios/directos' && method === 'POST') return this.contratar((body ?? {}) as NuevoEnvioDirecto, usuarioId, usuario);
+    const m = route.match(/^\/envios\/directos\/([^/]+)(\/pago|\/cancelacion)?$/);
+    const o = m ? this.ordenes.find((x) => x.id === decodeURIComponent(m[1]) && this.directos.get(x.id)?.clienteUsuarioId === usuarioId) : undefined;
+    if (!m || !o) return problem(404, 'No encontramos ese envío', 'no_encontrado');
+    if (!m[2] && method === 'GET') return { status: 200, body: this.fichaDirecto(o) };
+    const conflicto = (d: string) => problem(409, 'La operación entra en conflicto con el estado actual', 'conflicto', undefined, undefined, d);
+    if (m[2] === '/pago' && method === 'POST') {
+      if (o.estado === 'cancelada') return conflicto('el envío está cancelado');
+      if (o.pago_vuelta !== 'pendiente') return conflicto('el envío ya está pagado');
+      o.pago_vuelta = 'simulado';
+      o.actualizada_en = new Date().toISOString();
+      return { status: 200, body: this.fichaDirecto(o) };
+    }
+    if (m[2] === '/cancelacion' && method === 'POST') {
+      if (!['recibida', 'recogida_pendiente'].includes(o.estado)) return conflicto('solo se cancela antes de la recogida');
+      const motivo = ((body ?? {}) as { motivo?: string | null }).motivo?.trim() || null;
+      this.mover(o, 'cancelada', motivo, usuario);
+      return { status: 200, body: this.fichaDirecto(o) };
+    }
+    return problem(405, 'Método no permitido', 'no_permitido');
+  }
+
+  private contratar(b: NuevoEnvioDirecto, usuarioId: string, usuario: string, ahora = new Date()): MockResult {
+    const campo = (c: string, d: string) => problem(422, 'Revisa los datos del formulario', 'validacion', { [c]: [`dato no válido en «${c}»: ${d}`] }, c, `dato no válido en «${c}»: ${d}`);
+    const dir = (d: DireccionEnvio | null | undefined, c: string): DestinoOrden | MockResult => {
+      if (!d) return campo(c, 'es obligatoria');
+      for (const k of ['destinatario', 'linea1', 'codigo_postal', 'localidad', 'provincia'] as const) {
+        if (!(d[k] ?? '').trim()) return campo(`${c}.${k}`, 'es obligatorio');
+      }
+      return { destinatario: d.destinatario.trim(), linea1: d.linea1.trim(), linea2: d.linea2?.trim() || null, codigo_postal: d.codigo_postal.trim(),
+        localidad: d.localidad.trim(), provincia: d.provincia.trim(), pais: (d.pais || 'ES').toUpperCase() };
+    };
+    const destino = dir(b.destino, 'destino');
+    if ('status' in destino) return destino;
+    // Sin recogida, la dirección de la ficha del cliente (aquí, una ficticia).
+    const recogida = b.recogida ? dir(b.recogida, 'recogida')
+      : { destinatario: usuario, linea1: 'Calle Ejemplo 12, 3º B', linea2: null, codigo_postal: '41010', localidad: 'Sevilla', provincia: 'Sevilla', pais: 'ES' };
+    if ('status' in recogida) return recogida;
+    const c = this.cotizar(b.tipo_paquete ?? '', Number(b.peso_g), recogida.codigo_postal, destino.codigo_postal, destino.pais ?? 'ES', ahora);
+    if ('status' in c) return c;
+    const id = this.siguienteId();
+    const momento = ahora.toISOString();
+    const codigo = `ENV-${ahora.getUTCFullYear()}-${String(id).padStart(6, '0')}`;
+    const o: OrdenFicha = {
+      ...base('directo', 'cliente'), recorrido: 'desde_vendedor', pasos: PASOS_RECORRIDO.desde_vendedor, pago_vuelta: 'pendiente',
+      id: String(id), codigo, pedido_id: null, pedido_codigo: codigo, origen: 'cliente', almacen_id: null, destino,
+      plazo_entrega: c.fecha_estimada, estado: 'recibida', unidades: 1,
+      recogidas: [{ proveedor_id: null, direccion: recogida, telefono: b.recogida_telefono?.trim() || null, unidades: 1 }],
+      creada_en: momento, actualizada_en: momento, eventos: [{ estado: 'recibida', momento, nota: null, usuario_nombre: usuario }],
+    };
+    this.ordenes.push(o);
+    this.directos.set(o.id, { clienteUsuarioId: usuarioId, tipo_paquete: c.tipo_paquete, peso_g: c.peso_g, precio: c.precio });
+    return { status: 201, body: this.fichaDirecto(o) };
+  }
+
+  private fichaDirecto(o: OrdenFicha) {
+    const d = this.directos.get(o.id);
+    return { ...vista(o), tipo_paquete: d?.tipo_paquete ?? null, peso_g: d?.peso_g ?? null, precio: d?.precio ?? null, pagado: o.pago_vuelta === 'simulado' };
+  }
+
   /**
    * GET /envios/seguimiento/{numero_pedido}, sin sesión. Solo código postal y localidad, nunca la
    * dirección exacta. Con más de LIMITE_SEGUIMIENTO consultas en un minuto responde 429.
@@ -345,8 +513,9 @@ export class MockEnvios {
     if (this.consultas.length >= LIMITE_SEGUIMIENTO) return problem(429, 'Demasiadas consultas: espera un minuto', 'demasiadas_peticiones');
     this.consultas.push(ahora);
     const n = numero.toUpperCase().replace(/\s+/g, '');
-    if (!/^[A-Z]{2,4}-?\d{4,10}$/.test(n)) return problem(404, 'No encontramos ningún pedido con ese número', 'no_encontrado');
-    const o = this.ordenes.filter((x) => x.pedido_codigo === n && x.tipo === 'entrega').at(-1);
+    if (!/^[A-Z]{2,4}-?\d{4,10}(-\d{1,10})?$/.test(n)) return problem(404, 'No encontramos ningún pedido con ese número', 'no_encontrado');
+    // Un envío directo se sigue con el número de la orden, que hace de número de pedido (RF-145).
+    const o = this.ordenes.filter((x) => x.pedido_codigo === n && (x.tipo === 'entrega' || x.tipo === 'directo')).at(-1);
     if (!o) return problem(404, 'No encontramos ningún pedido con ese número', 'no_encontrado');
     const body: SeguimientoEnvio = {
       numero_pedido: o.pedido_codigo, orden_codigo: o.codigo, estado: o.estado, pasos: o.pasos,

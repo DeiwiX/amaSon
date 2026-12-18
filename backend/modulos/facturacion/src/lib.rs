@@ -153,13 +153,13 @@ mod pruebas {
         let mut registro = RegistroModulos::new();
         registro.registrar(ident::ModuloIdent).expect("dependencia");
         registro.registrar(docs::ModuloDocs).expect("dependencia");
+        registro.registrar(notif::ModuloNotif).expect("dependencia");
         registro
             .registrar(terceros::ModuloTerceros)
             .expect("dependencia");
         registro
             .registrar(puntos::ModuloPuntos)
             .expect("dependencia");
-        registro.registrar(notif::ModuloNotif).expect("dependencia");
         registro
             .registrar(::catalogo::ModuloCatalogo)
             .expect("dependencia");
@@ -178,7 +178,7 @@ mod pruebas {
         let activos = registro
             .resolver(
                 &[
-                    "ident", "docs", "terceros", "puntos", "notif", "catalogo", "almacen",
+                    "ident", "docs", "notif", "terceros", "puntos", "catalogo", "almacen",
                     "pedidos", "envios", CODIGO,
                 ]
                 .map(str::to_string),

@@ -82,8 +82,9 @@ impl EstadoPedido {
     ///
     /// **[PROVISIONAL] PI-12:** el orden de los estados sale de PI-12 (en preparación → preparado →
     /// enviado → en reparto → recibido) más «problema», al que se llega desde cualquier estado
-    /// abierto y del que se vuelve a cualquiera de ellos. Cuando existan `envios` y `reparto`, los
-    /// pasos de enviado en adelante los marcarán ellos. La cancelación va aparte (RF-74).
+    /// abierto y del que se vuelve a cualquiera de ellos. Los pedidos del Marketplace siguen a su
+    /// orden de envío ([`EstadoPedido::desde_estado_envio`]) y no se avanzan a mano desde la
+    /// pantalla. La cancelación va aparte (RF-74).
     pub fn puede_pasar_a(self, destino: EstadoPedido) -> bool {
         use EstadoPedido::*;
         match (self, destino) {
@@ -97,6 +98,30 @@ impl EstadoPedido {
             (Problema, EnPreparacion | Preparado | Enviado | EnReparto | Recibido) => true,
             _ => false,
         }
+    }
+}
+
+impl EstadoPedido {
+    /// Estado del pedido que corresponde al estado de su orden de envío de entrega (PI-12,
+    /// equivalencia del 16 dic 2026, ADR-0023). `None` si el texto no es un estado de entrega.
+    ///
+    /// Mientras Logística no ha preparado la mercancía (`recibida`, `en_preparacion`,
+    /// `recogida_pendiente`, `recogida`), el pedido sigue en preparación; `en_transito` es
+    /// «preparado» (preparado y asignado a ruta); `en_reparto` es «en reparto»; `entregada`,
+    /// «recibido»; `incidencia`, «problema»; y `cancelada`, «cancelado» (RF-74).
+    /// **[PROVISIONAL · PI-12]** `en_punto` (espera en el punto de recogida, RF-64) no está en
+    /// la equivalencia: cuenta como «en reparto» porque el cliente todavía no lo tiene.
+    pub fn desde_estado_envio(estado: &str) -> Option<Self> {
+        use EstadoPedido::*;
+        Some(match estado {
+            "recibida" | "en_preparacion" | "recogida_pendiente" | "recogida" => EnPreparacion,
+            "en_transito" => Preparado,
+            "en_reparto" | "en_punto" => EnReparto,
+            "entregada" => Recibido,
+            "incidencia" => Problema,
+            "cancelada" => Cancelado,
+            _ => return None,
+        })
     }
 }
 
@@ -190,6 +215,30 @@ pub fn codigo_pedido(anio: i32, id: u64) -> String {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn el_estado_del_envio_se_traduce_al_del_pedido() {
+        use EstadoPedido::*;
+        for (envio, pedido) in [
+            ("recibida", EnPreparacion),
+            ("en_preparacion", EnPreparacion),
+            ("recogida", EnPreparacion),
+            ("en_transito", Preparado),
+            ("en_reparto", EnReparto),
+            ("en_punto", EnReparto),
+            ("entregada", Recibido),
+            ("incidencia", Problema),
+            ("cancelada", Cancelado),
+        ] {
+            assert_eq!(
+                EstadoPedido::desde_estado_envio(envio),
+                Some(pedido),
+                "{envio}"
+            );
+        }
+        assert_eq!(EstadoPedido::desde_estado_envio("devuelta"), None);
+        assert_eq!(EstadoPedido::desde_estado_envio("en_centro"), None);
+    }
 
     #[test]
     fn estados_y_transiciones() {

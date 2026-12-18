@@ -88,7 +88,8 @@ pub struct OrdenCreada {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EstadoDeOrden {
     pub orden_id: u64,
-    pub pedido_id: u64,
+    /// Vacío en un envío directo (RF-145).
+    pub pedido_id: Option<u64>,
     /// `ENV-2026-000123` (o `DEV-…` en una devolución).
     pub codigo: String,
     pub tipo: TipoOrden,
@@ -189,7 +190,7 @@ pub async fn crear_orden(
             orden_origen_id: None,
             motivo: None,
             pago_vuelta: "no_aplica",
-            pedido_id: datos.pedido_id,
+            pedido_id: Some(datos.pedido_id),
             pedido_codigo,
             cliente_usuario_id: datos.cliente_usuario_id,
             origen: datos.origen.como_texto(),
@@ -221,7 +222,7 @@ pub async fn crear_orden(
             orden_id: id,
             orden_codigo: &codigo,
             tipo: TipoOrden::Entrega,
-            pedido_id: datos.pedido_id,
+            pedido_id: Some(datos.pedido_id),
             remitente: recogidas.first().map(|r| r.direccion.destinatario.as_str()),
             destinatario: &destino.destinatario,
             direccion_destino_id,
@@ -229,6 +230,7 @@ pub async fn crear_orden(
             plazo_entrega: plazo,
             almacen_id: datos.almacen_id,
             peso_g: datos.peso_g,
+            tipo_paquete_id: None,
             unidades,
             creado_por,
         },
@@ -241,7 +243,7 @@ pub async fn crear_orden(
             orden_id: id,
             orden_codigo: &codigo,
             tipo: TipoOrden::Entrega,
-            pedido_id: datos.pedido_id,
+            pedido_id: Some(datos.pedido_id),
             pedido_codigo,
             cliente_usuario_id: datos.cliente_usuario_id,
             recorrido: dominio::Recorrido::de_orden(datos.origen, punto.is_some()),
@@ -474,6 +476,7 @@ pub async fn crear_devolucion(
             plazo_entrega: plazo,
             almacen_id: None,
             peso_g,
+            tipo_paquete_id: None,
             unidades: entrega.unidades,
             creado_por,
         },
@@ -632,9 +635,12 @@ pub async fn registrar_entrada_centro(
     repo::registrar_entrada_almacen(conexion, orden_id, almacen_id).await?;
     // La mercancía vuelve a las existencias (RF-32, RN-08, RN-10; QA-26, QA-27): la de una
     // devolución, citando la devolución; la de una entrega que no se hizo, citando el pedido.
-    // Lo que no salió del almacén (vendedor, PI-120) no cambia nada.
+    // Lo que no salió del almacén (vendedor, PI-120) o no tiene pedido (envío directo, RF-145)
+    // no cambia nada.
     let devolucion = fila.tipo == TipoOrden::Devolucion.como_texto();
-    if devolucion || fila.tipo == TipoOrden::Entrega.como_texto() {
+    if let Some(pedido_id) = fila.pedido_id
+        && (devolucion || fila.tipo == TipoOrden::Entrega.como_texto())
+    {
         let (tipo, origen, nota) = if devolucion {
             (
                 almacen::dominio::TipoMovimiento::Devolucion,
@@ -644,14 +650,14 @@ pub async fn registrar_entrada_centro(
         } else {
             (
                 almacen::dominio::TipoMovimiento::Entrada,
-                almacen::dominio::OrigenMovimiento::Pedido(fila.pedido_id),
+                almacen::dominio::OrigenMovimiento::Pedido(pedido_id),
                 "Vuelve del reparto sin entregar",
             )
         };
         almacen::interfaz::reponer_de_pedido(
             conexion,
             &almacen::interfaz::VueltaDePedido {
-                pedido_id: fila.pedido_id,
+                pedido_id,
                 almacen_id: Some(almacen_id),
                 tipo,
                 origen,
@@ -753,6 +759,31 @@ pub async fn paquetes_de_orden(
     orden_id: u64,
 ) -> Resultado<Vec<(u64, Option<u32>)>> {
     repo::paquetes_de_orden(conexion, orden_id).await
+}
+
+/// Paquete con ese código QR (el de su etiqueta, RF-21), o `None`. El código se busca tal cual
+/// llega, sin espacios y en mayúsculas.
+pub async fn paquete_por_qr(
+    conexion: &mut MySqlConnection,
+    codigo_qr: &str,
+) -> Resultado<Option<u64>> {
+    let codigo: String = codigo_qr
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect::<String>()
+        .to_uppercase();
+    if codigo.is_empty() || codigo.len() > 40 {
+        return Ok(None);
+    }
+    repo::paquete_por_qr(conexion, &codigo).await
+}
+
+/// Código QR de un paquete, o `None` si no existe.
+pub async fn codigo_qr_de_paquete(
+    conexion: &mut MySqlConnection,
+    paquete_id: u64,
+) -> Resultado<Option<String>> {
+    repo::codigo_qr_de_paquete(conexion, paquete_id).await
 }
 
 /// Entrega más reciente de un pedido por su número, con quién la compró, para el seguimiento del

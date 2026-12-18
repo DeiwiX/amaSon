@@ -47,6 +47,8 @@ pub fn rutas(limites: &LimitesPeticiones) -> Router<EstadoApp> {
             get(seguimiento_publico.layer(limite_seguimiento)),
         )
         .merge(crate::envios_tarifas::rutas())
+        .merge(crate::envios_directos::rutas(limites))
+        .merge(crate::envios_api_empresas::rutas(limites))
 }
 
 fn servicio(estado: &EstadoApp) -> ServicioEnvios {
@@ -163,12 +165,14 @@ pub enum RecorridoApi {
     DesdeVendedorAPunto,
 }
 
-/// Entrega al comprador o devolución (RF-73, **[PROVISIONAL] PI-112**).
+/// Entrega al comprador, devolución (RF-73, **[PROVISIONAL] PI-112**) o envío directo de un
+/// cliente sin pedido (RF-145 [PROPUESTA · RL2]).
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum TipoOrdenApi {
     Entrega,
     Devolucion,
+    Directo,
 }
 
 impl From<TipoOrdenApi> for TipoOrden {
@@ -176,6 +180,7 @@ impl From<TipoOrdenApi> for TipoOrden {
         match t {
             TipoOrdenApi::Entrega => TipoOrden::Entrega,
             TipoOrdenApi::Devolucion => TipoOrden::Devolucion,
+            TipoOrdenApi::Directo => TipoOrden::Directo,
         }
     }
 }
@@ -185,6 +190,7 @@ impl From<TipoOrden> for TipoOrdenApi {
         match t {
             TipoOrden::Entrega => TipoOrdenApi::Entrega,
             TipoOrden::Devolucion => TipoOrdenApi::Devolucion,
+            TipoOrden::Directo => TipoOrdenApi::Directo,
         }
     }
 }
@@ -213,7 +219,7 @@ pub struct ConsultaOrdenes {
     pub pagina: Option<u32>,
     /// Elementos por página, entre 1 y 200. Por defecto, 50.
     pub tam: Option<u32>,
-    /// Solo entregas o solo devoluciones.
+    /// Solo entregas, devoluciones o envíos directos.
     pub tipo: Option<TipoOrdenApi>,
     pub estado: Option<EstadoOrdenApi>,
     /// Texto contenido en el código de la orden, el número de pedido, el destinatario, la
@@ -263,8 +269,9 @@ pub struct OrdenListado {
     /// Pago del envío de vuelta (RF-57): `no_aplica`, `pendiente` o `simulado` (marcado como
     /// pagado sin cobro real, **[PROVISIONAL] PI-112**, RN-03).
     pub pago_vuelta: String,
-    /// Pedido comercial que la origina, como texto (RN-22).
-    pub pedido_id: String,
+    /// Pedido comercial que la origina, como texto (RN-22); `null` en un envío directo, cuyo
+    /// `pedido_codigo` es su propio número (RF-145).
+    pub pedido_id: Option<String>,
     /// `PED-2026-000123`.
     pub pedido_codigo: String,
     pub origen: OrigenApi,
@@ -294,7 +301,7 @@ impl From<Orden> for OrdenListado {
             orden_origen_id: o.orden_origen_id.map(|i| i.to_string()),
             motivo: o.motivo,
             pago_vuelta: o.pago_vuelta,
-            pedido_id: o.pedido_id.to_string(),
+            pedido_id: o.pedido_id.map(|p| p.to_string()),
             pedido_codigo: o.pedido_codigo,
             origen: o.origen.into(),
             recorrido: o.recorrido.into(),
@@ -437,6 +444,67 @@ pub struct SeguimientoApi {
     pub recoger_antes_de: Option<String>,
     /// Del más antiguo al más reciente.
     pub eventos: Vec<PasoPublicoApi>,
+    /// Reparto en directo (RF-135, PI-110): solo si el envío va en una ruta planificada o en curso
+    /// del módulo `reparto` y su parada sigue pendiente. Sin él, no hay mapa.
+    pub directo: Option<DirectoApi>,
+}
+
+/// Reparto en directo de un envío, para cualquiera con su número (RF-135, RN-26; PI-109, PI-110;
+/// ADR-0023). La posición y el destino van redondeados a unos 100 m **[PROVISIONAL · PI-112]**.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct DirectoApi {
+    /// La ruta está en curso y quedan menos de `umbral` paradas antes: se ve la furgoneta.
+    pub visible: bool,
+    /// Parámetro `reparto.paradas_ver_posicion` (siete por defecto).
+    pub umbral: u32,
+    /// Paradas que el repartidor hará antes de la de este envío.
+    pub paradas_antes: u32,
+    /// Hora estimada de llegada (PI-31). ISO 8601, UTC.
+    pub hora_estimada: Option<String>,
+    /// Solo si `visible`: posición aproximada de la furgoneta.
+    pub posicion: Option<PosicionDirectoApi>,
+    /// Solo si `visible`: destino aproximado (nunca la dirección).
+    pub destino: Option<CoordenadasApi>,
+    /// Solo si `visible`: minutos que faltan, en línea recta (ADR-0023, RNF-18).
+    pub minutos: Option<u32>,
+}
+
+/// Posición aproximada de la furgoneta.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PosicionDirectoApi {
+    pub latitud: f64,
+    pub longitud: f64,
+    /// Cuándo se tomó. ISO 8601, UTC. Nulo si la ruta acaba de salir del centro y aún no ha
+    /// mandado ninguna: entonces es la del centro logístico.
+    pub momento: Option<String>,
+}
+
+/// Coordenadas aproximadas.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct CoordenadasApi {
+    pub latitud: f64,
+    pub longitud: f64,
+}
+
+impl From<::reparto::directo::DirectoPublico> for DirectoApi {
+    fn from(d: ::reparto::directo::DirectoPublico) -> Self {
+        Self {
+            visible: d.visible,
+            umbral: d.umbral,
+            paradas_antes: d.paradas_antes,
+            hora_estimada: d.hora_estimada.map(instante),
+            posicion: d.posicion.map(|p| PosicionDirectoApi {
+                latitud: p.punto.latitud,
+                longitud: p.punto.longitud,
+                momento: p.momento.map(instante),
+            }),
+            destino: d.destino.map(|p| CoordenadasApi {
+                latitud: p.latitud,
+                longitud: p.longitud,
+            }),
+            minutos: d.minutos,
+        }
+    }
 }
 
 /// Punto de recogida del pedido: los datos públicos de RF-63.
@@ -478,6 +546,7 @@ impl From<SeguimientoPublico> for SeguimientoApi {
                     momento: instante(e.momento),
                 })
                 .collect(),
+            directo: None,
         }
     }
 }
@@ -699,7 +768,9 @@ pub async fn cancelar_mi_envio(
 
 /// Seguimiento público de un pedido por su número, sin sesión (RF-26, PI-71) **[PROPUESTA ·
 /// RL2]**. Enseña el estado, el plazo, el código postal y la localidad de destino y los pasos
-/// del historial; nunca el destinatario, la calle ni las notas internas.
+/// del historial; nunca el destinatario, la calle ni las notas internas. Con el módulo `reparto`
+/// activo y el envío en una ruta, añade `directo`: la furgoneta en el mapa cuando quedan menos
+/// de N paradas (RF-135, PI-110), redondeada a unos 100 m **[PROVISIONAL · PI-112]**.
 #[utoipa::path(
     get,
     path = "/api/v1/envios/seguimiento/{numero_pedido}",
@@ -719,7 +790,14 @@ pub async fn seguimiento_publico(
     let seguimiento = servicio(&estado)
         .seguimiento_publico(&numero_pedido)
         .await?;
-    Ok(Json(seguimiento.into()))
+    let mut respuesta = SeguimientoApi::from(seguimiento);
+    if estado.modulo_activo(::reparto::CODIGO) {
+        respuesta.directo = ::reparto::servicio::ServicioReparto::new(estado.pool.clone())
+            .directo_publico(&numero_pedido)
+            .await?
+            .map(Into::into);
+    }
+    Ok(Json(respuesta))
 }
 
 // ---------------------------------------------------------------------------------------------

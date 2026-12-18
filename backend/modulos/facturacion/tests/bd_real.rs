@@ -27,13 +27,13 @@ async fn migra_y_siembra_permisos_y_concesiones() {
     let mut registro = RegistroModulos::new();
     registro.registrar(ident::ModuloIdent).expect("dependencia");
     registro.registrar(docs::ModuloDocs).expect("dependencia");
+    registro.registrar(notif::ModuloNotif).expect("dependencia");
     registro
         .registrar(terceros::ModuloTerceros)
         .expect("dependencia");
     registro
         .registrar(puntos::ModuloPuntos)
         .expect("dependencia");
-    registro.registrar(notif::ModuloNotif).expect("dependencia");
     registro
         .registrar(catalogo::ModuloCatalogo)
         .expect("dependencia");
@@ -50,9 +50,9 @@ async fn migra_y_siembra_permisos_y_concesiones() {
     let codigos: Vec<String> = [
         "ident",
         "docs",
+        "notif",
         "terceros",
         "puntos",
-        "notif",
         "catalogo",
         "almacen",
         "pedidos",
