@@ -41,8 +41,8 @@
           <span class="t-hint">horario y condiciones de tu punto</span>
         </a>
       }
-      @if (auth.hasPermission('pedidos.mis_pedidos_ver') && auth.isModuleActive('puntos')) {
-        <!-- RF-63: el cliente consulta dónde recoger; la pantalla es pública. -->
+      @if (auth.hasPermission('pedidos.mis_pedidos_ver') && !auth.hasPermission('puntos.puntos_ver') && auth.isModuleActive('puntos')) {
+        <!-- RF-63: el cliente consulta dónde recoger; la pantalla es pública. Quien gestiona los puntos ya tiene su tarjeta. -->
         <a class="tile card anim-fade-up" routerLink="/puntos-disponibles" style="--i: 0">
           <span class="ic"><app-icon name="pin" [size]="22" /></span>
           <span class="t-title">Puntos de recogida</span>

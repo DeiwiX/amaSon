@@ -6,7 +6,7 @@ import { EstadoOrden, OrigenMercancia, TipoOrden } from './envios.api';
  * con las mismas claves. Lenguaje de Logística: admisión, transporte, ruteo y entrega (RL2 §6.3).
  */
 export const TEXTOS_LOGISTICA = {
-  'ordenes.titulo': 'Órdenes de envío',
+  'ordenes.titulo': 'Envíos',
   'ordenes.subtitulo': 'Órdenes que llegan del Marketplace: admisión, transporte, ruteo y entrega.',
   'ordenes.buscar': 'Buscar',
   'ordenes.buscar_ayuda': 'Orden, pedido o localidad',

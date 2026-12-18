@@ -15,7 +15,7 @@ version_erp: "2026-12-16 (demostración, datos ficticios)"
 > permitidos son provisionales hasta validarlos con Logística.
 
 **Para qué sirve.** Cada compra que se confirma en el Marketplace crea sola una **orden de envío**
-(RF-143). Desde «Órdenes de envío» Logística la ve llegar y la mueve por sus etapas: admisión,
+(RF-143). Desde «Envíos» Logística la ve llegar y la mueve por sus etapas: admisión,
 preparación, transporte, reparto y entrega. Cada cambio llega al comprador, que lo ve en «Mis pedidos»
 y en el seguimiento público (RF-144).
 
@@ -32,7 +32,7 @@ escribas la dirección a mano (RNF-05).
 
 ### Ver la bandeja
 
-1. Inicia sesión y pulsa «Órdenes de envío» en el menú de la izquierda.
+1. Inicia sesión y pulsa «Envíos» en el menú de la izquierda.
 2. Verás una **tabla como la de Excel** con una fila por orden, la que cambió más recientemente arriba:
    «Orden» (código ENV-AAAA-NNNNNN), «Pedido», «Origen» (de dónde sale la mercancía), «Destino»
    (código postal y localidad), «Plazo», «Estado» y «Último cambio».

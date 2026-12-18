@@ -24,7 +24,7 @@ ve pero no se puede cambiar.
 
 ## Pasos
 
-1. Inicia sesión y pulsa «Artículos» en tu panel (o en la barra de arriba desde «Órdenes de envío»).
+1. Inicia sesión y pulsa «Artículos» en tu panel (o en la barra de arriba desde «Envíos»).
 2. Busca el artículo por nombre o código.
 3. En «Dónde está la mercancía», elige **«En un almacén de amaSón»** o **«La tiene el vendedor»**. Se
    guarda en el momento y sale «Guardado.».

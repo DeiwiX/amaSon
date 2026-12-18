@@ -13,7 +13,7 @@ export const TEXTOS_BARRA = {
   'barra.pedidos': 'Pedidos',
   'barra.nuevo_pedido': 'Nuevo pedido',
   'barra.seguir': 'Seguir un pedido',
-  'barra.ordenes': 'Órdenes de envío',
+  'barra.ordenes': 'Envíos',
   'barra.articulos': 'Artículos',
   'barra.impuestos': 'Tipos de impuesto',
   'barra.configuracion': 'Configuración',
