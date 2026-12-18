@@ -30,5 +30,5 @@ version_erp: "2026-12-13 (servidor de pruebas, datos ficticios)"
 **¿Puedo buscar un correo antiguo?** Sí: usa la barra «Buscar en el correo» de la parte superior
 (remitente, asunto o texto).
 
-**¿Por qué el menú muestra «opciones sin permiso»?** Cada persona ve solo lo que permite su rol y
+**¿Por qué no veo en el menú opciones que usan otros compañeros?** Cada persona ve solo lo que permite su rol y
 departamento (RNF-05).
