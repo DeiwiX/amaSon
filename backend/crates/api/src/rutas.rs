@@ -2,19 +2,21 @@
 
 use std::path::PathBuf;
 
-use axum::extract::{DefaultBodyLimit, Query, State};
-use axum::http::{Method, StatusCode, Uri};
-use axum::response::IntoResponse;
+use axum::extract::{DefaultBodyLimit, State};
+use axum::http::{HeaderValue, Method, StatusCode, Uri, header};
+use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
 use nucleo::ErrorNucleo;
 use serde::{Deserialize, Serialize};
 use tower_http::request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer};
+use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::trace::TraceLayer;
 use utoipa::{IntoParams, ToSchema};
 
-use crate::error::ErrorApi;
+use crate::error::{ErrorApi, problema};
 use crate::estado::{EstadoApp, InfoModulo};
+use crate::ident::Consulta;
 use crate::limite::LimitesPeticiones;
 
 /// Versión del servidor (la del workspace).
@@ -121,7 +123,9 @@ pub fn router_completo(
 
     // Fuera de /api, la web que se publica junto al instalador de escritorio (ADR-0026)
     // [PROVISIONAL · PI-72]. Sin directorio de actualizaciones, todo lo demás es 404.
-    let raiz = Router::new().nest("/api/v1", v1);
+    let raiz = Router::new()
+        .nest("/api/v1", v1)
+        .method_not_allowed_fallback(metodo_no_permitido);
     let raiz = match directorio_actualizaciones {
         Some(directorio) => {
             let web = std::sync::Arc::new(directorio.join(crate::web::CARPETA));
@@ -132,11 +136,26 @@ pub fn router_completo(
         }
         None => raiz.fallback(no_encontrado),
     };
-    raiz.layer(DefaultBodyLimit::max(LIMITE_CUERPO))
-        .layer(PropagateRequestIdLayer::x_request_id())
-        .layer(TraceLayer::new_for_http())
-        .layer(SetRequestIdLayer::x_request_id(MakeRequestUuid))
-        .with_state(estado)
+    con_cabeceras_de_seguridad(
+        raiz.layer(DefaultBodyLimit::max(LIMITE_CUERPO))
+            .layer(PropagateRequestIdLayer::x_request_id())
+            .layer(TraceLayer::new_for_http())
+            .layer(SetRequestIdLayer::x_request_id(MakeRequestUuid))
+            .with_state(estado),
+    )
+}
+
+/// Añade las cabeceras de seguridad, incluidas las respuestas directas de las capas del router.
+pub fn con_cabeceras_de_seguridad(router: Router) -> Router {
+    router
+        .layer(SetResponseHeaderLayer::if_not_present(
+            header::X_CONTENT_TYPE_OPTIONS,
+            HeaderValue::from_static("nosniff"),
+        ))
+        .layer(SetResponseHeaderLayer::if_not_present(
+            header::X_FRAME_OPTIONS,
+            HeaderValue::from_static("DENY"),
+        ))
 }
 
 /// Estado del servidor y de la base de datos.
@@ -167,12 +186,13 @@ pub struct ParametrosSalud {
     params(ParametrosSalud),
     responses(
         (status = 200, description = "Servidor y BD disponibles (o BD sin comprobar)", body = RespuestaSalud),
+        (status = 422, description = "Parámetros con formato no válido", body = crate::error::Problema),
         (status = 503, description = "La BD no responde", body = RespuestaSalud)
     )
 )]
 pub async fn salud(
     State(estado): State<EstadoApp>,
-    Query(parametros): Query<ParametrosSalud>,
+    Consulta(parametros): Consulta<ParametrosSalud>,
 ) -> impl IntoResponse {
     if parametros.bd.as_deref() == Some("no") {
         let cuerpo = RespuestaSalud {
@@ -212,4 +232,14 @@ pub async fn modulos(State(estado): State<EstadoApp>) -> Json<Vec<InfoModulo>> {
 /// Respuesta para rutas que no existen.
 async fn no_encontrado() -> ErrorApi {
     ErrorApi(ErrorNucleo::NoEncontrado("ruta".into()))
+}
+
+/// Respuesta para un método que no admite la ruta. Axum añade la cabecera Allow.
+async fn metodo_no_permitido() -> Response {
+    problema(
+        StatusCode::METHOD_NOT_ALLOWED,
+        "metodo_no_permitido",
+        "El método HTTP no está permitido en esta ruta",
+        None,
+    )
 }

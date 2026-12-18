@@ -349,11 +349,10 @@ impl From<Cliente> for ClienteFicha {
     params(ConsultaClientes),
     responses(
         (status = 200, description = "Página de clientes, ordenados por nombre", body = PaginaClientes),
-        (status = 400, description = "Parámetros con formato no válido", body = crate::error::Problema),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 409, description = "Falta cambiar la contraseña inicial", body = crate::error::Problema),
-        (status = 422, description = "Página o tamaño fuera de rango", body = crate::error::Problema)
+        (status = 422, description = "Formato de consulta no válido. Página o tamaño fuera de rango", body = crate::error::Problema)
     )
 )]
 pub async fn listar_clientes(
@@ -717,11 +716,10 @@ impl From<Proveedor> for ProveedorFicha {
     params(ConsultaProveedores),
     responses(
         (status = 200, description = "Página de proveedores, ordenados por razón social", body = PaginaProveedores),
-        (status = 400, description = "Parámetros con formato no válido", body = crate::error::Problema),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 409, description = "Falta cambiar la contraseña inicial", body = crate::error::Problema),
-        (status = 422, description = "Página o tamaño fuera de rango", body = crate::error::Problema)
+        (status = 422, description = "Formato de consulta no válido. Página o tamaño fuera de rango", body = crate::error::Problema)
     )
 )]
 pub async fn listar_proveedores(
@@ -1137,10 +1135,9 @@ pub struct SolicitudAprobada {
     params(ConsultaSolicitudes),
     responses(
         (status = 200, description = "Página de solicitudes, sin texto ni conversación", body = PaginaSolicitudes),
-        (status = 400, description = "Parámetros con formato no válido", body = crate::error::Problema),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
-        (status = 422, description = "Página o tamaño fuera de rango", body = crate::error::Problema)
+        (status = 422, description = "Formato de consulta no válido. Página o tamaño fuera de rango", body = crate::error::Problema)
     )
 )]
 pub async fn listar_solicitudes(

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "API de amaSón",
-    "description": "API REST del ERP de amaSón. Errores en formato RFC 9457 (Problema).",
+    "description": "API REST del ERP de amaSón. Errores en formato RFC 9457 (Problema). Una consulta o un cuerpo JSON no válidos devuelven 422. Un método no admitido por la ruta devuelve 405 (`metodo_no_permitido`) con la cabecera `Allow`.",
     "license": {
       "name": "LicenseRef-Privado",
       "identifier": "LicenseRef-Privado"
@@ -80,16 +80,6 @@
               }
             }
           },
-          "400": {
-            "description": "Parámetros con formato no válido",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          },
           "401": {
             "description": "Sin sesión",
             "content": {
@@ -121,7 +111,7 @@
             }
           },
           "422": {
-            "description": "Página o tamaño fuera de rango",
+            "description": "Formato de consulta no válido. Página o tamaño fuera de rango",
             "content": {
               "application/json": {
                 "schema": {
@@ -265,16 +255,6 @@
               }
             }
           },
-          "400": {
-            "description": "Parámetros con formato no válido",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          },
           "401": {
             "description": "Sin sesión",
             "content": {
@@ -306,7 +286,7 @@
             }
           },
           "422": {
-            "description": "Página o tamaño fuera de rango",
+            "description": "Formato de consulta no válido. Página o tamaño fuera de rango",
             "content": {
               "application/json": {
                 "schema": {
@@ -1069,16 +1049,6 @@
               }
             }
           },
-          "400": {
-            "description": "Parámetros con formato no válido",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          },
           "401": {
             "description": "Sin sesión",
             "content": {
@@ -1110,7 +1080,7 @@
             }
           },
           "422": {
-            "description": "Página, tamaño o búsqueda fuera de rango",
+            "description": "Formato de consulta no válido. Página, tamaño o búsqueda fuera de rango",
             "content": {
               "application/json": {
                 "schema": {
@@ -1218,16 +1188,6 @@
               }
             }
           },
-          "400": {
-            "description": "Parámetros con formato no válido",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          },
           "401": {
             "description": "Sin sesión",
             "content": {
@@ -1259,7 +1219,7 @@
             }
           },
           "422": {
-            "description": "Página, tamaño o fechas fuera de rango",
+            "description": "Formato de consulta no válido. Página, tamaño o fechas fuera de rango",
             "content": {
               "application/json": {
                 "schema": {
@@ -1646,16 +1606,6 @@
               }
             }
           },
-          "400": {
-            "description": "Parámetros con formato no válido",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          },
           "401": {
             "description": "Sin sesión",
             "content": {
@@ -1687,7 +1637,7 @@
             }
           },
           "422": {
-            "description": "Página, tamaño o filtro fuera de rango",
+            "description": "Formato de consulta no válido. Página, tamaño o filtro fuera de rango",
             "content": {
               "application/json": {
                 "schema": {
@@ -2715,16 +2665,6 @@
               }
             }
           },
-          "400": {
-            "description": "Parámetros con formato no válido",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          },
           "401": {
             "description": "Sin sesión",
             "content": {
@@ -2737,6 +2677,16 @@
           },
           "403": {
             "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Parámetros con formato no válido",
             "content": {
               "application/json": {
                 "schema": {
@@ -3866,16 +3816,6 @@
               }
             }
           },
-          "400": {
-            "description": "Parámetros con formato no válido",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          },
           "401": {
             "description": "Sin sesión",
             "content": {
@@ -3907,7 +3847,7 @@
             }
           },
           "422": {
-            "description": "Página, tamaño, texto o fechas fuera de rango",
+            "description": "Formato de consulta no válido. Página, tamaño, texto o fechas fuera de rango",
             "content": {
               "application/json": {
                 "schema": {
@@ -6706,7 +6646,7 @@
             }
           },
           "422": {
-            "description": "Algún dato no es válido; `campo` dice cuál",
+            "description": "JSON, tipo de contenido o datos no válidos",
             "content": {
               "application/json": {
                 "schema": {
@@ -6816,16 +6756,6 @@
               }
             }
           },
-          "400": {
-            "description": "Parámetros con formato no válido",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          },
           "401": {
             "description": "Sin sesión",
             "content": {
@@ -6847,7 +6777,7 @@
             }
           },
           "422": {
-            "description": "Página o tamaño fuera de rango",
+            "description": "Formato de consulta no válido. Página o tamaño fuera de rango",
             "content": {
               "application/json": {
                 "schema": {
@@ -8777,16 +8707,6 @@
               }
             }
           },
-          "400": {
-            "description": "Parámetros con formato no válido",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          },
           "401": {
             "description": "Sin sesión",
             "content": {
@@ -8818,7 +8738,7 @@
             }
           },
           "422": {
-            "description": "Algún filtro no es válido; `campo` dice cuál",
+            "description": "Formato de consulta no válido. Algún filtro no es válido; `campo` dice cuál",
             "content": {
               "application/json": {
                 "schema": {
@@ -11845,16 +11765,6 @@
               }
             }
           },
-          "400": {
-            "description": "Parámetros con formato no válido",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          },
           "401": {
             "description": "Sin sesión",
             "content": {
@@ -11886,7 +11796,7 @@
             }
           },
           "422": {
-            "description": "Página, tamaño o búsqueda fuera de rango",
+            "description": "Formato de consulta no válido. Página, tamaño o búsqueda fuera de rango",
             "content": {
               "application/json": {
                 "schema": {
@@ -16302,16 +16212,6 @@
               }
             }
           },
-          "400": {
-            "description": "Parámetros con formato no válido",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          },
           "401": {
             "description": "Sin sesión",
             "content": {
@@ -16333,7 +16233,7 @@
             }
           },
           "422": {
-            "description": "Página, tamaño o búsqueda no válidos",
+            "description": "Formato de consulta no válido. Página, tamaño o búsqueda no válidos",
             "content": {
               "application/json": {
                 "schema": {
@@ -16946,16 +16846,6 @@
               }
             }
           },
-          "400": {
-            "description": "Parámetros con formato no válido",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          },
           "401": {
             "description": "Sin sesión",
             "content": {
@@ -16987,7 +16877,7 @@
             }
           },
           "422": {
-            "description": "Filtro, página o tamaño no válidos",
+            "description": "Formato de consulta no válido. Filtro, página o tamaño no válidos",
             "content": {
               "application/json": {
                 "schema": {
@@ -17049,16 +16939,6 @@
               }
             }
           },
-          "400": {
-            "description": "Parámetros con formato no válido",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          },
           "401": {
             "description": "Sin sesión",
             "content": {
@@ -17080,7 +16960,7 @@
             }
           },
           "422": {
-            "description": "Página o tamaño fuera de rango",
+            "description": "Formato de consulta no válido. Página o tamaño fuera de rango",
             "content": {
               "application/json": {
                 "schema": {
@@ -17303,16 +17183,6 @@
               }
             }
           },
-          "400": {
-            "description": "Parámetros con formato no válido",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          },
           "401": {
             "description": "Sin sesión",
             "content": {
@@ -17334,7 +17204,7 @@
             }
           },
           "422": {
-            "description": "Página o tamaño fuera de rango",
+            "description": "Formato de consulta no válido. Página o tamaño fuera de rango",
             "content": {
               "application/json": {
                 "schema": {
@@ -17404,16 +17274,6 @@
               }
             }
           },
-          "400": {
-            "description": "Parámetros con formato no válido",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          },
           "401": {
             "description": "Sin sesión",
             "content": {
@@ -17435,7 +17295,7 @@
             }
           },
           "422": {
-            "description": "Página o tamaño fuera de rango",
+            "description": "Formato de consulta no válido. Página o tamaño fuera de rango",
             "content": {
               "application/json": {
                 "schema": {
@@ -17750,16 +17610,6 @@
               }
             }
           },
-          "400": {
-            "description": "Parámetros con formato no válido",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          },
           "401": {
             "description": "Sin sesión",
             "content": {
@@ -17791,7 +17641,7 @@
             }
           },
           "422": {
-            "description": "Página o tamaño fuera de rango",
+            "description": "Formato de consulta no válido. Página o tamaño fuera de rango",
             "content": {
               "application/json": {
                 "schema": {
@@ -18142,7 +17992,7 @@
             }
           },
           "422": {
-            "description": "Cuerpo no válido",
+            "description": "JSON o tipo de contenido no válidos",
             "content": {
               "application/json": {
                 "schema": {
@@ -18354,16 +18204,6 @@
               }
             }
           },
-          "400": {
-            "description": "Parámetros con formato no válido",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          },
           "401": {
             "description": "Sin sesión",
             "content": {
@@ -18395,7 +18235,7 @@
             }
           },
           "422": {
-            "description": "Página o tamaño fuera de rango",
+            "description": "Formato de consulta no válido. Página o tamaño fuera de rango",
             "content": {
               "application/json": {
                 "schema": {
@@ -19342,18 +19182,8 @@
               }
             }
           },
-          "400": {
-            "description": "Parámetros con formato no válido",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          },
           "422": {
-            "description": "Página, tamaño o búsqueda fuera de rango",
+            "description": "Formato de consulta no válido. Página, tamaño o búsqueda fuera de rango",
             "content": {
               "application/json": {
                 "schema": {
@@ -19582,16 +19412,6 @@
               }
             }
           },
-          "400": {
-            "description": "Parámetros con formato no válido",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          },
           "401": {
             "description": "Sin sesión",
             "content": {
@@ -19623,7 +19443,7 @@
             }
           },
           "422": {
-            "description": "Página o tamaño fuera de rango",
+            "description": "Formato de consulta no válido. Página o tamaño fuera de rango",
             "content": {
               "application/json": {
                 "schema": {
@@ -20638,16 +20458,6 @@
               }
             }
           },
-          "400": {
-            "description": "Parámetros con formato no válido",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          },
           "401": {
             "description": "Sin sesión",
             "content": {
@@ -20679,7 +20489,7 @@
             }
           },
           "422": {
-            "description": "Página, tamaño o evento fuera de rango",
+            "description": "Formato de consulta no válido. Página, tamaño o evento fuera de rango",
             "content": {
               "application/json": {
                 "schema": {
@@ -21110,16 +20920,6 @@
               }
             }
           },
-          "400": {
-            "description": "Parámetros con formato no válido",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          },
           "401": {
             "description": "Sin sesión",
             "content": {
@@ -21151,7 +20951,7 @@
             }
           },
           "422": {
-            "description": "Página o tamaño fuera de rango",
+            "description": "Formato de consulta no válido. Página o tamaño fuera de rango",
             "content": {
               "application/json": {
                 "schema": {
@@ -21338,16 +21138,6 @@
               }
             }
           },
-          "400": {
-            "description": "Parámetros con formato no válido",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          },
           "401": {
             "description": "Sin sesión",
             "content": {
@@ -21379,7 +21169,7 @@
             }
           },
           "422": {
-            "description": "Página, tamaño o fechas fuera de rango",
+            "description": "Formato de consulta no válido. Página, tamaño o fechas fuera de rango",
             "content": {
               "application/json": {
                 "schema": {
@@ -22023,18 +21813,8 @@
               }
             }
           },
-          "400": {
-            "description": "Parámetros con formato no válido",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          },
           "422": {
-            "description": "Filtro, página o tamaño fuera de rango",
+            "description": "Formato de consulta no válido. Filtro, página o tamaño fuera de rango",
             "content": {
               "application/json": {
                 "schema": {
@@ -22174,16 +21954,6 @@
               }
             }
           },
-          "400": {
-            "description": "Parámetros con formato no válido",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          },
           "401": {
             "description": "Sin sesión",
             "content": {
@@ -22215,7 +21985,7 @@
             }
           },
           "422": {
-            "description": "Página, tamaño o búsqueda fuera de rango",
+            "description": "Formato de consulta no válido. Página, tamaño o búsqueda fuera de rango",
             "content": {
               "application/json": {
                 "schema": {
@@ -25156,16 +24926,6 @@
               }
             }
           },
-          "400": {
-            "description": "Parámetros con formato no válido",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          },
           "401": {
             "description": "Sin sesión",
             "content": {
@@ -25187,7 +24947,7 @@
             }
           },
           "422": {
-            "description": "Fechas, departamento, página o tamaño no válidos",
+            "description": "Formato de consulta no válido. Fechas, departamento, página o tamaño no válidos",
             "content": {
               "application/json": {
                 "schema": {
@@ -25677,16 +25437,6 @@
               }
             }
           },
-          "400": {
-            "description": "Parámetros con formato no válido",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          },
           "401": {
             "description": "Sin sesión",
             "content": {
@@ -25718,7 +25468,7 @@
             }
           },
           "422": {
-            "description": "Página, tamaño, departamento o búsqueda no válidos",
+            "description": "Formato de consulta no válido. Página, tamaño, departamento o búsqueda no válidos",
             "content": {
               "application/json": {
                 "schema": {
@@ -27033,6 +26783,16 @@
               }
             }
           },
+          "422": {
+            "description": "Parámetros con formato no válido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
           "503": {
             "description": "La BD no responde",
             "content": {
@@ -27122,16 +26882,6 @@
               }
             }
           },
-          "400": {
-            "description": "Parámetros con formato no válido",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          },
           "401": {
             "description": "Sin sesión",
             "content": {
@@ -27163,7 +26913,7 @@
             }
           },
           "422": {
-            "description": "Página o tamaño fuera de rango",
+            "description": "Formato de consulta no válido. Página o tamaño fuera de rango",
             "content": {
               "application/json": {
                 "schema": {
@@ -27646,16 +27396,6 @@
               }
             }
           },
-          "400": {
-            "description": "Parámetros con formato no válido",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          },
           "401": {
             "description": "Sin sesión",
             "content": {
@@ -27687,7 +27427,7 @@
             }
           },
           "422": {
-            "description": "Página o tamaño fuera de rango",
+            "description": "Formato de consulta no válido. Página o tamaño fuera de rango",
             "content": {
               "application/json": {
                 "schema": {
@@ -28170,16 +27910,6 @@
               }
             }
           },
-          "400": {
-            "description": "Parámetros con formato no válido",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problema"
-                }
-              }
-            }
-          },
           "401": {
             "description": "Sin sesión",
             "content": {
@@ -28201,7 +27931,7 @@
             }
           },
           "422": {
-            "description": "Página o tamaño fuera de rango",
+            "description": "Formato de consulta no válido. Página o tamaño fuera de rango",
             "content": {
               "application/json": {
                 "schema": {
@@ -31629,12 +31359,81 @@
           }
         }
       },
+      "EstadoAlertaApi": {
+        "type": "string",
+        "description": "Estado de una alerta.",
+        "enum": [
+          "abierta",
+          "atendida"
+        ]
+      },
+      "EstadoAltaApi": {
+        "type": "string",
+        "description": "Situación de un rol.",
+        "enum": [
+          "alta",
+          "baja"
+        ]
+      },
+      "EstadoApi": {
+        "type": "string",
+        "description": "Estado de una carpeta o de un documento.",
+        "enum": [
+          "activo",
+          "papelera"
+        ]
+      },
+      "EstadoAusenciaApi": {
+        "type": "string",
+        "description": "Situación de una ausencia.",
+        "enum": [
+          "solicitada",
+          "aprobada",
+          "rechazada"
+        ]
+      },
       "EstadoBuzonApi": {
         "type": "string",
         "description": "Estado de un buzón.",
         "enum": [
           "activo",
           "suspendido",
+          "baja"
+        ]
+      },
+      "EstadoCompraApi": {
+        "type": "string",
+        "description": "Estado de un pedido de compra.",
+        "enum": [
+          "borrador",
+          "enviado",
+          "confirmado",
+          "recibido_parcial",
+          "recibido",
+          "cancelado"
+        ]
+      },
+      "EstadoEmpleadoApi": {
+        "type": "string",
+        "description": "Estado de una ficha de empleado.",
+        "enum": [
+          "alta",
+          "baja"
+        ]
+      },
+      "EstadoFichaApi": {
+        "type": "string",
+        "description": "Estado de una ficha.",
+        "enum": [
+          "alta",
+          "baja"
+        ]
+      },
+      "EstadoFlotaApi": {
+        "type": "string",
+        "description": "Alta o baja (PI-98).",
+        "enum": [
+          "alta",
           "baja"
         ]
       },
@@ -31656,6 +31455,16 @@
           "cancelada"
         ]
       },
+      "EstadoPagoApi": {
+        "type": "string",
+        "description": "Estado de pago de una factura de proveedor.",
+        "enum": [
+          "pendiente",
+          "parcial",
+          "pagada",
+          "vencida"
+        ]
+      },
       "EstadoPedidoApi": {
         "type": "string",
         "description": "Estado de un pedido (PI-12).",
@@ -31667,6 +31476,32 @@
           "recibido",
           "problema",
           "cancelado"
+        ]
+      },
+      "EstadoPuntoApi": {
+        "type": "string",
+        "description": "Estado de la ficha de un punto.",
+        "enum": [
+          "alta",
+          "baja"
+        ]
+      },
+      "EstadoSolicitudApi": {
+        "type": "string",
+        "description": "Estado de una solicitud.",
+        "enum": [
+          "pendiente",
+          "aprobada",
+          "rechazada"
+        ]
+      },
+      "EstadoUsuarioApi": {
+        "type": "string",
+        "description": "Estado de una cuenta.",
+        "enum": [
+          "activo",
+          "bloqueado",
+          "baja"
         ]
       },
       "EventoOrdenApi": {
@@ -41286,6 +41121,15 @@
         "enum": [
           "particular",
           "empresa"
+        ]
+      },
+      "TipoDocumentoApi": {
+        "type": "string",
+        "description": "Clase de documento archivado (PI-101).",
+        "enum": [
+          "contrato",
+          "nomina",
+          "otro"
         ]
       },
       "TipoImpuestoApi": {

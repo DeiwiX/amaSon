@@ -411,11 +411,10 @@ fn pagina_api(p: pedidos::servicio::Pagina<ResumenPedido>) -> PaginaPedidos {
     params(ConsultaPedidos),
     responses(
         (status = 200, description = "Página de pedidos, del más reciente al más antiguo", body = PaginaPedidos),
-        (status = 400, description = "Parámetros con formato no válido", body = crate::error::Problema),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 409, description = "Falta cambiar la contraseña inicial", body = crate::error::Problema),
-        (status = 422, description = "Página, tamaño o fechas fuera de rango", body = crate::error::Problema)
+        (status = 422, description = "Formato de consulta no válido. Página, tamaño o fechas fuera de rango", body = crate::error::Problema)
     )
 )]
 pub async fn listar_pedidos(
@@ -707,11 +706,10 @@ pub async fn eliminar_pedido(
     params(ConsultaMisPedidos),
     responses(
         (status = 200, description = "Página de pedidos propios, del más reciente al más antiguo", body = PaginaPedidos),
-        (status = 400, description = "Parámetros con formato no válido", body = crate::error::Problema),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 409, description = "Falta cambiar la contraseña inicial", body = crate::error::Problema),
-        (status = 422, description = "Página o tamaño fuera de rango", body = crate::error::Problema)
+        (status = 422, description = "Formato de consulta no válido. Página o tamaño fuera de rango", body = crate::error::Problema)
     )
 )]
 pub async fn listar_mis_pedidos(

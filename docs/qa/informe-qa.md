@@ -6,6 +6,7 @@ Al final están [cómo ejecutar las pruebas](#9-cómo-ejecutar-las-pruebas) y el
 > **Estado a 16 dic 2026:** corregidos QA-01, QA-02, QA-03 y QA-09; siguen abiertos QA-04 a QA-08 y QA-12 a QA-14 (estos tres, del plan de pruebas de `facturacion`, 17 dic 2026).
 > **Estado a 16 dic 2026:** corregidos QA-01, QA-02, QA-03 y QA-09; siguen abiertos QA-04 a QA-08 y QA-15 (este, del plan de pruebas de `pedidos`, 17 dic 2026).
 > **Estado a 17 dic 2026:** corregidos QA-01, QA-02, QA-03, QA-09 y QA-15; siguen abiertos QA-04 a QA-08.
+> **Estado a 17 dic 2026:** corregidos QA-01 a QA-04, QA-06 a QA-09 y QA-18. QA-05 sigue abierto.
 
 Revisión de calidad del backend y del frontend en dos pasadas del 14 dic 2026:
 
@@ -26,12 +27,12 @@ y [ADR-0011](../adr/0011-modelo-de-permisos.md).
   - Integridad: migraciones repetibles, baja y reactivación sin pérdida, auditoría conservada y no
     modificable, y operaciones compuestas sin datos a medias.
   - Tamaño máximo del cuerpo, CORS, cookie de sesión y registros sin contraseñas ni tokens.
-- **9 defectos encontrados** (hoy quedan 5 abiertos), cada uno con una prueba que lo demuestra:
-  - Protección frente a abuso: QA-01 a QA-04 (QA-01 a QA-03 corregidos).
-  - Fuente externa en el frontend: QA-05.
-  - Convenciones de errores: QA-06 y QA-07.
-  - Contrato OpenAPI roto: QA-08.
-  - Mensajes de error en inglés en la interfaz: QA-09 (corregido el 15 dic 2026, PR 78).
+- **Defectos detectados en las dos pasadas iniciales**
+  - Protección frente a abuso: QA-01 a QA-04, corregidos.
+  - Fuente externa en el frontend: QA-05, abierto.
+  - Convenciones de errores: QA-06 y QA-07, corregidos.
+  - Contrato OpenAPI: QA-08, corregido en el generador.
+  - Mensajes de error en inglés en la interfaz: QA-09, corregido el 15 dic 2026 (PR 78).
 - **Rendimiento:** con 5.000 clientes y 10.000 correos, los listados responden en menos de 15 ms.
   Con 50 usuarios a la vez no hay errores, pero la memoria llega a unos 250 MB durante los inicios
   de sesión simultáneos (§6). RNF-03 y RNF-04 no tienen criterios medibles: solo se mide.
@@ -70,7 +71,7 @@ y [ADR-0011](../adr/0011-modelo-de-permisos.md).
 | `qa_contrato_real.rs` | (1) Cada GET del contrato responde 200 con el esquema declarado. Lo valida un validador mínimo escrito en la propia prueba, sin dependencias. (2) Paginación: `tam` de 1 a 200 y `pagina` desde 1; fuera de rango, 422 con `campo`. (3) `buscar` con `%`, `_`, `'`, `\`, `"`, `;`, Unicode y `\0`: nunca 500, y `%` y `_` no actúan como comodines. (4) IDs no válidos en la ruta: 404 o 422, nunca 500. (5) Errores comunes en RFC 9457 sin detalles internos (SQL, trazas, rutas de código). (6) `x-request-id` en cada respuesta, y se respeta el del cliente | ADR-0003, ADR-0010, RF-114, RNF-05 |
 | `qa_integridad_real.rs` | (1) Repetir las migraciones no cambia la siembra. (2) Baja y reactivación de cliente sin pérdida en la ficha. (3) Baja y reactivación de usuario conservan los roles. (4) Eliminar un usuario con buzón y correo da 204 o 409, nunca 500, y conserva su auditoría y el correo del destinatario. (5) Alta, restablecer contraseña (que cierra sus sesiones) y alta denegada quedan en la auditoría con quién y resultado, sin contraseñas en claro. (6) La auditoría no se puede crear, cambiar ni borrar desde la API. (7) Aceptar una solicitud con un documento fiscal repetido no deja datos a medias | RNF-08, RNF-13, RF-106, PI-93, PI-94, PI-98 |
 | `qa_seguridad_real.rs` | Un cuerpo de más de 10 MiB da 413. Un origen ajeno no recibe CORS, ni en la petición ni en la previa. La cookie web lleva `HttpOnly`, `Secure`, `SameSite=Strict` y `Path=/`, y el token no va en el cuerpo. Cerrar sesión borra la cookie | RNF-05, ADR-0009 |
-| `qa_defectos_real.rs` | Los defectos QA-01 a QA-04 y QA-06 a QA-08, con `#[ignore]` (ver §4) | ver §4 |
+| `qa_defectos_real.rs` | Regresiones de QA-01 a QA-04 y QA-06 a QA-08 (ver §4) | ver §4 |
 
 ### Frontend
 
@@ -103,11 +104,11 @@ Entorno: MariaDB 10.11 local (en CI se usa `mariadb:lts`), Rust estable, Node 22
 | QA-01 | Alta | **Corregido:** límite de peticiones por IP en el inicio de sesión, 429 con `Retry-After` (`crates/api/src/limite.rs`; la prueba ya no lleva `#[ignore]`). Era: el inicio de sesión no tenía límite de peticiones: 50 intentos seguidos no daban ningún 429. El bloqueo por cuenta no frena probar muchas cuentas y deja bloquear la de cualquiera con 5 intentos. | ADR-0009, RNF-05 | `qa01_limita_los_intentos_de_inicio_de_sesion` |
 | QA-02 | Media-Alta | **Corregido** el límite: `POST /api/v1/correo/entrada` limita las peticiones por IP, 429 con `Retry-After` (`crates/api/src/limite.rs`; la prueba ya no lleva `#[ignore]`). El filtro de spam (RF-99) llegó con la PR 47. Era: la ruta pública no tenía límite: 50 remitentes seguidos abrían 50 solicitudes. | RF-98, RF-99 | `qa02_limita_la_entrada_publica_de_correo` |
 | QA-03 | Media | **Corregido:** la ruta pública responde 202 también cuando el remitente es un trabajador; el correo se descarta y queda apuntado en la auditoría (la prueba ya no lleva `#[ignore]`). Era: la ruta pública revelaba qué correos son de trabajadores: con el correo de un trabajador como remitente respondía 422 («esa dirección es de un trabajador de amaSón»); con cualquier otro, 202. | ADR-0009 («la respuesta no revela si el correo existe»), RNF-05 | `qa03_la_entrada_no_revela_si_un_correo_es_de_un_trabajador` |
-| QA-04 | Baja | Ninguna respuesta lleva `X-Content-Type-Options: nosniff` ni protección contra el enmarcado (`X-Frame-Options` o `frame-ancestors`). | RNF-05 | `qa04_las_respuestas_llevan_cabeceras_de_seguridad` |
+| QA-04 | Baja | **Corregido:** El router añade las cabeceras `X-Content-Type-Options: nosniff` y `X-Frame-Options: DENY`. Era: Ninguna respuesta lleva `X-Content-Type-Options: nosniff` ni protección contra el enmarcado (`X-Frame-Options` o `frame-ancestors`). | RNF-05 | `qa04_las_respuestas_llevan_cabeceras_de_seguridad` |
 | QA-05 | Media | `frontend/src/index.html` carga la fuente Inter desde Google Fonts. Sin red, `npm run build` falla al incrustarla, y en uso cada visita envía la IP del usuario a Google. Propuesta: servir la fuente desde el propio proyecto. | RNF-03, RNF-07 | Sin prueba automática: se reproduce con `npm run build` sin acceso a internet |
-| QA-06 | Baja | Un parámetro de consulta mal formado (`?tam=abc`, `?pagina=-1`) da 400 `consulta_no_valida`, sin `campo` y con el texto interno en inglés «Failed to deserialize query string: …». Lo esperado según ADR-0010: 422 con `campo` y detalle en castellano. | ADR-0010, RNF-01 | `qa06_parametros_mal_formados_dan_422_con_campo` |
-| QA-07 | Baja | Un método no permitido (por ejemplo `PUT /api/v1/ident/usuarios`) responde 405 sin cuerpo, en lugar de un problema RFC 9457. | ADR-0010 | `qa07_el_405_es_un_problema_rfc9457` |
-| QA-08 | Media | `openapi.json` tiene referencias a esquemas que no existen, que son los filtros de estado y tipo. Eran 5; a 17 dic 2026 son 13: `EstadoAlertaApi`, `EstadoAltaApi`, `EstadoApi`, `EstadoAusenciaApi`, `EstadoCompraApi`, `EstadoEmpleadoApi`, `EstadoFichaApi`, `EstadoFlotaApi`, `EstadoPagoApi`, `EstadoPuntoApi`, `EstadoSolicitudApi`, `EstadoUsuarioApi` y `TipoDocumentoApi`. Un cliente generado a partir del contrato falla, y el contrato no dice qué valores admiten esos filtros. Arreglo probable: registrarlos en `components(schemas(…))` de `openapi.rs`. | ADR-0003 | `qa08_el_contrato_no_tiene_referencias_colgantes` (no necesita BD) |
+| QA-06 | Baja | **Corregido:** Los parámetros mal formados devuelven 422 `consulta_no_valida` con detalle en castellano y `campo` si se identifica el parámetro. Era: Un parámetro de consulta mal formado (`?tam=abc`, `?pagina=-1`) da 400 `consulta_no_valida`, sin `campo` y con el texto interno en inglés «Failed to deserialize query string: …». Lo esperado según ADR-0010: 422 con `campo` y detalle en castellano. | ADR-0010, RNF-01 | `qa06_parametros_mal_formados_dan_422_con_campo` |
+| QA-07 | Baja | **Corregido:** Una ruta que no admite el método devuelve 405 `metodo_no_permitido` como problema RFC 9457, con detalle en castellano y cabecera `Allow`. Era: Un método no permitido (por ejemplo `PUT /api/v1/ident/usuarios`) responde 405 sin cuerpo, en lugar de un problema RFC 9457. | ADR-0010 | `qa07_el_405_es_un_problema_rfc9457` |
+| QA-08 | Media | **Corregido:** Los 13 esquemas están registrados en el generador y la prueba valida el contrato generado en memoria. Queda pendiente actualizar el JSON versionado. Era: `openapi.json` tiene referencias a esquemas que no existen, que son los filtros de estado y tipo. Eran 5; a 17 dic 2026 son 13: `EstadoAlertaApi`, `EstadoAltaApi`, `EstadoApi`, `EstadoAusenciaApi`, `EstadoCompraApi`, `EstadoEmpleadoApi`, `EstadoFichaApi`, `EstadoFlotaApi`, `EstadoPagoApi`, `EstadoPuntoApi`, `EstadoSolicitudApi`, `EstadoUsuarioApi` y `TipoDocumentoApi`. Un cliente generado a partir del contrato falla, y el contrato no dice qué valores admiten esos filtros. Arreglo probable: registrarlos en `components(schemas(…))` de `openapi.rs`. | ADR-0003 | `qa08_el_contrato_no_tiene_referencias_colgantes` (no necesita BD) |
 | QA-09 | Media | **Corregido:** `toApiError` usa el `detail` en castellano cuando la respuesta viene del backend real (trae `codigo`); la prueba ya no lleva `.skip`. Era: con el backend real, la interfaz mostraba «Unauthorized», «Forbidden» o «Unprocessable Entity». El servidor pone en `title` la frase HTTP en inglés y `toApiError` usa `title` antes que sus textos en castellano; el login y la lista de usuarios lo muestran tal cual. El simulado manda castellano, así que no se ve en desarrollo. | RNF-01 | `QA-09` en `core/api/api-error.spec.ts` |
 | QA-20 | Media | **Corregido:** el listado admite `con_existencias=true|false`; la API pide a `almacen` los artículos con unidades libres (`articulos_con_existencias`) y el catálogo filtra con esa lista, sin leer tablas de otro módulo. Era: el catálogo carece de un filtro por unidades reales de almacén. Al filtrar por gestión de stock aparecen juntos dos artículos aunque solo uno tenga unidades. | RF-114 | T-CAT-B02 · `rf114_el_filtro_de_existencias_distingue_articulos_con_unidades_y_sin_ellas` |
 | QA-21 | Media-Alta | **Corregido:** el precio de compra de los proveedores solo va a quien tiene `catalogo.articulos_modificar` [PROPUESTA: la matriz no tiene un permiso propio]. Era: la ficha entrega los precios de compra a cualquier rol con permiso de consulta de catálogo, incluidos Ventas y Almacén. El caso pide reservar esos importes a quienes tienen permiso de compras. | RF-14, RF-16, RNF-05 | T-CAT-E02 · `rnf05_el_precio_de_compra_exige_permiso_de_compras` |
@@ -131,10 +132,12 @@ Entorno: MariaDB 10.11 local (en CI se usa `mariadb:lts`), Rust estable, Node 22
 | QA-10 | Baja | **Corregido:** `FiltroListado` y `GET /api/v1/terceros/clientes` admiten `poblacion` (localidad de alguna dirección del cliente); la prueba ya no lleva `#[ignore]`. Era: El listado de clientes (`GET /api/v1/terceros/clientes`) no admite filtrar por población: `FiltroListado` solo tiene estado, tipo, texto, página y tamaño. El catálogo de pruebas (T-TERC-B03) pide filtros combinables por estado, tipo, texto y población. | RF-114 | `rf114_combina_filtros_de_clientes_y_pagina_sin_perder_filas` (`modulos/terceros/tests/casos_repositorio_real.rs`) |
 | QA-11 | Baja | **Corregido:** cambiar las condiciones exige `terceros.clientes_condiciones_modificar`, y pasar a plazos o acumulado exige además `facturacion.pagos_aplazados_autorizar`; la prueba ya no lleva `#[ignore]`. Era: `PATCH /api/v1/facturacion/clientes/{id}/condiciones` exige `facturacion.pagos_aplazados_autorizar`; el permiso `terceros.clientes_condiciones_modificar` de la matriz («cambiar el periodo de facturación y el vencimiento») está sembrado pero ningún código lo comprueba. Hoy los dos los tienen los mismos jefes (CONT y VENT), así que no abre acceso, pero conceder uno sin el otro no hace lo que dice la matriz. | PI-103, P-17, RNF-05 | `p05_leer_y_cambiar_condiciones_exige_el_permiso_de_cada_accion` (`crates/api/tests/terceros_casos_real.rs`) |
 | QA-15 | Media | **Corregido:** Pedidos cancela la orden de entrega en la misma transacción por `envios::interfaz`, que registra la cancelación. Si Envíos rechaza el cambio, se revierte la baja del pedido. Tras confirmar, se publica el aviso para que Reparto anule la parada. Era: cancelar un pedido en reparto (`POST /api/v1/pedidos/pedidos/{id}/cancelar`) dejaba su envío «en reparto» y sin registro en `envios_cancelacion`, por lo que no se avisaba al repartidor (RF-55) ni se tramitaba la vuelta al almacén (RN-10). | RF-74, RF-55, RN-10, RNF-08 | `rf74_cancelar_un_pedido_en_reparto_registra_la_cancelacion_en_envios` (`crates/api/tests/pedidos_casos_real.rs`) |
+| QA-18 | Baja-Media | **Corregido:** Los rechazos de JSON devuelven 422 `cuerpo_no_valido` con detalle en castellano y `campo` cuando se identifica. Se conserva el 413 del límite de tamaño. Era: Un cuerpo JSON no válido no sigue ADR-0010: con JSON mal formado responde 400, y sin `Content-Type: application/json` responde 415, en lugar de 422. Además, el `detail` añade el texto de la librería en inglés («Failed to deserialize the JSON body…», «missing field `correo` at line 1 column 2»), también en el inicio de sesión y en la entrada pública de correo. Arreglo probable: en `cuerpo_no_valido` (`crates/api/src/ident.rs`), responder 422 con un texto en castellano y, si se puede, el `campo`. | ADR-0010, RNF-01 | `adr0010_un_cuerpo_json_no_valido_da_422_en_castellano` en `crates/api/tests/api_contrato_casos_real.rs` |
+**Pruebas de regresión**
 
-**Cómo reproducirlos:**
 - **Backend:** con `AMASON_BD_URL_PRUEBAS` definida, desde `backend/`, ejecuta
-  `cargo test -p api --test qa_defectos_real -- --ignored`.
+  `cargo test -p api --test qa_defectos_real` y
+  `cargo test -p api --test api_contrato_casos_real adr0010_un_cuerpo_json_no_valido_da_422_en_castellano`.
 - **QA-09** (corregido): `npx ng test --watch=false` desde `frontend/`.
 
 Al corregir un defecto, quita su `#[ignore]` o su `.skip` en la misma PR para que la prueba quede
@@ -219,19 +222,15 @@ No hubo ningún error y la prueba duró 0,9 s en total.
 
 ## 8. Recomendaciones, por prioridad
 
-Ya corregidos: QA-01 y QA-02 (límite de peticiones por IP, `crates/api/src/limite.rs`), QA-03
-(la ruta pública responde igual) y QA-09 (la interfaz usa `detail`, PR 78). Queda, por orden:
+Queda pendiente, por orden:
 
-1. **QA-08:** registrar los esquemas que faltan en `openapi.rs` y regenerar el contrato. Es un
-   cambio pequeño y desbloquea a quien genere clientes.
-2. **QA-04, QA-06 y QA-07:** cabeceras de seguridad, 422 con `campo` para consultas mal formadas y
-   405 como problema. Se puede hacer con `tower-http` y un manejador de rechazos.
-3. **QA-05:** servir la fuente Inter desde el proyecto.
-4. **Memoria con inicios de sesión simultáneos (§6):** limitar los cálculos de Argon2 en paralelo.
-5. **Decisiones del equipo o del Product Owner:** si `/api/v1/modulos` deja de ser pública, si el
+1. **QA-08:** actualizar el contrato JSON versionado a partir del generador.
+2. **QA-05:** servir la fuente Inter desde el proyecto.
+3. **Memoria con inicios de sesión simultáneos (§6):** limitar los cálculos de Argon2 en paralelo.
+4. **Decisiones del equipo o del Product Owner:** si `/api/v1/modulos` deja de ser pública, si el
    correo de fuera a una dirección que no existe debe abrir una solicitud y recoger en ADR-0009 cómo
    se protege frente a CSRF.
-6. **Cuando haya módulos nuevos:** ampliar `qa_permisos_real.rs` (lee la matriz y el contrato, así
+5. **Cuando haya módulos nuevos:** ampliar `qa_permisos_real.rs` (lee la matriz y el contrato, así
    que cubre rutas nuevas sin tocarlo) y `qa_contrato_real.rs` (recorre el contrato entero), y
    añadir sus pruebas de integridad.
 
@@ -241,7 +240,7 @@ Ya corregidos: QA-01 y QA-02 (límite de peticiones por IP, `crates/api/src/limi
 
 ```
 cargo test --workspace
-cargo test -p api --test qa_defectos_real -- --ignored   # fallan mientras los defectos sigan abiertos
+cargo test -p api --test qa_defectos_real
 ```
 
 **Frontend**, desde `frontend/`:
@@ -271,9 +270,9 @@ Pega esto en Claude Code desde la raíz del repo:
 
 ```text
 Trabaja en amaSón siguiendo CLAUDE.md (en español, citando los IDs, todo por PR contra main).
-Lee docs/qa/informe-qa.md: quedan defectos abiertos (QA-04 a QA-08), cada uno con una prueba que lo demuestra (#[ignore] en backend/crates/api/tests/qa_defectos_real.rs), salvo QA-05, que se reproduce compilando el frontend sin red.
+Lee en docs/qa/informe-qa.md el estado actual y la prueba o los pasos de reproducción del defecto.
 
-Corrige UN defecto por PR, en una rama feature/HU-xx-qa-NN-descripcion, empezando por el que te diga (por defecto, QA-08, el más pequeño):
+Corrige UN defecto por PR, en una rama feature/HU-xx-qa-NN-descripcion, empezando por el que te diga (por defecto, QA-05):
 1. Lee la prueba del defecto y el requisito o ADR que cita.
 2. Haz el cambio mínimo en el código de producción. Si necesitas una dependencia nueva, justifícala por RNF-03 en la PR.
 3. Quita el #[ignore] de esa prueba para que quede como regresión.

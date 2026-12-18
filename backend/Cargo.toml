@@ -38,7 +38,8 @@ compras = { path = "modulos/compras" }
 
 axum = { version = "0.8", features = ["ws"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal", "sync", "time"] }
-tower-http = { version = "0.7", features = ["trace", "request-id", "propagate-header", "limit", "cors"] }
+# RNF-03: reutiliza tower-http para las cabeceras de seguridad, sin añadir dependencias.
+tower-http = { version = "0.7", features = ["trace", "request-id", "propagate-header", "limit", "cors", "set-header"] }
 tower = { version = "0.5", features = ["util"] }
 # Solo en pruebas: cliente WebSocket para probar /api/v1/eventos (ya lo trae axum con «ws»).
 tokio-tungstenite = "0.29"

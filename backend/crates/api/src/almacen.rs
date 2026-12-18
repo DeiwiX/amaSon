@@ -579,11 +579,10 @@ pub struct UmbralFijado {
     params(ConsultaAlmacenes),
     responses(
         (status = 200, description = "Página de almacenes", body = PaginaAlmacenes),
-        (status = 400, description = "Parámetros con formato no válido", body = crate::error::Problema),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 409, description = "Falta cambiar la contraseña inicial", body = crate::error::Problema),
-        (status = 422, description = "Página o tamaño fuera de rango", body = crate::error::Problema)
+        (status = 422, description = "Formato de consulta no válido. Página o tamaño fuera de rango", body = crate::error::Problema)
     )
 )]
 pub async fn listar_almacenes(
@@ -899,11 +898,10 @@ pub async fn eliminar_ubicacion(
     params(ConsultaExistencias),
     responses(
         (status = 200, description = "Página de existencias", body = PaginaExistencias),
-        (status = 400, description = "Parámetros con formato no válido", body = crate::error::Problema),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 409, description = "Falta cambiar la contraseña inicial", body = crate::error::Problema),
-        (status = 422, description = "Página, tamaño o búsqueda fuera de rango", body = crate::error::Problema)
+        (status = 422, description = "Formato de consulta no válido. Página, tamaño o búsqueda fuera de rango", body = crate::error::Problema)
     )
 )]
 pub async fn listar_existencias(
@@ -942,11 +940,10 @@ pub async fn listar_existencias(
     params(ConsultaMovimientos),
     responses(
         (status = 200, description = "Página de movimientos", body = PaginaMovimientos),
-        (status = 400, description = "Parámetros con formato no válido", body = crate::error::Problema),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 409, description = "Falta cambiar la contraseña inicial", body = crate::error::Problema),
-        (status = 422, description = "Página, tamaño o fechas fuera de rango", body = crate::error::Problema)
+        (status = 422, description = "Formato de consulta no válido. Página, tamaño o fechas fuera de rango", body = crate::error::Problema)
     )
 )]
 pub async fn listar_movimientos(
@@ -1042,11 +1039,10 @@ pub async fn registrar_movimiento(
     params(ConsultaAlertas),
     responses(
         (status = 200, description = "Página de alertas, de la más reciente a la más antigua", body = PaginaAlertas),
-        (status = 400, description = "Parámetros con formato no válido", body = crate::error::Problema),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 409, description = "Falta cambiar la contraseña inicial", body = crate::error::Problema),
-        (status = 422, description = "Página o tamaño fuera de rango", body = crate::error::Problema)
+        (status = 422, description = "Formato de consulta no válido. Página o tamaño fuera de rango", body = crate::error::Problema)
     )
 )]
 pub async fn listar_alertas(

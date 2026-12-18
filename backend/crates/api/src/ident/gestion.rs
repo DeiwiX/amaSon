@@ -56,14 +56,35 @@ where
 }
 
 fn consulta_no_valida(rechazo: &QueryRejection) -> Response {
+    let texto = rechazo.body_text();
+    // Axum antepone su mensaje a la ruta del parámetro que identifica Serde.
+    let campo = texto
+        .strip_prefix("Failed to deserialize query string: ")
+        .and_then(|error| {
+            if let Some(nombre) = error
+                .strip_prefix("duplicate field `")
+                .or_else(|| error.strip_prefix("missing field `"))
+            {
+                nombre.split_once('`').map(|(campo, _)| campo)
+            } else {
+                error.split_once(": ").map(|(campo, _)| campo)
+            }
+        })
+        .filter(|campo| {
+            !campo.is_empty()
+                && campo
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        });
+    let detalle = match campo {
+        Some(campo) => format!("El parámetro «{campo}» no tiene un valor válido"),
+        None => "Los parámetros de la URL no son válidos".into(),
+    };
     problema(
-        StatusCode::BAD_REQUEST,
+        StatusCode::UNPROCESSABLE_ENTITY,
         "consulta_no_valida",
-        &format!(
-            "Los parámetros de la URL no son válidos: {}",
-            rechazo.body_text()
-        ),
-        None,
+        &detalle,
+        campo.map(str::to_owned),
     )
 }
 
@@ -222,11 +243,10 @@ pub struct PeticionAsignarRol {
     params(ConsultaUsuarios),
     responses(
         (status = 200, description = "Página de usuarios, ordenados por nombre", body = PaginaUsuarios),
-        (status = 400, description = "Parámetros con formato no válido", body = crate::error::Problema),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso, o departamento fuera de su alcance", body = crate::error::Problema),
         (status = 409, description = "Falta cambiar la contraseña inicial", body = crate::error::Problema),
-        (status = 422, description = "Página o tamaño fuera de rango", body = crate::error::Problema)
+        (status = 422, description = "Formato de consulta no válido. Página o tamaño fuera de rango", body = crate::error::Problema)
     )
 )]
 pub async fn listar_usuarios(
