@@ -21,7 +21,7 @@
           <tbody>
             @for (l of carrito.lineas(); track l.articulo.id) {
               <tr>
-                <td><strong>{{ l.articulo.nombre }}</strong><span class="sub mono">{{ l.articulo.codigo }}</span></td>
+                <td><span class="linea-art"><app-foto-articulo class="mini" [imagen]="l.articulo.imagen" [alt]="l.articulo.nombre" [icono]="20" /><span><strong>{{ l.articulo.nombre }}</strong><span class="sub mono">{{ l.articulo.codigo }}</span></span></span></td>
                 <td class="num">{{ unidad(conIva(l.articulo), l.articulo.precio_venta.moneda) }}</td>
                 <td class="num">
                   <input class="cant" type="number" min="0" [max]="l.articulo.existencias ?? 99" [value]="l.cantidad"

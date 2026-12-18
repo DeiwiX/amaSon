@@ -11,6 +11,8 @@ export const TEXTOS_ACCESO = {
   'acceso.sin_cuenta': '¿Quieres comprar o enviar paquetes y aún no eres cliente?',
   'acceso.solicitar_alta': 'Solicitar el alta',
   'acceso.cerrar': 'Cerrar',
+  'acceso.volver': 'Volver',
+  'acceso.volver_ayuda': 'Volver a la pantalla anterior',
   'acceso.mantener': 'Mantener la sesión iniciada',
   'acceso.mantener_ayuda': 'Si no lo marcas, al cerrar la aplicación tendrás que volver a entrar. No lo marques en un equipo compartido.',
   'acceso.alta_explicacion': 'Pide el alta y administración te dará tu cuenta de cliente.',

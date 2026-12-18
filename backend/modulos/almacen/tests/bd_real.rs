@@ -61,6 +61,8 @@ async fn migra_y_siembra_parametro_permisos_y_concesiones() {
         "almacen_existencia",
         "almacen_movimiento",
         "almacen_alerta_stock",
+        // Reservas de los pedidos del Marketplace [PROVISIONAL · PI-120].
+        "almacen_reserva",
     ]
     .iter()
     .map(|t| t.to_string())

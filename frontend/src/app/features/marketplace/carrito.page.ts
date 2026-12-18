@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 import { LoginEmergente } from '../auth/login-emergente';
+import { FotoArticulo } from '../../shared/foto-articulo';
 import { Icon } from '../../shared/icon';
 import { formatImporte } from '../pedidos/pedidos.api';
 import { CarritoService } from './carrito.service';
@@ -16,7 +17,7 @@ import { tm } from './marketplace.textos';
  */
 @Component({
   selector: 'app-carrito-page',
-  imports: [RouterLink, Icon, MarketplaceBarra, LoginEmergente],
+  imports: [RouterLink, Icon, MarketplaceBarra, LoginEmergente, FotoArticulo],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './carrito.page.html',
   styleUrls: ['../../shared/controles.css', './marketplace.css'],

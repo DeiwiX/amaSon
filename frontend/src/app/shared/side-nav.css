@@ -1,4 +1,4 @@
-:host { flex: 0 0 240px; color: var(--menu-text); padding: 24px 16px; display: flex; flex-direction: column; gap: 22px; min-height: 100vh; box-sizing: border-box;
+:host { flex: 0 0 240px; color: var(--menu-text); padding: calc(24px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left)); display: flex; flex-direction: column; gap: 22px; min-height: 100vh; box-sizing: border-box;
   background: var(--tex-lines), linear-gradient(180deg, #173560 0%, var(--navy) 42%, var(--navy-deep) 100%);
   box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.06), 4px 0 18px -6px rgba(16, 41, 77, 0.35); position: sticky; top: 0; max-height: 100vh; z-index: 2;
   /* Fuera de la transición entre pantallas: el menú no se mueve al cambiar de sección (styles.css). */
@@ -26,7 +26,7 @@
 /* Columna estrecha (solo iconos) únicamente en ventanas pequeñas: en un portátil, aunque la ventana
    no esté maximizada, se siguen viendo los nombres (RNF-01). Por debajo de 720 px va el menú móvil. */
 @media (max-width: 1024px) {
-  :host { flex-basis: 72px; padding: 24px 12px; }
+  :host { flex-basis: 72px; padding: calc(24px + env(safe-area-inset-top)) 12px calc(24px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left)); }
   .label { display: none; }
   .brand { justify-content: center; padding: 0; }
   .item { justify-content: center; padding: 0; position: relative; }

@@ -16,8 +16,12 @@
 //!   lleva dónde recogerlo: el domicilio de su proveedor preferente, con las unidades de cada uno
 //!   **[PROVISIONAL · PI-119, PI-120]**. Una compra mixta sale en una sola orden «del vendedor».
 //! - Antes se comprueba que hay unidades suficientes de los artículos cuyas existencias lleva
-//!   amaSón. Las unidades no se reservan ni se descuentan: eso llegará con la preparación en el
-//!   almacén **[PROVISIONAL · PI-120, HU-19]**.
+//!   amaSón y, en la misma transacción, **se reservan** en el almacén de salida (o, si no basta,
+//!   en los demás): bajan las disponibles que ve el siguiente comprador. Las existencias se
+//!   bloquean mientras tanto, así dos compras a la vez no se llevan la misma unidad. La reserva se
+//!   **descuenta** con un movimiento de salida cuando la orden sale del almacén y se libera si la
+//!   orden se cancela antes ([`almacen::interfaz::reservar_para_pedido`],
+//!   **[PROVISIONAL · PI-120, HU-19]**).
 //! - «Mis compras» muestra los pedidos del canal `marketplace` del cliente con el estado de su
 //!   orden de envío (RF-144, RF-26) y, si la hay, de su devolución, con el último día para
 //!   pedirla ([`crate::devoluciones`], **[PROVISIONAL · PI-112]**).
@@ -56,10 +60,30 @@ pub struct NuevaCompra<'a> {
     /// Una de las direcciones del cliente. Sin ella, se usa su dirección de envío
     /// predeterminada.
     pub direccion_entrega_id: Option<u64>,
+    /// Dirección nueva escrita al comprar. Se comprueba (PI-97), se guarda entre las de envío
+    /// del cliente y la compra va a ella. Excluye `direccion_entrega_id`.
+    pub direccion_nueva: Option<DireccionNueva<'a>>,
     /// Código del punto de recogida (`PUN-000001`) si el comprador lo recoge allí en lugar de
     /// recibirlo en casa (RF-63, RF-64). La dirección sigue siendo la del pedido; la orden de
     /// envío va al punto. **[PROPUESTA]**
     pub punto_recogida: Option<&'a str>,
+}
+
+/// Dirección nueva que el comprador escribe al confirmar la compra (RF-142).
+#[derive(Debug, Clone)]
+pub struct DireccionNueva<'a> {
+    pub datos: terceros::clientes::DatosDireccion<'a>,
+    /// Si pasa a ser su dirección de envío por defecto para las próximas compras.
+    pub predeterminada: bool,
+}
+
+/// Dirección guardada del comprador, para elegir dónde recibir la compra.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MiDireccion {
+    pub id: u64,
+    /// Si es la que se usa cuando no se elige ninguna.
+    pub predeterminada: bool,
+    pub direccion: terceros_if::Direccion,
 }
 
 /// Compra confirmada.
@@ -149,9 +173,25 @@ impl ServicioMarketplace {
                     "tu cuenta no tiene ficha de cliente: pide a amaSón que la complete".into(),
                 )
             })?;
-        let direccion_id = match datos.direccion_entrega_id {
-            Some(d) => d,
-            None => terceros_if::direccion_de_envio_preferida(&mut tx, cliente.id)
+        let direccion_id = match (datos.direccion_entrega_id, &datos.direccion_nueva) {
+            (Some(_), Some(_)) => {
+                return Err(ErrorNucleo::validacion(
+                    "direccion_nueva",
+                    "elige una dirección guardada o escribe una nueva, no las dos",
+                ));
+            }
+            (None, Some(nueva)) => {
+                terceros_if::anadir_direccion_de_envio(
+                    &mut tx,
+                    cliente.id,
+                    &nueva.datos,
+                    nueva.predeterminada,
+                    actor.usuario_id,
+                )
+                .await?
+            }
+            (Some(d), None) => d,
+            (None, None) => terceros_if::direccion_de_envio_preferida(&mut tx, cliente.id)
                 .await?
                 .ok_or_else(|| {
                     ErrorNucleo::validacion(
@@ -166,6 +206,8 @@ impl ServicioMarketplace {
         let articulos = ::catalogo::interfaz::articulos(&mut tx, &ids).await?;
         let mut origenes = Vec::with_capacity(lineas.len());
         let mut necesidades = Vec::new();
+        // Unidades que hay que reservar en el almacén: (artículo, cantidad, nombre).
+        let mut por_reservar: Vec<(u64, u32, String)> = Vec::new();
         // Unidades que hay que recoger en cada proveedor (vendedor), en orden de aparición.
         let mut por_proveedor: Vec<(u64, u32)> = Vec::new();
         for (i, l) in lineas.iter().enumerate() {
@@ -208,6 +250,7 @@ impl ServicioMarketplace {
                     ));
                 }
                 necesidades.push((u64::from(l.cantidad), por_almacen));
+                por_reservar.push((articulo.id, l.cantidad, articulo.nombre.clone()));
             }
         }
         let origen = dominio::origen_de_la_orden(origenes);
@@ -269,6 +312,28 @@ impl ServicioMarketplace {
             actor.usuario_id,
         )
         .await?;
+
+        // Reserva de las unidades en el almacén [PROVISIONAL · PI-120, HU-19].
+        for (articulo_id, cantidad, nombre) in &por_reservar {
+            almacen::interfaz::reservar_para_pedido(
+                &mut tx,
+                &almacen::interfaz::ReservaPedido {
+                    articulo_id: *articulo_id,
+                    cantidad: *cantidad,
+                    pedido_id: pedido.id,
+                    almacen_preferido: almacen_id,
+                    usuario_id: Some(actor.usuario_id),
+                },
+            )
+            .await
+            .map_err(|e| match e {
+                ErrorNucleo::Conflicto(_) => ErrorNucleo::validacion(
+                    "lineas",
+                    format!("ya no quedan unidades suficientes de «{nombre}»"),
+                ),
+                otro => otro,
+            })?;
+        }
 
         // 2. Orden de envío de Logística (RL2 §4).
         let direccion = terceros_if::direccion(&mut tx, direccion_id)
@@ -386,6 +451,9 @@ impl ServicioMarketplace {
                     "total_cent": pedido.importes.total,
                     "moneda": pedido.moneda,
                     "pago": "ficticio",
+                    "direccion_entrega_id": direccion_id,
+                    "direccion_nueva": datos.direccion_nueva.is_some(),
+                    "unidades_reservadas": por_reservar.iter().map(|(a, c, _)| json!({ "articulo_id": a, "cantidad": c })).collect::<Vec<_>>(),
                     "factura_codigo": cobro.factura.codigo,
                 })),
         )
@@ -400,6 +468,35 @@ impl ServicioMarketplace {
             moneda: pedido.moneda,
             plazo_entrega,
         })
+    }
+
+    /// Direcciones guardadas del cliente que ha iniciado sesión, la predeterminada primero
+    /// (permiso `marketplace.comprar`; RF-142). Vacía si su cuenta no tiene ficha de cliente.
+    pub async fn mis_direcciones(&self, actor: &Sujeto) -> Resultado<Vec<MiDireccion>> {
+        let mut conexion = self.pool.acquire().await?;
+        let matriz = interfaz::matriz_vigente(&mut conexion).await?;
+        if !matriz.puede(actor, permiso::COMPRAR, None) {
+            return Err(prohibido(permiso::COMPRAR));
+        }
+        let Some(cliente) =
+            terceros_if::cliente_de_usuario(&mut conexion, actor.usuario_id).await?
+        else {
+            return Ok(Vec::new());
+        };
+        let preferida =
+            terceros_if::direccion_de_envio_preferida(&mut conexion, cliente.id).await?;
+        let mut lista: Vec<MiDireccion> =
+            terceros_if::direcciones_de_cliente(&mut conexion, cliente.id)
+                .await?
+                .into_iter()
+                .map(|d| MiDireccion {
+                    id: d.id,
+                    predeterminada: Some(d.id) == preferida,
+                    direccion: d.direccion,
+                })
+                .collect();
+        lista.sort_by_key(|d| !d.predeterminada);
+        Ok(lista)
     }
 
     /// Lista las compras del cliente que ha iniciado sesión, de la más reciente a la más
