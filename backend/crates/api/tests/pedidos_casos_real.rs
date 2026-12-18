@@ -374,6 +374,7 @@ async fn orden_de_envio(e: &Entorno, pedido: &Value, usuario_id: u64) -> envios_
             plazo_entrega: Utc::now().date_naive() + Days::new(3),
             peso_g: Some(2000),
             recogidas: &recogidas,
+            punto_recogida: None,
         },
         usuario_id,
     )

@@ -105,16 +105,32 @@ fn rutas_montadas() -> BTreeSet<String> {
         else {
             continue;
         };
-        let Some(modulo) = trozo
+        // El módulo sale de `crate::<modulo>::` dentro de la misma llamada o, si se pasa una
+        // variable (`.nest("/docs", docs)`), del propio prefijo.
+        let sentencia = trozo.split(';').next().unwrap_or_default();
+        let modulo = sentencia
             .split("crate::")
             .nth(1)
             .and_then(|r| r.split("::").next())
-        else {
-            continue;
-        };
+            .map(str::to_string)
+            .unwrap_or_else(|| prefijo.trim_start_matches('/').replace('-', "_"));
         let mut ficheros = vec![format!("{src}/{modulo}.rs")];
         if let Ok(dir) = std::fs::read_dir(format!("{src}/{modulo}")) {
             ficheros.extend(dir.flatten().map(|f| f.path().display().to_string()));
+        }
+        // Rutas del mismo prefijo repartidas en otros ficheros (`envios_directos.rs`,
+        // `docs_zonas.rs`…), que se juntan con `merge`.
+        if let Ok(dir) = std::fs::read_dir(src) {
+            ficheros.extend(
+                dir.flatten()
+                    .map(|f| f.path())
+                    .filter(|f| {
+                        f.file_name()
+                            .and_then(|n| n.to_str())
+                            .is_some_and(|n| n.starts_with(&format!("{modulo}_")))
+                    })
+                    .map(|f| f.display().to_string()),
+            );
         }
         for fichero in ficheros {
             for r in rutas_de(&leer(&fichero)) {

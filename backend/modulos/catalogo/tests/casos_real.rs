@@ -559,7 +559,8 @@ async fn rn22_el_pedido_conserva_el_precio_y_el_impuesto_copiados() {
             )
             .await
             .expect("alta del cliente");
-        let pedidos = ServicioPedidos::new(pool.clone());
+        let pedidos =
+            ServicioPedidos::new(pool.clone(), nucleo::eventos::BusEventos::new(8), false);
         let (pedido, _) = pedidos
             .crear_pedido(
                 actor,
