@@ -10707,6 +10707,558 @@
         }
       }
     },
+    "/api/v1/envios/tarifas": {
+      "get": {
+        "tags": [
+          "envios"
+        ],
+        "summary": "Tramos de tarifa de envío (permiso `envios.tarifas_gestionar`; RF-24, PI-15).",
+        "operationId": "listar_tarifas",
+        "parameters": [
+          {
+            "name": "vigentes",
+            "in": "query",
+            "description": "Solo las vigentes hoy o más adelante. Por defecto, `true`.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tramos de tarifa",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TramoTarifaApi"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Parámetros con formato no válido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "envios"
+        ],
+        "summary": "Da de alta un tramo de tarifa (permiso `envios.tarifas_gestionar`; RF-24). No puede solaparse\ncon otro vigente del mismo tipo y modalidad.",
+        "operationId": "crear_tarifa",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionTramo"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Tramo creado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TramoTarifaApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Se solapa con un tramo vigente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos; `campo` dice cuál",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/envios/tarifas/{id}/cierre": {
+      "post": {
+        "tags": [
+          "envios"
+        ],
+        "summary": "Cierra un tramo de tarifa: deja de valer después de la fecha (permiso\n`envios.tarifas_gestionar`). Los tramos no se borran (RNF-08).",
+        "operationId": "cerrar_tarifa",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador del tramo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionCierreTarifa"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Tramo cerrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TramoTarifaApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya está cerrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Fecha no válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/envios/tipos-paquete": {
+      "get": {
+        "tags": [
+          "envios"
+        ],
+        "summary": "Tipos de paquete. Es pública: se usa para cotizar un envío sin sesión (RF-23).",
+        "operationId": "listar_tipos_paquete",
+        "parameters": [
+          {
+            "name": "con_bajas",
+            "in": "query",
+            "description": "Incluir también los de baja. Por defecto, `false`.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tipos de paquete",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TipoPaqueteApi"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Parámetros con formato no válido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "envios"
+        ],
+        "summary": "Da de alta un tipo de paquete (permiso `envios.tarifas_gestionar`; RF-23, PI-15).",
+        "operationId": "crear_tipo_paquete",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionTipoPaquete"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Tipo creado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TipoPaqueteApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya existe ese código",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos; `campo` dice cuál",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/envios/tipos-paquete/{codigo}/baja": {
+      "post": {
+        "tags": [
+          "envios"
+        ],
+        "summary": "Da de baja un tipo de paquete con su motivo (permiso `envios.tarifas_gestionar`; PI-98).",
+        "operationId": "dar_baja_tipo_paquete",
+        "parameters": [
+          {
+            "name": "codigo",
+            "in": "path",
+            "description": "Código del tipo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionBajaTipoPaquete"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Tipo de baja",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TipoPaqueteApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya estaba de baja",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Falta el motivo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/envios/tipos-paquete/{codigo}/reactivacion": {
+      "post": {
+        "tags": [
+          "envios"
+        ],
+        "summary": "Reactiva un tipo de paquete dado de baja (permiso `envios.tarifas_gestionar`; PI-98).",
+        "operationId": "reactivar_tipo_paquete",
+        "parameters": [
+          {
+            "name": "codigo",
+            "in": "path",
+            "description": "Código del tipo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tipo de alta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TipoPaqueteApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya estaba de alta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/eventos": {
       "get": {
         "tags": [
@@ -32179,6 +32731,19 @@
           }
         }
       },
+      "PeticionBajaTipoPaquete": {
+        "type": "object",
+        "description": "Baja de un tipo de paquete.",
+        "required": [
+          "motivo"
+        ],
+        "properties": {
+          "motivo": {
+            "type": "string",
+            "example": "Ya no se ofrece"
+          }
+        }
+      },
       "PeticionBorrador": {
         "type": "object",
         "description": "Contenido de un borrador. Todo puede ir vacío; los destinatarios se comprueban al enviarlo.",
@@ -32310,6 +32875,19 @@
               "null"
             ],
             "format": "int32"
+          }
+        }
+      },
+      "PeticionCierreTarifa": {
+        "type": "object",
+        "description": "Cierre de un tramo.",
+        "properties": {
+          "vigente_hasta": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Último día en que vale (AAAA-MM-DD); por defecto, hoy."
           }
         }
       },
@@ -34882,6 +35460,105 @@
           }
         }
       },
+      "PeticionTipoPaquete": {
+        "type": "object",
+        "description": "Tipo de paquete nuevo.",
+        "required": [
+          "codigo",
+          "nombre"
+        ],
+        "properties": {
+          "alto_max_mm": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "ancho_max_mm": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "codigo": {
+            "type": "string",
+            "example": "PAQ_XL"
+          },
+          "largo_max_mm": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "nombre": {
+            "type": "string",
+            "example": "Paquete extragrande"
+          },
+          "peso_max_g": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "example": 40000,
+            "minimum": 0
+          }
+        }
+      },
+      "PeticionTramo": {
+        "type": "object",
+        "description": "Tramo nuevo.",
+        "required": [
+          "tipo_paquete",
+          "modalidad",
+          "peso_desde_g",
+          "precio_cent"
+        ],
+        "properties": {
+          "modalidad": {
+            "type": "string",
+            "example": "domicilio"
+          },
+          "peso_desde_g": {
+            "type": "integer",
+            "format": "int32",
+            "example": 0,
+            "minimum": 0
+          },
+          "peso_hasta_g": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "example": 2000,
+            "minimum": 0
+          },
+          "precio_cent": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Sin impuestos, en céntimos de euro.",
+            "example": 595
+          },
+          "tipo_paquete": {
+            "type": "string",
+            "example": "PAQ_PEQ"
+          },
+          "vigente_desde": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "AAAA-MM-DD; por defecto, hoy. No puede ser anterior a hoy."
+          }
+        }
+      },
       "PeticionUmbral": {
         "type": "object",
         "description": "Umbral de existencias bajas de un artículo.",
@@ -36740,6 +37417,68 @@
           "devolucion"
         ]
       },
+      "TipoPaqueteApi": {
+        "type": "object",
+        "description": "Tipo de paquete por tamaño y peso (RF-23).",
+        "required": [
+          "codigo",
+          "nombre",
+          "estado"
+        ],
+        "properties": {
+          "alto_max_mm": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "ancho_max_mm": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "codigo": {
+            "type": "string",
+            "example": "PAQ_PEQ"
+          },
+          "estado": {
+            "type": "string",
+            "description": "`alta` o `baja`."
+          },
+          "largo_max_mm": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "motivo_baja": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nombre": {
+            "type": "string",
+            "example": "Paquete pequeño"
+          },
+          "peso_max_g": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Peso máximo en gramos; `null` sin límite.",
+            "minimum": 0
+          }
+        }
+      },
       "TipoSesionApi": {
         "type": "string",
         "description": "Clase de sesión que se pide al entrar.",
@@ -36798,6 +37537,65 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          }
+        }
+      },
+      "TramoTarifaApi": {
+        "type": "object",
+        "description": "Tramo de tarifa de envío.",
+        "required": [
+          "id",
+          "tipo_paquete",
+          "tipo_paquete_nombre",
+          "modalidad",
+          "peso_desde_g",
+          "precio",
+          "vigente_desde"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "modalidad": {
+            "type": "string",
+            "description": "`domicilio`, `punto_recogida` o `devolucion`."
+          },
+          "peso_desde_g": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Desde este peso (sin incluir, salvo el 0), en gramos.",
+            "minimum": 0
+          },
+          "peso_hasta_g": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Hasta este peso (incluido), en gramos; `null` sin límite.",
+            "minimum": 0
+          },
+          "precio": {
+            "$ref": "#/components/schemas/ImporteApi",
+            "description": "Precio sin impuestos."
+          },
+          "tipo_paquete": {
+            "type": "string",
+            "example": "PAQ_PEQ"
+          },
+          "tipo_paquete_nombre": {
+            "type": "string"
+          },
+          "vigente_desde": {
+            "type": "string",
+            "description": "AAAA-MM-DD."
+          },
+          "vigente_hasta": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "AAAA-MM-DD; `null` mientras siga vigente."
           }
         }
       },
