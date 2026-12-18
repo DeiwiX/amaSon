@@ -11389,7 +11389,7 @@
           {
             "name": "estado_pago",
             "in": "query",
-            "description": "`pendiente`, `parcial`, `pagada`, `vencida` o `anulada`.",
+            "description": "`pendiente`, `parcial`, `pagada`, `vencida`, `reembolsada` o `anulada`.",
             "required": false,
             "schema": {
               "type": "string"
@@ -12411,7 +12411,7 @@
         "tags": [
           "facturacion"
         ],
-        "summary": "Reembolsa todo o parte de un cobro (permiso `facturacion.pagos_registrar`).",
+        "summary": "Reembolsa todo o parte de un cobro (permiso `facturacion.pagos_registrar`). Si con él la\nfactura del cobro queda devuelta entera, pasa a `reembolsada`; si no, se emite una\nrectificativa por lo reembolsado (PI-104, [PROVISIONAL · PI-112]).",
         "operationId": "reembolsar",
         "parameters": [
           {
@@ -12440,7 +12440,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Creado"
+                  "$ref": "#/components/schemas/ReembolsoApi"
                 }
               }
             }
@@ -28173,6 +28173,7 @@
           "total",
           "cobrado",
           "pendiente",
+          "reembolsado",
           "estado_pago",
           "origen"
         ],
@@ -28200,7 +28201,7 @@
           },
           "estado_pago": {
             "type": "string",
-            "description": "`pendiente`, `parcial`, `pagada`, `vencida` o `anulada`."
+            "description": "`pendiente`, `parcial`, `pagada`, `vencida`, `reembolsada` o `anulada`."
           },
           "fecha_emision": {
             "type": "string"
@@ -28250,6 +28251,10 @@
               "string",
               "null"
             ]
+          },
+          "reembolsado": {
+            "$ref": "#/components/schemas/ImporteApi",
+            "description": "Lo devuelto al cliente de los cobros de la factura."
           },
           "serie": {
             "type": "string",
@@ -28391,7 +28396,8 @@
           "factura",
           "lineas",
           "albaranes",
-          "cobros"
+          "cobros",
+          "rectificativas_parciales"
         ],
         "properties": {
           "albaranes": {
@@ -28436,12 +28442,19 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/ReferenciaApi",
-                "description": "Rectificativa que la anula, si la tiene."
+                "description": "Rectificativa que la anula entera, si la tiene."
               },
               {
                 "type": "null"
               }
             ]
+          },
+          "rectificativas_parciales": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RectificativaApi"
+            },
+            "description": "Rectificativas de sus reembolsos parciales, por orden de emisión."
           }
         }
       },
@@ -35693,6 +35706,67 @@
           "desde_almacen_a_punto",
           "desde_vendedor_a_punto"
         ]
+      },
+      "RectificativaApi": {
+        "type": "object",
+        "description": "Rectificativa de un reembolso parcial (total negativo).",
+        "required": [
+          "id",
+          "codigo",
+          "total"
+        ],
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "example": "R2026-000004"
+          },
+          "id": {
+            "type": "string"
+          },
+          "total": {
+            "$ref": "#/components/schemas/ImporteApi"
+          }
+        }
+      },
+      "ReembolsoApi": {
+        "type": "object",
+        "description": "Reembolso registrado y su efecto en la factura del cobro (decisión del 18 dic 2026, PI-104).",
+        "required": [
+          "id",
+          "factura_reembolsada"
+        ],
+        "properties": {
+          "factura": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ReferenciaApi",
+                "description": "Factura del cobro, si el cobro está aplicado a una sola factura ordinaria."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "factura_reembolsada": {
+            "type": "boolean",
+            "description": "Con este reembolso la factura queda devuelta entera: su estado pasa a `reembolsada`."
+          },
+          "id": {
+            "type": "string",
+            "description": "Identificador del reembolso."
+          },
+          "rectificativa": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FacturaEmitidaApi",
+                "description": "Rectificativa emitida por un reembolso parcial."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
       },
       "ReferenciaApi": {
         "type": "object",

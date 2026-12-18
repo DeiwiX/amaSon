@@ -174,6 +174,38 @@ pub async fn factura_de_pedido(
         .await?)
 }
 
+/// Rectificativas de una factura, por orden de emisión: la que la anula entera o las de sus
+/// reembolsos parciales.
+pub async fn rectificativas_de(
+    conexion: &mut MySqlConnection,
+    factura_id: u64,
+) -> Resultado<Vec<FilaFactura>> {
+    let mut consulta = QueryBuilder::new(SELECT_FACTURA);
+    consulta
+        .push(" WHERE rectifica_id = ")
+        .push_bind(factura_id)
+        .push(" ORDER BY id");
+    Ok(consulta
+        .build_query_as::<FilaFactura>()
+        .fetch_all(conexion)
+        .await?)
+}
+
+/// Facturas a las que se aplicó un cobro.
+pub async fn facturas_de_cobro(
+    conexion: &mut MySqlConnection,
+    pago_id: u64,
+) -> Resultado<Vec<u64>> {
+    let filas: Vec<(u64,)> = sqlx::query_as(
+        "SELECT DISTINCT factura_id FROM facturacion_pago_aplicacion WHERE pago_id = ? \
+         ORDER BY factura_id",
+    )
+    .bind(pago_id)
+    .fetch_all(conexion)
+    .await?;
+    Ok(filas.into_iter().map(|f| f.0).collect())
+}
+
 /// Rectificativa de una factura, si la tiene.
 pub async fn rectificativa_de(
     conexion: &mut MySqlConnection,
@@ -197,7 +229,9 @@ pub struct FilaFacturaSaldo {
     pub factura: FilaFactura,
     pub cobrado_cent: i64,
     pub pendiente_cent: i64,
-    /// `pendiente`, `parcial`, `pagada`, `vencida` o `anulada`.
+    /// Lo reembolsado de los cobros de la factura (decisión del 18 dic 2026).
+    pub reembolsado_cent: i64,
+    /// `pendiente`, `parcial`, `pagada`, `vencida`, `reembolsada` o `anulada`.
     pub estado_pago: String,
 }
 
@@ -207,6 +241,7 @@ const SELECT_FACTURA_SALDO: &str = "SELECT f.id, f.serie, f.numero, f.cliente_id
      CAST(f.origen AS CHAR) AS origen, f.rectifica_id, f.emitida_por, f.creado_en, \
      CAST(COALESCE(s.cobrado_cent, 0) AS SIGNED) AS cobrado_cent, \
      CAST(COALESCE(s.pendiente_cent, f.total_cent) AS SIGNED) AS pendiente_cent, \
+     CAST(COALESCE(s.reembolsado_cent, 0) AS SIGNED) AS reembolsado_cent, \
      CAST(COALESCE(s.estado_pago, 'pendiente') AS CHAR) AS estado_pago \
      FROM facturacion_factura f LEFT JOIN facturacion_v_saldo s ON s.factura_id = f.id";
 
@@ -758,7 +793,7 @@ pub async fn reembolsado_de(conexion: &mut MySqlConnection, pago_id: u64) -> Res
     Ok(total)
 }
 
-/// Pagos aplicados a una factura.
+/// Pagos aplicados a una factura y los reembolsos de esos cobros.
 pub async fn pagos_de_factura(
     conexion: &mut MySqlConnection,
     factura_id: u64,
@@ -767,7 +802,9 @@ pub async fn pagos_de_factura(
     consulta
         .push(" WHERE id IN (SELECT pago_id FROM facturacion_pago_aplicacion WHERE factura_id = ")
         .push_bind(factura_id)
-        .push(") ORDER BY momento, id");
+        .push(") OR (tipo = 'reembolso' AND pago_original_id IN (SELECT pago_id FROM facturacion_pago_aplicacion WHERE factura_id = ")
+        .push_bind(factura_id)
+        .push(")) ORDER BY momento, id");
     Ok(consulta
         .build_query_as::<FilaPago>()
         .fetch_all(conexion)

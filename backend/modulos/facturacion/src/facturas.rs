@@ -1,7 +1,8 @@
 //! Facturas (RF-07, RF-85, RF-122, RF-123; RN-22, RN-23; PI-66, PI-101, PI-102, PI-104).
 //!
 //! - Consultan quienes tienen `facturacion.facturas_ver`, con el saldo de cada factura: lo
-//!   cobrado, lo pendiente y su estado de cobro (pendiente, parcial, pagada o vencida, PI-104).
+//!   cobrado, lo pendiente y su estado de cobro (pendiente, parcial, pagada, vencida o
+//!   reembolsada, PI-104).
 //! - La factura se emite sola al pagar (ver [`crate::emision`]) o, a los clientes con pagos
 //!   acumulados, al cerrar su periodo ([`crate::cierre`]). Quien tiene
 //!   `facturacion.facturas_emitir` puede además facturar a mano unos albaranes pendientes, por
@@ -54,7 +55,9 @@ pub struct Factura {
     pub total_cent: i64,
     pub cobrado_cent: i64,
     pub pendiente_cent: i64,
-    /// `pendiente`, `parcial`, `pagada`, `vencida` o `anulada`.
+    /// Lo devuelto al cliente de los cobros de la factura.
+    pub reembolsado_cent: i64,
+    /// `pendiente`, `parcial`, `pagada`, `vencida`, `reembolsada` o `anulada`.
     pub estado_pago: String,
     /// `manual`, `automatica` o `solicitud_cliente`.
     pub origen: String,
@@ -94,8 +97,11 @@ pub struct FacturaDetalle {
     /// Códigos de los albaranes que apuntan a ella.
     pub albaranes: Vec<(u64, String)>,
     pub cobros: Vec<CobroDeFactura>,
-    /// Rectificativa que la anula, si la tiene: (id, código).
+    /// Rectificativa que la anula entera, si la tiene: (id, código).
     pub rectificada_por: Option<(u64, String)>,
+    /// Rectificativas de sus reembolsos parciales (decisión del 18 dic 2026): (id, código,
+    /// total en céntimos, negativo).
+    pub rectificativas_parciales: Vec<(u64, String, i64)>,
     /// Factura que rectifica, si es rectificativa: (id, código).
     pub rectifica: Option<(u64, String)>,
 }
@@ -147,10 +153,10 @@ fn tipo_a_letra(tipo: &str) -> Resultado<&'static str> {
 
 fn estado_pago(t: &str) -> Resultado<&str> {
     match t.trim() {
-        e @ ("pendiente" | "parcial" | "pagada" | "vencida" | "anulada") => Ok(e),
+        e @ ("pendiente" | "parcial" | "pagada" | "vencida" | "reembolsada" | "anulada") => Ok(e),
         _ => Err(ErrorNucleo::validacion(
             "estado_pago",
-            "debe ser pendiente, parcial, pagada, vencida o anulada",
+            "debe ser pendiente, parcial, pagada, vencida, reembolsada o anulada",
         )),
     }
 }
@@ -192,6 +198,7 @@ pub(crate) async fn con_clientes(
                 total_cent: f.total_cent,
                 cobrado_cent: s.cobrado_cent,
                 pendiente_cent: s.pendiente_cent,
+                reembolsado_cent: s.reembolsado_cent,
                 estado_pago: s.estado_pago,
                 origen: f.origen,
                 rectifica_id: f.rectifica_id,
@@ -279,9 +286,26 @@ pub(crate) async fn detalle(
             modalidad: p.modalidad,
         })
         .collect();
-    let rectificada_por = repo::rectificativa_de(conexion, id)
+    // La que anula la factura entera la emite «Rectificar» (total opuesto); las demás son de
+    // reembolsos parciales.
+    let total_original = factura.total_cent;
+    let (enteras, parciales): (Vec<_>, Vec<_>) = repo::rectificativas_de(conexion, id)
         .await?
+        .into_iter()
+        .partition(|r| r.total_cent == -total_original);
+    let rectificada_por = enteras
+        .first()
         .map(|r| (r.id, dominio::codigo_factura(&r.serie, r.numero)));
+    let rectificativas_parciales = parciales
+        .into_iter()
+        .map(|r| {
+            (
+                r.id,
+                dominio::codigo_factura(&r.serie, r.numero),
+                r.total_cent,
+            )
+        })
+        .collect();
     let rectifica = match rectifica_id {
         Some(o) => repo::factura_por_id(conexion, o, false)
             .await?
@@ -301,6 +325,7 @@ pub(crate) async fn detalle(
         albaranes: albaranes.into_iter().map(|a| (a.id, a.codigo)).collect(),
         cobros,
         rectificada_por,
+        rectificativas_parciales,
         rectifica,
     })
 }
@@ -473,6 +498,8 @@ impl ServicioFacturacion {
         if original.estado != "emitida" {
             return Err(ErrorNucleo::Conflicto("la factura no está emitida".into()));
         }
+        // Tampoco se anula entera si ya tiene rectificativas de reembolsos parciales: se
+        // rectificaría dos veces lo mismo.
         if let Some(r) = repo::rectificativa_de(&mut tx, id).await? {
             return Err(ErrorNucleo::Conflicto(format!(
                 "la factura ya está rectificada por la {}",
