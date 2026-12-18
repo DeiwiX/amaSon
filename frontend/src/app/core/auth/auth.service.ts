@@ -39,6 +39,8 @@ export class AuthService {
 
   readonly user = this.currentUser.asReadonly();
   readonly activeModules = this.modules.asReadonly();
+  /** Módulos que responde el simulado del navegador; vacío con el servidor real. */
+  readonly simulatedModules = this.simulated.asReadonly();
   readonly isAuthenticated = computed(() => this.currentUser() !== null);
 
   login(request: LoginRequest): Observable<User> {
@@ -142,9 +144,15 @@ export class AuthService {
     return (this.hasPermission('pedidos.pedidos_ver') || this.hasPermission('pedidos.mis_pedidos_ver')) && this.isModuleActive('pedidos');
   }
 
-  /** «Mi reparto»: el repartidor registra sus entregas (DNI y firma) si el servidor tiene el módulo. */
+  /**
+   * «Mi reparto» y «Escanear bultos»: el repartidor registra sus entregas (DNI y firma) y lee los bultos.
+   * [PROVISIONAL · PR 8 del plan de reparto, ADR-0023] Estas dos pantallas piden rutas que solo tiene
+   * el simulado (/reparto/ruta, /reparto/mi-ruta, /reparto/lecturas…); el servidor real tiene otras
+   * (/reparto/mis-rutas, /reparto/paradas/{id}/intentos). Hasta adaptarlas, solo se ofrecen con el
+   * reparto simulado, para no enseñar «no encontrado: ruta».
+   */
   canUseReparto(): boolean {
-    return this.hasPermission('reparto.mis_entregas_registrar') && this.isModuleActive('reparto');
+    return this.hasPermission('reparto.mis_entregas_registrar') && this.isModuleSimulated('reparto');
   }
 
   /** «Mi ficha»: datos, horario y vacaciones del propio empleado, si el servidor tiene el módulo rrhh. */
@@ -165,14 +173,15 @@ export class AuthService {
     return this.hasPermission('puntos.mi_punto_gestionar') && !this.hasPermission('puntos.puntos_ver') && this.isModuleActive('puntos');
   }
 
-  /** Pantalla de inicio: contraseña pendiente, «Mi reparto» para el repartidor, «Mi punto» para el comercio, correo, y si no su panel. */
+  /**
+   * Pantalla de inicio al entrar: «Mi panel» para todos (lo pidió el usuario el 18 dic), salvo que
+   * tenga que cambiar la contraseña. Si se entra desde otra pantalla (p. ej. el carrito del
+   * Marketplace), el login vuelve allí con `returnUrl` y esto no se usa.
+   */
   homeUrl(): string {
     const user = this.currentUser();
     if (!user) return '/paquete';
-    if (user.mustChangePassword) return '/cambiar-contrasena';
-    if (this.canUseReparto()) return '/reparto';
-    if (this.canUseMiPunto()) return '/mi-punto';
-    return this.canUseMail() ? '/correo' : '/panel';
+    return user.mustChangePassword ? '/cambiar-contrasena' : '/panel';
   }
 
   /** Borra la sesión local sin llamar al servidor (p. ej. cuando el servidor responde 401). */

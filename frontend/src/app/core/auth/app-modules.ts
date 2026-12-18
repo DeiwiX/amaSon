@@ -37,6 +37,11 @@ export interface AppModule {
    * de otra que ya ve completa (p. ej. «Mis documentos» frente a «Documentos»). Solo afecta a menú y panel.
    */
   hiddenWith?: string[];
+  /**
+   * [PROVISIONAL] La pantalla solo funciona con el módulo simulado (desarrollo y demo): con el servidor
+   * real pediría rutas que no tiene. No se enseña hasta que se adapte al servidor.
+   */
+  soloSimulado?: boolean;
   /** Código del módulo del backend que la sirve (GET /api/v1/modulos). */
   backendModule: string;
   group: 'operaciones' | 'gestion' | 'administracion';
@@ -46,8 +51,10 @@ export interface AppModule {
 
 export const APP_MODULES: AppModule[] = [
   { id: 'ordenes-envio', title: 'Envíos', icon: 'truck', permission: 'envios.ordenes_ver', backendModule: 'envios', group: 'operaciones', route: '/logistica/ordenes' },
-  { id: 'rutas', title: 'Rutas', icon: 'route', permission: 'reparto.rutas_ver', alsoWith: ['reparto.mis_rutas_ver'], backendModule: 'reparto', group: 'operaciones' },
-  { id: 'escaneo', title: 'Escanear bultos', icon: 'box', permission: 'reparto.mis_entregas_registrar', backendModule: 'reparto', group: 'operaciones', route: '/reparto/escanear' },
+  // «Rutas» (reparto.rutas_ver) no sale hasta que tenga pantalla (PR 7 del plan de reparto, ADR-0023):
+  // sin ella llevaba a «Mi panel». Los repartidores tienen «Mi reparto».
+  // [PROVISIONAL · PR 8 del plan de reparto] El escaneo usa /reparto/mi-ruta y /reparto/lecturas, que el servidor aún no tiene.
+  { id: 'escaneo', title: 'Escanear bultos', icon: 'box', permission: 'reparto.mis_entregas_registrar', soloSimulado: true, backendModule: 'reparto', group: 'operaciones', route: '/reparto/escanear' },
   { id: 'flota', title: 'Flota', icon: 'van', permission: 'flota.vehiculos_ver', backendModule: 'flota', group: 'operaciones', route: '/flota' },
   { id: 'puntos', title: 'Puntos de recogida', icon: 'pin', permission: 'puntos.puntos_ver', backendModule: 'puntos', group: 'operaciones', route: '/puntos' },
   { id: 'stock', title: 'Almacén', icon: 'stock', permission: 'almacen.existencias_ver', backendModule: 'almacen', group: 'operaciones', route: '/almacen' },
@@ -84,11 +91,20 @@ export function permittedModules(user: User | null): AppModule[] {
 }
 
 /**
- * Opciones que se enseñan: con permiso y con su módulo activo en el servidor (GET /modulos).
- * Si no se sabe qué módulos hay (`active` null), no se oculta ninguna por eso.
+ * Opciones que existen en este servidor: su módulo está activo (GET /modulos) y, si la pantalla solo
+ * funciona con el simulado, ese módulo es el simulado. Si no se sabe qué módulos hay (`active` null),
+ * no se oculta ninguna por estar inactiva.
  */
-export function visibleModules(user: User | null, active: readonly string[] | null = null): AppModule[] {
-  return permittedModules(user).filter((m) => active === null || active.includes(m.backendModule));
+export function availableModules(active: readonly string[] | null = null, simulated: readonly string[] = []): AppModule[] {
+  return APP_MODULES.filter(
+    (m) => (active === null || active.includes(m.backendModule)) && (!m.soloSimulado || simulated.includes(m.backendModule)),
+  );
+}
+
+/** Opciones que se enseñan: con permiso y disponibles en este servidor ({@link availableModules}). */
+export function visibleModules(user: User | null, active: readonly string[] | null = null, simulated: readonly string[] = []): AppModule[] {
+  const available = new Set(availableModules(active, simulated));
+  return permittedModules(user).filter((m) => available.has(m));
 }
 
 /** Usuario del listado, ya traducido para la pantalla. */
