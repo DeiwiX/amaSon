@@ -1028,3 +1028,219 @@ mod pruebas {
         );
     }
 }
+
+/// Casos del plan de pruebas, bloque de Kenneth (T-ENV-A).
+#[cfg(test)]
+mod casos_qa {
+    use super::*;
+    use EstadoOrden::*;
+
+    // T-ENV-A01 · RF-20, PI-12, ADR-0023
+    #[test]
+    fn pi12_cada_recorrido_admite_sus_transiciones() {
+        for r in Recorrido::TODOS {
+            let pasos = r.pasos();
+            // Avanza de uno en uno y no se salta pasos.
+            for par in pasos.windows(2) {
+                assert!(
+                    r.permite(par[0], par[1]),
+                    "{r:?}: {:?} → {:?}",
+                    par[0],
+                    par[1]
+                );
+            }
+            for (i, desde) in pasos.iter().enumerate() {
+                for hasta in pasos.iter().skip(i + 2) {
+                    assert!(
+                        !r.permite(*desde, *hasta),
+                        "{r:?}: salto {desde:?} → {hasta:?}"
+                    );
+                }
+                // No se vuelve atrás sin pasar por una incidencia.
+                for hasta in pasos.iter().take(i) {
+                    assert!(
+                        !r.permite(*desde, *hasta),
+                        "{r:?}: atrás {desde:?} → {hasta:?}"
+                    );
+                }
+            }
+            // Desde una incidencia se vuelve a cualquier paso intermedio, ni al primero ni al último.
+            let intermedios = &pasos[1..pasos.len() - 1];
+            for e in intermedios {
+                assert!(r.permite(Incidencia, *e), "{r:?}: incidencia → {e:?}");
+            }
+            assert!(!r.permite(Incidencia, pasos[0]));
+            assert!(!r.permite(Incidencia, r.ultimo()));
+            // Los estados finales no admiten cambios.
+            assert!(r.siguientes(r.ultimo()).is_empty(), "{r:?}");
+            assert!(r.siguientes(Cancelada).is_empty(), "{r:?}");
+            // Lo que se ofrece es exactamente lo que se permite, con el paso siguiente primero.
+            assert_eq!(r.siguientes(pasos[0]).first(), Some(&pasos[1]));
+        }
+        assert_eq!(Recorrido::DesdeAlmacen.ultimo(), Entregada);
+        assert_eq!(Recorrido::DesdeAlmacenAPunto.ultimo(), Entregada);
+        assert_eq!(Recorrido::Devolucion.ultimo(), Devuelta);
+    }
+
+    // T-ENV-A02 · RF-74, RF-82, RN-10
+    #[test]
+    fn rn10_una_orden_cancelada_no_puede_entregarse() {
+        let r = Recorrido::DesdeAlmacen;
+        // Una entrega se cancela también en reparto: la mercancía vuelve con la furgoneta.
+        assert!(r.permite(EnReparto, Cancelada));
+        assert!(r.permite(EnTransito, Cancelada));
+        assert!(cancelacion_durante_reparto(EnReparto));
+        assert!(!cancelacion_durante_reparto(EnPreparacion));
+        // Cancelada es final: ni se entrega ni se reabre.
+        for hasta in [Entregada, EnReparto, Incidencia, Recibida] {
+            assert!(!r.permite(Cancelada, hasta), "cancelada → {hasta:?}");
+        }
+        // Una devolución en camino al centro no se cancela.
+        assert!(!Recorrido::Devolucion.permite(EnTransito, Cancelada));
+        // Entregada ya no se cancela.
+        assert!(!r.permite(Entregada, Cancelada));
+    }
+
+    // T-ENV-A03 · RF-143, PI-120 · [PROPUESTA · RL2] [PROVISIONAL · PI-120]
+    #[test]
+    fn pi120_el_origen_determina_si_se_prepara_o_se_recoge() {
+        let almacen = Recorrido::de_orden(Origen::AlmacenPropio, false);
+        let vendedor = Recorrido::de_orden(Origen::Vendedor, false);
+        assert!(almacen.pasos().contains(&EnPreparacion));
+        assert!(!almacen.pasos().contains(&RecogidaPendiente));
+        assert!(vendedor.pasos().contains(&RecogidaPendiente));
+        assert!(!vendedor.pasos().contains(&EnPreparacion));
+        assert_eq!(
+            Recorrido::de_orden(Origen::Cliente, true),
+            Recorrido::Devolucion
+        );
+        assert_eq!(
+            Recorrido::de_tipo(TipoOrden::Directo, Origen::Cliente, false),
+            Recorrido::DesdeVendedor
+        );
+        // Almacén: hay que decir cuál y no se recoge fuera; vendedor: sin almacén y con recogida.
+        assert!(validar_origen(Origen::AlmacenPropio, Some(1)).is_ok());
+        assert!(validar_origen(Origen::AlmacenPropio, None).is_err());
+        assert!(validar_origen(Origen::Vendedor, Some(1)).is_err());
+        assert!(validar_origen(Origen::Vendedor, None).is_ok());
+        assert!(validar_origen(Origen::Cliente, None).is_err());
+        let recogida = DatosRecogida {
+            proveedor_id: None,
+            direccion: DireccionDestino {
+                destinatario: "Vendedor",
+                linea1: "Polígono 1",
+                linea2: None,
+                codigo_postal: "29590",
+                localidad: "Campanillas",
+                provincia: "Málaga",
+                pais: "ES",
+            },
+            telefono: None,
+            unidades: 1,
+        };
+        assert!(validar_recogidas(Origen::Vendedor, &[]).is_err());
+        assert!(validar_recogidas(Origen::AlmacenPropio, &[recogida]).is_err());
+        assert_eq!(
+            validar_recogidas(Origen::Vendedor, &[recogida])
+                .expect("recogida")
+                .len(),
+            1
+        );
+    }
+
+    // T-ENV-A06 · RF-21, RN-01
+    #[test]
+    fn rf21_el_peso_se_reparte_en_bultos_validos() {
+        let tipos = [
+            TipoPaquete {
+                id: 1,
+                peso_max_g: 2_000,
+            },
+            TipoPaquete {
+                id: 2,
+                peso_max_g: 10_000,
+            },
+            TipoPaquete {
+                id: 3,
+                peso_max_g: 30_000,
+            },
+        ];
+        // Justo en el límite: un bulto del tipo que lo admite.
+        assert_eq!(
+            repartir_en_paquetes(2_000, &tipos).expect("bultos"),
+            vec![(1, 2_000)]
+        );
+        assert_eq!(
+            repartir_en_paquetes(2_001, &tipos).expect("bultos"),
+            vec![(2, 2_001)]
+        );
+        // Más que el mayor: varios del mayor y el resto en el que le toque, sin perder peso.
+        let bultos = repartir_en_paquetes(65_000, &tipos).expect("bultos");
+        assert_eq!(bultos, vec![(3, 30_000), (3, 30_000), (2, 5_000)]);
+        assert_eq!(bultos.iter().map(|b| b.1).sum::<u32>(), 65_000);
+        assert!(
+            bultos
+                .iter()
+                .all(|(t, p)| tipos.iter().any(|x| x.id == *t && *p <= x.peso_max_g))
+        );
+        // Sin tipos utilizables, error.
+        assert!(repartir_en_paquetes(100, &[]).is_err());
+        assert!(
+            repartir_en_paquetes(
+                100,
+                &[TipoPaquete {
+                    id: 9,
+                    peso_max_g: 0
+                }]
+            )
+            .is_err()
+        );
+    }
+
+    // T-ENV-A07 · RF-25, PI-58
+    #[test]
+    fn rf25_una_incidencia_exige_una_nota_valida() {
+        assert!(validar_nota(None, Incidencia).is_err());
+        assert!(validar_nota(Some("   "), Incidencia).is_err());
+        assert_eq!(
+            validar_nota(Some("  Caja rota  "), Incidencia).expect("nota"),
+            Some("Caja rota".to_string())
+        );
+        assert_eq!(validar_nota(None, EnReparto).expect("sin nota"), None);
+        let larga = "x".repeat(MAXIMO_NOTA + 1);
+        assert!(validar_nota(Some(&larga), EnReparto).is_err());
+        let justa = "ñ".repeat(MAXIMO_NOTA);
+        assert!(
+            validar_nota(Some(&justa), Incidencia).is_ok(),
+            "cuenta caracteres, no bytes"
+        );
+    }
+
+    // T-ENV-A08 · RF-64, RN-02, PI-45, PI-48 · [PROVISIONAL · PI-112]
+    #[test]
+    fn rf64_la_recogida_valida_identidad_firma_y_custodia() {
+        let llegada = chrono::DateTime::parse_from_rfc3339("2026-12-14T10:00:00Z")
+            .expect("fecha")
+            .with_timezone(&chrono::Utc);
+        assert_eq!(
+            vence_custodia(llegada, 5),
+            llegada + chrono::Duration::days(5)
+        );
+        assert_eq!(
+            vence_custodia(llegada, 0),
+            llegada + chrono::Duration::days(i64::from(DIAS_CUSTODIA_DEFECTO))
+        );
+        assert!(documento_identidad_valido("12345678Z"));
+        assert!(documento_identidad_valido("X1234567L"));
+        assert!(!documento_identidad_valido("12345678A"), "letra de control");
+        assert!(!documento_identidad_valido("1234567Z"));
+        let firma = "data:image/png;base64,iVBORw0KGgo=";
+        let r = validar_recogida_en_punto(" Ana ", "x-1234567 l", firma).expect("recogida");
+        assert_eq!(r.documento, "X1234567L");
+        assert_eq!(r.nombre, "Ana");
+        assert!(validar_recogida_en_punto("", "12345678Z", firma).is_err());
+        assert!(validar_recogida_en_punto("Ana", "12345678Z", "").is_err());
+        let enorme = format!("data:image/png;base64,{}", "A".repeat(MAXIMO_FIRMA));
+        assert!(validar_recogida_en_punto("Ana", "12345678Z", &enorme).is_err());
+    }
+}

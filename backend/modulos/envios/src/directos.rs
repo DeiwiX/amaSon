@@ -759,3 +759,63 @@ mod pruebas {
         assert!(r.permite(Recibida, Cancelada));
     }
 }
+
+/// Casos del plan de pruebas, bloque de Kenneth (T-ENV-A04, A05).
+#[cfg(test)]
+mod casos_qa {
+    use super::*;
+
+    // T-ENV-A04 · RF-28 · [PROVISIONAL · PI-31] fórmula y calendario
+    #[test]
+    fn pi31_el_plazo_estimado_salta_el_fin_de_semana() {
+        assert_eq!(
+            dias_de_transporte("29001", "29590", "ES"),
+            2,
+            "misma provincia"
+        );
+        assert_eq!(
+            dias_de_transporte("28001", "29005", "ES"),
+            3,
+            "otra provincia"
+        );
+        assert_eq!(
+            dias_de_transporte("28001", "75001", "FR"),
+            5,
+            "fuera de España"
+        );
+        assert_eq!(
+            dias_de_transporte("28001", "28001", "es"),
+            2,
+            "país sin distinguir mayúsculas"
+        );
+        // Jueves 17 dic 2026 + 2 laborables: lunes 21; viernes + 1: lunes.
+        let jueves = NaiveDate::from_ymd_opt(2026, 12, 17).expect("fecha");
+        assert_eq!(
+            fecha_estimada(jueves, 2),
+            NaiveDate::from_ymd_opt(2026, 12, 21).expect("fecha")
+        );
+        let viernes = NaiveDate::from_ymd_opt(2026, 12, 18).expect("fecha");
+        assert_eq!(
+            fecha_estimada(viernes, 1),
+            NaiveDate::from_ymd_opt(2026, 12, 21).expect("fecha")
+        );
+        let sabado = NaiveDate::from_ymd_opt(2026, 12, 19).expect("fecha");
+        assert_eq!(
+            fecha_estimada(sabado, 1),
+            NaiveDate::from_ymd_opt(2026, 12, 21).expect("fecha")
+        );
+        assert_eq!(fecha_estimada(jueves, 0), jueves);
+    }
+
+    // T-ENV-A05 · RF-23, RF-24, PI-15
+    #[test]
+    fn rf24_valida_el_peso_frente_al_tipo() {
+        assert!(validar_peso(0, None).is_err());
+        assert_eq!(
+            validar_peso(2_000, Some(2_000)).expect("en el límite"),
+            2_000
+        );
+        assert!(validar_peso(2_001, Some(2_000)).is_err());
+        assert_eq!(validar_peso(50_000, None).expect("sin máximo"), 50_000);
+    }
+}
