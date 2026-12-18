@@ -1,5 +1,4 @@
 //! Catálogo HTTP de facturación. Datos ficticios, aislados por prefijo.
-//! QA-12 (T-FACT-A04): los reembolsos no se aplican al saldo ni aparecen en el detalle de la factura.
 //! T-FACT-D11 sigue [PROVISIONAL · PI-15] hasta que envíos ofrezca tarifas.
 
 mod qa_comun;
@@ -529,7 +528,6 @@ async fn rf124_cobra_parcial_y_total_sin_exceder_el_pendiente() {
 }
 
 #[tokio::test]
-#[ignore = "QA-12: el reembolso no cambia el estado de cobro ni consta en el detalle de la factura"]
 async fn rf85_la_factura_refleja_el_reembolso_del_cobro() {
     // T-FACT-A04
     probar(async |e| {
@@ -538,16 +536,58 @@ async fn rf85_la_factura_refleja_el_reembolso_del_cobro() {
         let factura = factura_pendiente(e, &raiz, &raiz, &cliente).await;
         let ficha = format!("{FACTURAS}/{}", id(&factura));
         let pago = cobrar(e, &raiz, &ficha, None).await;
-        let reembolso = reembolsar(e, &raiz, id(&pago), 2420).await;
-        let detalle = consultar(e, &raiz, &ficha).await;
-        assert_ne!(detalle["factura"]["estado_pago"], "pagada");
+        let pagada = consultar(e, &raiz, &ficha).await;
+        assert_eq!(pagada["factura"]["estado_pago"], "pagada");
+        assert_eq!(pagada["factura"]["cobrado"]["centimos"], 2420);
+
+        let primero = reembolsar(e, &raiz, id(&pago), 500).await;
+        let parcial = consultar(e, &raiz, &ficha).await;
+        assert_eq!(parcial["factura"]["estado_pago"], "parcial");
+        assert_eq!(parcial["factura"]["cobrado"]["centimos"], 1920);
+        assert_eq!(parcial["factura"]["pendiente"]["centimos"], 500);
         assert!(
-            detalle["cobros"]
+            parcial["cobros"]
                 .as_array()
                 .expect("lista en la respuesta")
                 .iter()
-                .any(|c| c["pago_id"] == id(&reembolso) && c["tipo"] == "reembolso")
+                .any(|c| {
+                    c["pago_id"] == id(&primero)
+                        && c["tipo"] == "reembolso"
+                        && c["importe"]["centimos"] == 500
+                })
         );
+
+        let r = pedir(
+            e,
+            Method::POST,
+            &format!("{PAGOS}/{}/reembolsos", id(&pago)),
+            &raiz,
+            Some(json!({ "motivo": "Devolución del resto", "importe_cent": 1920 })),
+        )
+        .await;
+        problema(&r, StatusCode::CONFLICT, "conflicto", None);
+        assert_eq!(consultar(e, &raiz, &ficha).await, parcial);
+
+        rectificar(e, &raiz, &ficha).await;
+        let rectificada = consultar(e, &raiz, &ficha).await;
+        assert_eq!(rectificada["factura"]["estado_pago"], "anulada");
+        assert_eq!(rectificada["factura"]["pendiente"]["centimos"], 0);
+        assert_eq!(rectificada["factura"]["cobrado"]["centimos"], 1920);
+
+        let segundo = reembolsar(e, &raiz, id(&pago), 1920).await;
+        let detalle = consultar(e, &raiz, &ficha).await;
+        assert_eq!(detalle["factura"]["estado_pago"], "anulada");
+        assert_eq!(detalle["factura"]["pendiente"]["centimos"], 0);
+        assert_eq!(detalle["factura"]["cobrado"]["centimos"], 0);
+        let cobros = detalle["cobros"].as_array().expect("lista en la respuesta");
+        assert_eq!(cobros.len(), 3);
+        for (reembolso, importe) in [(primero, 500), (segundo, 1920)] {
+            assert!(cobros.iter().any(|c| {
+                c["pago_id"] == id(&reembolso)
+                    && c["tipo"] == "reembolso"
+                    && c["importe"]["centimos"] == importe
+            }));
+        }
     })
     .await;
 }

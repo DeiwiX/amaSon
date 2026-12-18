@@ -6,7 +6,9 @@
 //!   factura emitida, por ejemplo la mensual de un cliente con pagos acumulados. No se cobra más
 //!   de lo pendiente.
 //! - **Reembolsar** (`facturacion.pagos_registrar`): devuelve todo o parte de un cobro; quien lo
-//!   registra queda como quien lo autoriza.
+//!   registra queda como quien lo autoriza. Los reembolsos reducen el cobrado de las facturas a
+//!   las que se aplicó el cobro. Si se devuelve todo lo cobrado de una factura ordinaria, su
+//!   rectificativa debe estar emitida de antemano (PI-104, decisión del PO del 18 dic 2026).
 //! - Consultan los pagos quienes tienen `facturacion.pagos_ver`, que es sensible: cada consulta
 //!   queda en la auditoría (P-05).
 //! - Todavía no hay pasarela de pago: el cobro con tarjeta es ficticio y la referencia la pone la
@@ -18,7 +20,7 @@ use nucleo::auditoria::{self, Accion};
 use nucleo::{ErrorNucleo, Resultado};
 use serde_json::json;
 
-use crate::dominio::{self, Modalidad};
+use crate::dominio::{self, Modalidad, TipoFactura};
 use crate::emision::{self, CobroNuevo, ENTIDAD_PAGO, PedidoCobrado};
 use crate::permiso;
 use crate::repositorio::{self as repo, DatosPago, FiltroPagos};
@@ -284,10 +286,20 @@ impl ServicioFacturacion {
         motivo: &str,
     ) -> Resultado<u64> {
         let mut tx = self.pool.begin().await?;
-        let ctx = Contexto::leer(&mut tx).await?;
         let cobro = repo::pago_por_id(&mut tx, pago_id, true)
             .await?
             .ok_or_else(|| ErrorNucleo::NoEncontrado("pago".into()))?;
+        // Bloquea las facturas en orden antes de abrir la instantánea de lectura, para que el
+        // saldo incluya los cambios confirmados mientras esperábamos por el cobro o la factura.
+        let aplicaciones = repo::aplicaciones_a_facturas(&mut tx, pago_id).await?;
+        let mut facturas = Vec::with_capacity(aplicaciones.len());
+        for (factura_id, aplicado) in aplicaciones {
+            let factura = repo::factura_por_id(&mut tx, factura_id, true)
+                .await?
+                .ok_or_else(|| ErrorNucleo::NoEncontrado("factura".into()))?;
+            facturas.push((factura, aplicado));
+        }
+        let ctx = Contexto::leer(&mut tx).await?;
         if !ctx.puede(actor, permiso::PAGOS_REGISTRAR) {
             return Err(denegar(
                 tx,
@@ -325,6 +337,33 @@ impl ServicioFacturacion {
                 ),
             ));
         }
+        let mut restante = importe;
+        let mut reparto = Vec::new();
+        for (factura, aplicado) in facturas {
+            let reembolsado = repo::reembolsado_en_factura(&mut tx, pago_id, factura.id).await?;
+            let a_devolver = restante.min(aplicado - reembolsado);
+            if a_devolver <= 0 {
+                continue;
+            }
+            if TipoFactura::de_serie(&factura.serie) == TipoFactura::Ordinaria {
+                let saldo = repo::factura_con_saldo(&mut tx, factura.id)
+                    .await?
+                    .ok_or_else(|| ErrorNucleo::NoEncontrado("factura".into()))?;
+                if saldo.cobrado_cent <= a_devolver
+                    && repo::rectificativa_de(&mut tx, factura.id).await?.is_none()
+                {
+                    return Err(ErrorNucleo::Conflicto(
+                        "para reembolsar la factura entera emite antes su factura rectificativa (PI-104)"
+                            .into(),
+                    ));
+                }
+            }
+            reparto.push((factura.id, a_devolver));
+            restante -= a_devolver;
+            if restante == 0 {
+                break;
+            }
+        }
         let referencia = (cobro.modalidad == "tarjeta").then(|| {
             dominio::referencia_ficticia(&format!("DEV-{pago_id}"), Utc::now().timestamp_millis())
         });
@@ -347,6 +386,9 @@ impl ServicioFacturacion {
             },
         )
         .await?;
+        for (factura_id, aplicado) in reparto {
+            repo::aplicar_pago(&mut tx, id, factura_id, aplicado).await?;
+        }
         auditoria::registrar(
             &mut tx,
             &ctx.apunte(actor, Accion::Alta, ENTIDAD_PAGO, id)

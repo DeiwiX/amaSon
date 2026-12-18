@@ -1270,6 +1270,7 @@ pub async fn listar_pagos(
 }
 
 /// Reembolsa todo o parte de un cobro (permiso `facturacion.pagos_registrar`).
+/// Para devolver todo lo cobrado de una factura se exige una rectificativa previa (PI-104).
 #[utoipa::path(
     post,
     path = "/api/v1/facturacion/pagos/{id}/reembolsos",
@@ -1282,7 +1283,7 @@ pub async fn listar_pagos(
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 404, description = "No existe", body = crate::error::Problema),
-        (status = 409, description = "No es un cobro o ya está reembolsado", body = crate::error::Problema),
+        (status = 409, description = "No es un cobro confirmado, ya está reembolsado o falta la rectificativa de la factura", body = crate::error::Problema),
         (status = 422, description = "Importe o motivo no válidos", body = crate::error::Problema)
     )
 )]

@@ -174,7 +174,7 @@ pub async fn factura_de_pedido(
         .await?)
 }
 
-/// Rectificativa de una factura, si la tiene.
+/// Rectificativa emitida de una factura, si la tiene.
 pub async fn rectificativa_de(
     conexion: &mut MySqlConnection,
     factura_id: u64,
@@ -183,7 +183,7 @@ pub async fn rectificativa_de(
     consulta
         .push(" WHERE rectifica_id = ")
         .push_bind(factura_id)
-        .push(" ORDER BY id LIMIT 1");
+        .push(" AND estado <> 'borrador' ORDER BY id LIMIT 1");
     Ok(consulta
         .build_query_as::<FilaFactura>()
         .fetch_optional(conexion)
@@ -774,9 +774,54 @@ pub async fn consumido_de_cobro_a_cuenta(
          WHERE pago_original_id = ? AND tipo = 'reembolso' AND estado = 'confirmado' FOR UPDATE",
     )
     .bind(pago_id)
+    .fetch_all(&mut *conexion)
+    .await?;
+    let reembolso_aplicado: Vec<i64> = sqlx::query_scalar(
+        "SELECT a.importe_cent FROM facturacion_pago_aplicacion a
+         JOIN facturacion_pago p ON p.id = a.pago_id
+         WHERE p.pago_original_id = ? AND p.tipo = 'reembolso' AND p.estado = 'confirmado'
+         FOR UPDATE",
+    )
+    .bind(pago_id)
     .fetch_all(conexion)
     .await?;
-    Ok(aplicado.into_iter().chain(reembolsado).sum())
+    // La parte aplicada del reembolso ya está incluida en lo aplicado del cobro.
+    let reembolso_sin_aplicar =
+        reembolsado.into_iter().sum::<i64>() - reembolso_aplicado.into_iter().sum::<i64>();
+    Ok(aplicado.into_iter().sum::<i64>() + reembolso_sin_aplicar)
+}
+
+/// Importe aplicado a cada factura, en orden de identificador y con lectura actual.
+pub async fn aplicaciones_a_facturas(
+    conexion: &mut MySqlConnection,
+    pago_id: u64,
+) -> Resultado<Vec<(u64, i64)>> {
+    Ok(sqlx::query_as(
+        "SELECT factura_id, CAST(SUM(importe_cent) AS SIGNED) FROM facturacion_pago_aplicacion
+         WHERE pago_id = ? AND factura_id IS NOT NULL GROUP BY factura_id
+         ORDER BY factura_id FOR UPDATE",
+    )
+    .bind(pago_id)
+    .fetch_all(conexion)
+    .await?)
+}
+
+/// Lo ya reembolsado del cobro y aplicado a esta factura.
+pub async fn reembolsado_en_factura(
+    conexion: &mut MySqlConnection,
+    pago_id: u64,
+    factura_id: u64,
+) -> Resultado<i64> {
+    Ok(sqlx::query_scalar(
+        "SELECT CAST(COALESCE(SUM(a.importe_cent), 0) AS SIGNED)
+         FROM facturacion_pago_aplicacion a JOIN facturacion_pago p ON p.id = a.pago_id
+         WHERE p.pago_original_id = ? AND p.tipo = 'reembolso' AND p.estado = 'confirmado'
+           AND a.factura_id = ?",
+    )
+    .bind(pago_id)
+    .bind(factura_id)
+    .fetch_one(conexion)
+    .await?)
 }
 
 /// Aplica (parte de) un pago a una factura.
@@ -827,20 +872,32 @@ pub async fn reembolsado_de(conexion: &mut MySqlConnection, pago_id: u64) -> Res
     Ok(total)
 }
 
+/// Importe de un pago que corresponde a una factura.
+#[derive(Debug, sqlx::FromRow)]
+pub struct FilaPagoAplicado {
+    pub id: u64,
+    pub momento: DateTime<Utc>,
+    pub tipo: String,
+    pub importe_cent: i64,
+    pub modalidad: String,
+}
+
 /// Pagos aplicados a una factura.
 pub async fn pagos_de_factura(
     conexion: &mut MySqlConnection,
     factura_id: u64,
-) -> Resultado<Vec<FilaPago>> {
-    let mut consulta = QueryBuilder::new(SELECT_PAGO);
-    consulta
-        .push(" WHERE id IN (SELECT pago_id FROM facturacion_pago_aplicacion WHERE factura_id = ")
-        .push_bind(factura_id)
-        .push(") ORDER BY momento, id");
-    Ok(consulta
-        .build_query_as::<FilaPago>()
-        .fetch_all(conexion)
-        .await?)
+) -> Resultado<Vec<FilaPagoAplicado>> {
+    Ok(sqlx::query_as(
+        "SELECT p.id, p.momento, CAST(p.tipo AS CHAR) AS tipo,
+                CAST(SUM(a.importe_cent) AS SIGNED) AS importe_cent,
+                CAST(p.modalidad AS CHAR) AS modalidad
+         FROM facturacion_pago_aplicacion a JOIN facturacion_pago p ON p.id = a.pago_id
+         WHERE a.factura_id = ?
+         GROUP BY p.id, p.momento, p.tipo, p.modalidad ORDER BY p.momento, p.id",
+    )
+    .bind(factura_id)
+    .fetch_all(conexion)
+    .await?)
 }
 
 /// Filtro del listado de pagos.

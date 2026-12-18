@@ -157,6 +157,10 @@ export class MockFacturacion {
       if (!has('facturacion.pagos_ver')) return deny('facturacion.pagos_ver');
       return pagina([...this.pagos].reverse().map(({ factura_id: _f, ...p }) => p), q);
     }
+    if ((m = route.match(/^\/facturacion\/pagos\/([^/]+)\/reembolsos$/)) && method === 'POST') {
+      if (!has('facturacion.pagos_registrar')) return deny('facturacion.pagos_registrar');
+      return this.reembolsar(m[1], b);
+    }
 
     // ---- Portal del cliente ----
     const cliente = this.terceros.clientes.find((c) => c.usuarioId === userId);
@@ -214,18 +218,58 @@ export class MockFacturacion {
     return p;
   }
 
+  private reembolsar(id: string, b: Record<string, unknown>): MockResult {
+    const cobro = this.pagos.find((p) => p.id === id);
+    if (!cobro) return problem(404, 'Not Found', 'no_encontrado', undefined, undefined, 'no existe ese pago');
+    const motivo = typeof b['motivo'] === 'string' ? b['motivo'].trim() : '';
+    if (!motivo || Array.from(motivo).length > 500) {
+      return problem(422, 'Unprocessable Entity', 'validacion', { motivo: ['debe tener entre 1 y 500 caracteres'] }, 'motivo');
+    }
+    if (cobro.tipo !== 'cobro' || cobro.estado !== 'confirmado') {
+      return problem(409, 'Conflict', 'conflicto', undefined, undefined, 'solo se reembolsa un cobro confirmado');
+    }
+    const reembolsado = this.pagos
+      .filter((p) => p.pago_original_id === id && p.tipo === 'reembolso' && p.estado === 'confirmado')
+      .reduce((s, p) => s + p.importe.centimos, 0);
+    const disponible = cobro.importe.centimos - reembolsado;
+    if (disponible <= 0) {
+      return problem(409, 'Conflict', 'conflicto', undefined, undefined, 'el cobro ya está reembolsado entero');
+    }
+    const importe = b['importe_cent'] ?? disponible;
+    if (typeof importe !== 'number' || !Number.isSafeInteger(importe) || importe <= 0 || importe > disponible) {
+      return problem(422, 'Unprocessable Entity', 'validacion', { importe_cent: ['debe ser positivo y no superar lo que queda por reembolsar'] }, 'importe_cent');
+    }
+    const factura = this.facturas.find((f) => f.id === cobro.factura_id);
+    if (factura?.tipo === 'ordinaria') {
+      const saldo = this.api(factura);
+      if (saldo.cobrado.centimos <= importe && saldo.estado_pago !== 'anulada') {
+        return problem(409, 'Conflict', 'conflicto', undefined, undefined,
+          'para reembolsar la factura entera emite antes su factura rectificativa (PI-104)');
+      }
+    }
+    const reembolsoId = String(this.pagos.length + 1);
+    this.pagos.push({
+      id: reembolsoId, cliente_id: cobro.cliente_id, tipo: 'reembolso', momento: new Date().toISOString(),
+      importe: EUR(importe), modalidad: cobro.modalidad, estado: 'confirmado',
+      referencia: cobro.modalidad === 'tarjeta' ? `FICTICIO-${reembolsoId}` : null,
+      pago_original_id: id, factura_id: cobro.factura_id,
+    });
+    return { status: 201, body: { id: reembolsoId } };
+  }
+
   // ---------- Vistas ----------
 
   private api(f: FacturaMock): Factura {
     const c = this.terceros.clientes.find((x) => x.id === f.cliente_id);
     const base = f.lineas.reduce((s, l) => s + l.base.centimos, 0);
     const imp = f.lineas.reduce((s, l) => s + l.cuota.centimos, 0);
-    const cobrado = this.pagos.filter((p) => p.factura_id === f.id).reduce((s, p) => s + (p.tipo === 'cobro' ? 1 : -1) * p.importe.centimos, 0);
+    const cobrado = this.pagos.filter((p) => p.factura_id === f.id && p.estado === 'confirmado')
+      .reduce((s, p) => s + (p.tipo === 'cobro' ? 1 : -1) * p.importe.centimos, 0);
     const total = base + imp;
-    const pendiente = Math.max(0, total - cobrado);
     const rectificada = this.facturas.some((x) => x.rectifica_id === f.id);
-    const estado: EstadoPago = rectificada ? 'anulada' : total <= 0 || pendiente === 0 ? 'pagada'
-      : cobrado > 0 ? 'parcial' : f.fecha_vencimiento < hoy() ? 'vencida' : 'pendiente';
+    const pendiente = rectificada ? 0 : total - cobrado;
+    const estado: EstadoPago = rectificada ? 'anulada' : cobrado >= total ? 'pagada'
+      : f.fecha_vencimiento < hoy() ? 'vencida' : cobrado > 0 ? 'parcial' : 'pendiente';
     return {
       id: f.id, codigo: `${f.serie}-${String(f.numero).padStart(6, '0')}`, serie: f.serie, numero: f.numero, tipo: f.tipo,
       cliente_id: f.cliente_id, cliente_codigo: c?.codigo ?? '', cliente_nombre: [c?.nombre, c?.apellidos].filter(Boolean).join(' '),

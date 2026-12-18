@@ -1,7 +1,9 @@
 //! Facturas (RF-07, RF-85, RF-122, RF-123; RN-22, RN-23; PI-66, PI-101, PI-102, PI-104).
 //!
 //! - Consultan quienes tienen `facturacion.facturas_ver`, con el saldo de cada factura: lo
-//!   cobrado, lo pendiente y su estado de cobro (pendiente, parcial, pagada o vencida, PI-104).
+//!   cobrado neto de reembolsos, lo pendiente y su estado de cobro (PI-104). Al emitir una
+//!   rectificativa, la factura original queda anulada y con pendiente cero. La rectificativa se
+//!   emite manualmente antes de devolver todo lo cobrado (decisión del PO del 18 dic 2026).
 //! - La factura se emite sola al pagar (ver [`crate::emision`]) o, a los clientes con pagos
 //!   acumulados, al cerrar su periodo ([`crate::cierre`]). Quien tiene
 //!   `facturacion.facturas_emitir` puede además facturar a mano unos albaranes pendientes, por
