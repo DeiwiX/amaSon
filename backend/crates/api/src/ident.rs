@@ -27,8 +27,8 @@ use axum::routing::post;
 use axum::{Json, Router, middleware};
 use chrono::{DateTime, SecondsFormat, Utc};
 use ident::servicio::{
-    NuevoUsuario, Origen, SESION_EN_USO, ServicioIdent, SesionIniciada, SesionValida, TipoSesion,
-    TipoUsuario,
+    NuevoUsuario, Origen, Preferencias, SESION_EN_USO, ServicioIdent, SesionIniciada, SesionValida,
+    TipoSesion, TipoUsuario,
 };
 use nucleo::ErrorNucleo;
 use serde::de::DeserializeOwned;
@@ -229,6 +229,16 @@ pub struct PeticionSesion {
     /// Por defecto, `web`.
     #[serde(default)]
     pub tipo: TipoSesionApi,
+    /// «Mantener la sesión iniciada» (RF-152). En web, con `true` la sesión dura como la de la
+    /// aplicación y la cookie sobrevive al cierre del navegador; con `false` (o sin el campo) dura
+    /// 8 horas y la cookie se borra al cerrarlo. En la aplicación lo aplica el propio equipo.
+    #[serde(default)]
+    pub mantener: bool,
+    /// Identificador al azar que la aplicación guarda en el equipo (16 a 128 caracteres). Quien
+    /// vuelve a entrar desde el mismo equipo sustituye su sesión anterior en lugar de recibir 409
+    /// `sesion_en_uso` (RF-151). Opcional.
+    #[serde(default)]
+    pub equipo: Option<String>,
 }
 
 /// Usuario de la sesión.
@@ -343,11 +353,12 @@ pub struct PeticionRestablecer {
 // Cookie de sesión
 // ---------------------------------------------------------------------------------------------
 
-fn cookie(valor: &str, segundos: i64, segura: bool) -> Option<HeaderValue> {
-    let mut texto = format!(
-        "{COOKIE_SESION}={valor}; Path=/api; HttpOnly; SameSite=Strict; Max-Age={}",
-        segundos.max(0)
-    );
+/// Cookie de sesión. Sin `segundos`, es de sesión del navegador: se borra al cerrarlo (RF-152).
+fn cookie(valor: &str, segundos: Option<i64>, segura: bool) -> Option<HeaderValue> {
+    let mut texto = format!("{COOKIE_SESION}={valor}; Path=/api; HttpOnly; SameSite=Strict");
+    if let Some(segundos) = segundos {
+        texto.push_str(&format!("; Max-Age={}", segundos.max(0)));
+    }
     if segura {
         texto.push_str("; Secure");
     }
@@ -358,6 +369,7 @@ fn respuesta_de_sesion(
     sesion: SesionIniciada,
     actual: Option<RespuestaSesionActual>,
     tipo: TipoSesion,
+    mantener: bool,
     ahora: DateTime<Utc>,
     cookies_seguras: bool,
 ) -> Response {
@@ -379,7 +391,7 @@ fn respuesta_de_sesion(
     // Ni la sesión ni el token deben quedar en cachés intermedias.
     cabeceras.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     if es_web {
-        let segundos = (sesion.expira_en - ahora).num_seconds();
+        let segundos = mantener.then(|| (sesion.expira_en - ahora).num_seconds());
         if let Some(valor) = cookie(&sesion.token, segundos, cookies_seguras) {
             cabeceras.insert(header::SET_COOKIE, valor);
         }
@@ -427,7 +439,16 @@ pub async fn iniciar_sesion(
         agente: cliente.agente.as_deref(),
     };
     match servicio(&estado)
-        .iniciar_sesion(&peticion.correo, &peticion.contrasena, origen, ahora)
+        .iniciar_sesion_con(
+            &peticion.correo,
+            &peticion.contrasena,
+            origen,
+            Preferencias {
+                mantener: peticion.mantener,
+                equipo: peticion.equipo.as_deref(),
+            },
+            ahora,
+        )
         .await
     {
         Ok(sesion) => {
@@ -436,7 +457,14 @@ pub async fn iniciar_sesion(
                 Ok(valida) => respuesta_sesion_actual(&estado, valida).await.ok(),
                 Err(_) => None,
             };
-            respuesta_de_sesion(sesion, actual, tipo, ahora, estado.cookies_seguras)
+            respuesta_de_sesion(
+                sesion,
+                actual,
+                tipo,
+                peticion.mantener,
+                ahora,
+                estado.cookies_seguras,
+            )
         }
         Err(ErrorNucleo::NoAutenticado) => problema(
             StatusCode::UNAUTHORIZED,
@@ -517,7 +545,7 @@ pub async fn cerrar_sesion(
         servicio(&estado).cerrar_sesion(&token, Utc::now()).await?;
     }
     let mut respuesta = StatusCode::NO_CONTENT.into_response();
-    if let Some(valor) = cookie("", 0, estado.cookies_seguras) {
+    if let Some(valor) = cookie("", Some(0), estado.cookies_seguras) {
         respuesta.headers_mut().insert(header::SET_COOKIE, valor);
     }
     Ok(respuesta)
@@ -547,6 +575,7 @@ pub async fn renovar_sesion(
         sesion,
         None,
         TipoSesion::Aplicacion,
+        true,
         ahora,
         estado.cookies_seguras,
     ))
@@ -713,16 +742,22 @@ mod pruebas {
 
     #[test]
     fn atributos_de_la_cookie() {
-        let c = cookie("tok", 60, true).expect("cookie");
+        let c = cookie("tok", Some(60), true).expect("cookie");
         let c = c.to_str().expect("texto");
         assert_eq!(
             c,
             "amason_sesion=tok; Path=/api; HttpOnly; SameSite=Strict; Max-Age=60; Secure"
         );
-        let local = cookie("", -5, false).expect("cookie");
+        let local = cookie("", Some(-5), false).expect("cookie");
         assert_eq!(
             local.to_str().expect("texto"),
             "amason_sesion=; Path=/api; HttpOnly; SameSite=Strict; Max-Age=0"
+        );
+        // Sin «Mantener la sesión iniciada»: cookie de sesión del navegador (RF-152).
+        let sin_mantener = cookie("tok", None, true).expect("cookie");
+        assert_eq!(
+            sin_mantener.to_str().expect("texto"),
+            "amason_sesion=tok; Path=/api; HttpOnly; SameSite=Strict; Secure"
         );
     }
 }

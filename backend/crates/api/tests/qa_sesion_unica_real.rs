@@ -4,18 +4,21 @@
 //! está en uso en otro equipo se rechaza con 409 `sesion_en_uso` y un mensaje claro; una sesión
 //! abandonada (más minutos sin uso que `ident.sesion_minutos_inactividad`) se cierra y se entra; y
 //! los servicios de red propios (SFTP, POP3, IMAP, SMTP) ni se bloquean ni bloquean.
-//! Requisitos: RNF-05, RF-11.
+//! Desde el mismo equipo se sustituye la sesión anterior, y «Mantener la sesión iniciada» decide
+//! si la cookie web sobrevive al cierre del navegador (RF-152).
+//! Requisitos: RF-151, RF-152, RNF-05, RF-11.
 //!
 //! Solo se ejecuta si existe `AMASON_BD_URL_PRUEBAS`.
 
 mod qa_comun;
 
-use axum::http::{Method, StatusCode};
+use axum::http::{Method, StatusCode, header};
 use chrono::{Duration, Utc};
 use ident::servicio::{
     MINUTOS_INACTIVIDAD_DEFECTO, Origen, SESION_EN_USO, ServicioIdent, TipoSesion,
 };
 use qa_comun::{CLAVE_NUEVA, preparar};
+use serde_json::json;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn una_cuenta_solo_se_usa_en_un_equipo_a_la_vez() {
@@ -125,6 +128,57 @@ async fn una_cuenta_solo_se_usa_en_un_equipo_a_la_vez() {
     .await
     .expect("auditoría");
     assert_eq!(cierres, 1);
+
+    // --- 8. Desde el MISMO equipo (RF-152) no se queda fuera: cerró la app sin «Mantener la
+    //        sesión iniciada» y vuelve a entrar enseguida. Su sesión anterior se sustituye.
+    let equipo = "equipo-de-prueba-0123456789abcdef";
+    let entrar_desde = |equipo: &'static str, mantener: bool| {
+        e.pedir(
+            Method::POST,
+            "/api/v1/ident/sesion",
+            None,
+            Some(
+                json!({ "correo": ana, "contrasena": CLAVE_NUEVA, "tipo": "web",
+                          "mantener": mantener, "equipo": equipo }),
+            ),
+        )
+    };
+    let r = e
+        .pedir(Method::DELETE, "/api/v1/ident/sesion", Some(&tercero), None)
+        .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.cuerpo);
+    let r = entrar_desde(equipo, false).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    let cookie = |r: &qa_comun::Respuesta| {
+        r.cabeceras
+            .get(header::SET_COOKIE)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or_default()
+            .to_string()
+    };
+    assert!(
+        !cookie(&r).contains("Max-Age"),
+        "sin mantener, la cookie se borra al cerrar el navegador: {}",
+        cookie(&r)
+    );
+    let r = entrar_desde(equipo, true).await;
+    assert_eq!(r.status, StatusCode::OK, "mismo equipo: {}", r.cuerpo);
+    assert!(cookie(&r).contains("Max-Age="), "{}", cookie(&r));
+    // Otro equipo sigue fuera.
+    let r = entrar_desde("otro-equipo-0123456789abcdef", false).await;
+    assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.cuerpo);
+    let (vivas,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM ident_sesion WHERE usuario_id = ? AND revocada_en IS NULL \
+         AND (agente IS NULL OR agente <> 'imap')",
+    )
+    .bind(ana_id)
+    .fetch_one(&e.pool)
+    .await
+    .expect("sesiones");
+    assert_eq!(
+        vivas, 1,
+        "la sesión anterior del mismo equipo queda cerrada"
+    );
 
     let _ = ident.cerrar_sesion(&correo.token, Utc::now()).await;
     e.limpiar().await;

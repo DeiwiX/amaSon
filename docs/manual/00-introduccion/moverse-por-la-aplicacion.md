@@ -43,5 +43,12 @@ estás.
 
 ## Preguntas frecuentes
 
+**¿Tengo que entrar cada vez que abro la aplicación?** Depende de «Mantener la sesión iniciada»,
+debajo de la contraseña al entrar (RF-152). Si la marcas, la aplicación te recuerda hasta que pulses
+«Cerrar sesión». Si no, al cerrarla tendrás que volver a entrar. No la marques en un equipo que usen
+otras personas.
+
+![Casilla «Mantener la sesión iniciada» en la pantalla de acceso](../capturas/acceso/01-mantener-sesion.jpg)
+
 **¿Puedo elegir qué atajos salen?** De momento no: son los mismos para todos según la pantalla y tu rol.
 La lista es una propuesta que se revisará con los departamentos.

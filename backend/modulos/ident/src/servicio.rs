@@ -55,9 +55,19 @@ impl Default for PoliticaSesion {
 
 impl PoliticaSesion {
     fn caducidad(&self, tipo: TipoSesion, ahora: DateTime<Utc>) -> DateTime<Utc> {
+        self.caducidad_al_entrar(tipo, false, ahora)
+    }
+
+    /// Una sesión web con «Mantener la sesión iniciada» dura lo mismo que la de la aplicación.
+    fn caducidad_al_entrar(
+        &self,
+        tipo: TipoSesion,
+        mantener: bool,
+        ahora: DateTime<Utc>,
+    ) -> DateTime<Utc> {
         match tipo {
-            TipoSesion::Web => ahora + Duration::hours(self.horas_web),
-            TipoSesion::Aplicacion => ahora + Duration::days(self.dias_aplicacion),
+            TipoSesion::Web if !mantener => ahora + Duration::hours(self.horas_web),
+            _ => ahora + Duration::days(self.dias_aplicacion),
         }
     }
 }
@@ -115,6 +125,18 @@ pub struct Origen<'a> {
     pub tipo: TipoSesion,
     pub ip: Option<&'a str>,
     pub agente: Option<&'a str>,
+}
+
+/// Lo que la persona elige al entrar (RF-152).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Preferencias<'a> {
+    /// «Mantener la sesión iniciada». En web, la sesión dura como la de la aplicación y la cookie
+    /// sobrevive al cierre del navegador; sin marcarla, dura `horas_web` y la cookie es de sesión.
+    pub mantener: bool,
+    /// Identificador al azar que la aplicación guarda en el equipo. Quien vuelve a entrar desde el
+    /// mismo equipo sustituye su sesión anterior en vez de quedarse fuera (RF-151). Se ignora si
+    /// no tiene entre 16 y 128 caracteres.
+    pub equipo: Option<&'a str>,
 }
 
 /// Resultado de iniciar o renovar una sesión. El token solo se entrega aquí, una vez.
@@ -258,12 +280,26 @@ impl ServicioIdent {
         origen: Origen<'_>,
         ahora: DateTime<Utc>,
     ) -> Resultado<SesionIniciada> {
+        self.iniciar_sesion_con(login, clave, origen, Preferencias::default(), ahora)
+            .await
+    }
+
+    /// Como [`Self::iniciar_sesion`], con lo que la persona elige al entrar (RF-152).
+    pub async fn iniciar_sesion_con(
+        &self,
+        login: &str,
+        clave: &str,
+        origen: Origen<'_>,
+        preferencias: Preferencias<'_>,
+        ahora: DateTime<Utc>,
+    ) -> Resultado<SesionIniciada> {
         // Un agente HTTP que se haga pasar por un servicio de red no se libra de la regla.
         let origen = Origen {
             agente: origen.agente.filter(|a| !es_agente_de_protocolo(a)),
             ..origen
         };
-        self.abrir_sesion(login, clave, origen, true, ahora).await
+        self.abrir_sesion(login, clave, origen, preferencias, true, ahora)
+            .await
     }
 
     /// Inicia sesión desde un servicio de red propio (SFTP, POP3, IMAP o SMTP; RNF-17).
@@ -283,7 +319,8 @@ impl ServicioIdent {
                 "iniciar_sesion_protocolo sin agente de protocolo".into(),
             ));
         }
-        self.abrir_sesion(login, clave, origen, false, ahora).await
+        self.abrir_sesion(login, clave, origen, Preferencias::default(), false, ahora)
+            .await
     }
 
     async fn abrir_sesion(
@@ -291,9 +328,15 @@ impl ServicioIdent {
         login: &str,
         clave: &str,
         origen: Origen<'_>,
+        preferencias: Preferencias<'_>,
         comprobar_sesion_unica: bool,
         ahora: DateTime<Utc>,
     ) -> Resultado<SesionIniciada> {
+        let equipo_hash = preferencias
+            .equipo
+            .map(str::trim)
+            .filter(|e| (16..=128).contains(&e.chars().count()))
+            .map(tokens::hash);
         let login = normalizar_login(login);
         let mut tx = self.pool.begin().await?;
         let usuario = repo::usuario_por_login_bloqueando(&mut tx, &login).await?;
@@ -361,23 +404,33 @@ impl ServicioIdent {
         if let Some(minutos) = regla {
             let limite = ahora - Duration::minutes(minutos);
             let abiertas = repo::sesiones_abiertas_de_usuario(&mut tx, usuario.id, ahora).await?;
+            // Desde el mismo equipo no se bloquea: es la misma persona que vuelve (RF-152).
+            let mismo_equipo = |s: &repo::SesionAbierta| {
+                equipo_hash.is_some() && s.equipo_hash.as_deref() == equipo_hash.as_deref()
+            };
             if abiertas
                 .iter()
-                .any(|s| s.ultimo_uso_en.is_some_and(|uso| uso > limite))
+                .any(|s| !mismo_equipo(s) && s.ultimo_uso_en.is_some_and(|uso| uso > limite))
             {
                 auditoria::registrar(&mut tx, &fallo("sesion_en_uso", Some(usuario.id))).await?;
                 tx.commit().await?;
                 return Err(ErrorNucleo::Conflicto(SESION_EN_USO.to_string()));
             }
-            // Las que llevan más de `minutos` sin usarse se dan por abandonadas y se cierran.
+            // Las del mismo equipo se sustituyen; las que llevan más de `minutos` sin usarse se
+            // dan por abandonadas. Unas y otras se cierran.
             for abandonada in abiertas {
+                let evento = if mismo_equipo(&abandonada) {
+                    "sustituida_mismo_equipo"
+                } else {
+                    "cierre_por_inactividad"
+                };
                 repo::revocar_sesion(&mut tx, abandonada.id, ahora).await?;
                 auditoria::registrar(
                     &mut tx,
                     &Apunte::new(CODIGO, Accion::Acceso, "ident_sesion")
                         .con_usuario(usuario.id)
                         .con_entidad_id(abandonada.id)
-                        .con_despues(json!({ "evento": "cierre_por_inactividad" }))
+                        .con_despues(json!({ "evento": evento }))
                         .con_ip(origen.ip),
                 )
                 .await?;
@@ -386,7 +439,9 @@ impl ServicioIdent {
 
         repo::registrar_acceso(&mut tx, usuario.id, ahora).await?;
         let token = tokens::generar()?;
-        let expira_en = self.sesiones.caducidad(origen.tipo, ahora);
+        let expira_en =
+            self.sesiones
+                .caducidad_al_entrar(origen.tipo, preferencias.mantener, ahora);
         let sesion_id = repo::crear_sesion(
             &mut tx,
             &AltaSesion {
@@ -396,6 +451,7 @@ impl ServicioIdent {
                 expira_en,
                 ip: origen.ip,
                 agente: origen.agente,
+                equipo_hash: equipo_hash.as_deref(),
             },
         )
         .await?;

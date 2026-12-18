@@ -337,13 +337,15 @@ pub struct AltaSesion<'a> {
     pub expira_en: DateTime<Utc>,
     pub ip: Option<&'a str>,
     pub agente: Option<&'a str>,
+    /// Huella del identificador del equipo, si la aplicación lo manda.
+    pub equipo_hash: Option<&'a str>,
 }
 
 /// Inserta una sesión y devuelve su id.
 pub async fn crear_sesion(conexion: &mut MySqlConnection, alta: &AltaSesion<'_>) -> Resultado<u64> {
     let r = sqlx::query(
-        "INSERT INTO ident_sesion (usuario_id, tipo, token_hash, expira_en, ip, agente) \
-         VALUES (?, ?, ?, ?, ?, ?)",
+        "INSERT INTO ident_sesion (usuario_id, tipo, token_hash, expira_en, ip, agente, equipo_hash) \
+         VALUES (?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(alta.usuario_id)
     .bind(alta.tipo.como_texto())
@@ -352,6 +354,7 @@ pub async fn crear_sesion(conexion: &mut MySqlConnection, alta: &AltaSesion<'_>)
     .bind(alta.ip)
     // La columna admite 255 caracteres; un agente más largo se recorta.
     .bind(alta.agente.map(|a| a.chars().take(255).collect::<String>()))
+    .bind(alta.equipo_hash)
     .execute(conexion)
     .await?;
     Ok(r.last_insert_id())
@@ -436,6 +439,7 @@ pub struct SesionAbierta {
     pub id: u64,
     pub tipo: String,
     pub ultimo_uso_en: Option<DateTime<Utc>>,
+    pub equipo_hash: Option<String>,
 }
 
 /// Sesiones sin revocar ni caducar de un usuario, bloqueando sus filas. No cuenta las de los
@@ -446,7 +450,7 @@ pub async fn sesiones_abiertas_de_usuario(
     ahora: DateTime<Utc>,
 ) -> Resultado<Vec<SesionAbierta>> {
     Ok(sqlx::query_as::<_, SesionAbierta>(
-        "SELECT id, tipo, ultimo_uso_en FROM ident_sesion \
+        "SELECT id, tipo, ultimo_uso_en, equipo_hash FROM ident_sesion \
          WHERE usuario_id = ? AND revocada_en IS NULL AND expira_en > ? \
          AND (agente IS NULL OR agente NOT IN ('sftp', 'pop3', 'imap', 'smtp')) FOR UPDATE",
     )

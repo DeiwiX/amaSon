@@ -34838,6 +34838,17 @@
             "description": "Correo corporativo, o correo del cliente o del comercio.",
             "example": "ana.ruiz@amason.example"
           },
+          "equipo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Identificador al azar que la aplicación guarda en el equipo (16 a 128 caracteres). Quien\nvuelve a entrar desde el mismo equipo sustituye su sesión anterior en lugar de recibir 409\n`sesion_en_uso` (RF-151). Opcional."
+          },
+          "mantener": {
+            "type": "boolean",
+            "description": "«Mantener la sesión iniciada» (RF-152). En web, con `true` la sesión dura como la de la\naplicación y la cookie sobrevive al cierre del navegador; con `false` (o sin el campo) dura\n8 horas y la cookie se borra al cerrarlo. En la aplicación lo aplica el propio equipo."
+          },
           "tipo": {
             "$ref": "#/components/schemas/TipoSesionApi",
             "description": "Por defecto, `web`."

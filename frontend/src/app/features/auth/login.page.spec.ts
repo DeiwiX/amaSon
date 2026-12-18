@@ -70,6 +70,20 @@ describe('LoginPage (QA)', () => {
     expect(navegar).not.toHaveBeenCalled();
   });
 
+  it('«Mantener la sesión iniciada» sale sin marcar y se manda al entrar', async () => {
+    const login = vi.spyOn(TestBed.inject(AuthService), 'login');
+    vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    const { el, escribir, enviar } = montar();
+    const casilla = el.querySelector<HTMLInputElement>('#mantener')!;
+    expect(casilla.checked).toBe(false);
+    escribir('email', 'ernesto.cazzo@amason.es');
+    escribir('password', MOCK_PASSWORD);
+    casilla.checked = true;
+    casilla.dispatchEvent(new Event('change'));
+    await enviar();
+    expect(login).toHaveBeenCalledWith(expect.objectContaining({ keep: true }));
+  });
+
   it('con la contraseña inicial manda a cambiarla', async () => {
     const { escribir, enviar } = montar();
     const navegar = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
