@@ -14,7 +14,7 @@ import { Icon } from './icon';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (src(); as s) {
-      <img [src]="s" [alt]="alt()" loading="lazy" decoding="async" (error)="fallo.set(true)">
+      <img [src]="s" [alt]="alt()" [style.object-fit]="ajuste()" loading="lazy" decoding="async" (error)="fallo.set(true)">
     } @else {
       <app-icon name="box" [size]="icono()" [stroke]="1.5" aria-hidden="true" />
     }
@@ -29,6 +29,8 @@ export class FotoArticulo {
   readonly imagen = input<string | null | undefined>(null);
   readonly alt = input('');
   readonly icono = input(34);
+  /** `cover` llena el hueco recortando; `contain` enseña la foto entera (escaparate y ficha). */
+  readonly ajuste = input<'cover' | 'contain'>('cover');
   protected readonly fallo = signal(false);
 
   protected readonly src = computed(() => {

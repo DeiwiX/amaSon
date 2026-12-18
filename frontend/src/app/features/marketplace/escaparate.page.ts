@@ -6,7 +6,7 @@ import { Icon } from '../../shared/icon';
 import { formatImporte } from '../pedidos/pedidos.api';
 import { CarritoService } from './carrito.service';
 import { conIva, disponibilidad } from './disponibilidad';
-import { MarketplaceBarra } from './marketplace-barra';
+import { MarketplaceMarco } from './marketplace-marco';
 import { ArticuloEscaparate, MarketplaceApi } from './marketplace.api';
 import { tm } from './marketplace.textos';
 
@@ -18,7 +18,7 @@ const TAM = 24;
  */
 @Component({
   selector: 'app-escaparate-page',
-  imports: [RouterLink, Icon, MarketplaceBarra, FotoArticulo],
+  imports: [RouterLink, Icon, MarketplaceMarco, FotoArticulo],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './escaparate.page.html',
   styleUrls: ['../../shared/controles.css', './marketplace.css', './escaparate.page.css'],

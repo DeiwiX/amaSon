@@ -6,14 +6,14 @@ import { Icon } from '../../shared/icon';
 import { formatImporte } from '../pedidos/pedidos.api';
 import { CarritoService } from './carrito.service';
 import { conIva, disponibilidad } from './disponibilidad';
-import { MarketplaceBarra } from './marketplace-barra';
+import { MarketplaceMarco } from './marketplace-marco';
 import { ArticuloEscaparate, MarketplaceApi } from './marketplace.api';
 import { tm } from './marketplace.textos';
 
 /** Ficha pública de un artículo del escaparate (RF-142): precio, disponibilidad y añadir al carrito. */
 @Component({
   selector: 'app-articulo-page',
-  imports: [RouterLink, Icon, MarketplaceBarra, FotoArticulo],
+  imports: [RouterLink, Icon, MarketplaceMarco, FotoArticulo],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './articulo.page.html',
   styleUrls: ['../../shared/controles.css', './marketplace.css', './escaparate.page.css'],

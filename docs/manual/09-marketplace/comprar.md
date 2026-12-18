@@ -128,7 +128,9 @@ en el Marketplace») o, con tu cuenta, desde la opción «Marketplace» de tu pa
 
 **¿Cómo vuelvo a mi panel desde el escaparate?** Si has iniciado sesión, pulsa «Mi panel» en la barra
 de arriba del Marketplace o del seguimiento. Sin sesión no aparece, porque el panel es solo para cuentas.
-En esa misma barra ves con qué cuenta has entrado y puedes «Cerrar sesión».
+En esa misma barra ves con qué cuenta has entrado y puedes «Cerrar sesión». En el ordenador, con la
+sesión iniciada, el menú de la izquierda sigue a la vista mientras compras, para ir a cualquier otra
+opción sin volver al panel; en el móvil se usa la barra de arriba.
 
 **¿Y desde el seguimiento?** Con la sesión iniciada, el seguimiento ofrece volver a «Mis pedidos», a
 «Mi panel» o al Marketplace.

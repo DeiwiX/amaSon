@@ -1,46 +1,47 @@
-<app-marketplace-barra />
-<header>
-  <h1>{{ t('escaparate.titulo') }}</h1>
-  <p>{{ t('escaparate.subtitulo') }}</p>
-</header>
-<main>
-  <section class="card anim-fade-up" aria-label="Buscar">
-    <label class="field">{{ t('escaparate.buscar') }}
-      <input type="search" [placeholder]="t('escaparate.buscar_ayuda')" [value]="q()" (input)="onSearch($any($event.target).value)">
-    </label>
-  </section>
+<app-marketplace-marco>
+  <header>
+    <h1>{{ t('escaparate.titulo') }}</h1>
+    <p>{{ t('escaparate.subtitulo') }}</p>
+  </header>
+  <main>
+    <section class="card anim-fade-up" aria-label="Buscar">
+      <label class="field">{{ t('escaparate.buscar') }}
+        <input type="search" [placeholder]="t('escaparate.buscar_ayuda')" [value]="q()" (input)="onSearch($any($event.target).value)">
+      </label>
+    </section>
 
-  @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+    @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
 
-  <section aria-label="Artículos" [attr.aria-busy]="loading()">
-    @if (!loading() && !articulos().length) {
-      <p class="empty">{{ t('escaparate.vacio') }}</p>
-    } @else {
-      <ul class="rejilla">
-        @for (a of articulos(); track a.id) {
-          <li class="card articulo">
-            <a class="nombre" [routerLink]="['/marketplace/articulo', a.id]">
-              <app-foto-articulo class="foto" [imagen]="a.imagen" [alt]="a.nombre" />
-              <strong [title]="a.nombre">{{ a.nombre }}</strong>
-            </a>
-            <span class="sub mono">{{ a.codigo }}</span>
-            <span [class]="dispo(a).clase">{{ t(dispo(a).clave) }}</span>
-            <span class="precio">{{ precio(a) }}</span>
-            <span class="sub iva">{{ t('escaparate.iva_incluido') }}</span>
-            <button type="button" class="primary" [disabled]="!a.disponible || a.existencias === 0" (click)="anadir(a)">
-              @if (anadido() === a.id) { <app-icon name="check" [size]="16" />{{ t('escaparate.anadido') }} }
-              @else { <app-icon name="cart" [size]="16" />{{ t('escaparate.anadir') }} }
-            </button>
-          </li>
+    <section aria-label="Artículos" [attr.aria-busy]="loading()">
+      @if (!loading() && !articulos().length) {
+        <p class="empty">{{ t('escaparate.vacio') }}</p>
+      } @else {
+        <ul class="rejilla">
+          @for (a of articulos(); track a.id) {
+            <li class="card articulo">
+              <a class="nombre" [routerLink]="['/marketplace/articulo', a.id]">
+                <app-foto-articulo class="foto" [imagen]="a.imagen" [alt]="a.nombre" ajuste="contain" />
+                <strong [title]="a.nombre">{{ a.nombre }}</strong>
+              </a>
+              <span class="sub mono">{{ a.codigo }}</span>
+              <span [class]="dispo(a).clase">{{ t(dispo(a).clave) }}</span>
+              <span class="precio">{{ precio(a) }}</span>
+              <span class="sub iva">{{ t('escaparate.iva_incluido') }}</span>
+              <button type="button" class="primary" [disabled]="!a.disponible || a.existencias === 0" (click)="anadir(a)">
+                @if (anadido() === a.id) { <app-icon name="check" [size]="16" />{{ t('escaparate.anadido') }} }
+                @else { <app-icon name="cart" [size]="16" />{{ t('escaparate.anadir') }} }
+              </button>
+            </li>
+          }
+        </ul>
+        @if (pages() > 1) {
+          <div class="pager">
+            <button type="button" class="ghost" [disabled]="pagina() === 1" (click)="goPage(pagina() - 1)">{{ t('escaparate.anterior') }}</button>
+            <span>{{ pagina() }} / {{ pages() }}</span>
+            <button type="button" class="ghost" [disabled]="pagina() === pages()" (click)="goPage(pagina() + 1)">{{ t('escaparate.siguiente') }}</button>
+          </div>
         }
-      </ul>
-      @if (pages() > 1) {
-        <div class="pager">
-          <button type="button" class="ghost" [disabled]="pagina() === 1" (click)="goPage(pagina() - 1)">{{ t('escaparate.anterior') }}</button>
-          <span>{{ pagina() }} / {{ pages() }}</span>
-          <button type="button" class="ghost" [disabled]="pagina() === pages()" (click)="goPage(pagina() + 1)">{{ t('escaparate.siguiente') }}</button>
-        </div>
       }
-    }
-  </section>
-</main>
+    </section>
+  </main>
+</app-marketplace-marco>
