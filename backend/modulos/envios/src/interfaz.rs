@@ -635,9 +635,13 @@ pub async fn registrar_entrada_centro(
     repo::registrar_entrada_almacen(conexion, orden_id, almacen_id).await?;
     // La mercancía vuelve a las existencias (RF-32, RN-08, RN-10; QA-26, QA-27): la de una
     // devolución, citando la devolución; la de una entrega que no se hizo, citando el pedido.
-    // Lo que no salió del almacén (vendedor, PI-120) no cambia nada.
+    // Lo que no salió del almacén (vendedor, PI-120) no cambia nada, ni un envío directo sin
+    // pedido (RF-145), que no tiene mercancía del almacén.
     let devolucion = fila.tipo == TipoOrden::Devolucion.como_texto();
-    if devolucion || fila.tipo == TipoOrden::Entrega.como_texto() {
+    if let (true, Some(pedido_id)) = (
+        devolucion || fila.tipo == TipoOrden::Entrega.como_texto(),
+        fila.pedido_id,
+    ) {
         let (tipo, origen, nota) = if devolucion {
             (
                 almacen::dominio::TipoMovimiento::Devolucion,
@@ -647,14 +651,14 @@ pub async fn registrar_entrada_centro(
         } else {
             (
                 almacen::dominio::TipoMovimiento::Entrada,
-                almacen::dominio::OrigenMovimiento::Pedido(fila.pedido_id),
+                almacen::dominio::OrigenMovimiento::Pedido(pedido_id),
                 "Vuelve del reparto sin entregar",
             )
         };
         almacen::interfaz::reponer_de_pedido(
             conexion,
             &almacen::interfaz::VueltaDePedido {
-                pedido_id: fila.pedido_id,
+                pedido_id,
                 almacen_id: Some(almacen_id),
                 tipo,
                 origen,
