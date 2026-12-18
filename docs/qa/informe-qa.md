@@ -134,6 +134,7 @@ Entorno: MariaDB 10.11 local (en CI se usa `mariadb:lts`), Rust estable, Node 22
 | QA-15 | Media | **Corregido:** Pedidos cancela la orden de entrega en la misma transacción por `envios::interfaz`, que registra la cancelación. Si Envíos rechaza el cambio, se revierte la baja del pedido. Tras confirmar, se publica el aviso para que Reparto anule la parada. Era: cancelar un pedido en reparto (`POST /api/v1/pedidos/pedidos/{id}/cancelar`) dejaba su envío «en reparto» y sin registro en `envios_cancelacion`, por lo que no se avisaba al repartidor (RF-55) ni se tramitaba la vuelta al almacén (RN-10). | RF-74, RF-55, RN-10, RNF-08 | `rf74_cancelar_un_pedido_en_reparto_registra_la_cancelacion_en_envios` (`crates/api/tests/pedidos_casos_real.rs`) |
 | QA-18 | Baja-Media | **Corregido:** Los rechazos de JSON devuelven 422 `cuerpo_no_valido` con detalle en castellano y `campo` cuando se identifica. Se conserva el 413 del límite de tamaño. Era: Un cuerpo JSON no válido no sigue ADR-0010: con JSON mal formado responde 400, y sin `Content-Type: application/json` responde 415, en lugar de 422. Además, el `detail` añade el texto de la librería en inglés («Failed to deserialize the JSON body…», «missing field `correo` at line 1 column 2»), también en el inicio de sesión y en la entrada pública de correo. Arreglo probable: en `cuerpo_no_valido` (`crates/api/src/ident.rs`), responder 422 con un texto en castellano y, si se puede, el `campo`. | ADR-0010, RNF-01 | `adr0010_un_cuerpo_json_no_valido_da_422_en_castellano` en `crates/api/tests/api_contrato_casos_real.rs` |
 **Pruebas de regresión**
+| QA-16 | Baja-Media | **Corregido:** el listado y la ficha del escaparate admiten solo IP de red local. Las conexiones externas reciben 403 `fuera_de_red_local` (`crates/api/src/red_local.rs`). El PO decidió el 18 dic 2026 restringir el acceso por red y prescindir del límite de peticiones. Era: 50 consultas seguidas desde la misma IP no daban ningún 429 y se propuso añadir un límite por IP. | RNF-18, ADR-0016, RF-142 [PROPUESTA · RL2] | `rnf18_el_escaparate_publico_solo_responde_en_la_red_local` en `crates/api/tests/marketplace_casos_real.rs` |
 
 - **Backend:** con `AMASON_BD_URL_PRUEBAS` definida, desde `backend/`, ejecuta
   `cargo test -p api --test qa_defectos_real` y
@@ -223,6 +224,9 @@ No hubo ningún error y la prueba duró 0,9 s en total.
 ## 8. Recomendaciones, por prioridad
 
 Queda pendiente, por orden:
+Ya corregidos: QA-01 y QA-02 (límite de peticiones por IP, `crates/api/src/limite.rs`), QA-03
+(la ruta pública responde igual), QA-09 (la interfaz usa `detail`, PR 78) y QA-16 (escaparate
+solo en la red local). Queda, por orden:
 
 1. **QA-08:** actualizar el contrato JSON versionado a partir del generador.
 2. **QA-05:** servir la fuente Inter desde el proyecto.

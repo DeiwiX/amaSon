@@ -4,19 +4,16 @@
 //!
 //! Solo se ejecuta si existe `AMASON_BD_URL_PRUEBAS`. Datos ficticios (RF-06) con su propio prefijo,
 //! que se borran al empezar y al terminar cada caso.
-//!
-//! Defectos abiertos:
-//! - QA-16 (T-MKT-D06): el escaparate público no tiene límite de peticiones.
 
 mod qa_comun;
 
+use std::net::SocketAddr;
 use std::panic::{AssertUnwindSafe, resume_unwind};
 
 use axum::body::Body;
 use axum::extract::ConnectInfo;
 use axum::http::{Method, Request, StatusCode, header};
 use futures_util::FutureExt;
-use nucleo::config::ConfigLimites;
 use qa_comun::{Entorno, Respuesta, enviar};
 use serde_json::{Value, json};
 use tokio::sync::Mutex;
@@ -35,13 +32,9 @@ const SECRETO_AVISOS: &[u8] = b"clave-de-prueba-de-los-casos-del-marketplace";
 static TURNO: Mutex<()> = Mutex::const_new(());
 
 async fn probar(caso: impl AsyncFnOnce(&Entorno)) {
-    probar_con(api::LimitesPeticiones::sin_limite(), caso).await;
-}
-
-async fn probar_con(limites: api::LimitesPeticiones, caso: impl AsyncFnOnce(&Entorno)) {
     // Antes de preparar: preparar ya limpia los datos con el prefijo, también los de otro caso.
     let _turno = TURNO.lock().await;
-    let Some(e) = qa_comun::preparar_con_limites(TEMA, limites).await else {
+    let Some(e) = qa_comun::preparar(TEMA).await else {
         return;
     };
     limpiar(&e).await;
@@ -667,36 +660,33 @@ async fn rf73_la_devolucion_respeta_el_plazo_del_parametro_y_no_se_repite() {
 
 // T-MKT-D06.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[ignore = "QA-16: el escaparate público no tiene límite de peticiones"]
-async fn rnf05_el_escaparate_publico_limita_las_peticiones() {
-    let limites = api::LimitesPeticiones::new(&ConfigLimites {
-        sesion_por_minuto: 3,
-        correo_entrada_por_minuto: 3,
-        correo_entrada_por_hora: 3,
-        seguimiento_por_minuto: 3,
-    });
-    probar_con(limites, async |e| {
-        let pedir = || {
-            let mut peticion = Request::builder()
-                .method(Method::GET)
-                .uri(ESCAPARATE)
-                .body(Body::empty())
-                .expect("petición");
-            let ip: std::net::SocketAddr = "10.9.7.1:1".parse().expect("IP");
-            peticion.extensions_mut().insert(ConnectInfo(ip));
-            enviar(&e.app, peticion)
-        };
-        let mut limitada = None;
-        for _ in 0..50 {
-            let r = pedir().await;
-            if r.status == StatusCode::TOO_MANY_REQUESTS {
-                limitada = Some(r);
-                break;
+async fn rnf18_el_escaparate_publico_solo_responde_en_la_red_local() {
+    probar(async |e| {
+        let s = montar(e).await;
+        let ficha = format!("{ESCAPARATE}/{}", s.taza);
+        for ruta in [ESCAPARATE, ficha.as_str()] {
+            for (direccion, esperado) in [
+                ("10.9.7.1:1", StatusCode::OK),
+                ("192.168.1.20:1", StatusCode::OK),
+                ("8.8.8.8:1", StatusCode::FORBIDDEN),
+                ("[2001:db8::1]:1", StatusCode::FORBIDDEN),
+            ] {
+                let ip: SocketAddr = direccion.parse().expect("dirección del cliente");
+                let peticion = Request::builder()
+                    .method(Method::GET)
+                    .uri(ruta)
+                    .header("x-forwarded-for", "10.9.7.1")
+                    .extension(ConnectInfo(ip))
+                    .body(Body::empty())
+                    .expect("petición");
+                let r = enviar(&e.app, peticion).await;
+                assert_eq!(r.status, esperado, "{ruta} desde {ip}: {}", r.cuerpo);
+                if esperado == StatusCode::FORBIDDEN {
+                    assert_eq!(r.tipo(), "application/problem+json");
+                    assert_eq!(r.cuerpo["codigo"], "fuera_de_red_local");
+                }
             }
-            estado(&r, StatusCode::OK);
         }
-        let r = limitada.expect("50 consultas seguidas desde la misma IP sin ningún 429");
-        assert!(r.cabeceras.contains_key(header::RETRY_AFTER));
     })
     .await;
 }

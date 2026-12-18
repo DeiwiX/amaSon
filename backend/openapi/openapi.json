@@ -19182,6 +19182,16 @@
               }
             }
           },
+          "403": {
+            "description": "Acceso desde fuera de la red local",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Formato de consulta no válido. Página, tamaño o búsqueda fuera de rango",
             "content": {
@@ -19240,6 +19250,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ArticuloEscaparateApi"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acceso desde fuera de la red local",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
                 }
               }
             }
