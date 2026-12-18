@@ -1,6 +1,6 @@
-//! Casos del plan de pruebas de `reparto` contra una MariaDB real (bloque de Kenneth, T-REP-B y
-//! T-REP-F): zonas sin códigos postales repetidos (PI-28, PI-97) y permisos del simulador
-//! (ADR-0023, P-07).
+//! Casos del plan de pruebas de `reparto` contra una MariaDB real (bloque de Kenneth, T-REP-B01 y
+//! T-REP-E06): zonas sin códigos postales repetidos (RNF-08, [PROPUESTA · PI-28]) y permisos del
+//! simulador (§8.1 P-07, PI-34, ADR-0023).
 //!
 //! Solo se ejecuta si existe `AMASON_BD_URL_PRUEBAS`. Datos ficticios (RF-06); todo se borra al
 //! empezar y al terminar.
@@ -19,10 +19,15 @@ static TURNO: Mutex<()> = Mutex::const_new(());
 const ZONAS: &str = "/api/v1/reparto/zonas";
 const ZONA_A: &str = "PRB-QA-A";
 const ZONA_B: &str = "PRB-QA-B";
-/// Código postal de Málaga que no está en ninguna zona MLG- de prueba.
-const CP: &str = "29590";
+/// Código postal propio de la prueba: se siembra con su centro y se borra al terminar.
+const CP: &str = "29999";
 
 async fn limpiar(e: &Entorno) {
+    sqlx::query("DELETE FROM reparto_codigo_postal WHERE codigo_postal = ?")
+        .bind(CP)
+        .execute(&e.pool)
+        .await
+        .expect("código postal de la prueba");
     for codigo in [ZONA_A, ZONA_B] {
         sqlx::query(
             "UPDATE reparto_codigo_postal SET zona_id = NULL WHERE zona_id IN \
@@ -42,21 +47,31 @@ async fn limpiar(e: &Entorno) {
 }
 
 fn zonas_con(lista: &Value, cp: &str) -> Vec<String> {
-    lista
-        .as_array()
-        .expect("lista")
-        .iter()
-        .filter(|z| z["de_alta"] == true)
-        .filter(|z| {
-            z["codigos_postales"]
-                .as_array()
-                .is_some_and(|c| c.iter().any(|v| v == cp))
-        })
-        .map(|z| z["codigo"].as_str().unwrap_or_default().to_string())
-        .collect()
+    let mut codigos = Vec::new();
+    for z in lista.as_array().expect("lista de zonas") {
+        let de_alta = z["de_alta"].as_bool().expect("de_alta");
+        let cps = z["codigos_postales"].as_array().expect("codigos_postales");
+        if de_alta && cps.iter().any(|v| v == cp) {
+            codigos.push(z["codigo"].as_str().expect("codigo").to_string());
+        }
+    }
+    codigos
 }
 
-// T-REP-B03 · PI-28, PI-97: un código postal pertenece a una sola zona de alta.
+/// Zona a la que apunta el código postal en la tabla que usa el reparto para situar direcciones.
+async fn zona_del_cp(e: &Entorno) -> Option<String> {
+    sqlx::query_scalar(
+        "SELECT z.codigo FROM reparto_codigo_postal c JOIN reparto_zona z ON z.id = c.zona_id \
+         WHERE c.codigo_postal = ?",
+    )
+    .bind(CP)
+    .fetch_optional(&e.pool)
+    .await
+    .expect("zona del código postal")
+}
+
+// T-REP-B01 · RNF-08 · [PROPUESTA · PI-28]: un código postal pertenece a una sola zona de alta;
+// la segunda que lo pide recibe 409 y no se lo quita a la primera.
 #[tokio::test]
 #[ignore = "QA-39: dos zonas de alta pueden declarar el mismo código postal"]
 async fn pi28_un_codigo_postal_no_esta_en_dos_zonas() {
@@ -69,6 +84,14 @@ async fn pi28_un_codigo_postal_no_esta_en_dos_zonas() {
     e.alta(&raiz, &e.interno("admin"), "interno", "ADMIN", Some("ADM"))
         .await;
     let admin = e.entrar(&e.interno("admin")).await;
+    sqlx::query(
+        "INSERT INTO reparto_codigo_postal (codigo_postal, latitud, longitud) \
+         VALUES (?, 36.700000, -4.450000)",
+    )
+    .bind(CP)
+    .execute(&e.pool)
+    .await
+    .expect("sembrar código postal");
 
     let r = e
         .pedir(
@@ -79,6 +102,7 @@ async fn pi28_un_codigo_postal_no_esta_en_dos_zonas() {
         )
         .await;
     assert_eq!(r.status, StatusCode::CREATED, "{}", r.cuerpo);
+    let tras_a = zona_del_cp(&e).await;
     let segunda = e
         .pedir(
             Method::POST,
@@ -88,7 +112,9 @@ async fn pi28_un_codigo_postal_no_esta_en_dos_zonas() {
         )
         .await;
     let lista = e.pedir(Method::GET, ZONAS, Some(&admin), None).await;
+    let tras_b = zona_del_cp(&e).await;
     limpiar(&e).await;
+    assert_eq!(tras_a.as_deref(), Some(ZONA_A), "el alta de A enlaza el CP");
     assert_eq!(lista.status, StatusCode::OK, "{}", lista.cuerpo);
     assert_eq!(
         zonas_con(&lista.cuerpo, CP).len(),
@@ -96,10 +122,13 @@ async fn pi28_un_codigo_postal_no_esta_en_dos_zonas() {
         "zonas de alta con {CP}: {:?}",
         zonas_con(&lista.cuerpo, CP)
     );
+    assert_eq!(tras_b.as_deref(), Some(ZONA_A), "el CP sigue en A");
     assert_eq!(segunda.status, StatusCode::CONFLICT, "{}", segunda.cuerpo);
 }
 
-// T-REP-F01 · ADR-0023, P-07: el simulador lo ve quien ve rutas; lo cambia solo el superadministrador.
+// T-REP-E06 · §8.1 P-07, PI-34, ADR-0023: el simulador lo consulta quien ve rutas y lo cambia
+// solo el superadministrador (`ident.parametros_gestionar`). El estado inicial no se comprueba:
+// `limpiar` no reinicia los parámetros `simulador.*`.
 #[tokio::test]
 async fn adr0023_el_simulador_solo_lo_cambia_el_superadministrador() {
     let _turno = TURNO.lock().await;
@@ -110,6 +139,7 @@ async fn adr0023_el_simulador_solo_lo_cambia_el_superadministrador() {
     let raiz = e.raiz().await;
     for (nombre, rol, dpto) in [
         ("admin", "ADMIN", "ADM"),
+        ("jefe", "JEFE_DEPTO", "LOG"),
         ("logistica", "LOGISTICA", "LOG"),
         ("ventas", "VENTAS", "VENT"),
     ] {
@@ -117,38 +147,50 @@ async fn adr0023_el_simulador_solo_lo_cambia_el_superadministrador() {
             .await;
     }
     let admin = e.entrar(&e.interno("admin")).await;
+    let jefe = e.entrar(&e.interno("jefe")).await;
     let logistica = e.entrar(&e.interno("logistica")).await;
     let ventas = e.entrar(&e.interno("ventas")).await;
-    let root = e.token(&e.interno("root"), qa_comun::CLAVE_NUEVA).await;
     let ruta = "/api/v1/reparto/simulador";
 
     let sin_sesion = e.pedir(Method::GET, ruta, None, None).await;
     let de_ventas = e.pedir(Method::GET, ruta, Some(&ventas), None).await;
-    let de_logistica = e.pedir(Method::GET, ruta, Some(&logistica), None).await;
-    let cambio = json!({ "velocidad": 10 });
+    let lecturas = [
+        e.pedir(Method::GET, ruta, Some(&admin), None).await,
+        e.pedir(Method::GET, ruta, Some(&jefe), None).await,
+        e.pedir(Method::GET, ruta, Some(&logistica), None).await,
+    ];
+    let antes = lecturas[2].cuerpo["velocidad"].as_u64().unwrap_or(1);
+    let otra = if antes == 10 { 20 } else { 10 };
+    let cambio = json!({ "velocidad": otra });
     let por_logistica = e
         .pedir(Method::PUT, ruta, Some(&logistica), Some(cambio.clone()))
         .await;
-    let por_admin = e.pedir(Method::PUT, ruta, Some(&admin), Some(cambio)).await;
+    let por_admin = e
+        .pedir(Method::PUT, ruta, Some(&admin), Some(cambio.clone()))
+        .await;
+    let tras_denegados = e.pedir(Method::GET, ruta, Some(&logistica), None).await;
     let fuera_de_rango = e
         .pedir(
             Method::PUT,
             ruta,
-            Some(&root),
+            Some(&raiz),
             Some(json!({ "velocidad": 0 })),
         )
         .await;
-    let antes = de_logistica.cuerpo["velocidad"].clone();
-    let por_root = e
+    let por_raiz = e.pedir(Method::PUT, ruta, Some(&raiz), Some(cambio)).await;
+    let tras_cambio = e.pedir(Method::GET, ruta, Some(&logistica), None).await;
+    // Se deja como estaba antes de comprobar nada.
+    let restaurado = e
         .pedir(
             Method::PUT,
             ruta,
-            Some(&root),
+            Some(&raiz),
             Some(json!({ "velocidad": antes })),
         )
         .await;
     limpiar(&e).await;
 
+    assert_eq!(restaurado.status, StatusCode::OK, "{}", restaurado.cuerpo);
     assert_eq!(sin_sesion.status, StatusCode::UNAUTHORIZED);
     assert_eq!(
         de_ventas.status,
@@ -156,13 +198,9 @@ async fn adr0023_el_simulador_solo_lo_cambia_el_superadministrador() {
         "{}",
         de_ventas.cuerpo
     );
-    assert_eq!(
-        de_logistica.status,
-        StatusCode::OK,
-        "{}",
-        de_logistica.cuerpo
-    );
-    assert_eq!(de_logistica.cuerpo["activo"], false, "arranca apagado");
+    for r in &lecturas {
+        assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    }
     assert_eq!(
         por_logistica.status,
         StatusCode::FORBIDDEN,
@@ -176,11 +214,15 @@ async fn adr0023_el_simulador_solo_lo_cambia_el_superadministrador() {
         por_admin.cuerpo
     );
     assert_eq!(
+        tras_denegados.cuerpo["velocidad"], antes,
+        "los PUT denegados no cambian nada"
+    );
+    assert_eq!(
         fuera_de_rango.status,
         StatusCode::UNPROCESSABLE_ENTITY,
         "{}",
         fuera_de_rango.cuerpo
     );
-    assert_eq!(por_root.status, StatusCode::OK, "{}", por_root.cuerpo);
-    assert_eq!(por_root.cuerpo["velocidad"], antes);
+    assert_eq!(por_raiz.status, StatusCode::OK, "{}", por_raiz.cuerpo);
+    assert_eq!(tras_cambio.cuerpo["velocidad"], otra);
 }

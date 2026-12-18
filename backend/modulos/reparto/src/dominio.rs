@@ -844,7 +844,7 @@ mod casos_qa {
         Punto::new(36.7213, -4.4214)
     }
 
-    // T-REP-A01 · RF-37, RN-01
+    // T-REP-A01 · RF-37, RF-38, RN-01
     #[test]
     fn rn01_la_carga_acumulada_respeta_el_limite_del_vehiculo() {
         let en = |dlat: f64| Punto::new(36.7213 + dlat, -4.4214);
@@ -854,30 +854,35 @@ mod casos_qa {
             zona_id: None,
         };
         let r = LineaRecta::new(1.3, 25.0);
+        let una = [FurgonetaDisponible {
+            carga_max_kg: 100.0,
+        }];
         // Justo en el límite: las dos caben en una furgoneta de 100 kg.
         let plan = planificar(
             malaga(),
-            &[FurgonetaDisponible {
-                carga_max_kg: 100.0,
-            }],
-            &[parada(0.01, 60.0), parada(0.011, 40.0)],
+            &una,
+            &[parada(0.02, 60.0), parada(0.021, 40.0)],
             &r,
         );
         assert!(plan.sin_hueco.is_empty());
         assert_eq!(plan.rutas.len(), 1);
-        // Con una más, no cabe: se queda sin hueco y nadie pasa de su carga.
-        let plan = planificar(
-            malaga(),
-            &[FurgonetaDisponible {
-                carga_max_kg: 100.0,
-            }],
-            &[parada(0.01, 60.0), parada(0.011, 40.0), parada(0.012, 1.0)],
-            &r,
-        );
-        assert_eq!(plan.sin_hueco.len(), 1);
-        // Con dos furgonetas, cada parada va una sola vez y ninguna pasa de su carga.
+        let mut en_ruta = plan.rutas[0].paradas.clone();
+        en_ruta.sort_unstable();
+        assert_eq!(en_ruta, vec![0, 1]);
+        // Con 1 kg más, cerca del almacén (los destinos lejanos se colocan antes): se queda fuera
+        // justo ese.
+        let paradas = [parada(0.02, 60.0), parada(0.021, 40.0), parada(0.001, 1.0)];
+        let plan = planificar(malaga(), &una, &paradas, &r);
+        assert_eq!(plan.sin_hueco, vec![2]);
+        let kg: f64 = plan.rutas[0]
+            .paradas
+            .iter()
+            .map(|i| paradas[*i].peso_kg)
+            .sum();
+        assert!((kg - 100.0).abs() < 1e-9, "{kg} kg");
+        // Con dos furgonetas caben todas, en dos rutas, y ninguna pasa de su carga.
         let paradas = [parada(0.01, 60.0), parada(0.011, 40.0), parada(0.012, 50.0)];
-        let furgonetas = [
+        let dos = [
             FurgonetaDisponible {
                 carga_max_kg: 100.0,
             },
@@ -885,21 +890,19 @@ mod casos_qa {
                 carga_max_kg: 100.0,
             },
         ];
-        let plan = planificar(malaga(), &furgonetas, &paradas, &r);
+        let plan = planificar(malaga(), &dos, &paradas, &r);
+        assert!(plan.sin_hueco.is_empty());
+        assert_eq!(plan.rutas.len(), 2);
         let mut vistas: Vec<usize> = plan
             .rutas
             .iter()
             .flat_map(|ruta| ruta.paradas.iter().copied())
-            .chain(plan.sin_hueco.iter().copied())
             .collect();
         vistas.sort_unstable();
         assert_eq!(vistas, vec![0, 1, 2]);
         for ruta in &plan.rutas {
             let kg: f64 = ruta.paradas.iter().map(|i| paradas[*i].peso_kg).sum();
-            assert!(
-                kg <= furgonetas[ruta.furgoneta].carga_max_kg + 1e-9,
-                "{kg} kg"
-            );
+            assert!(kg <= dos[ruta.furgoneta].carga_max_kg + 1e-9, "{kg} kg");
         }
     }
 
@@ -933,7 +936,7 @@ mod casos_qa {
         assert!(ResultadoIntento::desde_texto("perdido").is_none());
     }
 
-    // T-REP-A07 · PI-28, PI-97
+    // T-REP-A07 · PI-28 (zonas simuladas); PI-97 solo como antecedente de los cinco dígitos
     #[test]
     fn pi28_los_codigos_postales_de_una_zona_se_validan() {
         let cps = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
@@ -988,7 +991,7 @@ mod casos_qa {
         );
     }
 
-    // T-REP-A10 · RF-52, RN-02, PI-51, PI-52 · [PROVISIONAL · PI-112]
+    // T-REP-A10 · RF-52, RN-02 · [PROVISIONAL · PI-112]
     #[test]
     fn rn02_la_prueba_exige_identificacion_y_firma_valida() {
         assert_eq!(tipo_documento(" nie ").expect("tipo"), "nie");
@@ -1010,11 +1013,18 @@ mod casos_qa {
         assert!(firma_png("no es base64 ¿?").is_err());
     }
 
-    // T-REP-A10 · QA-38 (cabecera PNG sin imagen detrás)
+    // T-REP-A10 · QA-38 · RF-52, RN-02 · [PROVISIONAL · PI-112]: la firma tiene que ser un PNG
+    // que se pueda leer, no solo empezar como uno.
     #[test]
     #[ignore = "QA-38: una firma con la cabecera PNG y nada más se da por buena"]
     fn rn02_una_firma_png_truncada_no_vale() {
-        // Solo los 8 bytes de la cabecera PNG.
+        // Solo los 8 bytes de la cabecera.
         assert!(firma_png("data:image/png;base64,iVBORw0KGgo=").is_err());
+        // Cortado justo después de IHDR: sin datos de imagen ni IEND.
+        // (los 33 primeros bytes del PNG de 1×1 de la prueba anterior).
+        assert!(
+            firma_png("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJ")
+                .is_err()
+        );
     }
 }
