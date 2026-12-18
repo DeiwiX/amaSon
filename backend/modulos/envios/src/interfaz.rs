@@ -727,6 +727,31 @@ pub async fn paquetes_de_orden(
     repo::paquetes_de_orden(conexion, orden_id).await
 }
 
+/// Paquete con ese código QR (el de su etiqueta, RF-21), o `None`. El código se busca tal cual
+/// llega, sin espacios y en mayúsculas.
+pub async fn paquete_por_qr(
+    conexion: &mut MySqlConnection,
+    codigo_qr: &str,
+) -> Resultado<Option<u64>> {
+    let codigo: String = codigo_qr
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect::<String>()
+        .to_uppercase();
+    if codigo.is_empty() || codigo.len() > 40 {
+        return Ok(None);
+    }
+    repo::paquete_por_qr(conexion, &codigo).await
+}
+
+/// Código QR de un paquete, o `None` si no existe.
+pub async fn codigo_qr_de_paquete(
+    conexion: &mut MySqlConnection,
+    paquete_id: u64,
+) -> Resultado<Option<String>> {
+    repo::codigo_qr_de_paquete(conexion, paquete_id).await
+}
+
 /// Entrega más reciente de un pedido por su número, con quién la compró, para el seguimiento del
 /// cliente con sesión (D-05).
 #[derive(Debug, Clone, PartialEq, Eq)]

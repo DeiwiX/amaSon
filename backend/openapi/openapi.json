@@ -1624,6 +1624,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "con_existencias",
+            "in": "query",
+            "description": "`true`: solo los que tienen unidades libres en algún almacén de alta; `false`: solo los\nque no tienen ninguna (RF-114). Las unidades las da el módulo `almacen`.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -12162,7 +12171,7 @@
         "tags": [
           "envios"
         ],
-        "summary": "Seguimiento público de un pedido por su número, sin sesión (RF-26, PI-71) **[PROPUESTA ·\nRL2]**. Enseña el estado, el plazo, el código postal y la localidad de destino y los pasos\ndel historial; nunca el destinatario, la calle ni las notas internas.",
+        "summary": "Seguimiento público de un pedido por su número, sin sesión (RF-26, PI-71) **[PROPUESTA ·\nRL2]**. Enseña el estado, el plazo, el código postal y la localidad de destino y los pasos\ndel historial; nunca el destinatario, la calle ni las notas internas. Con el módulo `reparto`\nactivo y el envío en una ruta, añade `directo`: la furgoneta en el mapa cuando quedan menos\nde N paradas (RF-135, PI-110), redondeada a unos 100 m **[PROVISIONAL · PI-112]**.",
         "operationId": "seguimiento_publico",
         "parameters": [
           {
@@ -23500,6 +23509,154 @@
         ]
       }
     },
+    "/api/v1/reparto/lecturas": {
+      "post": {
+        "tags": [
+          "reparto"
+        ],
+        "summary": "Registra la lectura del QR de un bulto de la ruta de hoy (permiso\n`reparto.mis_entregas_registrar`): cargar, entregar con la prueba, intento fallido, recoger o\nvuelta al almacén (RF-21, RF-25, RN-02).",
+        "operationId": "registrar_lectura",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LecturaApi"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Lectura registrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaLecturaApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El bulto no existe o no va en su ruta de hoy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "La acción no toca en el estado del bulto o la ruta no está en curso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Faltan datos o no son válidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/reparto/mi-ruta": {
+      "get": {
+        "tags": [
+          "reparto"
+        ],
+        "summary": "Hoja de ruta por bultos del repartidor de la cuenta: la ruta en curso, la de hoy o la próxima\n(permiso `reparto.mis_rutas_ver`).",
+        "operationId": "hoja_bultos",
+        "responses": {
+          "200": {
+            "description": "Hoja de ruta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MiRutaApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Hoy no tiene ruta o la cuenta no está enlazada a una ficha",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/reparto/mis-rutas": {
       "get": {
         "tags": [
@@ -23742,7 +23899,7 @@
             }
           },
           "422": {
-            "description": "Resultado no válido",
+            "description": "Resultado no válido o falta la prueba de la entrega",
             "content": {
               "application/json": {
                 "schema": {
@@ -29629,6 +29786,39 @@
           }
         }
       },
+      "BultoRutaApi": {
+        "type": "object",
+        "description": "Bulto de la hoja de ruta.",
+        "required": [
+          "codigo_qr",
+          "envio",
+          "estado",
+          "accion",
+          "intentos"
+        ],
+        "properties": {
+          "accion": {
+            "type": "string",
+            "description": "`entregar` o `recoger`."
+          },
+          "codigo_qr": {
+            "type": "string"
+          },
+          "envio": {
+            "type": "string",
+            "description": "Código de la orden de envío."
+          },
+          "estado": {
+            "type": "string",
+            "description": "`preparado`, `en_reparto`, `recibido`, `problema`, `registrado`, `devuelto_almacen` o\n`cancelado` (`envios_estado`)."
+          },
+          "intentos": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
       "BuzonAccesibleApi": {
         "type": "object",
         "description": "Un buzón con el que puede trabajar el usuario.",
@@ -30347,6 +30537,24 @@
           }
         }
       },
+      "CoordenadasApi": {
+        "type": "object",
+        "description": "Coordenadas aproximadas.",
+        "required": [
+          "latitud",
+          "longitud"
+        ],
+        "properties": {
+          "latitud": {
+            "type": "number",
+            "format": "double"
+          },
+          "longitud": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
       "CotizacionApi": {
         "type": "object",
         "description": "Precio y fecha estimada de un envío.",
@@ -30807,6 +31015,71 @@
           }
         ],
         "description": "Dirección nueva para recibir una compra (RF-142)."
+      },
+      "DirectoApi": {
+        "type": "object",
+        "description": "Reparto en directo de un envío, para cualquiera con su número (RF-135, RN-26; PI-109, PI-110;\nADR-0023). La posición y el destino van redondeados a unos 100 m **[PROVISIONAL · PI-112]**.",
+        "required": [
+          "visible",
+          "umbral",
+          "paradas_antes"
+        ],
+        "properties": {
+          "destino": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CoordenadasApi",
+                "description": "Solo si `visible`: destino aproximado (nunca la dirección)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hora_estimada": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Hora estimada de llegada (PI-31). ISO 8601, UTC."
+          },
+          "minutos": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Solo si `visible`: minutos que faltan, en línea recta (ADR-0023, RNF-18).",
+            "minimum": 0
+          },
+          "paradas_antes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Paradas que el repartidor hará antes de la de este envío.",
+            "minimum": 0
+          },
+          "posicion": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PosicionDirectoApi",
+                "description": "Solo si `visible`: posición aproximada de la furgoneta."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "umbral": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Parámetro `reparto.paradas_ver_posicion` (siete por defecto).",
+            "minimum": 0
+          },
+          "visible": {
+            "type": "boolean",
+            "description": "La ruta está en curso y quedan menos de `umbral` paradas antes: se ve la furgoneta."
+          }
+        }
       },
       "DocumentoEmpleadoApi": {
         "type": "object",
@@ -32271,11 +32544,22 @@
               "string",
               "null"
             ],
-            "description": "Hasta 255 caracteres."
+            "description": "Hasta 255 caracteres; obligatorias con `sin_firma` (PI-53)."
+          },
+          "prueba": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PruebaEntregaApi",
+                "description": "Obligatoria en una entrega hecha (`entregado` en una parada de entrega, RN-02)."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "resultado": {
             "type": "string",
-            "description": "`entregado`, `ausente`, `rechazado`, `direccion_erronea` u `otro`."
+            "description": "`entregado`, `ausente`, `rechazado`, `sin_firma`, `direccion_erronea` u `otro`."
           }
         }
       },
@@ -32335,6 +32619,48 @@
           "porcentaje": {
             "type": "number",
             "format": "double"
+          }
+        }
+      },
+      "LecturaApi": {
+        "type": "object",
+        "description": "Lectura del QR de un bulto.",
+        "required": [
+          "codigo_qr",
+          "accion"
+        ],
+        "properties": {
+          "accion": {
+            "type": "string",
+            "description": "`cargar`, `entregar`, `no_entregado`, `recoger` o `devolver_almacen`."
+          },
+          "codigo_qr": {
+            "type": "string"
+          },
+          "observaciones": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Hasta 255 caracteres; obligatorias con `sin_firma` (PI-53)."
+          },
+          "receptor": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PruebaEntregaApi",
+                "description": "Con `entregar`: quién recibe, su documento y su firma (RN-02)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "resultado": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Con `no_entregado`: `ausente`, `rechazado`, `sin_firma`, `direccion_erronea` u `otro`."
           }
         }
       },
@@ -33034,6 +33360,40 @@
           "horario": {
             "$ref": "#/components/schemas/HorarioApi",
             "description": "Horario vigente hoy."
+          }
+        }
+      },
+      "MiRutaApi": {
+        "type": "object",
+        "description": "Hoja de ruta del día por bultos (RF-49).",
+        "required": [
+          "id",
+          "fecha",
+          "vehiculo",
+          "estado",
+          "paradas"
+        ],
+        "properties": {
+          "estado": {
+            "type": "string",
+            "description": "`planificada`, `en_curso`, `finalizada`."
+          },
+          "fecha": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "string"
+          },
+          "paradas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ParadaBultosApi"
+            }
+          },
+          "vehiculo": {
+            "type": "string",
+            "description": "Matrícula de la furgoneta, o `—`."
           }
         }
       },
@@ -35013,6 +35373,40 @@
               "string",
               "null"
             ]
+          },
+          "tipo": {
+            "type": "string",
+            "description": "`entrega`, `recogida` o `recogida_devolucion`."
+          }
+        }
+      },
+      "ParadaBultosApi": {
+        "type": "object",
+        "description": "Parada de la hoja de ruta por bultos.",
+        "required": [
+          "orden",
+          "tipo",
+          "destinatario",
+          "direccion",
+          "bultos"
+        ],
+        "properties": {
+          "bultos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BultoRutaApi"
+            }
+          },
+          "destinatario": {
+            "type": "string"
+          },
+          "direccion": {
+            "type": "string"
+          },
+          "orden": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
           },
           "tipo": {
             "type": "string",
@@ -38896,6 +39290,31 @@
           }
         }
       },
+      "PosicionDirectoApi": {
+        "type": "object",
+        "description": "Posición aproximada de la furgoneta.",
+        "required": [
+          "latitud",
+          "longitud"
+        ],
+        "properties": {
+          "latitud": {
+            "type": "number",
+            "format": "double"
+          },
+          "longitud": {
+            "type": "number",
+            "format": "double"
+          },
+          "momento": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Cuándo se tomó. ISO 8601, UTC. Nulo si la ruta acaba de salir del centro y aún no ha\nmandado ninguna: entonces es la del centro logístico."
+          }
+        }
+      },
       "PosicionRegistradaApi": {
         "type": "object",
         "description": "Resultado de registrar una posición.",
@@ -39198,7 +39617,6 @@
           "codigo",
           "razon_social",
           "estado_proveedor",
-          "precio_compra",
           "preferente"
         ],
         "properties": {
@@ -39219,8 +39637,15 @@
             "minimum": 0
           },
           "precio_compra": {
-            "$ref": "#/components/schemas/ImporteApi",
-            "description": "Precio de compra sin impuestos."
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ImporteApi",
+                "description": "Precio de compra sin impuestos. Solo con `catalogo.articulos_modificar` (RNF-05); si no,\nno viene."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "preferente": {
             "type": "boolean",
@@ -39346,6 +39771,44 @@
           },
           "telefono": {
             "type": "string"
+          }
+        }
+      },
+      "PruebaEntregaApi": {
+        "type": "object",
+        "description": "Prueba de entrega: quién recibe, su documento y su firma (RN-02, PI-48, PI-51, PI-52).\n**[PROVISIONAL · PI-112]** Pendiente de validación legal: el servidor guarda el documento solo\nenmascarado y la firma como documento; nunca devuelve el número completo.",
+        "required": [
+          "nombre",
+          "es_destinatario",
+          "documento_tipo",
+          "documento_numero",
+          "firma"
+        ],
+        "properties": {
+          "autorizacion": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Obligatoria si recibe otra persona: cómo consta la autorización (PI-51)."
+          },
+          "documento_numero": {
+            "type": "string"
+          },
+          "documento_tipo": {
+            "type": "string",
+            "description": "`dni`, `nie` o `pasaporte`."
+          },
+          "es_destinatario": {
+            "type": "boolean"
+          },
+          "firma": {
+            "type": "string",
+            "description": "Firma en PNG: `data:image/png;base64,...` (hasta unos 512 KiB)."
+          },
+          "nombre": {
+            "type": "string",
+            "description": "Nombre de quien recibe (de 2 a 150 caracteres)."
           }
         }
       },
@@ -39952,6 +40415,54 @@
           }
         }
       },
+      "RespuestaLecturaApi": {
+        "type": "object",
+        "description": "Resultado de la lectura.",
+        "required": [
+          "codigo_qr",
+          "envio",
+          "estado",
+          "momento"
+        ],
+        "properties": {
+          "aviso": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Aviso para el repartidor."
+          },
+          "codigo_qr": {
+            "type": "string"
+          },
+          "documento": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Documento del receptor, enmascarado (`DNI ****678Z`)."
+          },
+          "envio": {
+            "type": "string"
+          },
+          "estado": {
+            "type": "string"
+          },
+          "intento": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Número de intento, si la lectura lo es (máximo 2, PI-50).",
+            "minimum": 0
+          },
+          "momento": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "RespuestaSalud": {
         "type": "object",
         "description": "Estado del servidor y de la base de datos.",
@@ -40321,6 +40832,17 @@
         "properties": {
           "destino": {
             "$ref": "#/components/schemas/DestinoPublicoApi"
+          },
+          "directo": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DirectoApi",
+                "description": "Reparto en directo (RF-135, PI-110): solo si el envío va en una ruta planificada o en curso\ndel módulo `reparto` y su parada sigue pendiente. Sin él, no hay mapa."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "estado": {
             "$ref": "#/components/schemas/EstadoOrdenApi"

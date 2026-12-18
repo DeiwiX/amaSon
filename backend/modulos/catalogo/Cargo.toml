@@ -19,5 +19,10 @@ serde_json.workspace = true
 workspace = true
 
 [dev-dependencies]
+almacen.workspace = true
+compras.workspace = true
 docs.workspace = true
+futures-util = { workspace = true, features = ["std"] }
+notif.workspace = true
+pedidos.workspace = true
 tokio.workspace = true

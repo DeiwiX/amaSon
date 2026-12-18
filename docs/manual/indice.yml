@@ -92,6 +92,11 @@ capitulos:
     fichas:
       - { id: compras.pedidos, fichero: pedidos-de-compra.md, titulo: "Pedir mercancía a un proveedor y registrar lo que llega", estado: provisional }
       - { id: compras.facturas, fichero: facturas-de-proveedor.md, titulo: "Registrar facturas de proveedor y sus pagos", estado: provisional }
+  - id: catalogo
+    titulo: Catálogo de artículos
+    carpeta: 17-catalogo
+    fichas:
+      - { id: catalogo.articulos, fichero: articulos.md, titulo: "Buscar artículos, darlos de alta y cambiar su precio", estado: borrador }
   - id: puntos
     titulo: Puntos de recogida
     carpeta: 15-puntos
