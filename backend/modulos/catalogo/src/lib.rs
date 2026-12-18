@@ -12,7 +12,7 @@
 //! Estructura común de todos los módulos (ADR-0004):
 //! - [`dominio`]: tipos y reglas de negocio puras, sin BD ni HTTP.
 //! - [`servicio`]: servicio del módulo y utilidades comunes de los casos de uso, que están en
-//!   [`articulos`], [`proveedores`] e [`impuestos`].
+//!   [`articulos`], [`imagenes`], [`proveedores`] e [`impuestos`].
 //! - [`repositorio`]: consultas SQL sobre las tablas `catalogo_*`, siempre con parámetros.
 //! - [`interfaz`]: lo que pueden pedir otros módulos (pedidos, almacén, compras…).
 //!
@@ -21,6 +21,7 @@
 pub mod articulos;
 pub mod catalogo;
 pub mod dominio;
+pub mod imagenes;
 pub mod impuestos;
 pub mod interfaz;
 pub mod proveedores;

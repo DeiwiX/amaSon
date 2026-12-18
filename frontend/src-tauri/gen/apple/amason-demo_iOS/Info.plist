@@ -42,5 +42,17 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<!-- La app habla por HTTP con el servidor de la red local, sin nube (RNF-18, ADR-0014, ADR-0016).
+	     Sin estas claves iOS bloquea esas llamadas y el inicio de sesión falla aunque el usuario y la
+	     contraseña sean correctos. [PROVISIONAL · PI-72] -->
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>amaSón se conecta al servidor de tu empresa en la red local.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+		<key>NSAllowsArbitraryLoads</key>
+		<true/>
+	</dict>
 </dict>
 </plist>

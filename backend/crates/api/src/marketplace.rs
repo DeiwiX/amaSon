@@ -12,7 +12,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use axum::{Json, Router, handler::Handler, middleware};
-use marketplace::compras::{Compra, FiltroMisCompras, NuevaCompra};
+use marketplace::compras::{Compra, DireccionNueva, FiltroMisCompras, MiDireccion, NuevaCompra};
 use marketplace::dominio::{LineaCompra, TAM_ESCAPARATE};
 use marketplace::escaparate::{ArticuloEscaparate, FiltroEscaparate};
 use marketplace::logistica::AvisoLogistica;
@@ -33,6 +33,7 @@ use crate::limite::{LimitesPeticiones, limitar};
 /// Tamaño máximo del cuerpo de un aviso de Logística. Un aviso es un JSON pequeño; sin este
 /// tope, cualquiera podría mandar cuerpos de 10 MiB y hacer que el servidor calcule su firma.
 const LIMITE_AVISO: usize = 64 * 1024;
+use crate::terceros::DireccionApi;
 
 /// Rutas del módulo, relativas a `/api/v1/marketplace`.
 ///
@@ -54,7 +55,14 @@ pub fn rutas(limites: &LimitesPeticiones) -> Router<EstadoApp> {
             get(consultar_articulo.layer(lecturas.clone())),
         )
         .route("/compras", post(comprar.layer(compras.clone())))
-        .route("/mis-compras", get(listar_mis_compras.layer(lecturas)))
+        .route(
+            "/mis-compras",
+            get(listar_mis_compras.layer(lecturas.clone())),
+        )
+        .route(
+            "/mis-direcciones",
+            get(listar_mis_direcciones.layer(lecturas)),
+        )
         .route(
             "/compras/{pedido_id}/devolucion",
             post(solicitar_devolucion.layer(compras)),
@@ -109,6 +117,10 @@ pub struct ArticuloEscaparateApi {
     /// `almacen_propio` o `vendedor` [PROVISIONAL · PI-120].
     #[schema(example = "almacen_propio")]
     pub origen_stock: String,
+    /// URL de su foto, relativa a `/api/v1`, si tiene; cambia cuando cambia la foto.
+    /// [PROPUESTA · RF-142]
+    #[schema(example = "/catalogo/articulos/12/imagen?v=3f2a9c0d1b4e5f60")]
+    pub imagen: Option<String>,
 }
 
 impl From<ArticuloEscaparate> for ArticuloEscaparateApi {
@@ -125,6 +137,7 @@ impl From<ArticuloEscaparate> for ArticuloEscaparateApi {
             porcentaje_impuesto: a.porcentaje_impuesto_centesimas as f64 / 100.0,
             disponible: a.disponible,
             existencias: a.existencias,
+            imagen: crate::catalogo::url_imagen(a.id, a.imagen_huella.as_deref()),
             origen_stock: a.origen_stock,
         }
     }
@@ -158,11 +171,51 @@ pub struct PeticionCompra {
     /// Una de las direcciones del cliente. Sin ella (o `null`), se usa su dirección de envío
     /// predeterminada.
     pub direccion_entrega_id: Option<String>,
+    /// Dirección nueva escrita al comprar: se comprueba, se guarda entre las de envío del
+    /// cliente y la compra va a ella. No se envía junto con `direccion_entrega_id`.
+    #[serde(default)]
+    pub direccion_nueva: Option<DireccionNuevaApi>,
     /// Código del punto de recogida (`PUN-000001`, de `GET /puntos/disponibles`) para recogerlo
     /// allí en lugar de en casa (RF-63, RF-64) **[PROPUESTA]**. 409 si el punto no admite envíos
     /// o está lleno.
     #[serde(default)]
     pub punto_recogida: Option<String>,
+}
+
+/// Dirección nueva para recibir una compra (RF-142).
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct DireccionNuevaApi {
+    #[serde(flatten)]
+    pub direccion: DireccionApi,
+    /// Si pasa a ser la dirección de envío por defecto. Por defecto, no.
+    #[serde(default)]
+    pub predeterminada: bool,
+}
+
+/// Dirección guardada del comprador.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct MiDireccionApi {
+    pub id: String,
+    /// La que se usa si no se elige ninguna.
+    pub predeterminada: bool,
+    pub direccion: DireccionApi,
+}
+
+impl From<MiDireccion> for MiDireccionApi {
+    fn from(d: MiDireccion) -> Self {
+        Self {
+            id: d.id.to_string(),
+            predeterminada: d.predeterminada,
+            direccion: DireccionApi {
+                linea1: d.direccion.linea1,
+                linea2: d.direccion.linea2,
+                codigo_postal: d.direccion.codigo_postal,
+                localidad: d.direccion.localidad,
+                provincia: d.direccion.provincia,
+                pais: Some(d.direccion.pais),
+            },
+        }
+    }
 }
 
 /// Compra confirmada: pedido comercial y orden de envío de Logística.
@@ -378,6 +431,10 @@ pub async fn comprar(
             &NuevaCompra {
                 lineas: &lineas,
                 direccion_entrega_id,
+                direccion_nueva: peticion.direccion_nueva.as_ref().map(|d| DireccionNueva {
+                    datos: d.direccion.datos(),
+                    predeterminada: d.predeterminada,
+                }),
                 punto_recogida: peticion.punto_recogida.as_deref(),
             },
         )
@@ -394,6 +451,31 @@ pub async fn comprar(
         plazo_entrega: compra.plazo_entrega.to_string(),
     };
     Ok((StatusCode::CREATED, Json(cuerpo)).into_response())
+}
+
+/// Direcciones guardadas del cliente que ha iniciado sesión, la predeterminada primero, para
+/// elegir dónde recibir la compra (permiso `marketplace.comprar`; RF-142).
+#[utoipa::path(
+    get,
+    path = "/api/v1/marketplace/mis-direcciones",
+    tag = "marketplace",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    responses(
+        (status = 200, description = "Direcciones propias (vacía si la cuenta no tiene ficha de cliente)", body = Vec<MiDireccionApi>),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 409, description = "Falta cambiar la contraseña inicial", body = crate::error::Problema)
+    )
+)]
+pub async fn listar_mis_direcciones(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+) -> Result<Json<Vec<MiDireccionApi>>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let lista = servicio(&estado)
+        .mis_direcciones(&actual.sesion.sujeto)
+        .await?;
+    Ok(Json(lista.into_iter().map(Into::into).collect()))
 }
 
 /// Compras del cliente que ha iniciado sesión, de la más reciente a la más antigua, con el estado

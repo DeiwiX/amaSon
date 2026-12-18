@@ -190,6 +190,19 @@ pub(crate) async fn aplicar_cambio(
         )
         .await?;
     }
+    // Existencias reservadas por la compra [PROVISIONAL · PI-120, HU-19]: se descuentan cuando
+    // la entrega sale del almacén y se liberan si se cancela antes. Una orden que no sale del
+    // almacén (vendedor) o un pedido sin reservas no cambia nada.
+    // Un envío directo (RF-145) no tiene pedido ni reservas.
+    if let (TipoOrden::Entrega, Some(pedido_id)) = (tipo, fila.pedido_id) {
+        if destino == EstadoOrden::EnTransito
+            && fila.origen == dominio::Origen::AlmacenPropio.como_texto()
+        {
+            almacen::interfaz::consumir_reservas_de_pedido(conexion, pedido_id, usuario_id).await?;
+        } else if destino == EstadoOrden::Cancelada {
+            almacen::interfaz::liberar_reservas_de_pedido(conexion, pedido_id).await?;
+        }
+    }
     repo::cambiar_estado(conexion, fila.id, destino.como_texto(), usuario_id).await?;
     repo::apuntar_evento(
         conexion,

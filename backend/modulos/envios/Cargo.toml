@@ -13,6 +13,9 @@ ident.workspace = true
 puntos.workspace = true
 terceros.workspace = true
 notif.workspace = true
+# Reservas de existencias de los pedidos (PI-120): ya era dependencia del módulo en tiempo de
+# ejecución; ahora también la usa el código.
+almacen.workspace = true
 sqlx.workspace = true
 chrono.workspace = true
 serde_json.workspace = true
@@ -23,6 +26,5 @@ workspace = true
 [dev-dependencies]
 docs.workspace = true
 catalogo.workspace = true
-almacen.workspace = true
 pedidos.workspace = true
 tokio.workspace = true

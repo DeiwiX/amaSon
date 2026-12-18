@@ -23,6 +23,8 @@ export interface ArticuloEscaparate {
   /** Unidades libres en almacén; null si el artículo no gestiona stock (dropshipping o vendedor). */
   existencias: number | null;
   origen_stock: OrigenMercancia;
+  /** URL de la foto relativa a la raíz de la API, o null si no tiene. [PROPUESTA · RF-142] */
+  imagen?: string | null;
 }
 
 export interface LineaCompra {
@@ -30,10 +32,37 @@ export interface LineaCompra {
   cantidad: number;
 }
 
+/** Dirección postal (como DireccionApi del servidor). */
+export interface DireccionPostal {
+  linea1: string;
+  linea2?: string | null;
+  codigo_postal: string;
+  localidad: string;
+  provincia: string;
+  /** ISO de dos letras; España si no se envía. */
+  pais?: string | null;
+}
+
+/** Dirección guardada del comprador (GET /marketplace/mis-direcciones). */
+export interface MiDireccion {
+  id: string;
+  /** La que se usa si no se elige ninguna. */
+  predeterminada: boolean;
+  direccion: DireccionPostal;
+}
+
+/** Dirección nueva escrita al comprar: el servidor la comprueba y la guarda entre las de envío (RF-142). */
+export interface DireccionNueva extends DireccionPostal {
+  /** Si pasa a ser la de envío por defecto. */
+  predeterminada?: boolean;
+}
+
 export interface PeticionCompra {
   lineas: LineaCompra[];
   /** null: la dirección de envío predeterminada del cliente (422 en este campo si no tiene ninguna). */
   direccion_entrega_id: string | null;
+  /** Dirección nueva; no se envía junto con direccion_entrega_id. */
+  direccion_nueva?: DireccionNueva | null;
   /** Código del punto de recogida (PUN-000001) para recogerlo allí en lugar de en casa (RF-63, RF-64). [PROPUESTA] */
   punto_recogida?: string | null;
 }
@@ -98,6 +127,11 @@ export class MarketplaceApi {
   /** Con sesión de cliente (marketplace.comprar). */
   comprar(body: PeticionCompra): Observable<CompraConfirmada> {
     return this.http.post<CompraConfirmada>(apiUrl(this.config, '/marketplace/compras'), body);
+  }
+
+  /** Direcciones guardadas del comprador, la predeterminada primero (marketplace.comprar). */
+  misDirecciones(): Observable<MiDireccion[]> {
+    return this.http.get<MiDireccion[]>(apiUrl(this.config, '/marketplace/mis-direcciones'));
   }
 
   misCompras(f: { pagina?: number; tam?: number } = {}): Observable<Pagina<MiCompra>> {

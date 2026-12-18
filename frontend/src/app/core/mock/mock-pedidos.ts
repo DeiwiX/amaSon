@@ -8,6 +8,7 @@ import type {
   PedidoNuevo,
 } from '../../features/pedidos/pedidos.api';
 import { MockResult, problem } from './mock-backend';
+import { FOTOS_ARTICULOS } from './mock-fotos';
 import { ClienteMock, MockTerceros } from './mock-terceros';
 
 /**
@@ -87,6 +88,8 @@ export class MockPedidos {
   private seq = 2042;
   /** Artículos cuya mercancía la tiene el vendedor (HU-21). La guía se pide al distribuidor. [PROVISIONAL · PI-120] */
   private origenes: Record<string, 'almacen_propio' | 'vendedor'> = { '6': 'vendedor' };
+  /** Foto de cada artículo (URL); null si se quitó. [PROPUESTA · RF-142] */
+  private fotos: Record<string, string | null> = { ...FOTOS_ARTICULOS };
 
   constructor(private readonly terceros: MockTerceros = new MockTerceros()) {
     this.pedidos = seed(terceros.clientes);
@@ -96,6 +99,7 @@ export class MockPedidos {
     this.pedidos = seed(this.terceros.clientes);
     this.seq = 2042;
     this.origenes = { '6': 'vendedor' };
+    this.fotos = { ...FOTOS_ARTICULOS };
   }
 
   /** Pedidos guardados, para la facturación simulada (como `pedidos::interfaz`). Solo lectura. */
@@ -106,6 +110,11 @@ export class MockPedidos {
   /** Dónde está la mercancía del artículo (como catalogo::interfaz). */
   origenStock(articuloId: string): 'almacen_propio' | 'vendedor' {
     return this.origenes[articuloId] ?? 'almacen_propio';
+  }
+
+  /** Foto del artículo (como catalogo::interfaz), o null. [PROPUESTA · RF-142] */
+  foto(articuloId: string): string | null {
+    return this.fotos[articuloId] ?? null;
   }
 
   /** /pedidos/* y /catalogo/articulos. `userId` es la cuenta con sesión. */
@@ -123,8 +132,24 @@ export class MockPedidos {
       if (!has('catalogo.articulos_ver') && !has('pedidos.pedidos_crear')) return deny();
       const q = (query.get('buscar') ?? '').toLowerCase();
       const lista = ARTICULOS.filter((a) => `${a.codigo} ${a.nombre}`.toLowerCase().includes(q))
-        .map((a) => ({ ...a, origen_stock: this.origenStock(a.id) }));
+        .map((a) => ({ ...a, origen_stock: this.origenStock(a.id), imagen: this.foto(a.id) }));
       return { status: 200, body: page(lista, query) };
+    }
+    const foto = route.match(/^\/catalogo\/articulos\/([^/]+)\/imagen$/);
+    if (foto && (method === 'PUT' || method === 'DELETE')) {
+      // Foto del artículo [PROPUESTA · RF-142]: en el simulado se guarda en memoria.
+      if (!has('catalogo.articulos_modificar')) return deny();
+      const a = ARTICULOS.find((x) => x.id === decodeURIComponent(foto[1]));
+      if (!a) return problem(404, 'No encontramos ese artículo', 'no_encontrado');
+      if (method === 'DELETE') {
+        if (!this.fotos[a.id]) return problem(404, 'Ese artículo no tiene foto', 'no_encontrado');
+        this.fotos[a.id] = null;
+        return { status: 204 };
+      }
+      if (!(body instanceof Blob) || !body.size) return problem(422, 'No es una imagen válida', 'validacion', { fichero: ['Está vacío'] });
+      const url = typeof URL.createObjectURL === 'function' ? URL.createObjectURL(body) : `blob:simulado-${a.id}`;
+      this.fotos[a.id] = url;
+      return { status: 200, body: { imagen: url } };
     }
     const art = route.match(/^\/catalogo\/articulos\/([^/]+)$/);
     if (art && method === 'PATCH') {

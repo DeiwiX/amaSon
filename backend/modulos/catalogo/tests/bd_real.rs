@@ -55,6 +55,7 @@ async fn migra_y_siembra_permisos_concesiones_e_impuestos() {
         "catalogo_tipo_impuesto",
         "catalogo_articulo",
         "catalogo_articulo_proveedor",
+        "catalogo_articulo_imagen",
     ]
     .iter()
     .map(|t| t.to_string())

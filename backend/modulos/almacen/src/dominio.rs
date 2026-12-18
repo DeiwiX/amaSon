@@ -102,6 +102,8 @@ pub enum OrigenMovimiento {
     Albaran(u64),
     /// Devolución (módulo `envios`).
     Devolucion(u64),
+    /// Pedido comercial cuya reserva sale del almacén (módulo `envios`) **[PROVISIONAL · PI-120]**.
+    Pedido(u64),
     Inventario,
     Manual,
 }
@@ -112,6 +114,7 @@ impl OrigenMovimiento {
             OrigenMovimiento::Compra(_) => "compra",
             OrigenMovimiento::Albaran(_) => "albaran",
             OrigenMovimiento::Devolucion(_) => "devolucion",
+            OrigenMovimiento::Pedido(_) => "pedido",
             OrigenMovimiento::Inventario => "inventario",
             OrigenMovimiento::Manual => "manual",
         }
@@ -121,7 +124,8 @@ impl OrigenMovimiento {
         match self {
             OrigenMovimiento::Compra(id)
             | OrigenMovimiento::Albaran(id)
-            | OrigenMovimiento::Devolucion(id) => Some(id),
+            | OrigenMovimiento::Devolucion(id)
+            | OrigenMovimiento::Pedido(id) => Some(id),
             OrigenMovimiento::Inventario | OrigenMovimiento::Manual => None,
         }
     }
