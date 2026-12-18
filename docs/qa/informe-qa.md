@@ -4,6 +4,7 @@ Al final están [cómo ejecutar las pruebas](#9-cómo-ejecutar-las-pruebas) y el
 
 > **Estado a 16 dic 2026:** corregidos QA-01, QA-02, QA-03 y QA-09; siguen abiertos QA-04 a QA-08, QA-10 y QA-11 (estos dos, del plan de pruebas de `terceros`, 17 dic 2026).
 > **Estado a 16 dic 2026:** corregidos QA-01, QA-02, QA-03 y QA-09; siguen abiertos QA-04 a QA-08 y QA-12 a QA-14 (estos tres, del plan de pruebas de `facturacion`, 17 dic 2026).
+> **Estado a 16 dic 2026:** corregidos QA-01, QA-02, QA-03 y QA-09; siguen abiertos QA-04 a QA-08 y QA-15 (este, del plan de pruebas de `pedidos`, 17 dic 2026).
 
 Revisión de calidad del backend y del frontend en dos pasadas del 14 dic 2026:
 
@@ -122,6 +123,7 @@ Entorno: MariaDB 10.11 local (en CI se usa `mariadb:lts`), Rust estable, Node 22
 | QA-12 | Media | Los reembolsos no cuentan en el saldo de la factura: la vista `facturacion_v_saldo` solo suma los cobros, así que una factura reembolsada entera sigue «pagada», con todo cobrado, y el detalle no muestra el reembolso. A decidir si el reembolso total va siempre con rectificativa (PI-104). | RF-85, RF-124 | `rf85_la_factura_refleja_el_reembolso_del_cobro` (`crates/api/tests/facturacion_casos_real.rs`) |
 | QA-13 | Media | `GET /api/v1/facturacion/facturas/{id}` devuelve los cobros (importe, modalidad y momento) con solo `facturacion.facturas_ver`; consultar pagos exige `facturacion.pagos_ver`, que es sensible y deja auditoría. | P-05, RNF-05 | `p05_el_detalle_de_factura_reserva_datos_de_pago_al_permiso_sensible` |
 | QA-14 | Baja | Se puede anular un albarán de un pedido ya cobrado y facturado (su factura automática, PI-66): la comprobación solo mira si hay líneas de factura del albarán, no si el albarán apunta a una factura. Lo esperado: 409 y corregir con rectificativa. | RF-07, PI-66 | `rf07_impide_anular_el_albaran_del_pedido_ya_facturado` |
+| QA-15 | Media | Cancelar un pedido en reparto (`POST /api/v1/pedidos/{id}/cancelar`) solo cambia el pedido: su envío sigue «en reparto» y no queda cancelación en `envios_cancelacion`, así que no se avisa al repartidor (RF-55) ni se devuelve la mercancía al almacén (RN-10). El propio código lo deja pendiente («les tocará a `envios` y `reparto`»), aunque `envios::interfaz` ya ofrece la cancelación. | RF-74, RF-55, RN-10 | `rf74_cancelar_un_pedido_en_reparto_registra_la_cancelacion_en_envios` (`crates/api/tests/pedidos_casos_real.rs`) |
 
 **Cómo reproducirlos:**
 - **Backend:** con `AMASON_BD_URL_PRUEBAS` definida, desde `backend/`, ejecuta
