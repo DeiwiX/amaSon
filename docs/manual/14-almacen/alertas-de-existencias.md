@@ -2,11 +2,11 @@
 id: almacen.alertas
 titulo: Atender las alertas de existencias bajas y cambiar el mínimo
 roles: [almacén, jefes de departamento, administración]
-requisitos: [RF-117, PI-100, RNF-05]
+requisitos: [RF-117, RF-113, PI-100, RNF-05]
 pi_abiertos: []
 pantallas: [almacen]
 estado: borrador
-version_erp: "2026-12-17"
+version_erp: "2026-12-18"
 ---
 
 # Atender las alertas de existencias bajas y cambiar el mínimo
@@ -33,6 +33,12 @@ en Configuración. Hay como mucho una alerta abierta por artículo y almacén.
 
 Una alerta **no se cierra sola** al reponer: alguien tiene que marcarla, para que el aviso no se pierda
 sin que nadie lo vea.
+
+## Pedir más al proveedor
+
+Si tienes permiso para crear pedidos de compra, cada alerta tiene el botón «Pedir al proveedor». Abre
+un pedido de compra nuevo con ese artículo como primera línea y ese almacén como destino. Elige el
+proveedor, ajusta la cantidad y guárdalo como en [Pedidos de compra](../16-compras/pedidos-de-compra.md).
 
 ## Cambiar el mínimo de un artículo
 

@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { toApiError } from '../../core/api/api-error';
 import { BarraSuperior } from '../../shared/barra-superior';
 import { Icon } from '../../shared/icon';
@@ -20,6 +20,9 @@ interface Linea {
  * Nuevo pedido de compra en borrador (HU-49; RF-113, PI-16, PI-99): proveedor de alta, almacén
  * destino, pedido de venta opcional y artículos. El servidor copia el precio de compra de ese
  * proveedor y el IVA del catálogo, salvo el precio acordado que se indique (RN-22).
+ *
+ * Desde una alerta de almacén («Pedir al proveedor», RF-117; QA-30) llega con `?articulo=<id>&codigo=<código>
+ * &almacen=<id>`: el artículo entra como primera línea y ese almacén queda como destino.
  */
 @Component({
   selector: 'app-compra-nueva-page',
@@ -30,6 +33,7 @@ interface Linea {
 })
 export class CompraNuevaPage extends PantallaCompras {
   private readonly api = inject(ComprasApi);
+  private readonly route = inject(ActivatedRoute);
 
   protected readonly proveedores = signal<ProveedorBreve[]>([]);
   protected readonly almacenes = signal<AlmacenBreve[]>([]);
@@ -67,7 +71,25 @@ export class CompraNuevaPage extends PantallaCompras {
     this.api.almacenes().subscribe({
       next: (p) => {
         this.almacenes.set(p.datos);
-        if (p.datos.length === 1) this.almacen.set(p.datos[0].id);
+        const destino = this.route.snapshot.queryParamMap.get('almacen');
+        if (destino && p.datos.some((a) => a.id === destino)) this.almacen.set(destino);
+        else if (p.datos.length === 1) this.almacen.set(p.datos[0].id);
+      },
+      error: (e) => this.serverError.set(toApiError(e).title),
+    });
+    this.articuloDeAlerta();
+  }
+
+  /** Pone como primera línea el artículo de la alerta de almacén, si viene en la dirección. */
+  private articuloDeAlerta(): void {
+    const q = this.route.snapshot.queryParamMap;
+    const id = q.get('articulo');
+    const codigo = q.get('codigo');
+    if (!id || !codigo) return;
+    this.api.articulos(codigo).subscribe({
+      next: (p) => {
+        const a = p.datos.find((x) => x.id === id);
+        if (a && !this.lineas().length) this.add(a);
       },
       error: (e) => this.serverError.set(toApiError(e).title),
     });
