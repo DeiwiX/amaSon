@@ -1228,6 +1228,27 @@ async fn rf106_cada_cambio_de_estado_queda_con_su_usuario_y_su_motivo() {
             StatusCode::NO_CONTENT,
         )
         .await;
+        // T-COMP-A02: reactivar solo desde cancelado, y vuelve a borrador.
+        pedir(
+            e,
+            Method::POST,
+            &format!("{ficha}/reactivar"),
+            &m.compras,
+            None,
+            StatusCode::NO_CONTENT,
+        )
+        .await;
+        let r = pedir(e, Method::GET, &ficha, &m.compras, None, StatusCode::OK).await;
+        assert_eq!(r["estado"], "borrador", "{r}");
+        let r = e
+            .pedir(
+                Method::POST,
+                &format!("{ficha}/reactivar"),
+                Some(&m.compras),
+                None,
+            )
+            .await;
+        problema(&r, StatusCode::CONFLICT, "conflicto", None);
         let filas: Vec<(Option<u64>, Option<String>, Option<String>)> = sqlx::query_as(
             "SELECT a.usuario_id, JSON_VALUE(a.valores_despues, '$.estado'), \
              JSON_VALUE(a.valores_despues, '$.motivo') FROM nucleo_auditoria a \
@@ -1242,7 +1263,7 @@ async fn rf106_cada_cambio_de_estado_queda_con_su_usuario_y_su_motivo() {
         let estados: Vec<&str> = filas.iter().filter_map(|f| f.1.as_deref()).collect();
         assert_eq!(
             estados,
-            ["borrador", "enviado", "confirmado", "cancelado"],
+            ["borrador", "enviado", "confirmado", "cancelado", "borrador"],
             "{filas:?}"
         );
         assert!(filas.iter().all(|f| f.0.is_some()), "{filas:?}");

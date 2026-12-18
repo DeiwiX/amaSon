@@ -106,10 +106,10 @@ describe('Compras (QA)', () => {
   it('RF-114: la lista enseña cada pedido con proveedor, recibido y total, y los filtros se combinan (T-COMP-H01)', async () => {
     const el = await abrir('/compras');
     expect(titulo(el)).toBe('4 pedidos de compra');
-    const primera = filas(el).find((r) => r.textContent?.includes('COM-2026-000002'))!;
-    expect(primera.textContent).toContain('30 / 36');
-    expect(primera.querySelector('.st')?.textContent?.trim()).toBe('Recibido en parte');
-    expect(primera.querySelector('td.num strong')?.textContent).toMatch(/€/);
+    const fila = filas(el).find((r) => r.textContent?.includes('COM-2026-000002'))!;
+    expect(fila.textContent).toContain('30 / 36');
+    expect(fila.querySelector('.st')?.textContent?.trim()).toBe('Recibido en parte');
+    expect(fila.querySelector('td.num strong')?.textContent).toMatch(/€/);
 
     elegir(el, 'Estado', 'recibido');
     await estable();
