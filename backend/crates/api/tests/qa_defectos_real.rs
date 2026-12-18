@@ -12,6 +12,9 @@ use axum::http::{Method, StatusCode};
 use qa_comun::{preparar, preparar_con_limites};
 use serde_json::json;
 
+/// Cada prueba crea su superadministrador y solo puede haber uno: van de una en una.
+static TURNO: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 /// QA-01 · El inicio de sesión no tiene límite de peticiones (ADR-0009, RNF-05).
 ///
 /// ADR-0009 pide «límite de peticiones en inicio de sesión». Hoy solo hay bloqueo por cuenta, que
@@ -19,6 +22,7 @@ use serde_json::json;
 /// Corregido con el límite de peticiones por IP de `api::limite`.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn qa01_limita_los_intentos_de_inicio_de_sesion() {
+    let _turno = TURNO.lock().await;
     // Con los límites por defecto, los del servidor.
     let Some(e) = preparar_con_limites("qa01", api::LimitesPeticiones::default()).await else {
         return;
@@ -52,6 +56,7 @@ async fn qa01_limita_los_intentos_de_inicio_de_sesion() {
 /// Corregido con el límite de peticiones por IP de `api::limite`.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn qa02_limita_la_entrada_publica_de_correo() {
+    let _turno = TURNO.lock().await;
     // Con los límites por defecto, los del servidor.
     let Some(e) = preparar_con_limites("qa02", api::LimitesPeticiones::default()).await else {
         return;
@@ -99,6 +104,7 @@ async fn qa02_limita_la_entrada_publica_de_correo() {
 /// en los dos casos (y descartar o marcar el intento por dentro).
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn qa03_la_entrada_no_revela_si_un_correo_es_de_un_trabajador() {
+    let _turno = TURNO.lock().await;
     let Some(e) = preparar("qa03").await else {
         return;
     };
@@ -134,6 +140,7 @@ async fn qa03_la_entrada_no_revela_si_un_correo_es_de_un_trabajador() {
 /// QA-04 · Las respuestas llevan nosniff y protección contra el enmarcado (RNF-05).
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn qa04_las_respuestas_llevan_cabeceras_de_seguridad() {
+    let _turno = TURNO.lock().await;
     let Some(e) = preparar("qa04").await else {
         return;
     };
@@ -166,6 +173,7 @@ async fn qa04_las_respuestas_llevan_cabeceras_de_seguridad() {
 /// (ADR-0010, RNF-01).
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn qa06_parametros_mal_formados_dan_422_con_campo() {
+    let _turno = TURNO.lock().await;
     let Some(e) = preparar("qa06").await else {
         return;
     };
@@ -195,6 +203,7 @@ async fn qa06_parametros_mal_formados_dan_422_con_campo() {
 /// QA-07 · Un método no permitido responde 405 como problema RFC 9457 (ADR-0010).
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn qa07_el_405_es_un_problema_rfc9457() {
+    let _turno = TURNO.lock().await;
     let Some(e) = preparar("qa07").await else {
         return;
     };
