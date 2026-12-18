@@ -158,7 +158,10 @@ async fn limpiar(pool: &MySqlPool) {
             MATRICULA,
         ),
         ("DELETE FROM flota_vehiculo WHERE matricula = ?", MATRICULA),
-        ("DELETE FROM rrhh_empleado WHERE email_corporativo = ?", LOGIN),
+        (
+            "DELETE FROM rrhh_empleado WHERE email_corporativo = ?",
+            LOGIN,
+        ),
         (
             "DELETE n FROM notif_notificacion n JOIN ident_usuario u ON u.id = n.usuario_id \
              WHERE u.login = ?",
@@ -190,10 +193,19 @@ async fn limpiar(pool: &MySqlPool) {
             &nombres,
         ),
         ("DELETE FROM almacen_almacen WHERE codigo LIKE ?", &codigos),
-        ("DELETE FROM catalogo_articulo WHERE nombre LIKE ?", &nombres),
+        (
+            "DELETE FROM catalogo_articulo WHERE nombre LIKE ?",
+            &nombres,
+        ),
         ("DELETE FROM terceros_cliente WHERE email LIKE ?", &correos),
-        ("DELETE FROM terceros_proveedor WHERE email LIKE ?", &correos),
-        ("DELETE FROM terceros_direccion WHERE linea1 LIKE ?", &nombres),
+        (
+            "DELETE FROM terceros_proveedor WHERE email LIKE ?",
+            &correos,
+        ),
+        (
+            "DELETE FROM terceros_direccion WHERE linea1 LIKE ?",
+            &nombres,
+        ),
         ("DELETE FROM ident_usuario WHERE login = ?", LOGIN),
     ] {
         sqlx::query(sql)
@@ -348,10 +360,7 @@ async fn rf30_ciclo_del_almacen_y_sus_ubicaciones() {
             .expect("baja sin existencias");
         let baja = s.consultar_almacen(actor, id).await.expect("baja lógica");
         assert_eq!(baja.resumen.estado, "baja");
-        assert_eq!(
-            baja.motivo_baja.as_deref(),
-            Some("Fin de temporada"),
-        );
+        assert_eq!(baja.motivo_baja.as_deref(), Some("Fin de temporada"),);
         s.reactivar_almacen(actor, id).await.expect("reactivación");
         let alta = s.consultar_almacen(actor, id).await.expect("reactivado");
         assert_eq!(alta.resumen.estado, "alta");
@@ -397,10 +406,7 @@ async fn rf31_las_existencias_suman_el_historial_por_articulo_y_almacen() {
             let pagina = s.listar_existencias(actor, &filtro).await.expect("stock");
             assert_eq!(pagina.total, 1);
             let stock = &pagina.datos[0];
-            assert_eq!(
-                (stock.articulo_id, stock.almacen_id),
-                (art, alm),
-            );
+            assert_eq!((stock.articulo_id, stock.almacen_id), (art, alm),);
             assert_eq!(stock.cantidad, cantidad);
             let historial = movimientos(&s, actor, art, alm).await;
             let suma: i32 = historial.iter().map(|m| m.cantidad).sum();
@@ -417,22 +423,14 @@ async fn rnf08_una_correccion_anade_un_movimiento_y_conserva_el_original() {
         let s = ServicioAlmacen::new(pool.clone());
         let alm = almacen(&s, actor, "a").await;
         let art = articulo(pool, actor, "pieza").await;
-        mover(
-            &s,
-            actor,
-            movimiento(art, alm, TipoMovimiento::Entrada, 8),
-        )
-        .await
-        .expect("entrada original");
+        mover(&s, actor, movimiento(art, alm, TipoMovimiento::Entrada, 8))
+            .await
+            .expect("entrada original");
         let antes = movimientos(&s, actor, art, alm).await;
         assert_eq!(antes.len(), 1);
-        let ajuste = mover(
-            &s,
-            actor,
-            movimiento(art, alm, TipoMovimiento::Ajuste, -3),
-        )
-        .await
-        .expect("corrección");
+        let ajuste = mover(&s, actor, movimiento(art, alm, TipoMovimiento::Ajuste, -3))
+            .await
+            .expect("corrección");
         let despues = movimientos(&s, actor, art, alm).await;
         assert_eq!(despues.len(), 2);
         assert!(despues.contains(&antes[0]));
@@ -441,10 +439,7 @@ async fn rnf08_una_correccion_anade_un_movimiento_y_conserva_el_original() {
             .find(|m| Some(m.id) == ajuste.id)
             .expect("nuevo apunte");
         assert_ne!(nuevo.id, antes[0].id);
-        assert_eq!(
-            (nuevo.tipo.as_str(), nuevo.cantidad),
-            ("ajuste", -3),
-        );
+        assert_eq!((nuevo.tipo.as_str(), nuevo.cantidad), ("ajuste", -3),);
         assert_eq!(ajuste.existencias, 5);
     })
     .await;
@@ -457,13 +452,9 @@ async fn rf31_solo_una_salida_concurrente_se_lleva_la_ultima_unidad() {
         let s = ServicioAlmacen::new(pool.clone());
         let alm = almacen(&s, actor, "a").await;
         let art = articulo(pool, actor, "pieza").await;
-        mover(
-            &s,
-            actor,
-            movimiento(art, alm, TipoMovimiento::Entrada, 1),
-        )
-        .await
-        .expect("última unidad");
+        mover(&s, actor, movimiento(art, alm, TipoMovimiento::Entrada, 1))
+            .await
+            .expect("última unidad");
         let salida = movimiento(art, alm, TipoMovimiento::Salida, 1);
         let (primera, segunda) = tokio::join!(
             s.registrar_movimiento(actor, &salida),
@@ -487,10 +478,7 @@ async fn rf31_solo_una_salida_concurrente_se_lleva_la_ultima_unidad() {
         assert_eq!(stock.datos[0].cantidad, 0);
         let historial = movimientos(&s, actor, art, alm).await;
         assert_eq!(historial.len(), 2);
-        assert_eq!(
-            historial.iter().filter(|m| m.tipo == "salida").count(),
-            1,
-        );
+        assert_eq!(historial.iter().filter(|m| m.tipo == "salida").count(), 1,);
     })
     .await;
 }
@@ -570,17 +558,11 @@ async fn rf31_compras_registra_la_entrada_con_su_linea_y_albaran() {
         assert_eq!(historial.len(), 1);
         let entrada = &historial[0];
         assert_eq!(recepcion.movimientos, [entrada.id]);
-        assert_eq!(
-            (entrada.tipo.as_str(), entrada.cantidad),
-            ("entrada", 2),
-        );
+        assert_eq!((entrada.tipo.as_str(), entrada.cantidad), ("entrada", 2),);
         assert_eq!(entrada.origen_tipo, "compra");
         assert!(entrada.origen_id.is_some());
         assert_eq!(entrada.usuario_id, Some(actor.usuario_id));
-        let referencia = entrada
-            .observaciones
-            .as_deref()
-            .expect("albarán y pedido");
+        let referencia = entrada.observaciones.as_deref().expect("albarán y pedido");
         assert!(referencia.contains("prueba-almacen-repo-ab"));
         assert!(referencia.contains(&codigo));
         let ficha = compras.consultar_pedido(actor, ped).await.expect("compra");
@@ -637,13 +619,9 @@ async fn rf31_facturacion_registra_la_salida_con_su_albaran() {
         let alm = almacen(&s, actor, "a").await;
         let art = articulo(pool, actor, "pieza").await;
         let (pedido_id, _) = pedido(pool, actor, art).await;
-        mover(
-            &s,
-            actor,
-            movimiento(art, alm, TipoMovimiento::Entrada, 2),
-        )
-        .await
-        .expect("piezas en el almacén");
+        mover(&s, actor, movimiento(art, alm, TipoMovimiento::Entrada, 2))
+            .await
+            .expect("piezas en el almacén");
         let facturacion = ServicioFacturacion::new(pool.clone());
         let (id, codigo) = facturacion
             .crear_albaran(
@@ -763,13 +741,9 @@ async fn stock(tx: &mut MySqlConnection, art: u64, alm: u64) -> (u32, u32) {
 }
 
 async fn existencias_iniciales(s: &ServicioAlmacen, actor: &Sujeto, art: u64, alm: u64) {
-    mover(
-        s,
-        actor,
-        movimiento(art, alm, TipoMovimiento::Entrada, 2),
-    )
-    .await
-    .expect("piezas en el almacén");
+    mover(s, actor, movimiento(art, alm, TipoMovimiento::Entrada, 2))
+        .await
+        .expect("piezas en el almacén");
 }
 
 // T-ALM-C01
@@ -785,35 +759,17 @@ async fn rf31_envios_registra_la_salida_de_la_reserva_con_su_pedido() {
         let mut tx = pool.begin().await.expect("transacción del envío");
         let usuario = actor.usuario_id;
         let plazo = Utc::now().date_naive() + Days::new(1);
-        let orden = preparar_envio(
-            &mut tx,
-            usuario,
-            (ped, &codigo),
-            art,
-            alm,
-            plazo,
-        )
-        .await;
+        let orden = preparar_envio(&mut tx, usuario, (ped, &codigo), art, alm, plazo).await;
         assert_eq!(stock(&mut tx, art, alm).await, (2, 2));
         avanzar(&mut tx, usuario, orden, Estado::EnTransito).await;
         assert_eq!(stock(&mut tx, art, alm).await, (0, 0));
-        let historial = repositorio::movimientos_de_origen(
-            &mut tx,
-            "pedido",
-            &[ped],
-        )
-        .await
-        .expect("movimientos del pedido");
+        let historial = repositorio::movimientos_de_origen(&mut tx, "pedido", &[ped])
+            .await
+            .expect("movimientos del pedido");
         assert_eq!(historial.len(), 1);
         let salida = &historial[0];
-        assert_eq!(
-            (salida.tipo.as_str(), salida.cantidad),
-            ("salida", -2),
-        );
-        assert_eq!(
-            (salida.articulo_id, salida.almacen_id),
-            (art, alm),
-        );
+        assert_eq!((salida.tipo.as_str(), salida.cantidad), ("salida", -2),);
+        assert_eq!((salida.articulo_id, salida.almacen_id), (art, alm),);
         assert_eq!(salida.origen_id, Some(ped));
         assert_eq!(salida.usuario_id, Some(usuario));
         tx.rollback().await.expect("retirar el envío ficticio");
@@ -835,15 +791,7 @@ async fn rf32_recibir_la_devolucion_suma_existencias_con_su_orden() {
         let mut tx = pool.begin().await.expect("transacción de la devolución");
         let usuario = actor.usuario_id;
         let plazo = Utc::now().date_naive() + Days::new(1);
-        let orden = preparar_envio(
-            &mut tx,
-            usuario,
-            (ped, &codigo),
-            art,
-            alm,
-            plazo,
-        )
-        .await;
+        let orden = preparar_envio(&mut tx, usuario, (ped, &codigo), art, alm, plazo).await;
         for estado in [Estado::EnTransito, Estado::EnReparto, Estado::Entregada] {
             avanzar(&mut tx, usuario, orden, estado).await;
         }
@@ -860,41 +808,30 @@ async fn rf32_recibir_la_devolucion_suma_existencias_con_su_orden() {
         )
         .await
         .expect("orden de devolución");
-        for estado in [Estado::RecogidaPendiente, Estado::Recogida, Estado::EnTransito] {
+        for estado in [
+            Estado::RecogidaPendiente,
+            Estado::Recogida,
+            Estado::EnTransito,
+        ] {
             avanzar(&mut tx, usuario, vuelta.id, estado).await;
         }
         assert_eq!(stock(&mut tx, art, alm).await, (0, 0));
-        envios_if::registrar_entrada_centro(
-            &mut tx,
-            vuelta.id,
-            Some(alm),
-            Some(usuario),
-        )
-        .await
-        .expect("recepción en el centro logístico");
+        envios_if::registrar_entrada_centro(&mut tx, vuelta.id, Some(alm), Some(usuario))
+            .await
+            .expect("recepción en el centro logístico");
         let orden = envios_if::destino_de_orden(&mut tx, vuelta.id)
             .await
             .expect("consulta del envío")
             .expect("orden de vuelta");
         assert_eq!(orden.estado, Estado::EnCentro);
         assert_eq!(stock(&mut tx, art, alm).await, (2, 0));
-        let historial = repositorio::movimientos_de_origen(
-            &mut tx,
-            "devolucion",
-            &[vuelta.id],
-        )
-        .await
-        .expect("movimientos de la devolución");
+        let historial = repositorio::movimientos_de_origen(&mut tx, "devolucion", &[vuelta.id])
+            .await
+            .expect("movimientos de la devolución");
         assert_eq!(historial.len(), 1);
         let entrada = &historial[0];
-        assert_eq!(
-            (entrada.tipo.as_str(), entrada.cantidad),
-            ("devolucion", 2),
-        );
-        assert_eq!(
-            (entrada.articulo_id, entrada.almacen_id),
-            (art, alm),
-        );
+        assert_eq!((entrada.tipo.as_str(), entrada.cantidad), ("devolucion", 2),);
+        assert_eq!((entrada.articulo_id, entrada.almacen_id), (art, alm),);
         assert_eq!(entrada.origen_id, Some(vuelta.id));
         tx.rollback().await.expect("retirar la devolución ficticia");
     })
@@ -967,15 +904,7 @@ async fn rn10_cerrar_la_ruta_repone_lo_no_entregado_con_su_pedido() {
         let mut tx = pool.begin().await.expect("transacción de la ruta");
         let dia = Utc::now().date_naive() + Days::new(12);
         let usuario = actor.usuario_id;
-        let orden = preparar_envio(
-            &mut tx,
-            usuario,
-            (ped, &codigo),
-            art,
-            alm,
-            dia,
-        )
-        .await;
+        let orden = preparar_envio(&mut tx, usuario, (ped, &codigo), art, alm, dia).await;
         let ordenes = BTreeSet::from([orden]);
         let plan = reparto::interfaz::planificar_solo(&mut tx, dia, &ordenes)
             .await

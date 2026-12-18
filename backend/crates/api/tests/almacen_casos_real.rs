@@ -77,7 +77,10 @@ async fn limpiar(e: &Entorno) {
             &codigos,
         ),
         ("DELETE FROM almacen_almacen WHERE codigo LIKE ?", &codigos),
-        ("DELETE FROM catalogo_articulo WHERE nombre LIKE ?", &nombres),
+        (
+            "DELETE FROM catalogo_articulo WHERE nombre LIKE ?",
+            &nombres,
+        ),
     ] {
         sqlx::query(sql)
             .bind(patron)
@@ -108,12 +111,7 @@ async fn pedir(
     esperado: StatusCode,
 ) -> Value {
     let r = e.pedir(metodo.clone(), ruta, Some(token), cuerpo).await;
-    assert_eq!(
-        r.status,
-        esperado,
-        "{metodo} {ruta}: {}",
-        r.cuerpo,
-    );
+    assert_eq!(r.status, esperado, "{metodo} {ruta}: {}", r.cuerpo,);
     r.cuerpo
 }
 
@@ -210,8 +208,7 @@ async fn mover(e: &Entorno, token: &str, cuerpo: Value) -> Value {
 }
 
 async fn ver(e: &Entorno, token: &str, ruta: &str) -> Value {
-    pedir(e, Method::GET, ruta, token, None, StatusCode::OK)
-        .await
+    pedir(e, Method::GET, ruta, token, None, StatusCode::OK).await
 }
 
 async fn alertas(e: &Entorno, token: &str, art: &str, alm: &str) -> Value {
@@ -229,12 +226,7 @@ async fn rf30_gestion_de_almacenes_y_ubicaciones_por_http() {
         let ficha = format!("{ALMACENES}/{alm}");
         let duplicado = almacen_nuevo(&format!("{CODIGO}a"));
         let r = e
-            .pedir(
-                Method::POST,
-                ALMACENES,
-                Some(&jefe),
-                Some(duplicado),
-            )
+            .pedir(Method::POST, ALMACENES, Some(&jefe), Some(duplicado))
             .await;
         problema(&r, StatusCode::CONFLICT, "conflicto", None);
         let invalido = almacen_nuevo("código inválido");
@@ -312,16 +304,16 @@ async fn rf30_gestion_de_almacenes_y_ubicaciones_por_http() {
         )
         .await;
         assert_eq!(ver(e, &jefe, &ficha).await["estado"], "alta");
-        let pagina = ver(e, &jefe, &format!("{ALMACENES}?estado=alta&tam=200"))
-            .await;
-        assert!(pagina["datos"].as_array().expect("almacenes").iter().any(|a| id(a) == alm));
+        let pagina = ver(e, &jefe, &format!("{ALMACENES}?estado=alta&tam=200")).await;
+        assert!(
+            pagina["datos"]
+                .as_array()
+                .expect("almacenes")
+                .iter()
+                .any(|a| id(a) == alm)
+        );
         let r = e
-            .pedir(
-                Method::GET,
-                &format!("{ALMACENES}/0"),
-                Some(&jefe),
-                None,
-            )
+            .pedir(Method::GET, &format!("{ALMACENES}/0"), Some(&jefe), None)
             .await;
         problema(&r, StatusCode::NOT_FOUND, "no_encontrado", None);
     })
@@ -338,13 +330,15 @@ async fn rf114_existencias_combina_almacen_articulo_y_alerta() {
         let pieza = articulo(e, &raiz, "pieza", 10).await;
         let caja = articulo(e, &raiz, "caja", 10).await;
         for (art, alm, cantidad) in [(&pieza, &a, 4), (&pieza, &b, 10), (&caja, &a, 3)] {
-            mover(e, &raiz, movimiento(art, alm, "entrada", cantidad))
-                .await;
+            mover(e, &raiz, movimiento(art, alm, "entrada", cantidad)).await;
         }
         for (filtro, total) in [
             (format!("almacen_id={a}"), 2),
             (format!("articulo_id={pieza}"), 2),
-            (format!("articulo_id={pieza}&almacen_id={b}&con_alerta=true"), 0),
+            (
+                format!("articulo_id={pieza}&almacen_id={b}&con_alerta=true"),
+                0,
+            ),
         ] {
             let pagina = ver(e, &raiz, &format!("{EXISTENCIAS}?{filtro}")).await;
             assert_eq!(pagina["total"], total);
@@ -357,12 +351,7 @@ async fn rf114_existencias_combina_almacen_articulo_y_alerta() {
         assert_eq!(pagina["datos"][0]["cantidad"], 4);
         assert_eq!(pagina["datos"][0]["bajo_minimo"], true);
         let r = e
-            .pedir(
-                Method::GET,
-                &format!("{ruta}&tam=0"),
-                Some(&raiz),
-                None,
-            )
+            .pedir(Method::GET, &format!("{ruta}&tam=0"), Some(&raiz), None)
             .await;
         problema(
             &r,
@@ -386,11 +375,7 @@ async fn rf114_el_filtro_de_stock_bajo_excluye_existencias_recuperadas() {
         mover(e, &raiz, movimiento(&art, &alm, "entrada", 8)).await;
         let ruta = format!("{EXISTENCIAS}?articulo_id={art}&almacen_id={alm}&con_alerta=true");
         let pagina = ver(e, &raiz, &ruta).await;
-        assert_eq!(
-            pagina["total"],
-            0,
-            "12 unidades quedan por encima de 10",
-        );
+        assert_eq!(pagina["total"], 0, "12 unidades quedan por encima de 10",);
     })
     .await;
 }
@@ -408,12 +393,7 @@ async fn rf31_registra_y_filtra_movimientos_por_fecha_y_tipo() {
         assert_eq!(salida["existencias"], 4);
         let invalido = movimiento(&art, &alm, "salida", 0);
         let r = e
-            .pedir(
-                Method::POST,
-                MOVIMIENTOS,
-                Some(&raiz),
-                Some(invalido),
-            )
+            .pedir(Method::POST, MOVIMIENTOS, Some(&raiz), Some(invalido))
             .await;
         problema(
             &r,
@@ -490,10 +470,7 @@ async fn rf117_cambiar_el_umbral_abre_una_alerta_que_se_puede_atender() {
         let abierta = &lista["datos"][0];
         assert_eq!(abierta["estado"], "abierta");
         assert_eq!(abierta["cantidad"], 4);
-        assert_eq!(
-            resultado["alertas_abiertas"],
-            json!([id(abierta)]),
-        );
+        assert_eq!(resultado["alertas_abiertas"], json!([id(abierta)]),);
         let atender = format!("{ALERTAS}/{}/atender", id(abierta));
         pedir(
             e,
@@ -527,10 +504,7 @@ async fn rnf05_almacen_registra_ventas_consulta_y_cada_ruta_exige_permiso() {
         let alta = mover(e, &mozo, entrada.clone()).await;
         let alerta = alta["alerta_id"].as_str().expect("alerta");
         let stock = format!("{EXISTENCIAS}?articulo_id={art}&almacen_id={alm}");
-        assert_eq!(
-            ver(e, &ventas, &stock).await["datos"][0]["cantidad"],
-            2,
-        );
+        assert_eq!(ver(e, &ventas, &stock).await["datos"][0]["cantidad"], 2,);
         let ficha = format!("{ALMACENES}/{alm}");
         let ubicaciones = format!("{ficha}/ubicaciones");
         let hueco = pedir(
@@ -549,8 +523,18 @@ async fn rnf05_almacen_registra_ventas_consulta_y_cada_ruta_exige_permiso() {
             (Method::GET, stock, None, &repartidor),
             (Method::GET, MOVIMIENTOS.into(), None, &repartidor),
             (Method::GET, ALERTAS.into(), None, &repartidor),
-            (Method::POST, ALMACENES.into(), Some(almacen_nuevo("prueba-almacen-a-b")), &ventas),
-            (Method::PATCH, ficha.clone(), Some(json!({ "nombre": "Otro nombre" })), &ventas),
+            (
+                Method::POST,
+                ALMACENES.into(),
+                Some(almacen_nuevo("prueba-almacen-a-b")),
+                &ventas,
+            ),
+            (
+                Method::PATCH,
+                ficha.clone(),
+                Some(json!({ "nombre": "Otro nombre" })),
+                &ventas,
+            ),
             (Method::DELETE, ficha.clone(), None, &ventas),
             (Method::POST, format!("{ficha}/reactivar"), None, &ventas),
             (
@@ -559,11 +543,26 @@ async fn rnf05_almacen_registra_ventas_consulta_y_cada_ruta_exige_permiso() {
                 Some(json!({ "codigo": "a-02", "tipo": "muelle" })),
                 &ventas,
             ),
-            (Method::PATCH, ubicacion.clone(), Some(json!({ "capacidad": 4 })), &ventas),
+            (
+                Method::PATCH,
+                ubicacion.clone(),
+                Some(json!({ "capacidad": 4 })),
+                &ventas,
+            ),
             (Method::DELETE, ubicacion, None, &ventas),
             (Method::POST, MOVIMIENTOS.into(), Some(entrada), &ventas),
-            (Method::POST, format!("{ALERTAS}/{alerta}/atender"), None, &ventas),
-            (Method::PUT, format!("{UMBRALES}/{art}"), Some(json!({ "stock_minimo": 1 })), &ventas),
+            (
+                Method::POST,
+                format!("{ALERTAS}/{alerta}/atender"),
+                None,
+                &ventas,
+            ),
+            (
+                Method::PUT,
+                format!("{UMBRALES}/{art}"),
+                Some(json!({ "stock_minimo": 1 })),
+                &ventas,
+            ),
         ];
         for (metodo, ruta, cuerpo, sin_permiso) in rutas {
             let r = e.pedir(metodo.clone(), &ruta, None, cuerpo.clone()).await;
@@ -603,12 +602,7 @@ async fn rnf05_ajustes_y_mermas_exigen_permiso_de_movimientos_en_almacen() {
             let r = e
                 .pedir(Method::POST, MOVIMIENTOS, None, Some(datos.clone()))
                 .await;
-            problema(
-                &r,
-                StatusCode::UNAUTHORIZED,
-                "no_autenticado",
-                None,
-            );
+            problema(&r, StatusCode::UNAUTHORIZED, "no_autenticado", None);
             let r = e
                 .pedir(
                     Method::POST,
@@ -635,8 +629,7 @@ async fn rf106_cada_movimiento_manual_audita_su_autor_y_origen() {
         let alm = almacen(e, &raiz, "a").await;
         let casos = [("entrada", 6, "manual"), ("inventario", 4, "inventario")];
         for (tipo, cantidad, origen) in casos {
-            let resultado = mover(e, &mozo, movimiento(&art, &alm, tipo, cantidad))
-                .await;
+            let resultado = mover(e, &mozo, movimiento(&art, &alm, tipo, cantidad)).await;
             let ruta = format!("{MOVIMIENTOS}?articulo_id={art}&almacen_id={alm}&tipo={tipo}");
             let lista = ver(e, &mozo, &ruta).await;
             assert_eq!(lista["total"], 1);
@@ -745,7 +738,11 @@ async fn rf106_la_recepcion_enlaza_autor_movimiento_y_documento_de_origen() {
         assert_eq!(recepcion["movimientos"], json!([movimiento_id]));
         assert_eq!(entrada["usuario_id"], actor);
         assert_eq!(entrada["origen_tipo"], "compra");
-        assert!(entrada["origen_id"].as_str().is_some_and(|id| !id.is_empty()));
+        assert!(
+            entrada["origen_id"]
+                .as_str()
+                .is_some_and(|id| !id.is_empty())
+        );
         let referencia = entrada["observaciones"]
             .as_str()
             .expect("referencia al albarán");
