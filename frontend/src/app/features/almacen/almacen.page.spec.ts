@@ -81,14 +81,19 @@ describe('AlmacenPage (QA)', () => {
     expect(filaDe(el, 'ART-000106').textContent).toContain('10');
   });
 
-  it('filtra por texto y por «solo bajo mínimo» (RF-114)', async () => {
-    const el = await abrir('/almacen?buscar=mochila');
+  it('RF-31: combina filtros de existencias y marca el bajo mínimo (T-ALM-H01)', async () => {
+    const el = await abrir('/almacen?buscar=escritorio');
     expect(el.querySelectorAll('tbody tr').length).toBe(1);
+    expect(filaDe(el, 'ART-000103').querySelector('.st.ok-st')).toBeTruthy();
+    el.querySelector<HTMLInputElement>('.check input')!.click();
+    await estable();
+    expect(el.querySelectorAll('tbody tr').length).toBe(0);
     boton(el, 'Quitar filtros').click();
     await estable();
     el.querySelector<HTMLInputElement>('.check input')!.click();
     await estable();
     expect(el.querySelectorAll('tbody tr').length).toBe(2);
+    expect(el.querySelectorAll('tbody .st.bajo').length).toBe(2);
   });
 
   it('registra una salida desde la fila y avisa de la alerta nueva (PI-19, RF-117)', async () => {
@@ -102,7 +107,7 @@ describe('AlmacenPage (QA)', () => {
     expect(el.querySelector('.cuenta')?.textContent?.trim()).toBe('3');
   });
 
-  it('el recuento igual no apunta nada y la salida de más da error (PI-22, PI-97)', async () => {
+  it('RF-31: valida y registra el movimiento (T-ALM-H02)', async () => {
     const el = await abrir();
     filaDe(el, 'ART-000103').click();
     await estable();
@@ -112,6 +117,8 @@ describe('AlmacenPage (QA)', () => {
     expect(el.querySelector('.ficha .error')?.textContent).toContain('hay 95');
     await registrar(el, 'salida', '1,5');
     expect(el.querySelector('#alm-f-cantidad')?.closest('.field')?.classList).toContain('invalid');
+    await registrar(el, 'salida', '2');
+    expect(el.querySelector('.ficha .ok')?.textContent).toContain('Ahora hay 93 unidades');
   });
 
   it('cambia el mínimo del artículo y puede volver al general (PI-100)', async () => {
@@ -128,13 +135,21 @@ describe('AlmacenPage (QA)', () => {
     expect(filaDe(el, 'ART-000106').textContent).toContain('50');
   });
 
-  it('atiende una alerta abierta y el contador baja', async () => {
+  it('RF-117: lista las alertas y permite atender una (T-ALM-H03)', async () => {
     const el = await abrir('/almacen?pestana=alertas');
     expect(el.querySelectorAll('tbody tr').length).toBe(2);
-    boton(el, 'Marcar como atendida').click();
+    const atender = boton(el, 'Marcar como atendida');
+    const articulo = atender.closest('tr')?.querySelector('.mono')?.textContent?.trim() ?? '';
+    expect(articulo).toMatch(/^ART-/);
+    atender.click();
     await estable();
     expect(el.querySelectorAll('tbody tr').length).toBe(1);
     expect(el.querySelector('.cuenta')?.textContent?.trim()).toBe('1');
+    const estado = el.querySelector<HTMLSelectElement>('.filters select')!;
+    estado.value = 'atendida';
+    estado.dispatchEvent(new Event('change'));
+    await estable();
+    expect(filaDe(el, articulo).querySelector('.st.ok-st')).toBeTruthy();
   });
 
   it('desde el panel abre los movimientos del artículo, con su signo', async () => {
