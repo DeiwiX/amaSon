@@ -1051,7 +1051,7 @@
           {
             "name": "con_alerta",
             "in": "query",
-            "description": "Solo las que tienen una alerta abierta (existencias bajas).",
+            "description": "Solo las que están ahora bajo su umbral (stock bajo, RF-117), con o sin alerta abierta.",
             "required": false,
             "schema": {
               "type": "boolean"

@@ -188,6 +188,7 @@ mod pruebas {
         registro
             .registrar(puntos::ModuloPuntos)
             .expect("dependencia");
+        registro.registrar(notif::ModuloNotif).expect("dependencia");
         registro
             .registrar(::catalogo::ModuloCatalogo)
             .expect("dependencia");
@@ -197,18 +198,17 @@ mod pruebas {
         registro
             .registrar(pedidos::ModuloPedidos)
             .expect("dependencia");
-        registro.registrar(notif::ModuloNotif).expect("dependencia");
         registro.registrar(ModuloEnvios).expect("código válido");
         let activos = registro
             .resolver(&[
                 "ident".to_string(),
                 "docs".to_string(),
                 "terceros".to_string(),
+                "notif".to_string(),
                 "puntos".to_string(),
                 "catalogo".to_string(),
                 "almacen".to_string(),
                 "pedidos".to_string(),
-                "notif".to_string(),
                 CODIGO.to_string(),
             ])
             .expect("dependencias y permisos bien formados");

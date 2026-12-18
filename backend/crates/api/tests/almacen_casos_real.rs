@@ -1,6 +1,6 @@
 //! Casos de almacén contra AMASON_BD_URL_PRUEBAS. Datos ficticios (RF-06).
-//! QA-28 (T-ALM-D02): con_alerta filtra por alerta abierta, no por existencias bajo el umbral.
-//! QA-29 (T-ALM-G01): abrir una alerta de stock no emite avisos en notif.
+//! QA-28 (T-ALM-D02, corregido): con_alerta son las existencias bajo el umbral.
+//! QA-29 (T-ALM-G01, corregido): abrir una alerta de stock avisa por notif.
 
 mod qa_comun;
 
@@ -365,7 +365,6 @@ async fn rf114_existencias_combina_almacen_articulo_y_alerta() {
 
 // T-ALM-D02
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[ignore = "QA-28: con_alerta incluye existencias recuperadas con una alerta pendiente"]
 async fn rf114_el_filtro_de_stock_bajo_excluye_existencias_recuperadas() {
     probar(async |e| {
         let raiz = e.raiz().await;
@@ -801,9 +800,8 @@ async fn rf117_bajar_del_umbral_abre_una_sola_alerta() {
 }
 
 // T-ALM-G01
-// [PROVISIONAL · PI-100] El servicio deja pendiente el envío del aviso mediante notif.
+// [PROVISIONAL · PI-100] Destinatarios: quien puede atender alertas de almacén.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[ignore = "QA-29: abrir una alerta de stock no avisa al departamento de almacén por notif"]
 async fn pi100_una_alerta_nueva_avisa_una_vez_al_departamento() {
     probar(async |e| {
         let raiz = e.raiz().await;

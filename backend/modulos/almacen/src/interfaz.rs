@@ -300,6 +300,164 @@ pub async fn liberar_reservas_de_pedido(
     Ok(reservas.len())
 }
 
+// ---------------------------------------------------------------------------------------------
+// Salida por albarán y vuelta de la mercancía (RF-31, RF-32, RN-08, RN-10; QA-25, QA-26, QA-27)
+// ---------------------------------------------------------------------------------------------
+
+/// Una línea de albarán que saca mercancía del almacén.
+#[derive(Debug, Clone, Copy)]
+pub struct SalidaDeAlbaran {
+    pub pedido_id: u64,
+    /// Línea del albarán: la salida la cita.
+    pub linea_albaran_id: u64,
+    pub articulo_id: u64,
+    /// Unidades de esta línea.
+    pub cantidad: u32,
+    /// Unidades del mismo artículo en albaranes anteriores del pedido.
+    pub ya_servido: u32,
+    pub usuario_id: Option<u64>,
+}
+
+/// La mercancía sale con el primero que llegue: el albarán o el envío (decisión del 18 dic 2026).
+///
+/// El albarán descuenta solo lo que del pedido aún no ha salido: primero consume sus reservas
+/// abiertas y, si no llegan (un pedido sin reserva), saca el resto de las unidades libres de los
+/// almacenes de alta. Si el envío ya se llevó la mercancía, no descuenta nada. Los artículos que
+/// amaSón no guarda (PI-16) o que tiene el vendedor (**[PROVISIONAL · PI-120]**) no mueven
+/// existencias. Cada salida queda como reserva consumida del pedido, para no contarla dos veces.
+/// Si no hay unidades bastantes, devuelve un conflicto (RNF-08). Devuelve las unidades que salen.
+pub async fn registrar_salida_de_albaran(
+    conexion: &mut MySqlConnection,
+    s: &SalidaDeAlbaran,
+) -> Resultado<u32> {
+    let Some(articulo) = ::catalogo::interfaz::articulos(conexion, &[s.articulo_id])
+        .await?
+        .into_iter()
+        .next()
+    else {
+        return Ok(0);
+    };
+    if !articulo.gestiona_stock || articulo.origen_stock == ::catalogo::dominio::ORIGEN_VENDEDOR {
+        return Ok(0);
+    }
+    let salido = repo::salido_de_pedido(conexion, s.pedido_id, s.articulo_id).await?;
+    let mut falta = (s.ya_servido + s.cantidad)
+        .saturating_sub(salido)
+        .min(s.cantidad);
+    let total = falta;
+    let salida = |almacen_id: u64, cantidad: u32| Aplicar {
+        articulo_id: s.articulo_id,
+        almacen_id,
+        ubicacion_id: None,
+        tipo: TipoMovimiento::Salida,
+        cantidad: i64::from(cantidad),
+        origen: OrigenMovimiento::Albaran(s.linea_albaran_id),
+        usuario_id: s.usuario_id,
+        observaciones: Some("Salida con el albarán del pedido"),
+    };
+    // 1. Lo reservado para el pedido.
+    let abiertas = repo::reservas_de_pedido(conexion, s.pedido_id, "reservada").await?;
+    for (id, articulo_id, almacen_id, cantidad) in abiertas {
+        if falta == 0 {
+            break;
+        }
+        if articulo_id != s.articulo_id {
+            continue;
+        }
+        let toma = cantidad.min(falta);
+        aplicar_movimiento(conexion, &salida(almacen_id, toma)).await?;
+        repo::sumar_reservada(conexion, articulo_id, almacen_id, -i64::from(toma)).await?;
+        if toma == cantidad {
+            repo::cerrar_reserva(conexion, id, "consumida").await?;
+        } else {
+            repo::reducir_reserva(conexion, id, toma).await?;
+            let nueva = repo::crear_reserva(
+                conexion,
+                articulo_id,
+                almacen_id,
+                s.pedido_id,
+                toma,
+                s.usuario_id,
+            )
+            .await?;
+            repo::cerrar_reserva(conexion, nueva, "consumida").await?;
+        }
+        falta -= toma;
+    }
+    // 2. El resto, de las unidades libres.
+    if falta > 0 {
+        let existencias = repo::existencias_de_alta_bloqueando(conexion, s.articulo_id).await?;
+        let partes = repartir_reserva(&existencias, falta, None).ok_or_else(|| {
+            let libres: u64 = existencias
+                .iter()
+                .map(|(_, c, r)| u64::from(c.saturating_sub(*r)))
+                .sum();
+            ErrorNucleo::Conflicto(format!(
+                "no hay existencias para servir {}: quedan {libres} unidades libres",
+                articulo.codigo
+            ))
+        })?;
+        for p in partes {
+            aplicar_movimiento(conexion, &salida(p.almacen_id, p.cantidad)).await?;
+            let id = repo::crear_reserva(
+                conexion,
+                s.articulo_id,
+                p.almacen_id,
+                s.pedido_id,
+                p.cantidad,
+                s.usuario_id,
+            )
+            .await?;
+            repo::cerrar_reserva(conexion, id, "consumida").await?;
+        }
+    }
+    Ok(total)
+}
+
+/// Mercancía de un pedido que vuelve al almacén.
+#[derive(Debug, Clone, Copy)]
+pub struct VueltaDePedido<'a> {
+    pub pedido_id: u64,
+    /// Almacén al que vuelve; sin él, al que salió.
+    pub almacen_id: Option<u64>,
+    /// `Devolucion` si la devuelve el cliente; `Entrada` si no llegó a entregarse.
+    pub tipo: TipoMovimiento,
+    /// Documento que la trae: la devolución o el propio pedido.
+    pub origen: OrigenMovimiento,
+    pub usuario_id: Option<u64>,
+    pub observaciones: Option<&'a str>,
+}
+
+/// Vuelve a sumar en el almacén todo lo que salió del pedido y aún no ha vuelto (RF-32, RN-08,
+/// RN-10). Cada reserva consumida pasa a `devuelta`, así una segunda llamada no suma nada.
+/// **[PROVISIONAL]** Vuelve el pedido entero: no hay devoluciones parciales. Devuelve las unidades.
+pub async fn reponer_de_pedido(
+    conexion: &mut MySqlConnection,
+    v: &VueltaDePedido<'_>,
+) -> Resultado<u32> {
+    let consumidas = repo::reservas_de_pedido(conexion, v.pedido_id, "consumida").await?;
+    let mut total = 0;
+    for (id, articulo_id, almacen_id, cantidad) in consumidas {
+        aplicar_movimiento(
+            conexion,
+            &Aplicar {
+                articulo_id,
+                almacen_id: v.almacen_id.unwrap_or(almacen_id),
+                ubicacion_id: None,
+                tipo: v.tipo,
+                cantidad: i64::from(cantidad),
+                origen: v.origen,
+                usuario_id: v.usuario_id,
+                observaciones: v.observaciones,
+            },
+        )
+        .await?;
+        repo::marcar_devuelta(conexion, id).await?;
+        total += cantidad;
+    }
+    Ok(total)
+}
+
 #[cfg(test)]
 mod pruebas_reserva {
     use super::*;

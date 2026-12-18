@@ -633,6 +633,40 @@ pub async fn registrar_entrada_centro(
         .or(fila.almacen_id)
         .ok_or_else(|| ErrorNucleo::Conflicto("la orden no tiene almacén al que volver".into()))?;
     repo::registrar_entrada_almacen(conexion, orden_id, almacen_id).await?;
+    // La mercancía vuelve a las existencias (RF-32, RN-08, RN-10; QA-26, QA-27): la de una
+    // devolución, citando la devolución; la de una entrega que no se hizo, citando el pedido.
+    // Lo que no salió del almacén (vendedor, PI-120) o no tiene pedido (envío directo, RF-145)
+    // no cambia nada.
+    let devolucion = fila.tipo == TipoOrden::Devolucion.como_texto();
+    if let Some(pedido_id) = fila.pedido_id
+        && (devolucion || fila.tipo == TipoOrden::Entrega.como_texto())
+    {
+        let (tipo, origen, nota) = if devolucion {
+            (
+                almacen::dominio::TipoMovimiento::Devolucion,
+                almacen::dominio::OrigenMovimiento::Devolucion(orden_id),
+                "Devolución recibida en el centro logístico",
+            )
+        } else {
+            (
+                almacen::dominio::TipoMovimiento::Entrada,
+                almacen::dominio::OrigenMovimiento::Pedido(pedido_id),
+                "Vuelve del reparto sin entregar",
+            )
+        };
+        almacen::interfaz::reponer_de_pedido(
+            conexion,
+            &almacen::interfaz::VueltaDePedido {
+                pedido_id,
+                almacen_id: Some(almacen_id),
+                tipo,
+                origen,
+                usuario_id,
+                observaciones: Some(nota),
+            },
+        )
+        .await?;
+    }
     if fila.tipo == TipoOrden::Devolucion.como_texto()
         && estado_de_texto(&fila.estado)? == EstadoOrden::EnTransito
     {

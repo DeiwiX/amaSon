@@ -1,7 +1,7 @@
 //! Repositorio e interfaz de almacén contra AMASON_BD_URL_PRUEBAS. Datos ficticios (RF-06).
-//! QA-25 (T-ALM-C01): facturación no registra la salida del albarán.
-//! QA-26 (T-ALM-C02): recibir una devolución en el centro no repone el inventario.
-//! QA-27 (T-ALM-C03): cerrar la ruta devuelve el paquete, pero no repone el inventario.
+//! QA-25 (T-ALM-C01, corregido): el albarán registra la salida si el envío no la ha hecho.
+//! QA-26 (T-ALM-C02, corregido): recibir una devolución en el centro repone el inventario.
+//! QA-27 (T-ALM-C03, corregido): cerrar la ruta repone lo que no se entregó.
 
 use std::collections::BTreeSet;
 use std::panic::{AssertUnwindSafe, resume_unwind};
@@ -141,6 +141,51 @@ async fn limpiar(pool: &MySqlPool) {
             "DELETE x FROM compras_pedido x JOIN ident_usuario u ON u.id = x.creado_por \
              WHERE u.login = ?",
             LOGIN,
+        ),
+        (
+            "DELETE ev FROM envios_evento ev JOIN envios_paquete k ON k.id = ev.paquete_id JOIN envios_envio e ON e.id = k.envio_id \
+             JOIN pedidos_pedido p ON p.id = e.pedido_id JOIN terceros_cliente c ON c.id = p.cliente_id WHERE c.email LIKE ?",
+            correos.as_str(),
+        ),
+        (
+            "DELETE k FROM envios_paquete k JOIN envios_envio e ON e.id = k.envio_id \
+             JOIN pedidos_pedido p ON p.id = e.pedido_id JOIN terceros_cliente c ON c.id = p.cliente_id WHERE c.email LIKE ?",
+            correos.as_str(),
+        ),
+        (
+            "DELETE x FROM envios_cancelacion x \
+             JOIN pedidos_pedido p ON p.id = x.pedido_id JOIN terceros_cliente c ON c.id = p.cliente_id WHERE c.email LIKE ?",
+            correos.as_str(),
+        ),
+        (
+            "DELETE e FROM envios_envio e \
+             JOIN pedidos_pedido p ON p.id = e.pedido_id JOIN terceros_cliente c ON c.id = p.cliente_id WHERE c.email LIKE ?",
+            correos.as_str(),
+        ),
+        (
+            "DELETE x FROM envios_orden_evento x JOIN envios_orden o ON o.id = x.orden_id \
+             JOIN pedidos_pedido p ON p.id = o.pedido_id JOIN terceros_cliente c ON c.id = p.cliente_id WHERE c.email LIKE ?",
+            correos.as_str(),
+        ),
+        (
+            "DELETE x FROM envios_aviso x JOIN envios_orden o ON o.id = x.orden_id \
+             JOIN pedidos_pedido p ON p.id = o.pedido_id JOIN terceros_cliente c ON c.id = p.cliente_id WHERE c.email LIKE ?",
+            correos.as_str(),
+        ),
+        (
+            "DELETE x FROM envios_entrega_punto x JOIN envios_orden o ON o.id = x.orden_id \
+             JOIN pedidos_pedido p ON p.id = o.pedido_id JOIN terceros_cliente c ON c.id = p.cliente_id WHERE c.email LIKE ?",
+            correos.as_str(),
+        ),
+        (
+            "DELETE x FROM envios_orden_recogida x JOIN envios_orden o ON o.id = x.orden_id \
+             JOIN pedidos_pedido p ON p.id = o.pedido_id JOIN terceros_cliente c ON c.id = p.cliente_id WHERE c.email LIKE ?",
+            correos.as_str(),
+        ),
+        (
+            "DELETE o FROM envios_orden o \
+             JOIN pedidos_pedido p ON p.id = o.pedido_id JOIN terceros_cliente c ON c.id = p.cliente_id WHERE c.email LIKE ?",
+            correos.as_str(),
         ),
         (
             "DELETE x FROM facturacion_albaran x JOIN pedidos_pedido p ON p.id = x.pedido_id \
@@ -612,7 +657,6 @@ async fn pedido(pool: &MySqlPool, actor: &Sujeto, art: u64) -> (u64, String) {
 
 // T-ALM-C01
 #[tokio::test]
-#[ignore = "QA-25: facturación crea el albarán sin registrar la salida en almacén"]
 async fn rf31_facturacion_registra_la_salida_con_su_albaran() {
     probar(async |pool, actor| {
         let s = ServicioAlmacen::new(pool.clone());
@@ -777,10 +821,84 @@ async fn rf31_envios_registra_la_salida_de_la_reserva_con_su_pedido() {
     .await;
 }
 
+async fn albaran(pool: &MySqlPool, actor: &Sujeto, pedido_id: u64) {
+    ServicioFacturacion::new(pool.clone())
+        .crear_albaran(
+            actor,
+            &NuevoAlbaran {
+                pedido_id,
+                fecha: None,
+                lineas: &[],
+            },
+        )
+        .await
+        .expect("albarán");
+}
+
+async fn total_salido(s: &ServicioAlmacen, actor: &Sujeto, art: u64, alm: u64) -> i64 {
+    movimientos(s, actor, art, alm)
+        .await
+        .iter()
+        .filter(|m| m.tipo == "salida")
+        .map(|m| i64::from(m.cantidad))
+        .sum()
+}
+
+// T-ALM-C01 · QA-25: la mercancía sale con el que llegue antes (albarán o
+// envío en tránsito) y nunca se descuenta dos veces.
+#[tokio::test]
+async fn qa25_albaran_y_despues_envio_descuentan_una_sola_vez() {
+    probar(async |pool, actor| {
+        let s = ServicioAlmacen::new(pool.clone());
+        let alm = almacen(&s, actor, "a").await;
+        let art = articulo(pool, actor, "pieza").await;
+        let (ped, codigo) = pedido(pool, actor, art).await;
+        existencias_iniciales(&s, actor, art, alm).await;
+        let usuario = actor.usuario_id;
+        let plazo = Utc::now().date_naive() + Days::new(1);
+        let mut tx = pool.begin().await.expect("transacción del envío");
+        let orden = preparar_envio(&mut tx, usuario, (ped, &codigo), art, alm, plazo).await;
+        tx.commit().await.expect("envío preparado");
+
+        albaran(pool, actor, ped).await;
+        let mut tx = pool.begin().await.expect("transacción");
+        assert_eq!(stock(&mut tx, art, alm).await, (0, 0));
+        avanzar(&mut tx, usuario, orden, Estado::EnTransito).await;
+        assert_eq!(stock(&mut tx, art, alm).await, (0, 0));
+        tx.commit().await.expect("en tránsito");
+        assert_eq!(total_salido(&s, actor, art, alm).await, -2);
+    })
+    .await;
+}
+
+// T-ALM-C01 · QA-25
+#[tokio::test]
+async fn qa25_envio_y_despues_albaran_descuentan_una_sola_vez() {
+    probar(async |pool, actor| {
+        let s = ServicioAlmacen::new(pool.clone());
+        let alm = almacen(&s, actor, "a").await;
+        let art = articulo(pool, actor, "pieza").await;
+        let (ped, codigo) = pedido(pool, actor, art).await;
+        existencias_iniciales(&s, actor, art, alm).await;
+        let usuario = actor.usuario_id;
+        let plazo = Utc::now().date_naive() + Days::new(1);
+        let mut tx = pool.begin().await.expect("transacción del envío");
+        let orden = preparar_envio(&mut tx, usuario, (ped, &codigo), art, alm, plazo).await;
+        avanzar(&mut tx, usuario, orden, Estado::EnTransito).await;
+        tx.commit().await.expect("en tránsito");
+
+        albaran(pool, actor, ped).await;
+        let mut tx = pool.begin().await.expect("transacción");
+        assert_eq!(stock(&mut tx, art, alm).await, (0, 0));
+        tx.rollback().await.expect("solo lectura");
+        assert_eq!(total_salido(&s, actor, art, alm).await, -2);
+    })
+    .await;
+}
+
 // T-ALM-C02
 // [PROVISIONAL · PI-112] La orden de vuelta tiene su pago simulado.
 #[tokio::test]
-#[ignore = "QA-26: envíos recibe el paquete en el centro sin registrar existencias"]
 async fn rf32_recibir_la_devolucion_suma_existencias_con_su_orden() {
     probar(async |pool, actor| {
         let s = ServicioAlmacen::new(pool.clone());
@@ -886,7 +1004,6 @@ async fn preparar_furgoneta(pool: &MySqlPool, actor: &Sujeto) {
 
 // T-ALM-C03
 #[tokio::test]
-#[ignore = "QA-27: cerrar la ruta devuelve el paquete sin reponer el inventario"]
 async fn rn10_cerrar_la_ruta_repone_lo_no_entregado_con_su_pedido() {
     probar(async |pool, actor| {
         let s = ServicioAlmacen::new(pool.clone());

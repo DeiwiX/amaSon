@@ -49,5 +49,6 @@ proveedor, ajusta la cantidad y guárdalo como en [Pedidos de compra](../16-comp
 
 ## Preguntas frecuentes
 
-**¿Me llega un aviso cuando salta una alerta?** Todavía no: de momento se ve en esta pantalla. El
-aviso a los departamentos llegará con la campana de avisos.
+**¿Me llega un aviso cuando salta una alerta?** Sí: cuando se abre una alerta, quien puede atenderla
+en el departamento de almacén recibe un aviso en la campana. Solo uno por alerta, aunque el artículo
+siga bajando.
