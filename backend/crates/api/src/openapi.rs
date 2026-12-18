@@ -378,6 +378,8 @@ impl Modify for Seguridad {
         reparto::cerrar_ruta,
         reparto::registrar_intento,
         reparto::mis_rutas,
+        reparto::hoja_bultos,
+        reparto::registrar_lectura,
         reparto::seguimiento,
         reparto::anadir_parada,
         reparto::mover_parada,
