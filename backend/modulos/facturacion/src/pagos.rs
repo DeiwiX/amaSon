@@ -6,7 +6,11 @@
 //!   factura emitida, por ejemplo la mensual de un cliente con pagos acumulados. No se cobra más
 //!   de lo pendiente.
 //! - **Reembolsar** (`facturacion.pagos_registrar`): devuelve todo o parte de un cobro; quien lo
-//!   registra queda como quien lo autoriza.
+//!   registra queda como quien lo autoriza. En la factura del cobro (decisión del 18 dic 2026,
+//!   PI-104): si con él queda devuelta entera, pasa a **reembolsada**; si no, en la misma
+//!   transacción se emite una **rectificativa** por lo reembolsado, de la serie de rectificativas,
+//!   que la referencia y reparte el importe entre sus líneas con su IVA
+//!   **[PROVISIONAL · PI-112]**: falta la validación legal de la facturación.
 //! - Consultan los pagos quienes tienen `facturacion.pagos_ver`, que es sensible: cada consulta
 //!   queda en la auditoría (P-05).
 //! - Todavía no hay pasarela de pago: el cobro con tarjeta es ficticio y la referencia la pone la
@@ -18,10 +22,12 @@ use nucleo::auditoria::{self, Accion};
 use nucleo::{ErrorNucleo, Resultado};
 use serde_json::json;
 
-use crate::dominio::{self, Modalidad};
-use crate::emision::{self, CobroNuevo, ENTIDAD_PAGO, PedidoCobrado};
+use crate::dominio::{self, Modalidad, TipoFactura};
+use crate::emision::{
+    self, CobroNuevo, ENTIDAD_FACTURA, ENTIDAD_PAGO, FacturaEmitida, NuevaFactura, PedidoCobrado,
+};
 use crate::permiso;
-use crate::repositorio::{self as repo, DatosPago, FiltroPagos};
+use crate::repositorio::{self as repo, DatosLineaFactura, DatosPago, FiltroPagos};
 use crate::servicio::{
     Contexto, Pagina, ServicioFacturacion, denegar, desplazamiento, sin_permiso, validar_paginacion,
 };
@@ -74,6 +80,111 @@ pub struct CobroDeFacturaNuevo<'a> {
     pub importe_cent: Option<i64>,
     pub modalidad: &'a str,
     pub referencia: Option<&'a str>,
+}
+
+/// Reembolso registrado y lo que ha supuesto en la factura del cobro.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reembolso {
+    pub id: u64,
+    /// Factura del cobro reembolsado: (id, código). Vacía si el cobro no está aplicado a una
+    /// sola factura ordinaria emitida.
+    pub factura: Option<(u64, String)>,
+    /// La factura ha quedado reembolsada entera.
+    pub factura_reembolsada: bool,
+    /// Rectificativa emitida por un reembolso parcial.
+    pub rectificativa: Option<FacturaEmitida>,
+}
+
+/// Lleva un reembolso ya registrado a la factura de su cobro (decisión del 18 dic 2026, PI-104):
+/// devuelta entera, queda **reembolsada**; si no, se emite una **rectificativa** por lo
+/// reembolsado. Si el cobro no está aplicado a una sola factura ordinaria emitida, no toca
+/// ninguna factura.
+async fn llevar_a_factura(
+    conexion: &mut sqlx::MySqlConnection,
+    cobro_id: u64,
+    reembolso_id: u64,
+    importe: i64,
+    motivo: &str,
+) -> Resultado<(Option<(u64, String)>, bool, Option<FacturaEmitida>)> {
+    let [factura_id] = repo::facturas_de_cobro(conexion, cobro_id).await?[..] else {
+        return Ok((None, false, None));
+    };
+    let Some(original) = repo::factura_por_id(conexion, factura_id, true).await? else {
+        return Ok((None, false, None));
+    };
+    if original.estado != "emitida"
+        || TipoFactura::de_serie(&original.serie) == TipoFactura::Rectificativa
+    {
+        return Ok((None, false, None));
+    }
+    let codigo = dominio::codigo_factura(&original.serie, original.numero);
+    let saldo = repo::factura_con_saldo(conexion, factura_id)
+        .await?
+        .ok_or_else(|| ErrorNucleo::NoEncontrado("factura".into()))?;
+    if saldo.estado_pago == "reembolsada" {
+        return Ok((Some((factura_id, codigo)), true, None));
+    }
+    let originales = repo::lineas_factura(conexion, factura_id).await?;
+    let totales: Vec<(i64, i64)> = originales
+        .iter()
+        .map(|l| (l.base_cent + l.cuota_cent, l.porcentaje_centesimas))
+        .collect();
+    let lineas: Vec<DatosLineaFactura> = dominio::repartir_reembolso(importe, &totales)
+        .into_iter()
+        .map(|p| {
+            let l = &originales[p.indice];
+            DatosLineaFactura {
+                albaran_linea_id: None,
+                concepto: format!("Reembolso parcial de {codigo}: {}", l.concepto)
+                    .chars()
+                    .take(255)
+                    .collect(),
+                cantidad: 1,
+                precio_unitario_cent: -p.base_cent,
+                porcentaje_centesimas: l.porcentaje_centesimas,
+                base_cent: -p.base_cent,
+                cuota_cent: -p.cuota_cent,
+            }
+        })
+        .collect();
+    if lineas.is_empty() {
+        return Ok((Some((factura_id, codigo)), false, None));
+    }
+    let hoy = Utc::now().date_naive();
+    let emitida = emision::emitir(
+        conexion,
+        &NuevaFactura {
+            tipo: TipoFactura::Rectificativa,
+            cliente_id: original.cliente_id,
+            pedido_id: original.pedido_id,
+            fecha_emision: hoy,
+            periodo: original.periodo_desde.zip(original.periodo_hasta),
+            fecha_vencimiento: hoy,
+            moneda: original.moneda.clone(),
+            // Sale sola, como las demás facturas automáticas (PI-66).
+            origen: "automatica",
+            rectifica_id: Some(factura_id),
+            emitida_por: None,
+            lineas,
+        },
+    )
+    .await?;
+    let departamento =
+        ident::interfaz::id_de_departamento(conexion, dominio::DEPARTAMENTO_CONTABILIDAD).await?;
+    auditoria::registrar(
+        conexion,
+        &nucleo::auditoria::Apunte::new(crate::CODIGO, Accion::Modificacion, ENTIDAD_FACTURA)
+            .con_entidad_id(factura_id)
+            .con_departamento(departamento)
+            .con_despues(json!({
+                "rectificada_en_parte_por": emitida.codigo,
+                "reembolso_id": reembolso_id,
+                "importe_cent": importe,
+                "motivo": motivo,
+            })),
+    )
+    .await?;
+    Ok((Some((factura_id, codigo)), false, Some(emitida)))
 }
 
 /// Filtro del listado de pagos.
@@ -275,14 +386,16 @@ impl ServicioFacturacion {
     }
 
     /// Reembolsa todo o parte de un cobro (`facturacion.pagos_registrar`, PI-57, PI-62). Quien
-    /// lo registra queda como quien lo autoriza. Devuelve el identificador del reembolso.
+    /// lo registra queda como quien lo autoriza. Si con él la factura del cobro queda devuelta
+    /// entera, pasa a reembolsada; si no, se emite una rectificativa por lo reembolsado
+    /// (decisión del 18 dic 2026), todo en la misma transacción (RNF-08).
     pub async fn reembolsar(
         &self,
         actor: &Sujeto,
         pago_id: u64,
         importe_cent: Option<i64>,
         motivo: &str,
-    ) -> Resultado<u64> {
+    ) -> Resultado<Reembolso> {
         let mut tx = self.pool.begin().await?;
         let ctx = Contexto::leer(&mut tx).await?;
         let cobro = repo::pago_por_id(&mut tx, pago_id, true)
@@ -358,7 +471,14 @@ impl ServicioFacturacion {
                 })),
         )
         .await?;
+        let (factura, factura_reembolsada, rectificativa) =
+            llevar_a_factura(&mut tx, pago_id, id, importe, &motivo).await?;
         tx.commit().await?;
-        Ok(id)
+        Ok(Reembolso {
+            id,
+            factura,
+            factura_reembolsada,
+            rectificativa,
+        })
     }
 }

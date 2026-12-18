@@ -13,7 +13,7 @@ import { Importe } from '../pedidos/pedidos.api';
  */
 
 export type TipoFactura = 'ordinaria' | 'rectificativa';
-export type EstadoPago = 'pendiente' | 'parcial' | 'pagada' | 'vencida' | 'anulada';
+export type EstadoPago = 'pendiente' | 'parcial' | 'pagada' | 'vencida' | 'reembolsada' | 'anulada';
 export type OrigenFactura = 'automatica' | 'manual' | 'solicitud_cliente';
 export type EstadoAlbaran = 'emitido' | 'entregado' | 'anulado';
 export type Modalidad = 'efectivo' | 'tarjeta';
@@ -37,6 +37,8 @@ export interface Factura {
   total: Importe;
   cobrado: Importe;
   pendiente: Importe;
+  /** Lo devuelto al cliente de los cobros de la factura (PI-104). */
+  reembolsado?: Importe;
   estado_pago: EstadoPago;
   origen: OrigenFactura;
   rectifica_id?: string | null;
@@ -65,6 +67,13 @@ export interface Referencia {
   codigo: string;
 }
 
+/** Rectificativa de un reembolso parcial (total negativo, PI-104). */
+export interface RectificativaParcial {
+  id: string;
+  codigo: string;
+  total: Importe;
+}
+
 export interface FacturaDetalle {
   factura: Factura;
   pedido_codigo?: string | null;
@@ -72,6 +81,7 @@ export interface FacturaDetalle {
   albaranes: Referencia[];
   cobros: CobroFactura[];
   rectificada_por?: Referencia | null;
+  rectificativas_parciales?: RectificativaParcial[];
   rectifica?: Referencia | null;
 }
 

@@ -231,7 +231,7 @@ export class MockFacturacion {
       cliente_id: f.cliente_id, cliente_codigo: c?.codigo ?? '', cliente_nombre: [c?.nombre, c?.apellidos].filter(Boolean).join(' '),
       pedido_id: f.pedido_id, fecha_emision: f.fecha_emision, periodo_desde: null, periodo_hasta: null,
       fecha_vencimiento: f.fecha_vencimiento, base: EUR(base), impuestos: EUR(imp), total: EUR(total),
-      cobrado: EUR(cobrado), pendiente: EUR(pendiente), estado_pago: estado, origen: f.origen, rectifica_id: f.rectifica_id,
+      cobrado: EUR(cobrado), pendiente: EUR(pendiente), reembolsado: EUR(0), estado_pago: estado, origen: f.origen, rectifica_id: f.rectifica_id,
     };
   }
 
@@ -246,6 +246,7 @@ export class MockFacturacion {
       albaranes: this.albaranes.filter((a) => a.factura_id === f.id).map((a) => ({ id: a.id, codigo: a.codigo })),
       cobros,
       rectificada_por: ref(this.facturas.find((x) => x.rectifica_id === f.id)),
+      rectificativas_parciales: [],
       rectifica: ref(this.facturas.find((x) => x.id === f.rectifica_id)),
     };
   }
