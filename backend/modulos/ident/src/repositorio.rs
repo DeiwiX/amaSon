@@ -430,6 +430,32 @@ pub async fn tocar_sesion(
     Ok(())
 }
 
+/// Sesión vigente de un usuario, con su último uso.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct SesionAbierta {
+    pub id: u64,
+    pub tipo: String,
+    pub ultimo_uso_en: Option<DateTime<Utc>>,
+}
+
+/// Sesiones sin revocar ni caducar de un usuario, bloqueando sus filas. No cuenta las de los
+/// servicios de red propios (`servicio::AGENTES_DE_PROTOCOLO`).
+pub async fn sesiones_abiertas_de_usuario(
+    conexion: &mut MySqlConnection,
+    usuario_id: u64,
+    ahora: DateTime<Utc>,
+) -> Resultado<Vec<SesionAbierta>> {
+    Ok(sqlx::query_as::<_, SesionAbierta>(
+        "SELECT id, tipo, ultimo_uso_en FROM ident_sesion \
+         WHERE usuario_id = ? AND revocada_en IS NULL AND expira_en > ? \
+         AND (agente IS NULL OR agente NOT IN ('sftp', 'pop3', 'imap', 'smtp')) FOR UPDATE",
+    )
+    .bind(usuario_id)
+    .bind(ahora)
+    .fetch_all(conexion)
+    .await?)
+}
+
 /// Sustituye el token de una sesión por otro y recuerda el anterior para detectar su reutilización.
 pub async fn rotar_token(
     conexion: &mut MySqlConnection,

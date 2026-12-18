@@ -27,7 +27,8 @@ use axum::routing::post;
 use axum::{Json, Router, middleware};
 use chrono::{DateTime, SecondsFormat, Utc};
 use ident::servicio::{
-    NuevoUsuario, Origen, ServicioIdent, SesionIniciada, SesionValida, TipoSesion, TipoUsuario,
+    NuevoUsuario, Origen, SESION_EN_USO, ServicioIdent, SesionIniciada, SesionValida, TipoSesion,
+    TipoUsuario,
 };
 use nucleo::ErrorNucleo;
 use serde::de::DeserializeOwned;
@@ -394,6 +395,11 @@ fn respuesta_de_sesion(
 ///
 /// La respuesta de error es siempre la misma, exista o no la cuenta y esté o no bloqueada. Tras
 /// cinco fallos seguidos la cuenta se bloquea quince minutos.
+///
+/// Una cuenta solo puede estar abierta en un equipo a la vez (parámetro `ident.sesion_unica`): con
+/// la contraseña correcta, si la cuenta tiene otra sesión usada en los últimos minutos
+/// (`ident.sesion_minutos_inactividad`, 5 por defecto), responde 409 con el código
+/// `sesion_en_uso`. Las sesiones que llevan más tiempo sin usarse se cierran y se entra.
 #[utoipa::path(
     post,
     path = "/api/v1/ident/sesion",
@@ -402,6 +408,7 @@ fn respuesta_de_sesion(
     responses(
         (status = 200, description = "Sesión iniciada. En sesiones web, la cookie `amason_sesion` va en `Set-Cookie`", body = RespuestaSesion),
         (status = 401, description = "Correo o contraseña incorrectos", body = crate::error::Problema),
+        (status = 409, description = "La cuenta ya está abierta en otro equipo (código `sesion_en_uso`)", body = crate::error::Problema),
         (status = 422, description = "Cuerpo no válido", body = crate::error::Problema),
         (status = 429, description = "Demasiados intentos desde la misma IP (**[PROVISIONAL]** por defecto, 10 por minuto); `Retry-After` dice cuántos segundos esperar", body = crate::error::Problema,
             headers(("Retry-After" = u64, description = "Segundos que hay que esperar antes de reintentar")))
@@ -435,6 +442,14 @@ pub async fn iniciar_sesion(
             StatusCode::UNAUTHORIZED,
             "credenciales_no_validas",
             "Correo o contraseña incorrectos.",
+            None,
+        ),
+        Err(ErrorNucleo::Conflicto(motivo)) if motivo == SESION_EN_USO => problema(
+            StatusCode::CONFLICT,
+            SESION_EN_USO,
+            "Esta cuenta ya está abierta en otro equipo y solo puede usarla una persona a la vez. \
+             Cierra la sesión en ese equipo o, si se quedó abierta sin usar, espera unos minutos \
+             y vuelve a intentarlo.",
             None,
         ),
         Err(otro) => ErrorApi(otro).into_response(),

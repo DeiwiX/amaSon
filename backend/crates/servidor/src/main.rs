@@ -96,6 +96,8 @@ async fn servir(cfg: Configuracion) -> Resultado<()> {
     // Sesiones y permisos recordados unos segundos: menos viajes a la BD remota (RNF-03, RNF-18).
     // Se olvidan en cuanto cambia algo de identidad (P-21).
     ident::cache::activar(pool.clone());
+    // Una sola persona por cuenta (RNF-05): un segundo equipo no entra mientras la sesión se use.
+    ident::servicio::encender_sesion_unica();
 
     let modulos: Vec<InfoModulo> = activos
         .iter()

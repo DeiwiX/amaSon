@@ -1,3 +1,6 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { throwError } from 'rxjs';
+import { AuthService } from '../../core/auth/auth.service';
 import { MOCK_SETUP } from '../../core/mock/mock-setup';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
@@ -51,6 +54,20 @@ describe('LoginPage (QA)', () => {
     await enviar();
     expect(alerta()).toBeTruthy();
     expect(el.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(false);
+  });
+
+  it('si la cuenta ya está abierta en otro equipo muestra el mensaje del servidor', async () => {
+    const detalle = 'Esta cuenta ya está abierta en otro equipo y solo puede usarla una persona a la vez.';
+    vi.spyOn(TestBed.inject(AuthService), 'login').mockReturnValue(
+      throwError(() => new HttpErrorResponse({ status: 409, error: { status: 409, codigo: 'sesion_en_uso', title: 'Conflict', detail: detalle } })),
+    );
+    const navegar = vi.spyOn(TestBed.inject(Router), 'navigateByUrl');
+    const { escribir, enviar, alerta } = montar();
+    escribir('email', 'ernesto.cazzo@amason.es');
+    escribir('password', MOCK_PASSWORD);
+    await enviar();
+    expect(alerta()).toBe(detalle);
+    expect(navegar).not.toHaveBeenCalled();
   });
 
   it('con la contraseña inicial manda a cambiarla', async () => {

@@ -16025,7 +16025,7 @@
           "ident"
         ],
         "summary": "Inicia sesión con correo y contraseña.",
-        "description": "La respuesta de error es siempre la misma, exista o no la cuenta y esté o no bloqueada. Tras\ncinco fallos seguidos la cuenta se bloquea quince minutos.",
+        "description": "La respuesta de error es siempre la misma, exista o no la cuenta y esté o no bloqueada. Tras\ncinco fallos seguidos la cuenta se bloquea quince minutos.\n\nUna cuenta solo puede estar abierta en un equipo a la vez (parámetro `ident.sesion_unica`): con\nla contraseña correcta, si la cuenta tiene otra sesión usada en los últimos minutos\n(`ident.sesion_minutos_inactividad`, 5 por defecto), responde 409 con el código\n`sesion_en_uso`. Las sesiones que llevan más tiempo sin usarse se cierran y se entra.",
         "operationId": "iniciar_sesion",
         "requestBody": {
           "content": {
@@ -16050,6 +16050,16 @@
           },
           "401": {
             "description": "Correo o contraseña incorrectos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "La cuenta ya está abierta en otro equipo (código `sesion_en_uso`)",
             "content": {
               "application/json": {
                 "schema": {
