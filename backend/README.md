@@ -393,6 +393,16 @@ no sale en `ordenes_por_recoger` hasta que se paga (`pago_vuelta`). Logística l
 cliente recibe un aviso de `notif` (y correo al salir a reparto, al entregarse, con incidencia o al
 cancelarse), por lo que `envios` depende ahora también de `notif`. Las tarifas por tramo (y no el
 peso real) fijan el precio; los extras de PI-15 siguen pendientes.
+**API para empresas (RF-147; [PROPUESTA · RL2], [PROVISIONAL · PI-121, PI-123], rescatado de la
+PR 100)**: con `envios.credenciales_api_gestionar` (ADMIN, o JEFE_DEPTO de Logística) se emiten
+claves a una empresa cliente de alta con cuenta del portal (`POST /api/v1/envios/credenciales-api`,
+la clave sale solo en esa respuesta; como mucho 5 activas), se listan (`GET …/credenciales-api`,
+sin la clave) y se revocan (`POST …/credenciales-api/{id}/revocacion`; no se borran). De la clave
+solo se guarda el SHA-256 (`envios_credencial_api`) y nunca va a la auditoría. La empresa usa la
+cabecera `X-Api-Key` en `/api/v1/envios/externo/envios` (contratar y listar), `…/{id}` (consultar),
+`…/{id}/pago` y `…/{id}/cancelacion`, con el límite de peticiones del seguimiento: son sus envíos
+directos, con su cuenta del portal (`ident::interfaz::sujeto_de_usuario`), así que valen sus mismos
+permisos y la auditoría los apunta a esa cuenta. Solo en la red local (RNF-18).
 **Entrega en un punto de recogida (RF-64, PI-45 a PI-48; [PROPUESTA])**: la compra puede llevar
 `punto_recogida` (código `PUN-…`); el punto debe estar de alta y activo y con hueco (órdenes vivas <
 `capacidad_maxima`, si no 409). La orden copia la dirección del punto (el comercio en `linea2`),

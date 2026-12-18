@@ -49,6 +49,13 @@ pub const CONCESIONES: &[(&str, &str, Option<&str>, &str)] = &[
         "propio",
     ),
     ("CLIENTE", "envios.mis_envios_contratar", None, "propio"),
+    ("ADMIN", "envios.credenciales_api_gestionar", None, "todos"),
+    (
+        "JEFE_DEPTO",
+        "envios.credenciales_api_gestionar",
+        None,
+        "propio",
+    ),
     ("ADMIN", "envios.ordenes_ver", None, "todos"),
     ("JEFE_DEPTO", "envios.ordenes_ver", None, "todos"),
     ("LOGISTICA", "envios.ordenes_ver", None, "propio"),

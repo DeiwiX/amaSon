@@ -72,6 +72,7 @@ async fn migra_y_siembra_permisos_y_concesiones() {
     let esperadas: BTreeSet<String> = [
         "envios_aviso",
         "envios_cancelacion",
+        "envios_credencial_api",
         "envios_envio",
         "envios_entrega_punto",
         "envios_estado",
