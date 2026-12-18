@@ -106,7 +106,7 @@ Entorno: MariaDB 10.11 local (en CI se usa `mariadb:lts`), Rust estable, Node 22
 | QA-07 | Baja | Un método no permitido (por ejemplo `PUT /api/v1/ident/usuarios`) responde 405 sin cuerpo, en lugar de un problema RFC 9457. | ADR-0010 | `qa07_el_405_es_un_problema_rfc9457` |
 | QA-08 | Media | `openapi.json` tiene 5 referencias a esquemas que no existen: `CarpetaApi`, `EstadoAltaApi`, `EstadoFichaApi`, `EstadoSolicitudApi` y `EstadoUsuarioApi`, que son los filtros de estado y carpeta. Un cliente generado a partir del contrato falla, y el contrato no dice qué valores admiten esos filtros. Arreglo probable: registrarlos en `components(schemas(…))` de `openapi.rs`. | ADR-0003 | `qa08_el_contrato_no_tiene_referencias_colgantes` (no necesita BD) |
 | QA-09 | Media | **Corregido:** `toApiError` usa el `detail` en castellano cuando la respuesta viene del backend real (trae `codigo`); la prueba ya no lleva `.skip`. Era: con el backend real, la interfaz mostraba «Unauthorized», «Forbidden» o «Unprocessable Entity». El servidor pone en `title` la frase HTTP en inglés y `toApiError` usa `title` antes que sus textos en castellano; el login y la lista de usuarios lo muestran tal cual. El simulado manda castellano, así que no se ve en desarrollo. | RNF-01 | `QA-09` en `core/api/api-error.spec.ts` |
-| QA-16 | Baja-Media | El escaparate público del Marketplace (`/api/v1/marketplace/...`, sin sesión) no tiene límite de peticiones: 50 consultas seguidas desde la misma IP no dan ningún 429. `LimitesPeticiones` (`crates/api/src/limite.rs`) solo cubre sesión, correo de entrada y seguimiento. Propuesta: añadir un límite por IP para el escaparate, con 429 y `Retry-After`, como en QA-01. | RNF-05, RF-142 [PROPUESTA · RL2] | `rnf05_el_escaparate_publico_limita_las_peticiones` en `crates/api/tests/marketplace_casos_real.rs` |
+| QA-16 | Baja-Media | **Corregido:** el listado y la ficha del escaparate admiten solo IP de red local. Las conexiones externas reciben 403 `fuera_de_red_local` (`crates/api/src/red_local.rs`). El PO decidió el 18 dic 2026 restringir el acceso por red y prescindir del límite de peticiones. Era: 50 consultas seguidas desde la misma IP no daban ningún 429 y se propuso añadir un límite por IP. | RNF-18, ADR-0016, RF-142 [PROPUESTA · RL2] | `rnf18_el_escaparate_publico_solo_responde_en_la_red_local` en `crates/api/tests/marketplace_casos_real.rs` |
 
 **Cómo reproducirlos:**
 - **Backend:** con `AMASON_BD_URL_PRUEBAS` definida, desde `backend/`, ejecuta
@@ -196,7 +196,8 @@ No hubo ningún error y la prueba duró 0,9 s en total.
 ## 8. Recomendaciones, por prioridad
 
 Ya corregidos: QA-01 y QA-02 (límite de peticiones por IP, `crates/api/src/limite.rs`), QA-03
-(la ruta pública responde igual) y QA-09 (la interfaz usa `detail`, PR 78). Queda, por orden:
+(la ruta pública responde igual), QA-09 (la interfaz usa `detail`, PR 78) y QA-16 (escaparate
+solo en la red local). Queda, por orden:
 
 1. **QA-08:** registrar los esquemas que faltan en `openapi.rs` y regenerar el contrato. Es un
    cambio pequeño y desbloquea a quien genere clientes.

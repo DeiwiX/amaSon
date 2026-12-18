@@ -337,7 +337,9 @@ foráneas a los puntos de recogida. Se activa con
 
 El módulo `marketplace` (RF-142, RF-143, RF-144; HU-18) **[PROPUESTA · RL2]** es el escaparate
 público y la compra del cliente. `GET /api/v1/marketplace/escaparate` y `/escaparate/{articulo_id}`
-no necesitan sesión y muestran los artículos de alta con precio, disponibilidad y origen;
+no necesitan sesión y muestran los artículos de alta con precio, disponibilidad y origen. Las dos
+rutas solo admiten IP de red local, según la dirección de la conexión (`ConnectInfo`), y devuelven
+403 `fuera_de_red_local` a las demás (RNF-18, ADR-0016, decisión del Product Owner del 18 dic 2026).
 `POST /api/v1/marketplace/compras` (permiso `marketplace.comprar`, pago ficticio) registra en la
 misma transacción el pedido comercial con canal `marketplace` (`pedidos::interfaz`) y la orden de
 envío de Logística (`envios::interfaz`). Si algún artículo es «del vendedor»

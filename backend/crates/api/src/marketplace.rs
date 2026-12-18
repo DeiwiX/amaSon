@@ -1,14 +1,18 @@
 //! Rutas HTTP de `marketplace` (propuesta, ADR-0010) **[PROPUESTA · RL2]**: escaparate público y
 //! compras del cliente (RF-142, RF-143, RF-144; HU-18).
 //!
+//! El escaparate se consulta sin sesión y solo desde la red local (RNF-18, ADR-0016,
+//! decisión del Product Owner del 18 dic 2026).
+//!
 //! Las reglas (qué se ve, quién compra, qué se crea al confirmar) están en
-//! [`marketplace::escaparate`] y [`marketplace::compras`]; aquí solo se valida el formato y se
-//! traduce el resultado.
+//! [`marketplace::escaparate`] y [`marketplace::compras`]. La capa HTTP aplica el filtro de red,
+//! valida el formato y traduce el resultado.
 
 use axum::body::Bytes;
 use axum::extract::{Path, State};
 use axum::http::HeaderMap;
 use axum::http::StatusCode;
+use axum::middleware;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -25,12 +29,17 @@ use crate::catalogo::ImporteApi;
 use crate::error::ErrorApi;
 use crate::estado::EstadoApp;
 use crate::ident::{Consulta, Cuerpo, SesionActual};
+use crate::red_local::solo_red_local;
 
 /// Rutas del módulo, relativas a `/api/v1/marketplace`.
 pub fn rutas() -> Router<EstadoApp> {
-    Router::new()
+    let escaparate = Router::new()
         .route("/escaparate", get(listar_escaparate))
         .route("/escaparate/{articulo_id}", get(consultar_articulo))
+        .route_layer(middleware::from_fn(solo_red_local));
+
+    Router::new()
+        .merge(escaparate)
         .route("/compras", post(comprar))
         .route("/mis-compras", get(listar_mis_compras))
         .route(
@@ -245,6 +254,7 @@ fn pagina_escaparate(p: Pagina<ArticuloEscaparate>) -> PaginaEscaparate {
     responses(
         (status = 200, description = "Página del escaparate", body = PaginaEscaparate),
         (status = 400, description = "Parámetros con formato no válido", body = crate::error::Problema),
+        (status = 403, description = "Acceso desde fuera de la red local", body = crate::error::Problema),
         (status = 422, description = "Página, tamaño o búsqueda fuera de rango", body = crate::error::Problema)
     )
 )]
@@ -270,6 +280,7 @@ pub async fn listar_escaparate(
     params(("articulo_id" = String, Path, description = "Identificador del artículo")),
     responses(
         (status = 200, description = "Artículo del escaparate", body = ArticuloEscaparateApi),
+        (status = 403, description = "Acceso desde fuera de la red local", body = crate::error::Problema),
         (status = 404, description = "No existe o no está a la venta", body = crate::error::Problema)
     )
 )]
