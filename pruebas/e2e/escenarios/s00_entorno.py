@@ -88,7 +88,8 @@ def errores(c: Contexto):
             for prohibido in ("select ", "sqlx", "panicked", "src/", ".rs:", "mysql"):
                 c.comprobar(prohibido not in cuerpo, f"el error deja ver detalles internos ({prohibido!r})")
             titulo = (r.get("title") or "")
-            if titulo in ("Not Found", "Unprocessable Entity", "Bad Request"):
+            if titulo in ("Not Found", "Unprocessable Entity", "Bad Request", "Forbidden", "Unauthorized",
+                          "Conflict", "Internal Server Error"):
                 c.aviso(f"{ruta}: el título del error está en inglés ({titulo!r}); la interfaz lo enseña (RNF-01)")
 
 
