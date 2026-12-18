@@ -28,6 +28,11 @@ pub fn rutas(limites: &LimitesPeticiones) -> Router<EstadoApp> {
         .route("/ordenes", get(listar_ordenes))
         .route("/ordenes/{id}", get(consultar_orden))
         .route("/ordenes/{id}/estado", post(cambiar_estado_orden))
+        .route("/ordenes/{id}/preparada", post(marcar_orden_preparada))
+        .route(
+            "/mis-envios/{pedido_id}/cancelacion",
+            post(cancelar_mi_envio),
+        )
         .route("/mi-punto/paquetes", get(paquetes_de_mi_punto))
         .route(
             "/mi-punto/paquetes/{codigo}/llegada",
@@ -376,6 +381,9 @@ pub struct FichaOrdenApi {
     /// Estados a los que puede pasar ahora, el paso siguiente primero; vacío si está cerrada.
     pub siguientes: Vec<EstadoOrdenApi>,
     pub eventos: Vec<EventoOrdenApi>,
+    /// Cuándo dejó Almacén preparados todos sus paquetes (RF-51, ADR-0023); nulo si falta alguno.
+    /// Solo cuenta en una orden en preparación: hasta entonces no entra en el reparto.
+    pub preparada_en: Option<String>,
 }
 
 impl From<FichaOrden> for FichaOrdenApi {
@@ -385,6 +393,7 @@ impl From<FichaOrden> for FichaOrdenApi {
             recogidas: f.recogidas.into_iter().map(Into::into).collect(),
             siguientes: f.siguientes.into_iter().map(Into::into).collect(),
             eventos: f.eventos.into_iter().map(Into::into).collect(),
+            preparada_en: f.preparada_en.map(instante),
         }
     }
 }
@@ -594,6 +603,104 @@ pub async fn cambiar_estado_orden(
     }
     // El aviso al comprador lo da el Marketplace cuando le llega el de Logística (PI-122).
     Ok(Json(ficha.into()))
+}
+
+/// Almacén deja preparados los paquetes de una orden en preparación (permiso
+/// `envios.ordenes_gestionar`; RF-51, ADR-0023). La orden sigue «en preparación» hasta que el
+/// reparto la mete en una ruta; si el día ya está planificado, se intenta meter en las rutas en
+/// marcha. Devuelve la ficha con `preparada_en`.
+#[utoipa::path(
+    post,
+    path = "/api/v1/envios/ordenes/{id}/preparada",
+    tag = "envios",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("id" = String, Path, description = "Identificador de la orden")),
+    responses(
+        (status = 200, description = "Paquetes preparados; ficha actualizada", body = FichaOrdenApi),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "La orden no existe", body = crate::error::Problema),
+        (status = 409, description = "La orden no está en preparación o ya estaba preparada", body = crate::error::Problema)
+    )
+)]
+pub async fn marcar_orden_preparada(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(id): Path<String>,
+) -> Result<Json<FichaOrdenApi>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let ficha = servicio(&estado)
+        .marcar_preparada(&actual.sesion.sujeto, id_de(&id)?)
+        .await?;
+    // El reparto la mete en las rutas del día si ya está planificado (ADR-0023).
+    envios::interfaz::anunciar_preparada(&estado.eventos, ficha.orden.id);
+    Ok(Json(ficha.into()))
+}
+
+/// Cancelación de un envío propio.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct PeticionCancelacion {
+    /// Por qué se cancela, hasta 255 caracteres. Opcional.
+    pub motivo: Option<String>,
+}
+
+/// Envío cancelado por su cliente.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct EnvioCanceladoApi {
+    pub pedido_id: String,
+    #[schema(example = "PED-2026-000123")]
+    pub pedido_codigo: String,
+    #[schema(example = "ENV-2026-000123")]
+    pub orden_codigo: String,
+    /// Estado en el que estaba al cancelarlo.
+    pub anterior: EstadoOrdenApi,
+    /// Ya iba en la furgoneta: no se entrega y vuelve a la sede al terminar la ruta (RF-74,
+    /// RN-10).
+    pub durante_reparto: bool,
+}
+
+/// El cliente cancela el envío de un pedido suyo, también durante el reparto (permiso
+/// `envios.mis_envios_cancelar_devolver`; RF-74, §7.3, RN-10) **[PROVISIONAL · PI-112]**. Se
+/// avisa al repartidor si ya iba en reparto (RF-55) y al comprador por el Marketplace (PI-122).
+/// No devuelve el dinero por sí sola: el reembolso lo tramita Contabilidad.
+#[utoipa::path(
+    post,
+    path = "/api/v1/envios/mis-envios/{pedido_id}/cancelacion",
+    tag = "envios",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("pedido_id" = String, Path, description = "Pedido cuyo envío se cancela")),
+    request_body = PeticionCancelacion,
+    responses(
+        (status = 200, description = "Envío cancelado", body = EnvioCanceladoApi),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "El pedido no tiene envío o no es tuyo", body = crate::error::Problema),
+        (status = 409, description = "Ya no se puede cancelar (entregado, cancelado…)", body = crate::error::Problema),
+        (status = 422, description = "Motivo demasiado largo", body = crate::error::Problema)
+    )
+)]
+pub async fn cancelar_mi_envio(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(pedido_id): Path<String>,
+    Cuerpo(peticion): Cuerpo<PeticionCancelacion>,
+) -> Result<Json<EnvioCanceladoApi>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let id = pedido_id
+        .parse()
+        .map_err(|_| ErrorApi(ErrorNucleo::NoEncontrado("pedido".into())))?;
+    let cancelado = servicio(&estado)
+        .cancelar_mi_envio(&actual.sesion.sujeto, id, peticion.motivo.as_deref())
+        .await?;
+    // El reparto anula la parada y avisa al repartidor (RF-55, ADR-0023).
+    envios::interfaz::anunciar_cancelacion(&estado.eventos, cancelado.orden_id);
+    Ok(Json(EnvioCanceladoApi {
+        pedido_id: cancelado.pedido_id.to_string(),
+        pedido_codigo: cancelado.pedido_codigo,
+        orden_codigo: cancelado.orden_codigo,
+        anterior: cancelado.anterior.into(),
+        durante_reparto: cancelado.durante_reparto,
+    }))
 }
 
 /// Seguimiento público de un pedido por su número, sin sesión (RF-26, PI-71) **[PROPUESTA ·

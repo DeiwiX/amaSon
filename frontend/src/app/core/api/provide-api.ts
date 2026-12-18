@@ -4,6 +4,7 @@ import { firstValueFrom } from 'rxjs';
 import { AppEnvironment } from '../../../environments/environment.model';
 import { authInterceptor } from '../auth/auth.interceptor';
 import { AuthService } from '../auth/auth.service';
+import { SesionViva } from '../auth/sesion-viva';
 import { API_CONFIG } from './api-config';
 import { errorInterceptor } from './error.interceptor';
 import { SESION_POR_TOKEN, ServidorConectado } from './servidor-conectado';
@@ -30,6 +31,8 @@ export function provideApi(env: AppEnvironment): EnvironmentProviders {
     provideAppInitializer(async () => {
       const servidor = inject(ServidorConectado);
       const auth = inject(AuthService);
+      // Mientras haya sesión, avisa al servidor cada minuto de que sigue en uso (una persona por cuenta).
+      inject(SesionViva);
       if (env.aplicacion) await servidor.descubrir();
       await firstValueFrom(auth.restoreSession());
     }),

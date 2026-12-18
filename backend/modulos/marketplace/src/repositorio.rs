@@ -8,7 +8,7 @@
 //! Consultas siempre con parámetros; no se leen tablas de otros módulos.
 
 use nucleo::Resultado;
-use sqlx::MySqlConnection;
+use sqlx::{MySql, MySqlConnection, QueryBuilder};
 
 use crate::logistica::AvisoLogistica;
 
@@ -30,4 +30,201 @@ pub async fn apuntar_aviso_logistica(
     .execute(conexion)
     .await?;
     Ok(r.rows_affected() == 1)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Productos que proponen los clientes (RF-146) [PROPUESTA]
+// ---------------------------------------------------------------------------------------------
+
+/// Producto propuesto tal como está guardado.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaProducto {
+    pub id: u64,
+    pub codigo: String,
+    pub cliente_id: u64,
+    pub nombre: String,
+    pub descripcion: String,
+    pub fabricante: Option<String>,
+    pub ean: Option<String>,
+    pub precio_venta_cent: i64,
+    pub moneda: String,
+    pub peso_g: Option<u32>,
+    pub largo_mm: Option<u32>,
+    pub ancho_mm: Option<u32>,
+    pub alto_mm: Option<u32>,
+    pub estado: String,
+    pub motivo: Option<String>,
+    pub articulo_id: Option<u64>,
+    pub revisado_en: Option<chrono::DateTime<chrono::Utc>>,
+    pub creado_en: chrono::DateTime<chrono::Utc>,
+    pub actualizado_en: Option<chrono::DateTime<chrono::Utc>>,
+}
+
+const SELECT_PRODUCTO: &str = "SELECT id, codigo, cliente_id, nombre, descripcion, fabricante, \
+     ean, precio_venta_cent, moneda, peso_g, largo_mm, ancho_mm, alto_mm, \
+     CAST(estado AS CHAR) AS estado, motivo, articulo_id, revisado_en, creado_en, \
+     actualizado_en FROM marketplace_producto";
+
+/// Datos de la ficha de un producto ya comprobados.
+#[derive(Debug, Clone)]
+pub struct DatosProducto<'a> {
+    pub nombre: &'a str,
+    pub descripcion: &'a str,
+    pub fabricante: Option<&'a str>,
+    pub ean: Option<&'a str>,
+    pub precio_venta_cent: i64,
+    pub moneda: &'a str,
+    pub peso_g: Option<u32>,
+    pub largo_mm: Option<u32>,
+    pub ancho_mm: Option<u32>,
+    pub alto_mm: Option<u32>,
+}
+
+/// Inserta un producto `pendiente` y le pone su código `PRP-000123`. Devuelve su id.
+pub async fn crear_producto(
+    conexion: &mut MySqlConnection,
+    cliente_id: u64,
+    datos: &DatosProducto<'_>,
+    creado_por: u64,
+) -> Resultado<u64> {
+    let r = sqlx::query(
+        "INSERT INTO marketplace_producto \
+         (codigo, cliente_id, nombre, descripcion, fabricante, ean, precio_venta_cent, moneda, \
+          peso_g, largo_mm, ancho_mm, alto_mm, creado_por) \
+         VALUES (CONCAT('~', LEFT(REPLACE(UUID(), '-', ''), 19)), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(cliente_id)
+    .bind(datos.nombre)
+    .bind(datos.descripcion)
+    .bind(datos.fabricante)
+    .bind(datos.ean)
+    .bind(datos.precio_venta_cent)
+    .bind(datos.moneda)
+    .bind(datos.peso_g)
+    .bind(datos.largo_mm)
+    .bind(datos.ancho_mm)
+    .bind(datos.alto_mm)
+    .bind(creado_por)
+    .execute(&mut *conexion)
+    .await?;
+    let id = r.last_insert_id();
+    sqlx::query("UPDATE marketplace_producto SET codigo = ? WHERE id = ?")
+        .bind(format!("PRP-{id:06}"))
+        .bind(id)
+        .execute(conexion)
+        .await?;
+    Ok(id)
+}
+
+/// Guarda la ficha de un producto y lo deja otra vez `pendiente` de revisión.
+pub async fn modificar_producto(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    datos: &DatosProducto<'_>,
+    actualizado_por: u64,
+) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE marketplace_producto SET nombre = ?, descripcion = ?, fabricante = ?, ean = ?, \
+         precio_venta_cent = ?, moneda = ?, peso_g = ?, largo_mm = ?, ancho_mm = ?, alto_mm = ?, \
+         estado = 'pendiente', motivo = NULL, actualizado_en = UTC_TIMESTAMP(3), \
+         actualizado_por = ? WHERE id = ?",
+    )
+    .bind(datos.nombre)
+    .bind(datos.descripcion)
+    .bind(datos.fabricante)
+    .bind(datos.ean)
+    .bind(datos.precio_venta_cent)
+    .bind(datos.moneda)
+    .bind(datos.peso_g)
+    .bind(datos.largo_mm)
+    .bind(datos.ancho_mm)
+    .bind(datos.alto_mm)
+    .bind(actualizado_por)
+    .bind(id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+/// Un producto por su id; con `bloquear`, la fila queda bloqueada hasta el final de la
+/// transacción.
+pub async fn producto_por_id(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    bloquear: bool,
+) -> Resultado<Option<FilaProducto>> {
+    let mut consulta = QueryBuilder::new(SELECT_PRODUCTO);
+    consulta.push(" WHERE id = ").push_bind(id);
+    if bloquear {
+        consulta.push(" FOR UPDATE");
+    }
+    Ok(consulta
+        .build_query_as::<FilaProducto>()
+        .fetch_optional(conexion)
+        .await?)
+}
+
+/// Cambia el estado de un producto con su motivo y, si se da, el artículo publicado. Apunta
+/// quién lo ha revisado si `revision` es verdadero.
+pub async fn cambiar_estado_producto(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    estado: &str,
+    motivo: Option<&str>,
+    articulo_id: Option<u64>,
+    revision: bool,
+    usuario: u64,
+) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE marketplace_producto SET estado = ?, motivo = ?, \
+         articulo_id = COALESCE(?, articulo_id), \
+         revisado_por = IF(?, ?, revisado_por), revisado_en = IF(?, UTC_TIMESTAMP(3), revisado_en), \
+         actualizado_en = UTC_TIMESTAMP(3), actualizado_por = ? WHERE id = ?",
+    )
+    .bind(estado)
+    .bind(motivo)
+    .bind(articulo_id)
+    .bind(revision)
+    .bind(usuario)
+    .bind(revision)
+    .bind(usuario)
+    .bind(id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+/// Página de productos, del más reciente al más antiguo, de un cliente o de todos, y en un
+/// estado o en todos; con el total que cumple el filtro.
+pub async fn listar_productos(
+    conexion: &mut MySqlConnection,
+    cliente_id: Option<u64>,
+    estado: Option<&str>,
+    limite: u32,
+    desplazamiento: u64,
+) -> Resultado<(Vec<FilaProducto>, u64)> {
+    fn filtrar(consulta: &mut QueryBuilder<MySql>, cliente_id: Option<u64>, estado: Option<&str>) {
+        consulta.push(" WHERE 1 = 1");
+        if let Some(c) = cliente_id {
+            consulta.push(" AND cliente_id = ").push_bind(c);
+        }
+        if let Some(e) = estado {
+            consulta.push(" AND estado = ").push_bind(e.to_string());
+        }
+    }
+    let mut consulta = QueryBuilder::new(SELECT_PRODUCTO);
+    filtrar(&mut consulta, cliente_id, estado);
+    consulta
+        .push(" ORDER BY creado_en DESC, id DESC LIMIT ")
+        .push_bind(limite)
+        .push(" OFFSET ")
+        .push_bind(desplazamiento);
+    let filas = consulta
+        .build_query_as::<FilaProducto>()
+        .fetch_all(&mut *conexion)
+        .await?;
+    let mut total = QueryBuilder::new("SELECT COUNT(*) FROM marketplace_producto");
+    filtrar(&mut total, cliente_id, estado);
+    let (total,): (i64,) = total.build_query_as().fetch_one(conexion).await?;
+    Ok((filas, u64::try_from(total).unwrap_or(0)))
 }

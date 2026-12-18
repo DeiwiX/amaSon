@@ -102,26 +102,26 @@ export class EnviosDirectosApi {
 
   misEnvios(pagina = 1, tam = 20): Observable<Pagina<EnvioDirecto>> {
     const params = new HttpParams().set('pagina', pagina).set('tam', tam);
-    return this.http.get<Pagina<EnvioDirecto>>(apiUrl(this.config, '/envios/mis-envios'), { params });
+    return this.http.get<Pagina<EnvioDirecto>>(apiUrl(this.config, '/envios/directos'), { params });
   }
 
   miEnvio(id: string): Observable<FichaEnvioDirecto> {
-    return this.http.get<FichaEnvioDirecto>(apiUrl(this.config, `/envios/mis-envios/${encodeURIComponent(id)}`));
+    return this.http.get<FichaEnvioDirecto>(apiUrl(this.config, `/envios/directos/${encodeURIComponent(id)}`));
   }
 
   /** Contrata el envío; queda pendiente de pago y no se recoge hasta pagarlo. */
   contratar(n: NuevoEnvioDirecto): Observable<FichaEnvioDirecto> {
-    return this.http.post<FichaEnvioDirecto>(apiUrl(this.config, '/envios/mis-envios'), n);
+    return this.http.post<FichaEnvioDirecto>(apiUrl(this.config, '/envios/directos'), n);
   }
 
   /** Pago ficticio. [PROVISIONAL · PI-112] */
   pagar(id: string): Observable<FichaEnvioDirecto> {
-    return this.http.post<FichaEnvioDirecto>(apiUrl(this.config, `/envios/mis-envios/${encodeURIComponent(id)}/pago`), {});
+    return this.http.post<FichaEnvioDirecto>(apiUrl(this.config, `/envios/directos/${encodeURIComponent(id)}/pago`), {});
   }
 
   /** Solo antes de la recogida (409 si ya se ha recogido). */
   cancelar(id: string, motivo: string | null): Observable<FichaEnvioDirecto> {
-    return this.http.post<FichaEnvioDirecto>(apiUrl(this.config, `/envios/mis-envios/${encodeURIComponent(id)}/cancelacion`), { motivo });
+    return this.http.post<FichaEnvioDirecto>(apiUrl(this.config, `/envios/directos/${encodeURIComponent(id)}/cancelacion`), { motivo });
   }
 }
 

@@ -18,6 +18,9 @@ de git.
   `compras.almacen_destino_defecto`. Las tablas se copian tal cual del modelo (D-07): sin columna
   `origen` en `compras_pedido` (el borrador automático se distingue en la auditoría) ni estado
   `anulada` en `compras_factura`.
+- `ident` (RF-151, RF-152, 18 dic 2026): `ident_sesion` gana `equipo_hash CHAR(64) NULL` (huella del
+  identificador al azar del equipo, tras `agente`). Siembra en `nucleo_parametro` `ident.sesion_unica`
+  e `ident.sesion_minutos_inactividad`.
 
 ## Regenerar el enunciado y el documento de cambios
 

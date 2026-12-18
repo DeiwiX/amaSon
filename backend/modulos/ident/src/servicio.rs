@@ -9,9 +9,16 @@
 //!   bloqueada; el motivo real solo queda en la auditoría.
 //! - Ni las contraseñas, ni los tokens, ni sus hashes salen de este módulo ni se anotan.
 //! - Los valores de duración y bloqueo son provisionales, a concretar con API y frontend.
+//! - Una cuenta solo puede estar abierta en un equipo a la vez (`ident.sesion_unica`): si ya hay
+//!   una sesión usada en los últimos `ident.sesion_minutos_inactividad` minutos, el nuevo inicio de
+//!   sesión se rechaza con [`SESION_EN_USO`]. Solo se comprueba con la contraseña correcta, así que
+//!   no revela nada a quien no la sabe.
+
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use chrono::{DateTime, Duration, Utc};
 use nucleo::auditoria::{self, Accion, Apunte, ResultadoAccion};
+use nucleo::parametros;
 use nucleo::{ErrorNucleo, Resultado};
 use serde_json::json;
 use sqlx::{MySqlConnection, MySqlPool};
@@ -48,11 +55,68 @@ impl Default for PoliticaSesion {
 
 impl PoliticaSesion {
     fn caducidad(&self, tipo: TipoSesion, ahora: DateTime<Utc>) -> DateTime<Utc> {
+        self.caducidad_al_entrar(tipo, false, ahora)
+    }
+
+    /// Una sesión web con «Mantener la sesión iniciada» dura lo mismo que la de la aplicación.
+    fn caducidad_al_entrar(
+        &self,
+        tipo: TipoSesion,
+        mantener: bool,
+        ahora: DateTime<Utc>,
+    ) -> DateTime<Utc> {
         match tipo {
-            TipoSesion::Web => ahora + Duration::hours(self.horas_web),
-            TipoSesion::Aplicacion => ahora + Duration::days(self.dias_aplicacion),
+            TipoSesion::Web if !mantener => ahora + Duration::hours(self.horas_web),
+            _ => ahora + Duration::days(self.dias_aplicacion),
         }
     }
+}
+
+/// Mensaje del conflicto con el que [`ServicioIdent::iniciar_sesion`] rechaza entrar en una cuenta
+/// que ya está abierta en otro equipo. La API lo reconoce para responder con su propio código.
+pub const SESION_EN_USO: &str = "sesion_en_uso";
+
+/// Agentes con los que entran los servicios de red propios (SFTP, POP3, IMAP y SMTP). Sus sesiones
+/// no cuentan para la regla de una sola sesión por cuenta.
+pub const AGENTES_DE_PROTOCOLO: &[&str] = &["sftp", "pop3", "imap", "smtp"];
+
+fn es_agente_de_protocolo(agente: &str) -> bool {
+    AGENTES_DE_PROTOCOLO.contains(&agente)
+}
+
+/// Parámetro: una cuenta solo puede estar abierta en un equipo a la vez.
+pub const PARAMETRO_SESION_UNICA: &str = "ident.sesion_unica";
+/// Parámetro: minutos sin uso tras los que una sesión se da por abandonada.
+pub const PARAMETRO_MINUTOS_INACTIVIDAD: &str = "ident.sesion_minutos_inactividad";
+/// Valor de [`PARAMETRO_MINUTOS_INACTIVIDAD`] si falta o no es válido.
+pub const MINUTOS_INACTIVIDAD_DEFECTO: i64 = 5;
+
+/// La regla de una sola sesión por cuenta está encendida en este proceso.
+static SESION_UNICA_ENCENDIDA: AtomicBool = AtomicBool::new(false);
+
+/// Enciende la regla de una sola sesión por cuenta. Lo llama el servidor al arrancar; las pruebas
+/// trabajan sin ella (entran varias veces con la misma cuenta y a la vez) salvo las que la prueban.
+/// Una vez encendida, la gobiernan los parámetros `ident.sesion_unica` e
+/// `ident.sesion_minutos_inactividad`.
+pub fn encender_sesion_unica() {
+    SESION_UNICA_ENCENDIDA.store(true, Ordering::SeqCst);
+}
+
+/// Si la regla de una sola sesión por cuenta está activa, los minutos sin uso tras los que una
+/// sesión se da por abandonada; `None` si está desactivada. Sin el parámetro, activa.
+async fn sesion_unica(conexion: &mut MySqlConnection) -> Resultado<Option<i64>> {
+    let activa = parametros::por_clave(conexion, PARAMETRO_SESION_UNICA)
+        .await?
+        .is_none_or(|p| p.valor.trim() != "false");
+    if !activa {
+        return Ok(None);
+    }
+    let minutos = parametros::por_clave(conexion, PARAMETRO_MINUTOS_INACTIVIDAD)
+        .await?
+        .and_then(|p| p.valor.trim().parse::<i64>().ok())
+        .filter(|m| (1..=24 * 60).contains(m))
+        .unwrap_or(MINUTOS_INACTIVIDAD_DEFECTO);
+    Ok(Some(minutos))
 }
 
 /// Desde dónde llega la petición.
@@ -61,6 +125,18 @@ pub struct Origen<'a> {
     pub tipo: TipoSesion,
     pub ip: Option<&'a str>,
     pub agente: Option<&'a str>,
+}
+
+/// Lo que la persona elige al entrar (RF-152).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Preferencias<'a> {
+    /// «Mantener la sesión iniciada». En web, la sesión dura como la de la aplicación y la cookie
+    /// sobrevive al cierre del navegador; sin marcarla, dura `horas_web` y la cookie es de sesión.
+    pub mantener: bool,
+    /// Identificador al azar que la aplicación guarda en el equipo. Quien vuelve a entrar desde el
+    /// mismo equipo sustituye su sesión anterior en vez de quedarse fuera (RF-151). Se ignora si
+    /// no tiene entre 16 y 128 caracteres.
+    pub equipo: Option<&'a str>,
 }
 
 /// Resultado de iniciar o renovar una sesión. El token solo se entrega aquí, una vez.
@@ -195,6 +271,8 @@ impl ServicioIdent {
     /// Inicia sesión con correo y contraseña (RF-11, RF-94).
     ///
     /// Si algo falla devuelve siempre [`ErrorNucleo::NoAutenticado`], sin distinguir el motivo.
+    ///
+    /// Una cuenta solo puede estar abierta en un equipo a la vez: ver [`SESION_EN_USO`].
     pub async fn iniciar_sesion(
         &self,
         login: &str,
@@ -202,6 +280,63 @@ impl ServicioIdent {
         origen: Origen<'_>,
         ahora: DateTime<Utc>,
     ) -> Resultado<SesionIniciada> {
+        self.iniciar_sesion_con(login, clave, origen, Preferencias::default(), ahora)
+            .await
+    }
+
+    /// Como [`Self::iniciar_sesion`], con lo que la persona elige al entrar (RF-152).
+    pub async fn iniciar_sesion_con(
+        &self,
+        login: &str,
+        clave: &str,
+        origen: Origen<'_>,
+        preferencias: Preferencias<'_>,
+        ahora: DateTime<Utc>,
+    ) -> Resultado<SesionIniciada> {
+        // Un agente HTTP que se haga pasar por un servicio de red no se libra de la regla.
+        let origen = Origen {
+            agente: origen.agente.filter(|a| !es_agente_de_protocolo(a)),
+            ..origen
+        };
+        self.abrir_sesion(login, clave, origen, preferencias, true, ahora)
+            .await
+    }
+
+    /// Inicia sesión desde un servicio de red propio (SFTP, POP3, IMAP o SMTP; RNF-17).
+    ///
+    /// Es la misma persona con su programa de correo o de archivos, así que ni comprueba ni cuenta
+    /// para la regla de una sola sesión por cuenta. `agente` debe ser uno de
+    /// [`AGENTES_DE_PROTOCOLO`].
+    pub async fn iniciar_sesion_protocolo(
+        &self,
+        login: &str,
+        clave: &str,
+        origen: Origen<'_>,
+        ahora: DateTime<Utc>,
+    ) -> Resultado<SesionIniciada> {
+        if !origen.agente.is_some_and(es_agente_de_protocolo) {
+            return Err(ErrorNucleo::Interno(
+                "iniciar_sesion_protocolo sin agente de protocolo".into(),
+            ));
+        }
+        self.abrir_sesion(login, clave, origen, Preferencias::default(), false, ahora)
+            .await
+    }
+
+    async fn abrir_sesion(
+        &self,
+        login: &str,
+        clave: &str,
+        origen: Origen<'_>,
+        preferencias: Preferencias<'_>,
+        comprobar_sesion_unica: bool,
+        ahora: DateTime<Utc>,
+    ) -> Resultado<SesionIniciada> {
+        let equipo_hash = preferencias
+            .equipo
+            .map(str::trim)
+            .filter(|e| (16..=128).contains(&e.chars().count()))
+            .map(tokens::hash);
         let login = normalizar_login(login);
         let mut tx = self.pool.begin().await?;
         let usuario = repo::usuario_por_login_bloqueando(&mut tx, &login).await?;
@@ -261,9 +396,52 @@ impl ServicioIdent {
             return Err(ErrorNucleo::NoAutenticado);
         }
 
+        let regla = if comprobar_sesion_unica && SESION_UNICA_ENCENDIDA.load(Ordering::SeqCst) {
+            sesion_unica(&mut tx).await?
+        } else {
+            None
+        };
+        if let Some(minutos) = regla {
+            let limite = ahora - Duration::minutes(minutos);
+            let abiertas = repo::sesiones_abiertas_de_usuario(&mut tx, usuario.id, ahora).await?;
+            // Desde el mismo equipo no se bloquea: es la misma persona que vuelve (RF-152).
+            let mismo_equipo = |s: &repo::SesionAbierta| {
+                equipo_hash.is_some() && s.equipo_hash.as_deref() == equipo_hash.as_deref()
+            };
+            if abiertas
+                .iter()
+                .any(|s| !mismo_equipo(s) && s.ultimo_uso_en.is_some_and(|uso| uso > limite))
+            {
+                auditoria::registrar(&mut tx, &fallo("sesion_en_uso", Some(usuario.id))).await?;
+                tx.commit().await?;
+                return Err(ErrorNucleo::Conflicto(SESION_EN_USO.to_string()));
+            }
+            // Las del mismo equipo se sustituyen; las que llevan más de `minutos` sin usarse se
+            // dan por abandonadas. Unas y otras se cierran.
+            for abandonada in abiertas {
+                let evento = if mismo_equipo(&abandonada) {
+                    "sustituida_mismo_equipo"
+                } else {
+                    "cierre_por_inactividad"
+                };
+                repo::revocar_sesion(&mut tx, abandonada.id, ahora).await?;
+                auditoria::registrar(
+                    &mut tx,
+                    &Apunte::new(CODIGO, Accion::Acceso, "ident_sesion")
+                        .con_usuario(usuario.id)
+                        .con_entidad_id(abandonada.id)
+                        .con_despues(json!({ "evento": evento }))
+                        .con_ip(origen.ip),
+                )
+                .await?;
+            }
+        }
+
         repo::registrar_acceso(&mut tx, usuario.id, ahora).await?;
         let token = tokens::generar()?;
-        let expira_en = self.sesiones.caducidad(origen.tipo, ahora);
+        let expira_en =
+            self.sesiones
+                .caducidad_al_entrar(origen.tipo, preferencias.mantener, ahora);
         let sesion_id = repo::crear_sesion(
             &mut tx,
             &AltaSesion {
@@ -273,9 +451,12 @@ impl ServicioIdent {
                 expira_en,
                 ip: origen.ip,
                 agente: origen.agente,
+                equipo_hash: equipo_hash.as_deref(),
             },
         )
         .await?;
+        // Cuenta como usada desde ya: otro equipo no puede entrar mientras tanto.
+        repo::tocar_sesion(&mut tx, sesion_id, ahora).await?;
         auditoria::registrar(
             &mut tx,
             &Apunte::new(CODIGO, Accion::InicioSesion, "ident_sesion")
@@ -445,13 +626,18 @@ impl ServicioIdent {
     }
 
     /// El usuario cambia su propia contraseña. Cierra sus demás sesiones.
+    ///
+    /// Devuelve `true` si era la contraseña inicial (o una restablecida) que tenía que cambiar:
+    /// con eso la API sabe que es su primera entrada de verdad y le da la bienvenida (pedido del
+    /// Product Owner del 18 dic 2026). Que la bienvenida llegue una sola vez lo deciden los
+    /// módulos que la envían.
     pub async fn cambiar_clave(
         &self,
         sesion: &SesionValida,
         clave_actual: &str,
         clave_nueva: &str,
         ahora: DateTime<Utc>,
-    ) -> Resultado<()> {
+    ) -> Resultado<bool> {
         let usuario_id = sesion.sujeto.usuario_id;
         let mut tx = self.pool.begin().await?;
         let usuario = repo::usuario_por_id(&mut tx, usuario_id)
@@ -485,7 +671,7 @@ impl ServicioIdent {
         .await?;
         tx.commit().await?;
         crate::cache::invalidar();
-        Ok(())
+        Ok(usuario.debe_cambiar_clave)
     }
 
     /// Da de alta un usuario con su rol inicial (PI-68: administración y jefatura).

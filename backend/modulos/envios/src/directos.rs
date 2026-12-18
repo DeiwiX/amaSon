@@ -461,7 +461,7 @@ impl ServicioEnvios {
             id,
             estado.como_texto(),
             Some(actor.usuario_id),
-            OrigenCambio::Sistema.como_texto(),
+            OrigenCambio::Cliente.como_texto(),
             Some("Contratado por el cliente; pendiente de pago"),
         )
         .await?;
@@ -695,7 +695,7 @@ impl ServicioEnvios {
             EstadoOrden::Cancelada,
             Some(nota),
             Some(actor.usuario_id),
-            OrigenCambio::Panel,
+            OrigenCambio::Cliente,
         )
         .await?;
         let fila = repo::orden_por_id(&mut tx, id, false)

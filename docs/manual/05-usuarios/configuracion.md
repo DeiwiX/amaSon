@@ -55,4 +55,9 @@ Con «Buscar» puedes filtrar por el nombre o por el nombre técnico del paráme
 consumidor no se le pueden dar menos de 14 días para desistir. Está pendiente de un asesor legal
 **[PROVISIONAL · PI-112]**.
 
+**¿Puede una cuenta estar abierta en dos equipos a la vez?** No (RF-151). En el grupo «Acceso»,
+«ident.sesion_unica» enciende o apaga la regla y «ident.sesion_minutos_inactividad» dice tras cuántos
+minutos sin uso se da por abandonada una sesión (5 de entrada, **[PROPUESTA]**). Los programas de
+correo y de archivos de la misma persona no cuentan.
+
 **¿Dónde veo quién cambió un parámetro?** En «Auditoría», con el objeto «Parámetro».

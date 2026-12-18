@@ -46,15 +46,41 @@ const GRACIA_MS = 300;
 export type EstadoServidor = 'buscando' | 'conectado' | 'sin-servidor';
 
 export function leerToken(): string | null {
-  return almacen()?.getItem(CLAVE_TOKEN) ?? null;
+  return almacen()?.getItem(CLAVE_TOKEN) ?? almacenDeLaSesion()?.getItem(CLAVE_TOKEN) ?? null;
 }
 
-export function guardarToken(token: string | null | undefined): void {
-  if (token) almacen()?.setItem(CLAVE_TOKEN, token);
+/**
+ * Guarda el token de la sesión de aplicación. Con «Mantener la sesión iniciada» (RF-152) se queda en
+ * el equipo; sin marcarla, solo mientras la app sigue abierta (sessionStorage): al cerrarla, se olvida.
+ */
+export function guardarToken(token: string | null | undefined, mantener = true): void {
+  if (!token) return;
+  borrarToken();
+  (mantener ? almacen() : almacenDeLaSesion())?.setItem(CLAVE_TOKEN, token);
 }
 
 export function borrarToken(): void {
   almacen()?.removeItem(CLAVE_TOKEN);
+  almacenDeLaSesion()?.removeItem(CLAVE_TOKEN);
+}
+
+const CLAVE_EQUIPO = 'amason.equipo';
+
+/**
+ * Identificador al azar de este equipo (o navegador), guardado en él para siempre. Va al servidor al
+ * entrar: quien vuelve desde el mismo equipo sustituye su sesión anterior en lugar de quedarse fuera
+ * por la regla de una persona por cuenta (RF-151, RF-152). No identifica a la persona ni al equipo
+ * fuera de amaSón.
+ */
+export function idEquipo(): string | undefined {
+  const a = almacen();
+  if (!a) return undefined;
+  let id = a.getItem(CLAVE_EQUIPO);
+  if (!id) {
+    id = globalThis.crypto?.randomUUID?.() ?? Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
+    a.setItem(CLAVE_EQUIPO, id);
+  }
+  return id;
 }
 
 /** Quita espacios y barras finales, y la ruta de la API si se ha pegado entera. Null si no es http(s). */
@@ -293,6 +319,14 @@ function origenDe(baseUrl: string): string {
 function almacen(): Storage | null {
   try {
     return globalThis.localStorage ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function almacenDeLaSesion(): Storage | null {
+  try {
+    return globalThis.sessionStorage ?? null;
   } catch {
     return null;
   }

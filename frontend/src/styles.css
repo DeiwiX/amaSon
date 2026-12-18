@@ -120,9 +120,14 @@ button.no-press:active { transform: none; }
 .anim-drawer-in { animation: slide-in-left 0.3s var(--ease-out) both; }
 .anim-drawer-out { animation: slide-out-left 0.22s ease-in forwards; }
 
-/* Transición entre pantallas (View Transitions API, la activa el router). */
+/* Transición entre pantallas (View Transitions API, la activa el router). Solo se anima el contenido:
+   el menú lateral y la barra superior llevan su propio nombre y cambian sin moverse ni parpadear,
+   para que cambiar de sección no parezca recargar toda la ventana (RNF-01). */
 ::view-transition-old(root) { animation: 0.18s ease both fade-out; }
 ::view-transition-new(root) { animation: 0.32s var(--ease-out) both fade-up; }
+::view-transition-group(menu-lateral), ::view-transition-old(menu-lateral), ::view-transition-new(menu-lateral),
+::view-transition-group(barra-superior), ::view-transition-old(barra-superior), ::view-transition-new(barra-superior) { animation: none; }
+::view-transition-old(menu-lateral), ::view-transition-old(barra-superior) { display: none; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after, ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) {

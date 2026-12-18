@@ -28,17 +28,17 @@ describe('MockEnvios · envíos directos', () => {
   });
 
   it('contratar, pagar y verlo en la bandeja de Logística sin pedido', () => {
-    expect(env('POST', '/envios/mis-envios', { tipo_paquete: 'PAQ_PEQ', peso_g: 800, destino: DESTINO }, [])?.status).toBe(403);
-    const r = env('POST', '/envios/mis-envios', { tipo_paquete: 'PAQ_PEQ', peso_g: 800, destino: DESTINO });
+    expect(env('POST', '/envios/directos', { tipo_paquete: 'PAQ_PEQ', peso_g: 800, destino: DESTINO }, [])?.status).toBe(403);
+    const r = env('POST', '/envios/directos', { tipo_paquete: 'PAQ_PEQ', peso_g: 800, destino: DESTINO });
     expect(r?.status).toBe(201);
     const f = r?.body as Ficha;
     expect(f).toMatchObject({ tipo: 'directo', pedido_id: null, estado: 'recibida', pagado: false, precio: { centimos: 595 } });
     expect(f.recogidas.length).toBe(1);
     // Otro cliente no lo ve.
-    expect(env('GET', `/envios/mis-envios/${f.id}`, null, CLIENTE, '99')?.status).toBe(404);
-    expect((env('GET', '/envios/mis-envios')?.body as { total: number }).total).toBe(1);
-    expect((env('POST', `/envios/mis-envios/${f.id}/pago`)?.body as Ficha).pagado).toBe(true);
-    expect(env('POST', `/envios/mis-envios/${f.id}/pago`)?.status).toBe(409);
+    expect(env('GET', `/envios/directos/${f.id}`, null, CLIENTE, '99')?.status).toBe(404);
+    expect((env('GET', '/envios/directos')?.body as { total: number }).total).toBe(1);
+    expect((env('POST', `/envios/directos/${f.id}/pago`)?.body as Ficha).pagado).toBe(true);
+    expect(env('POST', `/envios/directos/${f.id}/pago`)?.status).toBe(409);
     const bandeja = b.envios.handle('GET', '/envios/ordenes', q('tipo=directo'), null, LOGISTICA, 'Nerea')?.body as { datos: { codigo: string }[] };
     expect(bandeja.datos.map((o) => o.codigo)).toEqual([f.codigo]);
     // Se sigue con el número de la orden, sin cuenta.
@@ -46,11 +46,11 @@ describe('MockEnvios · envíos directos', () => {
   });
 
   it('solo se cancela antes de la recogida', () => {
-    const f = env('POST', '/envios/mis-envios', { tipo_paquete: 'CARTA', peso_g: 100, destino: DESTINO })?.body as Ficha;
+    const f = env('POST', '/envios/directos', { tipo_paquete: 'CARTA', peso_g: 100, destino: DESTINO })?.body as Ficha;
     b.envios.handle('POST', `/envios/ordenes/${f.id}/estado`, q(), { estado: 'recogida_pendiente' }, LOGISTICA, 'Nerea');
     b.envios.handle('POST', `/envios/ordenes/${f.id}/estado`, q(), { estado: 'recogida' }, LOGISTICA, 'Nerea');
-    expect(env('POST', `/envios/mis-envios/${f.id}/cancelacion`, { motivo: 'Ya no' })?.status).toBe(409);
-    const g = env('POST', '/envios/mis-envios', { tipo_paquete: 'CARTA', peso_g: 100, destino: DESTINO })?.body as Ficha;
-    expect((env('POST', `/envios/mis-envios/${g.id}/cancelacion`, { motivo: 'Ya no' })?.body as Ficha).estado).toBe('cancelada');
+    expect(env('POST', `/envios/directos/${f.id}/cancelacion`, { motivo: 'Ya no' })?.status).toBe(409);
+    const g = env('POST', '/envios/directos', { tipo_paquete: 'CARTA', peso_g: 100, destino: DESTINO })?.body as Ficha;
+    expect((env('POST', `/envios/directos/${g.id}/cancelacion`, { motivo: 'Ya no' })?.body as Ficha).estado).toBe('cancelada');
   });
 });

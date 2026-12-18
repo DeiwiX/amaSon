@@ -139,14 +139,11 @@ batería) y **Saltado** (módulo sin activar, falta una dependencia o una herram
 
 ## Hallazgos conocidos (18 dic 2026)
 
-Salen como avisos en el informe; no son fallos de la batería:
-
-- **Marcar los paquetes como preparados** no tiene ruta para Almacén: con el simulador apagado, el
-  reparto automático no encuentra nada que planificar (ADR-0023, PI-110). La batería lo hace con
-  `--mysql` en la BD de pruebas.
-- **El cliente no puede cancelar su pedido**: el permiso `envios.mis_envios_cancelar_devolver` existe
-  pero ninguna ruta lo usa (RF-74).
-- Los títulos de los errores llegan en inglés (`Not Found`) y la interfaz los enseña (RNF-01).
+Con la PR 171 en el servidor, la batería no deja hallazgos abiertos: Almacén marca la orden como
+preparada (`POST /envios/ordenes/{id}/preparada`), la clienta cancela su envío
+(`POST /envios/mis-envios/{pedido_id}/cancelacion`, RF-74) y los títulos de los errores van en
+castellano. Contra un servidor sin esos cambios, LOG-01 y REP-05 siguen funcionando por el camino
+antiguo (`--mysql` y cancelación por Logística) y apuntan el hallazgo.
 
 ## Cómo añadir escenarios
 

@@ -16,6 +16,8 @@ const INICIALES: Parametro[] = [
   { clave: 'envios.peso_defecto_g', valor: '1000', tipo: 'entero', descripcion: 'Peso de una unidad sin peso en el catálogo, en gramos (RN-01, ADR-0023).' },
   { clave: 'flota.capacidad_kg_defecto', valor: '500', tipo: 'decimal', descripcion: 'Capacidad de carga por defecto de una furgoneta (PI-25).' },
   { clave: 'flota.dias_aviso_mantenimiento', valor: '15', tipo: 'entero', descripcion: 'Días de antelación con que se avisa a Logística de la próxima revisión o ITV (RF-137).' },
+  { clave: 'ident.sesion_minutos_inactividad', valor: '5', tipo: 'entero', descripcion: 'Minutos sin uso tras los que una sesión se da por abandonada y deja entrar desde otro equipo.' },
+  { clave: 'ident.sesion_unica', valor: 'true', tipo: 'booleano', descripcion: 'Una cuenta solo puede estar abierta en un equipo a la vez (true/false).' },
   { clave: 'marketplace.plazo_devolucion_dias', valor: '14', tipo: 'entero', descripcion: 'Días desde la entrega para pedir una devolución en el Marketplace (RN-09, PI-55; provisional por PI-112).' },
   { clave: 'moneda.defecto', valor: 'EUR', tipo: 'texto', descripcion: 'Moneda por defecto (ADR-0007, RNF-16).' },
   { clave: 'puntos.dias_custodia', valor: '3', tipo: 'entero', descripcion: 'Días que un punto de recogida guarda un paquete (PI-45).' },

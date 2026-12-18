@@ -62,6 +62,11 @@ export const TEXTOS_LOGISTICA = {
   'orden.pago_envio': 'Pago del envío',
   'orden.pago_envio_pendiente': 'Pendiente de pago: no se recoge hasta pagarlo',
   'orden.telefono': 'Teléfono',
+  'orden.preparacion': 'Preparación en el almacén',
+  'orden.preparar': 'Marcar los paquetes como preparados',
+  'orden.preparar_ayuda': 'Cuando los paquetes estén listos para salir. La orden sigue en preparación hasta que entre en una ruta de reparto.',
+  'orden.preparada': 'Paquetes preparados el',
+  'orden.preparada_ok': 'Paquetes preparados. Entrarán en la próxima ruta de reparto.',
   'orden.recorrido': 'Recorrido',
 } as const;
 

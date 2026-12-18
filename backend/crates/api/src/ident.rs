@@ -27,7 +27,8 @@ use axum::routing::post;
 use axum::{Json, Router, middleware};
 use chrono::{DateTime, SecondsFormat, Utc};
 use ident::servicio::{
-    NuevoUsuario, Origen, ServicioIdent, SesionIniciada, SesionValida, TipoSesion, TipoUsuario,
+    NuevoUsuario, Origen, Preferencias, SESION_EN_USO, ServicioIdent, SesionIniciada, SesionValida,
+    TipoSesion, TipoUsuario,
 };
 use nucleo::ErrorNucleo;
 use serde::de::DeserializeOwned;
@@ -228,6 +229,16 @@ pub struct PeticionSesion {
     /// Por defecto, `web`.
     #[serde(default)]
     pub tipo: TipoSesionApi,
+    /// «Mantener la sesión iniciada» (RF-152). En web, con `true` la sesión dura como la de la
+    /// aplicación y la cookie sobrevive al cierre del navegador; con `false` (o sin el campo) dura
+    /// 8 horas y la cookie se borra al cerrarlo. En la aplicación lo aplica el propio equipo.
+    #[serde(default)]
+    pub mantener: bool,
+    /// Identificador al azar que la aplicación guarda en el equipo (16 a 128 caracteres). Quien
+    /// vuelve a entrar desde el mismo equipo sustituye su sesión anterior en lugar de recibir 409
+    /// `sesion_en_uso` (RF-151). Opcional.
+    #[serde(default)]
+    pub equipo: Option<String>,
 }
 
 /// Usuario de la sesión.
@@ -342,11 +353,12 @@ pub struct PeticionRestablecer {
 // Cookie de sesión
 // ---------------------------------------------------------------------------------------------
 
-fn cookie(valor: &str, segundos: i64, segura: bool) -> Option<HeaderValue> {
-    let mut texto = format!(
-        "{COOKIE_SESION}={valor}; Path=/api; HttpOnly; SameSite=Strict; Max-Age={}",
-        segundos.max(0)
-    );
+/// Cookie de sesión. Sin `segundos`, es de sesión del navegador: se borra al cerrarlo (RF-152).
+fn cookie(valor: &str, segundos: Option<i64>, segura: bool) -> Option<HeaderValue> {
+    let mut texto = format!("{COOKIE_SESION}={valor}; Path=/api; HttpOnly; SameSite=Strict");
+    if let Some(segundos) = segundos {
+        texto.push_str(&format!("; Max-Age={}", segundos.max(0)));
+    }
     if segura {
         texto.push_str("; Secure");
     }
@@ -357,6 +369,7 @@ fn respuesta_de_sesion(
     sesion: SesionIniciada,
     actual: Option<RespuestaSesionActual>,
     tipo: TipoSesion,
+    mantener: bool,
     ahora: DateTime<Utc>,
     cookies_seguras: bool,
 ) -> Response {
@@ -378,7 +391,7 @@ fn respuesta_de_sesion(
     // Ni la sesión ni el token deben quedar en cachés intermedias.
     cabeceras.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     if es_web {
-        let segundos = (sesion.expira_en - ahora).num_seconds();
+        let segundos = mantener.then(|| (sesion.expira_en - ahora).num_seconds());
         if let Some(valor) = cookie(&sesion.token, segundos, cookies_seguras) {
             cabeceras.insert(header::SET_COOKIE, valor);
         }
@@ -394,6 +407,11 @@ fn respuesta_de_sesion(
 ///
 /// La respuesta de error es siempre la misma, exista o no la cuenta y esté o no bloqueada. Tras
 /// cinco fallos seguidos la cuenta se bloquea quince minutos.
+///
+/// Una cuenta solo puede estar abierta en un equipo a la vez (parámetro `ident.sesion_unica`): con
+/// la contraseña correcta, si la cuenta tiene otra sesión usada en los últimos minutos
+/// (`ident.sesion_minutos_inactividad`, 5 por defecto), responde 409 con el código
+/// `sesion_en_uso`. Las sesiones que llevan más tiempo sin usarse se cierran y se entra.
 #[utoipa::path(
     post,
     path = "/api/v1/ident/sesion",
@@ -402,6 +420,7 @@ fn respuesta_de_sesion(
     responses(
         (status = 200, description = "Sesión iniciada. En sesiones web, la cookie `amason_sesion` va en `Set-Cookie`", body = RespuestaSesion),
         (status = 401, description = "Correo o contraseña incorrectos", body = crate::error::Problema),
+        (status = 409, description = "La cuenta ya está abierta en otro equipo (código `sesion_en_uso`)", body = crate::error::Problema),
         (status = 422, description = "Cuerpo no válido", body = crate::error::Problema),
         (status = 429, description = "Demasiados intentos desde la misma IP (**[PROVISIONAL]** por defecto, 10 por minuto); `Retry-After` dice cuántos segundos esperar", body = crate::error::Problema,
             headers(("Retry-After" = u64, description = "Segundos que hay que esperar antes de reintentar")))
@@ -420,7 +439,16 @@ pub async fn iniciar_sesion(
         agente: cliente.agente.as_deref(),
     };
     match servicio(&estado)
-        .iniciar_sesion(&peticion.correo, &peticion.contrasena, origen, ahora)
+        .iniciar_sesion_con(
+            &peticion.correo,
+            &peticion.contrasena,
+            origen,
+            Preferencias {
+                mantener: peticion.mantener,
+                equipo: peticion.equipo.as_deref(),
+            },
+            ahora,
+        )
         .await
     {
         Ok(sesion) => {
@@ -429,12 +457,27 @@ pub async fn iniciar_sesion(
                 Ok(valida) => respuesta_sesion_actual(&estado, valida).await.ok(),
                 Err(_) => None,
             };
-            respuesta_de_sesion(sesion, actual, tipo, ahora, estado.cookies_seguras)
+            respuesta_de_sesion(
+                sesion,
+                actual,
+                tipo,
+                peticion.mantener,
+                ahora,
+                estado.cookies_seguras,
+            )
         }
         Err(ErrorNucleo::NoAutenticado) => problema(
             StatusCode::UNAUTHORIZED,
             "credenciales_no_validas",
             "Correo o contraseña incorrectos.",
+            None,
+        ),
+        Err(ErrorNucleo::Conflicto(motivo)) if motivo == SESION_EN_USO => problema(
+            StatusCode::CONFLICT,
+            SESION_EN_USO,
+            "Esta cuenta ya está abierta en otro equipo y solo puede usarla una persona a la vez. \
+             Cierra la sesión en ese equipo o, si se quedó abierta sin usar, espera unos minutos \
+             y vuelve a intentarlo.",
             None,
         ),
         Err(otro) => ErrorApi(otro).into_response(),
@@ -502,7 +545,7 @@ pub async fn cerrar_sesion(
         servicio(&estado).cerrar_sesion(&token, Utc::now()).await?;
     }
     let mut respuesta = StatusCode::NO_CONTENT.into_response();
-    if let Some(valor) = cookie("", 0, estado.cookies_seguras) {
+    if let Some(valor) = cookie("", Some(0), estado.cookies_seguras) {
         respuesta.headers_mut().insert(header::SET_COOKIE, valor);
     }
     Ok(respuesta)
@@ -532,12 +575,17 @@ pub async fn renovar_sesion(
         sesion,
         None,
         TipoSesion::Aplicacion,
+        true,
         ahora,
         estado.cookies_seguras,
     ))
 }
 
 /// Cambia la contraseña propia y cierra las demás sesiones del usuario.
+///
+/// Si era la contraseña inicial, es su primera entrada de verdad: recibe una sola vez la
+/// bienvenida (18 dic 2026), el trabajador en su buzón corporativo y el cliente o el comercio en
+/// la aplicación y en su correo (RN-20).
 #[utoipa::path(
     post,
     path = "/api/v1/ident/sesion/cambiar-contrasena",
@@ -555,7 +603,7 @@ pub async fn cambiar_contrasena(
     actual: SesionActual,
     Cuerpo(peticion): Cuerpo<PeticionCambioContrasena>,
 ) -> Result<StatusCode, ErrorApi> {
-    servicio(&estado)
+    let era_inicial = servicio(&estado)
         .cambiar_clave(
             &actual.sesion,
             &peticion.contrasena_actual,
@@ -563,7 +611,34 @@ pub async fn cambiar_contrasena(
             Utc::now(),
         )
         .await?;
+    if era_inicial {
+        dar_bienvenida(&estado, actual.sesion.sujeto.usuario_id).await;
+    }
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Da la bienvenida con los módulos que estén activos. Un fallo no deshace el cambio de
+/// contraseña, que ya está hecho: queda en el registro del servidor.
+async fn dar_bienvenida(estado: &EstadoApp, usuario_id: u64) {
+    if estado.modulo_activo(::correo::CODIGO)
+        && let Err(e) = ::correo::servicio::ServicioCorreo::new(estado.pool.clone())
+            .dar_bienvenida(usuario_id)
+            .await
+    {
+        tracing::warn!(usuario_id, error = %e, "no se ha podido dejar el correo de bienvenida");
+    }
+    if estado.modulo_activo(::notif::CODIGO) {
+        match ::notif::servicio::ServicioNotif::new(estado.pool.clone())
+            .dar_bienvenida(usuario_id)
+            .await
+        {
+            Ok(Some(_)) => ::notif::interfaz::anunciar(&estado.eventos, &[usuario_id]),
+            Ok(None) => {}
+            Err(e) => {
+                tracing::warn!(usuario_id, error = %e, "no se ha podido dar la bienvenida");
+            }
+        }
+    }
 }
 
 /// Da de alta un usuario con su rol inicial (permiso `ident.usuarios_crear`).
@@ -698,16 +773,22 @@ mod pruebas {
 
     #[test]
     fn atributos_de_la_cookie() {
-        let c = cookie("tok", 60, true).expect("cookie");
+        let c = cookie("tok", Some(60), true).expect("cookie");
         let c = c.to_str().expect("texto");
         assert_eq!(
             c,
             "amason_sesion=tok; Path=/api; HttpOnly; SameSite=Strict; Max-Age=60; Secure"
         );
-        let local = cookie("", -5, false).expect("cookie");
+        let local = cookie("", Some(-5), false).expect("cookie");
         assert_eq!(
             local.to_str().expect("texto"),
             "amason_sesion=; Path=/api; HttpOnly; SameSite=Strict; Max-Age=0"
+        );
+        // Sin «Mantener la sesión iniciada»: cookie de sesión del navegador (RF-152).
+        let sin_mantener = cookie("tok", None, true).expect("cookie");
+        assert_eq!(
+            sin_mantener.to_str().expect("texto"),
+            "amason_sesion=tok; Path=/api; HttpOnly; SameSite=Strict; Secure"
         );
     }
 }

@@ -31,10 +31,10 @@ pub fn rutas(limites: &LimitesPeticiones) -> Router<EstadoApp> {
     let limite = middleware::from_fn_with_state(limites.seguimiento.clone(), limitar);
     Router::new()
         .route("/cotizacion", post(cotizar.layer(limite)))
-        .route("/mis-envios", get(listar_mis_envios).post(contratar_envio))
-        .route("/mis-envios/{id}", get(consultar_mi_envio))
-        .route("/mis-envios/{id}/pago", post(pagar_mi_envio))
-        .route("/mis-envios/{id}/cancelacion", post(cancelar_mi_envio))
+        .route("/directos", get(listar_mis_envios).post(contratar_envio))
+        .route("/directos/{id}", get(consultar_mi_envio))
+        .route("/directos/{id}/pago", post(pagar_mi_envio))
+        .route("/directos/{id}/cancelacion", post(cancelar_mi_envio))
 }
 
 fn servicio(estado: &EstadoApp) -> ServicioEnvios {
@@ -260,7 +260,7 @@ pub async fn cotizar(
 /// RF-145). Queda pendiente de pago (simulado, **[PROVISIONAL · PI-112]**).
 #[utoipa::path(
     post,
-    path = "/api/v1/envios/mis-envios",
+    path = "/api/v1/envios/directos",
     tag = "envios",
     security(("sesion_cookie" = []), ("token_bearer" = [])),
     request_body = PeticionEnvioDirecto,
@@ -299,7 +299,7 @@ pub async fn contratar_envio(
 /// RF-26, RF-70).
 #[utoipa::path(
     get,
-    path = "/api/v1/envios/mis-envios",
+    path = "/api/v1/envios/directos",
     tag = "envios",
     security(("sesion_cookie" = []), ("token_bearer" = [])),
     params(ConsultaMisEnvios),
@@ -336,7 +336,7 @@ pub async fn listar_mis_envios(
 /// es tuyo.
 #[utoipa::path(
     get,
-    path = "/api/v1/envios/mis-envios/{id}",
+    path = "/api/v1/envios/directos/{id}",
     tag = "envios",
     security(("sesion_cookie" = []), ("token_bearer" = [])),
     params(("id" = String, Path, description = "Identificador del envío (de su orden)")),
@@ -364,7 +364,7 @@ pub async fn consultar_mi_envio(
 /// recoge.
 #[utoipa::path(
     post,
-    path = "/api/v1/envios/mis-envios/{id}/pago",
+    path = "/api/v1/envios/directos/{id}/pago",
     tag = "envios",
     security(("sesion_cookie" = []), ("token_bearer" = [])),
     params(("id" = String, Path, description = "Identificador del envío (de su orden)")),
@@ -392,7 +392,7 @@ pub async fn pagar_mi_envio(
 /// `envios.mis_envios_cancelar_devolver`; RN-10).
 #[utoipa::path(
     post,
-    path = "/api/v1/envios/mis-envios/{id}/cancelacion",
+    path = "/api/v1/envios/directos/{id}/cancelacion",
     tag = "envios",
     security(("sesion_cookie" = []), ("token_bearer" = [])),
     params(("id" = String, Path, description = "Identificador del envío (de su orden)")),

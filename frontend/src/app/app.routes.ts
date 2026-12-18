@@ -164,6 +164,22 @@ export const routes: Routes = [
     loadComponent: () => import('./features/docs/mi-zona.page').then((m) => m.MiZonaPage),
   },
   {
+    // Mis productos del cliente (RF-146) [PROPUESTA]: propone productos para el Marketplace y sigue su revisión.
+    path: 'mis-productos',
+    title: 'Mis productos · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'marketplace.mis_productos_proponer' },
+    loadComponent: () => import('./features/marketplace/productos/mis-productos.page').then((m) => m.MisProductosPage),
+  },
+  {
+    // Productos de clientes (RF-146) [PROPUESTA]: administración los publica, rechaza o retira.
+    path: 'marketplace/productos',
+    title: 'Productos de clientes · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'marketplace.productos_publicar' },
+    loadComponent: () => import('./features/marketplace/productos/productos-revision.page').then((m) => m.ProductosRevisionPage),
+  },
+  {
     // Auditoría: qué hace cada empleado y cuándo (RF-106, PI-94). [PROVISIONAL, PI-112]
     path: 'auditoria',
     title: 'Auditoría · amaSón',

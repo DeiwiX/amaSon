@@ -47,9 +47,20 @@
       <label class="field" [class.bad]="bad('permiso_conducir')">Permiso de conducir{{ d.es_repartidor ? '' : ' (opcional)' }}
         <input id="ef-permiso" type="text" maxlength="40" placeholder="B, C1" [value]="d.permiso_conducir" (input)="set('permiso_conducir', $any($event.target).value)">
       </label>
-      <label class="field" [class.bad]="bad('usuario_id')">Cuenta enlazada (id, opcional)
-        <input id="ef-usuario" type="text" inputmode="numeric" maxlength="20" [value]="d.usuario_id" (input)="set('usuario_id', $any($event.target).value)">
-      </label>
+      @if (cuentas(); as lista) {
+        <label class="field wide" [class.bad]="bad('usuario_id')">{{ tr('ficha.cuenta') }}
+          <select id="ef-cuenta" (change)="elegirCuenta($any($event.target).value)">
+            <option value="" [selected]="!d.usuario_id">{{ tr('ficha.cuenta_ninguna') }}</option>
+            @if (cuentaFueraDeLista(d.usuario_id)) { <option [value]="d.usuario_id" selected>Cuenta {{ d.usuario_id }}</option> }
+            @for (c of lista; track c.id) { <option [value]="c.id" [selected]="d.usuario_id === c.id">{{ c.fullName }} · {{ c.email }}</option> }
+          </select>
+          @if (isNew()) { <span class="hint">{{ tr('ficha.cuenta_ayuda') }}</span> }
+        </label>
+      } @else {
+        <label class="field" [class.bad]="bad('usuario_id')">Cuenta enlazada (id, opcional)
+          <input id="ef-usuario" type="text" inputmode="numeric" maxlength="20" [value]="d.usuario_id" (input)="set('usuario_id', $any($event.target).value)">
+        </label>
+      }
 
       <h3 class="full">Domicilio</h3>
       <label class="field wide" [class.bad]="bad('linea1')">Calle y número
@@ -84,7 +95,7 @@
       <div><dt>Reparto</dt><dd>{{ f.es_repartidor ? 'Repartidor · permiso ' + (f.permiso_conducir || '—') : (f.permiso_conducir ? 'Permiso ' + f.permiso_conducir : 'No') }}</dd></div>
       <div class="wide"><dt>Domicilio</dt>
         <dd>@if (f.direccion; as a) { {{ a.linea1 }}{{ a.linea2 ? ', ' + a.linea2 : '' }} · {{ a.codigo_postal }} {{ a.localidad }} ({{ a.provincia }}) } @else { Sin dirección }</dd></div>
-      <div><dt>Cuenta enlazada</dt><dd>{{ f.usuario_id ? 'Sí (id ' + f.usuario_id + ')' : 'No' }}</dd></div>
+      <div><dt>Cuenta enlazada</dt><dd>{{ nombreCuenta(f.usuario_id) ?? (f.usuario_id ? 'Sí (id ' + f.usuario_id + ')' : 'No') }}</dd></div>
       <div><dt>Estado</dt><dd><span [class]="'st ' + f.estado">{{ f.estado }}</span></dd></div>
       <div><dt>Fecha de alta</dt><dd>{{ fecha(f.fecha_alta) }}</dd></div>
       @if (f.estado === 'baja') {

@@ -319,10 +319,12 @@ export class MockEnvios {
 
   /** /envios/ordenes* con sesión. */
   handle(method: string, route: string, query: URLSearchParams, body: unknown, perms: string[], usuario: string, usuarioId = usuario): MockResult | null {
-    if (route.startsWith('/envios/mis-envios')) {
+    if (route.startsWith('/envios/directos')) {
       const r = this.misEnvios(method, route, query, body, perms, usuarioId, usuario);
       return r.body !== undefined ? { ...r, body: structuredClone(r.body) } : r;
     }
+    const mio = route.match(/^\/envios\/mis-envios\/([^/]+)\/cancelacion$/);
+    if (mio && method === 'POST') return this.cancelarMio(decodeURIComponent(mio[1]), body, perms);
     if (!route.startsWith('/envios/ordenes')) return null;
     const r = this.route(method, route, query, body, perms, usuario);
     return r.body !== undefined ? { ...r, body: structuredClone(r.body) } : r;
@@ -342,10 +344,17 @@ export class MockEnvios {
         .map(({ eventos: _e, recogidas: _r, siguientes: _s, ...r }) => r);
       return { status: 200, body: page(list, query) };
     }
-    const m = route.match(/^\/envios\/ordenes\/([^/]+)(\/estado)?$/);
+    const m = route.match(/^\/envios\/ordenes\/([^/]+)(\/estado|\/preparada)?$/);
     if (!m) return problem(404, 'No se ha encontrado', 'no_encontrado');
     const o = this.ordenes.find((x) => x.id === decodeURIComponent(m[1]));
     if (!o) return problem(404, 'No encontramos esa orden de envío', 'no_encontrado');
+    if (m[2] === '/preparada' && method === 'POST') {
+      if (!perms.includes('envios.ordenes_gestionar')) return deny();
+      if (o.estado !== 'en_preparacion') return problem(409, 'Solo se preparan los paquetes de una orden en preparación', 'conflicto');
+      if (o.preparada_en) return problem(409, 'Los paquetes de esta orden ya estaban preparados', 'conflicto');
+      o.preparada_en = new Date().toISOString();
+      return { status: 200, body: vista(o) };
+    }
     if (!m[2] && method === 'GET') return { status: 200, body: vista(o) };
     if (m[2] && method === 'POST') {
       if (!perms.includes('envios.ordenes_gestionar')) return deny();
@@ -387,18 +396,18 @@ export class MockEnvios {
     return { tipo_paquete: tipo, peso_g: peso, precio: { centimos: tramo[3], moneda: 'EUR' }, dias_laborables: dias, fecha_estimada: plazoHabil(ahora, dias) };
   }
 
-  /** /envios/mis-envios* del cliente (envios.mis_envios_contratar, ámbito propio). */
+  /** /envios/directos* del cliente (envios.mis_envios_contratar, ámbito propio). */
   private misEnvios(method: string, route: string, query: URLSearchParams, body: unknown, perms: string[], usuarioId: string, usuario: string): MockResult {
     if (!perms.includes('envios.mis_envios_contratar')) return problem(403, 'No tienes permiso para esta acción', 'prohibido');
-    if (route === '/envios/mis-envios' && method === 'GET') {
+    if (route === '/envios/directos' && method === 'GET') {
       const list = this.ordenes
         .filter((o) => this.directos.get(o.id)?.clienteUsuarioId === usuarioId)
         .sort((a, b) => b.creada_en.localeCompare(a.creada_en))
         .map((o) => { const { eventos: _e, recogidas: _r, siguientes: _s, ...r } = this.fichaDirecto(o); return r; });
       return { status: 200, body: page(list, query) };
     }
-    if (route === '/envios/mis-envios' && method === 'POST') return this.contratar((body ?? {}) as NuevoEnvioDirecto, usuarioId, usuario);
-    const m = route.match(/^\/envios\/mis-envios\/([^/]+)(\/pago|\/cancelacion)?$/);
+    if (route === '/envios/directos' && method === 'POST') return this.contratar((body ?? {}) as NuevoEnvioDirecto, usuarioId, usuario);
+    const m = route.match(/^\/envios\/directos\/([^/]+)(\/pago|\/cancelacion)?$/);
     const o = m ? this.ordenes.find((x) => x.id === decodeURIComponent(m[1]) && this.directos.get(x.id)?.clienteUsuarioId === usuarioId) : undefined;
     if (!m || !o) return problem(404, 'No encontramos ese envío', 'no_encontrado');
     if (!m[2] && method === 'GET') return { status: 200, body: this.fichaDirecto(o) };
@@ -486,6 +495,27 @@ export class MockEnvios {
     const { codigo, nombre_comercio, direccion } = ep.punto;
     const vence = o.estado === 'en_punto' && ep.llegada_en ? new Date(Date.parse(ep.llegada_en) + ep.punto.dias_custodia * DIA_MS).toISOString() : null;
     return { punto_recogida: { codigo, nombre_comercio, linea1: direccion.linea1, codigo_postal: direccion.codigo_postal, localidad: direccion.localidad }, recoger_antes_de: vence };
+  }
+
+  /** Como ServicioEnvios::cancelar_mi_envio: la orden de entrega más reciente del pedido (RF-74). */
+  private cancelarMio(pedidoId: string, body: unknown, perms: string[]): MockResult {
+    if (!perms.includes('envios.mis_envios_cancelar_devolver')) return problem(403, 'No tienes permiso para esta acción', 'prohibido');
+    const motivo = ((body ?? {}) as { motivo?: string | null }).motivo?.trim() || null;
+    if ((motivo ?? '').length > 255) return problem(422, 'admite hasta 255 caracteres', 'validacion', { motivo: ['Como mucho 255 caracteres'] });
+    const o = this.ordenes.filter((x) => x.pedido_id === pedidoId && x.tipo === 'entrega').at(-1);
+    if (!o) return problem(404, 'No encontramos ese pedido', 'no_encontrado');
+    if (!siguientesDe(o.recorrido, o.estado).includes('cancelada')) {
+      return problem(409, `Este pedido ya no se puede cancelar: su envío está ${o.estado.replace('_', ' ')}`, 'conflicto');
+    }
+    const anterior = o.estado;
+    this.mover(o, 'cancelada', motivo, '');
+    return {
+      status: 200,
+      body: {
+        pedido_id: o.pedido_id, pedido_codigo: o.pedido_codigo, orden_codigo: o.codigo, anterior,
+        durante_reparto: anterior === 'en_transito' || anterior === 'en_reparto',
+      },
+    };
   }
 
   private mover(o: OrdenFicha, estado: EstadoOrden, nota: string | null, usuario: string, momento = new Date().toISOString()): void {

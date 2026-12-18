@@ -350,6 +350,8 @@ pub enum OrigenCambio {
     Sistema,
     /// El comercio del punto de recogida desde «Mi punto» (RF-64).
     PuntoRecogida,
+    /// El propio cliente desde su cuenta: cancelación de su envío (RF-74).
+    Cliente,
 }
 
 impl OrigenCambio {
@@ -359,6 +361,7 @@ impl OrigenCambio {
             OrigenCambio::AppRepartidor => "app_repartidor",
             OrigenCambio::Sistema => "sistema",
             OrigenCambio::PuntoRecogida => "punto_recogida",
+            OrigenCambio::Cliente => "cliente",
         }
     }
 }

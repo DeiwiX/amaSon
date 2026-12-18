@@ -4,6 +4,7 @@ import { NavigationEnd, Router, RouterLink } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { AuthService } from '../core/auth/auth.service';
 import { ClaveBarra, tb } from './barra-superior.textos';
+import { CampanaAvisos } from './campana-avisos';
 import { Icon } from './icon';
 import { Logo } from './logo';
 
@@ -14,6 +15,8 @@ export interface Atajo {
   icono: string;
   permisos: string[];
   modulo: string;
+  /** [PROVISIONAL] Pantalla que solo funciona con el módulo simulado (ver AppModule.soloSimulado). */
+  soloSimulado?: boolean;
 }
 
 const A = {
@@ -33,13 +36,13 @@ const A = {
   correo: { clave: 'barra.correo', ruta: '/correo', icono: 'mail', permisos: ['correo.mi_buzon_usar'], modulo: 'correo' },
   usuarios: { clave: 'barra.usuarios', ruta: '/panel/usuarios', icono: 'shield', permisos: ['ident.usuarios_ver'], modulo: 'ident' },
   auditoria: { clave: 'barra.auditoria', ruta: '/auditoria', icono: 'eye', permisos: ['ident.auditoria_ver'], modulo: 'ident' },
-  miReparto: { clave: 'barra.mi_reparto', ruta: '/reparto', icono: 'route', permisos: ['reparto.mis_rutas_ver'], modulo: 'reparto' },
+  miReparto: { clave: 'barra.mi_reparto', ruta: '/reparto', icono: 'route', permisos: ['reparto.mis_rutas_ver'], modulo: 'reparto', soloSimulado: true },
   plantilla: { clave: 'barra.plantilla', ruta: '/plantilla', icono: 'badge', permisos: ['rrhh.empleados_ver', 'rrhh.horarios_ver', 'rrhh.ausencias_ver'], modulo: 'rrhh' },
   miFicha: { clave: 'barra.mi_ficha', ruta: '/mi-ficha', icono: 'badge', permisos: ['rrhh.mi_ficha_ver'], modulo: 'rrhh' },
   flota: { clave: 'barra.flota', ruta: '/flota', icono: 'van', permisos: ['flota.vehiculos_ver'], modulo: 'flota' },
   miVehiculo: { clave: 'barra.mi_vehiculo', ruta: '/mi-vehiculo', icono: 'van', permisos: ['flota.mi_vehiculo_ver'], modulo: 'flota' },
   puntos: { clave: 'barra.puntos', ruta: '/puntos', icono: 'pin', permisos: ['puntos.puntos_ver'], modulo: 'puntos' },
-  escanear: { clave: 'barra.escanear', ruta: '/reparto/escanear', icono: 'box', permisos: ['reparto.mis_entregas_registrar'], modulo: 'reparto' },
+  escanear: { clave: 'barra.escanear', ruta: '/reparto/escanear', icono: 'box', permisos: ['reparto.mis_entregas_registrar'], modulo: 'reparto', soloSimulado: true },
 } satisfies Record<string, Atajo>;
 
 /**
@@ -83,7 +86,7 @@ export function atajosDe(url: string): Atajo[] {
  */
 @Component({
   selector: 'app-barra-superior',
-  imports: [RouterLink, Icon, Logo],
+  imports: [RouterLink, Icon, Logo, CampanaAvisos],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <nav class="barra" [attr.aria-label]="t('barra.atajos')">
@@ -97,12 +100,13 @@ export function atajosDe(url: string): Atajo[] {
       @if (!enPanel()) {
         <a class="enlace" routerLink="/panel" [attr.aria-label]="t('barra.panel')" [title]="t('barra.panel')"><app-icon name="dashboard" [size]="16" /><span>{{ t('barra.panel') }}</span></a>
       }
+      @if (verAvisos()) { <app-campana-avisos /> }
       @if (auth.user(); as u) { <span class="quien" [title]="u.email">{{ u.fullName }}</span> }
       <button type="button" class="enlace" (click)="salir.emit()" [attr.aria-label]="t('barra.salir')" [title]="t('barra.salir')"><app-icon name="logout" [size]="16" /><span>{{ t('barra.salir') }}</span></button>
     </nav>
   `,
   styles: `
-    :host { display: block; position: sticky; top: 0; z-index: 3; }
+    :host { display: block; position: sticky; top: 0; z-index: 3; view-transition-name: barra-superior; }
     .barra { display: flex; align-items: center; gap: 6px; min-height: 52px; padding: 6px 24px; background: var(--grad-navy); color: #fff; box-shadow: var(--sh-navy); }
     .marca { display: none; align-items: center; gap: 8px; color: #fff; text-decoration: none; font-weight: 800; font-size: 16px; margin-right: 8px; }
     .atajos { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
@@ -126,6 +130,12 @@ export class BarraSuperior {
     { initialValue: this.router.url },
   );
 
+  /** La campana de avisos (RF-55, RNF-12) solo si hay permiso y el servidor tiene el módulo notif. */
+  protected readonly verAvisos = computed(() => {
+    this.auth.user();
+    return this.auth.hasPermission('notif.mis_avisos_ver') && this.auth.isModuleActive('notif');
+  });
+
   protected readonly enPanel = computed(() => this.url().split(/[?#]/)[0] === '/panel');
 
   protected readonly atajos = computed(() => {
@@ -135,6 +145,7 @@ export class BarraSuperior {
     return atajosDe(this.url()).filter((a) =>
       (a.permisos.length === 0 || a.permisos.some((p) => this.auth.hasPermission(p)))
       && (a.modulo === '' || this.auth.isModuleActive(a.modulo))
+      && (!a.soloSimulado || this.auth.isModuleSimulated(a.modulo))
       && !vistos.has(a.ruta) && !!vistos.add(a.ruta));
   });
 }

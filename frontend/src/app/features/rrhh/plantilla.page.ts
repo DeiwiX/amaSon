@@ -141,6 +141,8 @@ export class PlantillaPage {
   protected readonly departamento = signal('');
   protected readonly soloRepartidores = signal(false);
   protected readonly openId = signal<string | null>(null);
+  /** Cuenta de la que se copian los datos al abrir una ficha nueva desde «Gestión de cuentas» o «Mi ficha». */
+  protected readonly cuentaNueva = signal<string | null>(null);
   protected readonly paginasEmpleados = computed(() => Math.max(1, Math.ceil(this.totalEmpleados() / TAM)));
   private timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -178,7 +180,21 @@ export class PlantillaPage {
   });
 
   constructor() {
+    this.abrirDesdeEnlace();
     this.cargar();
+  }
+
+  /**
+   * `?ficha=<id>` abre esa ficha para verla y editarla; `?ficha=nuevo&cuenta=<id>` abre el alta ya
+   * rellena con los datos de esa cuenta. Se usa desde «Gestión de cuentas» y desde «Mi ficha».
+   */
+  private abrirDesdeEnlace(): void {
+    const q = this.route.snapshot.queryParamMap;
+    const ficha = q.get('ficha');
+    if (!ficha || !this.puede.empleados || (ficha === 'nuevo' && !this.puede.crear)) return;
+    this.pestana.set('empleados');
+    this.openId.set(ficha);
+    this.cuentaNueva.set(ficha === 'nuevo' ? q.get('cuenta') : null);
   }
 
   private pestanaInicial(): Pestana {
@@ -248,6 +264,7 @@ export class PlantillaPage {
 
   protected abrir(id: string): void {
     this.notice.set(null);
+    this.cuentaNueva.set(null);
     this.openId.set(this.openId() === id ? null : id);
   }
 

@@ -135,7 +135,7 @@ async fn un_cliente_cotiza_contrata_paga_y_logistica_lo_recoge() {
     assert_eq!(r.cuerpo["campo"], "tipo_paquete");
 
     // --- Contratar exige cuenta de cliente con el permiso.
-    let mis = "/api/v1/envios/mis-envios";
+    let mis = "/api/v1/envios/directos";
     let envio = json!({
         "tipo_paquete": "PAQ_MED",
         "peso_g": 6000,

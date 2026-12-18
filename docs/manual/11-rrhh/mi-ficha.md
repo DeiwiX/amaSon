@@ -6,7 +6,7 @@ requisitos: [RF-04, RF-118, PI-101]
 pi_abiertos: [PI-112]
 pantallas: [mi_ficha]
 estado: provisional
-version_erp: "2026-12-16"
+version_erp: "2026-12-18"
 ---
 
 # Consultar mi ficha y pedir vacaciones
@@ -17,7 +17,8 @@ año y del siguiente, y **pedir vacaciones o un permiso** sin papeles ni correos
 > **Provisional (PI-112).** Pendiente de validación legal; de momento con datos ficticios.
 
 **Antes de empezar.** Entra en **Mi ficha** (en el menú, debajo de «Correo»). Si te dice que tu
-cuenta no está enlazada a ninguna ficha, pídeselo a administración.
+cuenta no está enlazada a ninguna ficha, pídeselo a administración. Si eres de administración (o
+superadministrador), el botón «Crear mi ficha» te lleva al alta ya rellena con tus datos.
 
 ![Mi ficha con el horario y las vacaciones](../capturas/rrhh/07-mi-ficha.jpg)
 
@@ -43,4 +44,5 @@ Arriba a la derecha ves los **días laborables de vacaciones aprobadas** este a�
 
 ## Preguntas frecuentes
 
-**¿Puedo cambiar mis datos?** No desde aquí: pide a administración que los cambie.
+**¿Puedo cambiar mis datos?** No desde aquí: pide a administración que los cambie. Si eres de
+administración, «Editar mis datos» te abre tu ficha en Plantilla para cambiarla.

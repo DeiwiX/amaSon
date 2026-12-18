@@ -64,8 +64,8 @@ export function toApiError(error: unknown): ApiError {
   if (error instanceof HttpErrorResponse) {
     const body = (typeof error.error === 'object' && error.error !== null ? error.error : {}) as ProblemBody;
     const status = error.status;
-    // El backend real (trae `codigo`) pone en `title` la frase HTTP en inglés («Unauthorized») y el
-    // mensaje para el usuario, en español, en `detail`: se muestra ese.
+    // El backend real (trae `codigo`) pone en `title` un resumen corto en castellano («Sin permiso»)
+    // y el mensaje para el usuario en `detail`: se muestra ese, que dice qué ha pasado.
     const title =
       (body.codigo ? body.detail : body.title) ??
       body.title ??

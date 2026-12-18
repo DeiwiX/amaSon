@@ -18,6 +18,23 @@
     </form>
   }
 
+  @if (canSeeFicha()) {
+    <h3>{{ tr('cuenta.ficha_titulo') }}</h3>
+    @if (ficha(); as f) {
+      <div class="row">
+        <span class="note"><span class="mono">{{ f.codigo }}</span> · {{ f.nombre }} {{ f.apellidos }} · {{ f.departamento_nombre }}@if (f.estado === 'baja') { · de baja }</span>
+        <a id="ua-ficha" class="btn ghost" routerLink="/plantilla" [queryParams]="{ pestana: 'empleados', ficha: f.id }">{{ tr('cuenta.ficha_abrir') }}</a>
+      </div>
+    } @else if (ficha() === null) {
+      <div class="row">
+        <span class="note">{{ tr('cuenta.sin_ficha') }}</span>
+        @if (canCreateFicha()) {
+          <a id="ua-ficha-crear" class="btn primary" routerLink="/plantilla" [queryParams]="{ pestana: 'empleados', ficha: 'nuevo', cuenta: user().id }">{{ tr('cuenta.ficha_crear') }}</a>
+        }
+      </div>
+    }
+  }
+
   @if (canReset() && !isSelf()) {
     <h3>Contraseña</h3>
     @if (newPassword(); as clave) {
