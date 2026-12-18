@@ -7,7 +7,7 @@ import { Icon } from '../../shared/icon';
 import { formatImporte } from '../pedidos/pedidos.api';
 import { CarritoService } from './carrito.service';
 import { conIva } from './disponibilidad';
-import { MarketplaceBarra } from './marketplace-barra';
+import { MarketplaceMarco } from './marketplace-marco';
 import { tm } from './marketplace.textos';
 
 /**
@@ -17,7 +17,7 @@ import { tm } from './marketplace.textos';
  */
 @Component({
   selector: 'app-carrito-page',
-  imports: [RouterLink, Icon, MarketplaceBarra, LoginEmergente, FotoArticulo],
+  imports: [RouterLink, Icon, MarketplaceMarco, LoginEmergente, FotoArticulo],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './carrito.page.html',
   styleUrls: ['../../shared/controles.css', './marketplace.css'],
