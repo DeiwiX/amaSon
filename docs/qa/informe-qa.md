@@ -2,7 +2,7 @@
 
 Al final están [cómo ejecutar las pruebas](#9-cómo-ejecutar-las-pruebas) y el [prompt para corregir los defectos](#10-prompt-para-corregir-los-defectos) que siguen abiertos.
 
-> **Estado a 16 dic 2026:** corregidos QA-01, QA-02, QA-03 y QA-09; siguen abiertos QA-04 a QA-08.
+> **Estado a 16 dic 2026:** corregidos QA-01, QA-02, QA-03 y QA-09; siguen abiertos QA-04 a QA-08, QA-10 y QA-11 (estos dos, del plan de pruebas de `terceros`, 17 dic 2026).
 
 Revisión de calidad del backend y del frontend en dos pasadas del 14 dic 2026:
 
@@ -116,6 +116,8 @@ Entorno: MariaDB 10.11 local (en CI se usa `mariadb:lts`), Rust estable, Node 22
 | QA-27 | Media | **Corregido:** cerrar la ruta con un paquete devuelto repone sus unidades con una entrada que cita el pedido. Era: Al cerrar la ruta, Reparto devuelve al centro el paquete de un pedido cancelado durante la entrega, pero el inventario del artículo sigue sin las unidades devueltas y falta el movimiento de entrada. | RF-31, RN-10 | `T-ALM-C03` · `rn10_cerrar_la_ruta_repone_lo_no_entregado_con_su_pedido` |
 | QA-28 | Baja | **Corregido:** `con_alerta=true` devuelve solo las existencias que están ahora bajo su umbral. Era: El filtro `con_alerta=true` selecciona alertas abiertas y devuelve existencias que ya se han repuesto por encima del umbral. La API carece del filtro por existencias actualmente bajas que pide el catálogo. | RF-114, RF-117 | `T-ALM-D02` · `rf114_el_filtro_de_stock_bajo_excluye_existencias_recuperadas` |
 | QA-29 | Media | **Corregido:** la alerta nueva avisa por `notif` a quien puede gestionar alertas en el departamento de almacén. Era: La primera bajada de existencias por debajo del umbral abre una alerta, pero no genera el aviso de `notif` para el departamento de almacén. | RF-117, PI-100 | `T-ALM-G01` · `pi100_una_alerta_nueva_avisa_una_vez_al_departamento` |
+| QA-10 | Baja | El listado de clientes (`GET /api/v1/terceros/clientes`) no admite filtrar por población: `FiltroListado` solo tiene estado, tipo, texto, página y tamaño. El catálogo de pruebas (T-TERC-B03) pide filtros combinables por estado, tipo, texto y población. | RF-114 | `rf114_combina_filtros_de_clientes_y_pagina_sin_perder_filas` (`modulos/terceros/tests/casos_repositorio_real.rs`) |
+| QA-11 | Baja | `PATCH /api/v1/facturacion/clientes/{id}/condiciones` exige `facturacion.pagos_aplazados_autorizar`; el permiso `terceros.clientes_condiciones_modificar` de la matriz («cambiar el periodo de facturación y el vencimiento») está sembrado pero ningún código lo comprueba. Hoy los dos los tienen los mismos jefes (CONT y VENT), así que no abre acceso, pero conceder uno sin el otro no hace lo que dice la matriz. | PI-103, P-17, RNF-05 | `p05_leer_y_cambiar_condiciones_exige_el_permiso_de_cada_accion` (`crates/api/tests/terceros_casos_real.rs`) |
 
 **Cómo reproducirlos:**
 - **Backend:** con `AMASON_BD_URL_PRUEBAS` definida, desde `backend/`, ejecuta
