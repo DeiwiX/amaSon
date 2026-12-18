@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Menú de todas las pantallas. Los títulos los pone el código desde la base de datos. -->
+<menu xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+    <item
+        android:id="@+id/accionIdioma"
+        android:title="@string/idioma_nombre"
+        app:showAsAction="always|withText" />
+</menu>

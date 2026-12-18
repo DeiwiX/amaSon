@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Aviso destacado (provisional, nota importante). -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:paddingHorizontal="@dimen/margen"
+    android:paddingVertical="@dimen/margen_medio">
+
+    <TextView
+        android:id="@+id/texto"
+        style="@style/Widget.Manual.Texto"
+        android:background="@drawable/fondo_aviso"
+        android:paddingVertical="12dp"
+        android:paddingStart="20dp"
+        android:paddingEnd="@dimen/margen"
+        android:textAppearance="?attr/textAppearanceBodyMedium"
+        android:textColor="@color/naranja_tinta" />
+</FrameLayout>

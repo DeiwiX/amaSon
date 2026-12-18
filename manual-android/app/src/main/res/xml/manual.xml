@@ -1,0 +1,838 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Estructura del manual. Generado desde el contenido del PDF: los textos están en strings.xml
+     y las imágenes en drawable-nodpi. La app lo vuelca en la base de datos al arrancar por primera vez. -->
+<manual>
+    <texto pantalla="comun" valor="@string/app_nombre"/>
+    <texto pantalla="comun" valor="@string/comun_logotipo_alt"/>
+    <texto pantalla="comun" valor="@string/comun_cargando"/>
+    <texto pantalla="comun" valor="@string/comun_preparando"/>
+    <texto pantalla="comun" valor="@string/comun_volver"/>
+    <texto pantalla="comun" valor="@string/comun_error"/>
+    <texto pantalla="comun" valor="@string/comun_quien"/>
+    <texto pantalla="comun" valor="@string/comun_para_que"/>
+    <texto pantalla="comun" valor="@string/comun_antes"/>
+    <texto pantalla="comun" valor="@string/comun_pasos"/>
+    <texto pantalla="comun" valor="@string/comun_problemas"/>
+    <texto pantalla="comun" valor="@string/comun_preguntas"/>
+    <texto pantalla="comun" valor="@string/comun_ves"/>
+    <texto pantalla="comun" valor="@string/comun_significa"/>
+    <texto pantalla="comun" valor="@string/comun_hacer"/>
+    <texto pantalla="comun" valor="@string/comun_provisional"/>
+    <texto pantalla="comun" valor="@string/comun_ampliar"/>
+    <texto pantalla="inicio" valor="@string/inicio_titulo"/>
+    <texto pantalla="inicio" valor="@string/inicio_subtitulo"/>
+    <texto pantalla="inicio" valor="@string/inicio_version"/>
+    <texto pantalla="inicio" valor="@string/inicio_apartado"/>
+    <texto pantalla="inicio" valor="@string/inicio_apartados"/>
+    <texto pantalla="menu" valor="@string/menu_buscar"/>
+    <texto pantalla="menu" valor="@string/menu_buscar_pista"/>
+    <texto pantalla="idioma" valor="@string/idioma_nombre"/>
+    <texto pantalla="buscar" valor="@string/buscar_resultado"/>
+    <texto pantalla="buscar" valor="@string/buscar_resultados"/>
+    <texto pantalla="buscar" valor="@string/buscar_vacio"/>
+    <imagen pantalla="comun" datos="@drawable/logotipo" alt="@string/comun_logotipo_alt"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_01" alt="@string/fig_01_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_02" alt="@string/fig_02_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_03" alt="@string/fig_03_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_04" alt="@string/fig_04_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_05" alt="@string/fig_05_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_06" alt="@string/fig_06_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_07" alt="@string/fig_07_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_08" alt="@string/fig_08_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_09" alt="@string/fig_09_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_10" alt="@string/fig_10_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_11" alt="@string/fig_11_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_12" alt="@string/fig_12_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_13" alt="@string/fig_13_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_14" alt="@string/fig_14_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_15" alt="@string/fig_15_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_16" alt="@string/fig_16_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_17" alt="@string/fig_17_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_18" alt="@string/fig_18_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_19" alt="@string/fig_19_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_20" alt="@string/fig_20_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_21" alt="@string/fig_21_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_22" alt="@string/fig_22_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_23" alt="@string/fig_23_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_24" alt="@string/fig_24_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_25" alt="@string/fig_25_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_26" alt="@string/fig_26_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_27" alt="@string/fig_27_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_28" alt="@string/fig_28_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_29" alt="@string/fig_29_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_30" alt="@string/fig_30_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_31" alt="@string/fig_31_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_32" alt="@string/fig_32_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_33" alt="@string/fig_33_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_34" alt="@string/fig_34_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_35" alt="@string/fig_35_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_36" alt="@string/fig_36_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_37" alt="@string/fig_37_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_38" alt="@string/fig_38_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_39" alt="@string/fig_39_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_40" alt="@string/fig_40_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_41" alt="@string/fig_41_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_42" alt="@string/fig_42_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_43" alt="@string/fig_43_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_44" alt="@string/fig_44_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_45" alt="@string/fig_45_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_46" alt="@string/fig_46_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_47" alt="@string/fig_47_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_48" alt="@string/fig_48_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_49" alt="@string/fig_49_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_50" alt="@string/fig_50_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_51" alt="@string/fig_51_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_52" alt="@string/fig_52_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_53" alt="@string/fig_53_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_54" alt="@string/fig_54_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_55" alt="@string/fig_55_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_56" alt="@string/fig_56_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_57" alt="@string/fig_57_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_58" alt="@string/fig_58_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_59" alt="@string/fig_59_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_60" alt="@string/fig_60_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_61" alt="@string/fig_61_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_62" alt="@string/fig_62_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_63" alt="@string/fig_63_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_64" alt="@string/fig_64_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_65" alt="@string/fig_65_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_66" alt="@string/fig_66_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_67" alt="@string/fig_67_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_68" alt="@string/fig_68_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_69" alt="@string/fig_69_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_70" alt="@string/fig_70_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_71" alt="@string/fig_71_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_72" alt="@string/fig_72_pie"/>
+    <imagen pantalla="figuras" datos="@drawable/fig_73" alt="@string/fig_73_pie"/>
+    <capitulo titulo="@string/c01_titulo" descripcion="@string/c01_desc">
+        <seccion titulo="@string/s0101_titulo" provisional="false">
+            <bloque tipo="PARRAFO" texto="@string/s0101_b01"/>
+            <bloque tipo="VINETA" texto="@string/s0101_b02"/>
+            <bloque tipo="VINETA" texto="@string/s0101_b03"/>
+            <bloque tipo="VINETA" texto="@string/s0101_b04"/>
+            <bloque tipo="VINETA" texto="@string/s0101_b05"/>
+            <bloque tipo="VINETA" texto="@string/s0101_b06"/>
+        </seccion>
+        <seccion titulo="@string/s0102_titulo" provisional="false">
+            <bloque tipo="FILA" texto="@string/s0102_b01" texto2="@string/s0102_b01_2"/>
+            <bloque tipo="FILA" texto="@string/s0102_b02" texto2="@string/s0102_b02_2"/>
+            <bloque tipo="FILA" texto="@string/s0102_b03" texto2="@string/s0102_b03_2"/>
+            <bloque tipo="FILA" texto="@string/s0102_b04" texto2="@string/s0102_b04_2"/>
+            <bloque tipo="FILA" texto="@string/s0102_b05" texto2="@string/s0102_b05_2"/>
+            <bloque tipo="FILA" texto="@string/s0102_b06" texto2="@string/s0102_b06_2"/>
+            <bloque tipo="FILA" texto="@string/s0102_b07" texto2="@string/s0102_b07_2"/>
+        </seccion>
+    </capitulo>
+    <capitulo titulo="@string/c02_titulo" descripcion="@string/c02_desc">
+        <seccion titulo="@string/s0201_titulo" provisional="true">
+            <bloque tipo="QUIEN" texto="@string/s0201_b01"/>
+            <bloque tipo="AVISO" texto="@string/s0201_b02"/>
+            <bloque tipo="PARA_QUE" texto="@string/s0201_b03"/>
+            <bloque tipo="ANTES" texto="@string/s0201_b04"/>
+            <bloque tipo="SUBTITULO" texto="@string/comun_pasos"/>
+            <bloque tipo="PASO" texto="@string/s0201_b05"/>
+            <bloque tipo="FIGURA" texto="@string/fig_01_pie" imagen="@drawable/fig_01"/>
+            <bloque tipo="PASO" texto="@string/s0201_b06"/>
+            <bloque tipo="PASO" texto="@string/s0201_b07"/>
+            <bloque tipo="FIGURA" texto="@string/fig_02_pie" imagen="@drawable/fig_02"/>
+            <bloque tipo="SUBTITULO" texto="@string/comun_problemas"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0201_b08" texto2="@string/s0201_b08_2" texto3="@string/s0201_b08_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0201_b09" texto2="@string/s0201_b09_2" texto3="@string/s0201_b09_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0201_b10" texto2="@string/s0201_b10_2" texto3="@string/s0201_b10_3"/>
+            <bloque tipo="SUBTITULO" texto="@string/comun_preguntas"/>
+            <bloque tipo="PREGUNTA" texto="@string/s0201_b11" texto2="@string/s0201_b11_2"/>
+            <bloque tipo="PREGUNTA" texto="@string/s0201_b12" texto2="@string/s0201_b12_2"/>
+            <bloque tipo="PREGUNTA" texto="@string/s0201_b13" texto2="@string/s0201_b13_2"/>
+            <bloque tipo="PREGUNTA" texto="@string/s0201_b14" texto2="@string/s0201_b14_2"/>
+            <bloque tipo="PREGUNTA" texto="@string/s0201_b15" texto2="@string/s0201_b15_2"/>
+            <bloque tipo="PREGUNTA" texto="@string/s0201_b16" texto2="@string/s0201_b16_2"/>
+            <bloque tipo="PREGUNTA" texto="@string/s0201_b17" texto2="@string/s0201_b17_2"/>
+        </seccion>
+        <seccion titulo="@string/s0202_titulo" provisional="false">
+            <bloque tipo="QUIEN" texto="@string/s0202_b01"/>
+            <bloque tipo="PARA_QUE" texto="@string/s0202_b02"/>
+            <bloque tipo="ANTES" texto="@string/s0202_b03"/>
+            <bloque tipo="SUBTITULO" texto="@string/comun_pasos"/>
+            <bloque tipo="PASO" texto="@string/s0202_b04"/>
+            <bloque tipo="FIGURA" texto="@string/fig_03_pie" imagen="@drawable/fig_03"/>
+            <bloque tipo="PASO" texto="@string/s0202_b05"/>
+            <bloque tipo="PASO" texto="@string/s0202_b06"/>
+            <bloque tipo="PASO" texto="@string/s0202_b07"/>
+            <bloque tipo="SUBTITULO" texto="@string/comun_problemas"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0202_b08" texto2="@string/s0202_b08_2" texto3="@string/s0202_b08_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0202_b09" texto2="@string/s0202_b09_2" texto3="@string/s0202_b09_3"/>
+            <bloque tipo="SUBTITULO" texto="@string/comun_preguntas"/>
+            <bloque tipo="PREGUNTA" texto="@string/s0202_b10" texto2="@string/s0202_b10_2"/>
+        </seccion>
+        <seccion titulo="@string/s0203_titulo" provisional="false">
+            <bloque tipo="QUIEN" texto="@string/s0203_b01"/>
+            <bloque tipo="PARA_QUE" texto="@string/s0203_b02"/>
+            <bloque tipo="FIGURA" texto="@string/fig_04_pie" imagen="@drawable/fig_04"/>
+            <bloque tipo="SUBTITULO" texto="@string/s0203_b03"/>
+            <bloque tipo="VINETA" texto="@string/s0203_b04"/>
+            <bloque tipo="VINETA" texto="@string/s0203_b05"/>
+            <bloque tipo="VINETA" texto="@string/s0203_b06"/>
+            <bloque tipo="VINETA" texto="@string/s0203_b07"/>
+            <bloque tipo="VINETA" texto="@string/s0203_b08"/>
+            <bloque tipo="VINETA" texto="@string/s0203_b09"/>
+            <bloque tipo="SUBTITULO" texto="@string/s0203_b10"/>
+            <bloque tipo="AVISO" texto="@string/s0203_b11"/>
+            <bloque tipo="PARRAFO" texto="@string/s0203_b12"/>
+            <bloque tipo="SUBTITULO" texto="@string/s0203_b13"/>
+            <bloque tipo="PASO" texto="@string/s0203_b14"/>
+            <bloque tipo="PASO" texto="@string/s0203_b15"/>
+            <bloque tipo="PASO" texto="@string/s0203_b16"/>
+            <bloque tipo="PASO" texto="@string/s0203_b17"/>
+            <bloque tipo="PASO" texto="@string/s0203_b18"/>
+            <bloque tipo="PASO" texto="@string/s0203_b19"/>
+            <bloque tipo="SUBTITULO" texto="@string/s0203_b20"/>
+            <bloque tipo="PASO" texto="@string/s0203_b21"/>
+            <bloque tipo="PASO" texto="@string/s0203_b22"/>
+            <bloque tipo="PASO" texto="@string/s0203_b23"/>
+            <bloque tipo="PASO" texto="@string/s0203_b24"/>
+            <bloque tipo="SUBTITULO" texto="@string/s0203_b25"/>
+            <bloque tipo="PARRAFO" texto="@string/s0203_b26"/>
+            <bloque tipo="SUBTITULO" texto="@string/comun_problemas"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0203_b27" texto2="@string/s0203_b27_2" texto3="@string/s0203_b27_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0203_b28" texto2="@string/s0203_b28_2" texto3="@string/s0203_b28_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0203_b29" texto2="@string/s0203_b29_2" texto3="@string/s0203_b29_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0203_b30" texto2="@string/s0203_b30_2" texto3="@string/s0203_b30_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0203_b31" texto2="@string/s0203_b31_2" texto3="@string/s0203_b31_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0203_b32" texto2="@string/s0203_b32_2" texto3="@string/s0203_b32_3"/>
+            <bloque tipo="SUBTITULO" texto="@string/s0203_b33"/>
+            <bloque tipo="PARRAFO" texto="@string/s0203_b34"/>
+        </seccion>
+    </capitulo>
+    <capitulo titulo="@string/c03_titulo" descripcion="@string/c03_desc">
+        <seccion titulo="@string/s0301_titulo" provisional="false">
+            <bloque tipo="QUIEN" texto="@string/s0301_b01"/>
+            <bloque tipo="PARA_QUE" texto="@string/s0301_b02"/>
+            <bloque tipo="ANTES" texto="@string/s0301_b03"/>
+            <bloque tipo="SUBTITULO" texto="@string/comun_pasos"/>
+            <bloque tipo="PASO" texto="@string/s0301_b04"/>
+            <bloque tipo="PASO" texto="@string/s0301_b05"/>
+            <bloque tipo="FIGURA" texto="@string/fig_05_pie" imagen="@drawable/fig_05"/>
+            <bloque tipo="PASO" texto="@string/s0301_b06"/>
+            <bloque tipo="FIGURA" texto="@string/fig_06_pie" imagen="@drawable/fig_06"/>
+            <bloque tipo="PASO" texto="@string/s0301_b07"/>
+            <bloque tipo="PASO" texto="@string/s0301_b08"/>
+            <bloque tipo="SUBTITULO" texto="@string/comun_problemas"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0301_b09" texto2="@string/s0301_b09_2" texto3="@string/s0301_b09_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0301_b10" texto2="@string/s0301_b10_2" texto3="@string/s0301_b10_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0301_b11" texto2="@string/s0301_b11_2" texto3="@string/s0301_b11_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0301_b12" texto2="@string/s0301_b12_2" texto3="@string/s0301_b12_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0301_b13" texto2="@string/s0301_b13_2" texto3="@string/s0301_b13_3"/>
+            <bloque tipo="SUBTITULO" texto="@string/comun_preguntas"/>
+            <bloque tipo="PREGUNTA" texto="@string/s0301_b14" texto2="@string/s0301_b14_2"/>
+            <bloque tipo="PREGUNTA" texto="@string/s0301_b15" texto2="@string/s0301_b15_2"/>
+            <bloque tipo="PREGUNTA" texto="@string/s0301_b16" texto2="@string/s0301_b16_2"/>
+        </seccion>
+    </capitulo>
+    <capitulo titulo="@string/c04_titulo" descripcion="@string/c04_desc">
+        <seccion titulo="@string/s0401_titulo" provisional="false">
+            <bloque tipo="QUIEN" texto="@string/s0401_b01"/>
+            <bloque tipo="PARA_QUE" texto="@string/s0401_b02"/>
+            <bloque tipo="ANTES" texto="@string/s0401_b03"/>
+            <bloque tipo="SUBTITULO" texto="@string/comun_pasos"/>
+            <bloque tipo="PASO" texto="@string/s0401_b04"/>
+            <bloque tipo="PASO" texto="@string/s0401_b05"/>
+            <bloque tipo="FIGURA" texto="@string/fig_07_pie" imagen="@drawable/fig_07"/>
+            <bloque tipo="PASO" texto="@string/s0401_b06"/>
+            <bloque tipo="PASO" texto="@string/s0401_b07"/>
+            <bloque tipo="AVISO" texto="@string/s0401_b08"/>
+            <bloque tipo="SUBTITULO" texto="@string/comun_problemas"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0401_b09" texto2="@string/s0401_b09_2" texto3="@string/s0401_b09_3"/>
+        </seccion>
+        <seccion titulo="@string/s0402_titulo" provisional="false">
+            <bloque tipo="QUIEN" texto="@string/s0402_b01"/>
+            <bloque tipo="PARA_QUE" texto="@string/s0402_b02"/>
+            <bloque tipo="SUBTITULO" texto="@string/comun_pasos"/>
+            <bloque tipo="PASO" texto="@string/s0402_b03"/>
+            <bloque tipo="PASO" texto="@string/s0402_b04"/>
+            <bloque tipo="FIGURA" texto="@string/fig_08_pie" imagen="@drawable/fig_08"/>
+            <bloque tipo="PASO" texto="@string/s0402_b05"/>
+            <bloque tipo="PASO" texto="@string/s0402_b06"/>
+            <bloque tipo="SUBTITULO" texto="@string/comun_preguntas"/>
+            <bloque tipo="PREGUNTA" texto="@string/s0402_b07" texto2="@string/s0402_b07_2"/>
+            <bloque tipo="PREGUNTA" texto="@string/s0402_b08" texto2="@string/s0402_b08_2"/>
+        </seccion>
+        <seccion titulo="@string/s0403_titulo" provisional="true">
+            <bloque tipo="QUIEN" texto="@string/s0403_b01"/>
+            <bloque tipo="PARA_QUE" texto="@string/s0403_b02"/>
+            <bloque tipo="ANTES" texto="@string/s0403_b03"/>
+            <bloque tipo="SUBTITULO" texto="@string/comun_pasos"/>
+            <bloque tipo="PASO" texto="@string/s0403_b04"/>
+            <bloque tipo="PASO" texto="@string/s0403_b05"/>
+            <bloque tipo="PASO" texto="@string/s0403_b06"/>
+            <bloque tipo="PASO" texto="@string/s0403_b07"/>
+            <bloque tipo="PASO" texto="@string/s0403_b08"/>
+            <bloque tipo="PASO" texto="@string/s0403_b09"/>
+            <bloque tipo="SUBTITULO" texto="@string/comun_problemas"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0403_b10" texto2="@string/s0403_b10_2" texto3="@string/s0403_b10_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0403_b11" texto2="@string/s0403_b11_2" texto3="@string/s0403_b11_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0403_b12" texto2="@string/s0403_b12_2" texto3="@string/s0403_b12_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0403_b13" texto2="@string/s0403_b13_2" texto3="@string/s0403_b13_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0403_b14" texto2="@string/s0403_b14_2" texto3="@string/s0403_b14_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0403_b15" texto2="@string/s0403_b15_2" texto3="@string/s0403_b15_3"/>
+            <bloque tipo="SUBTITULO" texto="@string/comun_preguntas"/>
+            <bloque tipo="PREGUNTA" texto="@string/s0403_b16" texto2="@string/s0403_b16_2"/>
+            <bloque tipo="PREGUNTA" texto="@string/s0403_b17" texto2="@string/s0403_b17_2"/>
+        </seccion>
+    </capitulo>
+    <capitulo titulo="@string/c05_titulo" descripcion="@string/c05_desc">
+        <seccion titulo="@string/s0501_titulo" provisional="false">
+            <bloque tipo="QUIEN" texto="@string/s0501_b01"/>
+            <bloque tipo="PARA_QUE" texto="@string/s0501_b02"/>
+            <bloque tipo="ANTES" texto="@string/s0501_b03"/>
+            <bloque tipo="FILA" texto="@string/s0501_b04" texto2="@string/s0501_b04_2"/>
+            <bloque tipo="FILA" texto="@string/s0501_b05" texto2="@string/s0501_b05_2"/>
+            <bloque tipo="FILA" texto="@string/s0501_b06" texto2="@string/s0501_b06_2"/>
+            <bloque tipo="AVISO" texto="@string/s0501_b07"/>
+            <bloque tipo="SUBTITULO" texto="@string/comun_pasos"/>
+            <bloque tipo="PASO" texto="@string/s0501_b08"/>
+            <bloque tipo="FIGURA" texto="@string/fig_09_pie" imagen="@drawable/fig_09"/>
+            <bloque tipo="PASO" texto="@string/s0501_b09"/>
+            <bloque tipo="FIGURA" texto="@string/fig_10_pie" imagen="@drawable/fig_10"/>
+            <bloque tipo="PASO" texto="@string/s0501_b10"/>
+            <bloque tipo="FIGURA" texto="@string/fig_11_pie" imagen="@drawable/fig_11"/>
+            <bloque tipo="PASO" texto="@string/s0501_b11"/>
+            <bloque tipo="FIGURA" texto="@string/fig_12_pie" imagen="@drawable/fig_12"/>
+            <bloque tipo="PASO" texto="@string/s0501_b12"/>
+            <bloque tipo="FIGURA" texto="@string/fig_13_pie" imagen="@drawable/fig_13"/>
+            <bloque tipo="PASO" texto="@string/s0501_b13"/>
+            <bloque tipo="FIGURA" texto="@string/fig_14_pie" imagen="@drawable/fig_14"/>
+            <bloque tipo="PASO" texto="@string/s0501_b14"/>
+            <bloque tipo="FIGURA" texto="@string/fig_15_pie" imagen="@drawable/fig_15"/>
+            <bloque tipo="FIGURA" texto="@string/fig_16_pie" imagen="@drawable/fig_16"/>
+            <bloque tipo="PASO" texto="@string/s0501_b15"/>
+            <bloque tipo="FIGURA" texto="@string/fig_17_pie" imagen="@drawable/fig_17"/>
+            <bloque tipo="PASO" texto="@string/s0501_b16"/>
+            <bloque tipo="PASO" texto="@string/s0501_b17"/>
+            <bloque tipo="FIGURA" texto="@string/fig_18_pie" imagen="@drawable/fig_18"/>
+            <bloque tipo="SUBTITULO" texto="@string/comun_problemas"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0501_b18" texto2="@string/s0501_b18_2" texto3="@string/s0501_b18_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0501_b19" texto2="@string/s0501_b19_2" texto3="@string/s0501_b19_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0501_b20" texto2="@string/s0501_b20_2" texto3="@string/s0501_b20_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0501_b21" texto2="@string/s0501_b21_2" texto3="@string/s0501_b21_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0501_b22" texto2="@string/s0501_b22_2" texto3="@string/s0501_b22_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0501_b23" texto2="@string/s0501_b23_2" texto3="@string/s0501_b23_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0501_b24" texto2="@string/s0501_b24_2" texto3="@string/s0501_b24_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0501_b25" texto2="@string/s0501_b25_2" texto3="@string/s0501_b25_3"/>
+            <bloque tipo="SUBTITULO" texto="@string/comun_preguntas"/>
+            <bloque tipo="PREGUNTA" texto="@string/s0501_b26" texto2="@string/s0501_b26_2"/>
+            <bloque tipo="PREGUNTA" texto="@string/s0501_b27" texto2="@string/s0501_b27_2"/>
+            <bloque tipo="PREGUNTA" texto="@string/s0501_b28" texto2="@string/s0501_b28_2"/>
+        </seccion>
+        <seccion titulo="@string/s0502_titulo" provisional="true">
+            <bloque tipo="QUIEN" texto="@string/s0502_b01"/>
+            <bloque tipo="PARA_QUE" texto="@string/s0502_b02"/>
+            <bloque tipo="ANTES" texto="@string/s0502_b03"/>
+            <bloque tipo="SUBTITULO" texto="@string/comun_pasos"/>
+            <bloque tipo="PASO" texto="@string/s0502_b04"/>
+            <bloque tipo="PASO" texto="@string/s0502_b05"/>
+            <bloque tipo="PASO" texto="@string/s0502_b06"/>
+            <bloque tipo="PASO" texto="@string/s0502_b07"/>
+            <bloque tipo="PASO" texto="@string/s0502_b08"/>
+            <bloque tipo="PASO" texto="@string/s0502_b09"/>
+            <bloque tipo="SUBTITULO" texto="@string/comun_problemas"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0502_b10" texto2="@string/s0502_b10_2" texto3="@string/s0502_b10_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0502_b11" texto2="@string/s0502_b11_2" texto3="@string/s0502_b11_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0502_b12" texto2="@string/s0502_b12_2" texto3="@string/s0502_b12_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0502_b13" texto2="@string/s0502_b13_2" texto3="@string/s0502_b13_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0502_b14" texto2="@string/s0502_b14_2" texto3="@string/s0502_b14_3"/>
+            <bloque tipo="SUBTITULO" texto="@string/comun_preguntas"/>
+            <bloque tipo="PREGUNTA" texto="@string/s0502_b15" texto2="@string/s0502_b15_2"/>
+            <bloque tipo="PREGUNTA" texto="@string/s0502_b16" texto2="@string/s0502_b16_2"/>
+            <bloque tipo="PREGUNTA" texto="@string/s0502_b17" texto2="@string/s0502_b17_2"/>
+        </seccion>
+    </capitulo>
+    <capitulo titulo="@string/c06_titulo" descripcion="@string/c06_desc">
+        <seccion titulo="@string/s0601_titulo" provisional="false">
+            <bloque tipo="QUIEN" texto="@string/s0601_b01"/>
+            <bloque tipo="PARA_QUE" texto="@string/s0601_b02"/>
+            <bloque tipo="ANTES" texto="@string/s0601_b03"/>
+            <bloque tipo="FILA" texto="@string/s0601_b04" texto2="@string/s0601_b04_2"/>
+            <bloque tipo="FILA" texto="@string/s0601_b05" texto2="@string/s0601_b05_2"/>
+            <bloque tipo="FILA" texto="@string/s0601_b06" texto2="@string/s0601_b06_2"/>
+            <bloque tipo="AVISO" texto="@string/s0601_b07"/>
+            <bloque tipo="FIGURA" texto="@string/fig_19_pie" imagen="@drawable/fig_19"/>
+            <bloque tipo="SUBTITULO" texto="@string/s0601_b08"/>
+            <bloque tipo="PASO" texto="@string/s0601_b09"/>
+            <bloque tipo="PASO" texto="@string/s0601_b10"/>
+            <bloque tipo="PASO" texto="@string/s0601_b11"/>
+            <bloque tipo="PASO" texto="@string/s0601_b12"/>
+            <bloque tipo="FIGURA" texto="@string/fig_20_pie" imagen="@drawable/fig_20"/>
+            <bloque tipo="PARRAFO" texto="@string/s0601_b13"/>
+            <bloque tipo="SUBTITULO" texto="@string/s0601_b14"/>
+            <bloque tipo="PASO" texto="@string/s0601_b15"/>
+            <bloque tipo="PASO" texto="@string/s0601_b16"/>
+            <bloque tipo="PASO" texto="@string/s0601_b17"/>
+            <bloque tipo="FIGURA" texto="@string/fig_21_pie" imagen="@drawable/fig_21"/>
+            <bloque tipo="PARRAFO" texto="@string/s0601_b18"/>
+            <bloque tipo="FIGURA" texto="@string/fig_22_pie" imagen="@drawable/fig_22"/>
+            <bloque tipo="SUBTITULO" texto="@string/s0601_b19"/>
+            <bloque tipo="PASO" texto="@string/s0601_b20"/>
+            <bloque tipo="PASO" texto="@string/s0601_b21"/>
+            <bloque tipo="FIGURA" texto="@string/fig_23_pie" imagen="@drawable/fig_23"/>
+            <bloque tipo="PASO" texto="@string/s0601_b22"/>
+            <bloque tipo="SUBTITULO" texto="@string/comun_problemas"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0601_b23" texto2="@string/s0601_b23_2" texto3="@string/s0601_b23_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0601_b24" texto2="@string/s0601_b24_2" texto3="@string/s0601_b24_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0601_b25" texto2="@string/s0601_b25_2" texto3="@string/s0601_b25_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0601_b26" texto2="@string/s0601_b26_2" texto3="@string/s0601_b26_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0601_b27" texto2="@string/s0601_b27_2" texto3="@string/s0601_b27_3"/>
+            <bloque tipo="SUBTITULO" texto="@string/comun_preguntas"/>
+            <bloque tipo="PREGUNTA" texto="@string/s0601_b28" texto2="@string/s0601_b28_2"/>
+            <bloque tipo="PREGUNTA" texto="@string/s0601_b29" texto2="@string/s0601_b29_2"/>
+        </seccion>
+        <seccion titulo="@string/s0602_titulo" provisional="false">
+            <bloque tipo="QUIEN" texto="@string/s0602_b01"/>
+            <bloque tipo="PARA_QUE" texto="@string/s0602_b02"/>
+            <bloque tipo="ANTES" texto="@string/s0602_b03"/>
+            <bloque tipo="FILA" texto="@string/s0602_b04" texto2="@string/s0602_b04_2"/>
+            <bloque tipo="FILA" texto="@string/s0602_b05" texto2="@string/s0602_b05_2"/>
+            <bloque tipo="FILA" texto="@string/s0602_b06" texto2="@string/s0602_b06_2"/>
+            <bloque tipo="SUBTITULO" texto="@string/s0602_b07"/>
+            <bloque tipo="PASO" texto="@string/s0602_b08"/>
+            <bloque tipo="PASO" texto="@string/s0602_b09"/>
+            <bloque tipo="PASO" texto="@string/s0602_b10"/>
+            <bloque tipo="PASO" texto="@string/s0602_b11"/>
+            <bloque tipo="PASO" texto="@string/s0602_b12"/>
+            <bloque tipo="FIGURA" texto="@string/fig_24_pie" imagen="@drawable/fig_24"/>
+            <bloque tipo="PASO" texto="@string/s0602_b13"/>
+            <bloque tipo="FIGURA" texto="@string/fig_25_pie" imagen="@drawable/fig_25"/>
+            <bloque tipo="SUBTITULO" texto="@string/s0602_b14"/>
+            <bloque tipo="PARRAFO" texto="@string/s0602_b15"/>
+            <bloque tipo="FIGURA" texto="@string/fig_26_pie" imagen="@drawable/fig_26"/>
+            <bloque tipo="VINETA" texto="@string/s0602_b16"/>
+            <bloque tipo="VINETA" texto="@string/s0602_b17"/>
+            <bloque tipo="VINETA" texto="@string/s0602_b18"/>
+            <bloque tipo="VINETA" texto="@string/s0602_b19"/>
+            <bloque tipo="AVISO" texto="@string/s0602_b20"/>
+            <bloque tipo="SUBTITULO" texto="@string/comun_problemas"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0602_b21" texto2="@string/s0602_b21_2" texto3="@string/s0602_b21_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0602_b22" texto2="@string/s0602_b22_2" texto3="@string/s0602_b22_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0602_b23" texto2="@string/s0602_b23_2" texto3="@string/s0602_b23_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0602_b24" texto2="@string/s0602_b24_2" texto3="@string/s0602_b24_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0602_b25" texto2="@string/s0602_b25_2" texto3="@string/s0602_b25_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0602_b26" texto2="@string/s0602_b26_2" texto3="@string/s0602_b26_3"/>
+        </seccion>
+        <seccion titulo="@string/s0603_titulo" provisional="true">
+            <bloque tipo="QUIEN" texto="@string/s0603_b01"/>
+            <bloque tipo="PARA_QUE" texto="@string/s0603_b02"/>
+            <bloque tipo="AVISO" texto="@string/s0603_b03"/>
+            <bloque tipo="ANTES" texto="@string/s0603_b04"/>
+            <bloque tipo="FILA" texto="@string/s0603_b05" texto2="@string/s0603_b05_2"/>
+            <bloque tipo="FILA" texto="@string/s0603_b06" texto2="@string/s0603_b06_2"/>
+            <bloque tipo="SUBTITULO" texto="@string/s0603_b07"/>
+            <bloque tipo="PARRAFO" texto="@string/s0603_b08"/>
+            <bloque tipo="FIGURA" texto="@string/fig_27_pie" imagen="@drawable/fig_27"/>
+            <bloque tipo="SUBTITULO" texto="@string/s0603_b09"/>
+            <bloque tipo="PASO" texto="@string/s0603_b10"/>
+            <bloque tipo="PASO" texto="@string/s0603_b11"/>
+            <bloque tipo="PASO" texto="@string/s0603_b12"/>
+            <bloque tipo="FIGURA" texto="@string/fig_28_pie" imagen="@drawable/fig_28"/>
+            <bloque tipo="PARRAFO" texto="@string/s0603_b13"/>
+            <bloque tipo="FIGURA" texto="@string/fig_29_pie" imagen="@drawable/fig_29"/>
+            <bloque tipo="SUBTITULO" texto="@string/s0603_b14"/>
+            <bloque tipo="PARRAFO" texto="@string/s0603_b15"/>
+            <bloque tipo="FIGURA" texto="@string/fig_30_pie" imagen="@drawable/fig_30"/>
+            <bloque tipo="SUBTITULO" texto="@string/comun_problemas"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0603_b16" texto2="@string/s0603_b16_2" texto3="@string/s0603_b16_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0603_b17" texto2="@string/s0603_b17_2" texto3="@string/s0603_b17_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0603_b18" texto2="@string/s0603_b18_2" texto3="@string/s0603_b18_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0603_b19" texto2="@string/s0603_b19_2" texto3="@string/s0603_b19_3"/>
+            <bloque tipo="SUBTITULO" texto="@string/comun_preguntas"/>
+            <bloque tipo="PREGUNTA" texto="@string/s0603_b20" texto2="@string/s0603_b20_2"/>
+            <bloque tipo="PREGUNTA" texto="@string/s0603_b21" texto2="@string/s0603_b21_2"/>
+        </seccion>
+    </capitulo>
+    <capitulo titulo="@string/c07_titulo" descripcion="@string/c07_desc">
+        <seccion titulo="@string/s0701_titulo" provisional="false">
+            <bloque tipo="QUIEN" texto="@string/s0701_b01"/>
+            <bloque tipo="PARA_QUE" texto="@string/s0701_b02"/>
+            <bloque tipo="ANTES" texto="@string/s0701_b03"/>
+            <bloque tipo="FILA" texto="@string/s0701_b04" texto2="@string/s0701_b04_2"/>
+            <bloque tipo="FILA" texto="@string/s0701_b05" texto2="@string/s0701_b05_2"/>
+            <bloque tipo="FILA" texto="@string/s0701_b06" texto2="@string/s0701_b06_2"/>
+            <bloque tipo="FILA" texto="@string/s0701_b07" texto2="@string/s0701_b07_2"/>
+            <bloque tipo="FILA" texto="@string/s0701_b08" texto2="@string/s0701_b08_2"/>
+            <bloque tipo="FIGURA" texto="@string/fig_31_pie" imagen="@drawable/fig_31"/>
+            <bloque tipo="SUBTITULO" texto="@string/s0701_b09"/>
+            <bloque tipo="PASO" texto="@string/s0701_b10"/>
+            <bloque tipo="PASO" texto="@string/s0701_b11"/>
+            <bloque tipo="SUBTITULO" texto="@string/s0701_b12"/>
+            <bloque tipo="PASO" texto="@string/s0701_b13"/>
+            <bloque tipo="PASO" texto="@string/s0701_b14"/>
+            <bloque tipo="PASO" texto="@string/s0701_b15"/>
+            <bloque tipo="PASO" texto="@string/s0701_b16"/>
+            <bloque tipo="PASO" texto="@string/s0701_b17"/>
+            <bloque tipo="FIGURA" texto="@string/fig_32_pie" imagen="@drawable/fig_32"/>
+            <bloque tipo="FIGURA" texto="@string/fig_33_pie" imagen="@drawable/fig_33"/>
+            <bloque tipo="PARRAFO" texto="@string/s0701_b18"/>
+            <bloque tipo="FIGURA" texto="@string/fig_34_pie" imagen="@drawable/fig_34"/>
+            <bloque tipo="SUBTITULO" texto="@string/s0701_b19"/>
+            <bloque tipo="PASO" texto="@string/s0701_b20"/>
+            <bloque tipo="PASO" texto="@string/s0701_b21"/>
+            <bloque tipo="SUBTITULO" texto="@string/s0701_b22"/>
+            <bloque tipo="PASO" texto="@string/s0701_b23"/>
+            <bloque tipo="PASO" texto="@string/s0701_b24"/>
+            <bloque tipo="PASO" texto="@string/s0701_b25"/>
+            <bloque tipo="FIGURA" texto="@string/fig_35_pie" imagen="@drawable/fig_35"/>
+            <bloque tipo="SUBTITULO" texto="@string/comun_problemas"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0701_b26" texto2="@string/s0701_b26_2" texto3="@string/s0701_b26_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0701_b27" texto2="@string/s0701_b27_2" texto3="@string/s0701_b27_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0701_b28" texto2="@string/s0701_b28_2" texto3="@string/s0701_b28_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0701_b29" texto2="@string/s0701_b29_2" texto3="@string/s0701_b29_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0701_b30" texto2="@string/s0701_b30_2" texto3="@string/s0701_b30_3"/>
+            <bloque tipo="SUBTITULO" texto="@string/comun_preguntas"/>
+            <bloque tipo="PREGUNTA" texto="@string/s0701_b31" texto2="@string/s0701_b31_2"/>
+            <bloque tipo="PREGUNTA" texto="@string/s0701_b32" texto2="@string/s0701_b32_2"/>
+        </seccion>
+        <seccion titulo="@string/s0702_titulo" provisional="false">
+            <bloque tipo="QUIEN" texto="@string/s0702_b01"/>
+            <bloque tipo="PARA_QUE" texto="@string/s0702_b02"/>
+            <bloque tipo="ANTES" texto="@string/s0702_b03"/>
+            <bloque tipo="FIGURA" texto="@string/fig_36_pie" imagen="@drawable/fig_36"/>
+            <bloque tipo="SUBTITULO" texto="@string/s0702_b04"/>
+            <bloque tipo="PASO" texto="@string/s0702_b05"/>
+            <bloque tipo="PASO" texto="@string/s0702_b06"/>
+            <bloque tipo="PASO" texto="@string/s0702_b07"/>
+            <bloque tipo="SUBTITULO" texto="@string/s0702_b08"/>
+            <bloque tipo="PASO" texto="@string/s0702_b09"/>
+            <bloque tipo="PASO" texto="@string/s0702_b10"/>
+            <bloque tipo="FIGURA" texto="@string/fig_37_pie" imagen="@drawable/fig_37"/>
+            <bloque tipo="SUBTITULO" texto="@string/s0702_b11"/>
+            <bloque tipo="PASO" texto="@string/s0702_b12"/>
+            <bloque tipo="PASO" texto="@string/s0702_b13"/>
+            <bloque tipo="PASO" texto="@string/s0702_b14"/>
+            <bloque tipo="PASO" texto="@string/s0702_b15"/>
+            <bloque tipo="FIGURA" texto="@string/fig_38_pie" imagen="@drawable/fig_38"/>
+            <bloque tipo="PASO" texto="@string/s0702_b16"/>
+            <bloque tipo="FIGURA" texto="@string/fig_39_pie" imagen="@drawable/fig_39"/>
+            <bloque tipo="FIGURA" texto="@string/fig_40_pie" imagen="@drawable/fig_40"/>
+            <bloque tipo="SUBTITULO" texto="@string/s0702_b17"/>
+            <bloque tipo="PASO" texto="@string/s0702_b18"/>
+            <bloque tipo="PASO" texto="@string/s0702_b19"/>
+            <bloque tipo="AVISO" texto="@string/s0702_b20"/>
+            <bloque tipo="SUBTITULO" texto="@string/comun_problemas"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0702_b21" texto2="@string/s0702_b21_2" texto3="@string/s0702_b21_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0702_b22" texto2="@string/s0702_b22_2" texto3="@string/s0702_b22_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0702_b23" texto2="@string/s0702_b23_2" texto3="@string/s0702_b23_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0702_b24" texto2="@string/s0702_b24_2" texto3="@string/s0702_b24_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0702_b25" texto2="@string/s0702_b25_2" texto3="@string/s0702_b25_3"/>
+            <bloque tipo="SUBTITULO" texto="@string/comun_preguntas"/>
+            <bloque tipo="PREGUNTA" texto="@string/s0702_b26" texto2="@string/s0702_b26_2"/>
+            <bloque tipo="PREGUNTA" texto="@string/s0702_b27" texto2="@string/s0702_b27_2"/>
+        </seccion>
+    </capitulo>
+    <capitulo titulo="@string/c08_titulo" descripcion="@string/c08_desc">
+        <seccion titulo="@string/s0801_titulo" provisional="true">
+            <bloque tipo="QUIEN" texto="@string/s0801_b01"/>
+            <bloque tipo="AVISO" texto="@string/s0801_b02"/>
+            <bloque tipo="PARA_QUE" texto="@string/s0801_b03"/>
+            <bloque tipo="ANTES" texto="@string/s0801_b04"/>
+            <bloque tipo="SUBTITULO" texto="@string/comun_pasos"/>
+            <bloque tipo="PASO" texto="@string/s0801_b05"/>
+            <bloque tipo="FIGURA" texto="@string/fig_41_pie" imagen="@drawable/fig_41"/>
+            <bloque tipo="PASO" texto="@string/s0801_b06"/>
+            <bloque tipo="FIGURA" texto="@string/fig_42_pie" imagen="@drawable/fig_42"/>
+            <bloque tipo="PASO" texto="@string/s0801_b07"/>
+            <bloque tipo="FIGURA" texto="@string/fig_43_pie" imagen="@drawable/fig_43"/>
+            <bloque tipo="PASO" texto="@string/s0801_b08"/>
+            <bloque tipo="FIGURA" texto="@string/fig_44_pie" imagen="@drawable/fig_44"/>
+            <bloque tipo="PASO" texto="@string/s0801_b09"/>
+            <bloque tipo="FIGURA" texto="@string/fig_45_pie" imagen="@drawable/fig_45"/>
+            <bloque tipo="PASO" texto="@string/s0801_b10"/>
+            <bloque tipo="FIGURA" texto="@string/fig_46_pie" imagen="@drawable/fig_46"/>
+            <bloque tipo="PASO" texto="@string/s0801_b11"/>
+            <bloque tipo="FIGURA" texto="@string/fig_47_pie" imagen="@drawable/fig_47"/>
+            <bloque tipo="PASO" texto="@string/s0801_b12"/>
+            <bloque tipo="FIGURA" texto="@string/fig_48_pie" imagen="@drawable/fig_48"/>
+            <bloque tipo="SUBTITULO" texto="@string/comun_problemas"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0801_b13" texto2="@string/s0801_b13_2" texto3="@string/s0801_b13_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0801_b14" texto2="@string/s0801_b14_2" texto3="@string/s0801_b14_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0801_b15" texto2="@string/s0801_b15_2" texto3="@string/s0801_b15_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0801_b16" texto2="@string/s0801_b16_2" texto3="@string/s0801_b16_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0801_b17" texto2="@string/s0801_b17_2" texto3="@string/s0801_b17_3"/>
+            <bloque tipo="SUBTITULO" texto="@string/comun_preguntas"/>
+            <bloque tipo="PREGUNTA" texto="@string/s0801_b18" texto2="@string/s0801_b18_2"/>
+            <bloque tipo="PREGUNTA" texto="@string/s0801_b19" texto2="@string/s0801_b19_2"/>
+            <bloque tipo="PREGUNTA" texto="@string/s0801_b20" texto2="@string/s0801_b20_2"/>
+            <bloque tipo="PREGUNTA" texto="@string/s0801_b21" texto2="@string/s0801_b21_2"/>
+            <bloque tipo="PREGUNTA" texto="@string/s0801_b22" texto2="@string/s0801_b22_2"/>
+        </seccion>
+        <seccion titulo="@string/s0802_titulo" provisional="true">
+            <bloque tipo="QUIEN" texto="@string/s0802_b01"/>
+            <bloque tipo="AVISO" texto="@string/s0802_b02"/>
+            <bloque tipo="PARA_QUE" texto="@string/s0802_b03"/>
+            <bloque tipo="ANTES" texto="@string/s0802_b04"/>
+            <bloque tipo="SUBTITULO" texto="@string/comun_pasos"/>
+            <bloque tipo="PASO" texto="@string/s0802_b05"/>
+            <bloque tipo="PASO" texto="@string/s0802_b06"/>
+            <bloque tipo="PASO" texto="@string/s0802_b07"/>
+            <bloque tipo="FIGURA" texto="@string/fig_49_pie" imagen="@drawable/fig_49"/>
+            <bloque tipo="PASO" texto="@string/s0802_b08"/>
+            <bloque tipo="FIGURA" texto="@string/fig_50_pie" imagen="@drawable/fig_50"/>
+            <bloque tipo="SUBTITULO" texto="@string/comun_problemas"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0802_b09" texto2="@string/s0802_b09_2" texto3="@string/s0802_b09_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0802_b10" texto2="@string/s0802_b10_2" texto3="@string/s0802_b10_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0802_b11" texto2="@string/s0802_b11_2" texto3="@string/s0802_b11_3"/>
+            <bloque tipo="SUBTITULO" texto="@string/comun_preguntas"/>
+            <bloque tipo="PREGUNTA" texto="@string/s0802_b12" texto2="@string/s0802_b12_2"/>
+            <bloque tipo="PREGUNTA" texto="@string/s0802_b13" texto2="@string/s0802_b13_2"/>
+        </seccion>
+    </capitulo>
+    <capitulo titulo="@string/c09_titulo" descripcion="@string/c09_desc">
+        <seccion titulo="@string/s0901_titulo" provisional="true">
+            <bloque tipo="QUIEN" texto="@string/s0901_b01"/>
+            <bloque tipo="PARA_QUE" texto="@string/s0901_b02"/>
+            <bloque tipo="ANTES" texto="@string/s0901_b03"/>
+            <bloque tipo="SUBTITULO" texto="@string/s0901_b04"/>
+            <bloque tipo="PASO" texto="@string/s0901_b05"/>
+            <bloque tipo="PASO" texto="@string/s0901_b06"/>
+            <bloque tipo="FIGURA" texto="@string/fig_51_pie" imagen="@drawable/fig_51"/>
+            <bloque tipo="PASO" texto="@string/s0901_b07"/>
+            <bloque tipo="PASO" texto="@string/s0901_b08"/>
+            <bloque tipo="FIGURA" texto="@string/fig_52_pie" imagen="@drawable/fig_52"/>
+            <bloque tipo="SUBTITULO" texto="@string/s0901_b09"/>
+            <bloque tipo="PASO" texto="@string/s0901_b10"/>
+            <bloque tipo="FIGURA" texto="@string/fig_53_pie" imagen="@drawable/fig_53"/>
+            <bloque tipo="PASO" texto="@string/s0901_b11"/>
+            <bloque tipo="FIGURA" texto="@string/fig_54_pie" imagen="@drawable/fig_54"/>
+            <bloque tipo="PASO" texto="@string/s0901_b12"/>
+            <bloque tipo="PASO" texto="@string/s0901_b13"/>
+            <bloque tipo="FIGURA" texto="@string/fig_55_pie" imagen="@drawable/fig_55"/>
+            <bloque tipo="SUBTITULO" texto="@string/s0901_b14"/>
+            <bloque tipo="FILA" texto="@string/s0901_b15" texto2="@string/s0901_b15_2"/>
+            <bloque tipo="FILA" texto="@string/s0901_b16" texto2="@string/s0901_b16_2"/>
+            <bloque tipo="FILA" texto="@string/s0901_b17" texto2="@string/s0901_b17_2"/>
+            <bloque tipo="PARRAFO" texto="@string/s0901_b18"/>
+            <bloque tipo="SUBTITULO" texto="@string/s0901_b19"/>
+            <bloque tipo="PARRAFO" texto="@string/s0901_b20"/>
+            <bloque tipo="FIGURA" texto="@string/fig_56_pie" imagen="@drawable/fig_56"/>
+            <bloque tipo="SUBTITULO" texto="@string/comun_problemas"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0901_b21" texto2="@string/s0901_b21_2" texto3="@string/s0901_b21_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0901_b22" texto2="@string/s0901_b22_2" texto3="@string/s0901_b22_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0901_b23" texto2="@string/s0901_b23_2" texto3="@string/s0901_b23_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0901_b24" texto2="@string/s0901_b24_2" texto3="@string/s0901_b24_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0901_b25" texto2="@string/s0901_b25_2" texto3="@string/s0901_b25_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0901_b26" texto2="@string/s0901_b26_2" texto3="@string/s0901_b26_3"/>
+            <bloque tipo="SUBTITULO" texto="@string/comun_preguntas"/>
+            <bloque tipo="PREGUNTA" texto="@string/s0901_b27" texto2="@string/s0901_b27_2"/>
+            <bloque tipo="PREGUNTA" texto="@string/s0901_b28" texto2="@string/s0901_b28_2"/>
+            <bloque tipo="PREGUNTA" texto="@string/s0901_b29" texto2="@string/s0901_b29_2"/>
+            <bloque tipo="PREGUNTA" texto="@string/s0901_b30" texto2="@string/s0901_b30_2"/>
+            <bloque tipo="PREGUNTA" texto="@string/s0901_b31" texto2="@string/s0901_b31_2"/>
+        </seccion>
+        <seccion titulo="@string/s0902_titulo" provisional="true">
+            <bloque tipo="QUIEN" texto="@string/s0902_b01"/>
+            <bloque tipo="PARA_QUE" texto="@string/s0902_b02"/>
+            <bloque tipo="ANTES" texto="@string/s0902_b03"/>
+            <bloque tipo="SUBTITULO" texto="@string/comun_pasos"/>
+            <bloque tipo="PASO" texto="@string/s0902_b04"/>
+            <bloque tipo="PASO" texto="@string/s0902_b05"/>
+            <bloque tipo="PASO" texto="@string/s0902_b06"/>
+            <bloque tipo="FIGURA" texto="@string/fig_57_pie" imagen="@drawable/fig_57"/>
+            <bloque tipo="PASO" texto="@string/s0902_b07"/>
+            <bloque tipo="FIGURA" texto="@string/fig_58_pie" imagen="@drawable/fig_58"/>
+            <bloque tipo="SUBTITULO" texto="@string/comun_problemas"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0902_b08" texto2="@string/s0902_b08_2" texto3="@string/s0902_b08_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s0902_b09" texto2="@string/s0902_b09_2" texto3="@string/s0902_b09_3"/>
+            <bloque tipo="SUBTITULO" texto="@string/comun_preguntas"/>
+            <bloque tipo="PREGUNTA" texto="@string/s0902_b10" texto2="@string/s0902_b10_2"/>
+            <bloque tipo="PREGUNTA" texto="@string/s0902_b11" texto2="@string/s0902_b11_2"/>
+        </seccion>
+    </capitulo>
+    <capitulo titulo="@string/c10_titulo" descripcion="@string/c10_desc">
+        <seccion titulo="@string/s1001_titulo" provisional="true">
+            <bloque tipo="QUIEN" texto="@string/s1001_b01"/>
+            <bloque tipo="PARA_QUE" texto="@string/s1001_b02"/>
+            <bloque tipo="AVISO" texto="@string/s1001_b03"/>
+            <bloque tipo="ANTES" texto="@string/s1001_b04"/>
+            <bloque tipo="FILA" texto="@string/s1001_b05" texto2="@string/s1001_b05_2"/>
+            <bloque tipo="FILA" texto="@string/s1001_b06" texto2="@string/s1001_b06_2"/>
+            <bloque tipo="FIGURA" texto="@string/fig_59_pie" imagen="@drawable/fig_59"/>
+            <bloque tipo="SUBTITULO" texto="@string/s1001_b07"/>
+            <bloque tipo="PARRAFO" texto="@string/s1001_b08"/>
+            <bloque tipo="SUBTITULO" texto="@string/s1001_b09"/>
+            <bloque tipo="PASO" texto="@string/s1001_b10"/>
+            <bloque tipo="FIGURA" texto="@string/fig_60_pie" imagen="@drawable/fig_60"/>
+            <bloque tipo="PASO" texto="@string/s1001_b11"/>
+            <bloque tipo="SUBTITULO" texto="@string/s1001_b12"/>
+            <bloque tipo="PASO" texto="@string/s1001_b13"/>
+            <bloque tipo="PASO" texto="@string/s1001_b14"/>
+            <bloque tipo="PASO" texto="@string/s1001_b15"/>
+            <bloque tipo="PASO" texto="@string/s1001_b16"/>
+            <bloque tipo="PASO" texto="@string/s1001_b17"/>
+            <bloque tipo="FIGURA" texto="@string/fig_61_pie" imagen="@drawable/fig_61"/>
+            <bloque tipo="SUBTITULO" texto="@string/s1001_b18"/>
+            <bloque tipo="PARRAFO" texto="@string/s1001_b19"/>
+            <bloque tipo="SUBTITULO" texto="@string/s1001_b20"/>
+            <bloque tipo="PASO" texto="@string/s1001_b21"/>
+            <bloque tipo="PASO" texto="@string/s1001_b22"/>
+            <bloque tipo="PASO" texto="@string/s1001_b23"/>
+            <bloque tipo="FIGURA" texto="@string/fig_62_pie" imagen="@drawable/fig_62"/>
+            <bloque tipo="SUBTITULO" texto="@string/s1001_b24"/>
+            <bloque tipo="PARRAFO" texto="@string/s1001_b25"/>
+            <bloque tipo="FIGURA" texto="@string/fig_63_pie" imagen="@drawable/fig_63"/>
+            <bloque tipo="PARRAFO" texto="@string/s1001_b26"/>
+            <bloque tipo="SUBTITULO" texto="@string/s1001_b27"/>
+            <bloque tipo="PARRAFO" texto="@string/s1001_b28"/>
+            <bloque tipo="FIGURA" texto="@string/fig_64_pie" imagen="@drawable/fig_64"/>
+            <bloque tipo="SUBTITULO" texto="@string/comun_problemas"/>
+            <bloque tipo="PROBLEMA" texto="@string/s1001_b29" texto2="@string/s1001_b29_2" texto3="@string/s1001_b29_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s1001_b30" texto2="@string/s1001_b30_2" texto3="@string/s1001_b30_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s1001_b31" texto2="@string/s1001_b31_2" texto3="@string/s1001_b31_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s1001_b32" texto2="@string/s1001_b32_2" texto3="@string/s1001_b32_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s1001_b33" texto2="@string/s1001_b33_2" texto3="@string/s1001_b33_3"/>
+            <bloque tipo="SUBTITULO" texto="@string/comun_preguntas"/>
+            <bloque tipo="PREGUNTA" texto="@string/s1001_b34" texto2="@string/s1001_b34_2"/>
+            <bloque tipo="PREGUNTA" texto="@string/s1001_b35" texto2="@string/s1001_b35_2"/>
+        </seccion>
+        <seccion titulo="@string/s1002_titulo" provisional="true">
+            <bloque tipo="QUIEN" texto="@string/s1002_b01"/>
+            <bloque tipo="PARA_QUE" texto="@string/s1002_b02"/>
+            <bloque tipo="ANTES" texto="@string/s1002_b03"/>
+            <bloque tipo="FIGURA" texto="@string/fig_65_pie" imagen="@drawable/fig_65"/>
+            <bloque tipo="SUBTITULO" texto="@string/comun_pasos"/>
+            <bloque tipo="PASO" texto="@string/s1002_b04"/>
+            <bloque tipo="PASO" texto="@string/s1002_b05"/>
+            <bloque tipo="PASO" texto="@string/s1002_b06"/>
+            <bloque tipo="SUBTITULO" texto="@string/comun_problemas"/>
+            <bloque tipo="PROBLEMA" texto="@string/s1002_b07" texto2="@string/s1002_b07_2" texto3="@string/s1002_b07_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s1002_b08" texto2="@string/s1002_b08_2" texto3="@string/s1002_b08_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s1002_b09" texto2="@string/s1002_b09_2" texto3="@string/s1002_b09_3"/>
+            <bloque tipo="SUBTITULO" texto="@string/comun_preguntas"/>
+            <bloque tipo="PREGUNTA" texto="@string/s1002_b10" texto2="@string/s1002_b10_2"/>
+        </seccion>
+    </capitulo>
+    <capitulo titulo="@string/c11_titulo" descripcion="@string/c11_desc">
+        <seccion titulo="@string/s1101_titulo" provisional="false">
+            <bloque tipo="QUIEN" texto="@string/s1101_b01"/>
+            <bloque tipo="PARA_QUE" texto="@string/s1101_b02"/>
+            <bloque tipo="ANTES" texto="@string/s1101_b03"/>
+            <bloque tipo="FIGURA" texto="@string/fig_66_pie" imagen="@drawable/fig_66"/>
+            <bloque tipo="PARRAFO" texto="@string/s1101_b04"/>
+            <bloque tipo="SUBTITULO" texto="@string/s1101_b05"/>
+            <bloque tipo="PASO" texto="@string/s1101_b06"/>
+            <bloque tipo="PASO" texto="@string/s1101_b07"/>
+            <bloque tipo="PASO" texto="@string/s1101_b08"/>
+            <bloque tipo="FIGURA" texto="@string/fig_67_pie" imagen="@drawable/fig_67"/>
+            <bloque tipo="SUBTITULO" texto="@string/s1101_b09"/>
+            <bloque tipo="PARRAFO" texto="@string/s1101_b10"/>
+            <bloque tipo="FIGURA" texto="@string/fig_68_pie" imagen="@drawable/fig_68"/>
+            <bloque tipo="SUBTITULO" texto="@string/s1101_b11"/>
+            <bloque tipo="PASO" texto="@string/s1101_b12"/>
+            <bloque tipo="PASO" texto="@string/s1101_b13"/>
+            <bloque tipo="PASO" texto="@string/s1101_b14"/>
+            <bloque tipo="PASO" texto="@string/s1101_b15"/>
+            <bloque tipo="FIGURA" texto="@string/fig_69_pie" imagen="@drawable/fig_69"/>
+            <bloque tipo="PARRAFO" texto="@string/s1101_b16"/>
+            <bloque tipo="FIGURA" texto="@string/fig_70_pie" imagen="@drawable/fig_70"/>
+            <bloque tipo="SUBTITULO" texto="@string/s1101_b17"/>
+            <bloque tipo="PASO" texto="@string/s1101_b18"/>
+            <bloque tipo="PASO" texto="@string/s1101_b19"/>
+            <bloque tipo="PASO" texto="@string/s1101_b20"/>
+            <bloque tipo="PASO" texto="@string/s1101_b21"/>
+            <bloque tipo="FIGURA" texto="@string/fig_71_pie" imagen="@drawable/fig_71"/>
+            <bloque tipo="SUBTITULO" texto="@string/s1101_b22"/>
+            <bloque tipo="PARRAFO" texto="@string/s1101_b23"/>
+            <bloque tipo="FIGURA" texto="@string/fig_72_pie" imagen="@drawable/fig_72"/>
+            <bloque tipo="SUBTITULO" texto="@string/comun_problemas"/>
+            <bloque tipo="PROBLEMA" texto="@string/s1101_b24" texto2="@string/s1101_b24_2" texto3="@string/s1101_b24_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s1101_b25" texto2="@string/s1101_b25_2" texto3="@string/s1101_b25_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s1101_b26" texto2="@string/s1101_b26_2" texto3="@string/s1101_b26_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s1101_b27" texto2="@string/s1101_b27_2" texto3="@string/s1101_b27_3"/>
+            <bloque tipo="PROBLEMA" texto="@string/s1101_b28" texto2="@string/s1101_b28_2" texto3="@string/s1101_b28_3"/>
+            <bloque tipo="SUBTITULO" texto="@string/comun_preguntas"/>
+            <bloque tipo="PREGUNTA" texto="@string/s1101_b29" texto2="@string/s1101_b29_2"/>
+            <bloque tipo="PREGUNTA" texto="@string/s1101_b30" texto2="@string/s1101_b30_2"/>
+        </seccion>
+        <seccion titulo="@string/s1102_titulo" provisional="false">
+            <bloque tipo="QUIEN" texto="@string/s1102_b01"/>
+            <bloque tipo="PARA_QUE" texto="@string/s1102_b02"/>
+            <bloque tipo="ANTES" texto="@string/s1102_b03"/>
+            <bloque tipo="FIGURA" texto="@string/fig_73_pie" imagen="@drawable/fig_73"/>
+            <bloque tipo="VINETA" texto="@string/s1102_b04"/>
+            <bloque tipo="VINETA" texto="@string/s1102_b05"/>
+            <bloque tipo="SUBTITULO" texto="@string/comun_preguntas"/>
+            <bloque tipo="PREGUNTA" texto="@string/s1102_b06" texto2="@string/s1102_b06_2"/>
+            <bloque tipo="PREGUNTA" texto="@string/s1102_b07" texto2="@string/s1102_b07_2"/>
+        </seccion>
+    </capitulo>
+    <capitulo titulo="@string/c12_titulo" descripcion="@string/c12_desc">
+        <seccion titulo="@string/s1201_titulo" provisional="false">
+            <bloque tipo="QUIEN" texto="@string/s1201_b01"/>
+            <bloque tipo="PARA_QUE" texto="@string/s1201_b02"/>
+            <bloque tipo="PARRAFO" texto="@string/s1201_b03"/>
+            <bloque tipo="ANTES" texto="@string/s1201_b04"/>
+            <bloque tipo="SUBTITULO" texto="@string/comun_pasos"/>
+            <bloque tipo="PASO" texto="@string/s1201_b05"/>
+            <bloque tipo="PASO" texto="@string/s1201_b06"/>
+            <bloque tipo="PASO" texto="@string/s1201_b07"/>
+            <bloque tipo="PASO" texto="@string/s1201_b08"/>
+            <bloque tipo="PASO" texto="@string/s1201_b09"/>
+            <bloque tipo="PASO" texto="@string/s1201_b10"/>
+            <bloque tipo="PARRAFO" texto="@string/s1201_b11"/>
+            <bloque tipo="AVISO" texto="@string/s1201_b12"/>
+        </seccion>
+        <seccion titulo="@string/s1202_titulo" provisional="false">
+            <bloque tipo="QUIEN" texto="@string/s1202_b01"/>
+            <bloque tipo="PARA_QUE" texto="@string/s1202_b02"/>
+            <bloque tipo="ANTES" texto="@string/s1202_b03"/>
+            <bloque tipo="SUBTITULO" texto="@string/comun_pasos"/>
+            <bloque tipo="PASO" texto="@string/s1202_b04"/>
+            <bloque tipo="PASO" texto="@string/s1202_b05"/>
+            <bloque tipo="PASO" texto="@string/s1202_b06"/>
+        </seccion>
+    </capitulo>
+    <capitulo titulo="@string/c13_titulo" descripcion="@string/c13_desc">
+        <seccion titulo="@string/s1301_titulo" provisional="false">
+            <bloque tipo="PARA_QUE" texto="@string/s1301_b01"/>
+            <bloque tipo="SUBTITULO" texto="@string/s1301_b02"/>
+            <bloque tipo="FILA" texto="@string/s1301_b03" texto2="@string/s1301_b03_2"/>
+            <bloque tipo="FILA" texto="@string/s1301_b04" texto2="@string/s1301_b04_2"/>
+            <bloque tipo="FILA" texto="@string/s1301_b05" texto2="@string/s1301_b05_2"/>
+            <bloque tipo="FILA" texto="@string/s1301_b06" texto2="@string/s1301_b06_2"/>
+            <bloque tipo="SUBTITULO" texto="@string/s1301_b07"/>
+            <bloque tipo="VINETA" texto="@string/s1301_b08"/>
+            <bloque tipo="VINETA" texto="@string/s1301_b09"/>
+            <bloque tipo="VINETA" texto="@string/s1301_b10"/>
+        </seccion>
+        <seccion titulo="@string/s1302_titulo" provisional="false">
+            <bloque tipo="QUIEN" texto="@string/s1302_b01"/>
+            <bloque tipo="PARA_QUE" texto="@string/s1302_b02"/>
+            <bloque tipo="SUBTITULO" texto="@string/s1302_b03"/>
+            <bloque tipo="PASO" texto="@string/s1302_b04"/>
+            <bloque tipo="PASO" texto="@string/s1302_b05"/>
+            <bloque tipo="PASO" texto="@string/s1302_b06"/>
+            <bloque tipo="SUBTITULO" texto="@string/s1302_b07"/>
+            <bloque tipo="PASO" texto="@string/s1302_b08"/>
+            <bloque tipo="PASO" texto="@string/s1302_b09"/>
+            <bloque tipo="AVISO" texto="@string/s1302_b10"/>
+        </seccion>
+        <seccion titulo="@string/s1303_titulo" provisional="false">
+            <bloque tipo="PARA_QUE" texto="@string/s1303_b01"/>
+            <bloque tipo="SUBTITULO" texto="@string/comun_pasos"/>
+            <bloque tipo="PASO" texto="@string/s1303_b02"/>
+            <bloque tipo="PASO" texto="@string/s1303_b03"/>
+        </seccion>
+    </capitulo>
+    <capitulo titulo="@string/c14_titulo" descripcion="@string/c14_desc">
+        <seccion titulo="@string/s1401_titulo" provisional="false">
+            <bloque tipo="FILA" texto="@string/s1401_b01" texto2="@string/s1401_b01_2"/>
+            <bloque tipo="FILA" texto="@string/s1401_b02" texto2="@string/s1401_b02_2"/>
+            <bloque tipo="FILA" texto="@string/s1401_b03" texto2="@string/s1401_b03_2"/>
+            <bloque tipo="FILA" texto="@string/s1401_b04" texto2="@string/s1401_b04_2"/>
+            <bloque tipo="FILA" texto="@string/s1401_b05" texto2="@string/s1401_b05_2"/>
+            <bloque tipo="FILA" texto="@string/s1401_b06" texto2="@string/s1401_b06_2"/>
+            <bloque tipo="FILA" texto="@string/s1401_b07" texto2="@string/s1401_b07_2"/>
+            <bloque tipo="FILA" texto="@string/s1401_b08" texto2="@string/s1401_b08_2"/>
+            <bloque tipo="FILA" texto="@string/s1401_b09" texto2="@string/s1401_b09_2"/>
+            <bloque tipo="FILA" texto="@string/s1401_b10" texto2="@string/s1401_b10_2"/>
+            <bloque tipo="FILA" texto="@string/s1401_b11" texto2="@string/s1401_b11_2"/>
+            <bloque tipo="FILA" texto="@string/s1401_b12" texto2="@string/s1401_b12_2"/>
+        </seccion>
+    </capitulo>
+</manual>

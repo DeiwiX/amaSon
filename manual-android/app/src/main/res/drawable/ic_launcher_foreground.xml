@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Paquete en perspectiva con los naranjas de la marca. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#FFFF9C55" android:pathData="M54,30L76,41L54,52L32,41Z" />
+    <path android:fillColor="#FFF2843A" android:pathData="M32,41L54,52L54,78L32,67Z" />
+    <path android:fillColor="#FFD96C25" android:pathData="M76,41L54,52L54,78L76,67Z" />
+    <path android:fillColor="#FFFFE9D9" android:pathData="M42,35L64,46L64,52L42,41Z" />
+</vector>

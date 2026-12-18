@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Colores de marca de amaSón (los mismos que el manual en PDF). -->
+<resources>
+    <color name="marino">#FF1B2742</color>
+    <color name="marino_claro">#FFBBD0E9</color>
+    <color name="naranja">#FFF2843A</color>
+    <color name="naranja_suave">#FFFFE9D9</color>
+    <color name="naranja_tinta">#FF793A13</color>
+    <color name="fondo">#FFF3F6FA</color>
+    <color name="borde">#FFDFE7F0</color>
+    <color name="texto">#FF142845</color>
+    <color name="texto_suave">#FF5B6B82</color>
+    <color name="blanco">#FFFFFFFF</color>
+    <color name="velo">#B3000000</color>
+    <color name="negro">#FF000000</color>
+</resources>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Modo oscuro: fondos oscuros y textos claros con los mismos acentos. -->
+<resources>
+    <color name="fondo">#FF0E1626</color>
+    <color name="borde">#FF2A3854</color>
+    <color name="texto">#FFE6ECF5</color>
+    <color name="texto_suave">#FFA9B6CA</color>
+    <color name="naranja_suave">#FF3A2616</color>
+    <color name="naranja_tinta">#FFFFD2B0</color>
+</resources>

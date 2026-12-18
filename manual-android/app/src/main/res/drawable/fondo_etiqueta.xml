@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fondo de la etiqueta «Provisional». -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <solid android:color="@color/naranja_suave" />
+    <corners android:radius="20dp" />
+</shape>

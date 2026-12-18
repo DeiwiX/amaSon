@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Texto con una etiqueta encima («Quién puede hacerlo», «Para qué sirve», «Antes de empezar»). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingHorizontal="@dimen/margen"
+    android:paddingVertical="6dp">
+
+    <TextView
+        android:id="@+id/etiqueta"
+        style="@style/Widget.Manual.Etiqueta" />
+
+    <TextView
+        android:id="@+id/texto"
+        style="@style/Widget.Manual.Texto" />
+</LinearLayout>
