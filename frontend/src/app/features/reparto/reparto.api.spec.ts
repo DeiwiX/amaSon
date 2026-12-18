@@ -1,4 +1,4 @@
-import { desdeRutaApi, rutaDelDia } from './reparto.api';
+import { desdeRutaApi, intentoReal, rutaDelDia } from './reparto.api';
 
 const ruta = (id: string, fecha: string, estado: 'planificada' | 'en_curso' | 'finalizada' | 'cancelada') =>
   ({ id, fecha, estado, paradas: [] });
@@ -25,5 +25,18 @@ describe('Mi reparto con el servidor real', () => {
     expect(r.stops[1].recipient.name).toBe('Ana');
     expect(r.stops[1].packages[0].tracking).toBe('ENV-2');
     expect(r.stops[0].packages).toEqual([]);
+  });
+
+  it('manda la prueba de entrega o el intento sin firma al servidor', () => {
+    const base = { result: 'entregado' as const, receiverName: 'Ana', receiverIsRecipient: true, docType: 'dni' as const,
+      docNumber: '12345678Z', signature: 'data:image/png;base64,AAA' };
+    expect(intentoReal(base)).toEqual({
+      resultado: 'entregado', observaciones: null,
+      prueba: { nombre: 'Ana', es_destinatario: true, autorizacion: null, documento_tipo: 'dni', documento_numero: '12345678Z', firma: 'data:image/png;base64,AAA' },
+    });
+    expect(intentoReal({ ...base, receiverIsRecipient: false, authorization: 'Por teléfono' })['prueba'])
+      .toEqual(expect.objectContaining({ es_destinatario: false, autorizacion: 'Por teléfono' }));
+    expect(intentoReal({ ...base, refusedToSign: true, notes: 'No quiere' })).toEqual({ resultado: 'sin_firma', observaciones: 'No quiere' });
+    expect(intentoReal({ result: 'ausente' })).toEqual({ resultado: 'ausente', observaciones: null });
   });
 });

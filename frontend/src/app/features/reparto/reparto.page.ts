@@ -20,6 +20,21 @@ import {
 import { SignaturePad } from './signature-pad';
 
 const REFRESCO_MS = 20_000;
+
+/** Campos del servidor real (POST /reparto/paradas/{id}/intentos) → campos del formulario. */
+const CAMPOS: Record<string, string> = {
+  nombre: 'receiverName',
+  receptor_nombre: 'receiverName',
+  documento_tipo: 'docNumber',
+  documento_numero: 'docNumber',
+  firma: 'signature',
+  autorizacion: 'authNote',
+  observaciones: 'notes',
+};
+
+function campos(errores: Record<string, string[]>): Record<string, string[]> {
+  return Object.fromEntries(Object.entries(errores).map(([k, v]) => [CAMPOS[k] ?? k, v]));
+}
 /** Con el formulario abierto y sin autorización, cada cuánto se mira si el destinatario ya ha autorizado a alguien. */
 const AUTORIZACION_MS = 6_000;
 
@@ -71,6 +86,8 @@ export class RepartoPage {
   protected readonly signature = signal<string | null>(null);
   protected readonly refused = signal(false);
   protected readonly notes = signal('');
+  /** Servidor real: cómo consta la autorización si recibe otra persona [PROVISIONAL · PI-51]. */
+  protected readonly authNote = signal('');
   protected readonly tried = signal(false);
   protected readonly sending = signal(false);
   protected readonly serverErrors = signal<Record<string, string[]>>({});
@@ -78,17 +95,19 @@ export class RepartoPage {
   protected readonly notifying = signal(false);
   /** Hay que esperar a que el destinatario autorice a alguien: se consulta cada pocos segundos. */
   protected readonly waitingAuthorization = computed(
-    () => !!this.open() && this.delivering() && !this.isRecipient() && !this.open()!.authorized);
+    () => !this.real && !!this.open() && this.delivering() && !this.isRecipient() && !this.open()!.authorized);
 
   protected readonly delivering = computed(() => this.result() === 'entregado');
   protected readonly errors = computed(() => {
     const e: Record<string, string> = {};
-    if (this.delivering() && !this.real) {
+    if (this.delivering()) {
       if (this.receiverName().trim().length < 2) e['receiverName'] = 'Escribe el nombre de quien recibe';
       const d = docError(this.docType(), this.docNumber());
       if (d) e['docNumber'] = d;
       // Otra persona: solo con autorización del destinatario y enseñando ESE documento (PI-51).
-      if (!this.isRecipient()) {
+      if (!this.isRecipient() && this.real) {
+        if (!this.authNote().trim()) e['authNote'] = 'Indica cómo consta la autorización del destinatario';
+      } else if (!this.isRecipient()) {
         const a = this.open()?.authorized;
         if (!a) e['receiverIsRecipient'] = 'Falta la autorización del destinatario';
         else if (!d && (a.docType !== this.docType() || !normalizeDoc(this.docNumber()).endsWith(a.docMasked.slice(-3)))) {
@@ -155,6 +174,7 @@ export class RepartoPage {
     this.signature.set(null);
     this.refused.set(false);
     this.notes.set('');
+    this.authNote.set('');
     this.tried.set(false);
     this.serverErrors.set({});
     this.formError.set(null);
@@ -236,10 +256,11 @@ export class RepartoPage {
       .confirm(stop.id, {
         result: this.result(),
         notes: this.notes().trim() || undefined,
-        ...(delivering && !this.real
+        ...(delivering
           ? {
               receiverName: this.receiverName().trim(),
               receiverIsRecipient: this.isRecipient(),
+              authorization: this.isRecipient() ? undefined : this.authNote().trim(),
               docType: this.docType(),
               docNumber: this.docNumber(),
               refusedToSign: this.refused(),
@@ -251,14 +272,15 @@ export class RepartoPage {
         next: (r) => {
           this.sending.set(false);
           this.open.set(null);
-          this.flash(delivering ? `Parada ${stop.order} entregada${this.isRecipient() ? '' : ' a la persona autorizada'}`
+          if (this.real && delivering && this.refused()) this.flash(`Parada ${stop.order}: sin firma no se entrega`);
+          else this.flash(delivering ? `Parada ${stop.order} entregada${this.isRecipient() ? '' : ' a la persona autorizada'}`
             : `Parada ${stop.order}: ${RESULT_LABELS[this.result()].toLowerCase()}${r.notified ? '. Hemos avisado al destinatario' : ''}`);
           this.load(true);
         },
         error: (e) => {
           const err = toApiError(e);
           this.sending.set(false);
-          this.serverErrors.set(err.fieldErrors);
+          this.serverErrors.set(this.real ? campos(err.fieldErrors) : err.fieldErrors);
           this.formError.set(err.title);
           if (err.status === 409) this.load(true);
         },

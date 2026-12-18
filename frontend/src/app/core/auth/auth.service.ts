@@ -147,9 +147,9 @@ export class AuthService {
   }
 
   /**
-   * «Mi reparto»: el repartidor ve su ruta y registra cada parada. Con el servidor real usa
-   * /reparto/mis-rutas y /reparto/paradas/{id}/intentos (ADR-0023); DNI y firma solo en el simulado (PI-112).
-   * «Escanear bultos» sigue solo en el simulado [PROVISIONAL · PR 8 del plan de reparto]: ver AppModule.soloSimulado.
+   * «Mi reparto» y «Escanear bultos»: el repartidor ve su ruta, lee los bultos y registra cada
+   * parada con DNI y firma [PROVISIONAL · PI-112]. Con el servidor real usan /reparto/mis-rutas,
+   * /reparto/paradas/{id}/intentos, /reparto/mi-ruta y /reparto/lecturas (ADR-0023).
    */
   canUseReparto(): boolean {
     return this.hasPermission('reparto.mis_entregas_registrar') && (this.isModuleSimulated('reparto') || this.isModuleActive('reparto'));

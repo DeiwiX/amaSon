@@ -788,7 +788,10 @@ mod pruebas {
         assert_eq!(tras_fallo(Ausente, 2, 2), TrasFallo::VuelveAlAlmacen);
         assert_eq!(tras_fallo(Rechazado, 1, 2), TrasFallo::VuelveAlAlmacen);
         assert_eq!(ResultadoIntento::desde_texto("ausente"), Some(Ausente));
-        assert!(ResultadoIntento::desde_texto("sin_firma").is_none());
+        // Sin firma no se entrega (PI-53) y no se reintenta en la misma ruta.
+        assert_eq!(ResultadoIntento::desde_texto("sin_firma"), Some(SinFirma));
+        assert_eq!(tras_fallo(SinFirma, 1, 2), TrasFallo::VuelveAlAlmacen);
+        assert!(ResultadoIntento::desde_texto("dejado_en_lugar_acordado").is_none());
         assert!(Entregado.bien());
     }
 

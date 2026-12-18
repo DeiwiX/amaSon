@@ -108,11 +108,36 @@ export function rutaDelDia(rutas: RutaApi[], hoy = new Date().toISOString().slic
     ?? null;
 }
 
+/**
+ * Cuerpo de POST /reparto/paradas/{id}/intentos (servidor real). Una entrega lleva la prueba: quién
+ * recibe, documento y firma (RN-02) [PROVISIONAL · PI-112]. Si el cliente no firma, no se entrega:
+ * queda como intento «sin_firma» con el motivo (PI-53).
+ */
+export function intentoReal(body: DeliveryConfirmation): Record<string, unknown> {
+  const observaciones = body.notes?.trim().slice(0, 255) || null;
+  if (body.result !== 'entregado') return { resultado: body.result, observaciones };
+  if (body.refusedToSign) return { resultado: 'sin_firma', observaciones };
+  return {
+    resultado: 'entregado',
+    observaciones,
+    prueba: {
+      nombre: body.receiverName ?? '',
+      es_destinatario: body.receiverIsRecipient ?? true,
+      autorizacion: body.receiverIsRecipient === false ? (body.authorization ?? null) : null,
+      documento_tipo: body.docType ?? 'dni',
+      documento_numero: body.docNumber ?? '',
+      firma: body.signature ?? '',
+    },
+  };
+}
+
 /** Cuerpo de POST /reparto/paradas/{id}/entrega. */
 export interface DeliveryConfirmation {
   result: DeliveryResult;
   receiverName?: string;
   receiverIsRecipient?: boolean;
+  /** Servidor real: cómo consta la autorización si recibe otra persona (PI-51). */
+  authorization?: string;
   docType?: DocType;
   docNumber?: string;
   /** Firma del cliente: PNG en base64 (data URL). */
@@ -160,7 +185,7 @@ export class RepartoApi {
   confirm(stopId: string, body: DeliveryConfirmation): Observable<{ id: string; status: StopStatus; at: string; notified: boolean }> {
     if (this.real) {
       return this.http.post<RutaApi>(apiUrl(this.config, `/reparto/paradas/${encodeURIComponent(stopId)}/intentos`),
-        { resultado: body.result, observaciones: body.notes?.slice(0, 255) ?? null }).pipe(
+        intentoReal(body)).pipe(
         map((r) => {
           const p = r.paradas.find((x) => x.id === stopId);
           return { id: stopId, status: p?.estado ?? 'completada', at: p?.hora_real ?? new Date().toISOString(), notified: false };
@@ -186,7 +211,7 @@ export class RepartoApi {
     return this.http.get(apiUrl(this.config, `/reparto/paradas/${encodeURIComponent(stopId)}/firma`), { responseType: 'blob' });
   }
 
-  // ---- Escaneo de bultos (pantalla /reparto/escanear). [PROPUESTA] Solo responde el simulado. ----
+  // ---- Escaneo de bultos (pantalla /reparto/escanear): servidor real o simulado, mismo contrato. ----
 
   /** GET /reparto/mi-ruta (reparto.mis_rutas_ver): hoja de ruta por bultos. */
   miRuta(): Observable<MiRuta> {

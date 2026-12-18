@@ -42,7 +42,7 @@ const A = {
   flota: { clave: 'barra.flota', ruta: '/flota', icono: 'van', permisos: ['flota.vehiculos_ver'], modulo: 'flota' },
   miVehiculo: { clave: 'barra.mi_vehiculo', ruta: '/mi-vehiculo', icono: 'van', permisos: ['flota.mi_vehiculo_ver'], modulo: 'flota' },
   puntos: { clave: 'barra.puntos', ruta: '/puntos', icono: 'pin', permisos: ['puntos.puntos_ver'], modulo: 'puntos' },
-  escanear: { clave: 'barra.escanear', ruta: '/reparto/escanear', icono: 'box', permisos: ['reparto.mis_entregas_registrar'], modulo: 'reparto', soloSimulado: true },
+  escanear: { clave: 'barra.escanear', ruta: '/reparto/escanear', icono: 'box', permisos: ['reparto.mis_entregas_registrar'], modulo: 'reparto' },
 } satisfies Record<string, Atajo>;
 
 /**

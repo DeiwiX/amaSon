@@ -142,14 +142,23 @@
         </div>
       </fieldset>
 
-      @if (delivering() && !real) {
+      @if (delivering()) {
         <fieldset>
           <legend>Quién recibe</legend>
           <div class="seg two">
             <label [class.on]="isRecipient()"><input type="radio" name="who" [checked]="isRecipient()" (change)="setRecipient(true)" />El destinatario</label>
             <label [class.on]="!isRecipient()"><input type="radio" name="who" [checked]="!isRecipient()" (change)="setRecipient(false)" />Otra persona</label>
           </div>
-          @if (!isRecipient()) {
+          @if (!isRecipient() && real) {
+            <!-- [PROVISIONAL · PI-51] El servidor aún no recibe autorizaciones del destinatario: se apunta cómo consta. -->
+            <label class="field">
+              <span>Cómo consta la autorización del destinatario</span>
+              <input type="text" maxlength="255" autocomplete="off" placeholder="Por ejemplo: lo ha autorizado por teléfono"
+                     [value]="authNote()" (input)="edit('authNote', () => authNote.set($any($event.target).value))"
+                     [class.bad]="show('authNote')" [attr.aria-invalid]="!!show('authNote')" />
+              @if (show('authNote'); as e) { <small class="err">{{ e }}</small> }
+            </label>
+          } @else if (!isRecipient()) {
             @if (stop.authorized; as a) {
               <div class="authz ok" role="status">
                 <app-icon name="check" [size]="18" />
