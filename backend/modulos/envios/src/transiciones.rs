@@ -37,7 +37,7 @@ pub(crate) struct EnvioDeOrden<'a> {
     pub orden_id: u64,
     pub orden_codigo: &'a str,
     pub tipo: TipoOrden,
-    pub pedido_id: u64,
+    pub pedido_id: Option<u64>,
     pub remitente: Option<&'a str>,
     pub destinatario: &'a str,
     pub direccion_destino_id: Option<u64>,
@@ -47,6 +47,9 @@ pub(crate) struct EnvioDeOrden<'a> {
     pub almacen_id: Option<u64>,
     /// Peso total en gramos; sin él, unidades × peso por defecto.
     pub peso_g: Option<u32>,
+    /// Tipo de paquete que ha elegido el cliente (envío directo, RF-145): un solo paquete de
+    /// ese tipo. Sin él, se reparte por peso en los tipos de alta (RN-01).
+    pub tipo_paquete_id: Option<u64>,
     pub unidades: u32,
     pub creado_por: u64,
 }
@@ -62,6 +65,7 @@ pub(crate) async fn crear_envio_de_orden(
     let etiqueta = match datos.tipo {
         TipoOrden::Entrega => "comercial",
         TipoOrden::Devolucion => "devolucion",
+        TipoOrden::Directo => "particular",
     };
     let envio_id = repo::crear_envio(
         conexion,
@@ -84,11 +88,11 @@ pub(crate) async fn crear_envio_de_orden(
         Some(p) => p,
         None => datos.unidades.saturating_mul(peso_defecto(conexion).await?),
     };
-    let tipos = repo::tipos_paquete(conexion).await?;
-    for (i, (tipo_id, peso_g)) in dominio::repartir_en_paquetes(peso, &tipos)?
-        .into_iter()
-        .enumerate()
-    {
+    let paquetes = match datos.tipo_paquete_id {
+        Some(tipo_id) => vec![(tipo_id, peso)],
+        None => dominio::repartir_en_paquetes(peso, &repo::tipos_paquete(conexion).await?)?,
+    };
+    for (i, (tipo_id, peso_g)) in paquetes.into_iter().enumerate() {
         let codigo_qr = format!("{}-{}", datos.orden_codigo, i + 1);
         repo::crear_paquete(
             conexion,
@@ -122,6 +126,9 @@ pub struct CambioAplicado {
     pub estado: EstadoOrden,
     /// Se canceló con la mercancía ya en la furgoneta (RN-10, RF-74): hay que anular su parada.
     pub cancelada_en_reparto: bool,
+    /// Usuario avisado del cambio (el cliente de un envío directo, RF-145): quien llama lo
+    /// anuncia por el bus de eventos tras confirmar (`notif::interfaz::anunciar`).
+    pub avisado: Option<u64>,
 }
 
 /// Pasa una orden ya bloqueada (`fila`) a `destino`: comprueba que su recorrido lo permite y
@@ -142,7 +149,8 @@ pub(crate) async fn aplicar_cambio(
     let anterior = estado_de_texto(&fila.estado)?;
     let tipo = TipoOrden::desde_texto(&fila.tipo)
         .ok_or_else(|| ErrorNucleo::Interno(format!("tipo de orden: {}", fila.tipo)))?;
-    let recorrido = Recorrido::de_orden(
+    let recorrido = Recorrido::de_tipo(
+        tipo,
         dominio::Origen::desde_texto(&fila.origen)
             .ok_or_else(|| ErrorNucleo::Interno(format!("origen de orden: {}", fila.origen)))?,
         fila.punto_destino_id.is_some(),
@@ -156,13 +164,13 @@ pub(crate) async fn aplicar_cambio(
     }
     // RF-57: la vuelta se paga antes de recoger. Hoy se marca pagada sin cobro real al crearla
     // (**[PROVISIONAL] PI-112**, RN-03), así que esto solo salta si algún día queda pendiente.
-    if tipo == TipoOrden::Devolucion
-        && destino == EstadoOrden::Recogida
-        && fila.pago_vuelta == "pendiente"
-    {
-        return Err(ErrorNucleo::Conflicto(
-            "la devolución no se recoge hasta que esté pagado el envío de vuelta".into(),
-        ));
+    // Un envío directo tampoco se recoge sin pagar (RF-145, pago simulado).
+    if destino == EstadoOrden::Recogida && fila.pago_vuelta == "pendiente" {
+        return Err(ErrorNucleo::Conflicto(if tipo == TipoOrden::Directo {
+            "el envío no se recoge hasta que el cliente lo pague".into()
+        } else {
+            "la devolución no se recoge hasta que esté pagado el envío de vuelta".into()
+        }));
     }
     let cancelada_en_reparto =
         destino == EstadoOrden::Cancelada && dominio::cancelacion_durante_reparto(anterior);
@@ -244,7 +252,14 @@ pub(crate) async fn aplicar_cambio(
         },
     )
     .await?;
+    // Al cliente de un envío directo lo avisa Logística, porque no pasa por el Marketplace.
+    let avisado = if tipo == TipoOrden::Directo {
+        crate::directos::avisar_cambio(conexion, fila, destino).await?
+    } else {
+        None
+    };
     Ok(CambioAplicado {
+        avisado,
         orden_id: fila.id,
         anterior,
         estado: destino,

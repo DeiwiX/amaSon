@@ -36,16 +36,18 @@ use crate::transiciones;
 pub struct Orden {
     pub id: u64,
     pub codigo: String,
-    /// Entrega al comprador o devolución (RF-73, **[PROVISIONAL] PI-112**).
+    /// Entrega al comprador, devolución (RF-73, **[PROVISIONAL] PI-112**) o envío directo de un
+    /// cliente (RF-145).
     pub tipo: TipoOrden,
     /// En una devolución, la orden de entrega de la que sale.
     pub orden_origen_id: Option<u64>,
     /// Motivo que dio el comprador al pedir la devolución.
     pub motivo: Option<String>,
-    /// Pago del envío de vuelta (RF-57): `no_aplica`, `pendiente` o `simulado` (sin cobro real,
-    /// **[PROVISIONAL] PI-112**, RN-03).
+    /// Pago del envío de vuelta (RF-57) o del envío directo (RF-145): `no_aplica`, `pendiente`
+    /// o `simulado` (sin cobro real, **[PROVISIONAL] PI-112**, RN-03).
     pub pago_vuelta: String,
-    pub pedido_id: u64,
+    /// Vacío en un envío directo (RF-145); entonces `pedido_codigo` es su propio número.
+    pub pedido_id: Option<u64>,
     pub pedido_codigo: String,
     pub origen: Origen,
     /// Estados por los que pasa, según el origen (**[PROVISIONAL] PI-120**).
@@ -76,7 +78,7 @@ impl TryFrom<FilaOrden> for Orden {
             pago_vuelta: f.pago_vuelta,
             estado: estado_de_texto(&f.estado)?,
             origen,
-            recorrido: Recorrido::de_orden(origen, f.punto_destino_id.is_some()),
+            recorrido: Recorrido::de_tipo(tipo, origen, f.punto_destino_id.is_some()),
             codigo: f.codigo,
             pedido_id: f.pedido_id,
             pedido_codigo: f.pedido_codigo,
@@ -198,7 +200,10 @@ pub(crate) async fn eventos(
     Ok(eventos)
 }
 
-async fn ficha(conexion: &mut MySqlConnection, fila: FilaOrden) -> Resultado<FichaOrden> {
+pub(crate) async fn ficha(
+    conexion: &mut MySqlConnection,
+    fila: FilaOrden,
+) -> Resultado<FichaOrden> {
     let filas = repo::eventos_de_orden(conexion, fila.id).await?;
     let recogidas = repo::recogidas_de_orden(conexion, fila.id)
         .await?
@@ -214,7 +219,7 @@ async fn ficha(conexion: &mut MySqlConnection, fila: FilaOrden) -> Resultado<Fic
     })
 }
 
-fn no_encontrada() -> ErrorNucleo {
+pub(crate) fn no_encontrada() -> ErrorNucleo {
     ErrorNucleo::NoEncontrado("orden de envío".into())
 }
 

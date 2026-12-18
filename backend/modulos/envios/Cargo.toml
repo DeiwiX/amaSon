@@ -11,6 +11,8 @@ publish.workspace = true
 nucleo.workspace = true
 ident.workspace = true
 puntos.workspace = true
+terceros.workspace = true
+notif.workspace = true
 sqlx.workspace = true
 chrono.workspace = true
 serde_json.workspace = true
@@ -20,7 +22,6 @@ workspace = true
 
 [dev-dependencies]
 docs.workspace = true
-terceros.workspace = true
 catalogo.workspace = true
 almacen.workspace = true
 pedidos.workspace = true

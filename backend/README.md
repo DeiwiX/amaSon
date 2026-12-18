@@ -364,6 +364,21 @@ PR 100)**: `GET /api/v1/envios/tipos-paquete` es pública (para cotizar); con
 otro (RNF-08); los vigentes del mismo tipo y modalidad no se solapan en peso (409). Consultar los
 tramos basta con tener el permiso con cualquier ámbito. Los precios de partida son ficticios y los
 «extras» de PI-15 aún no tienen tabla (**[PROVISIONAL · PI-15]**).
+**Envíos directos de particulares y empresas (RF-145, PI-124; [PROPUESTA · RL2], rescatado de la
+PR 100)**: `POST /api/v1/envios/cotizacion` es pública (con el límite de peticiones del
+seguimiento) y da precio y fecha estimada con el tramo vigente del tipo de paquete (días de
+transporte por provincia **[PROVISIONAL · PI-31]**). Un cliente dado de alta con
+`envios.mis_envios_contratar` (ámbito `propio`) contrata con `POST /api/v1/envios/mis-envios`
+(recogida en su dirección preferida si no da otra), los ve con `GET …/mis-envios` y
+`…/mis-envios/{id}`, los paga con `POST …/{id}/pago` (pago ficticio) y los cancela con
+`POST …/{id}/cancelacion` mientras no se hayan recogido. Es una orden de tipo `directo`, sin pedido
+comercial (`pedido_id` nulo; el código de seguimiento es el número de la orden), con origen
+`cliente` y el recorrido de recogida en el vendedor, así que reparto y simulador la tratan igual;
+no sale en `ordenes_por_recoger` hasta que se paga (`pago_vuelta`). Logística la ve en
+`/api/v1/envios/ordenes?tipo=directo`. Los cambios de estado no se avisan al Marketplace: el
+cliente recibe un aviso de `notif` (y correo al salir a reparto, al entregarse, con incidencia o al
+cancelarse), por lo que `envios` depende ahora también de `notif`. Las tarifas por tramo (y no el
+peso real) fijan el precio; los extras de PI-15 siguen pendientes.
 **Entrega en un punto de recogida (RF-64, PI-45 a PI-48; [PROPUESTA])**: la compra puede llevar
 `punto_recogida` (código `PUN-…`); el punto debe estar de alta y activo y con hueco (órdenes vivas <
 `capacidad_maxima`, si no 409). La orden copia la dirección del punto (el comercio en `linea2`),
@@ -377,7 +392,7 @@ el permiso `puntos.mi_punto_gestionar`. El plazo de custodia es la llegada + `di
 3) y sale en el seguimiento; la vuelta al almacén al vencer la gestiona Logística con una
 incidencia (**[PROVISIONAL · PI-46]**). Incidencias y el resto llegan con sus historias. Depende de
 `puntos` por las claves foráneas y por `puntos::interfaz`. Se activa con
-`AMASON_MODULOS=ident,docs,terceros,puntos,catalogo,almacen,pedidos,envios`.
+`AMASON_MODULOS=ident,docs,notif,terceros,puntos,catalogo,almacen,pedidos,envios`.
 
 El módulo `marketplace` (RF-142, RF-143, RF-144; HU-18) **[PROPUESTA · RL2]** es el escaparate
 público y la compra del cliente. `GET /api/v1/marketplace/escaparate` y `/escaparate/{articulo_id}`

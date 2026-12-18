@@ -21,6 +21,7 @@ pub mod denegados;
 pub mod docs;
 pub mod docs_zonas;
 pub mod envios;
+pub mod envios_directos;
 pub mod envios_tarifas;
 pub mod error;
 pub mod estado;

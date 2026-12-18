@@ -42,6 +42,7 @@ pub fn rutas(limites: &LimitesPeticiones) -> Router<EstadoApp> {
             get(seguimiento_publico.layer(limite_seguimiento)),
         )
         .merge(crate::envios_tarifas::rutas())
+        .merge(crate::envios_directos::rutas(limites))
 }
 
 fn servicio(estado: &EstadoApp) -> ServicioEnvios {
@@ -158,12 +159,14 @@ pub enum RecorridoApi {
     DesdeVendedorAPunto,
 }
 
-/// Entrega al comprador o devolución (RF-73, **[PROVISIONAL] PI-112**).
+/// Entrega al comprador, devolución (RF-73, **[PROVISIONAL] PI-112**) o envío directo de un
+/// cliente sin pedido (RF-145 [PROPUESTA · RL2]).
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum TipoOrdenApi {
     Entrega,
     Devolucion,
+    Directo,
 }
 
 impl From<TipoOrdenApi> for TipoOrden {
@@ -171,6 +174,7 @@ impl From<TipoOrdenApi> for TipoOrden {
         match t {
             TipoOrdenApi::Entrega => TipoOrden::Entrega,
             TipoOrdenApi::Devolucion => TipoOrden::Devolucion,
+            TipoOrdenApi::Directo => TipoOrden::Directo,
         }
     }
 }
@@ -180,6 +184,7 @@ impl From<TipoOrden> for TipoOrdenApi {
         match t {
             TipoOrden::Entrega => TipoOrdenApi::Entrega,
             TipoOrden::Devolucion => TipoOrdenApi::Devolucion,
+            TipoOrden::Directo => TipoOrdenApi::Directo,
         }
     }
 }
@@ -208,7 +213,7 @@ pub struct ConsultaOrdenes {
     pub pagina: Option<u32>,
     /// Elementos por página, entre 1 y 200. Por defecto, 50.
     pub tam: Option<u32>,
-    /// Solo entregas o solo devoluciones.
+    /// Solo entregas, devoluciones o envíos directos.
     pub tipo: Option<TipoOrdenApi>,
     pub estado: Option<EstadoOrdenApi>,
     /// Texto contenido en el código de la orden, el número de pedido, el destinatario, la
@@ -258,8 +263,9 @@ pub struct OrdenListado {
     /// Pago del envío de vuelta (RF-57): `no_aplica`, `pendiente` o `simulado` (marcado como
     /// pagado sin cobro real, **[PROVISIONAL] PI-112**, RN-03).
     pub pago_vuelta: String,
-    /// Pedido comercial que la origina, como texto (RN-22).
-    pub pedido_id: String,
+    /// Pedido comercial que la origina, como texto (RN-22); `null` en un envío directo, cuyo
+    /// `pedido_codigo` es su propio número (RF-145).
+    pub pedido_id: Option<String>,
     /// `PED-2026-000123`.
     pub pedido_codigo: String,
     pub origen: OrigenApi,
@@ -289,7 +295,7 @@ impl From<Orden> for OrdenListado {
             orden_origen_id: o.orden_origen_id.map(|i| i.to_string()),
             motivo: o.motivo,
             pago_vuelta: o.pago_vuelta,
-            pedido_id: o.pedido_id.to_string(),
+            pedido_id: o.pedido_id.map(|p| p.to_string()),
             pedido_codigo: o.pedido_codigo,
             origen: o.origen.into(),
             recorrido: o.recorrido.into(),

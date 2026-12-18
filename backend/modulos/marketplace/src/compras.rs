@@ -444,7 +444,7 @@ impl ServicioMarketplace {
                 let de_tipo = |tipo| {
                     ordenes
                         .iter()
-                        .find(|o| o.pedido_id == p.id && o.tipo == tipo)
+                        .find(|o| o.pedido_id == Some(p.id) && o.tipo == tipo)
                 };
                 let orden = de_tipo(TipoOrden::Entrega);
                 let devolucion = de_tipo(TipoOrden::Devolucion);

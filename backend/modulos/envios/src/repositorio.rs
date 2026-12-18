@@ -22,7 +22,8 @@ pub struct FilaOrden {
     pub orden_origen_id: Option<u64>,
     pub motivo: Option<String>,
     pub pago_vuelta: String,
-    pub pedido_id: u64,
+    /// Vacío en un envío directo (RF-145).
+    pub pedido_id: Option<u64>,
     pub pedido_codigo: String,
     pub cliente_usuario_id: Option<u64>,
     pub origen: String,
@@ -57,7 +58,7 @@ pub struct DatosOrden<'a> {
     pub orden_origen_id: Option<u64>,
     pub motivo: Option<&'a str>,
     pub pago_vuelta: &'a str,
-    pub pedido_id: u64,
+    pub pedido_id: Option<u64>,
     pub pedido_codigo: &'a str,
     pub cliente_usuario_id: Option<u64>,
     pub origen: &'a str,
@@ -120,11 +121,16 @@ pub async fn crear_orden(
     let tipo = crate::dominio::TipoOrden::desde_texto(datos.tipo)
         .unwrap_or(crate::dominio::TipoOrden::Entrega);
     let codigo = crate::dominio::codigo_de_tipo(tipo, chrono::Datelike::year(&creado_en), id);
-    sqlx::query("UPDATE envios_orden SET codigo = ? WHERE id = ?")
-        .bind(&codigo)
-        .bind(id)
-        .execute(conexion)
-        .await?;
+    // Un envío directo no tiene pedido: su número es también su código de seguimiento público.
+    sqlx::query(
+        "UPDATE envios_orden SET codigo = ?, \
+         pedido_codigo = IF(tipo = 'directo', ?, pedido_codigo) WHERE id = ?",
+    )
+    .bind(&codigo)
+    .bind(&codigo)
+    .bind(id)
+    .execute(conexion)
+    .await?;
     Ok((id, codigo))
 }
 
@@ -541,7 +547,7 @@ pub struct DatosEnvio<'a> {
     pub orden_id: u64,
     pub codigo_seguimiento: &'a str,
     pub etiqueta: &'a str,
-    pub pedido_id: u64,
+    pub pedido_id: Option<u64>,
     pub remitente_nombre: &'a str,
     pub destinatario_nombre: &'a str,
     pub direccion_destino_id: Option<u64>,
@@ -737,7 +743,7 @@ pub async fn paquetes_listos(
 pub async fn apuntar_cancelacion(
     conexion: &mut MySqlConnection,
     envio_id: Option<u64>,
-    pedido_id: u64,
+    pedido_id: Option<u64>,
     solicitada_por: u64,
     estado_al_cancelar: &str,
     durante_reparto: bool,
@@ -787,13 +793,14 @@ pub async fn registrar_entrada_almacen(
     Ok(r.rows_affected())
 }
 
-/// Órdenes con mercancía por recoger (en el vendedor o, en una devolución, en el comprador):
-/// recibidas o con la recogida pendiente; las devoluciones, solo con la vuelta pagada (RF-57).
+/// Órdenes con mercancía por recoger (en el vendedor o, en una devolución o un envío directo, en
+/// casa del cliente): recibidas o con la recogida pendiente; las devoluciones y los envíos
+/// directos, solo una vez pagados (RF-57, RF-145).
 pub async fn ordenes_por_recoger(conexion: &mut MySqlConnection) -> Resultado<Vec<u64>> {
     let filas: Vec<(u64,)> = sqlx::query_as(
         "SELECT id FROM envios_orden \
          WHERE estado IN ('recibida', 'recogida_pendiente') AND origen IN ('vendedor', 'cliente') \
-           AND (tipo <> 'devolucion' OR pago_vuelta <> 'pendiente') \
+           AND pago_vuelta <> 'pendiente' \
          ORDER BY id",
     )
     .fetch_all(conexion)
@@ -1281,6 +1288,132 @@ pub async fn cerrar_tramo(
     .bind(hasta)
     .bind(usuario)
     .bind(id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Envíos directos (RF-145)
+// ---------------------------------------------------------------------------------------------
+
+/// Datos del cliente y del precio de un envío directo.
+#[derive(Debug, Clone)]
+pub struct DatosEnvioDirecto<'a> {
+    pub cliente_id: u64,
+    pub tarifa_id: u64,
+    pub precio_cent: i64,
+    pub moneda: &'a str,
+    pub destinatario_telefono: Option<&'a str>,
+    pub destinatario_email: Option<&'a str>,
+}
+
+/// Completa el envío de una orden directa con su cliente, su tarifa y su precio.
+pub async fn completar_envio_directo(
+    conexion: &mut MySqlConnection,
+    envio_id: u64,
+    d: &DatosEnvioDirecto<'_>,
+) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE envios_envio SET etiqueta = 'particular', cliente_id = ?, tarifa_id = ?, \
+         precio_cent = ?, moneda = ?, destinatario_telefono = ?, destinatario_email = ? \
+         WHERE id = ?",
+    )
+    .bind(d.cliente_id)
+    .bind(d.tarifa_id)
+    .bind(d.precio_cent)
+    .bind(d.moneda)
+    .bind(d.destinatario_telefono)
+    .bind(d.destinatario_email)
+    .bind(envio_id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+/// Envío de una orden directa con su precio y su cliente.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaEnvioDirecto {
+    pub orden_id: u64,
+    pub envio_id: u64,
+    pub cliente_id: Option<u64>,
+    pub tipo_paquete: Option<String>,
+    pub peso_g: Option<u32>,
+    pub precio_cent: Option<i64>,
+    pub moneda: String,
+    pub pagado: bool,
+}
+
+const SELECT_ENVIO_DIRECTO: &str = "SELECT e.orden_id, e.id AS envio_id, e.cliente_id, \
+     (SELECT t.codigo FROM envios_paquete q JOIN envios_tipo_paquete t ON t.id = q.tipo_paquete_id \
+      WHERE q.envio_id = e.id ORDER BY q.id LIMIT 1) AS tipo_paquete, \
+     (SELECT CAST(SUM(q.peso_g) AS UNSIGNED) FROM envios_paquete q WHERE q.envio_id = e.id) AS peso_g, \
+     e.precio_cent, e.moneda, e.pagado \
+     FROM envios_envio e JOIN envios_orden o ON o.id = e.orden_id WHERE o.tipo = 'directo'";
+
+/// Envío de una orden directa.
+pub async fn envio_directo_de_orden(
+    conexion: &mut MySqlConnection,
+    orden_id: u64,
+) -> Resultado<Option<FilaEnvioDirecto>> {
+    let mut q = QueryBuilder::<sqlx::MySql>::new(SELECT_ENVIO_DIRECTO);
+    q.push(" AND o.id = ").push_bind(orden_id);
+    Ok(q.build_query_as::<FilaEnvioDirecto>()
+        .fetch_optional(conexion)
+        .await?)
+}
+
+/// Órdenes directas de un cliente, de la más reciente a la más antigua, y cuántas hay.
+pub async fn ordenes_directas_de_cliente(
+    conexion: &mut MySqlConnection,
+    cliente_id: u64,
+    limite: u32,
+    desplazamiento: u64,
+) -> Resultado<(Vec<FilaOrden>, u64)> {
+    let mut q = QueryBuilder::<sqlx::MySql>::new(SELECT_ORDEN);
+    q.push(
+        " WHERE tipo = 'directo' AND id IN (SELECT orden_id FROM envios_envio \
+         WHERE orden_id IS NOT NULL AND cliente_id = ",
+    )
+    .push_bind(cliente_id)
+    .push(") ORDER BY id DESC LIMIT ")
+    .push_bind(limite)
+    .push(" OFFSET ")
+    .push_bind(desplazamiento);
+    let filas = q
+        .build_query_as::<FilaOrden>()
+        .fetch_all(&mut *conexion)
+        .await?;
+    let (total,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM envios_orden o JOIN envios_envio e ON e.orden_id = o.id \
+         WHERE o.tipo = 'directo' AND e.cliente_id = ?",
+    )
+    .bind(cliente_id)
+    .fetch_one(conexion)
+    .await?;
+    Ok((filas, u64::try_from(total).unwrap_or(0)))
+}
+
+/// Marca pagado un envío directo (pago simulado, PI-112): la orden y su envío.
+pub async fn marcar_directo_pagado(
+    conexion: &mut MySqlConnection,
+    orden_id: u64,
+    usuario: u64,
+) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE envios_orden SET pago_vuelta = 'simulado', actualizado_en = UTC_TIMESTAMP(3), \
+         actualizado_por = ? WHERE id = ?",
+    )
+    .bind(usuario)
+    .bind(orden_id)
+    .execute(&mut *conexion)
+    .await?;
+    sqlx::query(
+        "UPDATE envios_envio SET pagado = TRUE, actualizado_en = UTC_TIMESTAMP(3), \
+         actualizado_por = ? WHERE orden_id = ?",
+    )
+    .bind(usuario)
+    .bind(orden_id)
     .execute(conexion)
     .await?;
     Ok(())
