@@ -140,7 +140,7 @@ CREATE TABLE IF NOT EXISTS envios_evento (
     paquete_id                   BIGINT UNSIGNED NOT NULL,
     estado_codigo                VARCHAR(30) NOT NULL,
     momento                      DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    origen                       ENUM('app_repartidor','panel','punto_recogida','almacen','cinta','sistema') NOT NULL COMMENT 'Cinta transportadora (PI-23).',
+    origen                       ENUM('app_repartidor','panel','punto_recogida','almacen','cinta','sistema','cliente') NOT NULL COMMENT 'Cinta transportadora (PI-23).',
     usuario_id                   BIGINT UNSIGNED NULL,
     almacen_id                   BIGINT UNSIGNED NULL,
     punto_id                     BIGINT UNSIGNED NULL,

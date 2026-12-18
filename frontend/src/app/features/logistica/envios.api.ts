@@ -48,15 +48,18 @@ export function recorridoDeOrigen(origen: OrigenMercancia, aPunto = false): Reco
 }
 
 /**
- * A qué estados se puede pasar desde `desde`: el paso siguiente, la incidencia y, si la mercancía
- * no ha salido, la cancelación; desde una incidencia, a cualquier paso intermedio. Copia de
+ * A qué estados se puede pasar desde `desde`: el paso siguiente, la incidencia y la cancelación si
+ * aún cabe (antes de salir o, en una entrega, en reparto, RF-74); desde una incidencia, a cualquier paso intermedio. Copia de
  * `Recorrido::siguientes` del servidor, que es quien decide (409 si no lo admite). [PROVISIONAL · PI-120]
  */
 export function siguientesDe(recorrido: Recorrido, desde: EstadoOrden): EstadoOrden[] {
   const pasos = PASOS_RECORRIDO[recorrido];
   if (desde === 'cancelada' || desde === pasos[pasos.length - 1]) return [];
-  const cancelable = ['recibida', 'en_preparacion', 'recogida_pendiente', 'incidencia'].includes(desde)
-    && (desde === 'incidencia' || pasos.includes(desde));
+  // Como `Recorrido::cancelable`: antes de salir, en una incidencia y, en una entrega, también en
+  // tránsito o en reparto (RF-74: el paquete vuelve a la sede al terminar la ruta).
+  const antesDeSalir = ['recibida', 'en_preparacion', 'recogida_pendiente'].includes(desde) && pasos.includes(desde);
+  const enReparto = ['en_transito', 'en_reparto'].includes(desde) && pasos.includes('en_reparto');
+  const cancelable = desde === 'incidencia' || antesDeSalir || enReparto;
   const siguientes: EstadoOrden[] = desde === 'incidencia'
     ? pasos.slice(1, -1)
     : pasos.indexOf(desde) >= 0 && pasos.indexOf(desde) + 1 < pasos.length ? [pasos[pasos.indexOf(desde) + 1]] : [];
@@ -127,7 +130,24 @@ export interface OrdenFicha extends OrdenListado {
   siguientes: EstadoOrden[];
   /** Historial, del más antiguo al más reciente. */
   eventos: EventoOrden[];
+  /** Cuándo dejó Almacén preparados todos sus paquetes (RF-51, ADR-0023); nulo si falta alguno. */
+  preparada_en?: string | null;
 }
+
+/** POST /envios/mis-envios/{pedido_id}/cancelacion: el cliente cancela su envío (RF-74). [PROVISIONAL · PI-112] */
+export interface EnvioCancelado {
+  pedido_id: string;
+  pedido_codigo: string;
+  orden_codigo: string;
+  anterior: EstadoOrden;
+  /** Ya iba en la furgoneta: vuelve a la sede al terminar la ruta (RN-10). */
+  durante_reparto: boolean;
+}
+
+/** Estados en los que el cliente aún puede cancelar su envío (lo decide el servidor: 409 si no). */
+export const ESTADOS_CANCELABLES: readonly EstadoOrden[] = [
+  'recibida', 'en_preparacion', 'recogida_pendiente', 'en_transito', 'en_reparto', 'incidencia',
+];
 
 /** GET /envios/seguimiento/{numero_pedido}: solo código postal y localidad, nunca la dirección exacta. */
 export interface SeguimientoEnvio {
@@ -181,6 +201,19 @@ export class EnviosApi {
    */
   cambiarEstado(id: string, estado: EstadoOrden, nota: string | null): Observable<OrdenFicha> {
     return this.http.post<OrdenFicha>(apiUrl(this.config, `/envios/ordenes/${encodeURIComponent(id)}/estado`), { estado, nota });
+  }
+
+  /**
+   * Almacén deja preparados los paquetes de una orden en preparación (envios.ordenes_gestionar; RF-51,
+   * ADR-0023). La orden sigue «en preparación» hasta que el reparto la mete en una ruta.
+   */
+  marcarPreparada(id: string): Observable<OrdenFicha> {
+    return this.http.post<OrdenFicha>(apiUrl(this.config, `/envios/ordenes/${encodeURIComponent(id)}/preparada`), {});
+  }
+
+  /** El cliente cancela el envío de su pedido (envios.mis_envios_cancelar_devolver; RF-74). [PROVISIONAL · PI-112] */
+  cancelarMiEnvio(pedidoId: string, motivo: string | null): Observable<EnvioCancelado> {
+    return this.http.post<EnvioCancelado>(apiUrl(this.config, `/envios/mis-envios/${encodeURIComponent(pedidoId)}/cancelacion`), { motivo });
   }
 
   /** Público, sin sesión (RF-26, PI-71); el servidor limita las peticiones (429). */

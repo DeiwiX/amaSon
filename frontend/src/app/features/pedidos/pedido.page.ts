@@ -12,6 +12,7 @@ import { PackageService } from '../package/package.service';
 import { MarketplaceApi, MiCompra } from '../marketplace/marketplace.api';
 import { tm } from '../marketplace/marketplace.textos';
 import { ESTADO_ORDEN_TEXTOS } from '../logistica/logistica.textos';
+import { ESTADOS_CANCELABLES, EnviosApi } from '../logistica/envios.api';
 import { CANAL_LABELS, ESTADOS_EN_ORDEN, ESTADO_LABELS, EstadoPedido, PedidoFicha, PedidosApi, formatImporte } from './pedidos.api';
 
 /** Desde cada estado, a cuál se suele pasar después (botón principal de gestión). [PROVISIONAL · PI-12] */
@@ -55,12 +56,22 @@ export class PedidoPage {
   protected readonly tm = tm;
   protected readonly estadoOrden = ESTADO_ORDEN_TEXTOS;
   private readonly marketplace = inject(MarketplaceApi);
+  private readonly envios = inject(EnviosApi);
   protected readonly canBuy = this.auth.hasPermission('marketplace.comprar');
   /** La compra del Marketplace con su devolución, si este pedido es una (RF-73, RF-144). [PROVISIONAL · PI-112] */
   protected readonly compra = signal<MiCompra | null>(null);
   protected readonly motivoDevolucion = signal('');
   protected readonly devolucionError = signal<string | null>(null);
   protected readonly devolviendo = signal(false);
+  /** El cliente cancela el envío de su compra (RF-74, §7.3). [PROVISIONAL · PI-112] */
+  protected readonly puedeCancelarMio = this.auth.hasPermission('envios.mis_envios_cancelar_devolver');
+  protected readonly motivoCancelacion = signal('');
+  protected readonly cancelacionError = signal<string | null>(null);
+  protected readonly cancelandoMio = signal(false);
+  protected readonly cancelableMio = computed(() => {
+    const e = this.compra()?.estado_envio;
+    return this.puedeCancelarMio && !!e && ESTADOS_CANCELABLES.includes(e);
+  });
 
   protected readonly pedido = signal<PedidoFicha | null>(null);
   protected readonly error = signal<string | null>(null);
@@ -127,6 +138,25 @@ export class PedidoPage {
       error: (e) => {
         this.devolviendo.set(false);
         this.devolucionError.set(toApiError(e).title);
+      },
+    });
+  }
+
+  protected cancelarMio(): void {
+    const c = this.compra();
+    if (!c) return;
+    this.cancelandoMio.set(true);
+    this.cancelacionError.set(null);
+    this.envios.cancelarMiEnvio(c.pedido_id, this.motivoCancelacion().trim() || null).subscribe({
+      next: (r) => {
+        this.cancelandoMio.set(false);
+        this.motivoCancelacion.set('');
+        this.flash(tm(r.durante_reparto ? 'cancelacion.hecha_reparto' : 'cancelacion.hecha'));
+        this.load(this.id());
+      },
+      error: (e) => {
+        this.cancelandoMio.set(false);
+        this.cancelacionError.set(toApiError(e).title);
       },
     });
   }

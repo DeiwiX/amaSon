@@ -112,6 +112,27 @@ impl crate::servicio::ServicioReparto {
     }
 }
 
+impl crate::servicio::ServicioReparto {
+    /// Lo que hace el reparto al oír `envios.orden_preparada` (Almacén ha preparado una orden,
+    /// ADR-0023): si `hoy` ya está planificado, la mete en las rutas en marcha o deja una
+    /// decisión pendiente, igual que el simulador ([`insertar_orden`]). Si el día no está
+    /// planificado no hace nada: la orden entra en la planificación. Devuelve si cambió algo.
+    pub async fn atender_preparada(&self, orden_id: u64, hoy: NaiveDate) -> Resultado<bool> {
+        let mut tx = self.pool.begin().await?;
+        if !dia_planificado(&mut tx, hoy).await? {
+            return Ok(false);
+        }
+        let cambio = match insertar_orden(&mut tx, orden_id).await {
+            Ok(r) => r != crate::insercion::ResultadoInsercion::SinCambios,
+            // Ya no está para entrar en una ruta (cancelada, ya metida…): nada que hacer.
+            Err(ErrorNucleo::Conflicto(_)) => return Ok(false),
+            Err(e) => return Err(e),
+        };
+        tx.commit().await?;
+        Ok(cambio)
+    }
+}
+
 /// Mete una orden recién preparada en las rutas de hoy en marcha o deja una decisión pendiente
 /// (§2.4 del plan, RN-25, PI-108). Para el simulador.
 pub async fn insertar_orden(

@@ -696,6 +696,25 @@ pub async fn marcar_preparada(conexion: &mut MySqlConnection, orden_id: u64) -> 
     Ok(r.rows_affected())
 }
 
+/// Cuándo se prepararon en el almacén los paquetes de una orden (el último que se preparó); nulo
+/// si alguno sigue sin preparar o la orden no tiene paquetes.
+pub async fn preparada_en(
+    conexion: &mut MySqlConnection,
+    orden_id: u64,
+) -> Resultado<Option<DateTime<Utc>>> {
+    let fila: (i64, i64, Option<DateTime<Utc>>) = sqlx::query_as(
+        "SELECT COUNT(*), COUNT(p.preparado_en), MAX(p.preparado_en) \
+         FROM envios_paquete p JOIN envios_envio e ON e.id = p.envio_id WHERE e.orden_id = ?",
+    )
+    .bind(orden_id)
+    .fetch_one(conexion)
+    .await?;
+    Ok(match fila {
+        (total, preparados, momento) if total > 0 && total == preparados => momento,
+        _ => None,
+    })
+}
+
 /// Paquete preparado que espera ruta.
 #[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
 pub struct FilaPaqueteListo {

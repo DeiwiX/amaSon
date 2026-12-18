@@ -42,6 +42,20 @@
       </section>
 
       @if (compra(); as c) {
+        @if (cancelableMio()) {
+          <section class="card anim-fade-up" aria-labelledby="canc-h">
+            <h2 id="canc-h">{{ tm('cancelacion.titulo') }}</h2>
+            <p>{{ c.estado_envio === 'en_reparto' || c.estado_envio === 'en_transito' ? tm('cancelacion.en_reparto') : tm('cancelacion.ayuda') }}</p>
+            <div class="cancel">
+              <label class="field">{{ tm('cancelacion.motivo') }}
+                <input type="text" maxlength="255" [placeholder]="tm('cancelacion.motivo_ayuda')" [value]="motivoCancelacion()" (input)="motivoCancelacion.set($any($event.target).value)">
+              </label>
+              <button type="button" class="ghost danger" [disabled]="cancelandoMio()" (click)="cancelarMio()"><app-icon name="close" [size]="15" />{{ tm('cancelacion.pedir') }}</button>
+            </div>
+            <p class="note">{{ tm('cancelacion.provisional') }}</p>
+            @if (cancelacionError()) { <p class="error" role="alert">{{ cancelacionError() }}</p> }
+          </section>
+        }
         @if (c.devolucion_codigo || c.devolver_hasta) {
           <section class="card anim-fade-up" aria-labelledby="dev-h">
             <h2 id="dev-h">{{ tm('devolucion.titulo') }}</h2>
