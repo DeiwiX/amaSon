@@ -114,7 +114,10 @@ async fn limpiar(e: &Entorno) {
         ),
         ("DELETE FROM almacen_almacen WHERE codigo = ?", ALMACEN),
         ("DELETE FROM catalogo_articulo WHERE nombre LIKE ?", &patron),
-        ("DELETE FROM catalogo_tipo_impuesto WHERE codigo = ?", IMPUESTO),
+        (
+            "DELETE FROM catalogo_tipo_impuesto WHERE codigo = ?",
+            IMPUESTO,
+        ),
     ] {
         sqlx::query(sql)
             .bind(valor)
@@ -304,10 +307,17 @@ async fn rf05_crud_de_articulos_y_problemas_rfc9457() {
                 Some(campo),
             );
         }
-        let r = e.pedir(Method::POST, ARTICULOS, Some(&raiz), Some(datos)).await;
+        let r = e
+            .pedir(Method::POST, ARTICULOS, Some(&raiz), Some(datos))
+            .await;
         problema(&r, StatusCode::CONFLICT, "conflicto", None);
         let r = e
-            .pedir(Method::POST, &format!("{ficha}/eliminar"), Some(&raiz), None)
+            .pedir(
+                Method::POST,
+                &format!("{ficha}/eliminar"),
+                Some(&raiz),
+                None,
+            )
             .await;
         problema(&r, StatusCode::CONFLICT, "conflicto", None);
         pedir(
@@ -319,7 +329,15 @@ async fn rf05_crud_de_articulos_y_problemas_rfc9457() {
             StatusCode::NO_CONTENT,
         )
         .await;
-        pedir(e, Method::DELETE, &ficha, &raiz, None, StatusCode::NO_CONTENT).await;
+        pedir(
+            e,
+            Method::DELETE,
+            &ficha,
+            &raiz,
+            None,
+            StatusCode::NO_CONTENT,
+        )
+        .await;
         let baja = pedir(e, Method::GET, &ficha, &raiz, None, StatusCode::OK).await;
         assert_eq!(baja["estado"], "baja");
         assert_eq!(baja["precio_venta"], importe(1700));
@@ -334,7 +352,15 @@ async fn rf05_crud_de_articulos_y_problemas_rfc9457() {
         .await;
         let alta = pedir(e, Method::GET, &ficha, &raiz, None, StatusCode::OK).await;
         assert_eq!(alta["estado"], "alta");
-        pedir(e, Method::DELETE, &ficha, &raiz, None, StatusCode::NO_CONTENT).await;
+        pedir(
+            e,
+            Method::DELETE,
+            &ficha,
+            &raiz,
+            None,
+            StatusCode::NO_CONTENT,
+        )
+        .await;
         pedir(
             e,
             Method::POST,
@@ -388,7 +414,15 @@ async fn rf114_todos_los_filtros_de_catalogo_se_combinan_y_paginan() {
                 .await;
             }
             if sufijo == "filtro-baja" {
-                pedir(e, Method::DELETE, &ficha, &raiz, None, StatusCode::NO_CONTENT).await;
+                pedir(
+                    e,
+                    Method::DELETE,
+                    &ficha,
+                    &raiz,
+                    None,
+                    StatusCode::NO_CONTENT,
+                )
+                .await;
             }
             if matches!(sufijo, "filtro-a" | "filtro-b") {
                 esperados.push(ficha.rsplit('/').next().expect("id").to_owned());
@@ -460,10 +494,20 @@ async fn pi104_alta_consulta_y_cambio_de_vigencia_del_impuesto() {
         )
         .await;
         let id_impuesto = id(&alta);
-        let r = e.pedir(Method::POST, IMPUESTOS, Some(&contabilidad), Some(datos)).await;
+        let r = e
+            .pedir(Method::POST, IMPUESTOS, Some(&contabilidad), Some(datos))
+            .await;
         problema(&r, StatusCode::CONFLICT, "conflicto", None);
         let vigentes = format!("{IMPUESTOS}?vigentes=true");
-        let lista = pedir(e, Method::GET, &vigentes, &contabilidad, None, StatusCode::OK).await;
+        let lista = pedir(
+            e,
+            Method::GET,
+            &vigentes,
+            &contabilidad,
+            None,
+            StatusCode::OK,
+        )
+        .await;
         let creado = lista
             .as_array()
             .expect("tipos vigentes")
@@ -483,7 +527,15 @@ async fn pi104_alta_consulta_y_cambio_de_vigencia_del_impuesto() {
             StatusCode::NO_CONTENT,
         )
         .await;
-        let lista = pedir(e, Method::GET, IMPUESTOS, &contabilidad, None, StatusCode::OK).await;
+        let lista = pedir(
+            e,
+            Method::GET,
+            IMPUESTOS,
+            &contabilidad,
+            None,
+            StatusCode::OK,
+        )
+        .await;
         let cerrado = lista
             .as_array()
             .expect("todos los tipos")
@@ -494,7 +546,15 @@ async fn pi104_alta_consulta_y_cambio_de_vigencia_del_impuesto() {
         assert_eq!(cerrado["porcentaje"], 5.5);
         assert_eq!(cerrado["vigente_hasta"], "2020-12-31");
         assert_eq!(cerrado["vigente"], false);
-        let lista = pedir(e, Method::GET, &vigentes, &contabilidad, None, StatusCode::OK).await;
+        let lista = pedir(
+            e,
+            Method::GET,
+            &vigentes,
+            &contabilidad,
+            None,
+            StatusCode::OK,
+        )
+        .await;
         assert!(
             lista
                 .as_array()
@@ -555,7 +615,11 @@ async fn rnf05_compras_edita_y_ventas_y_almacen_solo_consultan() {
             (Method::DELETE, ficha.as_str(), None),
             (Method::POST, reactivar.as_str(), None),
             (Method::POST, eliminar.as_str(), None),
-            (Method::POST, proveedores.as_str(), Some(vinculo(&proveedor))),
+            (
+                Method::POST,
+                proveedores.as_str(),
+                Some(vinculo(&proveedor)),
+            ),
             (
                 Method::PATCH,
                 relacion.as_str(),
@@ -567,7 +631,15 @@ async fn rnf05_compras_edita_y_ventas_y_almacen_solo_consultan() {
             let r = e.pedir(metodo, ruta, Some(&almacen), cuerpo).await;
             problema(&r, StatusCode::FORBIDDEN, "prohibido", None);
         }
-        pedir(e, Method::PATCH, &ficha, &compras, Some(cambio), StatusCode::NO_CONTENT).await;
+        pedir(
+            e,
+            Method::PATCH,
+            &ficha,
+            &compras,
+            Some(cambio),
+            StatusCode::NO_CONTENT,
+        )
+        .await;
         pedir(
             e,
             Method::PATCH,
@@ -577,13 +649,53 @@ async fn rnf05_compras_edita_y_ventas_y_almacen_solo_consultan() {
             StatusCode::NO_CONTENT,
         )
         .await;
-        pedir(e, Method::DELETE, &relacion, &compras, None, StatusCode::NO_CONTENT).await;
-        pedir(e, Method::DELETE, &ficha, &compras, None, StatusCode::NO_CONTENT).await;
-        pedir(e, Method::POST, &reactivar, &compras, None, StatusCode::NO_CONTENT).await;
-        pedir(e, Method::DELETE, &ficha, &compras, None, StatusCode::NO_CONTENT).await;
+        pedir(
+            e,
+            Method::DELETE,
+            &relacion,
+            &compras,
+            None,
+            StatusCode::NO_CONTENT,
+        )
+        .await;
+        pedir(
+            e,
+            Method::DELETE,
+            &ficha,
+            &compras,
+            None,
+            StatusCode::NO_CONTENT,
+        )
+        .await;
+        pedir(
+            e,
+            Method::POST,
+            &reactivar,
+            &compras,
+            None,
+            StatusCode::NO_CONTENT,
+        )
+        .await;
+        pedir(
+            e,
+            Method::DELETE,
+            &ficha,
+            &compras,
+            None,
+            StatusCode::NO_CONTENT,
+        )
+        .await;
         let r = e.pedir(Method::POST, &eliminar, Some(&compras), None).await;
         problema(&r, StatusCode::FORBIDDEN, "prohibido", None);
-        pedir(e, Method::POST, &eliminar, &admin, None, StatusCode::NO_CONTENT).await;
+        pedir(
+            e,
+            Method::POST,
+            &eliminar,
+            &admin,
+            None,
+            StatusCode::NO_CONTENT,
+        )
+        .await;
     })
     .await;
 }
@@ -635,11 +747,23 @@ async fn p07_solo_los_roles_autorizados_gestionan_impuestos() {
         let datos = impuesto(e);
         acceso_denegado(e, Method::POST, IMPUESTOS, &compras, Some(datos.clone())).await;
         let r = e
-            .pedir(Method::POST, IMPUESTOS, Some(&jefe_alm), Some(datos.clone()))
+            .pedir(
+                Method::POST,
+                IMPUESTOS,
+                Some(&jefe_alm),
+                Some(datos.clone()),
+            )
             .await;
         problema(&r, StatusCode::FORBIDDEN, "prohibido", None);
-        let alta =
-            pedir(e, Method::POST, IMPUESTOS, &admin, Some(datos), StatusCode::CREATED).await;
+        let alta = pedir(
+            e,
+            Method::POST,
+            IMPUESTOS,
+            &admin,
+            Some(datos),
+            StatusCode::CREATED,
+        )
+        .await;
         let ficha = format!("{IMPUESTOS}/{}", id(&alta));
         let cambio = json!({ "nombre": "Tipo ficticio revisado" });
         acceso_denegado(e, Method::PATCH, &ficha, &compras, Some(cambio.clone())).await;
@@ -647,7 +771,15 @@ async fn p07_solo_los_roles_autorizados_gestionan_impuestos() {
             .pedir(Method::PATCH, &ficha, Some(&jefe_alm), Some(cambio.clone()))
             .await;
         problema(&r, StatusCode::FORBIDDEN, "prohibido", None);
-        pedir(e, Method::PATCH, &ficha, &jefe_cont, Some(cambio), StatusCode::NO_CONTENT).await;
+        pedir(
+            e,
+            Method::PATCH,
+            &ficha,
+            &jefe_cont,
+            Some(cambio),
+            StatusCode::NO_CONTENT,
+        )
+        .await;
         pedir(
             e,
             Method::PATCH,
@@ -719,9 +851,22 @@ async fn rnf08_eliminar_un_articulo_de_un_pedido_devuelve_conflicto() {
             StatusCode::CREATED,
         )
         .await;
-        pedir(e, Method::DELETE, &ficha, &raiz, None, StatusCode::NO_CONTENT).await;
+        pedir(
+            e,
+            Method::DELETE,
+            &ficha,
+            &raiz,
+            None,
+            StatusCode::NO_CONTENT,
+        )
+        .await;
         let r = e
-            .pedir(Method::POST, &format!("{ficha}/eliminar"), Some(&raiz), None)
+            .pedir(
+                Method::POST,
+                &format!("{ficha}/eliminar"),
+                Some(&raiz),
+                None,
+            )
             .await;
         problema(&r, StatusCode::CONFLICT, "conflicto", None);
         let baja = pedir(e, Method::GET, &ficha, &raiz, None, StatusCode::OK).await;

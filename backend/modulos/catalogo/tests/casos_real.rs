@@ -128,12 +128,21 @@ async fn limpiar(pool: &MySqlPool) {
              WHERE a.codigo = ?",
             CODIGO_ALMACEN,
         ),
-        ("DELETE FROM almacen_almacen WHERE codigo = ?", CODIGO_ALMACEN),
+        (
+            "DELETE FROM almacen_almacen WHERE codigo = ?",
+            CODIGO_ALMACEN,
+        ),
         ("DELETE FROM catalogo_articulo WHERE nombre LIKE ?", &patron),
-        ("DELETE FROM catalogo_tipo_impuesto WHERE codigo = ?", IMPUESTO),
+        (
+            "DELETE FROM catalogo_tipo_impuesto WHERE codigo = ?",
+            IMPUESTO,
+        ),
         ("DELETE FROM terceros_cliente WHERE email LIKE ?", &patron),
         ("DELETE FROM terceros_proveedor WHERE email LIKE ?", &patron),
-        ("DELETE FROM terceros_direccion WHERE linea1 LIKE ?", &patron),
+        (
+            "DELETE FROM terceros_direccion WHERE linea1 LIKE ?",
+            &patron,
+        ),
         ("DELETE FROM ident_usuario WHERE login = ?", LOGIN),
     ] {
         sqlx::query(sql)
@@ -304,7 +313,8 @@ async fn pi104_la_bd_protege_un_impuesto_usado_por_un_articulo() {
                     codigo: IMPUESTO,
                     nombre: "Tipo ficticio de catálogo",
                     porcentaje: 7.5,
-                    vigente_desde: chrono::NaiveDate::from_ymd_opt(2020, 1, 1).unwrap(),
+                    vigente_desde: chrono::NaiveDate::from_ymd_opt(2020, 1, 1)
+                        .expect("fecha válida"),
                     vigente_hasta: None,
                 },
             )
@@ -312,7 +322,9 @@ async fn pi104_la_bd_protege_un_impuesto_usado_por_un_articulo() {
             .expect("alta del impuesto");
         let mut datos = articulo("prueba-catalogo-repo-con-impuesto", 1200);
         datos.impuesto = IMPUESTO;
-        s.crear_articulo(actor, &datos).await.expect("alta del artículo");
+        s.crear_articulo(actor, &datos)
+            .await
+            .expect("alta del artículo");
 
         // El esquema de catálogo aplica la restricción al borrar un tipo de impuesto.
         let mut tx = pool.begin().await.expect("transacción");
@@ -335,7 +347,10 @@ async fn rf05_el_articulo_conserva_los_cambios_al_darlo_de_baja_y_reactivarlo() 
     probar(async |pool, actor| {
         let s = ServicioCatalogo::new(pool.clone());
         let id = crear(&s, actor, "ciclo", 1250).await;
-        let inicial = s.consultar_articulo(actor, id).await.expect("ficha inicial");
+        let inicial = s
+            .consultar_articulo(actor, id)
+            .await
+            .expect("ficha inicial");
         assert_eq!(inicial.estado, "alta");
         assert_eq!(inicial.precio_venta_cent, 1250);
         s.modificar_articulo(
@@ -351,12 +366,18 @@ async fn rf05_el_articulo_conserva_los_cambios_al_darlo_de_baja_y_reactivarlo() 
         s.dar_de_baja_articulo(actor, id, Some("Fin de temporada"))
             .await
             .expect("baja");
-        let baja = s.consultar_articulo(actor, id).await.expect("ficha de baja");
+        let baja = s
+            .consultar_articulo(actor, id)
+            .await
+            .expect("ficha de baja");
         assert_eq!(baja.estado, "baja");
         assert_eq!(baja.precio_venta_cent, 1675);
         assert_eq!(baja.motivo_baja.as_deref(), Some("Fin de temporada"));
         s.reactivar_articulo(actor, id).await.expect("reactivación");
-        let alta = s.consultar_articulo(actor, id).await.expect("ficha reactivada");
+        let alta = s
+            .consultar_articulo(actor, id)
+            .await
+            .expect("ficha reactivada");
         assert_eq!(alta.estado, "alta");
         assert_eq!(alta.codigo, inicial.codigo);
         assert_eq!(alta.precio_venta_cent, 1675);
@@ -386,7 +407,9 @@ async fn rf114_combina_texto_estado_rango_y_proveedor() {
         for id in [correcto, barato, caro, baja, otro_nombre] {
             vincular(&s, actor, id, p, None).await;
         }
-        s.dar_de_baja_articulo(actor, baja, None).await.expect("baja");
+        s.dar_de_baja_articulo(actor, baja, None)
+            .await
+            .expect("baja");
         let pagina = s
             .listar_articulos(
                 actor,
@@ -546,7 +569,10 @@ async fn rn22_el_pedido_conserva_el_precio_y_el_impuesto_copiados() {
             )
             .await
             .expect("alta del pedido");
-        let antes = pedidos.consultar_pedido(actor, pedido).await.expect("pedido");
+        let antes = pedidos
+            .consultar_pedido(actor, pedido)
+            .await
+            .expect("pedido");
         assert_eq!(antes.lineas.len(), 1);
         assert_eq!(antes.lineas[0].articulo_id, id);
         assert_eq!(antes.lineas[0].precio_unitario_cent, 1250);
@@ -569,7 +595,10 @@ async fn rn22_el_pedido_conserva_el_precio_y_el_impuesto_copiados() {
             .expect("artículo actualizado");
         assert_eq!(actual.precio_venta_cent, 2500);
         assert_eq!(actual.impuesto, "IVA10");
-        let despues = pedidos.consultar_pedido(actor, pedido).await.expect("pedido");
+        let despues = pedidos
+            .consultar_pedido(actor, pedido)
+            .await
+            .expect("pedido");
         assert_eq!(despues.lineas, antes.lineas);
     })
     .await;
@@ -624,7 +653,10 @@ async fn rf113_almacen_y_compras_usan_los_datos_del_catalogo() {
             )
             .await
             .expect("alta del pedido de compra");
-        let ficha = compras.consultar_pedido(actor, pedido).await.expect("compra");
+        let ficha = compras
+            .consultar_pedido(actor, pedido)
+            .await
+            .expect("compra");
         assert_eq!(ficha.lineas.len(), 1);
         let linea = &ficha.lineas[0];
         assert_eq!(linea.articulo_id, id);
@@ -648,7 +680,10 @@ async fn rnf08_no_se_elimina_un_articulo_con_movimientos() {
             s.eliminar_articulo(actor, id).await,
             Err(ErrorNucleo::Conflicto(_))
         ));
-        let ficha = s.consultar_articulo(actor, id).await.expect("ficha conservada");
+        let ficha = s
+            .consultar_articulo(actor, id)
+            .await
+            .expect("ficha conservada");
         assert_eq!(ficha.estado, "baja");
     })
     .await;
