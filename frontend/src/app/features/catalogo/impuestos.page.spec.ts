@@ -92,7 +92,7 @@ describe('ImpuestosPage (QA)', () => {
     expect(el.textContent).toContain('Solo Administración y Contabilidad');
   });
 
-  it('da de alta un tipo y avisa si el código ya existe', async () => {
+  it('PI-104: da de alta un tipo y avisa si el código ya existe (T-CAT-H04)', async () => {
     const el = await abrir('ernesto.cazzo@amason.es');
     boton(el, 'Nuevo tipo').click();
     await estable();
@@ -118,7 +118,7 @@ describe('ImpuestosPage (QA)', () => {
     expect(fila(el, 'IVA5')?.textContent).toContain('5,5 %');
   });
 
-  it('modificar no envía código ni porcentaje, y «Cerrar hoy» cierra la vigencia', async () => {
+  it('PI-104: modifica el nombre y cierra la vigencia (T-CAT-H04)', async () => {
     const backend = TestBed.inject(MockBackend);
     const espia = vi.spyOn(backend.impuestos, 'handle');
     const el = await abrir('ernesto.cazzo@amason.es');
@@ -139,6 +139,38 @@ describe('ImpuestosPage (QA)', () => {
     const [a, m, d] = hoyIso().split('-');
     expect(fila(el, 'IVA4').textContent).toContain(`${d}/${m}/${a}`);
     expect(() => boton(el, 'Cerrar hoy', fila(el, 'IVA4'))).toThrow();
+  });
+
+  it('PI-104: conserva un tipo en uso al cerrar su vigencia (T-CAT-H04)', async () => {
+    const backend = TestBed.inject(MockBackend);
+    // Los artículos simulados usan IVA_GENERAL. Se da de alta ese tipo en el mismo backend.
+    const codigo = 'IVA_GENERAL';
+    const tipo = backend.impuestos.handle(
+      'POST',
+      '/catalogo/impuestos',
+      new URLSearchParams(),
+      { codigo, nombre: 'IVA general ficticio', porcentaje: 21, vigente_desde: '2020-01-01' },
+      ['catalogo.impuestos_gestionar'],
+    );
+    expect(tipo?.status).toBe(201);
+    const catalogo = backend.pedidos.handle(
+      'GET', '/catalogo/articulos', new URLSearchParams(), null, ['catalogo.articulos_ver'], '2',
+    );
+    expect(catalogo?.body).toMatchObject({
+      datos: expect.arrayContaining([expect.objectContaining({ impuesto: codigo })]),
+    });
+
+    const peticiones = vi.spyOn(backend.impuestos, 'handle');
+    const el = await abrir(MOCK_USERS[1].email);
+    const acciones = () => [...fila(el, codigo).querySelectorAll('button')]
+      .map((b) => b.textContent).join(' ');
+    expect(acciones()).not.toMatch(/borrar|eliminar/i);
+    boton(el, 'Cerrar hoy', fila(el, codigo)).click();
+    await estable();
+    expect(fila(el, codigo).textContent).toContain('IVA general ficticio');
+    expect(fila(el, codigo).textContent).toContain(fechaCorta(hoyIso()));
+    expect(acciones()).not.toMatch(/borrar|eliminar/i);
+    expect(peticiones.mock.calls.some(([metodo]) => metodo === 'DELETE')).toBe(false);
   });
 
   it('el simulado rechaza un PATCH vacío y un porcentaje con tres decimales', () => {
