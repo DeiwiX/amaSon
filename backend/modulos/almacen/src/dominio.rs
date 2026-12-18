@@ -236,19 +236,23 @@ pub fn bajo_minimo(existencias: u32, umbral: u32) -> bool {
 mod pruebas {
     use super::*;
 
+    // T-ALM-A01
     #[test]
-    fn la_variacion_lleva_el_signo_del_tipo() {
+    fn pi22_la_variacion_lleva_el_signo_del_tipo() {
         assert_eq!(variacion(TipoMovimiento::Entrada, 5, 0).ok(), Some(5));
         assert_eq!(variacion(TipoMovimiento::Devolucion, 2, 1).ok(), Some(2));
         assert_eq!(variacion(TipoMovimiento::Salida, 3, 10).ok(), Some(-3));
         assert_eq!(variacion(TipoMovimiento::Merma, 1, 1).ok(), Some(-1));
         assert_eq!(variacion(TipoMovimiento::Ajuste, -4, 4).ok(), Some(-4));
+        assert_eq!(variacion(TipoMovimiento::Ajuste, 4, 4).ok(), Some(4));
+        assert_eq!(variacion(TipoMovimiento::Inventario, 12, 10).ok(), Some(2));
         assert_eq!(variacion(TipoMovimiento::Inventario, 7, 10).ok(), Some(-3));
         assert_eq!(variacion(TipoMovimiento::Inventario, 10, 10).ok(), Some(0));
     }
 
+    // T-ALM-A02
     #[test]
-    fn no_hay_cantidades_imposibles_ni_existencias_negativas() {
+    fn rf31_no_hay_cantidades_imposibles_ni_existencias_negativas() {
         assert!(variacion(TipoMovimiento::Entrada, 0, 0).is_err());
         assert!(variacion(TipoMovimiento::Salida, -3, 10).is_err());
         assert!(variacion(TipoMovimiento::Ajuste, 0, 10).is_err());
@@ -264,10 +268,13 @@ mod pruebas {
         ));
     }
 
+    // T-ALM-A03
     #[test]
-    fn umbral_propio_o_general() {
+    fn rf117_umbral_propio_o_general() {
         assert_eq!(umbral(Some(5), 50), 5);
         assert_eq!(umbral(None, 50), 50);
+        assert_eq!(umbral(None, 8), 8);
+        assert_eq!(umbral(Some(0), 50), 0);
         assert!(bajo_minimo(49, 50));
         assert!(!bajo_minimo(50, 50));
         assert!(!bajo_minimo(0, 0));
