@@ -2,7 +2,7 @@
 id: logistica.ordenes-de-envio
 titulo: Gestionar las órdenes de envío del Marketplace
 roles: [Logística, Almacén, Jefe de departamento, Administración]
-requisitos: [RF-143, RF-144, RF-73, RF-75, RN-07, RN-08, RNF-01, RNF-05, RN-22]
+requisitos: [RF-143, RF-144, RF-73, RF-75, RF-51, RF-37, RN-07, RN-08, RNF-01, RNF-05, RN-22]
 pi_abiertos: [PI-112, PI-119, PI-120, PI-122]
 pantallas: [ordenes, orden]
 estado: provisional
@@ -67,6 +67,20 @@ escribas la dirección a mano (RNF-05).
    primero en el historial.
 
    ![Cambio de estado guardado](../capturas/logistica/04-cambio-guardado.jpg)
+
+### Dejar preparados los paquetes en el almacén (RF-51, ADR-0023)
+
+Una orden que sale de un almacén de amaSón se queda «En preparación» mientras Almacén la prepara.
+Cuando los paquetes estén listos para salir:
+
+9. Abre la ficha de la orden. En el recuadro **«Preparación en el almacén»** pulsa **«Marcar los
+   paquetes como preparados»**.
+10. Verás «Paquetes preparados. Entrarán en la próxima ruta de reparto.» y, en el recuadro, la fecha
+    y la hora en que se prepararon. La orden **sigue «En preparación»**: pasa a «En transporte» sola
+    cuando el reparto la mete en una ruta. Si el día ya está planificado, entra en las rutas que ya
+    están en marcha o deja una decisión pendiente a Logística.
+
+> Capturas pendientes de este apartado (se harán con datos ficticios en la próxima ronda del manual).
 
 ### Las etapas **[PROVISIONAL · PI-120]**
 

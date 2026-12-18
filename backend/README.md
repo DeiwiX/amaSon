@@ -9,7 +9,15 @@ sus tablas y sus casos de uso: inicio, renovación y cierre de sesión, bloqueo 
 listado, modificación, baja, reactivación y eliminación definitiva de usuarios, asignación de
 roles con fecha de fin, creación de roles, concesión y retirada de permisos, contraseñas, permisos
 por rol y departamento (ADR-0011) y los permisos vigentes de quien ha entrado en `GET /ident/sesion`, consulta de la auditoría por departamento y parámetros del
-sistema (`nucleo::parametros`), todo con auditoría. Las lecturas denegadas (403) de cualquier módulo las apunta la capa
+sistema (`nucleo::parametros`), todo con auditoría. Una cuenta solo puede estar abierta en un equipo a la vez (RF-151): el
+segundo inicio de sesión responde 409 `sesion_en_uso` mientras la otra sesión se haya usado en los últimos
+`ident.sesion_minutos_inactividad` minutos (5 por defecto; las más viejas se cierran y se entra). La regla la enciende el
+servidor al arrancar (`ident::servicio::encender_sesion_unica`), se apaga con el parámetro `ident.sesion_unica` y no
+afecta a SFTP, POP3, IMAP ni SMTP (`iniciar_sesion_protocolo`); las pruebas trabajan sin ella salvo `qa_sesion_unica_real.rs`.
+«Mantener la sesión iniciada» (RF-152): `POST /ident/sesion` admite `mantener` (en web, sin él la cookie no lleva
+`Max-Age` y dura 8 h; con él, 30 días) y `equipo` (identificador al azar del equipo; se guarda su huella en
+`ident_sesion.equipo_hash` y, al volver a entrar desde el mismo equipo, la sesión anterior se sustituye en vez de dar 409).
+Ojo con `tools/poblar_modulos.py` y `tools/qa_rendimiento.py`: si la cuenta que usan está abierta en la app, reciben 409. Las lecturas denegadas (403) de cualquier módulo las apunta la capa
 `crates/api/src/denegados.rs` **[PROPUESTA]**. Sus rutas HTTP
 (`/api/v1/ident/...`, en `crates/api/src/ident.rs` y `crates/api/src/ident/`) son una propuesta pendiente de acordar con API y
 frontend (ADR-0010); el contrato está en `openapi/openapi.json`. Las tablas salen del modelo de datos
@@ -338,7 +346,13 @@ mientras la mercancía no ha salido. Las **devoluciones** son órdenes de tipo `
 `recogida_pendiente` → `recogida` → `en_transito` → `en_centro` → `devuelta` (RN-07, RN-08), con el
 envío de vuelta marcado como pagado sin cobro real (`pago_vuelta = simulado`, RN-03, RF-57, PI-112).
 Logística las gestiona en `/api/v1/envios/ordenes` (filtro por tipo y estado, búsqueda, ficha con
-`recogidas`, `siguientes` e historial, y `POST …/{id}/estado`); cada cambio queda en el historial y
+`recogidas`, `siguientes`, `preparada_en` e historial, y `POST …/{id}/estado`); Almacén deja listos
+los paquetes de una orden en preparación con `POST …/{id}/preparada` (RF-51, ADR-0023: la orden
+sigue en preparación y, si el día ya está planificado, el servidor la mete en las rutas en marcha
+al oír `envios.orden_preparada`), y el cliente cancela su propio envío, también en reparto, con
+`POST /api/v1/envios/mis-envios/{pedido_id}/cancelacion` (`envios.mis_envios_cancelar_devolver`,
+RF-74, origen `cliente` en el historial, **[PROVISIONAL · PI-112]**: sin coste ni reembolso
+automático); cada cambio queda en el historial y
 la auditoría y deja un aviso en `envios_aviso` (bandeja de salida) que el servidor manda por HTTP
 firmado al Marketplace (ADR-0018, variables `AMASON_AVISOS_LOGISTICA_*`). `envios` ya no avisa al
 comprador: lo hace el Marketplace. Cualquiera con el número de pedido ve la entrega en
@@ -349,7 +363,7 @@ envío (`envios_envio`, código de seguimiento = número de la orden, PI-14) y s
 más que el mayor (RN-01). El peso lo da el Marketplace con el de los artículos; sin él, cada unidad
 pesa lo del parámetro `envios.peso_defecto_g` (1000). Envío y paquetes siguen a la orden en cada
 cambio y cada paquete apunta su evento de trazabilidad (`envios_evento`, RF-25); el historial de la
-orden guarda quién lo provocó (`origen`: panel, app del repartidor o sistema). Una entrega se puede
+orden guarda quién lo provocó (`origen`: panel, app del repartidor, sistema, punto de recogida o cliente). Una entrega se puede
 cancelar también en tránsito o en reparto (RF-74, RN-10): queda en `envios_cancelacion` con
 `durante_reparto`, y la API publica el suceso `envios.orden_cancelada` en el bus para que el
 reparto anule la parada y avise al repartidor (RF-55). Para el reparto automático y el simulador

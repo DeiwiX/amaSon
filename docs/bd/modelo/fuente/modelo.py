@@ -698,7 +698,7 @@ tabla("envios", "envios_evento", "Trazabilidad: cada lectura de QR o cambio de e
       ["paquete_id ID fk=envios_paquete",
        "estado_codigo VARCHAR(30) fk=envios_estado",
        "momento FECHAHORA def=CURRENT_TIMESTAMP(3)",
-       "origen ENUM('app_repartidor','panel','punto_recogida','almacen','cinta','sistema') // Cinta transportadora (PI-23).",
+       "origen ENUM('app_repartidor','panel','punto_recogida','almacen','cinta','sistema','cliente') // Cinta transportadora (PI-23).",
        "usuario_id ID? fk=ident_usuario",
        "almacen_id ID? fk=almacen_almacen",
        "punto_id ID? fk=puntos_punto",

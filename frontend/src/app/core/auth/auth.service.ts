@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Observable, catchError, forkJoin, map, of, switchMap, tap } from 'rxjs';
 import { API_CONFIG, apiUrl } from '../api/api-config';
-import { SESION_POR_TOKEN, borrarToken, guardarToken } from '../api/servidor-conectado';
+import { SESION_POR_TOKEN, borrarToken, guardarToken, idEquipo } from '../api/servidor-conectado';
 import { LoginRequest, User } from './auth.models';
 import { InfoModulo, PeticionSesion, RespuestaSesion, RespuestaSesionActual } from './ident.models';
 import { PERMISOS_POR_ROL, TODOS_LOS_PERMISOS } from './matriz-permisos';
@@ -48,10 +48,12 @@ export class AuthService {
       correo: request.email.trim(),
       contrasena: request.password,
       tipo: this.porToken ? 'aplicacion' : 'web',
+      mantener: request.keep ?? false,
+      equipo: idEquipo(),
     };
     return this.http.post<RespuestaSesion>(apiUrl(this.config, '/ident/sesion'), body).pipe(
       tap((r) => {
-        if (this.porToken) guardarToken(r.token);
+        if (this.porToken) guardarToken(r.token, request.keep ?? false);
       }),
       // Si al arrancar no se pudieron leer los módulos (servidor aún sin levantar), se piden ahora.
       switchMap((r) => (this.modules() === null ? this.loadModules() : of(null)).pipe(map(() => r))),

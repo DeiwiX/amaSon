@@ -13,6 +13,8 @@ export const TEXTOS_ACCESO = {
   'acceso.cerrar': 'Cerrar',
   'acceso.volver': 'Volver',
   'acceso.volver_ayuda': 'Volver a la pantalla anterior',
+  'acceso.mantener': 'Mantener la sesión iniciada',
+  'acceso.mantener_ayuda': 'Si no lo marcas, al cerrar la aplicación tendrás que volver a entrar. No lo marques en un equipo compartido.',
   'acceso.alta_explicacion': 'Pide el alta y administración te dará tu cuenta de cliente.',
 } as const;
 

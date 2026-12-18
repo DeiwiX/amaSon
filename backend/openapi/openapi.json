@@ -10572,6 +10572,106 @@
         ]
       }
     },
+    "/api/v1/envios/mis-envios/{pedido_id}/cancelacion": {
+      "post": {
+        "tags": [
+          "envios"
+        ],
+        "summary": "El cliente cancela el envío de un pedido suyo, también durante el reparto (permiso\n`envios.mis_envios_cancelar_devolver`; RF-74, §7.3, RN-10) **[PROVISIONAL · PI-112]**. Se\navisa al repartidor si ya iba en reparto (RF-55) y al comprador por el Marketplace (PI-122).\nNo devuelve el dinero por sí sola: el reembolso lo tramita Contabilidad.",
+        "operationId": "cancelar_mi_envio",
+        "parameters": [
+          {
+            "name": "pedido_id",
+            "in": "path",
+            "description": "Pedido cuyo envío se cancela",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionCancelacion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Envío cancelado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvioCanceladoApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El pedido no tiene envío o no es tuyo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya no se puede cancelar (entregado, cancelado…)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Motivo demasiado largo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/envios/ordenes": {
       "get": {
         "tags": [
@@ -10862,6 +10962,86 @@
           },
           "422": {
             "description": "Estado inexistente o falta la nota de una incidencia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/envios/ordenes/{id}/preparada": {
+      "post": {
+        "tags": [
+          "envios"
+        ],
+        "summary": "Almacén deja preparados los paquetes de una orden en preparación (permiso\n`envios.ordenes_gestionar`; RF-51, ADR-0023). La orden sigue «en preparación» hasta que el\nreparto la mete en una ruta; si el día ya está planificado, se intenta meter en las rutas en\nmarcha. Devuelve la ficha con `preparada_en`.",
+        "operationId": "marcar_orden_preparada",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la orden",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paquetes preparados; ficha actualizada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FichaOrdenApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "La orden no existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "La orden no está en preparación o ya estaba preparada",
             "content": {
               "application/json": {
                 "schema": {
@@ -16813,7 +16993,7 @@
           "ident"
         ],
         "summary": "Inicia sesión con correo y contraseña.",
-        "description": "La respuesta de error es siempre la misma, exista o no la cuenta y esté o no bloqueada. Tras\ncinco fallos seguidos la cuenta se bloquea quince minutos.",
+        "description": "La respuesta de error es siempre la misma, exista o no la cuenta y esté o no bloqueada. Tras\ncinco fallos seguidos la cuenta se bloquea quince minutos.\n\nUna cuenta solo puede estar abierta en un equipo a la vez (parámetro `ident.sesion_unica`): con\nla contraseña correcta, si la cuenta tiene otra sesión usada en los últimos minutos\n(`ident.sesion_minutos_inactividad`, 5 por defecto), responde 409 con el código\n`sesion_en_uso`. Las sesiones que llevan más tiempo sin usarse se cierran y se entra.",
         "operationId": "iniciar_sesion",
         "requestBody": {
           "content": {
@@ -16838,6 +17018,16 @@
           },
           "401": {
             "description": "Correo o contraseña incorrectos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "La cuenta ya está abierta en otro equipo (código `sesion_en_uso`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -29821,6 +30011,38 @@
           }
         }
       },
+      "EnvioCanceladoApi": {
+        "type": "object",
+        "description": "Envío cancelado por su cliente.",
+        "required": [
+          "pedido_id",
+          "pedido_codigo",
+          "orden_codigo",
+          "anterior",
+          "durante_reparto"
+        ],
+        "properties": {
+          "anterior": {
+            "$ref": "#/components/schemas/EstadoOrdenApi",
+            "description": "Estado en el que estaba al cancelarlo."
+          },
+          "durante_reparto": {
+            "type": "boolean",
+            "description": "Ya iba en la furgoneta: no se entrega y vuelve a la sede al terminar la ruta (RF-74,\nRN-10)."
+          },
+          "orden_codigo": {
+            "type": "string",
+            "example": "ENV-2026-000123"
+          },
+          "pedido_codigo": {
+            "type": "string",
+            "example": "PED-2026-000123"
+          },
+          "pedido_id": {
+            "type": "string"
+          }
+        }
+      },
       "ErrorCierreApi": {
         "type": "object",
         "description": "Cliente que no se ha podido facturar al cerrar el periodo.",
@@ -30321,6 +30543,13 @@
                 "items": {
                   "$ref": "#/components/schemas/EventoOrdenApi"
                 }
+              },
+              "preparada_en": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Cuándo dejó Almacén preparados todos sus paquetes (RF-51, ADR-0023); nulo si falta alguno.\nSolo cuenta en una orden en preparación: hasta entonces no entra en el reparto."
               },
               "recogidas": {
                 "type": "array",
@@ -34228,6 +34457,19 @@
           }
         }
       },
+      "PeticionCancelacion": {
+        "type": "object",
+        "description": "Cancelación de un envío propio.",
+        "properties": {
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Por qué se cancela, hasta 255 caracteres. Opcional."
+          }
+        }
+      },
       "PeticionCierreTarifa": {
         "type": "object",
         "description": "Cierre de un tramo.",
@@ -36867,6 +37109,17 @@
             "description": "Correo corporativo, o correo del cliente o del comercio.",
             "example": "ana.ruiz@amason.example"
           },
+          "equipo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Identificador al azar que la aplicación guarda en el equipo (16 a 128 caracteres). Quien\nvuelve a entrar desde el mismo equipo sustituye su sesión anterior en lugar de recibir 409\n`sesion_en_uso` (RF-151). Opcional."
+          },
+          "mantener": {
+            "type": "boolean",
+            "description": "«Mantener la sesión iniciada» (RF-152). En web, con `true` la sesión dura como la de la\naplicación y la cookie sobrevive al cierre del navegador; con `false` (o sin el campo) dura\n8 horas y la cookie se borra al cerrarlo. En la aplicación lo aplica el propio equipo."
+          },
           "tipo": {
             "$ref": "#/components/schemas/TipoSesionApi",
             "description": "Por defecto, `web`."
@@ -37284,7 +37537,7 @@
           },
           "title": {
             "type": "string",
-            "description": "Resumen corto del problema."
+            "description": "Resumen corto del problema, en castellano (`Sin permiso`, `No encontrado`...)."
           },
           "type": {
             "type": "string",

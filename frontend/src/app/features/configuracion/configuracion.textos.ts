@@ -27,6 +27,7 @@ export type ClaveConfiguracion = keyof typeof TEXTOS_CONFIGURACION;
 /** Título de cada grupo por el prefijo de la clave; un prefijo que no esté aquí se enseña tal cual. */
 export const GRUPOS_CONFIGURACION: Record<string, string> = {
   moneda: 'General',
+  ident: 'Acceso',
   contenidos: 'Textos e imágenes',
   auditoria: 'Auditoría',
   docs: 'Documentos',

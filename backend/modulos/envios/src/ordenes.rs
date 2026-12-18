@@ -147,6 +147,8 @@ pub struct FichaOrden {
     /// Estados a los que puede pasar ahora, el paso siguiente primero.
     pub siguientes: Vec<EstadoOrden>,
     pub eventos: Vec<EventoOrden>,
+    /// Cuándo dejó Almacén preparados todos sus paquetes (RF-51, ADR-0023); nulo si falta alguno.
+    pub preparada_en: Option<DateTime<Utc>>,
 }
 
 /// Filtros y página del listado de órdenes.
@@ -198,8 +200,12 @@ pub(crate) async fn eventos(
     Ok(eventos)
 }
 
-async fn ficha(conexion: &mut MySqlConnection, fila: FilaOrden) -> Resultado<FichaOrden> {
+pub(crate) async fn ficha(
+    conexion: &mut MySqlConnection,
+    fila: FilaOrden,
+) -> Resultado<FichaOrden> {
     let filas = repo::eventos_de_orden(conexion, fila.id).await?;
+    let preparada_en = repo::preparada_en(conexion, fila.id).await?;
     let recogidas = repo::recogidas_de_orden(conexion, fila.id)
         .await?
         .into_iter()
@@ -211,10 +217,11 @@ async fn ficha(conexion: &mut MySqlConnection, fila: FilaOrden) -> Resultado<Fic
         recogidas,
         orden,
         eventos: eventos(conexion, filas).await?,
+        preparada_en,
     })
 }
 
-fn no_encontrada() -> ErrorNucleo {
+pub(crate) fn no_encontrada() -> ErrorNucleo {
     ErrorNucleo::NoEncontrado("orden de envío".into())
 }
 

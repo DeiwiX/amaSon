@@ -284,6 +284,8 @@ impl Modify for Seguridad {
         envios::listar_ordenes,
         envios::consultar_orden,
         envios::cambiar_estado_orden,
+        envios::marcar_orden_preparada,
+        envios::cancelar_mi_envio,
         envios::seguimiento_publico,
         envios::paquetes_de_mi_punto,
         envios::registrar_llegada_a_mi_punto,
