@@ -85,6 +85,10 @@ pub struct ArticuloEscaparateApi {
     /// `almacen_propio` o `vendedor` [PROVISIONAL · PI-120].
     #[schema(example = "almacen_propio")]
     pub origen_stock: String,
+    /// URL de su foto, relativa a `/api/v1`, si tiene; cambia cuando cambia la foto.
+    /// [PROPUESTA · RF-142]
+    #[schema(example = "/catalogo/articulos/12/imagen?v=3f2a9c0d1b4e5f60")]
+    pub imagen: Option<String>,
 }
 
 impl From<ArticuloEscaparate> for ArticuloEscaparateApi {
@@ -101,6 +105,7 @@ impl From<ArticuloEscaparate> for ArticuloEscaparateApi {
             porcentaje_impuesto: a.porcentaje_impuesto_centesimas as f64 / 100.0,
             disponible: a.disponible,
             existencias: a.existencias,
+            imagen: crate::catalogo::url_imagen(a.id, a.imagen_huella.as_deref()),
             origen_stock: a.origen_stock,
         }
     }

@@ -6,7 +6,7 @@
   @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
   @if (articulo(); as a) {
     <section class="card ficha anim-fade-up" aria-labelledby="art-h">
-      <span class="foto" aria-hidden="true"><app-icon name="box" [size]="64" [stroke]="1.4" /></span>
+      <app-foto-articulo class="foto" [imagen]="a.imagen" [alt]="a.nombre" [icono]="64" />
       <div class="info">
         <h1 id="art-h">{{ a.nombre }}</h1>
         <span class="sub">{{ t('articulo.codigo') }}: <span class="mono">{{ a.codigo }}</span></span>

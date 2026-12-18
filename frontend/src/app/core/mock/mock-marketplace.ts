@@ -201,6 +201,7 @@ export class MockMarketplace {
         id: a.id, codigo: a.codigo, nombre: a.nombre, descripcion: DESCRIPCIONES[a.id] ?? null,
         precio_venta: { ...a.precio_venta }, porcentaje_impuesto: a.porcentaje_impuesto,
         disponible: existencias === null || existencias > 0, existencias, origen_stock: this.pedidos.origenStock(a.id),
+        imagen: this.pedidos.foto(a.id),
       };
     });
   }

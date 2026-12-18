@@ -23,6 +23,8 @@ export interface ArticuloEscaparate {
   /** Unidades libres en almacén; null si el artículo no gestiona stock (dropshipping o vendedor). */
   existencias: number | null;
   origen_stock: OrigenMercancia;
+  /** URL de la foto relativa a la raíz de la API, o null si no tiene. [PROPUESTA · RF-142] */
+  imagen?: string | null;
 }
 
 export interface LineaCompra {

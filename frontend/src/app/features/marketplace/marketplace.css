@@ -63,3 +63,8 @@ dl.datos .grande { font-size: 20px; font-weight: 800; color: var(--navy); }
 .grid-direccion .ancha { grid-column: 1 / -1; }
 .grid-direccion .check { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; cursor: pointer; }
 @media (max-width: 720px) { .grid-direccion { grid-template-columns: minmax(0, 1fr); } }
+
+/* Foto pequeña del artículo en las tablas del carrito y de la confirmación [PROPUESTA · RF-142]. */
+.linea-art { display: flex; align-items: center; gap: 10px; }
+.linea-art > span { display: flex; flex-direction: column; }
+.mini { width: 44px; height: 44px; flex: none; border-radius: 8px; background: var(--grey-soft); color: var(--navy-2); }

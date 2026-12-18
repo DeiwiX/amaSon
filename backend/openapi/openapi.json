@@ -2103,6 +2103,242 @@
         ]
       }
     },
+    "/api/v1/catalogo/articulos/{id}/imagen": {
+      "get": {
+        "tags": [
+          "catalogo"
+        ],
+        "summary": "Foto de un artículo (pública, como el escaparate del Marketplace) [PROPUESTA · RF-142].",
+        "description": "Responde con `ETag` y admite `If-None-Match` (304). Se puede guardar en caché un año: la URL\nlleva `?v=` con la huella, que cambia cuando cambia la foto.",
+        "operationId": "obtener_imagen_de_articulo",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador del artículo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "La foto",
+            "content": {
+              "image/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "El cliente ya la tiene"
+          },
+          "404": {
+            "description": "El artículo no existe o no tiene foto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "catalogo"
+        ],
+        "summary": "Pone o sustituye la foto de un artículo (permiso `catalogo.articulos_modificar`)\n[PROPUESTA · RF-142].",
+        "description": "El cuerpo es el fichero tal cual, con `Content-Type` `image/png`, `image/jpeg`, `image/webp`\no `image/svg+xml`. El formato se comprueba por el contenido; el máximo lo marca el parámetro\n`contenidos.imagen_max_bytes` (2 MB). Los SVG con guiones o eventos se rechazan.",
+        "operationId": "poner_imagen_de_articulo",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador del artículo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "texto_alternativo",
+            "in": "query",
+            "description": "Descripción para lectores de pantalla (hasta 255 caracteres). Sin ella, el nombre del\nartículo.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "El fichero de la foto",
+          "content": {
+            "image/*": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Foto puesta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImagenArticuloPuesta"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El artículo no existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Supera el límite de la petición (10 MB)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Content-Type no admitido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "No es una imagen válida o pesa más del máximo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "catalogo"
+        ],
+        "summary": "Quita la foto de un artículo (permiso `catalogo.articulos_modificar`) [PROPUESTA · RF-142].",
+        "operationId": "quitar_imagen_de_articulo",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador del artículo",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Foto quitada"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "El artículo no existe o no tiene foto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/catalogo/articulos/{id}/proveedores": {
       "post": {
         "tags": [
@@ -26054,6 +26290,14 @@
           "id": {
             "type": "string"
           },
+          "imagen": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "URL de su foto, relativa a `/api/v1`, si tiene; cambia cuando cambia la foto.\n[PROPUESTA · RF-142]",
+            "example": "/catalogo/articulos/12/imagen?v=3f2a9c0d1b4e5f60"
+          },
           "nombre": {
             "type": "string"
           },
@@ -26149,6 +26393,13 @@
           "id": {
             "type": "string",
             "description": "Identificador, como texto."
+          },
+          "imagen": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "URL de su foto, relativa a `/api/v1`, si tiene; cambia cuando cambia la foto.\n[PROPUESTA · RF-142]"
           },
           "impuesto": {
             "type": "string"
@@ -26249,6 +26500,13 @@
           "id": {
             "type": "string",
             "description": "Identificador, como texto."
+          },
+          "imagen": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "URL de su foto, relativa a `/api/v1`, si tiene; cambia cuando cambia la foto.\n[PROPUESTA · RF-142]"
           },
           "impuesto": {
             "type": "string",
@@ -28683,6 +28941,20 @@
               "null"
             ],
             "description": "Desde cuándo vale; no está si no tiene horario."
+          }
+        }
+      },
+      "ImagenArticuloPuesta": {
+        "type": "object",
+        "description": "Foto recién puesta.",
+        "required": [
+          "imagen"
+        ],
+        "properties": {
+          "imagen": {
+            "type": "string",
+            "description": "URL de la foto, relativa a `/api/v1`.",
+            "example": "/catalogo/articulos/12/imagen?v=3f2a9c0d1b4e5f60"
           }
         }
       },

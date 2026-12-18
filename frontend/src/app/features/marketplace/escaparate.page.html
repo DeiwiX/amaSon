@@ -20,7 +20,7 @@
         @for (a of articulos(); track a.id) {
           <li class="card articulo">
             <a class="nombre" [routerLink]="['/marketplace/articulo', a.id]">
-              <span class="foto" aria-hidden="true"><app-icon name="box" [size]="34" [stroke]="1.6" /></span>
+              <app-foto-articulo class="foto" [imagen]="a.imagen" [alt]="a.nombre" />
               <strong [title]="a.nombre">{{ a.nombre }}</strong>
             </a>
             <span class="sub mono">{{ a.codigo }}</span>

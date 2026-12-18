@@ -58,7 +58,7 @@ Avisa a la persona **antes de seguir** si lo que se pide:
 | `frontend/` | Aplicación Angular, Tauri (escritorio, Android e iOS) y ejecutable web | [`frontend/README.md`](frontend/README.md) |
 | `ejecutables/` | Ejecutables ya compilados que hablan con el servidor real en la red local; el de escritorio se actualiza solo y lleva dentro el servidor (ADR-0014, ADR-0016, ADR-0019, ADR-0021); la web la sirve el propio servidor (ADR-0026) | [`ejecutables/LEEME.md`](ejecutables/LEEME.md) |
 | `despliegue/` | Docker Compose de servicios locales, `.env.example`, guía del correo con el exterior (`correo-exterior-gmail.md`) | [`backend/README.md`](backend/README.md) |
-| `tools/` | Utilidades sueltas (`pi_sync.py`, `qa_rendimiento.py`, `poblar_modulos.py` para cargar datos ficticios de RR. HH., flota y facturación por la API) | — |
+| `tools/` | Utilidades sueltas (`pi_sync.py`, `qa_rendimiento.py`, `poblar_modulos.py` para cargar datos ficticios de RR. HH., flota y facturación por la API, `poblar_imagenes.py` para poner una foto a cada artículo) | — |
 
 ## 6. Convenciones del backend
 

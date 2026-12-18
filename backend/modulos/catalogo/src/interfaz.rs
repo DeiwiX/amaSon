@@ -39,6 +39,8 @@ pub struct ArticuloBreve {
     pub origen_stock: String,
     /// `alta` o `baja`.
     pub estado: String,
+    /// Primeros 16 caracteres de la huella de su foto, si tiene **[PROPUESTA · RF-142]**.
+    pub imagen_huella: Option<String>,
 }
 
 impl From<FilaArticulo> for ArticuloBreve {
@@ -58,6 +60,7 @@ impl From<FilaArticulo> for ArticuloBreve {
             descripcion: f.descripcion,
             origen_stock: f.origen_stock,
             estado: f.estado,
+            imagen_huella: f.imagen_huella,
         }
     }
 }

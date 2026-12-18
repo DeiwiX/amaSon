@@ -158,6 +158,8 @@ pub struct ResumenArticulo {
     /// `almacen_propio` o `vendedor` **[PROVISIONAL · PI-120]**.
     pub origen_stock: String,
     pub estado: String,
+    /// Primeros 16 caracteres de la huella de su foto, si tiene **[PROPUESTA · RF-142]**.
+    pub imagen_huella: Option<String>,
 }
 
 impl From<FilaArticulo> for ResumenArticulo {
@@ -175,6 +177,7 @@ impl From<FilaArticulo> for ResumenArticulo {
             gestiona_stock: f.gestiona_stock,
             origen_stock: f.origen_stock,
             estado: f.estado,
+            imagen_huella: f.imagen_huella,
         }
     }
 }
@@ -206,6 +209,8 @@ pub struct Articulo {
     pub motivo_baja: Option<String>,
     /// Proveedores que lo sirven: primero el preferente (PI-99).
     pub proveedores: Vec<ProveedorDeArticulo>,
+    /// Primeros 16 caracteres de la huella de su foto, si tiene **[PROPUESTA · RF-142]**.
+    pub imagen_huella: Option<String>,
 }
 
 fn duplicado(campo: &'static str) -> ErrorNucleo {
@@ -376,6 +381,7 @@ impl ServicioCatalogo {
             fecha_baja: f.fecha_baja,
             motivo_baja: f.motivo_baja,
             proveedores,
+            imagen_huella: f.imagen_huella,
         })
     }
 

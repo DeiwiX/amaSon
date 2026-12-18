@@ -26,9 +26,13 @@ entre las guardadas o escribir una nueva al comprar. Si no eres cliente, pide el
 
 ## Pasos
 
-1. Abre el escaparate (`/marketplace`). Cada artículo enseña su precio con IVA y si está
+1. Abre el escaparate (`/marketplace`). Cada artículo enseña su foto, su precio con IVA y si está
    «Disponible», en «Últimas unidades» o «Agotado». Escribe en «Buscar artículos» para filtrar por
    nombre o código. Pulsa «Añadir» para meter una unidad en el carrito.
+
+   Las fotos las pone Compras en «Artículos» (`/catalogo/articulos`, columna «Foto»: «Poner foto»,
+   «Cambiar foto» o «Quitar»; PNG, JPEG, WebP o SVG de hasta 2 MB) [PROPUESTA · RF-142]. Un
+   artículo sin foto enseña el dibujo de una caja.
 
    ![Escaparate del Marketplace con seis artículos y su disponibilidad](../capturas/marketplace/01-escaparate.jpg)
 
