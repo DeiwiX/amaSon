@@ -198,7 +198,6 @@ mod pruebas {
         registro
             .registrar(pedidos::ModuloPedidos)
             .expect("dependencia");
-        registro.registrar(notif::ModuloNotif).expect("dependencia");
         registro.registrar(ModuloEnvios).expect("código válido");
         let activos = registro
             .resolver(&[

@@ -45,6 +45,7 @@ async fn preparar() -> Option<MySqlPool> {
     registro
         .registrar(docs::ModuloDocs)
         .expect("registrar módulo");
+    registro.registrar(notif::ModuloNotif).expect("dependencia");
     registro
         .registrar(terceros::ModuloTerceros)
         .expect("registrar módulo");
@@ -72,6 +73,7 @@ async fn preparar() -> Option<MySqlPool> {
         "terceros",
         "puntos",
         "catalogo",
+        "notif",
         "almacen",
         "pedidos",
         "envios",
@@ -167,8 +169,11 @@ impl Entorno {
 
     async fn pedido(&self, cliente: u64, canal: &str) -> u64 {
         let articulo = sqlx::query(
-            "INSERT INTO catalogo_articulo (codigo, nombre, precio_venta_cent, moneda, tipo_impuesto_id)
-             SELECT LEFT(REPLACE(UUID(), '-', ''), 20), ?, 1000, 'EUR', id
+            // Sin stock propio: estas pruebas son de facturación y el albarán no debe depender de
+            // las existencias (QA-25).
+            "INSERT INTO catalogo_articulo
+             (codigo, nombre, precio_venta_cent, moneda, tipo_impuesto_id, gestiona_stock)
+             SELECT LEFT(REPLACE(UUID(), '-', ''), 20), ?, 1000, 'EUR', id, FALSE
              FROM catalogo_tipo_impuesto WHERE codigo = 'IVA21'",
         )
         .bind(format!("{PREFIJO}articulo"))

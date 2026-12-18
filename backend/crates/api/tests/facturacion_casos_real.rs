@@ -128,6 +128,8 @@ async fn articulo(e: &Entorno, raiz: &str) -> String {
                 "nombre": format!("{}articulo", e.prefijo),
                 "precio_venta": { "centimos": 1000, "moneda": "EUR" },
                 "impuesto": "IVA21",
+                // Sin stock propio: el albarán no depende de las existencias (QA-25).
+                "gestiona_stock": false,
             })),
         )
         .await;
@@ -1206,14 +1208,18 @@ async fn rf106_audita_emision_cobro_reembolso_y_rectificacion_con_su_actor() {
         let ficha = format!("{FACTURAS}/{}", id(&factura));
         let pago = cobrar(e, &conta, &ficha, None).await;
         let reembolso = reembolsar(e, &conta, id(&pago), 100).await;
-        let rectificativa = rectificar(e, &conta, &ficha).await;
+        // Un reembolso parcial ya emite su rectificativa (PI-104), así que la rectificación a
+        // mano se prueba con otra factura del mismo cliente.
+        let otra = factura_pendiente(e, &raiz, &conta, &cliente).await;
+        let otra_ficha = format!("{FACTURAS}/{}", id(&otra));
+        let rectificativa = rectificar(e, &conta, &otra_ficha).await;
 
         for (entidad, clave, accion, campo, valor) in [
             ("facturacion_factura", id(&factura), "alta", "codigo", factura["codigo"].clone()),
             ("facturacion_pago", id(&pago), "alta", "tipo", json!("cobro")),
             ("facturacion_pago", id(&reembolso), "alta", "reembolso_de", json!(numero(id(&pago)))),
-            ("facturacion_factura", id(&rectificativa), "alta", "rectifica_id", json!(numero(id(&factura)))),
-            ("facturacion_factura", id(&factura), "modificacion", "rectificada_por", rectificativa["codigo"].clone()),
+            ("facturacion_factura", id(&rectificativa), "alta", "rectifica_id", json!(numero(id(&otra)))),
+            ("facturacion_factura", id(&otra), "modificacion", "rectificada_por", rectificativa["codigo"].clone()),
         ] {
             let ruta = format!("/api/v1/ident/auditoria?modulo=facturacion&entidad={entidad}&entidad_id={clave}&resultado=ok");
             let r = e.pedir(Method::GET, &ruta, Some(&raiz), None).await;

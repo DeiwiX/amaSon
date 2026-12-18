@@ -143,6 +143,8 @@ async fn articulo(e: &Entorno, raiz: &str) -> String {
                 "nombre": format!("{}articulo-iva21", e.prefijo),
                 "precio_venta": { "centimos": 1000, "moneda": "EUR" },
                 "impuesto": "IVA21",
+                // Sin stock propio: el albarán no depende de las existencias (QA-25).
+                "gestiona_stock": false,
             })),
         )
         .await;
@@ -264,7 +266,7 @@ async fn rf18_crea_consulta_y_solo_modifica_en_preparacion() {
         let articulo = articulo(e, &raiz).await;
         for (cantidad, codigo, campo) in [
             (0, "validacion", Some("lineas")),
-            (-1, "cuerpo_no_valido", None),
+            (-1, "cuerpo_no_valido", Some("lineas[0].cantidad")),
         ] {
             // T-PED-A04 para la cantidad negativa, que JSON no puede convertir en u32.
             let mut cuerpo = nuevo(&cliente, &articulo, "portal");

@@ -114,6 +114,11 @@ async fn limpiar(pool: &MySqlPool) {
             &patron,
         ),
         (
+            "DELETE x FROM almacen_reserva x JOIN almacen_almacen a ON a.id = x.almacen_id \
+             WHERE a.codigo = ?",
+            CODIGO_ALMACEN,
+        ),
+        (
             "DELETE x FROM almacen_alerta_stock x JOIN almacen_almacen a ON a.id = x.almacen_id \
              WHERE a.codigo = ?",
             CODIGO_ALMACEN,
