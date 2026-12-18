@@ -98,6 +98,11 @@ async fn limpiar(e: &Entorno) {
             externo.as_str(),
         ),
         (
+            "DELETE x FROM almacen_reserva x JOIN almacen_almacen a ON a.id = x.almacen_id \
+             WHERE a.codigo = ?",
+            ALMACEN,
+        ),
+        (
             "DELETE x FROM almacen_alerta_stock x JOIN almacen_almacen a ON a.id = x.almacen_id \
              WHERE a.codigo = ?",
             ALMACEN,
