@@ -408,6 +408,8 @@ pub enum ResultadoIntento {
     Entregado,
     Ausente,
     Rechazado,
+    /// El receptor se niega a firmar: sin firma no se entrega (PI-53).
+    SinFirma,
     DireccionErronea,
     Otro,
 }
@@ -418,6 +420,7 @@ impl ResultadoIntento {
             "entregado" => Self::Entregado,
             "ausente" => Self::Ausente,
             "rechazado" => Self::Rechazado,
+            "sin_firma" => Self::SinFirma,
             "direccion_erronea" => Self::DireccionErronea,
             "otro" => Self::Otro,
             _ => return None,
@@ -429,6 +432,7 @@ impl ResultadoIntento {
             Self::Entregado => "entregado",
             Self::Ausente => "ausente",
             Self::Rechazado => "rechazado",
+            Self::SinFirma => "sin_firma",
             Self::DireccionErronea => "direccion_erronea",
             Self::Otro => "otro",
         }
@@ -454,6 +458,98 @@ pub fn tras_fallo(resultado: ResultadoIntento, intento: u8, intentos_max: u8) ->
     } else {
         TrasFallo::VuelveAlAlmacen
     }
+}
+
+/// Tipo de documento del receptor (RN-02, PI-48).
+pub fn tipo_documento(texto: &str) -> Resultado<&'static str> {
+    match texto.trim() {
+        "dni" => Ok("dni"),
+        "nie" => Ok("nie"),
+        "pasaporte" => Ok("pasaporte"),
+        _ => Err(ErrorNucleo::validacion(
+            "documento_tipo",
+            "dni, nie o pasaporte",
+        )),
+    }
+}
+
+/// Número de documento sin espacios ni guiones, en mayúsculas, de 5 a 20 letras o cifras.
+pub fn numero_documento(texto: &str) -> Resultado<String> {
+    let n: String = texto
+        .chars()
+        .filter(|c| !c.is_whitespace() && *c != '-')
+        .collect::<String>()
+        .to_uppercase();
+    if n.len() < 5 || n.len() > 20 || !n.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return Err(ErrorNucleo::validacion(
+            "documento_numero",
+            "de 5 a 20 letras o cifras",
+        ));
+    }
+    Ok(n)
+}
+
+/// Documento enmascarado: solo los cuatro últimos caracteres (`****678Z`).
+///
+/// **[PROVISIONAL · PI-112]** Mientras no se acuerde cómo cifrar los datos personales, el servidor
+/// guarda solo esto en `reparto_prueba_entrega.documento_cifrado`: el número completo no se
+/// guarda en ningún sitio.
+pub fn enmascarar_documento(numero: &str) -> String {
+    let inicio = numero.len().saturating_sub(4);
+    format!("****{}", &numero[inicio..])
+}
+
+/// Firma del receptor: imagen PNG como `data:image/png;base64,...` (o solo el base64). Devuelve los
+/// bytes; 422 si no es un PNG o pesa más de 512 KiB.
+pub fn firma_png(texto: &str) -> Resultado<Vec<u8>> {
+    let error = || ErrorNucleo::validacion("firma", "debe ser una imagen PNG");
+    let datos = texto
+        .trim()
+        .strip_prefix("data:image/png;base64,")
+        .unwrap_or(texto.trim());
+    if datos.len() > 700_000 {
+        return Err(ErrorNucleo::validacion(
+            "firma",
+            "la imagen de la firma es demasiado grande",
+        ));
+    }
+    let bytes = base64(datos).ok_or_else(error)?;
+    if !bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]) {
+        return Err(error());
+    }
+    Ok(bytes)
+}
+
+/// Base64 estándar con relleno opcional; `None` si hay caracteres que no lo son.
+fn base64(texto: &str) -> Option<Vec<u8>> {
+    let valor = |c: u8| -> Option<u32> {
+        Some(match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            _ => return None,
+        } as u32)
+    };
+    let limpio: Vec<u8> = texto.bytes().filter(|c| !c.is_ascii_whitespace()).collect();
+    let limpio = limpio
+        .strip_suffix(b"==")
+        .or_else(|| limpio.strip_suffix(b"="))
+        .unwrap_or(&limpio);
+    if limpio.len() % 4 == 1 {
+        return None;
+    }
+    let mut salida = Vec::with_capacity(limpio.len() * 3 / 4);
+    for trozo in limpio.chunks(4) {
+        let mut n = 0u32;
+        for (i, c) in trozo.iter().enumerate() {
+            n |= valor(*c)? << (18 - 6 * i);
+        }
+        let bytes = n.to_be_bytes();
+        salida.extend_from_slice(&bytes[1..trozo.len()]);
+    }
+    Some(salida)
 }
 
 /// Lista de códigos postales de una zona (JSON en `reparto_zona.codigos_postales`): cinco dígitos
@@ -711,5 +807,24 @@ mod pruebas {
         );
         assert!(validar_codigo_zona("Málaga").is_err());
         assert!(validar_nombre_zona("  ").is_err());
+    }
+
+    #[test]
+    fn firma_y_documento_de_la_prueba_de_entrega() {
+        // PNG de 1×1 en base64.
+        let png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+        let bytes = firma_png(png).expect("firma");
+        assert_eq!(&bytes[1..4], b"PNG");
+        assert_eq!(bytes.len(), 70);
+        assert!(firma_png("data:image/png;base64,aG9sYQ==").is_err());
+        assert!(firma_png("no es base64!").is_err());
+        assert_eq!(numero_documento(" 12345678-z ").expect("documento"), "12345678Z");
+        assert!(numero_documento("12").is_err());
+        assert_eq!(enmascarar_documento("12345678Z"), "****678Z");
+        assert!(tipo_documento("carnet").is_err());
+        assert_eq!(
+            ResultadoIntento::desde_texto("sin_firma"),
+            Some(ResultadoIntento::SinFirma)
+        );
     }
 }

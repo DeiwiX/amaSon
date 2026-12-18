@@ -20,6 +20,9 @@ from bateria.nucleo import Contexto, escenario
 
 from ._comun import aplanar, clave_nueva, crear, entrar, esperar_aviso, generador, sql
 
+# Firma ficticia: PNG de 1×1 en base64 (RN-02).
+FIRMA_FICTICIA = ("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")
+
 SECCION = "6 · Marketplace, envío y reparto (§7)"
 
 
@@ -363,8 +366,13 @@ def entrega(c: Contexto):
         c.comprobar(segunda, "tras «ausente» no queda un segundo intento pendiente (PI-49)")
     with c.paso("La misma parada otra vez → 409"):
         c.esperar(rep.post(f"/reparto/paradas/{parada['id']}/intentos", {"resultado": "entregado"}), 409)
-    with c.paso("Segundo intento: entregado"):
-        c.esperar(rep.post(f"/reparto/paradas/{segunda['id']}/intentos", {"resultado": "entregado"}), 200)
+    with c.paso("Entregar sin DNI ni firma → 422 (RN-02)"):
+        c.esperar(rep.post(f"/reparto/paradas/{segunda['id']}/intentos", {"resultado": "entregado"}), 422)
+    with c.paso("Segundo intento: entregado con DNI y firma [PROVISIONAL · PI-112]"):
+        prueba = {"nombre": "Destinataria Ficticia", "es_destinatario": True, "documento_tipo": "dni",
+                  "documento_numero": "12345678Z", "firma": FIRMA_FICTICIA}
+        c.esperar(rep.post(f"/reparto/paradas/{segunda['id']}/intentos",
+                           {"resultado": "entregado", "prueba": prueba}), 200)
         c.igual(_orden_por_codigo(c, o["codigo"]).get("estado"), "entregada", "estado de la orden")
     with c.paso("«Mis compras» refleja la entrega y deja devolver"):
         r = c.esperar(c.sesion("CLIENTE").get("/marketplace/mis-compras"), 200)

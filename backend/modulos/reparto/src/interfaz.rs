@@ -94,6 +94,7 @@ pub async fn registrar_intento(
         OrigenCambio::Sistema,
     )
     .await
+    .map(|_| ())
 }
 
 /// Cierra una ruta en curso.
