@@ -51,6 +51,8 @@ export class AuthService {
       tap((r) => {
         if (this.porToken) guardarToken(r.token);
       }),
+      // Si al arrancar no se pudieron leer los módulos (servidor aún sin levantar), se piden ahora.
+      switchMap((r) => (this.modules() === null ? this.loadModules() : of(null)).pipe(map(() => r))),
       // El servidor ya manda roles y permisos al entrar; si no (versiones anteriores), se piden.
       switchMap((r) => (r.sesion ? of(this.guardarUsuario(r.sesion)) : this.me())),
     );
