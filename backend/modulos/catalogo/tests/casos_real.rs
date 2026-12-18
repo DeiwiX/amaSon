@@ -1,5 +1,5 @@
 //! Dominio persistente, repositorio e interfaces de catálogo sobre AMASON_BD_URL_PRUEBAS.
-//! QA-20 (T-CAT-B02): el listado no filtra por existencias reales de almacén.
+//! QA-20 (T-CAT-B02, corregido): el listado filtra por las unidades reales de almacén.
 
 use std::panic::{AssertUnwindSafe, resume_unwind};
 
@@ -8,7 +8,7 @@ use almacen::dominio::TipoMovimiento;
 use almacen::existencias::{FiltroListadoExistencias, NuevoMovimiento};
 use almacen::servicio::ServicioAlmacen;
 use catalogo::ModuloCatalogo;
-use catalogo::articulos::{CambiosArticulo, FiltroListado, NuevoArticulo};
+use catalogo::articulos::{CambiosArticulo, FiltroExistencias, FiltroListado, NuevoArticulo};
 use catalogo::dominio::EstadoFicha;
 use catalogo::impuestos::NuevoTipoImpuesto;
 use catalogo::proveedores::{CambiosProveedorDeArticulo, NuevoProveedorDeArticulo};
@@ -432,7 +432,6 @@ async fn rf114_combina_texto_estado_rango_y_proveedor() {
 
 // T-CAT-B02
 #[tokio::test]
-#[ignore = "QA-20: el catálogo no filtra por unidades reales de almacén"]
 async fn rf114_el_filtro_de_existencias_distingue_articulos_con_unidades_y_sin_ellas() {
     probar(async |pool, actor| {
         let s = ServicioCatalogo::new(pool.clone());
@@ -449,26 +448,35 @@ async fn rf114_el_filtro_de_existencias_distingue_articulos_con_unidades_y_sin_e
                 .expect("existencias")
                 .is_empty()
         );
+        // Las unidades las da `almacen`, como hace la API (RF-114).
+        let con_unidades = almacen::interfaz::articulos_con_existencias(&mut conexion)
+            .await
+            .expect("artículos con unidades");
         drop(conexion);
 
-        let pagina = s
-            .listar_articulos(
-                actor,
-                &FiltroListado {
-                    buscar: Some("prueba-catalogo-repo-stock"),
-                    estado: Some(EstadoFicha::Alta),
-                    precio_desde: Some(1000),
-                    precio_hasta: Some(1500),
-                    proveedor_id: Some(p),
-                    // Sustituir por el filtro de unidades reales cuando esté disponible.
-                    gestiona_stock: Some(true),
-                    ..Default::default()
-                },
-            )
-            .await
-            .expect("listado con existencias");
-        assert_eq!(pagina.total, 1);
-        assert_eq!(pagina.datos[0].id, con);
+        for (con_existencias, esperado) in [(true, con), (false, sin)] {
+            let pagina = s
+                .listar_articulos(
+                    actor,
+                    &FiltroListado {
+                        buscar: Some("prueba-catalogo-repo-stock"),
+                        estado: Some(EstadoFicha::Alta),
+                        precio_desde: Some(1000),
+                        precio_hasta: Some(1500),
+                        proveedor_id: Some(p),
+                        gestiona_stock: Some(true),
+                        existencias: Some(FiltroExistencias {
+                            con: con_existencias,
+                            articulos_con_unidades: &con_unidades,
+                        }),
+                        ..Default::default()
+                    },
+                )
+                .await
+                .expect("listado por existencias");
+            assert_eq!(pagina.total, 1, "con_existencias = {con_existencias}");
+            assert_eq!(pagina.datos[0].id, esperado);
+        }
     })
     .await;
 }
@@ -512,7 +520,7 @@ async fn pi99_los_proveedores_cambian_de_precio_y_solo_uno_es_preferente() {
         let preferentes: Vec<_> = ficha.proveedores.iter().filter(|p| p.preferente).collect();
         assert_eq!(preferentes.len(), 1);
         assert_eq!(preferentes[0].proveedor_id, primero);
-        assert_eq!(preferentes[0].precio_compra_cent, 575);
+        assert_eq!(preferentes[0].precio_compra_cent, Some(575));
 
         s.quitar_proveedor_de_articulo(actor, id, primero)
             .await

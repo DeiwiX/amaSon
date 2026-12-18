@@ -11,7 +11,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, patch, post};
 use axum::{Json, Router};
 use catalogo::articulos::{
-    Articulo, CambiosArticulo, FiltroListado, NuevoArticulo, ResumenArticulo,
+    Articulo, CambiosArticulo, FiltroExistencias, FiltroListado, NuevoArticulo, ResumenArticulo,
 };
 use catalogo::dominio::EstadoFicha;
 use catalogo::impuestos::{CambiosTipoImpuesto, NuevoTipoImpuesto, TipoImpuesto};
@@ -142,6 +142,9 @@ pub struct ConsultaArticulos {
     pub gestiona_stock: Option<bool>,
     /// Solo los de este origen: `almacen_propio` o `vendedor`. [PROVISIONAL · PI-120]
     pub origen_stock: Option<String>,
+    /// `true`: solo los que tienen unidades libres en algún almacén de alta; `false`: solo los
+    /// que no tienen ninguna (RF-114). Las unidades las da el módulo `almacen`.
+    pub con_existencias: Option<bool>,
 }
 
 /// Datos para dar de alta un artículo.
@@ -295,8 +298,10 @@ pub struct ProveedorDeArticuloApi {
     pub estado_proveedor: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub referencia_proveedor: Option<String>,
-    /// Precio de compra sin impuestos.
-    pub precio_compra: ImporteApi,
+    /// Precio de compra sin impuestos. Solo con `catalogo.articulos_modificar` (RNF-05); si no,
+    /// no viene.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub precio_compra: Option<ImporteApi>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub plazo_entrega_dias: Option<u16>,
     /// Proveedor al que se compra (PI-99).
@@ -311,10 +316,10 @@ impl From<ProveedorDeArticulo> for ProveedorDeArticuloApi {
             razon_social: p.razon_social,
             estado_proveedor: p.estado_proveedor,
             referencia_proveedor: p.referencia_proveedor,
-            precio_compra: ImporteApi {
-                centimos: p.precio_compra_cent,
+            precio_compra: p.precio_compra_cent.map(|centimos| ImporteApi {
+                centimos,
                 moneda: p.moneda,
-            },
+            }),
             plazo_entrega_dias: p.plazo_entrega_dias,
             preferente: p.preferente,
         }
@@ -530,6 +535,15 @@ pub async fn listar_articulos(
     Consulta(consulta): Consulta<ConsultaArticulos>,
 ) -> Result<Json<PaginaArticulos>, ErrorApi> {
     actual.exigir_contrasena_cambiada()?;
+    // RF-114 (QA-20): las unidades las guarda `almacen`; se le piden aquí y el catálogo filtra
+    // con esa lista, sin leer tablas de otro módulo.
+    let con_unidades = match consulta.con_existencias {
+        Some(_) => {
+            let mut conexion = estado.pool.acquire().await.map_err(ErrorNucleo::from)?;
+            almacen::interfaz::articulos_con_existencias(&mut conexion).await?
+        }
+        None => Vec::new(),
+    };
     let pagina = servicio(&estado)
         .listar_articulos(
             &actual.sesion.sujeto,
@@ -543,6 +557,10 @@ pub async fn listar_articulos(
                 precio_hasta: consulta.precio_hasta,
                 gestiona_stock: consulta.gestiona_stock,
                 origen_stock: consulta.origen_stock.as_deref(),
+                existencias: consulta.con_existencias.map(|con| FiltroExistencias {
+                    con,
+                    articulos_con_unidades: &con_unidades,
+                }),
                 pagina: consulta.pagina.unwrap_or(1),
                 tam: consulta.tam.unwrap_or(50),
             },

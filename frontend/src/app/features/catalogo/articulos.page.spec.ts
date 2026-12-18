@@ -12,9 +12,8 @@ import { MOCK_SETUP } from '../../core/mock/mock-setup';
 import { ArticulosPage } from './articulos.page';
 
 /**
- * QA-22 (T-CAT-H01): el listado solo busca por texto y no permite ordenar por columna.
- * QA-23 (T-CAT-H02): faltan alta y edición de la ficha y su precio.
- * QA-24 (T-CAT-H03): falta la ficha con los proveedores del artículo.
+ * QA · Artículos (T-CAT-H01…H05). Corregidos en esta pantalla: QA-22 (filtros de existencias y precio,
+ * orden por columna), QA-23 (alta y edición con coma decimal) y QA-24 (ficha con proveedores).
  */
 describe('ArticulosPage (QA)', () => {
   let harness: RouterTestingHarness;
@@ -85,8 +84,8 @@ describe('ArticulosPage (QA)', () => {
     });
   });
 
-  // QA-22: faltan los controles de rango, existencias y orden en la tabla.
-  it.skip('RF-114: combina existencia y precio y ordena por columna (T-CAT-H01)', async () => {
+  // QA-22 (corregido): rango de precio, existencias y orden por columna.
+  it('RF-114: combina existencia y precio y ordena por columna (T-CAT-H01)', async () => {
     const el = await abrir(MOCK_USERS[1].email);
     const lista = vi.spyOn(backend.pedidos, 'handle');
     poner(campo(el, /existencias/i), 'true');
@@ -113,8 +112,8 @@ describe('ArticulosPage (QA)', () => {
     expect(codigos()).toEqual([...ascendente].reverse());
   });
 
-  // QA-23: la pantalla solo permite cambiar el origen de la mercancía.
-  it.skip('RF-05: valida alta y edición en castellano y admite la coma decimal (T-CAT-H02)', async () => {
+  // QA-23 (corregido): alta y edición con coma decimal.
+  it('RF-05: valida alta y edición en castellano y admite la coma decimal (T-CAT-H02)', async () => {
     const el = await abrir(MOCK_USERS[1].email);
     const peticiones = vi.spyOn(backend.pedidos, 'handle');
     const nombre = 'Artículo ficticio de catálogo';
@@ -147,8 +146,8 @@ describe('ArticulosPage (QA)', () => {
     )?.[3]).toMatchObject({ precio_venta: { centimos: 1575, moneda: 'EUR' } });
   });
 
-  // QA-24: desde la tabla no se puede abrir una ficha con proveedores.
-  it.skip('RF-113: muestra los proveedores y el preferente en la ficha (T-CAT-H03)', async () => {
+  // QA-24 (corregido): ficha con proveedores y el preferente.
+  it('RF-113: muestra los proveedores y el preferente en la ficha (T-CAT-H03)', async () => {
     const manejar = backend.pedidos.handle.bind(backend.pedidos);
     vi.spyOn(backend.pedidos, 'handle').mockImplementation((...args) => {
       if (args[0] !== 'GET' || args[1] !== '/catalogo/articulos/1') return manejar(...args);
