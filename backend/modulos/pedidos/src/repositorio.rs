@@ -137,12 +137,12 @@ pub async fn modificar_pedido(
     Ok(())
 }
 
-/// Cambia el estado de un pedido.
+/// Cambia el estado de un pedido. Sin usuario, lo cambia el sistema (el envío del pedido).
 pub async fn cambiar_estado(
     conexion: &mut MySqlConnection,
     id: u64,
     estado: &str,
-    actualizado_por: u64,
+    actualizado_por: Option<u64>,
 ) -> Resultado<()> {
     sqlx::query(
         "UPDATE pedidos_pedido SET estado = ?, actualizado_en = UTC_TIMESTAMP(3), \
@@ -154,6 +154,18 @@ pub async fn cambiar_estado(
     .execute(conexion)
     .await?;
     Ok(())
+}
+
+/// Identificadores de los pedidos de un canal que aún no han terminado (ni recibidos ni
+/// cancelados).
+pub async fn abiertos_de_canal(conexion: &mut MySqlConnection, canal: &str) -> Resultado<Vec<u64>> {
+    Ok(sqlx::query_scalar::<_, u64>(
+        "SELECT id FROM pedidos_pedido \
+         WHERE canal = ? AND estado NOT IN ('recibido', 'cancelado') ORDER BY id",
+    )
+    .bind(canal)
+    .fetch_all(conexion)
+    .await?)
 }
 
 /// Borra definitivamente un pedido con sus líneas (PI-98).

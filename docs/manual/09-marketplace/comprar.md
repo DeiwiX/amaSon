@@ -117,6 +117,11 @@ confirmas la compra o lo vacías.
 **¿Cuándo cambia el estado del envío?** Cada vez que Logística mueve la orden de envío en su
 bandeja. El aviso por correo de cada cambio es provisional (PI-122).
 
+**¿Y el estado del pedido?** Va con el del envío, a los pocos segundos: «Preparado» cuando sale
+del almacén, «En reparto» cuando va en la furgoneta o espera en el punto de recogida, «Recibido»
+al entregarlo, «Problema» si hay una incidencia y «Cancelado» si se cancela (PI-12). La ficha del
+pedido se pone al día sola cada 30 segundos mientras la tienes abierta.
+
 **¿Puedo devolver una compra?** Sí, durante 14 días desde la entrega (provisional, PI-112). Mira
 [Devolver una compra](devolver.md).
 
