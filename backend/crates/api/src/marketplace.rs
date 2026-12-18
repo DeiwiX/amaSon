@@ -6,12 +6,12 @@
 //! traduce el resultado.
 
 use axum::body::Bytes;
-use axum::extract::{Path, State};
+use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
-use axum::{Json, Router};
+use axum::{Json, Router, handler::Handler, middleware};
 use marketplace::compras::{Compra, FiltroMisCompras, NuevaCompra};
 use marketplace::dominio::{LineaCompra, TAM_ESCAPARATE};
 use marketplace::escaparate::{ArticuloEscaparate, FiltroEscaparate};
@@ -25,19 +25,40 @@ use crate::catalogo::ImporteApi;
 use crate::error::ErrorApi;
 use crate::estado::EstadoApp;
 use crate::ident::{Consulta, Cuerpo, SesionActual};
+use crate::limite::{LimitesPeticiones, limitar};
+
+/// Tamaño máximo del cuerpo de un aviso de Logística. Un aviso es un JSON pequeño; sin este
+/// tope, cualquiera podría mandar cuerpos de 10 MiB y hacer que el servidor calcule su firma.
+const LIMITE_AVISO: usize = 64 * 1024;
 
 /// Rutas del módulo, relativas a `/api/v1/marketplace`.
-pub fn rutas() -> Router<EstadoApp> {
+///
+/// Todas las del comprador llevan límite de peticiones por IP (QA-01, RF-142 a RF-144): las
+/// lecturas comparten un cupo y las compras y devoluciones tienen otro más estricto. El aviso de
+/// Logística no lo lleva, porque llega en ráfagas desde el propio servidor de Logística y sin
+/// firma válida no toca la base de datos; solo tiene un tope de tamaño.
+pub fn rutas(limites: &LimitesPeticiones) -> Router<EstadoApp> {
+    let lecturas = middleware::from_fn_with_state(limites.marketplace.clone(), limitar);
+    let compras = middleware::from_fn_with_state(limites.marketplace_compras.clone(), limitar);
     Router::new()
-        .route("/escaparate", get(listar_escaparate))
-        .route("/escaparate/{articulo_id}", get(consultar_articulo))
-        .route("/compras", post(comprar))
-        .route("/mis-compras", get(listar_mis_compras))
+        .route(
+            "/escaparate",
+            get(listar_escaparate.layer(lecturas.clone())),
+        )
+        .route(
+            "/escaparate/{articulo_id}",
+            get(consultar_articulo.layer(lecturas.clone())),
+        )
+        .route("/compras", post(comprar.layer(compras.clone())))
+        .route("/mis-compras", get(listar_mis_compras.layer(lecturas)))
         .route(
             "/compras/{pedido_id}/devolucion",
-            post(solicitar_devolucion),
+            post(solicitar_devolucion.layer(compras)),
         )
-        .route("/logistica/avisos", post(recibir_aviso_logistica))
+        .route(
+            "/logistica/avisos",
+            post(recibir_aviso_logistica.layer(DefaultBodyLimit::max(LIMITE_AVISO))),
+        )
 }
 
 fn servicio(estado: &EstadoApp) -> ServicioMarketplace {
@@ -250,7 +271,9 @@ fn pagina_escaparate(p: Pagina<ArticuloEscaparate>) -> PaginaEscaparate {
     responses(
         (status = 200, description = "Página del escaparate", body = PaginaEscaparate),
         (status = 400, description = "Parámetros con formato no válido", body = crate::error::Problema),
-        (status = 422, description = "Página, tamaño o búsqueda fuera de rango", body = crate::error::Problema)
+        (status = 422, description = "Página, tamaño o búsqueda fuera de rango", body = crate::error::Problema),
+        (status = 429, description = "Demasiadas peticiones desde la misma IP (**[PROVISIONAL]** por defecto, 60 lecturas del Marketplace por minuto); `Retry-After` dice cuántos segundos esperar", body = crate::error::Problema,
+            headers(("Retry-After" = u64, description = "Segundos que hay que esperar antes de reintentar")))
     )
 )]
 pub async fn listar_escaparate(
@@ -275,7 +298,9 @@ pub async fn listar_escaparate(
     params(("articulo_id" = String, Path, description = "Identificador del artículo")),
     responses(
         (status = 200, description = "Artículo del escaparate", body = ArticuloEscaparateApi),
-        (status = 404, description = "No existe o no está a la venta", body = crate::error::Problema)
+        (status = 404, description = "No existe o no está a la venta", body = crate::error::Problema),
+        (status = 429, description = "Demasiadas peticiones desde la misma IP (**[PROVISIONAL]** por defecto, 60 lecturas del Marketplace por minuto); `Retry-After` dice cuántos segundos esperar", body = crate::error::Problema,
+            headers(("Retry-After" = u64, description = "Segundos que hay que esperar antes de reintentar")))
     )
 )]
 pub async fn consultar_articulo(
@@ -303,7 +328,9 @@ pub async fn consultar_articulo(
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 409, description = "La cuenta no tiene ficha de cliente o falta cambiar la contraseña inicial", body = crate::error::Problema),
-        (status = 422, description = "Carrito, existencias o dirección no válidos; `campo` dice cuál", body = crate::error::Problema)
+        (status = 422, description = "Carrito, existencias o dirección no válidos; `campo` dice cuál", body = crate::error::Problema),
+        (status = 429, description = "Demasiadas peticiones desde la misma IP (**[PROVISIONAL]** por defecto, 10 compras o devoluciones por minuto y 60 por hora); `Retry-After` dice cuántos segundos esperar", body = crate::error::Problema,
+            headers(("Retry-After" = u64, description = "Segundos que hay que esperar antes de reintentar")))
     )
 )]
 pub async fn comprar(
@@ -378,7 +405,9 @@ pub async fn comprar(
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 409, description = "Falta cambiar la contraseña inicial", body = crate::error::Problema),
-        (status = 422, description = "Página o tamaño fuera de rango", body = crate::error::Problema)
+        (status = 422, description = "Página o tamaño fuera de rango", body = crate::error::Problema),
+        (status = 429, description = "Demasiadas peticiones desde la misma IP (**[PROVISIONAL]** por defecto, 60 lecturas del Marketplace por minuto); `Retry-After` dice cuántos segundos esperar", body = crate::error::Problema,
+            headers(("Retry-After" = u64, description = "Segundos que hay que esperar antes de reintentar")))
     )
 )]
 pub async fn listar_mis_compras(
@@ -443,7 +472,9 @@ pub struct DevolucionPedidaApi {
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 404, description = "El pedido no existe o no es tuyo", body = crate::error::Problema),
         (status = 409, description = "No entregado, fuera de plazo, ya devuelto o sin centro logístico", body = crate::error::Problema),
-        (status = 422, description = "Motivo demasiado largo", body = crate::error::Problema)
+        (status = 422, description = "Motivo demasiado largo", body = crate::error::Problema),
+        (status = 429, description = "Demasiadas peticiones desde la misma IP (**[PROVISIONAL]** por defecto, 10 compras o devoluciones por minuto y 60 por hora); `Retry-After` dice cuántos segundos esperar", body = crate::error::Problema,
+            headers(("Retry-After" = u64, description = "Segundos que hay que esperar antes de reintentar")))
     )
 )]
 pub async fn solicitar_devolucion(
@@ -493,6 +524,7 @@ pub struct AvisoAtendidoApi {
     responses(
         (status = 200, description = "Aviso atendido (o ya atendido antes)", body = AvisoAtendidoApi),
         (status = 401, description = "Sin firma o firma no válida", body = crate::error::Problema),
+        (status = 413, description = "Cuerpo de más de 64 KiB", body = crate::error::Problema),
         (status = 422, description = "Cuerpo que no sigue el esquema", body = crate::error::Problema),
         (status = 503, description = "El servidor no tiene clave para comprobar firmas", body = crate::error::Problema)
     )

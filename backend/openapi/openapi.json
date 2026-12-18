@@ -17055,6 +17055,26 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Demasiadas peticiones desde la misma IP (**[PROVISIONAL]** por defecto, 10 compras o devoluciones por minuto y 60 por hora); `Retry-After` dice cuántos segundos esperar",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "description": "Segundos que hay que esperar antes de reintentar"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -17155,6 +17175,26 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Demasiadas peticiones desde la misma IP (**[PROVISIONAL]** por defecto, 10 compras o devoluciones por minuto y 60 por hora); `Retry-After` dice cuántos segundos esperar",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "description": "Segundos que hay que esperar antes de reintentar"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -17237,6 +17277,26 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "Demasiadas peticiones desde la misma IP (**[PROVISIONAL]** por defecto, 60 lecturas del Marketplace por minuto); `Retry-After` dice cuántos segundos esperar",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "description": "Segundos que hay que esperar antes de reintentar"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
           }
         }
       }
@@ -17272,6 +17332,26 @@
           },
           "404": {
             "description": "No existe o no está a la venta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas peticiones desde la misma IP (**[PROVISIONAL]** por defecto, 60 lecturas del Marketplace por minuto); `Retry-After` dice cuántos segundos esperar",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "description": "Segundos que hay que esperar antes de reintentar"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -17335,6 +17415,16 @@
           },
           "401": {
             "description": "Sin firma o firma no válida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Cuerpo de más de 64 KiB",
             "content": {
               "application/json": {
                 "schema": {
@@ -17450,6 +17540,26 @@
           },
           "422": {
             "description": "Página o tamaño fuera de rango",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas peticiones desde la misma IP (**[PROVISIONAL]** por defecto, 60 lecturas del Marketplace por minuto); `Retry-After` dice cuántos segundos esperar",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "description": "Segundos que hay que esperar antes de reintentar"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
