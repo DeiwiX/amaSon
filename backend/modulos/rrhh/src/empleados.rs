@@ -96,6 +96,8 @@ pub struct FiltroListado<'a> {
     pub departamento: Option<&'a str>,
     pub estado: Option<EstadoEmpleado>,
     pub es_repartidor: Option<bool>,
+    /// Solo la ficha enlazada a esta cuenta (para abrirla desde «Gestión de cuentas»).
+    pub usuario_id: Option<u64>,
     /// Texto contenido en el código, el nombre, los apellidos, el correo o el puesto.
     pub buscar: Option<&'a str>,
     pub pagina: u32,
@@ -108,6 +110,7 @@ impl Default for FiltroListado<'_> {
             departamento: None,
             estado: None,
             es_repartidor: None,
+            usuario_id: None,
             buscar: None,
             pagina: 1,
             tam: 50,
@@ -369,6 +372,7 @@ impl ServicioRrhh {
                 departamentos: ids.as_deref(),
                 estado: filtro.estado.map(EstadoEmpleado::como_texto),
                 es_repartidor: filtro.es_repartidor,
+                usuario_id: filtro.usuario_id,
                 buscar,
                 limite: filtro.tam,
                 desplazamiento: u64::from(filtro.pagina - 1) * u64::from(filtro.tam),

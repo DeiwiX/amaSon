@@ -1,0 +1,107 @@
+@if (!viewport.mobile()) { <app-side-nav (logout)="logout()" /> }
+<div class="content">
+  @if (!viewport.mobile()) { <app-barra-superior (salir)="logout()" /> }
+  <header>
+    @if (viewport.mobile()) { <a class="back" routerLink="/panel" aria-label="Volver al panel"><app-icon name="back" [size]="20" /></a> }
+    <div>
+      <h1>{{ t['revision.titulo'] }}</h1>
+      <p>{{ t['revision.subtitulo'] }}</p>
+    </div>
+  </header>
+  <main>
+    @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+    @if (notice()) { <p class="notice" role="status">{{ notice() }}</p> }
+
+    @if (sel(); as p) {
+      <section class="card editor anim-fade-up" aria-labelledby="pr-f">
+        <div class="ed-head">
+          <h2 id="pr-f">{{ p.nombre }} <span class="sub-inline mono">{{ p.codigo }}</span></h2>
+          <button type="button" class="ghost icon-btn" (click)="abierto.set(null)" aria-label="Cerrar"><app-icon name="close" [size]="16" /></button>
+        </div>
+        <dl class="ficha">
+          <div><dt>Vendedor</dt><dd>{{ p.cliente_nombre }} <span class="mono">{{ p.cliente_codigo }}</span></dd></div>
+          <div><dt>Precio propuesto</dt><dd class="mono">{{ euros(p.precio_venta) }} sin IVA</dd></div>
+          @if (p.precio_publicado) { <div><dt>A la venta por</dt><dd class="mono">{{ euros(p.precio_publicado) }} sin IVA</dd></div> }
+          <div><dt>Estado</dt><dd><span [class]="'st ' + p.estado">{{ estados[p.estado] }}</span></dd></div>
+          @if (p.fabricante) { <div><dt>Marca</dt><dd>{{ p.fabricante }}</dd></div> }
+          @if (p.ean) { <div><dt>EAN</dt><dd class="mono">{{ p.ean }}</dd></div> }
+          <div><dt>Peso</dt><dd>{{ p.peso_g ? p.peso_g + ' g' : '—' }}</dd></div>
+          <div><dt>Medidas</dt><dd>{{ medidas(p) }}</dd></div>
+          <div><dt>Enviado</dt><dd>{{ cuando(p.creado_en) }}</dd></div>
+          @if (p.articulo_codigo) { <div><dt>Artículo</dt><dd class="mono">{{ p.articulo_codigo }}</dd></div> }
+          <div class="wide"><dt>Descripción</dt><dd class="pre">{{ p.descripcion }}</dd></div>
+          @if (p.motivo) { <div class="wide"><dt>Motivo</dt><dd class="pre">{{ p.motivo }}</dd></div> }
+        </dl>
+
+        @if (p.estado === 'pendiente') {
+          <form class="grid-form" (submit)="$event.preventDefault(); publicar(p)" novalidate aria-label="Publicar el producto">
+            <label class="field">{{ t['revision.impuesto'] }}
+              @if (impuestos().length) {
+                <select id="pr-imp" (change)="impuesto.set($any($event.target).value)">
+                  @for (i of impuestos(); track i.id) { <option [value]="i.codigo" [selected]="i.codigo === impuesto()">{{ i.nombre }} ({{ i.porcentaje }} %)</option> }
+                </select>
+              } @else {
+                <input id="pr-imp" type="text" maxlength="20" [value]="impuesto()" (input)="impuesto.set($any($event.target).value)">
+              }
+            </label>
+            <label class="field">{{ t['revision.precio_venta'] }}
+              <input id="pr-precio" type="text" inputmode="decimal" [placeholder]="t['revision.precio_ayuda']" [value]="precio()" (input)="precio.set($any($event.target).value)">
+            </label>
+            <label class="field">{{ t['revision.codigo'] }}
+              <input id="pr-cod" type="text" maxlength="20" placeholder="ART-…" [value]="codigo()" (input)="codigo.set($any($event.target).value)">
+            </label>
+            <div class="field"><button type="submit" class="primary" [disabled]="ocupado()"><app-icon name="check" [size]="14" /> {{ t['revision.publicar'] }}</button></div>
+          </form>
+        }
+        @if (p.estado === 'pendiente' || p.estado === 'publicado') {
+          <div class="grid-form">
+            <label class="field full">{{ t['revision.motivo'] }}
+              <textarea id="pr-motivo" maxlength="500" [value]="motivo()" (input)="motivo.set($any($event.target).value)"></textarea>
+            </label>
+            <div class="full row">
+              @if (p.estado === 'pendiente') {
+                <button type="button" class="primary danger" [disabled]="ocupado()" (click)="rechazar(p)">{{ t['revision.rechazar'] }}</button>
+              } @else {
+                <button type="button" class="primary danger" [disabled]="ocupado()" (click)="retirar(p)">{{ t['revision.retirar'] }}</button>
+              }
+            </div>
+          </div>
+        }
+      </section>
+    }
+
+    <section class="card anim-fade-up" aria-labelledby="pr-h">
+      <div class="filters">
+        <h2 id="pr-h">{{ total() }} {{ total() === 1 ? 'producto' : 'productos' }}</h2>
+        <span class="selects">
+          <label class="sr-only" for="pr-estado">Estado</label>
+          <select id="pr-estado" (change)="setEstado($any($event.target).value)">
+            <option value="pendiente" [selected]="estado() === 'pendiente'">Pendientes</option>
+            <option value="publicado" [selected]="estado() === 'publicado'">A la venta</option>
+            <option value="rechazado" [selected]="estado() === 'rechazado'">Rechazados</option>
+            <option value="retirado" [selected]="estado() === 'retirado'">Retirados</option>
+            <option value="" [selected]="estado() === ''">Todos</option>
+          </select>
+        </span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Producto</th><th>Vendedor</th><th>Precio propuesto</th><th>Enviado</th><th>Estado</th><th><span class="sr-only">Acciones</span></th></tr></thead>
+          <tbody>
+            @for (p of rows(); track p.id) {
+              <tr [class.sel]="p.id === abierto()">
+                <td><strong>{{ p.nombre }}</strong><span class="sub mono">{{ p.codigo }}</span></td>
+                <td>{{ p.cliente_nombre }}<span class="sub mono">{{ p.cliente_codigo }}</span></td>
+                <td class="mono">{{ euros(p.precio_venta) }}</td>
+                <td class="mono">{{ cuando(p.creado_en) }}</td>
+                <td><span [class]="'st ' + p.estado">{{ estados[p.estado] }}</span></td>
+                <td><button type="button" class="ghost sm" (click)="abrir(p.id)" [attr.aria-label]="'Abrir ' + p.nombre">Abrir</button></td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        @if (!loading() && !rows().length && !error()) { <p class="hint">{{ t['revision.vacio'] }}</p> }
+      </div>
+    </section>
+  </main>
+</div>

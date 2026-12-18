@@ -182,6 +182,7 @@ impl ServicioRrhh {
                 departamentos: ids.as_deref(),
                 estado: Some(EstadoEmpleado::Alta.como_texto()),
                 es_repartidor: None,
+                usuario_id: None,
                 buscar: None,
                 limite: filtro.tam,
                 desplazamiento: u64::from(filtro.pagina - 1) * u64::from(filtro.tam),

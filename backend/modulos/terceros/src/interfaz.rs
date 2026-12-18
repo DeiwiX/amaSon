@@ -461,3 +461,91 @@ pub async fn datos_fiscales(
         direccion,
     }))
 }
+
+/// Ficha de proveedor de un cliente que vende en el Marketplace (RF-146) **[PROVISIONAL ·
+/// PI-119]**: el vendedor y el cliente son fichas separadas que se reconocen por el mismo
+/// documento fiscal, como el punto de recogida (PR 100).
+///
+/// Si ya hay un proveedor con el documento fiscal del cliente, se devuelve ese (aunque esté de
+/// baja: quien publica decide). Si no, se crea con los datos del cliente y una copia de su
+/// dirección de facturación (o de envío), y se apunta el alta en la auditoría. Devuelve su
+/// identificador y si se acaba de crear. No comprueba permisos: lo hace quien llama.
+pub async fn proveedor_de_cliente(
+    conexion: &mut MySqlConnection,
+    cliente_id: u64,
+    creado_por: u64,
+) -> Resultado<(u64, bool)> {
+    let cliente = repo::cliente_por_id(conexion, cliente_id)
+        .await?
+        .ok_or_else(|| ErrorNucleo::NoEncontrado("cliente".into()))?;
+    let existente: Option<(u64,)> =
+        sqlx::query_as("SELECT id FROM terceros_proveedor WHERE documento_fiscal = ?")
+            .bind(&cliente.documento_fiscal)
+            .fetch_optional(&mut *conexion)
+            .await?;
+    if let Some((id,)) = existente {
+        return Ok((id, false));
+    }
+    if repo::duplicado_de_proveedor(conexion, &cliente.documento_fiscal, &cliente.email, None)
+        .await?
+        .is_some()
+    {
+        return Err(ErrorNucleo::Conflicto(
+            "ya hay otro proveedor con el correo de este cliente: vincúlalo a mano en Compras"
+                .into(),
+        ));
+    }
+    let origen = match repo::direccion_de_facturacion_preferida(conexion, cliente_id).await? {
+        Some(id) => Some(id),
+        None => repo::direccion_de_envio_preferida(conexion, cliente_id).await?,
+    };
+    let fila = match origen {
+        Some(id) => repo::direccion_por_id(conexion, id).await?,
+        None => None,
+    }
+    .ok_or_else(|| {
+        ErrorNucleo::Conflicto(
+            "el cliente no tiene ninguna dirección: hace falta para recoger su mercancía".into(),
+        )
+    })?;
+    let copia = Direccion {
+        linea1: fila.linea1,
+        linea2: fila.linea2,
+        codigo_postal: fila.codigo_postal,
+        localidad: fila.localidad,
+        provincia: fila.provincia,
+        pais: fila.pais,
+    };
+    let direccion_id = repo::crear_direccion(conexion, &copia, creado_por).await?;
+    let razon_social = match cliente.apellidos.as_deref() {
+        Some(a) if !a.is_empty() => format!("{} {a}", cliente.nombre),
+        _ => cliente.nombre.clone(),
+    };
+    let datos = repo::DatosProveedor {
+        razon_social: &razon_social,
+        documento_fiscal: &cliente.documento_fiscal,
+        email: &cliente.email,
+        telefono: &cliente.telefono,
+        condiciones: Some("Vendedor del Marketplace (cliente con productos publicados)."),
+    };
+    let (id, codigo) = repo::crear_proveedor(conexion, &datos, direccion_id, creado_por).await?;
+    let departamento =
+        ident::interfaz::id_de_departamento(conexion, crate::servicio::DEPARTAMENTO_PROVEEDORES)
+            .await?;
+    auditoria::registrar(
+        conexion,
+        &Apunte::new(CODIGO, Accion::Alta, "terceros_proveedor")
+            .con_usuario(creado_por)
+            .con_entidad_id(id)
+            .con_departamento(departamento)
+            .con_despues(json!({
+                "codigo": codigo,
+                "razon_social": razon_social,
+                "documento_fiscal": cliente.documento_fiscal,
+                "origen": "vendedor_marketplace",
+                "cliente_id": cliente_id,
+            })),
+    )
+    .await?;
+    Ok((id, true))
+}

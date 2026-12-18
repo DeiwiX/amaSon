@@ -107,6 +107,14 @@ describe('Conexión con la API (backend simulado)', () => {
 
     const after = await firstValueFrom(auth.changePassword(MOCK_PASSWORD, 'una-contrasena-nueva-larga'));
     expect(after.mustChangePassword).toBe(false);
+    expect(auth.homeUrl()).toBe('/panel');
+  });
+
+  it('al entrar, todos empiezan en «Mi panel», también el repartidor y quien tiene correo (18 dic)', async () => {
+    await firstValueFrom(auth.login({ email: 'sergio.pardo@amason.es', password: MOCK_PASSWORD }));
+    expect(auth.homeUrl()).toBe('/panel');
+    await login();
+    expect(auth.homeUrl()).toBe('/panel');
   });
 
   it('marca como leído y actualiza los contadores', async () => {

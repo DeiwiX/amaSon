@@ -195,6 +195,8 @@ pub struct ConsultaEmpleados {
     pub estado: Option<EstadoEmpleadoApi>,
     /// `true` solo los repartidores.
     pub es_repartidor: Option<bool>,
+    /// Solo la ficha enlazada a esta cuenta (identificador de la cuenta, como texto).
+    pub usuario_id: Option<String>,
     /// Texto contenido en el código, el nombre, los apellidos, el correo o el puesto.
     pub buscar: Option<String>,
 }
@@ -726,6 +728,13 @@ pub async fn listar_empleados(
     Consulta(consulta): Consulta<ConsultaEmpleados>,
 ) -> Result<Json<PaginaEmpleados>, ErrorApi> {
     actual.exigir_contrasena_cambiada()?;
+    let usuario_id = consulta
+        .usuario_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .map(usuario_de)
+        .transpose()?;
     let pagina = servicio(&estado)
         .listar_empleados(
             &actual.sesion.sujeto,
@@ -733,6 +742,7 @@ pub async fn listar_empleados(
                 departamento: consulta.departamento.as_deref(),
                 estado: consulta.estado.map(Into::into),
                 es_repartidor: consulta.es_repartidor,
+                usuario_id,
                 buscar: consulta.buscar.as_deref(),
                 pagina: consulta.pagina.unwrap_or(1),
                 tam: consulta.tam.unwrap_or(50),

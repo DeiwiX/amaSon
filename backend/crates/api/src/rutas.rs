@@ -110,7 +110,7 @@ pub fn router_completo(
         v1 = v1.nest("/envios", crate::envios::rutas(&limites));
     }
     if estado.modulo_activo(::marketplace::CODIGO) {
-        v1 = v1.nest("/marketplace", crate::marketplace::rutas());
+        v1 = v1.nest("/marketplace", crate::marketplace::rutas(&limites));
     }
 
     // Las lecturas denegadas (403) quedan en la auditoría (PI-94), sea cual sea el módulo.

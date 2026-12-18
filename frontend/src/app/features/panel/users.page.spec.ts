@@ -6,6 +6,8 @@ import { provideApi } from '../../core/api/provide-api';
 import { AuthService } from '../../core/auth/auth.service';
 import { MockBackend } from '../../core/mock/mock-backend';
 import { MOCK_PASSWORD } from '../../core/mock/mock-data';
+import { IdentApi } from '../../core/auth/app-modules';
+import { RrhhApi } from '../rrhh/rrhh.api';
 import { UsersPage } from './users.page';
 
 /** QA · Usuarios y roles: listado, filtro y tabla de roles según permisos (RF-11, RF-14, RNF-01). */
@@ -193,7 +195,14 @@ describe('UsersPage (QA)', () => {
 
   // ---------- Cuentas: alta, datos, contraseña, baja y eliminación (RF-04, PI-68, PI-69, P-08, P-12) ----------
 
-  async function altaDe(el: HTMLElement, fixture: { detectChanges(): void; whenStable(): Promise<unknown> }, datos: { nombre: string; correo: string; rol: string; dep?: string }) {
+  /** Datos de la ficha de empleado del alta: DNI, teléfono y domicilio (el resto sale de la cuenta). */
+  const FICHA = { dni: '12345678Z', tel: '600111222', l1: 'Calle Demo 1', cp: '41001', loc: 'Sevilla', prov: 'Sevilla' };
+
+  async function altaDe(
+    el: HTMLElement,
+    fixture: { detectChanges(): void; whenStable(): Promise<unknown> },
+    datos: { nombre: string; correo: string; rol: string; dep?: string; ficha?: typeof FICHA },
+  ) {
     [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes('Nueva cuenta'))!.click();
     await asentar(fixture);
     elegir(el, '#nu-nombre', datos.nombre);
@@ -201,6 +210,17 @@ describe('UsersPage (QA)', () => {
     elegir(el, '#nu-rol', datos.rol);
     if (datos.dep !== undefined) elegir(el, '#nu-dep', datos.dep);
     fixture.detectChanges();
+    const conFicha = el.querySelector<HTMLInputElement>('#nu-con-ficha');
+    if (conFicha && !datos.ficha) {
+      conFicha.checked = false;
+      conFicha.dispatchEvent(new Event('change'));
+    }
+    fixture.detectChanges();
+    if (datos.ficha) {
+      const f = datos.ficha;
+      for (const [id, v] of [['#nu-dni', f.dni], ['#nu-tel', f.tel], ['#nu-l1', f.l1], ['#nu-cp', f.cp], ['#nu-loc', f.loc], ['#nu-prov', f.prov]]) elegir(el, id, v);
+      fixture.detectChanges();
+    }
     el.querySelector<HTMLButtonElement>('app-new-user button[type="submit"]')!.click();
     await asentar(fixture);
   }
@@ -281,6 +301,66 @@ describe('UsersPage (QA)', () => {
     await asentar(fixture);
     expect(filaDe(el, 'temporal@amason.es')).toBeUndefined();
     expect(el.querySelector('[role="status"]')?.textContent).toContain('eliminado definitivamente');
+  });
+
+  it('da de alta a un empleado con su ficha de RR. HH. enlazada, rellena con los datos de la cuenta (RF-04)', async () => {
+    const { fixture, el } = await montar();
+    expect(el.querySelector('#nu-dni')).toBeNull();
+    await altaDe(el, fixture, { nombre: 'Paula Nueva Ruiz', correo: 'paula.nueva@amason.es', rol: 'LOGISTICA', dep: 'LOG', ficha: FICHA });
+    expect(el.querySelector('app-new-user [role="alert"]')).toBeNull();
+    const codigo = el.querySelector('#nu-ficha-hecha')?.textContent?.trim() ?? '';
+    expect(codigo).toMatch(/^EMP-\d{6}$/);
+    const cuenta = filaDe(el, 'paula.nueva@amason.es');
+    expect(cuenta).toBeDefined();
+
+    const rrhh = TestBed.inject(RrhhApi);
+    const id = (await firstValueFrom(TestBed.inject(IdentApi).users())).datos.find((u) => u.email === 'paula.nueva@amason.es')!.id;
+    const fichas = await firstValueFrom(rrhh.empleados({ usuario_id: id }));
+    expect(fichas.total).toBe(1);
+    expect(fichas.datos[0]).toEqual(expect.objectContaining({ codigo, nombre: 'Paula', apellidos: 'Nueva Ruiz', email_corporativo: 'paula.nueva@amason.es', departamento: 'LOG' }));
+
+    // Con su cuenta, «Mi ficha» ya le sale.
+    const auth = TestBed.inject(AuthService);
+    const clave = el.querySelector('#nu-clave-hecha')?.textContent?.trim() ?? '';
+    await firstValueFrom(auth.logout());
+    await firstValueFrom(auth.login({ email: 'paula.nueva@amason.es', password: clave }));
+    await firstValueFrom(auth.changePassword(clave, 'otra-clave-de-paula'));
+    const mia = await firstValueFrom(rrhh.miFicha());
+    expect(mia.empleado.codigo).toBe(codigo);
+  });
+
+  it('si la ficha falla, la cuenta se conserva y se reintenta solo la ficha', async () => {
+    const { fixture, el } = await montar();
+    await altaDe(el, fixture, { nombre: 'Rosa Reintento Gil', correo: 'rosa.reintento@amason.es', rol: 'VENTAS', dep: 'VENT', ficha: { ...FICHA, dni: '12345678A' } });
+    expect(el.querySelector('app-new-user [role="alert"]')?.textContent).toContain('La cuenta ya está creada');
+    expect(el.querySelector('#nu-dni')?.closest('.field')?.classList).toContain('bad');
+    expect(filaDe(el, 'rosa.reintento@amason.es')).toBeDefined();
+    elegir(el, '#nu-dni', '12345678Z');
+    fixture.detectChanges();
+    const enviar = el.querySelector<HTMLButtonElement>('app-new-user button[type="submit"]')!;
+    expect(enviar.textContent).toContain('Crear la ficha');
+    enviar.click();
+    await asentar(fixture);
+    expect(el.querySelector('#nu-ficha-hecha')?.textContent).toMatch(/^EMP-/);
+    const cuentas = (await firstValueFrom(TestBed.inject(IdentApi).users())).datos.filter((u) => u.email === 'rosa.reintento@amason.es');
+    expect(cuentas.length).toBe(1);
+  });
+
+  it('la cuenta de un empleado enseña su ficha o el enlace para crearla (RF-04)', async () => {
+    const { fixture, el } = await montar();
+    boton(el, 'Cuenta de Sergio Pardo Lozano').click();
+    await asentar(fixture);
+    const abrir = el.querySelector<HTMLAnchorElement>('#ua-ficha')!;
+    expect(abrir.getAttribute('href')).toContain('ficha=3');
+    expect(el.querySelector('app-user-account')?.textContent).toContain('EMP-000003');
+
+    await altaDe(el, fixture, { nombre: 'Sin Ficha Aun', correo: 'sin.ficha@amason.es', rol: 'VENTAS', dep: 'VENT' });
+    const id = (await firstValueFrom(TestBed.inject(IdentApi).users())).datos.find((u) => u.email === 'sin.ficha@amason.es')!.id;
+    boton(el, 'Cuenta de Sin Ficha Aun').click();
+    await asentar(fixture);
+    const crear = el.querySelector<HTMLAnchorElement>('#ua-ficha-crear')!;
+    expect(crear.getAttribute('href')).toContain(`cuenta=${id}`);
+    expect(crear.getAttribute('href')).toContain('ficha=nuevo');
   });
 
   it('no deja darse de baja a uno mismo ni enseña ese botón', async () => {

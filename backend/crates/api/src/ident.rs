@@ -582,6 +582,10 @@ pub async fn renovar_sesion(
 }
 
 /// Cambia la contraseña propia y cierra las demás sesiones del usuario.
+///
+/// Si era la contraseña inicial, es su primera entrada de verdad: recibe una sola vez la
+/// bienvenida (18 dic 2026), el trabajador en su buzón corporativo y el cliente o el comercio en
+/// la aplicación y en su correo (RN-20).
 #[utoipa::path(
     post,
     path = "/api/v1/ident/sesion/cambiar-contrasena",
@@ -599,7 +603,7 @@ pub async fn cambiar_contrasena(
     actual: SesionActual,
     Cuerpo(peticion): Cuerpo<PeticionCambioContrasena>,
 ) -> Result<StatusCode, ErrorApi> {
-    servicio(&estado)
+    let era_inicial = servicio(&estado)
         .cambiar_clave(
             &actual.sesion,
             &peticion.contrasena_actual,
@@ -607,7 +611,34 @@ pub async fn cambiar_contrasena(
             Utc::now(),
         )
         .await?;
+    if era_inicial {
+        dar_bienvenida(&estado, actual.sesion.sujeto.usuario_id).await;
+    }
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Da la bienvenida con los módulos que estén activos. Un fallo no deshace el cambio de
+/// contraseña, que ya está hecho: queda en el registro del servidor.
+async fn dar_bienvenida(estado: &EstadoApp, usuario_id: u64) {
+    if estado.modulo_activo(::correo::CODIGO)
+        && let Err(e) = ::correo::servicio::ServicioCorreo::new(estado.pool.clone())
+            .dar_bienvenida(usuario_id)
+            .await
+    {
+        tracing::warn!(usuario_id, error = %e, "no se ha podido dejar el correo de bienvenida");
+    }
+    if estado.modulo_activo(::notif::CODIGO) {
+        match ::notif::servicio::ServicioNotif::new(estado.pool.clone())
+            .dar_bienvenida(usuario_id)
+            .await
+        {
+            Ok(Some(_)) => ::notif::interfaz::anunciar(&estado.eventos, &[usuario_id]),
+            Ok(None) => {}
+            Err(e) => {
+                tracing::warn!(usuario_id, error = %e, "no se ha podido dar la bienvenida");
+            }
+        }
+    }
 }
 
 /// Da de alta un usuario con su rol inicial (permiso `ident.usuarios_crear`).

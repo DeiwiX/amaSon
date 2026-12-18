@@ -248,6 +248,8 @@ pub struct FiltroEmpleados<'a> {
     pub departamentos: Option<&'a [u64]>,
     pub estado: Option<&'a str>,
     pub es_repartidor: Option<bool>,
+    /// Solo la ficha enlazada a esta cuenta.
+    pub usuario_id: Option<u64>,
     /// Texto contenido en el código, el nombre, los apellidos, el correo o el puesto.
     pub buscar: Option<&'a str>,
     pub limite: u32,
@@ -273,6 +275,9 @@ fn filtrar(consulta: &mut QueryBuilder<sqlx::MySql>, filtro: &FiltroEmpleados<'_
     }
     if let Some(r) = filtro.es_repartidor {
         consulta.push(" AND es_repartidor = ").push_bind(r);
+    }
+    if let Some(u) = filtro.usuario_id {
+        consulta.push(" AND usuario_id = ").push_bind(u);
     }
     if let Some(texto) = filtro.buscar {
         let patron = format!("%{}%", escapar_like(texto));

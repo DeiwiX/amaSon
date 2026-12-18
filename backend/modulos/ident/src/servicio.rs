@@ -626,13 +626,18 @@ impl ServicioIdent {
     }
 
     /// El usuario cambia su propia contraseña. Cierra sus demás sesiones.
+    ///
+    /// Devuelve `true` si era la contraseña inicial (o una restablecida) que tenía que cambiar:
+    /// con eso la API sabe que es su primera entrada de verdad y le da la bienvenida (pedido del
+    /// Product Owner del 18 dic 2026). Que la bienvenida llegue una sola vez lo deciden los
+    /// módulos que la envían.
     pub async fn cambiar_clave(
         &self,
         sesion: &SesionValida,
         clave_actual: &str,
         clave_nueva: &str,
         ahora: DateTime<Utc>,
-    ) -> Resultado<()> {
+    ) -> Resultado<bool> {
         let usuario_id = sesion.sujeto.usuario_id;
         let mut tx = self.pool.begin().await?;
         let usuario = repo::usuario_por_id(&mut tx, usuario_id)
@@ -666,7 +671,7 @@ impl ServicioIdent {
         .await?;
         tx.commit().await?;
         crate::cache::invalidar();
-        Ok(())
+        Ok(usuario.debe_cambiar_clave)
     }
 
     /// Da de alta un usuario con su rol inicial (PI-68: administración y jefatura).
