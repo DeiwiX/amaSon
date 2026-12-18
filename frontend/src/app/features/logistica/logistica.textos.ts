@@ -58,6 +58,11 @@ export const TEXTOS_LOGISTICA = {
   'orden.recogidas_vendedor': 'La mercancía la tiene el vendedor (provisional PI-119, PI-120).',
   'orden.recogidas_cliente': 'Se recoge en la dirección donde se entregó.',
   'orden.telefono': 'Teléfono',
+  'orden.preparacion': 'Preparación en el almacén',
+  'orden.preparar': 'Marcar los paquetes como preparados',
+  'orden.preparar_ayuda': 'Cuando los paquetes estén listos para salir. La orden sigue en preparación hasta que entre en una ruta de reparto.',
+  'orden.preparada': 'Paquetes preparados el',
+  'orden.preparada_ok': 'Paquetes preparados. Entrarán en la próxima ruta de reparto.',
   'orden.recorrido': 'Recorrido',
 } as const;
 

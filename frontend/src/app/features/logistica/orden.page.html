@@ -12,6 +12,7 @@
   <main>
     @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
     @if (guardado()) { <p class="ok" role="status">{{ t('orden.guardado') }} {{ t('orden.aviso_provisional') }}</p> }
+    @if (preparadaOk()) { <p class="ok" role="status">{{ t('orden.preparada_ok') }}</p> }
 
     @if (orden(); as o) {
       <div class="grid2">
@@ -59,6 +60,18 @@
                 @if (r.telefono) { <dt>{{ t('orden.telefono') }}</dt><dd><a [href]="'tel:' + r.telefono">{{ r.telefono }}</a></dd> }
                 <dt>{{ t('orden.unidades') }}</dt><dd>{{ r.unidades }}</dd>
               </dl>
+            }
+          </section>
+        }
+
+        @if (o.estado === 'en_preparacion') {
+          <section class="card anim-fade-up" aria-labelledby="prep-h">
+            <h2 id="prep-h">{{ t('orden.preparacion') }}</h2>
+            @if (o.preparada_en) {
+              <p>{{ t('orden.preparada') }} {{ o.preparada_en | date: 'd MMM y, HH:mm' }}.</p>
+            } @else if (puedeGestionar) {
+              <p class="note">{{ t('orden.preparar_ayuda') }}</p>
+              <div><button type="button" class="primary" [disabled]="preparando()" (click)="preparar()">{{ t('orden.preparar') }}</button></div>
             }
           </section>
         }

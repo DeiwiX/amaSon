@@ -43,6 +43,8 @@ export class OrdenPage {
   protected readonly error = signal<string | null>(null);
   protected readonly guardando = signal(false);
   protected readonly guardado = signal(false);
+  protected readonly preparando = signal(false);
+  protected readonly preparadaOk = signal(false);
   protected readonly nuevo = signal<EstadoOrden | ''>('');
   protected readonly nota = signal('');
   /** La nota es obligatoria al pasar a «incidencia». */
@@ -85,6 +87,27 @@ export class OrdenPage {
       error: (e) => {
         this.error.set(toApiError(e).title);
         this.guardando.set(false);
+      },
+    });
+  }
+
+  /** Almacén deja listos los paquetes (RF-51, ADR-0023). */
+  protected preparar(): void {
+    const o = this.orden();
+    if (!o) return;
+    this.preparando.set(true);
+    this.preparadaOk.set(false);
+    this.guardado.set(false);
+    this.error.set(null);
+    this.api.marcarPreparada(o.id).subscribe({
+      next: (r) => {
+        this.orden.set(r);
+        this.preparando.set(false);
+        this.preparadaOk.set(true);
+      },
+      error: (e) => {
+        this.error.set(toApiError(e).title);
+        this.preparando.set(false);
       },
     });
   }

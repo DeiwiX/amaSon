@@ -25,6 +25,11 @@ pub fn dia(instante: DateTime<Utc>) -> NaiveDate {
     a_peninsular(instante).date()
 }
 
+/// El día de hoy en hora peninsular (el de [`dia`] para ahora mismo).
+pub fn hoy() -> NaiveDate {
+    dia(Utc::now())
+}
+
 /// Divide una espera por la velocidad (x1 la deja igual). Una velocidad menor que 1 cuenta como 1.
 pub fn dividir(espera: Duration, velocidad: f64) -> Duration {
     let v = if velocidad.is_finite() && velocidad > 1.0 {
