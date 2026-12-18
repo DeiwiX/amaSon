@@ -372,6 +372,38 @@ async fn recursos_humanos_por_http() {
             .iter()
             .any(|e| e["id"] == rocio.as_str())
     );
+    // Filtro por cuenta enlazada, para abrir la ficha desde «Gestión de cuentas».
+    let r = pedir(
+        &app,
+        Method::GET,
+        &format!("{EMPLEADOS}?usuario_id={cuenta_reparte}"),
+        Some(&admin),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["total"], 1, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["datos"][0]["id"], rocio.as_str());
+    let cuenta_ventas = ids["prueba-api-rrhh-vende@amason.example"].clone();
+    let r = pedir(
+        &app,
+        Method::GET,
+        &format!("{EMPLEADOS}?usuario_id={cuenta_ventas}"),
+        Some(&admin),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["total"], 0, "{}", r.cuerpo);
+    let r = pedir(
+        &app,
+        Method::GET,
+        &format!("{EMPLEADOS}?usuario_id=abc"),
+        Some(&admin),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.cuerpo);
     let r = pedir(
         &app,
         Method::PATCH,

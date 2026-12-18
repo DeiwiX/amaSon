@@ -34,10 +34,13 @@ pub mod catalogo;
 pub mod dominio;
 pub mod interfaz;
 pub mod mi_punto;
+pub mod mis_envios;
 pub mod ordenes;
+pub mod preparacion;
 pub mod repositorio;
 pub mod seguimiento;
 pub mod servicio;
+pub mod tarifas;
 pub mod transiciones;
 
 use nucleo::modulo::{Dependencia, DescriptorModulo, Modulo};

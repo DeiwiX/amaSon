@@ -12,9 +12,6 @@ header { position: relative; z-index: 1; height: 64px; background: var(--grad-su
   background: linear-gradient(180deg, #eef2f8, #f6f8fb); box-shadow: var(--sh-inset-field); transition: box-shadow 0.2s, background 0.2s; }
 .search input:focus { outline: none; background: #fff; box-shadow: var(--sh-inset-field), var(--ring); border-color: var(--orange); }
 .me { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
-.bell { position: relative; width: 44px; height: 44px; border: 0; border-radius: 10px; background: transparent; color: var(--text-2); display: flex; align-items: center; justify-content: center; }
-.bell:hover { background: var(--grad-raised); box-shadow: var(--sh-1); }
-.dot { position: absolute; top: 9px; right: 10px; width: 9px; height: 9px; border-radius: 50%; background: var(--orange); border: 2px solid #fff; box-shadow: 0 0 0 3px rgba(255, 156, 85, 0.25); }
 .avatar { width: 34px; height: 34px; border-radius: 50%; background: linear-gradient(160deg, #fff1e6, #ffd9bd); color: var(--orange-ink);
   box-shadow: var(--hi), 0 2px 6px -2px rgba(121, 58, 19, 0.35); font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .who { display: flex; flex-direction: column; font-size: 13px; line-height: 1.3; }

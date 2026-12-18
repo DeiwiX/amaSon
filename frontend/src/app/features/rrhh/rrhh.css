@@ -66,3 +66,6 @@ td { padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: 
 .mono { font-family: ui-monospace, monospace; font-size: 12px; }
 .ghost.sm { height: 30px; padding: 0 10px; font-size: 12px; display: inline-flex; align-items: center; gap: 6px; }
 .dias-vac { display: inline-flex; align-items: baseline; gap: 8px; }
+
+/* «Mi ficha»: enlace para que administración edite o cree su propia ficha (RF-04). */
+.acciones-ficha { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
