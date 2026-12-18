@@ -16117,6 +16117,7 @@
           "ident"
         ],
         "summary": "Cambia la contraseña propia y cierra las demás sesiones del usuario.",
+        "description": "Si era la contraseña inicial, es su primera entrada de verdad: recibe una sola vez la\nbienvenida (18 dic 2026), el trabajador en su buzón corporativo y el cliente o el comercio en\nla aplicación y en su correo (RN-20).",
         "operationId": "cambiar_contrasena",
         "requestBody": {
           "content": {
