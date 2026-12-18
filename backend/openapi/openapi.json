@@ -12162,7 +12162,7 @@
         "tags": [
           "envios"
         ],
-        "summary": "Seguimiento público de un pedido por su número, sin sesión (RF-26, PI-71) **[PROPUESTA ·\nRL2]**. Enseña el estado, el plazo, el código postal y la localidad de destino y los pasos\ndel historial; nunca el destinatario, la calle ni las notas internas.",
+        "summary": "Seguimiento público de un pedido por su número, sin sesión (RF-26, PI-71) **[PROPUESTA ·\nRL2]**. Enseña el estado, el plazo, el código postal y la localidad de destino y los pasos\ndel historial; nunca el destinatario, la calle ni las notas internas. Con el módulo `reparto`\nactivo y el envío en una ruta, añade `directo`: la furgoneta en el mapa cuando quedan menos\nde N paradas (RF-135, PI-110), redondeada a unos 100 m **[PROVISIONAL · PI-112]**.",
         "operationId": "seguimiento_publico",
         "parameters": [
           {
@@ -30347,6 +30347,24 @@
           }
         }
       },
+      "CoordenadasApi": {
+        "type": "object",
+        "description": "Coordenadas aproximadas.",
+        "required": [
+          "latitud",
+          "longitud"
+        ],
+        "properties": {
+          "latitud": {
+            "type": "number",
+            "format": "double"
+          },
+          "longitud": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
       "CotizacionApi": {
         "type": "object",
         "description": "Precio y fecha estimada de un envío.",
@@ -30807,6 +30825,71 @@
           }
         ],
         "description": "Dirección nueva para recibir una compra (RF-142)."
+      },
+      "DirectoApi": {
+        "type": "object",
+        "description": "Reparto en directo de un envío, para cualquiera con su número (RF-135, RN-26; PI-109, PI-110;\nADR-0023). La posición y el destino van redondeados a unos 100 m **[PROVISIONAL · PI-112]**.",
+        "required": [
+          "visible",
+          "umbral",
+          "paradas_antes"
+        ],
+        "properties": {
+          "destino": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CoordenadasApi",
+                "description": "Solo si `visible`: destino aproximado (nunca la dirección)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hora_estimada": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Hora estimada de llegada (PI-31). ISO 8601, UTC."
+          },
+          "minutos": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Solo si `visible`: minutos que faltan, en línea recta (ADR-0023, RNF-18).",
+            "minimum": 0
+          },
+          "paradas_antes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Paradas que el repartidor hará antes de la de este envío.",
+            "minimum": 0
+          },
+          "posicion": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PosicionDirectoApi",
+                "description": "Solo si `visible`: posición aproximada de la furgoneta."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "umbral": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Parámetro `reparto.paradas_ver_posicion` (siete por defecto).",
+            "minimum": 0
+          },
+          "visible": {
+            "type": "boolean",
+            "description": "La ruta está en curso y quedan menos de `umbral` paradas antes: se ve la furgoneta."
+          }
+        }
       },
       "DocumentoEmpleadoApi": {
         "type": "object",
@@ -38896,6 +38979,31 @@
           }
         }
       },
+      "PosicionDirectoApi": {
+        "type": "object",
+        "description": "Posición aproximada de la furgoneta.",
+        "required": [
+          "latitud",
+          "longitud"
+        ],
+        "properties": {
+          "latitud": {
+            "type": "number",
+            "format": "double"
+          },
+          "longitud": {
+            "type": "number",
+            "format": "double"
+          },
+          "momento": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Cuándo se tomó. ISO 8601, UTC. Nulo si la ruta acaba de salir del centro y aún no ha\nmandado ninguna: entonces es la del centro logístico."
+          }
+        }
+      },
       "PosicionRegistradaApi": {
         "type": "object",
         "description": "Resultado de registrar una posición.",
@@ -40321,6 +40429,17 @@
         "properties": {
           "destino": {
             "$ref": "#/components/schemas/DestinoPublicoApi"
+          },
+          "directo": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DirectoApi",
+                "description": "Reparto en directo (RF-135, PI-110): solo si el envío va en una ruta planificada o en curso\ndel módulo `reparto` y su parada sigue pendiente. Sin él, no hay mapa."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "estado": {
             "$ref": "#/components/schemas/EstadoOrdenApi"

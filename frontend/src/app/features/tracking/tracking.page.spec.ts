@@ -143,3 +143,31 @@ describe('Seguimiento público por número de pedido (backend simulado)', () => 
     expect(envios.seguimiento('PED-2038', t0 + 61_000).status).toBe(200);
   });
 });
+
+describe('Directo que manda el servidor (RF-135, PI-110)', () => {
+  it('con la ruta en curso pinta la furgoneta y la línea recta hasta el destino', async () => {
+    const { aDirecto } = await import('./tracking.api');
+    const live = aDirecto({
+      visible: true, umbral: 7, paradas_antes: 2, hora_estimada: '2026-12-18T11:00:00.000Z',
+      posicion: { latitud: 36.721, longitud: -4.421, momento: null },
+      destino: { latitud: 36.715, longitud: -4.43 }, minutos: 14,
+    });
+    expect(live.enabled).toBe(true);
+    expect(live.stopsRemaining).toBe(2);
+    expect(live.etaMinutes).toBe(14);
+    expect(live.path).toEqual([[36.721, -4.421], [36.715, -4.43]]);
+    expect(live.source).toBe('servidor');
+  });
+
+  it('sin furgoneta visible enseña las paradas que faltan y el umbral, sin mapa', async () => {
+    const { aDirecto } = await import('./tracking.api');
+    const live = aDirecto({
+      visible: false, umbral: 5, paradas_antes: 9, hora_estimada: null, posicion: null, destino: null, minutos: null,
+    });
+    expect(live.enabled).toBe(false);
+    expect(live.stopsRemaining).toBe(9);
+    expect(live.threshold).toBe(5);
+    expect(live.vehicle).toBeNull();
+    expect(aDirecto(null).stopsRemaining).toBeNull();
+  });
+});

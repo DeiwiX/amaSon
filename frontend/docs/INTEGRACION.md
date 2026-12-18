@@ -2,7 +2,7 @@
 
 > El acceso (sesión, usuarios, roles, módulos), el **correo** y los **textos e imágenes de la
 > aplicación** (`/contenidos`) usan el **contrato real** del servidor: `backend/openapi/openapi.json`. Desde el 15 dic 2026 el seguimiento público
-> sale del módulo `envios` (`GET /api/v1/envios/seguimiento/{numero}`); el mapa en directo y la autorización a otra persona siguen siendo **[PROPUESTA]**.
+> sale del módulo `envios` (`GET /api/v1/envios/seguimiento/{numero}`); desde el 18 dic 2026 el mapa en directo también lo da el servidor (`directo`, RF-135, con el módulo `reparto` activo; la pantalla lo convierte en `aDirecto`); la autorización a otra persona sigue siendo **[PROPUESTA]**.
 > Actualizado el 15 dic 2026.
 
 ## 1. Qué es verificado y qué es propuesta

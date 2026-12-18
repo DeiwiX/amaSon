@@ -164,9 +164,9 @@ pub async fn registrar_posicion(
 
 pub use crate::repositorio::FilaRutaSimulable as RutaSimulable;
 
-/// Paradas que quedan antes de la de un cliente para que vea la furgoneta: menos de siete
-/// (RN-26, PI-109).
-pub const PARADAS_PARA_VER_POSICION: usize = 7;
+/// Paradas que tienen que quedar, como mucho, antes de la de un envío para que se vea la furgoneta
+/// si falta el parámetro `reparto.paradas_ver_posicion` (RF-135: siete es un ejemplo).
+pub const PARADAS_PARA_VER_POSICION: usize = crate::directo::PARADAS_VER_POSICION_DEFECTO as usize;
 
 /// Parada de una ruta tal como la recorre el simulador.
 #[derive(Debug, Clone, PartialEq)]
@@ -246,8 +246,9 @@ pub async fn planificar_solo(
 }
 
 /// Cuentas de los clientes con una entrega pendiente en la ruta a la que le quedan menos de
-/// siete paradas antes (RN-26, PI-109): son quienes pueden ver la furgoneta en el mapa.
-/// [PROVISIONAL · PI-110] solo el cliente dueño con sesión.
+/// `reparto.paradas_ver_posicion` paradas antes (RF-135, RN-26, PI-109): a ellos se les empuja la
+/// posición por el canal de eventos. Sin sesión, cualquiera con el número la ve en el seguimiento
+/// público ([`crate::directo`], PI-110).
 pub async fn clientes_que_ven_la_ruta(
     conexion: &mut MySqlConnection,
     ruta_id: u64,
@@ -257,9 +258,10 @@ pub async fn clientes_que_ven_la_ruta(
         .into_iter()
         .filter(|p| p.estado == "pendiente")
         .collect();
+    let umbral = crate::directo::umbral(conexion).await? as usize;
     let mut clientes = Vec::new();
     for (antes, p) in pendientes.iter().enumerate() {
-        if antes >= PARADAS_PARA_VER_POSICION {
+        if antes >= umbral {
             break;
         }
         if p.tipo != "entrega" {
