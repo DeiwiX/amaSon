@@ -6,7 +6,7 @@ requisitos: [RF-04, RF-118, PI-101, PI-03, RNF-05, RNF-08]
 pi_abiertos: [PI-112]
 pantallas: [plantilla, ficha]
 estado: provisional
-version_erp: "2026-12-16"
+version_erp: "2026-12-18"
 ---
 
 # Gestionar la plantilla, los horarios y las ausencias
@@ -46,18 +46,25 @@ correo o el DNI. Filtra por estado («De alta», «De baja», «Todos»), por de
 
 2. Pulsa «Modificar», cambia lo que haga falta y pulsa «Guardar cambios».
 
+También llegas a la ficha de una persona desde su cuenta, en **Usuarios y roles** («Cuenta» →
+«Abrir y editar su ficha»), y a la tuya desde **Mi ficha** («Editar mis datos»).
+
 **Dar de baja** conserva la ficha, su horario y sus documentos, y se puede **reactivar**. Solo se puede
 **eliminar** una ficha que ya está de baja y no tiene documentos archivados (RNF-08).
 
 ## Dar de alta a una persona
+
+Lo normal es crear la ficha **a la vez que su cuenta**, en «Usuarios y roles» → «Nueva cuenta»
+(ficha [Dar de alta, de baja y gestionar las cuentas](../05-usuarios/alta-y-baja-de-cuentas.md)).
+Desde aquí se da de alta a quien no tiene cuenta o a quien se le creó la cuenta sin ficha:
 
 1. Pulsa «Nueva ficha».
 2. Rellena nombre, apellidos, **DNI o NIE** (se comprueba la letra), correo corporativo, teléfono,
    departamento y domicilio. Sector y puesto son opcionales.
 3. Si la persona **reparte**, marca «Es repartidor» y escribe su **permiso de conducir** («B»,
    «B, C1»): sin él no se puede guardar.
-4. Si ya tiene cuenta para entrar en la aplicación, escribe su número en «Cuenta enlazada»: así verá
-   su [ficha propia](mi-ficha.md).
+4. Si ya tiene cuenta para entrar en la aplicación, elígela en «Cuenta con la que entra»: se rellenan
+   solos el nombre, los apellidos, el correo y el departamento, y verá su [ficha propia](mi-ficha.md).
 5. Pulsa «Crear la ficha». La aplicación le da un código `EMP-…`.
 
    ![Formulario de alta](../capturas/rrhh/03-alta.jpg)

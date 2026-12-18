@@ -22433,6 +22433,15 @@
             }
           },
           {
+            "name": "usuario_id",
+            "in": "query",
+            "description": "Solo la ficha enlazada a esta cuenta (identificador de la cuenta, como texto).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "buscar",
             "in": "query",
             "description": "Texto contenido en el código, el nombre, los apellidos, el correo o el puesto.",

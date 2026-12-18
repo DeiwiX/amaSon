@@ -19,7 +19,9 @@ const hoy = (): string => {
  * Mi ficha: los datos laborales de quien entra, su horario, sus vacaciones y ausencias de este año y
  * del siguiente, y el formulario para pedir vacaciones o un permiso, que aprueba administración
  * (permiso `rrhh.mis_ausencias_solicitar`, decisión del Product Owner del 16 dic 2026).
- * Una solicitud pendiente se puede retirar. [PROVISIONAL · PI-112]
+ * Una solicitud pendiente se puede retirar. Quien gestiona fichas (administración, superadministrador)
+ * tiene aquí el enlace para editar la suya en Plantilla, o para crearla con los datos de su cuenta si
+ * aún no la tiene (RF-04). [PROVISIONAL · PI-112]
  */
 @Component({
   selector: 'app-mi-ficha-page',
@@ -44,6 +46,10 @@ export class MiFichaPage {
   /** Lo que se puede pedir: la baja médica la registra administración. */
   protected readonly tipos = (Object.entries(TIPOS_AUSENCIA) as [TipoAusencia, string][]).filter(([t]) => t !== 'baja_medica');
   protected readonly puedePedir = this.auth.hasPermission('rrhh.mis_ausencias_solicitar');
+  /** Administración (o el superadministrador) edita su propia ficha en Plantilla, o la crea si no la tiene. */
+  protected readonly puedeEditar = this.auth.hasPermission('rrhh.empleados_modificar') && this.auth.hasPermission('rrhh.empleados_ver');
+  protected readonly puedeCrear = this.auth.hasPermission('rrhh.empleados_crear') && this.auth.hasPermission('rrhh.empleados_ver');
+  protected readonly miCuenta = this.auth.user()?.id ?? null;
 
   protected readonly ficha = signal<MiFicha | null>(null);
   protected readonly sinFicha = signal(false);

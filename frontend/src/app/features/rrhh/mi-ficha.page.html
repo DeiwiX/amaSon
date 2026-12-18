@@ -12,7 +12,14 @@
     @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
     @if (notice()) { <p class="notice" role="status">{{ notice() }}</p> }
     @if (loading() && !ficha()) { <p class="hint">Cargando…</p> }
-    @if (sinFicha()) { <p class="hint card">{{ tr('mi_ficha.sin_ficha') }}</p> }
+    @if (sinFicha()) {
+      @if (puedeCrear && miCuenta) {
+        <div class="hint card acciones-ficha">
+          <span>{{ tr('mi_ficha.sin_ficha_admin') }}</span>
+          <a id="mf-crear" class="primary" routerLink="/plantilla" [queryParams]="{ pestana: 'empleados', ficha: 'nuevo', cuenta: miCuenta }">{{ tr('mi_ficha.crear') }}</a>
+        </div>
+      } @else { <p class="hint card">{{ tr('mi_ficha.sin_ficha') }}</p> }
+    }
 
     @if (ficha(); as f) {
       <section class="card anim-fade-up" aria-labelledby="mf-datos">
@@ -25,7 +32,11 @@
           @if (f.empleado.permiso_conducir) { <div><dt>Permiso de conducir</dt><dd>{{ f.empleado.permiso_conducir }}</dd></div> }
           <div><dt>En amaSón desde</dt><dd>{{ fecha(f.empleado.fecha_alta) }}</dd></div>
         </dl>
-        <p class="hint">Si algún dato no es correcto, pide a administración que lo cambie.</p>
+        @if (puedeEditar) {
+          <p class="acciones-ficha"><a id="mf-editar" class="primary sm" routerLink="/plantilla" [queryParams]="{ pestana: 'empleados', ficha: f.empleado.id }">{{ tr('mi_ficha.editar') }}</a></p>
+        } @else {
+          <p class="hint">Si algún dato no es correcto, pide a administración que lo cambie.</p>
+        }
       </section>
 
       <section class="card anim-fade-up" aria-labelledby="mf-horario">
