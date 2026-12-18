@@ -1624,6 +1624,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "con_existencias",
+            "in": "query",
+            "description": "`true`: solo los que tienen unidades libres en algún almacén de alta; `false`: solo los\nque no tienen ninguna (RF-114). Las unidades las da el módulo `almacen`.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -37073,7 +37082,6 @@
           "codigo",
           "razon_social",
           "estado_proveedor",
-          "precio_compra",
           "preferente"
         ],
         "properties": {
@@ -37094,8 +37102,15 @@
             "minimum": 0
           },
           "precio_compra": {
-            "$ref": "#/components/schemas/ImporteApi",
-            "description": "Precio de compra sin impuestos."
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ImporteApi",
+                "description": "Precio de compra sin impuestos. Solo con `catalogo.articulos_modificar` (RNF-05); si no,\nno viene."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "preferente": {
             "type": "boolean",

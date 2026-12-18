@@ -15,11 +15,103 @@
         <label class="field wide">{{ t('articulos.buscar') }}
           <input type="search" [placeholder]="t('articulos.buscar_ayuda')" [value]="q()" (input)="onSearch($any($event.target).value)">
         </label>
+        <label class="field">{{ t('articulos.existencias') }}
+          <select (change)="setExistencias($any($event.target).value)">
+            <option value="" [selected]="existencias() === ''">{{ t('articulos.existencias_todas') }}</option>
+            <option value="true" [selected]="existencias() === 'true'">{{ t('articulos.existencias_con') }}</option>
+            <option value="false" [selected]="existencias() === 'false'">{{ t('articulos.existencias_sin') }}</option>
+          </select>
+        </label>
+        <label class="field" [class.invalid]="desdeMal()">{{ t('articulos.precio_desde') }}
+          <input type="text" inputmode="decimal" [value]="precioDesde()" (input)="setPrecio('desde', $any($event.target).value)">
+          @if (desdeMal()) { <span class="err">{{ t('articulos.precio_mal') }}</span> }
+        </label>
+        <label class="field" [class.invalid]="hastaMal()">{{ t('articulos.precio_hasta') }}
+          <input type="text" inputmode="decimal" [value]="precioHasta()" (input)="setPrecio('hasta', $any($event.target).value)">
+          @if (hastaMal()) { <span class="err">{{ t('articulos.precio_mal') }}</span> }
+        </label>
+        <button type="button" class="ghost" [disabled]="!hayFiltros()" (click)="quitarFiltros()">{{ t('articulos.quitar_filtros') }}</button>
+        @if (puedeCrear) { <button type="button" class="primary" (click)="nuevo()">{{ t('articulos.nuevo') }}</button> }
       </div>
     </section>
 
     @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
-    @if (guardado(); as g) { <p class="ok" role="status">{{ g }}: {{ t('articulos.guardado') }}</p> }
+    @if (guardado(); as g) { <p class="ok" role="status">{{ g }}</p> }
+
+    @if (formulario(); as f) {
+      <section class="card anim-fade-up" aria-labelledby="form-h">
+        <h2 id="form-h">{{ f.tipo === 'alta' ? t('articulos.alta_titulo') : t('articulos.edicion_titulo') + ' · ' + f.articulo.codigo }}</h2>
+        <form (submit)="$event.preventDefault(); guardar()" novalidate>
+          <div class="row">
+            <label class="field" [class.invalid]="intentado() && errores().nombre">{{ t('articulos.f_nombre') }}
+              <input type="text" maxlength="200" [value]="fNombre()" (input)="fNombre.set($any($event.target).value)">
+              @if (intentado() && errores().nombre; as e) { <span class="err">{{ e }}</span> }
+            </label>
+            <label class="field" [class.invalid]="intentado() && errores().precio">{{ t('articulos.f_precio') }}
+              <input type="text" inputmode="decimal" [value]="fPrecio()" (input)="fPrecio.set($any($event.target).value)">
+              @if (intentado() && errores().precio; as e) { <span class="err">{{ e }}</span> }
+            </label>
+          </div>
+          <div class="row" style="margin-top: 10px">
+            <label class="field" [class.invalid]="intentado() && errores().impuesto">{{ t('articulos.f_impuesto') }}
+              <select (change)="fImpuesto.set($any($event.target).value)">
+                <option value="" [selected]="!fImpuesto()">{{ t('articulos.f_elige') }}</option>
+                @for (i of impuestos(); track i.id) { <option [value]="i.codigo" [selected]="i.codigo === fImpuesto()">{{ i.nombre }} ({{ i.porcentaje }} %)</option> }
+              </select>
+              @if (intentado() && errores().impuesto; as e) { <span class="err">{{ e }}</span> }
+            </label>
+            <label class="field">{{ t('articulos.f_fabricante') }}
+              <input type="text" maxlength="120" [value]="fFabricante()" (input)="fFabricante.set($any($event.target).value)">
+            </label>
+          </div>
+          <div class="submit">
+            <button type="button" class="ghost" (click)="cerrarFormulario()">{{ t('articulos.cancelar') }}</button>
+            <button type="submit" class="primary" [disabled]="guardando()">{{ t('articulos.guardar') }}</button>
+          </div>
+        </form>
+      </section>
+    }
+
+    @if (ficha(); as a) {
+      <section class="card anim-fade-up" aria-labelledby="ficha-h">
+        <h2 id="ficha-h">{{ t('articulos.ficha') }} · <span class="mono">{{ a.codigo }}</span></h2>
+        <dl class="datos">
+          <div><dt>{{ t('articulos.col_nombre') }}</dt><dd>{{ a.nombre }}</dd></div>
+          <div><dt>{{ t('articulos.col_precio') }}</dt><dd>{{ importe(a.precio_venta) }}</dd></div>
+          <div><dt>{{ t('articulos.impuesto') }}</dt><dd>{{ a.impuesto }}</dd></div>
+          <div><dt>{{ t('articulos.fabricante') }}</dt><dd>{{ a.fabricante || '—' }}</dd></div>
+          <div><dt>{{ t('articulos.col_origen') }}</dt><dd>{{ origenTexto[a.origen_stock] ?? a.origen_stock }}</dd></div>
+        </dl>
+        <button type="button" class="ghost" style="margin-top: 10px" (click)="cerrarFicha()">{{ t('articulos.cerrar') }}</button>
+      </section>
+      <section class="card anim-fade-up" aria-labelledby="prov-h">
+        <h2 id="prov-h">{{ t('articulos.proveedores') }}</h2>
+        @if (!a.proveedores.length) {
+          <p class="empty">{{ t('articulos.sin_proveedores') }}</p>
+        } @else {
+          <div class="table-wrap">
+            <table>
+              <thead><tr>
+                <th>{{ t('articulos.col_codigo') }}</th><th>{{ t('articulos.col_proveedor') }}</th>
+                @if (conPrecioCompra()) { <th class="num">{{ t('articulos.col_precio_compra') }}</th> }
+                <th></th>
+              </tr></thead>
+              <tbody>
+                @for (p of a.proveedores; track p.proveedor_id) {
+                  <tr>
+                    <td class="mono">{{ p.codigo }}</td>
+                    <td>{{ p.razon_social }}</td>
+                    @if (conPrecioCompra()) { <td class="num">{{ importe(p.precio_compra) }}</td> }
+                    <td>@if (p.preferente) { <span class="st ok-st">{{ t('articulos.preferente') }}</span> }</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+        <p class="note">{{ t('articulos.nota_proveedores') }}</p>
+      </section>
+    }
 
     <section class="card anim-fade-up" aria-labelledby="art-h" [attr.aria-busy]="loading()">
       <h2 id="art-h">{{ total() }} {{ t('articulos.total') }}</h2>
@@ -30,13 +122,20 @@
         <div class="table-wrap">
           <table>
             <thead>
-              <tr><th>{{ t('articulos.col_codigo') }}</th><th>{{ t('articulos.col_nombre') }}</th><th>{{ t('articulos.col_estado') }}</th><th>{{ t('articulos.col_origen') }}</th></tr>
+              <tr>
+                <th [attr.aria-sort]="ordenDe('codigo')"><button type="button" class="link" [attr.aria-label]="t('articulos.ordenar') + ' ' + t('articulos.col_codigo')" (click)="ordenar('codigo')">{{ t('articulos.col_codigo') }}</button></th>
+                <th [attr.aria-sort]="ordenDe('nombre')"><button type="button" class="link" [attr.aria-label]="t('articulos.ordenar') + ' ' + t('articulos.col_nombre')" (click)="ordenar('nombre')">{{ t('articulos.col_nombre') }}</button></th>
+                <th class="num" [attr.aria-sort]="ordenDe('precio')"><button type="button" class="link" [attr.aria-label]="t('articulos.ordenar') + ' ' + t('articulos.col_precio')" (click)="ordenar('precio')">{{ t('articulos.col_precio') }}</button></th>
+                <th>{{ t('articulos.col_estado') }}</th><th>{{ t('articulos.col_origen') }}</th>
+                <th><span class="sr-only">{{ t('articulos.col_acciones') }}</span></th>
+              </tr>
             </thead>
             <tbody>
-              @for (a of articulos(); track a.id) {
+              @for (a of filas(); track a.id) {
                 <tr>
                   <td class="mono">{{ a.codigo }}</td>
                   <td>{{ a.nombre }}</td>
+                  <td class="num">{{ importe(a.precio_venta) }}</td>
                   <td>{{ a.estado }}</td>
                   <td>
                     @if (puedeModificar) {
@@ -46,6 +145,10 @@
                     } @else {
                       {{ origenTexto[a.origen_stock] ?? a.origen_stock }}
                     }
+                  </td>
+                  <td class="nowrap">
+                    <button type="button" class="ghost sm" (click)="verFicha(a)">{{ t('articulos.ver') }}</button>
+                    @if (puedeModificar) { <button type="button" class="ghost sm" (click)="editar(a)">{{ t('articulos.editar') }}</button> }
                   </td>
                 </tr>
               }

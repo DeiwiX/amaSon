@@ -1,5 +1,5 @@
 //! Casos de catálogo contra la BD de AMASON_BD_URL_PRUEBAS. Datos ficticios (RF-06).
-//! QA-21 (T-CAT-E02): la ficha devuelve el precio de compra a ventas y almacén.
+//! QA-21 (T-CAT-E02, corregido): el precio de compra solo va a quien mantiene los artículos.
 
 mod qa_comun;
 
@@ -462,6 +462,19 @@ async fn rf114_todos_los_filtros_de_catalogo_se_combinan_y_paginan() {
         .await;
         assert_eq!(lista["total"], 2);
         assert_eq!(lista["datos"], json!([]));
+        // Existencias reales (QA-20): ninguno tiene unidades en almacén.
+        for (con, total) in [(true, 0), (false, 2)] {
+            let lista = pedir(
+                e,
+                Method::GET,
+                &format!("{ruta}&con_existencias={con}"),
+                &raiz,
+                None,
+                StatusCode::OK,
+            )
+            .await;
+            assert_eq!(lista["total"], total, "con_existencias={con}");
+        }
     })
     .await;
 }
@@ -702,7 +715,6 @@ async fn rnf05_compras_edita_y_ventas_y_almacen_solo_consultan() {
 
 // T-CAT-E02
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[ignore = "QA-21: la ficha muestra el precio de compra a ventas y almacén"]
 async fn rnf05_el_precio_de_compra_exige_permiso_de_compras() {
     probar(async |e| {
         let raiz = e.raiz().await;

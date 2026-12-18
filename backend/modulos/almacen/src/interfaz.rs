@@ -84,6 +84,12 @@ pub async fn existencias_de_articulo(
         .collect())
 }
 
+/// Artículos con unidades libres (cantidad menos reservada) en algún almacén de alta, por
+/// identificador. Lo usa el filtro de existencias del catálogo (RF-114, QA-20).
+pub async fn articulos_con_existencias(conexion: &mut MySqlConnection) -> Resultado<Vec<u64>> {
+    repo::articulos_con_existencias(conexion).await
+}
+
 /// Identificadores de los almacenes de alta, por identificador. El Marketplace elige entre ellos
 /// el de salida de una orden de envío cuando ningún almacén tiene él solo toda la mercancía
 /// (**[PROVISIONAL] PI-120**, HU-19).

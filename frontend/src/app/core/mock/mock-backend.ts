@@ -145,6 +145,9 @@ export class MockBackend {
   }
 
   constructor() {
+    // El catálogo pide las existencias a `almacen` y los proveedores de cada artículo (RF-113, RF-114).
+    this.pedidos.disponible = (id) => this.almacen.disponible(id);
+    this.pedidos.proveedoresDe = (id) => this.compras.proveedoresDe(id);
     // La zona de documentos de cada cliente (RF-150) se nombra con su ficha de `terceros`.
     this.docs.fichaDeCliente = (q) => {
       const c = this.terceros.clientes.find((x) => (q.id !== undefined ? x.id === q.id : x.usuarioId === q.usuarioId));
