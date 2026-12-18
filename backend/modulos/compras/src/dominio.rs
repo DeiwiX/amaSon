@@ -519,6 +519,7 @@ pub fn csv(cabecera: &[&str], filas: &[Vec<Celda>]) -> Vec<u8> {
 mod pruebas {
     use super::*;
 
+    // T-COMP-A02
     #[test]
     fn estados_y_transiciones() {
         use EstadoCompra::*;
@@ -547,6 +548,7 @@ mod pruebas {
         assert!(!Recibido.eliminable());
     }
 
+    // T-COMP-A02
     #[test]
     fn recepcion_parcial_y_total() {
         use EstadoCompra::*;
@@ -594,12 +596,14 @@ mod pruebas {
         assert_eq!(total.total, total.base + total.impuesto);
     }
 
+    // T-COMP-A01 (PI-97)
     #[test]
     fn codigo_con_prefijo_y_anio() {
         assert_eq!(codigo_compra(2026, 1), "COM-2026-000001");
         assert_eq!(codigo_compra(2027, 1_234_567), "COM-2027-1234567");
     }
 
+    // T-COMP-D02 (PI-120)
     #[test]
     fn que_articulos_se_compran() {
         assert!(se_puede_comprar(true, "almacen_propio").is_ok());
@@ -607,6 +611,7 @@ mod pruebas {
         assert!(se_puede_comprar(true, ORIGEN_VENDEDOR).is_err());
     }
 
+    // T-COMP-A03 (PI-101)
     #[test]
     fn desglose_de_iva() {
         let t = |p, b, c| TipoImpuesto {
@@ -625,6 +630,7 @@ mod pruebas {
         assert!(validar_desglose(11_550, &[t(2100, 5_000, 1_050), t(1000, 5_000, 500)]).is_ok());
     }
 
+    // T-COMP-A04
     #[test]
     fn estado_de_pago() {
         let hoy = chrono::NaiveDate::from_ymd_opt(2026, 12, 17).expect("fecha");
@@ -642,6 +648,7 @@ mod pruebas {
         assert_eq!(numero_factura(" F-1 ").expect("válido"), "F-1");
     }
 
+    // T-COMP-A05 (PI-99) [PROVISIONAL · D-02, PI-120]
     #[test]
     fn faltas_por_antiguedad() {
         use std::collections::{BTreeMap, BTreeSet};
