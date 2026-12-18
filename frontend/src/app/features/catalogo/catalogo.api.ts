@@ -57,8 +57,8 @@ export interface PeticionArticulo {
 }
 
 /**
- * Artículos del catálogo (módulo `catalogo`): listado con filtros, ficha con proveedores, alta,
- * edición, foto y cambio de dónde está la mercancía.
+ * Artículos del catálogo (módulo `catalogo`): listado con filtros, ficha con proveedores, foto, alta,
+ * edición y cambio de dónde está la mercancía.
  */
 @Injectable({ providedIn: 'root' })
 export class CatalogoApi {

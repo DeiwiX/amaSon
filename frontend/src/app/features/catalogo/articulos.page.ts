@@ -192,52 +192,6 @@ export class ArticulosPage {
     });
   }
 
-  /** Pone o cambia la foto del artículo (catalogo.articulos_modificar) [PROPUESTA · RF-142]. */
-  protected subirFoto(a: ArticuloCatalogo, input: HTMLInputElement): void {
-    const fichero = input.files?.[0];
-    input.value = '';
-    if (!fichero) return;
-    this.error.set(null);
-    this.guardado.set(null);
-    if (!(TIPOS_FOTO as readonly string[]).includes(fichero.type)) {
-      this.error.set(this.t('articulos.foto_formato'));
-      return;
-    }
-    if (fichero.size > FOTO_MAX_BYTES) {
-      this.error.set(this.t('articulos.foto_grande'));
-      return;
-    }
-    this.subiendo.set(a.id);
-    this.api.ponerFoto(a.id, fichero, a.nombre).subscribe({
-      next: (r) => {
-        this.articulos.update((l) => l.map((x) => (x.id === a.id ? { ...x, imagen: r.imagen } : x)));
-        this.guardado.set(a.codigo);
-        this.subiendo.set(null);
-      },
-      error: (e) => {
-        this.error.set(toApiError(e).title);
-        this.subiendo.set(null);
-      },
-    });
-  }
-
-  protected quitarFoto(a: ArticuloCatalogo): void {
-    this.error.set(null);
-    this.guardado.set(null);
-    this.subiendo.set(a.id);
-    this.api.quitarFoto(a.id).subscribe({
-      next: () => {
-        this.articulos.update((l) => l.map((x) => (x.id === a.id ? { ...x, imagen: null } : x)));
-        this.guardado.set(a.codigo);
-        this.subiendo.set(null);
-      },
-      error: (e) => {
-        this.error.set(toApiError(e).title);
-        this.subiendo.set(null);
-      },
-    });
-  }
-
   protected nuevo(): void {
     this.abrirFormulario({ tipo: 'alta' }, '', '', this.impuestos()[0]?.codigo ?? '', '');
   }
@@ -293,6 +247,35 @@ export class ArticulosPage {
     });
   }
 
+  /** Pone o cambia la foto del artículo (catalogo.articulos_modificar) [PROPUESTA · RF-142]. */
+  protected subirFoto(a: ArticuloCatalogo, input: HTMLInputElement): void {
+    const fichero = input.files?.[0];
+    input.value = '';
+    if (!fichero) return;
+    this.error.set(null);
+    this.guardado.set(null);
+    if (!(TIPOS_FOTO as readonly string[]).includes(fichero.type)) {
+      this.error.set(this.t('articulos.foto_formato'));
+      return;
+    }
+    if (fichero.size > FOTO_MAX_BYTES) {
+      this.error.set(this.t('articulos.foto_grande'));
+      return;
+    }
+    this.subiendo.set(a.id);
+    this.api.ponerFoto(a.id, fichero, a.nombre).subscribe({
+      next: (r) => {
+        this.articulos.update((l) => l.map((x) => (x.id === a.id ? { ...x, imagen: r.imagen } : x)));
+        this.guardado.set(a.codigo);
+        this.subiendo.set(null);
+      },
+      error: (e) => {
+        this.error.set(toApiError(e).title);
+        this.subiendo.set(null);
+      },
+    });
+  }
+
   protected verFicha(a: ArticuloCatalogo): void {
     this.error.set(null);
     this.api.ficha(a.id).subscribe({
@@ -303,6 +286,23 @@ export class ArticulosPage {
 
   protected cerrarFicha(): void {
     this.ficha.set(null);
+  }
+
+  protected quitarFoto(a: ArticuloCatalogo): void {
+    this.error.set(null);
+    this.guardado.set(null);
+    this.subiendo.set(a.id);
+    this.api.quitarFoto(a.id).subscribe({
+      next: () => {
+        this.articulos.update((l) => l.map((x) => (x.id === a.id ? { ...x, imagen: null } : x)));
+        this.guardado.set(a.codigo);
+        this.subiendo.set(null);
+      },
+      error: (e) => {
+        this.error.set(toApiError(e).title);
+        this.subiendo.set(null);
+      },
+    });
   }
 
   protected logout(): void {

@@ -89,8 +89,6 @@ export class MockPedidos {
   private seq = 2042;
   /** Artículos cuya mercancía la tiene el vendedor (HU-21). La guía se pide al distribuidor. [PROVISIONAL · PI-120] */
   private origenes: Record<string, 'almacen_propio' | 'vendedor'> = { '6': 'vendedor' };
-  /** Foto de cada artículo (URL); null si se quitó. [PROPUESTA · RF-142] */
-  private fotos: Record<string, string | null> = { ...FOTOS_ARTICULOS };
   /** Artículos dados de alta en el simulado y cambios en las fichas (RF-05). */
   private altas: ArticuloListado[] = [];
   private cambiosFicha: Record<string, Partial<ArticuloListado> & { fabricante?: string | null }> = {};
@@ -98,6 +96,8 @@ export class MockPedidos {
   disponible: (articuloId: string) => number = () => 0;
   /** Proveedores del artículo; lo conecta MockBackend con las compras simuladas (RF-113). */
   proveedoresDe: (articuloId: string) => { precio_compra?: Importe }[] = () => [];
+  /** Foto de cada artículo (URL); null si se quitó. [PROPUESTA · RF-142] */
+  private fotos: Record<string, string | null> = { ...FOTOS_ARTICULOS };
 
   constructor(private readonly terceros: MockTerceros = new MockTerceros()) {
     this.pedidos = seed(terceros.clientes);
@@ -127,11 +127,6 @@ export class MockPedidos {
     return this.origenes[articuloId] ?? 'almacen_propio';
   }
 
-  /** Foto del artículo (como catalogo::interfaz), o null. [PROPUESTA · RF-142] */
-  foto(articuloId: string): string | null {
-    return this.fotos[articuloId] ?? null;
-  }
-
   /** Validación de la ficha como el servidor (422 con el campo); `alta` exige los obligatorios. */
   private erroresFicha(b: { nombre?: string; precio_venta?: Importe; impuesto?: string }, alta: boolean): MockResult | null {
     const errores: Record<string, string[]> = {};
@@ -142,6 +137,11 @@ export class MockPedidos {
     }
     if ((alta || b.impuesto !== undefined) && !b.impuesto?.trim()) errores['impuesto'] = ['Es obligatorio'];
     return Object.keys(errores).length ? problem(422, 'Algún dato no es válido', 'validacion', errores) : null;
+  }
+
+  /** Foto del artículo (como catalogo::interfaz), o null. [PROPUESTA · RF-142] */
+  foto(articuloId: string): string | null {
+    return this.fotos[articuloId] ?? null;
   }
 
   /** /pedidos/* y /catalogo/articulos. `userId` es la cuenta con sesión. */
@@ -185,7 +185,7 @@ export class MockPedidos {
     if (foto && (method === 'PUT' || method === 'DELETE')) {
       // Foto del artículo [PROPUESTA · RF-142]: en el simulado se guarda en memoria.
       if (!has('catalogo.articulos_modificar')) return deny();
-      const a = this.catalogo().find((x) => x.id === decodeURIComponent(foto[1]));
+      const a = [...ARTICULOS, ...this.altas].find((x) => x.id === decodeURIComponent(foto[1]));
       if (!a) return problem(404, 'No encontramos ese artículo', 'no_encontrado');
       if (method === 'DELETE') {
         if (!this.fotos[a.id]) return problem(404, 'Ese artículo no tiene foto', 'no_encontrado');
