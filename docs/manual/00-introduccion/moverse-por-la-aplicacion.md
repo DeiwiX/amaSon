@@ -43,8 +43,17 @@ estás.
 |---|---|---|
 | Falta un atajo que esperabas | Tu rol no tiene ese permiso o el servidor todavía no tiene ese módulo | Pide el permiso a administración |
 | Un atajo te lleva a una pantalla que dice «sin permiso» | El servidor comprueba de nuevo los permisos (RNF-05) | Pide el permiso a administración |
+| Al entrar sale «Esta cuenta ya está abierta en otro equipo…» | Cada cuenta la usa una sola persona a la vez (RF-151): alguien la tiene abierta en otro equipo | Cierra la sesión en ese equipo. Si se quedó abierta sin usar (equipo apagado o ventana cerrada sin salir), espera unos minutos y vuelve a intentarlo |
+| Te lleva a «Iniciar sesión» con «Tu sesión ha caducado» | La sesión se cerró: caducó o se dejó sin usar y alguien entró después con la misma cuenta | Vuelve a entrar. Si no has sido tú, avisa a administración |
 
 ## Preguntas frecuentes
+
+**¿Tengo que entrar cada vez que abro la aplicación?** Depende de «Mantener la sesión iniciada»,
+debajo de la contraseña al entrar (RF-152). Si la marcas, la aplicación te recuerda hasta que pulses
+«Cerrar sesión». Si no, al cerrarla tendrás que volver a entrar. No la marques en un equipo que usen
+otras personas.
+
+![Casilla «Mantener la sesión iniciada» en la pantalla de acceso](../capturas/acceso/01-mantener-sesion.jpg)
 
 **¿Puedo elegir qué atajos salen?** De momento no: son los mismos para todos según la pantalla y tu rol.
 La lista es una propuesta que se revisará con los departamentos.

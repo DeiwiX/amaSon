@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Observable, catchError, forkJoin, map, of, switchMap, tap } from 'rxjs';
 import { API_CONFIG, apiUrl } from '../api/api-config';
-import { SESION_POR_TOKEN, borrarToken, guardarToken } from '../api/servidor-conectado';
+import { SESION_POR_TOKEN, borrarToken, guardarToken, idEquipo } from '../api/servidor-conectado';
 import { LoginRequest, User } from './auth.models';
 import { InfoModulo, PeticionSesion, RespuestaSesion, RespuestaSesionActual } from './ident.models';
 import { PERMISOS_POR_ROL, TODOS_LOS_PERMISOS } from './matriz-permisos';
@@ -48,10 +48,12 @@ export class AuthService {
       correo: request.email.trim(),
       contrasena: request.password,
       tipo: this.porToken ? 'aplicacion' : 'web',
+      mantener: request.keep ?? false,
+      equipo: idEquipo(),
     };
     return this.http.post<RespuestaSesion>(apiUrl(this.config, '/ident/sesion'), body).pipe(
       tap((r) => {
-        if (this.porToken) guardarToken(r.token);
+        if (this.porToken) guardarToken(r.token, request.keep ?? false);
       }),
       // Si al arrancar no se pudieron leer los módulos (servidor aún sin levantar), se piden ahora.
       switchMap((r) => (this.modules() === null ? this.loadModules() : of(null)).pipe(map(() => r))),
@@ -145,14 +147,12 @@ export class AuthService {
   }
 
   /**
-   * «Mi reparto» y «Escanear bultos»: el repartidor registra sus entregas (DNI y firma) y lee los bultos.
-   * [PROVISIONAL · PR 8 del plan de reparto, ADR-0023] Estas dos pantallas piden rutas que solo tiene
-   * el simulado (/reparto/ruta, /reparto/mi-ruta, /reparto/lecturas…); el servidor real tiene otras
-   * (/reparto/mis-rutas, /reparto/paradas/{id}/intentos). Hasta adaptarlas, solo se ofrecen con el
-   * reparto simulado, para no enseñar «no encontrado: ruta».
+   * «Mi reparto» y «Escanear bultos»: el repartidor ve su ruta, lee los bultos y registra cada
+   * parada con DNI y firma [PROVISIONAL · PI-112]. Con el servidor real usan /reparto/mis-rutas,
+   * /reparto/paradas/{id}/intentos, /reparto/mi-ruta y /reparto/lecturas (ADR-0023).
    */
   canUseReparto(): boolean {
-    return this.hasPermission('reparto.mis_entregas_registrar') && this.isModuleSimulated('reparto');
+    return this.hasPermission('reparto.mis_entregas_registrar') && (this.isModuleSimulated('reparto') || this.isModuleActive('reparto'));
   }
 
   /** «Mi ficha»: datos, horario y vacaciones del propio empleado, si el servidor tiene el módulo rrhh. */

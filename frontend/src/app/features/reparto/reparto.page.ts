@@ -20,6 +20,21 @@ import {
 import { SignaturePad } from './signature-pad';
 
 const REFRESCO_MS = 20_000;
+
+/** Campos del servidor real (POST /reparto/paradas/{id}/intentos) → campos del formulario. */
+const CAMPOS: Record<string, string> = {
+  nombre: 'receiverName',
+  receptor_nombre: 'receiverName',
+  documento_tipo: 'docNumber',
+  documento_numero: 'docNumber',
+  firma: 'signature',
+  autorizacion: 'authNote',
+  observaciones: 'notes',
+};
+
+function campos(errores: Record<string, string[]>): Record<string, string[]> {
+  return Object.fromEntries(Object.entries(errores).map(([k, v]) => [CAMPOS[k] ?? k, v]));
+}
 /** Con el formulario abierto y sin autorización, cada cuánto se mira si el destinatario ya ha autorizado a alguien. */
 const AUTORIZACION_MS = 6_000;
 
@@ -48,7 +63,10 @@ export class RepartoPage {
   protected readonly results = Object.keys(RESULT_LABELS) as DeliveryResult[];
   protected readonly today = new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' });
 
+  /** Servidor real: solo resultado y observaciones; DNI y firma esperan a PI-112. */
+  protected readonly real = this.api.real;
   protected readonly route = signal<DeliveryRoute | null | undefined>(undefined);
+  protected readonly changing = signal(false);
   protected readonly loadError = signal<string | null>(null);
   protected readonly toast = signal<string | null>(null);
 
@@ -68,6 +86,8 @@ export class RepartoPage {
   protected readonly signature = signal<string | null>(null);
   protected readonly refused = signal(false);
   protected readonly notes = signal('');
+  /** Servidor real: cómo consta la autorización si recibe otra persona [PROVISIONAL · PI-51]. */
+  protected readonly authNote = signal('');
   protected readonly tried = signal(false);
   protected readonly sending = signal(false);
   protected readonly serverErrors = signal<Record<string, string[]>>({});
@@ -75,7 +95,7 @@ export class RepartoPage {
   protected readonly notifying = signal(false);
   /** Hay que esperar a que el destinatario autorice a alguien: se consulta cada pocos segundos. */
   protected readonly waitingAuthorization = computed(
-    () => !!this.open() && this.delivering() && !this.isRecipient() && !this.open()!.authorized);
+    () => !this.real && !!this.open() && this.delivering() && !this.isRecipient() && !this.open()!.authorized);
 
   protected readonly delivering = computed(() => this.result() === 'entregado');
   protected readonly errors = computed(() => {
@@ -85,7 +105,9 @@ export class RepartoPage {
       const d = docError(this.docType(), this.docNumber());
       if (d) e['docNumber'] = d;
       // Otra persona: solo con autorización del destinatario y enseñando ESE documento (PI-51).
-      if (!this.isRecipient()) {
+      if (!this.isRecipient() && this.real) {
+        if (!this.authNote().trim()) e['authNote'] = 'Indica cómo consta la autorización del destinatario';
+      } else if (!this.isRecipient()) {
         const a = this.open()?.authorized;
         if (!a) e['receiverIsRecipient'] = 'Falta la autorización del destinatario';
         else if (!d && (a.docType !== this.docType() || !normalizeDoc(this.docNumber()).endsWith(a.docMasked.slice(-3)))) {
@@ -124,6 +146,24 @@ export class RepartoPage {
     });
   }
 
+  /** Empezar o terminar la ruta (servidor real): sin ruta en curso el servidor no admite intentos. */
+  protected changeRoute(action: 'iniciar' | 'cerrar'): void {
+    const r = this.route();
+    if (!r || this.changing()) return;
+    this.changing.set(true);
+    this.api.changeRoute(r.id, action).subscribe({
+      next: (nueva) => {
+        this.changing.set(false);
+        this.route.set(nueva);
+        this.flash(action === 'iniciar' ? 'Ruta iniciada' : 'Ruta terminada');
+      },
+      error: (e) => {
+        this.changing.set(false);
+        this.loadError.set(toApiError(e).title);
+      },
+    });
+  }
+
   protected startDelivery(stop: DeliveryStop): void {
     this.open.set(stop);
     this.result.set('entregado');
@@ -134,6 +174,7 @@ export class RepartoPage {
     this.signature.set(null);
     this.refused.set(false);
     this.notes.set('');
+    this.authNote.set('');
     this.tried.set(false);
     this.serverErrors.set({});
     this.formError.set(null);
@@ -219,6 +260,7 @@ export class RepartoPage {
           ? {
               receiverName: this.receiverName().trim(),
               receiverIsRecipient: this.isRecipient(),
+              authorization: this.isRecipient() ? undefined : this.authNote().trim(),
               docType: this.docType(),
               docNumber: this.docNumber(),
               refusedToSign: this.refused(),
@@ -230,14 +272,15 @@ export class RepartoPage {
         next: (r) => {
           this.sending.set(false);
           this.open.set(null);
-          this.flash(delivering ? `Parada ${stop.order} entregada${this.isRecipient() ? '' : ' a la persona autorizada'}`
+          if (this.real && delivering && this.refused()) this.flash(`Parada ${stop.order}: sin firma no se entrega`);
+          else this.flash(delivering ? `Parada ${stop.order} entregada${this.isRecipient() ? '' : ' a la persona autorizada'}`
             : `Parada ${stop.order}: ${RESULT_LABELS[this.result()].toLowerCase()}${r.notified ? '. Hemos avisado al destinatario' : ''}`);
           this.load(true);
         },
         error: (e) => {
           const err = toApiError(e);
           this.sending.set(false);
-          this.serverErrors.set(err.fieldErrors);
+          this.serverErrors.set(this.real ? campos(err.fieldErrors) : err.fieldErrors);
           this.formError.set(err.title);
           if (err.status === 409) this.load(true);
         },

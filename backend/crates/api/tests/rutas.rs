@@ -66,6 +66,17 @@ async fn ruta_inexistente_devuelve_problema() {
     assert_eq!(tipo.as_deref(), Some("application/problem+json"));
     assert_eq!(cuerpo["codigo"], "no_encontrado");
     assert_eq!(cuerpo["status"], 404);
+    // El título va en castellano, no el texto estándar de HTTP en inglés (RNF-01).
+    assert_eq!(cuerpo["title"], "No encontrado");
+}
+
+#[test]
+fn titulos_de_error_en_castellano() {
+    use api::error::titulo;
+    assert_eq!(titulo(StatusCode::FORBIDDEN), "Sin permiso");
+    assert_eq!(titulo(StatusCode::UNPROCESSABLE_ENTITY), "Datos no válidos");
+    assert_eq!(titulo(StatusCode::CONFLICT), "Conflicto");
+    assert_eq!(titulo(StatusCode::IM_A_TEAPOT), "Petición no válida");
 }
 
 #[test]

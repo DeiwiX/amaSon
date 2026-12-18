@@ -45,7 +45,8 @@ pub(crate) struct DatosAviso<'a> {
     pub orden_id: u64,
     pub orden_codigo: &'a str,
     pub tipo: TipoOrden,
-    pub pedido_id: u64,
+    /// Vacío en un envío directo (RF-145): no es del Marketplace y no se le avisa.
+    pub pedido_id: Option<u64>,
     pub pedido_codigo: &'a str,
     pub cliente_usuario_id: Option<u64>,
     pub recorrido: Recorrido,
@@ -55,15 +56,20 @@ pub(crate) struct DatosAviso<'a> {
 }
 
 /// Guarda un aviso pendiente de enviar, dentro de la transacción del cambio que lo provoca.
+/// Las órdenes sin pedido (envíos directos, RF-145) no son del Marketplace: no se le avisa y
+/// devuelve `None`; a su cliente lo avisa [`crate::directos`].
 pub(crate) async fn apuntar(
     conexion: &mut MySqlConnection,
     tipo: &str,
     d: &DatosAviso<'_>,
-) -> Resultado<u64> {
+) -> Resultado<Option<u64>> {
+    let Some(pedido_id) = d.pedido_id else {
+        return Ok(None);
+    };
     let contenido = json!({
         "orden_codigo": d.orden_codigo,
         "tipo_orden": d.tipo.como_texto(),
-        "pedido_id": d.pedido_id.to_string(),
+        "pedido_id": pedido_id.to_string(),
         "pedido_codigo": d.pedido_codigo,
         "cliente_usuario_id": d.cliente_usuario_id.map(|u| u.to_string()),
         "recorrido": d.recorrido.como_texto(),
@@ -72,7 +78,9 @@ pub(crate) async fn apuntar(
         "anterior": d.anterior.map(EstadoOrden::como_texto),
         "plazo_entrega": d.plazo_entrega.to_string(),
     });
-    repo::apuntar_aviso(conexion, tipo, d.orden_id, &contenido.to_string()).await
+    repo::apuntar_aviso(conexion, tipo, d.orden_id, &contenido.to_string())
+        .await
+        .map(Some)
 }
 
 /// Aviso pendiente de enviar, ya con el cuerpo que se manda.

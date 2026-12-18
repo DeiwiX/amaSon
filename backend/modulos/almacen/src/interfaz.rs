@@ -167,3 +167,172 @@ pub async fn entradas_de_compra(
             .collect(),
     )
 }
+
+// ---------------------------------------------------------------------------------------------
+// Reservas para pedidos (RF-142, RF-143) [PROVISIONAL · PI-120, HU-19]
+// ---------------------------------------------------------------------------------------------
+
+/// Unidades de un artículo que hay que reservar para un pedido.
+#[derive(Debug, Clone, Copy)]
+pub struct ReservaPedido {
+    pub articulo_id: u64,
+    pub cantidad: u32,
+    pub pedido_id: u64,
+    /// Almacén del que se prefiere sacarlas (el de salida de la orden); si no basta, se toman
+    /// del resto de almacenes de alta, por orden.
+    pub almacen_preferido: Option<u64>,
+    pub usuario_id: Option<u64>,
+}
+
+/// Parte de una reserva: unidades apartadas en un almacén.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Reservado {
+    pub almacen_id: u64,
+    pub cantidad: u32,
+}
+
+/// Reparte `cantidad` entre los almacenes con unidades disponibles (cantidad menos reservadas),
+/// empezando por el preferido. `None` si no llegan.
+pub fn repartir_reserva(
+    existencias: &[(u64, u32, u32)],
+    cantidad: u32,
+    preferido: Option<u64>,
+) -> Option<Vec<Reservado>> {
+    let mut orden: Vec<&(u64, u32, u32)> = existencias.iter().collect();
+    orden.sort_by_key(|(almacen, _, _)| (Some(*almacen) != preferido, *almacen));
+    let mut falta = cantidad;
+    let mut partes = Vec::new();
+    for (almacen, total, reservada) in orden {
+        if falta == 0 {
+            break;
+        }
+        let libre = total.saturating_sub(*reservada);
+        let toma = libre.min(falta);
+        if toma > 0 {
+            partes.push(Reservado {
+                almacen_id: *almacen,
+                cantidad: toma,
+            });
+            falta -= toma;
+        }
+    }
+    (falta == 0).then_some(partes)
+}
+
+/// Aparta las unidades de un artículo para un pedido: suben las reservadas y bajan las
+/// disponibles que ve el comprador. Bloquea las existencias del artículo hasta el final de la
+/// transacción, así dos compras a la vez no se llevan la misma unidad. Si no llegan, devuelve un
+/// conflicto y no reserva nada. No comprueba permisos ni apunta en la auditoría.
+pub async fn reservar_para_pedido(
+    conexion: &mut MySqlConnection,
+    r: &ReservaPedido,
+) -> Resultado<Vec<Reservado>> {
+    if r.cantidad == 0 {
+        return Ok(Vec::new());
+    }
+    let existencias = repo::existencias_de_alta_bloqueando(conexion, r.articulo_id).await?;
+    let partes =
+        repartir_reserva(&existencias, r.cantidad, r.almacen_preferido).ok_or_else(|| {
+            let libres: u64 = existencias
+                .iter()
+                .map(|(_, c, res)| u64::from(c.saturating_sub(*res)))
+                .sum();
+            ErrorNucleo::Conflicto(format!(
+                "solo quedan {libres} unidades disponibles de ese artículo"
+            ))
+        })?;
+    for p in &partes {
+        repo::sumar_reservada(conexion, r.articulo_id, p.almacen_id, i64::from(p.cantidad)).await?;
+        repo::crear_reserva(
+            conexion,
+            r.articulo_id,
+            p.almacen_id,
+            r.pedido_id,
+            p.cantidad,
+            r.usuario_id,
+        )
+        .await?;
+    }
+    Ok(partes)
+}
+
+/// La mercancía de un pedido sale del almacén: cada reserva abierta se descuenta de las
+/// existencias con un movimiento de salida que cita el pedido, y deja de estar reservada.
+/// Devuelve cuántas reservas consume (0 si el pedido no tenía ninguna).
+pub async fn consumir_reservas_de_pedido(
+    conexion: &mut MySqlConnection,
+    pedido_id: u64,
+    usuario_id: Option<u64>,
+) -> Resultado<usize> {
+    let reservas = repo::reservas_abiertas_de_pedido(conexion, pedido_id).await?;
+    for (id, articulo_id, almacen_id, cantidad) in &reservas {
+        aplicar_movimiento(
+            conexion,
+            &Aplicar {
+                articulo_id: *articulo_id,
+                almacen_id: *almacen_id,
+                ubicacion_id: None,
+                tipo: TipoMovimiento::Salida,
+                cantidad: i64::from(*cantidad),
+                origen: OrigenMovimiento::Pedido(pedido_id),
+                usuario_id,
+                observaciones: Some("Salida de un pedido del Marketplace"),
+            },
+        )
+        .await?;
+        repo::sumar_reservada(conexion, *articulo_id, *almacen_id, -i64::from(*cantidad)).await?;
+        repo::cerrar_reserva(conexion, *id, "consumida").await?;
+    }
+    Ok(reservas.len())
+}
+
+/// El pedido se cancela antes de salir del almacén: sus unidades vuelven a estar disponibles.
+/// Devuelve cuántas reservas libera.
+pub async fn liberar_reservas_de_pedido(
+    conexion: &mut MySqlConnection,
+    pedido_id: u64,
+) -> Resultado<usize> {
+    let reservas = repo::reservas_abiertas_de_pedido(conexion, pedido_id).await?;
+    for (id, articulo_id, almacen_id, cantidad) in &reservas {
+        repo::sumar_reservada(conexion, *articulo_id, *almacen_id, -i64::from(*cantidad)).await?;
+        repo::cerrar_reserva(conexion, *id, "liberada").await?;
+    }
+    Ok(reservas.len())
+}
+
+#[cfg(test)]
+mod pruebas_reserva {
+    use super::*;
+
+    #[test]
+    fn reserva_empieza_por_el_preferido_y_completa_con_los_demas() {
+        let ex = [(1, 5, 0), (2, 10, 8), (3, 4, 1)];
+        let partes = repartir_reserva(&ex, 6, Some(3)).expect("hay bastantes");
+        assert_eq!(
+            partes,
+            vec![
+                Reservado {
+                    almacen_id: 3,
+                    cantidad: 3
+                },
+                Reservado {
+                    almacen_id: 1,
+                    cantidad: 3
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn reserva_no_cuenta_lo_ya_reservado() {
+        let ex = [(1, 5, 4), (2, 3, 3)];
+        assert!(repartir_reserva(&ex, 2, None).is_none());
+        assert_eq!(
+            repartir_reserva(&ex, 1, None).expect("queda una"),
+            vec![Reservado {
+                almacen_id: 1,
+                cantidad: 1
+            }]
+        );
+    }
+}

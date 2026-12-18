@@ -20,6 +20,9 @@ from bateria.nucleo import Contexto, escenario
 
 from ._comun import aplanar, clave_nueva, crear, entrar, esperar_aviso, generador, sql
 
+# Firma ficticia: PNG de 1×1 en base64 (RN-02).
+FIRMA_FICTICIA = ("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")
+
 SECCION = "6 · Marketplace, envío y reparto (§7)"
 
 
@@ -62,7 +65,21 @@ def _orden_por_codigo(c: Contexto, codigo: str) -> dict:
     return o
 
 
-def _preparar_paquetes(c: Contexto, orden_codigo: str) -> None:
+def _preparar_paquetes(c: Contexto, orden_codigo: str, comprobar: bool = False) -> None:
+    """Almacén marca la orden como preparada (POST /envios/ordenes/{id}/preparada, RF-37). Con
+    `comprobar`, además: Ventas no puede (403) y marcarla otra vez da 409. Si el servidor aún no tiene
+    la ruta, se apunta el hallazgo y se hace con --mysql en la BD de pruebas."""
+    if c.ruta_existe("POST", "/envios/ordenes/{id}/preparada"):
+        o = _orden_por_codigo(c, orden_codigo)
+        alm = c.sesion("ALMACEN")
+        if comprobar:
+            c.esperar(c.sesion("VENTAS").post(f"/envios/ordenes/{o['id']}/preparada"), 403)
+        r = c.esperar(alm.post(f"/envios/ordenes/{o['id']}/preparada"), 200)
+        if comprobar:
+            c.comprobar(r.get("preparada_en"), f"la ficha no trae preparada_en: {r.texto[:200]}")
+            c.igual(r.get("estado"), "en_preparacion", "la orden sigue en preparación")
+            c.esperar(alm.post(f"/envios/ordenes/{o['id']}/preparada"), 409)
+        return
     c.hallazgo("No hay ruta en la API para que Almacén marque los paquetes de una orden como preparados: "
                "con el simulador apagado el reparto automático no encuentra nada que planificar. Con el "
                "simulador encendido (ADR-0023) lo hace él; la batería lo hace con --mysql en la BD de pruebas "
@@ -255,7 +272,7 @@ def bandeja(c: Contexto):
     with c.paso("A preparación"):
         _mover(c, o["id"], "en_preparacion")
     with c.paso("Paquetes preparados en el almacén"):
-        _preparar_paquetes(c, compra["orden_codigo"])
+        _preparar_paquetes(c, compra["orden_codigo"], comprobar=True)
 
 
 @escenario("REP-01", "Reparto automático del día con la furgoneta y el repartidor", seccion=SECCION,
@@ -349,8 +366,13 @@ def entrega(c: Contexto):
         c.comprobar(segunda, "tras «ausente» no queda un segundo intento pendiente (PI-49)")
     with c.paso("La misma parada otra vez → 409"):
         c.esperar(rep.post(f"/reparto/paradas/{parada['id']}/intentos", {"resultado": "entregado"}), 409)
-    with c.paso("Segundo intento: entregado"):
-        c.esperar(rep.post(f"/reparto/paradas/{segunda['id']}/intentos", {"resultado": "entregado"}), 200)
+    with c.paso("Entregar sin DNI ni firma → 422 (RN-02)"):
+        c.esperar(rep.post(f"/reparto/paradas/{segunda['id']}/intentos", {"resultado": "entregado"}), 422)
+    with c.paso("Segundo intento: entregado con DNI y firma [PROVISIONAL · PI-112]"):
+        prueba = {"nombre": "Destinataria Ficticia", "es_destinatario": True, "documento_tipo": "dni",
+                  "documento_numero": "12345678Z", "firma": FIRMA_FICTICIA}
+        c.esperar(rep.post(f"/reparto/paradas/{segunda['id']}/intentos",
+                           {"resultado": "entregado", "prueba": prueba}), 200)
         c.igual(_orden_por_codigo(c, o["codigo"]).get("estado"), "entregada", "estado de la orden")
     with c.paso("«Mis compras» refleja la entrega y deja devolver"):
         r = c.esperar(c.sesion("CLIENTE").get("/marketplace/mis-compras"), 200)
@@ -380,9 +402,10 @@ def cerrar(c: Contexto):
            seccion=SECCION, escritura=True, irreversible=True, modulos=["reparto", "envios", "marketplace", "notif"],
            requisitos=["RF-74", "RF-55", "RF-82", "RN-10"], depende=["REP-04"])
 def cancelacion(c: Contexto):
-    """Una segunda compra sale a reparto otro día. Se cancela con la furgoneta en la calle: el
-    repartidor recibe un aviso que debe confirmar, la parada queda anulada y no se puede entregar; al
-    cerrar la ruta la mercancía vuelve al almacén."""
+    """Una segunda compra sale a reparto otro día. La clienta la cancela con la furgoneta en la calle
+    (otra clienta no puede; dos veces da 409): el repartidor recibe un aviso que debe confirmar, la
+    parada queda anulada y no se puede entregar; al cerrar la ruta la mercancía vuelve al almacén.
+    Si el servidor aún no tiene la cancelación del cliente, la hace Logística y se apunta el hallazgo."""
     log, rep = c.sesion("LOGISTICA"), c.sesion("REPARTIDOR")
     with c.paso("Segunda compra, preparada y planificada"):
         compra = _comprar(c, 1)
@@ -400,15 +423,25 @@ def cancelacion(c: Contexto):
             c.saltar("la orden fue a otra furgoneta")
         parada = next(p for p in ruta["paradas"] if str(p.get("orden_id")) == str(o["id"]))
         c.esperar(rep.post(f"/reparto/rutas/{ruta['id']}/iniciar"), 200)
-    with c.paso("¿Puede cancelar la clienta?"):
-        rutas_cliente = [r for r in c.contrato.get("paths", {}) if "cancel" in r and ("mis-" in r or "marketplace" in r)]
-        if not rutas_cliente:
-            c.hallazgo("El cliente no tiene ruta para cancelar su pedido (existe el permiso "
-                       "envios.mis_envios_cancelar_devolver pero ninguna operación lo usa): la cancela Logística.",
-                       ["RF-74", "RF-55"], "media")
-    with c.paso("Logística cancela con la furgoneta en reparto"):
-        c.esperar(log.post(f"/envios/ordenes/{o['id']}/estado",
-                           {"estado": "cancelada", "nota": "La clienta ya no lo quiere (ficticio)"}), 200)
+    if c.ruta_existe("POST", "/envios/mis-envios/{pedido_id}/cancelacion"):
+        cli, pedido = c.sesion("CLIENTE"), compra["pedido_id"]
+        ruta_cancelar = f"/envios/mis-envios/{pedido}/cancelacion"
+        with c.paso("Otra clienta no la ve (404); motivo de más de 255 caracteres → 422"):
+            c.esperar(c.sesion("CLIENTE2").post(ruta_cancelar, {"motivo": "No es mía"}), 404)
+            c.esperar(cli.post(ruta_cancelar, {"motivo": "x" * 256}), 422)
+        with c.paso("La clienta cancela con la furgoneta en reparto (RF-74)"):
+            r = c.esperar(cli.post(ruta_cancelar, {"motivo": "Ya no lo necesito (ficticio)"}), 200)
+            c.comprobar(r.get("durante_reparto") is True, f"no dice que fue durante el reparto: {r.texto[:200]}")
+            c.igual(r.get("anterior"), "en_reparto", "estado anterior")
+            c.esperar(cli.post(ruta_cancelar, {}), 409)
+            c.igual(_orden_por_codigo(c, compra["orden_codigo"]).get("estado"), "cancelada", "estado de la orden")
+    else:
+        c.hallazgo("El cliente no tiene ruta para cancelar su pedido (existe el permiso "
+                   "envios.mis_envios_cancelar_devolver pero ninguna operación lo usa): la cancela Logística.",
+                   ["RF-74", "RF-55"], "media")
+        with c.paso("Logística cancela con la furgoneta en reparto"):
+            c.esperar(log.post(f"/envios/ordenes/{o['id']}/estado",
+                               {"estado": "cancelada", "nota": "La clienta ya no lo quiere (ficticio)"}), 200)
     with c.paso("El repartidor recibe un aviso que debe confirmar (RF-55)"):
         aviso = esperar_aviso(c, rep, "reparto.pedido_cancelado")
         c.comprobar(aviso, "el repartidor no recibe el aviso de la cancelación")

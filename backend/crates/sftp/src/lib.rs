@@ -172,7 +172,7 @@ impl russh::server::Handler for ConexionSsh {
         };
         match self
             .ident()
-            .iniciar_sesion(usuario, clave, origen, Utc::now())
+            .iniciar_sesion_protocolo(usuario, clave, origen, Utc::now())
             .await
         {
             Ok(s) if !s.debe_cambiar_clave => {

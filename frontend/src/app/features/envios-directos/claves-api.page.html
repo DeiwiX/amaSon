@@ -1,0 +1,81 @@
+@if (!viewport.mobile()) { <app-side-nav (logout)="logout()" /> }
+<div class="content">
+  @if (!viewport.mobile()) { <app-barra-superior (salir)="logout()" /> }
+  <header>
+    @if (viewport.mobile()) { <a class="back" routerLink="/panel" aria-label="Volver al panel"><app-icon name="back" [size]="20" /></a> }
+    <div class="grow">
+      <h1>{{ t('claves.titulo') }}</h1>
+      <p>{{ t('claves.subtitulo') }}</p>
+    </div>
+  </header>
+
+  <main>
+    @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+    @if (aviso()) { <p class="ok" role="status">{{ aviso() }}</p> }
+
+    <section class="card anim-fade-up" aria-labelledby="nueva-h">
+      <h2 id="nueva-h">{{ t('claves.nueva') }}</h2>
+      @if (cliente(); as c) {
+        <div class="picked">
+          <span><strong>{{ c.nombre }} {{ c.apellidos ?? '' }}</strong><span class="sub"><span class="mono">{{ c.codigo }}</span> · {{ c.email }}</span></span>
+          <button type="button" class="ghost" (click)="cliente.set(null)">{{ t('claves.cambiar') }}</button>
+        </div>
+      } @else {
+        <label class="field">{{ t('claves.cliente') }}
+          <input type="search" autocomplete="off" [placeholder]="t('claves.buscar')" [value]="busqueda()" (input)="buscar($any($event.target).value)">
+        </label>
+        @if (resultados().length) {
+          <ul class="results" role="listbox" [attr.aria-label]="t('claves.cliente')">
+            @for (c of resultados(); track c.id) {
+              <li><button type="button" (click)="elegir(c)"><strong>{{ c.nombre }} {{ c.apellidos ?? '' }}</strong><span class="sub mono">{{ c.codigo }} · {{ c.email }}</span></button></li>
+            }
+          </ul>
+        }
+      }
+      <div class="acciones">
+        <label class="field">{{ t('claves.nombre') }}
+          <input name="nombre" maxlength="100" [placeholder]="t('claves.nombre_ayuda')" [value]="nombre()" (input)="nombre.set($any($event.target).value)">
+        </label>
+        <button type="button" class="primary" [disabled]="!cliente() || !nombre().trim() || ocupado()" (click)="emitir()">{{ t('claves.emitir') }}</button>
+      </div>
+      @if (emitida(); as k) {
+        <div class="clave" role="status">
+          <p>{{ t('claves.emitida') }}</p>
+          <code class="mono">{{ k.clave }}</code>
+        </div>
+      }
+    </section>
+
+    <section class="card anim-fade-up" aria-labelledby="lista-h" [attr.aria-busy]="loading()">
+      <h2 id="lista-h">{{ t('claves.lista') }}</h2>
+      @if (!loading() && !claves().length) {
+        <p class="empty">{{ t('claves.vacio') }}</p>
+      } @else {
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>{{ t('claves.col_nombre') }}</th><th>{{ t('claves.col_cliente') }}</th><th>{{ t('claves.col_prefijo') }}</th>
+                <th>{{ t('claves.col_estado') }}</th><th>{{ t('claves.col_uso') }}</th><th>{{ t('claves.col_creada') }}</th><th></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (k of claves(); track k.id) {
+                <tr>
+                  <td>{{ k.nombre }}</td>
+                  <td>{{ nombreCliente(k.cliente_id) }}</td>
+                  <td class="mono">{{ k.prefijo }}…</td>
+                  <td><span [class]="'st ' + (k.estado === 'activa' ? 'o-entregada' : 'o-cancelada')">{{ k.estado === 'activa' ? t('claves.activa') : t('claves.revocada') }}</span></td>
+                  <td>{{ k.ultimo_uso_en ? (k.ultimo_uso_en | date: 'd MMM y, HH:mm') : t('claves.nunca') }}</td>
+                  <td>{{ k.creado_en | date: 'd MMM y' }}</td>
+                  <td>@if (k.estado === 'activa') { <button type="button" class="ghost" [disabled]="ocupado()" (click)="revocar(k)">{{ t('claves.revocar') }}</button> }</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+    <p class="note">{{ t('claves.nota') }}</p>
+  </main>
+</div>

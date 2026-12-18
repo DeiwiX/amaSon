@@ -597,6 +597,90 @@ pub async fn registrar_intento(
     Ok(r.last_insert_id())
 }
 
+/// Prueba de entrega de un intento (RN-02). El documento va solo enmascarado (PI-112).
+pub(crate) async fn guardar_prueba_entrega(
+    conexion: &mut MySqlConnection,
+    intento_id: u64,
+    prueba: &crate::rutas::PruebaValida,
+    firma_documento_id: u64,
+) -> Resultado<()> {
+    sqlx::query(
+        "INSERT INTO reparto_prueba_entrega (intento_id, receptor_nombre, \
+         receptor_es_destinatario, autorizacion, documento_tipo, documento_cifrado, \
+         documento_metodo, firma_documento_id) VALUES (?, ?, ?, ?, ?, ?, 'manual', ?)",
+    )
+    .bind(intento_id)
+    .bind(&prueba.nombre)
+    .bind(prueba.es_destinatario)
+    .bind(prueba.autorizacion.as_deref())
+    .bind(prueba.tipo)
+    .bind(prueba.enmascarado.as_bytes())
+    .bind(firma_documento_id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+/// Paquetes de una parada con lo que se hace con cada uno: `(paquete, entregar|recoger)`.
+pub async fn paquetes_con_accion(
+    conexion: &mut MySqlConnection,
+    parada_id: u64,
+) -> Resultado<Vec<(u64, String)>> {
+    Ok(sqlx::query_as(
+        "SELECT paquete_id, CAST(accion AS CHAR) FROM reparto_parada_paquete \
+         WHERE parada_id = ? ORDER BY paquete_id",
+    )
+    .bind(parada_id)
+    .fetch_all(conexion)
+    .await?)
+}
+
+/// Lecturas de los bultos de una ruta, de la más antigua a la más reciente:
+/// `(paquete, acción)`.
+pub async fn lecturas_de_ruta(
+    conexion: &mut MySqlConnection,
+    ruta_id: u64,
+) -> Resultado<Vec<(u64, String)>> {
+    Ok(sqlx::query_as(
+        "SELECT paquete_id, CAST(accion AS CHAR) FROM reparto_lectura \
+         WHERE ruta_id = ? ORDER BY id",
+    )
+    .bind(ruta_id)
+    .fetch_all(conexion)
+    .await?)
+}
+
+/// Apunta la lectura del QR de un bulto (RF-21, RF-25).
+pub async fn registrar_lectura(
+    conexion: &mut MySqlConnection,
+    paquete_id: u64,
+    ruta_id: u64,
+    parada_id: Option<u64>,
+    usuario_id: u64,
+    accion: &str,
+    observaciones: Option<&str>,
+) -> Resultado<(u64, DateTime<Utc>)> {
+    let r = sqlx::query(
+        "INSERT INTO reparto_lectura (paquete_id, ruta_id, parada_id, usuario_id, accion, \
+         momento, observaciones) VALUES (?, ?, ?, ?, ?, UTC_TIMESTAMP(3), ?)",
+    )
+    .bind(paquete_id)
+    .bind(ruta_id)
+    .bind(parada_id)
+    .bind(usuario_id)
+    .bind(accion)
+    .bind(observaciones)
+    .execute(&mut *conexion)
+    .await?;
+    let id = r.last_insert_id();
+    let (momento,): (DateTime<Utc>,) =
+        sqlx::query_as("SELECT momento FROM reparto_lectura WHERE id = ?")
+            .bind(id)
+            .fetch_one(conexion)
+            .await?;
+    Ok((id, momento))
+}
+
 /// Último intento de una parada: `(número, resultado)`.
 pub async fn ultimo_intento_de_parada(
     conexion: &mut MySqlConnection,

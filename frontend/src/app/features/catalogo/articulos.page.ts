@@ -3,13 +3,14 @@ import { Router, RouterLink } from '@angular/router';
 import { toApiError } from '../../core/api/api-error';
 import { AuthService } from '../../core/auth/auth.service';
 import { BarraSuperior } from '../../shared/barra-superior';
+import { FotoArticulo } from '../../shared/foto-articulo';
 import { Icon } from '../../shared/icon';
 import { SideNav } from '../../shared/side-nav';
 import { Viewport } from '../../shared/viewport';
 import { aCentimos } from '../compras/compras.textos';
 import { PackageService } from '../package/package.service';
 import { formatImporte } from '../pedidos/pedidos.api';
-import { ArticuloCatalogo, ArticuloFicha, CatalogoApi, OrigenStock, PeticionArticulo } from './catalogo.api';
+import { ArticuloCatalogo, ArticuloFicha, CatalogoApi, FOTO_MAX_BYTES, OrigenStock, PeticionArticulo, TIPOS_FOTO } from './catalogo.api';
 import { ClaveCatalogo, ORIGEN_STOCK_TEXTOS, TEXTOS_CATALOGO } from './catalogo.textos';
 import { ImpuestosApi, TipoImpuesto } from './impuestos.api';
 
@@ -29,10 +30,10 @@ type Formulario = { tipo: 'alta' } | { tipo: 'edicion'; articulo: ArticuloCatalo
  */
 @Component({
   selector: 'app-articulos-page',
-  imports: [Icon, SideNav, BarraSuperior, RouterLink],
+  imports: [Icon, SideNav, BarraSuperior, RouterLink, FotoArticulo],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './articulos.page.html',
-  styleUrls: ['../../shared/controles.css', '../pedidos/pedidos.css'],
+  styleUrls: ['../../shared/controles.css', '../pedidos/pedidos.css', './articulos.page.css'],
 })
 export class ArticulosPage {
   protected readonly viewport = inject(Viewport);
@@ -64,6 +65,8 @@ export class ArticulosPage {
   protected readonly loading = signal(true);
   protected readonly error = signal<string | null>(null);
   protected readonly guardado = signal<string | null>(null);
+  /** Artículo cuya foto se está subiendo o quitando. */
+  protected readonly subiendo = signal<string | null>(null);
   protected readonly pages = computed(() => Math.max(1, Math.ceil(this.total() / TAM)));
 
   // Orden por columna, sobre la página cargada.
@@ -244,6 +247,35 @@ export class ArticulosPage {
     });
   }
 
+  /** Pone o cambia la foto del artículo (catalogo.articulos_modificar) [PROPUESTA · RF-142]. */
+  protected subirFoto(a: ArticuloCatalogo, input: HTMLInputElement): void {
+    const fichero = input.files?.[0];
+    input.value = '';
+    if (!fichero) return;
+    this.error.set(null);
+    this.guardado.set(null);
+    if (!(TIPOS_FOTO as readonly string[]).includes(fichero.type)) {
+      this.error.set(this.t('articulos.foto_formato'));
+      return;
+    }
+    if (fichero.size > FOTO_MAX_BYTES) {
+      this.error.set(this.t('articulos.foto_grande'));
+      return;
+    }
+    this.subiendo.set(a.id);
+    this.api.ponerFoto(a.id, fichero, a.nombre).subscribe({
+      next: (r) => {
+        this.articulos.update((l) => l.map((x) => (x.id === a.id ? { ...x, imagen: r.imagen } : x)));
+        this.guardado.set(a.codigo);
+        this.subiendo.set(null);
+      },
+      error: (e) => {
+        this.error.set(toApiError(e).title);
+        this.subiendo.set(null);
+      },
+    });
+  }
+
   protected verFicha(a: ArticuloCatalogo): void {
     this.error.set(null);
     this.api.ficha(a.id).subscribe({
@@ -254,6 +286,23 @@ export class ArticulosPage {
 
   protected cerrarFicha(): void {
     this.ficha.set(null);
+  }
+
+  protected quitarFoto(a: ArticuloCatalogo): void {
+    this.error.set(null);
+    this.guardado.set(null);
+    this.subiendo.set(a.id);
+    this.api.quitarFoto(a.id).subscribe({
+      next: () => {
+        this.articulos.update((l) => l.map((x) => (x.id === a.id ? { ...x, imagen: null } : x)));
+        this.guardado.set(a.codigo);
+        this.subiendo.set(null);
+      },
+      error: (e) => {
+        this.error.set(toApiError(e).title);
+        this.subiendo.set(null);
+      },
+    });
   }
 
   protected logout(): void {

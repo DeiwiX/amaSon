@@ -769,3 +769,98 @@ pub async fn movimientos_de_origen(
         .fetch_all(conexion)
         .await?)
 }
+
+// ---------------------------------------------------------------------------------------------
+// Reservas de existencias para pedidos [PROVISIONAL · PI-120, HU-19]
+// ---------------------------------------------------------------------------------------------
+
+/// Existencias de un artículo en los almacenes de alta, bloqueadas hasta el final de la
+/// transacción: `(almacen_id, cantidad, cantidad_reservada)`, por almacén.
+pub async fn existencias_de_alta_bloqueando(
+    conexion: &mut MySqlConnection,
+    articulo_id: u64,
+) -> Resultado<Vec<(u64, u32, u32)>> {
+    Ok(sqlx::query_as::<_, (u64, u32, u32)>(
+        "SELECT e.almacen_id, e.cantidad, e.cantidad_reservada FROM almacen_existencia e \
+         JOIN almacen_almacen a ON a.id = e.almacen_id \
+         WHERE e.articulo_id = ? AND a.estado = 'alta' ORDER BY e.almacen_id FOR UPDATE",
+    )
+    .bind(articulo_id)
+    .fetch_all(conexion)
+    .await?)
+}
+
+/// Suma `delta` (con signo) a las unidades reservadas de un artículo en un almacén, sin bajar
+/// de cero.
+pub async fn sumar_reservada(
+    conexion: &mut MySqlConnection,
+    articulo_id: u64,
+    almacen_id: u64,
+    delta: i64,
+) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE almacen_existencia SET cantidad_reservada = \
+         CAST(GREATEST(CAST(cantidad_reservada AS SIGNED) + ?, 0) AS UNSIGNED) \
+         WHERE articulo_id = ? AND almacen_id = ?",
+    )
+    .bind(delta)
+    .bind(articulo_id)
+    .bind(almacen_id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+/// Apunta una reserva de un pedido.
+pub async fn crear_reserva(
+    conexion: &mut MySqlConnection,
+    articulo_id: u64,
+    almacen_id: u64,
+    pedido_id: u64,
+    cantidad: u32,
+    usuario_id: Option<u64>,
+) -> Resultado<u64> {
+    let r = sqlx::query(
+        "INSERT INTO almacen_reserva (articulo_id, almacen_id, pedido_id, cantidad, creado_por) \
+         VALUES (?, ?, ?, ?, ?)",
+    )
+    .bind(articulo_id)
+    .bind(almacen_id)
+    .bind(pedido_id)
+    .bind(cantidad)
+    .bind(usuario_id)
+    .execute(conexion)
+    .await?;
+    Ok(r.last_insert_id())
+}
+
+/// Reservas todavía abiertas de un pedido, bloqueadas: `(id, articulo_id, almacen_id, cantidad)`.
+pub async fn reservas_abiertas_de_pedido(
+    conexion: &mut MySqlConnection,
+    pedido_id: u64,
+) -> Resultado<Vec<(u64, u64, u64, u32)>> {
+    Ok(sqlx::query_as::<_, (u64, u64, u64, u32)>(
+        "SELECT id, articulo_id, almacen_id, cantidad FROM almacen_reserva \
+         WHERE pedido_id = ? AND estado = 'reservada' ORDER BY id FOR UPDATE",
+    )
+    .bind(pedido_id)
+    .fetch_all(conexion)
+    .await?)
+}
+
+/// Cierra una reserva como `consumida` o `liberada`.
+pub async fn cerrar_reserva(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    estado: &str,
+) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE almacen_reserva SET estado = ?, cerrado_en = CURRENT_TIMESTAMP(3) \
+         WHERE id = ? AND estado = 'reservada'",
+    )
+    .bind(estado)
+    .bind(id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}

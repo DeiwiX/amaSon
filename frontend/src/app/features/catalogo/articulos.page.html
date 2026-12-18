@@ -123,6 +123,7 @@
           <table>
             <thead>
               <tr>
+                <th>{{ t('articulos.col_foto') }}</th>
                 <th [attr.aria-sort]="ordenDe('codigo')"><button type="button" class="link" [attr.aria-label]="t('articulos.ordenar') + ' ' + t('articulos.col_codigo')" (click)="ordenar('codigo')">{{ t('articulos.col_codigo') }}</button></th>
                 <th [attr.aria-sort]="ordenDe('nombre')"><button type="button" class="link" [attr.aria-label]="t('articulos.ordenar') + ' ' + t('articulos.col_nombre')" (click)="ordenar('nombre')">{{ t('articulos.col_nombre') }}</button></th>
                 <th class="num" [attr.aria-sort]="ordenDe('precio')"><button type="button" class="link" [attr.aria-label]="t('articulos.ordenar') + ' ' + t('articulos.col_precio')" (click)="ordenar('precio')">{{ t('articulos.col_precio') }}</button></th>
@@ -133,6 +134,20 @@
             <tbody>
               @for (a of filas(); track a.id) {
                 <tr>
+                  <td>
+                    <span class="foto-celda">
+                      <app-foto-articulo class="mini" [imagen]="a.imagen" [alt]="a.nombre" [icono]="20" />
+                      @if (puedeModificar) {
+                        <span class="foto-acciones">
+                          <label class="ghost subir">{{ a.imagen ? t('articulos.foto_cambiar') : t('articulos.foto_poner') }}
+                            <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" [disabled]="subiendo() === a.id"
+                                   (change)="subirFoto(a, $any($event.target))">
+                          </label>
+                          @if (a.imagen) { <button type="button" class="ghost" [disabled]="subiendo() === a.id" (click)="quitarFoto(a)">{{ t('articulos.foto_quitar') }}</button> }
+                        </span>
+                      }
+                    </span>
+                  </td>
                   <td class="mono">{{ a.codigo }}</td>
                   <td>{{ a.nombre }}</td>
                   <td class="num">{{ importe(a.precio_venta) }}</td>

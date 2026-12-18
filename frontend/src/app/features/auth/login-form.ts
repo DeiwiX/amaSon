@@ -47,6 +47,8 @@ export class LoginForm {
   protected readonly email = signal('');
   protected readonly password = signal('');
   protected readonly showPassword = signal(false);
+  /** «Mantener la sesión iniciada» (RF-152): sin marcar, al cerrar la app hay que volver a entrar. */
+  protected readonly keep = signal(false);
   protected readonly loading = signal(false);
   protected readonly error = signal<string | null>(null);
 
@@ -75,7 +77,7 @@ export class LoginForm {
     this.loading.set(true);
     this.error.set(null);
     this.auth
-      .login({ email: this.email().trim(), password: this.password() })
+      .login({ email: this.email().trim(), password: this.password(), keep: this.keep() })
       .subscribe({
         next: (user) => {
           this.entrado.emit();

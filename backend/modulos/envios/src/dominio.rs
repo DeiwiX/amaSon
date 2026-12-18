@@ -46,15 +46,24 @@ impl Origen {
 pub enum TipoOrden {
     Entrega,
     Devolucion,
+    /// Envío que contrata un cliente (particular o empresa) sin pasar por el Marketplace: no
+    /// cita ningún pedido, se recoge donde dice el cliente y se entrega donde indica (RF-145
+    /// [PROPUESTA · RL2]).
+    Directo,
 }
 
 impl TipoOrden {
-    pub const TODOS: [TipoOrden; 2] = [TipoOrden::Entrega, TipoOrden::Devolucion];
+    pub const TODOS: [TipoOrden; 3] = [
+        TipoOrden::Entrega,
+        TipoOrden::Devolucion,
+        TipoOrden::Directo,
+    ];
 
     pub fn como_texto(self) -> &'static str {
         match self {
             TipoOrden::Entrega => "entrega",
             TipoOrden::Devolucion => "devolucion",
+            TipoOrden::Directo => "directo",
         }
     }
 
@@ -202,6 +211,16 @@ impl Recorrido {
         }
     }
 
+    /// Recorrido de una orden según su tipo: un envío directo (RF-145) se recoge donde dice el
+    /// cliente y se lleva al destino, como la mercancía de un vendedor; el resto, según el origen.
+    pub fn de_tipo(tipo: TipoOrden, origen: Origen, a_punto: bool) -> Self {
+        match (tipo, a_punto) {
+            (TipoOrden::Directo, false) => Recorrido::DesdeVendedor,
+            (TipoOrden::Directo, true) => Recorrido::DesdeVendedorAPunto,
+            _ => Self::de_orden(origen, a_punto),
+        }
+    }
+
     /// Indica si el recorrido termina en un punto de recogida (RF-64).
     pub fn a_punto(self) -> bool {
         matches!(
@@ -331,6 +350,8 @@ pub enum OrigenCambio {
     Sistema,
     /// El comercio del punto de recogida desde «Mi punto» (RF-64).
     PuntoRecogida,
+    /// El propio cliente desde su cuenta: cancelación de su envío (RF-74).
+    Cliente,
 }
 
 impl OrigenCambio {
@@ -340,6 +361,7 @@ impl OrigenCambio {
             OrigenCambio::AppRepartidor => "app_repartidor",
             OrigenCambio::Sistema => "sistema",
             OrigenCambio::PuntoRecogida => "punto_recogida",
+            OrigenCambio::Cliente => "cliente",
         }
     }
 }
@@ -595,7 +617,7 @@ pub fn codigo_orden(anio: i32, id: u64) -> String {
 /// Código visible de una orden según su tipo.
 pub fn codigo_de_tipo(tipo: TipoOrden, anio: i32, id: u64) -> String {
     match tipo {
-        TipoOrden::Entrega => codigo_orden(anio, id),
+        TipoOrden::Entrega | TipoOrden::Directo => codigo_orden(anio, id),
         TipoOrden::Devolucion => format!("DEV-{anio}-{id:06}"),
     }
 }

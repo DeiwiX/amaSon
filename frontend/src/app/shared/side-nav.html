@@ -30,9 +30,6 @@
          [routerLinkActiveOptions]="exactWithFragment" ariaCurrentWhenActive="page" [title]="m.title"><app-icon [name]="m.icon" /><span class="label">{{ m.title }}</span></a>
     }
   }
-  @if (hidden() > 0) {
-    <span class="locked label" title="Opciones que tu rol no tiene concedidas"><app-icon name="lock" [size]="14" />{{ hidden() }} opciones sin permiso</span>
-  }
 </div>
 <div class="foot">
   <div class="role label" [title]="roleText()">

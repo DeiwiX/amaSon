@@ -9,6 +9,7 @@ import type {
   PedidoNuevo,
 } from '../../features/pedidos/pedidos.api';
 import { MockResult, problem } from './mock-backend';
+import { FOTOS_ARTICULOS } from './mock-fotos';
 import { ClienteMock, MockTerceros } from './mock-terceros';
 
 /**
@@ -95,6 +96,8 @@ export class MockPedidos {
   disponible: (articuloId: string) => number = () => 0;
   /** Proveedores del artículo; lo conecta MockBackend con las compras simuladas (RF-113). */
   proveedoresDe: (articuloId: string) => { precio_compra?: Importe }[] = () => [];
+  /** Foto de cada artículo (URL); null si se quitó. [PROPUESTA · RF-142] */
+  private fotos: Record<string, string | null> = { ...FOTOS_ARTICULOS };
 
   constructor(private readonly terceros: MockTerceros = new MockTerceros()) {
     this.pedidos = seed(terceros.clientes);
@@ -104,13 +107,14 @@ export class MockPedidos {
     this.pedidos = seed(this.terceros.clientes);
     this.seq = 2042;
     this.origenes = { '6': 'vendedor' };
+    this.fotos = { ...FOTOS_ARTICULOS };
     this.altas = [];
     this.cambiosFicha = {};
   }
 
   /** Catálogo con las altas y los cambios del simulado. */
   private catalogo(): (ArticuloListado & { origen_stock: string; fabricante?: string | null })[] {
-    return [...ARTICULOS, ...this.altas].map((a) => ({ ...a, ...this.cambiosFicha[a.id], origen_stock: this.origenStock(a.id) }));
+    return [...ARTICULOS, ...this.altas].map((a) => ({ ...a, ...this.cambiosFicha[a.id], origen_stock: this.origenStock(a.id), imagen: this.foto(a.id) }));
   }
 
   /** Pedidos guardados, para la facturación simulada (como `pedidos::interfaz`). Solo lectura. */
@@ -133,6 +137,11 @@ export class MockPedidos {
     }
     if ((alta || b.impuesto !== undefined) && !b.impuesto?.trim()) errores['impuesto'] = ['Es obligatorio'];
     return Object.keys(errores).length ? problem(422, 'Algún dato no es válido', 'validacion', errores) : null;
+  }
+
+  /** Foto del artículo (como catalogo::interfaz), o null. [PROPUESTA · RF-142] */
+  foto(articuloId: string): string | null {
+    return this.fotos[articuloId] ?? null;
   }
 
   /** /pedidos/* y /catalogo/articulos. `userId` es la cuenta con sesión. */
@@ -171,6 +180,22 @@ export class MockPedidos {
       };
       this.altas.push(a);
       return { status: 201, body: { id, codigo: a.codigo } };
+    }
+    const foto = route.match(/^\/catalogo\/articulos\/([^/]+)\/imagen$/);
+    if (foto && (method === 'PUT' || method === 'DELETE')) {
+      // Foto del artículo [PROPUESTA · RF-142]: en el simulado se guarda en memoria.
+      if (!has('catalogo.articulos_modificar')) return deny();
+      const a = [...ARTICULOS, ...this.altas].find((x) => x.id === decodeURIComponent(foto[1]));
+      if (!a) return problem(404, 'No encontramos ese artículo', 'no_encontrado');
+      if (method === 'DELETE') {
+        if (!this.fotos[a.id]) return problem(404, 'Ese artículo no tiene foto', 'no_encontrado');
+        this.fotos[a.id] = null;
+        return { status: 204 };
+      }
+      if (!(body instanceof Blob) || !body.size) return problem(422, 'No es una imagen válida', 'validacion', { fichero: ['Está vacío'] });
+      const url = typeof URL.createObjectURL === 'function' ? URL.createObjectURL(body) : `blob:simulado-${a.id}`;
+      this.fotos[a.id] = url;
+      return { status: 200, body: { imagen: url } };
     }
     const art = route.match(/^\/catalogo\/articulos\/([^/]+)$/);
     if (art && method === 'GET') {

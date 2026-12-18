@@ -49,7 +49,9 @@ capitulos:
     fichas:
       - { id: marketplace.comprar, fichero: comprar.md, titulo: "Comprar en el Marketplace", estado: provisional }
       - { id: marketplace.devolver, fichero: devolver.md, titulo: "Devolver una compra del Marketplace", estado: provisional }
+      - { id: marketplace.cancelar, fichero: cancelar.md, titulo: "Cancelar un pedido", estado: borrador }
       - { id: marketplace.solicitar-alta, fichero: solicitar-alta.md, titulo: "Solicitar el alta como cliente", estado: borrador }
+      - { id: marketplace.enviar-paquete, fichero: enviar-paquete.md, titulo: "Enviar un paquete sin comprar en el Marketplace", estado: provisional }
       - { id: marketplace.vender-productos, fichero: vender-productos.md, titulo: "Vender tus productos en el Marketplace", estado: provisional }
       - { id: marketplace.publicar-productos, fichero: publicar-productos.md, titulo: "Revisar y publicar los productos de los clientes", estado: provisional }
   - id: logistica

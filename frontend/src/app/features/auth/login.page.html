@@ -8,5 +8,6 @@
 </section>
 
 <main>
+  <button type="button" class="volver" (click)="volver()" [attr.aria-label]="t('acceso.volver_ayuda')"><app-icon name="back" [size]="18" />{{ t('acceso.volver') }}</button>
   <app-login-form [returnUrl]="returnUrl()" [sessionExpired]="sessionExpired()" />
 </main>

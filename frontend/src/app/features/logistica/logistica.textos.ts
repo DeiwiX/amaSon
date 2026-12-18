@@ -7,7 +7,7 @@ import { EstadoOrden, OrigenMercancia, TipoOrden } from './envios.api';
  */
 export const TEXTOS_LOGISTICA = {
   'ordenes.titulo': 'Envíos',
-  'ordenes.subtitulo': 'Órdenes que llegan del Marketplace: admisión, transporte, ruteo y entrega.',
+  'ordenes.subtitulo': 'Órdenes del Marketplace y envíos directos: admisión, transporte, ruteo y entrega.',
   'ordenes.buscar': 'Buscar',
   'ordenes.buscar_ayuda': 'Orden, pedido o localidad',
   'ordenes.tipo': 'Tipo',
@@ -57,7 +57,16 @@ export const TEXTOS_LOGISTICA = {
   'orden.recogidas': 'Dónde recoger',
   'orden.recogidas_vendedor': 'La mercancía la tiene el vendedor (provisional PI-119, PI-120).',
   'orden.recogidas_cliente': 'Se recoge en la dirección donde se entregó.',
+  'orden.recogidas_directo': 'Se recoge en la dirección que dio quien contrata el envío.',
+  'orden.sin_pedido': 'Sin pedido (envío directo)',
+  'orden.pago_envio': 'Pago del envío',
+  'orden.pago_envio_pendiente': 'Pendiente de pago: no se recoge hasta pagarlo',
   'orden.telefono': 'Teléfono',
+  'orden.preparacion': 'Preparación en el almacén',
+  'orden.preparar': 'Marcar los paquetes como preparados',
+  'orden.preparar_ayuda': 'Cuando los paquetes estén listos para salir. La orden sigue en preparación hasta que entre en una ruta de reparto.',
+  'orden.preparada': 'Paquetes preparados el',
+  'orden.preparada_ok': 'Paquetes preparados. Entrarán en la próxima ruta de reparto.',
   'orden.recorrido': 'Recorrido',
 } as const;
 
@@ -84,7 +93,11 @@ export const ORIGEN_TEXTOS: Record<OrigenMercancia, string> = {
   cliente: 'Comprador (devolución)',
 };
 
+/** En un envío directo la mercancía la entrega quien contrata (RF-145). */
+export const ORIGEN_DIRECTO_TEXTO = 'Particular o empresa (envío directo)';
+
 export const TIPO_ORDEN_TEXTOS: Record<TipoOrden, string> = {
   entrega: 'Entrega',
   devolucion: 'Devolución',
+  directo: 'Envío directo',
 };

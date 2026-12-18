@@ -9,7 +9,15 @@ sus tablas y sus casos de uso: inicio, renovación y cierre de sesión, bloqueo 
 listado, modificación, baja, reactivación y eliminación definitiva de usuarios, asignación de
 roles con fecha de fin, creación de roles, concesión y retirada de permisos, contraseñas, permisos
 por rol y departamento (ADR-0011) y los permisos vigentes de quien ha entrado en `GET /ident/sesion`, consulta de la auditoría por departamento y parámetros del
-sistema (`nucleo::parametros`), todo con auditoría. Las lecturas denegadas (403) de cualquier módulo las apunta la capa
+sistema (`nucleo::parametros`), todo con auditoría. Una cuenta solo puede estar abierta en un equipo a la vez (RF-151): el
+segundo inicio de sesión responde 409 `sesion_en_uso` mientras la otra sesión se haya usado en los últimos
+`ident.sesion_minutos_inactividad` minutos (5 por defecto; las más viejas se cierran y se entra). La regla la enciende el
+servidor al arrancar (`ident::servicio::encender_sesion_unica`), se apaga con el parámetro `ident.sesion_unica` y no
+afecta a SFTP, POP3, IMAP ni SMTP (`iniciar_sesion_protocolo`); las pruebas trabajan sin ella salvo `qa_sesion_unica_real.rs`.
+«Mantener la sesión iniciada» (RF-152): `POST /ident/sesion` admite `mantener` (en web, sin él la cookie no lleva
+`Max-Age` y dura 8 h; con él, 30 días) y `equipo` (identificador al azar del equipo; se guarda su huella en
+`ident_sesion.equipo_hash` y, al volver a entrar desde el mismo equipo, la sesión anterior se sustituye en vez de dar 409).
+Ojo con `tools/poblar_modulos.py` y `tools/qa_rendimiento.py`: si la cuenta que usan está abierta en la app, reciben 409. Las lecturas denegadas (403) de cualquier módulo las apunta la capa
 `crates/api/src/denegados.rs` **[PROPUESTA]**. Sus rutas HTTP
 (`/api/v1/ident/...`, en `crates/api/src/ident.rs` y `crates/api/src/ident/`) son una propuesta pendiente de acordar con API y
 frontend (ADR-0010); el contrato está en `openapi/openapi.json`. Las tablas salen del modelo de datos
@@ -338,7 +346,13 @@ mientras la mercancía no ha salido. Las **devoluciones** son órdenes de tipo `
 `recogida_pendiente` → `recogida` → `en_transito` → `en_centro` → `devuelta` (RN-07, RN-08), con el
 envío de vuelta marcado como pagado sin cobro real (`pago_vuelta = simulado`, RN-03, RF-57, PI-112).
 Logística las gestiona en `/api/v1/envios/ordenes` (filtro por tipo y estado, búsqueda, ficha con
-`recogidas`, `siguientes` e historial, y `POST …/{id}/estado`); cada cambio queda en el historial y
+`recogidas`, `siguientes`, `preparada_en` e historial, y `POST …/{id}/estado`); Almacén deja listos
+los paquetes de una orden en preparación con `POST …/{id}/preparada` (RF-51, ADR-0023: la orden
+sigue en preparación y, si el día ya está planificado, el servidor la mete en las rutas en marcha
+al oír `envios.orden_preparada`), y el cliente cancela su propio envío, también en reparto, con
+`POST /api/v1/envios/mis-envios/{pedido_id}/cancelacion` (`envios.mis_envios_cancelar_devolver`,
+RF-74, origen `cliente` en el historial, **[PROVISIONAL · PI-112]**: sin coste ni reembolso
+automático); cada cambio queda en el historial y
 la auditoría y deja un aviso en `envios_aviso` (bandeja de salida) que el servidor manda por HTTP
 firmado al Marketplace (ADR-0018, variables `AMASON_AVISOS_LOGISTICA_*`). `envios` ya no avisa al
 comprador: lo hace el Marketplace. Cualquiera con el número de pedido ve la entrega en
@@ -349,7 +363,7 @@ envío (`envios_envio`, código de seguimiento = número de la orden, PI-14) y s
 más que el mayor (RN-01). El peso lo da el Marketplace con el de los artículos; sin él, cada unidad
 pesa lo del parámetro `envios.peso_defecto_g` (1000). Envío y paquetes siguen a la orden en cada
 cambio y cada paquete apunta su evento de trazabilidad (`envios_evento`, RF-25); el historial de la
-orden guarda quién lo provocó (`origen`: panel, app del repartidor o sistema). Una entrega se puede
+orden guarda quién lo provocó (`origen`: panel, app del repartidor, sistema, punto de recogida o cliente). Una entrega se puede
 cancelar también en tránsito o en reparto (RF-74, RN-10): queda en `envios_cancelacion` con
 `durante_reparto`, y la API publica el suceso `envios.orden_cancelada` en el bus para que el
 reparto anule la parada y avise al repartidor (RF-55). Para el reparto automático y el simulador
@@ -364,6 +378,31 @@ PR 100)**: `GET /api/v1/envios/tipos-paquete` es pública (para cotizar); con
 otro (RNF-08); los vigentes del mismo tipo y modalidad no se solapan en peso (409). Consultar los
 tramos basta con tener el permiso con cualquier ámbito. Los precios de partida son ficticios y los
 «extras» de PI-15 aún no tienen tabla (**[PROVISIONAL · PI-15]**).
+**Envíos directos de particulares y empresas (RF-145, PI-124; [PROPUESTA · RL2], rescatado de la
+PR 100)**: `POST /api/v1/envios/cotizacion` es pública (con el límite de peticiones del
+seguimiento) y da precio y fecha estimada con el tramo vigente del tipo de paquete (días de
+transporte por provincia **[PROVISIONAL · PI-31]**). Un cliente dado de alta con
+`envios.mis_envios_contratar` (ámbito `propio`) contrata con `POST /api/v1/envios/directos`
+(recogida en su dirección preferida si no da otra), los ve con `GET …/directos` y
+`…/directos/{id}`, los paga con `POST …/{id}/pago` (pago ficticio) y los cancela con
+`POST …/{id}/cancelacion` mientras no se hayan recogido. Es una orden de tipo `directo`, sin pedido
+comercial (`pedido_id` nulo; el código de seguimiento es el número de la orden), con origen
+`cliente` y el recorrido de recogida en el vendedor, así que reparto y simulador la tratan igual;
+no sale en `ordenes_por_recoger` hasta que se paga (`pago_vuelta`). Logística la ve en
+`/api/v1/envios/ordenes?tipo=directo`. Los cambios de estado no se avisan al Marketplace: el
+cliente recibe un aviso de `notif` (y correo al salir a reparto, al entregarse, con incidencia o al
+cancelarse), por lo que `envios` depende ahora también de `notif`. Las tarifas por tramo (y no el
+peso real) fijan el precio; los extras de PI-15 siguen pendientes.
+**API para empresas (RF-147; [PROPUESTA · RL2], [PROVISIONAL · PI-121, PI-123], rescatado de la
+PR 100)**: con `envios.credenciales_api_gestionar` (ADMIN, o JEFE_DEPTO de Logística) se emiten
+claves a una empresa cliente de alta con cuenta del portal (`POST /api/v1/envios/credenciales-api`,
+la clave sale solo en esa respuesta; como mucho 5 activas), se listan (`GET …/credenciales-api`,
+sin la clave) y se revocan (`POST …/credenciales-api/{id}/revocacion`; no se borran). De la clave
+solo se guarda el SHA-256 (`envios_credencial_api`) y nunca va a la auditoría. La empresa usa la
+cabecera `X-Api-Key` en `/api/v1/envios/externo/envios` (contratar y listar), `…/{id}` (consultar),
+`…/{id}/pago` y `…/{id}/cancelacion`, con el límite de peticiones del seguimiento: son sus envíos
+directos, con su cuenta del portal (`ident::interfaz::sujeto_de_usuario`), así que valen sus mismos
+permisos y la auditoría los apunta a esa cuenta. Solo en la red local (RNF-18).
 **Entrega en un punto de recogida (RF-64, PI-45 a PI-48; [PROPUESTA])**: la compra puede llevar
 `punto_recogida` (código `PUN-…`); el punto debe estar de alta y activo y con hueco (órdenes vivas <
 `capacidad_maxima`, si no 409). La orden copia la dirección del punto (el comercio en `linea2`),
@@ -377,7 +416,7 @@ el permiso `puntos.mi_punto_gestionar`. El plazo de custodia es la llegada + `di
 3) y sale en el seguimiento; la vuelta al almacén al vencer la gestiona Logística con una
 incidencia (**[PROVISIONAL · PI-46]**). Incidencias y el resto llegan con sus historias. Depende de
 `puntos` por las claves foráneas y por `puntos::interfaz`. Se activa con
-`AMASON_MODULOS=ident,docs,terceros,puntos,catalogo,almacen,pedidos,envios`.
+`AMASON_MODULOS=ident,docs,notif,terceros,puntos,catalogo,almacen,pedidos,envios`.
 
 El módulo `marketplace` (RF-142, RF-143, RF-144; HU-18) **[PROPUESTA · RL2]** es el escaparate
 público y la compra del cliente. `GET /api/v1/marketplace/escaparate` y `/escaparate/{articulo_id}`
@@ -456,10 +495,25 @@ estimada de cada parada desde `reparto.hora_salida` (hora peninsular). Un día s
 `/rutas/{id}/iniciar`, `/paradas/{id}/intentos` (entregado, ausente…; ausente con intentos por
 gastar: otro al final de la ruta; `reparto.intentos_max` = 2) y `/rutas/{id}/cerrar` (lo no
 entregado vuelve al centro con incidencia; lo recogido y lo cancelado entra en el almacén). Cada
-cambio sube la versión de la ruta y recalcula las horas pendientes. Al oír
+cambio sube la versión de la ruta y recalcula las horas pendientes. Una entrega hecha necesita la
+**prueba de entrega** (RN-02, PI-53): quién recibe, su documento y su firma en PNG; la firma se
+guarda en la gestión documental (ADR-0020) y el documento **solo enmascarado** (`****678Z`) hasta
+acordar el cifrado **[PROVISIONAL · PI-112]**; sin firma, el intento queda como `sin_firma` con el
+motivo. **Escaneo de bultos** (RF-21, RF-25, RF-49): `GET /mi-ruta` (`reparto.mis_rutas_ver`) da
+la ruta en curso, la de hoy o la próxima, con los bultos de cada parada y su estado deducido, y
+`POST /lecturas` (`reparto.mis_entregas_registrar`) apunta cada lectura del QR en
+`reparto_lectura`: cargar y vuelta al almacén solo quedan en la trazabilidad; entregar, recoger y
+no entregado registran el intento de toda la parada. Al oír
 `envios.orden_cancelada` en el bus, el servidor anula la parada y avisa al repartidor con un aviso
 que debe confirmar (RF-55). **Seguimiento** (`/seguimiento/{numero}`, `reparto.mi_seguimiento_ver`):
 el comprador con sesión ve estado, paradas que quedan y hora estimada, sin posición (D-05).
+**Mapa en el seguimiento público** (RF-135, PI-109, PI-110; `reparto::directo`): con `reparto` activo,
+`GET /api/v1/envios/seguimiento/{numero_pedido}` añade `directo` si el envío va en una ruta
+planificada o en curso: paradas de antes, umbral y hora estimada; con la ruta en curso y menos de
+`reparto.paradas_ver_posicion` paradas antes (7 por defecto), también la última posición guardada de
+la ruta (o la del centro si aún no hay ninguna), el destino y los minutos en línea recta, redondeados
+a unos 100 m **[PROVISIONAL · PI-112]**. Lo ve cualquiera con el número, sin sesión. Un envío pasado a
+«en reparto» a mano desde Envíos no va en ninguna ruta: no trae `directo` ni mapa.
 **Envíos a mitad de ruta** (§2.4 del plan; `reparto::interfaz::insertar_orden`, que usará el
 simulador): la orden lista entra en la ruta en marcha que menos se alarga; si queda fuera de ruta en
 todas (otra zona, o más de `reparto.fuera_ruta_pct` % o `reparto.fuera_ruta_km` km, PI-108) o no hay

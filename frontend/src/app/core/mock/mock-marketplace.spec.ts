@@ -94,6 +94,20 @@ describe('MockMarketplace', () => {
     expect((b.handlePublic('GET', `/envios/seguimiento/${c.pedido_codigo}`)?.body as { estado: string }).estado).toBe('entregada');
   });
 
+  it('cada artículo tiene foto; se cambia y se quita con catalogo.articulos_modificar (RF-142)', () => {
+    const MODIFICAR = ['catalogo.articulos_ver', 'catalogo.articulos_modificar'];
+    const foto = () => (b.handlePublic('GET', '/marketplace/escaparate/3')?.body as { imagen: string | null }).imagen;
+    expect((b.handlePublic('GET', '/marketplace/escaparate')?.body as { datos: { imagen: string }[] }).datos
+      .every((a) => a.imagen.startsWith('data:image/svg+xml'))).toBe(true);
+    const fichero = new Blob(['<svg xmlns="http://www.w3.org/2000/svg"/>'], { type: 'image/svg+xml' });
+    expect(b.pedidos.handle('PUT', '/catalogo/articulos/3/imagen', q(), fichero, ['catalogo.articulos_ver'], '1')?.status).toBe(403);
+    expect(b.pedidos.handle('PUT', '/catalogo/articulos/3/imagen', q(), fichero, MODIFICAR, '1')?.status).toBe(200);
+    expect(foto()).toMatch(/^blob:/);
+    expect(b.pedidos.handle('DELETE', '/catalogo/articulos/3/imagen', q(), null, MODIFICAR, '1')?.status).toBe(204);
+    expect(foto()).toBeNull();
+    expect(b.pedidos.handle('DELETE', '/catalogo/articulos/3/imagen', q(), null, MODIFICAR, '1')?.status).toBe(404);
+  });
+
   it('un artículo marcado «del vendedor» en el catálogo sale con recogida (HU-21, PI-120)', () => {
     const MODIFICAR = ['catalogo.articulos_ver', 'catalogo.articulos_modificar'];
     expect(b.pedidos.handle('PATCH', '/catalogo/articulos/5', q(), { origen_stock: 'vendedor' }, ['catalogo.articulos_ver'], '1')?.status).toBe(403);
