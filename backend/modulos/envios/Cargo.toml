@@ -22,6 +22,7 @@ serde_json.workspace = true
 workspace = true
 
 [dev-dependencies]
+notif.workspace = true
 docs.workspace = true
 terceros.workspace = true
 catalogo.workspace = true

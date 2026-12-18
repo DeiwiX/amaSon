@@ -33,6 +33,7 @@ async fn migra_y_siembra_permisos_y_concesiones() {
     registro
         .registrar(puntos::ModuloPuntos)
         .expect("dependencia");
+    registro.registrar(notif::ModuloNotif).expect("dependencia");
     registro
         .registrar(catalogo::ModuloCatalogo)
         .expect("dependencia");
@@ -48,6 +49,7 @@ async fn migra_y_siembra_permisos_y_concesiones() {
             "ident".to_string(),
             "docs".to_string(),
             "terceros".to_string(),
+            "notif".to_string(),
             "puntos".to_string(),
             catalogo::CODIGO.to_string(),
             "almacen".to_string(),

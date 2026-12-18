@@ -13,6 +13,8 @@ ident.workspace = true
 terceros.workspace = true
 catalogo.workspace = true
 pedidos.workspace = true
+# Salida de existencias con el albarán (RF-31, QA-25).
+almacen.workspace = true
 sqlx.workspace = true
 chrono.workspace = true
 serde_json.workspace = true
@@ -21,8 +23,8 @@ serde_json.workspace = true
 workspace = true
 
 [dev-dependencies]
+notif.workspace = true
 puntos.workspace = true
 tokio.workspace = true
 docs.workspace = true
-almacen.workspace = true
 envios.workspace = true

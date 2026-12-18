@@ -159,6 +159,7 @@ mod pruebas {
         registro
             .registrar(puntos::ModuloPuntos)
             .expect("dependencia");
+        registro.registrar(notif::ModuloNotif).expect("dependencia");
         registro
             .registrar(::catalogo::ModuloCatalogo)
             .expect("dependencia");
@@ -177,13 +178,13 @@ mod pruebas {
         let activos = registro
             .resolver(
                 &[
-                    "ident", "docs", "terceros", "puntos", "catalogo", "almacen", "pedidos",
-                    "envios", CODIGO,
+                    "ident", "docs", "terceros", "puntos", "notif", "catalogo", "almacen",
+                    "pedidos", "envios", CODIGO,
                 ]
                 .map(str::to_string),
             )
             .expect("dependencias y permisos bien formados");
-        assert_eq!(activos.len(), 9);
+        assert_eq!(activos.len(), 10);
         let declarados: Vec<&str> = ModuloFacturacion
             .descriptor()
             .permisos
