@@ -324,6 +324,28 @@ export const routes: Routes = [
     data: { permission: 'envios.ordenes_ver' },
     loadComponent: () => import('./features/logistica/orden.page').then((m) => m.OrdenPage),
   },
+  // ---- Envíos directos de particulares y empresas (RF-145, PI-124) [PROPUESTA · RL2] ----
+  {
+    path: 'mis-envios',
+    title: 'Mis envíos · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'envios.mis_envios_contratar' },
+    loadComponent: () => import('./features/envios-directos/mis-envios.page').then((m) => m.MisEnviosPage),
+  },
+  {
+    path: 'mis-envios/nuevo',
+    title: 'Enviar un paquete · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'envios.mis_envios_contratar' },
+    loadComponent: () => import('./features/envios-directos/nuevo-envio.page').then((m) => m.NuevoEnvioPage),
+  },
+  {
+    path: 'mis-envios/:id',
+    title: 'Envío · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'envios.mis_envios_contratar' },
+    loadComponent: () => import('./features/envios-directos/mi-envio.page').then((m) => m.MiEnvioPage),
+  },
   // ---- Puntos de recogida (RF-58, RF-63, P-14) ----
   {
     // Gestión de los puntos: datos, condiciones, horario, cuenta del comercio, activar, baja y eliminar.

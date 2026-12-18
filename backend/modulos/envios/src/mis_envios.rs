@@ -97,7 +97,7 @@ impl ServicioEnvios {
         })?;
         tx.commit().await?;
         Ok(EnvioCancelado {
-            pedido_id: fila.pedido_id,
+            pedido_id,
             pedido_codigo: fila.pedido_codigo,
             orden_id: fila.id,
             orden_codigo: fila.codigo,

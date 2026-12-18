@@ -12,6 +12,7 @@ use crate::correo;
 use crate::docs;
 use crate::docs_zonas;
 use crate::envios;
+use crate::envios_directos;
 use crate::envios_tarifas;
 use crate::error::Problema;
 use crate::estado::InfoModulo;
@@ -297,6 +298,12 @@ impl Modify for Seguridad {
         envios_tarifas::listar_tarifas,
         envios_tarifas::crear_tarifa,
         envios_tarifas::cerrar_tarifa,
+        envios_directos::cotizar,
+        envios_directos::contratar_envio,
+        envios_directos::listar_mis_envios,
+        envios_directos::consultar_mi_envio,
+        envios_directos::pagar_mi_envio,
+        envios_directos::cancelar_mi_envio,
         rrhh::listar_empleados,
         rrhh::crear_empleado,
         rrhh::consultar_empleado,

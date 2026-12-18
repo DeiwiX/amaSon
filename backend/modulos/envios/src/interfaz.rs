@@ -88,7 +88,8 @@ pub struct OrdenCreada {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EstadoDeOrden {
     pub orden_id: u64,
-    pub pedido_id: u64,
+    /// Vacío en un envío directo (RF-145).
+    pub pedido_id: Option<u64>,
     /// `ENV-2026-000123` (o `DEV-…` en una devolución).
     pub codigo: String,
     pub tipo: TipoOrden,
@@ -189,7 +190,7 @@ pub async fn crear_orden(
             orden_origen_id: None,
             motivo: None,
             pago_vuelta: "no_aplica",
-            pedido_id: datos.pedido_id,
+            pedido_id: Some(datos.pedido_id),
             pedido_codigo,
             cliente_usuario_id: datos.cliente_usuario_id,
             origen: datos.origen.como_texto(),
@@ -221,7 +222,7 @@ pub async fn crear_orden(
             orden_id: id,
             orden_codigo: &codigo,
             tipo: TipoOrden::Entrega,
-            pedido_id: datos.pedido_id,
+            pedido_id: Some(datos.pedido_id),
             remitente: recogidas.first().map(|r| r.direccion.destinatario.as_str()),
             destinatario: &destino.destinatario,
             direccion_destino_id,
@@ -229,6 +230,7 @@ pub async fn crear_orden(
             plazo_entrega: plazo,
             almacen_id: datos.almacen_id,
             peso_g: datos.peso_g,
+            tipo_paquete_id: None,
             unidades,
             creado_por,
         },
@@ -241,7 +243,7 @@ pub async fn crear_orden(
             orden_id: id,
             orden_codigo: &codigo,
             tipo: TipoOrden::Entrega,
-            pedido_id: datos.pedido_id,
+            pedido_id: Some(datos.pedido_id),
             pedido_codigo,
             cliente_usuario_id: datos.cliente_usuario_id,
             recorrido: dominio::Recorrido::de_orden(datos.origen, punto.is_some()),
@@ -474,6 +476,7 @@ pub async fn crear_devolucion(
             plazo_entrega: plazo,
             almacen_id: None,
             peso_g,
+            tipo_paquete_id: None,
             unidades: entrega.unidades,
             creado_por,
         },
