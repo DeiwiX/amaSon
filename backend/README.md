@@ -547,13 +547,13 @@ apaga o acelera con `PUT` (`ident.parametros_gestionar`, cada cambio en la audit
 «Tráfico» del frontend llega en la PR 7 del plan.
 
 El módulo `facturacion` (RF-07, RF-71, RF-122, RF-123, PI-66, PI-102 a PI-104) lleva albaranes,
-facturas y cobros en `/api/v1/facturacion`. Según lo decidido por el Product Owner el 16 dic 2026
-(PI-66), **la factura se emite sola al cobrar el pedido** (`POST /pedidos/{id}/cobro`, o la compra
-con tarjeta del Marketplace por `facturacion::interfaz`), ya emitida y sin validación, ligada al
-pedido; los albaranes de ese pedido apuntan a ella (PI-102). Los clientes con pagos acumulados o a
-plazos se facturan **a periodo vencido**: el servidor mira cada hora si a alguno se le ha cerrado el
-periodo (mes por defecto, bimestre o trimestre, PI-103) y emite una factura con sus albaranes sin
-facturar; también se puede lanzar a mano (`POST /facturas/cierre`). Las series son por tipo y año
+facturas y cobros en `/api/v1/facturacion`. Al cobrar un **pedido al contado** (`POST /pedidos/{id}/cobro`
+o la compra con tarjeta del Marketplace por `facturacion::interfaz`), la factura se emite
+automáticamente, ligada al pedido y a sus albaranes (PI-66, PI-102). Para los clientes con pagos
+acumulados o a plazos, el cobro se registra a cuenta (decisión del Product Owner, PI-66, RN-12,
+17 dic 2026). El servidor comprueba cada hora qué periodos han vencido (mes por defecto, bimestre o
+trimestre, PI-103), factura los albaranes pendientes y aplica los cobros de sus pedidos. También se
+puede lanzar el cierre a mano (`POST /facturas/cierre`). Las series son por tipo y año
 (`A2026` ordinarias, `R2026` rectificativas), correlativas y sin huecos (`A2026-000123`). Una factura
 emitida no se toca: se corrige con una rectificativa total (`/facturas/{id}/rectificar`, con motivo).
 Al reembolsar un cobro (`/pagos/{id}/reembolsos`), si la factura queda devuelta entera pasa a

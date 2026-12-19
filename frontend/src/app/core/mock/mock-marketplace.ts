@@ -156,7 +156,14 @@ export class MockMarketplace {
       usuarioId, pedido_id: pedido.id, pedido_codigo: pedido.codigo, momento: pedido.momento, numero_lineas: pedido.numero_lineas,
       total: pedido.importes.total, orden_codigo: orden.codigo, estado_envio: orden.estado, plazo_entrega: orden.plazo_entrega,
     });
-    const r: CompraConfirmada = { pedido_id: pedido.id, plazo_entrega: orden.plazo_entrega, pedido_codigo: pedido.codigo, orden_codigo: orden.codigo, total: pedido.importes.total };
+    const r: CompraConfirmada = {
+      pedido_id: pedido.id,
+      plazo_entrega: orden.plazo_entrega,
+      pedido_codigo: pedido.codigo,
+      orden_codigo: orden.codigo,
+      factura_codigo: null,
+      total: pedido.importes.total,
+    };
     return { status: 201, body: r };
   }
 

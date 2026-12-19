@@ -541,7 +541,7 @@ async fn rf123_el_cobro_emite_y_vincula_la_factura_al_pedido() {
             .await
             .expect("consulta de repositorio")
             .expect("fila de prueba");
-        assert_eq!(factura.id, cobrado.factura.id);
+        assert_eq!(factura.id, cobrado.factura.expect("factura al contado").id);
         assert_eq!(factura.pedido_id, Some(pedido));
         assert_eq!(factura.cliente_id, cliente);
         assert_eq!(factura.estado, "emitida");
@@ -576,6 +576,7 @@ async fn pi66_los_albaranes_posteriores_apuntan_a_la_factura_del_pedido() {
             )
             .await
             .expect("cobro antes de la salida");
+        let factura_id = cobrado.factura.expect("factura al contado").id;
         for _ in 0..2 {
             let albaran = e.albaran(pedido, 1, None).await;
             let detalle = e
@@ -583,11 +584,11 @@ async fn pi66_los_albaranes_posteriores_apuntan_a_la_factura_del_pedido() {
                 .consultar_albaran(&e.actor, albaran)
                 .await
                 .expect("operación de facturación");
-            assert_eq!(detalle.albaran.factura_id, Some(cobrado.factura.id));
+            assert_eq!(detalle.albaran.factura_id, Some(factura_id));
         }
         let detalle = e
             .servicio
-            .consultar_factura(&e.actor, cobrado.factura.id)
+            .consultar_factura(&e.actor, factura_id)
             .await
             .expect("operación de facturación");
         assert_eq!(detalle.albaranes.len(), 2);
@@ -636,6 +637,72 @@ async fn rf86_el_cierre_mensual_emite_la_factura_del_cliente_acumulado() {
     .await;
 }
 
+#[tokio::test]
+async fn pi66_el_cierre_aplica_el_cobro_a_cuenta_descontando_lo_devuelto() {
+    probar(|e| async move {
+        let cliente = e.cliente("cobro-a-cuenta").await;
+        e.acumular(cliente).await;
+        let pedido = e.pedido(cliente, "telefono").await;
+        let cobro = NuevoCobro {
+            modalidad: "efectivo",
+            referencia: None,
+        };
+        let cobrado = e
+            .servicio
+            .cobrar_pedido(&e.actor, pedido, &cobro)
+            .await
+            .expect("cobro a cuenta");
+        assert!(cobrado.factura.is_none());
+        assert!(matches!(
+            e.servicio.cobrar_pedido(&e.actor, pedido, &cobro).await,
+            Err(ErrorNucleo::Conflicto(_))
+        ));
+        let devolucion = e
+            .servicio
+            .reembolsar(&e.actor, cobrado.pago_id, Some(100), "Antes del cierre")
+            .await
+            .expect("reembolso del anticipo");
+        assert!(devolucion.factura.is_none());
+        e.albaran(pedido, 2, Some(fecha(2026, 2, 15))).await;
+        let cierre = e
+            .servicio
+            .cerrar_periodos(fecha(2026, 3, 1), None)
+            .await
+            .expect("cierre del periodo");
+        let factura = cierre
+            .emitidas
+            .iter()
+            .find(|f| f.cliente_id == cliente)
+            .expect("factura del periodo");
+        let detalle = e
+            .servicio
+            .consultar_factura(&e.actor, factura.id)
+            .await
+            .expect("detalle de la factura");
+        assert_eq!(detalle.factura.cobrado_cent, 2320);
+        assert_eq!(detalle.factura.pendiente_cent, 100);
+        assert_eq!(detalle.factura.reembolsado_cent, Some(0));
+        assert_eq!(detalle.cobros.len(), 1);
+        assert_eq!(detalle.cobros[0].importe_cent, 2320);
+
+        let devolucion = e
+            .servicio
+            .reembolsar(&e.actor, cobrado.pago_id, Some(100), "Después del cierre")
+            .await
+            .expect("reembolso del cobro aplicado");
+        let rectificativa = devolucion.rectificativa.expect("rectificativa parcial");
+        assert_eq!(rectificativa.total_cent, -100);
+        let detalle = e
+            .servicio
+            .consultar_factura(&e.actor, factura.id)
+            .await
+            .expect("detalle de la factura");
+        assert_eq!(detalle.factura.reembolsado_cent, Some(100));
+        assert_eq!(detalle.rectificativas_parciales.len(), 1);
+    })
+    .await;
+}
+
 // [PROPUESTA · RL2]
 // [PROVISIONAL · PI-112]
 #[tokio::test]
@@ -676,7 +743,7 @@ async fn rf143_marketplace_cobra_por_la_interfaz_de_facturacion() {
         tx.commit().await.expect("confirmar la compra");
         let detalle = e
             .servicio
-            .consultar_factura(&e.actor, cobrado.factura.id)
+            .consultar_factura(&e.actor, cobrado.factura.expect("factura al contado").id)
             .await
             .expect("operación de facturación");
         assert_eq!(detalle.factura.pedido_id, Some(pedido));

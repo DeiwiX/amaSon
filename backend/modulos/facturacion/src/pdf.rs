@@ -396,7 +396,7 @@ mod pruebas {
                 total_cent: 1210,
                 cobrado_cent: 0,
                 pendiente_cent: 1210,
-                reembolsado_cent: 0,
+                reembolsado_cent: None,
                 estado_pago: "pendiente".into(),
                 origen: "automatica".into(),
                 rectifica_id: None,
