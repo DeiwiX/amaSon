@@ -329,7 +329,8 @@ export const routes: Routes = [
     path: 'mis-envios',
     title: 'Mis envíos · amaSón',
     canActivate: [authGuard, permissionGuard],
-    data: { permission: 'envios.mis_envios_contratar' },
+    // Consultar, como el servidor; contratar solo para «Enviar un paquete» (QA-37).
+    data: { permission: 'envios.mis_envios_ver' },
     loadComponent: () => import('./features/envios-directos/mis-envios.page').then((m) => m.MisEnviosPage),
   },
   {
@@ -343,7 +344,7 @@ export const routes: Routes = [
     path: 'mis-envios/:id',
     title: 'Envío · amaSón',
     canActivate: [authGuard, permissionGuard],
-    data: { permission: 'envios.mis_envios_contratar' },
+    data: { permission: 'envios.mis_envios_ver' },
     loadComponent: () => import('./features/envios-directos/mi-envio.page').then((m) => m.MiEnvioPage),
   },
   {
