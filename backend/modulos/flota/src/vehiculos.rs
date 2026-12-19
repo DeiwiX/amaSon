@@ -372,9 +372,6 @@ impl ServicioFlota {
         }
         let mut tx = self.pool.begin().await?;
         let ctx = Contexto::leer(&mut tx).await?;
-        let fila = repo::vehiculo_por_id(&mut tx, id, true)
-            .await?
-            .ok_or_else(no_encontrado)?;
         if !ctx.puede(actor, permiso::VEHICULOS_MODIFICAR) {
             return Err(denegar(
                 tx,
@@ -387,6 +384,9 @@ impl ServicioFlota {
             )
             .await);
         }
+        let fila = repo::vehiculo_por_id(&mut tx, id, true)
+            .await?
+            .ok_or_else(no_encontrado)?;
         if fila.estado == Estado::Baja.como_texto() {
             return Err(ErrorNucleo::Conflicto(
                 "el vehículo está de baja: reactívalo antes de modificarlo".into(),
@@ -499,9 +499,6 @@ impl ServicioFlota {
     ) -> Resultado<()> {
         let mut tx = self.pool.begin().await?;
         let ctx = Contexto::leer(&mut tx).await?;
-        let fila = repo::vehiculo_por_id(&mut tx, id, true)
-            .await?
-            .ok_or_else(no_encontrado)?;
         let accion = if baja {
             Accion::Baja
         } else {
@@ -519,6 +516,9 @@ impl ServicioFlota {
             )
             .await);
         }
+        let fila = repo::vehiculo_por_id(&mut tx, id, true)
+            .await?
+            .ok_or_else(no_encontrado)?;
         let de_baja = fila.estado == Estado::Baja.como_texto();
         if baja && de_baja {
             return Err(ErrorNucleo::Conflicto("el vehículo ya está de baja".into()));
@@ -570,9 +570,6 @@ impl ServicioFlota {
     pub async fn eliminar_vehiculo(&self, actor: &Sujeto, id: u64) -> Resultado<()> {
         let mut tx = self.pool.begin().await?;
         let ctx = Contexto::leer(&mut tx).await?;
-        let fila = repo::vehiculo_por_id(&mut tx, id, true)
-            .await?
-            .ok_or_else(no_encontrado)?;
         if !ctx.puede(actor, permiso::VEHICULOS_ELIMINAR) {
             return Err(denegar(
                 tx,
@@ -585,6 +582,9 @@ impl ServicioFlota {
             )
             .await);
         }
+        let fila = repo::vehiculo_por_id(&mut tx, id, true)
+            .await?
+            .ok_or_else(no_encontrado)?;
         if fila.estado != Estado::Baja.como_texto() {
             return Err(ErrorNucleo::Conflicto(
                 "solo se puede eliminar un vehículo dado de baja".into(),

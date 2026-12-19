@@ -1172,7 +1172,7 @@ pub async fn registrar_mantenimiento(
     let id = servicio(&estado)
         .registrar_mantenimiento(
             &actual.sesion.sujeto,
-            id_de(p.vehiculo_id.trim(), "vehículo")?,
+            id_campo("vehiculo_id", &p.vehiculo_id)?,
             &NuevoMantenimiento {
                 taller_id: id_opcional("taller_id", p.taller_id.as_deref())?,
                 tipo: p.tipo.into(),
@@ -1414,7 +1414,7 @@ pub async fn asignar_vehiculo(
         .asignar_vehiculo(
             &actual.sesion.sujeto,
             &NuevaAsignacion {
-                vehiculo_id: id_de(p.vehiculo_id.trim(), "vehículo")?,
+                vehiculo_id: id_campo("vehiculo_id", &p.vehiculo_id)?,
                 empleado_id: id_campo("empleado_id", &p.empleado_id)?,
                 desde: instante_de("desde", p.desde.as_deref())?,
                 hasta: instante_de("hasta", p.hasta.as_deref())?,
