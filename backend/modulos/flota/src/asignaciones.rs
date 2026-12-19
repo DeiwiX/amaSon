@@ -162,6 +162,7 @@ impl ServicioFlota {
                 sin_terminar_en: filtro.sin_terminar.then_some(ahora),
                 limite: filtro.tam,
                 desplazamiento: u64::from(filtro.pagina - 1) * u64::from(filtro.tam),
+                ..Default::default()
             },
         )
         .await?;
@@ -196,7 +197,8 @@ impl ServicioFlota {
                 &FiltroAsignaciones {
                     empleado_id: Some(e.id),
                     sin_terminar_en: Some(ahora),
-                    limite: 5,
+                    empezadas_en: Some(ahora),
+                    limite: 1,
                     ..Default::default()
                 },
             )
@@ -343,9 +345,6 @@ impl ServicioFlota {
     pub async fn terminar_asignacion(&self, actor: &Sujeto, id: u64) -> Resultado<()> {
         let mut tx = self.pool.begin().await?;
         let ctx = Contexto::leer(&mut tx).await?;
-        let fila = repo::asignacion_por_id(&mut tx, id, true)
-            .await?
-            .ok_or_else(no_encontrada)?;
         if !ctx.puede(actor, permiso::ASIGNACIONES_GESTIONAR) {
             return Err(denegar(
                 tx,
@@ -358,6 +357,9 @@ impl ServicioFlota {
             )
             .await);
         }
+        let fila = repo::asignacion_por_id(&mut tx, id, true)
+            .await?
+            .ok_or_else(no_encontrada)?;
         let ahora = Utc::now().naive_utc();
         let antes = json!({ "desde": fila.desde, "hasta": fila.hasta });
         let accion = match situacion(fila.desde, fila.hasta, ahora) {

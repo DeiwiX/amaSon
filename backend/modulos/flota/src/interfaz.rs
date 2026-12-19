@@ -75,7 +75,8 @@ pub async fn vehiculo_de_empleado(
         &FiltroAsignaciones {
             empleado_id: Some(empleado_id),
             sin_terminar_en: Some(instante),
-            limite: 20,
+            empezadas_en: Some(instante),
+            limite: 1,
             ..Default::default()
         },
     )
