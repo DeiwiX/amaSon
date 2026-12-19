@@ -41,9 +41,9 @@ async fn empresa(e: &Entorno, ventas: &str, usuario: Option<&str>, n: u32) -> St
             "/api/v1/terceros/clientes",
             Some(ventas),
             Some(json!({
-                "tipo": "particular",
+                // Una empresa: solo ellas reciben claves (RF-147, QA-35).
+                "tipo": "empresa",
                 "nombre": format!("Empresa API {n}"),
-                "apellidos": "Prueba",
                 "documento_fiscal": dni(72_000_000 + n),
                 "email": e.externo(&format!("apiemp{n}")),
                 "telefono": format!("600 100 {n:03}"),
