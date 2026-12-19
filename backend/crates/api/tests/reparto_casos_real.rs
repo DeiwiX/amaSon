@@ -73,7 +73,6 @@ async fn zona_del_cp(e: &Entorno) -> Option<String> {
 // T-REP-B01 · RNF-08 · [PROPUESTA · PI-28]: un código postal pertenece a una sola zona de alta;
 // la segunda que lo pide recibe 409 y no se lo quita a la primera.
 #[tokio::test]
-#[ignore = "QA-39: dos zonas de alta pueden declarar el mismo código postal"]
 async fn pi28_un_codigo_postal_no_esta_en_dos_zonas() {
     let _turno = TURNO.lock().await;
     let Some(e) = preparar("reparto-casos").await else {
@@ -102,6 +101,7 @@ async fn pi28_un_codigo_postal_no_esta_en_dos_zonas() {
         )
         .await;
     assert_eq!(r.status, StatusCode::CREATED, "{}", r.cuerpo);
+    let zona_a = r.cuerpo["id"].as_str().expect("id").to_string();
     let tras_a = zona_del_cp(&e).await;
     let segunda = e
         .pedir(
@@ -113,7 +113,53 @@ async fn pi28_un_codigo_postal_no_esta_en_dos_zonas() {
         .await;
     let lista = e.pedir(Method::GET, ZONAS, Some(&admin), None).await;
     let tras_b = zona_del_cp(&e).await;
+    // Lo mismo al modificar otra zona y al reactivar una que lo tenía.
+    let b = e
+        .pedir(
+            Method::POST,
+            ZONAS,
+            Some(&admin),
+            Some(json!({ "codigo": ZONA_B, "nombre": "Zona B", "codigos_postales": ["29997"] })),
+        )
+        .await;
+    let zona_b = b.cuerpo["id"].as_str().unwrap_or_default().to_string();
+    let con_cp = json!({ "nombre": "Zona B", "codigos_postales": ["29997", CP] });
+    let ruta_b = format!("{ZONAS}/{zona_b}");
+    let modificar_b = |cuerpo: Value| e.pedir(Method::PATCH, &ruta_b, Some(&admin), Some(cuerpo));
+    let b_con_cp = modificar_b(con_cp.clone()).await;
+    let baja_a = e
+        .pedir(
+            Method::DELETE,
+            &format!("{ZONAS}/{zona_a}?motivo=Prueba"),
+            Some(&admin),
+            None,
+        )
+        .await;
+    let b_con_cp_libre = modificar_b(con_cp).await;
+    let reactivar_a = e
+        .pedir(
+            Method::POST,
+            &format!("{ZONAS}/{zona_a}/reactivar"),
+            Some(&admin),
+            None,
+        )
+        .await;
     limpiar(&e).await;
+    assert_eq!(b.status, StatusCode::CREATED, "{}", b.cuerpo);
+    assert_eq!(b_con_cp.status, StatusCode::CONFLICT, "{}", b_con_cp.cuerpo);
+    assert_eq!(baja_a.status, StatusCode::OK, "{}", baja_a.cuerpo);
+    assert_eq!(
+        b_con_cp_libre.status,
+        StatusCode::OK,
+        "{}",
+        b_con_cp_libre.cuerpo
+    );
+    assert_eq!(
+        reactivar_a.status,
+        StatusCode::CONFLICT,
+        "{}",
+        reactivar_a.cuerpo
+    );
     assert_eq!(tras_a.as_deref(), Some(ZONA_A), "el alta de A enlaza el CP");
     assert_eq!(lista.status, StatusCode::OK, "{}", lista.cuerpo);
     assert_eq!(

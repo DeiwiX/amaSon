@@ -1,0 +1,57 @@
+@if (!viewport.mobile()) { <app-side-nav (logout)="logout()" /> }
+<div class="content">
+  @if (!viewport.mobile()) { <app-barra-superior (salir)="logout()" /> }
+  <header>
+    @if (viewport.mobile()) { <a class="back" routerLink="/panel" aria-label="Volver al panel"><app-icon name="back" [size]="20" /></a> }
+    <div class="grow">
+      <h1>{{ t('trafico.titulo') }}</h1>
+      <p>{{ t('trafico.subtitulo') }}</p>
+    </div>
+    <button type="button" class="ghost" (click)="load()" [disabled]="loading()"><app-icon name="refresh" [size]="16" />{{ t('trafico.actualizar') }}</button>
+  </header>
+
+  <main>
+    @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+    @if (aviso()) { <p class="note" role="status">{{ aviso() }}</p> }
+    @if (loading() && !estado()) {
+      <p class="note">{{ t('trafico.cargando') }}</p>
+    } @else if (estado(); as e) {
+      @if (!e.disponible) { <p class="note" role="alert">{{ t('trafico.no_disponible') }}</p> }
+      <section class="card">
+        <dl>
+          <dt>{{ t('trafico.estado') }}</dt>
+          <dd><span class="chip" [attr.data-s]="e.activo ? 'activo' : 'apagado'">{{ e.activo ? t('trafico.encendido') : t('trafico.apagado') }}</span></dd>
+          <dt>{{ t('trafico.desde') }}</dt>
+          <dd>{{ e.desde ? (e.desde | date: 'd/M/y HH:mm') : t('trafico.nunca') }}</dd>
+          <dt>{{ t('trafico.velocidad') }}</dt>
+          <dd>x{{ e.velocidad }}</dd>
+          <dt>{{ t('trafico.preparacion') }}</dt>
+          <dd>{{ e.minutos_preparacion | number: '1.0-1' }}</dd>
+          <dt>{{ t('trafico.ausente') }}</dt>
+          <dd>{{ e.prob_ausente | percent: '1.0-0' }}</dd>
+        </dl>
+      </section>
+
+      @if (puedeCambiar) {
+        <section class="card">
+          <div class="acciones">
+            @if (e.activo) {
+              <button type="button" class="ghost" [disabled]="ocupado()" (click)="encender(false)">{{ t('trafico.apagar') }}</button>
+            } @else {
+              <button type="button" class="primary" [disabled]="ocupado()" (click)="encender(true)">{{ t('trafico.encender') }}</button>
+            }
+          </div>
+          <label class="field">{{ t('trafico.velocidad') }}
+            <input name="velocidad" type="number" min="1" max="1000" step="1" [value]="velocidad()" (input)="velocidad.set(+$any($event.target).value)">
+          </label>
+          <p class="note">{{ t('trafico.velocidad_ayuda') }}</p>
+          <div class="acciones">
+            <button type="button" class="primary" [disabled]="ocupado() || velocidad() < 1 || velocidad() > 1000" (click)="guardarVelocidad()">{{ t('trafico.guardar_velocidad') }}</button>
+          </div>
+        </section>
+      } @else {
+        <p class="note">{{ t('trafico.solo_consulta') }}</p>
+      }
+    }
+  </main>
+</div>

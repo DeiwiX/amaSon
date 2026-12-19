@@ -22,12 +22,12 @@ describe('Reparto · permisos de las rutas (QA)', () => {
   });
 
   // T-REP-H07 · QA-40 · RF-49, §8.1 P-15 (matriz: reparto.mis_rutas_ver y reparto.mis_entregas_registrar)
-  it.skip('QA-40: «Mi reparto» pide el permiso de ver sus rutas, como /reparto/mis-rutas (T-REP-H07)', () => {
+  it('QA-40: «Mi reparto» pide el permiso de ver sus rutas, como /reparto/mis-rutas (T-REP-H07)', () => {
     expect(permiso('reparto')).toBe('reparto.mis_rutas_ver');
   });
 
   // T-REP-H05 · QA-41 · PI-34, ADR-0023
-  it.skip('QA-41: existe la pantalla «Tráfico» para encender el simulador y sale en el menú (T-REP-H05, PI-34)', () => {
+  it('QA-41: existe la pantalla «Tráfico» para encender el simulador y sale en el menú (T-REP-H05, PI-34)', () => {
     expect(routes.some((r: Route) => /trafico/.test(r.path ?? ''))).toBe(true);
     expect(menu(['reparto.rutas_ver'])).toContain('trafico');
   });
