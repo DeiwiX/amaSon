@@ -54,6 +54,16 @@ pub struct PeticionCotizacion<'a> {
     pub codigo_postal_destino: &'a str,
     /// ISO de dos letras; España si no se indica.
     pub pais_destino: Option<&'a str>,
+    /// Códigos de los extras que se quieren (RF-24, PI-15); vacío si ninguno.
+    pub extras: &'a [String],
+}
+
+/// Extra incluido en una cotización, con su precio.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExtraCotizado {
+    pub codigo: String,
+    pub nombre: String,
+    pub precio_cent: i64,
 }
 
 /// Precio y fecha estimada de un envío.
@@ -61,9 +71,11 @@ pub struct PeticionCotizacion<'a> {
 pub struct Cotizacion {
     pub tipo_paquete: String,
     pub peso_g: u32,
-    /// Sin impuestos.
+    /// Sin impuestos: el del tramo más los extras.
     pub precio_cent: i64,
     pub moneda: String,
+    /// Extras incluidos en el precio.
+    pub extras: Vec<ExtraCotizado>,
     pub dias_laborables: u32,
     pub fecha_estimada: NaiveDate,
 }
@@ -81,6 +93,8 @@ pub struct NuevoEnvioDirecto<'a> {
     pub destino: DireccionDestino<'a>,
     pub destinatario_telefono: Option<&'a str>,
     pub destinatario_email: Option<&'a str>,
+    /// Códigos de los extras contratados (RF-24, PI-15); vacío si ninguno.
+    pub extras: &'a [String],
 }
 
 /// Envío directo tal y como lo ven su cliente y Logística.
@@ -101,17 +115,66 @@ pub struct FichaEnvioDirecto {
     pub ficha: FichaOrden,
 }
 
-/// Días laborables entre la contratación y la entrega estimada: se recoge al día siguiente y se
-/// entrega al otro si es de la misma provincia (dos primeras cifras del código postal), un día
-/// más si es de otra y cinco fuera de España. **[PROVISIONAL] PI-31** (RF-28): sin geocodificar.
-pub fn dias_de_transporte(cp_origen: &str, cp_destino: &str, pais_destino: &str) -> u32 {
+/// Parámetros de los días de transporte (RF-28). Se cambian en «Configuración».
+pub const PARAMETRO_DIAS_MISMA_PROVINCIA: &str = "envios.dias_misma_provincia";
+pub const PARAMETRO_DIAS_OTRA_PROVINCIA: &str = "envios.dias_otra_provincia";
+pub const PARAMETRO_DIAS_EXTRANJERO: &str = "envios.dias_extranjero";
+
+/// Días laborables de transporte según el destino (RF-28). **[PROVISIONAL] PI-31**: la fórmula
+/// (provincia por las dos primeras cifras del código postal, sin geocodificar) y el calendario.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PlazosTransporte {
+    pub misma_provincia: u32,
+    pub otra_provincia: u32,
+    pub extranjero: u32,
+}
+
+impl Default for PlazosTransporte {
+    /// Valores si falta un parámetro o no es válido: 2, 3 y 5 días.
+    fn default() -> Self {
+        Self {
+            misma_provincia: 2,
+            otra_provincia: 3,
+            extranjero: 5,
+        }
+    }
+}
+
+/// Lee los plazos de sus parámetros; el que falte o no sea un entero de 1 a 60 toma su valor por
+/// defecto.
+pub(crate) async fn plazos_transporte(
+    conexion: &mut MySqlConnection,
+) -> Resultado<PlazosTransporte> {
+    let defecto = PlazosTransporte::default();
+    let mut leer = async |clave: &str, si_falta: u32| -> Resultado<u32> {
+        Ok(nucleo::parametros::por_clave(&mut *conexion, clave)
+            .await?
+            .and_then(|p| p.valor.trim().parse::<u32>().ok())
+            .filter(|d| (1..=60).contains(d))
+            .unwrap_or(si_falta))
+    };
+    Ok(PlazosTransporte {
+        misma_provincia: leer(PARAMETRO_DIAS_MISMA_PROVINCIA, defecto.misma_provincia).await?,
+        otra_provincia: leer(PARAMETRO_DIAS_OTRA_PROVINCIA, defecto.otra_provincia).await?,
+        extranjero: leer(PARAMETRO_DIAS_EXTRANJERO, defecto.extranjero).await?,
+    })
+}
+
+/// Días laborables entre la contratación y la entrega estimada: los de la misma provincia (dos
+/// primeras cifras del código postal), los de otra o los de fuera de España, según `plazos`.
+pub fn dias_de_transporte(
+    cp_origen: &str,
+    cp_destino: &str,
+    pais_destino: &str,
+    plazos: &PlazosTransporte,
+) -> u32 {
     if !pais_destino.eq_ignore_ascii_case("ES") {
-        return 5;
+        return plazos.extranjero;
     }
     if cp_origen.get(..2).is_some() && cp_origen.get(..2) == cp_destino.get(..2) {
-        2
+        plazos.misma_provincia
     } else {
-        3
+        plazos.otra_provincia
     }
 }
 
@@ -195,7 +258,7 @@ async fn calcular(
     conexion: &mut MySqlConnection,
     p: &PeticionCotizacion<'_>,
     hoy: NaiveDate,
-) -> Resultado<(u64, tarifas::TramoTarifa, Cotizacion)> {
+) -> Resultado<(u64, tarifas::TramoTarifa, Vec<tarifas::Extra>, Cotizacion)> {
     let tipo = repo::tipo_paquete_por_codigo(conexion, &p.tipo_paquete.trim().to_uppercase())
         .await?
         .filter(|t| t.estado == "alta")
@@ -220,16 +283,26 @@ async fn calcular(
                 "no hay tarifa para ese tipo y ese peso: elige otro tipo de paquete",
             )
         })?;
-    let dias = dias_de_transporte(&cp_origen, &cp_destino, &pais);
+    let extras = tarifas::extras_pedidos(conexion, p.extras, &tramo.moneda).await?;
+    let plazos = plazos_transporte(conexion).await?;
+    let dias = dias_de_transporte(&cp_origen, &cp_destino, &pais, &plazos);
     let cotizacion = Cotizacion {
         tipo_paquete: tipo.codigo,
         peso_g: peso,
-        precio_cent: tramo.precio_cent,
+        precio_cent: tramo.precio_cent + extras.iter().map(|x| x.precio_cent).sum::<i64>(),
         moneda: tramo.moneda.clone(),
+        extras: extras
+            .iter()
+            .map(|x| ExtraCotizado {
+                codigo: x.codigo.clone(),
+                nombre: x.nombre.clone(),
+                precio_cent: x.precio_cent,
+            })
+            .collect(),
         dias_laborables: dias,
         fecha_estimada: fecha_estimada(hoy, dias),
     };
-    Ok((tipo.id, tramo, cotizacion))
+    Ok((tipo.id, tramo, extras, cotizacion))
 }
 
 fn envio_de(orden: Orden, e: FilaEnvioDirecto) -> EnvioDirecto {
@@ -332,7 +405,7 @@ impl ServicioEnvios {
     /// Cotiza un envío directo sin contratarlo (público; RL2 §3, RF-24, RF-28).
     pub async fn cotizar_envio(&self, p: &PeticionCotizacion<'_>) -> Resultado<Cotizacion> {
         let mut conexion = self.pool.acquire().await?;
-        let (_, _, cotizacion) = calcular(&mut conexion, p, Utc::now().date_naive()).await?;
+        let (_, _, _, cotizacion) = calcular(&mut conexion, p, Utc::now().date_naive()).await?;
         Ok(cotizacion)
     }
 
@@ -418,7 +491,7 @@ impl ServicioEnvios {
         let telefono = texto_opcional("destinatario_telefono", datos.destinatario_telefono, 20)?;
         let email = validar_email(datos.destinatario_email)?;
         let hoy = Utc::now().date_naive();
-        let (tipo_paquete_id, tramo, cotizacion) = calcular(
+        let (tipo_paquete_id, tramo, extras, cotizacion) = calcular(
             &mut tx,
             &PeticionCotizacion {
                 tipo_paquete: datos.tipo_paquete,
@@ -426,6 +499,7 @@ impl ServicioEnvios {
                 codigo_postal_origen: &recogidas[0].direccion.codigo_postal,
                 codigo_postal_destino: &destino.codigo_postal,
                 pais_destino: Some(&destino.pais),
+                extras: datos.extras,
             },
             hoy,
         )
@@ -491,13 +565,14 @@ impl ServicioEnvios {
             &DatosEnvioDirecto {
                 cliente_id: cliente.id,
                 tarifa_id: tramo.id,
-                precio_cent: tramo.precio_cent,
+                precio_cent: cotizacion.precio_cent,
                 moneda: &tramo.moneda,
                 destinatario_telefono: telefono.as_deref(),
                 destinatario_email: email.as_deref(),
             },
         )
         .await?;
+        repo::apuntar_extras_de_envio(&mut tx, envio_id, &extras).await?;
         let departamento = interfaz::id_de_departamento(&mut tx, DEPARTAMENTO_ENVIOS).await?;
         auditoria::registrar(
             &mut tx,
@@ -513,6 +588,7 @@ impl ServicioEnvios {
                     "peso_g": cotizacion.peso_g,
                     "precio_cent": cotizacion.precio_cent,
                     "tarifa_id": tramo.id,
+                    "extras": extras.iter().map(|x| &x.codigo).collect::<Vec<_>>(),
                     "recogida": {
                         "codigo_postal": recogidas[0].direccion.codigo_postal,
                         "localidad": recogidas[0].direccion.localidad,
@@ -718,9 +794,18 @@ mod pruebas {
 
     #[test]
     fn el_plazo_depende_de_la_distancia_y_salta_los_fines_de_semana() {
-        assert_eq!(dias_de_transporte("29001", "29600", "ES"), 2);
-        assert_eq!(dias_de_transporte("29001", "28001", "ES"), 3);
-        assert_eq!(dias_de_transporte("29001", "75001", "FR"), 5);
+        assert_eq!(
+            dias_de_transporte("29001", "29600", "ES", &PlazosTransporte::default()),
+            2
+        );
+        assert_eq!(
+            dias_de_transporte("29001", "28001", "ES", &PlazosTransporte::default()),
+            3
+        );
+        assert_eq!(
+            dias_de_transporte("29001", "75001", "FR", &PlazosTransporte::default()),
+            5
+        );
         // Viernes 18 dic 2026 + 2 laborables = martes 22.
         let viernes = NaiveDate::from_ymd_opt(2026, 12, 18).expect("fecha");
         assert_eq!(
@@ -757,5 +842,65 @@ mod pruebas {
             ]
         );
         assert!(r.permite(Recibida, Cancelada));
+    }
+}
+
+/// Casos del plan de pruebas, bloque de Kenneth (T-ENV-A04, A05).
+#[cfg(test)]
+mod casos_qa {
+    use super::*;
+
+    // T-ENV-A04 · RF-28 · [PROVISIONAL · PI-31] fórmula y calendario
+    #[test]
+    fn pi31_el_plazo_estimado_salta_el_fin_de_semana() {
+        assert_eq!(
+            dias_de_transporte("29001", "29590", "ES", &PlazosTransporte::default()),
+            2,
+            "misma provincia"
+        );
+        assert_eq!(
+            dias_de_transporte("28001", "29005", "ES", &PlazosTransporte::default()),
+            3,
+            "otra provincia"
+        );
+        assert_eq!(
+            dias_de_transporte("28001", "75001", "FR", &PlazosTransporte::default()),
+            5,
+            "fuera de España"
+        );
+        assert_eq!(
+            dias_de_transporte("28001", "28001", "es", &PlazosTransporte::default()),
+            2,
+            "país sin distinguir mayúsculas"
+        );
+        // Jueves 17 dic 2026 + 2 laborables: lunes 21; viernes + 1: lunes.
+        let jueves = NaiveDate::from_ymd_opt(2026, 12, 17).expect("fecha");
+        assert_eq!(
+            fecha_estimada(jueves, 2),
+            NaiveDate::from_ymd_opt(2026, 12, 21).expect("fecha")
+        );
+        let viernes = NaiveDate::from_ymd_opt(2026, 12, 18).expect("fecha");
+        assert_eq!(
+            fecha_estimada(viernes, 1),
+            NaiveDate::from_ymd_opt(2026, 12, 21).expect("fecha")
+        );
+        let sabado = NaiveDate::from_ymd_opt(2026, 12, 19).expect("fecha");
+        assert_eq!(
+            fecha_estimada(sabado, 1),
+            NaiveDate::from_ymd_opt(2026, 12, 21).expect("fecha")
+        );
+        assert_eq!(fecha_estimada(jueves, 0), jueves);
+    }
+
+    // T-ENV-A05 · RF-23, RF-24, PI-15
+    #[test]
+    fn rf24_valida_el_peso_frente_al_tipo() {
+        assert!(validar_peso(0, None).is_err());
+        assert_eq!(
+            validar_peso(2_000, Some(2_000)).expect("en el límite"),
+            2_000
+        );
+        assert!(validar_peso(2_001, Some(2_000)).is_err());
+        assert_eq!(validar_peso(50_000, None).expect("sin máximo"), 50_000);
     }
 }

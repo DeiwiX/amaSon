@@ -48,13 +48,16 @@ export class MiEnvioPage {
   protected readonly ocupado = signal(false);
   protected readonly motivo = signal('');
 
+  /** Consultar no es contratar (QA-37): pagar pide contratar y cancelar su propio permiso (RN-10). */
+  private readonly puedePagar = this.auth.hasPermission('envios.mis_envios_contratar');
+  private readonly puedeCancelar = this.auth.hasPermission('envios.mis_envios_cancelar_devolver');
   protected readonly cancelable = computed(() => {
     const e = this.envio();
-    return !!e && (e.estado === 'recibida' || e.estado === 'recogida_pendiente');
+    return this.puedeCancelar && !!e && (e.estado === 'recibida' || e.estado === 'recogida_pendiente');
   });
   protected readonly pagable = computed(() => {
     const e = this.envio();
-    return !!e && !e.pagado && e.estado !== 'cancelada';
+    return this.puedePagar && !!e && !e.pagado && e.estado !== 'cancelada';
   });
   protected readonly historial = computed(() => [...(this.envio()?.eventos ?? [])].reverse());
 

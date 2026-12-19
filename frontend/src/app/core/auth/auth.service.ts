@@ -152,7 +152,8 @@ export class AuthService {
    * /reparto/paradas/{id}/intentos, /reparto/mi-ruta y /reparto/lecturas (ADR-0023).
    */
   canUseReparto(): boolean {
-    return this.hasPermission('reparto.mis_entregas_registrar') && (this.isModuleSimulated('reparto') || this.isModuleActive('reparto'));
+    // Ver su ruta basta para entrar (QA-40); registrar entregas se comprueba en la pantalla.
+    return this.hasPermission('reparto.mis_rutas_ver') && (this.isModuleSimulated('reparto') || this.isModuleActive('reparto'));
   }
 
   /** «Mi ficha»: datos, horario y vacaciones del propio empleado, si el servidor tiene el módulo rrhh. */

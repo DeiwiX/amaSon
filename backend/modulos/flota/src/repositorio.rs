@@ -722,6 +722,10 @@ pub struct FiltroAsignaciones {
     pub empleado_id: Option<u64>,
     /// Solo las que no han terminado en `ahora` (vigentes o futuras).
     pub sin_terminar_en: Option<NaiveDateTime>,
+    /// Solo las que ya han empezado en `ahora` (con `sin_terminar_en`, la vigente; QA-43).
+    pub empezadas_en: Option<NaiveDateTime>,
+    /// De la más antigua a la más reciente, para que la vigente vaya antes que las futuras.
+    pub ascendente: bool,
     pub limite: u32,
     pub desplazamiento: u64,
 }
@@ -740,6 +744,9 @@ fn filtrar_asignaciones(consulta: &mut QueryBuilder<sqlx::MySql>, f: &FiltroAsig
             .push_bind(ahora)
             .push(")");
     }
+    if let Some(ahora) = f.empezadas_en {
+        consulta.push(" AND a.desde <= ").push_bind(ahora);
+    }
 }
 
 pub async fn listar_asignaciones(
@@ -755,7 +762,11 @@ pub async fn listar_asignaciones(
     let mut consulta = QueryBuilder::new(SELECT_ASIGNACION);
     filtrar_asignaciones(&mut consulta, f);
     consulta
-        .push(" ORDER BY a.desde DESC, a.id DESC LIMIT ")
+        .push(if f.ascendente {
+            " ORDER BY a.desde, a.id LIMIT "
+        } else {
+            " ORDER BY a.desde DESC, a.id DESC LIMIT "
+        })
         .push_bind(f.limite)
         .push(" OFFSET ")
         .push_bind(f.desplazamiento);

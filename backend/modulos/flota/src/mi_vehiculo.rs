@@ -40,17 +40,18 @@ impl ServicioFlota {
                 ErrorNucleo::NoEncontrado("ficha de empleado enlazada a tu cuenta".into())
             })?;
         let ahora = Utc::now().naive_utc();
-        let (mut filas, _) = repo::listar_asignaciones(
+        let (filas, _) = repo::listar_asignaciones(
             &mut conexion,
             &FiltroAsignaciones {
                 empleado_id: Some(empleado.id),
                 sin_terminar_en: Some(ahora),
+                // La vigente primero y luego las futuras más próximas (QA-43).
+                ascendente: true,
                 limite: MAXIMO_ASIGNACIONES,
                 ..Default::default()
             },
         )
         .await?;
-        filas.sort_by_key(|f| f.desde);
         let actual = filas
             .iter()
             .find(|f| f.desde <= ahora)

@@ -514,10 +514,64 @@ pub fn firma_png(texto: &str) -> Resultado<Vec<u8>> {
         ));
     }
     let bytes = base64(datos).ok_or_else(error)?;
-    if !bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]) {
+    if !png_completo(&bytes) {
         return Err(error());
     }
     Ok(bytes)
+}
+
+/// Un PNG entero (QA-38): la firma del formato, `IHDR` el primero con sus 13 bytes, al menos un
+/// `IDAT` con la imagen, `IEND` el último y nada detrás. Cada trozo cabe en lo que queda y su
+/// CRC cuadra. No decodifica la imagen, para no añadir dependencias (RNF-03).
+fn png_completo(bytes: &[u8]) -> bool {
+    const FIRMA: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+    let Some(mut resto) = bytes.strip_prefix(&FIRMA) else {
+        return false;
+    };
+    let mut primero = true;
+    let mut con_imagen = false;
+    while resto.len() >= 12 {
+        let largo = u32::from_be_bytes([resto[0], resto[1], resto[2], resto[3]]) as usize;
+        let Some(total) = largo.checked_add(12).filter(|t| *t <= resto.len()) else {
+            return false;
+        };
+        let tipo = &resto[4..8];
+        let crc = u32::from_be_bytes([
+            resto[8 + largo],
+            resto[9 + largo],
+            resto[10 + largo],
+            resto[11 + largo],
+        ]);
+        if crc32(&resto[4..8 + largo]) != crc {
+            return false;
+        }
+        if primero && (tipo != b"IHDR" || largo != 13) {
+            return false;
+        }
+        primero = false;
+        con_imagen |= tipo == b"IDAT";
+        resto = &resto[total..];
+        if tipo == b"IEND" {
+            return con_imagen && resto.is_empty();
+        }
+    }
+    false
+}
+
+/// CRC-32 de los trozos PNG (el de ISO 3309 / ITU-T V.42).
+fn crc32(datos: &[u8]) -> u32 {
+    let mut crc = 0xFFFF_FFFFu32;
+    for &b in datos {
+        crc ^= u32::from(b);
+        for _ in 0..8 {
+            crc = if crc & 1 == 1 {
+                (crc >> 1) ^ 0xEDB8_8320
+            } else {
+                crc >> 1
+            };
+        }
+    }
+    !crc
 }
 
 /// Base64 estándar con relleno opcional; `None` si hay caracteres que no lo son.
@@ -831,6 +885,199 @@ mod pruebas {
         assert_eq!(
             ResultadoIntento::desde_texto("sin_firma"),
             Some(ResultadoIntento::SinFirma)
+        );
+    }
+}
+
+/// Casos del plan de pruebas, bloque de Kenneth (T-REP-A).
+#[cfg(test)]
+mod casos_qa {
+    use super::*;
+
+    fn malaga() -> Punto {
+        Punto::new(36.7213, -4.4214)
+    }
+
+    // T-REP-A01 · RF-37, RF-38, RN-01
+    #[test]
+    fn rn01_la_carga_acumulada_respeta_el_limite_del_vehiculo() {
+        let en = |dlat: f64| Punto::new(36.7213 + dlat, -4.4214);
+        let parada = |dlat: f64, kg: f64| ParadaPorPlanificar {
+            punto: en(dlat),
+            peso_kg: kg,
+            zona_id: None,
+        };
+        let r = LineaRecta::new(1.3, 25.0);
+        let una = [FurgonetaDisponible {
+            carga_max_kg: 100.0,
+        }];
+        // Justo en el límite: las dos caben en una furgoneta de 100 kg.
+        let plan = planificar(
+            malaga(),
+            &una,
+            &[parada(0.02, 60.0), parada(0.021, 40.0)],
+            &r,
+        );
+        assert!(plan.sin_hueco.is_empty());
+        assert_eq!(plan.rutas.len(), 1);
+        let mut en_ruta = plan.rutas[0].paradas.clone();
+        en_ruta.sort_unstable();
+        assert_eq!(en_ruta, vec![0, 1]);
+        // Con 1 kg más, cerca del almacén (los destinos lejanos se colocan antes): se queda fuera
+        // justo ese.
+        let paradas = [parada(0.02, 60.0), parada(0.021, 40.0), parada(0.001, 1.0)];
+        let plan = planificar(malaga(), &una, &paradas, &r);
+        assert_eq!(plan.sin_hueco, vec![2]);
+        let kg: f64 = plan.rutas[0]
+            .paradas
+            .iter()
+            .map(|i| paradas[*i].peso_kg)
+            .sum();
+        assert!((kg - 100.0).abs() < 1e-9, "{kg} kg");
+        // Con dos furgonetas caben todas, en dos rutas, y ninguna pasa de su carga.
+        let paradas = [parada(0.01, 60.0), parada(0.011, 40.0), parada(0.012, 50.0)];
+        let dos = [
+            FurgonetaDisponible {
+                carga_max_kg: 100.0,
+            },
+            FurgonetaDisponible {
+                carga_max_kg: 100.0,
+            },
+        ];
+        let plan = planificar(malaga(), &dos, &paradas, &r);
+        assert!(plan.sin_hueco.is_empty());
+        assert_eq!(plan.rutas.len(), 2);
+        let mut vistas: Vec<usize> = plan
+            .rutas
+            .iter()
+            .flat_map(|ruta| ruta.paradas.iter().copied())
+            .collect();
+        vistas.sort_unstable();
+        assert_eq!(vistas, vec![0, 1, 2]);
+        for ruta in &plan.rutas {
+            let kg: f64 = ruta.paradas.iter().map(|i| paradas[*i].peso_kg).sum();
+            assert!(kg <= dos[ruta.furgoneta].carga_max_kg + 1e-9, "{kg} kg");
+        }
+    }
+
+    // T-REP-A06 · PI-49, PI-50, PI-53
+    #[test]
+    fn pi50_la_primera_ausencia_permite_un_segundo_intento() {
+        use ResultadoIntento::*;
+        assert_eq!(tras_fallo(Ausente, 1, 2), TrasFallo::OtroIntento);
+        assert_eq!(tras_fallo(Ausente, 2, 2), TrasFallo::VuelveAlAlmacen);
+        // Negarse a firmar es un fallo que no se reintenta (PI-53).
+        assert_eq!(tras_fallo(SinFirma, 1, 2), TrasFallo::VuelveAlAlmacen);
+        assert!(!SinFirma.bien());
+        for r in [Rechazado, DireccionErronea, Otro] {
+            assert_eq!(tras_fallo(r, 1, 2), TrasFallo::VuelveAlAlmacen, "{r:?}");
+        }
+        // Con el parámetro a cero, al menos un intento.
+        assert_eq!(tras_fallo(Ausente, 1, 0), TrasFallo::VuelveAlAlmacen);
+        for t in [
+            "entregado",
+            "ausente",
+            "rechazado",
+            "sin_firma",
+            "direccion_erronea",
+            "otro",
+        ] {
+            assert_eq!(
+                ResultadoIntento::desde_texto(t).map(ResultadoIntento::como_texto),
+                Some(t)
+            );
+        }
+        assert!(ResultadoIntento::desde_texto("perdido").is_none());
+    }
+
+    // T-REP-A07 · PI-28 (zonas simuladas); PI-97 solo como antecedente de los cinco dígitos
+    #[test]
+    fn pi28_los_codigos_postales_de_una_zona_se_validan() {
+        let cps = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(
+            validar_codigos_postales(&cps(&[" 29001", "29001", "29002"])).expect("válidos"),
+            vec!["29001", "29002"]
+        );
+        assert!(validar_codigos_postales(&cps(&[])).is_err());
+        assert!(validar_codigos_postales(&cps(&["2900A"])).is_err());
+        assert!(validar_codigos_postales(&cps(&["290011"])).is_err());
+        assert_eq!(
+            validar_codigo_zona(" mlg-este ").expect("código"),
+            "MLG-ESTE"
+        );
+        assert!(validar_codigo_zona("M").is_err());
+        assert!(validar_codigo_zona("MÁLAGA").is_err());
+        // La misma semilla da siempre el mismo punto, a menos de unos 500 m del centro.
+        let a = coordenadas_aproximadas(malaga(), 42);
+        assert_eq!(a, coordenadas_aproximadas(malaga(), 42));
+        assert!(distancia_recta_m(a, malaga()) <= 510.0);
+    }
+
+    // T-REP-A08 · RF-132, RN-25 · [PROVISIONAL · PI-108] valores operativos
+    #[test]
+    fn pi108_la_insercion_calcula_el_coste_y_detecta_otra_zona() {
+        let r = LineaRecta::new(1.0, 25.0);
+        let p = |dlat: f64| Punto::new(36.7213 + dlat, -4.4214);
+        // Una parada en el camino casi no alarga; va entre las dos pendientes.
+        let i = mejor_insercion(malaga(), &[p(0.01), p(0.02)], malaga(), p(0.015), &r);
+        assert_eq!(i.posicion, 1);
+        assert!(i.coste_m < 1.0, "{}", i.coste_m);
+        // Sin pendientes, entre el punto de partida y el almacén.
+        let i = mejor_insercion(malaga(), &[], malaga(), p(0.01), &r);
+        assert_eq!(i.posicion, 0);
+        assert_eq!(i.coste_pct, 0.0, "sin recorrido previo no hay porcentaje");
+        // Fuera de ruta por zona, por porcentaje o por kilómetros; dentro si no pasa de ninguno.
+        let ins = Insercion {
+            posicion: 0,
+            coste_m: 1_000.0,
+            coste_pct: 10.0,
+        };
+        assert!(!fuera_de_ruta(&ins, Some(1), Some(1), 15.0, 5.0));
+        assert!(fuera_de_ruta(&ins, Some(1), Some(2), 15.0, 5.0));
+        assert!(!fuera_de_ruta(&ins, None, Some(2), 15.0, 5.0));
+        assert!(fuera_de_ruta(&ins, None, None, 9.9, 5.0));
+        assert!(fuera_de_ruta(&ins, None, None, 15.0, 0.9));
+        // Tramo degenerado: la distancia es al punto.
+        let d = distancia_a_tramo_m(p(0.01), malaga(), malaga());
+        assert!(
+            (d - distancia_recta_m(p(0.01), malaga())).abs() < 5.0,
+            "{d}"
+        );
+    }
+
+    // T-REP-A10 · RF-52, RN-02 · [PROVISIONAL · PI-112]
+    #[test]
+    fn rn02_la_prueba_exige_identificacion_y_firma_valida() {
+        assert_eq!(tipo_documento(" nie ").expect("tipo"), "nie");
+        assert!(tipo_documento("carnet").is_err());
+        assert_eq!(
+            numero_documento("12 345-678z").expect("número"),
+            "12345678Z"
+        );
+        assert!(numero_documento("1234").is_err());
+        assert!(numero_documento("1234$5678").is_err());
+        assert_eq!(enmascarar_documento("12345678Z"), "****678Z");
+        // PNG de 1×1 completo.
+        let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+        assert!(firma_png(&format!("data:image/png;base64,{png}")).is_ok());
+        assert!(
+            firma_png("data:image/png;base64,R0lGODlhAQABAAAAACw=").is_err(),
+            "un GIF"
+        );
+        assert!(firma_png("no es base64 ¿?").is_err());
+    }
+
+    // T-REP-A10 · QA-38 · RF-52, RN-02 · [PROVISIONAL · PI-112]: la firma tiene que ser un PNG
+    // que se pueda leer, no solo empezar como uno.
+    #[test]
+    fn rn02_una_firma_png_truncada_no_vale() {
+        // Solo los 8 bytes de la cabecera.
+        assert!(firma_png("data:image/png;base64,iVBORw0KGgo=").is_err());
+        // Cortado justo después de IHDR: sin datos de imagen ni IEND.
+        // (los 33 primeros bytes del PNG de 1×1 de la prueba anterior).
+        assert!(
+            firma_png("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJ")
+                .is_err()
         );
     }
 }
