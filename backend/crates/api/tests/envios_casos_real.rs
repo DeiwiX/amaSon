@@ -410,48 +410,92 @@ async fn rnf05_el_seguimiento_publico_omite_los_datos_privados() {
     limpiar(&e).await;
 }
 
-// T-ENV-D12 · RF-24, PI-15
+// T-ENV-D12 · RF-24, PI-15: Logística da de alta un extra y la cotización lo suma; uno que no
+// existe o de baja es un dato no válido.
 #[tokio::test]
-#[ignore = "QA-32: las tarifas no tienen extras y la cotización no los suma"]
 async fn rf24_la_cotizacion_incorpora_los_extras_configurados() {
     let _turno = TURNO.lock().await;
     let Some(e) = preparar("envios-casos-extras").await else {
         return;
     };
-    let sin = e
+    let borrar = || async {
+        sqlx::query("DELETE FROM envios_extra WHERE codigo = 'QA_SEGURO'")
+            .execute(&e.pool)
+            .await
+            .expect("extra de la prueba");
+    };
+    limpiar(&e).await;
+    borrar().await;
+    let raiz = e.raiz().await;
+    let r = e
         .pedir(
             Method::POST,
-            "/api/v1/envios/cotizacion",
-            None,
-            Some(cotizacion("PAQ_PEQ", 800, "28001", "29005")),
+            "/api/v1/envios/extras",
+            Some(&raiz),
+            Some(
+                json!({ "codigo": "qa_seguro", "nombre": "Seguro de prueba", "precio_cent": 250 }),
+            ),
         )
         .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["codigo"], "QA_SEGURO");
+    let publicos = e
+        .pedir(Method::GET, "/api/v1/envios/extras", None, None)
+        .await;
+    let cotizar = |extras: Value| {
+        let mut c = cotizacion("PAQ_PEQ", 800, "28001", "29005");
+        c["extras"] = extras;
+        e.pedir(Method::POST, "/api/v1/envios/cotizacion", None, Some(c))
+    };
+    let sin = cotizar(json!([])).await;
+    let con = cotizar(json!(["QA_SEGURO", "qa_seguro"])).await;
+    let desconocido = cotizar(json!(["NO_EXISTE"])).await;
+    let baja = e
+        .pedir(
+            Method::POST,
+            "/api/v1/envios/extras/QA_SEGURO/baja",
+            Some(&raiz),
+            Some(json!({ "motivo": "Fin de la prueba" })),
+        )
+        .await;
+    let de_baja = cotizar(json!(["QA_SEGURO"])).await;
+    borrar().await;
+    limpiar(&e).await;
+
+    assert_eq!(publicos.status, StatusCode::OK, "{}", publicos.cuerpo);
+    assert!(
+        publicos
+            .cuerpo
+            .as_array()
+            .expect("lista")
+            .iter()
+            .any(|x| x["codigo"] == "QA_SEGURO"),
+        "{}",
+        publicos.cuerpo
+    );
     assert_eq!(sin.status, StatusCode::OK, "{}", sin.cuerpo);
-    let mut con_extra = cotizacion("PAQ_PEQ", 800, "28001", "29005");
-    con_extra["extras"] = json!(["seguro"]);
-    let con = e
-        .pedir(
-            Method::POST,
-            "/api/v1/envios/cotizacion",
-            None,
-            Some(con_extra),
-        )
-        .await;
     assert_eq!(con.status, StatusCode::OK, "{}", con.cuerpo);
     let precio = |r: &Value| {
         r["precio"]["centimos"]
             .as_i64()
             .expect("precio en céntimos")
     };
-    let (sin, con) = (precio(&sin.cuerpo), precio(&con.cuerpo));
-    // Cuando exista el alta de extras, darlo de alta aquí con un importe conocido y comparar
-    // la diferencia exacta.
-    assert!(con > sin, "el extra no suma: {con} frente a {sin}");
+    assert_eq!(
+        precio(&con.cuerpo) - precio(&sin.cuerpo),
+        250,
+        "un extra repetido cuenta una vez"
+    );
+    assert_eq!(con.cuerpo["extras"][0]["codigo"], "QA_SEGURO");
+    assert_eq!(con.cuerpo["extras"].as_array().map(Vec::len), Some(1));
+    for r in [&desconocido, &de_baja] {
+        assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.cuerpo);
+        assert_eq!(r.cuerpo["campo"], "extras");
+    }
+    assert_eq!(baja.status, StatusCode::OK, "{}", baja.cuerpo);
 }
 
 // T-ENV-A04 (segunda parte) · RF-28 · [PROVISIONAL · PI-31] para la fórmula y el calendario
 #[tokio::test]
-#[ignore = "QA-31: los días de transporte están fijos en el código, no son parámetros"]
 async fn rf28_el_plazo_responde_a_la_configuracion() {
     let _turno = TURNO.lock().await;
     let Some(e) = preparar("envios-casos-plazos").await else {
@@ -471,7 +515,7 @@ async fn rf28_el_plazo_responde_a_la_configuracion() {
     let plazo = parametros.iter().find(|p| {
         p["clave"]
             .as_str()
-            .is_some_and(|c| c.starts_with("envios.") && c.contains("dias"))
+            .is_some_and(|c| c == "envios.dias_misma_provincia")
     });
     let Some(plazo) = plazo.cloned() else {
         limpiar(&e).await;
@@ -521,7 +565,6 @@ async fn rf28_el_plazo_responde_a_la_configuracion() {
 
 // T-ENV-D14 · RF-147 · [PROPUESTA · RL2] [PROVISIONAL · PI-121, PI-123]
 #[tokio::test]
-#[ignore = "QA-35: se emiten claves de API a un cliente particular"]
 async fn rf147_solo_una_empresa_puede_recibir_claves() {
     let _turno = TURNO.lock().await;
     let Some(e) = preparar("envios-casos-claves-tipo").await else {
@@ -565,7 +608,6 @@ async fn rf147_solo_una_empresa_puede_recibir_claves() {
 
 // T-ENV-D14 (concurrencia) · RF-147, RNF-08 · [PROPUESTA · RL2] [PROVISIONAL · PI-121, PI-123]
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-#[ignore = "QA-36: dos emisiones a la vez superan el máximo de cinco claves activas"]
 async fn rf147_dos_emisiones_no_superan_el_maximo_de_claves() {
     let _turno = TURNO.lock().await;
     let Some(e) = preparar("envios-casos-claves-max").await else {
@@ -641,7 +683,6 @@ async fn rf147_dos_emisiones_no_superan_el_maximo_de_claves() {
 
 // T-ENV-G04 · RF-25, RF-144, PI-122 · [PROPUESTA · RL2]
 #[tokio::test]
-#[ignore = "QA-33: el aviso al Marketplace no lleva la nota del cambio"]
 async fn rf144_el_aviso_devuelve_fecha_y_detalle_comunicable() {
     let _turno = TURNO.lock().await;
     let Some(e) = preparar("envios-casos-aviso").await else {
@@ -771,7 +812,6 @@ async fn rf144_el_aviso_devuelve_fecha_y_detalle_comunicable() {
 
 // T-ENV-G05 · RF-88, RF-145, RNF-12, RNF-17 · [PROPUESTA · RL2]
 #[tokio::test]
-#[ignore = "QA-34: el cambio manual del directo no anuncia el aviso nuevo a la campana"]
 async fn rf145_el_cambio_manual_del_directo_actualiza_la_campana() {
     let _turno = TURNO.lock().await;
     let Some(e) = preparar("envios-casos-campana").await else {
