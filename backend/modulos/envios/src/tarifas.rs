@@ -11,8 +11,10 @@
 //! - Un tipo de paquete se da de baja con motivo y se puede reactivar (PI-98); de baja no se
 //!   ofrece al cotizar ni admite tramos nuevos.
 //!
-//! **[PROVISIONAL · PI-15]** Los «extras y otros conceptos» que mencionó Logística (seguro,
-//! entrega urgente…) aún no tienen tabla: se añadirán cuando Logística diga cuáles son.
+//! - Los extras (seguro, entrega urgente… «y otros conceptos que defina Logística», PI-15) son un
+//!   catálogo que mantiene Logística, cada uno con un precio fijo que se suma al del tramo al
+//!   cotizar y contratar (QA-32). Como los tramos, su precio no cambia: se da de baja y se crea
+//!   otro; el envío guarda el precio con el que se contrató.
 
 use chrono::{NaiveDate, Utc};
 use ident::interfaz;
@@ -27,10 +29,16 @@ use crate::permiso;
 use crate::repositorio::{self as repo, DatosTipoPaquete, DatosTramo};
 use crate::servicio::{DEPARTAMENTO_ENVIOS, ServicioEnvios, denegar_en, permitido, prohibido};
 
-pub use crate::repositorio::{FilaTipoPaquete as TipoPaquete, FilaTramoTarifa as TramoTarifa};
+pub use crate::repositorio::{
+    FilaExtra as Extra, FilaTipoPaquete as TipoPaquete, FilaTramoTarifa as TramoTarifa,
+};
 
 const ENTIDAD_TARIFA: &str = "envios_tarifa";
 const ENTIDAD_TIPO: &str = "envios_tipo_paquete";
+const ENTIDAD_EXTRA: &str = "envios_extra";
+
+/// Como mucho, extras distintos en un envío.
+const MAXIMO_EXTRAS: usize = 10;
 
 /// Modalidades de la tabla de tarifas.
 pub const MODALIDADES: [&str; 3] = ["domicilio", "punto_recogida", "devolucion"];
@@ -125,6 +133,69 @@ pub fn validar_tipo(t: &NuevoTipoPaquete<'_>) -> Resultado<String> {
         }
     }
     Ok(codigo)
+}
+
+/// Extra nuevo.
+#[derive(Debug, Clone)]
+pub struct NuevoExtra<'a> {
+    pub codigo: &'a str,
+    pub nombre: &'a str,
+    pub precio_cent: i64,
+}
+
+/// Comprueba un extra nuevo (reglas puras) y devuelve su código normalizado.
+pub fn validar_extra(x: &NuevoExtra<'_>) -> Resultado<String> {
+    let codigo = validar_tipo(&NuevoTipoPaquete {
+        codigo: x.codigo,
+        nombre: x.nombre,
+        peso_max_g: None,
+        largo_max_mm: None,
+        ancho_max_mm: None,
+        alto_max_mm: None,
+    })?;
+    if !(0..=PRECIO_MAXIMO_CENT).contains(&x.precio_cent) {
+        return Err(ErrorNucleo::validacion(
+            "precio_cent",
+            "debe estar entre 0 y 100 000 €",
+        ));
+    }
+    Ok(codigo)
+}
+
+/// Extras que pide un envío: códigos de alta, sin repetir, en la moneda del tramo. Lista vacía si
+/// no pide ninguno.
+pub async fn extras_pedidos(
+    conexion: &mut MySqlConnection,
+    codigos: &[String],
+    moneda: &str,
+) -> Resultado<Vec<Extra>> {
+    if codigos.len() > MAXIMO_EXTRAS {
+        return Err(ErrorNucleo::validacion(
+            "extras",
+            format!("como mucho {MAXIMO_EXTRAS} extras"),
+        ));
+    }
+    let mut elegidos: Vec<Extra> = Vec::new();
+    for c in codigos {
+        let codigo = c.trim().to_uppercase();
+        if elegidos.iter().any(|x| x.codigo == codigo) {
+            continue;
+        }
+        let extra = repo::extra_por_codigo(conexion, &codigo)
+            .await?
+            .filter(|x| x.estado == "alta")
+            .ok_or_else(|| {
+                ErrorNucleo::validacion("extras", format!("{codigo} no es un extra disponible"))
+            })?;
+        if extra.moneda != moneda {
+            return Err(ErrorNucleo::validacion(
+                "extras",
+                format!("{codigo} no está en la moneda de la tarifa ({moneda})"),
+            ));
+        }
+        elegidos.push(extra);
+    }
+    Ok(elegidos)
 }
 
 /// Tramo que se aplica a un paquete de un tipo, modalidad y peso en una fecha.
@@ -277,6 +348,124 @@ impl ServicioEnvios {
         let fila = repo::tipo_paquete_por_codigo(&mut tx, &tipo.codigo)
             .await?
             .ok_or_else(|| ErrorNucleo::NoEncontrado("tipo de paquete".into()))?;
+        tx.commit().await?;
+        Ok(fila)
+    }
+
+    /// Extras; con `solo_alta`, los que se pueden contratar. Es público: se ofrecen al cotizar.
+    pub async fn listar_extras(&self, solo_alta: bool) -> Resultado<Vec<Extra>> {
+        let mut conexion = self.pool.acquire().await?;
+        repo::listar_extras(&mut conexion, solo_alta).await
+    }
+
+    /// Da de alta un extra (permiso `envios.tarifas_gestionar`; RF-24, PI-15).
+    pub async fn crear_extra(&self, actor: &Sujeto, x: &NuevoExtra<'_>) -> Resultado<Extra> {
+        let mut tx = self.pool.begin().await?;
+        let matriz = interfaz::matriz_vigente(&mut tx).await?;
+        if !permitido(&matriz, actor, permiso::TARIFAS_GESTIONAR) {
+            return Err(denegar_en(
+                tx,
+                actor,
+                Accion::Alta,
+                ENTIDAD_EXTRA,
+                None,
+                json!({ "codigo": x.codigo }),
+                permiso::TARIFAS_GESTIONAR,
+            )
+            .await);
+        }
+        let codigo = validar_extra(x)?;
+        if repo::extra_por_codigo(&mut tx, &codigo).await?.is_some() {
+            return Err(ErrorNucleo::Conflicto(
+                "ya hay un extra con ese código".into(),
+            ));
+        }
+        let nombre = x.nombre.trim();
+        let id =
+            repo::crear_extra(&mut tx, &codigo, nombre, x.precio_cent, actor.usuario_id).await?;
+        let departamento = interfaz::id_de_departamento(&mut tx, DEPARTAMENTO_ENVIOS).await?;
+        auditoria::registrar(
+            &mut tx,
+            &Apunte::new(CODIGO, Accion::Alta, ENTIDAD_EXTRA)
+                .con_usuario(actor.usuario_id)
+                .con_entidad_id(id)
+                .con_departamento(departamento)
+                .con_despues(json!({
+                    "codigo": codigo,
+                    "nombre": nombre,
+                    "precio_cent": x.precio_cent,
+                })),
+        )
+        .await?;
+        let fila = repo::extra_por_codigo(&mut tx, &codigo)
+            .await?
+            .ok_or_else(|| ErrorNucleo::Interno("extra recién creado".into()))?;
+        tx.commit().await?;
+        Ok(fila)
+    }
+
+    /// Da de baja (con motivo) o reactiva un extra (PI-98).
+    pub async fn cambiar_alta_extra(
+        &self,
+        actor: &Sujeto,
+        codigo: &str,
+        alta: bool,
+        motivo: Option<&str>,
+    ) -> Resultado<Extra> {
+        let accion = if alta {
+            Accion::Modificacion
+        } else {
+            Accion::Baja
+        };
+        let mut tx = self.pool.begin().await?;
+        let matriz = interfaz::matriz_vigente(&mut tx).await?;
+        if !permitido(&matriz, actor, permiso::TARIFAS_GESTIONAR) {
+            return Err(denegar_en(
+                tx,
+                actor,
+                accion,
+                ENTIDAD_EXTRA,
+                None,
+                json!({ "codigo": codigo }),
+                permiso::TARIFAS_GESTIONAR,
+            )
+            .await);
+        }
+        let extra = repo::extra_por_codigo(&mut tx, &codigo.trim().to_uppercase())
+            .await?
+            .ok_or_else(|| ErrorNucleo::NoEncontrado("extra".into()))?;
+        if alta == (extra.estado == "alta") {
+            return Err(ErrorNucleo::Conflicto(if alta {
+                "ese extra ya está de alta".into()
+            } else {
+                "ese extra ya está de baja".into()
+            }));
+        }
+        let motivo = motivo.map(str::trim).filter(|m| !m.is_empty());
+        if !alta && motivo.is_none_or(|m| m.chars().count() > 255) {
+            return Err(ErrorNucleo::validacion(
+                "motivo",
+                "la baja necesita un motivo de hasta 255 caracteres",
+            ));
+        }
+        repo::cambiar_alta_extra(&mut tx, extra.id, alta, motivo, actor.usuario_id).await?;
+        let departamento = interfaz::id_de_departamento(&mut tx, DEPARTAMENTO_ENVIOS).await?;
+        auditoria::registrar(
+            &mut tx,
+            &Apunte::new(CODIGO, accion, ENTIDAD_EXTRA)
+                .con_usuario(actor.usuario_id)
+                .con_entidad_id(extra.id)
+                .con_departamento(departamento)
+                .con_antes(json!({ "estado": extra.estado }))
+                .con_despues(json!({
+                    "estado": if alta { "alta" } else { "baja" },
+                    "motivo": motivo,
+                })),
+        )
+        .await?;
+        let fila = repo::extra_por_codigo(&mut tx, &extra.codigo)
+            .await?
+            .ok_or_else(|| ErrorNucleo::NoEncontrado("extra".into()))?;
         tx.commit().await?;
         Ok(fila)
     }

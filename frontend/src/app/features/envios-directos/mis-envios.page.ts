@@ -15,8 +15,9 @@ import { ClaveEnviosDirectos, TEXTOS_ENVIOS_DIRECTOS } from './envios-directos.t
 const TAM = 20;
 
 /**
- * «Mis envíos» (RF-145; envios.mis_envios_contratar, ámbito propio): los paquetes que el cliente
- * manda sin compra en el Marketplace, con su estado y si están pagados. [PROPUESTA · RL2]
+ * «Mis envíos» (RF-145; envios.mis_envios_ver, ámbito propio, como el servidor): los paquetes que
+ * el cliente manda sin compra en el Marketplace, con su estado y si están pagados. «Enviar un
+ * paquete» solo sale con envios.mis_envios_contratar (QA-37). [PROPUESTA · RL2]
  */
 @Component({
   selector: 'app-mis-envios-page',
@@ -33,6 +34,7 @@ export class MisEnviosPage {
   private readonly packages = inject(PackageService);
 
   protected readonly t = (k: ClaveEnviosDirectos) => TEXTOS_ENVIOS_DIRECTOS[k];
+  protected readonly puedeContratar = this.auth.hasPermission('envios.mis_envios_contratar');
   protected readonly estadoTexto = ESTADO_ORDEN_TEXTOS;
   protected readonly importe = importeTexto;
   /** Nombre del tipo de paquete por su código (la lista es pública). */

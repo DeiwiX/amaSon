@@ -64,6 +64,20 @@ pub struct PeticionCotizacionApi {
     pub codigo_postal_destino: String,
     /// ISO 3166-1 alfa-2; por defecto, `ES`.
     pub pais_destino: Option<String>,
+    /// Códigos de los extras que se quieren (`GET /envios/extras`); por defecto, ninguno.
+    #[serde(default)]
+    #[schema(example = json!(["SEGURO"]))]
+    pub extras: Vec<String>,
+}
+
+/// Extra incluido en el precio.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ExtraCotizadoApi {
+    #[schema(example = "SEGURO")]
+    pub codigo: String,
+    #[schema(example = "Seguro a todo riesgo")]
+    pub nombre: String,
+    pub precio: ImporteApi,
 }
 
 /// Precio y fecha estimada de un envío.
@@ -71,8 +85,10 @@ pub struct PeticionCotizacionApi {
 pub struct CotizacionApi {
     pub tipo_paquete: String,
     pub peso_g: u32,
-    /// Sin impuestos.
+    /// Sin impuestos: el del tramo más los extras.
     pub precio: ImporteApi,
+    /// Extras incluidos en el precio.
+    pub extras: Vec<ExtraCotizadoApi>,
     pub dias_laborables: u32,
     /// AAAA-MM-DD **[PROVISIONAL · PI-31]**.
     pub fecha_estimada: String,
@@ -80,12 +96,25 @@ pub struct CotizacionApi {
 
 impl From<Cotizacion> for CotizacionApi {
     fn from(c: Cotizacion) -> Self {
+        let moneda = c.moneda;
         Self {
             tipo_paquete: c.tipo_paquete,
             peso_g: c.peso_g,
+            extras: c
+                .extras
+                .into_iter()
+                .map(|x| ExtraCotizadoApi {
+                    codigo: x.codigo,
+                    nombre: x.nombre,
+                    precio: ImporteApi {
+                        centimos: x.precio_cent,
+                        moneda: moneda.clone(),
+                    },
+                })
+                .collect(),
             precio: ImporteApi {
                 centimos: c.precio_cent,
-                moneda: c.moneda,
+                moneda,
             },
             dias_laborables: c.dias_laborables,
             fecha_estimada: c.fecha_estimada.to_string(),
@@ -140,6 +169,10 @@ pub struct PeticionEnvioDirecto {
     pub destinatario_telefono: Option<String>,
     /// Para avisarle (no sale correo a quien no está dado de alta, RN-20).
     pub destinatario_email: Option<String>,
+    /// Códigos de los extras que se contratan (`GET /envios/extras`); por defecto, ninguno.
+    #[serde(default)]
+    #[schema(example = json!(["SEGURO"]))]
+    pub extras: Vec<String>,
 }
 
 impl PeticionEnvioDirecto {
@@ -152,6 +185,7 @@ impl PeticionEnvioDirecto {
             destino: self.destino.como_dominio(),
             destinatario_telefono: self.destinatario_telefono.as_deref(),
             destinatario_email: self.destinatario_email.as_deref(),
+            extras: &self.extras,
         }
     }
 }
@@ -265,6 +299,7 @@ pub async fn cotizar(
             codigo_postal_origen: &p.codigo_postal_origen,
             codigo_postal_destino: &p.codigo_postal_destino,
             pais_destino: p.pais_destino.as_deref(),
+            extras: &p.extras,
         })
         .await?;
     Ok(Json(c.into()))

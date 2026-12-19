@@ -8,7 +8,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use envios::servicio::ServicioEnvios;
-use envios::tarifas::{NuevoTipoPaquete, NuevoTramo, TipoPaquete, TramoTarifa};
+use envios::tarifas::{Extra, NuevoExtra, NuevoTipoPaquete, NuevoTramo, TipoPaquete, TramoTarifa};
 use nucleo::ErrorNucleo;
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
@@ -30,6 +30,9 @@ pub fn rutas() -> Router<EstadoApp> {
             "/tipos-paquete/{codigo}/reactivacion",
             post(reactivar_tipo_paquete),
         )
+        .route("/extras", get(listar_extras).post(crear_extra))
+        .route("/extras/{codigo}/baja", post(dar_baja_extra))
+        .route("/extras/{codigo}/reactivacion", post(reactivar_extra))
         .route("/tarifas", get(listar_tarifas).post(crear_tarifa))
         .route("/tarifas/{id}/cierre", post(cerrar_tarifa))
 }
@@ -225,6 +228,163 @@ pub async fn reactivar_tipo_paquete(
         .cambiar_alta_tipo_paquete(&actual.sesion.sujeto, &codigo, true, None)
         .await?;
     Ok(Json(tipo.into()))
+}
+
+// ---------------------------------------------------------------------------------------------
+// Extras de la tarifa (RF-24, PI-15)
+// ---------------------------------------------------------------------------------------------
+
+/// Extra de la tarifa: seguro, entrega urgente… con su precio fijo (RF-24, PI-15).
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ExtraApi {
+    #[schema(example = "SEGURO")]
+    pub codigo: String,
+    #[schema(example = "Seguro a todo riesgo")]
+    pub nombre: String,
+    /// Sin impuestos.
+    pub precio: ImporteApi,
+    /// `alta` o `baja`.
+    pub estado: String,
+    pub motivo_baja: Option<String>,
+}
+
+impl From<Extra> for ExtraApi {
+    fn from(x: Extra) -> Self {
+        Self {
+            codigo: x.codigo,
+            nombre: x.nombre,
+            precio: ImporteApi {
+                centimos: x.precio_cent,
+                moneda: x.moneda,
+            },
+            estado: x.estado,
+            motivo_baja: x.motivo_baja,
+        }
+    }
+}
+
+/// Extra nuevo. Su precio no cambia: para otro precio, se da de baja y se crea otro.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct PeticionExtra {
+    #[schema(example = "SEGURO")]
+    pub codigo: String,
+    #[schema(example = "Seguro a todo riesgo")]
+    pub nombre: String,
+    /// Sin impuestos, en céntimos de euro.
+    #[schema(example = 250)]
+    pub precio_cent: i64,
+}
+
+/// Extras. Es pública: se ofrecen al cotizar un envío sin sesión (RF-24, RF-145).
+#[utoipa::path(
+    get,
+    path = "/api/v1/envios/extras",
+    tag = "envios",
+    params(ConsultaTiposPaquete),
+    responses(
+        (status = 200, description = "Extras", body = [ExtraApi]),
+        (status = 400, description = "Parámetros con formato no válido", body = crate::error::Problema)
+    )
+)]
+pub async fn listar_extras(
+    State(estado): State<EstadoApp>,
+    Consulta(c): Consulta<ConsultaTiposPaquete>,
+) -> Result<Json<Vec<ExtraApi>>, ErrorApi> {
+    let extras = servicio(&estado)
+        .listar_extras(!c.con_bajas.unwrap_or(false))
+        .await?;
+    Ok(Json(extras.into_iter().map(Into::into).collect()))
+}
+
+/// Da de alta un extra (permiso `envios.tarifas_gestionar`; RF-24, PI-15).
+#[utoipa::path(
+    post,
+    path = "/api/v1/envios/extras",
+    tag = "envios",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    request_body = PeticionExtra,
+    responses(
+        (status = 201, description = "Extra creado", body = ExtraApi),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 409, description = "Ya existe ese código", body = crate::error::Problema),
+        (status = 422, description = "Datos no válidos; `campo` dice cuál", body = crate::error::Problema)
+    )
+)]
+pub async fn crear_extra(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Cuerpo(p): Cuerpo<PeticionExtra>,
+) -> Result<Response, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let extra = servicio(&estado)
+        .crear_extra(
+            &actual.sesion.sujeto,
+            &NuevoExtra {
+                codigo: &p.codigo,
+                nombre: &p.nombre,
+                precio_cent: p.precio_cent,
+            },
+        )
+        .await?;
+    Ok((StatusCode::CREATED, Json(ExtraApi::from(extra))).into_response())
+}
+
+/// Da de baja un extra con su motivo (permiso `envios.tarifas_gestionar`; PI-98).
+#[utoipa::path(
+    post,
+    path = "/api/v1/envios/extras/{codigo}/baja",
+    tag = "envios",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("codigo" = String, Path, description = "Código del extra")),
+    request_body = PeticionBajaTipoPaquete,
+    responses(
+        (status = 200, description = "Extra de baja", body = ExtraApi),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "No existe", body = crate::error::Problema),
+        (status = 409, description = "Ya estaba de baja", body = crate::error::Problema),
+        (status = 422, description = "Falta el motivo", body = crate::error::Problema)
+    )
+)]
+pub async fn dar_baja_extra(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(codigo): Path<String>,
+    Cuerpo(p): Cuerpo<PeticionBajaTipoPaquete>,
+) -> Result<Json<ExtraApi>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let extra = servicio(&estado)
+        .cambiar_alta_extra(&actual.sesion.sujeto, &codigo, false, Some(&p.motivo))
+        .await?;
+    Ok(Json(extra.into()))
+}
+
+/// Reactiva un extra dado de baja (permiso `envios.tarifas_gestionar`; PI-98).
+#[utoipa::path(
+    post,
+    path = "/api/v1/envios/extras/{codigo}/reactivacion",
+    tag = "envios",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("codigo" = String, Path, description = "Código del extra")),
+    responses(
+        (status = 200, description = "Extra de alta", body = ExtraApi),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "No existe", body = crate::error::Problema),
+        (status = 409, description = "Ya estaba de alta", body = crate::error::Problema)
+    )
+)]
+pub async fn reactivar_extra(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(codigo): Path<String>,
+) -> Result<Json<ExtraApi>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let extra = servicio(&estado)
+        .cambiar_alta_extra(&actual.sesion.sujeto, &codigo, true, None)
+        .await?;
+    Ok(Json(extra.into()))
 }
 
 // ---------------------------------------------------------------------------------------------
