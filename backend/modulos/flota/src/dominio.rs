@@ -377,3 +377,124 @@ mod pruebas {
         assert!(fechas_de_taller(dia("2026-12-16"), Some(dia("2026-12-15"))).is_err());
     }
 }
+
+/// Casos del plan de pruebas de flota (bloque de Kenneth, T-FLO-A).
+#[cfg(test)]
+mod casos_qa {
+    use super::*;
+
+    fn dia(t: &str) -> NaiveDate {
+        NaiveDate::parse_from_str(t, "%Y-%m-%d").expect("fecha")
+    }
+
+    // T-FLO-A01 · RF-35, PI-26
+    #[test]
+    fn pi26_la_matricula_se_normaliza_y_valida() {
+        assert_eq!(matricula(" 1234 bcd ").expect("actual"), "1234BCD");
+        assert_eq!(matricula("ma-1234-ab").expect("provincial"), "MA1234AB");
+        assert_eq!(matricula("A123").expect("4"), "A123");
+        assert_eq!(matricula("AB12345678").expect("10"), "AB12345678");
+        for mala in ["A12", "AB123456789", "1234·BCD", "ABCD", "", "12 34_B"] {
+            assert!(matricula(mala).is_err(), "{mala:?}");
+        }
+    }
+
+    // T-FLO-A02 · RF-35, RF-38, PI-25
+    #[test]
+    fn pi25_la_capacidad_valida_limites_y_respaldo() {
+        assert_eq!(carga_kg(0.01).expect("mínimo"), 0.01);
+        assert_eq!(carga_kg(CARGA_MAXIMA_KG).expect("máximo"), CARGA_MAXIMA_KG);
+        assert_eq!(carga_kg(1.005).expect("redondeo"), 1.0);
+        for mala in [0.0, -1.0, CARGA_MAXIMA_KG + 0.01, f64::NAN, f64::INFINITY] {
+            assert!(carga_kg(mala).is_err(), "{mala}");
+        }
+        assert_eq!(volumen_m3(None).expect("sin volumen"), None);
+        assert_eq!(
+            volumen_m3(Some(VOLUMEN_MAXIMO_M3)).expect("máximo"),
+            Some(VOLUMEN_MAXIMO_M3)
+        );
+        assert!(volumen_m3(Some(0.0)).is_err());
+        assert!(volumen_m3(Some(f64::NAN)).is_err());
+        assert_eq!(capacidad_por_defecto(None), CAPACIDAD_DEFECTO_KG);
+        assert_eq!(capacidad_por_defecto(Some("abc")), CAPACIDAD_DEFECTO_KG);
+        assert_eq!(capacidad_por_defecto(Some("-5")), CAPACIDAD_DEFECTO_KG);
+        assert_eq!(capacidad_por_defecto(Some(" 750 ")), 750.0);
+    }
+
+    // T-FLO-A02 · QA-42 · PI-25: un valor positivo que se redondea a cero no es una capacidad.
+    #[test]
+    #[ignore = "QA-42: 0,004 kg o m³ pasa la validación y se guarda como 0"]
+    fn pi25_la_capacidad_sigue_siendo_positiva_tras_redondear() {
+        assert!(carga_kg(0.004).is_err(), "carga {:?}", carga_kg(0.004).ok());
+        assert!(
+            volumen_m3(Some(0.004)).is_err(),
+            "volumen {:?}",
+            volumen_m3(Some(0.004)).ok()
+        );
+        assert!(capacidad_por_defecto(Some("0.004")) > 0.0);
+    }
+
+    // T-FLO-A03 · RF-38, RN-01 · [PROVISIONAL · RF-38, catálogo definitivo de compatibilidad]
+    #[test]
+    fn rn01_el_vehiculo_soporta_el_peso_y_tiene_el_equipamiento_requerido() {
+        assert_eq!(
+            caracteristicas(&[" Rampa", "refrigerado", "rampa", ""]).expect("válidas"),
+            Some("refrigerado,rampa".to_string())
+        );
+        assert_eq!(caracteristicas(&[]).expect("vacío"), None);
+        assert!(caracteristicas(&["grua"]).is_err());
+        let tiene = lista_caracteristicas(Some("refrigerado, rampa"));
+        assert_eq!(tiene, vec!["refrigerado", "rampa"]);
+        assert!(lista_caracteristicas(None).is_empty());
+        assert!(es_adecuado(100.0, &tiene, 100.0, &["rampa"]), "al límite");
+        assert!(!es_adecuado(100.0, &tiene, 100.01, &[]), "exceso");
+        assert!(!es_adecuado(100.0, &tiene, 10.0, &["isotermo"]), "le falta");
+    }
+
+    // T-FLO-A04 · RF-137, PI-111, RNF-16 · [PROVISIONAL · PI-113, monedas adicionales]
+    #[test]
+    fn rf137_el_mantenimiento_valida_fechas_coste_y_moneda() {
+        for t in ["revision", "itv", "averia", "otro"] {
+            let tipo = TipoMantenimiento::desde_texto(t);
+            assert_eq!(tipo.map(TipoMantenimiento::como_texto), Some(t), "{t}");
+        }
+        assert!(TipoMantenimiento::desde_texto("lavado").is_none());
+        let hoy = dia("2026-12-18");
+        assert!(fechas_de_taller(hoy, None).is_ok());
+        assert!(fechas_de_taller(hoy, Some(hoy)).is_ok());
+        assert!(fechas_de_taller(hoy, Some(dia("2026-12-17"))).is_err());
+        assert_eq!(coste(Some(0)).expect("cero"), Some(0));
+        assert_eq!(coste(None).expect("sin coste"), None);
+        assert!(coste(Some(-1)).is_err());
+        assert_eq!(moneda(None).expect("defecto"), "EUR");
+        assert_eq!(moneda(Some(" usd ")).expect("tres letras"), "USD");
+        assert!(moneda(Some("EURO")).is_err());
+    }
+
+    // T-FLO-A06 · RF-137, PI-111
+    #[test]
+    fn rf137_el_aviso_respeta_el_umbral_y_la_fecha_ya_avisada() {
+        let hoy = dia("2026-12-18");
+        let n = 10;
+        let en = |d: u64| hoy + chrono::Days::new(d);
+        assert!(toca_avisar(Some(en(9)), None, hoy, n), "N-1");
+        assert!(toca_avisar(Some(en(10)), None, hoy, n), "N");
+        assert!(!toca_avisar(Some(en(11)), None, hoy, n), "N+1");
+        assert!(toca_avisar(Some(hoy), None, hoy, n), "hoy");
+        assert!(
+            toca_avisar(Some(dia("2026-12-01")), None, hoy, n),
+            "vencida"
+        );
+        assert!(!toca_avisar(None, None, hoy, n), "sin fecha");
+        assert!(!toca_avisar(Some(en(5)), Some(en(5)), hoy, n), "ya avisada");
+        assert!(toca_avisar(Some(en(5)), Some(en(4)), hoy, n), "otra fecha");
+        assert_eq!(dias_de_aviso(Some("0")), 0);
+        assert_eq!(dias_de_aviso(Some("365")), 365);
+        for malo in ["366", "-1", "x"] {
+            assert_eq!(dias_de_aviso(Some(malo)), DIAS_AVISO_DEFECTO, "{malo}");
+        }
+        assert!(texto_de_aviso("ITV", "1234BCD", hoy, hoy).contains("es hoy"));
+        assert!(texto_de_aviso("ITV", "1234BCD", en(1), hoy).contains("mañana"));
+        assert!(texto_de_aviso("ITV", "1234BCD", dia("2026-12-01"), hoy).contains("venció"));
+    }
+}

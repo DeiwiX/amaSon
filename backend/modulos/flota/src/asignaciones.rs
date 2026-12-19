@@ -403,3 +403,29 @@ mod pruebas {
         );
     }
 }
+
+/// Casos del plan de pruebas de flota (T-FLO-A05).
+#[cfg(test)]
+mod casos_qa {
+    use super::*;
+
+    // T-FLO-A05 · RF-36: la asignación está vigente en [desde, hasta).
+    #[test]
+    fn rf36_la_asignacion_esta_vigente_desde_el_inicio_hasta_el_fin() {
+        let t = |s: &str| NaiveDateTime::parse_from_str(s, "%Y-%m-%d %H:%M").expect("fecha");
+        let desde = t("2026-12-18 08:00");
+        let hasta = Some(t("2026-12-18 15:00"));
+        assert_eq!(situacion(desde, hasta, t("2026-12-18 07:59")), "futura");
+        assert_eq!(situacion(desde, hasta, desde), "vigente", "inicio exacto");
+        assert_eq!(
+            situacion(desde, hasta, t("2026-12-18 15:00")),
+            "terminada",
+            "fin exacto"
+        );
+        assert_eq!(
+            situacion(desde, None, t("2030-01-01 00:00")),
+            "vigente",
+            "sin fin"
+        );
+    }
+}
