@@ -23242,7 +23242,7 @@
             }
           },
           "409": {
-            "description": "El punto no está de baja",
+            "description": "El punto no está de baja o tiene paquetes en su historial",
             "content": {
               "application/json": {
                 "schema": {

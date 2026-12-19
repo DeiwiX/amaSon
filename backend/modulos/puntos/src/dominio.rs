@@ -163,9 +163,42 @@ pub fn opcional(campo: &str, valor: Option<&str>, maximo: usize) -> Resultado<Op
     }
 }
 
+/// Pasa a minúsculas y quita las tildes y diéresis de las vocales, conservando la eñe (RF-63).
+pub fn plegar(texto: &str) -> String {
+    texto
+        .to_lowercase()
+        .chars()
+        .map(|c| match c {
+            'á' | 'à' | 'â' | 'ä' => 'a',
+            'é' | 'è' | 'ê' | 'ë' => 'e',
+            'í' | 'ì' | 'î' | 'ï' => 'i',
+            'ó' | 'ò' | 'ô' | 'ö' => 'o',
+            'ú' | 'ù' | 'û' | 'ü' => 'u',
+            otra => otra,
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn rf63_pliega_localidades_sin_perder_la_enie() {
+        assert_eq!(plegar("Málaga"), "malaga");
+        assert_eq!(plegar("MALAGA"), "malaga");
+        assert_eq!(plegar("Cádiz"), "cadiz");
+        assert_eq!(plegar("Peñíscola"), "peñiscola");
+        assert_eq!(plegar("PEÑÍSCOLA"), "peñiscola");
+    }
+
+    #[test]
+    fn rf63_pliega_las_vocales_con_acento_o_dieresis() {
+        assert_eq!(
+            plegar("ÁàâÄ ÉèêË ÍìîÏ ÓòôÖ ÚùûÜ"),
+            "aaaa eeee iiii oooo uuuu"
+        );
+    }
 
     #[test]
     fn horario_valido_y_ordenado() {

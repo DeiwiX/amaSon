@@ -200,7 +200,6 @@ async fn punto(
 // T-PUN-A01 · QA-47 · RF-58, PI-98, RNF-08: un punto de baja que tiene paquetes en su historial no
 // se puede eliminar; la respuesta es un conflicto explicado (409), no un error interno (500).
 #[tokio::test]
-#[ignore = "QA-47: eliminar un punto de baja con paquetes choca con la clave ajena y da 500"]
 async fn pi98_eliminar_un_punto_con_paquetes_da_409() {
     let _turno = TURNO.lock().await;
     let Some(e) = preparar("puntos-casos").await else {
@@ -334,7 +333,6 @@ async fn pi98_eliminar_un_punto_con_paquetes_da_409() {
 // T-PUN-A02 · QA-48 · RN-13, PI-98: dos altas a la vez con el mismo documento fiscal (dos
 // solicitudes distintas): una entra (201) y la otra recibe un conflicto (409), nunca un 500.
 #[tokio::test]
-#[ignore = "QA-48: dos altas a la vez con el mismo documento: la segunda choca con el índice único y da 500"]
 async fn rn13_dos_altas_simultaneas_con_el_mismo_documento_dan_409() {
     let _turno = TURNO.lock().await;
     let Some(e) = preparar("puntos-casos").await else {
@@ -481,7 +479,6 @@ async fn rf63_la_consulta_publica_solo_ofrece_puntos_disponibles_sin_contacto() 
 // encuentra los puntos de «Málaga», igual que la búsqueda del listado interno, que no distingue
 // tildes (cotejamiento `utf8mb4_spanish_ci`).
 #[tokio::test]
-#[ignore = "QA-49: «malaga» no encuentra los puntos de «Málaga» en la consulta pública"]
 async fn rf63_la_busqueda_por_localidad_no_distingue_tildes() {
     let _turno = TURNO.lock().await;
     let Some(e) = preparar("puntos-casos").await else {
