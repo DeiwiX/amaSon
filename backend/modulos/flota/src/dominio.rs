@@ -131,10 +131,16 @@ pub fn matricula(texto: &str) -> Resultado<String> {
     }
 }
 
-/// Carga máxima en kilos: mayor que cero (PI-25).
+/// Redondea a dos decimales, como se guarda en la base de datos.
+fn a_centesimas(valor: f64) -> f64 {
+    (valor * 100.0).round() / 100.0
+}
+
+/// Carga máxima en kilos: mayor que cero una vez redondeada a dos decimales (PI-25, QA-42).
 pub fn carga_kg(valor: f64) -> Resultado<f64> {
-    if valor.is_finite() && valor > 0.0 && valor <= CARGA_MAXIMA_KG {
-        Ok((valor * 100.0).round() / 100.0)
+    let redondeada = a_centesimas(valor);
+    if redondeada.is_finite() && redondeada > 0.0 && redondeada <= CARGA_MAXIMA_KG {
+        Ok(redondeada)
     } else {
         Err(ErrorNucleo::validacion(
             "carga_max_kg",
@@ -143,13 +149,11 @@ pub fn carga_kg(valor: f64) -> Resultado<f64> {
     }
 }
 
-/// Volumen de carga en metros cúbicos, opcional.
+/// Volumen de carga en metros cúbicos, opcional; mayor que cero una vez redondeado (QA-42).
 pub fn volumen_m3(valor: Option<f64>) -> Resultado<Option<f64>> {
-    match valor {
+    match valor.map(a_centesimas) {
         None => Ok(None),
-        Some(v) if v.is_finite() && v > 0.0 && v <= VOLUMEN_MAXIMO_M3 => {
-            Ok(Some((v * 100.0).round() / 100.0))
-        }
+        Some(v) if v.is_finite() && v > 0.0 && v <= VOLUMEN_MAXIMO_M3 => Ok(Some(v)),
         Some(_) => Err(ErrorNucleo::validacion(
             "volumen_max_m3",
             format!("debe ser mayor que 0 y como mucho {VOLUMEN_MAXIMO_M3}"),
@@ -423,7 +427,6 @@ mod casos_qa {
 
     // T-FLO-A02 · QA-42 · PI-25: un valor positivo que se redondea a cero no es una capacidad.
     #[test]
-    #[ignore = "QA-42: 0,004 kg o m³ pasa la validación y se guarda como 0"]
     fn pi25_la_capacidad_sigue_siendo_positiva_tras_redondear() {
         assert!(carga_kg(0.004).is_err(), "carga {:?}", carga_kg(0.004).ok());
         assert!(

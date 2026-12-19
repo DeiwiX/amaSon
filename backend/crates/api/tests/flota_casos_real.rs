@@ -133,7 +133,6 @@ fn instante(t: chrono::DateTime<Utc>) -> String {
 // T-FLO-D01 · QA-42 · RF-35, PI-25: una carga que se redondea a cero es un dato no válido (422
 // en su campo), no un error de la base de datos.
 #[tokio::test]
-#[ignore = "QA-42: una carga de 0,004 kg pasa la validación y llega como 0 a la base de datos"]
 async fn pi25_una_carga_que_redondea_a_cero_da_422() {
     let _turno = TURNO.lock().await;
     let Some(e) = preparar("flota-casos").await else {
@@ -156,7 +155,6 @@ async fn pi25_una_carga_que_redondea_a_cero_da_422() {
 
 // T-FLO-C03 · QA-43 · RF-36, PI-26: las asignaciones futuras no ocultan el vehículo vigente.
 #[tokio::test]
-#[ignore = "QA-43: con 5 asignaciones futuras (20 en «Mi vehículo») desaparece la vigente"]
 async fn rf36_las_asignaciones_futuras_no_ocultan_el_vehiculo_vigente() {
     let _turno = TURNO.lock().await;
     let Some(e) = preparar("flota-casos").await else {
@@ -231,7 +229,6 @@ async fn rf36_las_asignaciones_futuras_no_ocultan_el_vehiculo_vigente() {
 // T-FLO-D07 · QA-44 · RF-36, RF-137, ADR-0010: un identificador no numérico en el cuerpo es un
 // dato no válido (422 en su campo); uno numérico que no existe, 404.
 #[tokio::test]
-#[ignore = "QA-44: vehiculo_id no numérico en el cuerpo da 404 en vez de 422 con su campo"]
 async fn rf36_un_identificador_invalido_en_el_cuerpo_senala_su_campo() {
     let _turno = TURNO.lock().await;
     let Some(e) = preparar("flota-casos").await else {
@@ -290,7 +287,6 @@ async fn rf36_un_identificador_invalido_en_el_cuerpo_senala_su_campo() {
 // T-FLO-E06 · QA-45 · RF-16, RNF-05, PI-67: sin permisos de flota, escribir sobre un registro que
 // existe y sobre uno que no existe recibe la misma respuesta.
 #[tokio::test]
-#[ignore = "QA-45: sin permiso, un vehículo que existe da 403 y uno que no existe da 404"]
 async fn rnf05_una_escritura_denegada_no_revela_si_existe_el_registro() {
     let _turno = TURNO.lock().await;
     let Some(e) = preparar("flota-casos").await else {
@@ -358,7 +354,6 @@ async fn rnf05_una_escritura_denegada_no_revela_si_existe_el_registro() {
 // T-FLO-F02 · QA-46 · RF-106, RF-137, RNF-08: el apunte de auditoría permite reconstruir la
 // fecha de ITV anterior y la nueva.
 #[tokio::test]
-#[ignore = "QA-46: al cambiar la próxima ITV, la auditoría guarda la nueva pero no la anterior"]
 async fn rf106_la_auditoria_identifica_el_cambio_de_fecha_de_itv() {
     let _turno = TURNO.lock().await;
     let Some(e) = preparar("flota-casos").await else {
