@@ -11438,6 +11438,308 @@
         ]
       }
     },
+    "/api/v1/envios/extras": {
+      "get": {
+        "tags": [
+          "envios"
+        ],
+        "summary": "Extras. Es pública: se ofrecen al cotizar un envío sin sesión (RF-24, RF-145).",
+        "operationId": "listar_extras",
+        "parameters": [
+          {
+            "name": "con_bajas",
+            "in": "query",
+            "description": "Incluir también los de baja. Por defecto, `false`.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Extras",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ExtraApi"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Parámetros con formato no válido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "envios"
+        ],
+        "summary": "Da de alta un extra (permiso `envios.tarifas_gestionar`; RF-24, PI-15).",
+        "operationId": "crear_extra",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionExtra"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Extra creado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtraApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya existe ese código",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos; `campo` dice cuál",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/envios/extras/{codigo}/baja": {
+      "post": {
+        "tags": [
+          "envios"
+        ],
+        "summary": "Da de baja un extra con su motivo (permiso `envios.tarifas_gestionar`; PI-98).",
+        "operationId": "dar_baja_extra",
+        "parameters": [
+          {
+            "name": "codigo",
+            "in": "path",
+            "description": "Código del extra",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionBajaTipoPaquete"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Extra de baja",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtraApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya estaba de baja",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Falta el motivo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/envios/extras/{codigo}/reactivacion": {
+      "post": {
+        "tags": [
+          "envios"
+        ],
+        "summary": "Reactiva un extra dado de baja (permiso `envios.tarifas_gestionar`; PI-98).",
+        "operationId": "reactivar_extra",
+        "parameters": [
+          {
+            "name": "codigo",
+            "in": "path",
+            "description": "Código del extra",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Extra de alta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtraApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya estaba de alta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/envios/mi-punto/paquetes": {
       "get": {
         "tags": [
@@ -30562,6 +30864,7 @@
           "tipo_paquete",
           "peso_g",
           "precio",
+          "extras",
           "dias_laborables",
           "fecha_estimada"
         ],
@@ -30570,6 +30873,13 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          },
+          "extras": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExtraCotizadoApi"
+            },
+            "description": "Extras incluidos en el precio."
           },
           "fecha_estimada": {
             "type": "string",
@@ -30582,7 +30892,7 @@
           },
           "precio": {
             "$ref": "#/components/schemas/ImporteApi",
-            "description": "Sin impuestos."
+            "description": "Sin impuestos: el del tramo más los extras."
           },
           "tipo_paquete": {
             "type": "string"
@@ -31754,6 +32064,62 @@
             "format": "int32",
             "description": "Umbral de existencias bajas que se aplica (el del artículo o el general; PI-100).",
             "minimum": 0
+          }
+        }
+      },
+      "ExtraApi": {
+        "type": "object",
+        "description": "Extra de la tarifa: seguro, entrega urgente… con su precio fijo (RF-24, PI-15).",
+        "required": [
+          "codigo",
+          "nombre",
+          "precio",
+          "estado"
+        ],
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "example": "SEGURO"
+          },
+          "estado": {
+            "type": "string",
+            "description": "`alta` o `baja`."
+          },
+          "motivo_baja": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nombre": {
+            "type": "string",
+            "example": "Seguro a todo riesgo"
+          },
+          "precio": {
+            "$ref": "#/components/schemas/ImporteApi",
+            "description": "Sin impuestos."
+          }
+        }
+      },
+      "ExtraCotizadoApi": {
+        "type": "object",
+        "description": "Extra incluido en el precio.",
+        "required": [
+          "codigo",
+          "nombre",
+          "precio"
+        ],
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "example": "SEGURO"
+          },
+          "nombre": {
+            "type": "string",
+            "example": "Seguro a todo riesgo"
+          },
+          "precio": {
+            "$ref": "#/components/schemas/ImporteApi"
           }
         }
       },
@@ -36457,6 +36823,16 @@
             "type": "string",
             "example": "29001"
           },
+          "extras": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Códigos de los extras que se quieren (`GET /envios/extras`); por defecto, ninguno.",
+            "example": [
+              "SEGURO"
+            ]
+          },
           "pais_destino": {
             "type": [
               "string",
@@ -36634,6 +37010,16 @@
             "$ref": "#/components/schemas/DireccionEnvioApi",
             "description": "Dónde entregarlo."
           },
+          "extras": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Códigos de los extras que se contratan (`GET /envios/extras`); por defecto, ninguno.",
+            "example": [
+              "SEGURO"
+            ]
+          },
           "peso_g": {
             "type": "integer",
             "format": "int32",
@@ -36723,6 +37109,31 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "PeticionExtra": {
+        "type": "object",
+        "description": "Extra nuevo. Su precio no cambia: para otro precio, se da de baja y se crea otro.",
+        "required": [
+          "codigo",
+          "nombre",
+          "precio_cent"
+        ],
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "example": "SEGURO"
+          },
+          "nombre": {
+            "type": "string",
+            "example": "Seguro a todo riesgo"
+          },
+          "precio_cent": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Sin impuestos, en céntimos de euro.",
+            "example": 250
           }
         }
       },

@@ -52,6 +52,9 @@ const AUTORIZACION_MS = 6_000;
 })
 export class RepartoPage {
   protected readonly auth = inject(AuthService);
+  /** Ver la ruta pide reparto.mis_rutas_ver; empezarla, terminarla y registrar paradas,
+   * reparto.mis_entregas_registrar (QA-40, RF-49, §8.1 P-15). La interfaz solo oculta (RNF-05). */
+  protected readonly puedeRegistrar = this.auth.hasPermission('reparto.mis_entregas_registrar');
   protected readonly viewport = inject(Viewport);
   private readonly api = inject(RepartoApi);
   private readonly router = inject(Router);
