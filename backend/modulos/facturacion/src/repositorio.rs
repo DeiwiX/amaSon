@@ -731,9 +731,11 @@ pub struct DatosPago<'a> {
 pub async fn crear_pago(conexion: &mut MySqlConnection, d: &DatosPago<'_>) -> Resultado<u64> {
     let r = sqlx::query(
         "INSERT INTO facturacion_pago \
-         (cliente_id, pedido_id, tipo, momento, importe_cent, moneda, modalidad, estado, referencia_redsys, \
-          pago_original_id, reclamacion_id, autorizado_por, registrado_por, creado_en, creado_por) \
-         VALUES (?, ?, ?, UTC_TIMESTAMP(3), ?, ?, ?, 'confirmado', ?, ?, ?, ?, ?, UTC_TIMESTAMP(3), ?)",
+         (cliente_id, pedido_id, tipo, momento, importe_cent, moneda, modalidad, estado, \
+          referencia_redsys, pago_original_id, reclamacion_id, autorizado_por, registrado_por, \
+          creado_en, creado_por) \
+         VALUES (?, ?, ?, UTC_TIMESTAMP(3), ?, ?, ?, 'confirmado', ?, ?, ?, ?, ?, \
+                 UTC_TIMESTAMP(3), ?)",
     )
     .bind(d.cliente_id)
     .bind(d.pedido_id)
@@ -880,9 +882,11 @@ pub async fn pagos_de_factura(
         "SELECT p.id, p.cliente_id, p.pedido_id, CAST(p.tipo AS CHAR) AS tipo, p.momento, \
          CAST(COALESCE(a.importe_cent, p.importe_cent) AS SIGNED) AS importe_cent, p.moneda, \
          CAST(p.modalidad AS CHAR) AS modalidad, CAST(p.estado AS CHAR) AS estado, \
-         p.referencia_redsys, p.pago_original_id, p.reclamacion_id, p.autorizado_por, p.registrado_por \
+         p.referencia_redsys, p.pago_original_id, p.reclamacion_id, p.autorizado_por, \
+         p.registrado_por \
          FROM facturacion_pago p \
-         LEFT JOIN (SELECT pago_id, SUM(importe_cent) AS importe_cent FROM facturacion_pago_aplicacion \
+         LEFT JOIN (SELECT pago_id, SUM(importe_cent) AS importe_cent \
+                    FROM facturacion_pago_aplicacion \
                     WHERE factura_id = ? GROUP BY pago_id) a ON a.pago_id = p.id \
          WHERE a.pago_id IS NOT NULL OR (p.tipo = 'reembolso' AND p.pago_original_id IN ( \
              SELECT o.id FROM facturacion_pago_aplicacion pa \

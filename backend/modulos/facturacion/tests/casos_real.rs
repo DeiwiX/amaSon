@@ -640,7 +640,7 @@ async fn rf86_el_cierre_mensual_emite_la_factura_del_cliente_acumulado() {
 #[tokio::test]
 async fn pi66_el_cierre_aplica_el_cobro_a_cuenta_descontando_lo_devuelto() {
     probar(|e| async move {
-        let cliente = e.cliente("cobro-a-cuenta").await;
+        let cliente = e.cliente("acuenta").await;
         e.acumular(cliente).await;
         let pedido = e.pedido(cliente, "telefono").await;
         let cobro = NuevoCobro {

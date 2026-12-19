@@ -881,7 +881,8 @@ pub async fn cerrar_periodos(
     }))
 }
 
-/// Una factura con su saldo, líneas, albaranes y rectificativa (permiso `facturacion.facturas_ver`).
+/// Una factura con su saldo, líneas, albaranes y rectificativa
+/// (permiso `facturacion.facturas_ver`).
 ///
 /// Los cobros, los reembolsos y sus rectificativas parciales requieren `facturacion.pagos_ver`.
 /// La consulta de esos datos queda auditada.
@@ -1232,11 +1233,21 @@ pub async fn anular_albaran(
     params(("id" = String, Path, description = "Identificador del pedido")),
     request_body = PeticionCobro,
     responses(
-        (status = 201, description = "Pedido cobrado. Si el cobro es a cuenta, factura es null y se emite al cierre del periodo.", body = PedidoCobradoApi),
+        (
+            status = 201,
+            description = "Pedido cobrado. Si el cobro es a cuenta, factura es null y se emite \
+                           al cierre del periodo.",
+            body = PedidoCobradoApi
+        ),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 404, description = "No existe el pedido", body = crate::error::Problema),
-        (status = 409, description = "El pedido ya está cobrado, está cancelado o carece de importe que cobrar a cuenta", body = crate::error::Problema),
+        (
+            status = 409,
+            description = "El pedido ya está cobrado, está cancelado o carece de importe que \
+                           cobrar a cuenta",
+            body = crate::error::Problema
+        ),
         (status = 422, description = "Modalidad no válida", body = crate::error::Problema)
     )
 )]

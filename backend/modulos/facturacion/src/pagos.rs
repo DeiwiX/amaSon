@@ -1,7 +1,8 @@
 //! Cobros y reembolsos (RF-85, RF-124; PI-59, PI-62, PI-65, PI-66, PI-104).
 //!
 //! - **Cobrar un pedido** (`facturacion.pagos_registrar`): se cobra el pedido entero. Para cobro
-//!   acumulado o a plazos se registra a cuenta. En las demás modalidades se emite la factura (PI-66).
+//!   acumulado o a plazos se registra a cuenta. En las demás modalidades se emite la factura
+//!   (PI-66).
 //! - **Cobrar una factura** (`facturacion.pagos_registrar`): cobros totales o parciales de una
 //!   factura emitida, por ejemplo la mensual de un cliente con pagos acumulados. No se cobra más
 //!   de lo pendiente.

@@ -1307,10 +1307,14 @@ async fn p05_el_detalle_de_factura_reserva_datos_de_pago_al_permiso_sensible() {
         assert_eq!(rectificativas.len(), 1);
         let cobros = detalle["cobros"].as_array().expect("cobros y reembolsos");
         assert!(cobros.iter().any(|c| c["tipo"] == "reembolso"));
-        let ruta = "/api/v1/ident/auditoria?modulo=facturacion&entidad=facturacion_pago&entidad_id=0&resultado=ok";
+        let ruta = "/api/v1/ident/auditoria?modulo=facturacion&entidad=facturacion_pago\
+                    &entidad_id=0&resultado=ok";
         let auditoria = e.pedir(Method::GET, ruta, Some(&raiz), None).await;
         estado(&auditoria, StatusCode::OK);
-        assert!(auditoria.cuerpo["datos"].as_array().unwrap().iter().any(|a| {
+        let apuntes = auditoria.cuerpo["datos"]
+            .as_array()
+            .expect("lista de auditoría");
+        assert!(apuntes.iter().any(|a| {
             a["accion"] == "consulta"
                 && a["valores_despues"]["factura_id"] == numero(id(&factura))
                 && a["valores_despues"]["resultados"] == 2
