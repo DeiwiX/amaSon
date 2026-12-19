@@ -176,3 +176,28 @@ mod pruebas {
         assert!(!se_ve(true, 3, 3));
     }
 }
+
+/// Casos del plan de pruebas, bloque de Kenneth (T-REP-A09).
+#[cfg(test)]
+mod casos_qa {
+    use super::*;
+
+    // T-REP-A09 · RF-135, RN-26, PI-109, PI-110 · [PROVISIONAL · PI-112] precisión publicada
+    #[test]
+    fn pi109_el_mapa_se_activa_por_debajo_del_umbral() {
+        for umbral in [1, 7] {
+            assert!(se_ve(true, umbral - 1, umbral), "N-1 con N={umbral}");
+            assert!(!se_ve(true, umbral, umbral), "N con N={umbral}");
+            assert!(!se_ve(false, 0, umbral), "sin empezar la ruta");
+        }
+        // Redondeo a 3 decimales, también con longitudes negativas.
+        assert_eq!(
+            aproximar(Punto::new(36.72049, -4.42051)),
+            Punto::new(36.72, -4.421)
+        );
+        assert_eq!(
+            aproximar(Punto::new(-0.0004, -0.0006)),
+            Punto::new(-0.0, -0.001)
+        );
+    }
+}
