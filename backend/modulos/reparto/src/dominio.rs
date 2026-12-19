@@ -514,10 +514,64 @@ pub fn firma_png(texto: &str) -> Resultado<Vec<u8>> {
         ));
     }
     let bytes = base64(datos).ok_or_else(error)?;
-    if !bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]) {
+    if !png_completo(&bytes) {
         return Err(error());
     }
     Ok(bytes)
+}
+
+/// Un PNG entero (QA-38): la firma del formato, `IHDR` el primero con sus 13 bytes, al menos un
+/// `IDAT` con la imagen, `IEND` el último y nada detrás. Cada trozo cabe en lo que queda y su
+/// CRC cuadra. No decodifica la imagen, para no añadir dependencias (RNF-03).
+fn png_completo(bytes: &[u8]) -> bool {
+    const FIRMA: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+    let Some(mut resto) = bytes.strip_prefix(&FIRMA) else {
+        return false;
+    };
+    let mut primero = true;
+    let mut con_imagen = false;
+    while resto.len() >= 12 {
+        let largo = u32::from_be_bytes([resto[0], resto[1], resto[2], resto[3]]) as usize;
+        let Some(total) = largo.checked_add(12).filter(|t| *t <= resto.len()) else {
+            return false;
+        };
+        let tipo = &resto[4..8];
+        let crc = u32::from_be_bytes([
+            resto[8 + largo],
+            resto[9 + largo],
+            resto[10 + largo],
+            resto[11 + largo],
+        ]);
+        if crc32(&resto[4..8 + largo]) != crc {
+            return false;
+        }
+        if primero && (tipo != b"IHDR" || largo != 13) {
+            return false;
+        }
+        primero = false;
+        con_imagen |= tipo == b"IDAT";
+        resto = &resto[total..];
+        if tipo == b"IEND" {
+            return con_imagen && resto.is_empty();
+        }
+    }
+    false
+}
+
+/// CRC-32 de los trozos PNG (el de ISO 3309 / ITU-T V.42).
+fn crc32(datos: &[u8]) -> u32 {
+    let mut crc = 0xFFFF_FFFFu32;
+    for &b in datos {
+        crc ^= u32::from(b);
+        for _ in 0..8 {
+            crc = if crc & 1 == 1 {
+                (crc >> 1) ^ 0xEDB8_8320
+            } else {
+                crc >> 1
+            };
+        }
+    }
+    !crc
 }
 
 /// Base64 estándar con relleno opcional; `None` si hay caracteres que no lo son.
@@ -1016,7 +1070,6 @@ mod casos_qa {
     // T-REP-A10 · QA-38 · RF-52, RN-02 · [PROVISIONAL · PI-112]: la firma tiene que ser un PNG
     // que se pueda leer, no solo empezar como uno.
     #[test]
-    #[ignore = "QA-38: una firma con la cabecera PNG y nada más se da por buena"]
     fn rn02_una_firma_png_truncada_no_vale() {
         // Solo los 8 bytes de la cabecera.
         assert!(firma_png("data:image/png;base64,iVBORw0KGgo=").is_err());
