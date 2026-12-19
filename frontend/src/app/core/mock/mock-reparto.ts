@@ -60,9 +60,12 @@ export class MockReparto {
   private firmas = new Map<string, string>();
   private fallos = new Map<string, number[]>();
   private seq = 0;
+  /** Simulador del reparto (GET/PUT /reparto/simulador, ADR-0023): arranca apagado. */
+  private simulador = simuladorInicial();
 
   reset(): void {
     this.route = seedRoute();
+    this.simulador = simuladorInicial();
     this.autorizaciones.clear();
     this.avisos.clear();
     this.firmas.clear();
@@ -72,6 +75,7 @@ export class MockReparto {
   /** Rutas privadas del repartidor (/reparto/*). Devuelve null si la ruta no es suya. */
   handle(method: string, route: string, body: unknown, perms: string[]): MockResult | null {
     if (!route.startsWith('/reparto')) return null;
+    if (route === '/reparto/simulador') return this.handleSimulador(method, body, perms);
     if (!perms.includes('reparto.mis_rutas_ver')) return problem(403, 'No tienes permiso para esta acción', 'prohibido');
     if (method === 'GET' && route === '/reparto/ruta') return { status: 200, body: { route: this.view() } };
 
@@ -99,6 +103,22 @@ export class MockReparto {
       return this.confirm(stop, tracking, (body ?? {}) as Record<string, unknown>);
     }
     return problem(404, 'No se ha encontrado', 'no_encontrado');
+  }
+
+  /** «Tráfico» (PI-34): lo ve quien ve rutas; lo cambia quien gestiona los parámetros (P-07). */
+  private handleSimulador(method: string, body: unknown, perms: string[]): MockResult {
+    if (!perms.includes('reparto.rutas_ver')) return problem(403, 'No tienes permiso para esta acción', 'prohibido');
+    if (method === 'GET') return { status: 200, body: { ...this.simulador } };
+    if (method !== 'PUT') return problem(404, 'No se ha encontrado', 'no_encontrado');
+    if (!perms.includes('ident.parametros_gestionar')) return problem(403, 'No tienes permiso para esta acción', 'prohibido');
+    const b = (body ?? {}) as { activo?: boolean; velocidad?: number };
+    if (b.velocidad !== undefined && !(Number.isInteger(b.velocidad) && b.velocidad >= 1 && b.velocidad <= 1000)) {
+      return problem(422, 'Dato no válido', 'validacion', undefined, 'velocidad', 'la velocidad va de 1 a 1000');
+    }
+    if (b.activo === true && !this.simulador.desde) this.simulador.desde = new Date().toISOString();
+    if (b.activo !== undefined) this.simulador.activo = b.activo;
+    if (b.velocidad !== undefined) this.simulador.velocidad = b.velocidad;
+    return { status: 200, body: { ...this.simulador } };
   }
 
   /** Bloque `authorization` del seguimiento público del envío. */
@@ -271,4 +291,8 @@ function dataUrlToBlob(dataUrl: string): Blob {
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
   return new Blob([bytes], { type: 'image/png' });
+}
+
+function simuladorInicial(): { disponible: boolean; activo: boolean; velocidad: number; desde: string | null; minutos_preparacion: number; prob_ausente: number } {
+  return { disponible: true, activo: false, velocidad: 1, desde: null, minutos_preparacion: 30, prob_ausente: 0.15 };
 }

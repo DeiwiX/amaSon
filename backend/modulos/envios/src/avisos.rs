@@ -16,12 +16,14 @@
 //!              "pedido_codigo": "PED-2026-000007", "cliente_usuario_id": "15",
 //!              "recorrido": "desde_almacen", "estado": "en_reparto",
 //!              "estado_nombre": "En reparto", "anterior": "en_transito",
-//!              "plazo_entrega": "2026-12-18" } }
+//!              "plazo_entrega": "2026-12-18", "nota": null } }
 //! ```
 //!
 //! `tipo_orden` es `entrega` o `devolucion` (RN-07); una devolución usa el recorrido
 //! `devolucion`. `cliente_usuario_id` es el dato que dio el Marketplace al crear la orden para saber a quién
-//! avisar; Logística solo lo devuelve. Las notas internas de Logística no viajan.
+//! avisar; Logística solo lo devuelve. `nota` es la nota que Logística escribió con el cambio
+//! (por ejemplo, el detalle de una incidencia), o `null`: PI-122 (3ª reunión, 17 dic 2026) pide
+//! devolver cada cambio «con su fecha y su nota» (QA-33). La fecha es `momento`.
 
 use chrono::{DateTime, Utc};
 use nucleo::Resultado;
@@ -53,6 +55,8 @@ pub(crate) struct DatosAviso<'a> {
     pub estado: EstadoOrden,
     pub anterior: Option<EstadoOrden>,
     pub plazo_entrega: chrono::NaiveDate,
+    /// Nota del cambio, si la hay (PI-122).
+    pub nota: Option<&'a str>,
 }
 
 /// Guarda un aviso pendiente de enviar, dentro de la transacción del cambio que lo provoca.
@@ -77,6 +81,7 @@ pub(crate) async fn apuntar(
         "estado_nombre": d.estado.nombre(),
         "anterior": d.anterior.map(EstadoOrden::como_texto),
         "plazo_entrega": d.plazo_entrega.to_string(),
+        "nota": d.nota,
     });
     repo::apuntar_aviso(conexion, tipo, d.orden_id, &contenido.to_string())
         .await

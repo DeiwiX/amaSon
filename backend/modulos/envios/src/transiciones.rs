@@ -262,6 +262,7 @@ pub(crate) async fn aplicar_cambio(
             estado: destino,
             anterior: Some(anterior),
             plazo_entrega: fila.plazo_entrega,
+            nota: nota.as_deref(),
         },
     )
     .await?;

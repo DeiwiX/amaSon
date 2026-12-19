@@ -60,6 +60,30 @@ pub async fn codigo_zona_usado(
     Ok(n > 0)
 }
 
+/// Primera zona de alta (salvo `salvo`) que ya declara alguno de estos códigos postales, con el
+/// código postal repetido. Bloquea las zonas de alta hasta el final de la transacción, para que
+/// dos altas a la vez no se repartan el mismo código postal (QA-39).
+pub async fn zona_de_alta_con_codigo_postal(
+    conexion: &mut MySqlConnection,
+    codigos: &[String],
+    salvo: Option<u64>,
+) -> Resultado<Option<(String, String)>> {
+    let zonas: Vec<(u64, String, String)> = sqlx::query_as(
+        "SELECT id, codigo, CAST(codigos_postales AS CHAR) FROM reparto_zona \
+         WHERE estado = 'alta' AND id <> ? ORDER BY codigo FOR UPDATE",
+    )
+    .bind(salvo.unwrap_or(0))
+    .fetch_all(conexion)
+    .await?;
+    for (_, codigo, lista) in zonas {
+        let suyos: Vec<String> = serde_json::from_str(&lista).unwrap_or_default();
+        if let Some(cp) = codigos.iter().find(|c| suyos.contains(c)) {
+            return Ok(Some((cp.clone(), codigo)));
+        }
+    }
+    Ok(None)
+}
+
 /// Crea una zona. Devuelve su id.
 pub async fn crear_zona(
     conexion: &mut MySqlConnection,
