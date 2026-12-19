@@ -92,6 +92,9 @@ async fn limpiar(pool: &MySqlPool) {
          WHERE a.modulo = 'facturacion' AND c.email LIKE ?",
         "DELETE a FROM nucleo_auditoria a JOIN ident_usuario u ON u.id = a.usuario_id
          WHERE u.login LIKE ?",
+        // Primero los reembolsos: apuntan al cobro original.
+        "DELETE FROM facturacion_pago WHERE pago_original_id IS NOT NULL
+         AND cliente_id IN (SELECT id FROM terceros_cliente WHERE email LIKE ?)",
         "DELETE FROM facturacion_pago
          WHERE cliente_id IN (SELECT id FROM terceros_cliente WHERE email LIKE ?)",
         "DELETE l FROM facturacion_factura_linea l JOIN facturacion_factura f ON f.id = l.factura_id
