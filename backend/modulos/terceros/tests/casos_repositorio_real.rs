@@ -603,6 +603,7 @@ async fn rf03_interfaz_devuelve_clientes_breves_y_omite_ids_inexistentes() {
                 codigo,
                 nombre: "Alicia De Prueba".into(),
                 estado: "alta".into(),
+                tipo: "particular".into(),
                 es_comercial: comercial,
                 usuario_id,
             });
