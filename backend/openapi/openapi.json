@@ -13892,7 +13892,8 @@
         "tags": [
           "facturacion"
         ],
-        "summary": "Una factura con sus líneas, albaranes, cobros y rectificativa (permiso\n`facturacion.facturas_ver`).",
+        "summary": "Una factura con su saldo, líneas, albaranes y rectificativa\n(permiso `facturacion.facturas_ver`).",
+        "description": "Los cobros, los reembolsos y sus rectificativas parciales requieren `facturacion.pagos_ver`.\nLa consulta de esos datos queda auditada.",
         "operationId": "consultar_factura",
         "parameters": [
           {
@@ -14796,7 +14797,7 @@
         "tags": [
           "facturacion"
         ],
-        "summary": "Cobra un pedido entero y emite su factura, directa y vinculada al pedido (permiso\n`facturacion.pagos_registrar`, PI-66).",
+        "summary": "Cobra un pedido entero, a cuenta si el cliente tiene cobro periódico (permiso\n`facturacion.pagos_registrar`, PI-66).",
         "operationId": "cobrar_pedido",
         "parameters": [
           {
@@ -14821,7 +14822,7 @@
         },
         "responses": {
           "201": {
-            "description": "Pedido cobrado y facturado",
+            "description": "Pedido cobrado. Si el cobro es a cuenta, factura es null y se emite al cierre del periodo.",
             "content": {
               "application/json": {
                 "schema": {
@@ -14861,7 +14862,7 @@
             }
           },
           "409": {
-            "description": "Ya está cobrado o está cancelado",
+            "description": "El pedido ya está cobrado, está cancelado o carece de importe que cobrar a cuenta",
             "content": {
               "application/json": {
                 "schema": {
@@ -30435,8 +30436,11 @@
         ],
         "properties": {
           "factura_codigo": {
-            "type": "string",
-            "description": "Factura emitida al pagar, directa y vinculada al pedido (PI-66).",
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Código de la factura inmediata. Es null si el cobro queda a cuenta (PI-66).",
             "example": "A2026-000123"
           },
           "orden_codigo": {
@@ -32006,7 +32010,6 @@
           "total",
           "cobrado",
           "pendiente",
-          "reembolsado",
           "estado_pago",
           "origen"
         ],
@@ -32086,8 +32089,15 @@
             ]
           },
           "reembolsado": {
-            "$ref": "#/components/schemas/ImporteApi",
-            "description": "Lo devuelto al cliente de los cobros de la factura."
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ImporteApi",
+                "description": "Lo devuelto al cliente de los cobros. En el detalle requiere permiso de consulta de pagos."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "serie": {
             "type": "string",
@@ -35717,14 +35727,21 @@
       },
       "PedidoCobradoApi": {
         "type": "object",
-        "description": "Pedido cobrado: su factura y el cobro.",
+        "description": "Pedido cobrado, con factura si se emite en el acto.",
         "required": [
           "factura",
           "pago_id"
         ],
         "properties": {
           "factura": {
-            "$ref": "#/components/schemas/FacturaEmitidaApi"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FacturaEmitidaApi"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "pago_id": {
             "type": "string"
