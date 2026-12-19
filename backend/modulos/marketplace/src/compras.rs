@@ -592,10 +592,8 @@ fn texto_confirmacion(
 ) -> String {
     let facturacion = match factura {
         Some(codigo) => format!("Te adjuntamos la factura {codigo}."),
-        None => {
-            "Hemos registrado el cobro a cuenta. Emitiremos la factura al cierre del periodo."
-                .into()
-        }
+        None => "Hemos registrado el cobro a cuenta. Emitiremos la factura al cierre del periodo."
+            .into(),
     };
     format!(
         "{nombre}, gracias por tu compra en amaSón.\n\n\
