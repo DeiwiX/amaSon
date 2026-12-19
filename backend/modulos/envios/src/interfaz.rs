@@ -250,6 +250,7 @@ pub async fn crear_orden(
             estado,
             anterior: None,
             plazo_entrega: plazo,
+            nota: None,
         },
     )
     .await?;
@@ -496,6 +497,7 @@ pub async fn crear_devolucion(
             estado,
             anterior: None,
             plazo_entrega: plazo,
+            nota: None,
         },
     )
     .await?;

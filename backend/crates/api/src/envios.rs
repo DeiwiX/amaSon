@@ -650,7 +650,7 @@ pub async fn cambiar_estado_orden(
     Cuerpo(peticion): Cuerpo<PeticionEstadoOrden>,
 ) -> Result<Json<FichaOrdenApi>, ErrorApi> {
     actual.exigir_contrasena_cambiada()?;
-    let ficha = servicio(&estado)
+    let (ficha, avisado) = servicio(&estado)
         .cambiar_estado_orden(
             &actual.sesion.sujeto,
             id_de(&id)?,
@@ -663,7 +663,11 @@ pub async fn cambiar_estado_orden(
     if ficha.orden.estado == envios::interfaz::Estado::Cancelada {
         envios::interfaz::anunciar_cancelacion(&estado.eventos, ficha.orden.id);
     }
-    // El aviso al comprador lo da el Marketplace cuando le llega el de Logística (PI-122).
+    // El aviso al comprador lo da el Marketplace cuando le llega el de Logística (PI-122); al
+    // cliente de un envío directo lo avisa Logística, y su campana se entera al momento (RNF-12).
+    if let Some(usuario) = avisado {
+        notif::interfaz::anunciar(&estado.eventos, &[usuario]);
+    }
     Ok(Json(ficha.into()))
 }
 

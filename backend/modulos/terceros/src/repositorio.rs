@@ -1058,12 +1058,24 @@ pub struct FilaClienteBreve {
     pub nombre: String,
     pub apellidos: Option<String>,
     pub estado: String,
+    pub tipo: String,
     pub es_comercial: bool,
     pub usuario_id: Option<u64>,
 }
 
 const SELECT_CLIENTE_BREVE: &str = "SELECT id, codigo, nombre, apellidos, \
-     CAST(estado AS CHAR) AS estado, es_comercial, usuario_id FROM terceros_cliente";
+     CAST(estado AS CHAR) AS estado, CAST(tipo AS CHAR) AS tipo, es_comercial, usuario_id \
+     FROM terceros_cliente";
+
+/// Bloquea la fila de un cliente hasta el final de la transacción, para que dos operaciones
+/// sobre él no se crucen.
+pub async fn bloquear_cliente(conexion: &mut MySqlConnection, cliente_id: u64) -> Resultado<()> {
+    sqlx::query("SELECT id FROM terceros_cliente WHERE id = ? FOR UPDATE")
+        .bind(cliente_id)
+        .fetch_optional(conexion)
+        .await?;
+    Ok(())
+}
 
 /// Clientes por sus identificadores (los que no existen no aparecen).
 pub async fn clientes_breves(

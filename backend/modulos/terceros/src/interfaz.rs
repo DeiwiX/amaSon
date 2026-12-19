@@ -213,6 +213,8 @@ pub struct ClienteBreve {
     pub nombre: String,
     /// `alta` o `baja`.
     pub estado: String,
+    /// `particular` o `empresa`.
+    pub tipo: String,
     /// Compra en la distribución.
     pub es_comercial: bool,
     /// Cuenta del portal, si está registrado.
@@ -230,6 +232,7 @@ impl From<repo::FilaClienteBreve> for ClienteBreve {
             codigo: f.codigo,
             nombre,
             estado: f.estado,
+            tipo: f.tipo,
             es_comercial: f.es_comercial,
             usuario_id: f.usuario_id,
         }
@@ -246,6 +249,16 @@ pub async fn cliente(
         .into_iter()
         .next()
         .map(Into::into))
+}
+
+/// Un cliente por su identificador, con su fila bloqueada hasta el final de la transacción: para
+/// operaciones que cuentan algo suyo y luego lo amplían (por ejemplo, sus claves de la API).
+pub async fn cliente_bloqueado(
+    conexion: &mut MySqlConnection,
+    cliente_id: u64,
+) -> Resultado<Option<ClienteBreve>> {
+    repo::bloquear_cliente(&mut *conexion, cliente_id).await?;
+    cliente(conexion, cliente_id).await
 }
 
 /// Varios clientes por sus identificadores; los que no existen no aparecen.
