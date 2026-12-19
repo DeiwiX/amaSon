@@ -548,7 +548,9 @@ async fn ordenes_de_envio_bandeja_de_logistica_y_seguimiento_por_http() {
             .fetch_one(&e.pool)
             .await
             .expect("contenido");
-    assert!(!texto.0.contains("Nota interna"), "{}", texto.0);
+    // PI-122 (3ª reunión): cada cambio vuelve al Marketplace «con su fecha y su nota» (QA-33);
+    // el Marketplace decide qué enseña al comprador. El seguimiento público sigue sin notas.
+    assert!(texto.0.contains("Nota interna de prueba"), "{}", texto.0);
     // Y ella no ve la bandeja de Logística.
     let r = e.pedir(Method::GET, ordenes, Some(&ana), None).await;
     assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.cuerpo);

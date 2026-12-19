@@ -284,13 +284,16 @@ impl ServicioEnvios {
     ///
     /// Errores: 403 sin permiso (apuntado), 422 si el estado no existe o falta la nota de una
     /// incidencia, 404 si la orden no existe y 409 si la transición no está permitida.
+    ///
+    /// Devuelve la ficha y el usuario al que se avisó del cambio (el cliente de un envío
+    /// directo, RF-145), para que quien llama lo anuncie a su campana tras confirmar (RNF-12).
     pub async fn cambiar_estado_orden(
         &self,
         actor: &Sujeto,
         id: u64,
         estado: &str,
         nota: Option<&str>,
-    ) -> Resultado<FichaOrden> {
+    ) -> Resultado<(FichaOrden, Option<u64>)> {
         let mut tx = self.pool.begin().await?;
         let matriz = interfaz::matriz_vigente(&mut tx).await?;
         if !permitido(&matriz, actor, permiso::ORDENES_GESTIONAR) {
@@ -314,7 +317,7 @@ impl ServicioEnvios {
         let fila = repo::orden_por_id(&mut tx, id, true)
             .await?
             .ok_or_else(no_encontrada)?;
-        transiciones::aplicar_cambio(
+        let cambio = transiciones::aplicar_cambio(
             &mut tx,
             &fila,
             destino,
@@ -329,6 +332,6 @@ impl ServicioEnvios {
             .ok_or_else(no_encontrada)?;
         let ficha = ficha(&mut tx, fila).await?;
         tx.commit().await?;
-        Ok(ficha)
+        Ok((ficha, cambio.avisado))
     }
 }
