@@ -61,9 +61,6 @@ impl ServicioFacturacion {
     ) -> Resultado<CondicionesCobro> {
         let mut tx = self.pool.begin().await?;
         let ctx = Contexto::leer(&mut tx).await?;
-        let actuales = terceros_if::condiciones_cobro(&mut tx, cliente_id, true)
-            .await?
-            .ok_or_else(no_encontrado)?;
         // Este permiso se concede a los jefes de Contabilidad y de Ventas para todos los datos:
         // basta con tenerlo.
         if !ctx.tiene(actor, permiso::PAGOS_APLAZADOS_AUTORIZAR) {
@@ -78,6 +75,10 @@ impl ServicioFacturacion {
             )
             .await);
         }
+        // Se busca al cliente después de mirar el permiso: no se revela si existe (QA-63).
+        let actuales = terceros_if::condiciones_cobro(&mut tx, cliente_id, true)
+            .await?
+            .ok_or_else(no_encontrado)?;
         let modalidad = match cambio.modalidad_pago {
             Some(m) => Modalidad::desde_texto(m.trim()).ok_or_else(|| {
                 ErrorNucleo::validacion(
