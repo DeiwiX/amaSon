@@ -18636,6 +18636,16 @@
             }
           },
           {
+            "name": "rol",
+            "in": "query",
+            "description": "Código de rol: solo usuarios con ese rol vigente, en cualquier departamento.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "VENTAS"
+          },
+          {
             "name": "buscar",
             "in": "query",
             "description": "Texto contenido en el nombre o en el correo.",

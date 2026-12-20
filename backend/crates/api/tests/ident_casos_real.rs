@@ -11,7 +11,7 @@
 //! (privilegios por carpeta, `docs_casos_real`). T-IDENT-F04 [PROVISIONAL · PI-94] no aplica: no
 //! hay tarea de purga de la auditoría. T-IDENT-F05 está pendiente de decidir.
 //!
-//! Defectos:
+//! Defectos (corregidos):
 //! - QA-57: el alta de usuario devuelve los errores de validación con el nombre interno del
 //!   campo (`login`, `contrasena`), no con el de la petición (`correo`, `contrasena_inicial`).
 //! - QA-58: el listado de usuarios no filtra por rol.
@@ -1063,7 +1063,6 @@ async fn rf11_el_listado_combina_filtros_y_pagina() {
 }
 
 #[tokio::test]
-#[ignore = "QA-58: el listado de usuarios no filtra por rol"]
 async fn rf11_el_listado_filtra_por_rol() {
     // T-IDENT-D06
     probar(async |e| {
@@ -1149,7 +1148,6 @@ async fn rf11_un_alta_no_valida_da_422_en_castellano() {
 }
 
 #[tokio::test]
-#[ignore = "QA-57: el alta nombra los campos con su nombre interno (login, contrasena)"]
 async fn rf11_un_alta_no_valida_nombra_el_campo_de_la_peticion() {
     // T-IDENT-D07
     probar(async |e| {
