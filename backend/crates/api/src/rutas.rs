@@ -56,7 +56,7 @@ pub fn router_completo(
     // gestión necesita sesión y permisos, así que solo existe con `ident` activo.
     v1 = v1.nest(
         "/contenidos",
-        crate::contenidos::rutas(estado.modulo_activo(::ident::CODIGO)),
+        crate::contenidos::rutas(estado.modulo_activo(::ident::CODIGO), &limites),
     );
     // Las rutas de cada módulo solo existen si el módulo está activo (ADR-0005).
     if estado.modulo_activo(::ident::CODIGO) {

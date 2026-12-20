@@ -10,7 +10,7 @@
 //! `rechaza_lo_que_no_es_una_imagen_segura`), B02, D01 a D04 y E02. Aquí va lo que faltaba.
 //! T-CONT-H (pantallas) es de Juanjo.
 //!
-//! Defectos:
+//! Defectos (corregidos):
 //! - QA-59: si un texto no existe en el idioma pedido no se sirve el castellano (RNF-16).
 //! - QA-60: `POST /contenidos/fallos` no tiene límite de peticiones (RN-27).
 
@@ -216,7 +216,6 @@ async fn rf139_las_claves_y_pantallas_mal_formadas_dan_422() {
 }
 
 #[tokio::test]
-#[ignore = "QA-59: un texto que no existe en el idioma pedido no se sirve en castellano"]
 async fn rnf16_si_falta_el_idioma_pedido_se_usa_el_castellano() {
     // T-CONT-A02
     probar(async |e| {
@@ -232,6 +231,33 @@ async fn rnf16_si_falta_el_idioma_pedido_se_usa_el_castellano() {
         assert_eq!(r.cuerpo["textos"][TEXTO], "Título de QA", "{}", r.cuerpo);
         assert_eq!(r.cuerpo["textos"][OTRO], "Ayuda de QA", "{}", r.cuerpo);
         assert!(r.cuerpo["imagenes"][IMAGEN].is_object(), "{}", r.cuerpo);
+        // La imagen de respaldo también se descarga con el idioma pedido.
+        let url = r.cuerpo["imagenes"][IMAGEN]["url"]
+            .as_str()
+            .expect("url")
+            .to_string();
+        let (s, _) = binaria(e, Method::GET, &url, None, "", Vec::new()).await;
+        assert_eq!(s, StatusCode::OK, "{url}");
+        // Lo que sí está en el idioma pedido gana al castellano.
+        sqlx::query(
+            "INSERT INTO nucleo_contenido_texto (clave, pantalla, idioma, valor, descripcion) \
+             VALUES (?, ?, 'ca', 'Títol de QA', 'Texto de prueba')",
+        )
+        .bind(TEXTO)
+        .bind(PANTALLA)
+        .execute(&e.pool)
+        .await
+        .expect("texto en catalán");
+        let r = e
+            .pedir(
+                Method::GET,
+                &format!("{CONTENIDOS}?pantalla={PANTALLA}&idioma=ca"),
+                None,
+                None,
+            )
+            .await;
+        assert_eq!(r.cuerpo["textos"][TEXTO], "Títol de QA", "{}", r.cuerpo);
+        assert_eq!(r.cuerpo["textos"][OTRO], "Ayuda de QA", "{}", r.cuerpo);
     })
     .await;
 }
@@ -329,7 +355,6 @@ async fn rf139_una_pantalla_devuelve_todas_sus_claves() {
 }
 
 #[tokio::test]
-#[ignore = "QA-60: POST /contenidos/fallos no tiene límite de peticiones"]
 async fn rn27_los_avisos_de_claves_que_faltan_tienen_limite() {
     // T-CONT-D05
     probar(async |_e| {
