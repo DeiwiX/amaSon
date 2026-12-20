@@ -9,7 +9,7 @@
 //! `rrhh::dominio`: A01 (turnos), B01, B03, C03, D01 (DNI), D04, D05, E01 y E03 en parte. Aquí
 //! va lo que faltaba.
 //!
-//! Defectos:
+//! Defectos (corregidos):
 //! - QA-61: quien gestiona ausencias puede aprobar las suyas.
 //! - QA-62: dos peticiones de ausencia a la vez para las mismas fechas se guardan las dos.
 //!
@@ -264,7 +264,6 @@ async fn rf118_los_periodos_y_estados_de_las_ausencias() {
 }
 
 #[tokio::test]
-#[ignore = "QA-61: quien gestiona ausencias puede aprobar las suyas"]
 async fn rf118_nadie_aprueba_sus_propias_ausencias() {
     // T-RRHH-E04
     probar(async |e| {
@@ -300,7 +299,6 @@ async fn rf118_nadie_aprueba_sus_propias_ausencias() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-#[ignore = "QA-62: dos peticiones de ausencia a la vez para las mismas fechas se guardan las dos"]
 async fn rf118_dos_peticiones_a_la_vez_no_se_solapan() {
     // T-RRHH-A02 con concurrencia
     probar(async |e| {
