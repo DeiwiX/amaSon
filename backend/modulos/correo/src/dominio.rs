@@ -137,15 +137,48 @@ pub fn extracto(cuerpo: &str) -> String {
 
 #[cfg(test)]
 mod pruebas {
+    //! T-CORREO-A03: la etiqueta pública se comprueba en
+    //! publica::pruebas::reconoce_a_que_buzon_va_lo_que_llega.
+    //! QA-50: se recortan los saltos de línea en los extremos de una cabecera.
+
     use super::*;
 
     #[test]
-    fn direcciones() {
+    fn rf95_rechaza_crlf_en_asunto_y_destinatario() { // T-CORREO-A04
+        assert!(matches!(
+            asunto("Prueba\r\nSegunda línea"),
+            Err(ErrorNucleo::Validacion { campo, .. }) if campo == "asunto"
+        ));
+        assert!(matches!(
+            direccion("para", "prueba-correo\r\n@amason.example"),
+            Err(ErrorNucleo::Validacion { campo, .. }) if campo == "para"
+        ));
+    }
+
+    #[test]
+    #[ignore = "QA-50: recorta CRLF antes de validar asunto y destinatario"]
+    fn rf95_rechaza_crlf_en_los_extremos_de_una_cabecera() { // T-CORREO-A04
+        let asunto_invalido = asunto("Prueba\r\n");
+        let para_invalido = direccion("para", "\r\nprueba-correo@amason.example");
+        assert!(
+            asunto_invalido.is_err() && para_invalido.is_err(),
+            "asunto: {asunto_invalido:?}, para: {para_invalido:?}"
+        );
+    }
+
+    #[test]
+    fn rf95_normaliza_direcciones_y_rechaza_las_mal_formadas() { // T-CORREO-A03
         assert_eq!(
             direccion("para", " Ana.Prueba@Amason.example ")
                 .ok()
                 .as_deref(),
             Some("ana.prueba@amason.example")
+        );
+        assert_eq!(
+            direccion("para", " Ana.Prueba+Oficina@Amason.example ")
+                .ok()
+                .as_deref(),
+            Some("ana.prueba+oficina@amason.example")
         );
         for mala in ["", "sin-arroba", "@dominio", "ana@", "a b@c.d", "a@b@c"] {
             assert!(direccion("para", mala).is_err(), "{mala}");

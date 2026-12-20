@@ -368,7 +368,48 @@ pub fn nombre_de_regla(texto: &str) -> Resultado<String> {
 
 #[cfg(test)]
 mod pruebas {
+    //! T-CORREO-A02 ya está cubierto por reconoce_los_remitentes_automaticos.
+
     use super::*;
+
+    #[test]
+    fn rf99_en_el_umbral_va_a_spam() { // T-CORREO-A01
+        let umbral = UMBRAL_POR_DEFECTO;
+        for (asunto, texto, puntos, destino) in [
+            ("", "gratis premio bitcoin", 3.5, Destino::Entrada),
+            ("Oferta", "gratis premio bitcoin casino", 4.0, Destino::Spam),
+            ("", "gratis premio bitcoin casino", 4.5, Destino::Spam),
+        ] {
+            let v = decidir(&[], &correo("prueba-correo@externo.example", asunto, texto), umbral);
+            assert!((v.puntuacion - puntos).abs() < f64::EPSILON);
+            assert_eq!(v.destino, destino);
+        }
+
+        let aviso = correo("prueba-correo@externo.example", "Oferta", "gratis premio bitcoin casino");
+        assert_eq!(decidir(&[], &aviso, umbral + 0.5).destino, Destino::Entrada);
+    }
+
+    #[test]
+    fn rf93_archiva_y_marca_segun_la_prioridad_y_la_condicion() { // T-CORREO-A05
+        let dominio = Condicion::nueva(None, Some("socio.example"), None, None).expect("dominio");
+        let asunto = Condicion::nueva(None, None, Some("albarán"), None).expect("asunto");
+        let ajena = Condicion::nueva(None, Some("otro.example"), None, None).expect("dominio");
+        let reglas = [
+            regla(1, dominio.clone(), AccionRegla::ASpam, 20),
+            regla(2, asunto, AccionRegla::MarcarLeido, 30),
+            regla(3, dominio, AccionRegla::Archivar, 10),
+            regla(4, ajena, AccionRegla::Bloquear, 0),
+        ];
+        let remitente = "prueba-correo@socio.example";
+        let archivado = decidir(&reglas, &correo(remitente, "ALBARÁN", "Adjunto."), UMBRAL_POR_DEFECTO);
+        assert_eq!(archivado.destino, Destino::Archivo);
+        assert_eq!(archivado.regla_id, Some(3));
+        assert!(archivado.leido);
+
+        let sin_marcar = decidir(&reglas, &correo(remitente, "Aviso", "Adjunto."), UMBRAL_POR_DEFECTO);
+        assert_eq!(sin_marcar.destino, Destino::Archivo);
+        assert!(!sin_marcar.leido);
+    }
 
     #[test]
     fn reconoce_los_remitentes_automaticos() {
@@ -444,6 +485,30 @@ mod pruebas {
             assert_eq!(
                 AccionRegla::desde_texto(t).map(AccionRegla::como_texto),
                 Some(t)
+            );
+        }
+    }
+
+    #[test]
+    fn rf99_cada_senal_suma_su_peso() { // T-CORREO-A01
+        let remitente = "prueba-correo@externo.example";
+        let cuatro_enlaces = "https://sitio.example ".repeat(4);
+        let diez_enlaces = "https://sitio.example ".repeat(10);
+        let casos = [
+            ("Nota", "gratis gratis premio", 2.0),
+            ("Nota", "gratis premio bitcoin casino herencia", 4.0),
+            ("Nota", cuatro_enlaces.as_str(), 1.5),
+            ("Nota", diez_enlaces.as_str(), 3.0),
+            ("Nota", "ESTE ES EL TEXTO DE LA REUNION", 2.0),
+            ("Nota", "Hola!!!", 1.0),
+            ("", "Hola", 0.5),
+            ("", "gratis premio!!! https://a.example https://b.example https://c.example https://d.example", 5.0),
+        ];
+        for (asunto, texto, esperado) in casos {
+            let obtenido = puntuar(&correo(remitente, asunto, texto));
+            assert!(
+                (obtenido - esperado).abs() < f64::EPSILON,
+                "puntuación de {asunto:?} / {texto:?}: {obtenido}, se esperaba {esperado}"
             );
         }
     }
