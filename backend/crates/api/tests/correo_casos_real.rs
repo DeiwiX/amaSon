@@ -40,7 +40,11 @@ async fn limpiar(e: &Entorno) {
     let claves: Vec<String> = sqlx::query_scalar(
         "SELECT v.clave_objeto FROM docs_version v JOIN docs_documento d ON d.id = v.documento_id \
          WHERE d.nombre LIKE ?",
-    ).bind(&patron).fetch_all(&e.pool).await.expect("ficheros de prueba");
+    )
+    .bind(&patron)
+    .fetch_all(&e.pool)
+    .await
+    .expect("ficheros de prueba");
     let almacen = api::docs::almacen();
     for clave in claves {
         almacen.borrar(&clave).await.expect("limpia fichero");
@@ -75,7 +79,10 @@ async fn probar(caso: impl AsyncFnOnce(&Entorno)) {
     probar_con_entrega(None, caso).await;
 }
 
-async fn probar_con_entrega(entrega: Option<Arc<EntregaInterna>>, caso: impl AsyncFnOnce(&Entorno)) {
+async fn probar_con_entrega(
+    entrega: Option<Arc<EntregaInterna>>,
+    caso: impl AsyncFnOnce(&Entorno),
+) {
     let _turno = TURNO.lock().await;
     let e = match entrega {
         Some(entrega) => qa_comun::preparar_con_entrega("correo-casos", entrega).await,
@@ -102,7 +109,11 @@ async fn sesion(
     departamento: Option<&str>,
 ) -> (String, String) {
     let correo = e.interno(nombre);
-    let tipo = if rol == "CLIENTE" { "cliente" } else { "interno" };
+    let tipo = if rol == "CLIENTE" {
+        "cliente"
+    } else {
+        "interno"
+    };
     e.alta(raiz, &correo, tipo, rol, departamento).await;
     let token = e.entrar(&correo).await;
     (correo, token)
@@ -113,7 +124,10 @@ fn problema(r: &Respuesta, esperado: StatusCode, codigo: &str, campo: Option<&st
     assert_eq!(r.tipo(), "application/problem+json");
     assert_eq!(r.cuerpo["status"], esperado.as_u16());
     assert_eq!(r.cuerpo["codigo"], codigo);
-    assert_eq!(r.cuerpo["type"], format!("https://amason.local/problemas/{codigo}"));
+    assert_eq!(
+        r.cuerpo["type"],
+        format!("https://amason.local/problemas/{codigo}")
+    );
     for texto in ["title", "detail"] {
         assert!(r.cuerpo[texto].as_str().is_some_and(|s| !s.is_empty()));
     }
@@ -144,7 +158,15 @@ fn mensaje(para: &[&str], asunto: &str) -> Value {
 }
 
 async fn enviar(e: &Entorno, token: &str, para: &[&str], asunto: &str) -> String {
-    let r = exito(e, Method::POST, MENSAJES, token, Some(mensaje(para, asunto)), StatusCode::CREATED).await;
+    let r = exito(
+        e,
+        Method::POST,
+        MENSAJES,
+        token,
+        Some(mensaje(para, asunto)),
+        StatusCode::CREATED,
+    )
+    .await;
     id(&r).to_owned()
 }
 
@@ -155,12 +177,24 @@ async fn carpeta(e: &Entorno, token: &str, nombre: &str, asunto: &str) -> Vec<Va
 }
 
 async fn borrador(e: &Entorno, token: &str) -> String {
-    let r = exito(e, Method::POST, BORRADORES, token, Some(json!({})), StatusCode::CREATED).await;
+    let r = exito(
+        e,
+        Method::POST,
+        BORRADORES,
+        token,
+        Some(json!({})),
+        StatusCode::CREATED,
+    )
+    .await;
     id(&r).to_owned()
 }
 
 async fn adjuntar(
-    e: &Entorno, token: Option<&str>, borrador: &str, nombre: &str, cuerpo: Body,
+    e: &Entorno,
+    token: Option<&str>,
+    borrador: &str,
+    nombre: &str,
+    cuerpo: Body,
 ) -> Respuesta {
     let mut peticion = Request::post(format!("{BORRADORES}/{borrador}/adjuntos?nombre={nombre}"))
         .header(header::HOST, "127.0.0.1:8080")
@@ -173,44 +207,88 @@ async fn adjuntar(
 
 async fn alta_buzon(e: &Entorno, raiz: &str, correo: &str) -> String {
     let r = exito(
-        e, Method::POST, BUZONES, raiz,
+        e,
+        Method::POST,
+        BUZONES,
+        raiz,
         Some(json!({ "departamento": "VENT", "direccion": correo })),
         StatusCode::CREATED,
-    ).await;
+    )
+    .await;
     id(&r).to_owned()
 }
 
 #[tokio::test]
-async fn rf95_la_api_rechaza_crlf_en_las_cabeceras() { // T-CORREO-A04
+async fn rf95_la_api_rechaza_crlf_en_las_cabeceras() {
+    // T-CORREO-A04
     probar(async |e| {
         let raiz = e.raiz().await;
         for (cuerpo, campo) in [
-            (mensaje(&[&e.interno("luis")], "Una\r\nsegunda línea"), "asunto"),
-            (mensaje(&["prueba-correo-api-luis\r\n@amason.example"], "Prueba"), "para"),
+            (
+                mensaje(&[&e.interno("luis")], "Una\r\nsegunda línea"),
+                "asunto",
+            ),
+            (
+                mensaje(&["prueba-correo-api-luis\r\n@amason.example"], "Prueba"),
+                "para",
+            ),
         ] {
-            let r = e.pedir(Method::POST, MENSAJES, Some(&raiz), Some(cuerpo)).await;
-            problema(&r, StatusCode::UNPROCESSABLE_ENTITY, "validacion", Some(campo));
+            let r = e
+                .pedir(Method::POST, MENSAJES, Some(&raiz), Some(cuerpo))
+                .await;
+            problema(
+                &r,
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "validacion",
+                Some(campo),
+            );
         }
-    }).await;
+    })
+    .await;
 }
 
 #[tokio::test]
 #[ignore = "QA-50: la API acepta CRLF en los extremos de asunto o destinatario"]
-async fn rf95_la_api_rechaza_crlf_en_los_extremos_de_las_cabeceras() { // T-CORREO-A04
+async fn rf95_la_api_rechaza_crlf_en_los_extremos_de_las_cabeceras() {
+    // T-CORREO-A04
     probar(async |e| {
         let raiz = e.raiz().await;
         let (correo, _) = sesion(e, &raiz, "luis", "VENTAS", Some("VENT")).await;
-        let r_asunto = e.pedir(Method::POST, MENSAJES, Some(&raiz),
-            Some(mensaje(&[&correo], "Prueba\r\n"))).await;
-        let r_para = e.pedir(Method::POST, MENSAJES, Some(&raiz),
-            Some(mensaje(&[&format!("\r\n{correo}")], "Prueba"))).await;
-        problema(&r_asunto, StatusCode::UNPROCESSABLE_ENTITY, "validacion", Some("asunto"));
-        problema(&r_para, StatusCode::UNPROCESSABLE_ENTITY, "validacion", Some("para"));
-    }).await;
+        let r_asunto = e
+            .pedir(
+                Method::POST,
+                MENSAJES,
+                Some(&raiz),
+                Some(mensaje(&[&correo], "Prueba\r\n")),
+            )
+            .await;
+        let r_para = e
+            .pedir(
+                Method::POST,
+                MENSAJES,
+                Some(&raiz),
+                Some(mensaje(&[&format!("\r\n{correo}")], "Prueba")),
+            )
+            .await;
+        problema(
+            &r_asunto,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "validacion",
+            Some("asunto"),
+        );
+        problema(
+            &r_para,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "validacion",
+            Some("para"),
+        );
+    })
+    .await;
 }
 
 #[tokio::test]
-async fn rf100_cada_trabajador_recibe_su_copia() { // T-CORREO-D01
+async fn rf100_cada_trabajador_recibe_su_copia() {
+    // T-CORREO-D01
     probar(async |e| {
         let raiz = e.raiz().await;
         let (de, t_de) = sesion(e, &raiz, "ana", "VENTAS", Some("VENT")).await;
@@ -228,11 +306,13 @@ async fn rf100_cada_trabajador_recibe_su_copia() { // T-CORREO-D01
         assert_eq!(entrada[0]["para"][0]["correo"], para);
         assert_eq!(entrada[0]["leido"], false);
         assert_eq!(salida[0]["saliente"], true);
-    }).await;
+    })
+    .await;
 }
 
 #[tokio::test]
-async fn rf93_edita_adjunta_quita_y_envia_un_borrador() { // T-CORREO-D02
+async fn rf93_edita_adjunta_quita_y_envia_un_borrador() {
+    // T-CORREO-D02
     probar(async |e| {
         let raiz = e.raiz().await;
         let (para, t_para) = sesion(e, &raiz, "luis", "VENTAS", Some("VENT")).await;
@@ -240,11 +320,29 @@ async fn rf93_edita_adjunta_quita_y_envia_un_borrador() { // T-CORREO-D02
         let ruta = format!("{BORRADORES}/{borrador}");
         let detalle = format!("{MENSAJES}/{borrador}");
         let asunto = "prueba-correo-api-borrador";
-        exito(e, Method::PUT, &ruta, &raiz, Some(mensaje(&[&para], asunto)), StatusCode::NO_CONTENT).await;
+        exito(
+            e,
+            Method::PUT,
+            &ruta,
+            &raiz,
+            Some(mensaje(&[&para], asunto)),
+            StatusCode::NO_CONTENT,
+        )
+        .await;
 
         let mut documentos = Vec::new();
-        for nombre in ["prueba-correo-api-quitar.txt", "prueba-correo-api-conservar.txt"] {
-            let r = adjuntar(e, Some(&raiz), &borrador, nombre, Body::from("Contenido ficticio")).await;
+        for nombre in [
+            "prueba-correo-api-quitar.txt",
+            "prueba-correo-api-conservar.txt",
+        ] {
+            let r = adjuntar(
+                e,
+                Some(&raiz),
+                &borrador,
+                nombre,
+                Body::from("Contenido ficticio"),
+            )
+            .await;
             assert_eq!(r.status, StatusCode::CREATED, "{}", r.cuerpo);
             documentos.push(id(&r.cuerpo).to_owned());
         }
@@ -253,9 +351,24 @@ async fn rf93_edita_adjunta_quita_y_envia_un_borrador() { // T-CORREO-D02
         assert_eq!(ficha["para"][0]["correo"], para);
         assert_eq!(ficha["adjuntos"].as_array().expect("adjuntos").len(), 2);
 
-        exito(e, Method::DELETE, &format!("{ruta}/adjuntos/{}", documentos[0]),
-            &raiz, None, StatusCode::NO_CONTENT).await;
-        let enviado = exito(e, Method::POST, &format!("{ruta}/enviar"), &raiz, None, StatusCode::CREATED).await;
+        exito(
+            e,
+            Method::DELETE,
+            &format!("{ruta}/adjuntos/{}", documentos[0]),
+            &raiz,
+            None,
+            StatusCode::NO_CONTENT,
+        )
+        .await;
+        let enviado = exito(
+            e,
+            Method::POST,
+            &format!("{ruta}/enviar"),
+            &raiz,
+            None,
+            StatusCode::CREATED,
+        )
+        .await;
         let r = e.pedir(Method::GET, &detalle, Some(&raiz), None).await;
         problema(&r, StatusCode::NOT_FOUND, "no_encontrado", None);
         let recibidos = carpeta(e, &t_para, "entrada", asunto).await;
@@ -263,17 +376,37 @@ async fn rf93_edita_adjunta_quita_y_envia_un_borrador() { // T-CORREO-D02
         let adjuntos = recibidos[0]["adjuntos"].as_array().expect("adjuntos");
         assert_eq!(adjuntos.len(), 1);
         assert_eq!(id(&adjuntos[0]), documentos[1]);
-        let descarga = exito(e, Method::GET, &format!("{MENSAJES}/{}/adjuntos/{}", id(&recibidos[0]), documentos[1]),
-            &t_para, None, StatusCode::OK).await;
+        let descarga = exito(
+            e,
+            Method::GET,
+            &format!(
+                "{MENSAJES}/{}/adjuntos/{}",
+                id(&recibidos[0]),
+                documentos[1]
+            ),
+            &t_para,
+            None,
+            StatusCode::OK,
+        )
+        .await;
         assert_eq!(descarga, "Contenido ficticio");
-        let ficha = exito(e, Method::GET, &format!("{MENSAJES}/{}", id(&enviado)),
-            &raiz, None, StatusCode::OK).await;
+        let ficha = exito(
+            e,
+            Method::GET,
+            &format!("{MENSAJES}/{}", id(&enviado)),
+            &raiz,
+            None,
+            StatusCode::OK,
+        )
+        .await;
         assert_eq!(ficha["carpeta"], "enviados");
-    }).await;
+    })
+    .await;
 }
 
 #[tokio::test]
-async fn rf93_marca_mueve_archiva_y_restaura_un_correo() { // T-CORREO-D03
+async fn rf93_marca_mueve_archiva_y_restaura_un_correo() {
+    // T-CORREO-D03
     probar(async |e| {
         let raiz = e.raiz().await;
         let (para, token) = sesion(e, &raiz, "luis", "VENTAS", Some("VENT")).await;
@@ -283,36 +416,76 @@ async fn rf93_marca_mueve_archiva_y_restaura_un_correo() { // T-CORREO-D03
         assert_eq!(recibidos.len(), 1);
         let id = id(&recibidos[0]);
         let ruta = format!("{MENSAJES}/{id}");
-        exito(e, Method::PATCH, &ruta, &token, Some(json!({ "leido": true, "destacado": true })),
-            StatusCode::NO_CONTENT).await;
+        exito(
+            e,
+            Method::PATCH,
+            &ruta,
+            &token,
+            Some(json!({ "leido": true, "destacado": true })),
+            StatusCode::NO_CONTENT,
+        )
+        .await;
         let detalle = exito(e, Method::GET, &ruta, &token, None, StatusCode::OK).await;
         assert_eq!(detalle["leido"], true);
         assert_eq!(detalle["destacado"], true);
         assert_eq!(detalle["cuerpo"], CUERPO);
-        let hilo = exito(e, Method::GET, &format!("{ruta}/hilo"), &token, None, StatusCode::OK).await;
+        let hilo = exito(
+            e,
+            Method::GET,
+            &format!("{ruta}/hilo"),
+            &token,
+            None,
+            StatusCode::OK,
+        )
+        .await;
         assert_eq!(hilo[0]["id"], id);
         assert_eq!(hilo[0]["hilo"], detalle["hilo"]);
 
         for destino in ["archivo", "spam", "entrada"] {
-            exito(e, Method::POST, &format!("{ruta}/mover"), &token,
-                Some(json!({ "carpeta": destino })), StatusCode::NO_CONTENT).await;
+            exito(
+                e,
+                Method::POST,
+                &format!("{ruta}/mover"),
+                &token,
+                Some(json!({ "carpeta": destino })),
+                StatusCode::NO_CONTENT,
+            )
+            .await;
             let en_carpeta = carpeta(e, &token, destino, asunto).await;
             assert_eq!(en_carpeta.len(), 1);
             assert_eq!(en_carpeta[0]["id"], id);
         }
-        exito(e, Method::DELETE, &ruta, &token, None, StatusCode::NO_CONTENT).await;
+        exito(
+            e,
+            Method::DELETE,
+            &ruta,
+            &token,
+            None,
+            StatusCode::NO_CONTENT,
+        )
+        .await;
         let papelera = carpeta(e, &token, "papelera", asunto).await;
         assert_eq!(papelera.len(), 1);
         assert_eq!(papelera[0]["id"], id);
-        exito(e, Method::POST, &format!("{ruta}/restaurar"), &token, None, StatusCode::NO_CONTENT).await;
+        exito(
+            e,
+            Method::POST,
+            &format!("{ruta}/restaurar"),
+            &token,
+            None,
+            StatusCode::NO_CONTENT,
+        )
+        .await;
         let restaurados = carpeta(e, &token, "entrada", asunto).await;
         assert_eq!(restaurados.len(), 1);
         assert_eq!(restaurados[0]["id"], id);
-    }).await;
+    })
+    .await;
 }
 
 #[tokio::test]
-async fn rf93_ventas_lee_su_buzon_de_departamento() { // T-CORREO-D04
+async fn rf93_ventas_lee_su_buzon_de_departamento() {
+    // T-CORREO-D04
     probar(async |e| {
         let raiz = e.raiz().await;
         let (_, ventas) = sesion(e, &raiz, "ventas", "VENTAS", Some("VENT")).await;
@@ -328,107 +501,195 @@ async fn rf93_ventas_lee_su_buzon_de_departamento() { // T-CORREO-D04
         let r = e.pedir(Method::GET, &ruta, Some(&compras), None).await;
         problema(&r, StatusCode::FORBIDDEN, "prohibido", None);
 
-        exito(e, Method::PATCH, &format!("{BUZONES}/{buzon}"), &raiz,
-            Some(json!({ "estado": "suspendido" })), StatusCode::NO_CONTENT).await;
+        exito(
+            e,
+            Method::PATCH,
+            &format!("{BUZONES}/{buzon}"),
+            &raiz,
+            Some(json!({ "estado": "suspendido" })),
+            StatusCode::NO_CONTENT,
+        )
+        .await;
         let lista = exito(e, Method::GET, BUZONES, &ventas, None, StatusCode::OK).await;
-        let ficha = lista.as_array().expect("buzones").iter().find(|fila| id(fila) == buzon)
+        let ficha = lista
+            .as_array()
+            .expect("buzones")
+            .iter()
+            .find(|fila| id(fila) == buzon)
             .expect("buzón de ventas");
         assert_eq!(ficha["departamento"]["codigo"], "VENT");
         assert_eq!(ficha["estado"], "suspendido");
-    }).await;
+    })
+    .await;
 }
 
 async fn proveedor(e: &Entorno, raiz: &str) -> String {
     let correo = e.externo("proveedor");
-    exito(e, Method::POST, "/api/v1/terceros/proveedores", raiz, Some(json!({
-        "razon_social": "Proveedor ficticio de correo",
-        "documento_fiscal": qa_comun::dni(76_543_211),
-        "email": correo,
-        "telefono": "910000019",
-        "direccion": {
-            "linea1": format!("{PREFIJO}calle proveedor"),
-            "codigo_postal": "28001",
-            "localidad": "Madrid",
-            "provincia": "Madrid"
-        }
-    })), StatusCode::CREATED).await;
+    exito(
+        e,
+        Method::POST,
+        "/api/v1/terceros/proveedores",
+        raiz,
+        Some(json!({
+            "razon_social": "Proveedor ficticio de correo",
+            "documento_fiscal": qa_comun::dni(76_543_211),
+            "email": correo,
+            "telefono": "910000019",
+            "direccion": {
+                "linea1": format!("{PREFIJO}calle proveedor"),
+                "codigo_postal": "28001",
+                "localidad": "Madrid",
+                "provincia": "Madrid"
+            }
+        })),
+        StatusCode::CREATED,
+    )
+    .await;
     correo
 }
 
 #[tokio::test]
-async fn rf96_admite_trabajadores_y_colaboradores_validados() { // T-CORREO-D05
+async fn rf96_admite_trabajadores_y_colaboradores_validados() {
+    // T-CORREO-D05
     probar(async |e| {
         let raiz = e.raiz().await;
         let (trabajador, _) = sesion(e, &raiz, "luis", "VENTAS", Some("VENT")).await;
         let (cliente, _) = sesion(e, &raiz, "cliente", "CLIENTE", None).await;
         let (_, remitente) = sesion(e, &raiz, "ana", "VENTAS", Some("VENT")).await;
         let proveedor = proveedor(e, &raiz).await;
-        let encontrados = exito(e, Method::GET, "/api/v1/correo/destinatarios?buscar=prueba-correo-api-luis",
-            &remitente, None, StatusCode::OK).await;
+        let encontrados = exito(
+            e,
+            Method::GET,
+            "/api/v1/correo/destinatarios?buscar=prueba-correo-api-luis",
+            &remitente,
+            None,
+            StatusCode::OK,
+        )
+        .await;
         assert_eq!(encontrados.as_array().expect("destinatarios").len(), 1);
         assert_eq!(encontrados[0]["correo"], trabajador);
-        enviar(e, &remitente, &[&trabajador, &proveedor], "prueba-correo-api-admitidos").await;
+        enviar(
+            e,
+            &remitente,
+            &[&trabajador, &proveedor],
+            "prueba-correo-api-admitidos",
+        )
+        .await;
 
-        let r = e.pedir(Method::POST, MENSAJES, Some(&remitente),
-            Some(mensaje(&[&cliente], "prueba-correo-api-no-admitido"))).await;
-        problema(&r, StatusCode::UNPROCESSABLE_ENTITY, "validacion", Some("para"));
-    }).await;
+        let r = e
+            .pedir(
+                Method::POST,
+                MENSAJES,
+                Some(&remitente),
+                Some(mensaje(&[&cliente], "prueba-correo-api-no-admitido")),
+            )
+            .await;
+        problema(
+            &r,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "validacion",
+            Some("para"),
+        );
+    })
+    .await;
 }
 
 #[tokio::test]
 #[ignore = "QA-54: un adjunto individual demasiado grande se rechaza con 413"]
-async fn pi88_un_adjunto_mayor_que_el_maximo_da_422_con_campo() { // T-CORREO-D07
+async fn pi88_un_adjunto_mayor_que_el_maximo_da_422_con_campo() {
+    // T-CORREO-D07
     probar(async |e| {
         let raiz = e.raiz().await;
         let borrador = borrador(e, &raiz).await;
         let tam = api::correo::LIMITE_ADJUNTO + 1;
-        let r = adjuntar(e, Some(&raiz), &borrador, "prueba-correo-api-grande.txt", Body::from(vec![b'x'; tam])).await;
-        problema(&r, StatusCode::UNPROCESSABLE_ENTITY, "validacion", Some("adjunto"));
-    }).await;
+        let r = adjuntar(
+            e,
+            Some(&raiz),
+            &borrador,
+            "prueba-correo-api-grande.txt",
+            Body::from(vec![b'x'; tam]),
+        )
+        .await;
+        problema(
+            &r,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "validacion",
+            Some("adjunto"),
+        );
+    })
+    .await;
 }
 
 #[tokio::test]
 #[ignore = "QA-55: los adjuntos .exe y .js se aceptan"]
-async fn pi88_los_adjuntos_ejecutables_y_scripts_dan_422_con_campo() { // T-CORREO-D07
+async fn pi88_los_adjuntos_ejecutables_y_scripts_dan_422_con_campo() {
+    // T-CORREO-D07
     probar(async |e| {
         let raiz = e.raiz().await;
         let borrador = borrador(e, &raiz).await;
         let mut respuestas = Vec::new();
-        for nombre in ["prueba-correo-api-inerte.exe", "prueba-correo-api-inerte.js"] {
+        for nombre in [
+            "prueba-correo-api-inerte.exe",
+            "prueba-correo-api-inerte.js",
+        ] {
             let r = adjuntar(
                 e,
                 Some(&raiz),
                 &borrador,
                 nombre,
                 Body::from("Texto de prueba sin código"),
-            ).await;
+            )
+            .await;
             respuestas.push((nombre, r));
         }
         for (nombre, r) in respuestas {
-            assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{nombre}: {}", r.cuerpo);
+            assert_eq!(
+                r.status,
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "{nombre}: {}",
+                r.cuerpo
+            );
             problema(&r, StatusCode::UNPROCESSABLE_ENTITY, "validacion", None);
-            assert!(r.cuerpo["campo"].as_str().is_some_and(|c| !c.is_empty()), "{nombre}");
+            assert!(
+                r.cuerpo["campo"].as_str().is_some_and(|c| !c.is_empty()),
+                "{nombre}"
+            );
         }
-    }).await;
+    })
+    .await;
 }
 
-
 async fn entrada_externa(e: &Entorno, email: &str, para: &str, asunto: &str) -> Respuesta {
-    e.pedir(Method::POST, "/api/v1/correo/entrada", None, Some(json!({
-        "nombre": "Remitente ficticio",
-        "email": email,
-        "para": para,
-        "asunto": asunto,
-        "cuerpo": CUERPO,
-    }))).await
+    e.pedir(
+        Method::POST,
+        "/api/v1/correo/entrada",
+        None,
+        Some(json!({
+            "nombre": "Remitente ficticio",
+            "email": email,
+            "para": para,
+            "asunto": asunto,
+            "cuerpo": CUERPO,
+        })),
+    )
+    .await
 }
 
 async fn solicitudes(e: &Entorno, token: &str, email: &str) -> Value {
-    exito(e, Method::GET, &format!("{SOLICITUDES}?buscar={email}"), token, None, StatusCode::OK).await
+    exito(
+        e,
+        Method::GET,
+        &format!("{SOLICITUDES}?buscar={email}"),
+        token,
+        None,
+        StatusCode::OK,
+    )
+    .await
 }
 
 #[tokio::test]
-async fn pi114_el_correo_de_un_punto_dado_de_alta_llega_al_buzon() { // T-CORREO-C02
+async fn pi114_el_correo_de_un_punto_dado_de_alta_llega_al_buzon() {
+    // T-CORREO-C02
     probar(async |e| {
         let raiz = e.raiz().await;
         let (para, destino) = sesion(e, &raiz, "luis", "VENTAS", Some("VENT")).await;
@@ -438,21 +699,36 @@ async fn pi114_el_correo_de_un_punto_dado_de_alta_llega_al_buzon() { // T-CORREO
         let cola = solicitudes(e, &raiz, &email).await;
         assert_eq!(cola["total"], 1);
         let solicitud = id(&cola["datos"][0]);
-        let punto = exito(e, Method::POST, "/api/v1/puntos/puntos", &raiz, Some(json!({
-            "solicitud_id": solicitud,
-            "nombre_comercio": "Comercio ficticio de correo",
-            "documento_fiscal": qa_comun::dni(76_543_212),
-            "direccion": {
-                "linea1": format!("{PREFIJO}calle punto"),
-                "codigo_postal": "28001",
-                "localidad": "Madrid",
-                "provincia": "Madrid"
-            },
-            "capacidad_maxima": 5,
-            "horarios": [{ "dia_semana": 1, "apertura": "09:00", "cierre": "14:00" }]
-        })), StatusCode::CREATED).await;
-        let ficha = exito(e, Method::GET, &format!("/api/v1/puntos/puntos/{}", id(&punto)),
-            &raiz, None, StatusCode::OK).await;
+        let punto = exito(
+            e,
+            Method::POST,
+            "/api/v1/puntos/puntos",
+            &raiz,
+            Some(json!({
+                "solicitud_id": solicitud,
+                "nombre_comercio": "Comercio ficticio de correo",
+                "documento_fiscal": qa_comun::dni(76_543_212),
+                "direccion": {
+                    "linea1": format!("{PREFIJO}calle punto"),
+                    "codigo_postal": "28001",
+                    "localidad": "Madrid",
+                    "provincia": "Madrid"
+                },
+                "capacidad_maxima": 5,
+                "horarios": [{ "dia_semana": 1, "apertura": "09:00", "cierre": "14:00" }]
+            })),
+            StatusCode::CREATED,
+        )
+        .await;
+        let ficha = exito(
+            e,
+            Method::GET,
+            &format!("/api/v1/puntos/puntos/{}", id(&punto)),
+            &raiz,
+            None,
+            StatusCode::OK,
+        )
+        .await;
         assert_eq!(ficha["estado"], "alta");
         assert_eq!(ficha["email"], email);
 
@@ -463,35 +739,57 @@ async fn pi114_el_correo_de_un_punto_dado_de_alta_llega_al_buzon() { // T-CORREO
         assert_eq!(entrada.len(), 1);
         assert_eq!(entrada[0]["de"]["correo"], email);
         assert!(carpeta(e, &raiz, "entrada", asunto).await.is_empty());
-    }).await;
+    })
+    .await;
 }
 
 #[tokio::test]
 #[ignore = "QA-53: la API HTTP de docs devuelve 404 para el documento adjunto sin carpeta"]
-async fn rf93_el_documento_adjunto_existe_en_la_api_de_docs() { // T-CORREO-C03
+async fn rf93_el_documento_adjunto_existe_en_la_api_de_docs() {
+    // T-CORREO-C03
     probar(async |e| {
         let raiz = e.raiz().await;
         let borrador = borrador(e, &raiz).await;
         let nombre = "prueba-correo-api-documento.txt";
-        let r = adjuntar(e, Some(&raiz), &borrador, nombre, Body::from("Contenido ficticio")).await;
+        let r = adjuntar(
+            e,
+            Some(&raiz),
+            &borrador,
+            nombre,
+            Body::from("Contenido ficticio"),
+        )
+        .await;
         assert_eq!(r.status, StatusCode::CREATED, "{}", r.cuerpo);
         let documento = id(&r.cuerpo);
-        let ficha = exito(e, Method::GET, &format!("/api/v1/docs/documentos/{documento}"),
-            &raiz, None, StatusCode::OK).await;
+        let ficha = exito(
+            e,
+            Method::GET,
+            &format!("/api/v1/docs/documentos/{documento}"),
+            &raiz,
+            None,
+            StatusCode::OK,
+        )
+        .await;
         assert_eq!(id(&ficha), documento);
         assert_eq!(ficha["nombre"], nombre);
-    }).await;
+    })
+    .await;
 }
 
 #[tokio::test]
-async fn rf93_ni_superadmin_lee_el_buzon_personal_ajeno() { // T-CORREO-E01
+async fn rf93_ni_superadmin_lee_el_buzon_personal_ajeno() {
+    // T-CORREO-E01
     probar(async |e| {
         let raiz = e.raiz().await;
         let (para, titular) = sesion(e, &raiz, "luis", "VENTAS", Some("VENT")).await;
         let asunto = "prueba-correo-api-personal";
         enviar(e, &raiz, &[&para], asunto).await;
         let lista = exito(e, Method::GET, BUZONES, &titular, None, StatusCode::OK).await;
-        let personal = lista.as_array().expect("buzones").iter().find(|fila| fila["direccion"] == para)
+        let personal = lista
+            .as_array()
+            .expect("buzones")
+            .iter()
+            .find(|fila| fila["direccion"] == para)
             .expect("buzón personal");
         let buzon = id(personal);
         let entrada = carpeta(e, &titular, "entrada", asunto).await;
@@ -506,11 +804,13 @@ async fn rf93_ni_superadmin_lee_el_buzon_personal_ajeno() { // T-CORREO-E01
             let r = e.pedir(Method::GET, &ruta, Some(&raiz), None).await;
             problema(&r, StatusCode::NOT_FOUND, "no_encontrado", None);
         }
-    }).await;
+    })
+    .await;
 }
 
 #[tokio::test]
-async fn rn20_solo_los_responsables_ven_el_correo_como_solicitud() { // T-CORREO-E02
+async fn rn20_solo_los_responsables_ven_el_correo_como_solicitud() {
+    // T-CORREO-E02
     probar(async |e| {
         let raiz = e.raiz().await;
         let (para, ventas) = sesion(e, &raiz, "luis", "VENTAS", Some("VENT")).await;
@@ -533,26 +833,43 @@ async fn rn20_solo_los_responsables_ven_el_correo_como_solicitud() { // T-CORREO
             assert_eq!(copias[0]["de"]["correo"], email);
         }
         for token in [&ventas, &administrativo] {
-            for ruta in [format!("{SOLICITUDES}?buscar={email}"), format!("{SOLICITUDES}/{id}")] {
+            for ruta in [
+                format!("{SOLICITUDES}?buscar={email}"),
+                format!("{SOLICITUDES}/{id}"),
+            ] {
                 let r = e.pedir(Method::GET, &ruta, Some(token), None).await;
                 problema(&r, StatusCode::FORBIDDEN, "prohibido", None);
             }
             assert!(carpeta(e, token, "entrada", asunto).await.is_empty());
         }
-    }).await;
+    })
+    .await;
 }
 
 #[tokio::test]
-async fn rn19_un_empleado_no_envia_a_una_direccion_no_registrada() { // T-CORREO-E03
+async fn rn19_un_empleado_no_envia_a_una_direccion_no_registrada() {
+    // T-CORREO-E03
     probar(async |e| {
         let raiz = e.raiz().await;
         let (_, token) = sesion(e, &raiz, "luis", "VENTAS", Some("VENT")).await;
         let asunto = "prueba-correo-api-desconocido";
-        let r = e.pedir(Method::POST, MENSAJES, Some(&token),
-            Some(mensaje(&[&e.externo("desconocido")], asunto))).await;
-        problema(&r, StatusCode::UNPROCESSABLE_ENTITY, "validacion", Some("para"));
+        let r = e
+            .pedir(
+                Method::POST,
+                MENSAJES,
+                Some(&token),
+                Some(mensaje(&[&e.externo("desconocido")], asunto)),
+            )
+            .await;
+        problema(
+            &r,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "validacion",
+            Some("para"),
+        );
         assert!(carpeta(e, &token, "enviados", asunto).await.is_empty());
-    }).await;
+    })
+    .await;
 }
 
 // T-CORREO-E01, T-CORREO-E02 y T-CORREO-E03: comprobación transversal de rutas privadas.
@@ -576,17 +893,37 @@ async fn rnf05_cada_operacion_privada_exige_sesion_y_permiso() {
             (Method::GET, "/mensajes", None, &cliente),
             (Method::POST, "/mensajes", Some(mensaje.clone()), &cliente),
             (Method::GET, "/mensajes/1", None, &cliente),
-            (Method::PATCH, "/mensajes/1", Some(json!({ "leido": true })), &cliente),
+            (
+                Method::PATCH,
+                "/mensajes/1",
+                Some(json!({ "leido": true })),
+                &cliente,
+            ),
             (Method::DELETE, "/mensajes/1", None, &cliente),
             (Method::POST, "/mensajes/1/restaurar", None, &cliente),
-            (Method::POST, "/mensajes/1/mover", Some(json!({ "carpeta": "archivo" })), &cliente),
+            (
+                Method::POST,
+                "/mensajes/1/mover",
+                Some(json!({ "carpeta": "archivo" })),
+                &cliente,
+            ),
             (Method::GET, "/mensajes/1/hilo", None, &cliente),
             (Method::GET, "/carpetas", None, &cliente),
             (Method::GET, "/buzones", None, &cliente),
-            (Method::POST, "/buzones", Some(json!({
-                "departamento": "VENT", "direccion": e.interno("buzon-ventas")
-            })), &empleado),
-            (Method::PATCH, "/buzones/1", Some(json!({ "estado": "suspendido" })), &empleado),
+            (
+                Method::POST,
+                "/buzones",
+                Some(json!({
+                    "departamento": "VENT", "direccion": e.interno("buzon-ventas")
+                })),
+                &empleado,
+            ),
+            (
+                Method::PATCH,
+                "/buzones/1",
+                Some(json!({ "estado": "suspendido" })),
+                &empleado,
+            ),
             (Method::POST, "/borradores", Some(mensaje.clone()), &cliente),
             (Method::PUT, "/borradores/1", Some(mensaje), &cliente),
             (Method::POST, "/borradores/1/enviar", None, &cliente),
@@ -594,55 +931,113 @@ async fn rnf05_cada_operacion_privada_exige_sesion_y_permiso() {
             (Method::GET, "/mensajes/1/adjuntos/1", None, &cliente),
             (Method::GET, "/reglas", None, &empleado),
             (Method::POST, "/reglas", Some(regla), &empleado),
-            (Method::PATCH, "/reglas/1", Some(json!({ "activa": false })), &empleado),
+            (
+                Method::PATCH,
+                "/reglas/1",
+                Some(json!({ "activa": false })),
+                &empleado,
+            ),
             (Method::DELETE, "/reglas/1", None, &empleado),
         ];
         for (metodo, ruta, cuerpo, sin_permiso) in rutas {
             let url = format!("/api/v1/correo{ruta}");
             let r = e.pedir(metodo.clone(), &url, None, cuerpo.clone()).await;
-            assert_eq!(r.status, StatusCode::UNAUTHORIZED, "{metodo} {url}: {}", r.cuerpo);
+            assert_eq!(
+                r.status,
+                StatusCode::UNAUTHORIZED,
+                "{metodo} {url}: {}",
+                r.cuerpo
+            );
             problema(&r, StatusCode::UNAUTHORIZED, "no_autenticado", None);
-            let r = e.pedir(metodo.clone(), &url, Some(sin_permiso), cuerpo).await;
-            assert_eq!(r.status, StatusCode::FORBIDDEN, "{metodo} {url}: {}", r.cuerpo);
+            let r = e
+                .pedir(metodo.clone(), &url, Some(sin_permiso), cuerpo)
+                .await;
+            assert_eq!(
+                r.status,
+                StatusCode::FORBIDDEN,
+                "{metodo} {url}: {}",
+                r.cuerpo
+            );
             problema(&r, StatusCode::FORBIDDEN, "prohibido", None);
         }
         for (token, estado, codigo) in [
             (None, StatusCode::UNAUTHORIZED, "no_autenticado"),
             (Some(cliente.as_str()), StatusCode::FORBIDDEN, "prohibido"),
         ] {
-            let r = adjuntar(e, token, "1", "prueba-correo-api-permiso.txt", Body::from("Prueba")).await;
+            let r = adjuntar(
+                e,
+                token,
+                "1",
+                "prueba-correo-api-permiso.txt",
+                Body::from("Prueba"),
+            )
+            .await;
             problema(&r, estado, codigo, None);
         }
-    }).await;
+    })
+    .await;
 }
 
 #[tokio::test]
-async fn rnf08_el_envio_multiple_se_guarda_entero_o_se_deshace() { // T-CORREO-F02
+async fn rnf08_el_envio_multiple_se_guarda_entero_o_se_deshace() {
+    // T-CORREO-F02
     probar(async |e| {
         let raiz = e.raiz().await;
         let (ana, t_ana) = sesion(e, &raiz, "ana", "VENTAS", Some("VENT")).await;
         let (luis, t_luis) = sesion(e, &raiz, "luis", "VENTAS", Some("VENT")).await;
         let departamento = e.interno("buzon-ventas");
         let buzon = alta_buzon(e, &raiz, &departamento).await;
-        exito(e, Method::PATCH, &format!("{BUZONES}/{buzon}"), &raiz,
-            Some(json!({ "estado": "suspendido" })), StatusCode::NO_CONTENT).await;
+        exito(
+            e,
+            Method::PATCH,
+            &format!("{BUZONES}/{buzon}"),
+            &raiz,
+            Some(json!({ "estado": "suspendido" })),
+            StatusCode::NO_CONTENT,
+        )
+        .await;
 
         let asunto = "prueba-correo-api-multiple";
         // El buzón suspendido se comprueba al entregar, después de insertar la primera copia.
-        let r = e.pedir(Method::POST, MENSAJES, Some(&raiz),
-            Some(mensaje(&[&ana, &departamento, &luis], asunto))).await;
+        let r = e
+            .pedir(
+                Method::POST,
+                MENSAJES,
+                Some(&raiz),
+                Some(mensaje(&[&ana, &departamento, &luis], asunto)),
+            )
+            .await;
         problema(&r, StatusCode::CONFLICT, "conflicto", None);
-        for (token, nombre) in [(&raiz, "enviados"), (&t_ana, "entrada"), (&t_luis, "entrada")] {
+        for (token, nombre) in [
+            (&raiz, "enviados"),
+            (&t_ana, "entrada"),
+            (&t_luis, "entrada"),
+        ] {
             assert!(carpeta(e, token, nombre, asunto).await.is_empty());
         }
         let ruta_depto = format!("{MENSAJES}?buzon={buzon}&buscar={asunto}");
         let lista = exito(e, Method::GET, &ruta_depto, &t_ana, None, StatusCode::OK).await;
         assert_eq!(lista["total"], 0);
 
-        exito(e, Method::PATCH, &format!("{BUZONES}/{buzon}"), &raiz,
-            Some(json!({ "estado": "activo" })), StatusCode::NO_CONTENT).await;
+        exito(
+            e,
+            Method::PATCH,
+            &format!("{BUZONES}/{buzon}"),
+            &raiz,
+            Some(json!({ "estado": "activo" })),
+            StatusCode::NO_CONTENT,
+        )
+        .await;
         let enviado = enviar(e, &raiz, &[&ana, &departamento, &luis], asunto).await;
-        let detalle = exito(e, Method::GET, &format!("{MENSAJES}/{enviado}"), &raiz, None, StatusCode::OK).await;
+        let detalle = exito(
+            e,
+            Method::GET,
+            &format!("{MENSAJES}/{enviado}"),
+            &raiz,
+            None,
+            StatusCode::OK,
+        )
+        .await;
         for token in [&t_ana, &t_luis] {
             let copias = carpeta(e, token, "entrada", asunto).await;
             assert_eq!(copias.len(), 1);
@@ -651,9 +1046,9 @@ async fn rnf08_el_envio_multiple_se_guarda_entero_o_se_deshace() { // T-CORREO-F
         let lista = exito(e, Method::GET, &ruta_depto, &t_ana, None, StatusCode::OK).await;
         assert_eq!(lista["total"], 1);
         assert_eq!(lista["datos"][0]["hilo"], detalle["hilo"]);
-    }).await;
+    })
+    .await;
 }
-
 
 struct ServidorDePrueba(JoinHandle<()>);
 
@@ -670,20 +1065,29 @@ impl Drop for ServidorDePrueba {
 }
 
 async fn oyente_local() -> TcpListener {
-    TcpListener::bind("127.0.0.1:0").await.expect("puerto local")
+    TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("puerto local")
 }
 
 async fn leer_linea(c: &mut BufReader<TcpStream>) -> String {
     let mut l = String::new();
     let n = tokio::time::timeout(Duration::from_secs(10), c.read_line(&mut l))
-        .await.expect("el servidor no responde").expect("leer");
+        .await
+        .expect("el servidor no responde")
+        .expect("leer");
     assert_ne!(n, 0, "conexión cerrada");
     l
 }
 
 async fn orden(c: &mut BufReader<TcpStream>, comando: &str) {
-    tokio::time::timeout(Duration::from_secs(10), c.get_mut().write_all(format!("{comando}\r\n").as_bytes()))
-        .await.expect("el servidor no acepta la orden").expect("escribir");
+    tokio::time::timeout(
+        Duration::from_secs(10),
+        c.get_mut().write_all(format!("{comando}\r\n").as_bytes()),
+    )
+    .await
+    .expect("el servidor no acepta la orden")
+    .expect("escribir");
 }
 
 async fn smtp(c: &mut BufReader<TcpStream>) -> String {
@@ -712,11 +1116,16 @@ async fn estado_entrega(e: &Entorno, mensaje: u64) -> (String, i16, DateTime<Utc
     sqlx::query_as(
         "SELECT CAST(estado AS CHAR), intentos, proximo_intento, ultimo_error \
          FROM correo_entrega WHERE mensaje_id = ?",
-    ).bind(mensaje).fetch_one(&e.pool).await.expect("cola de entrega interna")
+    )
+    .bind(mensaje)
+    .fetch_one(&e.pool)
+    .await
+    .expect("cola de entrega interna")
 }
 
 #[tokio::test]
-async fn rnf08_el_smtp_propio_caido_deja_la_entrega_pendiente_y_se_reintenta() { // T-CORREO-F01
+async fn rnf08_el_smtp_propio_caido_deja_la_entrega_pendiente_y_se_reintenta() {
+    // T-CORREO-F01
     if std::env::var_os("AMASON_BD_URL_PRUEBAS").is_none() {
         return;
     }
@@ -730,15 +1139,18 @@ async fn rnf08_el_smtp_propio_caido_deja_la_entrega_pendiente_y_se_reintenta() {
         let asunto = "prueba-correo-api-reintento";
         let enviado = enviar(e, &raiz, &[&para], asunto).await;
         let mensaje = enviado.parse::<u64>().expect("id de mensaje");
-        let (estado, intentos, proximo, error) = tokio::time::timeout(Duration::from_secs(15), async {
-            loop {
-                let fila = estado_entrega(e, mensaje).await;
-                if fila.1 > 0 {
-                    break fila;
+        let (estado, intentos, proximo, error) =
+            tokio::time::timeout(Duration::from_secs(15), async {
+                loop {
+                    let fila = estado_entrega(e, mensaje).await;
+                    if fila.1 > 0 {
+                        break fila;
+                    }
+                    tokio::time::sleep(Duration::from_millis(50)).await;
                 }
-                tokio::time::sleep(Duration::from_millis(50)).await;
-            }
-        }).await.expect("termina el primer intento automático");
+            })
+            .await
+            .expect("termina el primer intento automático");
         assert_eq!((estado.as_str(), intentos), ("pendiente", 1));
         assert!(proximo > Utc::now());
         assert!(error.is_some_and(|s| !s.is_empty()));
@@ -746,16 +1158,25 @@ async fn rnf08_el_smtp_propio_caido_deja_la_entrega_pendiente_y_se_reintenta() {
 
         let oyente = oyente_local().await;
         let direccion = oyente.local_addr().expect("SMTP restablecido");
-        let servidor = ServidorBuzones::new(e.pool.clone(), almacen.clone(), None).con_entrega(clave.clone());
+        let servidor =
+            ServidorBuzones::new(e.pool.clone(), almacen.clone(), None).con_entrega(clave.clone());
         let _servidor = ServidorDePrueba::arrancar(servidor, oyente, Protocolo::Smtp);
         let servicio = ServicioCorreo::new(e.pool.clone()).con_entrega_interna(Some(Arc::new(
             EntregaInterna::new(direccion, &clave, almacen.clone()),
         )));
 
         // Se adelanta únicamente la cita de este mensaje para no esperar un minuto.
-        sqlx::query("UPDATE correo_entrega SET proximo_intento = UTC_TIMESTAMP(3) WHERE mensaje_id = ?")
-            .bind(mensaje).execute(&e.pool).await.expect("vence el plazo");
-        servicio.entregar_cola_interna().await.expect("pasada de reintento");
+        sqlx::query(
+            "UPDATE correo_entrega SET proximo_intento = UTC_TIMESTAMP(3) WHERE mensaje_id = ?",
+        )
+        .bind(mensaje)
+        .execute(&e.pool)
+        .await
+        .expect("vence el plazo");
+        servicio
+            .entregar_cola_interna()
+            .await
+            .expect("pasada de reintento");
         let (estado, intentos, _, error) = estado_entrega(e, mensaje).await;
         assert_eq!((estado.as_str(), intentos, error), ("entregado", 2, None));
         let recibidos = carpeta(e, &token, "entrada", asunto).await;
@@ -763,11 +1184,13 @@ async fn rnf08_el_smtp_propio_caido_deja_la_entrega_pendiente_y_se_reintenta() {
         let enviados = carpeta(e, &raiz, "enviados", asunto).await;
         assert_eq!(enviados.len(), 1);
         assert_eq!(recibidos[0]["hilo"], enviados[0]["hilo"]);
-    }).await;
+    })
+    .await;
 }
 
 #[tokio::test]
-async fn rnf17_imap_y_la_aplicacion_comparten_la_marca_de_leido() { // T-CORREO-G03
+async fn rnf17_imap_y_la_aplicacion_comparten_la_marca_de_leido() {
+    // T-CORREO-G03
     probar(async |e| {
         let raiz = e.raiz().await;
         let (para, token) = sesion(e, &raiz, "luis", "VENTAS", Some("VENT")).await;
@@ -787,29 +1210,53 @@ async fn rnf17_imap_y_la_aplicacion_comparten_la_marca_de_leido() { // T-CORREO-
         imap(&mut c, "a1", &format!("LOGIN \"{para}\" \"{CLAVE_NUEVA}\"")).await;
         imap(&mut c, "a2", "SELECT INBOX").await;
         let encontrados = imap(&mut c, "a3", &format!("UID SEARCH SUBJECT \"{asunto}\"")).await;
-        let uid = encontrados.trim().strip_prefix("* SEARCH ").expect("UID")
-            .parse::<u32>().expect("un único mensaje");
+        let uid = encontrados
+            .trim()
+            .strip_prefix("* SEARCH ")
+            .expect("UID")
+            .parse::<u32>()
+            .expect("un único mensaje");
 
         imap(&mut c, "a4", &format!("UID STORE {uid} +FLAGS (\\Seen)")).await;
         let leido = exito(e, Method::GET, &ruta, &token, None, StatusCode::OK).await;
         assert_eq!(leido["leido"], true);
 
-        exito(e, Method::PATCH, &ruta, &token, Some(json!({ "leido": false, "destacado": true })),
-            StatusCode::NO_CONTENT).await;
+        exito(
+            e,
+            Method::PATCH,
+            &ruta,
+            &token,
+            Some(json!({ "leido": false, "destacado": true })),
+            StatusCode::NO_CONTENT,
+        )
+        .await;
         imap(&mut c, "a5", "NOOP").await;
         let flags = imap(&mut c, "a6", &format!("UID FETCH {uid} (FLAGS)")).await;
-        assert!(flags.contains("\\Flagged") && !flags.contains("\\Seen"), "{flags}");
+        assert!(
+            flags.contains("\\Flagged") && !flags.contains("\\Seen"),
+            "{flags}"
+        );
 
-        exito(e, Method::PATCH, &ruta, &token, Some(json!({ "leido": true })), StatusCode::NO_CONTENT).await;
+        exito(
+            e,
+            Method::PATCH,
+            &ruta,
+            &token,
+            Some(json!({ "leido": true })),
+            StatusCode::NO_CONTENT,
+        )
+        .await;
         imap(&mut c, "a7", "NOOP").await;
         let flags = imap(&mut c, "a8", &format!("UID FETCH {uid} (FLAGS)")).await;
         assert!(flags.contains("\\Seen"), "{flags}");
         imap(&mut c, "a9", "LOGOUT").await;
-    }).await;
+    })
+    .await;
 }
 
 #[tokio::test]
-async fn rnf17_smtp_rechaza_destinatarios_externos_sin_autenticacion() { // T-CORREO-G04
+async fn rnf17_smtp_rechaza_destinatarios_externos_sin_autenticacion() {
+    // T-CORREO-G04
     probar(async |e| {
         let oyente = oyente_local().await;
         let direccion = oyente.local_addr().expect("dirección SMTP");
@@ -827,34 +1274,81 @@ async fn rnf17_smtp_rechaza_destinatarios_externos_sin_autenticacion() { // T-CO
         assert!(respuesta.starts_with('5'), "{respuesta}");
         orden(&mut c, "QUIT").await;
         assert!(smtp(&mut c).await.starts_with("221"));
-    }).await;
+    })
+    .await;
 }
 
 #[tokio::test]
-async fn pi86_sin_cuenta_publica_el_correo_exterior_queda_simulado() { // T-CORREO-G05
+async fn pi86_sin_cuenta_publica_el_correo_exterior_queda_simulado() {
+    // T-CORREO-G05
     // qa_comun monta la API con correo_publico: None y sin un trabajador de salida SMTP.
     probar(async |e| {
         let raiz = e.raiz().await;
         let (_, token) = sesion(e, &raiz, "luis", "VENTAS", Some("VENT")).await;
         let validado = proveedor(e, &raiz).await;
-        let buzon = exito(e, Method::GET, "/api/v1/correo/buzon", &token, None, StatusCode::OK).await;
+        let buzon = exito(
+            e,
+            Method::GET,
+            "/api/v1/correo/buzon",
+            &token,
+            None,
+            StatusCode::OK,
+        )
+        .await;
         assert!(buzon["direccion_externa"].is_null());
         let asunto = "prueba-correo-api-salida-simulada";
         let enviado = enviar(e, &token, &[&validado], asunto).await;
-        let detalle = exito(e, Method::GET, &format!("{MENSAJES}/{enviado}"), &token, None, StatusCode::OK).await;
+        let detalle = exito(
+            e,
+            Method::GET,
+            &format!("{MENSAJES}/{enviado}"),
+            &token,
+            None,
+            StatusCode::OK,
+        )
+        .await;
         assert_eq!(detalle["carpeta"], "enviados");
         assert_eq!(detalle["envio_externo"], "pendiente");
         let (destinos, estado, intentos, enviado_en): (String, String, i16, Option<DateTime<Utc>>) =
-            sqlx::query_as("SELECT destinatarios, CAST(estado AS CHAR), intentos, enviado_en \
-                            FROM correo_salida WHERE mensaje_id = ?")
-                .bind(enviado.parse::<u64>().expect("id"))
-                .fetch_one(&e.pool).await.expect("cola de salida");
-        assert_eq!(serde_json::from_str::<Value>(&destinos).expect("destinatarios"), json!([validado]));
-        assert_eq!((estado.as_str(), intentos, enviado_en), ("pendiente", 0, None));
+            sqlx::query_as(
+                "SELECT destinatarios, CAST(estado AS CHAR), intentos, enviado_en \
+                            FROM correo_salida WHERE mensaje_id = ?",
+            )
+            .bind(enviado.parse::<u64>().expect("id"))
+            .fetch_one(&e.pool)
+            .await
+            .expect("cola de salida");
+        assert_eq!(
+            serde_json::from_str::<Value>(&destinos).expect("destinatarios"),
+            json!([validado])
+        );
+        assert_eq!(
+            (estado.as_str(), intentos, enviado_en),
+            ("pendiente", 0, None)
+        );
 
-        let r = e.pedir(Method::POST, MENSAJES, Some(&token),
-            Some(mensaje(&[&e.externo("desconocido")], "prueba-correo-api-salida-rechazada"))).await;
-        problema(&r, StatusCode::UNPROCESSABLE_ENTITY, "validacion", Some("para"));
-        assert!(carpeta(e, &token, "enviados", "prueba-correo-api-salida-rechazada").await.is_empty());
-    }).await;
+        let r = e
+            .pedir(
+                Method::POST,
+                MENSAJES,
+                Some(&token),
+                Some(mensaje(
+                    &[&e.externo("desconocido")],
+                    "prueba-correo-api-salida-rechazada",
+                )),
+            )
+            .await;
+        problema(
+            &r,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "validacion",
+            Some("para"),
+        );
+        assert!(
+            carpeta(e, &token, "enviados", "prueba-correo-api-salida-rechazada")
+                .await
+                .is_empty()
+        );
+    })
+    .await;
 }
