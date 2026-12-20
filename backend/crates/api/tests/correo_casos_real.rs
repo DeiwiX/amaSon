@@ -248,7 +248,6 @@ async fn rf95_la_api_rechaza_crlf_en_las_cabeceras() {
 }
 
 #[tokio::test]
-#[ignore = "QA-50: la API acepta CRLF en los extremos de asunto o destinatario"]
 async fn rf95_la_api_rechaza_crlf_en_los_extremos_de_las_cabeceras() {
     // T-CORREO-A04
     probar(async |e| {
