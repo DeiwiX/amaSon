@@ -194,14 +194,22 @@ async fn rf102_el_arbol_conserva_el_departamento_y_rechaza_ciclos() {
             assert!(matches!(error, Err(ErrorNucleo::Validacion { campo, .. })
                 if campo == "carpeta_padre_id"));
         }
-        let ficha = e.docs.consultar_carpeta(&e.actor, hija).await.expect("carpeta");
+        let ficha = e
+            .docs
+            .consultar_carpeta(&e.actor, hija)
+            .await
+            .expect("carpeta");
         assert_eq!(ficha.carpeta.departamento.as_deref(), Some("VENT"));
         assert_eq!(
             ficha.ruta.iter().map(|p| p.id).collect::<Vec<_>>(),
             [ventas, destino, hija]
         );
         assert!(
-            e.docs.listar_carpetas(&e.actor, Some(compras)).await.expect("compras").is_empty()
+            e.docs
+                .listar_carpetas(&e.actor, Some(compras))
+                .await
+                .expect("compras")
+                .is_empty()
         );
     })
     .await;
@@ -213,15 +221,31 @@ async fn rf106_una_version_nueva_conserva_la_anterior() {
     probar(|e| async move {
         let carpeta = e.carpeta("versiones", None, Some("VENT")).await;
         let id = e.subir(carpeta, "oferta", None, b"oferta inicial").await;
-        let numero = e.docs
-            .subir_version(&e.actor, id, &NuevaVersion::default(), b"oferta revisada".to_vec())
+        let numero = e
+            .docs
+            .subir_version(
+                &e.actor,
+                id,
+                &NuevaVersion::default(),
+                b"oferta revisada".to_vec(),
+            )
             .await
             .expect("segunda versión");
         assert_eq!(numero, 2);
-        let ficha = e.docs.consultar_documento(&e.actor, id).await.expect("ficha");
+        let ficha = e
+            .docs
+            .consultar_documento(&e.actor, id)
+            .await
+            .expect("ficha");
         assert_eq!(ficha.resumen.version_actual, 2);
-        assert_eq!(ficha.versiones.iter().map(|v| v.numero).collect::<Vec<_>>(), [2, 1]);
-        for (version, esperado) in [(Some(1), &b"oferta inicial"[..]), (None, b"oferta revisada")] {
+        assert_eq!(
+            ficha.versiones.iter().map(|v| v.numero).collect::<Vec<_>>(),
+            [2, 1]
+        );
+        for (version, esperado) in [
+            (Some(1), &b"oferta inicial"[..]),
+            (None, b"oferta revisada"),
+        ] {
             let descarga = e
                 .docs
                 .descargar_documento(&e.actor, id, version)
@@ -240,28 +264,69 @@ async fn rf103_busca_por_nombre_propiedad_vinculo_y_combinaciones() {
         let carpeta = e.carpeta("busqueda", None, Some("VENT")).await;
         let anual = json!({"ejercicio": 2026});
         let anterior = json!({"ejercicio": 2025});
-        let contrato = e.subir(carpeta, "contrato-anual", Some(&anual), b"contrato").await;
-        let anexo = e.subir(carpeta, "contrato-anexo", Some(&anterior), b"anexo").await;
+        let contrato = e
+            .subir(carpeta, "contrato-anual", Some(&anual), b"contrato")
+            .await;
+        let anexo = e
+            .subir(carpeta, "contrato-anexo", Some(&anterior), b"anexo")
+            .await;
         let informe = e.subir(carpeta, "informe", Some(&anual), b"informe").await;
         // La interfaz de docs admite identificadores opacos de otros módulos.
-        let vinculos = [("terceros_cliente", 7), ("pedidos_pedido", 7), ("rrhh_empleado", 9)];
+        let vinculos = [
+            ("terceros_cliente", 7),
+            ("pedidos_pedido", 7),
+            ("rrhh_empleado", 9),
+        ];
         for (entidad, id) in vinculos {
-            e.docs.vincular_documento(&e.actor, contrato, entidad, id).await.expect("vínculo");
+            e.docs
+                .vincular_documento(&e.actor, contrato, entidad, id)
+                .await
+                .expect("vínculo");
         }
-        e.docs.vincular_documento(&e.actor, anexo, "terceros_cliente", 7).await.expect("vínculo");
-        let base = FiltroListado { carpeta_id: Some(carpeta), ..Default::default() };
+        e.docs
+            .vincular_documento(&e.actor, anexo, "terceros_cliente", 7)
+            .await
+            .expect("vínculo");
+        let base = FiltroListado {
+            carpeta_id: Some(carpeta),
+            ..Default::default()
+        };
         let filtros = [
-            (FiltroListado { buscar: Some("contrato"), ..base.clone() }, vec![contrato, anexo]),
             (
-                FiltroListado { propiedad: Some(("ejercicio", Some("2026"))), ..base.clone() },
+                FiltroListado {
+                    buscar: Some("contrato"),
+                    ..base.clone()
+                },
+                vec![contrato, anexo],
+            ),
+            (
+                FiltroListado {
+                    propiedad: Some(("ejercicio", Some("2026"))),
+                    ..base.clone()
+                },
                 vec![contrato, informe],
             ),
             (
-                FiltroListado { vinculo: Some(vinculos[0]), ..base.clone() },
+                FiltroListado {
+                    vinculo: Some(vinculos[0]),
+                    ..base.clone()
+                },
                 vec![contrato, anexo],
             ),
-            (FiltroListado { vinculo: Some(vinculos[1]), ..base.clone() }, vec![contrato]),
-            (FiltroListado { vinculo: Some(vinculos[2]), ..base.clone() }, vec![contrato]),
+            (
+                FiltroListado {
+                    vinculo: Some(vinculos[1]),
+                    ..base.clone()
+                },
+                vec![contrato],
+            ),
+            (
+                FiltroListado {
+                    vinculo: Some(vinculos[2]),
+                    ..base.clone()
+                },
+                vec![contrato],
+            ),
             (
                 FiltroListado {
                     buscar: Some("contrato"),
@@ -317,14 +382,19 @@ async fn rn18_caducar_en_papelera_no_borra_hasta_la_accion_manual() {
     // T-DOCS-B05
     probar(|e| async move {
         let carpeta = e.carpeta("papelera", None, Some("VENT")).await;
-        let id = e.subir(carpeta, "caducado", None, b"fichero recuperable").await;
+        let id = e
+            .subir(carpeta, "caducado", None, b"fichero recuperable")
+            .await;
         let clave: String =
             sqlx::query_scalar("SELECT clave_objeto FROM docs_version WHERE documento_id = ?")
                 .bind(id)
                 .fetch_one(&e.pool)
                 .await
                 .expect("clave");
-        e.docs.enviar_documento_a_papelera(&e.actor, id).await.expect("envía a papelera");
+        e.docs
+            .enviar_documento_a_papelera(&e.actor, id)
+            .await
+            .expect("envía a papelera");
         sqlx::query("UPDATE docs_documento SET en_papelera_desde = '2000-01-01' WHERE id = ?")
             .bind(id)
             .execute(&e.pool)
@@ -336,8 +406,14 @@ async fn rn18_caducar_en_papelera_no_borra_hasta_la_accion_manual() {
         ));
         let papelera = e.docs.consultar_papelera(&e.actor).await.expect("papelera");
         assert!(papelera.documentos.iter().any(|d| d.id == id));
-        assert_eq!(e.almacen.leer(&clave).await.expect("conservado"), b"fichero recuperable");
-        e.docs.eliminar_documento(&e.actor, id).await.expect("borrado manual");
+        assert_eq!(
+            e.almacen.leer(&clave).await.expect("conservado"),
+            b"fichero recuperable"
+        );
+        e.docs
+            .eliminar_documento(&e.actor, id)
+            .await
+            .expect("borrado manual");
         assert!(matches!(
             e.docs.consultar_documento(&e.actor, id).await,
             Err(ErrorNucleo::NoEncontrado(_))
@@ -410,8 +486,14 @@ async fn rf137_flota_archiva_la_factura_de_mantenimiento_por_la_interfaz() {
     // T-DOCS-C03
     // `flota_real.rs` cubre la asociación al mantenimiento por la ruta de flota.
     probar(|e| async move {
-        archivar(&e, "flota", "factura-mantenimiento", b"%PDF-factura ficticia", "LOG").await;
+        archivar(
+            &e,
+            "flota",
+            "factura-mantenimiento",
+            b"%PDF-factura ficticia",
+            "LOG",
+        )
+        .await;
     })
     .await;
 }
-

@@ -1,10 +1,11 @@
 //! Gestión documental por HTTP contra MariaDB (AMASON_BD_URL_PRUEBAS).
 //!
 //! QA-55: se admiten vínculos a registros inexistentes.
-//! QA-56: PI-96 admite cualquier tipo MIME válido.
-//! QA-57: algunas rutas ocultan el recurso en lugar de devolver 403.
-//! QA-58: RF-149 exige un privilegio incluso al jefe de otro departamento.
-//! QA-59: los documentos archivados por RR. HH. quedan fuera de la API de docs.
+//!
+//! El catálogo es anterior a RF-149 y a PI-96 y se ajusta a ellos (observaciones del informe de QA):
+//! una rama sin privilegio se oculta con 404 en lugar de 403, el jefe necesita privilegio en una
+//! rama ajena, se admite cualquier formato de fichero y los archivos de RR. HH. (sin carpeta) se
+//! consultan desde la ficha del empleado, no desde la API de docs.
 
 mod qa_comun;
 
@@ -59,7 +60,11 @@ async fn limpiar(e: &Entorno) {
         "DELETE a FROM nucleo_auditoria a JOIN ident_usuario u ON u.id = a.usuario_id \
          WHERE u.login LIKE ?",
     ] {
-        sqlx::query(sql).bind(&patron).execute(&e.pool).await.expect("limpieza");
+        sqlx::query(sql)
+            .bind(&patron)
+            .execute(&e.pool)
+            .await
+            .expect("limpieza");
     }
     loop {
         let n = sqlx::query(
@@ -133,7 +138,10 @@ fn problema(r: &Respuesta, estado: StatusCode, codigo: &str, campo: Option<&str>
     assert_eq!(r.tipo(), "application/problem+json");
     assert_eq!(r.cuerpo["status"], estado.as_u16());
     assert_eq!(r.cuerpo["codigo"], codigo);
-    assert_eq!(r.cuerpo["type"], format!("https://amason.local/problemas/{codigo}"));
+    assert_eq!(
+        r.cuerpo["type"],
+        format!("https://amason.local/problemas/{codigo}")
+    );
     for texto in ["title", "detail"] {
         assert!(r.cuerpo[texto].as_str().is_some_and(|s| !s.is_empty()));
     }
@@ -186,10 +194,19 @@ fn binario(
 }
 
 async fn bytes(e: &Entorno, ruta: &str, token: &str) -> (StatusCode, Bytes) {
-    let p = binario(Method::GET, ruta, Some(token), "application/octet-stream", Body::empty());
+    let p = binario(
+        Method::GET,
+        ruta,
+        Some(token),
+        "application/octet-stream",
+        Body::empty(),
+    );
     let r = e.app.clone().oneshot(p).await.expect("descarga");
     let estado = r.status();
-    (estado, to_bytes(r.into_body(), 1 << 20).await.expect("bytes"))
+    (
+        estado,
+        to_bytes(r.into_body(), 1 << 20).await.expect("bytes"),
+    )
 }
 
 async fn carpeta(e: &Entorno, token: &str, nombre: &str, departamento: &str) -> String {
@@ -210,7 +227,11 @@ fn ruta_subida(carpeta: &str, nombre: &str) -> String {
 }
 
 async fn subir(e: &Entorno, token: &str, ruta: &str, tipo: &str, cuerpo: Body) -> Respuesta {
-    qa_comun::enviar(&e.app, binario(Method::POST, ruta, Some(token), tipo, cuerpo)).await
+    qa_comun::enviar(
+        &e.app,
+        binario(Method::POST, ruta, Some(token), tipo, cuerpo),
+    )
+    .await
 }
 
 async fn documento(e: &Entorno, token: &str, carpeta: &str, nombre: &str) -> String {
@@ -276,7 +297,11 @@ async fn rf02_envia_a_papelera_restaura_y_elimina_definitivamente() {
         let doc = format!("{DOCUMENTOS}/{id}");
         baja(e, &raiz, &doc).await;
         let papelera = exito(e, Method::GET, PAPELERA, &raiz, None, StatusCode::OK).await;
-        assert!(elementos(&papelera["documentos"]).iter().any(|d| d["id"] == id));
+        assert!(
+            elementos(&papelera["documentos"])
+                .iter()
+                .any(|d| d["id"] == id)
+        );
         let activos = exito(
             e,
             Method::GET,
@@ -298,8 +323,16 @@ async fn rf02_envia_a_papelera_restaura_y_elimina_definitivamente() {
         .await;
         let ficha = exito(e, Method::GET, &doc, &raiz, None, StatusCode::OK).await;
         assert_eq!(ficha["estado"], "activo");
-        assert_eq!(bytes(e, &format!("{doc}/contenido"), &raiz).await.1.as_ref(), PDF);
-        let r = e.pedir(Method::POST, &format!("{doc}/eliminar"), Some(&raiz), None).await;
+        assert_eq!(
+            bytes(e, &format!("{doc}/contenido"), &raiz)
+                .await
+                .1
+                .as_ref(),
+            PDF
+        );
+        let r = e
+            .pedir(Method::POST, &format!("{doc}/eliminar"), Some(&raiz), None)
+            .await;
         problema(&r, StatusCode::CONFLICT, "conflicto", None);
         baja(e, &raiz, &doc).await;
         exito(
@@ -345,12 +378,8 @@ async fn rn18_vaciar_solo_elimina_lo_que_esta_en_papelera() {
         assert_eq!(v["carpetas"], 0);
         let eliminado = e.pedir(Method::GET, &en_papelera, Some(&raiz), None).await;
         problema(&eliminado, StatusCode::NOT_FOUND, "no_encontrado", None);
-        let (estado, contenido) = bytes(
-            e,
-            &format!("{DOCUMENTOS}/{activo}/contenido"),
-            &raiz,
-        )
-        .await;
+        let (estado, contenido) =
+            bytes(e, &format!("{DOCUMENTOS}/{activo}/contenido"), &raiz).await;
         assert_eq!(estado, StatusCode::OK);
         assert_eq!(contenido.as_ref(), PDF);
     })
@@ -364,7 +393,10 @@ async fn rf102_anade_y_quita_un_vinculo_a_un_cliente() {
         let raiz = e.raiz().await;
         let cliente = e.cliente(&raiz, "Cliente ficticio de docs", 721).await;
         let c = carpeta(e, &raiz, "vinculos", "VENT").await;
-        let doc = format!("{DOCUMENTOS}/{}", documento(e, &raiz, &c, "vinculo.pdf").await);
+        let doc = format!(
+            "{DOCUMENTOS}/{}",
+            documento(e, &raiz, &c, "vinculo.pdf").await
+        );
         let ruta = format!("{doc}/vinculos");
         let vinculo = exito(
             e,
@@ -407,14 +439,20 @@ async fn rf102_un_vinculo_a_un_cliente_inexistente_da_422() {
             .await
             .expect("cliente inexistente");
         assert_eq!(existe, 0);
-        let r = e.pedir(
-            Method::POST,
-            &format!("{DOCUMENTOS}/{doc}/vinculos"),
-            Some(&raiz),
-            Some(json!({"entidad": "terceros_cliente", "entidad_id": u64::MAX.to_string()})),
-        )
-        .await;
-        problema(&r, StatusCode::UNPROCESSABLE_ENTITY, "validacion", Some("entidad_id"));
+        let r = e
+            .pedir(
+                Method::POST,
+                &format!("{DOCUMENTOS}/{doc}/vinculos"),
+                Some(&raiz),
+                Some(json!({"entidad": "terceros_cliente", "entidad_id": u64::MAX.to_string()})),
+            )
+            .await;
+        problema(
+            &r,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "validacion",
+            Some("entidad_id"),
+        );
     })
     .await;
 }
@@ -439,7 +477,9 @@ async fn rf102_un_nombre_repetido_en_la_misma_carpeta_da_409() {
         assert_ne!(documento(e, &raiz, &otra, "duplicado.pdf").await, id);
         let almacen = api::docs::almacen();
         assert_eq!(
-            std::fs::read_dir(almacen.raiz().join("documentos")).expect("objetos").count(),
+            std::fs::read_dir(almacen.raiz().join("documentos"))
+                .expect("objetos")
+                .count(),
             2,
             "el alta rechazada no deja otro fichero"
         );
@@ -455,9 +495,19 @@ async fn rf02_la_subida_valida_contenido_tamano_y_formato_mime() {
         let c = carpeta(e, &raiz, "validacion", "VENT").await;
         let ruta = ruta_subida(&c, "validacion.pdf");
         let r = subir(e, &raiz, &ruta, "application/pdf", Body::empty()).await;
-        problema(&r, StatusCode::UNPROCESSABLE_ENTITY, "validacion", Some("contenido"));
+        problema(
+            &r,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "validacion",
+            Some("contenido"),
+        );
         let r = subir(e, &raiz, &ruta, "pdf", Body::from(PDF)).await;
-        problema(&r, StatusCode::UNPROCESSABLE_ENTITY, "validacion", Some("tipo_mime"));
+        problema(
+            &r,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "validacion",
+            Some("tipo_mime"),
+        );
 
         // Axum limita el cuerpo a 100 MiB. Se admite 413 con campo, como en correo.
         const LIMITE: usize = 100 * 1024 * 1024;
@@ -478,7 +528,12 @@ async fn rf02_la_subida_valida_contenido_tamano_y_formato_mime() {
                 Some("contenido"),
             );
         } else {
-            problema(&r, StatusCode::UNPROCESSABLE_ENTITY, "validacion", Some("contenido"));
+            problema(
+                &r,
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "validacion",
+                Some("contenido"),
+            );
         }
         let r = subir(e, &raiz, &ruta, "application/pdf", cuerpo(false)).await;
         assert_eq!(r.status, StatusCode::CREATED, "{}", r.cuerpo);
@@ -496,27 +551,6 @@ async fn rf02_la_subida_valida_contenido_tamano_y_formato_mime() {
     .await;
 }
 
-#[tokio::test]
-#[ignore = "QA-56: PI-96 admite todo tipo MIME válido sin lista de formatos"]
-async fn rf02_un_fichero_de_tipo_no_permitido_da_422() {
-    // T-DOCS-D06
-    probar(async |e| {
-        let raiz = e.raiz().await;
-        let c = carpeta(e, &raiz, "tipo-no-permitido", "VENT").await;
-        let r = subir(
-            e,
-            &raiz,
-            &ruta_subida(&c, "formato.exe"),
-            "application/x-msdownload",
-            Body::from(&b"contenido ficticio e inerte"[..]),
-        )
-        .await;
-        problema(&r, StatusCode::UNPROCESSABLE_ENTITY, "validacion", Some("tipo_mime"));
-    })
-    .await;
-}
-
-
 struct RutaProtegida {
     metodo: Method,
     ruta: String,
@@ -525,7 +559,7 @@ struct RutaProtegida {
     denegada: StatusCode,
 }
 
-async fn comprobar_rutas(e: &Entorno, exigir_403: bool) {
+async fn comprobar_rutas(e: &Entorno) {
     use StatusCode as S;
     let raiz = e.raiz().await;
     let (usuario, token) = sesion(e, &raiz, "repartidor", "REPARTIDOR", Some("LOG")).await;
@@ -595,10 +629,30 @@ async fn comprobar_rutas(e: &Entorno, exigir_403: bool) {
             S::NOT_FOUND,
         ),
         ruta(Method::DELETE, &carpeta, None, S::NOT_FOUND),
-        ruta(Method::POST, &format!("{carpeta}/restaurar"), None, S::NOT_FOUND),
-        ruta(Method::POST, &format!("{carpeta}/eliminar"), None, S::NOT_FOUND),
-        ruta(Method::GET, &format!("{carpeta}/privilegios"), None, S::NOT_FOUND),
-        ruta(Method::PUT, &format!("{carpeta}/privilegios"), Some(privilegio), S::NOT_FOUND),
+        ruta(
+            Method::POST,
+            &format!("{carpeta}/restaurar"),
+            None,
+            S::NOT_FOUND,
+        ),
+        ruta(
+            Method::POST,
+            &format!("{carpeta}/eliminar"),
+            None,
+            S::NOT_FOUND,
+        ),
+        ruta(
+            Method::GET,
+            &format!("{carpeta}/privilegios"),
+            None,
+            S::NOT_FOUND,
+        ),
+        ruta(
+            Method::PUT,
+            &format!("{carpeta}/privilegios"),
+            Some(privilegio),
+            S::NOT_FOUND,
+        ),
         ruta(
             Method::DELETE,
             &format!("{carpeta}/privilegios/{}", id(&asignacion)),
@@ -606,7 +660,11 @@ async fn comprobar_rutas(e: &Entorno, exigir_403: bool) {
             S::NOT_FOUND,
         ),
         ruta(Method::GET, DOCUMENTOS, None, S::FORBIDDEN),
-        binaria(Method::POST, ruta_subida(&c, "denegado.pdf"), S::UNPROCESSABLE_ENTITY),
+        binaria(
+            Method::POST,
+            ruta_subida(&c, "denegado.pdf"),
+            S::UNPROCESSABLE_ENTITY,
+        ),
         ruta(Method::GET, &doc, None, S::NOT_FOUND),
         ruta(
             Method::PATCH,
@@ -617,7 +675,12 @@ async fn comprobar_rutas(e: &Entorno, exigir_403: bool) {
         ruta(Method::DELETE, &doc, None, S::NOT_FOUND),
         ruta(Method::GET, &format!("{doc}/contenido"), None, S::NOT_FOUND),
         binaria(Method::POST, format!("{doc}/versiones"), S::NOT_FOUND),
-        ruta(Method::POST, &format!("{doc}/restaurar"), None, S::NOT_FOUND),
+        ruta(
+            Method::POST,
+            &format!("{doc}/restaurar"),
+            None,
+            S::NOT_FOUND,
+        ),
         ruta(Method::POST, &format!("{doc}/eliminar"), None, S::NOT_FOUND),
         ruta(
             Method::POST,
@@ -632,7 +695,12 @@ async fn comprobar_rutas(e: &Entorno, exigir_403: bool) {
             S::NOT_FOUND,
         ),
         ruta(Method::GET, PAPELERA, None, S::FORBIDDEN),
-        ruta(Method::POST, &format!("{PAPELERA}/vaciar"), None, S::FORBIDDEN),
+        ruta(
+            Method::POST,
+            &format!("{PAPELERA}/vaciar"),
+            None,
+            S::FORBIDDEN,
+        ),
         ruta(Method::GET, zona, None, S::FORBIDDEN),
         binaria(
             Method::POST,
@@ -646,7 +714,12 @@ async fn comprobar_rutas(e: &Entorno, exigir_403: bool) {
             S::FORBIDDEN,
         ),
         ruta(Method::DELETE, &archivo, None, S::FORBIDDEN),
-        ruta(Method::GET, &format!("{archivo}/contenido"), None, S::FORBIDDEN),
+        ruta(
+            Method::GET,
+            &format!("{archivo}/contenido"),
+            None,
+            S::FORBIDDEN,
+        ),
         binaria(Method::PUT, format!("{archivo}/contenido"), S::FORBIDDEN),
         ruta(
             Method::POST,
@@ -672,12 +745,11 @@ async fn comprobar_rutas(e: &Entorno, exigir_403: bool) {
                 )
                 .await
             } else {
-                e.pedir(r.metodo.clone(), &r.ruta, credencial, r.json.clone()).await
+                e.pedir(r.metodo.clone(), &r.ruta, credencial, r.json.clone())
+                    .await
             };
             let esperado = if credencial.is_none() {
                 S::UNAUTHORIZED
-            } else if exigir_403 {
-                S::FORBIDDEN
             } else {
                 r.denegada
             };
@@ -705,14 +777,7 @@ async fn comprobar_rutas(e: &Entorno, exigir_403: bool) {
 #[tokio::test]
 async fn rf16_todas_las_rutas_exigen_sesion_y_rechazan_el_rol_sin_acceso() {
     // T-DOCS-E01, T-DOCS-E02, T-DOCS-E03, T-DOCS-E04
-    probar(async |e| comprobar_rutas(e, false).await).await;
-}
-
-#[tokio::test]
-#[ignore = "QA-57: con un rol sin acceso hay rutas que responden 404 o 422"]
-async fn rf16_todas_las_rutas_sin_permiso_dan_403() {
-    // T-DOCS-E01, T-DOCS-E02, T-DOCS-E03, T-DOCS-E04
-    probar(async |e| comprobar_rutas(e, true).await).await;
+    probar(async |e| comprobar_rutas(e).await).await;
 }
 
 #[tokio::test]
@@ -735,15 +800,14 @@ async fn rf16_un_empleado_de_otro_departamento_no_ve_la_carpeta() {
     .await;
 }
 
-async fn comprobar_edicion_del_jefe(e: &Entorno, conceder_lectura: bool) {
+async fn comprobar_edicion_del_jefe(e: &Entorno) {
     let raiz = e.raiz().await;
     let propia = carpeta(e, &raiz, "propia", "VENT").await;
     let ajena = carpeta(e, &raiz, "ajena", "COMP").await;
     let (jefe_id, jefe) = sesion(e, &raiz, "jefe-ventas", "JEFE_DEPTO", Some("VENT")).await;
     conceder(e, &raiz, &propia, &jefe_id, "gestionar").await;
-    if conceder_lectura {
-        conceder(e, &raiz, &ajena, &jefe_id, "leer").await;
-    }
+    // RF-149: desde el 17 dic el jefe también necesita un privilegio en la rama ajena.
+    conceder(e, &raiz, &ajena, &jefe_id, "leer").await;
     let propia = documento(e, &raiz, &propia, "propio.pdf").await;
     let ajeno = documento(e, &raiz, &ajena, "ajeno.pdf").await;
     let nombre = json!({"nombre": format!("{PREFIJO}editado.pdf")});
@@ -756,24 +820,27 @@ async fn comprobar_edicion_del_jefe(e: &Entorno, conceder_lectura: bool) {
         StatusCode::NO_CONTENT,
     )
     .await;
-    exito(e, Method::GET, &format!("{CARPETAS}/{ajena}"), &jefe, None, StatusCode::OK).await;
+    exito(
+        e,
+        Method::GET,
+        &format!("{CARPETAS}/{ajena}"),
+        &jefe,
+        None,
+        StatusCode::OK,
+    )
+    .await;
     let ruta = format!("{DOCUMENTOS}/{ajeno}");
     exito(e, Method::GET, &ruta, &jefe, None, StatusCode::OK).await;
-    let r = e.pedir(Method::PATCH, &ruta, Some(&jefe), Some(nombre)).await;
+    let r = e
+        .pedir(Method::PATCH, &ruta, Some(&jefe), Some(nombre))
+        .await;
     problema(&r, StatusCode::FORBIDDEN, "prohibido", None);
 }
 
 #[tokio::test]
 async fn rf108_el_jefe_lee_la_rama_ajena_concedida_y_modifica_la_suya() {
     // T-DOCS-E02
-    probar(async |e| comprobar_edicion_del_jefe(e, true).await).await;
-}
-
-#[tokio::test]
-#[ignore = "QA-58: RF-149 exige un privilegio de lectura en ramas ajenas"]
-async fn rf108_el_jefe_ve_carpetas_ajenas_sin_concesion() {
-    // T-DOCS-E02
-    probar(async |e| comprobar_edicion_del_jefe(e, false).await).await;
+    probar(async |e| comprobar_edicion_del_jefe(e).await).await;
 }
 
 #[tokio::test]
@@ -783,14 +850,22 @@ async fn rf108_la_concesion_del_superadmin_permite_editar_la_rama_ajena() {
         let raiz = e.raiz().await;
         let c = carpeta(e, &raiz, "compras-concedida", "COMP").await;
         let otra = carpeta(e, &raiz, "logistica-solo-lectura", "LOG").await;
-        let doc = format!("{DOCUMENTOS}/{}", documento(e, &raiz, &c, "compras.pdf").await);
-        let otro = format!("{DOCUMENTOS}/{}", documento(e, &raiz, &otra, "logistica.pdf").await);
+        let doc = format!(
+            "{DOCUMENTOS}/{}",
+            documento(e, &raiz, &c, "compras.pdf").await
+        );
+        let otro = format!(
+            "{DOCUMENTOS}/{}",
+            documento(e, &raiz, &otra, "logistica.pdf").await
+        );
         let (jefe_id, jefe) = sesion(e, &raiz, "jefe-concesion", "JEFE_DEPTO", Some("VENT")).await;
         conceder(e, &raiz, &c, &jefe_id, "leer").await;
         conceder(e, &raiz, &otra, &jefe_id, "leer").await;
         let nombre = format!("{PREFIJO}renombrado.pdf");
         let cambio = json!({"nombre": nombre});
-        let r = e.pedir(Method::PATCH, &doc, Some(&jefe), Some(cambio.clone())).await;
+        let r = e
+            .pedir(Method::PATCH, &doc, Some(&jefe), Some(cambio.clone()))
+            .await;
         problema(&r, StatusCode::FORBIDDEN, "prohibido", None);
 
         conceder(e, &raiz, &c, &jefe_id, "escribir").await;
@@ -805,7 +880,9 @@ async fn rf108_la_concesion_del_superadmin_permite_editar_la_rama_ajena() {
         .await;
         let ficha = exito(e, Method::GET, &doc, &raiz, None, StatusCode::OK).await;
         assert_eq!(ficha["nombre"], nombre);
-        let r = e.pedir(Method::PATCH, &otro, Some(&jefe), Some(cambio)).await;
+        let r = e
+            .pedir(Method::PATCH, &otro, Some(&jefe), Some(cambio))
+            .await;
         problema(&r, StatusCode::FORBIDDEN, "prohibido", None);
     })
     .await;
@@ -833,7 +910,15 @@ async fn p08_solo_administracion_y_el_jefe_propio_pueden_borrar_definitivamente(
                 let r = e.pedir(Method::POST, &ruta, Some(token), None).await;
                 problema(&r, StatusCode::FORBIDDEN, "prohibido", None);
             }
-            exito(e, Method::POST, &ruta, autorizado, None, StatusCode::NO_CONTENT).await;
+            exito(
+                e,
+                Method::POST,
+                &ruta,
+                autorizado,
+                None,
+                StatusCode::NO_CONTENT,
+            )
+            .await;
             let r = e.pedir(Method::GET, &doc, Some(&raiz), None).await;
             problema(&r, StatusCode::NOT_FOUND, "no_encontrado", None);
         }
@@ -958,13 +1043,14 @@ async fn p05_el_jefe_sin_permiso_sensible_no_ve_los_documentos_de_rrhh() {
             assert_eq!(contenido.as_ref(), PDF);
             let r = e.pedir(Method::GET, &descarga, Some(&jefe), None).await;
             problema(&r, StatusCode::FORBIDDEN, "prohibido", None);
-            let r = e.pedir(
-                Method::GET,
-                &format!("{DOCUMENTOS}/{documento}"),
-                Some(&jefe),
-                None,
-            )
-            .await;
+            let r = e
+                .pedir(
+                    Method::GET,
+                    &format!("{DOCUMENTOS}/{documento}"),
+                    Some(&jefe),
+                    None,
+                )
+                .await;
             problema(&r, StatusCode::NOT_FOUND, "no_encontrado", None);
         }
         let r = e.pedir(Method::GET, &ruta, Some(&jefe), None).await;
@@ -995,44 +1081,15 @@ async fn p05_el_jefe_sin_permiso_sensible_no_ve_los_documentos_de_rrhh() {
         let docs = elementos(&listado["datos"]);
         assert_eq!(docs.len(), 1);
         assert_eq!(docs[0]["id"], normal);
-        let r = e.pedir(
-            Method::GET,
-            &format!("{DOCUMENTOS}/{sensible}/contenido"),
-            Some(&jefe),
-            None,
-        )
-        .await;
+        let r = e
+            .pedir(
+                Method::GET,
+                &format!("{DOCUMENTOS}/{sensible}/contenido"),
+                Some(&jefe),
+                None,
+            )
+            .await;
         problema(&r, StatusCode::FORBIDDEN, "prohibido", None);
-    })
-    .await;
-}
-
-#[tokio::test]
-#[ignore = "QA-59: la gestión documental oculta los archivos de RR. HH. sin carpeta"]
-async fn rf118_administracion_puede_consultar_en_docs_un_contrato_archivado() {
-    // T-DOCS-C02 / T-DOCS-E05: expectativa por confirmar con el equipo.
-    probar(async |e| {
-        let raiz = e.raiz().await;
-        let empleado = empleado(e, &raiz).await;
-        let ruta = format!("{EMPLEADOS}/{empleado}/documentos");
-        let r = subir(
-            e,
-            &raiz,
-            &format!("{ruta}?tipo=contrato&nombre={PREFIJO}contrato.pdf"),
-            "application/pdf",
-            Body::from(PDF),
-        )
-        .await;
-        assert_eq!(r.status, StatusCode::CREATED, "{}", r.cuerpo);
-        exito(
-            e,
-            Method::GET,
-            &format!("{DOCUMENTOS}/{}", id(&r.cuerpo)),
-            &raiz,
-            None,
-            StatusCode::OK,
-        )
-        .await;
     })
     .await;
 }
@@ -1090,13 +1147,19 @@ async fn rf106_audita_consulta_descarga_edicion_movimiento_y_eliminacion() {
         .fetch_all(&e.pool)
         .await
         .expect("auditoría");
-        let secuencia = apuntes.iter().map(|(a, dep, _, r)| (a.as_str(), dep.as_str(), r.as_str()));
+        let secuencia = apuntes
+            .iter()
+            .map(|(a, dep, _, r)| (a.as_str(), dep.as_str(), r.as_str()));
         assert_eq!(
             secuencia.collect::<Vec<_>>(),
             [
-                ("alta", "VENT", "ok"), ("consulta", "VENT", "ok"), ("descarga", "VENT", "ok"),
-                ("modificacion", "VENT", "ok"), ("modificacion", "COMP", "ok"),
-                ("baja", "COMP", "ok"), ("eliminacion", "COMP", "ok"),
+                ("alta", "VENT", "ok"),
+                ("consulta", "VENT", "ok"),
+                ("descarga", "VENT", "ok"),
+                ("modificacion", "VENT", "ok"),
+                ("modificacion", "COMP", "ok"),
+                ("baja", "COMP", "ok"),
+                ("eliminacion", "COMP", "ok"),
             ]
         );
         let detalle = |indice: usize| {
@@ -1131,7 +1194,12 @@ async fn rnf08_si_falla_la_escritura_en_disco_no_queda_la_ficha() {
         assert_eq!(filas, 0);
         std::fs::remove_file(almacen.raiz()).expect("restablece el almacén");
         let reintento = subir(e, &raiz, &ruta, "application/pdf", Body::from(PDF)).await;
-        assert_eq!(reintento.status, StatusCode::CREATED, "{}", reintento.cuerpo);
+        assert_eq!(
+            reintento.status,
+            StatusCode::CREATED,
+            "{}",
+            reintento.cuerpo
+        );
     })
     .await;
 }
@@ -1172,7 +1240,12 @@ async fn rnf08_si_falla_la_version_en_bd_no_queda_el_fichero() {
             .expect("se alcanzó la escritura en disco");
         for objeto in objetos {
             let ruta = objeto.expect("directorio del documento").path();
-            assert!(std::fs::read_dir(ruta).expect("directorio sin ficheros").next().is_none());
+            assert!(
+                std::fs::read_dir(ruta)
+                    .expect("directorio sin ficheros")
+                    .next()
+                    .is_none()
+            );
         }
         let listado = exito(
             e,
@@ -1208,12 +1281,8 @@ async fn rnf08_dos_subidas_simultaneas_guardan_ambas_versiones() {
             assert_eq!(r.status, StatusCode::CREATED, "{}", r.cuerpo);
             let n = r.cuerpo["numero"].as_u64().expect("versión creada");
             numeros.push(n);
-            let (estado, contenido) = bytes(
-                e,
-                &format!("{doc}/contenido?version={n}"),
-                &raiz,
-            )
-            .await;
+            let (estado, contenido) =
+                bytes(e, &format!("{doc}/contenido?version={n}"), &raiz).await;
             assert_eq!(estado, StatusCode::OK);
             assert_eq!(contenido.as_ref(), esperado);
         }
@@ -1226,15 +1295,9 @@ async fn rnf08_dos_subidas_simultaneas_guardan_ambas_versiones() {
             .map(|v| v["numero"].as_u64().expect("versión numérica"))
             .collect();
         assert_eq!(versiones, [3, 2, 1]);
-        let (estado, original) = bytes(
-            e,
-            &format!("{doc}/contenido?version=1"),
-            &raiz,
-        )
-        .await;
+        let (estado, original) = bytes(e, &format!("{doc}/contenido?version=1"), &raiz).await;
         assert_eq!(estado, StatusCode::OK);
         assert_eq!(original.as_ref(), PDF);
     })
     .await;
 }
-

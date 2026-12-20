@@ -52,7 +52,11 @@ async fn limpiar(pool: &MySqlPool, ruta: &Path) {
          WHERE u.login LIKE ?",
         "DELETE FROM ident_usuario WHERE login LIKE ?",
     ] {
-        sqlx::query(sql).bind(&patron).execute(pool).await.expect("limpieza");
+        sqlx::query(sql)
+            .bind(&patron)
+            .execute(pool)
+            .await
+            .expect("limpieza");
     }
     match std::fs::remove_dir_all(ruta) {
         Ok(()) => {}
@@ -71,12 +75,22 @@ fn origen() -> Origen<'static> {
 
 async fn sesion_aplicacion(ident: &ServicioIdent, login: &str) -> Sujeto {
     let ahora = Utc::now();
-    let sesion = ident.iniciar_sesion(login, CLAVE_INICIAL, origen(), ahora).await.expect("sesión");
-    let valida = ident.validar_sesion(&sesion.token, ahora).await.expect("sesión válida");
-    ident.cambiar_clave(&valida, CLAVE_INICIAL, CLAVE_NUEVA, ahora)
+    let sesion = ident
+        .iniciar_sesion(login, CLAVE_INICIAL, origen(), ahora)
+        .await
+        .expect("sesión");
+    let valida = ident
+        .validar_sesion(&sesion.token, ahora)
+        .await
+        .expect("sesión válida");
+    ident
+        .cambiar_clave(&valida, CLAVE_INICIAL, CLAVE_NUEVA, ahora)
         .await
         .expect("cambio de contraseña");
-    ident.cerrar_sesion(&sesion.token, ahora).await.expect("cierre de sesión");
+    ident
+        .cerrar_sesion(&sesion.token, ahora)
+        .await
+        .expect("cierre de sesión");
     valida.sujeto
 }
 
@@ -99,12 +113,18 @@ async fn conectar(
     let mut sesion = client::connect(Arc::new(client::Config::default()), direccion, Cliente)
         .await
         .expect("conexión SSH");
-    let auth = sesion.authenticate_password(login, clave).await.expect("autenticación");
+    let auth = sesion
+        .authenticate_password(login, clave)
+        .await
+        .expect("autenticación");
     if !auth.success() {
         return None;
     }
     let canal = sesion.channel_open_session().await.expect("canal");
-    canal.request_subsystem(true, "sftp").await.expect("subsistema");
+    canal
+        .request_subsystem(true, "sftp")
+        .await
+        .expect("subsistema");
     let sftp = SftpSession::new(canal.into_stream()).await.expect("SFTP");
     Some((sesion, sftp))
 }
@@ -136,7 +156,9 @@ where
     let mut registro = RegistroModulos::new();
     registro.registrar(ident::ModuloIdent).expect("ident");
     registro.registrar(docs::ModuloDocs).expect("docs");
-    let activos = registro.resolver(&["ident".into(), "docs".into()]).expect("módulos");
+    let activos = registro
+        .resolver(&["ident".into(), "docs".into()])
+        .expect("módulos");
     bd::migrar(&pool, &activos).await.expect("migra");
 
     let temporal = std::env::temp_dir().join(format!("{PREFIJO}{}", std::process::id()));
@@ -144,7 +166,9 @@ where
     std::fs::create_dir_all(&temporal).expect("directorio temporal");
     let clave = sftp::clave_del_servidor(&temporal.join("host")).expect("clave efímera");
     let almacen = Almacen::new(temporal.join("docs"));
-    let oyente = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("puerto");
+    let oyente = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("puerto");
     let direccion = oyente.local_addr().expect("dirección");
     let servidor = sftp::ServidorSftp::new(pool.clone(), almacen.clone());
     let tarea = tokio::spawn(servidor.servir(oyente, sftp::configuracion(clave)));
@@ -187,42 +211,52 @@ where
 impl Entorno {
     async fn usuario(&self, login: &str, rol: &str, departamento: &str) -> Sujeto {
         let ident = ServicioIdent::new(self.pool.clone());
-        ident.crear_usuario(
-            &self.root,
-            &NuevoUsuario {
-                login,
-                nombre_visible: "Usuario SFTP ficticio",
-                tipo: TipoUsuario::Interno,
-                rol,
-                departamento: Some(departamento),
-                clave_inicial: CLAVE_INICIAL,
-            },
-        )
-        .await
-        .expect("alta");
+        ident
+            .crear_usuario(
+                &self.root,
+                &NuevoUsuario {
+                    login,
+                    nombre_visible: "Usuario SFTP ficticio",
+                    tipo: TipoUsuario::Interno,
+                    rol,
+                    departamento: Some(departamento),
+                    clave_inicial: CLAVE_INICIAL,
+                },
+            )
+            .await
+            .expect("alta");
         sesion_aplicacion(&ident, login).await
     }
 
     async fn carpeta(&self, vendedor: &Sujeto) -> u64 {
-        let carpeta = self.docs.crear_carpeta(
-            &self.root,
-            &NuevaCarpeta { nombre: CARPETA, carpeta_padre_id: None, departamento: Some("VENT") },
-        )
-        .await
-        .expect("carpeta de ventas");
-        self.docs.asignar_privilegio(
-            &self.root,
-            carpeta,
-            NuevoDestinatario::Usuario(vendedor.usuario_id),
-            Nivel::Gestionar,
-        )
-        .await
-        .expect("privilegio personal de ventas");
+        let carpeta = self
+            .docs
+            .crear_carpeta(
+                &self.root,
+                &NuevaCarpeta {
+                    nombre: CARPETA,
+                    carpeta_padre_id: None,
+                    departamento: Some("VENT"),
+                },
+            )
+            .await
+            .expect("carpeta de ventas");
+        self.docs
+            .asignar_privilegio(
+                &self.root,
+                carpeta,
+                NuevoDestinatario::Usuario(vendedor.usuario_id),
+                Nivel::Gestionar,
+            )
+            .await
+            .expect("privilegio personal de ventas");
         carpeta
     }
 
     async fn entrar(&self, login: &str) -> (client::Handle<Cliente>, SftpSession) {
-        conectar(self.direccion, login, CLAVE_NUEVA).await.expect("acceso SFTP")
+        conectar(self.direccion, login, CLAVE_NUEVA)
+            .await
+            .expect("acceso SFTP")
     }
 }
 
@@ -232,7 +266,11 @@ async fn rf141_sftp_rechaza_la_contrasena_incorrecta() {
     // \`documentos_por_sftp\` también cubre la cuenta corporativa y el cambio inicial.
     probar(|e| async move {
         e.usuario(VENTAS, "VENTAS", "VENT").await;
-        assert!(conectar(e.direccion, VENTAS, "clave-ficticia-incorrecta").await.is_none());
+        assert!(
+            conectar(e.direccion, VENTAS, "clave-ficticia-incorrecta")
+                .await
+                .is_none()
+        );
         let (_ssh, sftp) = e.entrar(VENTAS).await;
         assert_eq!(sftp.canonicalize(".").await.expect("sesión operativa"), "/");
     })
@@ -252,22 +290,29 @@ async fn rf141_sftp_y_la_aplicacion_comparten_ficheros_y_versiones() {
         let segunda = b"%PDF-1.4 segunda copia \x00\x80";
 
         // ServicioDocs es el mismo punto de entrada que usan los handlers HTTP.
-        let doc = e.docs.subir_documento(
-            &vendedor,
-            &NuevoDocumento {
-                nombre: &nombre,
-                carpeta_id: c,
-                tipo_mime: Some("application/pdf"),
-                sensible: false,
-                propiedades: None,
-                comentario: None,
-            },
-            primera.to_vec(),
-        )
-        .await
-        .expect("subida desde la aplicación");
-        assert_eq!(sftp.read(ruta.as_str()).await.expect("descarga SFTP"), primera);
-        sftp.write(ruta.as_str(), segunda).await.expect("escritura SFTP");
+        let doc = e
+            .docs
+            .subir_documento(
+                &vendedor,
+                &NuevoDocumento {
+                    nombre: &nombre,
+                    carpeta_id: c,
+                    tipo_mime: Some("application/pdf"),
+                    sensible: false,
+                    propiedades: None,
+                    comentario: None,
+                },
+                primera.to_vec(),
+            )
+            .await
+            .expect("subida desde la aplicación");
+        assert_eq!(
+            sftp.read(ruta.as_str()).await.expect("descarga SFTP"),
+            primera
+        );
+        sftp.write(ruta.as_str(), segunda)
+            .await
+            .expect("escritura SFTP");
         let descarga = e
             .docs
             .descargar_documento(&vendedor, doc, None)
@@ -299,13 +344,21 @@ async fn rf141_sftp_respeta_los_privilegios_de_la_gestion_documental() {
         assert!(nombres(&v, "/VENT").await.iter().any(|n| n == CARPETA));
         assert!(nombres(&sftp, "/").await.iter().all(|n| n != "VENT"));
         assert!(sftp.read_dir(ruta.as_str()).await.is_err());
-        assert!(sftp.write(format!("{ruta}/{nombre}"), b"no autorizado").await.is_err());
+        assert!(
+            sftp.write(format!("{ruta}/{nombre}"), b"no autorizado")
+                .await
+                .is_err()
+        );
         assert!(matches!(
             e.docs.consultar_carpeta(&comprador, c).await,
             Err(ErrorNucleo::NoEncontrado(_))
         ));
         assert!(
-            e.docs.listar_carpetas(&comprador, None).await.expect("lista de docs").iter()
+            e.docs
+                .listar_carpetas(&comprador, None)
+                .await
+                .expect("lista de docs")
+                .iter()
                 .all(|carpeta| carpeta.id != c)
         );
         e.docs
@@ -340,12 +393,17 @@ async fn rf141_sftp_respeta_los_privilegios_de_la_gestion_documental() {
             )
             .await;
         assert!(matches!(escritura, Err(ErrorNucleo::Prohibido { .. })));
-        let listado = e.docs.listar_documentos(
-            &vendedor,
-            &FiltroListado { carpeta_id: Some(c), ..Default::default() },
-        )
-        .await
-        .expect("lista del vendedor");
+        let listado = e
+            .docs
+            .listar_documentos(
+                &vendedor,
+                &FiltroListado {
+                    carpeta_id: Some(c),
+                    ..Default::default()
+                },
+            )
+            .await
+            .expect("lista del vendedor");
         assert_eq!(listado.total, 0);
     })
     .await;
@@ -363,9 +421,16 @@ async fn rf106_sftp_deja_apuntes_en_la_auditoria_de_docs() {
         let renombrado = format!("{PREFIJO}auditado.txt");
         let destino = format!("/VENT/{CARPETA}/{renombrado}");
         sftp.write(ruta.as_str(), b"ejemplo").await.expect("alta");
-        assert_eq!(sftp.read(ruta.as_str()).await.expect("descarga"), b"ejemplo");
-        sftp.rename(ruta.as_str(), destino.as_str()).await.expect("modificación");
-        let doc = e.docs.documento_por_nombre(&vendedor, c, &renombrado)
+        assert_eq!(
+            sftp.read(ruta.as_str()).await.expect("descarga"),
+            b"ejemplo"
+        );
+        sftp.rename(ruta.as_str(), destino.as_str())
+            .await
+            .expect("modificación");
+        let doc = e
+            .docs
+            .documento_por_nombre(&vendedor, c, &renombrado)
             .await
             .expect("resuelve documento")
             .expect("documento renombrado");
@@ -410,19 +475,34 @@ async fn rf141_sftp_confina_las_rutas_a_su_raiz_virtual() {
         let nombre = format!("{PREFIJO}normal.txt");
         let normal = format!("{padre}/{nombre}");
         let enlace = format!("{padre}/{PREFIJO}enlace.txt");
-        sftp.write(normal.as_str(), b"fichero interno").await.expect("subida de control");
+        sftp.write(normal.as_str(), b"fichero interno")
+            .await
+            .expect("subida de control");
 
-        assert_eq!(sftp.canonicalize("/../../..").await.expect("raíz virtual"), "/");
+        assert_eq!(
+            sftp.canonicalize("/../../..").await.expect("raíz virtual"),
+            "/"
+        );
         let desde_arriba = format!("/../../VENT/{CARPETA}/{nombre}");
-        assert_eq!(sftp.read(desde_arriba).await.expect("lectura confinada"), b"fichero interno");
+        assert_eq!(
+            sftp.read(desde_arriba).await.expect("lectura confinada"),
+            b"fichero interno"
+        );
 
         let exterior = format!("/../../{PREFIJO}fuera.txt");
         assert!(sftp.read(exterior.as_str()).await.is_err());
-        assert!(sftp.write(exterior.as_str(), b"intento fuera de la raíz").await.is_err());
-        assert!(sftp.symlink(enlace.as_str(), exterior.as_str()).await.is_err());
+        assert!(
+            sftp.write(exterior.as_str(), b"intento fuera de la raiz")
+                .await
+                .is_err()
+        );
+        assert!(
+            sftp.symlink(enlace.as_str(), exterior.as_str())
+                .await
+                .is_err()
+        );
         assert!(sftp.read_link(enlace.as_str()).await.is_err());
         assert_eq!(nombres(&sftp, &padre).await, [nombre]);
     })
     .await;
 }
-

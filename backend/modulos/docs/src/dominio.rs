@@ -2,8 +2,6 @@
 //!
 //! Aquí no hay base de datos ni HTTP, para que las reglas se prueben con pruebas unitarias
 //! rápidas. Los errores se devuelven como `nucleo::ErrorNucleo`.
-//! QA-54: los nombres reservados de Windows se admiten.
-//! QA-60: los caracteres de control en los extremos se recortan antes de validar.
 
 use chrono::{DateTime, Duration, Utc};
 use nucleo::{ErrorNucleo, Resultado};
@@ -219,6 +217,8 @@ pub fn plazo_vencido(en_papelera_desde: DateTime<Utc>, dias: i64, ahora: DateTim
 
 #[cfg(test)]
 mod pruebas {
+    //! QA-54: se admiten los nombres reservados de Windows.
+    //! QA-56: los caracteres de control en los extremos se recortan antes de validar.
     use super::*;
     use serde_json::json;
 
@@ -255,13 +255,18 @@ mod pruebas {
     }
 
     #[test]
-    #[ignore = "QA-60: se admiten controles en los extremos después de recortarlos"]
+    #[ignore = "QA-56: se admiten controles en los extremos después de recortarlos"]
     fn rf102_rechaza_controles_en_los_extremos_del_nombre() {
         // T-DOCS-A01
-        let admitidos: Vec<_> = ["\ncontrato.pdf", "contrato.pdf\r\n", "\tFacturas", "Facturas\t"]
-            .into_iter()
-            .filter(|nombre| nombre_carpeta(nombre).is_ok() || nombre_documento(nombre).is_ok())
-            .collect();
+        let admitidos: Vec<_> = [
+            "\ncontrato.pdf",
+            "contrato.pdf\r\n",
+            "\tFacturas",
+            "Facturas\t",
+        ]
+        .into_iter()
+        .filter(|nombre| nombre_carpeta(nombre).is_ok() || nombre_documento(nombre).is_ok())
+        .collect();
         assert!(admitidos.is_empty(), "controles admitidos: {admitidos:?}");
     }
 

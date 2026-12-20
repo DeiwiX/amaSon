@@ -136,21 +136,16 @@ Entorno: MariaDB 10.11 local (en CI se usa `mariadb:lts`), Rust estable, Node 22
 | QA-47 | Media | **Corregido:** el borrado definitivo convierte el error 1451 en un 409 que indica que el punto tiene historial de paquetes y debe quedarse de baja. Era: Puntos: eliminar un punto dado de baja que tiene paquetes en su historial (órdenes de `envios` con `punto_destino_id`) da 500. `eliminar_punto` solo mira que esté de baja; el `DELETE` choca con la clave ajena `fk_envios_orden_punto_destino_id` (RESTRICT) y el error de la base de datos sale como «error interno». Debe ser 409 explicando que el punto tiene paquetes y que basta con dejarlo de baja (la ficha sí se conserva). | RF-58, PI-98, RNF-08 | `T-PUN-A01` · `pi98_eliminar_un_punto_con_paquetes_da_409` (`puntos_casos_real.rs`) |
 | QA-48 | Media | **Corregido:** el alta, la edición de la ficha y la vinculación de cuenta traducen las colisiones de los índices únicos de documento fiscal, solicitud y cuenta al mismo 409 que la comprobación previa. Era: Puntos: dos altas a la vez con el mismo documento fiscal (dos solicitudes distintas) dan 201 y 500. `repo::duplicado` comprueba sin bloquear, las dos pasan y la segunda choca con el índice único `uk_puntos_punto_documento_fiscal`. Debe ser 409 («ya existe un punto con ese documento fiscal»), como cuando no van a la vez. Lo mismo puede pasar con la cuenta vinculada (`uk_puntos_punto_usuario_id`). | RN-13, PI-98 | `T-PUN-A02` · `rn13_dos_altas_simultaneas_con_el_mismo_documento_dan_409` (`puntos_casos_real.rs`) |
 | QA-49 | Baja | **Corregido:** la búsqueda pública compara la localidad y el filtro en minúsculas, sin tildes ni diéresis en las vocales y conservando la eñe. Era: Puntos: la consulta pública de puntos disponibles (`GET /puntos/disponibles?localidad=`) distingue tildes: «malaga» o «MALAGA» no encuentran los puntos de «Málaga». El filtro se hace en Rust con `to_lowercase().contains()`, mientras que la búsqueda del listado interno va por SQL con `utf8mb4_spanish_ci` y sí las ignora. | RF-63, RNF-01 | `T-PUN-B02` · `rf63_la_busqueda_por_localidad_no_distingue_tildes` (`puntos_casos_real.rs`) |
-
 | QA-54 | Baja | Docs: la validación admite nombres reservados de Windows como `CON`, `LPT1` y `con.txt` tanto para carpetas como para documentos. El nombre visible puede fallar al guardarse en un equipo Windows. | RF-102 | `T-DOCS-A01` · `rf102_rechaza_nombres_reservados_de_windows` (`docs/src/dominio.rs`) |
 | QA-55 | Media | Docs: al vincular un documento a un cliente inexistente, la API devuelve 201. La entidad y el identificador no nulo se validan, pero falta comprobar la existencia del registro por la interfaz del módulo propietario. El catálogo pide 422 en `entidad_id`. | RF-102 | `T-DOCS-D04` · `rf102_un_vinculo_a_un_cliente_inexistente_da_422` (`docs_casos_real.rs`) |
-| QA-56 | Media | Docs: el catálogo pide un 422 con campo para un tipo no permitido. La API solo valida la sintaxis de MIME y admite cualquier formato según PI-96. Hace falta confirmar si el catálogo debe incorporar esa decisión o si se quiere definir una lista de formatos. | RF-02, PI-96 | `T-DOCS-D06` · `rf02_un_fichero_de_tipo_no_permitido_da_422` (`docs_casos_real.rs`) |
-| QA-57 | Baja | Docs: el catálogo transversal pide 403 en todas las rutas para un rol sin permiso. RF-149 oculta las ramas y sus documentos con 404. Las subidas y las altas de subcarpetas con una carpeta oculta devuelven 422 en el campo que la identifica. Confirmar qué códigos debe exigir el catálogo cuando la rama está oculta. | RF-16, RF-149, RNF-05 | `T-DOCS-E01–E04` · `rf16_todas_las_rutas_sin_permiso_dan_403` (`docs_casos_real.rs`) |
-| QA-58 | Baja | Docs: E02 espera que el jefe consulte todas las carpetas sin concesión. Desde la decisión de RF-149 del 17 dic, también el jefe necesita un privilegio en una rama ajena. La prueba activa verifica la lectura de la rama concedida y la escritura en la propia. | RF-108, RN-24, P-03, RF-149 | `T-DOCS-E02` · `rf108_el_jefe_ve_carpetas_ajenas_sin_concesion` (`docs_casos_real.rs`) |
-| QA-59 | Baja | Docs: los contratos y nóminas que archiva RR. HH. quedan sin carpeta. La gestión documental responde 404 incluso a administración, que sí puede leerlos desde la ficha del empleado. La interfaz documenta esta separación. Confirmar si C02 espera también acceso desde la gestión documental central. | RF-118, P-05 | `T-DOCS-C02`, `T-DOCS-E05` · `rf118_administracion_puede_consultar_en_docs_un_contrato_archivado` (`docs_casos_real.rs`) |
-| QA-60 | Baja | Docs: `dominio::nombre` recorta los extremos antes de validar. Por eso admite tabuladores y saltos de línea al principio o al final de nombres de carpeta y documento, aunque el catálogo exige rechazarlos. | RF-102 | `T-DOCS-A01` · `rf102_rechaza_controles_en_los_extremos_del_nombre` (`docs/src/dominio.rs`) |
+| QA-56 | Baja | Docs: `dominio::nombre` recorta los extremos antes de validar. Por eso admite tabuladores y saltos de línea al principio o al final de nombres de carpeta y documento, aunque el catálogo exige rechazarlos. | RF-102 | `T-DOCS-A01` · `rf102_rechaza_controles_en_los_extremos_del_nombre` (`docs/src/dominio.rs`) |
 
 **Cómo reproducirlos:**
 - **Backend:** con `AMASON_BD_URL_PRUEBAS` definida, desde `backend/`, ejecuta
   `cargo test -p api --test qa_defectos_real -- --ignored`.
-- **QA-54 y QA-60:** desde `backend/`, ejecuta
+- **QA-54 y QA-56:** desde `backend/`, ejecuta
   `cargo test -p docs --lib rf102_rechaza -- --ignored`.
-- **QA-55 a QA-59:** con `AMASON_BD_URL_PRUEBAS` definida, desde `backend/`, ejecuta
+- **QA-55:** con `AMASON_BD_URL_PRUEBAS` definida, desde `backend/`, ejecuta
   `cargo test -p api --test docs_casos_real -- --ignored`.
 - **QA-09** (corregido): `npx ng test --watch=false` desde `frontend/`.
 - **QA-38** (sin base de datos): desde `backend/`,
@@ -185,6 +180,14 @@ como regresión.
 - **El administrador recibe 409 al dar altas hasta cambiar su contraseña inicial.** Es lo
   esperado (PI-69), pero el mensaje «conflicto: antes de continuar…» se ve sin contexto en una
   herramienta o script.
+- **El catálogo de docs es anterior a RF-149 y a PI-96.** Sin privilegio en una rama, la API
+  responde 404 (la rama no existe para quien no la ve) y, al subir o crear una subcarpeta en ella,
+  422 en el campo de la carpeta, no 403. El jefe también necesita un privilegio en una rama ajena
+  (P-16 sustituida el 17 dic 2026), y se admite cualquier formato de fichero (PI-96). Las pruebas
+  siguen las reglas vigentes (T-DOCS-D06, T-DOCS-E01 a T-DOCS-E04).
+- **Los archivos de RR. HH. no salen en la API de docs.** Los contratos y nóminas se guardan sin
+  carpeta y se consultan desde la ficha del empleado, como los adjuntos del correo (T-DOCS-C02,
+  T-DOCS-E05).
 
 ## 6. Rendimiento (RNF-03, RNF-04)
 
