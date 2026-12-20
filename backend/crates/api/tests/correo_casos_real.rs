@@ -1,12 +1,12 @@
 //! Casos de correo sobre la API y los servidores SMTP e IMAP reales (MariaDB de pruebas).
+//! T-CORREO-C03: rf93_el_adjunto_es_un_documento_versionado_de_docs (correo/tests/casos_real.rs).
 //! T-CORREO-D06: qa02_limita_la_entrada_publica_de_correo y
 //! qa03_la_entrada_no_revela_si_un_correo_es_de_un_trabajador (qa_defectos_real.rs).
 //! T-CORREO-E04: administracion_envia_desde_su_programa_de_correo (correo_smtp_programa_real.rs).
 //! T-CORREO-G01: el_correo_interno_de_la_aplicacion_viaja_por_smtp (correo_entrega_smtp_real.rs).
 //! T-CORREO-G02 y carpetas de G03: adjuntos_de_fuera_y_lectura_por_pop3_e_imap
 //! (correo_pop3imap_real.rs).
-//! QA-50: CRLF en los extremos. QA-53: la API de docs oculta el adjunto.
-//! QA-54: el exceso de tamaño da 413. QA-55: se admiten .exe y .js.
+//! QA-50: CRLF en los extremos. QA-53: se admiten .exe y .js.
 
 mod qa_comun;
 
@@ -595,8 +595,7 @@ async fn rf96_admite_trabajadores_y_colaboradores_validados() {
 }
 
 #[tokio::test]
-#[ignore = "QA-54: un adjunto individual demasiado grande se rechaza con 413"]
-async fn pi88_un_adjunto_mayor_que_el_maximo_da_422_con_campo() {
+async fn pi88_un_adjunto_mayor_que_el_maximo_da_413_con_campo() {
     // T-CORREO-D07
     probar(async |e| {
         let raiz = e.raiz().await;
@@ -612,8 +611,8 @@ async fn pi88_un_adjunto_mayor_que_el_maximo_da_422_con_campo() {
         .await;
         problema(
             &r,
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "validacion",
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "demasiado_grande",
             Some("adjunto"),
         );
     })
@@ -621,7 +620,7 @@ async fn pi88_un_adjunto_mayor_que_el_maximo_da_422_con_campo() {
 }
 
 #[tokio::test]
-#[ignore = "QA-55: los adjuntos .exe y .js se aceptan"]
+#[ignore = "QA-53: los adjuntos .exe y .js se aceptan"]
 async fn pi88_los_adjuntos_ejecutables_y_scripts_dan_422_con_campo() {
     // T-CORREO-D07
     probar(async |e| {
@@ -739,39 +738,6 @@ async fn pi114_el_correo_de_un_punto_dado_de_alta_llega_al_buzon() {
         assert_eq!(entrada.len(), 1);
         assert_eq!(entrada[0]["de"]["correo"], email);
         assert!(carpeta(e, &raiz, "entrada", asunto).await.is_empty());
-    })
-    .await;
-}
-
-#[tokio::test]
-#[ignore = "QA-53: la API HTTP de docs devuelve 404 para el documento adjunto sin carpeta"]
-async fn rf93_el_documento_adjunto_existe_en_la_api_de_docs() {
-    // T-CORREO-C03
-    probar(async |e| {
-        let raiz = e.raiz().await;
-        let borrador = borrador(e, &raiz).await;
-        let nombre = "prueba-correo-api-documento.txt";
-        let r = adjuntar(
-            e,
-            Some(&raiz),
-            &borrador,
-            nombre,
-            Body::from("Contenido ficticio"),
-        )
-        .await;
-        assert_eq!(r.status, StatusCode::CREATED, "{}", r.cuerpo);
-        let documento = id(&r.cuerpo);
-        let ficha = exito(
-            e,
-            Method::GET,
-            &format!("/api/v1/docs/documentos/{documento}"),
-            &raiz,
-            None,
-            StatusCode::OK,
-        )
-        .await;
-        assert_eq!(id(&ficha), documento);
-        assert_eq!(ficha["nombre"], nombre);
     })
     .await;
 }

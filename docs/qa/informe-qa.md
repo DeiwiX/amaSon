@@ -139,9 +139,7 @@ Entorno: MariaDB 10.11 local (en CI se usa `mariadb:lts`), Rust estable, Node 22
 | QA-50 | Baja | Correo: `dominio::asunto` y `dominio::direccion` aplican `trim()` antes de validar. Un CRLF al principio o al final de la cabecera se recorta y se admite. El catálogo exige un error de dominio y un 422 con el campo por HTTP. | RF-95, T-CORREO-A04 | `rf95_rechaza_crlf_en_los_extremos_de_una_cabecera` (`correo/src/dominio.rs`) y `rf95_la_api_rechaza_crlf_en_los_extremos_de_las_cabeceras` (`correo_casos_real.rs`) |
 | QA-51 | Media | Correo: al restaurar un mensaje archivado o enviado a spam, la aplicación lo devuelve a entrada si era entrante y a enviados si era saliente. `ServicioCorreo::mover` decide por el tipo de mensaje y el catálogo pide la carpeta que ocupaba antes de ir a papelera. | RF-93, RNF-08 | `T-CORREO-B03` · `rnf08_restaura_un_correo_a_su_carpeta_original` (`correo/tests/casos_real.rs`) |
 | QA-52 | Media | Correo: un remitente con cuenta de cliente del portal entra por la rama de remitentes sin validar y crea una solicitud. La recepción consulta si la dirección es de un trabajador o colaborador validado y no distingue la cuenta del portal en esa rama. | RN-21 | `T-CORREO-C05` · `rn21_el_correo_de_un_cliente_del_portal_no_abre_solicitud` (`correo/tests/casos_real.rs`) |
-| QA-53 | Baja | Correo y docs: la interfaz de docs devuelve la ficha y el contenido del adjunto, pero la consulta HTTP `GET /api/v1/docs/documentos/{id}` da 404 incluso al superadministrador. Docs excluye deliberadamente los documentos sin carpeta, que se consultan desde el módulo propietario. El catálogo pide comprobar la ficha en la API HTTP de docs. | RF-93, ADR-0004 | `T-CORREO-C03` · `rf93_el_documento_adjunto_existe_en_la_api_de_docs` (`correo_casos_real.rs`) |
-| QA-54 | Baja | Correo: un adjunto individual que supera 25 MiB llega al límite de cuerpo de Axum y la ruta devuelve 413 con `campo: adjunto`. El catálogo espera 422 con `campo`. | RF-93, PI-88, ADR-0010 | `T-CORREO-D07` · `pi88_un_adjunto_mayor_que_el_maximo_da_422_con_campo` (`correo_casos_real.rs`) |
-| QA-55 | Media | Correo: la ruta de adjuntos acepta ficheros con extensiones `.exe` y `.js`. Valida tamaño y nombre y delega el almacenamiento en docs, que admite todos los formatos. El catálogo exige 422 con el campo afectado. | RF-93, PI-88 | `T-CORREO-D07` · `pi88_los_adjuntos_ejecutables_y_scripts_dan_422_con_campo` (`correo_casos_real.rs`) |
+| QA-53 | Media | Correo: la ruta de adjuntos acepta ficheros con extensiones `.exe` y `.js`. Valida tamaño y nombre y delega el almacenamiento en docs, que admite todos los formatos. El catálogo exige 422 con el campo afectado. | RF-93, PI-88 | `T-CORREO-D07` · `pi88_los_adjuntos_ejecutables_y_scripts_dan_422_con_campo` (`correo_casos_real.rs`) |
 
 **Cómo reproducirlos:**
 - **Backend:** con `AMASON_BD_URL_PRUEBAS` definida, desde `backend/`, ejecuta
@@ -168,6 +166,11 @@ como regresión.
 - **Un correo de fuera a una dirección que no existe responde 202 y abre una solicitud.** Así no
   revela qué direcciones existen, lo cual es coherente con QA-03. Hay que confirmar con el Product
   Owner que es lo deseado (RF-98).
+- **Docs no enseña por su API los adjuntos del correo.** `GET /api/v1/docs/documentos/{id}` da 404
+  a los documentos sin carpeta a propósito: los consulta el módulo que los tiene (correo). El
+  adjunto sí existe y se lee por la interfaz de docs (T-CORREO-C03). Decisión de Carlos, 20 dic 2026.
+- **Un adjunto demasiado grande da 413, no 422.** Es el código HTTP de un cuerpo demasiado grande y
+  lleva `campo: adjunto`; se da por bueno (T-CORREO-D07). Decisión de Carlos, 20 dic 2026.
 - **`DELETE /api/v1/ident/sesion` sin sesión devuelve 204.** Es intencionado y está documentado:
   cerrar sesión no falla si ya estaba cerrada.
 - **Protección CSRF.** ADR-0009 pide «protección CSRF». Hoy se apoya en `SameSite=Strict`, cuerpos
