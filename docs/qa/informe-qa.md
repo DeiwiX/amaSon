@@ -139,7 +139,6 @@ Entorno: MariaDB 10.11 local (en CI se usa `mariadb:lts`), Rust estable, Node 22
 | QA-50 | Baja | **Corregido:** `asunto` y `direccion` solo recortan espacios; un salto de línea o cualquier carácter de control se rechaza también en los extremos (422 con su campo). Era: Correo: `dominio::asunto` y `dominio::direccion` aplican `trim()` antes de validar. Un CRLF al principio o al final de la cabecera se recorta y se admite. El catálogo exige un error de dominio y un 422 con el campo por HTTP. | RF-95, T-CORREO-A04 | `rf95_rechaza_crlf_en_los_extremos_de_una_cabecera` (`correo/src/dominio.rs`) y `rf95_la_api_rechaza_crlf_en_los_extremos_de_las_cabeceras` (`correo_casos_real.rs`) |
 | QA-51 | Media | **Corregido:** al ir a la papelera la copia guarda su carpeta en `carpeta_anterior` (migración nueva, [PROPUESTA]) y al restaurarla vuelve a ella si le corresponde por su sentido; lo que ya estaba en la papelera se restaura como antes. Era: Correo: al restaurar un mensaje archivado o enviado a spam, la aplicación lo devuelve a entrada si era entrante y a enviados si era saliente. `ServicioCorreo::mover` decide por el tipo de mensaje y el catálogo pide la carpeta que ocupaba antes de ir a papelera. | RF-93, RNF-08 | `T-CORREO-B03` · `rnf08_restaura_un_correo_a_su_carpeta_original` (`correo/tests/casos_real.rs`) |
 | QA-52 | Media | **Corregido:** si el remitente no es colaborador y su dirección es la de una cuenta de cliente del portal, el correo se descarta con un apunte en la auditoría (`cliente_del_portal`) y no abre solicitud. Era: Correo: un remitente con cuenta de cliente del portal entra por la rama de remitentes sin validar y crea una solicitud. La recepción consulta si la dirección es de un trabajador o colaborador validado y no distingue la cuenta del portal en esa rama. | RN-21 | `T-CORREO-C05` · `rn21_el_correo_de_un_cliente_del_portal_no_abre_solicitud` (`correo/tests/casos_real.rs`) |
-| QA-53 | Media | Correo: la ruta de adjuntos acepta ficheros con extensiones `.exe` y `.js`. Valida tamaño y nombre y delega el almacenamiento en docs, que admite todos los formatos. El catálogo exige 422 con el campo afectado. | RF-93, PI-88 | `T-CORREO-D07` · `pi88_los_adjuntos_ejecutables_y_scripts_dan_422_con_campo` (`correo_casos_real.rs`) |
 
 **Cómo reproducirlos:**
 - **Backend:** con `AMASON_BD_URL_PRUEBAS` definida, desde `backend/`, ejecuta
@@ -158,6 +157,9 @@ como regresión.
 
 ## 5. Observaciones (no son defectos)
 
+- **Adjuntos `.exe` y `.js` en el correo (antes QA-53).** Se admiten: PI-96 acepta todos los
+  formatos y PI-88 no prohíbe ejecutables. Lo decidió Carlos el 20 dic 2026; la prueba
+  `pi96_los_adjuntos_ejecutables_y_scripts_se_admiten` lo comprueba.
 - **Los textos de Logística salen de `logistica.textos.ts`, no de `/contenidos`.** Pasa igual en todas
   las pantallas y está marcado [PROVISIONAL · RF-139] hasta que se conecten a `/contenidos`. No se
   apunta como defecto del bloque de envíos (T-ENV-H09).

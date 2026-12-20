@@ -6,7 +6,8 @@
 //! T-CORREO-G01: el_correo_interno_de_la_aplicacion_viaja_por_smtp (correo_entrega_smtp_real.rs).
 //! T-CORREO-G02 y carpetas de G03: adjuntos_de_fuera_y_lectura_por_pop3_e_imap
 //! (correo_pop3imap_real.rs).
-//! QA-50: CRLF en los extremos. QA-53: se admiten .exe y .js.
+//! QA-50: CRLF en los extremos (corregido). Los adjuntos .exe y .js se admiten: PI-96 acepta
+//! todos los formatos (antes QA-53, ahora observación por decisión de Carlos, 20 dic 2026).
 
 mod qa_comun;
 
@@ -619,13 +620,11 @@ async fn pi88_un_adjunto_mayor_que_el_maximo_da_413_con_campo() {
 }
 
 #[tokio::test]
-#[ignore = "QA-53: los adjuntos .exe y .js se aceptan"]
-async fn pi88_los_adjuntos_ejecutables_y_scripts_dan_422_con_campo() {
-    // T-CORREO-D07
+async fn pi96_los_adjuntos_ejecutables_y_scripts_se_admiten() {
+    // T-CORREO-D07: el catálogo pedía 422, pero PI-96 admite todos los formatos (observación).
     probar(async |e| {
         let raiz = e.raiz().await;
         let borrador = borrador(e, &raiz).await;
-        let mut respuestas = Vec::new();
         for nombre in [
             "prueba-correo-api-inerte.exe",
             "prueba-correo-api-inerte.js",
@@ -638,20 +637,7 @@ async fn pi88_los_adjuntos_ejecutables_y_scripts_dan_422_con_campo() {
                 Body::from("Texto de prueba sin código"),
             )
             .await;
-            respuestas.push((nombre, r));
-        }
-        for (nombre, r) in respuestas {
-            assert_eq!(
-                r.status,
-                StatusCode::UNPROCESSABLE_ENTITY,
-                "{nombre}: {}",
-                r.cuerpo
-            );
-            problema(&r, StatusCode::UNPROCESSABLE_ENTITY, "validacion", None);
-            assert!(
-                r.cuerpo["campo"].as_str().is_some_and(|c| !c.is_empty()),
-                "{nombre}"
-            );
+            assert!(r.status.is_success(), "{nombre}: {} {}", r.status, r.cuerpo);
         }
     })
     .await;
