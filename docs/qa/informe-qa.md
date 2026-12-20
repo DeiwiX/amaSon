@@ -136,6 +136,8 @@ Entorno: MariaDB 10.11 local (en CI se usa `mariadb:lts`), Rust estable, Node 22
 | QA-47 | Media | **Corregido:** el borrado definitivo convierte el error 1451 en un 409 que indica que el punto tiene historial de paquetes y debe quedarse de baja. Era: Puntos: eliminar un punto dado de baja que tiene paquetes en su historial (órdenes de `envios` con `punto_destino_id`) da 500. `eliminar_punto` solo mira que esté de baja; el `DELETE` choca con la clave ajena `fk_envios_orden_punto_destino_id` (RESTRICT) y el error de la base de datos sale como «error interno». Debe ser 409 explicando que el punto tiene paquetes y que basta con dejarlo de baja (la ficha sí se conserva). | RF-58, PI-98, RNF-08 | `T-PUN-A01` · `pi98_eliminar_un_punto_con_paquetes_da_409` (`puntos_casos_real.rs`) |
 | QA-48 | Media | **Corregido:** el alta, la edición de la ficha y la vinculación de cuenta traducen las colisiones de los índices únicos de documento fiscal, solicitud y cuenta al mismo 409 que la comprobación previa. Era: Puntos: dos altas a la vez con el mismo documento fiscal (dos solicitudes distintas) dan 201 y 500. `repo::duplicado` comprueba sin bloquear, las dos pasan y la segunda choca con el índice único `uk_puntos_punto_documento_fiscal`. Debe ser 409 («ya existe un punto con ese documento fiscal»), como cuando no van a la vez. Lo mismo puede pasar con la cuenta vinculada (`uk_puntos_punto_usuario_id`). | RN-13, PI-98 | `T-PUN-A02` · `rn13_dos_altas_simultaneas_con_el_mismo_documento_dan_409` (`puntos_casos_real.rs`) |
 | QA-49 | Baja | **Corregido:** la búsqueda pública compara la localidad y el filtro en minúsculas, sin tildes ni diéresis en las vocales y conservando la eñe. Era: Puntos: la consulta pública de puntos disponibles (`GET /puntos/disponibles?localidad=`) distingue tildes: «malaga» o «MALAGA» no encuentran los puntos de «Málaga». El filtro se hace en Rust con `to_lowercase().contains()`, mientras que la búsqueda del listado interno va por SQL con `utf8mb4_spanish_ci` y sí las ignora. | RF-63, RNF-01 | `T-PUN-B02` · `rf63_la_busqueda_por_localidad_no_distingue_tildes` (`puntos_casos_real.rs`) |
+| QA-63 | Baja | Permisos: sin el permiso, un registro que no existe da 404 en lugar de 403 en 10 operaciones (`ident/usuarios/{id}` baja, cambio, eliminar, reactivar y retirar rol; `facturacion/albaranes/{id}/anular` y `/entregar`; `facturacion/clientes/{id}/condiciones`; `reparto/rutas/{id}/iniciar`; `rrhh/empleados/{id}/horario`). El servicio busca el registro antes de mirar el permiso, así que quien no tiene permiso puede saber qué identificadores existen. Debe responder 403 exista o no, como se corrigió en flota (QA-45). Los documentos quedan fuera: ahí lo que no se puede ver no existe (RF-149, PI-96). | RF-14, RF-16, RNF-05, ADR-0010 | §8 · `sin_el_permiso_cada_operacion_responde_403` (`qa_permisos_rutas_real.rs`) |
+| QA-64 | Media | Textos: el servidor ya sirve `/contenidos` (RF-139, RF-140), pero el frontend sigue con sus textos en el código (`*.textos.ts`, marcados [PROVISIONAL · RF-139] «hasta que el backend sirva /contenidos») y no los pide al servidor: de sus 966 claves `pantalla.elemento`, ninguna está en `nucleo_contenido_texto`. Hay que sembrar las claves en la base de datos (migración) y que las pantallas las lean de `/contenidos`. | RF-139, RN-27, ADR-0012 | §8 · `rn27_cada_clave_del_frontend_existe_en_el_servidor` (`qa_textos_real.rs`) |
 
 **Cómo reproducirlos:**
 - **Backend:** con `AMASON_BD_URL_PRUEBAS` definida, desde `backend/`, ejecuta
@@ -145,6 +147,8 @@ Entorno: MariaDB 10.11 local (en CI se usa `mariadb:lts`), Rust estable, Node 22
   `cargo test -p reparto --lib rn02_una_firma_png_truncada_no_vale -- --ignored`.
 - **QA-39** (con `AMASON_BD_URL_PRUEBAS`): desde `backend/`,
   `cargo test -p api --test reparto_casos_real -- --ignored`.
+- **QA-63 y QA-64** (con `AMASON_BD_URL_PRUEBAS`): desde `backend/`,
+  `cargo test -p api --test qa_permisos_rutas_real --test qa_textos_real -- --ignored`.
 - **QA-40 y QA-41:** quita el `.skip` de su caso en `features/reparto/reparto.routes.spec.ts` y
   ejecuta `npx ng test --watch=false --include src/app/features/reparto/reparto.routes.spec.ts`
   desde `frontend/`.
@@ -218,6 +222,25 @@ No hubo ningún error y la prueba duró 0,9 s en total.
 - **Búsqueda de texto.** `buscar` es lo más lento: unos 11 ms con 5.000 clientes. Crece con el
   volumen, porque no hay índice de texto. Hoy es irrelevante a esta escala (unos 300-500 clientes
   al mes, PI-76).
+
+### Repetición con los 16 módulos (20 dic 2026, bloque de David, T-NUC-E01 a E03)
+
+Misma herramienta (`tools/qa_rendimiento.py`, ajustada a la sesión única de RF-152: cierra la
+sesión de cada cuenta sembrada) con los 16 módulos activos, en un entorno de 4 núcleos, MariaDB en
+la misma máquina, 2.000 clientes, 50 usuarios y 1.000 correos. Solo se informa.
+
+| Medida | Antes (pocos módulos) | Ahora (16 módulos) |
+|---|---|---|
+| Binario | 15 MB | 48 MB |
+| Arranque hasta `/salud` (migraciones aplicadas) | 13 ms | 29 ms |
+| Memoria en reposo | 9 MB | 23 MB |
+| Memoria tras 50 inicios de sesión a la vez | ~250 MB | ~244 MB |
+| Listados (p95, el más lento) | 13,7 ms | 8,5 ms (`buscar` en clientes) |
+| Inicio de sesión, 50 a la vez (p50 / p95) | 347 / 602 ms | 341 / 373 ms |
+| Consultas, 250 a la vez (p50 / p95) | 53 / 415 ms | 26 / 50 ms |
+| Errores | 0 | 0 |
+
+Sigue valiendo lo de «A vigilar»: la memoria de Argon2 con inicios de sesión simultáneos.
 
 ## 7. Qué falta por cubrir
 
