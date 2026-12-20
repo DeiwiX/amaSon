@@ -883,7 +883,12 @@ async fn adr0009_contrasena_mala_y_usuario_inexistente_responden_igual() {
                     .iniciar(quien, "clave-equivocada-de-qa", "aplicacion")
                     .await;
                 tiempos[i] += inicio.elapsed();
-                problema(&r, StatusCode::UNAUTHORIZED, "credenciales_no_validas", None);
+                problema(
+                    &r,
+                    StatusCode::UNAUTHORIZED,
+                    "credenciales_no_validas",
+                    None,
+                );
                 cuerpos.push(r.cuerpo);
             }
         }
@@ -1607,7 +1612,12 @@ async fn p21_dar_de_baja_invalida_la_sesion_al_instante() {
         let r = e
             .iniciar(&e.interno("e07"), CLAVE_NUEVA, "aplicacion")
             .await;
-        problema(&r, StatusCode::UNAUTHORIZED, "credenciales_no_validas", None);
+        problema(
+            &r,
+            StatusCode::UNAUTHORIZED,
+            "credenciales_no_validas",
+            None,
+        );
     })
     .await;
 }
