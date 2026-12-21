@@ -4,8 +4,9 @@
 //! Lee las claves de los ficheros `*.textos.ts` del frontend y comprueba que están en
 //! `nucleo_contenido_texto` (lo que sirve `GET /api/v1/contenidos`) después de migrar.
 //!
-//! Defecto QA-64: el servidor ya sirve `/contenidos`, pero los textos del frontend siguen en el
-//! código ([PROVISIONAL · RF-139]) y casi ninguna de sus claves está en la base de datos.
+//! Defecto QA-64 (corregido en el servidor): las claves se siembran en
+//! `nucleo/migraciones/20261220160000_nucleo_contenidos_frontend.sql`. Falta que las pantallas
+//! las lean de `/contenidos` (frontend). Si una pantalla añade una clave, hay que sembrarla.
 //!
 //! Solo se ejecuta si existe `AMASON_BD_URL_PRUEBAS`.
 
@@ -49,7 +50,6 @@ fn claves_del_frontend(dir: &Path, claves: &mut BTreeSet<String>) {
 }
 
 #[tokio::test]
-#[ignore = "QA-64: las claves de texto del frontend no están en los contenidos del servidor"]
 async fn rn27_cada_clave_del_frontend_existe_en_el_servidor() {
     let Some(e) = preparar("textos").await else {
         return;

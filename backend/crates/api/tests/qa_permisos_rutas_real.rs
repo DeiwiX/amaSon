@@ -5,7 +5,7 @@
 //! lo comprueba `qa_permisos_real` (paso 2); aquí va el 403 con sesión y sin permisos, en todos
 //! los métodos (no solo en los listados).
 //!
-//! Defecto QA-63: en varias rutas, sin el permiso, un registro que no existe da 404 en lugar
+//! Defecto QA-63 (corregido): en varias rutas, sin el permiso, un registro que no existe da 404 en lugar
 //! de 403 (el permiso se mira después de buscarlo), como QA-45 en flota.
 //!
 //! Solo se ejecuta si existe `AMASON_BD_URL_PRUEBAS`. Datos ficticios (RF-06).
@@ -39,7 +39,6 @@ fn concretar(ruta: &str) -> String {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[ignore = "QA-63: sin el permiso, un registro que no existe da 404 en lugar de 403"]
 async fn sin_el_permiso_cada_operacion_responde_403() {
     let Some(e) = preparar("permrutas").await else {
         return;

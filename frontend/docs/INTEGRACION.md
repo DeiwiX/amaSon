@@ -184,8 +184,11 @@ etiqueta `contenidos` de `backend/openapi/openapi.json`); falta que el frontend 
 
 Cada cambio se publica al guardarlo, guarda la versión anterior y queda en la auditoría
 (`GET /ident/auditoria`). Contenidos sembrados hoy: `comun.cargando`, `comun.logotipo` (el
-logotipo de `public/marca/logo.png`) y los cinco de `acceso.*`. Cada pantalla nueva siembra sus
-claves en la migración de su módulo (ver `docs/guia-modulos.md`, §7).
+logotipo de `public/marca/logo.png`), los cinco de `acceso.*` y todas las claves de los
+`*.textos.ts` del frontend, con su texto en castellano
+(`backend/crates/nucleo/migraciones/20261220160000_nucleo_contenidos_frontend.sql`, QA-64). Cada
+pantalla nueva siembra sus claves en la migración de su módulo (ver `docs/guia-modulos.md`, §7);
+la prueba `qa_textos_real` falla si una clave del frontend no está en el servidor.
 
 Cómo usarlo en el frontend:
 
