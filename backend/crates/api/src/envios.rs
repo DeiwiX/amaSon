@@ -844,10 +844,7 @@ pub async fn seguimiento_publico(
     let mut respuesta = SeguimientoApi::from(seguimiento);
     if estado.modulo_activo(::reparto::CODIGO) {
         let reparto = ::reparto::servicio::ServicioReparto::new(estado.pool.clone());
-        respuesta.directo = reparto
-            .directo_publico(orden_id)
-            .await?
-            .map(Into::into);
+        respuesta.directo = reparto.directo_publico(orden_id).await?.map(Into::into);
         let directo = respuesta.directo.as_ref();
         if !directo.is_some_and(|d| d.visible) {
             respuesta.ubicacion = reparto

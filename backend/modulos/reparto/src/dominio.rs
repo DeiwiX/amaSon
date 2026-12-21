@@ -750,7 +750,13 @@ mod pruebas {
 
     #[test]
     fn no_muestra_almacen_en_centro_ni_al_terminar() {
-        for estado in ["en_centro", "en_punto", "entregada", "devuelta", "cancelada"] {
+        for estado in [
+            "en_centro",
+            "en_punto",
+            "entregada",
+            "devuelta",
+            "cancelada",
+        ] {
             assert_eq!(donde_espera(estado, false, Some(false), None), None);
         }
     }

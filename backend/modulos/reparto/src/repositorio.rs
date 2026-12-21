@@ -737,7 +737,10 @@ pub async fn ultimo_intento_de_entrega(
         ids.push_bind(*id);
     }
     ids.push_unseparated(") ORDER BY i.momento DESC, i.id DESC LIMIT 1");
-    Ok(consulta.build_query_scalar().fetch_optional(conexion).await?)
+    Ok(consulta
+        .build_query_scalar()
+        .fetch_optional(conexion)
+        .await?)
 }
 
 /// Deja libre el número de orden `desde` en una ruta: las paradas con ese número o mayor suben
