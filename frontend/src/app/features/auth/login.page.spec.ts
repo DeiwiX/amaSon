@@ -1,6 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { throwError } from 'rxjs';
+import { Subject, throwError } from 'rxjs';
 import { AuthService } from '../../core/auth/auth.service';
+import { User } from '../../core/auth/auth.models';
 import { MOCK_SETUP } from '../../core/mock/mock-setup';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
@@ -49,11 +50,90 @@ describe('LoginPage (QA)', () => {
 
   it('con la contraseña mal muestra el error y vuelve a habilitar el botón', async () => {
     const { el, escribir, enviar, alerta } = montar();
+    const navegar = vi.spyOn(TestBed.inject(Router), 'navigateByUrl');
     escribir('email', 'ernesto.cazzo@amason.es');
     escribir('password', 'no-es-la-buena');
     await enviar();
-    expect(alerta()).toBeTruthy();
+    expect(alerta()).toBe('Correo o contraseña incorrectos');
     expect(el.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(false);
+    expect(navegar).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['un correo que no existe', 'nadie@amason.es', 'una-clave-cualquiera'],
+    ['una cuenta dada de baja, con su contraseña', 'tomas.leon@amason.es', MOCK_PASSWORD],
+  ])('ADR-0009: con %s da el mismo mensaje, sin revelar si la cuenta existe (T-FE-P01)', async (_caso, correo, clave) => {
+    const { escribir, enviar, alerta } = montar();
+    const navegar = vi.spyOn(TestBed.inject(Router), 'navigateByUrl');
+    escribir('email', correo);
+    escribir('password', clave);
+    await enviar();
+    expect(alerta()).toBe('Correo o contraseña incorrectos');
+    expect(navegar).not.toHaveBeenCalled();
+  });
+
+  it('ADR-0009: con demasiados intentos (429) muestra cuánto esperar y deja reintentar después (T-FE-P01)', async () => {
+    const detalle = 'Demasiadas peticiones desde esta dirección. Vuelve a intentarlo dentro de 42 s.';
+    const backend = TestBed.inject(MockBackend);
+    const real = backend.handle.bind(backend);
+    // Respuesta del servidor real al pasarse del límite de intentos (crates/api/src/limite.rs).
+    const handle = vi.spyOn(backend, 'handle').mockImplementation((req, ruta) =>
+      ruta === '/ident/sesion' && req.method === 'POST'
+        ? { status: 429, body: { title: 'Demasiadas peticiones', status: 429, detail: detalle, codigo: 'demasiadas_peticiones' } }
+        : real(req, ruta),
+    );
+    const navegar = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    const { el, escribir, enviar, alerta } = montar();
+    escribir('email', 'ernesto.cazzo@amason.es');
+    escribir('password', MOCK_PASSWORD);
+    await enviar();
+    expect(alerta()).toBe(detalle);
+    expect(navegar).not.toHaveBeenCalled();
+    const boton = el.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    expect(boton.disabled).toBe(false);
+
+    // Pasado el bloqueo, el mismo formulario entra sin recargar.
+    handle.mockRestore();
+    await enviar();
+    expect(alerta()).toBeUndefined();
+    expect(navegar).toHaveBeenCalledTimes(1);
+  });
+
+  it('R1: mientras espera al servidor el botón dice «Entrando…» y no se puede pulsar (T-FE-P01)', async () => {
+    const respuesta = new Subject<User>();
+    vi.spyOn(TestBed.inject(AuthService), 'login').mockReturnValue(respuesta);
+    vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    const { fixture, el, escribir } = montar();
+    escribir('email', 'ernesto.cazzo@amason.es');
+    escribir('password', MOCK_PASSWORD);
+    el.querySelector('form')!.dispatchEvent(new Event('submit'));
+    fixture.detectChanges();
+    const boton = el.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    expect(boton.disabled).toBe(true);
+    expect(boton.textContent?.trim()).toBe('Entrando…');
+    expect(boton.querySelector('.spinner')).not.toBeNull();
+    respuesta.error(new HttpErrorResponse({ status: 0 }));
+    fixture.detectChanges();
+    expect(boton.disabled).toBe(false);
+    expect(boton.textContent?.trim()).toBe('Entrar');
+  });
+
+  it('si la sesión caducó lo dice al volver al acceso (T-FE-P01)', () => {
+    const { fixture, el } = montar();
+    expect(el.querySelector('[role="status"]')).toBeNull();
+    fixture.componentRef.setInput('sessionExpired', '1');
+    fixture.detectChanges();
+    expect(el.querySelector('[role="status"]')?.textContent?.trim()).toBe('Tu sesión ha caducado. Vuelve a iniciar sesión.');
+  });
+
+  it('un correo de solo espacios cuenta como vacío y no llama al servidor (T-FE-P01)', async () => {
+    const login = vi.spyOn(TestBed.inject(AuthService), 'login');
+    const { escribir, enviar, alerta } = montar();
+    escribir('email', '   ');
+    escribir('password', MOCK_PASSWORD);
+    await enviar();
+    expect(alerta()).toBe('Escribe tu correo y tu contraseña.');
+    expect(login).not.toHaveBeenCalled();
   });
 
   it('si la cuenta ya está abierta en otro equipo muestra el mensaje del servidor', async () => {
@@ -94,11 +174,15 @@ describe('LoginPage (QA)', () => {
   });
 
   it('recorta los espacios del correo', async () => {
+    const login = vi.spyOn(TestBed.inject(AuthService), 'login');
     const { escribir, enviar } = montar();
     const navegar = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     escribir('email', '  Ernesto.Cazzo@amason.es  ');
     escribir('password', MOCK_PASSWORD);
     await enviar();
+    // Llega recortado al servidor (lo recorta ya el propio campo de correo del navegador, y la pantalla
+    // por si acaso). El simulado también recorta, así que no basta con comprobar que entra.
+    expect(login).toHaveBeenCalledWith(expect.objectContaining({ email: 'Ernesto.Cazzo@amason.es' }));
     expect(navegar).toHaveBeenCalled();
   });
 
@@ -107,7 +191,9 @@ describe('LoginPage (QA)', () => {
     const navegar = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     escribir('email', 'ernesto.cazzo@amason.es');
     escribir('password', `${MOCK_PASSWORD} `);
+    const login = vi.spyOn(TestBed.inject(AuthService), 'login');
     await enviar();
+    expect(login).toHaveBeenCalledWith(expect.objectContaining({ password: `${MOCK_PASSWORD} ` }));
     expect(navegar).not.toHaveBeenCalled();
     expect(alerta()).toContain('espacios al principio o al final');
   });
@@ -120,6 +206,26 @@ describe('LoginPage (QA)', () => {
     escribir('password', MOCK_PASSWORD);
     await enviar();
     expect(navegar).toHaveBeenCalledWith('/correo');
+  });
+
+  it('R9: «Mostrar contraseña» la enseña y lo dice, y el formulario se usa con teclado (T-FE-P01)', () => {
+    const { fixture, el } = montar();
+    const clave = el.querySelector<HTMLInputElement>('#password')!;
+    const ojo = el.querySelector<HTMLButtonElement>('.pass button')!;
+    expect(clave.type).toBe('password');
+    expect(ojo.getAttribute('aria-label')).toBe('Mostrar contraseña');
+    ojo.click();
+    fixture.detectChanges();
+    expect(clave.type).toBe('text');
+    expect(ojo.getAttribute('aria-label')).toBe('Ocultar contraseña');
+    for (const c of el.querySelectorAll<HTMLInputElement | HTMLButtonElement>('form input, form button')) {
+      expect(c.tabIndex, c.outerHTML.slice(0, 60)).toBe(0);
+      expect(c.disabled, c.outerHTML.slice(0, 60)).toBe(false);
+    }
+    // Enter en un campo envía: el botón de envío está dentro del formulario.
+    expect(el.querySelector('form button[type="submit"]')).not.toBeNull();
+    expect(el.querySelector<HTMLInputElement>('#email')!.autocomplete).toBe('username');
+    expect(clave.autocomplete).toBe('current-password');
   });
 
   it('cada campo tiene su etiqueta y cada botón un nombre accesible', () => {

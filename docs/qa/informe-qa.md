@@ -2,7 +2,7 @@
 
 Al final están [cómo ejecutar las pruebas](#9-cómo-ejecutar-las-pruebas) y el [prompt para corregir los defectos](#10-prompt-para-corregir-los-defectos) que siguen abiertos.
 
-> **Estado a 21 dic 2026:** corregidos QA-01 a QA-04, QA-06 a QA-16, QA-18 a QA-52, QA-54 y QA-56 a QA-64 (QA-64 solo en el servidor: falta que las pantallas lean `/contenidos`). QA-53 y QA-55 pasaron a observaciones. QA-17 corregido el 21 dic 2026. Siguen abiertos QA-05 y QA-65.
+> **Estado a 21 dic 2026:** corregidos QA-01 a QA-04, QA-06 a QA-16, QA-18 a QA-52, QA-54 y QA-56 a QA-64 (QA-64 solo en el servidor: falta que las pantallas lean `/contenidos`). QA-53 y QA-55 pasaron a observaciones. QA-17 corregido el 21 dic 2026. Siguen abiertos QA-05, QA-65, QA-66 y QA-67.
 
 Revisión de calidad del backend y del frontend en dos pasadas del 14 dic 2026:
 
@@ -277,7 +277,46 @@ Sin defectos.
 
 ### 4.6 Bloque de Juanjo (frontend)
 
-Pendiente: el plan de pruebas de su bloque aún no se ha ejecutado.
+#### Acceso
+
+| ID | Gravedad | Defecto | Requisito | Prueba |
+|---|---|---|---|---|
+| QA-66 | Baja | Acceso: al cambiar la contraseña, el 422 del servidor sale tal cual arriba («dato no válido en «contrasena_actual»: no es correcta»), con el nombre interno del campo y sin marcar el campo. Pasa con la actual equivocada y con lo que solo comprueba el servidor (nueva igual a la actual o al nombre del correo). `change-password.page.ts` enseña `detail` y no usa `fieldErrors`, como sí hacen otras pantallas. Debe pintar el mensaje en su campo (`aria-invalid` y el texto enlazado con `aria-describedby`), sin el nombre interno. El simulado no lo deja ver: contesta con otro texto («La contraseña actual no es correcta»). | ADR-0009, RNF-01 | `T-FE-P01` · `QA-66: ADR-0009: el 422 del servidor se pinta en su campo…` (`features/auth/change-password.page.spec.ts`, con `it.skip`) |
+| QA-67 | Baja | Acceso: la pantalla de cambio de contraseña cuenta la longitud en unidades UTF-16 (`next.length`) y el servidor en caracteres (`chars().count()`). Con caracteres fuera del plano básico (emojis) acepta contraseñas cortas, que luego rechaza el servidor, y rechaza contraseñas válidas: 100 emojis son 100 caracteres pero 200 unidades. Debe contar caracteres (`[...next].length`), como dice ADR-0009 («entre 10 y 128 caracteres»). | ADR-0009 | `T-FE-P01` · `QA-67: ADR-0009: la longitud se cuenta en caracteres…` (`features/auth/change-password.page.spec.ts`, con `it.skip`) |
+
+Pruebas de P01 (21 dic 2026): 15 nuevas, 5 endurecidas y los 2 defectos con `it.skip`
+(`login.page.spec.ts`, de 9 a 16; `change-password.page.spec.ts`, de 11 a 21 con los 2 saltados).
+Cubren lo que pide el catálogo:
+
+- **Bloqueo tras intentos (ADR-0009).** El servidor bloquea la cuenta 15 minutos tras 5 fallos,
+  pero contesta igual que con la contraseña mal para no revelar nada; se comprueba que la pantalla
+  da el mismo mensaje con la contraseña mal, con un correo que no existe y con una cuenta de baja.
+  El límite por IP (429) muestra cuánto esperar, deja el botón usable y, pasado el bloqueo, el
+  mismo formulario entra sin recargar.
+- **Obligación de cambiar la inicial (PI-69).** Lleva a `/cambiar-contrasena`, avisa de que es el
+  primer acceso, solo deja cerrar sesión y, tras cambiarla, la nueva sirve para entrar y la inicial
+  ya no.
+- **Política de contraseña (ADR-0009).** Se rechazan sin llamar al servidor la vacía, la de 9 y la
+  de 129, la igual al correo y la que tiene espacios en los extremos; se aceptan la de 10, la de 128
+  y la que tiene espacios en medio. La contraseña no se recorta al entrar.
+- **R1, R3, R5 y R9.** «Entrando…» y «Guardando…» con el botón desactivado mientras espera; errores
+  del servidor con su `detail` y el botón usable otra vez; «Mostrar contraseña» cambia el tipo y su
+  nombre accesible; todos los controles con etiqueta, en el orden de tabulación y con el
+  `autocomplete` correcto.
+
+Para comprobar que las pruebas detectan fallos se cambió a propósito el código de las dos pantallas
+de 18 maneras (de una en una). Las pruebas detectan 15. Las otras 3 no cambian lo que hace la
+pantalla: el campo de correo del navegador ya quita los espacios de los extremos (estándar HTML,
+también en jsdom), así que da igual quitar el `trim()` del correo o del «solo espacios»; y la
+contraseña nueva con espacios en los extremos se rechaza antes de enviarla, así que recortarla
+después no cambia nada. Antes de añadirlas, en `main` pasaban 414 de 414.
+
+Con las pruebas nuevas, las de P01 pasan también en orden aleatorio (3 semillas), en Kiritimati
+(UTC+14) y Pago Pago (UTC−11), con el reloj adelantado 400 días, 15 veces seguidas y con el
+simulado tardando 60 y 500 ms; y con Node 22.24.0 (el de la CI), sobre una copia limpia con
+`npm ci`, pasan 414 y se saltan 2 (QA-66 y QA-67), compila (386,83 kB) y la matriz de permisos
+está al día.
+
 
 **Cómo reproducirlos:**
 - **Backend:** con `AMASON_BD_URL_PRUEBAS` definida, desde `backend/`, ejecuta
@@ -300,6 +339,9 @@ Pendiente: el plan de pruebas de su bloque aún no se ha ejecutado.
   `cargo test -p api --test rrhh_casos_real -- --ignored --test-threads=1`.
 - **QA-59 y QA-60** (con `AMASON_BD_URL_PRUEBAS`): desde `backend/`,
   `cargo test -p api --test contenidos_casos_real -- --ignored --test-threads=1`.
+- **QA-66 y QA-67:** quita el `.skip` de su caso y ejecuta
+  `npx ng test --watch=false --include src/app/features/auth/change-password.page.spec.ts` desde
+  `frontend/`.
 - **QA-40 y QA-41:** quita el `.skip` de su caso en `features/reparto/reparto.routes.spec.ts` y
   ejecuta `npx ng test --watch=false --include src/app/features/reparto/reparto.routes.spec.ts`
   desde `frontend/`.
@@ -362,6 +404,23 @@ como regresión.
 - **Los archivos de RR. HH. no salen en la API de docs.** Los contratos y nóminas se guardan sin
   carpeta y se consultan desde la ficha del empleado, como los adjuntos del correo (T-DOCS-C02,
   T-DOCS-E05).
+
+### 5.4 Bloque de Juanjo
+
+#### Acceso
+
+- **Las pantallas de acceso y de cambio de contraseña tienen casi todos sus textos en la
+  plantilla** («Iniciar sesión», las etiquetas, los errores de la política…); solo van por clave los
+  de `acceso.textos.ts`. Es R6 (RN-27) y se apunta con el recorrido de todas las plantillas
+  (T-FE-T01), para no numerar el mismo defecto pantalla por pantalla.
+- **La pantalla no comprueba antes de enviar que la nueva sea distinta de la actual ni del nombre
+  del correo (lo de antes de la @).** Lo comprueba el servidor y lo devuelve en un 422; ADR-0009 no
+  pide que lo haga también la pantalla. Cómo se ve ese 422 es QA-66.
+- **El simulado de acceso no reproduce todo lo del servidor:** no bloquea tras 5 fallos, no tiene
+  límite por IP y sus 422 del cambio de contraseña dicen otra cosa. Las pruebas de P01 imitan la
+  respuesta del servidor real donde hace falta.
+- **El recorte del correo lo hace ya el navegador:** un campo `type="email"` quita los espacios de
+  los extremos (estándar HTML), así que el `trim()` de la pantalla es una protección de más.
 
 ## 6. Rendimiento (RNF-03, RNF-04)
 
