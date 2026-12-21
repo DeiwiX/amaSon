@@ -13,13 +13,15 @@ describe('ChangePasswordPage (QA)', () => {
   const correo = 'nerea.castro@amason.es';
 
   beforeEach(async () => {
-    // Los datos simulados son compartidos y el simulado los cambia: se deja a Nerea como recién dada de alta.
-    MOCK_USERS.find((u) => u.email === 'nerea.castro@amason.es')!.mustChangePassword = true;
     TestBed.configureTestingModule({
       imports: [ChangePasswordPage],
       providers: [provideRouter([]), provideApi({ production: false, apiBaseUrl: '/api/v1', mockBackend: MOCK_SETUP })],
     });
     TestBed.inject(MockBackend).latencyMs = 0;
+    // Los datos simulados son compartidos y otras pruebas los cambian (T-FE-N06 los ensucia todos):
+    // primero se dejan como al principio y luego se deja a Nerea como recién dada de alta.
+    TestBed.inject(MockBackend).reset();
+    MOCK_USERS.find((u) => u.email === 'nerea.castro@amason.es')!.mustChangePassword = true;
     await firstValueFrom(TestBed.inject(AuthService).login({ email: correo, password: MOCK_PASSWORD }));
   });
 

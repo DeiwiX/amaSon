@@ -82,6 +82,18 @@ pub async fn carpeta_por_id(
         .await?)
 }
 
+/// Bloquea la fila de un documento hasta el final de la transacción. Va antes de cualquier otra
+/// lectura: con `innodb_snapshot_isolation` (MariaDB 11.6 y posteriores), bloquear una fila que
+/// otra transacción cambió después de la primera lectura da el error 1020 en vez de esperar, y
+/// dos subidas a la vez tienen que guardarse las dos (RNF-08).
+pub async fn bloquear_documento(conexion: &mut MySqlConnection, id: u64) -> Resultado<()> {
+    sqlx::query("SELECT id FROM docs_documento WHERE id = ? FOR UPDATE")
+        .bind(id)
+        .fetch_optional(conexion)
+        .await?;
+    Ok(())
+}
+
 /// Filtro del listado de carpetas.
 #[derive(Debug, Clone)]
 pub struct FiltroCarpetas<'a> {

@@ -115,6 +115,12 @@ fn de_restriccion(bd: &dyn sqlx::error::DatabaseError) -> Option<ErrorNucleo> {
                 "el valor no es uno de los permitidos o es demasiado largo",
             ))
         }
+        // ER_CHECKREAD y ER_LOCK_DEADLOCK: otra operación cambió los mismos datos a la vez (desde
+        // MariaDB 11.6, `innodb_snapshot_isolation` da 1020 donde antes se esperaba el bloqueo).
+        // Es el mismo caso que un conflicto de versión: se vuelve a intentar.
+        Some(1020) | Some(1213) => Some(ErrorNucleo::Conflicto(
+            "otra operación ha cambiado estos datos a la vez; vuelve a intentarlo".into(),
+        )),
         // ER_BAD_NULL_ERROR: falta un dato obligatorio.
         Some(1048) => {
             let campo = columna_del_mensaje(mensaje).unwrap_or_else(|| "datos".into());

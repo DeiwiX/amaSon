@@ -648,6 +648,9 @@ impl ServicioDocs {
         contenido: Vec<u8>,
     ) -> Resultado<u32> {
         let mut tx = self.pool.begin().await?;
+        // Primero el bloqueo, antes de leer nada: la segunda de dos subidas a la vez espera a la
+        // primera y guarda la versión siguiente (RNF-08).
+        repo::bloquear_documento(&mut tx, id).await?;
         let p = Permisos::leer(&mut tx).await?;
         let actual = documento_propio(&mut tx, &p, actor, id, true).await?;
         if !p.permite(
