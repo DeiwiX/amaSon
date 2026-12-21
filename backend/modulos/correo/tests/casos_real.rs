@@ -345,7 +345,6 @@ async fn rnf08_papelera_conserva_el_mensaje_y_su_carpeta() {
 }
 
 #[tokio::test]
-#[ignore = "QA-51: restaurar devuelve un mensaje archivado a entrada"]
 async fn rnf08_restaura_un_correo_a_su_carpeta_original() {
     // T-CORREO-B03
     probar(|e| async move {
@@ -547,7 +546,6 @@ async fn rn21_un_cliente_del_portal_no_tiene_buzon() {
 }
 
 #[tokio::test]
-#[ignore = "QA-52: el correo externo de un cliente del portal abre solicitud"]
 async fn rn21_el_correo_de_un_cliente_del_portal_no_abre_solicitud() {
     // T-CORREO-C05
     probar(|e| async move {

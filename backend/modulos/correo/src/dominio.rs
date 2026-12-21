@@ -60,7 +60,9 @@ impl Carpeta {
 ///
 /// Solo comprueba la forma (`alguien@dominio`); si existe o no lo decide el servicio.
 pub fn direccion(campo: &'static str, texto: &str) -> Resultado<String> {
-    let d = texto.trim().to_lowercase();
+    // Los espacios de los extremos se recortan, pero un salto de línea o cualquier otro
+    // carácter de control se rechaza también en los extremos (inyección de cabeceras, QA-50).
+    let d = texto.trim_matches(' ').to_lowercase();
     let valida = d.len() <= 254
         && !d.chars().any(|c| c.is_whitespace() || c.is_control())
         && matches!(d.split_once('@'), Some((usuario, dominio))
@@ -77,7 +79,8 @@ pub fn direccion(campo: &'static str, texto: &str) -> Resultado<String> {
 
 /// Asunto de un correo: puede ir vacío.
 pub fn asunto(texto: &str) -> Resultado<String> {
-    let a = texto.trim();
+    // Solo se recortan espacios: un CRLF en los extremos se rechaza (QA-50).
+    let a = texto.trim_matches(' ');
     if a.chars().count() > MAXIMO_ASUNTO || a.chars().any(|c| c.is_control()) {
         return Err(ErrorNucleo::validacion(
             "asunto",
@@ -157,7 +160,6 @@ mod pruebas {
     }
 
     #[test]
-    #[ignore = "QA-50: recorta CRLF antes de validar asunto y destinatario"]
     fn rf95_rechaza_crlf_en_los_extremos_de_una_cabecera() {
         // T-CORREO-A04
         let asunto_invalido = asunto("Prueba\r\n");
