@@ -125,6 +125,11 @@ export class MockReparto {
    * con el contrato de openapi.json. La ruta simulada es la de hoy de Sergio (empleado 3, furgoneta 1).
    */
   private handleRutas(method: string, route: string, body: unknown, perms: string[], q: URLSearchParams): MockResult | null {
+    // Servicios por punto (bloque 2 de la hoja): en la demo, solo el listado, vacío.
+    if (method === 'GET' && route === '/reparto/servicios') {
+      if (!perms.includes('reparto.rutas_ver')) return problem(403, 'No tienes permiso para esta acción', 'prohibido');
+      return { status: 200, body: { datos: [], pagina: 1, tam: Number(q.get('tam') ?? 50), total: 0 } };
+    }
     const esRutas = route === '/reparto/rutas' || route === '/reparto/planificar' || route === '/reparto/decisiones'
       || route === '/reparto/ordenes-sin-ruta'
       || /^\/reparto\/(rutas|decisiones)\/[^/]+\/(iniciar|cerrar|aceptar|posponer|paradas)$/.test(route)

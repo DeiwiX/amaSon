@@ -219,6 +219,7 @@ pub(crate) async fn iniciar_en(
     }
     repo::cambiar_estado_ruta(conexion, ruta_id, "en_curso", usuario_id).await?;
     repo::marcar_iniciada_desde(conexion, ruta_id, origen.como_texto()).await?;
+    let mut puntos_de_la_ruta = Vec::new();
     for p in repo::paradas_de_ruta(conexion, ruta_id).await? {
         if p.tipo != "entrega" || p.estado != "pendiente" {
             continue;
@@ -227,6 +228,11 @@ pub(crate) async fn iniciar_en(
             continue;
         };
         let actual = envios_if::destino_de_orden(conexion, orden_id).await?;
+        if let Some(punto) = actual.as_ref().and_then(|d| d.punto_destino_id)
+            && !puntos_de_la_ruta.contains(&punto)
+        {
+            puntos_de_la_ruta.push(punto);
+        }
         if actual.is_some_and(|d| d.estado == Estado::EnTransito) {
             envios_if::avanzar(
                 conexion,
@@ -239,6 +245,8 @@ pub(crate) async fn iniciar_en(
             .await?;
         }
     }
+    crate::servicios::registrar_servicios_de_ruta(conexion, &ruta, &puntos_de_la_ruta, usuario_id)
+        .await?;
     let ruta = repo::ruta_por_id(conexion, ruta_id, false)
         .await?
         .ok_or_else(ruta_no_encontrada)?;

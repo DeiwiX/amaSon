@@ -5,7 +5,7 @@
 //! restringido, claves ajenas a la base y a la ruta, relación N:M de rutas y puntos, clave
 //! compuesta de los servicios con numeración por punto, pedido con punto de origen y de destino,
 //! códigos únicos y contadores de los puntos mantenidos por disparadores (casos T-HOJA-M01..M09
-//! de `pruebas/informes/2026-12-21-hoja-modelo.md`).
+//! de `pruebas/informes/2026-12-21-hoja-bloques.md`).
 //! Requisitos: RF-44, RF-58, RF-64, RN-22, RNF-08, PI-24, PI-34.
 //!
 //! Solo se ejecuta si existe `AMASON_BD_URL_PRUEBAS`. Datos ficticios (RF-06) con el prefijo

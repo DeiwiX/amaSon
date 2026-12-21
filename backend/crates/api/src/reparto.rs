@@ -71,6 +71,7 @@ pub fn rutas() -> Router<EstadoApp> {
             "/simulador",
             get(consultar_simulador).put(cambiar_simulador),
         )
+        .merge(crate::reparto_servicios::rutas())
 }
 
 fn servicio(estado: &EstadoApp) -> ServicioReparto {

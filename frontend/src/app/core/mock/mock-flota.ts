@@ -1,5 +1,6 @@
 import type {
   Asignacion,
+  Base,
   Caracteristica,
   Conductor,
   EstadoFlota,
@@ -171,7 +172,13 @@ function seedAsignaciones(ahora: number): AsignacionMock[] {
   ];
 }
 
+const seedBases = (): Base[] => [
+  { id: '1', codigo: 'MLG', nombre: 'Málaga (centro logístico)', direccion: null, vehiculos: 0, rutas: 0, estado: 'alta', fecha_alta: '2026-01-01T08:00:00Z' },
+];
+
 export class MockFlota {
+  /** Bases (bloque 2 de la hoja del cliente): las cuentas de vehículos se calculan al listar. */
+  private bases: Base[] = seedBases();
   private talleres: Taller[] = seedTalleres();
   private vehiculos: VehiculoMock[] = seedVehiculos();
   private mantenimientos: MantenimientoMock[] = seedMantenimientos();
@@ -180,6 +187,7 @@ export class MockFlota {
   constructor(private readonly rrhh: MockRrhh) {}
 
   reset(): void {
+    this.bases = seedBases();
     this.talleres = seedTalleres();
     this.vehiculos = seedVehiculos();
     this.mantenimientos = seedMantenimientos();
@@ -203,6 +211,22 @@ export class MockFlota {
     }
     if ((m = route.match(/^\/flota\/vehiculos\/([^/]+)\/(reactivar|eliminar)$/)) && method === 'POST') {
       return m[2] === 'reactivar' ? this.reactivarVehiculo(m[1], actor) : this.eliminarVehiculo(m[1], actor);
+    }
+    if (route === '/flota/bases') {
+      if (method === 'GET') return this.listarBases(q, actor);
+      if (method === 'POST') return this.crearBase(b, actor);
+    }
+    if ((m = route.match(/^\/flota\/bases\/([^/]+)$/))) {
+      if (method === 'PATCH') return this.modificarBase(m[1], b, actor);
+      if (method === 'DELETE') return this.estadoBase(m[1], 'baja', q.get('motivo') ?? '', actor);
+    }
+    if ((m = route.match(/^\/flota\/bases\/([^/]+)\/(reactivar|eliminar)$/)) && method === 'POST') {
+      return m[2] === 'reactivar' ? this.estadoBase(m[1], 'alta', '', actor) : this.eliminarBase(m[1], actor);
+    }
+    // Rutas fijas: en la demo, solo el listado, vacío.
+    if (route === '/flota/rutas-fijas' && method === 'GET') {
+      const v = this.veListado(actor, 'flota.vehiculos_ver');
+      return v === true || v === false ? { status: 200, body: [] } : v;
     }
     if (route === '/flota/talleres') {
       if (method === 'GET') return this.listarTalleres(q, actor);
@@ -232,6 +256,73 @@ export class MockFlota {
     if (route === '/flota/repartidores' && method === 'GET') return this.repartidores(actor);
     if (route === '/flota/mi-vehiculo' && method === 'GET') return this.miVehiculo(actor);
     return noEncontrado('ruta');
+  }
+
+  // ---------- Bases (bloque 2 de la hoja) ----------
+
+  private conCuentas(b: Base): Base {
+    return { ...b, vehiculos: this.vehiculos.filter((v) => v.base === b.codigo && v.estado === 'alta').length, rutas: 0 };
+  }
+
+  private listarBases(q: URLSearchParams, actor: ActorRrhh): MockResult {
+    const v = this.veListado(actor, 'flota.vehiculos_ver');
+    if (v !== true) return v === false ? { status: 200, body: [] } : v;
+    const estado = q.get('estado') ?? '';
+    return { status: 200, body: this.bases.filter((b) => !estado || b.estado === estado).map((b) => this.conCuentas(b)) };
+  }
+
+  private crearBase(b: Record<string, unknown>, actor: ActorRrhh): MockResult {
+    if (!this.puede(actor, 'flota.vehiculos_crear')) return prohibido('flota.vehiculos_crear');
+    const codigo = String(b['codigo'] ?? '').trim().toUpperCase();
+    if (!/^[A-Z0-9]{2,10}$/.test(codigo)) return validacion('codigo', 'de 2 a 10 letras o cifras, sin espacios');
+    const nombre = String(b['nombre'] ?? '').trim();
+    if (!nombre) return validacion('nombre', 'es obligatorio');
+    if (this.bases.some((x) => x.codigo === codigo)) return conflicto(`ya existe una base con el código ${codigo}`);
+    const base: Base = {
+      id: String(Math.max(0, ...this.bases.map((x) => Number(x.id))) + 1), codigo, nombre, direccion: (b['direccion'] as Base['direccion']) ?? null,
+      vehiculos: 0, rutas: 0, estado: 'alta', fecha_alta: new Date().toISOString(),
+    };
+    this.bases.push(base);
+    return { status: 201, body: this.conCuentas(base) };
+  }
+
+  private modificarBase(id: string, b: Record<string, unknown>, actor: ActorRrhh): MockResult {
+    if (!this.puede(actor, 'flota.vehiculos_modificar')) return prohibido('flota.vehiculos_modificar');
+    const base = this.bases.find((x) => x.id === id);
+    if (!base) return noEncontrado('base');
+    if (b['codigo'] !== undefined && String(b['codigo']).trim().toUpperCase() !== base.codigo) return validacion('codigo', 'el código de una base no cambia');
+    if (b['nombre'] !== undefined) {
+      const nombre = String(b['nombre']).trim();
+      if (!nombre) return validacion('nombre', 'es obligatorio');
+      base.nombre = nombre;
+    }
+    if (b['direccion'] !== undefined) base.direccion = (b['direccion'] as Base['direccion']) ?? null;
+    return { status: 200, body: this.conCuentas(base) };
+  }
+
+  private estadoBase(id: string, estado: EstadoFlota, motivo: string, actor: ActorRrhh): MockResult {
+    if (!this.puede(actor, 'flota.vehiculos_dar_baja')) return prohibido('flota.vehiculos_dar_baja');
+    const base = this.bases.find((x) => x.id === id);
+    if (!base) return noEncontrado('base');
+    if (estado === 'baja') {
+      if (base.codigo === 'MLG') return conflicto('la base MLG es la de por defecto: no se puede dar de baja');
+      if (this.conCuentas(base).vehiculos) return conflicto(`la base ${base.codigo} tiene vehículos de alta: cámbialos de base o dalos de baja antes`);
+      if (!motivo.trim()) return validacion('motivo', 'es obligatorio');
+    }
+    base.estado = estado;
+    base.fecha_baja = estado === 'baja' ? new Date().toISOString() : null;
+    base.motivo_baja = estado === 'baja' ? motivo.trim() : null;
+    return { status: 204 };
+  }
+
+  private eliminarBase(id: string, actor: ActorRrhh): MockResult {
+    if (!this.puede(actor, 'flota.vehiculos_eliminar')) return prohibido('flota.vehiculos_eliminar');
+    const base = this.bases.find((x) => x.id === id);
+    if (!base) return noEncontrado('base');
+    if (base.estado !== 'baja') return conflicto('solo se elimina una base de baja');
+    if (this.vehiculos.some((v) => v.base === base.codigo)) return conflicto(`la base ${base.codigo} tiene vehículos: no se puede eliminar`);
+    this.bases = this.bases.filter((x) => x.id !== id);
+    return { status: 204 };
   }
 
   // ---------- Permisos: los de Logística, o «todos» (catalogo.rs) ----------

@@ -63,9 +63,89 @@ impl From<sqlx::Error> for ErrorNucleo {
             sqlx::Error::PoolTimedOut | sqlx::Error::PoolClosed | sqlx::Error::Io(_) => {
                 Self::NoDisponible("base de datos".into())
             }
+            sqlx::Error::Database(bd) => {
+                de_restriccion(bd.as_ref()).unwrap_or_else(|| Self::Interno(bd.to_string()))
+            }
             otro => Self::Interno(otro.to_string()),
         }
     }
+}
+
+/// Traduce las restricciones de integridad de la base de datos (claves únicas, claves ajenas,
+/// `CHECK` y valores fuera de un `ENUM`) a errores que el usuario entiende, en vez de un error
+/// interno (500). Es la última red: cada módulo valida antes con mensajes propios, y esto cubre
+/// lo que se le escape (hoja del cliente, bloque 2; RNF-08: nada queda huérfano porque la base
+/// de datos rechaza la operación entera).
+fn de_restriccion(bd: &dyn sqlx::error::DatabaseError) -> Option<ErrorNucleo> {
+    let numero = bd
+        .try_downcast_ref::<sqlx::mysql::MySqlDatabaseError>()
+        .map(|e| e.number());
+    let mensaje = bd.message();
+    match numero {
+        // ER_DUP_ENTRY: «Duplicate entry 'X' for key '...'».
+        Some(1062) | Some(1586) => {
+            let valor = entre_comillas(mensaje)
+                .map(|v| format!("ya existe un registro con «{v}»"))
+                .unwrap_or_else(|| "ya existe un registro con esos datos".into());
+            Some(ErrorNucleo::Conflicto(valor))
+        }
+        // ER_ROW_IS_REFERENCED(_2): se intenta borrar (o cambiar la clave de) algo que otros
+        // registros citan.
+        Some(1451) | Some(1217) => Some(ErrorNucleo::Conflicto(
+            "no se puede borrar ni cambiar: hay otros registros que dependen de él. Quita antes \
+             esas relaciones o dalo de baja"
+                .into(),
+        )),
+        // ER_NO_REFERENCED_ROW(_2): se apunta a algo que no existe.
+        Some(1452) | Some(1216) => Some(ErrorNucleo::validacion(
+            "referencia",
+            "apunta a un registro que no existe",
+        )),
+        // ER_CONSTRAINT_FAILED (MariaDB) y ER_CHECK_CONSTRAINT_VIOLATED (MySQL).
+        Some(4025) | Some(3819) => Some(ErrorNucleo::validacion(
+            "datos",
+            "algún dato no cumple las reglas (formato, valores permitidos o combinación)",
+        )),
+        // WARN_DATA_TRUNCATED, ER_TRUNCATED_WRONG_VALUE_FOR_FIELD, ER_DATA_TOO_LONG: en modo
+        // estricto, un valor que no cabe o que no está en la lista de un ENUM.
+        Some(1265) | Some(1366) | Some(1406) => {
+            let campo = columna_del_mensaje(mensaje).unwrap_or_else(|| "datos".into());
+            Some(ErrorNucleo::validacion(
+                campo,
+                "el valor no es uno de los permitidos o es demasiado largo",
+            ))
+        }
+        // ER_BAD_NULL_ERROR: falta un dato obligatorio.
+        Some(1048) => {
+            let campo = columna_del_mensaje(mensaje).unwrap_or_else(|| "datos".into());
+            Some(ErrorNucleo::validacion(campo, "es obligatorio"))
+        }
+        _ => None,
+    }
+}
+
+/// Primer texto entre comillas simples del mensaje de MariaDB, si es corto (es el valor que ha
+/// escrito el usuario; no deja ver nombres de tablas ni de índices).
+fn entre_comillas(mensaje: &str) -> Option<&str> {
+    let inicio = mensaje.find('\'')? + 1;
+    let fin = inicio + mensaje[inicio..].find('\'')?;
+    let valor = &mensaje[inicio..fin];
+    (!valor.is_empty() && valor.chars().count() <= 80).then_some(valor)
+}
+
+/// Nombre de columna del mensaje («... for column `tipo` at row 1» o «Column 'tipo' cannot be
+/// null»), si parece un nombre de columna.
+fn columna_del_mensaje(mensaje: &str) -> Option<String> {
+    let tras = mensaje
+        .split_once("column ")
+        .or_else(|| mensaje.split_once("Column "))?
+        .1;
+    let nombre: String = tras
+        .trim_start_matches(['`', '\''])
+        .chars()
+        .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+        .collect();
+    (!nombre.is_empty()).then_some(nombre)
 }
 
 #[cfg(test)]
@@ -86,6 +166,23 @@ mod pruebas {
         assert_eq!(
             ErrorNucleo::from(sqlx::Error::PoolTimedOut).codigo(),
             "no_disponible"
+        );
+    }
+
+    #[test]
+    fn lee_valor_y_columna_de_los_mensajes() {
+        assert_eq!(
+            entre_comillas("Duplicate entry 'MLG' for key 'uk_flota_base_codigo'"),
+            Some("MLG")
+        );
+        assert_eq!(entre_comillas("sin comillas"), None);
+        assert_eq!(
+            columna_del_mensaje("Data truncated for column 'tipo' at row 1").as_deref(),
+            Some("tipo")
+        );
+        assert_eq!(
+            columna_del_mensaje("Column 'nombre' cannot be null").as_deref(),
+            Some("nombre")
         );
     }
 

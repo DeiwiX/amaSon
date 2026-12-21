@@ -17,12 +17,14 @@ use chrono::{DateTime, NaiveDate, NaiveDateTime};
 use flota::asignaciones::{
     Asignacion, FiltroListado as FiltroAsignaciones, NuevaAsignacion, Repartidor,
 };
+use flota::bases::{Base, DatosBaseEntrada};
 use flota::dominio::{Estado, Situacion, TipoMantenimiento};
 use flota::mantenimientos::{
     CambiosMantenimiento, Factura, FiltroListado as FiltroMantenimientos, Mantenimiento,
     NuevoMantenimiento,
 };
 use flota::mi_vehiculo::MiVehiculo;
+use flota::rutas_fijas::{DatosRutaFijaEntrada, FiltroRutasFijas, RutaFija};
 use flota::servicio::ServicioFlota;
 use flota::talleres::{DatosTallerEntrada, Taller};
 use flota::vehiculos::{
@@ -37,7 +39,7 @@ use crate::docs::{Creado, Fichero, LIMITE_SUBIDA, contenido, disposicion, tipo_d
 use crate::error::ErrorApi;
 use crate::estado::EstadoApp;
 use crate::ident::{Consulta, Cuerpo, SesionActual};
-use crate::terceros::ConsultaBaja;
+use crate::terceros::{ConsultaBaja, DireccionApi};
 
 /// Rutas del módulo, relativas a `/api/v1/flota`.
 pub fn rutas() -> Router<EstadoApp> {
@@ -51,6 +53,27 @@ pub fn rutas() -> Router<EstadoApp> {
         )
         .route("/vehiculos/{id}/reactivar", post(reactivar_vehiculo))
         .route("/vehiculos/{id}/eliminar", post(eliminar_vehiculo))
+        .route("/bases", get(listar_bases).post(crear_base))
+        .route(
+            "/bases/{id}",
+            get(consultar_base)
+                .patch(modificar_base)
+                .delete(dar_de_baja_base),
+        )
+        .route("/bases/{id}/reactivar", post(reactivar_base))
+        .route("/bases/{id}/eliminar", post(eliminar_base))
+        .route(
+            "/rutas-fijas",
+            get(listar_rutas_fijas).post(crear_ruta_fija),
+        )
+        .route(
+            "/rutas-fijas/{id}",
+            get(consultar_ruta_fija)
+                .patch(modificar_ruta_fija)
+                .delete(dar_de_baja_ruta_fija),
+        )
+        .route("/rutas-fijas/{id}/reactivar", post(reactivar_ruta_fija))
+        .route("/rutas-fijas/{id}/eliminar", post(eliminar_ruta_fija))
         .route("/talleres", get(listar_talleres).post(crear_taller))
         .route(
             "/talleres/{id}",
@@ -279,6 +302,12 @@ pub struct VehiculoApi {
     /// Código de la base del vehículo.
     #[schema(example = "MLG")]
     pub base: String,
+    /// Ruta fija que cubre (una sola, de su misma base), como texto.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ruta_fija_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(example = "MLG-R01")]
+    pub ruta_fija_codigo: Option<String>,
     /// `disponible`, `en_ruta` o `en_taller`.
     pub situacion: String,
     pub kilometros: u32,
@@ -314,6 +343,8 @@ impl From<Vehiculo> for VehiculoApi {
             caracteristicas: v.caracteristicas,
             tipo: v.tipo,
             base: v.base,
+            ruta_fija_id: v.ruta_fija_id.map(|r| r.to_string()),
+            ruta_fija_codigo: v.ruta_fija_codigo,
             situacion: v.situacion,
             kilometros: v.kilometros,
             taller_id: v.taller_id.map(|t| t.to_string()),
@@ -354,6 +385,8 @@ pub struct PeticionNuevoVehiculo {
     pub tipo: Option<String>,
     /// Código de la base; por defecto `MLG`.
     pub base: Option<String>,
+    /// Ruta fija que cubre, como texto; tiene que salir de la misma base.
+    pub ruta_fija_id: Option<String>,
     pub kilometros: Option<u32>,
     /// Taller asignado, como texto.
     pub taller_id: Option<String>,
@@ -378,6 +411,10 @@ pub struct PeticionModificarVehiculo {
     pub tipo: Option<String>,
     /// Código de la base.
     pub base: Option<String>,
+    /// Ruta fija que cubre; `null` se la quita.
+    #[serde(default, deserialize_with = "anulable")]
+    #[schema(value_type = Option<String>, nullable)]
+    pub ruta_fija_id: Option<Option<String>>,
     /// Solo `disponible` o `en_ruta`.
     pub situacion: Option<SituacionApi>,
     pub kilometros: Option<u32>,
@@ -768,6 +805,7 @@ pub async fn crear_vehiculo(
                 caracteristicas: p.caracteristicas.iter().map(String::as_str).collect(),
                 tipo: p.tipo.as_deref(),
                 base: p.base.as_deref(),
+                ruta_fija_id: id_opcional("ruta_fija_id", p.ruta_fija_id.as_deref())?,
                 kilometros: p.kilometros,
                 taller_id: id_opcional("taller_id", p.taller_id.as_deref())?,
                 proxima_revision: fecha_opcional(
@@ -835,6 +873,10 @@ pub async fn modificar_vehiculo(
         None => None,
         Some(t) => Some(id_opcional("taller_id", t.as_deref())?),
     };
+    let ruta_fija_id = match p.ruta_fija_id {
+        None => None,
+        Some(r) => Some(id_opcional("ruta_fija_id", r.as_deref())?),
+    };
     servicio(&estado)
         .modificar_vehiculo(
             &actual.sesion.sujeto,
@@ -851,6 +893,7 @@ pub async fn modificar_vehiculo(
                     .map(|l| l.iter().map(String::as_str).collect()),
                 tipo: p.tipo.as_deref(),
                 base: p.base.as_deref(),
+                ruta_fija_id,
                 situacion: p.situacion.map(Into::into),
                 kilometros: p.kilometros,
                 taller_id,
@@ -1542,4 +1585,626 @@ pub async fn mi_vehiculo(
     actual.exigir_contrasena_cambiada()?;
     let m = servicio(&estado).mi_vehiculo(&actual.sesion.sujeto).await?;
     Ok(Json(m.into()))
+}
+
+// ---------------------------------------------------------------------------------------------
+// Bases (hoja del cliente, 21 dic 2026; ADR-0027)
+// ---------------------------------------------------------------------------------------------
+
+/// Filtro del listado de bases.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ConsultaBases {
+    pub estado: Option<EstadoFlotaApi>,
+}
+
+/// Base de la flota: de dónde salen los vehículos y sus rutas fijas.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct BaseApi {
+    /// Identificador, como texto.
+    pub id: String,
+    /// Código único, en mayúsculas. No cambia una vez creada.
+    #[schema(example = "MLG")]
+    pub codigo: String,
+    #[schema(example = "Centro logístico de Málaga")]
+    pub nombre: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub direccion: Option<DireccionApi>,
+    /// Vehículos de alta que salen de ella.
+    pub vehiculos: u64,
+    /// Rutas fijas de alta que salen de ella.
+    pub rutas: u64,
+    /// `alta` o `baja`.
+    pub estado: String,
+    pub fecha_alta: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fecha_baja: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub motivo_baja: Option<String>,
+}
+
+impl From<Base> for BaseApi {
+    fn from(b: Base) -> Self {
+        Self {
+            id: b.id.to_string(),
+            codigo: b.codigo,
+            nombre: b.nombre,
+            direccion: b.direccion.map(|d| DireccionApi {
+                linea1: d.linea1,
+                linea2: d.linea2,
+                codigo_postal: d.codigo_postal,
+                localidad: d.localidad,
+                provincia: d.provincia,
+                pais: Some(d.pais),
+            }),
+            vehiculos: b.vehiculos,
+            rutas: b.rutas,
+            estado: b.estado,
+            fecha_alta: b.fecha_alta.to_string(),
+            fecha_baja: b.fecha_baja.map(|f| f.to_string()),
+            motivo_baja: b.motivo_baja,
+        }
+    }
+}
+
+/// Datos de una base. En el alta, `codigo` y `nombre` son obligatorios. En una modificación, lo
+/// que no se envía no se toca, `direccion: null` la quita y el código no se puede cambiar.
+#[derive(Deserialize, ToSchema)]
+pub struct PeticionBase {
+    #[schema(example = "SEV")]
+    pub codigo: Option<String>,
+    #[schema(example = "Base de Sevilla")]
+    pub nombre: Option<String>,
+    #[serde(default, deserialize_with = "anulable")]
+    #[schema(value_type = Option<DireccionApi>, nullable)]
+    pub direccion: Option<Option<DireccionApi>>,
+}
+
+fn datos_base(p: &PeticionBase) -> DatosBaseEntrada<'_> {
+    DatosBaseEntrada {
+        codigo: p.codigo.as_deref(),
+        nombre: p.nombre.as_deref(),
+        direccion: p
+            .direccion
+            .as_ref()
+            .map(|d| d.as_ref().map(DireccionApi::datos)),
+    }
+}
+
+/// Lista las bases (permiso `flota.vehiculos_ver`).
+#[utoipa::path(
+    get,
+    path = "/api/v1/flota/bases",
+    tag = "flota",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(ConsultaBases),
+    responses(
+        (status = 200, description = "Bases, por código", body = [BaseApi]),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema)
+    )
+)]
+pub async fn listar_bases(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Consulta(c): Consulta<ConsultaBases>,
+) -> Result<Json<Vec<BaseApi>>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let lista = servicio(&estado)
+        .listar_bases(&actual.sesion.sujeto, c.estado.map(Into::into))
+        .await?;
+    Ok(Json(lista.into_iter().map(Into::into).collect()))
+}
+
+/// Una base (permiso `flota.vehiculos_ver`).
+#[utoipa::path(
+    get,
+    path = "/api/v1/flota/bases/{id}",
+    tag = "flota",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("id" = String, Path, description = "Identificador de la base")),
+    responses(
+        (status = 200, description = "La base", body = BaseApi),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "No existe", body = crate::error::Problema)
+    )
+)]
+pub async fn consultar_base(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(id): Path<String>,
+) -> Result<Json<BaseApi>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let b = servicio(&estado)
+        .consultar_base(&actual.sesion.sujeto, id_de(&id, "base")?)
+        .await?;
+    Ok(Json(b.into()))
+}
+
+/// Da de alta una base (permiso `flota.vehiculos_crear`).
+#[utoipa::path(
+    post,
+    path = "/api/v1/flota/bases",
+    tag = "flota",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    request_body = PeticionBase,
+    responses(
+        (status = 201, description = "Base creada", body = Creado),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 409, description = "Ya existe una base con ese código", body = crate::error::Problema),
+        (status = 422, description = "Algún dato no es válido; `campo` dice cuál", body = crate::error::Problema)
+    )
+)]
+pub async fn crear_base(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Cuerpo(p): Cuerpo<PeticionBase>,
+) -> Result<Response, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let id = servicio(&estado)
+        .crear_base(&actual.sesion.sujeto, &datos_base(&p))
+        .await?;
+    Ok((StatusCode::CREATED, Json(Creado { id: id.to_string() })).into_response())
+}
+
+/// Modifica el nombre o la dirección de una base de alta (permiso `flota.vehiculos_modificar`).
+#[utoipa::path(
+    patch,
+    path = "/api/v1/flota/bases/{id}",
+    tag = "flota",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("id" = String, Path, description = "Identificador de la base")),
+    request_body = PeticionBase,
+    responses(
+        (status = 204, description = "Base modificada"),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "No existe", body = crate::error::Problema),
+        (status = 409, description = "Está de baja", body = crate::error::Problema),
+        (status = 422, description = "Algún dato no es válido, se intenta cambiar el código o no hay cambios", body = crate::error::Problema)
+    )
+)]
+pub async fn modificar_base(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(id): Path<String>,
+    Cuerpo(p): Cuerpo<PeticionBase>,
+) -> Result<StatusCode, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    servicio(&estado)
+        .modificar_base(&actual.sesion.sujeto, id_de(&id, "base")?, &datos_base(&p))
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Da de baja una base sin vehículos ni rutas de alta (permiso `flota.vehiculos_dar_baja`).
+#[utoipa::path(
+    delete,
+    path = "/api/v1/flota/bases/{id}",
+    tag = "flota",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("id" = String, Path, description = "Identificador de la base"), ConsultaBaja),
+    responses(
+        (status = 204, description = "Base dada de baja"),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "No existe", body = crate::error::Problema),
+        (status = 409, description = "Ya estaba de baja, es la base por defecto o tiene vehículos o rutas de alta", body = crate::error::Problema)
+    )
+)]
+pub async fn dar_de_baja_base(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(id): Path<String>,
+    Consulta(c): Consulta<ConsultaBaja>,
+) -> Result<StatusCode, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    servicio(&estado)
+        .cambiar_estado_base(
+            &actual.sesion.sujeto,
+            id_de(&id, "base")?,
+            true,
+            c.motivo.as_deref(),
+        )
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Reactiva una base de baja (permiso `flota.vehiculos_dar_baja`).
+#[utoipa::path(
+    post,
+    path = "/api/v1/flota/bases/{id}/reactivar",
+    tag = "flota",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("id" = String, Path, description = "Identificador de la base")),
+    responses(
+        (status = 204, description = "Base reactivada"),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "No existe", body = crate::error::Problema),
+        (status = 409, description = "No estaba de baja", body = crate::error::Problema)
+    )
+)]
+pub async fn reactivar_base(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(id): Path<String>,
+) -> Result<StatusCode, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    servicio(&estado)
+        .cambiar_estado_base(&actual.sesion.sujeto, id_de(&id, "base")?, false, None)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Elimina definitivamente una base de baja que ningún vehículo ni ruta cita (permiso
+/// `flota.vehiculos_eliminar`; RNF-08).
+#[utoipa::path(
+    post,
+    path = "/api/v1/flota/bases/{id}/eliminar",
+    tag = "flota",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("id" = String, Path, description = "Identificador de la base")),
+    responses(
+        (status = 204, description = "Base eliminada"),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "No existe", body = crate::error::Problema),
+        (status = 409, description = "No está de baja o la citan vehículos o rutas", body = crate::error::Problema)
+    )
+)]
+pub async fn eliminar_base(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(id): Path<String>,
+) -> Result<StatusCode, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    servicio(&estado)
+        .eliminar_base(&actual.sesion.sujeto, id_de(&id, "base")?)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Rutas fijas (hoja del cliente, 21 dic 2026; ADR-0027)
+// ---------------------------------------------------------------------------------------------
+
+/// Filtro del listado de rutas fijas.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ConsultaRutasFijas {
+    pub estado: Option<EstadoFlotaApi>,
+    /// Código de la base.
+    pub base: Option<String>,
+    /// Solo las rutas que pasan por este punto de entrega (identificador).
+    pub punto_id: Option<String>,
+}
+
+/// Punto de entrega de una ruta fija, en su orden.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PuntoDeRutaApi {
+    /// 1, 2, 3...
+    pub orden: u16,
+    /// Identificador del punto, como texto.
+    pub punto_id: String,
+    #[schema(example = "PUN-000001")]
+    pub codigo: String,
+    pub nombre: String,
+    pub localidad: String,
+}
+
+/// Vehículo que cubre una ruta fija.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct VehiculoDeRutaApi {
+    pub id: String,
+    pub matricula: String,
+    /// `alta` o `baja`.
+    pub estado: String,
+}
+
+/// Ruta fija: la línea que cubre un camión, con sus puntos en orden. No es la ruta del día.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct RutaFijaApi {
+    pub id: String,
+    /// Código único.
+    #[schema(example = "MLG-R01")]
+    pub codigo: String,
+    pub nombre: String,
+    /// Código de la base de la que sale.
+    #[schema(example = "MLG")]
+    pub base: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub descripcion: Option<String>,
+    pub puntos: Vec<PuntoDeRutaApi>,
+    pub vehiculos: Vec<VehiculoDeRutaApi>,
+    /// `alta` o `baja`.
+    pub estado: String,
+    pub fecha_alta: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fecha_baja: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub motivo_baja: Option<String>,
+}
+
+impl From<RutaFija> for RutaFijaApi {
+    fn from(r: RutaFija) -> Self {
+        Self {
+            id: r.id.to_string(),
+            codigo: r.codigo,
+            nombre: r.nombre,
+            base: r.base,
+            descripcion: r.descripcion,
+            puntos: r
+                .puntos
+                .into_iter()
+                .map(|p| PuntoDeRutaApi {
+                    orden: p.orden,
+                    punto_id: p.punto_id.to_string(),
+                    codigo: p.codigo,
+                    nombre: p.nombre,
+                    localidad: p.localidad,
+                })
+                .collect(),
+            vehiculos: r
+                .vehiculos
+                .into_iter()
+                .map(|v| VehiculoDeRutaApi {
+                    id: v.id.to_string(),
+                    matricula: v.matricula,
+                    estado: v.estado,
+                })
+                .collect(),
+            estado: r.estado,
+            fecha_alta: r.fecha_alta.to_string(),
+            fecha_baja: r.fecha_baja.map(|f| f.to_string()),
+            motivo_baja: r.motivo_baja,
+        }
+    }
+}
+
+/// Datos de una ruta fija. En el alta, `codigo` y `nombre` son obligatorios y la base es `MLG`
+/// si no se indica. En una modificación, lo que no se envía no se toca; `puntos` sustituye la
+/// lista entera, en ese orden.
+#[derive(Deserialize, ToSchema)]
+pub struct PeticionRutaFija {
+    #[schema(example = "MLG-R01")]
+    pub codigo: Option<String>,
+    #[schema(example = "Centro y Soho")]
+    pub nombre: Option<String>,
+    #[schema(example = "MLG")]
+    pub base: Option<String>,
+    pub descripcion: Option<String>,
+    /// Identificadores de los puntos de entrega, en el orden en que los recorre.
+    pub puntos: Option<Vec<String>>,
+}
+
+fn datos_ruta_fija(p: &PeticionRutaFija) -> Result<DatosRutaFijaEntrada<'_>, ErrorApi> {
+    let puntos = match &p.puntos {
+        None => None,
+        Some(lista) => Some(
+            lista
+                .iter()
+                .map(|t| id_campo("puntos", t))
+                .collect::<Result<Vec<_>, _>>()?,
+        ),
+    };
+    Ok(DatosRutaFijaEntrada {
+        codigo: p.codigo.as_deref(),
+        nombre: p.nombre.as_deref(),
+        base: p.base.as_deref(),
+        descripcion: p.descripcion.as_deref(),
+        puntos,
+    })
+}
+
+/// Lista las rutas fijas con sus puntos (permiso `flota.vehiculos_ver`).
+#[utoipa::path(
+    get,
+    path = "/api/v1/flota/rutas-fijas",
+    tag = "flota",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(ConsultaRutasFijas),
+    responses(
+        (status = 200, description = "Rutas fijas, por código", body = [RutaFijaApi]),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 422, description = "Filtro no válido", body = crate::error::Problema)
+    )
+)]
+pub async fn listar_rutas_fijas(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Consulta(c): Consulta<ConsultaRutasFijas>,
+) -> Result<Json<Vec<RutaFijaApi>>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let lista = servicio(&estado)
+        .listar_rutas_fijas(
+            &actual.sesion.sujeto,
+            &FiltroRutasFijas {
+                estado: c.estado.map(Into::into),
+                base: c.base.as_deref().map(str::trim).filter(|b| !b.is_empty()),
+                punto_id: id_opcional("punto_id", c.punto_id.as_deref())?,
+            },
+        )
+        .await?;
+    Ok(Json(lista.into_iter().map(Into::into).collect()))
+}
+
+/// Una ruta fija con sus puntos y sus vehículos (permiso `flota.vehiculos_ver`).
+#[utoipa::path(
+    get,
+    path = "/api/v1/flota/rutas-fijas/{id}",
+    tag = "flota",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("id" = String, Path, description = "Identificador de la ruta fija")),
+    responses(
+        (status = 200, description = "La ruta fija", body = RutaFijaApi),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "No existe", body = crate::error::Problema)
+    )
+)]
+pub async fn consultar_ruta_fija(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(id): Path<String>,
+) -> Result<Json<RutaFijaApi>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let r = servicio(&estado)
+        .consultar_ruta_fija(&actual.sesion.sujeto, id_de(&id, "ruta fija")?)
+        .await?;
+    Ok(Json(r.into()))
+}
+
+/// Da de alta una ruta fija con sus puntos (permiso `flota.vehiculos_crear`).
+#[utoipa::path(
+    post,
+    path = "/api/v1/flota/rutas-fijas",
+    tag = "flota",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    request_body = PeticionRutaFija,
+    responses(
+        (status = 201, description = "Ruta fija creada", body = Creado),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 409, description = "Ya existe una ruta con ese código", body = crate::error::Problema),
+        (status = 422, description = "Algún dato no es válido (base, puntos repetidos o de baja...); `campo` dice cuál", body = crate::error::Problema)
+    )
+)]
+pub async fn crear_ruta_fija(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Cuerpo(p): Cuerpo<PeticionRutaFija>,
+) -> Result<Response, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let id = servicio(&estado)
+        .crear_ruta_fija(&actual.sesion.sujeto, &datos_ruta_fija(&p)?)
+        .await?;
+    Ok((StatusCode::CREATED, Json(Creado { id: id.to_string() })).into_response())
+}
+
+/// Modifica una ruta fija de alta (permiso `flota.vehiculos_modificar`).
+#[utoipa::path(
+    patch,
+    path = "/api/v1/flota/rutas-fijas/{id}",
+    tag = "flota",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("id" = String, Path, description = "Identificador de la ruta fija")),
+    request_body = PeticionRutaFija,
+    responses(
+        (status = 204, description = "Ruta fija modificada"),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "No existe", body = crate::error::Problema),
+        (status = 409, description = "Está de baja, el código ya existe o la cubre un vehículo de otra base", body = crate::error::Problema),
+        (status = 422, description = "Algún dato no es válido o no hay cambios", body = crate::error::Problema)
+    )
+)]
+pub async fn modificar_ruta_fija(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(id): Path<String>,
+    Cuerpo(p): Cuerpo<PeticionRutaFija>,
+) -> Result<StatusCode, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    servicio(&estado)
+        .modificar_ruta_fija(
+            &actual.sesion.sujeto,
+            id_de(&id, "ruta fija")?,
+            &datos_ruta_fija(&p)?,
+        )
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Da de baja una ruta fija que no cubre ningún vehículo de alta (permiso
+/// `flota.vehiculos_dar_baja`).
+#[utoipa::path(
+    delete,
+    path = "/api/v1/flota/rutas-fijas/{id}",
+    tag = "flota",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("id" = String, Path, description = "Identificador de la ruta fija"), ConsultaBaja),
+    responses(
+        (status = 204, description = "Ruta fija dada de baja"),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "No existe", body = crate::error::Problema),
+        (status = 409, description = "Ya estaba de baja o la cubre un vehículo de alta", body = crate::error::Problema)
+    )
+)]
+pub async fn dar_de_baja_ruta_fija(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(id): Path<String>,
+    Consulta(c): Consulta<ConsultaBaja>,
+) -> Result<StatusCode, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    servicio(&estado)
+        .cambiar_estado_ruta_fija(
+            &actual.sesion.sujeto,
+            id_de(&id, "ruta fija")?,
+            true,
+            c.motivo.as_deref(),
+        )
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Reactiva una ruta fija de baja (permiso `flota.vehiculos_dar_baja`).
+#[utoipa::path(
+    post,
+    path = "/api/v1/flota/rutas-fijas/{id}/reactivar",
+    tag = "flota",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("id" = String, Path, description = "Identificador de la ruta fija")),
+    responses(
+        (status = 204, description = "Ruta fija reactivada"),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "No existe", body = crate::error::Problema),
+        (status = 409, description = "No estaba de baja", body = crate::error::Problema),
+        (status = 422, description = "Su base está de baja", body = crate::error::Problema)
+    )
+)]
+pub async fn reactivar_ruta_fija(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(id): Path<String>,
+) -> Result<StatusCode, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    servicio(&estado)
+        .cambiar_estado_ruta_fija(&actual.sesion.sujeto, id_de(&id, "ruta fija")?, false, None)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Elimina definitivamente una ruta fija de baja que ningún vehículo ni servicio cita (permiso
+/// `flota.vehiculos_eliminar`; RNF-08). Sus puntos se van con ella.
+#[utoipa::path(
+    post,
+    path = "/api/v1/flota/rutas-fijas/{id}/eliminar",
+    tag = "flota",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("id" = String, Path, description = "Identificador de la ruta fija")),
+    responses(
+        (status = 204, description = "Ruta fija eliminada"),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "No existe", body = crate::error::Problema),
+        (status = 409, description = "No está de baja o la citan vehículos o servicios", body = crate::error::Problema)
+    )
+)]
+pub async fn eliminar_ruta_fija(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(id): Path<String>,
+) -> Result<StatusCode, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    servicio(&estado)
+        .eliminar_ruta_fija(&actual.sesion.sujeto, id_de(&id, "ruta fija")?)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
 }

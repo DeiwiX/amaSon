@@ -348,7 +348,8 @@ pub async fn eliminar_punto(conexion: &mut MySqlConnection, id: u64) -> Resultad
         .map_err(|e| {
             if error_mysql(&e).is_some_and(|e| e.number() == 1451) {
                 ErrorNucleo::Conflicto(
-                    "el punto tiene paquetes en su historial: no se puede eliminar, déjalo de baja"
+                    "el punto figura en pedidos, paquetes, rutas fijas o servicios: no se puede \
+                     eliminar, déjalo de baja"
                         .into(),
                 )
             } else {

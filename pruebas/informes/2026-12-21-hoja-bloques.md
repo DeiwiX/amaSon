@@ -8,12 +8,12 @@ cómo quedaron. El de la mañana (cinco faltas, PR 227) está en
 
 | Bloque | PR | Estado |
 |---|---|---|
-| 1. Modelo de datos | rama `claude/project-thread-bd7h69` | Hecho |
-| 2. CRUD y validaciones | — | Pendiente |
-| 3. FTP | — | Pendiente |
-| 4. Logs y auditoría | — | Pendiente |
-| 5. Correo: buzones al dar de alta | — | Pendiente |
-| 6. Entrega fallida | — | Pendiente |
+| 1. Modelo de datos | PR 229 | Hecho |
+| 2. CRUD y validaciones | PR 229 | Hecho |
+| 3. FTP | PR 229 | Pendiente |
+| 4. Logs y auditoría | PR 229 | Pendiente |
+| 5. Correo: buzones al dar de alta | PR 229 | Pendiente |
+| 6. Entrega fallida | PR 229 | Pendiente |
 
 ## Bloque 1 · Modelo de datos
 
@@ -76,3 +76,55 @@ MariaDB (98 tablas y vistas, 10 disparadores).
 | B1-04 | El escenario E2E HOJ-03 suponía que recogidos ≤ entregados ≤ servicios, que ya no se cumple con los contadores nuevos | Corregido: comprueba que son enteros no negativos |
 | B1-05 | Ya en `main`: la prueba de contrato `la_api_cumple_su_contrato` fallaba al leer `GET /ident/auditoria/exportar` (de la PR 227): con la BD de pruebas reutilizada, el CSV de toda la auditoría pasa de 1 MiB, el límite del lector de respuestas de las pruebas | Corregido en las pruebas: el lector admite hasta 16 MiB. Los filtros de la exportación llegan en el bloque 4 |
 | B1-06 | `qa_textos_real` decía que faltaban seis textos del seguimiento (de la PR 228) que sí tienen su migración. Causa: `sqlx::migrate!` mete las migraciones en el binario al compilar y una compilación incremental no ve los ficheros nuevos, así que el servidor salía sin ellas (es lo mismo que pasó al publicar la 0.1.339 en el portátil, que se sorteó tocando ficheros a mano) | Corregido: cada crate con migraciones tiene un `build.rs` con `cargo:rerun-if-changed=migraciones`, y el generador de módulos lo crea en los nuevos |
+
+Por decisión del usuario (21 dic, 19:10), los seis bloques van en una sola PR (229), que se fusiona al
+final; después se publica versión en el portátil.
+
+## Bloque 2 · CRUD y validaciones
+
+**Requisitos:** RF-44, RF-58, RF-64, RN-22, RNF-01, RNF-05, RNF-08, PI-24; ADR-0027 (punto 7).
+
+| Pide | Dónde queda |
+|---|---|
+| CRUD de bases | `/flota/bases` (alta, listado, ficha, `PATCH`, baja con motivo, reactivar, eliminar); pestaña «Bases» de Flota |
+| CRUD de camiones | Ya estaba (`/flota/vehiculos`); ahora con `ruta_fija_id` y la base elegida de la lista; el servidor exige que la ruta sea de la misma base |
+| CRUD de rutas | `/flota/rutas-fijas` con sus puntos en orden; pestaña «Rutas fijas» (filtro por base y por punto: N:M) |
+| CRUD de puntos de entrega | Ya estaba (`/puntos/puntos`); el borrado de un punto usado en pedidos, rutas o servicios da 409 con el motivo |
+| CRUD de servicios | `/reparto/servicios` y `/reparto/servicios/{punto_id}/{codigo}`; pestaña «Servicios» de Flota. Al iniciar una ruta del día se apunta un servicio de entrega en cada punto |
+| CRUD de pedidos | `POST`, `PATCH` y `DELETE /envios/ordenes` para el pedido entre puntos; «Nuevo pedido entre puntos» en Envíos y «Modificar» / «Eliminar» en su ficha |
+| Sin 500 ni huérfanos | Cada servicio valida antes de escribir; `nucleo` traduce los errores de la BD (1062, 1451, 1452, 4025, 1265, 1048) a 409 o 422 |
+| Móvil | Revisadas a 390 px las pestañas nuevas y el formulario del pedido: sin desborde horizontal |
+
+### Pruebas
+
+`backend/crates/api/tests/hoja_crud_real.rs` (prefijo `HJC`, datos ficticios que se borran al empezar
+y al terminar), `nucleo::errores` (prueba unitaria de los mensajes) y `flota.page.spec.ts`.
+
+| ID | Qué comprueba | Resultado |
+|---|---|---|
+| T-HOJA-C01 | Bases: alta, código repetido (409), código mal formado (422), el código no cambia (422), listado | Correcta |
+| T-HOJA-C02 | Camión de tipo «camion» (422 en `tipo`), base que no existe (422), baja de una base con camiones (409), MLG no se da de baja (409) | Correcta |
+| T-HOJA-C03 | Rutas fijas: alta con puntos en orden, código repetido (409), punto repetido o inexistente (422), un punto en dos rutas (filtro por punto), ruta de otra base para el camión (422), baja de una ruta con camión (409), cambio de puntos | Correcta |
+| T-HOJA-C04 | Servicios: numeración 1, 2 en A y 1 en B; número repetido (409), número a mano, tipo no válido (422), ruta fija que no pasa por el punto (422), contador de servicios 3 → 2 al borrar, la clave no cambia (422), 404 tras borrar | Correcta |
+| T-HOJA-C05 | Pedidos: origen = destino (422), falta el origen (422 en `punto_origen_id`), alta de A a B con la dirección de cada punto, cambio de destino y unidades, borrado sin huérfanos | Correcta |
+| T-HOJA-C06 | Borrar un punto con pedidos (409), base con rutas (409), y después de quitarlas, 204 | Correcta |
+| T-HOJA-C07 | Un usuario de Ventas recibe 403 en el alta de bases, rutas, servicios y pedidos y en el borrado de servicios | Correcta |
+| Pantalla | La pestaña «Bases» da de alta una base y enseña el error del código repetido; reordenar puntos y cuerpo de los servicios | Correcta |
+
+| Comprobación | Resultado |
+|---|---|
+| `cargo fmt --check` y `cargo clippy --workspace --all-targets -D warnings` | Limpios |
+| `cargo test --workspace` | 783 de 788 en la primera pasada; los 5 fallos (B2-01 a B2-03) corregidos y vueltos a pasar |
+| `ng test` y `npm run build` | 433 de 433; compila |
+
+### Errores encontrados
+
+| ID | Error | Cómo queda |
+|---|---|---|
+| B2-01 | El listado nuevo de servicios no admitía `orden` (ADR-0010; lo detectan `adr0010_…` y `orden_real`) | Corregido: `orden` por `fecha`, `punto`, `codigo`, `tipo` o `vehiculo` |
+| B2-02 | `GET/PATCH/DELETE /reparto/servicios/{punto}/{codigo}` con un número no numérico daba 404 antes de mirar el permiso (lo detecta `qa_permisos_rutas_real`) | Corregido: 422 por formato |
+| B2-03 | `docs_casos_real` esperaba un error interno al romper una clave ajena; con la traducción nueva es 422 en `referencia` | Prueba ajustada; lo que comprueba (no queda el fichero, RNF-08) sigue igual |
+| B2-04 | `qa_textos_real`: faltaban en la BD los textos nuevos de las pantallas | Sembrados en `20261221190000_nucleo_contenidos_hoja_crud.sql` |
+| B2-05 | En el móvil, el recorrido de la ruta fija se salía de la tarjeta y los filtros de Envíos asomaban por la derecha (este último ya pasaba antes) | Corregido en los estilos |
+| B2-06 | Se llenó el disco del contenedor (59 GB de compilaciones incrementales) | Borrada la caché; no afecta al código |
+

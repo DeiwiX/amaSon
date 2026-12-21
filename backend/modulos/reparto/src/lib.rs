@@ -46,6 +46,7 @@ pub mod planificacion;
 pub mod repositorio;
 pub mod rutas;
 pub mod servicio;
+pub mod servicios;
 pub mod zonas;
 
 use nucleo::modulo::{Dependencia, DescriptorModulo, Modulo};

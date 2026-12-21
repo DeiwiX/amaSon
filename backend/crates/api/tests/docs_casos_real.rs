@@ -1229,8 +1229,12 @@ async fn rnf08_si_falla_la_version_en_bd_no_queda_el_fichero() {
             )
             .await
             .expect_err("falla la FK del autor de la versión");
-        assert!(matches!(error, nucleo::ErrorNucleo::Interno(detalle)
-            if detalle.contains("fk_docs_version_subido_por")));
+        // Desde el bloque 2 de la hoja (21 dic 2026) la FK rota llega como validación de
+        // `referencia` (422), no como error interno; lo que importa aquí es que no quede el fichero.
+        assert!(
+            matches!(&error, nucleo::ErrorNucleo::Validacion { campo, .. } if campo == "referencia"),
+            "{error:?}"
+        );
         let objetos = std::fs::read_dir(almacen.raiz().join("documentos"))
             .expect("se alcanzó la escritura en disco");
         for objeto in objetos {

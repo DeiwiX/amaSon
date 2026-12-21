@@ -11,6 +11,8 @@ import { cambiosDeVehiculo, centimos } from './flota.api';
 import { FlotaPage, formularioDe } from './flota.page';
 import { urgencia } from './flota.textos';
 import { MiVehiculoPage } from './mi-vehiculo.page';
+import { mover } from './rutas-fijas.panel';
+import { cambiosDeServicio, peticionServicio } from './servicios.api';
 
 /** QA · Flota y Mi vehículo (PI-24 a PI-26, RF-36, RF-137, RN-01). Datos ficticios. */
 describe('FlotaPage y MiVehiculoPage (QA)', () => {
@@ -65,7 +67,7 @@ describe('FlotaPage y MiVehiculoPage (QA)', () => {
 
   it('lista las nueve furgonetas de alta con quién las lleva y las fechas que vencen', async () => {
     const el = await abrir('/flota', 'ernesto.cazzo@amason.es');
-    expect([...el.querySelectorAll('.tab-btn')].map((b) => b.textContent?.trim())).toEqual(['Vehículos', 'Mantenimiento', 'Asignaciones', 'Talleres']);
+    expect([...el.querySelectorAll('.tab-btn')].map((b) => b.textContent?.trim())).toEqual(['Vehículos', 'Bases', 'Rutas fijas', 'Servicios', 'Mantenimiento', 'Asignaciones', 'Talleres']);
     expect(el.querySelectorAll('tbody tr').length).toBe(9);
     const fila = [...el.querySelectorAll('tbody tr')].find((r) => r.textContent?.includes('1001DMO'))!;
     expect(fila.textContent).toContain('Sergio Pardo Lozano');
@@ -171,5 +173,41 @@ describe('FlotaPage y MiVehiculoPage (QA)', () => {
     // Hoja del cliente (21 dic): tipo y base del vehículo; la base se compara en mayúsculas.
     expect(cambiosDeVehiculo({ ...v, caracteristicas: [] }, { ...f, tipo: 'monovolumen', base: 'mlg' })).toEqual({ tipo: 'monovolumen' });
     expect(cambiosDeVehiculo({ ...v, caracteristicas: [] }, { ...f, base: 'sev' })).toEqual({ base: 'sev' });
+  });
+
+  // ---- Bloque 2 de la hoja del cliente (21 dic 2026): bases, rutas fijas y servicios ----
+
+  it('la pestaña «Bases» da de alta una base, rechaza el código repetido y no deja dar de baja MLG', async () => {
+    const el = await abrir('/flota', 'ernesto.cazzo@amason.es');
+    await pestana(el, 'Bases');
+    expect(el.querySelector('app-flota-bases h2')?.textContent).toContain('1 base');
+    boton(el, 'Nueva base').click();
+    await estable();
+    escribir(el, 'fb-codigo', 'sev');
+    escribir(el, 'fb-nombre', 'Sevilla');
+    boton(el, 'Dar de alta').click();
+    await estable();
+    expect(el.querySelector('.notice')?.textContent).toContain('Base SEV dada de alta');
+    expect([...el.querySelectorAll('app-flota-bases tbody tr')].map((r) => r.querySelector('td')?.textContent?.trim())).toEqual(['MLG', 'SEV']);
+    boton(el, 'Nueva base').click();
+    await estable();
+    escribir(el, 'fb-codigo', 'SEV');
+    escribir(el, 'fb-nombre', 'Otra');
+    boton(el, 'Dar de alta').click();
+    await estable();
+    expect(el.querySelector('.error')?.textContent).toContain('ya existe una base con el código SEV');
+  });
+
+  it('las rutas fijas se reordenan y los servicios solo mandan lo que cambia', () => {
+    expect(mover(['a', 'b', 'c'], 2, -1)).toEqual(['a', 'c', 'b']);
+    expect(mover(['a', 'b'], 0, -1)).toEqual(['a', 'b']);
+    expect(peticionServicio({ punto_id: '3', codigo: '', fecha: '2026-12-21', tipo: 'entrega', vehiculo_id: '1', ruta_fija_id: '', observaciones: ' ' }))
+      .toEqual({ punto_id: '3', codigo: null, fecha: '2026-12-21', tipo: 'entrega', vehiculo_id: '1', ruta_fija_id: null, observaciones: null });
+    const antes = {
+      punto_id: '3', punto_codigo: 'PUN-000003', punto_nombre: 'Kiosco', codigo: 2, fecha: '2026-12-21', tipo: 'entrega' as const,
+      vehiculo_id: '1', matricula: '1234BCD', tipo_vehiculo: 'furgoneta' as const, ruta_fija_id: '5',
+    };
+    expect(cambiosDeServicio(antes, { punto_id: '3', codigo: '2', fecha: '2026-12-21', tipo: 'recogida', vehiculo_id: '1', ruta_fija_id: '', observaciones: '' }))
+      .toEqual({ tipo: 'recogida', ruta_fija_id: null });
   });
 });

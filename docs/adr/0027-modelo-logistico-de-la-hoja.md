@@ -42,6 +42,14 @@ base era un código suelto en el vehículo y los contadores se calculaban al lee
    disparadores porque la regla pide que los contadores sean siempre consistentes aunque los datos
    cambien por cualquier camino, y porque así se pueden consultar sin recalcular.
 
+7. **API y errores (bloque 2).** Bases y rutas fijas se gestionan en `/flota/bases` y
+   `/flota/rutas-fijas` con los permisos de los vehículos (`flota.vehiculos_*`); los servicios en
+   `/reparto/servicios/{punto_id}/{codigo}` con los de las rutas (`reparto.rutas_*`); el pedido
+   entre puntos con `POST`, `PATCH` y `DELETE /envios/ordenes` y los permisos `envios.envios_*`.
+   Cada servicio valida antes de escribir; lo que aun así rechaza la BD (clave repetida, clave
+   ajena, `CHECK`, `ENUM`, nulo) lo traduce `nucleo` a 409 o 422 con un mensaje claro, nunca a 500.
+   Al iniciar una ruta del día se apunta un servicio de entrega en cada punto de destino.
+
 ## Consecuencias
 
 - Una sentencia que modifique `reparto_servicio`, `envios_orden_evento` o `envios_entrega_punto`

@@ -26,6 +26,7 @@ use crate::notif;
 use crate::pedidos;
 use crate::puntos;
 use crate::reparto;
+use crate::reparto_servicios;
 use crate::rrhh;
 use crate::rutas::{self, RespuestaSalud};
 use crate::terceros;
@@ -296,6 +297,9 @@ impl Modify for Seguridad {
         almacen::fijar_umbral,
         envios::listar_ordenes,
         envios::consultar_orden,
+        envios::crear_pedido,
+        envios::modificar_pedido,
+        envios::eliminar_pedido,
         envios::cambiar_estado_orden,
         envios::marcar_orden_preparada,
         envios::cancelar_mi_envio,
@@ -357,6 +361,20 @@ impl Modify for Seguridad {
         flota::dar_de_baja_vehiculo,
         flota::reactivar_vehiculo,
         flota::eliminar_vehiculo,
+        flota::listar_bases,
+        flota::consultar_base,
+        flota::crear_base,
+        flota::modificar_base,
+        flota::dar_de_baja_base,
+        flota::reactivar_base,
+        flota::eliminar_base,
+        flota::listar_rutas_fijas,
+        flota::consultar_ruta_fija,
+        flota::crear_ruta_fija,
+        flota::modificar_ruta_fija,
+        flota::dar_de_baja_ruta_fija,
+        flota::reactivar_ruta_fija,
+        flota::eliminar_ruta_fija,
         flota::listar_talleres,
         flota::crear_taller,
         flota::modificar_taller,
@@ -373,6 +391,11 @@ impl Modify for Seguridad {
         flota::terminar_asignacion,
         flota::repartidores,
         flota::mi_vehiculo,
+        reparto_servicios::listar_servicios,
+        reparto_servicios::consultar_servicio,
+        reparto_servicios::crear_servicio,
+        reparto_servicios::modificar_servicio,
+        reparto_servicios::eliminar_servicio,
         reparto::listar_zonas,
         reparto::crear_zona,
         reparto::modificar_zona,

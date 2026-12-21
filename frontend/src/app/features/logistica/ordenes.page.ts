@@ -8,7 +8,8 @@ import { SideNav } from '../../shared/side-nav';
 import { BarraSuperior } from '../../shared/barra-superior';
 import { Viewport } from '../../shared/viewport';
 import { PackageService } from '../package/package.service';
-import { EnviosApi, EstadoOrden, OrdenListado, TipoOrden } from './envios.api';
+import { EnviosApi, EstadoOrden, OrdenFicha, OrdenListado, TipoOrden } from './envios.api';
+import { PedidoPuntosForm } from './pedido-puntos.form';
 import { ClaveLogistica, ESTADO_ORDEN_TEXTOS, ORIGEN_TEXTOS, TEXTOS_LOGISTICA, TIPO_ORDEN_TEXTOS } from './logistica.textos';
 
 const TAM = 20;
@@ -20,7 +21,7 @@ const TAM = 20;
  */
 @Component({
   selector: 'app-ordenes-page',
-  imports: [Icon, SideNav, BarraSuperior, RouterLink, DatePipe],
+  imports: [Icon, SideNav, BarraSuperior, RouterLink, DatePipe, PedidoPuntosForm],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './ordenes.page.html',
   styleUrls: ['../../shared/controles.css', '../pedidos/pedidos.css', './logistica.css'],
@@ -49,6 +50,10 @@ export class OrdenesPage {
   protected readonly error = signal<string | null>(null);
   protected readonly pages = computed(() => Math.max(1, Math.ceil(this.total() / TAM)));
   protected readonly anyFilter = computed(() => !!(this.q() || this.estado() || this.tipo()));
+
+  /** Pedido entre dos puntos de entrega (bloque 2 de la hoja; envios.envios_crear). */
+  protected readonly puedeCrear = this.auth.hasPermission('envios.envios_crear');
+  protected readonly nuevoPedido = signal(false);
 
   private timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -98,6 +103,11 @@ export class OrdenesPage {
   protected goPage(n: number): void {
     this.pagina.set(Math.min(Math.max(1, n), this.pages()));
     this.load();
+  }
+
+  protected pedidoCreado(o: OrdenFicha): void {
+    this.nuevoPedido.set(false);
+    this.router.navigate(['/logistica/ordenes', o.id]);
   }
 
   protected open(o: OrdenListado): void {

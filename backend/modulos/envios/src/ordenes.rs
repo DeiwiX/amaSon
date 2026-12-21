@@ -54,6 +54,10 @@ pub struct Orden {
     /// Estados por los que pasa, según el origen (**[PROVISIONAL] PI-120**).
     pub recorrido: Recorrido,
     pub almacen_id: Option<u64>,
+    /// Punto de entrega donde se recoge la mercancía y punto al que va (hoja del cliente;
+    /// ADR-0027, RF-64).
+    pub punto_origen_id: Option<u64>,
+    pub punto_destino_id: Option<u64>,
     pub unidades: u32,
     pub destino: DestinoValido,
     pub plazo_entrega: NaiveDate,
@@ -84,6 +88,8 @@ impl TryFrom<FilaOrden> for Orden {
             pedido_id: f.pedido_id,
             pedido_codigo: f.pedido_codigo,
             almacen_id: f.almacen_id,
+            punto_origen_id: f.punto_origen_id,
+            punto_destino_id: f.punto_destino_id,
             unidades: f.unidades,
             destino: DestinoValido {
                 destinatario: f.destinatario,

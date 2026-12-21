@@ -6,10 +6,13 @@
 //! resultado.
 
 use axum::extract::{Path, State};
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router, handler::Handler, middleware};
 use envios::dominio::{DestinoValido, EstadoOrden, Origen, Recorrido, TipoOrden};
 use envios::ordenes::{EventoOrden, FichaOrden, FiltroOrdenes, Orden, Recogida};
+use envios::pedidos_puntos::{CambiosPedido, NuevoPedidoEntrePuntos};
 use envios::seguimiento::SeguimientoPublico;
 use envios::servicio::ServicioEnvios;
 use nucleo::ErrorNucleo;
@@ -25,8 +28,13 @@ use crate::limite::{LimitesPeticiones, limitar};
 pub fn rutas(limites: &LimitesPeticiones) -> Router<EstadoApp> {
     let limite_seguimiento = middleware::from_fn_with_state(limites.seguimiento.clone(), limitar);
     Router::new()
-        .route("/ordenes", get(listar_ordenes))
-        .route("/ordenes/{id}", get(consultar_orden))
+        .route("/ordenes", get(listar_ordenes).post(crear_pedido))
+        .route(
+            "/ordenes/{id}",
+            get(consultar_orden)
+                .patch(modificar_pedido)
+                .delete(eliminar_pedido),
+        )
         .route("/ordenes/{id}/estado", post(cambiar_estado_orden))
         .route("/ordenes/{id}/preparada", post(marcar_orden_preparada))
         .route(
@@ -284,6 +292,10 @@ pub struct OrdenListado {
     pub pasos: Vec<EstadoOrdenApi>,
     /// Almacén propio de salida, como texto; vacío si la mercancía está en el vendedor.
     pub almacen_id: Option<String>,
+    /// Punto de entrega donde se recoge, como texto (hoja del cliente; ADR-0027).
+    pub punto_origen_id: Option<String>,
+    /// Punto de entrega al que va, como texto (RF-64).
+    pub punto_destino_id: Option<String>,
     pub unidades: u32,
     pub destino: DestinoApi,
     /// Fecha comprometida de entrega (AAAA-MM-DD).
@@ -311,6 +323,8 @@ impl From<Orden> for OrdenListado {
             recorrido: o.recorrido.into(),
             pasos: pasos(o.recorrido),
             almacen_id: o.almacen_id.map(|a| a.to_string()),
+            punto_origen_id: o.punto_origen_id.map(|p| p.to_string()),
+            punto_destino_id: o.punto_destino_id.map(|p| p.to_string()),
             unidades: o.unidades,
             destino: o.destino.into(),
             plazo_entrega: o.plazo_entrega.to_string(),
@@ -1018,4 +1032,185 @@ pub async fn entregar_en_mi_punto(
         )
         .await?;
     Ok(Json(p.into()))
+}
+
+// ---------------------------------------------------------------------------------------------
+// Pedidos con punto de origen y de destino (hoja del cliente, 21 dic 2026; ADR-0027)
+// ---------------------------------------------------------------------------------------------
+
+fn id_campo(campo: &str, texto: Option<&str>) -> Result<Option<u64>, ErrorApi> {
+    texto
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .map(|t| {
+            t.parse().map_err(|_| {
+                ErrorApi(ErrorNucleo::validacion(
+                    campo,
+                    "debe ser un identificador numérico",
+                ))
+            })
+        })
+        .transpose()
+}
+
+fn fecha_campo(campo: &str, texto: Option<&str>) -> Result<Option<chrono::NaiveDate>, ErrorApi> {
+    texto
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .map(|t| {
+            chrono::NaiveDate::parse_from_str(t, "%Y-%m-%d").map_err(|_| {
+                ErrorApi(ErrorNucleo::validacion(
+                    campo,
+                    "debe ser una fecha AAAA-MM-DD",
+                ))
+            })
+        })
+        .transpose()
+}
+
+/// Pedido nuevo entre dos puntos de entrega.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct PeticionNuevoPedido {
+    /// Punto donde se recoge (identificador, como texto). Obligatorio.
+    pub punto_origen_id: Option<String>,
+    /// Punto al que va (identificador, como texto). Obligatorio y distinto del de origen.
+    pub punto_destino_id: Option<String>,
+    /// Quién lo recibe; por defecto, el comercio del punto de destino.
+    pub destinatario: Option<String>,
+    /// Por defecto, 1.
+    pub unidades: Option<u32>,
+    /// Peso total en gramos; sin él, el de las unidades por defecto.
+    pub peso_g: Option<u32>,
+    /// `AAAA-MM-DD`; por defecto, dentro de dos días.
+    pub plazo_entrega: Option<String>,
+}
+
+/// Cambios sobre un pedido que todavía no ha salido. Lo que no se envía no se toca;
+/// `punto_origen_id: null` lo quita.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct PeticionModificarPedido {
+    #[serde(default, deserialize_with = "crate::catalogo::anulable")]
+    #[schema(value_type = Option<String>, nullable)]
+    pub punto_origen_id: Option<Option<String>>,
+    #[serde(default, deserialize_with = "crate::catalogo::anulable")]
+    #[schema(value_type = Option<String>, nullable)]
+    pub punto_destino_id: Option<Option<String>>,
+    pub destinatario: Option<String>,
+    pub unidades: Option<u32>,
+    /// `AAAA-MM-DD`.
+    pub plazo_entrega: Option<String>,
+}
+
+/// Da de alta un pedido entre dos puntos de entrega (permiso `envios.envios_crear`). Sigue el
+/// mismo camino que las demás órdenes (preparación, reparto, seguimiento).
+#[utoipa::path(
+    post,
+    path = "/api/v1/envios/ordenes",
+    tag = "envios",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    request_body = PeticionNuevoPedido,
+    responses(
+        (status = 201, description = "Pedido creado; su ficha", body = FichaOrdenApi),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 422, description = "Falta un punto, son el mismo, no existe o está de baja, u otro dato no es válido; `campo` dice cuál", body = crate::error::Problema)
+    )
+)]
+pub async fn crear_pedido(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Cuerpo(p): Cuerpo<PeticionNuevoPedido>,
+) -> Result<Response, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let ficha = servicio(&estado)
+        .crear_pedido_entre_puntos(
+            &actual.sesion.sujeto,
+            &NuevoPedidoEntrePuntos {
+                punto_origen_id: id_campo("punto_origen_id", p.punto_origen_id.as_deref())?,
+                punto_destino_id: id_campo("punto_destino_id", p.punto_destino_id.as_deref())?,
+                destinatario: p.destinatario.as_deref(),
+                unidades: p.unidades,
+                peso_g: p.peso_g,
+                plazo_entrega: fecha_campo("plazo_entrega", p.plazo_entrega.as_deref())?,
+            },
+        )
+        .await?;
+    Ok((StatusCode::CREATED, Json(FichaOrdenApi::from(ficha))).into_response())
+}
+
+/// Cambia el punto de origen o de destino, el destinatario, las unidades o el plazo de un pedido
+/// que todavía no ha salido (permiso `envios.envios_modificar`).
+#[utoipa::path(
+    patch,
+    path = "/api/v1/envios/ordenes/{id}",
+    tag = "envios",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("id" = String, Path, description = "Identificador de la orden")),
+    request_body = PeticionModificarPedido,
+    responses(
+        (status = 200, description = "Pedido modificado; su ficha", body = FichaOrdenApi),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "La orden no existe", body = crate::error::Problema),
+        (status = 409, description = "Ya ha salido", body = crate::error::Problema),
+        (status = 422, description = "Algún dato no es válido o no hay cambios", body = crate::error::Problema)
+    )
+)]
+pub async fn modificar_pedido(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(id): Path<String>,
+    Cuerpo(p): Cuerpo<PeticionModificarPedido>,
+) -> Result<Json<FichaOrdenApi>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let anulable =
+        |campo: &str, v: &Option<Option<String>>| -> Result<Option<Option<u64>>, ErrorApi> {
+            match v {
+                None => Ok(None),
+                Some(None) => Ok(Some(None)),
+                Some(Some(t)) => Ok(Some(id_campo(campo, Some(t))?)),
+            }
+        };
+    let ficha = servicio(&estado)
+        .modificar_pedido(
+            &actual.sesion.sujeto,
+            id_de(&id)?,
+            &CambiosPedido {
+                punto_origen_id: anulable("punto_origen_id", &p.punto_origen_id)?,
+                punto_destino_id: anulable("punto_destino_id", &p.punto_destino_id)?,
+                destinatario: p.destinatario.as_deref(),
+                unidades: p.unidades,
+                plazo_entrega: fecha_campo("plazo_entrega", p.plazo_entrega.as_deref())?,
+            },
+        )
+        .await?;
+    Ok(Json(ficha.into()))
+}
+
+/// Borra un pedido entre puntos que dio de alta Logística y sigue «recibido» sin moverse
+/// (permiso `envios.envios_eliminar`). Los demás se cancelan con `POST /ordenes/{id}/estado`.
+#[utoipa::path(
+    delete,
+    path = "/api/v1/envios/ordenes/{id}",
+    tag = "envios",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("id" = String, Path, description = "Identificador de la orden")),
+    responses(
+        (status = 204, description = "Pedido borrado"),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "La orden no existe", body = crate::error::Problema),
+        (status = 409, description = "Viene de una compra o de un cliente, o ya se ha movido: se cancela", body = crate::error::Problema)
+    )
+)]
+pub async fn eliminar_pedido(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(id): Path<String>,
+) -> Result<StatusCode, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    servicio(&estado)
+        .eliminar_pedido(&actual.sesion.sujeto, id_de(&id)?)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
 }

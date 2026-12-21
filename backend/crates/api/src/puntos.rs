@@ -806,7 +806,7 @@ pub async fn desvincular_cuenta(
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 404, description = "El punto no existe", body = crate::error::Problema),
-        (status = 409, description = "El punto no está de baja o tiene paquetes en su historial", body = crate::error::Problema)
+        (status = 409, description = "El punto no está de baja o figura en pedidos, paquetes, rutas fijas o servicios", body = crate::error::Problema)
     )
 )]
 pub async fn eliminar_punto(

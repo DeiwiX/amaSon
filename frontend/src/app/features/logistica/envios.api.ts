@@ -116,6 +116,9 @@ export interface OrdenListado {
   unidades?: number;
   creada_en: string;
   actualizada_en: string;
+  /** Pedido entre puntos (bloque 1 de la hoja, ADR-0027): punto donde se recoge y punto al que va. */
+  punto_origen_id?: string | null;
+  punto_destino_id?: string | null;
 }
 
 export interface EventoOrden {
@@ -194,6 +197,39 @@ export interface FiltroOrdenes {
   tam?: number;
 }
 
+/** Datos del formulario del pedido entre dos puntos de entrega (bloque 2 de la hoja). */
+export interface DatosPedidoPuntos {
+  punto_origen_id: string;
+  punto_destino_id: string;
+  unidades: string;
+  /** `AAAA-MM-DD`; vacío: dentro de dos días. */
+  plazo_entrega: string;
+  /** Vacío: el comercio del punto de destino. */
+  destinatario: string;
+}
+
+/** Cuerpo de POST /envios/ordenes. */
+export function peticionPedido(d: DatosPedidoPuntos): Record<string, unknown> {
+  return {
+    punto_origen_id: d.punto_origen_id,
+    punto_destino_id: d.punto_destino_id,
+    unidades: d.unidades.trim() ? Number(d.unidades.trim()) : null,
+    plazo_entrega: d.plazo_entrega || null,
+    destinatario: d.destinatario.trim() || null,
+  };
+}
+
+/** Cuerpo de PATCH /envios/ordenes/{id}: solo lo que cambia. */
+export function cambiosDePedido(antes: OrdenListado, d: DatosPedidoPuntos): Record<string, unknown> {
+  const c: Record<string, unknown> = {};
+  if (d.punto_origen_id !== (antes.punto_origen_id ?? '')) c['punto_origen_id'] = d.punto_origen_id || null;
+  if (d.punto_destino_id !== (antes.punto_destino_id ?? '')) c['punto_destino_id'] = d.punto_destino_id || null;
+  if (d.unidades.trim() && Number(d.unidades.trim()) !== (antes.unidades ?? 1)) c['unidades'] = Number(d.unidades.trim());
+  if (d.plazo_entrega && d.plazo_entrega !== antes.plazo_entrega.slice(0, 10)) c['plazo_entrega'] = d.plazo_entrega;
+  if (d.destinatario.trim() && d.destinatario.trim() !== (antes.destino.destinatario ?? '')) c['destinatario'] = d.destinatario.trim();
+  return c;
+}
+
 function params(f: Record<string, string | number | undefined | null>): HttpParams {
   let p = new HttpParams();
   for (const [k, v] of Object.entries(f)) if (v !== undefined && v !== null && v !== '') p = p.set(k, String(v));
@@ -233,6 +269,21 @@ export class EnviosApi {
   /** El cliente cancela el envío de su pedido (envios.mis_envios_cancelar_devolver; RF-74). [PROVISIONAL · PI-112] */
   cancelarMiEnvio(pedidoId: string, motivo: string | null): Observable<EnvioCancelado> {
     return this.http.post<EnvioCancelado>(apiUrl(this.config, `/envios/mis-envios/${encodeURIComponent(pedidoId)}/cancelacion`), { motivo });
+  }
+
+  /** Pedido entre dos puntos de entrega (envios.envios_crear; bloque 2 de la hoja). */
+  crearPedido(d: DatosPedidoPuntos): Observable<OrdenFicha> {
+    return this.http.post<OrdenFicha>(apiUrl(this.config, '/envios/ordenes'), peticionPedido(d));
+  }
+
+  /** Cambia los puntos, las unidades, el plazo o el destinatario mientras no ha salido (envios.envios_modificar). */
+  modificarPedido(id: string, cambios: Record<string, unknown>): Observable<OrdenFicha> {
+    return this.http.patch<OrdenFicha>(apiUrl(this.config, `/envios/ordenes/${encodeURIComponent(id)}`), cambios);
+  }
+
+  /** Borra un pedido entre puntos recién dado de alta (envios.envios_eliminar); si ya se movió, se cancela. */
+  eliminarPedido(id: string): Observable<void> {
+    return this.http.delete<void>(apiUrl(this.config, `/envios/ordenes/${encodeURIComponent(id)}`));
   }
 
   /** Público, sin sesión (RF-26, PI-71); el servidor limita las peticiones (429). */

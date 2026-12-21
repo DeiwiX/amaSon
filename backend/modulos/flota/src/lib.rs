@@ -31,12 +31,14 @@
 
 pub mod asignaciones;
 pub mod avisos;
+pub mod bases;
 pub mod catalogo;
 pub mod dominio;
 pub mod interfaz;
 pub mod mantenimientos;
 pub mod mi_vehiculo;
 pub mod repositorio;
+pub mod rutas_fijas;
 pub mod servicio;
 pub mod talleres;
 pub mod vehiculos;

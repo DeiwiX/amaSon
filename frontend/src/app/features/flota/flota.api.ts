@@ -36,6 +36,9 @@ export interface Vehiculo {
   tipo: TipoVehiculo;
   /** Base de la que sale (código del centro o del punto, p. ej. «MLG»); numera los servicios de reparto. */
   base: string;
+  /** Ruta fija que hace (bloque 1 de la hoja, ADR-0027); sale de la misma base. */
+  ruta_fija_id?: string | null;
+  ruta_fija_codigo?: string | null;
   situacion: Situacion;
   kilometros: number;
   taller_id?: string | null;
@@ -102,6 +105,98 @@ export interface MiVehiculo {
   asignaciones: Asignacion[];
 }
 
+/** Base de la que salen camiones y rutas fijas (flota_base; bloque 1 de la hoja, ADR-0027). */
+export interface Base {
+  id: string;
+  /** Único y en mayúsculas (p. ej. «MLG»); no cambia una vez creada. */
+  codigo: string;
+  nombre: string;
+  direccion?: DireccionBase | null;
+  /** Vehículos de alta que salen de ella. */
+  vehiculos: number;
+  /** Rutas fijas de alta que salen de ella. */
+  rutas: number;
+  estado: EstadoFlota;
+  fecha_alta: string;
+  fecha_baja?: string | null;
+  motivo_baja?: string | null;
+}
+
+/** Dirección de la base (la misma forma que las de terceros). */
+export interface DireccionBase {
+  linea1: string;
+  linea2?: string | null;
+  codigo_postal: string;
+  localidad: string;
+  provincia?: string | null;
+  pais?: string | null;
+}
+
+export interface PuntoDeRuta {
+  /** 1, 2, 3... en el orden en que se recorren. */
+  orden: number;
+  punto_id: string;
+  codigo: string;
+  nombre: string;
+  localidad: string;
+}
+
+/** Ruta fija: recorrido habitual por varios puntos de entrega (N:M), distinto del viaje de un día. */
+export interface RutaFija {
+  id: string;
+  codigo: string;
+  nombre: string;
+  /** Código de la base de la que sale. */
+  base: string;
+  descripcion?: string | null;
+  puntos: PuntoDeRuta[];
+  vehiculos: { id: string; matricula: string; estado: EstadoFlota }[];
+  estado: EstadoFlota;
+  fecha_alta: string;
+  fecha_baja?: string | null;
+  motivo_baja?: string | null;
+}
+
+/** Datos del formulario de la base. */
+export interface DatosBase {
+  codigo: string;
+  nombre: string;
+  linea1: string;
+  codigo_postal: string;
+  localidad: string;
+  provincia: string;
+}
+
+/** Datos del formulario de la ruta fija; `puntos` son ids en el orden del recorrido. */
+export interface DatosRutaFija {
+  codigo: string;
+  nombre: string;
+  base: string;
+  descripcion: string;
+  puntos: string[];
+}
+
+/** Cuerpo de POST y PATCH /flota/bases: la dirección solo va si se ha escrito algo. */
+export function peticionBase(d: DatosBase, alta: boolean): Record<string, unknown> {
+  const c: Record<string, unknown> = { nombre: d.nombre.trim() };
+  if (alta) c['codigo'] = d.codigo.trim();
+  if (d.linea1.trim() || d.codigo_postal.trim() || d.localidad.trim()) {
+    c['direccion'] = {
+      linea1: d.linea1.trim(), codigo_postal: d.codigo_postal.trim(), localidad: d.localidad.trim(),
+      provincia: d.provincia.trim(), pais: 'ES',
+    };
+  }
+  return c;
+}
+
+/** Cuerpo de POST y PATCH /flota/rutas-fijas. */
+export function peticionRutaFija(d: DatosRutaFija, alta: boolean): Record<string, unknown> {
+  const c: Record<string, unknown> = { nombre: d.nombre.trim(), descripcion: d.descripcion.trim(), puntos: d.puntos };
+  if (d.base.trim()) c['base'] = d.base.trim();
+  if (alta) c['codigo'] = d.codigo.trim();
+  return c;
+}
+
 /** Datos del formulario del vehículo. */
 export interface DatosVehiculo {
   matricula: string;
@@ -114,6 +209,8 @@ export interface DatosVehiculo {
   tipo: TipoVehiculo;
   /** Vacío: la base por defecto (MLG). */
   base: string;
+  /** Vacío: sin ruta fija. */
+  ruta_fija_id: string;
   kilometros: string;
   taller_id: string;
   proxima_revision: string;
@@ -161,6 +258,7 @@ export function peticionVehiculo(d: DatosVehiculo): Record<string, unknown> {
     caracteristicas: d.caracteristicas,
     tipo: d.tipo,
     base: opcional(d.base),
+    ruta_fija_id: opcional(d.ruta_fija_id),
     kilometros: numero(d.kilometros),
     taller_id: opcional(d.taller_id),
     proxima_revision: opcional(d.proxima_revision),
@@ -180,6 +278,7 @@ export function cambiosDeVehiculo(antes: Vehiculo, d: DatosVehiculo): Record<str
   if ([...d.caracteristicas].sort().join() !== [...antes.caracteristicas].sort().join()) c['caracteristicas'] = d.caracteristicas;
   if (d.tipo !== antes.tipo) c['tipo'] = d.tipo;
   if (d.base.trim() && d.base.trim().toUpperCase() !== antes.base) c['base'] = d.base.trim();
+  if ((opcional(d.ruta_fija_id) ?? null) !== (antes.ruta_fija_id ?? null)) c['ruta_fija_id'] = opcional(d.ruta_fija_id);
   const km = numero(d.kilometros);
   if (km !== null && km !== antes.kilometros) c['kilometros'] = km;
   if ((opcional(d.taller_id) ?? null) !== (antes.taller_id ?? null)) c['taller_id'] = opcional(d.taller_id);
@@ -241,6 +340,58 @@ export class FlotaApi {
 
   eliminarVehiculo(id: string): Observable<void> {
     return this.http.post<void>(this.url(`/vehiculos/${encodeURIComponent(id)}/eliminar`), {});
+  }
+
+  // ---- Bases (bloque 2 de la hoja) ----
+
+  bases(estado?: EstadoFlota | ''): Observable<Base[]> {
+    return this.http.get<Base[]>(this.url('/bases'), { params: params({ estado }) });
+  }
+
+  crearBase(d: DatosBase): Observable<Base> {
+    return this.http.post<Base>(this.url('/bases'), peticionBase(d, true));
+  }
+
+  modificarBase(id: string, d: DatosBase): Observable<Base> {
+    return this.http.patch<Base>(this.url(`/bases/${encodeURIComponent(id)}`), peticionBase(d, false));
+  }
+
+  darDeBajaBase(id: string, motivo: string): Observable<void> {
+    return this.http.delete<void>(this.url(`/bases/${encodeURIComponent(id)}`), { params: params({ motivo }) });
+  }
+
+  reactivarBase(id: string): Observable<void> {
+    return this.http.post<void>(this.url(`/bases/${encodeURIComponent(id)}/reactivar`), {});
+  }
+
+  eliminarBase(id: string): Observable<void> {
+    return this.http.post<void>(this.url(`/bases/${encodeURIComponent(id)}/eliminar`), {});
+  }
+
+  // ---- Rutas fijas (bloque 2 de la hoja) ----
+
+  rutasFijas(f: { estado?: EstadoFlota | ''; base?: string; punto_id?: string } = {}): Observable<RutaFija[]> {
+    return this.http.get<RutaFija[]>(this.url('/rutas-fijas'), { params: params(f) });
+  }
+
+  crearRutaFija(d: DatosRutaFija): Observable<RutaFija> {
+    return this.http.post<RutaFija>(this.url('/rutas-fijas'), peticionRutaFija(d, true));
+  }
+
+  modificarRutaFija(id: string, d: DatosRutaFija): Observable<RutaFija> {
+    return this.http.patch<RutaFija>(this.url(`/rutas-fijas/${encodeURIComponent(id)}`), peticionRutaFija(d, false));
+  }
+
+  darDeBajaRutaFija(id: string, motivo: string): Observable<void> {
+    return this.http.delete<void>(this.url(`/rutas-fijas/${encodeURIComponent(id)}`), { params: params({ motivo }) });
+  }
+
+  reactivarRutaFija(id: string): Observable<void> {
+    return this.http.post<void>(this.url(`/rutas-fijas/${encodeURIComponent(id)}/reactivar`), {});
+  }
+
+  eliminarRutaFija(id: string): Observable<void> {
+    return this.http.post<void>(this.url(`/rutas-fijas/${encodeURIComponent(id)}/eliminar`), {});
   }
 
   // ---- Talleres ----
