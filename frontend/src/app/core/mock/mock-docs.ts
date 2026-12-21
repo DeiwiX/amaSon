@@ -168,8 +168,10 @@ export class MockDocs {
       d('7', 'Factura proveedor F-2026-118.pdf', '9', PDF, [v(1, '2026-12-12T09:10:00Z', '1', 'Factura ficticia', null, pdf('Factura F-2026-118 (ficticia)'))], {
         vinculos: [{ id: '2', entidad: 'terceros_proveedor', entidad_id: '1', creado_en: '2026-12-12T09:11:00Z' }],
       }),
+      // En la papelera desde hace dos días, contados desde hoy: con una fecha fija, el plazo de 7 días
+      // (PI-93) vencía con el calendario y el documento dejaba de poder recuperarse.
       d('8', 'Inventario noviembre (borrador).xlsx', '7', XLSX, [v(1, '2026-11-30T17:00:00Z', '3', 'Borrador ficticio', null, inventario(0))], {
-        estado: 'papelera', en_papelera_desde: '2026-12-12T10:00:00Z',
+        estado: 'papelera', en_papelera_desde: new Date(Date.now() - 2 * DIA_MS).toISOString(),
       }),
       d('9', 'Ubicaciones de pasillos.csv', '6', 'text/csv', [
         v(1, '2026-12-14T09:00:00Z', '3', 'Ubicaciones ficticias', null, new Blob(['\ufeffPasillo;Zona;Estanterías;Responsable\r\nA;Embalaje;12;Turno de mañana\r\nB;Etiquetado;8;Turno de mañana\r\nC;Palés y film;6;Turno de tarde\r\n'], { type: 'text/csv' })),

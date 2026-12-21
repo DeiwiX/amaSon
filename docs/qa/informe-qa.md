@@ -315,6 +315,26 @@ T-FE-N09: `comprobar:sin-simulado` compila cada configuración con mapas de cód
 de los ficheros fuente del paquete es de `src/app/core/mock/`; así detecta también un trozo suelto
 del simulado, no solo sus datos.
 
+**Pruebas que fallaban o fallaban a ratos (21 dic 2026).** Se buscó la causa y se corrigió:
+
+- **«la papelera deja recuperar…» (`features/docs/docs.page.spec.ts`)** fallaba siempre desde el
+  19 dic: el documento de la papelera del simulado tenía fecha fija (12 dic) y el plazo de 7 días
+  (PI-93) venció con el calendario. Ahora entra en la papelera «hace dos días», contados desde hoy
+  (`mock-docs.ts`).
+- **Una factura de compras habría hecho lo mismo el 5 ene 2027:** vencía el 4 ene y dos pruebas
+  (T-COMP-H04) esperan «Pagada en parte». Ahora vence a 14 días de hoy (`mock-compras.ts`, bloque de
+  Pablo). Para encontrar estas fechas, `npm run test:reloj-adelantado` pasa todas las pruebas como si
+  fuera dentro de 400 días (`src/testing/reloj-adelantado.ts`); pasan las 415. Con el reloj
+  adelantado 0, 5 y 10 días no fallaba nada, y con 15, 30, 200 y 1100 caía la de compras.
+- **«si el cliente no firma…» (`features/reparto/escaneo.page.spec.ts`, bloque de Kenneth)** fallaba
+  a ratos: esperaba 30 ms fijos a que contestara el simulado. Ahora espera a que la pantalla termine
+  (`fixture.whenStable()`). La misma espera fija tenían `mail.page.spec.ts`,
+  `mail/data/unread.service.spec.ts` y `tracking.page.spec.ts` (20 y 10 ms); ahora esperan a que
+  la aplicación termine (`ApplicationRef.whenStable()`). Con el simulado tardando 60 ms en cada
+  respuesta, las versiones anteriores fallaban siempre (escaneo 5 de 5, correo 2 de 3, sin leer 1
+  de 1, seguimiento 4 de 12) y las nuevas pasan con 0, 60 y 500 ms; con 60 ms en todo el simulado
+  pasan las 415 pruebas.
+
 Las pruebas se han comprobado estropeando a propósito el código que prueban: las 12 de «Servidor»
 detectan las 9 averías probadas, las 3 del aviso detectan las 4, la nueva de N02 detecta que el 401
 no cierre la sesión, y `comprobar:sin-simulado` sale con error si el simulado, o una sola de sus
@@ -414,14 +434,10 @@ como regresión.
   códigos de las autorizaciones siguen creciendo tras `reset()`; no hace que una prueba vea datos
   de otra (TestBed crea un simulado nuevo en cada una). Se deja al responsable del simulado de
   reparto (Kenneth).
-- **«si el cliente no firma, queda como intento fallido» (`features/reparto/escaneo.page.spec.ts`)
-  falla de vez en cuando con todas las pruebas a la vez** («expected 'en_reparto' to be
-  'problema'») y pasa siempre ejecutada sola. No es por datos compartidos (T-FE-N06): la prueba
-  espera 30 ms fijos (`espera()`) a que el simulado conteste y, con el equipo cargado, a veces no
-  basta. Ya pasaba antes de estos cambios. Es del bloque de Kenneth: conviene esperar a que la
-  pantalla termine en lugar de un tiempo fijo.
-- **«la papelera deja recuperar…» (`features/docs/docs.page.spec.ts`) falla ya en `main`, también
-  ejecutada sola.** Es el fallo anterior conocido; se revisa con el módulo de documentos (T-FE-P05).
+- **Con el plazo de la papelera cumplido, la pantalla de documentos sigue ofreciendo «Recuperar».**
+  Enseña «Plazo cumplido», pero el botón está y el servidor responde «ha vencido el plazo para
+  restaurar». El mensaje es claro y no se pierde nada; queda para decidir con el módulo de
+  documentos (T-FE-P05) si el botón debe ocultarse.
 
 ## 6. Rendimiento (RNF-03, RNF-04)
 

@@ -1,4 +1,4 @@
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { provideApi } from '../../core/api/provide-api';
@@ -29,7 +29,15 @@ interface Pagina {
 /** Cargar y entregar desde la ficha del bulto, contra el backend simulado (RF-21, RF-25). */
 describe('EscaneoPage: cargar y entregar desde la ficha', () => {
   let p: Pagina;
-  const espera = () => new Promise((r) => setTimeout(r, 30));
+  let fixture: ComponentFixture<EscaneoPage>;
+  /**
+   * Espera a que la pantalla termine lo que tiene en marcha (peticiones al simulado incluidas). Antes
+   * se esperaban 30 ms fijos y, con el equipo cargado, a veces la respuesta no había llegado aún.
+   */
+  const espera = async () => {
+    await fixture.whenStable();
+    fixture.detectChanges();
+  };
 
   beforeEach(async () => {
     TestBed.configureTestingModule({
@@ -40,7 +48,7 @@ describe('EscaneoPage: cargar y entregar desde la ficha', () => {
     const auth = TestBed.inject(AuthService);
     await firstValueFrom(auth.loadModules());
     await firstValueFrom(auth.login({ email: 'sergio.pardo@amason.es', password: MOCK_PASSWORD }));
-    const fixture = TestBed.createComponent(EscaneoPage);
+    fixture = TestBed.createComponent(EscaneoPage);
     p = fixture.componentInstance as unknown as Pagina;
     await espera();
   });
