@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnDestroy, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
-import { firstValueFrom } from 'rxjs';
+import { Observable, firstValueFrom } from 'rxjs';
 import { toApiError } from '../../../core/api/api-error';
 import { NgTemplateOutlet } from '@angular/common';
 import { Icon } from '../../../shared/icon';
@@ -9,6 +9,7 @@ import { ClaseVista, EDITABLES, claseDe, tipoSeguro } from './clase';
 import { HojaExcel, LibroExcel, calculadora, deSerie, guardarExcel, leerExcel, letraColumna, numeroATexto, ref } from './excel';
 import { escribirCsv, escribirTexto, leerCsv, leerTexto, separadorCsv } from './texto';
 import { DocumentoWord, ParrafoWord, guardarWord, leerWord, sePuedeQuitar } from './word';
+import { VisorPdf } from './visor-pdf';
 
 /** Lo que el visor necesita del documento. */
 export interface DocVisor {
@@ -37,7 +38,7 @@ const FILAS_PASO = 200;
  */
 @Component({
   selector: 'app-docs-visor',
-  imports: [Icon, NgTemplateOutlet],
+  imports: [Icon, NgTemplateOutlet, VisorPdf],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './docs-visor.html',
   styleUrl: './docs-visor.css',
@@ -54,6 +55,11 @@ export class DocsVisor implements OnDestroy {
   readonly puedeEditar = input(false);
   /** Empieza ya en modo edición. */
   readonly editarAlAbrir = input(false);
+  /**
+   * De dónde se lee el fichero. Sin él, de la gestión documental (`/docs/documentos/{id}/contenido`);
+   * «Mis documentos» del cliente lo lee de su zona (`/docs/mi-zona/archivos/{id}/contenido`, RF-150).
+   */
+  readonly origen = input<((id: string, version?: number) => Observable<Blob>) | null>(null);
 
   readonly cerrar = output<void>();
   readonly descargar = output<void>();
@@ -79,6 +85,9 @@ export class DocsVisor implements OnDestroy {
 
   protected readonly url = signal<string | null>(null);
   protected readonly urlSegura = signal<SafeResourceUrl | null>(null);
+  /** Contenido del PDF, que se pinta con pdf.js; si falla, se prueba con el lector del sistema. */
+  protected readonly pdf = signal<Uint8Array | null>(null);
+  protected readonly pdfFallo = signal<string | null>(null);
   protected readonly texto = signal('');
   private bom = false;
   protected readonly csv = signal<string[][]>([]);
@@ -127,6 +136,8 @@ export class DocsVisor implements OnDestroy {
     this.editando.set(false);
     this.cambiado.set(false);
     this.soltarUrl();
+    this.pdf.set(null);
+    this.pdfFallo.set(null);
     const clase = this.clase();
     if (clase === 'otro') {
       this.cargando.set(false);
@@ -138,11 +149,13 @@ export class DocsVisor implements OnDestroy {
       return;
     }
     try {
-      const blob = await firstValueFrom(this.api.descargar(d.id, version));
+      const leer = this.origen() ?? ((id: string, v?: number) => this.api.descargar(id, v));
+      const blob = await firstValueFrom(leer(d.id, version));
       if (clase === 'imagen' || clase === 'pdf' || clase === 'audio' || clase === 'video') {
         const url = URL.createObjectURL(new Blob([blob], { type: tipoSeguro(clase, d.tipo_mime, d.nombre) }));
         this.url.set(url);
         this.urlSegura.set(this.sanitizer.bypassSecurityTrustResourceUrl(url));
+        if (clase === 'pdf') this.pdf.set(new Uint8Array(await blob.arrayBuffer()));
       } else {
         await this.analizar(clase, new Uint8Array(await blob.arrayBuffer()));
       }

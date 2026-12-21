@@ -26,6 +26,7 @@
     "@angular/router": "^22.2.0",
     "jsqr": "^1.4.0",
     "leaflet": "^1.9.4",
+    "pdfjs-dist": "^5.7.284",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0"
   },

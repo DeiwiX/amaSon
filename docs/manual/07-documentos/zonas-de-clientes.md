@@ -30,14 +30,16 @@ Lo que amaSón deje en la parte pública no lo ve el cliente: solo ve lo suyo.
 3. Pulsa **Subir**. Si ya tenías un archivo con ese nombre, al nuevo se le añade un número, por
    ejemplo «Factura (2).pdf».
 
-En **Lo que has subido** ves tus archivos, del más reciente al más antiguo. Durante los **30
+En **Lo que has subido** ves tus archivos, del más reciente al más antiguo. Para **verlo sin
+descargarlo**, pulsa su nombre o el ojo: se abre dentro de la aplicación (imágenes, PDF, Word,
+Excel, CSV y texto), igual que en «Documentos», pero solo para leer. Durante los **30
 minutos** siguientes a la subida puedes:
 
 - cambiarle el nombre (lápiz),
 - sustituirlo por otro fichero (flechas; queda como versión nueva),
 - borrarlo (papelera).
 
-Cada archivo dice cuántos minutos te quedan. Pasado ese plazo solo puedes descargarlo: para
+Cada archivo dice cuántos minutos te quedan. Pasado ese plazo solo puedes verlo y descargarlo: para
 cambiarlo o borrarlo, **pídeselo a un responsable de amaSón** (RN-28). Lo que borras no se pierde:
 va a la papelera de amaSón (RNF-08).
 
