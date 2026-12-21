@@ -119,7 +119,7 @@ impl Modulo for ModuloReparto {
                 ),
                 Permiso::new(
                     permiso::PRUEBAS_ENTREGA_VER,
-                    "Consultar DNI y firma de las entregas (RN-02)",
+                    "Consultar DNI y firma de las entregas y la foto de las entregas fallidas (RN-02)",
                 ),
                 Permiso::new(
                     permiso::MIS_RUTAS_VER,

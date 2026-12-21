@@ -457,11 +457,17 @@ pub struct FilaParada {
     pub estado: String,
     pub anadida_manualmente: bool,
     pub fuera_de_ruta: bool,
+    /// Algún intento fallido de la parada tiene foto del justificante (hoja del cliente). Las
+    /// consultas que no la piden (paradas pendientes) la dejan en `false`.
+    #[sqlx(default)]
+    pub con_justificante: bool,
 }
 
 const SELECT_PARADA: &str = "SELECT id, ruta_id, orden, CAST(tipo AS CHAR) AS tipo, orden_id, \
      CAST(latitud AS DOUBLE) AS latitud, CAST(longitud AS DOUBLE) AS longitud, hora_estimada, \
-     hora_real, CAST(estado AS CHAR) AS estado, anadida_manualmente, fuera_de_ruta \
+     hora_real, CAST(estado AS CHAR) AS estado, anadida_manualmente, fuera_de_ruta, \
+     EXISTS (SELECT 1 FROM reparto_intento i WHERE i.parada_id = reparto_parada.id \
+     AND i.justificante_documento_id IS NOT NULL) AS con_justificante \
      FROM reparto_parada";
 
 /// Datos de una parada nueva.
@@ -1171,6 +1177,21 @@ pub async fn cambiar_repartidor_ruta(
     .execute(conexion)
     .await?;
     Ok(())
+}
+
+/// Foto del justificante más reciente de una parada: (documento, intento).
+pub(crate) async fn justificante_de_parada(
+    conexion: &mut MySqlConnection,
+    parada_id: u64,
+) -> Resultado<Option<(u64, u64)>> {
+    Ok(sqlx::query_as(
+        "SELECT justificante_documento_id, id FROM reparto_intento \
+         WHERE parada_id = ? AND justificante_documento_id IS NOT NULL \
+         ORDER BY id DESC LIMIT 1",
+    )
+    .bind(parada_id)
+    .fetch_optional(conexion)
+    .await?)
 }
 
 /// Apunta la foto del justificante en los intentos fallidos de una parada.

@@ -61,6 +61,12 @@ export const TEXTOS_RUTAS = {
   'rutas.bajar': 'Bajar',
   'rutas.col_mover': 'Orden',
   'rutas.bultos': 'bultos',
+  'rutas.ver_foto': 'Ver foto',
+  'rutas.con_foto': 'Con foto',
+  'rutas.foto_titulo': 'Foto del justificante de la parada',
+  'rutas.cerrar_foto': 'Cerrar la foto',
+  'rutas.foto_denegada': 'No tienes permiso para ver la foto del justificante.',
+  'rutas.foto_no_hay': 'Esta parada no tiene foto del justificante.',
 } as const;
 
 export type ClaveRutas = keyof typeof TEXTOS_RUTAS;

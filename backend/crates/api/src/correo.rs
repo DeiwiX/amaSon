@@ -76,7 +76,7 @@ pub fn rutas(limites: &LimitesPeticiones) -> Router<EstadoApp> {
         )
 }
 
-fn servicio(estado: &EstadoApp) -> ServicioCorreo {
+pub(crate) fn servicio(estado: &EstadoApp) -> ServicioCorreo {
     ServicioCorreo::new(estado.pool.clone())
         .con_cuenta_publica(estado.correo_publico.clone())
         .con_entrega_interna(estado.correo_interno.clone())

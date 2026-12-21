@@ -262,13 +262,13 @@ Departamento responsable de los datos: Logística. Seguimiento simulado (RF-40, 
 | `reparto.zonas_gestionar`<br>Mantener las zonas de reparto |  | Todos | — | Su dpto. | — | — | — | — | — | — | — | — |
 | `reparto.alertas_gestionar`<br>Configurar y atender alertas de desviación (RN-14) |  | Todos | — | Su dpto. | — | — | — | Su dpto. | — | — | — | — |
 | `reparto.posiciones_ver`<br>Ver la posición de los repartidores en ruta | S | Todos | — | Su dpto. | — | — | — | Su dpto. | — | — | — | — |
-| `reparto.pruebas_entrega_ver`<br>Consultar DNI y firma de las entregas (RN-02) | S | Todos | — | Su dpto. | — | — | — | — | — | — | — | — |
+| `reparto.pruebas_entrega_ver`<br>Consultar DNI y firma de las entregas y la foto de las entregas fallidas (RN-02) | S | Todos | — | Su dpto. | — | — | — | — | — | — | — | — |
 | `reparto.mis_rutas_ver`<br>Consultar sus rutas y entregas asignadas y su historial (P-15) |  | — | — | — | — | — | — | — | — | Lo suyo | — | — |
 | `reparto.mis_entregas_registrar`<br>Registrar entregas, recogidas, intentos, pausas y mensajes de sus rutas (RN-15) |  | — | — | — | — | — | — | — | — | Lo suyo | — | — |
 | `reparto.mi_seguimiento_ver`<br>Ver el seguimiento de su envío cuando quedan menos de siete paradas (RN-26) |  | — | — | — | — | — | — | — | — | — | Lo suyo | — |
 
 - `reparto.posiciones_ver`: Geolocalización de trabajadores: validación legal pendiente (PI-112).
-- `reparto.pruebas_entrega_ver`: DNI y firma: validación legal pendiente (PI-112).
+- `reparto.pruebas_entrega_ver`: DNI, firma y foto del justificante: validación legal pendiente (PI-112). Sin él, abrir la foto da 403 (hoja del cliente, 21 dic 2026).
 - `reparto.mis_rutas_ver`: No ve las de otros repartidores.
 
 ## Albaranes, facturas y cobros (`facturacion`)

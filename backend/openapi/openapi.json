@@ -26093,6 +26093,81 @@
         ]
       }
     },
+    "/api/v1/reparto/paradas/{id}/justificante": {
+      "get": {
+        "tags": [
+          "reparto"
+        ],
+        "summary": "Foto del justificante de una entrega fallida de la parada (hoja del cliente, 21 dic 2026,\nbloque 6). Solo quien tiene `reparto.pruebas_entrega_ver` sobre Logística: a los demás,\ntambién al repartidor que la hizo, 403 y queda en la auditoría. Cada apertura se apunta.\n**[PROVISIONAL · PI-112]**",
+        "operationId": "foto_justificante",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la parada",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "La foto (JPEG, PNG o WebP)",
+            "content": {
+              "image/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe la parada o no tiene foto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/reparto/planificar": {
       "post": {
         "tags": [
@@ -38571,7 +38646,8 @@
           "id",
           "orden",
           "tipo",
-          "estado"
+          "estado",
+          "justificante"
         ],
         "properties": {
           "codigo_postal": {
@@ -38612,6 +38688,10 @@
           },
           "id": {
             "type": "string"
+          },
+          "justificante": {
+            "type": "boolean",
+            "description": "Tiene foto del justificante de una entrega fallida; se abre con\n`GET /reparto/paradas/{id}/justificante` (solo `reparto.pruebas_entrega_ver`)."
           },
           "latitud": {
             "type": [

@@ -152,7 +152,7 @@ MODULOS = [
         ("reparto.zonas_gestionar", "Mantener las zonas de reparto", False, "AD:T JF:D", ""),
         ("reparto.alertas_gestionar", "Configurar y atender alertas de desviación (RN-14)", False, "AD:T JF:D LG:D", ""),
         ("reparto.posiciones_ver", "Ver la posición de los repartidores en ruta", True, "AD:T JF:D LG:D", "Geolocalización de trabajadores: validación legal pendiente (PI-112)."),
-        ("reparto.pruebas_entrega_ver", "Consultar DNI y firma de las entregas (RN-02)", True, "AD:T JF:D", "DNI y firma: validación legal pendiente (PI-112)."),
+        ("reparto.pruebas_entrega_ver", "Consultar DNI y firma de las entregas y la foto de las entregas fallidas (RN-02)", True, "AD:T JF:D", "DNI, firma y foto del justificante: validación legal pendiente (PI-112). Sin él, abrir la foto da 403 (hoja del cliente, 21 dic 2026)."),
         ("reparto.mis_rutas_ver", "Consultar sus rutas y entregas asignadas y su historial (P-15)", False, "RP:S", "No ve las de otros repartidores."),
         ("reparto.mis_entregas_registrar", "Registrar entregas, recogidas, intentos, pausas y mensajes de sus rutas (RN-15)", False, "RP:S", ""),
         ("reparto.mi_seguimiento_ver", "Ver el seguimiento de su envío cuando quedan menos de siete paradas (RN-26)", False, "CL:S", ""),

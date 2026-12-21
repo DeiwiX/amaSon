@@ -111,7 +111,7 @@ Rutas y reparto;reparto.rutas_eliminar;Eliminar definitivamente rutas y paradas 
 Rutas y reparto;reparto.zonas_gestionar;Mantener las zonas de reparto;;Todos;;Su dpto.;;;;;;;;;
 Rutas y reparto;reparto.alertas_gestionar;Configurar y atender alertas de desviación (RN-14);;Todos;;Su dpto.;;;;Su dpto.;;;;;
 Rutas y reparto;reparto.posiciones_ver;Ver la posición de los repartidores en ruta;Sí;Todos;;Su dpto.;;;;Su dpto.;;;;;Geolocalización de trabajadores: validación legal pendiente (PI-112).
-Rutas y reparto;reparto.pruebas_entrega_ver;Consultar DNI y firma de las entregas (RN-02);Sí;Todos;;Su dpto.;;;;;;;;;DNI y firma: validación legal pendiente (PI-112).
+Rutas y reparto;reparto.pruebas_entrega_ver;Consultar DNI y firma de las entregas y la foto de las entregas fallidas (RN-02);Sí;Todos;;Su dpto.;;;;;;;;;DNI, firma y foto del justificante: validación legal pendiente (PI-112). Sin él, abrir la foto da 403 (hoja del cliente, 21 dic 2026).
 Rutas y reparto;reparto.mis_rutas_ver;Consultar sus rutas y entregas asignadas y su historial (P-15);;;;;;;;;;Lo suyo;;;No ve las de otros repartidores.
 Rutas y reparto;reparto.mis_entregas_registrar;Registrar entregas, recogidas, intentos, pausas y mensajes de sus rutas (RN-15);;;;;;;;;;Lo suyo;;;
 Rutas y reparto;reparto.mi_seguimiento_ver;Ver el seguimiento de su envío cuando quedan menos de siete paradas (RN-26);;;;;;;;;;;Lo suyo;;

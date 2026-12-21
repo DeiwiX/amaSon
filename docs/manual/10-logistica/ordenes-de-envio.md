@@ -99,8 +99,10 @@ orden.
 
 Si la entrega falla, el repartidor puede hacer una **foto del justificante** (el aviso que deja o la
 puerta cerrada) desde «Mi reparto» o al escanear el bulto: se guarda en la gestión documental con el
-intento y Flota recibe el aviso en la campana y en su buzón interno, con el envío, el servicio, el
-vehículo, el repartidor, el motivo y si hay foto.
+intento y Flota recibe el aviso en la campana y un correo en su buzón, enviado desde el buzón del
+repartidor, con el envío, el servicio, el vehículo, el repartidor, el motivo y si hay foto. La foto
+no va en el correo: se abre en «Rutas» y solo la ven las personas autorizadas (ver
+[Rutas](rutas.md)).
 
 Cuando el repartidor cierra una parada en «Mi reparto», la orden pasa sola a «Entregada» o a «Con
 incidencia».

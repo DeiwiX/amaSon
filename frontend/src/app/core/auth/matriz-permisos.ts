@@ -682,7 +682,7 @@ export const CATALOGO_PERMISOS: readonly { codigo: string; modulo: string; descr
   {
     "codigo": "reparto.pruebas_entrega_ver",
     "modulo": "reparto",
-    "descripcion": "Consultar DNI y firma de las entregas (RN-02)",
+    "descripcion": "Consultar DNI y firma de las entregas y la foto de las entregas fallidas (RN-02)",
     "sensible": true
   },
   {

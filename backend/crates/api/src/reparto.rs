@@ -9,7 +9,8 @@
 
 use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::handler::Handler;
-use axum::http::StatusCode;
+use axum::http::{HeaderValue, StatusCode, header};
+use axum::response::{IntoResponse, Response};
 use axum::routing::{get, patch, post};
 use axum::{Json, Router};
 use chrono::{DateTime, NaiveDate, Utc};
@@ -60,6 +61,7 @@ pub fn rutas() -> Router<EstadoApp> {
         .route("/seguimiento/{numero}", get(seguimiento))
         .route("/rutas/{id}/paradas", post(anadir_parada))
         .route("/paradas/{id}", patch(mover_parada))
+        .route("/paradas/{id}/justificante", get(foto_justificante))
         .route("/decisiones", get(listar_decisiones))
         .route("/decisiones/{id}/aceptar", post(aceptar_decision))
         .route("/decisiones/{id}/posponer", post(posponer_decision))
@@ -380,6 +382,9 @@ pub struct ParadaApi {
     pub hora_real: Option<DateTime<Utc>>,
     /// `pendiente`, `completada`, `fallida` o `anulada`.
     pub estado: String,
+    /// Tiene foto del justificante de una entrega fallida; se abre con
+    /// `GET /reparto/paradas/{id}/justificante` (solo `reparto.pruebas_entrega_ver`).
+    pub justificante: bool,
 }
 
 impl From<Parada> for ParadaApi {
@@ -398,6 +403,7 @@ impl From<Parada> for ParadaApi {
             hora_estimada: p.hora_estimada,
             hora_real: p.hora_real,
             estado: p.estado,
+            justificante: p.con_justificante,
         }
     }
 }
@@ -735,14 +741,19 @@ pub async fn registrar_intento(
             &crate::docs::almacen(),
         )
         .await?;
-    avisar_a_flota(&estado, aviso).await;
+    avisar_a_flota(&estado, &actual.sesion.sujeto, aviso).await;
     Ok(Json(ruta.into()))
 }
 
-/// Tras una entrega fallida: anuncia el aviso de la campana y deja el correo interno a Flota si
-/// el módulo de correo está activo (hoja del cliente, 21 dic 2026). Un fallo del correo no
-/// deshace el intento, que ya está guardado: queda en el registro del servidor.
-async fn avisar_a_flota(estado: &EstadoApp, aviso: Option<reparto::rutas::AvisoFlota>) {
+/// Tras una entrega fallida: anuncia el aviso de la campana y envía el correo a Flota por el SMTP
+/// propio, desde el buzón de quien la registra (hoja del cliente, 21 dic 2026, bloque 6). Un
+/// fallo del correo no deshace el intento, que ya está guardado: queda en el registro del
+/// servidor, y si el SMTP no responde el correo espera en la cola (RNF-08).
+async fn avisar_a_flota(
+    estado: &EstadoApp,
+    actor: &ident::permisos::Sujeto,
+    aviso: Option<reparto::rutas::AvisoFlota>,
+) {
     let Some(aviso) = aviso else {
         return;
     };
@@ -750,8 +761,9 @@ async fn avisar_a_flota(estado: &EstadoApp, aviso: Option<reparto::rutas::AvisoF
         ::notif::interfaz::anunciar(&estado.eventos, &aviso.usuarios);
     }
     if estado.modulo_activo(::correo::CODIGO)
-        && let Err(e) = ::correo::servicio::ServicioCorreo::new(estado.pool.clone())
-            .dejar_aviso_interno(
+        && let Err(e) = crate::correo::servicio(estado)
+            .enviar_aviso_por_smtp(
+                actor,
                 &aviso.usuarios,
                 &aviso.asunto,
                 &aviso.texto,
@@ -759,8 +771,51 @@ async fn avisar_a_flota(estado: &EstadoApp, aviso: Option<reparto::rutas::AvisoF
             )
             .await
     {
-        tracing::warn!(error = %e, "no se ha podido dejar el correo de la entrega fallida a Flota");
+        tracing::warn!(error = %e, "no se ha podido enviar el correo de la entrega fallida a Flota");
     }
+}
+
+/// Foto del justificante de una entrega fallida de la parada (hoja del cliente, 21 dic 2026,
+/// bloque 6). Solo quien tiene `reparto.pruebas_entrega_ver` sobre Logística: a los demás,
+/// también al repartidor que la hizo, 403 y queda en la auditoría. Cada apertura se apunta.
+/// **[PROVISIONAL · PI-112]**
+#[utoipa::path(
+    get,
+    path = "/api/v1/reparto/paradas/{id}/justificante",
+    tag = "reparto",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("id" = String, Path, description = "Identificador de la parada")),
+    responses(
+        (status = 200, description = "La foto (JPEG, PNG o WebP)", content_type = "image/*", body = Vec<u8>),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "No existe la parada o no tiene foto", body = crate::error::Problema)
+    )
+)]
+pub async fn foto_justificante(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(id): Path<String>,
+) -> Result<Response, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let id = id_de(&id, "parada")?;
+    let foto = servicio(&estado)
+        .justificante_de_parada(&actual.sesion.sujeto, &crate::docs::almacen(), id)
+        .await?;
+    let tipo = HeaderValue::from_str(&foto.tipo_mime)
+        .unwrap_or_else(|_| HeaderValue::from_static("application/octet-stream"));
+    let mut r = (StatusCode::OK, foto.contenido).into_response();
+    let h = r.headers_mut();
+    h.insert(header::CONTENT_TYPE, tipo);
+    h.insert(
+        header::CONTENT_DISPOSITION,
+        crate::docs::disposicion(&foto.nombre),
+    );
+    h.insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("private, no-store"),
+    );
+    Ok(r)
 }
 
 /// Rutas del repartidor de la cuenta desde hace una semana (permiso `reparto.mis_rutas_ver`).
@@ -959,7 +1014,7 @@ pub async fn registrar_lectura(
             &crate::docs::almacen(),
         )
         .await?;
-    avisar_a_flota(&estado, l.aviso_flota.clone()).await;
+    avisar_a_flota(&estado, &actual.sesion.sujeto, l.aviso_flota.clone()).await;
     Ok(Json(RespuestaLecturaApi {
         codigo_qr: l.codigo_qr,
         envio: l.envio,

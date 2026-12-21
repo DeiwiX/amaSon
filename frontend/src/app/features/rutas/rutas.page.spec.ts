@@ -60,6 +60,40 @@ describe('RutasPage', () => {
     expect(el.textContent).toContain('AMS-2038');
   });
 
+  /** Entrega fallida con foto en la parada 1 (la registra el repartidor simulado). */
+  function fallidaConFoto() {
+    const foto = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+    const r = TestBed.inject(MockBackend).reparto.handle('POST', '/reparto/paradas/p1/entrega',
+      { result: 'ausente', photo: foto }, ['reparto.mis_rutas_ver', 'reparto.mis_entregas_registrar']);
+    expect(r?.status).toBe(201);
+  }
+
+  it('la foto del justificante solo la abre quien ve las pruebas de entrega (bloque 6)', async () => {
+    fallidaConFoto();
+    const el = await abrir(['reparto.rutas_ver', 'reparto.pruebas_entrega_ver']);
+    boton(el, 'Ver paradas')!.click();
+    await estable();
+    expect(el.textContent).toContain('Fallida');
+    boton(el, 'Ver foto')!.click();
+    await estable();
+    const img = el.querySelector('figure.foto img') as HTMLImageElement;
+    expect(img.src.startsWith('blob:')).toBe(true);
+    boton(el, 'Cerrar la foto')!.click();
+    await estable();
+    expect(el.querySelector('figure.foto')).toBeNull();
+  });
+
+  it('sin permiso se ve que hay foto, pero no se puede abrir y el servidor la deniega', async () => {
+    fallidaConFoto();
+    const el = await abrir(['reparto.rutas_ver']);
+    boton(el, 'Ver paradas')!.click();
+    await estable();
+    expect(el.textContent).toContain('Con foto');
+    expect(boton(el, 'Ver foto')).toBeUndefined();
+    const r = TestBed.inject(MockBackend).reparto.handle('GET', '/reparto/paradas/p1/justificante', null, ['reparto.rutas_ver']);
+    expect(r?.status).toBe(403);
+  });
+
   it('quien las modifica cierra la ruta en curso', async () => {
     const el = await abrir(['reparto.rutas_ver', 'reparto.rutas_modificar']);
     boton(el, 'Cerrar')!.click();

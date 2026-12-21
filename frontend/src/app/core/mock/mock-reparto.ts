@@ -66,6 +66,8 @@ export class MockReparto {
   private autorizaciones = new Map<string, Autorizacion>();
   private avisos = new Map<string, string>();
   private firmas = new Map<string, string>();
+  /** Fotos del justificante de las entregas fallidas, por parada (bloque 6 de la hoja). */
+  private fotos = new Map<string, string>();
   private fallos = new Map<string, number[]>();
   private seq = 0;
   /** Simulador del reparto (GET/PUT /reparto/simulador, ADR-0023): arranca apagado. */
@@ -82,6 +84,7 @@ export class MockReparto {
     this.autorizaciones.clear();
     this.avisos.clear();
     this.firmas.clear();
+    this.fotos.clear();
     this.fallos.clear();
   }
 
@@ -129,6 +132,13 @@ export class MockReparto {
     if (method === 'GET' && route === '/reparto/servicios') {
       if (!perms.includes('reparto.rutas_ver')) return problem(403, 'No tienes permiso para esta acción', 'prohibido');
       return { status: 200, body: { datos: [], pagina: 1, tam: Number(q.get('tam') ?? 50), total: 0 } };
+    }
+    // Foto del justificante: solo quien ve las pruebas de entrega (RN-02); el resto, 403.
+    const jm = method === 'GET' ? route.match(/^\/reparto\/paradas\/([^/]+)\/justificante$/) : null;
+    if (jm) {
+      if (!perms.includes('reparto.pruebas_entrega_ver')) return problem(403, 'No tienes permiso para esta acción', 'prohibido');
+      const foto = this.fotos.get(decodeURIComponent(jm[1]));
+      return foto ? { status: 200, body: dataUrlToBlob(foto) } : problem(404, 'No se ha encontrado la foto del justificante', 'no_encontrado');
     }
     const esRutas = route === '/reparto/rutas' || route === '/reparto/planificar' || route === '/reparto/decisiones'
       || route === '/reparto/ordenes-sin-ruta'
@@ -199,7 +209,7 @@ export class MockReparto {
       paradas: r.stops.map((p) => ({
         id: p.id, orden: p.order, tipo: p.type, estado: p.status, hora_estimada: p.eta, hora_real: p.doneAt,
         direccion: p.address.line1, codigo_postal: p.address.postalCode, destinatario: p.recipient.name,
-        orden_codigo: p.packages[0]?.tracking ?? null, orden_id: null,
+        orden_codigo: p.packages[0]?.tracking ?? null, orden_id: null, justificante: this.fotos.has(p.id),
       })),
     };
   }
@@ -332,6 +342,8 @@ export class MockReparto {
       refusedToSign: entregado && refused,
     };
     if (entregado && !refused) this.firmas.set(stop.id, signature);
+    const foto = String(b['photo'] ?? '');
+    if (!entregado && /^data:image\/(png|jpeg|webp);base64,/.test(foto)) this.fotos.set(stop.id, foto);
     if (porTercero) this.autorizaciones.delete(tracking);
     // Ausente: se avisa al destinatario para el siguiente intento (PI-49).
     const notified = result === 'ausente';
@@ -389,7 +401,7 @@ function dataUrlToBlob(dataUrl: string): Blob {
   const bin = atob(dataUrl.split(',')[1] ?? '');
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return new Blob([bytes], { type: 'image/png' });
+  return new Blob([bytes], { type: /^data:([^;,]+)/.exec(dataUrl)?.[1] ?? 'image/png' });
 }
 
 function simuladorInicial(): { disponible: boolean; activo: boolean; velocidad: number; desde: string | null; minutos_preparacion: number; prob_ausente: number } {

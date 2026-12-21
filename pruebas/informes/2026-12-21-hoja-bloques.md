@@ -13,7 +13,7 @@ cómo quedaron. El de la mañana (cinco faltas, PR 227) está en
 | 3. FTP | PR 229 | Hecho |
 | 4. Logs y auditoría | PR 229 | Hecho |
 | 5. Correo: buzones al dar de alta | PR 229 | Hecho |
-| 6. Entrega fallida | PR 229 | Pendiente |
+| 6. Entrega fallida | PR 229 | Hecho |
 
 ## Bloque 1 · Modelo de datos
 
@@ -264,4 +264,44 @@ limpio; frontend de «Usuarios y roles» 21/21.
 |---|---|---|
 | B5-01 | Con el buzón creado en el alta, `pi98_la_baja_conserva_al_usuario_y_solo_se_elimina_sin_historial` ya no podía eliminar una cuenta sin historial: la clave ajena del buzón la retenía (409) | Corregido en el servidor: al eliminar, un buzón sin ningún correo se quita (solo si la cuenta está de baja y después de comprobar el permiso) |
 | B5-02 | La limpieza de la prueba nueva fallaba si un usuario de la prueba concedía roles a una cuenta con correo de fuera (la limpieza solo borra las cuentas con correo interno) | Prueba corregida: todas sus cuentas usan el correo interno de la prueba |
+
+## Bloque 6 · Entrega fallida
+
+**Qué pedía la hoja:** al marcar una entrega fallida, guardar una foto como justificante, mandar un
+aviso automático por SMTP al departamento de Flota y que solo un usuario autorizado abra la foto (a
+los demás, denegación).
+
+**Qué se ha hecho** (RF-136, RN-02, RF-106, RNF-05, ADR-0017, PI-112):
+
+| Pide | Dónde queda |
+|---|---|
+| Guardar la foto | Ya lo hacía la PR 227: `justificante` en `POST /reparto/paradas/{id}/intentos` y en `POST /reparto/lecturas` (no entregado), guardada en la gestión documental con el intento. Ahora cada parada dice si tiene foto (`justificante` en `ParadaApi`) |
+| Aviso por SMTP a Flota | El aviso sale como un correo normal desde el buzón de quien registra el intento: copia en sus «enviados» y, con el SMTP propio en marcha, viaja por él (cola `correo_entrega`, ADR-0017) hasta el buzón de cada persona de Flota (`flota.vehiculos_modificar` en Logística). Antes se dejaba directamente en el buzón, sin pasar por SMTP. Si quien registra no tiene buzón, se deja como antes. La campana sigue avisando igual |
+| Solo un usuario autorizado abre la foto | `GET /reparto/paradas/{id}/justificante` con `reparto.pruebas_entrega_ver` (el permiso de las pruebas de entrega: administración y jefe de Logística en la matriz, o quien lo reciba en el panel). Sin él, 403 y queda apuntado como `descarga` denegada; cada apertura autorizada también se apunta. La foto no va adjunta en el correo, para que no la vea quien no debe; el correo dice dónde abrirla |
+| Pantalla | En «Rutas», «Ver paradas»: botón «Ver foto» en la parada fallida con foto (se abre debajo de la tabla, cabe en el móvil) o «Con foto» sin permiso |
+
+Lecturas mías, avisadas en la PR: «usuario autorizado» = quien tiene `reparto.pruebas_entrega_ver`
+(el permiso que ya protegía el DNI y la firma, RN-02) y se reparte desde el panel; el aviso se manda
+desde el buzón de quien registra el intento, como los correos a solicitantes; la foto sigue siendo
+opcional para el repartidor (la hoja dice «guarda una foto», no que sea obligatoria).
+
+### Pruebas
+
+| Caso | Qué comprueba | Resultado |
+|---|---|---|
+| T-HOJA-F01 | Tras un intento «ausente» con foto, la parada trae `justificante: true` y las demás `false`; Logística (Flota), el repartidor y Ventas reciben 403, sin sesión 401, administración 200 `image/png` con la foto; 404 para una parada sin foto; la auditoría tiene 3 denegadas y 1 apertura; el repartidor tiene el correo «Entrega fallida…» en «enviados» y Logística en «entrada», sin adjuntos y con «Foto del justificante: guardada» | Correcta |
+| Frontend | Con el permiso se abre y se cierra la foto; sin él sale «Con foto», no hay botón y el simulado responde 403 | Correctas |
+
+Pasadas: `reparto_real`, `reparto_casos_real`, `correo_entrega_smtp_real`, `notif_correo_real`,
+`hoja_modelo_real`, `hoja_crud_real`, `qa_contrato_real`, `qa_permisos_rutas_real`, `orden_real`,
+`qa_textos_real`, `contenidos_real`, módulos `reparto` y `correo`; clippy limpio; frontend de
+«Rutas» y del reparto simulado 11/11.
+
+### Errores encontrados
+
+| Id | Error | Estado |
+|---|---|---|
+| B6-01 | Al añadir `con_justificante` a la consulta de paradas, la de paradas pendientes de una orden (que usa la misma fila sin esa columna) daba 500 en el seguimiento | Corregido: la columna tiene valor por defecto (`false`) en las consultas que no la piden |
+| B6-02 | La limpieza de `reparto_real` no borraba la foto del justificante y, con el propietario por archivo del bloque 3 (clave ajena), no dejaba borrar al repartidor de la prueba | Prueba corregida: la limpieza borra también las fotos de los intentos |
+| B6-03 | La prueba buscaba los apuntes con la entidad `reparto_parada`; el módulo apunta `parada` | Prueba corregida |
 

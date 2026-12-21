@@ -525,7 +525,13 @@ cambio sube la versión de la ruta y recalcula las horas pendientes. Una entrega
 **prueba de entrega** (RN-02, PI-53): quién recibe, su documento y su firma en PNG; la firma se
 guarda en la gestión documental (ADR-0020) y el documento **solo enmascarado** (`****678Z`) hasta
 acordar el cifrado **[PROVISIONAL · PI-112]**; sin firma, el intento queda como `sin_firma` con el
-motivo. **Escaneo de bultos** (RF-21, RF-25, RF-49): `GET /mi-ruta` (`reparto.mis_rutas_ver`) da
+motivo. Una **entrega fallida** puede llevar la foto del justificante (`justificante`, data URL de
+hasta 5 MB), que se guarda en la gestión documental con el intento; las paradas traen
+`justificante: true` y la foto se abre con `GET /paradas/{id}/justificante`, solo con
+`reparto.pruebas_entrega_ver` (a los demás, 403 apuntado en la auditoría; abrirla también se
+apunta). El aviso a Flota sale como correo del buzón de quien registra el intento, por el SMTP
+propio cuando está en marcha (`correo::ServicioCorreo::enviar_aviso_por_smtp`), sin la foto
+adjunta (hoja del cliente, 21 dic 2026). **Escaneo de bultos** (RF-21, RF-25, RF-49): `GET /mi-ruta` (`reparto.mis_rutas_ver`) da
 la ruta en curso, la de hoy o la próxima, con los bultos de cada parada y su estado deducido, y
 `POST /lecturas` (`reparto.mis_entregas_registrar`) apunta cada lectura del QR en
 `reparto_lectura`: cargar y vuelta al almacén solo quedan en la trazabilidad; entregar, recoger y

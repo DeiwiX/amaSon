@@ -1,5 +1,6 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { concat, forkJoin, of } from 'rxjs';
 import { catchError, last, map } from 'rxjs/operators';
@@ -19,7 +20,9 @@ import { ClaveRutas, TEXTOS_RUTAS } from './rutas.textos';
  * las consulta con sus paradas; quien las crea (`reparto.rutas_crear`) planifica el día, que es lo
  * que hace que cada repartidor vea la suya en «Mi reparto»; quien las modifica
  * (`reparto.rutas_modificar`) las inicia, las cierra y resuelve los envíos que llegan con las rutas
- * en marcha. La interfaz solo oculta: protege el servidor (RNF-05).
+ * en marcha. Quien ve las pruebas de entrega (`reparto.pruebas_entrega_ver`) abre la foto del
+ * justificante de una entrega fallida; los demás solo ven que la hay. La interfaz solo oculta:
+ * protege el servidor (RNF-05).
  */
 @Component({
   selector: 'app-rutas-page',
@@ -40,6 +43,7 @@ export class RutasPage {
   protected readonly te = (k: string) => TEXTOS_RUTAS[k as ClaveRutas] ?? k;
   protected readonly puedeCrear = this.auth.hasPermission('reparto.rutas_crear');
   protected readonly puedeModificar = this.auth.hasPermission('reparto.rutas_modificar');
+  protected readonly puedeVerFoto = this.auth.hasPermission('reparto.pruebas_entrega_ver');
 
   protected readonly hoy = hoyLocal();
   protected readonly fecha = signal(this.hoy);
@@ -59,12 +63,43 @@ export class RutasPage {
   protected readonly libres = signal<OrdenSinRuta[]>([]);
   protected readonly marcados = signal<ReadonlySet<string>>(new Set());
   private readonly vehiculos = signal<Record<string, string>>({});
+  /** Foto del justificante abierta: ruta, parada y dirección local de la imagen. */
+  protected readonly foto = signal<{ ruta: string; parada: number; url: string } | null>(null);
 
   protected readonly pendientes = computed(() => this.decisiones().filter((d) => d.estado === 'pendiente'));
 
   constructor() {
     this.cargarNombres();
     this.load();
+    inject(DestroyRef).onDestroy(() => this.cerrarFoto());
+  }
+
+  /** Abre la foto del justificante de una entrega fallida (la pide al servidor cada vez). */
+  protected verFoto(r: RutaDia, p: ParadaRuta): void {
+    this.cerrarFoto();
+    this.ocupar();
+    this.api.justificante(p.id).subscribe({
+      next: (blob) => {
+        this.foto.set({ ruta: r.id, parada: p.orden, url: URL.createObjectURL(blob) });
+        this.ocupado.set(false);
+      },
+      error: (e) => {
+        // Con la respuesta en Blob, el problema del servidor no se lee: el estado basta.
+        const estado = e instanceof HttpErrorResponse ? e.status : 0;
+        if (estado === 403 || estado === 404) {
+          this.error.set(this.t(estado === 403 ? 'rutas.foto_denegada' : 'rutas.foto_no_hay'));
+          this.ocupado.set(false);
+        } else {
+          this.fallo(e);
+        }
+      },
+    });
+  }
+
+  protected cerrarFoto(): void {
+    const f = this.foto();
+    if (f) URL.revokeObjectURL(f.url);
+    this.foto.set(null);
   }
 
   protected repartidor(id: string): string {

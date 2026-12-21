@@ -28,13 +28,19 @@ async fn limpiar(e: &Entorno) {
     let calle = format!("{CALLE}%");
     let nombre = format!("{NOMBRE}%");
     let externo = format!("{}%@externo.example", e.prefijo);
-    // Firmas de las entregas de la prueba: se borran tras sus intentos.
+    // Firmas de las entregas y fotos de los justificantes de la prueba: se borran tras sus
+    // intentos (el documento tiene propietario y no deja borrar al repartidor antes).
     let firmas: Vec<(u64,)> = sqlx::query_as(
         "SELECT pe.firma_documento_id FROM reparto_prueba_entrega pe \
          JOIN reparto_intento i ON i.id = pe.intento_id JOIN reparto_parada p ON p.id = i.parada_id \
          JOIN reparto_ruta r ON r.id = p.ruta_id JOIN flota_vehiculo v ON v.id = r.vehiculo_id \
-         WHERE v.matricula = ?",
+         WHERE v.matricula = ? \
+         UNION SELECT i.justificante_documento_id FROM reparto_intento i \
+         JOIN reparto_parada p ON p.id = i.parada_id JOIN reparto_ruta r ON r.id = p.ruta_id \
+         JOIN flota_vehiculo v ON v.id = r.vehiculo_id \
+         WHERE v.matricula = ? AND i.justificante_documento_id IS NOT NULL",
     )
+    .bind(MATRICULA)
     .bind(MATRICULA)
     .fetch_all(&e.pool)
     .await
@@ -1239,17 +1245,95 @@ async fn reparto_del_dia_por_http() {
         )
         .await;
     assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.cuerpo);
+    // Con la foto del justificante (hoja del cliente, bloque 6).
+    let foto_png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
     let r = e
         .pedir(
             Method::POST,
             &intento(&parada_ana),
             Some(&reparte),
-            Some(json!({ "resultado": "ausente", "observaciones": "No contesta" })),
+            Some(json!({ "resultado": "ausente", "observaciones": "No contesta", "justificante": foto_png })),
         )
         .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
     let paradas = r.cuerpo["paradas"].as_array().expect("paradas").clone();
     assert_eq!(paradas.len(), 6);
+
+    // --- T-HOJA-F01 (bloque 6): la parada dice que hay foto; solo la abre quien tiene
+    // `reparto.pruebas_entrega_ver` (administración); Logística, el repartidor que la hizo y
+    // ventas reciben 403, y queda en la auditoría.
+    let con_foto = paradas
+        .iter()
+        .find(|p| p["id"] == parada_ana.as_str())
+        .expect("parada de Ana");
+    assert_eq!(con_foto["justificante"], true, "{con_foto}");
+    assert!(
+        paradas
+            .iter()
+            .filter(|p| p["id"] != parada_ana.as_str())
+            .all(|p| p["justificante"] == false)
+    );
+    let foto = format!("/api/v1/reparto/paradas/{parada_ana}/justificante");
+    for (quien, token) in [
+        ("logística", &logistica),
+        ("repartidor", &reparte),
+        ("ventas", &ventas),
+    ] {
+        let r = e.pedir(Method::GET, &foto, Some(token), None).await;
+        assert_eq!(r.status, StatusCode::FORBIDDEN, "{quien}: {}", r.cuerpo);
+    }
+    let r = e.pedir(Method::GET, &foto, None, None).await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+    let r = e.pedir(Method::GET, &foto, Some(&admin), None).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert_eq!(r.tipo(), "image/png");
+    assert!(r.cuerpo.as_str().is_some_and(|t| t.contains("PNG")));
+    let r = e
+        .pedir(
+            Method::GET,
+            &format!("/api/v1/reparto/paradas/{parada_vendedor}/justificante"),
+            Some(&admin),
+            None,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND, "{}", r.cuerpo);
+    let (denegadas, vistas): (i64, i64) = sqlx::query_as(
+        "SELECT CAST(COALESCE(SUM(resultado = 'denegado'), 0) AS SIGNED), \
+         CAST(COALESCE(SUM(resultado = 'ok'), 0) AS SIGNED) FROM nucleo_auditoria \
+         WHERE modulo = 'reparto' AND accion = 'descarga' AND entidad = 'parada' \
+         AND entidad_id = ?",
+    )
+    .bind(&parada_ana)
+    .fetch_one(&e.pool)
+    .await
+    .expect("apuntes de la foto");
+    assert_eq!((denegadas, vistas), (3, 1));
+    // El aviso a Flota sale del buzón del repartidor como un correo normal (copia en sus
+    // «enviados», por el SMTP propio cuando está en marcha) y llega a Logística, sin la foto.
+    let usuario_logistica = numero(&cuentas["logistica"]);
+    let (enviados,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM correo_mensaje m JOIN correo_buzon b ON b.id = m.buzon_id \
+         WHERE b.usuario_id = ? AND m.carpeta = 'enviados' AND m.asunto LIKE 'Entrega fallida%'",
+    )
+    .bind(usuario_reparte)
+    .fetch_one(&e.pool)
+    .await
+    .expect("enviados del repartidor");
+    assert_eq!(enviados, 1);
+    let (cuerpo, adjuntos): (String, i64) = sqlx::query_as(
+        "SELECT m.cuerpo, (SELECT COUNT(*) FROM correo_adjunto a WHERE a.mensaje_id = m.id) \
+         FROM correo_mensaje m JOIN correo_buzon b ON b.id = m.buzon_id \
+         WHERE b.usuario_id = ? AND m.carpeta = 'entrada' AND m.asunto LIKE 'Entrega fallida%'",
+    )
+    .bind(usuario_logistica)
+    .fetch_one(&e.pool)
+    .await
+    .expect("correo de Flota");
+    assert!(
+        cuerpo.contains("Foto del justificante: guardada"),
+        "{cuerpo}"
+    );
+    assert_eq!(adjuntos, 0);
     let segunda = paradas
         .iter()
         .filter(|p| p["orden_id"] == de_ana.to_string().as_str())
