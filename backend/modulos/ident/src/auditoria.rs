@@ -103,6 +103,9 @@ fn json_de(texto: Option<String>) -> Option<Value> {
     texto.and_then(|t| serde_json::from_str(&t).ok())
 }
 
+/// Apuntes que caben, como mucho, en una exportación de la auditoría.
+pub const MAXIMO_EXPORTACION: u32 = 10_000;
+
 impl ServicioIdent {
     /// Consulta la auditoría, del apunte más reciente al más antiguo (permiso
     /// `ident.auditoria_ver`).
@@ -111,8 +114,34 @@ impl ServicioIdent {
         actor: &Sujeto,
         filtro: &FiltroConsulta<'_>,
     ) -> Resultado<Pagina<ApunteAuditoria>> {
-        let orden = auditoria::orden_listado(filtro.orden)?;
         validar_paginacion(filtro.pagina, filtro.tam)?;
+        self.leer_auditoria(actor, filtro, Accion::Consulta).await
+    }
+
+    /// Todos los apuntes que cumplen el filtro, hasta [`MAXIMO_EXPORTACION`], para descargarlos
+    /// en CSV o PDF (hoja del cliente, 21 dic 2026; permiso `ident.auditoria_ver`). Se ignoran
+    /// la página y el tamaño del filtro. La descarga queda apuntada como `descarga`. `total`
+    /// dice cuántos cumplían el filtro, por si se han quedado fuera algunos.
+    pub async fn exportar_auditoria(
+        &self,
+        actor: &Sujeto,
+        filtro: &FiltroConsulta<'_>,
+    ) -> Resultado<Pagina<ApunteAuditoria>> {
+        let filtro = FiltroConsulta {
+            pagina: 1,
+            tam: MAXIMO_EXPORTACION,
+            ..filtro.clone()
+        };
+        self.leer_auditoria(actor, &filtro, Accion::Descarga).await
+    }
+
+    async fn leer_auditoria(
+        &self,
+        actor: &Sujeto,
+        filtro: &FiltroConsulta<'_>,
+        apunte: Accion,
+    ) -> Resultado<Pagina<ApunteAuditoria>> {
+        let orden = auditoria::orden_listado(filtro.orden)?;
         if let (Some(desde), Some(hasta)) = (filtro.desde, filtro.hasta)
             && hasta <= desde
         {
@@ -138,6 +167,7 @@ impl ServicioIdent {
             "departamento": departamento,
             "resultado": filtro.resultado.map(ResultadoAccion::como_texto),
             "pagina": filtro.pagina,
+            "formato": (apunte == Accion::Descarga).then_some("exportación"),
         });
 
         let mut tx = self.pool.begin().await?;
@@ -246,7 +276,7 @@ impl ServicioIdent {
         // P-05: la propia consulta queda apuntada, después de leer para no verse a sí misma.
         auditoria::registrar(
             &mut tx,
-            &Apunte::new(CODIGO, Accion::Consulta, "nucleo_auditoria")
+            &Apunte::new(CODIGO, apunte, "nucleo_auditoria")
                 .con_usuario(actor.usuario_id)
                 .con_despues(pedido),
         )

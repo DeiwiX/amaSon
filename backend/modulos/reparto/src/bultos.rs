@@ -24,7 +24,7 @@ use sqlx::MySqlConnection;
 
 use crate::permiso;
 use crate::repositorio::{self as repo, FilaParada, FilaRuta};
-use crate::rutas::{DatosPrueba, vista_ruta};
+use crate::rutas::{AvisoFlota, DatosPrueba, vista_ruta};
 use crate::servicio::{Contexto, ServicioReparto, denegar, sin_permiso};
 
 /// Entidad de la auditoría.
@@ -77,6 +77,8 @@ pub struct DatosLectura<'a> {
     /// Con `entregar`.
     pub receptor: Option<DatosPrueba<'a>>,
     pub observaciones: Option<&'a str>,
+    /// Con `no_entregado`: foto del justificante en data URL (JPEG, PNG o WebP), opcional.
+    pub justificante: Option<&'a str>,
 }
 
 /// Resultado de una lectura.
@@ -92,6 +94,8 @@ pub struct Lectura {
     pub aviso: Option<String>,
     /// Documento del receptor, enmascarado (`DNI ****678Z`).
     pub documento: Option<String>,
+    /// Correo interno para Flota si la lectura es una entrega fallida.
+    pub aviso_flota: Option<AvisoFlota>,
 }
 
 /// Estado de un bulto según su parada, la ruta y su última lectura en ella.
@@ -401,7 +405,14 @@ impl ServicioReparto {
             }
         };
         let mut aviso = None;
+        let mut aviso_flota = None;
         let mut numero = None;
+        if accion != "no_entregado" && datos.justificante.is_some_and(|j| !j.trim().is_empty()) {
+            return Err(ErrorNucleo::validacion(
+                "justificante",
+                "la foto del justificante solo acompaña a una entrega fallida",
+            ));
+        }
         let mut documento = None;
         if let Some((resultado, prueba)) = intento {
             let antes = repo::paradas_de_ruta(&mut tx, ruta.id).await?.len();
@@ -414,9 +425,11 @@ impl ServicioReparto {
                     resultado,
                     observaciones,
                     prueba,
+                    datos.justificante,
                     almacen,
                 )
                 .await?;
+            let hecho = hecho.map(|(_, a)| aviso_flota = a);
             if let Err(detalle) = hecho {
                 return Err(denegar(
                     tx,
@@ -518,6 +531,7 @@ impl ServicioReparto {
             intento: numero,
             aviso,
             documento,
+            aviso_flota,
         })
     }
 }
@@ -585,6 +599,7 @@ mod tests {
 
     fn ruta(id: u64, fecha: NaiveDate, estado: &str) -> FilaRuta {
         FilaRuta {
+            codigo_servicio: None,
             id,
             fecha,
             vehiculo_id: 1,

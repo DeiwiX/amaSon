@@ -13,6 +13,7 @@
 //! [`repositorio`] y [`tokens`]. Las rutas HTTP se montan en el crate `api` (propuesta, ADR-0010).
 
 pub mod auditoria;
+pub mod auditoria_exportar;
 pub mod bloqueo;
 pub mod cache;
 pub mod catalogo;

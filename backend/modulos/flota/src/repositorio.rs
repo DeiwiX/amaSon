@@ -105,6 +105,8 @@ pub struct FilaVehiculo {
     pub carga_max_kg: f64,
     pub volumen_max_m3: Option<f64>,
     pub caracteristicas: Option<String>,
+    pub tipo: String,
+    pub base: String,
     pub situacion: String,
     pub kilometros: u32,
     pub taller_id: Option<u64>,
@@ -124,7 +126,8 @@ pub struct FilaVehiculo {
 const SELECT_VEHICULO: &str = "SELECT v.id, v.matricula, v.marca, v.modelo, \
      CAST(v.carga_max_kg AS DOUBLE) AS carga_max_kg, \
      CAST(v.volumen_max_m3 AS DOUBLE) AS volumen_max_m3, \
-     CAST(v.caracteristicas AS CHAR) AS caracteristicas, CAST(v.situacion AS CHAR) AS situacion, \
+     CAST(v.caracteristicas AS CHAR) AS caracteristicas, CAST(v.tipo AS CHAR) AS tipo, v.base, \
+     CAST(v.situacion AS CHAR) AS situacion, \
      v.kilometros, v.taller_id, t.nombre AS taller_nombre, v.proxima_revision, v.proxima_itv, \
      v.aviso_revision_para, v.aviso_itv_para, CAST(v.estado AS CHAR) AS estado, v.fecha_alta, \
      v.fecha_baja, v.motivo_baja, \
@@ -142,6 +145,8 @@ pub struct DatosVehiculo<'a> {
     pub carga_max_kg: f64,
     pub volumen_max_m3: Option<f64>,
     pub caracteristicas: Option<&'a str>,
+    pub tipo: &'a str,
+    pub base: &'a str,
     pub situacion: &'a str,
     pub kilometros: u32,
     pub taller_id: Option<u64>,
@@ -256,8 +261,8 @@ pub async fn crear_vehiculo(
 ) -> Resultado<u64> {
     let r = sqlx::query(
         "INSERT INTO flota_vehiculo (matricula, marca, modelo, carga_max_kg, volumen_max_m3, \
-         caracteristicas, situacion, kilometros, taller_id, proxima_revision, proxima_itv, \
-         creado_por) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         caracteristicas, tipo, base, situacion, kilometros, taller_id, proxima_revision, \
+         proxima_itv, creado_por) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(d.matricula)
     .bind(d.marca)
@@ -265,6 +270,8 @@ pub async fn crear_vehiculo(
     .bind(d.carga_max_kg)
     .bind(d.volumen_max_m3)
     .bind(d.caracteristicas)
+    .bind(d.tipo)
+    .bind(d.base)
     .bind(d.situacion)
     .bind(d.kilometros)
     .bind(d.taller_id)
@@ -284,7 +291,7 @@ pub async fn modificar_vehiculo(
 ) -> Resultado<()> {
     sqlx::query(
         "UPDATE flota_vehiculo SET matricula = ?, marca = ?, modelo = ?, carga_max_kg = ?, \
-         volumen_max_m3 = ?, caracteristicas = ?, situacion = ?, kilometros = ?, taller_id = ?, \
+         volumen_max_m3 = ?, caracteristicas = ?, tipo = ?, base = ?, situacion = ?, kilometros = ?, taller_id = ?, \
          proxima_revision = ?, proxima_itv = ?, actualizado_en = UTC_TIMESTAMP(3), \
          actualizado_por = ? WHERE id = ?",
     )
@@ -294,6 +301,8 @@ pub async fn modificar_vehiculo(
     .bind(d.carga_max_kg)
     .bind(d.volumen_max_m3)
     .bind(d.caracteristicas)
+    .bind(d.tipo)
+    .bind(d.base)
     .bind(d.situacion)
     .bind(d.kilometros)
     .bind(d.taller_id)

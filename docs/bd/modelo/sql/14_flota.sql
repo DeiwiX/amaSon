@@ -32,6 +32,8 @@ CREATE TABLE IF NOT EXISTS flota_vehiculo (
     carga_max_kg                 DECIMAL(7,2) NOT NULL DEFAULT 500 COMMENT 'PI-25.',
     volumen_max_m3               DECIMAL(5,2) NULL,
     caracteristicas              SET('refrigerado','rampa','isotermo') NULL,
+    tipo                         ENUM('furgoneta','monovolumen') NOT NULL DEFAULT 'furgoneta' COMMENT 'Tipo de vehículo (amplía PI-24; 21 dic 2026).',
+    base                         VARCHAR(10) NOT NULL DEFAULT 'MLG' COMMENT 'Código de la base desde la que sale (PI-34).',
     situacion                    ENUM('disponible','en_ruta','en_taller') NOT NULL DEFAULT 'disponible' COMMENT 'Estado (PI-26).',
     kilometros                   INT UNSIGNED NOT NULL DEFAULT 0 COMMENT 'Km realizados (PI-26).',
     taller_id                    BIGINT UNSIGNED NULL COMMENT 'Taller asignado (PI-26).',
@@ -124,3 +126,4 @@ BEGIN
   END IF;
 END//
 DELIMITER ;
+

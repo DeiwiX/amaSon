@@ -303,6 +303,8 @@ pub(crate) async fn planificar_con(
                 generada_automaticamente: true,
                 distancia_estimada_m: ruta.distancia_m.round() as u32,
                 duracion_estimada_s: (vuelta - salida).num_seconds().max(0) as u32,
+                base: v.vehiculo.base.clone(),
+                tipo_vehiculo: v.vehiculo.tipo.clone(),
             },
             usuario_id,
         )

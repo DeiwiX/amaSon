@@ -259,6 +259,18 @@ async fn documento_propio(
         .ok_or_else(no_encontrado)
 }
 
+/// Indica si el actor puede mandar a la papelera un documento: siempre el suyo; el de otra
+/// persona, solo con «gestionar» en la carpeta (o siendo administración).
+pub(crate) fn puede_borrar_de_otro(
+    p: &Permisos,
+    actor: &Sujeto,
+    carpeta_id: Option<u64>,
+    creado_por: Option<u64>,
+) -> bool {
+    creado_por == Some(actor.usuario_id)
+        || carpeta_id.is_some_and(|c| p.nivel(actor, c) >= Nivel::Gestionar)
+}
+
 fn propiedades_en_texto(valor: Option<&Value>) -> Resultado<Option<String>> {
     match valor {
         None => Ok(None),
@@ -845,6 +857,20 @@ impl ServicioDocs {
                 Some(id),
                 json!({ "cambio": if a_papelera { "papelera" } else { "restaurar" } }),
                 permiso::DOCUMENTOS_DAR_BAJA,
+            )
+            .await);
+        }
+        // Con «escribir» solo se borran los documentos propios; los de otros piden «gestionar»
+        // en la carpeta (hoja del cliente, 21 dic 2026; RF-149, RNF-05). Vale igual por SFTP.
+        if a_papelera && !puede_borrar_de_otro(&p, actor, actual.carpeta_id, actual.creado_por) {
+            return Err(denegar(
+                tx,
+                actor,
+                accion,
+                ENTIDAD,
+                Some(id),
+                json!({ "cambio": "papelera", "motivo": "documento de otra persona" }),
+                Nivel::Gestionar.como_permiso(),
             )
             .await);
         }

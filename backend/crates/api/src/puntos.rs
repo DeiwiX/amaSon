@@ -339,6 +339,42 @@ pub struct PuntoFicha {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub motivo_baja: Option<String>,
     pub horarios: Vec<TurnoApi>,
+    /// Servicios, entregados y recogidos del punto (solo con el módulo de envíos activo).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub contadores: Option<ContadoresPuntoApi>,
+}
+
+/// Contadores de la ficha del punto (hoja del cliente, 21 dic 2026; RF-64).
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct ContadoresPuntoApi {
+    /// Órdenes de entrega que van al punto, sin las canceladas.
+    pub servicios: u64,
+    /// Órdenes que el repartidor ya ha dejado en el punto.
+    pub entregados: u64,
+    /// Paquetes que el cliente ya ha recogido en el punto.
+    pub recogidos: u64,
+}
+
+/// Añade a la ficha los contadores del punto si el módulo de envíos está activo.
+async fn con_contadores(
+    estado: &EstadoApp,
+    mut ficha: PuntoFicha,
+    id: u64,
+) -> Result<PuntoFicha, ErrorApi> {
+    if estado.modulo_activo(::envios::CODIGO) {
+        let mut conexion = estado
+            .pool
+            .acquire()
+            .await
+            .map_err(nucleo::ErrorNucleo::from)?;
+        let c = ::envios::interfaz::contadores_punto(&mut conexion, id).await?;
+        ficha.contadores = Some(ContadoresPuntoApi {
+            servicios: c.servicios,
+            entregados: c.entregados,
+            recogidos: c.recogidos,
+        });
+    }
+    Ok(ficha)
 }
 
 impl From<Punto> for PuntoFicha {
@@ -366,6 +402,7 @@ impl From<Punto> for PuntoFicha {
             fecha_baja: p.fecha_baja.map(|f| f.to_string()),
             motivo_baja: p.motivo_baja,
             horarios: p.horarios.into_iter().map(Into::into).collect(),
+            contadores: None,
         }
     }
 }
@@ -534,7 +571,8 @@ pub async fn consultar_punto(
     let punto = servicio(&estado)
         .consultar_punto(&actual.sesion.sujeto, id_de(&id, "punto de recogida")?)
         .await?;
-    Ok(Json(punto.into()))
+    let id = punto.id;
+    Ok(Json(con_contadores(&estado, punto.into(), id).await?))
 }
 
 /// Modifica los datos, la dirección o el horario de un punto
@@ -821,7 +859,8 @@ pub async fn mi_punto(
 ) -> Result<Json<PuntoFicha>, ErrorApi> {
     actual.exigir_contrasena_cambiada()?;
     let punto = servicio(&estado).mi_punto(&actual.sesion.sujeto).await?;
-    Ok(Json(punto.into()))
+    let id = punto.id;
+    Ok(Json(con_contadores(&estado, punto.into(), id).await?))
 }
 
 /// Puntos de recogida disponibles para los clientes (RF-63). Ruta pública: no exige sesión.

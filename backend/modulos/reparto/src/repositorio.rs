@@ -198,6 +198,8 @@ pub struct FilaRuta {
     pub vehiculo_id: u64,
     pub repartidor_id: u64,
     pub zona_id: Option<u64>,
+    /// Número del servicio por base y tipo de vehículo (`MLG-F-000001`).
+    pub codigo_servicio: Option<String>,
     pub estado: String,
     pub distancia_estimada_m: Option<u32>,
     pub duracion_estimada_s: Option<u32>,
@@ -206,7 +208,7 @@ pub struct FilaRuta {
     pub version: u32,
 }
 
-const SELECT_RUTA: &str = "SELECT id, fecha, vehiculo_id, repartidor_id, zona_id, \
+const SELECT_RUTA: &str = "SELECT id, fecha, vehiculo_id, repartidor_id, zona_id, codigo_servicio, \
      CAST(estado AS CHAR) AS estado, distancia_estimada_m, duracion_estimada_s, inicio_real, \
      fin_real, version FROM reparto_ruta";
 
@@ -220,6 +222,45 @@ pub struct NuevaRuta {
     pub generada_automaticamente: bool,
     pub distancia_estimada_m: u32,
     pub duracion_estimada_s: u32,
+    /// Base del vehículo (`MLG`).
+    pub base: String,
+    /// `furgoneta` o `monovolumen`.
+    pub tipo_vehiculo: String,
+}
+
+/// Letra del tipo de vehículo en el código del servicio.
+pub fn letra_tipo(tipo: &str) -> char {
+    if tipo == "monovolumen" { 'M' } else { 'F' }
+}
+
+/// Código de un servicio: base, letra del tipo y número con seis cifras (`MLG-F-000001`).
+pub fn codigo_servicio(base: &str, tipo: &str, numero: u32) -> String {
+    format!("{base}-{}-{numero:06}", letra_tipo(tipo))
+}
+
+/// Reserva el siguiente número de servicio de una base y un tipo de vehículo. Va en la misma
+/// transacción que crea la ruta: la fila del contador queda bloqueada hasta el final.
+pub async fn siguiente_numero_servicio(
+    conexion: &mut MySqlConnection,
+    base: &str,
+    tipo: &str,
+) -> Resultado<u32> {
+    sqlx::query(
+        "INSERT INTO reparto_contador_servicio (base, tipo_vehiculo, ultimo) VALUES (?, ?, 1) \
+         ON DUPLICATE KEY UPDATE ultimo = ultimo + 1",
+    )
+    .bind(base)
+    .bind(tipo)
+    .execute(&mut *conexion)
+    .await?;
+    let n: u32 = sqlx::query_scalar(
+        "SELECT ultimo FROM reparto_contador_servicio WHERE base = ? AND tipo_vehiculo = ?",
+    )
+    .bind(base)
+    .bind(tipo)
+    .fetch_one(conexion)
+    .await?;
+    Ok(n)
 }
 
 /// Crea una ruta planificada. Devuelve su id.
@@ -228,15 +269,21 @@ pub async fn crear_ruta(
     ruta: &NuevaRuta,
     creado_por: Option<u64>,
 ) -> Resultado<u64> {
+    let numero = siguiente_numero_servicio(&mut *conexion, &ruta.base, &ruta.tipo_vehiculo).await?;
     let r = sqlx::query(
-        "INSERT INTO reparto_ruta (fecha, vehiculo_id, repartidor_id, zona_id, \
-         generada_automaticamente, criterio, distancia_estimada_m, duracion_estimada_s, \
-         creado_en, creado_por) VALUES (?, ?, ?, ?, ?, 'distancia_tiempo', ?, ?, UTC_TIMESTAMP(3), ?)",
+        "INSERT INTO reparto_ruta (fecha, vehiculo_id, repartidor_id, zona_id, base, \
+         tipo_vehiculo, numero_servicio, codigo_servicio, generada_automaticamente, criterio, \
+         distancia_estimada_m, duracion_estimada_s, creado_en, creado_por) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'distancia_tiempo', ?, ?, UTC_TIMESTAMP(3), ?)",
     )
     .bind(ruta.fecha)
     .bind(ruta.vehiculo_id)
     .bind(ruta.repartidor_id)
     .bind(ruta.zona_id)
+    .bind(&ruta.base)
+    .bind(&ruta.tipo_vehiculo)
+    .bind(numero)
+    .bind(codigo_servicio(&ruta.base, &ruta.tipo_vehiculo, numero))
     .bind(ruta.generada_automaticamente)
     .bind(ruta.distancia_estimada_m)
     .bind(ruta.duracion_estimada_s)
@@ -1099,5 +1146,21 @@ pub async fn cambiar_repartidor_ruta(
     .bind(id)
     .execute(conexion)
     .await?;
+    Ok(())
+}
+
+/// Apunta la foto del justificante en los intentos fallidos de una parada.
+pub(crate) async fn guardar_justificante(
+    conexion: &mut MySqlConnection,
+    intentos: &[u64],
+    documento_id: u64,
+) -> Resultado<()> {
+    for id in intentos {
+        sqlx::query("UPDATE reparto_intento SET justificante_documento_id = ? WHERE id = ?")
+            .bind(documento_id)
+            .bind(id)
+            .execute(&mut *conexion)
+            .await?;
+    }
     Ok(())
 }

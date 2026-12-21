@@ -18,6 +18,10 @@ pub struct VehiculoBreve {
     pub matricula: String,
     pub carga_max_kg: f64,
     pub caracteristicas: Vec<String>,
+    /// `furgoneta` o `monovolumen`.
+    pub tipo: String,
+    /// Código de la base (`MLG`).
+    pub base: String,
     /// `disponible`, `en_ruta` o `en_taller`.
     pub situacion: String,
 }
@@ -57,6 +61,8 @@ pub async fn vehiculos_con_repartidor(
                 id: v.id,
                 matricula: v.matricula,
                 carga_max_kg: v.carga_max_kg,
+                tipo: v.tipo,
+                base: v.base,
                 situacion: v.situacion,
             },
             empleado_id,
@@ -91,6 +97,23 @@ pub async fn vehiculo_de_empleado(
             id: v.id,
             matricula: v.matricula,
             carga_max_kg: v.carga_max_kg,
+            tipo: v.tipo,
+            base: v.base,
+            situacion: v.situacion,
+        }))
+}
+
+/// Un vehículo por su id (de alta o de baja), o `None` si no existe.
+pub async fn vehiculo(conexion: &mut MySqlConnection, id: u64) -> Resultado<Option<VehiculoBreve>> {
+    Ok(repo::vehiculo_por_id(conexion, id, false)
+        .await?
+        .map(|v| VehiculoBreve {
+            caracteristicas: dominio::lista_caracteristicas(v.caracteristicas.as_deref()),
+            id: v.id,
+            matricula: v.matricula,
+            carga_max_kg: v.carga_max_kg,
+            tipo: v.tipo,
+            base: v.base,
             situacion: v.situacion,
         }))
 }

@@ -39,6 +39,10 @@ pub struct NuevoVehiculo<'a> {
     pub carga_max_kg: Option<f64>,
     pub volumen_max_m3: Option<f64>,
     pub caracteristicas: Vec<&'a str>,
+    /// `furgoneta` (por defecto) o `monovolumen`.
+    pub tipo: Option<&'a str>,
+    /// Código de la base; por defecto `MLG`.
+    pub base: Option<&'a str>,
     pub kilometros: Option<u32>,
     pub taller_id: Option<u64>,
     pub proxima_revision: Option<NaiveDate>,
@@ -55,6 +59,8 @@ pub struct CambiosVehiculo<'a> {
     pub carga_max_kg: Option<f64>,
     pub volumen_max_m3: Option<Option<f64>>,
     pub caracteristicas: Option<Vec<&'a str>>,
+    pub tipo: Option<&'a str>,
+    pub base: Option<&'a str>,
     /// Solo «disponible» o «en ruta»: el taller lo gestionan los mantenimientos.
     pub situacion: Option<Situacion>,
     pub kilometros: Option<u32>,
@@ -71,6 +77,8 @@ impl CambiosVehiculo<'_> {
             && self.carga_max_kg.is_none()
             && self.volumen_max_m3.is_none()
             && self.caracteristicas.is_none()
+            && self.tipo.is_none()
+            && self.base.is_none()
             && self.situacion.is_none()
             && self.kilometros.is_none()
             && self.taller_id.is_none()
@@ -122,6 +130,10 @@ pub struct Vehiculo {
     pub carga_max_kg: f64,
     pub volumen_max_m3: Option<f64>,
     pub caracteristicas: Vec<String>,
+    /// `furgoneta` o `monovolumen`.
+    pub tipo: String,
+    /// Código de la base (`MLG`).
+    pub base: String,
     /// `disponible`, `en_ruta` o `en_taller`.
     pub situacion: String,
     pub kilometros: u32,
@@ -175,6 +187,8 @@ pub(crate) fn vehiculo(f: FilaVehiculo, conductores: &HashMap<u64, Conductor>) -
         modelo: f.modelo,
         carga_max_kg: f.carga_max_kg,
         volumen_max_m3: f.volumen_max_m3,
+        tipo: f.tipo,
+        base: f.base,
         situacion: f.situacion,
         kilometros: f.kilometros,
         taller_id: f.taller_id,
@@ -208,6 +222,8 @@ fn para_auditoria(d: &DatosVehiculo<'_>) -> Value {
         "carga_max_kg": d.carga_max_kg,
         "volumen_max_m3": d.volumen_max_m3,
         "caracteristicas": d.caracteristicas,
+        "tipo": d.tipo,
+        "base": d.base,
         "situacion": d.situacion,
         "kilometros": d.kilometros,
         "taller_id": d.taller_id,
@@ -224,6 +240,8 @@ fn datos_de(f: &FilaVehiculo) -> DatosVehiculo<'_> {
         carga_max_kg: f.carga_max_kg,
         volumen_max_m3: f.volumen_max_m3,
         caracteristicas: f.caracteristicas.as_deref().filter(|c| !c.is_empty()),
+        tipo: &f.tipo,
+        base: &f.base,
         situacion: &f.situacion,
         kilometros: f.kilometros,
         taller_id: f.taller_id,
@@ -330,6 +348,8 @@ impl ServicioFlota {
         };
         let volumen = dominio::volumen_m3(datos.volumen_max_m3)?;
         let caracteristicas = dominio::caracteristicas(&datos.caracteristicas)?;
+        let tipo = dominio::tipo_vehiculo(datos.tipo.unwrap_or("furgoneta"))?;
+        let base = dominio::base(datos.base.unwrap_or(dominio::BASE_DEFECTO))?;
         if let Some(t) = datos.taller_id {
             comprobar_taller(&mut tx, t).await?;
         }
@@ -345,6 +365,8 @@ impl ServicioFlota {
             carga_max_kg: carga,
             volumen_max_m3: volumen,
             caracteristicas: caracteristicas.as_deref(),
+            tipo,
+            base: &base,
             situacion: Situacion::Disponible.como_texto(),
             kilometros: datos.kilometros.unwrap_or(0),
             taller_id: datos.taller_id,
@@ -421,6 +443,14 @@ impl ServicioFlota {
             Some(lista) => dominio::caracteristicas(lista)?,
             None => fila.caracteristicas.clone().filter(|c| !c.is_empty()),
         };
+        let tipo = match cambios.tipo {
+            Some(t) => dominio::tipo_vehiculo(t)?.to_string(),
+            None => fila.tipo.clone(),
+        };
+        let base = match cambios.base {
+            Some(b) => dominio::base(b)?,
+            None => fila.base.clone(),
+        };
         let situacion = match cambios.situacion {
             Some(Situacion::EnTaller) => {
                 return Err(ErrorNucleo::validacion(
@@ -458,6 +488,8 @@ impl ServicioFlota {
             carga_max_kg: carga,
             volumen_max_m3: volumen,
             caracteristicas: caracteristicas.as_deref(),
+            tipo: &tipo,
+            base: &base,
             situacion: &situacion,
             kilometros,
             taller_id,

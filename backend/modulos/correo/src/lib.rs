@@ -27,6 +27,7 @@
 //!
 //! El módulo no sabe nada de HTTP: sus rutas se montan en el crate `api`.
 
+pub mod avisos;
 pub mod bienvenida;
 pub mod borradores;
 pub mod buzones;
