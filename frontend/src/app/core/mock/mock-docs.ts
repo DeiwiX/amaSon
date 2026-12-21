@@ -169,7 +169,8 @@ export class MockDocs {
         vinculos: [{ id: '2', entidad: 'terceros_proveedor', entidad_id: '1', creado_en: '2026-12-12T09:11:00Z' }],
       }),
       d('8', 'Inventario noviembre (borrador).xlsx', '7', XLSX, [v(1, '2026-11-30T17:00:00Z', '3', 'Borrador ficticio', null, inventario(0))], {
-        estado: 'papelera', en_papelera_desde: '2026-12-12T10:00:00Z',
+        // Hace un día, para que siga dentro del plazo de recuperación sea cual sea la fecha.
+        estado: 'papelera', en_papelera_desde: new Date(Date.now() - 24 * 3600 * 1000).toISOString(),
       }),
       d('9', 'Ubicaciones de pasillos.csv', '6', 'text/csv', [
         v(1, '2026-12-14T09:00:00Z', '3', 'Ubicaciones ficticias', null, new Blob(['\ufeffPasillo;Zona;Estanterías;Responsable\r\nA;Embalaje;12;Turno de mañana\r\nB;Etiquetado;8;Turno de mañana\r\nC;Palés y film;6;Turno de tarde\r\n'], { type: 'text/csv' })),
