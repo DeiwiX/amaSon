@@ -230,6 +230,10 @@ pub struct ConsultaVehiculos {
     pub situacion: Option<SituacionApi>,
     /// Texto contenido en la matrícula, la marca o el modelo.
     pub buscar: Option<String>,
+    /// Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).
+    /// Admite: `matricula`, `marca`, `modelo`, `estado`, `situacion`, `kilometros`, `proxima_itv`, `proxima_revision`, `fecha_alta`.
+    /// Sin él, por matrícula.
+    pub orden: Option<String>,
 }
 
 /// Repartidor que lleva un vehículo.
@@ -437,6 +441,10 @@ pub struct ConsultaMantenimientos {
     pub vehiculo_id: Option<String>,
     /// `true`: solo los que siguen en el taller.
     pub abiertos: Option<bool>,
+    /// Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).
+    /// Admite: `entrada`, `salida`, `tipo`, `matricula`, `kilometros`.
+    /// Sin él, por entrada, de la más reciente a la más antigua.
+    pub orden: Option<String>,
 }
 
 /// Entrada en el taller (RF-137).
@@ -558,6 +566,10 @@ pub struct ConsultaAsignaciones {
     pub empleado_id: Option<String>,
     /// `true`: solo las vigentes y las futuras.
     pub sin_terminar: Option<bool>,
+    /// Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).
+    /// Admite: `desde`, `hasta`, `matricula`.
+    /// Sin él, por fecha de inicio descendente.
+    pub orden: Option<String>,
 }
 
 /// Asignación de un vehículo a un repartidor (RF-36).
@@ -674,10 +686,10 @@ impl From<MiVehiculo> for MiVehiculoApi {
     security(("sesion_cookie" = []), ("token_bearer" = [])),
     params(ConsultaVehiculos),
     responses(
-        (status = 200, description = "Página de vehículos, por matrícula", body = PaginaVehiculos),
+        (status = 200, description = "Página de vehículos, por defecto por matrícula", body = PaginaVehiculos),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
-        (status = 422, description = "Formato de consulta no válido. Página, tamaño o búsqueda no válidos", body = crate::error::Problema)
+        (status = 422, description = "Formato de consulta no válido. Página, tamaño o búsqueda no válidos u orden no válido", body = crate::error::Problema)
     )
 )]
 pub async fn listar_vehiculos(
@@ -693,6 +705,7 @@ pub async fn listar_vehiculos(
                 estado: c.estado.map(Into::into),
                 situacion: c.situacion.map(Into::into),
                 buscar: c.buscar.as_deref(),
+                orden: c.orden.as_deref(),
                 pagina: c.pagina.unwrap_or(1),
                 tam: c.tam.unwrap_or(50),
             },
@@ -1118,7 +1131,7 @@ pub async fn eliminar_taller(
         (status = 200, description = "Página de entradas en el taller", body = PaginaMantenimientos),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
-        (status = 422, description = "Página o tamaño no válidos", body = crate::error::Problema)
+        (status = 422, description = "Página o tamaño no válidos u orden no válido", body = crate::error::Problema)
     )
 )]
 pub async fn listar_mantenimientos(
@@ -1133,6 +1146,7 @@ pub async fn listar_mantenimientos(
             &FiltroMantenimientos {
                 vehiculo_id: id_opcional("vehiculo_id", c.vehiculo_id.as_deref())?,
                 abiertos: c.abiertos.unwrap_or(false),
+                orden: c.orden,
                 pagina: c.pagina.unwrap_or(1),
                 tam: c.tam.unwrap_or(50),
             },
@@ -1358,7 +1372,7 @@ pub async fn descargar_factura(
         (status = 200, description = "Página de asignaciones", body = PaginaAsignaciones),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
-        (status = 422, description = "Página o tamaño no válidos", body = crate::error::Problema)
+        (status = 422, description = "Página o tamaño no válidos u orden no válido", body = crate::error::Problema)
     )
 )]
 pub async fn listar_asignaciones(
@@ -1374,6 +1388,7 @@ pub async fn listar_asignaciones(
                 vehiculo_id: id_opcional("vehiculo_id", c.vehiculo_id.as_deref())?,
                 empleado_id: id_opcional("empleado_id", c.empleado_id.as_deref())?,
                 sin_terminar: c.sin_terminar.unwrap_or(false),
+                orden: c.orden,
                 pagina: c.pagina.unwrap_or(1),
                 tam: c.tam.unwrap_or(50),
             },

@@ -22,7 +22,8 @@ type Formulario = { tipo: 'alta' } | { tipo: 'edicion'; articulo: ArticuloCatalo
 /**
  * Artículos del catálogo (catalogo.articulos_ver; RF-05, RF-113, RF-114, RNF-01).
  * - Filtros combinables (texto, existencias reales en almacén y rango de precio) y orden por columna
- *   sobre la página, como en una hoja de Excel. El servidor aún no ordena (QA-17, ADR-0010).
+ *   sobre la página, como en una hoja de Excel.
+ *   El servidor ya admite `orden` (QA-17); la pantalla aún ordena sobre la página.
  * - Alta y edición de la ficha (nombre, precio con coma decimal, impuesto y fabricante) con
  *   catalogo.articulos_crear / catalogo.articulos_modificar; el servidor lo vuelve a comprobar (RNF-05).
  * - Ficha con sus proveedores y el preferente (PI-99).

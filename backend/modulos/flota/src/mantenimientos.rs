@@ -15,6 +15,7 @@ use docs::almacen::Almacen;
 use docs::interfaz::{FichaDocumento, FicheroAjeno};
 use ident::permisos::Sujeto;
 use nucleo::auditoria::{self, Accion};
+use nucleo::orden::Orden;
 use nucleo::{ErrorNucleo, Resultado};
 use serde_json::{Value, json};
 
@@ -80,6 +81,7 @@ impl CambiosMantenimiento<'_> {
 /// Filtros y página del listado.
 #[derive(Debug, Clone)]
 pub struct FiltroListado {
+    pub orden: Option<String>,
     pub vehiculo_id: Option<u64>,
     /// Solo los que siguen en el taller.
     pub abiertos: bool,
@@ -90,6 +92,7 @@ pub struct FiltroListado {
 impl Default for FiltroListado {
     fn default() -> Self {
         Self {
+            orden: None,
             vehiculo_id: None,
             abiertos: false,
             pagina: 1,
@@ -134,6 +137,7 @@ impl ServicioFlota {
         actor: &Sujeto,
         filtro: &FiltroListado,
     ) -> Resultado<Pagina<Mantenimiento>> {
+        let orden = Orden::analizar(filtro.orden.as_deref(), repo::ORDEN_MANTENIMIENTOS)?;
         validar_paginacion(filtro.pagina, filtro.tam)?;
         let mut conexion = self.pool.acquire().await?;
         let ctx = Contexto::leer(&mut conexion).await?;
@@ -148,6 +152,7 @@ impl ServicioFlota {
         let (datos, total) = repo::listar_mantenimientos(
             &mut conexion,
             &repo::FiltroMantenimientos {
+                orden,
                 vehiculo_id: filtro.vehiculo_id,
                 abiertos: filtro.abiertos,
                 limite: filtro.tam,

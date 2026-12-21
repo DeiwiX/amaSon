@@ -15,6 +15,7 @@ use chrono::{DateTime, NaiveDate, Utc};
 use ident::interfaz;
 use ident::permisos::Sujeto;
 use nucleo::auditoria::Accion;
+use nucleo::orden;
 use nucleo::{ErrorNucleo, Resultado};
 use serde_json::json;
 use sqlx::MySqlConnection;
@@ -156,6 +157,7 @@ pub struct FichaOrden {
 /// Filtros y página del listado de órdenes.
 #[derive(Debug, Clone)]
 pub struct FiltroOrdenes<'a> {
+    pub orden: Option<&'a str>,
     /// Solo entregas o solo devoluciones.
     pub tipo: Option<TipoOrden>,
     pub estado: Option<EstadoOrden>,
@@ -171,6 +173,7 @@ pub struct FiltroOrdenes<'a> {
 impl Default for FiltroOrdenes<'_> {
     fn default() -> Self {
         Self {
+            orden: None,
             tipo: None,
             estado: None,
             q: None,
@@ -235,6 +238,7 @@ impl ServicioEnvios {
         actor: &Sujeto,
         filtro: &FiltroOrdenes<'_>,
     ) -> Resultado<Pagina<Orden>> {
+        let orden = orden::Orden::analizar(filtro.orden, repo::ORDEN_ORDENES)?;
         validar_paginacion(filtro.pagina, filtro.tam)?;
         let q = texto_de_busqueda(filtro.q)?;
         let mut conexion = self.pool.acquire().await?;
@@ -246,6 +250,7 @@ impl ServicioEnvios {
         let (filas, total) = repo::listar_ordenes(
             &mut conexion,
             &FiltroRepo {
+                orden,
                 tipo: filtro.tipo.map(TipoOrden::como_texto),
                 estado: filtro.estado.map(EstadoOrden::como_texto),
                 patron: patron.as_deref(),

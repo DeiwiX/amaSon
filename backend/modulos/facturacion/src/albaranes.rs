@@ -16,6 +16,7 @@ use std::collections::BTreeMap;
 use chrono::{NaiveDate, Utc};
 use ident::permisos::Sujeto;
 use nucleo::auditoria::{self, Accion};
+use nucleo::orden::Orden;
 use nucleo::{ErrorNucleo, Resultado};
 use serde_json::json;
 
@@ -78,6 +79,7 @@ pub struct NuevoAlbaran<'a> {
 /// Filtro del listado de albaranes.
 #[derive(Debug, Clone, Default)]
 pub struct FiltroListado<'a> {
+    pub orden: Option<&'a str>,
     pub pedido_id: Option<u64>,
     pub factura_id: Option<u64>,
     pub facturado: Option<bool>,
@@ -130,6 +132,7 @@ impl ServicioFacturacion {
         pagina: u32,
         tam: u32,
     ) -> Resultado<Pagina<Albaran>> {
+        let orden = Orden::analizar(filtro.orden, repo::ORDEN_ALBARANES)?;
         validar_paginacion(pagina, tam)?;
         let estado = filtro.estado.map(estado_valido).transpose()?;
         let mut conexion = self.pool.acquire().await?;
@@ -140,6 +143,7 @@ impl ServicioFacturacion {
         let (filas, total) = repo::listar_albaranes(
             &mut conexion,
             &FiltroAlbaranes {
+                orden,
                 pedido_id: filtro.pedido_id,
                 factura_id: filtro.factura_id,
                 facturado: filtro.facturado,

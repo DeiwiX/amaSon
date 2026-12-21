@@ -10,9 +10,44 @@
 
 use chrono::NaiveDate;
 use nucleo::Resultado;
+use nucleo::orden::{CampoOrden, Orden};
 use sqlx::{MySqlConnection, QueryBuilder};
 
 use crate::servicio::patron_contiene;
+
+pub(crate) const ORDEN_PEDIDOS: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "codigo",
+        columna: "codigo",
+    },
+    CampoOrden {
+        nombre: "fecha",
+        columna: "fecha",
+    },
+    CampoOrden {
+        nombre: "estado",
+        columna: "estado",
+    },
+];
+
+pub(crate) const ORDEN_FACTURAS: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "fecha",
+        columna: "f.fecha",
+    },
+    CampoOrden {
+        nombre: "vencimiento",
+        columna: "f.vencimiento",
+    },
+    CampoOrden {
+        nombre: "numero_proveedor",
+        columna: "f.numero_proveedor",
+    },
+    CampoOrden {
+        nombre: "total",
+        columna: "f.total_cent",
+    },
+];
 
 /// Pedido de compra guardado (sin sus líneas).
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -154,6 +189,7 @@ pub async fn eliminar_pedido(conexion: &mut MySqlConnection, id: u64) -> Resulta
 /// Filtros del listado de pedidos de compra.
 #[derive(Debug, Clone, Default)]
 pub struct FiltroPedidos<'a> {
+    pub orden: Orden,
     pub estado: Option<&'a str>,
     pub proveedor_id: Option<u64>,
     pub almacen_destino_id: Option<u64>,
@@ -225,7 +261,9 @@ pub async fn listar_pedidos(
     let mut consulta = QueryBuilder::new(SELECT_PEDIDO);
     condiciones_pedidos(&mut consulta, filtro);
     consulta
-        .push(" ORDER BY fecha DESC, id DESC LIMIT ")
+        .push(" ORDER BY ")
+        .push(filtro.orden.sql("fecha DESC, id DESC"))
+        .push(" LIMIT ")
         .push_bind(filtro.limite)
         .push(" OFFSET ")
         .push_bind(filtro.desplazamiento);
@@ -524,6 +562,7 @@ pub async fn guardar_impuestos(
 /// Filtros del listado de facturas de proveedor.
 #[derive(Debug, Clone, Default)]
 pub struct FiltroFacturas<'a> {
+    pub orden: Orden,
     pub proveedor_id: Option<u64>,
     pub pedido_id: Option<u64>,
     /// `pendiente`, `parcial`, `pagada` o `vencida`.
@@ -580,7 +619,9 @@ pub async fn listar_facturas(
     let mut consulta = QueryBuilder::new(SELECT_FACTURA);
     condiciones_facturas(&mut consulta, filtro);
     consulta
-        .push(" ORDER BY f.fecha DESC, f.id DESC LIMIT ")
+        .push(" ORDER BY ")
+        .push(filtro.orden.sql("f.fecha DESC, f.id DESC"))
+        .push(" LIMIT ")
         .push_bind(filtro.limite)
         .push(" OFFSET ")
         .push_bind(filtro.desplazamiento);

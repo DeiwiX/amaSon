@@ -9,9 +9,52 @@
 
 use chrono::{DateTime, NaiveDate, Utc};
 use nucleo::Resultado;
+use nucleo::orden::{CampoOrden, Orden};
 use sqlx::{MySqlConnection, QueryBuilder};
 
 use crate::dominio::{DestinoValido, RecogidaValida};
+
+pub(crate) const ORDEN_ORDENES: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "codigo",
+        columna: "codigo",
+    },
+    CampoOrden {
+        nombre: "creada_en",
+        columna: "creado_en",
+    },
+    CampoOrden {
+        nombre: "actualizada_en",
+        columna: "actualizado_en",
+    },
+    CampoOrden {
+        nombre: "estado",
+        columna: "estado",
+    },
+    CampoOrden {
+        nombre: "tipo",
+        columna: "tipo",
+    },
+    CampoOrden {
+        nombre: "plazo_entrega",
+        columna: "plazo_entrega",
+    },
+];
+
+pub(crate) const ORDEN_DIRECTOS: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "codigo",
+        columna: "codigo",
+    },
+    CampoOrden {
+        nombre: "creada_en",
+        columna: "creado_en",
+    },
+    CampoOrden {
+        nombre: "estado",
+        columna: "estado",
+    },
+];
 
 /// Orden de envío guardada.
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -219,6 +262,7 @@ pub async fn ordenes_de_pedidos(
 /// Filtros del listado de órdenes.
 #[derive(Debug, Clone, Default)]
 pub struct FiltroOrdenes<'a> {
+    pub orden: Orden,
     pub tipo: Option<&'a str>,
     pub estado: Option<&'a str>,
     /// Patrón `LIKE` ya escapado: busca en el código de la orden, el número de pedido, el
@@ -274,7 +318,9 @@ pub async fn listar_ordenes(
     let mut consulta = QueryBuilder::new(SELECT_ORDEN);
     condiciones_ordenes(&mut consulta, filtro);
     consulta
-        .push(" ORDER BY creado_en DESC, id DESC LIMIT ")
+        .push(" ORDER BY ")
+        .push(filtro.orden.sql("creado_en DESC, id DESC"))
+        .push(" LIMIT ")
         .push_bind(filtro.limite)
         .push(" OFFSET ")
         .push_bind(filtro.desplazamiento);
@@ -1414,6 +1460,7 @@ pub async fn ordenes_directas_de_cliente(
     cliente_id: u64,
     limite: u32,
     desplazamiento: u64,
+    orden: &Orden,
 ) -> Resultado<(Vec<FilaOrden>, u64)> {
     let mut q = QueryBuilder::<sqlx::MySql>::new(SELECT_ORDEN);
     q.push(
@@ -1421,7 +1468,9 @@ pub async fn ordenes_directas_de_cliente(
          WHERE orden_id IS NOT NULL AND cliente_id = ",
     )
     .push_bind(cliente_id)
-    .push(") ORDER BY id DESC LIMIT ")
+    .push(") ORDER BY ")
+    .push(orden.sql("id DESC"))
+    .push(" LIMIT ")
     .push_bind(limite)
     .push(" OFFSET ")
     .push_bind(desplazamiento);

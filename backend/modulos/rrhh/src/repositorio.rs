@@ -8,9 +8,75 @@
 
 use chrono::{NaiveDate, NaiveDateTime, NaiveTime};
 use nucleo::Resultado;
+use nucleo::orden::{CampoOrden, Orden};
 use sqlx::{MySqlConnection, QueryBuilder};
 
 use crate::dominio::Turno;
+
+pub(crate) const ORDEN_HORARIOS: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "apellidos",
+        columna: "apellidos",
+    },
+    CampoOrden {
+        nombre: "nombre",
+        columna: "nombre",
+    },
+    CampoOrden {
+        nombre: "codigo",
+        columna: "codigo",
+    },
+];
+
+pub(crate) const ORDEN_EMPLEADOS: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "codigo",
+        columna: "codigo",
+    },
+    CampoOrden {
+        nombre: "nombre",
+        columna: "nombre",
+    },
+    CampoOrden {
+        nombre: "apellidos",
+        columna: "apellidos",
+    },
+    CampoOrden {
+        nombre: "puesto",
+        columna: "puesto",
+    },
+    CampoOrden {
+        nombre: "estado",
+        columna: "estado",
+    },
+];
+
+pub(crate) const ORDEN_AUSENCIAS: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "desde",
+        columna: "a.desde",
+    },
+    CampoOrden {
+        nombre: "hasta",
+        columna: "a.hasta",
+    },
+    CampoOrden {
+        nombre: "estado",
+        columna: "estado",
+    },
+    CampoOrden {
+        nombre: "tipo",
+        columna: "tipo",
+    },
+    CampoOrden {
+        nombre: "empleado_apellidos",
+        columna: "e.apellidos",
+    },
+    CampoOrden {
+        nombre: "registrada_en",
+        columna: "a.creado_en",
+    },
+];
 
 /// Ficha de empleado guardada.
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -244,6 +310,7 @@ pub async fn eliminar_empleado(conexion: &mut MySqlConnection, id: u64) -> Resul
 /// Filtros y página del listado de fichas, ya comprobados.
 #[derive(Debug, Clone)]
 pub struct FiltroEmpleados<'a> {
+    pub orden: Orden,
     /// `None`: todos los departamentos; si no, solo estos.
     pub departamentos: Option<&'a [u64]>,
     pub estado: Option<&'a str>,
@@ -317,7 +384,9 @@ pub async fn listar_empleados(
     let mut consulta = QueryBuilder::new(SELECT_EMPLEADO);
     filtrar(&mut consulta, filtro);
     consulta
-        .push(" ORDER BY apellidos, nombre, id LIMIT ")
+        .push(" ORDER BY ")
+        .push(filtro.orden.sql("apellidos, nombre, id"))
+        .push(" LIMIT ")
         .push_bind(filtro.limite)
         .push(" OFFSET ")
         .push_bind(filtro.desplazamiento);
@@ -549,6 +618,7 @@ pub async fn eliminar_ausencia(conexion: &mut MySqlConnection, id: u64) -> Resul
 /// Filtros del listado de ausencias, ya comprobados.
 #[derive(Debug, Clone)]
 pub struct FiltroAusencias<'a> {
+    pub orden: Orden,
     pub empleado_id: Option<u64>,
     /// `None`: todos los departamentos; si no, solo estos.
     pub departamentos: Option<&'a [u64]>,
@@ -601,7 +671,9 @@ pub async fn listar_ausencias(
     let mut consulta = QueryBuilder::new(SELECT_AUSENCIA);
     filtrar_ausencias(&mut consulta, filtro);
     consulta
-        .push(" ORDER BY a.desde DESC, a.id DESC LIMIT ")
+        .push(" ORDER BY ")
+        .push(filtro.orden.sql("a.desde DESC, a.id DESC"))
+        .push(" LIMIT ")
         .push_bind(filtro.limite)
         .push(" OFFSET ")
         .push_bind(filtro.desplazamiento);
@@ -623,6 +695,7 @@ pub async fn ausencias_aprobadas_en(
     filtrar_ausencias(
         &mut consulta,
         &FiltroAusencias {
+            orden: Default::default(),
             empleado_id: None,
             departamentos,
             estado: Some("aprobada"),

@@ -138,6 +138,10 @@ pub struct ConsultaPedidos {
     /// Pedidos hasta este día incluido (AAAA-MM-DD, UTC).
     #[param(value_type = Option<String>)]
     pub hasta: Option<NaiveDate>,
+    /// Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).
+    /// Admite: `codigo`, `momento`, `estado`, `canal`.
+    /// Sin él, del más reciente al más antiguo.
+    pub orden: Option<String>,
 }
 
 /// Página y filtro del listado de pedidos propios.
@@ -149,6 +153,10 @@ pub struct ConsultaMisPedidos {
     /// Elementos por página, entre 1 y 200. Por defecto, 50.
     pub tam: Option<u32>,
     pub estado: Option<EstadoPedidoApi>,
+    /// Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).
+    /// Admite: `codigo`, `momento`, `estado`, `canal`.
+    /// Sin él, del más reciente al más antiguo.
+    pub orden: Option<String>,
 }
 
 /// Motivo de una cancelación.
@@ -410,11 +418,11 @@ fn pagina_api(p: pedidos::servicio::Pagina<ResumenPedido>) -> PaginaPedidos {
     security(("sesion_cookie" = []), ("token_bearer" = [])),
     params(ConsultaPedidos),
     responses(
-        (status = 200, description = "Página de pedidos, del más reciente al más antiguo", body = PaginaPedidos),
+        (status = 200, description = "Página de pedidos, por defecto del más reciente al más antiguo", body = PaginaPedidos),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 409, description = "Falta cambiar la contraseña inicial", body = crate::error::Problema),
-        (status = 422, description = "Formato de consulta no válido. Página, tamaño o fechas fuera de rango", body = crate::error::Problema)
+        (status = 422, description = "Formato de consulta no válido. Página, tamaño o fechas fuera de rango u orden no válido", body = crate::error::Problema)
     )
 )]
 pub async fn listar_pedidos(
@@ -433,6 +441,7 @@ pub async fn listar_pedidos(
                 buscar: consulta.buscar.as_deref(),
                 desde: consulta.desde,
                 hasta: consulta.hasta,
+                orden: consulta.orden.as_deref(),
                 pagina: consulta.pagina.unwrap_or(1),
                 tam: consulta.tam.unwrap_or(50),
             },
@@ -705,11 +714,11 @@ pub async fn eliminar_pedido(
     security(("sesion_cookie" = []), ("token_bearer" = [])),
     params(ConsultaMisPedidos),
     responses(
-        (status = 200, description = "Página de pedidos propios, del más reciente al más antiguo", body = PaginaPedidos),
+        (status = 200, description = "Página de pedidos propios, por defecto del más reciente al más antiguo", body = PaginaPedidos),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 409, description = "Falta cambiar la contraseña inicial", body = crate::error::Problema),
-        (status = 422, description = "Formato de consulta no válido. Página o tamaño fuera de rango", body = crate::error::Problema)
+        (status = 422, description = "Formato de consulta no válido. Página o tamaño fuera de rango u orden no válido", body = crate::error::Problema)
     )
 )]
 pub async fn listar_mis_pedidos(
@@ -723,6 +732,7 @@ pub async fn listar_mis_pedidos(
             &actual.sesion.sujeto,
             &FiltroMisPedidos {
                 estado: consulta.estado.map(Into::into),
+                orden: consulta.orden,
                 pagina: consulta.pagina.unwrap_or(1),
                 tam: consulta.tam.unwrap_or(50),
             },

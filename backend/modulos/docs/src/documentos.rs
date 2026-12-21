@@ -15,6 +15,7 @@
 use chrono::{DateTime, Utc};
 use ident::permisos::Sujeto;
 use nucleo::auditoria::{self, Accion, Apunte};
+use nucleo::orden::Orden;
 use nucleo::{ErrorNucleo, Resultado};
 use serde_json::{Value, json};
 
@@ -135,6 +136,7 @@ pub struct CambiosDocumento<'a> {
 /// Filtros y página de la búsqueda de documentos (RF-103).
 #[derive(Debug, Clone)]
 pub struct FiltroListado<'a> {
+    pub orden: Option<&'a str>,
     pub carpeta_id: Option<u64>,
     /// Por defecto, los activos.
     pub estado: Option<Estado>,
@@ -155,6 +157,7 @@ pub struct FiltroListado<'a> {
 impl Default for FiltroListado<'_> {
     fn default() -> Self {
         Self {
+            orden: None,
             carpeta_id: None,
             estado: None,
             departamento: None,
@@ -300,6 +303,7 @@ impl ServicioDocs {
         actor: &Sujeto,
         filtro: &FiltroListado<'_>,
     ) -> Resultado<Pagina<ResumenDocumento>> {
+        let orden = Orden::analizar(filtro.orden, repo::ORDEN_DOCUMENTOS)?;
         validar_paginacion(filtro.pagina, filtro.tam)?;
         let buscar = filtro.buscar.map(str::trim).filter(|t| !t.is_empty());
         if buscar.is_some_and(|t| t.chars().count() > 100) {
@@ -357,6 +361,7 @@ impl ServicioDocs {
         let (filas, total) = repo::listar_documentos(
             &mut conexion,
             &FiltroDocumentos {
+                orden,
                 carpeta: filtro.carpeta_id,
                 estado,
                 carpetas: visibles.as_deref(),

@@ -14,6 +14,26 @@ use chrono::{DateTime, Utc};
 use sqlx::{MySql, MySqlConnection, QueryBuilder};
 
 use crate::errores::Resultado;
+use crate::orden::{CampoOrden, Orden};
+
+const ORDEN_AUDITORIA: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "momento",
+        columna: "momento",
+    },
+    CampoOrden {
+        nombre: "modulo",
+        columna: "modulo",
+    },
+    CampoOrden {
+        nombre: "accion",
+        columna: "accion",
+    },
+    CampoOrden {
+        nombre: "resultado",
+        columna: "resultado",
+    },
+];
 
 /// Qué se hizo. Coincide con el `ENUM` de la columna `accion`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -222,6 +242,7 @@ pub struct Limite<'a> {
 /// Filtros y página de una consulta de auditoría. Lo que va a `None` no filtra.
 #[derive(Debug, Clone, Default)]
 pub struct FiltroAuditoria<'a> {
+    pub orden: Orden,
     /// Desde este instante, incluido.
     pub desde: Option<DateTime<Utc>>,
     /// Hasta este instante, excluido.
@@ -335,7 +356,9 @@ pub async fn consultar(
     );
     filtrar(&mut consulta, filtro);
     consulta
-        .push(" ORDER BY momento DESC, id DESC LIMIT ")
+        .push(" ORDER BY ")
+        .push(filtro.orden.sql("momento DESC, id DESC"))
+        .push(" LIMIT ")
         .push_bind(filtro.maximo)
         .push(" OFFSET ")
         .push_bind(filtro.desplazamiento);
@@ -344,6 +367,11 @@ pub async fn consultar(
         .fetch_all(conexion)
         .await?;
     Ok((filas, u64::try_from(total).unwrap_or(0)))
+}
+
+/// Valida el orden del listado de auditoría antes de consultar la base de datos.
+pub fn orden_listado(texto: Option<&str>) -> Resultado<Orden> {
+    Orden::analizar(texto, ORDEN_AUDITORIA)
 }
 
 #[cfg(test)]

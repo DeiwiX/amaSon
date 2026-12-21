@@ -15,6 +15,7 @@
 //! `ident.permisos_ver`.
 
 use nucleo::auditoria::{self, Accion, Apunte};
+use nucleo::orden::Orden;
 use nucleo::{ErrorNucleo, Resultado};
 use serde_json::json;
 use sqlx::MySqlConnection;
@@ -285,15 +286,23 @@ impl ServicioIdent {
         actor: &Sujeto,
         estado: Option<EstadoAlta>,
         paginacion: Paginacion,
+        orden: Option<&str>,
     ) -> Resultado<Pagina<Rol>> {
+        let orden = Orden::analizar(orden, repo::ORDEN_ROLES)?;
         let mut conexion = self.pool.acquire().await?;
         self.exigir_ver_catalogo(&mut conexion, actor).await?;
-        let roles = repo::roles(&mut conexion)
+        let mut roles: Vec<Rol> = repo::roles(&mut conexion)
             .await?
             .into_iter()
             .filter(|r| estado.is_none_or(|e| r.estado == e.como_texto()))
             .map(Rol::from)
             .collect();
+        orden.ordenar(&mut roles, |campo, a, b| match campo {
+            "codigo" => a.codigo.cmp(&b.codigo),
+            "nombre" => a.nombre.cmp(&b.nombre),
+            "estado" => a.estado.cmp(&b.estado),
+            _ => unreachable!("campo de orden validado"),
+        });
         paginar(roles, paginacion)
     }
 
@@ -302,10 +311,12 @@ impl ServicioIdent {
         &self,
         actor: &Sujeto,
         paginacion: Paginacion,
+        orden: Option<&str>,
     ) -> Resultado<Pagina<Departamento>> {
+        let orden = Orden::analizar(orden, repo::ORDEN_DEPARTAMENTOS)?;
         let mut conexion = self.pool.acquire().await?;
         self.exigir_ver_catalogo(&mut conexion, actor).await?;
-        let departamentos = repo::departamentos(&mut conexion)
+        let mut departamentos: Vec<Departamento> = repo::departamentos(&mut conexion)
             .await?
             .into_iter()
             .map(|d| Departamento {
@@ -314,6 +325,12 @@ impl ServicioIdent {
                 estado: d.estado,
             })
             .collect();
+        orden.ordenar(&mut departamentos, |campo, a, b| match campo {
+            "codigo" => a.codigo.cmp(&b.codigo),
+            "nombre" => a.nombre.cmp(&b.nombre),
+            "estado" => a.estado.cmp(&b.estado),
+            _ => unreachable!("campo de orden validado"),
+        });
         paginar(departamentos, paginacion)
     }
 
@@ -346,11 +363,13 @@ impl ServicioIdent {
         actor: &Sujeto,
         modulo: Option<&str>,
         paginacion: Paginacion,
+        orden: Option<&str>,
     ) -> Resultado<Pagina<PermisoCatalogo>> {
+        let orden = Orden::analizar(orden, repo::ORDEN_PERMISOS)?;
         let mut conexion = self.pool.acquire().await?;
         self.exigir_ver_catalogo(&mut conexion, actor).await?;
         let modulo = modulo.map(str::trim).filter(|m| !m.is_empty());
-        let permisos = repo::permisos(&mut conexion, modulo)
+        let mut permisos: Vec<PermisoCatalogo> = repo::permisos(&mut conexion, modulo)
             .await?
             .into_iter()
             .map(|p| PermisoCatalogo {
@@ -360,6 +379,11 @@ impl ServicioIdent {
                 sensible: p.sensible,
             })
             .collect();
+        orden.ordenar(&mut permisos, |campo, a, b| match campo {
+            "codigo" => a.codigo.cmp(&b.codigo),
+            "modulo" => a.modulo.cmp(&b.modulo),
+            _ => unreachable!("campo de orden validado"),
+        });
         paginar(permisos, paginacion)
     }
 
@@ -369,7 +393,9 @@ impl ServicioIdent {
         actor: &Sujeto,
         rol: &str,
         paginacion: Paginacion,
+        orden: Option<&str>,
     ) -> Resultado<Pagina<ConcesionRol>> {
+        let orden = Orden::analizar(orden, repo::ORDEN_CONCESIONES)?;
         let mut conexion = self.pool.acquire().await?;
         self.exigir_ver_catalogo(&mut conexion, actor).await?;
         let rol = repo::roles(&mut conexion)
@@ -377,7 +403,7 @@ impl ServicioIdent {
             .into_iter()
             .find(|r| r.codigo == rol)
             .ok_or_else(|| ErrorNucleo::NoEncontrado("rol".into()))?;
-        let concesiones = repo::concesiones_de_rol(&mut conexion, rol.id)
+        let mut concesiones: Vec<ConcesionRol> = repo::concesiones_de_rol(&mut conexion, rol.id)
             .await?
             .into_iter()
             .map(|c| ConcesionRol {
@@ -389,6 +415,12 @@ impl ServicioIdent {
                 ambito: Ambito::desde_texto(&c.ambito).unwrap_or(Ambito::DepartamentoPropio),
             })
             .collect();
+        orden.ordenar(&mut concesiones, |campo, a, b| match campo {
+            "permiso" => a.permiso.cmp(&b.permiso),
+            "ambito" => a.ambito.como_texto().cmp(b.ambito.como_texto()),
+            "departamento" => a.departamento.cmp(&b.departamento),
+            _ => unreachable!("campo de orden validado"),
+        });
         paginar(concesiones, paginacion)
     }
 

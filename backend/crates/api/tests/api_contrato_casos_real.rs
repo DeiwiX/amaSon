@@ -593,7 +593,6 @@ async fn adr0010_la_paginacion_es_coherente_en_todos_los_listados() {
 /// contrato declara el parámetro `orden` y el servidor lo ignora: no se puede ordenar una tabla
 /// por columnas desde el servidor (RNF-01, usuarios de Excel).
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[ignore = "QA-17: los listados no admiten el parámetro `orden` de ADR-0010"]
 async fn adr0010_los_listados_admiten_el_parametro_orden() {
     let contrato = contrato();
     let sin_orden: Vec<String> = listados(&contrato)

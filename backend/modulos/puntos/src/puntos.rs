@@ -23,6 +23,7 @@ use ident::interfaz;
 use ident::permisos::Sujeto;
 use nucleo::auditoria::{self, Accion, Apunte};
 use nucleo::importe::Importe;
+use nucleo::orden::Orden;
 use nucleo::{ErrorNucleo, Resultado};
 use serde_json::{Value, json};
 use terceros::clientes::DatosDireccion;
@@ -133,6 +134,7 @@ impl CambiosPunto<'_> {
 /// Filtros y página del listado de puntos.
 #[derive(Debug, Clone)]
 pub struct FiltroListado<'a> {
+    pub orden: Option<&'a str>,
     pub estado: Option<EstadoPunto>,
     pub activo: Option<bool>,
     /// Texto contenido en el código, el nombre, el correo o el documento fiscal.
@@ -146,6 +148,7 @@ pub struct FiltroListado<'a> {
 impl Default for FiltroListado<'_> {
     fn default() -> Self {
         Self {
+            orden: None,
             estado: None,
             activo: None,
             buscar: None,
@@ -158,6 +161,7 @@ impl Default for FiltroListado<'_> {
 /// Filtros y página de la consulta pública de puntos disponibles (RF-63).
 #[derive(Debug, Clone)]
 pub struct FiltroDisponibles<'a> {
+    pub orden: Option<&'a str>,
     /// Código postal o su comienzo (`29` para la provincia de Málaga).
     pub codigo_postal: Option<&'a str>,
     /// Texto contenido en la localidad.
@@ -169,6 +173,7 @@ pub struct FiltroDisponibles<'a> {
 impl Default for FiltroDisponibles<'_> {
     fn default() -> Self {
         Self {
+            orden: None,
             codigo_postal: None,
             localidad: None,
             pagina: 1,
@@ -358,6 +363,7 @@ impl ServicioPuntos {
         actor: &Sujeto,
         filtro: &FiltroListado<'_>,
     ) -> Resultado<Pagina<ResumenPunto>> {
+        let orden = Orden::analizar(filtro.orden, repo::ORDEN_PUNTOS)?;
         validar_paginacion(filtro.pagina, filtro.tam)?;
         let buscar = filtro.buscar.map(str::trim).filter(|t| !t.is_empty());
         if buscar.is_some_and(|t| t.chars().count() > 100) {
@@ -374,6 +380,7 @@ impl ServicioPuntos {
         let (filas, total) = repo::listar_puntos(
             &mut conexion,
             &FiltroPuntos {
+                orden,
                 estado: filtro.estado.map(EstadoPunto::como_texto),
                 activo: filtro.activo,
                 buscar,
@@ -446,6 +453,7 @@ impl ServicioPuntos {
         &self,
         filtro: &FiltroDisponibles<'_>,
     ) -> Resultado<Pagina<PuntoDisponible>> {
+        let orden = Orden::analizar(filtro.orden, repo::ORDEN_DISPONIBLES)?;
         validar_paginacion(filtro.pagina, filtro.tam)?;
         let codigo_postal = filtro
             .codigo_postal
@@ -475,7 +483,7 @@ impl ServicioPuntos {
         let ids: Vec<u64> = filas.iter().map(|f| f.direccion_id).collect();
         let direcciones = terceros::interfaz::direcciones(&mut conexion, &ids).await?;
         // Son pocos puntos: el filtro por dirección se hace aquí, sin leer tablas de terceros.
-        let elegidos: Vec<(FilaPunto, Direccion)> = filas
+        let mut elegidos: Vec<(FilaPunto, Direccion)> = filas
             .into_iter()
             .filter_map(|f| {
                 let d = direcciones
@@ -489,6 +497,11 @@ impl ServicioPuntos {
                 (cp && loc).then_some((f, d))
             })
             .collect();
+        orden.ordenar(&mut elegidos, |campo, (a, _), (b, _)| match campo {
+            "nombre_comercio" => a.nombre_comercio.cmp(&b.nombre_comercio),
+            "codigo" => a.codigo.cmp(&b.codigo),
+            _ => unreachable!("campo de orden validado"),
+        });
         let total = elegidos.len() as u64;
         let desde = usize::try_from(u64::from(filtro.pagina - 1) * u64::from(filtro.tam))
             .unwrap_or(usize::MAX);

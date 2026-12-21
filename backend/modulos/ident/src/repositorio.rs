@@ -6,9 +6,89 @@
 
 use chrono::{DateTime, NaiveDate, Utc};
 use nucleo::Resultado;
+use nucleo::orden::{CampoOrden, Orden};
 use sqlx::{MySqlConnection, QueryBuilder};
 
 use crate::permisos::{Ambito, Concesion, RolAsignado};
+
+pub(crate) const ORDEN_USUARIOS: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "nombre_visible",
+        columna: "u.nombre_visible",
+    },
+    CampoOrden {
+        nombre: "correo",
+        columna: "u.login",
+    },
+    CampoOrden {
+        nombre: "estado",
+        columna: "estado",
+    },
+    CampoOrden {
+        nombre: "tipo",
+        columna: "tipo",
+    },
+    CampoOrden {
+        nombre: "ultimo_acceso",
+        columna: "u.ultimo_acceso",
+    },
+];
+
+pub(crate) const ORDEN_CONCESIONES: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "permiso",
+        columna: "p.codigo",
+    },
+    CampoOrden {
+        nombre: "ambito",
+        columna: "rp.ambito",
+    },
+    CampoOrden {
+        nombre: "departamento",
+        columna: "d.codigo",
+    },
+];
+
+pub(crate) const ORDEN_ROLES: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "codigo",
+        columna: "codigo",
+    },
+    CampoOrden {
+        nombre: "nombre",
+        columna: "nombre",
+    },
+    CampoOrden {
+        nombre: "estado",
+        columna: "estado",
+    },
+];
+
+pub(crate) const ORDEN_PERMISOS: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "codigo",
+        columna: "codigo",
+    },
+    CampoOrden {
+        nombre: "modulo",
+        columna: "modulo",
+    },
+];
+
+pub(crate) const ORDEN_DEPARTAMENTOS: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "codigo",
+        columna: "codigo",
+    },
+    CampoOrden {
+        nombre: "nombre",
+        columna: "nombre",
+    },
+    CampoOrden {
+        nombre: "estado",
+        columna: "estado",
+    },
+];
 
 /// Clase de usuario (`ident_usuario.tipo`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -655,6 +735,7 @@ pub async fn contar_activos_con_rol(
 /// Filtros del listado de usuarios.
 #[derive(Debug, Clone, Default)]
 pub struct FiltroListado<'a> {
+    pub orden: Orden,
     /// `None`: sin límite por departamento. `Some`: solo usuarios con un rol vigente en alguno.
     pub departamentos: Option<&'a [String]>,
     pub estado: Option<&'a str>,
@@ -743,7 +824,9 @@ pub async fn listar_usuarios(
     );
     condiciones_listado(&mut consulta, filtro);
     consulta
-        .push(" ORDER BY u.nombre_visible, u.id LIMIT ")
+        .push(" ORDER BY ")
+        .push(filtro.orden.sql("u.nombre_visible, u.id"))
+        .push(" LIMIT ")
         .push_bind(filtro.limite)
         .push(" OFFSET ")
         .push_bind(filtro.desplazamiento);
@@ -1074,7 +1157,7 @@ pub async fn concesiones_de_rol(
 ) -> Resultado<Vec<FilaConcesion>> {
     Ok(
         sqlx::query_as::<_, FilaConcesion>(sqlx::AssertSqlSafe(format!(
-            "{SELECT_CONCESION} WHERE rp.rol_id = ? ORDER BY p.codigo, d.codigo"
+            "{SELECT_CONCESION} WHERE rp.rol_id = ? ORDER BY p.codigo, d.codigo, rp.id"
         )))
         .bind(rol_id)
         .fetch_all(conexion)

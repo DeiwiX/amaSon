@@ -145,6 +145,10 @@ pub struct ConsultaArticulos {
     /// `true`: solo los que tienen unidades libres en algún almacén de alta; `false`: solo los
     /// que no tienen ninguna (RF-114). Las unidades las da el módulo `almacen`.
     pub con_existencias: Option<bool>,
+    /// Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).
+    /// Admite: `codigo`, `nombre`, `fabricante`, `precio_venta`, `estado`, `impuesto`.
+    /// Sin él, por nombre.
+    pub orden: Option<String>,
 }
 
 /// Datos para dar de alta un artículo.
@@ -521,11 +525,11 @@ pub struct PeticionModificarImpuesto {
     security(("sesion_cookie" = []), ("token_bearer" = [])),
     params(ConsultaArticulos),
     responses(
-        (status = 200, description = "Página de artículos, ordenados por nombre", body = PaginaArticulos),
+        (status = 200, description = "Página de artículos, por defecto ordenados por nombre", body = PaginaArticulos),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 409, description = "Falta cambiar la contraseña inicial", body = crate::error::Problema),
-        (status = 422, description = "Formato de consulta no válido. Página, tamaño o filtro fuera de rango", body = crate::error::Problema)
+        (status = 422, description = "Formato de consulta no válido. Página, tamaño o filtro fuera de rango u orden no válido", body = crate::error::Problema)
     )
 )]
 pub async fn listar_articulos(
@@ -560,6 +564,7 @@ pub async fn listar_articulos(
                     con,
                     articulos_con_unidades: &con_unidades,
                 }),
+                orden: consulta.orden.as_deref(),
                 pagina: consulta.pagina.unwrap_or(1),
                 tam: consulta.tam.unwrap_or(50),
             },

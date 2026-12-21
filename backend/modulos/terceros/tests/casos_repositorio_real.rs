@@ -379,6 +379,7 @@ async fn rf114_combina_filtros_de_clientes_y_pagina_sin_perder_filas() {
                         tipo: Some(TipoCliente::Particular),
                         buscar: Some(&texto),
                         poblacion: Some(poblacion),
+                        orden: None,
                         pagina,
                         tam: 2,
                     },

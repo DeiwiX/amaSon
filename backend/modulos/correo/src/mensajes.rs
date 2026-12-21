@@ -16,6 +16,7 @@ use docs::interfaz::FicheroAjeno;
 use ident::interfaz::{self, Trabajador};
 use ident::permisos::{MatrizPermisos, Sujeto};
 use nucleo::auditoria::{self, Accion, Apunte, ResultadoAccion};
+use nucleo::orden::Orden;
 use nucleo::{ErrorNucleo, Resultado};
 use serde_json::json;
 use sqlx::MySqlConnection;
@@ -141,6 +142,7 @@ pub struct TotalCarpeta {
 /// Filtros y página de una carpeta.
 #[derive(Debug, Clone)]
 pub struct FiltroCarpeta<'a> {
+    pub orden: Option<&'a str>,
     /// Buzón de departamento; `None` = el propio (RF-93).
     pub buzon: Option<u64>,
     pub carpeta: Carpeta,
@@ -156,6 +158,7 @@ pub struct FiltroCarpeta<'a> {
 impl Default for FiltroCarpeta<'_> {
     fn default() -> Self {
         Self {
+            orden: None,
             buzon: None,
             carpeta: Carpeta::Entrada,
             solo_no_leidos: false,
@@ -1269,6 +1272,7 @@ impl ServicioCorreo {
         actor: &Sujeto,
         filtro: &FiltroCarpeta<'_>,
     ) -> Resultado<Pagina<Mensaje>> {
+        let orden = Orden::analizar(filtro.orden, repo::ORDEN_MENSAJES)?;
         validar_paginacion(filtro.pagina, filtro.tam)?;
         let buscar = filtro.buscar.map(str::trim).filter(|t| !t.is_empty());
         if buscar.is_some_and(|t| t.chars().count() > 100) {
@@ -1292,6 +1296,7 @@ impl ServicioCorreo {
         let (filas, total) = repo::listar_mensajes(
             &mut conexion,
             &FiltroMensajes {
+                orden,
                 buzon_id,
                 carpeta: filtro.carpeta.como_texto(),
                 solo_no_leidos: filtro.solo_no_leidos,

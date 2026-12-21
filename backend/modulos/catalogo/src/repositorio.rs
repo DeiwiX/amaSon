@@ -10,9 +10,52 @@
 
 use chrono::NaiveDate;
 use nucleo::Resultado;
+use nucleo::orden::{CampoOrden, Orden};
 use sqlx::{MySqlConnection, QueryBuilder};
 
 use crate::servicio::patron_contiene;
+
+pub(crate) const ORDEN_ESCAPARATE: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "nombre",
+        columna: "a.nombre",
+    },
+    CampoOrden {
+        nombre: "codigo",
+        columna: "a.codigo",
+    },
+    CampoOrden {
+        nombre: "precio_venta",
+        columna: "a.precio_venta_cent",
+    },
+];
+
+pub(crate) const ORDEN_ARTICULOS: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "codigo",
+        columna: "a.codigo",
+    },
+    CampoOrden {
+        nombre: "nombre",
+        columna: "a.nombre",
+    },
+    CampoOrden {
+        nombre: "fabricante",
+        columna: "a.fabricante",
+    },
+    CampoOrden {
+        nombre: "precio_venta",
+        columna: "a.precio_venta_cent",
+    },
+    CampoOrden {
+        nombre: "estado",
+        columna: "estado",
+    },
+    CampoOrden {
+        nombre: "impuesto",
+        columna: "t.codigo",
+    },
+];
 
 // ---------------------------------------------------------------------------------------------
 // Tipos de impuesto
@@ -414,6 +457,7 @@ pub async fn eliminar_articulo(conexion: &mut MySqlConnection, id: u64) -> Resul
 /// Filtros del listado de artículos.
 #[derive(Debug, Clone, Default)]
 pub struct FiltroArticulos<'a> {
+    pub orden: Orden,
     pub estado: Option<&'a str>,
     pub buscar: Option<&'a str>,
     pub proveedor_id: Option<u64>,
@@ -530,7 +574,9 @@ pub async fn listar_articulos(
     let mut consulta = QueryBuilder::new(SELECT_ARTICULO);
     condiciones_articulos(&mut consulta, filtro);
     consulta
-        .push(" ORDER BY a.nombre, a.id LIMIT ")
+        .push(" ORDER BY ")
+        .push(filtro.orden.sql("a.nombre, a.id"))
+        .push(" LIMIT ")
         .push_bind(filtro.limite)
         .push(" OFFSET ")
         .push_bind(filtro.desplazamiento);

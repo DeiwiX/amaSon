@@ -104,6 +104,10 @@ pub struct ConsultaEscaparate {
     pub pagina: Option<u32>,
     /// Elementos por página, entre 1 y 200. Por defecto, 24.
     pub tam: Option<u32>,
+    /// Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).
+    /// Admite: `nombre`, `codigo`, `precio_venta`.
+    /// Sin él, por nombre.
+    pub orden: Option<String>,
 }
 
 /// Artículo del escaparate.
@@ -252,6 +256,10 @@ pub struct ConsultaMisCompras {
     pub pagina: Option<u32>,
     /// Elementos por página, entre 1 y 200. Por defecto, 50.
     pub tam: Option<u32>,
+    /// Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).
+    /// Admite: `momento`, `pedido_codigo`.
+    /// Sin él, de la más reciente a la más antigua.
+    pub orden: Option<String>,
 }
 
 /// Compra del cliente con el estado de su orden de envío.
@@ -337,7 +345,7 @@ fn pagina_escaparate(p: Pagina<ArticuloEscaparate>) -> PaginaEscaparate {
     responses(
         (status = 200, description = "Página del escaparate", body = PaginaEscaparate),
         (status = 403, description = "Acceso desde fuera de la red local", body = crate::error::Problema),
-        (status = 422, description = "Formato de consulta no válido. Página, tamaño o búsqueda fuera de rango", body = crate::error::Problema),
+        (status = 422, description = "Formato de consulta no válido. Página, tamaño o búsqueda fuera de rango u orden no válido", body = crate::error::Problema),
         (status = 429, description = "Demasiadas peticiones desde la misma IP (**[PROVISIONAL]** por defecto, 60 lecturas del Marketplace por minuto); `Retry-After` dice cuántos segundos esperar", body = crate::error::Problema,
             headers(("Retry-After" = u64, description = "Segundos que hay que esperar antes de reintentar")))
     )
@@ -349,6 +357,7 @@ pub async fn listar_escaparate(
     let pagina = servicio(&estado)
         .listar_escaparate(&FiltroEscaparate {
             q: consulta.q.as_deref(),
+            orden: consulta.orden.as_deref(),
             pagina: consulta.pagina.unwrap_or(1),
             tam: consulta.tam.unwrap_or(TAM_ESCAPARATE),
         })
@@ -500,7 +509,7 @@ pub async fn listar_mis_direcciones(
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 409, description = "Falta cambiar la contraseña inicial", body = crate::error::Problema),
-        (status = 422, description = "Formato de consulta no válido. Página o tamaño fuera de rango", body = crate::error::Problema),
+        (status = 422, description = "Formato de consulta no válido. Página o tamaño fuera de rango u orden no válido", body = crate::error::Problema),
         (status = 429, description = "Demasiadas peticiones desde la misma IP (**[PROVISIONAL]** por defecto, 60 lecturas del Marketplace por minuto); `Retry-After` dice cuántos segundos esperar", body = crate::error::Problema,
             headers(("Retry-After" = u64, description = "Segundos que hay que esperar antes de reintentar")))
     )
@@ -515,6 +524,7 @@ pub async fn listar_mis_compras(
         .listar_mis_compras(
             &actual.sesion.sujeto,
             &FiltroMisCompras {
+                orden: consulta.orden,
                 pagina: consulta.pagina.unwrap_or(1),
                 tam: consulta.tam.unwrap_or(50),
             },
@@ -816,11 +826,16 @@ pub struct ConsultaProductos {
     pub pagina: Option<u32>,
     /// Elementos por página, entre 1 y 200. Por defecto, 50.
     pub tam: Option<u32>,
+    /// Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).
+    /// Admite: `codigo`, `nombre`, `creado_en`, `estado`, `precio_venta`.
+    /// Sin él, del más reciente al más antiguo.
+    pub orden: Option<String>,
 }
 
 impl ConsultaProductos {
-    fn filtro(&self) -> Result<FiltroProductos, ErrorApi> {
+    fn filtro(self) -> Result<FiltroProductos, ErrorApi> {
         Ok(FiltroProductos {
+            orden: self.orden,
             estado: self
                 .estado
                 .as_deref()
@@ -871,7 +886,7 @@ fn id_producto(texto: &str) -> Result<u64, ErrorApi> {
         (status = 200, description = "Página de productos propios", body = PaginaProductos),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
-        (status = 422, description = "Estado, página o tamaño no válidos", body = crate::error::Problema)
+        (status = 422, description = "Estado, página o tamaño no válidos u orden no válido", body = crate::error::Problema)
     )
 )]
 pub async fn listar_mis_productos(
@@ -992,7 +1007,7 @@ pub async fn retirar_mi_producto(
         (status = 200, description = "Página de productos", body = PaginaProductos),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
-        (status = 422, description = "Estado, página o tamaño no válidos", body = crate::error::Problema)
+        (status = 422, description = "Estado, página o tamaño no válidos u orden no válido", body = crate::error::Problema)
     )
 )]
 pub async fn listar_productos(

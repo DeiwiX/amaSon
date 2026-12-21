@@ -325,10 +325,16 @@ async fn rf143_marketplace_copia_el_precio_y_el_impuesto_del_catalogo() {
         let articulo = e.articulo("a", 1337, "IVA10").await;
         let creado = e.alta_marketplace(articulo).await;
         let mut conexion = e.pool.acquire().await.expect("conexión");
-        let (pedidos, total) =
-            interfaz::pedidos_de_cliente(&mut conexion, e.cliente, Some(Canal::Marketplace), 50, 0)
-                .await
-                .expect("pedidos del Marketplace");
+        let (pedidos, total) = interfaz::pedidos_de_cliente(
+            &mut conexion,
+            e.cliente,
+            Some(Canal::Marketplace),
+            50,
+            0,
+            nucleo::orden::Orden::default(),
+        )
+        .await
+        .expect("pedidos del Marketplace");
         assert_eq!(total, 1);
         assert_eq!(pedidos[0].id, creado.id);
         assert_eq!(pedidos[0].codigo, creado.codigo);

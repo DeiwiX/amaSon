@@ -22,6 +22,7 @@ use envios::interfaz::{self as envios_if, Estado as EstadoOrden, OrigenCambio};
 use ident::interfaz;
 use ident::permisos::Sujeto;
 use nucleo::auditoria::{self, Accion, Apunte};
+use nucleo::orden::Orden;
 use nucleo::{ErrorNucleo, Resultado};
 use serde_json::{Value, json};
 use sqlx::MySqlConnection;
@@ -73,6 +74,7 @@ pub struct CambiosPedido<'a> {
 /// Filtros y página del listado de pedidos.
 #[derive(Debug, Clone)]
 pub struct FiltroListado<'a> {
+    pub orden: Option<&'a str>,
     pub estado: Option<EstadoPedido>,
     pub canal: Option<Canal>,
     pub cliente_id: Option<u64>,
@@ -91,6 +93,7 @@ pub struct FiltroListado<'a> {
 impl Default for FiltroListado<'_> {
     fn default() -> Self {
         Self {
+            orden: None,
             estado: None,
             canal: None,
             cliente_id: None,
@@ -396,6 +399,7 @@ impl ServicioPedidos {
         actor: &Sujeto,
         filtro: &FiltroListado<'_>,
     ) -> Resultado<Pagina<ResumenPedido>> {
+        let orden = Orden::analizar(filtro.orden, repo::ORDEN_PEDIDOS)?;
         validar_paginacion(filtro.pagina, filtro.tam)?;
         let buscar = texto_de_busqueda(filtro.buscar)?;
         if let (Some(d), Some(h)) = (filtro.desde, filtro.hasta)
@@ -415,6 +419,7 @@ impl ServicioPedidos {
         let (filas, total) = repo::listar_pedidos(
             &mut conexion,
             &FiltroPedidos {
+                orden,
                 estado: filtro.estado.map(EstadoPedido::como_texto),
                 canal: filtro.canal.map(Canal::como_texto),
                 clientes: clientes.as_ref().map(|c| c.as_slice()),

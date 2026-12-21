@@ -25,6 +25,7 @@ use ident::interfaz;
 use ident::permisos::Sujeto;
 use nucleo::auditoria::{self, Accion, Apunte};
 use nucleo::importe::Importe;
+use nucleo::orden::Orden;
 use nucleo::{ErrorNucleo, Resultado};
 use serde_json::{Value, json};
 use sqlx::MySqlConnection;
@@ -70,6 +71,7 @@ pub struct FacturaGuardada {
 /// Filtros combinables y página del listado de facturas de proveedor (RF-114).
 #[derive(Debug, Clone)]
 pub struct FiltroFacturas<'a> {
+    pub orden: Option<&'a str>,
     pub proveedor_id: Option<u64>,
     pub pedido_id: Option<u64>,
     pub estado_pago: Option<EstadoPago>,
@@ -84,6 +86,7 @@ pub struct FiltroFacturas<'a> {
 impl Default for FiltroFacturas<'_> {
     fn default() -> Self {
         Self {
+            orden: None,
             proveedor_id: None,
             pedido_id: None,
             estado_pago: None,
@@ -343,6 +346,7 @@ impl ServicioCompras {
         actor: &Sujeto,
         filtro: &FiltroFacturas<'_>,
     ) -> Resultado<Pagina<ResumenFactura>> {
+        let orden = Orden::analizar(filtro.orden, repo::ORDEN_FACTURAS)?;
         validar_paginacion(filtro.pagina, filtro.tam)?;
         let numero = texto_de_busqueda(filtro.numero)
             .map_err(|_| ErrorNucleo::validacion("numero", "admite hasta 100 caracteres"))?;
@@ -367,6 +371,7 @@ impl ServicioCompras {
         let (filas, total) = repo::listar_facturas(
             &mut conexion,
             &repo::FiltroFacturas {
+                orden,
                 proveedor_id: filtro.proveedor_id,
                 pedido_id: filtro.pedido_id,
                 estado_pago: filtro.estado_pago.map(EstadoPago::como_texto),

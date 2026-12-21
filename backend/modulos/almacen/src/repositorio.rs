@@ -5,7 +5,64 @@
 
 use chrono::{DateTime, NaiveDate, Utc};
 use nucleo::Resultado;
+use nucleo::orden::{CampoOrden, Orden};
 use sqlx::{MySqlConnection, QueryBuilder};
+
+pub(crate) const ORDEN_MOVIMIENTOS: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "momento",
+        columna: "momento",
+    },
+    CampoOrden {
+        nombre: "tipo",
+        columna: "tipo",
+    },
+    CampoOrden {
+        nombre: "cantidad",
+        columna: "cantidad",
+    },
+];
+
+pub(crate) const ORDEN_EXISTENCIAS: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "cantidad",
+        columna: "e.cantidad",
+    },
+    CampoOrden {
+        nombre: "cantidad_reservada",
+        columna: "e.cantidad_reservada",
+    },
+];
+
+pub(crate) const ORDEN_ALMACENES: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "codigo",
+        columna: "codigo",
+    },
+    CampoOrden {
+        nombre: "nombre",
+        columna: "nombre",
+    },
+    CampoOrden {
+        nombre: "estado",
+        columna: "estado",
+    },
+];
+
+pub(crate) const ORDEN_ALERTAS: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "momento",
+        columna: "momento",
+    },
+    CampoOrden {
+        nombre: "estado",
+        columna: "estado",
+    },
+    CampoOrden {
+        nombre: "cantidad",
+        columna: "cantidad",
+    },
+];
 
 // ---------------------------------------------------------------------------------------------
 // Almacenes
@@ -84,6 +141,7 @@ pub async fn listar_almacenes(
     estado: Option<&str>,
     limite: u32,
     desplazamiento: u64,
+    orden: &Orden,
 ) -> Resultado<(Vec<FilaAlmacen>, u64)> {
     let mut cuenta = QueryBuilder::new("SELECT COUNT(*) FROM almacen_almacen");
     let mut consulta = QueryBuilder::new(SELECT_ALMACEN);
@@ -93,7 +151,9 @@ pub async fn listar_almacenes(
     }
     let (total,): (i64,) = cuenta.build_query_as().fetch_one(&mut *conexion).await?;
     consulta
-        .push(" ORDER BY codigo LIMIT ")
+        .push(" ORDER BY ")
+        .push(orden.sql("codigo, id"))
+        .push(" LIMIT ")
         .push_bind(limite)
         .push(" OFFSET ")
         .push_bind(desplazamiento);
@@ -417,6 +477,7 @@ pub async fn fijar_cantidad(
 /// Filtros del listado de existencias.
 #[derive(Debug, Clone, Default)]
 pub struct FiltroExistencias<'a> {
+    pub orden: Orden,
     pub almacen_id: Option<u64>,
     /// Solo estos artículos (`Some(&[])` no devuelve nada).
     pub articulos: Option<&'a [u64]>,
@@ -454,7 +515,9 @@ pub async fn listar_existencias(
     let mut consulta = QueryBuilder::new(SELECT_EXISTENCIA);
     filtrar_existencias(&mut consulta, f);
     consulta
-        .push(" ORDER BY e.articulo_id, e.almacen_id LIMIT ")
+        .push(" ORDER BY ")
+        .push(f.orden.sql("e.articulo_id, e.almacen_id"))
+        .push(" LIMIT ")
         .push_bind(f.limite)
         .push(" OFFSET ")
         .push_bind(f.desplazamiento);
@@ -532,6 +595,7 @@ pub async fn crear_movimiento(
 /// Filtros del listado de movimientos.
 #[derive(Debug, Clone, Default)]
 pub struct FiltroMovimientos<'a> {
+    pub orden: Orden,
     pub articulo_id: Option<u64>,
     pub almacen_id: Option<u64>,
     pub tipo: Option<&'a str>,
@@ -578,7 +642,9 @@ pub async fn listar_movimientos(
     );
     filtrar_movimientos(&mut consulta, f);
     consulta
-        .push(" ORDER BY momento DESC, id DESC LIMIT ")
+        .push(" ORDER BY ")
+        .push(f.orden.sql("momento DESC, id DESC"))
+        .push(" LIMIT ")
         .push_bind(f.limite)
         .push(" OFFSET ")
         .push_bind(f.desplazamiento);
@@ -668,6 +734,7 @@ pub async fn atender_alerta(
 /// Filtros del listado de alertas.
 #[derive(Debug, Clone, Default)]
 pub struct FiltroAlertas<'a> {
+    pub orden: Orden,
     pub estado: Option<&'a str>,
     pub almacen_id: Option<u64>,
     pub articulo_id: Option<u64>,
@@ -699,7 +766,9 @@ pub async fn listar_alertas(
     let mut consulta = QueryBuilder::new(SELECT_ALERTA);
     filtrar_alertas(&mut consulta, f);
     consulta
-        .push(" ORDER BY momento DESC, id DESC LIMIT ")
+        .push(" ORDER BY ")
+        .push(f.orden.sql("momento DESC, id DESC"))
+        .push(" LIMIT ")
         .push_bind(f.limite)
         .push(" OFFSET ")
         .push_bind(f.desplazamiento);

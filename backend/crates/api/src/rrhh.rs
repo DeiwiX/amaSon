@@ -199,6 +199,10 @@ pub struct ConsultaEmpleados {
     pub usuario_id: Option<String>,
     /// Texto contenido en el código, el nombre, los apellidos, el correo o el puesto.
     pub buscar: Option<String>,
+    /// Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).
+    /// Admite: `codigo`, `nombre`, `apellidos`, `puesto`, `estado`.
+    /// Sin él, por apellidos y nombre.
+    pub orden: Option<String>,
 }
 
 /// Datos para dar de alta una ficha de empleado.
@@ -471,6 +475,10 @@ pub struct ConsultaHorarios {
     pub fecha: Option<String>,
     pub pagina: Option<u32>,
     pub tam: Option<u32>,
+    /// Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).
+    /// Admite: `apellidos`, `nombre`, `codigo`.
+    /// Sin él, por apellidos y nombre.
+    pub orden: Option<String>,
 }
 
 /// Horario nuevo de un empleado.
@@ -548,6 +556,10 @@ pub struct ConsultaAusencias {
     pub hasta: Option<String>,
     pub pagina: Option<u32>,
     pub tam: Option<u32>,
+    /// Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).
+    /// Admite: `desde`, `hasta`, `estado`, `tipo`, `empleado_apellidos`, `registrada_en`.
+    /// Sin él, de la más reciente a la más antigua.
+    pub orden: Option<String>,
 }
 
 /// Ausencia con su tipo. Dato sensible (P-05).
@@ -714,11 +726,11 @@ impl From<MiFicha> for MiFichaApi {
     security(("sesion_cookie" = []), ("token_bearer" = [])),
     params(ConsultaEmpleados),
     responses(
-        (status = 200, description = "Página de fichas, por apellidos y nombre", body = PaginaEmpleados),
+        (status = 200, description = "Página de fichas, por defecto por apellidos y nombre", body = PaginaEmpleados),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 409, description = "Falta cambiar la contraseña inicial", body = crate::error::Problema),
-        (status = 422, description = "Formato de consulta no válido. Página, tamaño, departamento o búsqueda no válidos", body = crate::error::Problema)
+        (status = 422, description = "Formato de consulta no válido. Página, tamaño, departamento o búsqueda no válidos u orden no válido", body = crate::error::Problema)
     )
 )]
 pub async fn listar_empleados(
@@ -743,6 +755,7 @@ pub async fn listar_empleados(
                 es_repartidor: consulta.es_repartidor,
                 usuario_id,
                 buscar: consulta.buscar.as_deref(),
+                orden: consulta.orden.as_deref(),
                 pagina: consulta.pagina.unwrap_or(1),
                 tam: consulta.tam.unwrap_or(50),
             },
@@ -1067,10 +1080,10 @@ pub async fn cambiar_horario(
     security(("sesion_cookie" = []), ("token_bearer" = [])),
     params(ConsultaHorarios),
     responses(
-        (status = 200, description = "Página de horarios, por apellidos y nombre", body = PaginaHorarios),
+        (status = 200, description = "Página de horarios, por defecto por apellidos y nombre", body = PaginaHorarios),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
-        (status = 422, description = "Fecha, departamento, página o tamaño no válidos", body = crate::error::Problema)
+        (status = 422, description = "Fecha, departamento, página o tamaño no válidos u orden no válido", body = crate::error::Problema)
     )
 )]
 pub async fn listar_horarios(
@@ -1086,6 +1099,7 @@ pub async fn listar_horarios(
             &FiltroHorarios {
                 departamento: consulta.departamento.as_deref(),
                 fecha,
+                orden: consulta.orden.as_deref(),
                 pagina: consulta.pagina.unwrap_or(1),
                 tam: consulta.tam.unwrap_or(50),
             },
@@ -1148,10 +1162,10 @@ pub async fn calendario(
     security(("sesion_cookie" = []), ("token_bearer" = [])),
     params(ConsultaAusencias),
     responses(
-        (status = 200, description = "Página de ausencias, de la más reciente a la más antigua", body = PaginaAusencias),
+        (status = 200, description = "Página de ausencias, por defecto de la más reciente a la más antigua", body = PaginaAusencias),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
-        (status = 422, description = "Formato de consulta no válido. Fechas, departamento, página o tamaño no válidos", body = crate::error::Problema)
+        (status = 422, description = "Formato de consulta no válido. Fechas, departamento, página o tamaño no válidos u orden no válido", body = crate::error::Problema)
     )
 )]
 pub async fn listar_ausencias(
@@ -1178,6 +1192,7 @@ pub async fn listar_ausencias(
                 estado: consulta.estado.map(Into::into),
                 desde: fecha_opcional("desde", consulta.desde.as_deref())?,
                 hasta: fecha_opcional("hasta", consulta.hasta.as_deref())?,
+                orden: consulta.orden.as_deref(),
                 pagina: consulta.pagina.unwrap_or(1),
                 tam: consulta.tam.unwrap_or(50),
             },

@@ -54,6 +54,7 @@ impl ServicioRrhh {
         let (filas, _) = repo::listar_ausencias(
             &mut conexion,
             &FiltroAusencias {
+                orden: Default::default(),
                 empleado_id: Some(fila.id),
                 departamentos: None,
                 estado: None,

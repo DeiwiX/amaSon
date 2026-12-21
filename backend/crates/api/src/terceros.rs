@@ -137,6 +137,10 @@ pub struct ConsultaClientes {
     pub tipo: Option<TipoClienteApi>,
     /// Texto contenido en el nombre, los apellidos, el correo, el código o el documento fiscal.
     pub buscar: Option<String>,
+    /// Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).
+    /// Admite: `codigo`, `nombre`, `apellidos`, `email`, `estado`, `tipo`.
+    /// Sin él, por nombre y apellidos.
+    pub orden: Option<String>,
     /// Localidad de una dirección del cliente, hasta 100 caracteres.
     pub poblacion: Option<String>,
 }
@@ -348,11 +352,11 @@ impl From<Cliente> for ClienteFicha {
     security(("sesion_cookie" = []), ("token_bearer" = [])),
     params(ConsultaClientes),
     responses(
-        (status = 200, description = "Página de clientes, ordenados por nombre", body = PaginaClientes),
+        (status = 200, description = "Página de clientes, por defecto ordenados por nombre", body = PaginaClientes),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 409, description = "Falta cambiar la contraseña inicial", body = crate::error::Problema),
-        (status = 422, description = "Formato de consulta no válido. Página o tamaño fuera de rango", body = crate::error::Problema)
+        (status = 422, description = "Formato de consulta no válido. Página o tamaño fuera de rango u orden no válido", body = crate::error::Problema)
     )
 )]
 pub async fn listar_clientes(
@@ -368,6 +372,7 @@ pub async fn listar_clientes(
                 estado: consulta.estado.map(Into::into),
                 tipo: consulta.tipo.map(Into::into),
                 buscar: consulta.buscar.as_deref(),
+                orden: consulta.orden.as_deref(),
                 poblacion: consulta.poblacion.as_deref(),
                 pagina: consulta.pagina.unwrap_or(1),
                 tam: consulta.tam.unwrap_or(50),
@@ -576,6 +581,10 @@ pub struct ConsultaProveedores {
     pub estado: Option<EstadoFichaApi>,
     /// Texto contenido en la razón social, el correo, el código o el documento fiscal.
     pub buscar: Option<String>,
+    /// Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).
+    /// Admite: `codigo`, `razon_social`, `email`, `estado`.
+    /// Sin él, por razón social.
+    pub orden: Option<String>,
 }
 
 /// Datos para dar de alta un proveedor.
@@ -715,11 +724,11 @@ impl From<Proveedor> for ProveedorFicha {
     security(("sesion_cookie" = []), ("token_bearer" = [])),
     params(ConsultaProveedores),
     responses(
-        (status = 200, description = "Página de proveedores, ordenados por razón social", body = PaginaProveedores),
+        (status = 200, description = "Página de proveedores, por defecto ordenados por razón social", body = PaginaProveedores),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 409, description = "Falta cambiar la contraseña inicial", body = crate::error::Problema),
-        (status = 422, description = "Formato de consulta no válido. Página o tamaño fuera de rango", body = crate::error::Problema)
+        (status = 422, description = "Formato de consulta no válido. Página o tamaño fuera de rango u orden no válido", body = crate::error::Problema)
     )
 )]
 pub async fn listar_proveedores(
@@ -734,6 +743,7 @@ pub async fn listar_proveedores(
             &FiltroProveedores {
                 estado: consulta.estado.map(Into::into),
                 buscar: consulta.buscar.as_deref(),
+                orden: consulta.orden.as_deref(),
                 pagina: consulta.pagina.unwrap_or(1),
                 tam: consulta.tam.unwrap_or(50),
             },
@@ -957,6 +967,10 @@ pub struct ConsultaSolicitudes {
     pub estado: Option<EstadoSolicitudApi>,
     /// Texto contenido en el nombre, el correo o el asunto.
     pub buscar: Option<String>,
+    /// Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).
+    /// Admite: `recibida_en`, `estado`, `tipo`, `nombre`, `email`.
+    /// Sin él, de la más reciente a la más antigua.
+    pub orden: Option<String>,
 }
 
 /// Mensaje de la conversación de una solicitud.
@@ -1137,7 +1151,7 @@ pub struct SolicitudAprobada {
         (status = 200, description = "Página de solicitudes, sin texto ni conversación", body = PaginaSolicitudes),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
-        (status = 422, description = "Formato de consulta no válido. Página o tamaño fuera de rango", body = crate::error::Problema)
+        (status = 422, description = "Formato de consulta no válido. Página o tamaño fuera de rango u orden no válido", body = crate::error::Problema)
     )
 )]
 pub async fn listar_solicitudes(
@@ -1156,6 +1170,7 @@ pub async fn listar_solicitudes(
                     EstadoSolicitudApi::Rechazada => EstadoSolicitud::Rechazada,
                 }),
                 buscar: consulta.buscar.as_deref(),
+                orden: consulta.orden.as_deref(),
                 pagina: consulta.pagina.unwrap_or(1),
                 tam: consulta.tam.unwrap_or(50),
             },

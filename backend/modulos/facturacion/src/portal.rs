@@ -8,6 +8,7 @@
 
 use ident::permisos::Sujeto;
 use nucleo::auditoria::Accion;
+use nucleo::orden::Orden;
 use nucleo::{ErrorNucleo, Resultado};
 use serde_json::json;
 
@@ -42,7 +43,9 @@ impl ServicioFacturacion {
         actor: &Sujeto,
         pagina: u32,
         tam: u32,
+        orden: Option<&str>,
     ) -> Resultado<Pagina<Factura>> {
+        let orden = Orden::analizar(orden, repo::ORDEN_FACTURAS)?;
         let mut conexion = self.pool.acquire().await?;
         let ctx = Contexto::leer(&mut conexion).await?;
         if !ctx.tiene(actor, permiso::MIS_FACTURAS_VER) {
@@ -65,6 +68,7 @@ impl ServicioFacturacion {
             },
             pagina,
             tam,
+            orden,
         )
         .await
     }

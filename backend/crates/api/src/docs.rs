@@ -598,6 +598,10 @@ pub struct ConsultaDocumentos {
     pub propiedad: Option<String>,
     /// Y con este valor de la propiedad (va con `propiedad`).
     pub valor: Option<String>,
+    /// Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).
+    /// Admite: `nombre`, `creado_en`, `actualizado_en`, `tamano_bytes`, `tipo_mime`, `estado`.
+    /// Sin él, por nombre.
+    pub orden: Option<String>,
 }
 
 /// Página de documentos.
@@ -1058,11 +1062,11 @@ pub async fn retirar_privilegio(
     security(("sesion_cookie" = []), ("token_bearer" = [])),
     params(ConsultaDocumentos),
     responses(
-        (status = 200, description = "Página de documentos, por nombre", body = PaginaDocumentos),
+        (status = 200, description = "Página de documentos, por defecto por nombre", body = PaginaDocumentos),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 404, description = "La carpeta no existe", body = crate::error::Problema),
-        (status = 422, description = "Formato de consulta no válido. Algún filtro no es válido; `campo` dice cuál", body = crate::error::Problema)
+        (status = 422, description = "Formato de consulta no válido. Filtro u orden no válidos; `campo` dice cuál", body = crate::error::Problema)
     )
 )]
 pub async fn listar_documentos(
@@ -1103,6 +1107,7 @@ pub async fn listar_documentos(
                 tipo_mime: consulta.tipo_mime.as_deref(),
                 vinculo,
                 propiedad,
+                orden: consulta.orden.as_deref(),
                 pagina: consulta.pagina.unwrap_or(1),
                 tam: consulta.tam.unwrap_or(50),
             },

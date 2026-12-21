@@ -8,11 +8,42 @@
 
 use chrono::{NaiveDate, NaiveTime};
 use nucleo::importe::Importe;
+use nucleo::orden::{CampoOrden, Orden};
 use nucleo::{ErrorNucleo, Resultado};
 use sqlx::mysql::MySqlDatabaseError;
 use sqlx::{MySqlConnection, QueryBuilder};
 
 use crate::dominio::Turno;
+
+pub(crate) const ORDEN_PUNTOS: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "codigo",
+        columna: "codigo",
+    },
+    CampoOrden {
+        nombre: "nombre_comercio",
+        columna: "nombre_comercio",
+    },
+    CampoOrden {
+        nombre: "estado",
+        columna: "estado",
+    },
+    CampoOrden {
+        nombre: "capacidad_maxima",
+        columna: "capacidad_maxima",
+    },
+];
+
+pub(crate) const ORDEN_DISPONIBLES: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "nombre_comercio",
+        columna: "nombre_comercio",
+    },
+    CampoOrden {
+        nombre: "codigo",
+        columna: "codigo",
+    },
+];
 
 /// Punto de recogida guardado.
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -382,6 +413,7 @@ pub async fn sustituir_horarios(
 /// Filtros y página del listado de puntos, ya comprobados.
 #[derive(Debug, Clone)]
 pub struct FiltroPuntos<'a> {
+    pub orden: Orden,
     pub estado: Option<&'a str>,
     pub activo: Option<bool>,
     /// Texto contenido en el código, el nombre, el correo o el documento fiscal.
@@ -433,7 +465,9 @@ pub async fn listar_puntos(
     let mut consulta = QueryBuilder::new(SELECT_PUNTO);
     filtrar(&mut consulta, filtro);
     consulta
-        .push(" ORDER BY nombre_comercio, id LIMIT ")
+        .push(" ORDER BY ")
+        .push(filtro.orden.sql("nombre_comercio, id"))
+        .push(" LIMIT ")
         .push_bind(filtro.limite)
         .push(" OFFSET ")
         .push_bind(filtro.desplazamiento);

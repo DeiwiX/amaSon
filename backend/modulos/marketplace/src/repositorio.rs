@@ -8,9 +8,33 @@
 //! Consultas siempre con parámetros; no se leen tablas de otros módulos.
 
 use nucleo::Resultado;
+use nucleo::orden::{CampoOrden, Orden};
 use sqlx::{MySql, MySqlConnection, QueryBuilder};
 
 use crate::logistica::AvisoLogistica;
+
+pub(crate) const ORDEN_PRODUCTOS: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "codigo",
+        columna: "codigo",
+    },
+    CampoOrden {
+        nombre: "nombre",
+        columna: "nombre",
+    },
+    CampoOrden {
+        nombre: "creado_en",
+        columna: "creado_en",
+    },
+    CampoOrden {
+        nombre: "estado",
+        columna: "estado",
+    },
+    CampoOrden {
+        nombre: "precio_venta",
+        columna: "precio_venta_cent",
+    },
+];
 
 /// Apunta un aviso de Logística. Devuelve `false` si ya estaba apuntado.
 pub async fn apuntar_aviso_logistica(
@@ -202,6 +226,7 @@ pub async fn listar_productos(
     estado: Option<&str>,
     limite: u32,
     desplazamiento: u64,
+    orden: &Orden,
 ) -> Resultado<(Vec<FilaProducto>, u64)> {
     fn filtrar(consulta: &mut QueryBuilder<MySql>, cliente_id: Option<u64>, estado: Option<&str>) {
         consulta.push(" WHERE 1 = 1");
@@ -215,7 +240,9 @@ pub async fn listar_productos(
     let mut consulta = QueryBuilder::new(SELECT_PRODUCTO);
     filtrar(&mut consulta, cliente_id, estado);
     consulta
-        .push(" ORDER BY creado_en DESC, id DESC LIMIT ")
+        .push(" ORDER BY ")
+        .push(orden.sql("creado_en DESC, id DESC"))
+        .push(" LIMIT ")
         .push_bind(limite)
         .push(" OFFSET ")
         .push_bind(desplazamiento);

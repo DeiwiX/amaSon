@@ -12,6 +12,7 @@ use chrono::{NaiveDate, Utc};
 use ident::interfaz;
 use ident::permisos::{Alcance, Sujeto};
 use nucleo::auditoria::{self, Accion, Apunte};
+use nucleo::orden::Orden;
 use nucleo::{ErrorNucleo, Resultado};
 use serde_json::json;
 
@@ -57,6 +58,7 @@ pub struct HorarioEmpleado {
 /// Filtros del listado de horarios.
 #[derive(Debug, Clone)]
 pub struct FiltroHorarios<'a> {
+    pub orden: Option<&'a str>,
     /// Código del departamento.
     pub departamento: Option<&'a str>,
     /// Fecha en la que se mira el horario; hoy si no se indica.
@@ -68,6 +70,7 @@ pub struct FiltroHorarios<'a> {
 impl Default for FiltroHorarios<'_> {
     fn default() -> Self {
         Self {
+            orden: None,
             departamento: None,
             fecha: None,
             pagina: 1,
@@ -166,6 +169,7 @@ impl ServicioRrhh {
         actor: &Sujeto,
         filtro: &FiltroHorarios<'_>,
     ) -> Resultado<Pagina<HorarioEmpleado>> {
+        let orden = Orden::analizar(filtro.orden, repo::ORDEN_HORARIOS)?;
         validar_paginacion(filtro.pagina, filtro.tam)?;
         let mut conexion = self.pool.acquire().await?;
         let matriz = interfaz::matriz_vigente(&mut conexion).await?;
@@ -179,6 +183,7 @@ impl ServicioRrhh {
         let (filas, total) = repo::listar_empleados(
             &mut conexion,
             &FiltroEmpleados {
+                orden,
                 departamentos: ids.as_deref(),
                 estado: Some(EstadoEmpleado::Alta.como_texto()),
                 es_repartidor: None,

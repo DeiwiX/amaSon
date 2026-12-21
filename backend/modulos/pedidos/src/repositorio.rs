@@ -10,9 +10,40 @@
 
 use chrono::{DateTime, NaiveDate, Utc};
 use nucleo::Resultado;
+use nucleo::orden::{CampoOrden, Orden};
 use sqlx::{MySqlConnection, QueryBuilder};
 
 use crate::servicio::patron_contiene;
+
+pub(crate) const ORDEN_PEDIDOS: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "codigo",
+        columna: "codigo",
+    },
+    CampoOrden {
+        nombre: "momento",
+        columna: "momento",
+    },
+    CampoOrden {
+        nombre: "estado",
+        columna: "estado",
+    },
+    CampoOrden {
+        nombre: "canal",
+        columna: "canal",
+    },
+];
+
+pub(crate) const ORDEN_MIS_COMPRAS: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "momento",
+        columna: "momento",
+    },
+    CampoOrden {
+        nombre: "pedido_codigo",
+        columna: "codigo",
+    },
+];
 
 /// Pedido guardado (sin sus líneas).
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -187,6 +218,7 @@ pub async fn eliminar_pedido(conexion: &mut MySqlConnection, id: u64) -> Resulta
 /// Filtros del listado de pedidos.
 #[derive(Debug, Clone, Default)]
 pub struct FiltroPedidos<'a> {
+    pub orden: Orden,
     pub estado: Option<&'a str>,
     pub canal: Option<&'a str>,
     /// Solo los de estos clientes (`Some(&[])` no devuelve nada).
@@ -250,7 +282,9 @@ pub async fn listar_pedidos(
     let mut consulta = QueryBuilder::new(SELECT_PEDIDO);
     condiciones_pedidos(&mut consulta, filtro);
     consulta
-        .push(" ORDER BY momento DESC, id DESC LIMIT ")
+        .push(" ORDER BY ")
+        .push(filtro.orden.sql("momento DESC, id DESC"))
+        .push(" LIMIT ")
         .push_bind(filtro.limite)
         .push(" OFFSET ")
         .push_bind(filtro.desplazamiento);

@@ -138,6 +138,10 @@ pub struct ConsultaPedidosCompra {
     /// Pedidos hasta este día incluido (AAAA-MM-DD).
     #[param(value_type = Option<String>)]
     pub hasta: Option<NaiveDate>,
+    /// Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).
+    /// Admite: `codigo`, `fecha`, `estado`.
+    /// Sin él, del más reciente al más antiguo.
+    pub orden: Option<String>,
 }
 
 /// Motivo de una cancelación.
@@ -433,11 +437,11 @@ impl From<PedidoCompra> for PedidoCompraFicha {
     security(("sesion_cookie" = []), ("token_bearer" = [])),
     params(ConsultaPedidosCompra),
     responses(
-        (status = 200, description = "Página de pedidos de compra, del más reciente al más antiguo", body = PaginaPedidosCompra),
+        (status = 200, description = "Página de pedidos de compra, por defecto del más reciente al más antiguo", body = PaginaPedidosCompra),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 409, description = "Falta cambiar la contraseña inicial", body = crate::error::Problema),
-        (status = 422, description = "Formato de consulta no válido. Página, tamaño, texto o fechas fuera de rango", body = crate::error::Problema)
+        (status = 422, description = "Formato de consulta no válido. Página, tamaño, texto o fechas fuera de rango u orden no válido", body = crate::error::Problema)
     )
 )]
 pub async fn listar_pedidos(
@@ -458,6 +462,7 @@ pub async fn listar_pedidos(
                 buscar: consulta.buscar.as_deref(),
                 desde: consulta.desde,
                 hasta: consulta.hasta,
+                orden: consulta.orden.as_deref(),
                 pagina: consulta.pagina.unwrap_or(1),
                 tam: consulta.tam.unwrap_or(50),
             },
@@ -921,6 +926,10 @@ pub struct ConsultaFacturasCompra {
     /// Facturas hasta este día incluido (AAAA-MM-DD).
     #[param(value_type = Option<String>)]
     pub hasta: Option<NaiveDate>,
+    /// Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).
+    /// Admite: `fecha`, `vencimiento`, `numero_proveedor`, `total`.
+    /// Sin él, por fecha, de la más reciente a la más antigua.
+    pub orden: Option<String>,
 }
 
 /// Una fila del desglose de IVA.
@@ -1242,7 +1251,7 @@ fn datos_factura(peticion: &PeticionFacturaCompra) -> Result<FacturaTraducida, E
         (status = 200, description = "Página de facturas de proveedor", body = PaginaFacturasCompra),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
-        (status = 422, description = "Página, tamaño, texto o fechas fuera de rango", body = crate::error::Problema)
+        (status = 422, description = "Página, tamaño, texto o fechas fuera de rango u orden no válido", body = crate::error::Problema)
     )
 )]
 pub async fn listar_facturas(
@@ -1261,6 +1270,7 @@ pub async fn listar_facturas(
                 numero: consulta.numero.as_deref(),
                 desde: consulta.desde,
                 hasta: consulta.hasta,
+                orden: consulta.orden.as_deref(),
                 pagina: consulta.pagina.unwrap_or(1),
                 tam: consulta.tam.unwrap_or(50),
             },

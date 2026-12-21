@@ -299,7 +299,7 @@ pub async fn contratar_envio_externo(
     responses(
         (status = 200, description = "Página de envíos", body = PaginaEnviosDirectos),
         (status = 401, description = "Clave ausente, revocada o no válida", body = crate::error::Problema),
-        (status = 422, description = "Página o tamaño fuera de rango", body = crate::error::Problema),
+        (status = 422, description = "Página o tamaño fuera de rango u orden no válido", body = crate::error::Problema),
         (status = 429, description = "Demasiadas peticiones", body = crate::error::Problema)
     )
 )]
@@ -309,7 +309,12 @@ pub async fn listar_envios_externo(
     Consulta(c): Consulta<ConsultaMisEnvios>,
 ) -> Result<Json<PaginaEnviosDirectos>, ErrorApi> {
     let pagina = servicio(&estado)
-        .mis_envios_directos(&e.sujeto, c.pagina.unwrap_or(1), c.tam.unwrap_or(50))
+        .mis_envios_directos(
+            &e.sujeto,
+            c.pagina.unwrap_or(1),
+            c.tam.unwrap_or(50),
+            c.orden.as_deref(),
+        )
         .await?;
     Ok(Json(PaginaEnviosDirectos {
         datos: pagina.datos.into_iter().map(Into::into).collect(),

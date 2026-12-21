@@ -14,6 +14,7 @@
 use chrono::{NaiveDateTime, Utc};
 use ident::permisos::Sujeto;
 use nucleo::auditoria::{self, Accion};
+use nucleo::orden::Orden;
 use nucleo::{ErrorNucleo, Resultado};
 use serde_json::{Value, json};
 
@@ -51,6 +52,7 @@ pub struct Asignada {
 /// Filtros y página del listado.
 #[derive(Debug, Clone)]
 pub struct FiltroListado {
+    pub orden: Option<String>,
     pub vehiculo_id: Option<u64>,
     pub empleado_id: Option<u64>,
     /// Solo las vigentes y las futuras.
@@ -62,6 +64,7 @@ pub struct FiltroListado {
 impl Default for FiltroListado {
     fn default() -> Self {
         Self {
+            orden: None,
             vehiculo_id: None,
             empleado_id: None,
             sin_terminar: false,
@@ -142,6 +145,7 @@ impl ServicioFlota {
         actor: &Sujeto,
         filtro: &FiltroListado,
     ) -> Resultado<Pagina<Asignacion>> {
+        let orden = Orden::analizar(filtro.orden.as_deref(), repo::ORDEN_ASIGNACIONES)?;
         validar_paginacion(filtro.pagina, filtro.tam)?;
         let mut conexion = self.pool.acquire().await?;
         let ctx = Contexto::leer(&mut conexion).await?;
@@ -157,6 +161,7 @@ impl ServicioFlota {
         let (filas, total) = repo::listar_asignaciones(
             &mut conexion,
             &FiltroAsignaciones {
+                orden,
                 vehiculo_id: filtro.vehiculo_id,
                 empleado_id: filtro.empleado_id,
                 sin_terminar_en: filtro.sin_terminar.then_some(ahora),

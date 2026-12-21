@@ -8,6 +8,7 @@
 use chrono::{DateTime, Datelike, Utc};
 use ident::permisos::Sujeto;
 use nucleo::auditoria::{self, Accion};
+use nucleo::orden::Orden;
 use nucleo::{ErrorNucleo, Resultado};
 use serde_json::json;
 
@@ -68,6 +69,7 @@ pub struct NuevaReclamacion<'a> {
 /// Filtro del listado.
 #[derive(Debug, Clone, Default)]
 pub struct FiltroListado<'a> {
+    pub orden: Option<&'a str>,
     pub cliente_id: Option<u64>,
     pub estado: Option<&'a str>,
 }
@@ -85,6 +87,7 @@ impl ServicioFacturacion {
         pagina: u32,
         tam: u32,
     ) -> Resultado<Pagina<Reclamacion>> {
+        let orden = Orden::analizar(filtro.orden, repo::ORDEN_RECLAMACIONES)?;
         validar_paginacion(pagina, tam)?;
         let estado = filtro
             .estado
@@ -102,6 +105,7 @@ impl ServicioFacturacion {
         let (filas, total) = repo::listar_reclamaciones(
             &mut conexion,
             &FiltroReclamaciones {
+                orden,
                 cliente_id: filtro.cliente_id,
                 estado,
                 limite: tam,

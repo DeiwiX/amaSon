@@ -14,6 +14,7 @@ use chrono::NaiveDate;
 use ident::interfaz;
 use ident::permisos::Sujeto;
 use nucleo::auditoria::{self, Accion, Apunte};
+use nucleo::orden::Orden;
 use nucleo::{ErrorNucleo, Resultado};
 use serde_json::{Value, json};
 
@@ -110,6 +111,7 @@ pub struct FiltroExistencias<'a> {
 /// Filtros y página del listado de artículos (RF-114: filtros combinables).
 #[derive(Debug, Clone)]
 pub struct FiltroListado<'a> {
+    pub orden: Option<&'a str>,
     pub estado: Option<EstadoFicha>,
     /// Texto contenido en el nombre, el código, el EAN o el fabricante.
     pub buscar: Option<&'a str>,
@@ -139,6 +141,7 @@ pub struct FiltroListado<'a> {
 impl Default for FiltroListado<'_> {
     fn default() -> Self {
         Self {
+            orden: None,
             estado: None,
             buscar: None,
             proveedor_id: None,
@@ -291,6 +294,7 @@ impl ServicioCatalogo {
         actor: &Sujeto,
         filtro: &FiltroListado<'_>,
     ) -> Resultado<Pagina<ResumenArticulo>> {
+        let orden = Orden::analizar(filtro.orden, repo::ORDEN_ARTICULOS)?;
         validar_paginacion(filtro.pagina, filtro.tam)?;
         let buscar = texto_de_busqueda(filtro.buscar)?;
         let fabricante = texto_de_busqueda(filtro.fabricante)
@@ -329,6 +333,7 @@ impl ServicioCatalogo {
         let (filas, total) = repo::listar_articulos(
             &mut conexion,
             &FiltroArticulos {
+                orden,
                 estado: filtro.estado.map(EstadoFicha::como_texto),
                 buscar,
                 proveedor_id: filtro.proveedor_id,

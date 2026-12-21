@@ -98,6 +98,24 @@ pub struct ConsultaPagina {
     pub pagina: Option<u32>,
     /// Elementos por página, entre 1 y 200. Por defecto, 50.
     pub tam: Option<u32>,
+    /// Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).
+    /// Admite: `codigo`, `nombre`, `estado`.
+    /// Sin él, por código.
+    pub orden: Option<String>,
+}
+
+/// Página de permisos concedidos a un rol.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ConsultaConcesiones {
+    /// Página, empezando en 1. Por defecto, 1.
+    pub pagina: Option<u32>,
+    /// Elementos por página, entre 1 y 200. Por defecto, 50.
+    pub tam: Option<u32>,
+    /// Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).
+    /// Admite: `permiso`, `ambito`, `departamento`.
+    /// Sin él, por código de permiso y de departamento.
+    pub orden: Option<String>,
 }
 
 /// Filtros y página del listado de roles.
@@ -109,6 +127,10 @@ pub struct ConsultaRoles {
     /// Elementos por página, entre 1 y 200. Por defecto, 50.
     pub tam: Option<u32>,
     pub estado: Option<EstadoAltaApi>,
+    /// Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).
+    /// Admite: `codigo`, `nombre`, `estado`.
+    /// Sin él, por código.
+    pub orden: Option<String>,
 }
 
 /// Filtros y página del catálogo de permisos.
@@ -122,6 +144,10 @@ pub struct ConsultaPermisos {
     /// Código del módulo que declara los permisos.
     #[param(example = "ident")]
     pub modulo: Option<String>,
+    /// Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).
+    /// Admite: `codigo`, `modulo`.
+    /// Sin él, por código.
+    pub orden: Option<String>,
 }
 
 fn paginacion(pagina: Option<u32>, tam: Option<u32>) -> Paginacion {
@@ -284,10 +310,10 @@ fn partes<T, U: From<T>>(p: Pagina<T>) -> (Vec<U>, u32, u32, u64) {
     security(("sesion_cookie" = []), ("token_bearer" = [])),
     params(ConsultaRoles),
     responses(
-        (status = 200, description = "Página de roles, ordenados por código", body = PaginaRoles),
+        (status = 200, description = "Página de roles, por defecto ordenados por código", body = PaginaRoles),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
-        (status = 422, description = "Formato de consulta no válido. Página o tamaño fuera de rango", body = crate::error::Problema)
+        (status = 422, description = "Formato de consulta no válido. Página o tamaño fuera de rango u orden no válido", body = crate::error::Problema)
     )
 )]
 pub async fn listar_roles(
@@ -301,6 +327,7 @@ pub async fn listar_roles(
             &actual.sesion.sujeto,
             consulta.estado.map(Into::into),
             paginacion(consulta.pagina, consulta.tam),
+            consulta.orden.as_deref(),
         )
         .await?;
     Ok(Json(PaginaRoles {
@@ -329,10 +356,10 @@ pub async fn listar_roles(
     security(("sesion_cookie" = []), ("token_bearer" = [])),
     params(ConsultaPagina),
     responses(
-        (status = 200, description = "Página de departamentos, ordenados por código", body = PaginaDepartamentos),
+        (status = 200, description = "Página de departamentos, por defecto ordenados por código", body = PaginaDepartamentos),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
-        (status = 422, description = "Formato de consulta no válido. Página o tamaño fuera de rango", body = crate::error::Problema)
+        (status = 422, description = "Formato de consulta no válido. Página o tamaño fuera de rango u orden no válido", body = crate::error::Problema)
     )
 )]
 pub async fn listar_departamentos(
@@ -345,6 +372,7 @@ pub async fn listar_departamentos(
         .listar_departamentos(
             &actual.sesion.sujeto,
             paginacion(consulta.pagina, consulta.tam),
+            consulta.orden.as_deref(),
         )
         .await?;
     Ok(Json(PaginaDepartamentos {
@@ -371,10 +399,10 @@ pub async fn listar_departamentos(
     security(("sesion_cookie" = []), ("token_bearer" = [])),
     params(ConsultaPermisos),
     responses(
-        (status = 200, description = "Página de permisos, ordenados por código", body = PaginaPermisos),
+        (status = 200, description = "Página de permisos, por defecto ordenados por código", body = PaginaPermisos),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
-        (status = 422, description = "Formato de consulta no válido. Página o tamaño fuera de rango", body = crate::error::Problema)
+        (status = 422, description = "Formato de consulta no válido. Página o tamaño fuera de rango u orden no válido", body = crate::error::Problema)
     )
 )]
 pub async fn listar_permisos(
@@ -388,6 +416,7 @@ pub async fn listar_permisos(
             &actual.sesion.sujeto,
             consulta.modulo.as_deref(),
             paginacion(consulta.pagina, consulta.tam),
+            consulta.orden.as_deref(),
         )
         .await?;
     Ok(Json(PaginaPermisos {
@@ -413,20 +442,20 @@ pub async fn listar_permisos(
     path = "/api/v1/ident/roles/{codigo}/permisos",
     tag = "ident",
     security(("sesion_cookie" = []), ("token_bearer" = [])),
-    params(("codigo" = String, Path, description = "Código del rol"), ConsultaPagina),
+    params(("codigo" = String, Path, description = "Código del rol"), ConsultaConcesiones),
     responses(
-        (status = 200, description = "Página de permisos del rol, ordenados por código", body = PaginaPermisosDeRol),
+        (status = 200, description = "Página de permisos del rol, por defecto ordenados por código", body = PaginaPermisosDeRol),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 404, description = "El rol no existe", body = crate::error::Problema),
-        (status = 422, description = "Formato de consulta no válido. Página o tamaño fuera de rango", body = crate::error::Problema)
+        (status = 422, description = "Formato de consulta no válido. Página o tamaño fuera de rango u orden no válido", body = crate::error::Problema)
     )
 )]
 pub async fn listar_permisos_de_rol(
     State(estado): State<EstadoApp>,
     actual: SesionActual,
     Path(codigo): Path<String>,
-    Consulta(consulta): Consulta<ConsultaPagina>,
+    Consulta(consulta): Consulta<ConsultaConcesiones>,
 ) -> Result<Json<PaginaPermisosDeRol>, ErrorApi> {
     actual.exigir_contrasena_cambiada()?;
     let pagina = servicio(&estado)
@@ -434,6 +463,7 @@ pub async fn listar_permisos_de_rol(
             &actual.sesion.sujeto,
             &codigo,
             paginacion(consulta.pagina, consulta.tam),
+            consulta.orden.as_deref(),
         )
         .await?;
     let (datos, pagina, tam, total) = partes(pagina);
