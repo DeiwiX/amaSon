@@ -251,6 +251,22 @@ pub async fn factura_de_pedido(
         .await?)
 }
 
+/// Facturas emitidas de un cliente (ordinarias y rectificativas), por orden de emisión.
+pub async fn facturas_emitidas_de_cliente(
+    conexion: &mut MySqlConnection,
+    cliente_id: u64,
+) -> Resultado<Vec<FilaFactura>> {
+    let mut consulta = QueryBuilder::new(SELECT_FACTURA);
+    consulta
+        .push(" WHERE cliente_id = ")
+        .push_bind(cliente_id)
+        .push(" AND estado = 'emitida' ORDER BY id");
+    Ok(consulta
+        .build_query_as::<FilaFactura>()
+        .fetch_all(conexion)
+        .await?)
+}
+
 /// Rectificativas de una factura, por orden de emisión: la que la anula entera o las de sus
 /// reembolsos parciales.
 pub async fn rectificativas_de(

@@ -102,6 +102,63 @@ pub async fn archivar_factura_de_pedido(
     }))
 }
 
+/// Guarda en la carpeta «Facturas» de «Mis documentos» del cliente (su zona de documentos,
+/// RF-150) las facturas emitidas a su nombre que aún no estén allí, ordinarias y rectificativas.
+/// La carpeta se crea con la primera factura que se guarda o, con `es_compra`, al comprar,
+/// aunque todavía no haya factura (un cliente que paga a periodo vencido, RN-23). Petición del
+/// Product Owner del 21 dic 2026.
+///
+/// Lo llama el Marketplace al confirmar cada compra (`es_compra`), dentro de su transacción, y
+/// la gestión documental al abrir el cliente «Mis documentos», para recoger las que se emiten
+/// después (al cerrar el periodo o a mano desde facturación). Una factura que ya está no se vuelve a guardar,
+/// así que repetirlo no duplica nada. `usuario` es quien lo provoca. Devuelve cuántas ha
+/// guardado. No comprueba permisos.
+pub async fn archivar_facturas_en_zona_del_cliente(
+    conexion: &mut MySqlConnection,
+    almacen: &Almacen,
+    cliente_id: u64,
+    usuario: u64,
+    es_compra: bool,
+) -> Resultado<usize> {
+    let Some(cliente) = terceros::interfaz::cliente(conexion, cliente_id).await? else {
+        return Ok(0);
+    };
+    let zona = docs::zonas::ClienteDeZona {
+        id: cliente.id,
+        codigo: &cliente.codigo,
+        nombre: &cliente.nombre,
+    };
+    if es_compra {
+        docs::interfaz::carpeta_de_facturas_de_cliente(conexion, usuario, &zona).await?;
+    }
+    let ya_estan = docs::interfaz::nombres_en_facturas_de_cliente(conexion, cliente_id).await?;
+    let mut guardadas = 0;
+    for f in crate::repositorio::facturas_emitidas_de_cliente(conexion, cliente_id).await? {
+        let codigo = crate::dominio::codigo_factura(&f.serie, f.numero);
+        if ya_estan.contains(&format!("factura-{codigo}.pdf")) {
+            continue;
+        }
+        let (nombre_pdf, pdf) = pdf_factura(conexion, f.id).await?;
+        docs::interfaz::archivar_en_zona_de_cliente(
+            conexion,
+            almacen,
+            usuario,
+            &zona,
+            &docs::interfaz::FicheroAjeno {
+                modulo: crate::CODIGO,
+                nombre: &nombre_pdf,
+                tipo_mime: Some("application/pdf"),
+                contenido: &pdf,
+                subido_por: None,
+                departamento_id: None,
+            },
+        )
+        .await?;
+        guardadas += 1;
+    }
+    Ok(guardadas)
+}
+
 /// Evento del aviso al cliente cuando recibe un pedido que no es del Marketplace.
 pub const EVENTO_PEDIDO_RECIBIDO: &str = "pedidos.recibido";
 

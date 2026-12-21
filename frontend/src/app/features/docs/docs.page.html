@@ -232,7 +232,7 @@
                     <span class="ic"><app-icon name="archive" [size]="20" /></span>
                     <span class="name">{{ c.nombre }}</span>
                     @if (!carpeta() && c.departamento && deptName[c.departamento] !== c.nombre) { <span class="sub">{{ deptName[c.departamento] ?? c.departamento }}</span> }
-                    @if (c.zona === 'privada' || c.zona === 'publica') { <span class="sub">{{ zonaTexto[c.zona].ayuda }}</span> }
+                    @if (c.zona === 'privada' || c.zona === 'publica' || c.zona === 'facturas') { <span class="sub">{{ zonaTexto[c.zona].ayuda }}</span> }
                   </button>
                   @if (puede('gestionar', c.nivel) && !c.zona) {
                     <button type="button" class="icon-btn" title="Enviar a la papelera (si está vacía)" (click)="carpetaAPapelera(c)"><app-icon name="trash" [size]="16" /></button>

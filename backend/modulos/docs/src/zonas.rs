@@ -6,6 +6,12 @@
 //!   solo los que ha subido él. Lo que amaSón guarde en ella no lo ve el cliente. El cliente no
 //!   crea carpetas: sube a la parte pública o a las subcarpetas que prepare amaSón.
 //!
+//! Y, desde su primera compra, una tercera:
+//! - **Facturas**: la crea la aplicación y guarda en ella el PDF de cada factura que se le emite
+//!   (petición del Product Owner del 21 dic 2026). El cliente la ve en «Mis documentos» y
+//!   descarga sus facturas, pero no las cambia ni las borra: no son archivos suyos y RN-28 no se
+//!   les aplica. Las guarda el módulo de facturación ([`asegurar_carpeta_de_facturas`]).
+//!
 //! El cliente puede cambiar o borrar un archivo suyo durante [`MINUTOS_PARA_CAMBIAR`] minutos
 //! desde que lo subió; después solo puede hacerlo un responsable de amaSón, desde la gestión
 //! documental, a petición del cliente (RN-28). Borrar es enviar a la papelera (PI-93, RNF-08).
@@ -50,6 +56,8 @@ pub const MINUTOS_PARA_CAMBIAR: i64 = 30;
 pub const NOMBRE_RAIZ: &str = "Clientes y empresas";
 const NOMBRE_PRIVADA: &str = "Privada";
 const NOMBRE_PUBLICA: &str = "Pública";
+/// Nombre de la carpeta de las facturas del cliente, dentro de la suya.
+pub const NOMBRE_FACTURAS: &str = "Facturas";
 
 /// Datos de la ficha del cliente, ya resueltos por quien llama.
 #[derive(Debug, Clone, Copy)]
@@ -94,6 +102,16 @@ pub struct ArchivoDeZona {
     pub cambiable_hasta: DateTime<Utc>,
 }
 
+/// Factura del cliente guardada en su carpeta de facturas. Solo se consulta y se descarga.
+#[derive(Debug, Clone)]
+pub struct FacturaDeZona {
+    pub id: u64,
+    pub nombre: String,
+    pub tipo_mime: String,
+    pub tamano_bytes: u64,
+    pub creado_en: DateTime<Utc>,
+}
+
 /// Lo que el cliente ve de su zona.
 #[derive(Debug, Clone)]
 pub struct MiZona {
@@ -103,6 +121,10 @@ pub struct MiZona {
     /// Lo que ha subido él, del más reciente al más antiguo.
     pub archivos: Vec<ArchivoDeZona>,
     pub minutos_para_cambiar: i64,
+    /// Su carpeta de facturas, si ya ha comprado alguna vez.
+    pub facturas_id: Option<u64>,
+    /// Sus facturas, de la más reciente a la más antigua.
+    pub facturas: Vec<FacturaDeZona>,
 }
 
 fn cambiable_hasta(subido: DateTime<Utc>) -> DateTime<Utc> {
@@ -160,10 +182,10 @@ async fn nombre_libre(
     ))
 }
 
-/// Carpeta de zona; si no existe, la crea y lo apunta en la auditoría.
+/// Carpeta de zona; si no existe, la crea y lo apunta en la auditoría a nombre de `usuario`.
 async fn asegurar_carpeta(
     conexion: &mut MySqlConnection,
-    actor: &Sujeto,
+    usuario: u64,
     zona: &str,
     cliente_id: Option<u64>,
     padre: Option<u64>,
@@ -179,12 +201,11 @@ async fn asegurar_carpeta(
         return Ok(c.id);
     }
     let id =
-        repo::crear_carpeta_de_zona(conexion, nombre, padre, zona, cliente_id, actor.usuario_id)
-            .await?;
+        repo::crear_carpeta_de_zona(conexion, nombre, padre, zona, cliente_id, usuario).await?;
     auditoria::registrar(
         conexion,
         &Apunte::new(CODIGO, Accion::Alta, ENTIDAD_CARPETA)
-            .con_usuario(actor.usuario_id)
+            .con_usuario(usuario)
             .con_entidad_id(id)
             .con_despues(json!({
                 "nombre": nombre,
@@ -200,14 +221,14 @@ async fn asegurar_carpeta(
 /// Crea, si falta, la zona del cliente con sus dos partes.
 async fn asegurar_zona(
     conexion: &mut MySqlConnection,
-    actor: &Sujeto,
+    usuario: u64,
     cliente: &ClienteDeZona<'_>,
 ) -> Resultado<Zona> {
-    let raiz = asegurar_carpeta(conexion, actor, "clientes", None, None, NOMBRE_RAIZ).await?;
+    let raiz = asegurar_carpeta(conexion, usuario, "clientes", None, None, NOMBRE_RAIZ).await?;
     let nombre = nombre_de_carpeta_de_cliente(cliente)?;
     let carpeta_id = asegurar_carpeta(
         conexion,
-        actor,
+        usuario,
         "cliente",
         Some(cliente.id),
         Some(raiz),
@@ -216,7 +237,7 @@ async fn asegurar_zona(
     .await?;
     let privada_id = asegurar_carpeta(
         conexion,
-        actor,
+        usuario,
         "privada",
         Some(cliente.id),
         Some(carpeta_id),
@@ -225,7 +246,7 @@ async fn asegurar_zona(
     .await?;
     let publica_id = asegurar_carpeta(
         conexion,
-        actor,
+        usuario,
         "publica",
         Some(cliente.id),
         Some(carpeta_id),
@@ -237,6 +258,44 @@ async fn asegurar_zona(
         privada_id,
         publica_id,
     })
+}
+
+/// Crea, si falta, la carpeta «Facturas» de la zona del cliente (y la zona, si tampoco
+/// existe) y devuelve su identificador. La usa facturación al comprar el cliente (RF-150,
+/// petición del 21 dic 2026); `usuario` es quien la provoca, normalmente el propio cliente.
+/// No comprueba permisos.
+pub async fn asegurar_carpeta_de_facturas(
+    conexion: &mut MySqlConnection,
+    usuario: u64,
+    cliente: &ClienteDeZona<'_>,
+) -> Resultado<u64> {
+    let zona = asegurar_zona(conexion, usuario, cliente).await?;
+    asegurar_carpeta(
+        conexion,
+        usuario,
+        "facturas",
+        Some(cliente.id),
+        Some(zona.carpeta_id),
+        NOMBRE_FACTURAS,
+    )
+    .await
+}
+
+/// Nombres de los documentos activos de la carpeta de facturas del cliente (vacío si aún no la
+/// tiene), para no volver a guardar una factura que ya está.
+pub async fn nombres_en_facturas(
+    conexion: &mut MySqlConnection,
+    cliente_id: u64,
+) -> Resultado<HashSet<String>> {
+    let Some(c) = repo::carpeta_de_zona(conexion, "facturas", Some(cliente_id), false).await?
+    else {
+        return Ok(HashSet::new());
+    };
+    Ok(repo::documentos_activos_de_carpeta(conexion, c.id)
+        .await?
+        .into_iter()
+        .map(|d| d.nombre)
+        .collect())
 }
 
 /// La parte pública y sus subcarpetas activas.
@@ -326,7 +385,7 @@ impl ServicioDocs {
                 .await);
             }
         }
-        let zona = asegurar_zona(&mut tx, actor, cliente).await?;
+        let zona = asegurar_zona(&mut tx, actor.usuario_id, cliente).await?;
         tx.commit().await?;
         Ok(zona)
     }
@@ -352,12 +411,13 @@ impl ServicioDocs {
         self.exigir_mi_zona(&mut conexion, actor).await
     }
 
-    /// Lo que el cliente ve de su zona: la parte pública, sus subcarpetas y los archivos que ha
-    /// subido él (RF-150). La zona se crea si falta.
+    /// Lo que el cliente ve de su zona: la parte pública, sus subcarpetas, los archivos que ha
+    /// subido él y sus facturas (RF-150). La zona se crea si falta; la carpeta de facturas, no:
+    /// la crea la primera compra.
     pub async fn mi_zona(&self, actor: &Sujeto, cliente: &ClienteDeZona<'_>) -> Resultado<MiZona> {
         let mut tx = self.pool.begin().await?;
         self.exigir_mi_zona(&mut tx, actor).await?;
-        let zona = asegurar_zona(&mut tx, actor, cliente).await?;
+        let zona = asegurar_zona(&mut tx, actor.usuario_id, cliente).await?;
         let carpetas = carpetas_publicas(&mut tx, zona.publica_id).await?;
         let ids: Vec<u64> = carpetas.iter().map(|c| c.id).collect();
         let archivos = repo::documentos_subidos_por(&mut tx, &ids, actor.usuario_id)
@@ -365,12 +425,30 @@ impl ServicioDocs {
             .into_iter()
             .map(archivo)
             .collect();
+        let carpeta_facturas =
+            repo::carpeta_de_zona(&mut tx, "facturas", Some(cliente.id), false).await?;
+        let facturas = match &carpeta_facturas {
+            Some(c) => repo::documentos_activos_de_carpeta(&mut tx, c.id)
+                .await?
+                .into_iter()
+                .map(|f| FacturaDeZona {
+                    id: f.id,
+                    nombre: f.nombre,
+                    tipo_mime: f.tipo_mime,
+                    tamano_bytes: f.tamano_bytes.unwrap_or(0),
+                    creado_en: f.creado_en,
+                })
+                .collect(),
+            None => Vec::new(),
+        };
         tx.commit().await?;
         Ok(MiZona {
             publica_id: zona.publica_id,
             carpetas,
             archivos,
             minutos_para_cambiar: MINUTOS_PARA_CAMBIAR,
+            facturas_id: carpeta_facturas.map(|c| c.id),
+            facturas,
         })
     }
 
@@ -387,7 +465,7 @@ impl ServicioDocs {
     ) -> Resultado<u64> {
         let mut tx = self.pool.begin().await?;
         self.exigir_mi_zona(&mut tx, actor).await?;
-        let zona = asegurar_zona(&mut tx, actor, cliente).await?;
+        let zona = asegurar_zona(&mut tx, actor.usuario_id, cliente).await?;
         let carpetas = carpetas_publicas(&mut tx, zona.publica_id).await?;
         let destino = carpeta_id.unwrap_or(zona.publica_id);
         if !carpetas.iter().any(|c| c.id == destino) {
@@ -453,14 +531,29 @@ impl ServicioDocs {
     }
 
     /// Un archivo que el cliente subió a la parte pública de su zona; si no, para él no existe.
+    /// Sus facturas también las puede abrir (`para_leer`), pero no cambiarlas ni borrarlas.
     async fn archivo_propio(
         &self,
         conexion: &mut MySqlConnection,
         actor: &Sujeto,
         cliente: &ClienteDeZona<'_>,
         id: u64,
+        para_leer: bool,
     ) -> Resultado<FilaDocumento> {
         self.exigir_mi_zona(conexion, actor).await?;
+        if let Some(facturas) =
+            repo::carpeta_de_zona(conexion, "facturas", Some(cliente.id), false).await?
+            && let Some(d) = repo::documento_por_id(conexion, id, true)
+                .await?
+                .filter(|d| d.estado == "activo" && d.carpeta_id == Some(facturas.id))
+        {
+            if para_leer {
+                return Ok(d);
+            }
+            return Err(ErrorNucleo::Conflicto(
+                "las facturas las guarda amaSón: no se pueden cambiar ni borrar".into(),
+            ));
+        }
         let Some(publica) =
             repo::carpeta_de_zona(conexion, "publica", Some(cliente.id), false).await?
         else {
@@ -508,7 +601,7 @@ impl ServicioDocs {
         })
     }
 
-    /// Descarga un archivo que el cliente subió a su zona.
+    /// Descarga un archivo que el cliente subió a su zona, o una de sus facturas.
     pub async fn descargar_de_mi_zona(
         &self,
         actor: &Sujeto,
@@ -516,7 +609,9 @@ impl ServicioDocs {
         id: u64,
     ) -> Resultado<Descarga> {
         let mut tx = self.pool.begin().await?;
-        let fila = self.archivo_propio(&mut tx, actor, cliente, id).await?;
+        let fila = self
+            .archivo_propio(&mut tx, actor, cliente, id, true)
+            .await?;
         let v = repo::version(&mut tx, id, fila.version_actual)
             .await?
             .ok_or_else(|| ErrorNucleo::NoEncontrado("versión".into()))?;
@@ -548,7 +643,9 @@ impl ServicioDocs {
         nombre: &str,
     ) -> Resultado<()> {
         let mut tx = self.pool.begin().await?;
-        let fila = self.archivo_propio(&mut tx, actor, cliente, id).await?;
+        let fila = self
+            .archivo_propio(&mut tx, actor, cliente, id, false)
+            .await?;
         let mut tx = self.exigir_plazo(tx, actor, &fila, "nombre").await?;
         let nombre = dominio::nombre_documento(nombre)?;
         let carpeta = fila.carpeta_id.unwrap_or_default();
@@ -597,7 +694,9 @@ impl ServicioDocs {
         contenido: Vec<u8>,
     ) -> Resultado<u32> {
         let mut tx = self.pool.begin().await?;
-        let fila = self.archivo_propio(&mut tx, actor, cliente, id).await?;
+        let fila = self
+            .archivo_propio(&mut tx, actor, cliente, id, false)
+            .await?;
         let mut tx = self.exigir_plazo(tx, actor, &fila, "version").await?;
         let tipo_mime = match tipo_mime.map(str::trim).filter(|t| !t.is_empty()) {
             Some(t) => dominio::tipo_mime(Some(t))?,
@@ -652,7 +751,9 @@ impl ServicioDocs {
         id: u64,
     ) -> Resultado<()> {
         let mut tx = self.pool.begin().await?;
-        let fila = self.archivo_propio(&mut tx, actor, cliente, id).await?;
+        let fila = self
+            .archivo_propio(&mut tx, actor, cliente, id, false)
+            .await?;
         let mut tx = self.exigir_plazo(tx, actor, &fila, "papelera").await?;
         repo::cambiar_estado_documento(&mut tx, id, true, actor.usuario_id).await?;
         auditoria::registrar(

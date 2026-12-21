@@ -9746,7 +9746,7 @@
         "tags": [
           "docs"
         ],
-        "summary": "Lo que el cliente ve de su zona: la parte pública, sus subcarpetas y lo que ha subido él\n(RF-150; permiso `docs.mi_zona_usar`). La zona se crea la primera vez.",
+        "summary": "Lo que el cliente ve de su zona: la parte pública, sus subcarpetas, lo que ha subido él y sus\nfacturas (RF-150; permiso `docs.mi_zona_usar`). La zona se crea la primera vez. Si\nfacturación está activa, antes se guardan en su carpeta «Facturas» las que falten.",
         "operationId": "consultar_mi_zona",
         "responses": {
           "200": {
@@ -9963,7 +9963,7 @@
             }
           },
           "409": {
-            "description": "Ha pasado el plazo de RN-28",
+            "description": "Ha pasado el plazo de RN-28 o es una factura",
             "content": {
               "application/json": {
                 "schema": {
@@ -10044,7 +10044,7 @@
             }
           },
           "409": {
-            "description": "Ha pasado el plazo de RN-28 o el nombre está en uso",
+            "description": "Ha pasado el plazo de RN-28, es una factura o el nombre está en uso",
             "content": {
               "application/json": {
                 "schema": {
@@ -10079,7 +10079,7 @@
         "tags": [
           "docs"
         ],
-        "summary": "Descarga un archivo que el cliente subió a su zona (permiso `docs.mi_zona_usar`).",
+        "summary": "Descarga un archivo que el cliente subió a su zona, o una de sus facturas (permiso\n`docs.mi_zona_usar`).",
         "operationId": "descargar_de_mi_zona",
         "parameters": [
           {
@@ -10213,7 +10213,7 @@
             }
           },
           "409": {
-            "description": "Ha pasado el plazo de RN-28",
+            "description": "Ha pasado el plazo de RN-28 o es una factura",
             "content": {
               "application/json": {
                 "schema": {
@@ -32794,6 +32794,38 @@
           }
         }
       },
+      "FacturaDeZonaApi": {
+        "type": "object",
+        "description": "Factura del cliente en su carpeta «Facturas»: solo se consulta y se descarga.",
+        "required": [
+          "id",
+          "nombre",
+          "tipo_mime",
+          "tamano_bytes",
+          "creado_en"
+        ],
+        "properties": {
+          "creado_en": {
+            "type": "string",
+            "description": "Cuándo se guardó."
+          },
+          "id": {
+            "type": "string"
+          },
+          "nombre": {
+            "type": "string",
+            "example": "factura-A2026-000007.pdf"
+          },
+          "tamano_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "tipo_mime": {
+            "type": "string"
+          }
+        }
+      },
       "FacturaDetalleApi": {
         "type": "object",
         "description": "Factura con sus líneas, sus albaranes, sus cobros y su rectificativa.",
@@ -34232,7 +34264,8 @@
           "publica_id",
           "carpetas",
           "archivos",
-          "minutos_para_cambiar"
+          "minutos_para_cambiar",
+          "facturas"
         ],
         "properties": {
           "archivos": {
@@ -34248,6 +34281,20 @@
               "$ref": "#/components/schemas/CarpetaDeZonaApi"
             },
             "description": "La parte pública y sus subcarpetas, preparadas por amaSón."
+          },
+          "facturas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacturaDeZonaApi"
+            },
+            "description": "Sus facturas, de la más reciente a la más antigua. Se descargan con la misma ruta que\nsus archivos, pero no se cambian ni se borran."
+          },
+          "facturas_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Su carpeta «Facturas», que se crea con su primera compra; sin ella, aún no ha comprado."
           },
           "minutos_para_cambiar": {
             "type": "integer",

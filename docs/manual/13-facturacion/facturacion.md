@@ -57,3 +57,7 @@ marca como «Recibido» en **Gestión › Pedidos**: la factura se archiva y el 
 y un correo con la factura en PDF. Solo se escribe a los clientes que tienen cuenta (RN-20); si el
 pedido aún no tiene factura emitida, el correo va sin ella.
 
+Además, el cliente tiene su propia copia en **Mis documentos › Facturas** (RF-150, 21 dic 2026):
+la carpeta se crea con su primera compra en el Marketplace y en ella aparece cada factura emitida a
+su nombre, solo para verla y descargarla. Ver [Documentos de cada cliente](../07-documentos/zonas-de-clientes.md).
+

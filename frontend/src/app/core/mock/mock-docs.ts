@@ -1,5 +1,5 @@
 import { DEPARTMENT_NAMES, User } from '../auth/auth.models';
-import type { ArchivoDeZona, Carpeta, CarpetaDeZona, DocumentoListado, Version, Vinculo, ZonaCarpeta } from '../../features/docs/docs.api';
+import type { ArchivoDeZona, Carpeta, CarpetaDeZona, DocumentoListado, FacturaDeZona, Version, Vinculo, ZonaCarpeta } from '../../features/docs/docs.api';
 import { AccionDoc, AsignacionNivel, Nivel, esAdministracion, nivelEn, puedeDoc } from '../../features/docs/docs-permisos';
 import { MockResult, problem } from './mock-backend';
 import { docxMinimo } from '../../features/docs/visor/word';
@@ -588,6 +588,25 @@ export class MockDocs {
     return c;
   }
 
+  /**
+   * Al comprar el cliente (21 dic 2026): crea, si falta, la carpeta «Facturas» de su zona y guarda en
+   * ella la factura en PDF (ficticia en el simulado). Una factura con el mismo nombre no se repite.
+   */
+  guardarFacturaDelUsuario(usuarioId: string, nombre: string): void {
+    const f = this.fichaDeCliente({ usuarioId });
+    if (!f) return;
+    const { carpeta } = this.asegurarZona(f);
+    const facturas = this.asegurarCarpeta('facturas', f.id, carpeta.id, 'Facturas');
+    if (this.documentos.some((d) => d.carpeta_id === facturas.id && d.estado === 'activo' && d.nombre === nombre)) return;
+    const contenido = new Blob([pdfMinimo(nombre.replace(/\.pdf$/, ''))], { type: PDF });
+    const ahora = new Date().toISOString();
+    this.documentos.push({
+      id: this.nextId(), nombre, carpeta_id: facturas.id, tipo_mime: PDF, sensible: false, propiedades: null,
+      version_actual: 1, tamano_bytes: contenido.size, estado: 'activo', creado_en: ahora, creado_por: null, actualizado_en: null, vinculos: [],
+      versiones: [{ numero: 1, tamano_bytes: contenido.size, hash_sha256: fakeHash(nombre + ahora), subido_por: null, comentario: null, creado_en: ahora, contenido }],
+    });
+  }
+
   /** Crea, si falta, la zona del cliente: «Clientes y empresas» › «Nombre (CLI-…)» › Privada y Pública. */
   private asegurarZona(f: FichaDeZona): { carpeta: CarpetaMock; privada: CarpetaMock; publica: CarpetaMock } {
     const raiz = this.asegurarCarpeta('clientes', null, null, 'Clientes y empresas');
@@ -640,11 +659,20 @@ export class MockDocs {
     const { publica } = this.asegurarZona(f);
     const carpetas = this.carpetasPublicas(publica.id);
     const suyos = () => this.documentos.filter((d) => d.estado === 'activo' && d.creado_por === actor.id && carpetas.some((c) => c.id === d.carpeta_id));
+    // Sus facturas (21 dic 2026): las guarda la aplicación al comprar; solo se ven y se descargan.
+    const carpetaFacturas = this.carpetaDeZona('facturas', f.id);
+    const facturas = () => (carpetaFacturas ? this.documentos.filter((d) => d.estado === 'activo' && d.carpeta_id === carpetaFacturas.id) : []);
     if (route === '/docs/mi-zona' && method === 'GET') {
       const archivos = suyos()
         .sort((a, b) => b.creado_en.localeCompare(a.creado_en))
         .map((d) => this.archivo(d));
-      return { status: 200, body: { publica_id: publica.id, carpetas, archivos, minutos_para_cambiar: MINUTOS_ZONA } };
+      const susFacturas: FacturaDeZona[] = facturas()
+        .sort((a, b) => b.creado_en.localeCompare(a.creado_en))
+        .map((d) => ({ id: d.id, nombre: d.nombre, tipo_mime: d.tipo_mime, tamano_bytes: d.tamano_bytes, creado_en: d.creado_en }));
+      return {
+        status: 200,
+        body: { publica_id: publica.id, carpetas, archivos, minutos_para_cambiar: MINUTOS_ZONA, facturas_id: carpetaFacturas?.id ?? null, facturas: susFacturas },
+      };
     }
     if (route === '/docs/mi-zona/archivos' && method === 'POST') {
       const destino = q.get('carpeta_id') || publica.id;
@@ -669,6 +697,11 @@ export class MockDocs {
     }
     const m = route.match(/^\/docs\/mi-zona\/archivos\/([^/]+)(\/contenido)?$/);
     if (!m) return null;
+    const factura = facturas().find((x) => x.id === m[1]);
+    if (factura) {
+      if (m[2] && method === 'GET') return { status: 200, body: factura.versiones.find((v) => v.numero === factura.version_actual)!.contenido };
+      return conflicto('las facturas las guarda amaSón: no se pueden cambiar ni borrar');
+    }
     const d = suyos().find((x) => x.id === m[1]);
     if (!d) return noEncontrado('El documento no existe');
     if (m[2] && method === 'GET') return { status: 200, body: d.versiones.find((v) => v.numero === d.version_actual)!.contenido };
