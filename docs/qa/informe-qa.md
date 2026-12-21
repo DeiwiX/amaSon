@@ -136,12 +136,25 @@ Entorno: MariaDB 10.11 local (en CI se usa `mariadb:lts`), Rust estable, Node 22
 | QA-47 | Media | **Corregido:** el borrado definitivo convierte el error 1451 en un 409 que indica que el punto tiene historial de paquetes y debe quedarse de baja. Era: Puntos: eliminar un punto dado de baja que tiene paquetes en su historial (órdenes de `envios` con `punto_destino_id`) da 500. `eliminar_punto` solo mira que esté de baja; el `DELETE` choca con la clave ajena `fk_envios_orden_punto_destino_id` (RESTRICT) y el error de la base de datos sale como «error interno». Debe ser 409 explicando que el punto tiene paquetes y que basta con dejarlo de baja (la ficha sí se conserva). | RF-58, PI-98, RNF-08 | `T-PUN-A01` · `pi98_eliminar_un_punto_con_paquetes_da_409` (`puntos_casos_real.rs`) |
 | QA-48 | Media | **Corregido:** el alta, la edición de la ficha y la vinculación de cuenta traducen las colisiones de los índices únicos de documento fiscal, solicitud y cuenta al mismo 409 que la comprobación previa. Era: Puntos: dos altas a la vez con el mismo documento fiscal (dos solicitudes distintas) dan 201 y 500. `repo::duplicado` comprueba sin bloquear, las dos pasan y la segunda choca con el índice único `uk_puntos_punto_documento_fiscal`. Debe ser 409 («ya existe un punto con ese documento fiscal»), como cuando no van a la vez. Lo mismo puede pasar con la cuenta vinculada (`uk_puntos_punto_usuario_id`). | RN-13, PI-98 | `T-PUN-A02` · `rn13_dos_altas_simultaneas_con_el_mismo_documento_dan_409` (`puntos_casos_real.rs`) |
 | QA-49 | Baja | **Corregido:** la búsqueda pública compara la localidad y el filtro en minúsculas, sin tildes ni diéresis en las vocales y conservando la eñe. Era: Puntos: la consulta pública de puntos disponibles (`GET /puntos/disponibles?localidad=`) distingue tildes: «malaga» o «MALAGA» no encuentran los puntos de «Málaga». El filtro se hace en Rust con `to_lowercase().contains()`, mientras que la búsqueda del listado interno va por SQL con `utf8mb4_spanish_ci` y sí las ignora. | RF-63, RNF-01 | `T-PUN-B02` · `rf63_la_busqueda_por_localidad_no_distingue_tildes` (`puntos_casos_real.rs`) |
+| QA-50 | Baja | **Corregido:** `asunto` y `direccion` solo recortan espacios; un salto de línea o cualquier carácter de control se rechaza también en los extremos (422 con su campo). Era: Correo: `dominio::asunto` y `dominio::direccion` aplican `trim()` antes de validar. Un CRLF al principio o al final de la cabecera se recorta y se admite. El catálogo exige un error de dominio y un 422 con el campo por HTTP. | RF-95, T-CORREO-A04 | `rf95_rechaza_crlf_en_los_extremos_de_una_cabecera` (`correo/src/dominio.rs`) y `rf95_la_api_rechaza_crlf_en_los_extremos_de_las_cabeceras` (`correo_casos_real.rs`) |
+| QA-51 | Media | **Corregido:** al ir a la papelera la copia guarda su carpeta en `carpeta_anterior` (migración nueva, [PROPUESTA]) y al restaurarla vuelve a ella si le corresponde por su sentido; lo que ya estaba en la papelera se restaura como antes. Era: Correo: al restaurar un mensaje archivado o enviado a spam, la aplicación lo devuelve a entrada si era entrante y a enviados si era saliente. `ServicioCorreo::mover` decide por el tipo de mensaje y el catálogo pide la carpeta que ocupaba antes de ir a papelera. | RF-93, RNF-08 | `T-CORREO-B03` · `rnf08_restaura_un_correo_a_su_carpeta_original` (`correo/tests/casos_real.rs`) |
+| QA-52 | Media | **Corregido:** si el remitente no es colaborador y su dirección es la de una cuenta de cliente del portal, el correo se descarta con un apunte en la auditoría (`cliente_del_portal`) y no abre solicitud. Era: Correo: un remitente con cuenta de cliente del portal entra por la rama de remitentes sin validar y crea una solicitud. La recepción consulta si la dirección es de un trabajador o colaborador validado y no distingue la cuenta del portal en esa rama. | RN-21 | `T-CORREO-C05` · `rn21_el_correo_de_un_cliente_del_portal_no_abre_solicitud` (`correo/tests/casos_real.rs`) |
+| QA-54 | Baja | **Corregido:** los nombres de carpeta y documento reservados en Windows (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`, con o sin extensión) dan 422; lo que llega de otros módulos (adjuntos de fuera) se guarda con un guion bajo delante para no perderlo. Era: Docs: la validación admite nombres reservados de Windows como `CON`, `LPT1` y `con.txt` tanto para carpetas como para documentos. El nombre visible puede fallar al guardarse en un equipo Windows. | RF-102 | `T-DOCS-A01` · `rf102_rechaza_nombres_reservados_de_windows` (`docs/src/dominio.rs`) |
+| QA-56 | Baja | **Corregido:** el nombre solo recorta espacios; un tabulador o un salto de línea en los extremos da 422. Era: Docs: `dominio::nombre` recorta los extremos antes de validar. Por eso admite tabuladores y saltos de línea al principio o al final de nombres de carpeta y documento, aunque el catálogo exige rechazarlos. | RF-102 | `T-DOCS-A01` · `rf102_rechaza_controles_en_los_extremos_del_nombre` (`docs/src/dominio.rs`) |
+| QA-57 | Baja | **Corregido:** Ident: el alta de usuario (`POST /ident/usuarios`) devuelve los errores de validación con el nombre interno del campo: un correo mal formado da `campo: login` y una contraseña inicial que no cumple la política, `campo: contrasena`. La petición los llama `correo` y `contrasena_inicial` (ADR-0010: `campo` es el de la petición), así que la pantalla no puede señalar el campo. `PATCH /ident/usuarios/{id}` sí traduce `login` a `correo`. | RF-11, ADR-0010 | `T-IDENT-D07` · `rf11_un_alta_no_valida_nombra_el_campo_de_la_peticion` (`ident_casos_real.rs`) |
+| QA-58 | Baja | **Corregido:** Ident: el listado de usuarios (`GET /ident/usuarios`) no filtra por rol. El catálogo pide combinar estado, departamento, rol y texto; `?rol=` se ignora y devuelve todos. | RF-11 | `T-IDENT-D06` · `rf11_el_listado_filtra_por_rol` (`ident_casos_real.rs`) |
 | QA-59 | Baja | **Corregido** [PROVISIONAL · PI-113]**:** Contenidos: si un texto no existe en el idioma pedido (`GET /contenidos?pantalla=…&idioma=ca`) no se sirve en castellano; la clave sale vacía y la pantalla enseña la clave técnica. RNF-16 pide el castellano como idioma de respaldo. [PROVISIONAL · PI-113] (idiomas y monedas sin cerrar). | RNF-16, RF-139, PI-113 | `T-CONT-A02` · `rnf16_si_falta_el_idioma_pedido_se_usa_el_castellano` (`contenidos_casos_real.rs`) |
 | QA-60 | Baja | **Corregido:** Contenidos: `POST /contenidos/fallos` (avisos de claves que faltan, sin sesión) no tiene límite de peticiones: 300 avisos seguidos dan 2xx y solo dejan un `tracing::warn` cada uno; cualquiera en la red local puede llenar el registro. Debe responder 429 pasado un límite. | RN-27, RNF-05, RNF-08 | `T-CONT-D05` · `rn27_los_avisos_de_claves_que_faltan_tienen_limite` (`contenidos_casos_real.rs`) |
 
 **Cómo reproducirlos:**
 - **Backend:** con `AMASON_BD_URL_PRUEBAS` definida, desde `backend/`, ejecuta
   `cargo test -p api --test qa_defectos_real -- --ignored`.
+- **QA-57 y QA-58:** con `AMASON_BD_URL_PRUEBAS` definida, desde `backend/`, ejecuta
+  `cargo test -p api --test ident_casos_real -- --ignored --test-threads=1`.
+- **QA-54 y QA-56:** desde `backend/`, ejecuta
+  `cargo test -p docs --lib rf102_rechaza -- --ignored`.
+- **QA-55:** con `AMASON_BD_URL_PRUEBAS` definida, desde `backend/`, ejecuta
+  `cargo test -p api --test docs_casos_real -- --ignored`.
 - **QA-09** (corregido): `npx ng test --watch=false` desde `frontend/`.
 - **QA-38** (sin base de datos): desde `backend/`,
   `cargo test -p reparto --lib rn02_una_firma_png_truncada_no_vale -- --ignored`.
@@ -158,6 +171,12 @@ como regresión.
 
 ## 5. Observaciones (no son defectos)
 
+- **Vínculos de documentos a registros que no existen (antes QA-55).** Se admiten: `docs` no lee
+  tablas de otros módulos (ADR-0004). Lo decidió Carlos el 20 dic 2026; la prueba
+  `adr0004_un_vinculo_a_un_registro_inexistente_se_admite` lo comprueba.
+- **Adjuntos `.exe` y `.js` en el correo (antes QA-53).** Se admiten: PI-96 acepta todos los
+  formatos y PI-88 no prohíbe ejecutables. Lo decidió Carlos el 20 dic 2026; la prueba
+  `pi96_los_adjuntos_ejecutables_y_scripts_se_admiten` lo comprueba.
 - **Los textos de Logística salen de `logistica.textos.ts`, no de `/contenidos`.** Pasa igual en todas
   las pantallas y está marcado [PROVISIONAL · RF-139] hasta que se conecten a `/contenidos`. No se
   apunta como defecto del bloque de envíos (T-ENV-H09).
@@ -166,6 +185,11 @@ como regresión.
 - **Un correo de fuera a una dirección que no existe responde 202 y abre una solicitud.** Así no
   revela qué direcciones existen, lo cual es coherente con QA-03. Hay que confirmar con el Product
   Owner que es lo deseado (RF-98).
+- **Docs no enseña por su API los adjuntos del correo.** `GET /api/v1/docs/documentos/{id}` da 404
+  a los documentos sin carpeta a propósito: los consulta el módulo que los tiene (correo). El
+  adjunto sí existe y se lee por la interfaz de docs (T-CORREO-C03). Decisión de Carlos, 20 dic 2026.
+- **Un adjunto demasiado grande da 413, no 422.** Es el código HTTP de un cuerpo demasiado grande y
+  lleva `campo: adjunto`; se da por bueno (T-CORREO-D07). Decisión de Carlos, 20 dic 2026.
 - **`DELETE /api/v1/ident/sesion` sin sesión devuelve 204.** Es intencionado y está documentado:
   cerrar sesión no falla si ya estaba cerrada.
 - **Protección CSRF.** ADR-0009 pide «protección CSRF». Hoy se apoya en `SameSite=Strict`, cuerpos
@@ -177,6 +201,14 @@ como regresión.
 - **El administrador recibe 409 al dar altas hasta cambiar su contraseña inicial.** Es lo
   esperado (PI-69), pero el mensaje «conflicto: antes de continuar…» se ve sin contexto en una
   herramienta o script.
+- **El catálogo de docs es anterior a RF-149 y a PI-96.** Sin privilegio en una rama, la API
+  responde 404 (la rama no existe para quien no la ve) y, al subir o crear una subcarpeta en ella,
+  422 en el campo de la carpeta, no 403. El jefe también necesita un privilegio en una rama ajena
+  (P-16 sustituida el 17 dic 2026), y se admite cualquier formato de fichero (PI-96). Las pruebas
+  siguen las reglas vigentes (T-DOCS-D06, T-DOCS-E01 a T-DOCS-E04).
+- **Los archivos de RR. HH. no salen en la API de docs.** Los contratos y nóminas se guardan sin
+  carpeta y se consultan desde la ficha del empleado, como los adjuntos del correo (T-DOCS-C02,
+  T-DOCS-E05).
 
 ## 6. Rendimiento (RNF-03, RNF-04)
 
