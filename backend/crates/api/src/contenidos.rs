@@ -22,7 +22,7 @@ use axum::extract::{Path, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
-use axum::{Json, Router};
+use axum::{Json, Router, middleware};
 use chrono::{DateTime, SecondsFormat, Utc};
 use ident::contenidos::{CambioDeImagen, FichaImagen, FiltroContenidos, Historial, Texto};
 use ident::roles::Paginacion;
@@ -34,6 +34,7 @@ use utoipa::{IntoParams, ToSchema};
 use crate::error::{ErrorApi, problema};
 use crate::estado::EstadoApp;
 use crate::ident::{Consulta, Cuerpo, SesionActual, servicio};
+use crate::limite::{LimitesPeticiones, limitar};
 
 /// Ruta de la API donde se sirven las imágenes.
 const RUTA_IMAGENES: &str = "/api/v1/contenidos/imagenes";
@@ -51,10 +52,12 @@ const CSP_IMAGEN: &str = "default-src 'none'; style-src 'unsafe-inline'; sandbox
 
 /// Rutas de contenidos, relativas a `/api/v1/contenidos`. La gestión solo se monta si el
 /// módulo de identidad está activo (necesita sesión y permisos).
-pub fn rutas(con_gestion: bool) -> Router<EstadoApp> {
+pub fn rutas(con_gestion: bool, limites: &LimitesPeticiones) -> Router<EstadoApp> {
+    // Los avisos de claves que faltan no piden sesión: llevan límite por IP (RN-27, QA-60).
+    let limite_fallos = middleware::from_fn_with_state(limites.contenidos_fallos.clone(), limitar);
     let publicas = Router::new()
         .route("/", get(obtener_contenidos))
-        .route("/fallos", post(registrar_fallos))
+        .route("/fallos", post(registrar_fallos).layer(limite_fallos))
         .route("/imagenes/{clave}", get(obtener_imagen));
     if !con_gestion {
         return publicas;
@@ -653,6 +656,8 @@ pub async fn obtener_imagen(
 ///
 /// Público, porque puede pasar en la pantalla de acceso. Solo se apunta en el registro del
 /// servidor (nivel `warn`), no en la base de datos, para que nadie pueda llenarla desde fuera.
+/// Tiene límite de avisos por minuto e IP (`AMASON_LIMITE_CONTENIDOS_FALLOS_MINUTO`, QA-60)
+/// [PROVISIONAL]: pasado el límite responde 429 con `Retry-After`.
 #[utoipa::path(
     post,
     path = "/api/v1/contenidos/fallos",
@@ -660,7 +665,8 @@ pub async fn obtener_imagen(
     request_body = PeticionFallos,
     responses(
         (status = 204, description = "Apuntado"),
-        (status = 422, description = "Claves no válidas o demasiadas", body = crate::error::Problema)
+        (status = 422, description = "Claves no válidas o demasiadas", body = crate::error::Problema),
+        (status = 429, description = "Demasiados avisos seguidos desde la misma IP", body = crate::error::Problema)
     )
 )]
 pub async fn registrar_fallos(
