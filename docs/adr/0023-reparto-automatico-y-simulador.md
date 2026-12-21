@@ -81,5 +81,26 @@ que se construya ahora tiene que servir entonces.
 - Quedan fuera: delegaciones y camión troncal, GPS real (RF-40), DNI y firma (RF-52), mensajes entre
   cliente y repartidor (RF-130, RF-131), pausas cronometradas (PI-37) y efectividad del reparto
   (RF-39).
+- Al implementar el simulador (PR 6 del plan, 17 dic 2026) se precisó: solo mueve las rutas que
+  planificó el propio sistema (`creado_por` nulo), porque una ruta planificada a mano puede llevar
+  pedidos anteriores de la demo (D-08); y cada ruta guarda desde dónde se inició
+  (`reparto_ruta.iniciada_desde`: panel, app del repartidor o sistema) para no registrar resultados
+  en las que inició el repartidor. A x>1, la hora de planificación se cuenta desde la orden lista más
+  antigua, así que un reinicio del servidor no retrasa el plan.
 - Se implementa por fases (requisitos, modelo de datos, `envios`, `reparto`, simulador y frontend).
   Antes hay que fusionar la PR 100, que aporta envíos y paquetes.
+
+## Revisión con Logística (17 dic 2026)
+
+En la 3ª reunión con Logística se validan y corrigen las decisiones provisionales:
+
+- **Se confirman:** una sola sede, sin delegaciones (PI-34), y la cancelación en reparto: el paquete se
+  queda en la furgoneta y vuelve a la sede al terminar la ruta (RF-74, §7.3).
+- **Cambia quién ve la posición (PI-110, RF-135):** ya no hace falta sesión. Cualquier persona con el
+  número de seguimiento ve por dónde va el paquete cuando quedan menos de N paradas (N es un parámetro;
+  siete era un ejemplo), y el comprador recibe además avisos con la posición en su correo. Se mantiene
+  el redondeo a unos 100 m **[PROVISIONAL · PI-112]** porque mostrar en público la posición de un
+  trabajador necesita validación legal. El Product Owner decide que esos correos salen por la
+  cuenta de Gmail solo en momentos clave: al salir a reparto, al quedar menos de N paradas y al
+  entregar (RNF-18, RN-20 amplía su excepción a los clientes dados de alta).
+- Siguen provisionales PI-36 y PI-38 (no se trataron).

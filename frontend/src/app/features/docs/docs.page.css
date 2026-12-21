@@ -16,9 +16,6 @@ h3 { margin: 0 0 8px; font-size: 13px; letter-spacing: 0.06em; text-transform: u
 .grow { flex: 1 1 auto; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-.primary { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 16px; border: 0; border-radius: 10px; background: var(--grad-orange); color: #fff; font-weight: 700; font-size: 14px; text-decoration: none; box-shadow: var(--sh-1); cursor: pointer; }
-.primary:disabled { opacity: 0.55; cursor: default; }
-.primary.danger { background: #b3261e; }
 .ghost { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: #fff; color: var(--navy); font-weight: 600; font-size: 13px; cursor: pointer; text-decoration: none; white-space: nowrap; }
 .ghost:disabled { opacity: 0.5; cursor: default; }
 .ghost.danger, .icon-btn.danger { color: #8a1f1f; }
@@ -47,6 +44,8 @@ h3 { margin: 0 0 8px; font-size: 13px; letter-spacing: 0.06em; text-transform: u
 .crumb.current { color: var(--navy); }
 .sep { color: var(--text-2); }
 .dept, .tag { display: inline-block; font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: #e8eef8; color: var(--navy); white-space: nowrap; }
+.zona { display: inline-block; font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: #fdecdc; color: #8a4a12; white-space: nowrap; cursor: help; }
+.zona.publica { background: #e3f5e9; color: #1d6b3a; }
 .tag { background: #fdecec; color: #8a1f1f; margin-left: 6px; }
 p.tag { margin: 0 0 12px; }
 
@@ -124,3 +123,13 @@ main { position: relative; }
 .drawer .drop-over { position: fixed; top: 0; right: 0; bottom: 0; left: auto; width: min(440px, 100vw); z-index: 42; border-radius: 0; }
 .drop-hint { float: right; display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 12px; color: var(--text-2); }
 .hint { font-size: 12px; font-weight: 400; color: var(--text-2); }
+
+/* Panel de privilegios de la carpeta (RF-149) */
+.privs h3, .add-priv h3 { font-size: 13px; margin: 14px 0 6px; color: var(--text-2); font-weight: 600; }
+.privs > .hint { margin: 0 0 4px; }
+.privs-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.privs-list li { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.privs-list .grow { flex: 1; min-width: 0; }
+.privs-list .tag { background: var(--surface-2, #eef1f5); color: var(--text-1, inherit); }
+.add-priv { margin-top: 8px; border-top: 1px solid var(--border, #e3e6eb); }
+button.on { background: var(--surface-2, #eef1f5); }

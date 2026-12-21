@@ -30,6 +30,7 @@ async fn migra_y_siembra_parametro_permisos_y_concesiones() {
     registro
         .registrar(terceros::ModuloTerceros)
         .expect("dependencia");
+    registro.registrar(notif::ModuloNotif).expect("dependencia");
     registro
         .registrar(catalogo::ModuloCatalogo)
         .expect("dependencia");
@@ -39,6 +40,7 @@ async fn migra_y_siembra_parametro_permisos_y_concesiones() {
             "ident".to_string(),
             "docs".to_string(),
             "terceros".to_string(),
+            "notif".to_string(),
             catalogo::CODIGO.to_string(),
             almacen::CODIGO.to_string(),
         ])
@@ -61,6 +63,8 @@ async fn migra_y_siembra_parametro_permisos_y_concesiones() {
         "almacen_existencia",
         "almacen_movimiento",
         "almacen_alerta_stock",
+        // Reservas de los pedidos del Marketplace [PROVISIONAL · PI-120].
+        "almacen_reserva",
     ]
     .iter()
     .map(|t| t.to_string())

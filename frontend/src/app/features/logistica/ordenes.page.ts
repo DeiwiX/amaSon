@@ -23,7 +23,7 @@ const TAM = 20;
   imports: [Icon, SideNav, BarraSuperior, RouterLink, DatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './ordenes.page.html',
-  styleUrls: ['../pedidos/pedidos.css', './logistica.css'],
+  styleUrls: ['../../shared/controles.css', '../pedidos/pedidos.css', './logistica.css'],
 })
 export class OrdenesPage {
   protected readonly viewport = inject(Viewport);

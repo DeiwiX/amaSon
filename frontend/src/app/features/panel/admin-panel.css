@@ -22,7 +22,6 @@ h3 { margin: 14px 0 6px; font-size: 12px; letter-spacing: 0.08em; text-transform
 .field.grow { flex: 1 1 260px; }
 .field input, .field select { height: 38px; border: 1px solid var(--field-border); border-radius: 10px; padding: 0 10px; background: #f6f8fb; box-shadow: var(--sh-inset-field); font-size: 13px; font-weight: 400; color: var(--text); max-width: 100%; }
 button { height: 38px; padding: 0 14px; border-radius: 10px; font-size: 13px; font-weight: 700; }
-.primary { border: 0; background: var(--grad-orange); color: var(--navy); box-shadow: var(--sh-orange); }
 .ghost { border: 1px solid var(--border); background: var(--grad-raised); color: var(--navy); }
 .ghost.danger { color: #8a1f1f; }
 .icon-btn { width: 34px; height: 34px; padding: 0; display: flex; align-items: center; justify-content: center; }
@@ -33,6 +32,13 @@ button:disabled { opacity: 0.6; }
 .credentials { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 12px 0 0; padding: 12px; border-radius: 10px; background: #f6f8fb; font-size: 14px; }
 .credentials dt { color: var(--text-2); font-size: 12px; font-weight: 600; }
 .credentials dd { margin: 0; }
+/* Alta de cuenta con su ficha de empleado (RF-04). */
+a.btn { display: inline-flex; align-items: center; height: 38px; padding: 0 14px; border-radius: 10px; font-size: 13px; font-weight: 700; text-decoration: none; }
+.nu-full { flex: 1 1 100%; }
+.nu-check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text); min-height: 38px; }
+.ficha-alta { border: 1px solid var(--border); border-radius: 12px; margin: 0; padding: 4px 14px 14px; background: #fbfcfe; }
+.ficha-alta h3 { margin-top: 8px; }
+.field.bad input, .field.bad select { border-color: #c0392b; background: #fdecec; }
 @media (max-width: 720px) {
   .grants li { grid-template-columns: minmax(0, 1fr) auto; }
   .grants li > .sub { grid-column: 1; }

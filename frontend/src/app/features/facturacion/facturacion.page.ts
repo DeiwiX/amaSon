@@ -34,7 +34,7 @@ const TAM = 20;
   imports: [Icon, SideNav, BarraSuperior, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './facturacion.page.html',
-  styleUrls: ['../panel/admin-panel.css', '../terceros/tercero-ficha.css', '../panel/users.page.css', './facturacion.css'],
+  styleUrls: ['../../shared/controles.css', '../panel/admin-panel.css', '../terceros/tercero-ficha.css', '../panel/users.page.css', './facturacion.css'],
 })
 export class FacturacionPage {
   protected readonly viewport = inject(Viewport);

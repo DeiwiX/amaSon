@@ -29,14 +29,20 @@
 //!
 //! El módulo no sabe nada de HTTP: sus rutas se montan en el crate `api`.
 
+pub mod api_empresas;
 pub mod avisos;
 pub mod catalogo;
+pub mod directos;
 pub mod dominio;
 pub mod interfaz;
+pub mod mi_punto;
+pub mod mis_envios;
 pub mod ordenes;
+pub mod preparacion;
 pub mod repositorio;
 pub mod seguimiento;
 pub mod servicio;
+pub mod tarifas;
 pub mod transiciones;
 
 use nucleo::modulo::{Dependencia, DescriptorModulo, Modulo};
@@ -72,6 +78,10 @@ pub mod permiso {
     pub const MIS_ENVIOS_VER: &str = "envios.mis_envios_ver";
     /// Cancelar o devolver sus propios envíos (PI-70).
     pub const MIS_ENVIOS_CANCELAR_DEVOLVER: &str = "envios.mis_envios_cancelar_devolver";
+    /// Contratar y pagar sus propios envíos directos (RF-145) [PROPUESTA · RL2].
+    pub const MIS_ENVIOS_CONTRATAR: &str = "envios.mis_envios_contratar";
+    /// Emitir y revocar las claves de la API para empresas (RF-147) [PROVISIONAL · PI-121, PI-123].
+    pub const CREDENCIALES_API_GESTIONAR: &str = "envios.credenciales_api_gestionar";
     /// Consultar las órdenes de envío y su historial (RF-143, RL2 §4).
     pub const ORDENES_VER: &str = "envios.ordenes_ver";
     /// Cambiar el estado de las órdenes de envío: admisión, transporte, ruteo y entrega (RF-143, RF-144).
@@ -103,6 +113,7 @@ impl Modulo for ModuloEnvios {
                 dependencia("puntos"),
                 dependencia("almacen"),
                 dependencia("pedidos"),
+                dependencia("notif"),
             ],
             permisos: vec![
                 Permiso::new(permiso::ENVIOS_VER, "Consultar envíos y paquetes"),
@@ -137,6 +148,14 @@ impl Modulo for ModuloEnvios {
                     "Cancelar o devolver sus propios envíos (PI-70)",
                 ),
                 Permiso::new(
+                    permiso::MIS_ENVIOS_CONTRATAR,
+                    "Contratar y pagar sus propios envíos directos (RF-145)",
+                ),
+                Permiso::new(
+                    permiso::CREDENCIALES_API_GESTIONAR,
+                    "Emitir y revocar las claves de la API para empresas (RF-147, PI-123)",
+                ),
+                Permiso::new(
                     permiso::ORDENES_VER,
                     "Consultar las órdenes de envío y su historial (RF-143, RL2 §4)",
                 ),
@@ -169,6 +188,7 @@ mod pruebas {
         registro
             .registrar(puntos::ModuloPuntos)
             .expect("dependencia");
+        registro.registrar(notif::ModuloNotif).expect("dependencia");
         registro
             .registrar(::catalogo::ModuloCatalogo)
             .expect("dependencia");
@@ -184,6 +204,7 @@ mod pruebas {
                 "ident".to_string(),
                 "docs".to_string(),
                 "terceros".to_string(),
+                "notif".to_string(),
                 "puntos".to_string(),
                 "catalogo".to_string(),
                 "almacen".to_string(),
@@ -191,14 +212,14 @@ mod pruebas {
                 CODIGO.to_string(),
             ])
             .expect("dependencias y permisos bien formados");
-        assert_eq!(activos.len(), 8);
+        assert_eq!(activos.len(), 9);
         let declarados: Vec<&str> = ModuloEnvios
             .descriptor()
             .permisos
             .iter()
             .map(|p| p.codigo)
             .collect();
-        assert_eq!(declarados.len(), 12);
+        assert_eq!(declarados.len(), 14);
         assert!(
             catalogo::CONCESIONES
                 .iter()

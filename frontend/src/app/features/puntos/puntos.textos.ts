@@ -1,13 +1,14 @@
+import { conContenidos } from '../../core/contenidos/contenidos';
 import { toApiError } from '../../core/api/api-error';
 import type { Turno } from './puntos.api';
 
 /**
  * Textos de «Puntos de recogida», «Mi punto» y «Puntos de recogida cerca de ti», con claves
  * `pantalla.elemento` (RF-139, RN-27, ADR-0012).
- * [PROVISIONAL · RF-139] Están aquí hasta que el frontend lea /contenidos; entonces se leerán de allí
- * con las mismas claves.
+ * Copia de respaldo en castellano (RN-27). Los textos vigentes llegan de
+ * `/contenidos` y se editan desde la aplicación (RF-140).
  */
-export const TEXTOS_PUNTOS = {
+export const TEXTOS_PUNTOS = conContenidos({
   'puntos.titulo': 'Puntos de recogida',
   'puntos.aviso':
     'Comercios colaboradores donde los clientes recogen y dejan paquetes. Un punto desactivado sigue de alta, ' +
@@ -33,7 +34,7 @@ export const TEXTOS_PUNTOS = {
   'puntos.baja_ayuda': 'La baja conserva la ficha y se puede reactivar. Antes conviene desactivarlo.',
   'puntos.eliminar_ayuda': 'Eliminar borra el punto para siempre; su ficha queda copiada en la auditoría. Solo se puede si está de baja.',
   'puntos.eliminar_confirmar': 'Se va a eliminar para siempre el punto {codigo}. ¿Seguro?',
-  'puntos.paquetes_pendiente': 'Los paquetes que están en cada punto llegarán con el módulo de envíos.',
+  'puntos.paquetes_pendiente': 'Sus paquetes los registra el comercio desde «Mi punto» y Logística los sigue en su bandeja de envíos.',
   'horario.sin_turnos': 'Cerrado',
   'horario.anadir': 'Añadir turno',
   'horario.copiar': 'Copiar el lunes al resto de laborables',
@@ -46,8 +47,36 @@ export const TEXTOS_PUNTOS = {
   'mi_punto.activo': 'Los clientes pueden elegir tu punto para recoger sus paquetes.',
   'mi_punto.cambios': 'Si algún dato o el horario no es correcto, pídele a amaSón que lo cambie.',
   'mi_punto.paquetes': 'Paquetes en tu punto',
-  'mi_punto.paquetes_pendiente':
-    'Aquí verás los paquetes de tu punto (código, destinatario y estado) cuando esté listo el módulo de envíos.',
+  'mi_punto.paquetes_ayuda':
+    'Cuando llegue un paquete, márcalo como llegado: desde ese momento lo guardas {dias} días. Al entregarlo, pide el DNI o NIE y la firma a quien lo recoge.',
+  'mi_punto.ocupacion': '{n} de {max} huecos ocupados',
+  'mi_punto.sin_paquetes': 'No hay paquetes de camino ni esperando en tu punto.',
+  'mi_punto.llegada_codigo': 'Ha llegado el paquete',
+  'mi_punto.llegada_codigo_ayuda': 'Escribe el número de la etiqueta, por ejemplo ENV-2026-000123',
+  'mi_punto.llegada_boton': 'Marcar como llegado',
+  'mi_punto.llegada_hecha': 'Paquete {codigo} en tu punto. Guárdalo hasta el {fecha}.',
+  'mi_punto.entrega_hecha': 'Paquete {codigo} entregado a {nombre}.',
+  'mi_punto.col_codigo': 'Paquete',
+  'mi_punto.col_destinatario': 'Lo recoge',
+  'mi_punto.col_estado': 'Estado',
+  'mi_punto.col_plazo': 'Guardar hasta',
+  'mi_punto.col_bultos': 'Bultos',
+  'mi_punto.estado.en_transito': 'De camino',
+  'mi_punto.estado.en_reparto': 'En reparto hacia tu punto',
+  'mi_punto.estado.en_punto': 'En tu punto',
+  'mi_punto.estado.entregada': 'Recogido',
+  'mi_punto.estado.incidencia': 'Con incidencia',
+  'mi_punto.vencido': 'Plazo vencido: vuelve al almacén',
+  'mi_punto.ha_llegado': 'Ha llegado',
+  'mi_punto.entregar': 'Entregar',
+  'mi_punto.entregar_titulo': 'Entregar el paquete {codigo}',
+  'mi_punto.entregar_nombre': 'Nombre y apellidos de quien lo recoge',
+  'mi_punto.entregar_documento': 'DNI o NIE',
+  'mi_punto.entregar_firma': 'Firma de quien lo recoge',
+  'mi_punto.entregar_confirmar': 'Confirmar la entrega',
+  'mi_punto.entregar_falta': 'Faltan el nombre, el documento o la firma.',
+  'mi_punto.entregar_aviso': 'El documento y la firma solo los ve amaSón (provisional, PI-112).',
+  'mi_punto.cancelar': 'Cancelar',
   'puntos_disponibles.titulo': 'Puntos de recogida',
   'puntos_disponibles.subtitulo': 'Comercios cerca de ti donde puedes recoger o dejar tus paquetes.',
   'puntos_disponibles.buscar': 'Código postal o localidad',
@@ -63,7 +92,7 @@ export const TEXTOS_PUNTOS = {
   'puntos_disponibles.entrar': 'Iniciar sesión',
   'puntos_disponibles.panel': 'Mi panel',
   'paquete.ver_puntos': '¿Dónde puedo recoger? Ver los puntos de recogida',
-} as const;
+} as const);
 
 export type ClavePuntos = keyof typeof TEXTOS_PUNTOS;
 export const tp = (k: ClavePuntos, valores: Record<string, string> = {}): string =>

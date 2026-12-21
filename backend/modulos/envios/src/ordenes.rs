@@ -15,6 +15,7 @@ use chrono::{DateTime, NaiveDate, Utc};
 use ident::interfaz;
 use ident::permisos::Sujeto;
 use nucleo::auditoria::Accion;
+use nucleo::orden;
 use nucleo::{ErrorNucleo, Resultado};
 use serde_json::json;
 use sqlx::MySqlConnection;
@@ -36,16 +37,18 @@ use crate::transiciones;
 pub struct Orden {
     pub id: u64,
     pub codigo: String,
-    /// Entrega al comprador o devolución (RF-73, **[PROVISIONAL] PI-112**).
+    /// Entrega al comprador, devolución (RF-73, **[PROVISIONAL] PI-112**) o envío directo de un
+    /// cliente (RF-145).
     pub tipo: TipoOrden,
     /// En una devolución, la orden de entrega de la que sale.
     pub orden_origen_id: Option<u64>,
     /// Motivo que dio el comprador al pedir la devolución.
     pub motivo: Option<String>,
-    /// Pago del envío de vuelta (RF-57): `no_aplica`, `pendiente` o `simulado` (sin cobro real,
-    /// **[PROVISIONAL] PI-112**, RN-03).
+    /// Pago del envío de vuelta (RF-57) o del envío directo (RF-145): `no_aplica`, `pendiente`
+    /// o `simulado` (sin cobro real, **[PROVISIONAL] PI-112**, RN-03).
     pub pago_vuelta: String,
-    pub pedido_id: u64,
+    /// Vacío en un envío directo (RF-145); entonces `pedido_codigo` es su propio número.
+    pub pedido_id: Option<u64>,
     pub pedido_codigo: String,
     pub origen: Origen,
     /// Estados por los que pasa, según el origen (**[PROVISIONAL] PI-120**).
@@ -76,7 +79,7 @@ impl TryFrom<FilaOrden> for Orden {
             pago_vuelta: f.pago_vuelta,
             estado: estado_de_texto(&f.estado)?,
             origen,
-            recorrido: Recorrido::de_origen(origen),
+            recorrido: Recorrido::de_tipo(tipo, origen, f.punto_destino_id.is_some()),
             codigo: f.codigo,
             pedido_id: f.pedido_id,
             pedido_codigo: f.pedido_codigo,
@@ -147,11 +150,14 @@ pub struct FichaOrden {
     /// Estados a los que puede pasar ahora, el paso siguiente primero.
     pub siguientes: Vec<EstadoOrden>,
     pub eventos: Vec<EventoOrden>,
+    /// Cuándo dejó Almacén preparados todos sus paquetes (RF-51, ADR-0023); nulo si falta alguno.
+    pub preparada_en: Option<DateTime<Utc>>,
 }
 
 /// Filtros y página del listado de órdenes.
 #[derive(Debug, Clone)]
 pub struct FiltroOrdenes<'a> {
+    pub orden: Option<&'a str>,
     /// Solo entregas o solo devoluciones.
     pub tipo: Option<TipoOrden>,
     pub estado: Option<EstadoOrden>,
@@ -167,6 +173,7 @@ pub struct FiltroOrdenes<'a> {
 impl Default for FiltroOrdenes<'_> {
     fn default() -> Self {
         Self {
+            orden: None,
             tipo: None,
             estado: None,
             q: None,
@@ -198,8 +205,12 @@ pub(crate) async fn eventos(
     Ok(eventos)
 }
 
-async fn ficha(conexion: &mut MySqlConnection, fila: FilaOrden) -> Resultado<FichaOrden> {
+pub(crate) async fn ficha(
+    conexion: &mut MySqlConnection,
+    fila: FilaOrden,
+) -> Resultado<FichaOrden> {
     let filas = repo::eventos_de_orden(conexion, fila.id).await?;
+    let preparada_en = repo::preparada_en(conexion, fila.id).await?;
     let recogidas = repo::recogidas_de_orden(conexion, fila.id)
         .await?
         .into_iter()
@@ -211,10 +222,11 @@ async fn ficha(conexion: &mut MySqlConnection, fila: FilaOrden) -> Resultado<Fic
         recogidas,
         orden,
         eventos: eventos(conexion, filas).await?,
+        preparada_en,
     })
 }
 
-fn no_encontrada() -> ErrorNucleo {
+pub(crate) fn no_encontrada() -> ErrorNucleo {
     ErrorNucleo::NoEncontrado("orden de envío".into())
 }
 
@@ -226,6 +238,7 @@ impl ServicioEnvios {
         actor: &Sujeto,
         filtro: &FiltroOrdenes<'_>,
     ) -> Resultado<Pagina<Orden>> {
+        let orden = orden::Orden::analizar(filtro.orden, repo::ORDEN_ORDENES)?;
         validar_paginacion(filtro.pagina, filtro.tam)?;
         let q = texto_de_busqueda(filtro.q)?;
         let mut conexion = self.pool.acquire().await?;
@@ -237,6 +250,7 @@ impl ServicioEnvios {
         let (filas, total) = repo::listar_ordenes(
             &mut conexion,
             &FiltroRepo {
+                orden,
                 tipo: filtro.tipo.map(TipoOrden::como_texto),
                 estado: filtro.estado.map(EstadoOrden::como_texto),
                 patron: patron.as_deref(),
@@ -275,13 +289,16 @@ impl ServicioEnvios {
     ///
     /// Errores: 403 sin permiso (apuntado), 422 si el estado no existe o falta la nota de una
     /// incidencia, 404 si la orden no existe y 409 si la transición no está permitida.
+    ///
+    /// Devuelve la ficha y el usuario al que se avisó del cambio (el cliente de un envío
+    /// directo, RF-145), para que quien llama lo anuncie a su campana tras confirmar (RNF-12).
     pub async fn cambiar_estado_orden(
         &self,
         actor: &Sujeto,
         id: u64,
         estado: &str,
         nota: Option<&str>,
-    ) -> Resultado<FichaOrden> {
+    ) -> Resultado<(FichaOrden, Option<u64>)> {
         let mut tx = self.pool.begin().await?;
         let matriz = interfaz::matriz_vigente(&mut tx).await?;
         if !permitido(&matriz, actor, permiso::ORDENES_GESTIONAR) {
@@ -299,13 +316,13 @@ impl ServicioEnvios {
             ErrorNucleo::validacion(
                 "estado",
                 "debe ser recibida, en_preparacion, recogida_pendiente, recogida, en_transito, \
-                 en_reparto, entregada, en_centro, devuelta, incidencia o cancelada",
+                 en_reparto, en_punto, entregada, en_centro, devuelta, incidencia o cancelada",
             )
         })?;
         let fila = repo::orden_por_id(&mut tx, id, true)
             .await?
             .ok_or_else(no_encontrada)?;
-        transiciones::aplicar_cambio(
+        let cambio = transiciones::aplicar_cambio(
             &mut tx,
             &fila,
             destino,
@@ -320,6 +337,6 @@ impl ServicioEnvios {
             .ok_or_else(no_encontrada)?;
         let ficha = ficha(&mut tx, fila).await?;
         tx.commit().await?;
-        Ok(ficha)
+        Ok((ficha, cambio.avisado))
     }
 }

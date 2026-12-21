@@ -296,6 +296,8 @@ CREATE TABLE IF NOT EXISTS docs_carpeta (
     carpeta_padre_id             BIGINT UNSIGNED NULL COMMENT 'Nulo en la raíz.',
     padre_clave                  BIGINT UNSIGNED AS (COALESCE(carpeta_padre_id,0)) PERSISTENT,
     departamento_id              BIGINT UNSIGNED NULL COMMENT 'Departamento propietario (permisos).',
+    zona                         ENUM('clientes','cliente','privada','publica') NULL COMMENT 'Carpeta de las zonas de clientes (RF-150): la raíz, la del cliente y sus partes privada y pública.',
+    cliente_id                   BIGINT UNSIGNED NULL COMMENT 'Ficha de cliente (terceros) de la zona; sin FK porque terceros depende de docs.',
     estado                       ENUM('activa','papelera') NOT NULL DEFAULT 'activa' COMMENT 'Papelera 1 semana (PI-93).',
     en_papelera_desde            DATETIME(3) NULL COMMENT 'Para purgar al cumplir el plazo.',
     creado_en                    DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Alta del registro (UTC).',
@@ -304,6 +306,7 @@ CREATE TABLE IF NOT EXISTS docs_carpeta (
     actualizado_por              BIGINT UNSIGNED NULL COMMENT 'Usuario de la última modificación.',
     PRIMARY KEY (id),
     UNIQUE KEY uk_docs_carpeta_1 (padre_clave, nombre),
+    UNIQUE KEY uk_docs_carpeta_2 (cliente_id, zona),
     CONSTRAINT fk_docs_carpeta_carpeta_padre_id FOREIGN KEY (carpeta_padre_id) REFERENCES docs_carpeta (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT fk_docs_carpeta_departamento_id FOREIGN KEY (departamento_id) REFERENCES ident_departamento (id) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
@@ -406,6 +409,30 @@ CREATE TABLE IF NOT EXISTS notif_notificacion (
     CONSTRAINT ck_notif_notificacion_1 CHECK (usuario_id IS NOT NULL OR destino_externo IS NOT NULL)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='Avisos del propio ERP (PI-77): cambios de estado, cancelaciones en reparto, cambios de ruta, alertas, impagos...';
+
+CREATE TABLE IF NOT EXISTS notif_correo (
+    id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',
+    notificacion_id              BIGINT UNSIGNED NOT NULL COMMENT 'Aviso que se envía también por correo.',
+    destino                      VARCHAR(254) NOT NULL COMMENT 'Dirección del cliente (su nombre de acceso) al encolarlo.',
+    adjunto_nombre               VARCHAR(200) NULL COMMENT 'Nombre del fichero adjunto (la factura en PDF).',
+    adjunto_tipo                 VARCHAR(100) NULL COMMENT 'Tipo MIME del adjunto.',
+    adjunto                      MEDIUMBLOB NULL COMMENT 'Contenido del adjunto, tal como se envió.',
+    estado                       ENUM('pendiente','enviado','error') NOT NULL DEFAULT 'pendiente' COMMENT 'Situación.',
+    intentos                     SMALLINT NOT NULL DEFAULT 0 COMMENT 'Intentos hechos.',
+    proximo_intento              DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Cuándo se vuelve a intentar.',
+    ultimo_error                 VARCHAR(500) NULL COMMENT 'Respuesta del servidor SMTP en el último fallo.',
+    enviado_en                   DATETIME(3) NULL COMMENT 'Cuándo lo aceptó el servidor SMTP.',
+    creado_en                    DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Alta del registro (UTC).',
+    creado_por                   BIGINT UNSIGNED NULL COMMENT 'Usuario que lo creó (sin FK: lo audita nucleo_auditoria).',
+    actualizado_en               DATETIME(3) NULL COMMENT 'Última modificación (UTC).',
+    actualizado_por              BIGINT UNSIGNED NULL COMMENT 'Usuario de la última modificación.',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_notif_correo_notificacion_id (notificacion_id),
+    KEY ix_notif_correo_1 (estado, proximo_intento),
+    CONSTRAINT fk_notif_correo_notificacion_id FOREIGN KEY (notificacion_id) REFERENCES notif_notificacion (id) ON DELETE CASCADE ON UPDATE RESTRICT,
+    CONSTRAINT ck_notif_correo_1 CHECK ((adjunto IS NULL) = (adjunto_nombre IS NULL))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='Cola de envío por correo real de los avisos a clientes dados de alta: confirmación de compra con su factura y cambios de estado del envío. Sale por la cuenta de Gmail del correo con el exterior y se reintenta hasta que sale (RNF-08). Ampliación de PI-86 y RN-20 decidida por el Product Owner el 17 dic 2026.';
 
 -- Módulo terceros: Clientes, proveedores y direcciones
 -- Depende de: ident, docs
@@ -1406,7 +1433,7 @@ CREATE TABLE IF NOT EXISTS envios_evento (
     paquete_id                   BIGINT UNSIGNED NOT NULL,
     estado_codigo                VARCHAR(30) NOT NULL,
     momento                      DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    origen                       ENUM('app_repartidor','panel','punto_recogida','almacen','cinta','sistema') NOT NULL COMMENT 'Cinta transportadora (PI-23).',
+    origen                       ENUM('app_repartidor','panel','punto_recogida','almacen','cinta','sistema','cliente') NOT NULL COMMENT 'Cinta transportadora (PI-23).',
     usuario_id                   BIGINT UNSIGNED NULL,
     almacen_id                   BIGINT UNSIGNED NULL,
     punto_id                     BIGINT UNSIGNED NULL,
@@ -1701,6 +1728,7 @@ CREATE TABLE IF NOT EXISTS reparto_ruta (
     distancia_estimada_m         INT UNSIGNED NULL,
     duracion_estimada_s          INT UNSIGNED NULL,
     inicio_real                  DATETIME(3) NULL,
+    iniciada_desde               ENUM('panel','app_repartidor','sistema') NULL COMMENT 'Quién la inició: si fue el repartidor desde la app, el simulador no registra sus resultados (ADR-0023).',
     fin_real                     DATETIME(3) NULL,
     version                      INT UNSIGNED NOT NULL DEFAULT 1 COMMENT 'Sube con cada cambio (RF-132).',
     creado_en                    DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Alta del registro (UTC).',
@@ -1794,6 +1822,25 @@ CREATE TABLE IF NOT EXISTS reparto_prueba_entrega (
     CONSTRAINT ck_reparto_prueba_entrega_1 CHECK (receptor_es_destinatario OR autorizacion IS NOT NULL)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='DNI y firma del receptor (RN-02, PI-48, PI-51, PI-52). Cifrado por campo; pendiente de validación legal (PI-112).';
+
+CREATE TABLE IF NOT EXISTS reparto_lectura (
+    id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',
+    paquete_id                   BIGINT UNSIGNED NOT NULL,
+    ruta_id                      BIGINT UNSIGNED NOT NULL,
+    parada_id                    BIGINT UNSIGNED NULL,
+    usuario_id                   BIGINT UNSIGNED NOT NULL COMMENT 'Quién leyó el QR.',
+    accion                       ENUM('cargar','entregar','no_entregado','recoger','devolver_almacen') NOT NULL,
+    momento                      DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    observaciones                VARCHAR(255) NULL,
+    PRIMARY KEY (id),
+    KEY ix_reparto_lectura_1 (paquete_id, ruta_id),
+    KEY ix_reparto_lectura_2 (ruta_id),
+    CONSTRAINT fk_reparto_lectura_paquete_id FOREIGN KEY (paquete_id) REFERENCES envios_paquete (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT fk_reparto_lectura_ruta_id FOREIGN KEY (ruta_id) REFERENCES reparto_ruta (id) ON DELETE CASCADE ON UPDATE RESTRICT,
+    CONSTRAINT fk_reparto_lectura_parada_id FOREIGN KEY (parada_id) REFERENCES reparto_parada (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT fk_reparto_lectura_usuario_id FOREIGN KEY (usuario_id) REFERENCES ident_usuario (id) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='Lecturas del QR de los bultos por el repartidor (RF-21, RF-25).';
 
 CREATE TABLE IF NOT EXISTS reparto_posicion (
     vehiculo_id                  BIGINT UNSIGNED NOT NULL,

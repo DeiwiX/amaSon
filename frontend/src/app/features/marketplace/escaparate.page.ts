@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { toApiError } from '../../core/api/api-error';
+import { FotoArticulo } from '../../shared/foto-articulo';
 import { Icon } from '../../shared/icon';
 import { formatImporte } from '../pedidos/pedidos.api';
 import { CarritoService } from './carrito.service';
@@ -17,10 +18,10 @@ const TAM = 24;
  */
 @Component({
   selector: 'app-escaparate-page',
-  imports: [RouterLink, Icon, MarketplaceBarra],
+  imports: [RouterLink, Icon, MarketplaceBarra, FotoArticulo],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './escaparate.page.html',
-  styleUrls: ['./marketplace.css', './escaparate.page.css'],
+  styleUrls: ['../../shared/controles.css', './marketplace.css', './escaparate.page.css'],
 })
 export class EscaparatePage {
   private readonly api = inject(MarketplaceApi);

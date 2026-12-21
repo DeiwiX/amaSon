@@ -75,6 +75,7 @@ export const MOCK_MODULES = [
   { codigo: 'flota', nombre: 'Flota', version: 'simulado' },
   { codigo: 'almacen', nombre: 'Almacén e inventario', version: 'simulado' },
   { codigo: 'facturacion', nombre: 'Facturación y cobros', version: 'simulado' },
+  { codigo: 'compras', nombre: 'Compras a proveedores', version: 'simulado' },
   { codigo: 'puntos', nombre: 'Puntos de recogida', version: 'simulado' },
 ];
 

@@ -60,6 +60,30 @@ pub async fn codigo_zona_usado(
     Ok(n > 0)
 }
 
+/// Primera zona de alta (salvo `salvo`) que ya declara alguno de estos códigos postales, con el
+/// código postal repetido. Bloquea las zonas de alta hasta el final de la transacción, para que
+/// dos altas a la vez no se repartan el mismo código postal (QA-39).
+pub async fn zona_de_alta_con_codigo_postal(
+    conexion: &mut MySqlConnection,
+    codigos: &[String],
+    salvo: Option<u64>,
+) -> Resultado<Option<(String, String)>> {
+    let zonas: Vec<(u64, String, String)> = sqlx::query_as(
+        "SELECT id, codigo, CAST(codigos_postales AS CHAR) FROM reparto_zona \
+         WHERE estado = 'alta' AND id <> ? ORDER BY codigo FOR UPDATE",
+    )
+    .bind(salvo.unwrap_or(0))
+    .fetch_all(conexion)
+    .await?;
+    for (_, codigo, lista) in zonas {
+        let suyos: Vec<String> = serde_json::from_str(&lista).unwrap_or_default();
+        if let Some(cp) = codigos.iter().find(|c| suyos.contains(c)) {
+            return Ok(Some((cp.clone(), codigo)));
+        }
+    }
+    Ok(None)
+}
+
 /// Crea una zona. Devuelve su id.
 pub async fn crear_zona(
     conexion: &mut MySqlConnection,
@@ -299,6 +323,50 @@ pub async fn cambiar_estado_ruta(
     .execute(conexion)
     .await?;
     Ok(())
+}
+
+/// Apunta desde dónde se inició una ruta (`panel`, `app_repartidor` o `sistema`, ADR-0023).
+pub async fn marcar_iniciada_desde(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    origen: &str,
+) -> Resultado<()> {
+    sqlx::query("UPDATE reparto_ruta SET iniciada_desde = ? WHERE id = ?")
+        .bind(origen)
+        .bind(id)
+        .execute(conexion)
+        .await?;
+    Ok(())
+}
+
+/// Ruta en marcha vista por el simulador (ADR-0023).
+#[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
+pub struct FilaRutaSimulable {
+    pub id: u64,
+    pub fecha: NaiveDate,
+    pub vehiculo_id: u64,
+    pub estado: String,
+    pub version: u32,
+    /// Quién la creó; nadie si la planificó el sistema (el simulador), no una persona.
+    pub creado_por: Option<u64>,
+    /// `panel`, `app_repartidor`, `sistema` o nada si no se ha iniciado (o es anterior).
+    pub iniciada_desde: Option<String>,
+}
+
+/// Rutas en curso y planificadas de `hoy`, por id, con lo que necesita el simulador.
+pub async fn rutas_para_simular(
+    conexion: &mut MySqlConnection,
+    hoy: NaiveDate,
+) -> Resultado<Vec<FilaRutaSimulable>> {
+    Ok(sqlx::query_as::<_, FilaRutaSimulable>(
+        "SELECT id, fecha, vehiculo_id, CAST(estado AS CHAR) AS estado, version, \
+         creado_por, CAST(iniciada_desde AS CHAR) AS iniciada_desde \
+         FROM reparto_ruta \
+         WHERE estado = 'en_curso' OR (estado = 'planificada' AND fecha = ?) ORDER BY id",
+    )
+    .bind(hoy)
+    .fetch_all(conexion)
+    .await?)
 }
 
 /// Sube la versión de una ruta y guarda su distancia y duración estimadas (RF-132).
@@ -551,6 +619,90 @@ pub async fn registrar_intento(
     .execute(conexion)
     .await?;
     Ok(r.last_insert_id())
+}
+
+/// Prueba de entrega de un intento (RN-02). El documento va solo enmascarado (PI-112).
+pub(crate) async fn guardar_prueba_entrega(
+    conexion: &mut MySqlConnection,
+    intento_id: u64,
+    prueba: &crate::rutas::PruebaValida,
+    firma_documento_id: u64,
+) -> Resultado<()> {
+    sqlx::query(
+        "INSERT INTO reparto_prueba_entrega (intento_id, receptor_nombre, \
+         receptor_es_destinatario, autorizacion, documento_tipo, documento_cifrado, \
+         documento_metodo, firma_documento_id) VALUES (?, ?, ?, ?, ?, ?, 'manual', ?)",
+    )
+    .bind(intento_id)
+    .bind(&prueba.nombre)
+    .bind(prueba.es_destinatario)
+    .bind(prueba.autorizacion.as_deref())
+    .bind(prueba.tipo)
+    .bind(prueba.enmascarado.as_bytes())
+    .bind(firma_documento_id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+/// Paquetes de una parada con lo que se hace con cada uno: `(paquete, entregar|recoger)`.
+pub async fn paquetes_con_accion(
+    conexion: &mut MySqlConnection,
+    parada_id: u64,
+) -> Resultado<Vec<(u64, String)>> {
+    Ok(sqlx::query_as(
+        "SELECT paquete_id, CAST(accion AS CHAR) FROM reparto_parada_paquete \
+         WHERE parada_id = ? ORDER BY paquete_id",
+    )
+    .bind(parada_id)
+    .fetch_all(conexion)
+    .await?)
+}
+
+/// Lecturas de los bultos de una ruta, de la más antigua a la más reciente:
+/// `(paquete, acción)`.
+pub async fn lecturas_de_ruta(
+    conexion: &mut MySqlConnection,
+    ruta_id: u64,
+) -> Resultado<Vec<(u64, String)>> {
+    Ok(sqlx::query_as(
+        "SELECT paquete_id, CAST(accion AS CHAR) FROM reparto_lectura \
+         WHERE ruta_id = ? ORDER BY id",
+    )
+    .bind(ruta_id)
+    .fetch_all(conexion)
+    .await?)
+}
+
+/// Apunta la lectura del QR de un bulto (RF-21, RF-25).
+pub async fn registrar_lectura(
+    conexion: &mut MySqlConnection,
+    paquete_id: u64,
+    ruta_id: u64,
+    parada_id: Option<u64>,
+    usuario_id: u64,
+    accion: &str,
+    observaciones: Option<&str>,
+) -> Resultado<(u64, DateTime<Utc>)> {
+    let r = sqlx::query(
+        "INSERT INTO reparto_lectura (paquete_id, ruta_id, parada_id, usuario_id, accion, \
+         momento, observaciones) VALUES (?, ?, ?, ?, ?, UTC_TIMESTAMP(3), ?)",
+    )
+    .bind(paquete_id)
+    .bind(ruta_id)
+    .bind(parada_id)
+    .bind(usuario_id)
+    .bind(accion)
+    .bind(observaciones)
+    .execute(&mut *conexion)
+    .await?;
+    let id = r.last_insert_id();
+    let (momento,): (DateTime<Utc>,) =
+        sqlx::query_as("SELECT momento FROM reparto_lectura WHERE id = ?")
+            .bind(id)
+            .fetch_one(conexion)
+            .await?;
+    Ok((id, momento))
 }
 
 /// Último intento de una parada: `(número, resultado)`.

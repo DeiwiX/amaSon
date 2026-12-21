@@ -55,6 +55,10 @@ pub struct ConsultaAuditoria {
     pub departamento: Option<String>,
     /// `ok`, `denegado` o `error`.
     pub resultado: Option<String>,
+    /// Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).
+    /// Admite: `momento`, `modulo`, `accion`, `resultado`.
+    /// Sin él, del más reciente al más antiguo.
+    pub orden: Option<String>,
 }
 
 /// Quién hizo la operación.
@@ -170,11 +174,10 @@ fn instante(campo: &str, texto: &str, dia_entero: bool) -> Result<DateTime<Utc>,
     params(ConsultaAuditoria),
     responses(
         (status = 200, description = "Página de apuntes", body = PaginaAuditoria),
-        (status = 400, description = "Parámetros con formato no válido", body = crate::error::Problema),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso, o departamento fuera de su alcance", body = crate::error::Problema),
         (status = 409, description = "Falta cambiar la contraseña inicial", body = crate::error::Problema),
-        (status = 422, description = "Filtro, página o tamaño no válidos", body = crate::error::Problema)
+        (status = 422, description = "Formato de consulta no válido. Filtro, página o tamaño no válidos u orden no válido", body = crate::error::Problema)
     )
 )]
 pub async fn consultar_auditoria(
@@ -231,6 +234,7 @@ pub async fn consultar_auditoria(
                 entidad_id: consulta.entidad_id.as_deref(),
                 departamento: consulta.departamento.as_deref(),
                 resultado,
+                orden: consulta.orden.as_deref(),
                 pagina: consulta.pagina.unwrap_or(1),
                 tam: consulta.tam.unwrap_or(50),
             },

@@ -5,9 +5,11 @@
 
 mod qa_comun;
 
-use axum::http::{Method, StatusCode};
+use axum::body::{Body, to_bytes};
+use axum::http::{Method, Request, StatusCode, header};
 use qa_comun::{Entorno, preparar};
 use serde_json::{Value, json};
+use tower::ServiceExt;
 
 const NOMBRE: &str = "Prueba API catálogo";
 const IMPUESTO: &str = "PRUEBACAT";
@@ -41,6 +43,34 @@ async fn limpiar(e: &Entorno) {
             .expect("limpieza");
     }
     e.limpiar().await;
+}
+
+/// Petición con un cuerpo binario y cabeceras propias (fotos de artículos).
+async fn crudo(
+    e: &Entorno,
+    metodo: Method,
+    ruta: &str,
+    token: Option<&str>,
+    cabeceras: &[(header::HeaderName, &str)],
+    cuerpo: Vec<u8>,
+) -> (StatusCode, axum::http::HeaderMap, Vec<u8>) {
+    let mut p = Request::builder().method(metodo).uri(ruta);
+    if let Some(t) = token {
+        p = p.header(header::AUTHORIZATION, format!("Bearer {t}"));
+    }
+    for (n, v) in cabeceras {
+        p = p.header(n, *v);
+    }
+    let r = e
+        .app
+        .clone()
+        .oneshot(p.body(Body::from(cuerpo)).expect("petición"))
+        .await
+        .expect("respuesta");
+    let status = r.status();
+    let h = r.headers().clone();
+    let bytes = to_bytes(r.into_body(), 1 << 22).await.expect("cuerpo");
+    (status, h, bytes.to_vec())
 }
 
 fn articulo(nombre: &str, extra: Value) -> Value {
@@ -282,7 +312,7 @@ async fn articulos_proveedores_e_impuestos_por_http() {
             None,
         )
         .await;
-    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
     let r = e
         .pedir(
             Method::GET,
@@ -562,6 +592,108 @@ async fn articulos_proveedores_e_impuestos_por_http() {
         .await;
     assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(r.cuerpo["campo"], "impuesto");
+
+    // --- Foto del artículo [PROPUESTA · RF-142]: pública para verla, permiso para ponerla.
+    let foto = format!("{ficha_taza}/imagen");
+    let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="red"/></svg>"#.to_vec();
+    let (s, _, _) = crudo(&e, Method::GET, &foto, None, &[], vec![]).await;
+    assert_eq!(s, StatusCode::NOT_FOUND, "sin foto todavía");
+    let tipo_svg = [(header::CONTENT_TYPE, "image/svg+xml")];
+    let (s, _, _) = crudo(
+        &e,
+        Method::PUT,
+        &foto,
+        Some(&ventas),
+        &tipo_svg,
+        svg.clone(),
+    )
+    .await;
+    assert_eq!(s, StatusCode::FORBIDDEN, "ventas no pone fotos");
+    let (s, _, _) = crudo(
+        &e,
+        Method::PUT,
+        &foto,
+        Some(&compras),
+        &[(header::CONTENT_TYPE, "text/plain")],
+        svg.clone(),
+    )
+    .await;
+    assert_eq!(s, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+    let (s, _, _) = crudo(
+        &e,
+        Method::PUT,
+        &foto,
+        Some(&compras),
+        &tipo_svg,
+        br#"<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"></svg>"#.to_vec(),
+    )
+    .await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY, "SVG con eventos");
+    let (s, _, cuerpo) = crudo(
+        &e,
+        Method::PUT,
+        &format!("{foto}?texto_alternativo=Taza%20roja"),
+        Some(&compras),
+        &tipo_svg,
+        svg.clone(),
+    )
+    .await;
+    let puesta: Value = serde_json::from_slice(&cuerpo).expect("JSON");
+    assert_eq!(s, StatusCode::OK, "{puesta}");
+    let url = puesta["imagen"].as_str().expect("imagen").to_string();
+    assert!(url.starts_with(&format!("/catalogo/articulos/{taza}/imagen?v=")));
+    let r = e.pedir(Method::GET, &ficha_taza, Some(&ventas), None).await;
+    assert_eq!(r.cuerpo["imagen"], url.as_str());
+    let (s, h, datos) = crudo(&e, Method::GET, &format!("/api/v1{url}"), None, &[], vec![]).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(datos, svg);
+    assert_eq!(
+        h.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()),
+        Some("image/svg+xml")
+    );
+    assert!(
+        h.get(header::CONTENT_SECURITY_POLICY)
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|v| v.contains("sandbox"))
+    );
+    let etag = h
+        .get(header::ETAG)
+        .and_then(|v| v.to_str().ok())
+        .expect("ETag")
+        .to_string();
+    let (s, _, _) = crudo(
+        &e,
+        Method::GET,
+        &foto,
+        None,
+        &[(header::IF_NONE_MATCH, etag.as_str())],
+        vec![],
+    )
+    .await;
+    assert_eq!(s, StatusCode::NOT_MODIFIED);
+    let r = e
+        .pedir(
+            Method::GET,
+            &format!("/api/v1/marketplace/escaparate/{taza}"),
+            None,
+            None,
+        )
+        .await;
+    if r.status == StatusCode::OK {
+        assert_eq!(r.cuerpo["imagen"], url.as_str(), "el escaparate la enseña");
+    }
+    let r = e.pedir(Method::DELETE, &foto, Some(&compras), None).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT, "{}", r.cuerpo);
+    let r = e.pedir(Method::DELETE, &foto, Some(&compras), None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let r = e.pedir(Method::GET, &ficha_taza, Some(&ventas), None).await;
+    assert!(r.cuerpo.get("imagen").is_none());
+    let (s, _, _) = crudo(&e, Method::PUT, &foto, Some(&compras), &tipo_svg, svg).await;
+    assert_eq!(
+        s,
+        StatusCode::OK,
+        "se borra en cascada al eliminar el artículo"
+    );
 
     // --- Baja, reactivación y eliminación definitiva (PI-98, P-08).
     let r = e

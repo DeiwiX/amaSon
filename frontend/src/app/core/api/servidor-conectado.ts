@@ -11,6 +11,8 @@ import { ServidorPropio } from './servidor-propio';
  * (`ServidorPropio`, ADR-0021). Al arrancar se prueban A LA VEZ las direcciones que haya y se
  * queda la que responde a GET /api/v1/salud?bd=no (sin consultar la BD remota, para que su
  * latencia no cuente); si responden varias, gana la primera de esta lista:
+ *   0. en el navegador, la del propio servidor que ha servido la página (ADR-0026): la web que
+ *      se abre en http://<servidor>:8080 habla con ese mismo servidor;
  *   1. la que se haya escrito a mano en la pantalla «Servidor» (/servidor);
  *   2. las del equipo del servidor (su nombre y su IP en la red local), que
  *      `npm run ejecutables` deja en `conexion.local.json` y van dentro de la app;
@@ -44,15 +46,41 @@ const GRACIA_MS = 300;
 export type EstadoServidor = 'buscando' | 'conectado' | 'sin-servidor';
 
 export function leerToken(): string | null {
-  return almacen()?.getItem(CLAVE_TOKEN) ?? null;
+  return almacen()?.getItem(CLAVE_TOKEN) ?? almacenDeLaSesion()?.getItem(CLAVE_TOKEN) ?? null;
 }
 
-export function guardarToken(token: string | null | undefined): void {
-  if (token) almacen()?.setItem(CLAVE_TOKEN, token);
+/**
+ * Guarda el token de la sesión de aplicación. Con «Mantener la sesión iniciada» (RF-152) se queda en
+ * el equipo; sin marcarla, solo mientras la app sigue abierta (sessionStorage): al cerrarla, se olvida.
+ */
+export function guardarToken(token: string | null | undefined, mantener = true): void {
+  if (!token) return;
+  borrarToken();
+  (mantener ? almacen() : almacenDeLaSesion())?.setItem(CLAVE_TOKEN, token);
 }
 
 export function borrarToken(): void {
   almacen()?.removeItem(CLAVE_TOKEN);
+  almacenDeLaSesion()?.removeItem(CLAVE_TOKEN);
+}
+
+const CLAVE_EQUIPO = 'amason.equipo';
+
+/**
+ * Identificador al azar de este equipo (o navegador), guardado en él para siempre. Va al servidor al
+ * entrar: quien vuelve desde el mismo equipo sustituye su sesión anterior en lugar de quedarse fuera
+ * por la regla de una persona por cuenta (RF-151, RF-152). No identifica a la persona ni al equipo
+ * fuera de amaSón.
+ */
+export function idEquipo(): string | undefined {
+  const a = almacen();
+  if (!a) return undefined;
+  let id = a.getItem(CLAVE_EQUIPO);
+  if (!id) {
+    id = globalThis.crypto?.randomUUID?.() ?? Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
+    a.setItem(CLAVE_EQUIPO, id);
+  }
+  return id;
 }
 
 /** Quita espacios y barras finales, y la ruta de la API si se ha pegado entera. Null si no es http(s). */
@@ -123,6 +151,7 @@ export class ServidorConectado {
     // En el equipo servidor, la app arranca antes el servidor que lleva dentro (ADR-0021).
     await this.propio.arrancar();
     const candidatas: (string | null)[] = [
+      origenDeLaPagina(),
       this.manual(),
       ...(await this.delFichero()),
       almacen()?.getItem(CLAVE_ULTIMO) ?? null,
@@ -180,6 +209,17 @@ export class ServidorConectado {
       return [];
     }
   }
+}
+
+/**
+ * Origen de la página si la ha servido un servidor por http(s) (la web publicada en el servidor,
+ * ADR-0026). Null en las apps de Tauri, cuyo origen es el de la propia app.
+ */
+export function origenDeLaPagina(): string | null {
+  if ((globalThis as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__) return null;
+  const origen = (globalThis as { location?: { origin?: string; protocol?: string } }).location;
+  if (!origen?.origin || !/^https?:$/.test(origen.protocol ?? '')) return null;
+  return normalizarDireccion(origen.origin);
 }
 
 /** IP propias del aparato (orden nativa de Tauri). Vacío en la web o si falla. */
@@ -279,6 +319,14 @@ function origenDe(baseUrl: string): string {
 function almacen(): Storage | null {
   try {
     return globalThis.localStorage ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function almacenDeLaSesion(): Storage | null {
+  try {
+    return globalThis.sessionStorage ?? null;
   } catch {
     return null;
   }

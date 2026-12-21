@@ -26,6 +26,8 @@ capitulos:
     carpeta: 07-documentos
     fichas:
       - { id: documentos.gestion, fichero: gestion-documental.md, titulo: "Guardar, ver, editar, buscar y recuperar documentos", estado: borrador }
+      - { id: documentos.privilegios, fichero: privilegios.md, titulo: "Dar privilegios en una carpeta", estado: borrador }
+      - { id: documentos.zonas-clientes, fichero: zonas-de-clientes.md, titulo: "Documentos de cada cliente («Mis documentos»)", estado: borrador }
       - { id: documentos.sftp, fichero: sftp.md, titulo: "Subir y bajar documentos con un programa de SFTP", estado: provisional }
   - id: usuarios
     titulo: Usuarios y roles
@@ -47,12 +49,18 @@ capitulos:
     fichas:
       - { id: marketplace.comprar, fichero: comprar.md, titulo: "Comprar en el Marketplace", estado: provisional }
       - { id: marketplace.devolver, fichero: devolver.md, titulo: "Devolver una compra del Marketplace", estado: provisional }
+      - { id: marketplace.cancelar, fichero: cancelar.md, titulo: "Cancelar un pedido", estado: borrador }
+      - { id: marketplace.solicitar-alta, fichero: solicitar-alta.md, titulo: "Solicitar el alta como cliente", estado: borrador }
+      - { id: marketplace.enviar-paquete, fichero: enviar-paquete.md, titulo: "Enviar un paquete sin comprar en el Marketplace", estado: provisional }
+      - { id: marketplace.vender-productos, fichero: vender-productos.md, titulo: "Vender tus productos en el Marketplace", estado: provisional }
+      - { id: marketplace.publicar-productos, fichero: publicar-productos.md, titulo: "Revisar y publicar los productos de los clientes", estado: provisional }
   - id: logistica
     titulo: Logística
     carpeta: 10-logistica
     fichas:
       - { id: logistica.ordenes-de-envio, fichero: ordenes-de-envio.md, titulo: "Gestionar las órdenes de envío del Marketplace", estado: provisional }
       - { id: logistica.articulos-del-vendedor, fichero: articulos-del-vendedor.md, titulo: "Marcar qué artículos tiene el vendedor", estado: provisional }
+      - { id: logistica.trafico, fichero: trafico.md, titulo: "Encender y apagar el simulador del reparto", estado: borrador }
   - id: rrhh
     titulo: Recursos humanos
     carpeta: 11-rrhh
@@ -79,6 +87,17 @@ capitulos:
       - { id: almacen.existencias, fichero: existencias-y-movimientos.md, titulo: "Consultar existencias y registrar movimientos de almacén", estado: borrador }
       - { id: almacen.alertas, fichero: alertas-de-existencias.md, titulo: "Atender las alertas de existencias bajas y cambiar el mínimo", estado: borrador }
       - { id: almacen.almacenes, fichero: almacenes-y-ubicaciones.md, titulo: "Dar de alta almacenes y organizar sus ubicaciones", estado: borrador }
+  - id: compras
+    titulo: Compras a proveedores
+    carpeta: 16-compras
+    fichas:
+      - { id: compras.pedidos, fichero: pedidos-de-compra.md, titulo: "Pedir mercancía a un proveedor y registrar lo que llega", estado: provisional }
+      - { id: compras.facturas, fichero: facturas-de-proveedor.md, titulo: "Registrar facturas de proveedor y sus pagos", estado: provisional }
+  - id: catalogo
+    titulo: Catálogo de artículos
+    carpeta: 17-catalogo
+    fichas:
+      - { id: catalogo.articulos, fichero: articulos.md, titulo: "Buscar artículos, darlos de alta y cambiar su precio", estado: borrador }
   - id: puntos
     titulo: Puntos de recogida
     carpeta: 15-puntos

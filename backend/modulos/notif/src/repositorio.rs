@@ -8,9 +8,29 @@
 
 use chrono::{DateTime, Utc};
 use nucleo::Resultado;
+use nucleo::orden::{CampoOrden, Orden};
 use sqlx::{MySqlConnection, QueryBuilder};
 
-use crate::dominio::{AvisoValido, Canal};
+use crate::dominio::{AdjuntoValido, AvisoValido, Canal};
+
+pub(crate) const ORDEN_AVISOS: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "creado_en",
+        columna: "creado_en",
+    },
+    CampoOrden {
+        nombre: "prioridad",
+        columna: "prioridad",
+    },
+    CampoOrden {
+        nombre: "titulo",
+        columna: "titulo",
+    },
+    CampoOrden {
+        nombre: "leido_en",
+        columna: "leido_en",
+    },
+];
 
 /// Columnas de un aviso, en el orden de [`FilaAviso`].
 const COLUMNAS: &str = "id, usuario_id, destino_externo, CAST(canal AS CHAR) AS canal, evento, \
@@ -83,9 +103,120 @@ pub async fn insertar(
     Ok(ids)
 }
 
+/// Deja un aviso en la cola de correo real ([`crate::correo`]).
+pub async fn encolar_correo(
+    conexion: &mut MySqlConnection,
+    notificacion_id: u64,
+    destino: &str,
+    adjunto: Option<&AdjuntoValido>,
+) -> Resultado<u64> {
+    let r = sqlx::query(
+        "INSERT INTO notif_correo (notificacion_id, destino, adjunto_nombre, adjunto_tipo, \
+         adjunto) VALUES (?, ?, ?, ?, ?)",
+    )
+    .bind(notificacion_id)
+    .bind(destino)
+    .bind(adjunto.map(|a| a.nombre.as_str()))
+    .bind(adjunto.map(|a| a.tipo.as_str()))
+    .bind(adjunto.map(|a| a.datos.as_slice()))
+    .execute(conexion)
+    .await?;
+    Ok(r.last_insert_id())
+}
+
+/// Un correo de la cola con el aviso que lleva.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaCorreo {
+    pub id: u64,
+    pub notificacion_id: u64,
+    pub destino: String,
+    pub adjunto_nombre: Option<String>,
+    pub adjunto_tipo: Option<String>,
+    pub adjunto: Option<Vec<u8>>,
+    pub intentos: i16,
+    pub titulo: String,
+    pub cuerpo: Option<String>,
+    pub creado_en: DateTime<Utc>,
+}
+
+/// El siguiente correo pendiente al que le toca intentarlo, bloqueado hasta el final de la
+/// transacción para que dos servidores no lo envíen a la vez.
+pub async fn siguiente_correo(
+    conexion: &mut MySqlConnection,
+    ahora: DateTime<Utc>,
+) -> Resultado<Option<FilaCorreo>> {
+    Ok(sqlx::query_as(
+        "SELECT c.id, c.notificacion_id, c.destino, c.adjunto_nombre, c.adjunto_tipo, \
+         c.adjunto, c.intentos, n.titulo, n.cuerpo, c.creado_en \
+         FROM notif_correo c JOIN notif_notificacion n ON n.id = c.notificacion_id \
+         WHERE c.estado = 'pendiente' AND c.proximo_intento <= ? \
+         ORDER BY c.proximo_intento, c.id LIMIT 1 FOR UPDATE SKIP LOCKED",
+    )
+    .bind(ahora)
+    .fetch_optional(conexion)
+    .await?)
+}
+
+/// Apunta que el servidor SMTP ha aceptado el correo.
+pub async fn correo_enviado(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    momento: DateTime<Utc>,
+) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE notif_correo SET estado = 'enviado', intentos = intentos + 1, \
+         enviado_en = ?, ultimo_error = NULL, actualizado_en = ? WHERE id = ?",
+    )
+    .bind(momento)
+    .bind(momento)
+    .bind(id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+/// Apunta un intento fallido: se vuelve a intentar en `proximo` o, si es `definitivo`, se da por
+/// fallido (queda guardado con su error, RNF-08).
+pub async fn correo_fallido(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    error: &str,
+    definitivo: bool,
+    proximo: DateTime<Utc>,
+    momento: DateTime<Utc>,
+) -> Resultado<()> {
+    let error: String = error.chars().take(500).collect();
+    sqlx::query(
+        "UPDATE notif_correo SET estado = ?, intentos = intentos + 1, ultimo_error = ?, \
+         proximo_intento = ?, actualizado_en = ? WHERE id = ?",
+    )
+    .bind(if definitivo { "error" } else { "pendiente" })
+    .bind(error)
+    .bind(proximo)
+    .bind(momento)
+    .bind(id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+/// Estado del envío por correo de un aviso: `pendiente`, `enviado` o `error`.
+pub async fn estado_correo(
+    conexion: &mut MySqlConnection,
+    notificacion_id: u64,
+) -> Resultado<Option<String>> {
+    let fila: Option<(String,)> =
+        sqlx::query_as("SELECT CAST(estado AS CHAR) FROM notif_correo WHERE notificacion_id = ?")
+            .bind(notificacion_id)
+            .fetch_optional(conexion)
+            .await?;
+    Ok(fila.map(|f| f.0))
+}
+
 /// Filtros de los avisos de un usuario.
 #[derive(Debug, Clone, Default)]
 pub struct FiltroAvisos<'a> {
+    pub orden: Orden,
     pub solo_no_leidos: bool,
     pub solo_sin_confirmar: bool,
     pub prioridad: Option<&'a str>,
@@ -132,7 +263,10 @@ pub async fn avisos_de_usuario(
 
     let mut consulta = QueryBuilder::new(format!("SELECT {COLUMNAS} FROM notif_notificacion"));
     filtrar(&mut consulta, usuario_id, filtro);
-    consulta.push(" ORDER BY creado_en DESC, id DESC LIMIT ");
+    consulta
+        .push(" ORDER BY ")
+        .push(filtro.orden.sql("creado_en DESC, id DESC"))
+        .push(" LIMIT ");
     consulta.push_bind(tam);
     consulta.push(" OFFSET ");
     consulta.push_bind(u64::from(pagina - 1) * u64::from(tam));

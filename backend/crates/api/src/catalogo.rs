@@ -4,13 +4,14 @@
 //! [`catalogo::articulos`], [`catalogo::proveedores`] y [`catalogo::impuestos`]; aquí solo se
 //! valida el formato y se traduce el resultado.
 
+use axum::body::Bytes;
 use axum::extract::{Path, State};
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, patch, post};
 use axum::{Json, Router};
 use catalogo::articulos::{
-    Articulo, CambiosArticulo, FiltroListado, NuevoArticulo, ResumenArticulo,
+    Articulo, CambiosArticulo, FiltroExistencias, FiltroListado, NuevoArticulo, ResumenArticulo,
 };
 use catalogo::dominio::EstadoFicha;
 use catalogo::impuestos::{CambiosTipoImpuesto, NuevoTipoImpuesto, TipoImpuesto};
@@ -20,10 +21,11 @@ use catalogo::proveedores::{
 use catalogo::servicio::ServicioCatalogo;
 use chrono::NaiveDate;
 use nucleo::ErrorNucleo;
+use nucleo::contenidos::DatosImagen;
 use serde::{Deserialize, Deserializer, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
-use crate::error::ErrorApi;
+use crate::error::{ErrorApi, problema};
 use crate::estado::EstadoApp;
 use crate::ident::{Consulta, Cuerpo, RespuestaCreado, SesionActual};
 
@@ -36,6 +38,12 @@ pub fn rutas() -> Router<EstadoApp> {
             get(consultar_articulo)
                 .patch(modificar_articulo)
                 .delete(dar_de_baja_articulo),
+        )
+        .route(
+            "/articulos/{id}/imagen",
+            get(obtener_imagen_de_articulo)
+                .put(poner_imagen_de_articulo)
+                .delete(quitar_imagen_de_articulo),
         )
         .route("/articulos/{id}/reactivar", post(reactivar_articulo))
         .route("/articulos/{id}/eliminar", post(eliminar_articulo))
@@ -53,6 +61,12 @@ pub fn rutas() -> Router<EstadoApp> {
 
 fn servicio(estado: &EstadoApp) -> ServicioCatalogo {
     ServicioCatalogo::new(estado.pool.clone())
+}
+
+/// URL de la foto de un artículo, relativa a `/api/v1`, con los 16 primeros caracteres de su
+/// huella para que la aplicación no use una copia antigua [PROPUESTA · RF-142].
+pub(crate) fn url_imagen(articulo_id: u64, huella: Option<&str>) -> Option<String> {
+    huella.map(|v| format!("/catalogo/articulos/{articulo_id}/imagen?v={v}"))
 }
 
 /// Un identificador que no es un número no puede existir: 404, no 400.
@@ -128,6 +142,13 @@ pub struct ConsultaArticulos {
     pub gestiona_stock: Option<bool>,
     /// Solo los de este origen: `almacen_propio` o `vendedor`. [PROVISIONAL · PI-120]
     pub origen_stock: Option<String>,
+    /// `true`: solo los que tienen unidades libres en algún almacén de alta; `false`: solo los
+    /// que no tienen ninguna (RF-114). Las unidades las da el módulo `almacen`.
+    pub con_existencias: Option<bool>,
+    /// Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).
+    /// Admite: `codigo`, `nombre`, `fabricante`, `precio_venta`, `estado`, `impuesto`.
+    /// Sin él, por nombre.
+    pub orden: Option<String>,
 }
 
 /// Datos para dar de alta un artículo.
@@ -231,6 +252,10 @@ pub struct ArticuloListado {
     pub origen_stock: String,
     /// `alta` o `baja`.
     pub estado: String,
+    /// URL de su foto, relativa a `/api/v1`, si tiene; cambia cuando cambia la foto.
+    /// [PROPUESTA · RF-142]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub imagen: Option<String>,
 }
 
 impl From<ResumenArticulo> for ArticuloListado {
@@ -248,6 +273,7 @@ impl From<ResumenArticulo> for ArticuloListado {
             impuesto: a.impuesto,
             porcentaje_impuesto: a.porcentaje_impuesto,
             gestiona_stock: a.gestiona_stock,
+            imagen: url_imagen(a.id, a.imagen_huella.as_deref()),
             origen_stock: a.origen_stock,
             estado: a.estado,
         }
@@ -276,8 +302,10 @@ pub struct ProveedorDeArticuloApi {
     pub estado_proveedor: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub referencia_proveedor: Option<String>,
-    /// Precio de compra sin impuestos.
-    pub precio_compra: ImporteApi,
+    /// Precio de compra sin impuestos. Solo con `catalogo.articulos_modificar` (RNF-05); si no,
+    /// no viene.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub precio_compra: Option<ImporteApi>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub plazo_entrega_dias: Option<u16>,
     /// Proveedor al que se compra (PI-99).
@@ -292,10 +320,10 @@ impl From<ProveedorDeArticulo> for ProveedorDeArticuloApi {
             razon_social: p.razon_social,
             estado_proveedor: p.estado_proveedor,
             referencia_proveedor: p.referencia_proveedor,
-            precio_compra: ImporteApi {
-                centimos: p.precio_compra_cent,
+            precio_compra: p.precio_compra_cent.map(|centimos| ImporteApi {
+                centimos,
                 moneda: p.moneda,
-            },
+            }),
             plazo_entrega_dias: p.plazo_entrega_dias,
             preferente: p.preferente,
         }
@@ -344,6 +372,10 @@ pub struct ArticuloFicha {
     pub motivo_baja: Option<String>,
     /// Primero el preferente.
     pub proveedores: Vec<ProveedorDeArticuloApi>,
+    /// URL de su foto, relativa a `/api/v1`, si tiene; cambia cuando cambia la foto.
+    /// [PROPUESTA · RF-142]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub imagen: Option<String>,
 }
 
 impl From<Articulo> for ArticuloFicha {
@@ -372,6 +404,7 @@ impl From<Articulo> for ArticuloFicha {
             fecha_alta: a.fecha_alta.to_string(),
             fecha_baja: a.fecha_baja.map(|f| f.to_string()),
             motivo_baja: a.motivo_baja,
+            imagen: url_imagen(a.id, a.imagen_huella.as_deref()),
             proveedores: a.proveedores.into_iter().map(Into::into).collect(),
         }
     }
@@ -492,12 +525,11 @@ pub struct PeticionModificarImpuesto {
     security(("sesion_cookie" = []), ("token_bearer" = [])),
     params(ConsultaArticulos),
     responses(
-        (status = 200, description = "Página de artículos, ordenados por nombre", body = PaginaArticulos),
-        (status = 400, description = "Parámetros con formato no válido", body = crate::error::Problema),
+        (status = 200, description = "Página de artículos, por defecto ordenados por nombre", body = PaginaArticulos),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 409, description = "Falta cambiar la contraseña inicial", body = crate::error::Problema),
-        (status = 422, description = "Página, tamaño o filtro fuera de rango", body = crate::error::Problema)
+        (status = 422, description = "Formato de consulta no válido. Página, tamaño o filtro fuera de rango u orden no válido", body = crate::error::Problema)
     )
 )]
 pub async fn listar_articulos(
@@ -506,6 +538,15 @@ pub async fn listar_articulos(
     Consulta(consulta): Consulta<ConsultaArticulos>,
 ) -> Result<Json<PaginaArticulos>, ErrorApi> {
     actual.exigir_contrasena_cambiada()?;
+    // RF-114 (QA-20): las unidades las guarda `almacen`; se le piden aquí y el catálogo filtra
+    // con esa lista, sin leer tablas de otro módulo.
+    let con_unidades = match consulta.con_existencias {
+        Some(_) => {
+            let mut conexion = estado.pool.acquire().await.map_err(ErrorNucleo::from)?;
+            almacen::interfaz::articulos_con_existencias(&mut conexion).await?
+        }
+        None => Vec::new(),
+    };
     let pagina = servicio(&estado)
         .listar_articulos(
             &actual.sesion.sujeto,
@@ -519,6 +560,11 @@ pub async fn listar_articulos(
                 precio_hasta: consulta.precio_hasta,
                 gestiona_stock: consulta.gestiona_stock,
                 origen_stock: consulta.origen_stock.as_deref(),
+                existencias: consulta.con_existencias.map(|con| FiltroExistencias {
+                    con,
+                    articulos_con_unidades: &con_unidades,
+                }),
+                orden: consulta.orden.as_deref(),
                 pagina: consulta.pagina.unwrap_or(1),
                 tam: consulta.tam.unwrap_or(50),
             },
@@ -899,7 +945,7 @@ pub async fn quitar_proveedor_de_articulo(
     params(ConsultaImpuestos),
     responses(
         (status = 200, description = "Tipos de impuesto, del porcentaje mayor al menor", body = [TipoImpuestoApi]),
-        (status = 400, description = "Parámetros con formato no válido", body = crate::error::Problema),
+        (status = 422, description = "Parámetros con formato no válido", body = crate::error::Problema),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema)
     )
@@ -988,6 +1034,140 @@ pub async fn modificar_impuesto(
                 vigente_hasta: peticion.vigente_hasta,
             },
         )
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Fotos de artículos [PROPUESTA · RF-142]
+// ---------------------------------------------------------------------------------------------
+
+/// Texto alternativo de la foto que se sube.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ConsultaImagenArticulo {
+    /// Descripción para lectores de pantalla (hasta 255 caracteres). Sin ella, el nombre del
+    /// artículo.
+    pub texto_alternativo: Option<String>,
+}
+
+/// Foto recién puesta.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ImagenArticuloPuesta {
+    /// URL de la foto, relativa a `/api/v1`.
+    #[schema(example = "/catalogo/articulos/12/imagen?v=3f2a9c0d1b4e5f60")]
+    pub imagen: String,
+}
+
+/// Foto de un artículo (pública, como el escaparate del Marketplace) [PROPUESTA · RF-142].
+///
+/// Responde con `ETag` y admite `If-None-Match` (304). Se puede guardar en caché un año: la URL
+/// lleva `?v=` con la huella, que cambia cuando cambia la foto.
+#[utoipa::path(
+    get,
+    path = "/api/v1/catalogo/articulos/{id}/imagen",
+    tag = "catalogo",
+    params(("id" = String, Path, description = "Identificador del artículo")),
+    responses(
+        (status = 200, description = "La foto", content_type = "image/*", body = Vec<u8>),
+        (status = 304, description = "El cliente ya la tiene"),
+        (status = 404, description = "El artículo no existe o no tiene foto", body = crate::error::Problema)
+    )
+)]
+pub async fn obtener_imagen_de_articulo(
+    State(estado): State<EstadoApp>,
+    Path(id): Path<String>,
+    cabeceras: HeaderMap,
+) -> Result<Response, ErrorApi> {
+    let imagen = servicio(&estado)
+        .imagen_de_articulo(id_de(&id, "artículo")?)
+        .await?;
+    Ok(crate::contenidos::responder_imagen(
+        &cabeceras,
+        DatosImagen {
+            tipo_mime: imagen.tipo_mime,
+            huella: imagen.huella,
+            datos: imagen.datos,
+        },
+        "public, max-age=31536000, immutable",
+    ))
+}
+
+/// Pone o sustituye la foto de un artículo (permiso `catalogo.articulos_modificar`)
+/// [PROPUESTA · RF-142].
+///
+/// El cuerpo es el fichero tal cual, con `Content-Type` `image/png`, `image/jpeg`, `image/webp`
+/// o `image/svg+xml`. El formato se comprueba por el contenido; el máximo lo marca el parámetro
+/// `contenidos.imagen_max_bytes` (2 MB). Los SVG con guiones o eventos se rechazan.
+#[utoipa::path(
+    put,
+    path = "/api/v1/catalogo/articulos/{id}/imagen",
+    tag = "catalogo",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("id" = String, Path, description = "Identificador del artículo"), ConsultaImagenArticulo),
+    request_body(content = Vec<u8>, content_type = "image/*", description = "El fichero de la foto"),
+    responses(
+        (status = 200, description = "Foto puesta", body = ImagenArticuloPuesta),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "El artículo no existe", body = crate::error::Problema),
+        (status = 413, description = "Supera el límite de la petición (10 MB)", body = crate::error::Problema),
+        (status = 415, description = "Content-Type no admitido", body = crate::error::Problema),
+        (status = 422, description = "No es una imagen válida o pesa más del máximo", body = crate::error::Problema)
+    )
+)]
+pub async fn poner_imagen_de_articulo(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(id): Path<String>,
+    Consulta(consulta): Consulta<ConsultaImagenArticulo>,
+    cabeceras: HeaderMap,
+    cuerpo: Bytes,
+) -> Result<Response, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let articulo_id = id_de(&id, "artículo")?;
+    if !crate::contenidos::tipo_de_imagen_admitido(&cabeceras) {
+        return Ok(problema(
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            "tipo_no_admitido",
+            "Envía el fichero con Content-Type image/png, image/jpeg, image/webp o image/svg+xml",
+            None,
+        ));
+    }
+    let huella = servicio(&estado)
+        .poner_imagen_de_articulo(
+            &actual.sesion.sujeto,
+            articulo_id,
+            &cuerpo,
+            consulta.texto_alternativo.as_deref(),
+        )
+        .await?;
+    let imagen = url_imagen(articulo_id, Some(&huella)).unwrap_or_default();
+    Ok(Json(ImagenArticuloPuesta { imagen }).into_response())
+}
+
+/// Quita la foto de un artículo (permiso `catalogo.articulos_modificar`) [PROPUESTA · RF-142].
+#[utoipa::path(
+    delete,
+    path = "/api/v1/catalogo/articulos/{id}/imagen",
+    tag = "catalogo",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("id" = String, Path, description = "Identificador del artículo")),
+    responses(
+        (status = 204, description = "Foto quitada"),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "El artículo no existe o no tiene foto", body = crate::error::Problema)
+    )
+)]
+pub async fn quitar_imagen_de_articulo(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(id): Path<String>,
+) -> Result<StatusCode, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    servicio(&estado)
+        .quitar_imagen_de_articulo(&actual.sesion.sujeto, id_de(&id, "artículo")?)
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }

@@ -1,8 +1,11 @@
+import { conContenidos } from '../../core/contenidos/contenidos';
+
 /**
  * Textos de la pantalla de configuración, con claves `pantalla.elemento` (RF-139, RN-27, ADR-0012).
- * [PROVISIONAL · RF-139] Están aquí hasta que el frontend lea /contenidos.
+ * Copia de respaldo en castellano (RN-27). Los textos vigentes llegan de
+ * `/contenidos` y se editan desde la aplicación (RF-140).
  */
-export const TEXTOS_CONFIGURACION = {
+export const TEXTOS_CONFIGURACION = conContenidos({
   'configuracion.titulo': 'Configuración',
   'configuracion.subtitulo': 'Parámetros del sistema. Solo el superadministrador puede cambiarlos y cada cambio queda en la auditoría.',
   'configuracion.buscar': 'Buscar',
@@ -20,13 +23,14 @@ export const TEXTOS_CONFIGURACION = {
   'configuracion.bloqueado_pi113': 'La primera versión va en español y en euros. Se podrá cambiar cuando se decida qué idiomas y monedas habrá (PI-113).',
   'configuracion.nota_devolucion': 'Por ley, al consumidor no se le pueden dar menos de 14 días para desistir. Pendiente de asesor legal (PI-112).',
   'configuracion.nota_auditoria': 'Acordado: un año (365 días) (PI-94, RNF-13).',
-} as const;
+} as const);
 
 export type ClaveConfiguracion = keyof typeof TEXTOS_CONFIGURACION;
 
 /** Título de cada grupo por el prefijo de la clave; un prefijo que no esté aquí se enseña tal cual. */
 export const GRUPOS_CONFIGURACION: Record<string, string> = {
   moneda: 'General',
+  ident: 'Acceso',
   contenidos: 'Textos e imágenes',
   auditoria: 'Auditoría',
   docs: 'Documentos',

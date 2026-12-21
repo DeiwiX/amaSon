@@ -50,6 +50,8 @@ function isApiRequest(req: HttpRequest<unknown>, baseUrl: string): boolean {
 function isSessionOrPublic(req: HttpRequest<unknown>, baseUrl: string): boolean {
   const path = req.url.slice(baseUrl.replace(/\/+$/, '').length).split('?')[0];
   return (
+    path === '/contenidos' ||
+    path === '/contenidos/fallos' ||
     SESSION_PATHS.some((p) => path === p || path.startsWith(`${p}/`)) ||
     PUBLIC_PATH_PREFIXES.some((p) => path.startsWith(p))
   );

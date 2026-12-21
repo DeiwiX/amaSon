@@ -11,6 +11,7 @@
 use ident::interfaz as ident_if;
 use nucleo::Resultado;
 use nucleo::auditoria::{self, Accion, Apunte};
+use nucleo::orden::Orden;
 use serde_json::json;
 use sqlx::MySqlConnection;
 
@@ -129,6 +130,11 @@ pub async fn crear_pedido_marketplace(
     })
 }
 
+/// Valida el orden antes de abrir la consulta paginada.
+pub fn orden_compras(texto: Option<&str>) -> Resultado<Orden> {
+    Orden::analizar(texto, repo::ORDEN_MIS_COMPRAS)
+}
+
 /// Página de pedidos de un cliente, del más reciente al más antiguo, y el total que cumple el
 /// filtro. Con `canal`, solo los de ese canal (el Marketplace pide los suyos).
 pub async fn pedidos_de_cliente(
@@ -137,11 +143,13 @@ pub async fn pedidos_de_cliente(
     canal: Option<Canal>,
     limite: u32,
     desplazamiento: u64,
+    orden: Orden,
 ) -> Resultado<(Vec<ResumenPedido>, u64)> {
     let clientes = [cliente_id];
     let (filas, total) = repo::listar_pedidos(
         conexion,
         &FiltroPedidos {
+            orden,
             canal: canal.map(Canal::como_texto),
             clientes: Some(&clientes),
             limite,
@@ -182,6 +190,56 @@ pub async fn pedido(
         }))
 }
 
+/// Pone el pedido en el estado que corresponde al de su orden de envío de entrega (PI-12,
+/// ADR-0023): así «Mis pedidos», la gestión de pedidos y la ficha muestran por dónde va, sin
+/// que nadie lo cambie a mano. Lo llama el Marketplace al recibir el aviso firmado de Logística
+/// (`orden.estado_cambiado`, ADR-0018) y al arrancar, para poner al día lo que se quedó atrás.
+///
+/// No toca un pedido cancelado ni uno ya recibido (la cancelación comercial manda y lo recibido
+/// no vuelve atrás) ni lo deja igual si ya estaba en ese estado. Devuelve `true` si lo cambia, y
+/// deja el apunte en la auditoría como cambio del sistema, sin usuario (RF-106).
+pub async fn seguir_envio(
+    conexion: &mut MySqlConnection,
+    pedido_id: u64,
+    estado_envio: &str,
+    orden_codigo: &str,
+) -> Resultado<bool> {
+    let Some(destino) = dominio::EstadoPedido::desde_estado_envio(estado_envio) else {
+        return Ok(false);
+    };
+    let Some(actual) = repo::pedido_por_id(conexion, pedido_id, true).await? else {
+        return Ok(false);
+    };
+    let terminado = matches!(
+        dominio::EstadoPedido::desde_texto(&actual.estado),
+        Some(dominio::EstadoPedido::Recibido | dominio::EstadoPedido::Cancelado)
+    );
+    if terminado || actual.estado == destino.como_texto() {
+        return Ok(false);
+    }
+    repo::cambiar_estado(conexion, pedido_id, destino.como_texto(), None).await?;
+    let departamento = ident_if::id_de_departamento(conexion, DEPARTAMENTO_PEDIDOS).await?;
+    auditoria::registrar(
+        conexion,
+        &Apunte::new(CODIGO, Accion::Modificacion, ENTIDAD)
+            .con_entidad_id(pedido_id)
+            .con_departamento(departamento)
+            .con_antes(json!({ "estado": actual.estado }))
+            .con_despues(json!({
+                "estado": destino.como_texto(),
+                "envio": { "orden_codigo": orden_codigo, "estado": estado_envio },
+            })),
+    )
+    .await?;
+    Ok(true)
+}
+
+/// Pedidos de un canal que aún no han terminado (ni recibidos ni cancelados), con su estado.
+/// El Marketplace los repasa al arrancar para ponerlos al día con su envío ([`seguir_envio`]).
+pub async fn pedidos_abiertos(conexion: &mut MySqlConnection, canal: Canal) -> Resultado<Vec<u64>> {
+    repo::abiertos_de_canal(conexion, canal.como_texto()).await
+}
+
 /// Línea de pedido tal como la necesita `facturacion`: lo pedido y la copia del precio y del
 /// impuesto (RN-22).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -196,6 +254,20 @@ pub struct LineaParaFacturar {
     pub descuento_centesimas: i64,
     /// Porcentaje del impuesto en centésimas (21 % → 2100).
     pub porcentaje_centesimas: i64,
+}
+
+impl LineaParaFacturar {
+    /// Base de la línea sin impuestos, con el descuento aplicado y redondeada al céntimo (RF-18).
+    /// Compras la usa para el margen venta − compra (PI-99).
+    pub fn base_cent(&self) -> i64 {
+        crate::dominio::importes_linea(
+            self.cantidad,
+            self.precio_unitario_cent,
+            self.descuento_centesimas,
+            self.porcentaje_centesimas,
+        )
+        .base
+    }
 }
 
 impl From<repo::FilaLinea> for LineaParaFacturar {
@@ -274,4 +346,36 @@ pub async fn codigos_de_pedidos(
         }
     }
     Ok(codigos)
+}
+
+/// Línea de un pedido de venta que aún hay que servir.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LineaPendiente {
+    pub pedido_id: u64,
+    /// `PED-2026-000123`.
+    pub codigo: String,
+    pub creado_en: chrono::DateTime<chrono::Utc>,
+    pub articulo_id: u64,
+    pub cantidad: u32,
+}
+
+/// Líneas de los pedidos en preparación (sin cancelar), del pedido más antiguo al más nuevo.
+/// `compras` calcula con ellas qué falta comprar al proveedor (PI-99).
+///
+/// **[PROVISIONAL]:** se cuenta la línea entera; las entregas parciales (PI-102) aún no restan
+/// lo ya servido.
+pub async fn lineas_pendientes_de_servir(
+    conexion: &mut MySqlConnection,
+) -> Resultado<Vec<LineaPendiente>> {
+    Ok(repo::lineas_en_preparacion(conexion)
+        .await?
+        .into_iter()
+        .map(|l| LineaPendiente {
+            pedido_id: l.pedido_id,
+            codigo: l.codigo,
+            creado_en: l.creado_en,
+            articulo_id: l.articulo_id,
+            cantidad: l.cantidad,
+        })
+        .collect())
 }

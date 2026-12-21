@@ -10,6 +10,9 @@
         <dt>{{ t('confirmar.pedido') }}</dt><dd class="mono grande">{{ h.pedido_codigo }}</dd>
         <dt>{{ t('confirmar.orden') }}</dt><dd class="mono">{{ h.orden_codigo }}</dd>
         @if (h.plazo_entrega) { <dt>{{ t('confirmar.plazo') }}</dt><dd>{{ h.plazo_entrega | date: "EEEE d 'de' MMMM" }}</dd> }
+        @if (puntoConfirmado(); as p) { <dt>{{ t('confirmar.punto') }}</dt><dd>{{ p.nombre_comercio }}, {{ p.direccion.linea1 }}</dd> }
+        @if (destinoConfirmado(); as d) { <dt>{{ t('confirmar.direccion_envio') }}</dt><dd>{{ linea(d) }}</dd> }
+        @if (metodoConfirmado(); as m) { <dt>{{ t('confirmar.pago') }}</dt><dd>{{ t('confirmar.pago_aceptado') }} · {{ metodoTexto(m) }}</dd> }
         <dt>{{ t('confirmar.total') }}</dt><dd><strong>{{ importe(h.total) }}</strong></dd>
       </dl>
       <p class="note">{{ t('confirmar.pago_ficticio') }}</p>
@@ -40,15 +43,64 @@
     </section>
     <section class="card anim-fade-up" aria-labelledby="ent-h">
       <h2 id="ent-h">{{ t('confirmar.entrega') }}</h2>
-      <p>{{ t('confirmar.direccion') }}</p>
+      <div class="modo-entrega" role="radiogroup" [attr.aria-label]="t('confirmar.entrega')">
+        <label><input type="radio" name="modo" value="domicilio" [checked]="modo() === 'domicilio'" (change)="modo.set('domicilio')"> {{ t('confirmar.domicilio') }}</label>
+        <label><input type="radio" name="modo" value="punto" [checked]="modo() === 'punto'" (change)="modo.set('punto')"> {{ t('confirmar.en_punto') }}</label>
+      </div>
+      @if (modo() === 'domicilio') {
+        @if (cargandoDirecciones()) {
+          <p class="note">{{ t('confirmar.cargando_direcciones') }}</p>
+        } @else {
+          <div class="direcciones" role="radiogroup" [attr.aria-label]="t('confirmar.direccion_envio')">
+            @for (d of direcciones(); track d.id) {
+              <label class="opcion" [class.elegida]="eleccion() === d.id">
+                <input type="radio" name="direccion" [value]="d.id" [checked]="eleccion() === d.id" (change)="eleccion.set(d.id)">
+                <span>{{ linea(d.direccion) }} @if (d.predeterminada) { <small class="etiqueta">{{ t('confirmar.predeterminada') }}</small> }</span>
+              </label>
+            }
+            <label class="opcion" [class.elegida]="eleccion() === NUEVA">
+              <input type="radio" name="direccion" [value]="NUEVA" [checked]="eleccion() === NUEVA" (change)="eleccion.set(NUEVA)">
+              <span>{{ direcciones().length ? t('confirmar.otra_direccion') : t('confirmar.nueva_direccion') }}</span>
+            </label>
+          </div>
+          @if (eleccion() === NUEVA) {
+            <div class="grid-direccion">
+              <label class="field ancha">{{ t('confirmar.campo_linea1') }}
+                <input type="text" autocomplete="address-line1" maxlength="150" [value]="nueva().linea1" (input)="cambiarNueva('linea1', $any($event.target).value)"></label>
+              <label class="field ancha">{{ t('confirmar.campo_linea2') }}
+                <input type="text" autocomplete="address-line2" maxlength="150" [value]="nueva().linea2 ?? ''" (input)="cambiarNueva('linea2', $any($event.target).value)"></label>
+              <label class="field">{{ t('confirmar.campo_cp') }}
+                <input type="text" inputmode="numeric" autocomplete="postal-code" maxlength="10" [value]="nueva().codigo_postal" (input)="cambiarNueva('codigo_postal', $any($event.target).value)"></label>
+              <label class="field">{{ t('confirmar.campo_localidad') }}
+                <input type="text" autocomplete="address-level2" maxlength="100" [value]="nueva().localidad" (input)="cambiarNueva('localidad', $any($event.target).value)"></label>
+              <label class="field">{{ t('confirmar.campo_provincia') }}
+                <input type="text" autocomplete="address-level1" maxlength="100" [value]="nueva().provincia" (input)="cambiarNueva('provincia', $any($event.target).value)"></label>
+              <label class="check ancha"><input type="checkbox" [checked]="nueva().predeterminada" (change)="cambiarNueva('predeterminada', $any($event.target).checked)"> {{ t('confirmar.guardar_predeterminada') }}</label>
+              <p class="note ancha">{{ t('confirmar.nueva_se_guarda') }}</p>
+            </div>
+          }
+        }
+      } @else {
+        @if (punto(); as p) {
+          <p class="punto-elegido" role="status"><app-icon name="pin" [size]="16" /><span>{{ t('confirmar.punto_elegido') }} <strong>{{ p.nombre_comercio }}</strong>, {{ p.direccion.linea1 }} ({{ p.direccion.codigo_postal }} {{ p.direccion.localidad }})</span></p>
+        } @else {
+          <p class="note">{{ t('confirmar.elige_punto') }}</p>
+        }
+        <app-selector-punto [elegible]="true" [elegido]="punto()?.codigo ?? null" (eleccion)="punto.set($event)" />
+      }
       <h2>{{ t('confirmar.pago') }}</h2>
+      <div class="modo-entrega" role="radiogroup" [attr.aria-label]="t('confirmar.pago')">
+        @for (m of metodos; track m) {
+          <label><input type="radio" name="metodo" [value]="m" [checked]="metodo() === m" (change)="metodo.set(m)"> {{ metodoTexto(m) }}</label>
+        }
+      </div>
       <p class="note">{{ t('confirmar.pago_ficticio') }}</p>
     </section>
     @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
     <div class="acciones">
       <a class="ghost" routerLink="/marketplace/carrito">{{ t('carrito.titulo') }}</a>
       <button type="button" class="primary" [disabled]="enviando()" (click)="confirmar()">
-        {{ enviando() ? t('confirmar.enviando') : t('confirmar.boton') }}
+        {{ pagando() ? t('confirmar.pagando') : enviando() ? t('confirmar.enviando') : t('confirmar.boton') + ' · ' + total() }}
       </button>
     </div>
   }

@@ -159,7 +159,56 @@ describe('Puntos de recogida (QA)', () => {
     expect(el.textContent).toContain('3 días');
     expect(el.querySelectorAll('.ficha.semana div').length).toBe(7);
     expect([...el.querySelectorAll('button')].some((b) => b.textContent?.includes('Modificar'))).toBe(false);
-    expect(TestBed.inject(AuthService).homeUrl()).toBe('/mi-punto');
+    // Al entrar, todos van a «Mi panel» (18 dic); «Mi punto» sigue en el menú.
+    expect(TestBed.inject(AuthService).homeUrl()).toBe('/panel');
+  });
+
+  it('«Mi punto» lista los paquetes y registra llegada y entrega con DNI y firma (RF-64, PI-45, PI-48, P-14)', async () => {
+    const el = await abrir('/mi-punto', 'comercio@ejemplo.test');
+    const filas = () => [...el.querySelectorAll('.paquetes-punto tbody tr')].map((r) => r.textContent ?? '');
+    // Primero los que esperan (uno con el plazo vencido), después el que viene y el recogido.
+    expect(filas().length).toBe(4);
+    expect(filas()[0]).toContain('En tu punto');
+    expect(filas().some((f) => f.includes('Plazo vencido'))).toBe(true);
+    expect(filas()[2]).toContain('En reparto hacia tu punto');
+    expect(filas()[3]).toContain('Recogido');
+    // P-14: ni teléfono ni dirección del destinatario.
+    expect(el.querySelector('.paquetes-punto')?.textContent).not.toMatch(/\d{3} \d{3} \d{3}|Calle/);
+
+    // Llega el que venía en reparto.
+    const llegada = [...el.querySelectorAll('.paquetes-punto tbody tr')].find((r) => r.textContent?.includes('En reparto hacia'))!;
+    const codigo = llegada.querySelector('.mono')!.textContent!.trim();
+    (llegada.querySelector('button') as HTMLButtonElement).click();
+    await estable();
+    expect(el.querySelector('.notice')?.textContent).toContain(`Paquete ${codigo} en tu punto`);
+    expect(filas().filter((f) => f.includes('En tu punto')).length).toBe(3);
+
+    // Entrega: sin firma no se puede; con DNI mal, el servidor lo rechaza; bien, queda recogido.
+    const fila = () => [...el.querySelectorAll('.paquetes-punto tbody tr')].find((r) => r.textContent?.includes(codigo))!;
+    boton(fila() as HTMLElement, 'Entregar').click();
+    await estable();
+    const form = el.querySelector<HTMLFormElement>('form.entrega')!;
+    const escribir = (name: string, v: string) => {
+      const i = form.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
+      i.value = v;
+      i.dispatchEvent(new Event('input'));
+    };
+    escribir('nombre', 'Marta Ficticia Ruiz');
+    escribir('documento', '12345678A');
+    form.dispatchEvent(new Event('submit'));
+    await estable();
+    expect(el.querySelector('.paquetes-punto .error')?.textContent).toContain('Faltan');
+    // La firma la emite el recuadro: se simula su salida.
+    (harness.fixture.debugElement.query((d) => d.name === 'app-signature-pad').componentInstance as { signed: { emit(v: string): void } })
+      .signed.emit('data:image/png;base64,iVBORw0KGgo=');
+    form.dispatchEvent(new Event('submit'));
+    await estable();
+    expect(el.querySelector('.paquetes-punto .error')?.textContent).toContain('documento');
+    escribir('documento', '12345678-z');
+    form.dispatchEvent(new Event('submit'));
+    await estable();
+    expect(el.querySelector('.notice')?.textContent).toContain(`Paquete ${codigo} entregado a Marta Ficticia Ruiz`);
+    expect(fila().textContent).toContain('Recogido');
   });
 
   it('«Mi punto» avisa si la cuenta no está vinculada', async () => {

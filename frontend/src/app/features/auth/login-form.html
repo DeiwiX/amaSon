@@ -1,0 +1,62 @@
+<form class="panel" (submit)="submit($event)" novalidate>
+  @if (!emergente() && packages.packageId(); as pkg) {
+    <div class="pkg">
+      <span class="pkg-ic"><app-icon name="box" [size]="18" /></span>
+      <span class="pkg-text"><span>Paquete</span><strong>{{ pkg }}</strong></span>
+      <button type="button" class="pkg-change" (click)="changePackage()">Cambiar</button>
+    </div>
+  }
+
+  <h1 [id]="tituloId()">Iniciar sesión</h1>
+  <p class="sub">{{ subtitulo() || 'Trabajadores, clientes y comercios: entra con el correo de tu cuenta.' }}</p>
+
+  @if (sessionExpired()) {
+    <p class="notice" role="status">Tu sesión ha caducado. Vuelve a iniciar sesión.</p>
+  }
+
+  <label for="email">Correo electrónico</label>
+  <input id="email" class="input" type="email" autocomplete="username" [value]="email()" (input)="email.set($any($event.target).value)" placeholder="nombre@amason.es">
+
+  <label for="password">Contraseña</label>
+  <div class="pass">
+    <input id="password" class="input" [type]="showPassword() ? 'text' : 'password'" autocomplete="current-password" [value]="password()" (input)="password.set($any($event.target).value)">
+    <button type="button" (click)="showPassword.set(!showPassword())" [attr.aria-label]="showPassword() ? 'Ocultar contraseña' : 'Mostrar contraseña'"><app-icon name="eye" /></button>
+  </div>
+
+  <label class="mantener" for="mantener">
+    <input id="mantener" type="checkbox" [checked]="keep()" (change)="keep.set($any($event.target).checked)" aria-describedby="mantener-ayuda">
+    <span>{{ ta('acceso.mantener') }}</span>
+  </label>
+  <p id="mantener-ayuda" class="mantener-ayuda">{{ ta('acceso.mantener_ayuda') }}</p>
+
+  @if (error(); as err) { <p role="alert" class="error">{{ err }}</p> }
+
+  <button type="submit" class="primary" [disabled]="loading()">
+    @if (loading()) { <span class="spinner" aria-hidden="true"></span>Entrando… } @else { Entrar }
+  </button>
+
+  <div class="alta">
+    <span class="alta-ic" aria-hidden="true"><app-icon name="user" [size]="18" /></span>
+    <div class="alta-txt">
+      <strong>{{ ta('acceso.sin_cuenta') }}</strong>
+      <span>{{ ta('acceso.alta_explicacion') }}</span>
+    </div>
+    <a class="alta-btn" routerLink="/alta-cliente">{{ ta('acceso.solicitar_alta') }}<app-icon name="forward" [size]="16" /></a>
+  </div>
+
+  @if (aplicacion) {
+    @if (servidor.estado() === 'sin-servidor') {
+      <p class="error" role="alert">No se encuentra el servidor de amaSón. <a routerLink="/servidor">Revisar la conexión</a></p>
+    } @else if (!emergente()) {
+      <p class="hint servidor">Servidor: {{ servidor.direccion() }} · <a routerLink="/servidor">Cambiar</a></p>
+    }
+  }
+
+  @if (demo) {
+    <div class="demo">
+      <strong>Modo simulado</strong>
+      <span>No hay servidor: los datos son ficticios y se reinician al recargar.</span>
+      <button type="button" (click)="fillDemo()">Usar el usuario de prueba</button>
+    </div>
+  }
+</form>

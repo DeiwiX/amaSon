@@ -15,7 +15,7 @@
   <main>
     <div class="tabs" role="tablist" aria-label="Secciones del almacén">
       @for (p of pestanas; track p) {
-        <button type="button" role="tab" [attr.aria-selected]="pestana() === p" (click)="cambiarPestana(p)">
+        <button type="button" role="tab" class="tab-btn" [class.current]="pestana() === p" [attr.aria-selected]="pestana() === p" (click)="cambiarPestana(p)">
           {{ nombrePestana(p) }}@if (p === 'alertas' && abiertas()) { <span class="cuenta">{{ abiertas() }}</span> }
         </button>
       }
@@ -183,7 +183,10 @@
                             @if (a.estado === 'abierta') { <button type="button" class="ghost sm" (click)="atender(a)">{{ t('almacen.atender') }}</button> }
                             <button type="button" class="ghost sm" (click)="cambiarMinimo(a)">{{ t('almacen.cambiar_minimo') }}</button>
                           }
-                          <!-- Hueco para compras: «Pedir al proveedor» (plan de compras, PR 4). -->
+                          @if (puede.pedirCompra) {
+                            <a class="btn ghost sm" routerLink="/compras/nuevo"
+                              [queryParams]="{ articulo: a.articulo_id, codigo: a.articulo_codigo, almacen: a.almacen_id }">{{ t('almacen.pedir_proveedor') }}</a>
+                          }
                         </div></td>
                       </tr>
                     }

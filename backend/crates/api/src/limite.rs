@@ -6,6 +6,13 @@
 //!   (RF-98, RF-99).
 //! - `GET /api/v1/envios/seguimiento/{numero_pedido}`: frena recorrer números de pedido en el
 //!   seguimiento público (RF-26, PI-71).
+//! - Marketplace (RF-142 a RF-144): las lecturas (`GET /api/v1/marketplace/escaparate`, la ficha
+//!   de un artículo y `GET /api/v1/marketplace/mis-compras`) comparten un cupo, y las escrituras
+//!   (`POST /api/v1/marketplace/compras` y la solicitud de devolución) tienen otro más estricto,
+//!   por minuto y por hora. El límite va antes de comprobar la sesión, así que también frena a
+//!   quien insiste sin cuenta.
+//! - `POST /api/v1/contenidos/fallos` (RN-27, QA-60): frena llenar el registro con avisos de
+//!   claves que faltan, que se pueden mandar sin sesión.
 //!
 //! Limitador propio y pequeño, en memoria y sin dependencias nuevas (RNF-03): ventana fija por
 //! IP con una o varias reglas («N peticiones por minuto», «M por hora»). Al pasarse, la respuesta
@@ -168,6 +175,17 @@ pub struct LimitesPeticiones {
     /// `GET /api/v1/envios/seguimiento/{numero_pedido}` (RF-26, PI-71): frena recorrer números
     /// de pedido.
     pub seguimiento: Limitador,
+    /// `POST /api/v1/terceros/solicitudes/alta-cliente` (PI-68): formulario público, con las
+    /// mismas cifras que el correo de fuera pero su propio recuento.
+    pub alta_cliente: Limitador,
+    /// Lecturas del Marketplace (RF-142, RF-144): escaparate, ficha de un artículo y «Mis
+    /// compras», con un mismo recuento.
+    pub marketplace: Limitador,
+    /// Compras y devoluciones del Marketplace (RF-143): crean pedido, orden de envío y factura,
+    /// así que tienen su propio cupo, más estricto.
+    pub marketplace_compras: Limitador,
+    /// `POST /api/v1/contenidos/fallos` (RN-27): avisos sin sesión de claves que faltan.
+    pub contenidos_fallos: Limitador,
 }
 
 impl LimitesPeticiones {
@@ -182,6 +200,16 @@ impl LimitesPeticiones {
                 (cfg.correo_entrada_por_hora, HORA),
             ]),
             seguimiento: Limitador::new(&[(cfg.seguimiento_por_minuto, MINUTO)]),
+            alta_cliente: Limitador::new(&[
+                (cfg.correo_entrada_por_minuto, MINUTO),
+                (cfg.correo_entrada_por_hora, HORA),
+            ]),
+            marketplace: Limitador::new(&[(cfg.marketplace_por_minuto, MINUTO)]),
+            marketplace_compras: Limitador::new(&[
+                (cfg.marketplace_compras_por_minuto, MINUTO),
+                (cfg.marketplace_compras_por_hora, HORA),
+            ]),
+            contenidos_fallos: Limitador::new(&[(cfg.contenidos_fallos_por_minuto, MINUTO)]),
         }
     }
 }

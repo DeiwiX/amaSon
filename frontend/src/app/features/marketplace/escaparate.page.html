@@ -20,13 +20,13 @@
         @for (a of articulos(); track a.id) {
           <li class="card articulo">
             <a class="nombre" [routerLink]="['/marketplace/articulo', a.id]">
-              <span class="foto" aria-hidden="true"><app-icon name="box" [size]="34" [stroke]="1.6" /></span>
-              <strong>{{ a.nombre }}</strong>
+              <app-foto-articulo class="foto" [imagen]="a.imagen" [alt]="a.nombre" />
+              <strong [title]="a.nombre">{{ a.nombre }}</strong>
             </a>
             <span class="sub mono">{{ a.codigo }}</span>
             <span [class]="dispo(a).clase">{{ t(dispo(a).clave) }}</span>
             <span class="precio">{{ precio(a) }}</span>
-            <span class="sub">{{ t('escaparate.iva_incluido') }}</span>
+            <span class="sub iva">{{ t('escaparate.iva_incluido') }}</span>
             <button type="button" class="primary" [disabled]="!a.disponible || a.existencias === 0" (click)="anadir(a)">
               @if (anadido() === a.id) { <app-icon name="check" [size]="16" />{{ t('escaparate.anadido') }} }
               @else { <app-icon name="cart" [size]="16" />{{ t('escaparate.anadir') }} }

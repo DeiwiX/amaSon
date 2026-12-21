@@ -16,6 +16,7 @@ use std::collections::BTreeMap;
 use chrono::{NaiveDate, Utc};
 use ident::permisos::Sujeto;
 use nucleo::auditoria::{self, Accion};
+use nucleo::orden::Orden;
 use nucleo::{ErrorNucleo, Resultado};
 use serde_json::json;
 
@@ -78,6 +79,7 @@ pub struct NuevoAlbaran<'a> {
 /// Filtro del listado de albaranes.
 #[derive(Debug, Clone, Default)]
 pub struct FiltroListado<'a> {
+    pub orden: Option<&'a str>,
     pub pedido_id: Option<u64>,
     pub factura_id: Option<u64>,
     pub facturado: Option<bool>,
@@ -130,6 +132,7 @@ impl ServicioFacturacion {
         pagina: u32,
         tam: u32,
     ) -> Resultado<Pagina<Albaran>> {
+        let orden = Orden::analizar(filtro.orden, repo::ORDEN_ALBARANES)?;
         validar_paginacion(pagina, tam)?;
         let estado = filtro.estado.map(estado_valido).transpose()?;
         let mut conexion = self.pool.acquire().await?;
@@ -140,6 +143,7 @@ impl ServicioFacturacion {
         let (filas, total) = repo::listar_albaranes(
             &mut conexion,
             &FiltroAlbaranes {
+                orden,
                 pedido_id: filtro.pedido_id,
                 factura_id: filtro.factura_id,
                 facturado: filtro.facturado,
@@ -309,7 +313,48 @@ impl ServicioFacturacion {
             actor.usuario_id,
         )
         .await?;
-        repo::crear_lineas_albaran(&mut tx, id, &lineas).await?;
+        let ids_lineas = repo::crear_lineas_albaran(&mut tx, id, &lineas).await?;
+        // La mercancía sale del almacén con el albarán si el envío no se la ha llevado ya
+        // (RF-31, QA-25; decisión del 18 dic 2026). Sin existencias bastantes, no hay albarán.
+        for ((linea_id, cantidad), linea_albaran_id) in lineas.iter().zip(&ids_lineas) {
+            let Some(articulo_id) = pedido
+                .lineas
+                .iter()
+                .find(|l| l.id == *linea_id)
+                .map(|l| l.articulo_id)
+            else {
+                continue;
+            };
+            let ya_servido: u32 = pedido
+                .lineas
+                .iter()
+                .filter(|l| l.articulo_id == articulo_id)
+                .map(|l| servido.get(&l.id).copied().unwrap_or(0))
+                .sum::<u32>()
+                + lineas
+                    .iter()
+                    .take_while(|(l, _)| l != linea_id)
+                    .filter(|(l, _)| {
+                        pedido
+                            .lineas
+                            .iter()
+                            .any(|p| p.id == *l && p.articulo_id == articulo_id)
+                    })
+                    .map(|(_, c)| *c)
+                    .sum::<u32>();
+            almacen::interfaz::registrar_salida_de_albaran(
+                &mut tx,
+                &almacen::interfaz::SalidaDeAlbaran {
+                    pedido_id: pedido.id,
+                    linea_albaran_id: *linea_albaran_id,
+                    articulo_id,
+                    cantidad: *cantidad,
+                    ya_servido,
+                    usuario_id: Some(actor.usuario_id),
+                },
+            )
+            .await?;
+        }
         auditoria::registrar(
             &mut tx,
             &ctx.apunte(actor, Accion::Alta, ENTIDAD, id)
@@ -342,9 +387,6 @@ impl ServicioFacturacion {
     async fn cambiar_estado_albaran(&self, actor: &Sujeto, id: u64, estado: &str) -> Resultado<()> {
         let mut tx = self.pool.begin().await?;
         let ctx = Contexto::leer(&mut tx).await?;
-        let fila = repo::albaran_por_id(&mut tx, id, true)
-            .await?
-            .ok_or_else(no_encontrado)?;
         if !ctx.puede(actor, permiso::ALBARANES_GESTIONAR) {
             return Err(denegar(
                 tx,
@@ -357,13 +399,20 @@ impl ServicioFacturacion {
             )
             .await);
         }
+        // El permiso no depende del albarán: se mira antes de buscarlo (QA-63).
+        let fila = repo::albaran_por_id(&mut tx, id, true)
+            .await?
+            .ok_or_else(no_encontrado)?;
         if fila.estado == "anulado" {
             return Err(ErrorNucleo::Conflicto("el albarán está anulado".into()));
         }
         if fila.estado == estado {
             return Ok(());
         }
-        if estado == "anulado" && repo::albaran_tiene_lineas_facturadas(&mut tx, id).await? {
+        if estado == "anulado"
+            && (fila.factura_id.is_some()
+                || repo::albaran_tiene_lineas_facturadas(&mut tx, id).await?)
+        {
             return Err(ErrorNucleo::Conflicto(
                 "el albarán ya está facturado: corrige la factura con una rectificativa".into(),
             ));

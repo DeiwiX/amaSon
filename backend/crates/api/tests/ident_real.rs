@@ -180,18 +180,14 @@ async fn sesion_contrasena_y_altas_por_http() {
     assert!(r.cuerpo.get("token").is_none());
     assert!(r.cuerpo["usuario"]["id"].is_string());
     let set_cookie = r.cookie.expect("cookie de sesión");
-    for atributo in [
-        "HttpOnly",
-        "SameSite=Strict",
-        "Secure",
-        "Path=/api",
-        "Max-Age=28800",
-    ] {
+    for atributo in ["HttpOnly", "SameSite=Strict", "Secure", "Path=/api"] {
         assert!(
             set_cookie.contains(atributo),
             "falta {atributo}: {set_cookie}"
         );
     }
+    // Sin «Mantener la sesión iniciada», la cookie se borra al cerrar el navegador (RF-152).
+    assert!(!set_cookie.contains("Max-Age"), "{set_cookie}");
     let cookie = par_de_cookie(&set_cookie);
 
     let r = pedir(&app, Method::GET, sesion, Con::Cookie(&cookie), None).await;
@@ -390,7 +386,7 @@ async fn sesion_contrasena_y_altas_por_http() {
         None,
     )
     .await;
-    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(r.tipo, "application/problem+json");
     assert_eq!(r.cuerpo["codigo"], "consulta_no_valida");
     let r = pedir(
@@ -553,7 +549,7 @@ async fn sesion_contrasena_y_altas_por_http() {
         None,
     )
     .await;
-    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
     let r = pedir(
         &app,
         Method::GET,

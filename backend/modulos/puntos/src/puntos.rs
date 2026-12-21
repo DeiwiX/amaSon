@@ -23,13 +23,14 @@ use ident::interfaz;
 use ident::permisos::Sujeto;
 use nucleo::auditoria::{self, Accion, Apunte};
 use nucleo::importe::Importe;
+use nucleo::orden::Orden;
 use nucleo::{ErrorNucleo, Resultado};
 use serde_json::{Value, json};
 use terceros::clientes::DatosDireccion;
 use terceros::dominio::{self as reglas, Direccion};
 
 use crate::dominio::{self, EstadoPunto, Turno};
-use crate::repositorio::{self as repo, DatosPunto, FilaPunto, FiltroPuntos};
+use crate::repositorio::{self as repo, DatosPunto, ErrorEscrituraPunto, FilaPunto, FiltroPuntos};
 use crate::servicio::{
     DEPARTAMENTO_PUNTOS, Pagina, ServicioPuntos, denegar, permitido, validar_paginacion,
 };
@@ -133,6 +134,7 @@ impl CambiosPunto<'_> {
 /// Filtros y página del listado de puntos.
 #[derive(Debug, Clone)]
 pub struct FiltroListado<'a> {
+    pub orden: Option<&'a str>,
     pub estado: Option<EstadoPunto>,
     pub activo: Option<bool>,
     /// Texto contenido en el código, el nombre, el correo o el documento fiscal.
@@ -146,6 +148,7 @@ pub struct FiltroListado<'a> {
 impl Default for FiltroListado<'_> {
     fn default() -> Self {
         Self {
+            orden: None,
             estado: None,
             activo: None,
             buscar: None,
@@ -158,6 +161,7 @@ impl Default for FiltroListado<'_> {
 /// Filtros y página de la consulta pública de puntos disponibles (RF-63).
 #[derive(Debug, Clone)]
 pub struct FiltroDisponibles<'a> {
+    pub orden: Option<&'a str>,
     /// Código postal o su comienzo (`29` para la provincia de Málaga).
     pub codigo_postal: Option<&'a str>,
     /// Texto contenido en la localidad.
@@ -169,6 +173,7 @@ pub struct FiltroDisponibles<'a> {
 impl Default for FiltroDisponibles<'_> {
     fn default() -> Self {
         Self {
+            orden: None,
             codigo_postal: None,
             localidad: None,
             pagina: 1,
@@ -323,6 +328,13 @@ fn duplicado(campo: &str) -> ErrorNucleo {
     })
 }
 
+fn error_al_guardar(e: ErrorEscrituraPunto) -> ErrorNucleo {
+    match e {
+        ErrorEscrituraPunto::Duplicado(campo) => duplicado(campo),
+        ErrorEscrituraPunto::Otro(e) => e,
+    }
+}
+
 fn sin_permiso(permiso: &str) -> ErrorNucleo {
     ErrorNucleo::Prohibido {
         permiso: permiso.to_string(),
@@ -351,6 +363,7 @@ impl ServicioPuntos {
         actor: &Sujeto,
         filtro: &FiltroListado<'_>,
     ) -> Resultado<Pagina<ResumenPunto>> {
+        let orden = Orden::analizar(filtro.orden, repo::ORDEN_PUNTOS)?;
         validar_paginacion(filtro.pagina, filtro.tam)?;
         let buscar = filtro.buscar.map(str::trim).filter(|t| !t.is_empty());
         if buscar.is_some_and(|t| t.chars().count() > 100) {
@@ -367,6 +380,7 @@ impl ServicioPuntos {
         let (filas, total) = repo::listar_puntos(
             &mut conexion,
             &FiltroPuntos {
+                orden,
                 estado: filtro.estado.map(EstadoPunto::como_texto),
                 activo: filtro.activo,
                 buscar,
@@ -439,6 +453,7 @@ impl ServicioPuntos {
         &self,
         filtro: &FiltroDisponibles<'_>,
     ) -> Resultado<Pagina<PuntoDisponible>> {
+        let orden = Orden::analizar(filtro.orden, repo::ORDEN_DISPONIBLES)?;
         validar_paginacion(filtro.pagina, filtro.tam)?;
         let codigo_postal = filtro
             .codigo_postal
@@ -456,7 +471,7 @@ impl ServicioPuntos {
             .localidad
             .map(str::trim)
             .filter(|t| !t.is_empty())
-            .map(str::to_lowercase);
+            .map(dominio::plegar);
         if localidad.as_ref().is_some_and(|t| t.chars().count() > 100) {
             return Err(ErrorNucleo::validacion(
                 "localidad",
@@ -468,7 +483,7 @@ impl ServicioPuntos {
         let ids: Vec<u64> = filas.iter().map(|f| f.direccion_id).collect();
         let direcciones = terceros::interfaz::direcciones(&mut conexion, &ids).await?;
         // Son pocos puntos: el filtro por dirección se hace aquí, sin leer tablas de terceros.
-        let elegidos: Vec<(FilaPunto, Direccion)> = filas
+        let mut elegidos: Vec<(FilaPunto, Direccion)> = filas
             .into_iter()
             .filter_map(|f| {
                 let d = direcciones
@@ -478,10 +493,15 @@ impl ServicioPuntos {
                 let cp = codigo_postal.is_none_or(|c| d.codigo_postal.starts_with(c));
                 let loc = localidad
                     .as_deref()
-                    .is_none_or(|l| d.localidad.to_lowercase().contains(l));
+                    .is_none_or(|l| dominio::plegar(&d.localidad).contains(l));
                 (cp && loc).then_some((f, d))
             })
             .collect();
+        orden.ordenar(&mut elegidos, |campo, (a, _), (b, _)| match campo {
+            "nombre_comercio" => a.nombre_comercio.cmp(&b.nombre_comercio),
+            "codigo" => a.codigo.cmp(&b.codigo),
+            _ => unreachable!("campo de orden validado"),
+        });
         let total = elegidos.len() as u64;
         let desde = usize::try_from(u64::from(filtro.pagina - 1) * u64::from(filtro.tam))
             .unwrap_or(usize::MAX);
@@ -619,7 +639,8 @@ impl ServicioPuntos {
             datos.usuario_id,
             actor.usuario_id,
         )
-        .await?;
+        .await
+        .map_err(error_al_guardar)?;
         repo::sustituir_horarios(&mut tx, id, &horarios).await?;
         let departamento = interfaz::id_de_departamento(&mut tx, DEPARTAMENTO_PUNTOS).await?;
         let mut despues = para_auditoria(&guardar);
@@ -756,7 +777,9 @@ impl ServicioPuntos {
             dias_custodia: dias,
             comision,
         };
-        repo::modificar_punto(&mut tx, punto_id, &despues, actor.usuario_id).await?;
+        repo::modificar_punto(&mut tx, punto_id, &despues, actor.usuario_id)
+            .await
+            .map_err(error_al_guardar)?;
         let mut valores_antes = para_auditoria(&antes);
         let mut valores_despues = para_auditoria(&despues);
         if let Some(nueva) = &direccion_nueva {
@@ -892,7 +915,9 @@ impl ServicioPuntos {
                 return Err(duplicado("usuario_id"));
             }
         }
-        repo::vincular_cuenta(&mut tx, punto_id, usuario_id, actor.usuario_id).await?;
+        repo::vincular_cuenta(&mut tx, punto_id, usuario_id, actor.usuario_id)
+            .await
+            .map_err(error_al_guardar)?;
         let departamento = interfaz::id_de_departamento(&mut tx, DEPARTAMENTO_PUNTOS).await?;
         auditoria::registrar(
             &mut tx,

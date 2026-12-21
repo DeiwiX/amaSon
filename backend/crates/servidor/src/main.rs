@@ -9,7 +9,8 @@
 //!   instalación nueva. La contraseña se lee de la entrada estándar, nunca de los argumentos.
 //! - `amason correo`: hace una pasada de envío por SMTP y de recogida por POP3 o IMAP y termina
 //!   (para probar la configuración `AMASON_SMTP_*`, `AMASON_POP3_*` y `AMASON_IMAP_*`). Con
-//!   `servir`, la pasada se repite sola cada `AMASON_CORREO_INTERVALO` segundos.
+//!   `servir`, la pasada se repite sola cada `AMASON_CORREO_INTERVALO` segundos. Con el módulo
+//!   `notif` activo, la pasada envía también los avisos por correo a los clientes (ADR-0025).
 //!
 //! Con el módulo `correo` activo, `servir` abre además el servidor POP3 (127.0.0.1:1100) e IMAP
 //! (127.0.0.1:1430) para que cada trabajador lea su buzón con su programa de correo
@@ -55,6 +56,7 @@ fn registrar_modulos() -> Resultado<RegistroModulos> {
     registro.registrar(flota::ModuloFlota)?;
     registro.registrar(facturacion::ModuloFacturacion)?;
     registro.registrar(reparto::ModuloReparto)?;
+    registro.registrar(compras::ModuloCompras)?;
     // xtask:modulos (no borrar: `cargo xtask nuevo-modulo` añade aquí los módulos nuevos)
     Ok(registro)
 }
@@ -94,6 +96,8 @@ async fn servir(cfg: Configuracion) -> Resultado<()> {
     // Sesiones y permisos recordados unos segundos: menos viajes a la BD remota (RNF-03, RNF-18).
     // Se olvidan en cuanto cambia algo de identidad (P-21).
     ident::cache::activar(pool.clone());
+    // Una sola persona por cuenta (RNF-05): un segundo equipo no entra mientras la sesión se use.
+    ident::servicio::encender_sesion_unica();
 
     let modulos: Vec<InfoModulo> = activos
         .iter()
@@ -122,6 +126,19 @@ async fn servir(cfg: Configuracion) -> Resultado<()> {
                 "sin AMASON_SMTP_SERVIDOR, AMASON_POP3_SERVIDOR ni AMASON_IMAP_SERVIDOR: el correo con el exterior sigue simulado (PI-86)"
             );
         }
+    }
+
+    // Avisos por correo real a clientes y comercios dados de alta: confirmación con factura y
+    // momentos clave del envío (PI-86 y RN-20, decisión del 17 dic 2026; ADR-0025).
+    if let Some(avisos) = avisos_por_correo(&cfg, pool.clone())? {
+        tokio::spawn(repetir_avisos_por_correo(
+            avisos,
+            cfg.correo_externo.intervalo_segundos,
+        ));
+    } else if cfg.modulos_activos.iter().any(|m| m == notif::CODIGO) {
+        tracing::info!(
+            "sin AMASON_SMTP_SERVIDOR: los avisos a clientes se quedan en la campana y su correo espera en la cola"
+        );
     }
 
     // El correo entre trabajadores enviado desde la aplicación viaja por el SMTP propio
@@ -186,11 +203,47 @@ async fn servir(cfg: Configuracion) -> Resultado<()> {
         ));
     }
     // El reparto anula la parada de una orden cancelada y avisa al repartidor (RF-55, RF-74,
-    // ADR-0023): escucha el suceso `envios.orden_cancelada` del bus.
+    // ADR-0023) y mete en las rutas del día las que Almacén prepara a mano: escucha los sucesos
+    // `envios.orden_cancelada` y `envios.orden_preparada` del bus.
     if cfg.modulos_activos.iter().any(|m| m == reparto::CODIGO) {
         tokio::spawn(atender_cancelaciones(
             reparto::servicio::ServicioReparto::new(pool.clone()),
             eventos.clone(),
+        ));
+    }
+    // Simulador del mundo físico del reparto (ADR-0023): solo con `AMASON_SIMULADOR=si` y el
+    // reparto activo; aun así arranca apagado y se enciende desde «Tráfico» (`simulador.activo`).
+    if cfg.simulador {
+        if cfg.modulos_activos.iter().any(|m| m == reparto::CODIGO) {
+            tokio::spawn(simulador::ejecutar(pool.clone(), eventos.clone()));
+            tracing::info!("simulador del reparto disponible (apagado hasta que se encienda)");
+        } else {
+            tracing::warn!("AMASON_SIMULADOR=si sin el módulo reparto activo: no se arranca");
+        }
+    }
+    // El estado de los pedidos del Marketplace sigue al de su envío (PI-12, ADR-0023); al
+    // arrancar se ponen al día los que se quedaron atrás (pedidos anteriores o avisos perdidos).
+    if ["marketplace", "envios"]
+        .iter()
+        .all(|m| cfg.modulos_activos.iter().any(|a| a == m))
+    {
+        let servicio = marketplace::servicio::ServicioMarketplace::new(pool.clone());
+        tokio::spawn(async move {
+            match servicio.poner_al_dia_estados_de_pedidos().await {
+                Ok(0) => {}
+                Ok(n) => {
+                    tracing::info!(pedidos = n, "estado de pedidos puesto al día con su envío")
+                }
+                Err(e) => {
+                    tracing::warn!(error = %e, "no se pudo poner al día el estado de los pedidos")
+                }
+            }
+        });
+    }
+    // Borradores de compra para los pedidos de venta sin existencias (PI-99, HU-49).
+    if cfg.modulos_activos.iter().any(|m| m == compras::CODIGO) {
+        tokio::spawn(repetir_reposicion_compras(
+            compras::servicio::ServicioCompras::new(pool.clone()),
         ));
     }
     // Facturas de los clientes con pago periódico al vencer su periodo (RF-123, PI-66, PI-103).
@@ -272,7 +325,8 @@ async fn servir(cfg: Configuracion) -> Resultado<()> {
             origenes = cfg.cors_origenes.len(),
             "CORS activo para las aplicaciones"
         );
-        router = router.layer(cors);
+        // CORS responde a las peticiones previas sin pasar por las capas de la API.
+        router = api::rutas::con_cabeceras_de_seguridad(router.layer(cors));
     }
     let servicio = router.into_make_service_with_connect_info::<SocketAddr>();
     axum::serve(oyente, servicio)
@@ -436,6 +490,20 @@ async fn atender_cancelaciones(servicio: reparto::servicio::ServicioReparto, eve
                     }
                 }
             }
+            // Almacén ha preparado una orden a mano: si el día ya está planificado, entra en las
+            // rutas en marcha como haría con el simulador (ADR-0023, RF-37).
+            Ok(e)
+                if e.modulo == envios::CODIGO
+                    && e.tipo == envios::interfaz::SUCESO_ORDEN_PREPARADA =>
+            {
+                let Some(orden_id) = e.datos.get("orden_id").and_then(|v| v.as_u64()) else {
+                    continue;
+                };
+                let hoy = simulador::agenda::hoy();
+                if let Err(error) = servicio.atender_preparada(orden_id, hoy).await {
+                    tracing::warn!(%error, orden_id, "fallo al meter en ruta una orden preparada")
+                }
+            }
             Ok(_) => {}
             Err(tokio::sync::broadcast::error::RecvError::Lagged(perdidos)) => {
                 tracing::warn!(perdidos, "el reparto se ha perdido sucesos del bus")
@@ -465,6 +533,30 @@ async fn repetir_cierre_facturacion(servicio: facturacion::servicio::ServicioFac
                 }
             }
             Err(e) => tracing::warn!(error = %e, "fallo al cerrar los periodos de facturación"),
+        }
+    }
+}
+
+/// Revisa cada `compras.reposicion_intervalo_min` minutos los pedidos de venta sin existencias
+/// y crea sus borradores de compra si `compras.reposicion_activa = si` (PI-99). El intervalo se
+/// vuelve a leer en cada vuelta, así que cambiarlo no exige reiniciar. Repetirlo no duplica.
+async fn repetir_reposicion_compras(servicio: compras::servicio::ServicioCompras) {
+    loop {
+        let espera = servicio
+            .intervalo_reposicion()
+            .await
+            .unwrap_or(Duration::from_secs(5 * 60));
+        tokio::time::sleep(espera).await;
+        match servicio.revisar_reposicion_programada().await {
+            Ok(Some(r)) if !r.creados.is_empty() || !r.sin_proveedor.is_empty() => {
+                tracing::info!(
+                    borradores = r.creados.len(),
+                    sin_proveedor = r.sin_proveedor.len(),
+                    "pedidos de venta sin existencias revisados"
+                );
+            }
+            Ok(_) => {}
+            Err(e) => tracing::warn!(error = %e, "fallo al revisar los pedidos sin existencias"),
         }
     }
 }
@@ -587,18 +679,63 @@ impl CorreoExterno {
     }
 }
 
-/// Orden `amason correo`: una pasada de envío y recogida.
+/// Envío de los avisos por correo (módulo `notif`), si el módulo está activo y hay SMTP.
+type AvisosPorCorreo = (
+    notif::servicio::ServicioNotif,
+    notif::correo::EnviadorAvisos,
+);
+
+fn avisos_por_correo(cfg: &Configuracion, pool: PoolBd) -> Resultado<Option<AvisosPorCorreo>> {
+    if !cfg.modulos_activos.iter().any(|m| m == notif::CODIGO) {
+        return Ok(None);
+    }
+    let Some(smtp) = &cfg.correo_externo.smtp else {
+        return Ok(None);
+    };
+    let enviador = notif::correo::EnviadorAvisos::new(smtp, cfg.correo_externo.cuenta.as_deref())?;
+    Ok(Some((notif::servicio::ServicioNotif::new(pool), enviador)))
+}
+
+/// Una pasada por la cola de avisos por correo.
+async fn pasada_avisos_por_correo((servicio, enviador): &AvisosPorCorreo) -> Resultado<()> {
+    match servicio.enviar_correos(enviador).await {
+        Ok(r) if r == Default::default() => Ok(()),
+        Ok(r) => {
+            tracing::info!(resumen = ?r, "avisos enviados por correo");
+            Ok(())
+        }
+        Err(e) => {
+            tracing::warn!(error = %e, "fallo al enviar los avisos por correo");
+            Err(e)
+        }
+    }
+}
+
+async fn repetir_avisos_por_correo(avisos: AvisosPorCorreo, segundos: u64) {
+    let mut reloj = tokio::time::interval(Duration::from_secs(segundos));
+    reloj.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        reloj.tick().await;
+        let _ = pasada_avisos_por_correo(&avisos).await;
+    }
+}
+
+/// Orden `amason correo`: una pasada de envío y recogida, y de los avisos por correo.
 async fn correo_una_vez(cfg: Configuracion) -> Resultado<()> {
     let pool = bd::crear_pool(&cfg.bd)?;
     let almacen = docs::almacen::Almacen::new(cfg.directorio_documentos.clone());
-    let mut externo = CorreoExterno::new(&cfg, pool, almacen)?;
+    let mut externo = CorreoExterno::new(&cfg, pool.clone(), almacen)?;
     if !externo.configurado() {
         return Err(ErrorNucleo::validacion(
             "AMASON_SMTP_SERVIDOR",
             "configura AMASON_SMTP_SERVIDOR, AMASON_POP3_SERVIDOR o AMASON_IMAP_SERVIDOR (ver .env.example)",
         ));
     }
-    externo.pasada().await?;
+    let resultado = externo.pasada().await;
+    if let Some(avisos) = avisos_por_correo(&cfg, pool)? {
+        pasada_avisos_por_correo(&avisos).await?;
+    }
+    resultado?;
     println!("Pasada de correo hecha (detalle en el registro).");
     Ok(())
 }

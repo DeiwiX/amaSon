@@ -13,7 +13,7 @@ pub struct Problema {
     /// URI que identifica el tipo de problema.
     #[serde(rename = "type")]
     pub tipo: String,
-    /// Resumen corto del problema.
+    /// Resumen corto del problema, en castellano (`Sin permiso`, `No encontrado`...).
     pub title: String,
     /// Código HTTP.
     pub status: u16,
@@ -49,6 +49,30 @@ pub fn estado_http(e: &ErrorNucleo) -> StatusCode {
     }
 }
 
+/// Resumen corto del problema en castellano (RNF-01). El texto estándar de HTTP
+/// (`canonical_reason`) está en inglés y la aplicación lo enseña tal cual en algunas pantallas.
+pub fn titulo(status: StatusCode) -> &'static str {
+    match status {
+        StatusCode::BAD_REQUEST => "Petición no válida",
+        StatusCode::UNAUTHORIZED => "Sesión no iniciada",
+        StatusCode::FORBIDDEN => "Sin permiso",
+        StatusCode::NOT_FOUND => "No encontrado",
+        StatusCode::METHOD_NOT_ALLOWED => "Método no permitido",
+        StatusCode::CONFLICT => "Conflicto",
+        StatusCode::GONE => "Ya no existe",
+        StatusCode::PAYLOAD_TOO_LARGE => "Demasiado grande",
+        StatusCode::UNSUPPORTED_MEDIA_TYPE => "Formato no admitido",
+        StatusCode::UNPROCESSABLE_ENTITY => "Datos no válidos",
+        StatusCode::TOO_MANY_REQUESTS => "Demasiadas peticiones",
+        StatusCode::INTERNAL_SERVER_ERROR => "Error interno",
+        StatusCode::NOT_IMPLEMENTED => "No disponible",
+        StatusCode::BAD_GATEWAY | StatusCode::GATEWAY_TIMEOUT => "Error del servicio externo",
+        StatusCode::SERVICE_UNAVAILABLE => "Servicio no disponible",
+        s if s.is_client_error() => "Petición no válida",
+        _ => "Error",
+    }
+}
+
 /// Construye una respuesta `application/problem+json`.
 pub fn problema(
     status: StatusCode,
@@ -58,7 +82,7 @@ pub fn problema(
 ) -> Response {
     let cuerpo = Problema {
         tipo: format!("https://amason.local/problemas/{codigo}"),
-        title: status.canonical_reason().unwrap_or("Error").to_string(),
+        title: titulo(status).to_string(),
         status: status.as_u16(),
         detail: detalle.to_string(),
         codigo: codigo.to_string(),

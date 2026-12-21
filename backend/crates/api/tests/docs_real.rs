@@ -50,6 +50,8 @@ async fn limpiar(pool: &MySqlPool) {
         }
     }
     for sql in [
+        "DELETE p FROM docs_privilegio p JOIN ident_usuario u ON u.id = p.usuario_id \
+         WHERE u.login LIKE 'prueba-docs-%@amason.example'",
         "DELETE ur FROM ident_usuario_rol ur JOIN ident_usuario u ON u.id = ur.usuario_id \
          WHERE u.login LIKE 'prueba-docs-%@amason.example'",
         "DELETE FROM ident_usuario WHERE login LIKE 'prueba-docs-%@amason.example'",
@@ -245,32 +247,23 @@ async fn gestion_documental_por_http() {
     let comprador = entrar(&app, "prueba-docs-compra@amason.example").await;
     let jefe = entrar(&app, "prueba-docs-jefe@amason.example").await;
 
-    // --- Carpetas: raíz de ventas; compras no puede crearla; sin departamento, 422.
+    // --- Carpetas raíz: solo las crea la administración (RF-149); sin departamento, 422.
     let raiz = format!("{PREFIJO} contratos");
     let r = pedir(
         &app,
         Method::POST,
         carpetas,
         Some(&vendedor),
-        Some(json!({ "nombre": raiz, "departamento": "VENT" })),
-    )
-    .await;
-    assert_eq!(r.status, StatusCode::CREATED, "{}", r.json());
-    let carpeta = id(&r);
-    let r = pedir(
-        &app,
-        Method::POST,
-        carpetas,
-        Some(&comprador),
-        Some(json!({ "nombre": format!("{PREFIJO} ajena"), "departamento": "VENT" })),
+        Some(json!({ "nombre": format!("{PREFIJO} propia"), "departamento": "VENT" })),
     )
     .await;
     assert_eq!(r.status, StatusCode::FORBIDDEN);
+    assert_eq!(r.json()["codigo"], "prohibido");
     let r = pedir(
         &app,
         Method::POST,
         carpetas,
-        Some(&vendedor),
+        Some(&token_root),
         Some(json!({ "nombre": format!("{PREFIJO} sin dueño") })),
     )
     .await;
@@ -280,12 +273,98 @@ async fn gestion_documental_por_http() {
         &app,
         Method::POST,
         carpetas,
-        Some(&vendedor),
+        Some(&token_root),
+        Some(json!({ "nombre": raiz, "departamento": "VENT" })),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.json());
+    let carpeta = id(&r);
+    let r = pedir(
+        &app,
+        Method::POST,
+        carpetas,
+        Some(&token_root),
         Some(json!({ "nombre": raiz, "departamento": "VENT" })),
     )
     .await;
     assert_eq!(r.status, StatusCode::CONFLICT);
-    // Subcarpeta: hereda el departamento.
+
+    // --- Una carpeta nueva no la ve nadie más que la administración (RF-149): para el
+    //     vendedor no existe, aunque sea de su departamento.
+    let r = pedir(
+        &app,
+        Method::GET,
+        &format!("{carpetas}/{carpeta}"),
+        Some(&vendedor),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+
+    // --- Privilegios: ventas la gestiona; el jefe de compras, en persona, solo lee.
+    let privilegios = format!("{carpetas}/{carpeta}/privilegios");
+    let r = pedir(
+        &app,
+        Method::PUT,
+        &privilegios,
+        Some(&token_root),
+        Some(json!({ "rol": "VENTAS", "departamento": "VENT", "nivel": "gestionar" })),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.json());
+    let (id_jefe,): (u64,) = sqlx::query_as(
+        "SELECT id FROM ident_usuario WHERE login = 'prueba-docs-jefe@amason.example'",
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("jefe");
+    let (id_comprador,): (u64,) = sqlx::query_as(
+        "SELECT id FROM ident_usuario WHERE login = 'prueba-docs-compra@amason.example'",
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("comprador");
+    let r = pedir(
+        &app,
+        Method::PUT,
+        &privilegios,
+        Some(&token_root),
+        Some(json!({ "usuario_id": id_jefe.to_string(), "nivel": "leer" })),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.json());
+    // Ni los dos a la vez ni un rol que no existe.
+    let r = pedir(
+        &app,
+        Method::PUT,
+        &privilegios,
+        Some(&token_root),
+        Some(json!({ "usuario_id": "1", "rol": "VENTAS", "nivel": "leer" })),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let r = pedir(
+        &app,
+        Method::PUT,
+        &privilegios,
+        Some(&token_root),
+        Some(json!({ "rol": "NO_EXISTE", "nivel": "leer" })),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(r.json()["campo"], "rol");
+    // El que solo lee no ve ni toca los privilegios; para el comprador, la carpeta no existe.
+    let r = pedir(&app, Method::GET, &privilegios, Some(&jefe), None).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    let r = pedir(&app, Method::GET, &privilegios, Some(&comprador), None).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let r = pedir(&app, Method::GET, &privilegios, Some(&vendedor), None).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.json());
+    let lista = r.json();
+    assert_eq!(lista["propios"].as_array().map(Vec::len), Some(2));
+    assert!(lista["heredados"].as_array().is_some_and(Vec::is_empty));
+
+    // Subcarpeta: hereda el departamento y los privilegios.
     let r = pedir(
         &app,
         Method::POST,
@@ -298,6 +377,15 @@ async fn gestion_documental_por_http() {
     let subcarpeta = id(&r);
     let r = pedir(
         &app,
+        Method::POST,
+        carpetas,
+        Some(&jefe),
+        Some(json!({ "nombre": "del jefe", "carpeta_padre_id": carpeta })),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "solo lee");
+    let r = pedir(
+        &app,
         Method::GET,
         &format!("{carpetas}/{subcarpeta}"),
         Some(&vendedor),
@@ -307,8 +395,18 @@ async fn gestion_documental_por_http() {
     assert_eq!(r.status, StatusCode::OK, "{}", r.json());
     let ficha = r.json();
     assert_eq!(ficha["departamento"], "VENT");
+    assert_eq!(ficha["nivel"], "gestionar");
     assert_eq!(ficha["ruta"].as_array().map(Vec::len), Some(2));
-    // Las raíces de ventas las ve el vendedor y el jefe de compras, pero no el comprador.
+    let r = pedir(
+        &app,
+        Method::GET,
+        &format!("{carpetas}/{subcarpeta}/privilegios"),
+        Some(&vendedor),
+        None,
+    )
+    .await;
+    assert_eq!(r.json()["heredados"].as_array().map(Vec::len), Some(2));
+    // Las raíces de ventas las ven el vendedor y el jefe de compras, pero no el comprador.
     let r = pedir(&app, Method::GET, carpetas, Some(&comprador), None).await;
     assert_eq!(r.status, StatusCode::OK);
     assert!(
@@ -319,13 +417,101 @@ async fn gestion_documental_por_http() {
             .any(|c| c["id"] == carpeta.as_str())
     );
     let r = pedir(&app, Method::GET, carpetas, Some(&jefe), None).await;
+    let raiz_del_jefe = r
+        .json()
+        .as_array()
+        .expect("lista")
+        .iter()
+        .find(|c| c["id"] == carpeta.as_str())
+        .cloned()
+        .expect("la ve");
+    assert_eq!(raiz_del_jefe["nivel"], "leer");
+
+    // --- La asignación más cercana manda: al comprador se le da lectura solo en la
+    //     subcarpeta; la ve como primer nivel y su ruta empieza en ella.
+    let r = pedir(
+        &app,
+        Method::PUT,
+        &format!("{carpetas}/{subcarpeta}/privilegios"),
+        Some(&vendedor),
+        Some(json!({ "usuario_id": id_comprador.to_string(), "nivel": "leer" })),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.json());
+    let privilegio_comprador = id(&r);
+    let r = pedir(&app, Method::GET, carpetas, Some(&comprador), None).await;
     assert!(
         r.json()
             .as_array()
             .expect("lista")
             .iter()
-            .any(|c| c["id"] == carpeta.as_str())
+            .any(|c| c["id"] == subcarpeta.as_str())
     );
+    let r = pedir(
+        &app,
+        Method::GET,
+        &format!("{carpetas}/{subcarpeta}"),
+        Some(&comprador),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.json());
+    assert_eq!(r.json()["ruta"].as_array().map(Vec::len), Some(1));
+    let r = pedir(
+        &app,
+        Method::DELETE,
+        &format!("{carpetas}/{subcarpeta}/privilegios/{privilegio_comprador}"),
+        Some(&vendedor),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+    let r = pedir(
+        &app,
+        Method::GET,
+        &format!("{carpetas}/{subcarpeta}"),
+        Some(&comprador),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND, "al instante (P-21)");
+    // Y «oculto» corta la herencia: el jefe deja de ver la subcarpeta.
+    let r = pedir(
+        &app,
+        Method::PUT,
+        &format!("{carpetas}/{subcarpeta}/privilegios"),
+        Some(&vendedor),
+        Some(json!({ "usuario_id": id_jefe.to_string(), "nivel": "oculto" })),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK);
+    let privilegio_oculto = id(&r);
+    let r = pedir(
+        &app,
+        Method::GET,
+        &format!("{carpetas}/{subcarpeta}"),
+        Some(&jefe),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    let r = pedir(
+        &app,
+        Method::DELETE,
+        &format!("{carpetas}/{subcarpeta}/privilegios/{privilegio_oculto}"),
+        Some(&vendedor),
+        None,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+    let (apuntes,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM nucleo_auditoria WHERE modulo = 'docs' \
+         AND entidad = 'docs_privilegio'",
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("auditoría");
+    assert!(apuntes >= 6, "cada concesión y retirada queda apuntada");
 
     // --- Subida: 201; vacío, 422; carpeta no numérica, 422; nombre repetido, 409.
     let subir = |token: String, ruta: String, tipo: &'static str, datos: &'static [u8]| {
@@ -373,12 +559,24 @@ async fn gestion_documental_por_http() {
         b"x",
     )
     .await;
-    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    assert_eq!(
+        r.status,
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "para él no existe"
+    );
+    let r = subir(
+        jefe.clone(),
+        format!("{documentos}?carpeta_id={carpeta}&nombre=intruso.txt"),
+        "text/plain",
+        b"x",
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "solo lee");
 
-    // --- Consulta: el comprador no; el jefe de compras sí (RN-24), pero no modifica.
+    // --- Consulta: el comprador no la ve; el jefe de compras sí, pero no modifica.
     let ficha_doc = format!("{documentos}/{doc}");
     let r = pedir(&app, Method::GET, &ficha_doc, Some(&comprador), None).await;
-    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
     let r = pedir(&app, Method::GET, &ficha_doc, Some(&jefe), None).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.json());
     let f = r.json();
@@ -386,6 +584,8 @@ async fn gestion_documental_por_http() {
     assert_eq!(f["tipo_mime"], "text/plain");
     assert_eq!(f["propiedades"]["anio"], 2026);
     assert_eq!(f["versiones"][0]["comentario"], "primera");
+    // El documento trae el nivel de quien consulta en su carpeta, para los botones de la pantalla.
+    assert_eq!(f["nivel"], "leer");
     let r = pedir(
         &app,
         Method::PATCH,

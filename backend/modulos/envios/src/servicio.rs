@@ -74,16 +74,38 @@ pub(crate) fn prohibido(permiso: &str) -> ErrorNucleo {
     }
 }
 
-/// Apunta el intento denegado, confirma la transacción y devuelve el error 403.
+/// Apunta el intento denegado sobre una orden, confirma la transacción y devuelve el error 403.
 pub(crate) async fn denegar(
-    mut tx: sqlx::Transaction<'_, sqlx::MySql>,
+    tx: sqlx::Transaction<'_, sqlx::MySql>,
     actor: &Sujeto,
     accion: Accion,
     entidad_id: Option<u64>,
     detalle: Value,
     permiso: &str,
 ) -> ErrorNucleo {
-    let mut apunte = Apunte::new(CODIGO, accion, ENTIDAD_ORDEN)
+    denegar_en(
+        tx,
+        actor,
+        accion,
+        ENTIDAD_ORDEN,
+        entidad_id,
+        detalle,
+        permiso,
+    )
+    .await
+}
+
+/// Apunta el intento denegado sobre `entidad`, confirma la transacción y devuelve el error 403.
+pub(crate) async fn denegar_en(
+    mut tx: sqlx::Transaction<'_, sqlx::MySql>,
+    actor: &Sujeto,
+    accion: Accion,
+    entidad: &str,
+    entidad_id: Option<u64>,
+    detalle: Value,
+    permiso: &str,
+) -> ErrorNucleo {
+    let mut apunte = Apunte::new(CODIGO, accion, entidad)
         .con_usuario(actor.usuario_id)
         .con_despues(detalle)
         .con_resultado(ResultadoAccion::Denegado);

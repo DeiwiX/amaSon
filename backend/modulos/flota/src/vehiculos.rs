@@ -15,6 +15,7 @@ use std::collections::HashMap;
 use chrono::NaiveDate;
 use ident::permisos::Sujeto;
 use nucleo::auditoria::{self, Accion};
+use nucleo::orden::Orden;
 use nucleo::{ErrorNucleo, Resultado};
 use serde_json::{Value, json};
 use sqlx::MySqlConnection;
@@ -81,6 +82,7 @@ impl CambiosVehiculo<'_> {
 /// Filtros y página del listado.
 #[derive(Debug, Clone)]
 pub struct FiltroListado<'a> {
+    pub orden: Option<&'a str>,
     pub estado: Option<Estado>,
     pub situacion: Option<Situacion>,
     /// Texto contenido en la matrícula, la marca o el modelo.
@@ -92,6 +94,7 @@ pub struct FiltroListado<'a> {
 impl Default for FiltroListado<'_> {
     fn default() -> Self {
         Self {
+            orden: None,
             estado: None,
             situacion: None,
             buscar: None,
@@ -243,6 +246,7 @@ impl ServicioFlota {
         actor: &Sujeto,
         filtro: &FiltroListado<'_>,
     ) -> Resultado<Pagina<Vehiculo>> {
+        let orden = Orden::analizar(filtro.orden, repo::ORDEN_VEHICULOS)?;
         validar_paginacion(filtro.pagina, filtro.tam)?;
         let buscar = filtro.buscar.map(str::trim).filter(|t| !t.is_empty());
         if buscar.is_some_and(|t| t.chars().count() > 100) {
@@ -264,6 +268,7 @@ impl ServicioFlota {
         let (filas, total) = repo::listar_vehiculos(
             &mut conexion,
             &FiltroVehiculos {
+                orden,
                 estado: filtro.estado.map(Estado::como_texto),
                 situacion: filtro.situacion.map(Situacion::como_texto),
                 buscar,
@@ -372,9 +377,6 @@ impl ServicioFlota {
         }
         let mut tx = self.pool.begin().await?;
         let ctx = Contexto::leer(&mut tx).await?;
-        let fila = repo::vehiculo_por_id(&mut tx, id, true)
-            .await?
-            .ok_or_else(no_encontrado)?;
         if !ctx.puede(actor, permiso::VEHICULOS_MODIFICAR) {
             return Err(denegar(
                 tx,
@@ -387,6 +389,9 @@ impl ServicioFlota {
             )
             .await);
         }
+        let fila = repo::vehiculo_por_id(&mut tx, id, true)
+            .await?
+            .ok_or_else(no_encontrado)?;
         if fila.estado == Estado::Baja.como_texto() {
             return Err(ErrorNucleo::Conflicto(
                 "el vehículo está de baja: reactívalo antes de modificarlo".into(),
@@ -499,9 +504,6 @@ impl ServicioFlota {
     ) -> Resultado<()> {
         let mut tx = self.pool.begin().await?;
         let ctx = Contexto::leer(&mut tx).await?;
-        let fila = repo::vehiculo_por_id(&mut tx, id, true)
-            .await?
-            .ok_or_else(no_encontrado)?;
         let accion = if baja {
             Accion::Baja
         } else {
@@ -519,6 +521,9 @@ impl ServicioFlota {
             )
             .await);
         }
+        let fila = repo::vehiculo_por_id(&mut tx, id, true)
+            .await?
+            .ok_or_else(no_encontrado)?;
         let de_baja = fila.estado == Estado::Baja.como_texto();
         if baja && de_baja {
             return Err(ErrorNucleo::Conflicto("el vehículo ya está de baja".into()));
@@ -570,9 +575,6 @@ impl ServicioFlota {
     pub async fn eliminar_vehiculo(&self, actor: &Sujeto, id: u64) -> Resultado<()> {
         let mut tx = self.pool.begin().await?;
         let ctx = Contexto::leer(&mut tx).await?;
-        let fila = repo::vehiculo_por_id(&mut tx, id, true)
-            .await?
-            .ok_or_else(no_encontrado)?;
         if !ctx.puede(actor, permiso::VEHICULOS_ELIMINAR) {
             return Err(denegar(
                 tx,
@@ -585,6 +587,9 @@ impl ServicioFlota {
             )
             .await);
         }
+        let fila = repo::vehiculo_por_id(&mut tx, id, true)
+            .await?
+            .ok_or_else(no_encontrado)?;
         if fila.estado != Estado::Baja.como_texto() {
             return Err(ErrorNucleo::Conflicto(
                 "solo se puede eliminar un vehículo dado de baja".into(),

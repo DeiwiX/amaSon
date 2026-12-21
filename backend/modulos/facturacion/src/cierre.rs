@@ -5,6 +5,9 @@
 //! aplicación emite sola una factura con los albaranes pendientes de ese periodo y de antes. La
 //! factura sale directa, sin validación de administración (decisión del 16 dic 2026), y vence a
 //! los días que diga el cliente.
+//! Por decisión del Product Owner (PI-66, RN-12, 17 dic 2026), los cobros de pedidos de estos
+//! clientes quedan a cuenta hasta emitir la factura. En la misma transacción se aplica el saldo
+//! disponible de los cobros de los pedidos de sus albaranes, hasta cubrir el total de la factura.
 //!
 //! Lo lanza el servidor de vez en cuando ([`ServicioFacturacion::cerrar_periodos_hoy`]); también
 //! se puede lanzar a mano con `facturacion.facturas_emitir`. Es repetible: un albarán facturado

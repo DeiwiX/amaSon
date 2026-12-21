@@ -109,6 +109,11 @@ async fn limpiar(e: &Entorno) {
             codigo.as_str(),
         ),
         (
+            "DELETE x FROM almacen_reserva x JOIN almacen_almacen a ON a.id = x.almacen_id \
+             WHERE a.codigo LIKE ?",
+            codigo.as_str(),
+        ),
+        (
             "DELETE x FROM almacen_movimiento x JOIN almacen_almacen a ON a.id = x.almacen_id \
              WHERE a.codigo LIKE ?",
             codigo.as_str(),
@@ -484,6 +489,28 @@ async fn escaparate_compra_y_mis_compras_por_http() {
     assert_eq!(unidades, 3);
     assert_eq!(estado, "recibida");
 
+    // --- Confirmación a Ana en la campana y en la cola de correo con la factura en PDF (PI-65;
+    // ampliación de PI-86 y RN-20 del 17 dic 2026).
+    let (titulo, adjunto, tipo, pdf, estado_correo): (String, String, String, Vec<u8>, String) =
+        sqlx::query_as(
+            "SELECT n.titulo, c.adjunto_nombre, c.adjunto_tipo, c.adjunto, \
+             CAST(c.estado AS CHAR) FROM notif_notificacion n \
+             JOIN notif_correo c ON c.notificacion_id = n.id \
+             WHERE n.usuario_id = ? AND n.evento = 'marketplace.compra_confirmada'",
+        )
+        .bind(&usuario_ana)
+        .fetch_one(&e.pool)
+        .await
+        .expect("confirmación por correo");
+    assert!(titulo.contains(&pedido_codigo), "{titulo}");
+    assert!(
+        adjunto.starts_with("factura-") && adjunto.ends_with(".pdf"),
+        "{adjunto}"
+    );
+    assert_eq!(tipo, "application/pdf");
+    assert!(pdf.starts_with(b"%PDF"));
+    assert_eq!(estado_correo, "pendiente");
+
     // --- La gestión no puede registrar pedidos con canal marketplace.
     let r = e
         .pedir(
@@ -527,11 +554,31 @@ async fn escaparate_compra_y_mis_compras_por_http() {
         .await;
     assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
 
-    // --- Las existencias no se reservan todavía [PROVISIONAL · PI-120]: siguen las 5.
+    // --- Las 2 tazas compradas quedan reservadas [PROVISIONAL · PI-120]: el escaparate ofrece 3,
+    // aunque en el almacén sigue habiendo 5 hasta que la orden salga.
     let r = e
         .pedir(Method::GET, &format!("{escaparate}/{taza}"), None, None)
         .await;
-    assert_eq!(r.cuerpo["existencias"], 5);
+    assert_eq!(r.cuerpo["existencias"], 3);
+    let (cantidad, reservada): (u32, u32) = sqlx::query_as(
+        "SELECT cantidad, cantidad_reservada FROM almacen_existencia WHERE articulo_id = ?",
+    )
+    .bind(taza.parse::<u64>().expect("id"))
+    .fetch_one(&e.pool)
+    .await
+    .expect("existencias");
+    assert_eq!((cantidad, reservada), (5, 2));
+    // Ya no se pueden comprar 4: solo quedan 3 libres.
+    let r = e
+        .pedir(
+            Method::POST,
+            compras_ruta,
+            Some(&ana),
+            Some(json!({ "lineas": [{ "articulo_id": taza, "cantidad": 4 }] })),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["campo"], "lineas");
 
     // --- Artículos del vendedor (HU-21, RL2 §6.2) [PROVISIONAL · PI-119, PI-120]: compras marca
     // la lámpara como del vendedor; sin proveedor no se sabe dónde recogerla (409).
@@ -724,6 +771,16 @@ async fn escaparate_compra_y_mis_compras_por_http() {
     .await
     .expect("aviso");
     assert!(titulo.contains("pendiente de recogida"), "{titulo}");
+    // «Pendiente de recogida» no es un momento clave: no va por correo.
+    let (por_correo,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM notif_notificacion n JOIN notif_correo c ON c.notificacion_id = n.id \
+         WHERE n.usuario_id = ? AND n.evento = 'envios.estado_cambiado'",
+    )
+    .bind(&usuario_ana)
+    .fetch_one(&e.pool)
+    .await
+    .expect("correos");
+    assert_eq!(por_correo, 0);
 
     // El receptor rechaza firmas malas (401) y no repite un aviso ya atendido.
     let (aviso_id, contenido, creado): (u64, String, String) = sqlx::query_as(
@@ -812,10 +869,86 @@ async fn escaparate_compra_y_mis_compras_por_http() {
             .await
         }
     };
-    for estado in ["en_preparacion", "en_transito", "en_reparto", "entregada"] {
+    // El pedido comercial sigue a su envío cuando llegan los avisos de Logística (PI-12,
+    // ADR-0023): en tránsito es «preparado» y entregada, «recibido».
+    let estado_del_pedido = || async {
+        let (estado,): (String,) =
+            sqlx::query_as("SELECT CAST(estado AS CHAR) FROM pedidos_pedido WHERE codigo = ?")
+                .bind(&pedido_codigo)
+                .fetch_one(&e.pool)
+                .await
+                .expect("pedido");
+        estado
+    };
+    let repartir_avisos = || async {
+        for _ in 0..20 {
+            let n = api::avisos_logistica::repartir_una_vez(&e.pool, &destino, secreto)
+                .await
+                .expect("reparto");
+            if n == 0 {
+                break;
+            }
+        }
+    };
+    assert_eq!(estado_del_pedido().await, "en_preparacion");
+    for (estado, del_pedido) in [
+        ("en_preparacion", "en_preparacion"),
+        ("en_transito", "preparado"),
+        ("en_reparto", "en_reparto"),
+        ("entregada", "recibido"),
+    ] {
         let r = mover(entrega_id, estado).await;
         assert_eq!(r.status, StatusCode::OK, "{estado}: {}", r.cuerpo);
+        repartir_avisos().await;
+        assert_eq!(estado_del_pedido().await, del_pedido, "{estado}");
     }
+    let r = e
+        .pedir(
+            Method::GET,
+            "/api/v1/pedidos/mis-pedidos?tam=200",
+            Some(&ana),
+            None,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    let mio = r.cuerpo["datos"]
+        .as_array()
+        .and_then(|d| d.iter().find(|p| p["codigo"] == pedido_codigo.as_str()))
+        .cloned()
+        .expect("pedido en «Mis pedidos»");
+    assert_eq!(mio["estado"], "recibido", "{mio}");
+    // Al arrancar, el servidor pone al día los pedidos que se quedaron atrás (los anteriores a
+    // este cambio o con avisos perdidos).
+    sqlx::query("UPDATE pedidos_pedido SET estado = 'en_preparacion' WHERE codigo = ?")
+        .bind(&pedido_codigo)
+        .execute(&e.pool)
+        .await
+        .expect("atrasar");
+    let cambiados = marketplace::servicio::ServicioMarketplace::new(e.pool.clone())
+        .poner_al_dia_estados_de_pedidos()
+        .await
+        .expect("poner al día");
+    assert!(cambiados >= 1, "{cambiados}");
+    assert_eq!(estado_del_pedido().await, "recibido");
+    // Al salir del almacén, la reserva de las 2 tazas se descuenta con una salida que cita el
+    // pedido [PROVISIONAL · PI-120]: quedan 3 en el almacén y ninguna reservada.
+    let (cantidad, reservada): (u32, u32) = sqlx::query_as(
+        "SELECT cantidad, cantidad_reservada FROM almacen_existencia WHERE articulo_id = ?",
+    )
+    .bind(taza.parse::<u64>().expect("id"))
+    .fetch_one(&e.pool)
+    .await
+    .expect("existencias");
+    assert_eq!((cantidad, reservada), (3, 0));
+    let (salidas,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM almacen_movimiento WHERE origen_tipo = 'pedido' AND tipo = 'salida' \
+         AND cantidad = -2 AND origen_id = (SELECT id FROM pedidos_pedido WHERE codigo = ?)",
+    )
+    .bind(&pedido_codigo)
+    .fetch_one(&e.pool)
+    .await
+    .expect("salidas");
+    assert_eq!(salidas, 1);
     let compra_de = |cuerpo: &Value, codigo: &str| {
         cuerpo["datos"]
             .as_array()
@@ -980,6 +1113,115 @@ async fn escaparate_compra_y_mis_compras_por_http() {
         .await;
     assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.cuerpo);
     assert!(r.cuerpo.to_string().contains("plazo"), "{}", r.cuerpo);
+
+    // --- Direcciones del comprador (RF-142): la de su ficha; una nueva se guarda al comprar.
+    let mis_direcciones = "/api/v1/marketplace/mis-direcciones";
+    let r = e
+        .pedir(Method::GET, &format!("{escaparate}/{taza}"), None, None)
+        .await;
+    let libres = r.cuerpo["existencias"].as_u64().expect("existencias");
+    assert!(libres >= 1, "{}", r.cuerpo);
+    let r = e.pedir(Method::GET, mis_direcciones, None, None).await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+    let r = e
+        .pedir(Method::GET, mis_direcciones, Some(&ventas), None)
+        .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    let r = e
+        .pedir(Method::GET, mis_direcciones, Some(&luis), None)
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo, json!([]));
+    let r = e
+        .pedir(Method::GET, mis_direcciones, Some(&ana), None)
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    let antes = r.cuerpo.as_array().expect("lista").len();
+    assert!(antes >= 1, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo[0]["predeterminada"], true, "{}", r.cuerpo);
+    // Las dos a la vez o una nueva mal escrita: 422 y no se guarda nada.
+    for cuerpo in [
+        json!({
+            "lineas": [{ "articulo_id": taza, "cantidad": 1 }],
+            "direccion_entrega_id": r.cuerpo[0]["id"],
+            "direccion_nueva": { "linea1": "Calle Nueva 1", "codigo_postal": "41001", "localidad": "Sevilla", "provincia": "Sevilla" },
+        }),
+        json!({
+            "lineas": [{ "articulo_id": taza, "cantidad": 1 }],
+            "direccion_nueva": { "linea1": "Calle Nueva 1", "codigo_postal": "410", "localidad": "Sevilla", "provincia": "Sevilla" },
+        }),
+    ] {
+        let r = e
+            .pedir(Method::POST, compras_ruta, Some(&ana), Some(cuerpo))
+            .await;
+        assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.cuerpo);
+    }
+    let r = e
+        .pedir(Method::GET, mis_direcciones, Some(&ana), None)
+        .await;
+    assert_eq!(r.cuerpo.as_array().expect("lista").len(), antes);
+    let r = e
+        .pedir(
+            Method::POST,
+            compras_ruta,
+            Some(&ana),
+            Some(json!({
+                "lineas": [{ "articulo_id": taza, "cantidad": 1 }],
+                "direccion_nueva": {
+                    "linea1": "Calle Nueva 1", "linea2": "2º A", "codigo_postal": "41001",
+                    "localidad": "Sevilla", "provincia": "Sevilla", "predeterminada": true,
+                },
+            })),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.cuerpo);
+    let pedido_nueva = r.cuerpo["pedido_id"].as_str().expect("pedido").to_string();
+    let r = e
+        .pedir(Method::GET, mis_direcciones, Some(&ana), None)
+        .await;
+    let lista = r.cuerpo.as_array().expect("lista");
+    assert_eq!(lista.len(), antes + 1, "{}", r.cuerpo);
+    assert_eq!(
+        lista[0]["direccion"]["linea1"], "Calle Nueva 1",
+        "{}",
+        r.cuerpo
+    );
+    assert_eq!(lista[0]["predeterminada"], true);
+    assert_eq!(
+        lista.iter().filter(|d| d["predeterminada"] == true).count(),
+        1
+    );
+    let (destino,): (String,) =
+        sqlx::query_as("SELECT linea1 FROM envios_orden WHERE pedido_id = ? AND tipo = 'entrega'")
+            .bind(pedido_nueva.parse::<u64>().expect("id"))
+            .fetch_one(&e.pool)
+            .await
+            .expect("orden");
+    assert_eq!(destino, "Calle Nueva 1");
+    // Cancelar esa orden antes de salir libera su taza: vuelven a quedar las de antes.
+    let r = e
+        .pedir(Method::GET, &format!("{escaparate}/{taza}"), None, None)
+        .await;
+    assert_eq!(r.cuerpo["existencias"], libres - 1);
+    let (orden_nueva,): (u64,) =
+        sqlx::query_as("SELECT id FROM envios_orden WHERE pedido_id = ? AND tipo = 'entrega'")
+            .bind(pedido_nueva.parse::<u64>().expect("id"))
+            .fetch_one(&e.pool)
+            .await
+            .expect("orden");
+    let r = e
+        .pedir(
+            Method::POST,
+            &format!("/api/v1/envios/ordenes/{orden_nueva}/estado"),
+            Some(&logistica),
+            Some(json!({ "estado": "cancelada", "nota": "Prueba de cancelación" })),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    let r = e
+        .pedir(Method::GET, &format!("{escaparate}/{taza}"), None, None)
+        .await;
+    assert_eq!(r.cuerpo["existencias"], libres);
 
     limpiar(&e).await;
 }

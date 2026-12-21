@@ -16,6 +16,7 @@ use chrono::NaiveDate;
 use ident::interfaz;
 use ident::permisos::Sujeto;
 use nucleo::auditoria::{self, Accion, Apunte};
+use nucleo::orden::Orden;
 use nucleo::{ErrorNucleo, Resultado};
 use serde_json::{Value, json};
 
@@ -92,10 +93,13 @@ pub struct CambiosCliente<'a> {
 /// Filtros y página del listado de clientes.
 #[derive(Debug, Clone)]
 pub struct FiltroListado<'a> {
+    pub orden: Option<&'a str>,
     pub estado: Option<EstadoFicha>,
     pub tipo: Option<TipoCliente>,
     /// Texto contenido en el nombre, los apellidos, el correo, el código o el documento fiscal.
     pub buscar: Option<&'a str>,
+    /// Localidad de una dirección del cliente.
+    pub poblacion: Option<&'a str>,
     /// Página, empezando en 1.
     pub pagina: u32,
     /// Elementos por página, entre 1 y [`crate::servicio::TAM_MAXIMO`].
@@ -105,9 +109,11 @@ pub struct FiltroListado<'a> {
 impl Default for FiltroListado<'_> {
     fn default() -> Self {
         Self {
+            orden: None,
             estado: None,
             tipo: None,
             buscar: None,
+            poblacion: None,
             pagina: 1,
             tam: 50,
         }
@@ -180,7 +186,7 @@ fn ficha(f: FilaCliente, d: Option<FilaDireccion>) -> Cliente {
 
 /// Nombre y apellidos según la clase de cliente: obligatorios en particulares, sin apellidos en
 /// empresas.
-fn nombre_y_apellidos(
+pub(crate) fn nombre_y_apellidos(
     es_empresa: bool,
     nombre: &str,
     apellidos: Option<&str>,
@@ -212,7 +218,7 @@ fn usos(es_comercial: bool, es_logistico: bool) -> Resultado<()> {
     }
 }
 
-fn duplicado(campo: &'static str) -> ErrorNucleo {
+pub(crate) fn duplicado(campo: &'static str) -> ErrorNucleo {
     ErrorNucleo::Conflicto(match campo {
         "documento_fiscal" => "ya existe un cliente con ese documento fiscal".into(),
         _ => "ya existe un cliente con ese correo".into(),
@@ -252,11 +258,19 @@ impl ServicioTerceros {
         actor: &Sujeto,
         filtro: &FiltroListado<'_>,
     ) -> Resultado<Pagina<ResumenCliente>> {
+        let orden = Orden::analizar(filtro.orden, repo::ORDEN_CLIENTES)?;
         validar_paginacion(filtro.pagina, filtro.tam)?;
         let buscar = filtro.buscar.map(str::trim).filter(|t| !t.is_empty());
         if buscar.is_some_and(|t| t.chars().count() > 100) {
             return Err(ErrorNucleo::validacion(
                 "buscar",
+                "admite hasta 100 caracteres",
+            ));
+        }
+        let poblacion = filtro.poblacion.map(str::trim).filter(|t| !t.is_empty());
+        if poblacion.is_some_and(|t| t.chars().count() > 100) {
+            return Err(ErrorNucleo::validacion(
+                "poblacion",
                 "admite hasta 100 caracteres",
             ));
         }
@@ -270,9 +284,11 @@ impl ServicioTerceros {
         let (filas, total) = repo::listar_clientes(
             &mut conexion,
             &FiltroClientes {
+                orden,
                 estado: filtro.estado.map(EstadoFicha::como_texto),
                 tipo: filtro.tipo.map(TipoCliente::como_texto),
                 buscar,
+                poblacion,
                 limite: filtro.tam,
                 desplazamiento: u64::from(filtro.pagina - 1) * u64::from(filtro.tam),
             },

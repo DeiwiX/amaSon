@@ -17,7 +17,12 @@
       @if (s.destinatario_email) { <div><dt>Escribió a</dt><dd class="mono">{{ s.destinatario_email }}</dd></div> }
       <div><dt>Recibida</dt><dd>{{ cuando(s.recibida_en) }}</dd></div>
       <div><dt>Estado</dt><dd><span [class]="'st ' + s.estado">{{ estados[s.estado] ?? s.estado }}</span></dd></div>
-      @if (s.tipo) { <div><dt>{{ s.estado === 'aprobada' ? 'De alta como' : 'Quiere ser' }}</dt><dd>{{ tipos[s.tipo] ?? s.tipo }}</dd></div> }
+      @if (s.alta_cliente; as a) {
+        <div><dt>{{ s.estado === 'aprobada' ? 'De alta como' : 'Quiere ser' }}</dt><dd>Cliente {{ a.tipo_cliente === 'empresa' ? 'empresa' : 'particular' }}</dd></div>
+        @if (a.apellidos) { <div><dt>Apellidos</dt><dd>{{ a.apellidos }}</dd></div> }
+        <div><dt>{{ a.tipo_cliente === 'empresa' ? 'CIF (o DNI/NIE)' : 'DNI o NIE' }}</dt><dd class="mono">{{ a.documento_fiscal }}</dd></div>
+        <div class="wide"><dt>Dirección</dt><dd>{{ a.direccion.linea1 }}@if (a.direccion.linea2) {, {{ a.direccion.linea2 }}}, {{ a.direccion.codigo_postal }} {{ a.direccion.localidad }} ({{ a.direccion.provincia }})</dd></div>
+      } @else if (s.tipo) { <div><dt>{{ s.estado === 'aprobada' ? 'De alta como' : 'Quiere ser' }}</dt><dd>{{ tipos[s.tipo] ?? s.tipo }}</dd></div> }
       @if (s.revisada_en) { <div><dt>Resuelta</dt><dd>{{ cuando(s.revisada_en) }}</dd></div> }
       @if (s.motivo_resolucion) { <div class="wide"><dt>Motivo</dt><dd class="pre">{{ s.motivo_resolucion }}</dd></div> }
     </dl>
@@ -37,7 +42,9 @@
       }
     </ol>
 
-    @if (s.estado === 'aprobada') {
+    @if (s.estado === 'aprobada' && s.alta_cliente) {
+      <p class="hint">Es cliente del portal: entra con su correo y la contraseña que eligió al pedir el alta.</p>
+    } @else if (s.estado === 'aprobada') {
       <div class="row">
         <span class="hint">Es colaborador validado: ya le puede escribir cualquier trabajador desde el correo (RF-95).</span>
         @if (canMail()) {
@@ -102,6 +109,16 @@
             </div>
           </form>
         }
+        @case ('aceptar_alta') {
+          <form class="row" (submit)="$event.preventDefault(); aceptarAlta()" novalidate aria-label="Aceptar el alta como cliente">
+            <label class="field grow" [class.bad]="bad('motivo')">Por qué se acepta (opcional)
+              <input id="sf-motivo-alta" type="text" maxlength="500" [value]="motivo()" (input)="motivo.set($any($event.target).value)">
+            </label>
+            <button type="submit" class="primary" [disabled]="busy()">Crear la ficha y la cuenta</button>
+            <button type="button" class="ghost" (click)="mode.set('ver')">Cancelar</button>
+          </form>
+          <p class="hint">Comprueba antes que el nombre y el documento coinciden. Se crean su ficha de cliente y su cuenta, ya vinculadas, y se le avisa por correo.</p>
+        }
         @case ('rechazar') {
           <form class="row" (submit)="$event.preventDefault(); rechazar()" novalidate aria-label="Rechazar la solicitud">
             <label class="field grow" [class.bad]="bad('motivo')">Motivo del rechazo (se le envía)
@@ -119,7 +136,11 @@
             <div class="row">
               <button type="submit" class="ghost" [disabled]="busy()"><app-icon name="send" [size]="14" /> Enviar respuesta</button>
               <span class="grow"></span>
-              <button type="button" class="primary" (click)="abrirAceptar()">Aceptar</button>
+              @if (s.alta_cliente) {
+                <button type="button" class="primary" (click)="abrirAceptarAlta()">Aceptar alta</button>
+              } @else {
+                <button type="button" class="primary" (click)="abrirAceptar()">Aceptar</button>
+              }
               <button type="button" class="ghost danger" (click)="abrirRechazar()">Rechazar</button>
             </div>
           </form>

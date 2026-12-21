@@ -18,6 +18,7 @@ use chrono::NaiveDate;
 use ident::interfaz;
 use ident::permisos::Sujeto;
 use nucleo::auditoria::{self, Accion, Apunte};
+use nucleo::orden::Orden;
 use nucleo::{ErrorNucleo, Resultado};
 use serde_json::{Value, json};
 use terceros::clientes::DatosDireccion;
@@ -92,10 +93,13 @@ impl CambiosEmpleado<'_> {
 /// Filtros y página del listado de fichas.
 #[derive(Debug, Clone)]
 pub struct FiltroListado<'a> {
+    pub orden: Option<&'a str>,
     /// Código del departamento.
     pub departamento: Option<&'a str>,
     pub estado: Option<EstadoEmpleado>,
     pub es_repartidor: Option<bool>,
+    /// Solo la ficha enlazada a esta cuenta (para abrirla desde «Gestión de cuentas»).
+    pub usuario_id: Option<u64>,
     /// Texto contenido en el código, el nombre, los apellidos, el correo o el puesto.
     pub buscar: Option<&'a str>,
     pub pagina: u32,
@@ -105,9 +109,11 @@ pub struct FiltroListado<'a> {
 impl Default for FiltroListado<'_> {
     fn default() -> Self {
         Self {
+            orden: None,
             departamento: None,
             estado: None,
             es_repartidor: None,
+            usuario_id: None,
             buscar: None,
             pagina: 1,
             tam: 50,
@@ -335,6 +341,7 @@ impl ServicioRrhh {
         actor: &Sujeto,
         filtro: &FiltroListado<'_>,
     ) -> Resultado<Pagina<ResumenEmpleado>> {
+        let orden = Orden::analizar(filtro.orden, repo::ORDEN_EMPLEADOS)?;
         validar_paginacion(filtro.pagina, filtro.tam)?;
         let buscar = filtro.buscar.map(str::trim).filter(|t| !t.is_empty());
         if buscar.is_some_and(|t| t.chars().count() > 100) {
@@ -366,9 +373,11 @@ impl ServicioRrhh {
         let (filas, total) = repo::listar_empleados(
             &mut conexion,
             &FiltroEmpleados {
+                orden,
                 departamentos: ids.as_deref(),
                 estado: filtro.estado.map(EstadoEmpleado::como_texto),
                 es_repartidor: filtro.es_repartidor,
+                usuario_id: filtro.usuario_id,
                 buscar,
                 limite: filtro.tam,
                 desplazamiento: u64::from(filtro.pagina - 1) * u64::from(filtro.tam),

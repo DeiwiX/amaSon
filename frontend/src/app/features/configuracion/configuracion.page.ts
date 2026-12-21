@@ -59,7 +59,7 @@ export function valorParaEnviar(p: Parametro, escrito: string): string {
   imports: [Icon, SideNav, BarraSuperior, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './configuracion.page.html',
-  styleUrls: ['../pedidos/pedidos.css', './configuracion.page.css'],
+  styleUrls: ['../../shared/controles.css', '../pedidos/pedidos.css', './configuracion.page.css'],
 })
 export class ConfiguracionPage {
   protected readonly viewport = inject(Viewport);

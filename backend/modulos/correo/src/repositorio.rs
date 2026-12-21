@@ -7,8 +7,28 @@
 //!   vista `correo_v_colaborador`, que el modelo de datos define en este módulo.
 
 use chrono::{DateTime, Utc};
+use nucleo::orden::{CampoOrden, Orden};
 use nucleo::{ErrorNucleo, Resultado};
 use sqlx::{MySqlConnection, QueryBuilder};
+
+pub(crate) const ORDEN_MENSAJES: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "momento",
+        columna: "momento",
+    },
+    CampoOrden {
+        nombre: "asunto",
+        columna: "asunto",
+    },
+    CampoOrden {
+        nombre: "leido",
+        columna: "leido",
+    },
+    CampoOrden {
+        nombre: "destacado",
+        columna: "destacado",
+    },
+];
 
 // ---------------------------------------------------------------------------------------------
 // Buzones
@@ -400,6 +420,7 @@ pub async fn mensaje_de_buzon(
 /// Filtros y página de una carpeta.
 #[derive(Debug, Clone)]
 pub struct FiltroMensajes<'a> {
+    pub orden: Orden,
     pub buzon_id: u64,
     pub carpeta: &'a str,
     pub solo_no_leidos: bool,
@@ -454,7 +475,9 @@ pub async fn listar_mensajes(
     let mut consulta = QueryBuilder::new(SELECT_RESUMEN);
     condiciones_mensajes(&mut consulta, filtro);
     consulta
-        .push(" ORDER BY momento DESC, id DESC LIMIT ")
+        .push(" ORDER BY ")
+        .push(filtro.orden.sql("momento DESC, id DESC"))
+        .push(" LIMIT ")
         .push_bind(filtro.limite)
         .push(" OFFSET ")
         .push_bind(filtro.desplazamiento);
@@ -507,6 +530,21 @@ pub async fn marcar_mensaje(
 }
 
 /// Mueve una copia a otra carpeta.
+/// Carpeta que ocupaba un correo antes de ir a la papelera, si se sabe (QA-51).
+pub async fn carpeta_anterior(
+    conexion: &mut MySqlConnection,
+    mensaje_id: u64,
+) -> Resultado<Option<String>> {
+    Ok(
+        sqlx::query_scalar(
+            "SELECT CAST(carpeta_anterior AS CHAR) FROM correo_mensaje WHERE id = ?",
+        )
+        .bind(mensaje_id)
+        .fetch_one(conexion)
+        .await?,
+    )
+}
+
 pub async fn mover_mensaje(
     conexion: &mut MySqlConnection,
     mensaje_id: u64,
@@ -516,9 +554,13 @@ pub async fn mover_mensaje(
     let buzon = buzon_de_mensaje(conexion, mensaje_id).await?;
     let uid = nuevo_uid(conexion, buzon).await?;
     sqlx::query(
-        "UPDATE correo_mensaje SET carpeta = ?, uid_imap = ?, actualizado_en = UTC_TIMESTAMP(3), \
+        // MariaDB asigna de izquierda a derecha: `carpeta_anterior` toma la carpeta de antes.
+        "UPDATE correo_mensaje SET \
+         carpeta_anterior = IF(? = 'papelera', IF(carpeta = 'papelera', carpeta_anterior, carpeta), NULL), \
+         carpeta = ?, uid_imap = ?, actualizado_en = UTC_TIMESTAMP(3), \
          actualizado_por = ? WHERE id = ?",
     )
+    .bind(carpeta)
     .bind(carpeta)
     .bind(uid)
     .bind(por)

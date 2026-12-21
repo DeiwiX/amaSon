@@ -4,7 +4,9 @@
 //! [`terceros::clientes`] y [`terceros::proveedores`]; aquí solo se valida el formato y se traduce el resultado.
 
 use axum::extract::{Path, State};
+use axum::handler::Handler;
 use axum::http::StatusCode;
+use axum::middleware;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -28,9 +30,13 @@ use utoipa::{IntoParams, ToSchema};
 use crate::error::ErrorApi;
 use crate::estado::EstadoApp;
 use crate::ident::{Consulta, Cuerpo, SesionActual};
+use crate::limite::{LimitesPeticiones, limitar};
+use terceros::alta_clientes::{self, SolicitudDeAltaCliente};
 
 /// Rutas del módulo, relativas a `/api/v1/terceros`.
-pub fn rutas() -> Router<EstadoApp> {
+/// La solicitud pública de alta como cliente lleva límite de peticiones por IP (PI-68, QA-02).
+pub fn rutas(limites: &LimitesPeticiones) -> Router<EstadoApp> {
+    let limite_alta = middleware::from_fn_with_state(limites.alta_cliente.clone(), limitar);
     Router::new()
         .route("/clientes", get(listar_clientes).post(crear_cliente))
         .route(
@@ -54,7 +60,15 @@ pub fn rutas() -> Router<EstadoApp> {
         .route("/solicitudes", get(listar_solicitudes))
         .route("/solicitudes/{id}", get(consultar_solicitud))
         .route("/solicitudes/{id}/responder", post(responder_solicitud))
+        .route(
+            "/solicitudes/alta-cliente",
+            post(solicitar_alta_de_cliente.layer(limite_alta)),
+        )
         .route("/solicitudes/{id}/aprobar", post(aprobar_solicitud))
+        .route(
+            "/solicitudes/{id}/aprobar-alta",
+            post(aprobar_alta_de_cliente),
+        )
         .route("/solicitudes/{id}/rechazar", post(rechazar_solicitud))
 }
 
@@ -123,6 +137,12 @@ pub struct ConsultaClientes {
     pub tipo: Option<TipoClienteApi>,
     /// Texto contenido en el nombre, los apellidos, el correo, el código o el documento fiscal.
     pub buscar: Option<String>,
+    /// Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).
+    /// Admite: `codigo`, `nombre`, `apellidos`, `email`, `estado`, `tipo`.
+    /// Sin él, por nombre y apellidos.
+    pub orden: Option<String>,
+    /// Localidad de una dirección del cliente, hasta 100 caracteres.
+    pub poblacion: Option<String>,
 }
 
 /// Motivo opcional de una baja.
@@ -332,12 +352,11 @@ impl From<Cliente> for ClienteFicha {
     security(("sesion_cookie" = []), ("token_bearer" = [])),
     params(ConsultaClientes),
     responses(
-        (status = 200, description = "Página de clientes, ordenados por nombre", body = PaginaClientes),
-        (status = 400, description = "Parámetros con formato no válido", body = crate::error::Problema),
+        (status = 200, description = "Página de clientes, por defecto ordenados por nombre", body = PaginaClientes),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 409, description = "Falta cambiar la contraseña inicial", body = crate::error::Problema),
-        (status = 422, description = "Página o tamaño fuera de rango", body = crate::error::Problema)
+        (status = 422, description = "Formato de consulta no válido. Página o tamaño fuera de rango u orden no válido", body = crate::error::Problema)
     )
 )]
 pub async fn listar_clientes(
@@ -353,6 +372,8 @@ pub async fn listar_clientes(
                 estado: consulta.estado.map(Into::into),
                 tipo: consulta.tipo.map(Into::into),
                 buscar: consulta.buscar.as_deref(),
+                orden: consulta.orden.as_deref(),
+                poblacion: consulta.poblacion.as_deref(),
                 pagina: consulta.pagina.unwrap_or(1),
                 tam: consulta.tam.unwrap_or(50),
             },
@@ -560,6 +581,10 @@ pub struct ConsultaProveedores {
     pub estado: Option<EstadoFichaApi>,
     /// Texto contenido en la razón social, el correo, el código o el documento fiscal.
     pub buscar: Option<String>,
+    /// Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).
+    /// Admite: `codigo`, `razon_social`, `email`, `estado`.
+    /// Sin él, por razón social.
+    pub orden: Option<String>,
 }
 
 /// Datos para dar de alta un proveedor.
@@ -699,12 +724,11 @@ impl From<Proveedor> for ProveedorFicha {
     security(("sesion_cookie" = []), ("token_bearer" = [])),
     params(ConsultaProveedores),
     responses(
-        (status = 200, description = "Página de proveedores, ordenados por razón social", body = PaginaProveedores),
-        (status = 400, description = "Parámetros con formato no válido", body = crate::error::Problema),
+        (status = 200, description = "Página de proveedores, por defecto ordenados por razón social", body = PaginaProveedores),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 409, description = "Falta cambiar la contraseña inicial", body = crate::error::Problema),
-        (status = 422, description = "Página o tamaño fuera de rango", body = crate::error::Problema)
+        (status = 422, description = "Formato de consulta no válido. Página o tamaño fuera de rango u orden no válido", body = crate::error::Problema)
     )
 )]
 pub async fn listar_proveedores(
@@ -719,6 +743,7 @@ pub async fn listar_proveedores(
             &FiltroProveedores {
                 estado: consulta.estado.map(Into::into),
                 buscar: consulta.buscar.as_deref(),
+                orden: consulta.orden.as_deref(),
                 pagina: consulta.pagina.unwrap_or(1),
                 tam: consulta.tam.unwrap_or(50),
             },
@@ -942,6 +967,10 @@ pub struct ConsultaSolicitudes {
     pub estado: Option<EstadoSolicitudApi>,
     /// Texto contenido en el nombre, el correo o el asunto.
     pub buscar: Option<String>,
+    /// Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).
+    /// Admite: `recibida_en`, `estado`, `tipo`, `nombre`, `email`.
+    /// Sin él, de la más reciente a la más antigua.
+    pub orden: Option<String>,
 }
 
 /// Mensaje de la conversación de una solicitud.
@@ -992,6 +1021,22 @@ pub struct SolicitudApi {
     pub recibida_en: String,
     /// Conversación con el solicitante. En el listado va vacía.
     pub mensajes: Vec<MensajeSolicitudApi>,
+    /// Datos de una solicitud de alta como cliente (origen `alta`, tipo `cliente`; PI-68). En el
+    /// listado no vienen.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub alta_cliente: Option<DatosAltaClienteApi>,
+}
+
+/// Datos que trae una solicitud de alta como cliente.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct DatosAltaClienteApi {
+    /// `particular` o `empresa`.
+    pub tipo_cliente: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub apellidos: Option<String>,
+    pub documento_fiscal: String,
+    /// Dirección de facturación y de envío.
+    pub direccion: DireccionApi,
 }
 
 fn instante(t: chrono::DateTime<chrono::Utc>) -> String {
@@ -1025,6 +1070,19 @@ impl From<Solicitud> for SolicitudApi {
                     momento: instante(m.momento),
                 })
                 .collect(),
+            alta_cliente: s.alta_cliente.map(|a| DatosAltaClienteApi {
+                tipo_cliente: a.tipo_cliente,
+                apellidos: a.apellidos,
+                documento_fiscal: a.documento_fiscal,
+                direccion: DireccionApi {
+                    linea1: a.direccion.linea1,
+                    linea2: a.direccion.linea2,
+                    codigo_postal: a.direccion.codigo_postal,
+                    localidad: a.direccion.localidad,
+                    provincia: a.direccion.provincia,
+                    pais: Some(a.direccion.pais),
+                },
+            }),
         }
     }
 }
@@ -1091,10 +1149,9 @@ pub struct SolicitudAprobada {
     params(ConsultaSolicitudes),
     responses(
         (status = 200, description = "Página de solicitudes, sin texto ni conversación", body = PaginaSolicitudes),
-        (status = 400, description = "Parámetros con formato no válido", body = crate::error::Problema),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
-        (status = 422, description = "Página o tamaño fuera de rango", body = crate::error::Problema)
+        (status = 422, description = "Formato de consulta no válido. Página o tamaño fuera de rango u orden no válido", body = crate::error::Problema)
     )
 )]
 pub async fn listar_solicitudes(
@@ -1113,6 +1170,7 @@ pub async fn listar_solicitudes(
                     EstadoSolicitudApi::Rechazada => EstadoSolicitud::Rechazada,
                 }),
                 buscar: consulta.buscar.as_deref(),
+                orden: consulta.orden.as_deref(),
                 pagina: consulta.pagina.unwrap_or(1),
                 tam: consulta.tam.unwrap_or(50),
             },
@@ -1282,6 +1340,133 @@ pub async fn rechazar_solicitud(
     )
     .await;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Formulario público «Solicitar alta como cliente».
+#[derive(Deserialize, ToSchema)]
+pub struct PeticionAltaCliente {
+    pub tipo: TipoClienteApi,
+    /// Nombre, o razón social si es una empresa.
+    pub nombre: String,
+    /// Obligatorios en particulares; las empresas no los llevan.
+    pub apellidos: Option<String>,
+    /// DNI, NIE o CIF, con su letra o dígito de control.
+    #[schema(example = "12345678Z")]
+    pub documento_fiscal: String,
+    /// Será también el nombre con el que entre en la aplicación.
+    pub email: String,
+    pub telefono: String,
+    /// Dirección de facturación, que también se usa para los envíos.
+    pub direccion: DireccionApi,
+    /// Contraseña con la que entrará cuando se acepte el alta (10 caracteres o más).
+    pub contrasena: String,
+    /// Lo que quiera contar a amaSón (hasta 2000 caracteres).
+    pub comentario: Option<String>,
+}
+
+/// Solicitud registrada.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct SolicitudRegistrada {
+    /// Identificador de la solicitud, como texto.
+    pub id: String,
+}
+
+/// Pide el alta como cliente del portal, sin sesión (PI-68, precisión del 17 dic 2026; RN-21).
+///
+/// No crea la cuenta: deja la solicitud en la cola, y administración, jefatura o
+/// superadministración la acepta con `POST /solicitudes/{id}/aprobar-alta`. La contraseña solo se
+/// guarda cifrada y se borra al resolver. Lleva límite de peticiones por IP.
+#[utoipa::path(
+    post,
+    path = "/api/v1/terceros/solicitudes/alta-cliente",
+    tag = "terceros",
+    request_body = PeticionAltaCliente,
+    responses(
+        (status = 201, description = "Solicitud registrada; queda pendiente de revisión", body = SolicitudRegistrada),
+        (status = 409, description = "Ya hay una cuenta, un cliente o una solicitud pendiente con ese correo o documento", body = crate::error::Problema),
+        (status = 422, description = "Algún dato no es válido; `campo` dice cuál", body = crate::error::Problema),
+        (status = 429, description = "Demasiadas peticiones desde esta dirección", body = crate::error::Problema)
+    )
+)]
+pub async fn solicitar_alta_de_cliente(
+    State(estado): State<EstadoApp>,
+    Cuerpo(peticion): Cuerpo<PeticionAltaCliente>,
+) -> Result<(StatusCode, Json<SolicitudRegistrada>), ErrorApi> {
+    let id = servicio(&estado)
+        .solicitar_alta_de_cliente(&SolicitudDeAltaCliente {
+            tipo: peticion.tipo.into(),
+            nombre: &peticion.nombre,
+            apellidos: peticion.apellidos.as_deref(),
+            documento_fiscal: &peticion.documento_fiscal,
+            email: &peticion.email,
+            telefono: &peticion.telefono,
+            direccion: peticion.direccion.datos(),
+            contrasena: &peticion.contrasena,
+            comentario: peticion.comentario.as_deref(),
+        })
+        .await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(SolicitudRegistrada { id: id.to_string() }),
+    ))
+}
+
+/// Aceptación de una solicitud de alta como cliente.
+#[derive(Deserialize, ToSchema, Default)]
+pub struct PeticionAprobarAlta {
+    /// Criterio aplicado (hasta 500 caracteres).
+    pub motivo: Option<String>,
+}
+
+/// Ficha y cuenta creadas al aceptar el alta de un cliente.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct AltaClienteAprobada {
+    /// Identificador de la ficha de cliente, como texto.
+    pub ficha_id: String,
+    #[schema(example = "CLI-000123")]
+    pub codigo: String,
+    /// Identificador de la cuenta creada, como texto.
+    pub usuario_id: String,
+}
+
+/// Acepta una solicitud de alta como cliente: crea su ficha y su cuenta, ya vinculadas
+/// (permiso `terceros.solicitudes_resolver`; PI-68).
+///
+/// El cliente entra con su correo y la contraseña que eligió. Si el módulo de correo está activo,
+/// se le avisa por correo (RF-98).
+#[utoipa::path(
+    post,
+    path = "/api/v1/terceros/solicitudes/{id}/aprobar-alta",
+    tag = "terceros",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("id" = String, Path, description = "Identificador de la solicitud")),
+    request_body = PeticionAprobarAlta,
+    responses(
+        (status = 200, description = "Alta aceptada: ficha y cuenta creadas y vinculadas", body = AltaClienteAprobada),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "La solicitud no existe", body = crate::error::Problema),
+        (status = 409, description = "Ya está resuelta, no es de alta como cliente o ya existe una ficha o cuenta con esos datos", body = crate::error::Problema),
+        (status = 422, description = "Algún dato no es válido; `campo` dice cuál", body = crate::error::Problema)
+    )
+)]
+pub async fn aprobar_alta_de_cliente(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(id): Path<String>,
+    Cuerpo(peticion): Cuerpo<PeticionAprobarAlta>,
+) -> Result<Json<AltaClienteAprobada>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let id = id_de_un(&id, "solicitud")?;
+    let alta = servicio(&estado)
+        .aprobar_alta_de_cliente(&actual.sesion.sujeto, id, peticion.motivo.as_deref())
+        .await?;
+    escribir_al_solicitante(&estado, &actual, id, alta_clientes::MENSAJE_ALTA_ACEPTADA).await;
+    Ok(Json(AltaClienteAprobada {
+        ficha_id: alta.ficha_id.to_string(),
+        codigo: alta.codigo,
+        usuario_id: alta.usuario_id.to_string(),
+    }))
 }
 
 /// Manda por correo al solicitante lo que se acaba de escribir en su solicitud (RF-98), si el

@@ -1,10 +1,20 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { Observable } from 'rxjs';
+import { AdminUser, IdentApi } from '../../core/auth/app-modules';
 import { DEPARTMENT_NAMES } from '../../core/auth/auth.models';
 import { AuthService } from '../../core/auth/auth.service';
 import { Icon } from '../../shared/icon';
 import { scrollIntoViewOnOpen } from '../../shared/scroll-into-view';
-import { DatosEmpleado, DocumentoEmpleado, EmpleadoFicha, RrhhApi, TipoDocumento, cambiosDeEmpleado } from './rrhh.api';
+import {
+  CuentaParaFicha,
+  DatosEmpleado,
+  DocumentoEmpleado,
+  EmpleadoFicha,
+  RrhhApi,
+  TipoDocumento,
+  cambiosDeEmpleado,
+  rellenarDesdeCuenta,
+} from './rrhh.api';
 import { TIPOS_DOCUMENTO, errorRrhh, fecha, guardarFichero, tamano, tr } from './rrhh.textos';
 
 type Modo = 'ver' | 'editar' | 'baja';
@@ -26,11 +36,19 @@ function datosDe(f: EmpleadoFicha): DatosEmpleado {
   };
 }
 
+/** Cuenta de empleado → datos que se copian a su ficha (el departamento, el de su primer rol). */
+export function cuentaParaFicha(u: AdminUser): CuentaParaFicha {
+  return { id: u.id, nombre: u.fullName, correo: u.email, departamento: u.roles.find((r) => r.department)?.department ?? null };
+}
+
 /**
  * Ficha de un empleado (RF-04, PI-101, PI-03): la consulta, el alta (`id` = «nuevo»), la
  * modificación, la baja con motivo, la reactivación, la eliminación de una ficha de baja y sus
  * contratos y nóminas. Las validaciones (letra del DNI/NIE, permiso de conducir del repartidor,
  * duplicados) las hace el servidor y su mensaje se enseña junto al campo.
+ * La cuenta con la que entra se elige en una lista (con `ident.usuarios_ver`) en vez de escribir su
+ * número; al elegirla en una ficha nueva se copian su nombre, su correo y su departamento. Si se abre
+ * con `cuenta` (desde «Gestión de cuentas» o «Mi ficha»), la ficha nueva sale ya rellena con esa cuenta.
  * [PROVISIONAL · PI-112] Datos de RR. HH. pendientes de validación legal.
  */
 @Component({
@@ -38,14 +56,17 @@ function datosDe(f: EmpleadoFicha): DatosEmpleado {
   imports: [Icon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './empleado-ficha.html',
-  styleUrls: ['../panel/admin-panel.css', '../terceros/tercero-ficha.css', './rrhh.css'],
+  styleUrls: ['../../shared/controles.css', '../panel/admin-panel.css', '../terceros/tercero-ficha.css', './rrhh.css'],
 })
 export class EmpleadoFichaPanel {
   private readonly api = inject(RrhhApi);
   private readonly auth = inject(AuthService);
+  private readonly ident = inject(IdentApi);
 
   /** Id de la ficha, o «nuevo» para el alta. */
   readonly id = input.required<string>();
+  /** En el alta, cuenta de la que se copian los datos. */
+  readonly cuenta = input<string | null>(null);
   readonly changed = output<{ message: string; id?: string }>();
   readonly closed = output<void>();
 
@@ -61,6 +82,8 @@ export class EmpleadoFichaPanel {
   protected readonly canDeactivate = computed(() => this.auth.hasPermission('rrhh.empleados_dar_baja'));
   protected readonly canDelete = computed(() => this.auth.hasPermission('rrhh.empleados_eliminar'));
 
+  /** Cuentas de empleado activas para enlazar; null si no se pueden listar (se escribe el número). */
+  protected readonly cuentas = signal<AdminUser[] | null>(null);
   protected readonly ficha = signal<EmpleadoFicha | null>(null);
   protected readonly documentos = signal<DocumentoEmpleado[]>([]);
   protected readonly form = signal<DatosEmpleado>(vacio());
@@ -79,8 +102,50 @@ export class EmpleadoFichaPanel {
     scrollIntoViewOnOpen();
     effect(() => {
       const id = this.id();
+      this.cuenta();
       untracked(() => this.load(id));
     });
+    if (this.auth.hasPermission('ident.usuarios_ver')) {
+      this.ident.users({ size: 200 }).subscribe({
+        next: (p) => {
+          this.cuentas.set(p.datos.filter((u) => u.type === 'interno' && u.status !== 'baja').sort((a, b) => a.fullName.localeCompare(b.fullName, 'es')));
+          this.prefill();
+        },
+        error: () => this.cuentas.set(null),
+      });
+    }
+  }
+
+  /** En el alta abierta con una cuenta, copia sus datos en cuanto se conoce la lista de cuentas. */
+  private prefill(): void {
+    const id = this.cuenta();
+    if (!this.isNew() || !id || this.mode() !== 'editar') return;
+    const c = this.cuentas()?.find((u) => u.id === id);
+    if (c) this.form.update((f) => rellenarDesdeCuenta(f, cuentaParaFicha(c)));
+    else this.set('usuario_id', id);
+  }
+
+  /** Elegir la cuenta enlazada; en una ficha nueva se copian sus datos en lo que siga vacío. */
+  protected elegirCuenta(id: string): void {
+    const c = this.cuentas()?.find((u) => u.id === id);
+    if (!id || !c) {
+      this.set('usuario_id', id);
+      return;
+    }
+    if (this.isNew()) this.form.update((f) => rellenarDesdeCuenta(f, cuentaParaFicha(c)));
+    else this.set('usuario_id', id);
+  }
+
+  /** La cuenta enlazada no está en la lista (de baja o de otra clase): se enseña por su número. */
+  protected cuentaFueraDeLista(id: string): boolean {
+    return !!id && !(this.cuentas() ?? []).some((u) => u.id === id);
+  }
+
+  /** Nombre de la cuenta enlazada, para la vista de la ficha. */
+  protected nombreCuenta(id: string | null | undefined): string | null {
+    if (!id) return null;
+    const c = this.cuentas()?.find((u) => u.id === id);
+    return c ? `${c.fullName} (${c.email})` : null;
   }
 
   private load(id: string): void {
@@ -92,6 +157,7 @@ export class EmpleadoFichaPanel {
       this.ficha.set(null);
       this.form.set(vacio());
       this.mode.set('editar');
+      this.prefill();
       return;
     }
     this.mode.set('ver');

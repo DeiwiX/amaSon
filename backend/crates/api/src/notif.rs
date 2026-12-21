@@ -152,6 +152,10 @@ pub struct ConsultaAvisos {
     pub pagina: Option<u32>,
     /// Elementos por página, entre 1 y 200. Por defecto, 50.
     pub tam: Option<u32>,
+    /// Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).
+    /// Admite: `creado_en`, `prioridad`, `titulo`, `leido_en`.
+    /// Sin él, del más reciente al más antiguo.
+    pub orden: Option<String>,
 }
 
 /// Página de avisos.
@@ -208,11 +212,10 @@ pub struct AvisosMarcados {
     params(ConsultaAvisos),
     responses(
         (status = 200, description = "Página de avisos", body = PaginaAvisos),
-        (status = 400, description = "Parámetros con formato no válido", body = crate::error::Problema),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 409, description = "Falta cambiar la contraseña inicial", body = crate::error::Problema),
-        (status = 422, description = "Página, tamaño o evento fuera de rango", body = crate::error::Problema)
+        (status = 422, description = "Formato de consulta no válido. Página, tamaño o evento fuera de rango u orden no válido", body = crate::error::Problema)
     )
 )]
 pub async fn listar_avisos(
@@ -229,6 +232,7 @@ pub async fn listar_avisos(
                 solo_sin_confirmar: consulta.sin_confirmar.unwrap_or(false),
                 prioridad: consulta.prioridad.map(Into::into),
                 evento: consulta.evento.as_deref(),
+                orden: consulta.orden.as_deref(),
                 pagina: consulta.pagina.unwrap_or(1),
                 tam: consulta.tam.unwrap_or(50),
             },

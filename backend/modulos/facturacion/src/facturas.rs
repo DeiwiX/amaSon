@@ -1,7 +1,8 @@
 //! Facturas (RF-07, RF-85, RF-122, RF-123; RN-22, RN-23; PI-66, PI-101, PI-102, PI-104).
 //!
 //! - Consultan quienes tienen `facturacion.facturas_ver`, con el saldo de cada factura: lo
-//!   cobrado, lo pendiente y su estado de cobro (pendiente, parcial, pagada o vencida, PI-104).
+//!   cobrado, lo pendiente y su estado de cobro (pendiente, parcial, pagada, vencida o
+//!   reembolsada, PI-104).
 //! - La factura se emite sola al pagar (ver [`crate::emision`]) o, a los clientes con pagos
 //!   acumulados, al cerrar su periodo ([`crate::cierre`]). Quien tiene
 //!   `facturacion.facturas_emitir` puede además facturar a mano unos albaranes pendientes, por
@@ -17,12 +18,13 @@ use std::collections::BTreeMap;
 use chrono::{DateTime, NaiveDate, Utc};
 use ident::permisos::Sujeto;
 use nucleo::auditoria::{self, Accion};
+use nucleo::orden::Orden;
 use nucleo::{ErrorNucleo, Resultado};
 use serde_json::json;
 use sqlx::MySqlConnection;
 
 use crate::dominio::{self, TipoFactura};
-use crate::emision::{self, ENTIDAD_FACTURA, FacturaEmitida, NuevaFactura};
+use crate::emision::{self, ENTIDAD_FACTURA, ENTIDAD_PAGO, FacturaEmitida, NuevaFactura};
 use crate::permiso;
 use crate::repositorio::{self as repo, DatosLineaFactura, FilaFacturaSaldo, FiltroFacturas};
 use crate::servicio::{
@@ -54,7 +56,9 @@ pub struct Factura {
     pub total_cent: i64,
     pub cobrado_cent: i64,
     pub pendiente_cent: i64,
-    /// `pendiente`, `parcial`, `pagada`, `vencida` o `anulada`.
+    /// Lo devuelto al cliente. En el detalle requiere permiso de consulta de pagos.
+    pub reembolsado_cent: Option<i64>,
+    /// `pendiente`, `parcial`, `pagada`, `vencida`, `reembolsada` o `anulada`.
     pub estado_pago: String,
     /// `manual`, `automatica` o `solicitud_cliente`.
     pub origen: String,
@@ -94,8 +98,11 @@ pub struct FacturaDetalle {
     /// Códigos de los albaranes que apuntan a ella.
     pub albaranes: Vec<(u64, String)>,
     pub cobros: Vec<CobroDeFactura>,
-    /// Rectificativa que la anula, si la tiene: (id, código).
+    /// Rectificativa que la anula entera, si la tiene: (id, código).
     pub rectificada_por: Option<(u64, String)>,
+    /// Rectificativas de sus reembolsos parciales (decisión del 18 dic 2026): (id, código,
+    /// total en céntimos, negativo).
+    pub rectificativas_parciales: Vec<(u64, String, i64)>,
     /// Factura que rectifica, si es rectificativa: (id, código).
     pub rectifica: Option<(u64, String)>,
 }
@@ -103,6 +110,7 @@ pub struct FacturaDetalle {
 /// Filtro del listado de facturas.
 #[derive(Debug, Clone, Default)]
 pub struct FiltroListado<'a> {
+    pub orden: Option<&'a str>,
     pub cliente_id: Option<u64>,
     pub pedido_id: Option<u64>,
     /// `ordinaria` o `rectificativa`.
@@ -147,10 +155,10 @@ fn tipo_a_letra(tipo: &str) -> Resultado<&'static str> {
 
 fn estado_pago(t: &str) -> Resultado<&str> {
     match t.trim() {
-        e @ ("pendiente" | "parcial" | "pagada" | "vencida" | "anulada") => Ok(e),
+        e @ ("pendiente" | "parcial" | "pagada" | "vencida" | "reembolsada" | "anulada") => Ok(e),
         _ => Err(ErrorNucleo::validacion(
             "estado_pago",
-            "debe ser pendiente, parcial, pagada, vencida o anulada",
+            "debe ser pendiente, parcial, pagada, vencida, reembolsada o anulada",
         )),
     }
 }
@@ -192,6 +200,7 @@ pub(crate) async fn con_clientes(
                 total_cent: f.total_cent,
                 cobrado_cent: s.cobrado_cent,
                 pendiente_cent: s.pendiente_cent,
+                reembolsado_cent: Some(s.reembolsado_cent),
                 estado_pago: s.estado_pago,
                 origen: f.origen,
                 rectifica_id: f.rectifica_id,
@@ -207,6 +216,7 @@ pub(crate) async fn pagina_de_facturas(
     filtro: &FiltroListado<'_>,
     pagina: u32,
     tam: u32,
+    orden: Orden,
 ) -> Resultado<Pagina<Factura>> {
     validar_paginacion(pagina, tam)?;
     let letra = filtro.tipo.map(tipo_a_letra).transpose()?;
@@ -214,6 +224,7 @@ pub(crate) async fn pagina_de_facturas(
     let (filas, total) = repo::listar_facturas(
         conexion,
         &FiltroFacturas {
+            orden,
             cliente_id: filtro.cliente_id,
             pedido_id: filtro.pedido_id,
             letra,
@@ -237,11 +248,12 @@ pub(crate) async fn pagina_de_facturas(
 pub(crate) async fn detalle(
     conexion: &mut MySqlConnection,
     fila: FilaFacturaSaldo,
+    incluir_pagos: bool,
 ) -> Resultado<FacturaDetalle> {
     let id = fila.factura.id;
     let pedido_id = fila.factura.pedido_id;
     let rectifica_id = fila.factura.rectifica_id;
-    let factura = con_clientes(conexion, vec![fila])
+    let mut factura = con_clientes(conexion, vec![fila])
         .await?
         .into_iter()
         .next()
@@ -268,20 +280,46 @@ pub(crate) async fn detalle(
         },
     )
     .await?;
-    let cobros = repo::pagos_de_factura(conexion, id)
+    let cobros = if incluir_pagos {
+        repo::pagos_de_factura(conexion, id)
+            .await?
+            .into_iter()
+            .map(|p| CobroDeFactura {
+                pago_id: p.id,
+                momento: p.momento,
+                tipo: p.tipo,
+                importe_cent: p.importe_cent,
+                modalidad: p.modalidad,
+            })
+            .collect()
+    } else {
+        factura.reembolsado_cent = None;
+        Vec::new()
+    };
+    // La que anula la factura entera la emite «Rectificar» (total opuesto); las demás son de
+    // reembolsos parciales.
+    let total_original = factura.total_cent;
+    let (enteras, parciales): (Vec<_>, Vec<_>) = repo::rectificativas_de(conexion, id)
         .await?
         .into_iter()
-        .map(|p| CobroDeFactura {
-            pago_id: p.id,
-            momento: p.momento,
-            tipo: p.tipo,
-            importe_cent: p.importe_cent,
-            modalidad: p.modalidad,
-        })
-        .collect();
-    let rectificada_por = repo::rectificativa_de(conexion, id)
-        .await?
+        .partition(|r| r.total_cent == -total_original);
+    let rectificada_por = enteras
+        .first()
         .map(|r| (r.id, dominio::codigo_factura(&r.serie, r.numero)));
+    let rectificativas_parciales = if incluir_pagos {
+        parciales
+            .into_iter()
+            .map(|r| {
+                (
+                    r.id,
+                    dominio::codigo_factura(&r.serie, r.numero),
+                    r.total_cent,
+                )
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
     let rectifica = match rectifica_id {
         Some(o) => repo::factura_por_id(conexion, o, false)
             .await?
@@ -301,8 +339,32 @@ pub(crate) async fn detalle(
         albaranes: albaranes.into_iter().map(|a| (a.id, a.codigo)).collect(),
         cobros,
         rectificada_por,
+        rectificativas_parciales,
         rectifica,
     })
+}
+
+/// Construye el detalle para un actor y registra la consulta de datos de pago.
+pub(crate) async fn detalle_auditado(
+    conexion: &mut MySqlConnection,
+    fila: FilaFacturaSaldo,
+    ctx: &Contexto,
+    actor: &Sujeto,
+) -> Resultado<FacturaDetalle> {
+    let incluir_pagos = ctx.puede(actor, permiso::PAGOS_VER);
+    let detalle = detalle(conexion, fila, incluir_pagos).await?;
+    if incluir_pagos {
+        auditoria::registrar(
+            conexion,
+            &ctx.apunte(actor, Accion::Consulta, ENTIDAD_PAGO, 0)
+                .con_despues(json!({
+                    "factura_id": detalle.factura.id,
+                    "resultados": detalle.cobros.len(),
+                })),
+        )
+        .await?;
+    }
+    Ok(detalle)
 }
 
 impl ServicioFacturacion {
@@ -314,25 +376,29 @@ impl ServicioFacturacion {
         pagina: u32,
         tam: u32,
     ) -> Resultado<Pagina<Factura>> {
+        let orden = Orden::analizar(filtro.orden, repo::ORDEN_FACTURAS)?;
         let mut conexion = self.pool.acquire().await?;
         let ctx = Contexto::leer(&mut conexion).await?;
         if !ctx.puede(actor, permiso::FACTURAS_VER) {
             return Err(sin_permiso(permiso::FACTURAS_VER));
         }
-        pagina_de_facturas(&mut conexion, filtro, pagina, tam).await
+        pagina_de_facturas(&mut conexion, filtro, pagina, tam, orden).await
     }
 
-    /// Una factura con sus líneas, albaranes, cobros y rectificativa (`facturacion.facturas_ver`).
+    /// Una factura con su saldo, líneas, albaranes y rectificativa (`facturacion.facturas_ver`).
+    /// Los datos de pago exigen `facturacion.pagos_ver` y su consulta queda auditada.
     pub async fn consultar_factura(&self, actor: &Sujeto, id: u64) -> Resultado<FacturaDetalle> {
-        let mut conexion = self.pool.acquire().await?;
-        let ctx = Contexto::leer(&mut conexion).await?;
+        let mut tx = self.pool.begin().await?;
+        let ctx = Contexto::leer(&mut tx).await?;
         if !ctx.puede(actor, permiso::FACTURAS_VER) {
             return Err(sin_permiso(permiso::FACTURAS_VER));
         }
-        let fila = repo::factura_con_saldo(&mut conexion, id)
+        let fila = repo::factura_con_saldo(&mut tx, id)
             .await?
             .ok_or_else(no_encontrada)?;
-        detalle(&mut conexion, fila).await
+        let detalle = detalle_auditado(&mut tx, fila, &ctx, actor).await?;
+        tx.commit().await?;
+        Ok(detalle)
     }
 
     /// IVA repercutido de un año por trimestre y tipo (PI-101; `facturacion.facturas_ver`).
@@ -363,9 +429,18 @@ impl ServicioFacturacion {
 
     /// PDF de una factura (`facturacion.facturas_ver`): nombre del fichero y contenido.
     pub async fn pdf_factura(&self, actor: &Sujeto, id: u64) -> Resultado<(String, Vec<u8>)> {
-        let detalle = self.consultar_factura(actor, id).await?;
-        let mut conexion = self.pool.acquire().await?;
-        crate::pdf::documento(&mut conexion, &detalle).await
+        let mut conexion = self.pool.begin().await?;
+        let ctx = Contexto::leer(&mut conexion).await?;
+        if !ctx.puede(actor, permiso::FACTURAS_VER) {
+            return Err(sin_permiso(permiso::FACTURAS_VER));
+        }
+        let fila = repo::factura_con_saldo(&mut conexion, id)
+            .await?
+            .ok_or_else(no_encontrada)?;
+        let detalle = detalle(&mut conexion, fila, false).await?;
+        let documento = crate::pdf::documento(&mut conexion, &detalle).await?;
+        conexion.commit().await?;
+        Ok(documento)
     }
 
     /// Factura a mano unos albaranes pendientes del mismo cliente (`facturacion.facturas_emitir`).
@@ -473,6 +548,8 @@ impl ServicioFacturacion {
         if original.estado != "emitida" {
             return Err(ErrorNucleo::Conflicto("la factura no está emitida".into()));
         }
+        // Tampoco se anula entera si ya tiene rectificativas de reembolsos parciales: se
+        // rectificaría dos veces lo mismo.
         if let Some(r) = repo::rectificativa_de(&mut tx, id).await? {
             return Err(ErrorNucleo::Conflicto(format!(
                 "la factura ya está rectificada por la {}",
@@ -525,5 +602,26 @@ impl ServicioFacturacion {
         .await?;
         tx.commit().await?;
         Ok(emitida)
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn rf85_valida_los_filtros_de_estado_de_cobro() {
+        // T-FACT-A04
+        for estado in ["pendiente", "parcial", "pagada"] {
+            let filtro = format!(" {estado} ");
+            assert_eq!(
+                estado_pago(&filtro).expect("estado de cobro válido"),
+                estado
+            );
+        }
+        assert!(matches!(
+            estado_pago("en_revision"),
+            Err(ErrorNucleo::Validacion { campo, .. }) if campo == "estado_pago"
+        ));
     }
 }

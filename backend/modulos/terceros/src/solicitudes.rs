@@ -18,6 +18,7 @@ use chrono::{DateTime, Utc};
 use ident::interfaz;
 use ident::permisos::Sujeto;
 use nucleo::auditoria::{self, Accion, Apunte};
+use nucleo::orden::Orden;
 use nucleo::{ErrorNucleo, Resultado};
 use serde_json::json;
 
@@ -109,6 +110,7 @@ impl TipoSolicitud {
 /// Filtros y página de la cola.
 #[derive(Debug, Clone)]
 pub struct FiltroListado<'a> {
+    pub orden: Option<&'a str>,
     pub estado: Option<EstadoSolicitud>,
     /// Texto contenido en el nombre, el correo o el asunto.
     pub buscar: Option<&'a str>,
@@ -119,6 +121,7 @@ pub struct FiltroListado<'a> {
 impl Default for FiltroListado<'_> {
     fn default() -> Self {
         Self {
+            orden: None,
             estado: None,
             buscar: None,
             pagina: 1,
@@ -161,6 +164,8 @@ pub struct Solicitud {
     pub recibida_en: DateTime<Utc>,
     /// Conversación; en los listados va vacía.
     pub mensajes: Vec<MensajeDeSolicitud>,
+    /// Datos que trae una solicitud de alta como cliente (PI-68); en los listados no vienen.
+    pub alta_cliente: Option<crate::alta_clientes::DatosDeAltaCliente>,
 }
 
 fn solicitud_de(f: FilaSolicitud, entera: bool) -> Solicitud {
@@ -180,6 +185,7 @@ fn solicitud_de(f: FilaSolicitud, entera: bool) -> Solicitud {
         revisada_en: f.revisada_en,
         recibida_en: f.creado_en,
         mensajes: Vec::new(),
+        alta_cliente: None,
     }
 }
 
@@ -318,6 +324,7 @@ impl ServicioTerceros {
         actor: &Sujeto,
         filtro: &FiltroListado<'_>,
     ) -> Resultado<Pagina<Solicitud>> {
+        let orden = Orden::analizar(filtro.orden, repo::ORDEN_SOLICITUDES)?;
         validar_paginacion(filtro.pagina, filtro.tam)?;
         let buscar = filtro.buscar.map(str::trim).filter(|t| !t.is_empty());
         if buscar.is_some_and(|t| t.chars().count() > 100) {
@@ -334,6 +341,7 @@ impl ServicioTerceros {
         let (filas, total) = repo::listar_solicitudes(
             &mut conexion,
             &FiltroSolicitudes {
+                orden,
                 estado: filtro.estado.map(EstadoSolicitud::como_texto),
                 buscar,
                 limite: filtro.tam,
@@ -360,7 +368,9 @@ impl ServicioTerceros {
         let fila = repo::solicitud_por_id(&mut conexion, id, false)
             .await?
             .ok_or_else(|| ErrorNucleo::NoEncontrado("solicitud".into()))?;
+        let alta_cliente = Self::datos_de_alta_cliente(&mut conexion, &fila).await?;
         let mut solicitud = solicitud_de(fila, true);
+        solicitud.alta_cliente = alta_cliente;
         solicitud.mensajes = repo::mensajes_de_solicitud(&mut conexion, id)
             .await?
             .into_iter()
@@ -425,6 +435,7 @@ impl ServicioTerceros {
             actor.usuario_id,
         )
         .await?;
+        repo::olvidar_clave_de_solicitud(&mut tx, id).await?;
         repo::crear_mensaje_de_solicitud(
             &mut tx,
             id,
@@ -478,6 +489,13 @@ impl ServicioTerceros {
             ));
         }
         let solicitud = self.pendiente(&mut tx, id).await?;
+        if solicitud.origen == "alta" && solicitud.tipo.as_deref() == Some("cliente") {
+            return Err(ErrorNucleo::Conflicto(
+                "es una solicitud de alta como cliente: acéptala con «Aceptar alta», que crea \
+                 también su cuenta"
+                    .into(),
+            ));
+        }
         let nombre = dominio::texto(
             "nombre",
             aprobacion.nombre.unwrap_or(&solicitud.nombre),
@@ -635,5 +653,19 @@ impl ServicioTerceros {
             ));
         }
         Ok(fila)
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::{EstadoSolicitud, PENDIENTE};
+
+    // T-TERC-A03. Las transiciones se comprueban por HTTP en terceros_casos_real.rs.
+    #[test]
+    fn rf98_los_estados_tienen_un_codigo_estable() {
+        assert_eq!(PENDIENTE, "pendiente");
+        assert_eq!(EstadoSolicitud::Pendiente.como_texto(), PENDIENTE);
+        assert_eq!(EstadoSolicitud::Aprobada.como_texto(), "aprobada");
+        assert_eq!(EstadoSolicitud::Rechazada.como_texto(), "rechazada");
     }
 }

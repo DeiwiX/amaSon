@@ -9,9 +9,52 @@
 
 use chrono::{DateTime, NaiveDate, Utc};
 use nucleo::Resultado;
+use nucleo::orden::{CampoOrden, Orden};
 use sqlx::{MySqlConnection, QueryBuilder};
 
 use crate::dominio::{DestinoValido, RecogidaValida};
+
+pub(crate) const ORDEN_ORDENES: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "codigo",
+        columna: "codigo",
+    },
+    CampoOrden {
+        nombre: "creada_en",
+        columna: "creado_en",
+    },
+    CampoOrden {
+        nombre: "actualizada_en",
+        columna: "actualizado_en",
+    },
+    CampoOrden {
+        nombre: "estado",
+        columna: "estado",
+    },
+    CampoOrden {
+        nombre: "tipo",
+        columna: "tipo",
+    },
+    CampoOrden {
+        nombre: "plazo_entrega",
+        columna: "plazo_entrega",
+    },
+];
+
+pub(crate) const ORDEN_DIRECTOS: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "codigo",
+        columna: "codigo",
+    },
+    CampoOrden {
+        nombre: "creada_en",
+        columna: "creado_en",
+    },
+    CampoOrden {
+        nombre: "estado",
+        columna: "estado",
+    },
+];
 
 /// Orden de envío guardada.
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -22,7 +65,8 @@ pub struct FilaOrden {
     pub orden_origen_id: Option<u64>,
     pub motivo: Option<String>,
     pub pago_vuelta: String,
-    pub pedido_id: u64,
+    /// Vacío en un envío directo (RF-145).
+    pub pedido_id: Option<u64>,
     pub pedido_codigo: String,
     pub cliente_usuario_id: Option<u64>,
     pub origen: String,
@@ -36,6 +80,8 @@ pub struct FilaOrden {
     pub provincia: String,
     pub pais: String,
     pub direccion_destino_id: Option<u64>,
+    /// Punto de recogida al que va la entrega (RF-64).
+    pub punto_destino_id: Option<u64>,
     pub plazo_entrega: NaiveDate,
     pub estado: String,
     pub creado_en: DateTime<Utc>,
@@ -45,8 +91,8 @@ pub struct FilaOrden {
 const SELECT_ORDEN: &str = "SELECT id, codigo, CAST(tipo AS CHAR) AS tipo, orden_origen_id, \
      motivo, CAST(pago_vuelta AS CHAR) AS pago_vuelta, pedido_id, pedido_codigo, cliente_usuario_id, \
      CAST(origen AS CHAR) AS origen, almacen_id, unidades, destinatario, linea1, linea2, \
-     codigo_postal, localidad, provincia, pais, direccion_destino_id, plazo_entrega, \
-     CAST(estado AS CHAR) AS estado, creado_en, actualizado_en FROM envios_orden";
+     codigo_postal, localidad, provincia, pais, direccion_destino_id, punto_destino_id, \
+     plazo_entrega, CAST(estado AS CHAR) AS estado, creado_en, actualizado_en FROM envios_orden";
 
 /// Datos de una orden nueva ya comprobados.
 #[derive(Debug, Clone)]
@@ -55,7 +101,7 @@ pub struct DatosOrden<'a> {
     pub orden_origen_id: Option<u64>,
     pub motivo: Option<&'a str>,
     pub pago_vuelta: &'a str,
-    pub pedido_id: u64,
+    pub pedido_id: Option<u64>,
     pub pedido_codigo: &'a str,
     pub cliente_usuario_id: Option<u64>,
     pub origen: &'a str,
@@ -63,6 +109,7 @@ pub struct DatosOrden<'a> {
     pub unidades: u32,
     pub destino: &'a DestinoValido,
     pub direccion_destino_id: Option<u64>,
+    pub punto_destino_id: Option<u64>,
     pub plazo_entrega: NaiveDate,
     pub estado: &'a str,
 }
@@ -80,9 +127,9 @@ pub async fn crear_orden(
          (codigo, tipo, orden_origen_id, motivo, pago_vuelta, pedido_id, pedido_codigo, \
           cliente_usuario_id, origen, almacen_id, unidades, \
           destinatario, linea1, linea2, codigo_postal, localidad, provincia, pais, \
-          direccion_destino_id, plazo_entrega, estado, creado_en, creado_por) \
+          direccion_destino_id, punto_destino_id, plazo_entrega, estado, creado_en, creado_por) \
          VALUES (CONCAT('~', LEFT(REPLACE(UUID(), '-', ''), 19)), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \
-                 ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(3), ?)",
+                 ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(3), ?)",
     )
     .bind(datos.tipo)
     .bind(datos.orden_origen_id)
@@ -102,6 +149,7 @@ pub async fn crear_orden(
     .bind(&datos.destino.provincia)
     .bind(&datos.destino.pais)
     .bind(datos.direccion_destino_id)
+    .bind(datos.punto_destino_id)
     .bind(datos.plazo_entrega)
     .bind(datos.estado)
     .bind(creado_por)
@@ -116,11 +164,16 @@ pub async fn crear_orden(
     let tipo = crate::dominio::TipoOrden::desde_texto(datos.tipo)
         .unwrap_or(crate::dominio::TipoOrden::Entrega);
     let codigo = crate::dominio::codigo_de_tipo(tipo, chrono::Datelike::year(&creado_en), id);
-    sqlx::query("UPDATE envios_orden SET codigo = ? WHERE id = ?")
-        .bind(&codigo)
-        .bind(id)
-        .execute(conexion)
-        .await?;
+    // Un envío directo no tiene pedido: su número es también su código de seguimiento público.
+    sqlx::query(
+        "UPDATE envios_orden SET codigo = ?, \
+         pedido_codigo = IF(tipo = 'directo', ?, pedido_codigo) WHERE id = ?",
+    )
+    .bind(&codigo)
+    .bind(&codigo)
+    .bind(id)
+    .execute(conexion)
+    .await?;
     Ok((id, codigo))
 }
 
@@ -209,6 +262,7 @@ pub async fn ordenes_de_pedidos(
 /// Filtros del listado de órdenes.
 #[derive(Debug, Clone, Default)]
 pub struct FiltroOrdenes<'a> {
+    pub orden: Orden,
     pub tipo: Option<&'a str>,
     pub estado: Option<&'a str>,
     /// Patrón `LIKE` ya escapado: busca en el código de la orden, el número de pedido, el
@@ -264,7 +318,9 @@ pub async fn listar_ordenes(
     let mut consulta = QueryBuilder::new(SELECT_ORDEN);
     condiciones_ordenes(&mut consulta, filtro);
     consulta
-        .push(" ORDER BY creado_en DESC, id DESC LIMIT ")
+        .push(" ORDER BY ")
+        .push(filtro.orden.sql("creado_en DESC, id DESC"))
+        .push(" LIMIT ")
         .push_bind(filtro.limite)
         .push(" OFFSET ")
         .push_bind(filtro.desplazamiento);
@@ -537,10 +593,11 @@ pub struct DatosEnvio<'a> {
     pub orden_id: u64,
     pub codigo_seguimiento: &'a str,
     pub etiqueta: &'a str,
-    pub pedido_id: u64,
+    pub pedido_id: Option<u64>,
     pub remitente_nombre: &'a str,
     pub destinatario_nombre: &'a str,
     pub direccion_destino_id: Option<u64>,
+    pub punto_destino_id: Option<u64>,
     pub estado: &'a str,
     pub fecha_estimada: NaiveDate,
 }
@@ -553,9 +610,9 @@ pub async fn crear_envio(
 ) -> Resultado<u64> {
     let r = sqlx::query(
         "INSERT INTO envios_envio (codigo_seguimiento, orden_id, etiqueta, pedido_id, \
-         remitente_nombre, destinatario_nombre, direccion_destino_id, moneda, estado_codigo, \
-         fecha_estimada, creado_en, creado_por) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, 'EUR', ?, ?, UTC_TIMESTAMP(3), ?)",
+         remitente_nombre, destinatario_nombre, direccion_destino_id, punto_destino_id, moneda, \
+         estado_codigo, fecha_estimada, creado_en, creado_por) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'EUR', ?, ?, UTC_TIMESTAMP(3), ?)",
     )
     .bind(datos.codigo_seguimiento)
     .bind(datos.orden_id)
@@ -564,6 +621,7 @@ pub async fn crear_envio(
     .bind(datos.remitente_nombre)
     .bind(datos.destinatario_nombre)
     .bind(datos.direccion_destino_id)
+    .bind(datos.punto_destino_id)
     .bind(datos.estado)
     .bind(datos.fecha_estimada)
     .bind(creado_por)
@@ -652,7 +710,7 @@ pub async fn sincronizar_envio(
     sqlx::query(
         "UPDATE envios_paquete p JOIN envios_envio e ON e.id = p.envio_id \
          SET p.estado_codigo = ?, \
-             p.almacen_id = IF(? IN ('en_transito', 'en_reparto', 'entregada'), NULL, p.almacen_id), \
+             p.almacen_id = IF(? IN ('en_transito', 'en_reparto', 'en_punto', 'entregada'), NULL, p.almacen_id), \
              p.actualizado_en = UTC_TIMESTAMP(3), p.actualizado_por = ? \
          WHERE e.orden_id = ?",
     )
@@ -688,6 +746,25 @@ pub async fn marcar_preparada(conexion: &mut MySqlConnection, orden_id: u64) -> 
     .execute(conexion)
     .await?;
     Ok(r.rows_affected())
+}
+
+/// Cuándo se prepararon en el almacén los paquetes de una orden (el último que se preparó); nulo
+/// si alguno sigue sin preparar o la orden no tiene paquetes.
+pub async fn preparada_en(
+    conexion: &mut MySqlConnection,
+    orden_id: u64,
+) -> Resultado<Option<DateTime<Utc>>> {
+    let fila: (i64, i64, Option<DateTime<Utc>>) = sqlx::query_as(
+        "SELECT COUNT(*), COUNT(p.preparado_en), MAX(p.preparado_en) \
+         FROM envios_paquete p JOIN envios_envio e ON e.id = p.envio_id WHERE e.orden_id = ?",
+    )
+    .bind(orden_id)
+    .fetch_one(conexion)
+    .await?;
+    Ok(match fila {
+        (total, preparados, momento) if total > 0 && total == preparados => momento,
+        _ => None,
+    })
 }
 
 /// Paquete preparado que espera ruta.
@@ -726,12 +803,38 @@ pub async fn paquetes_listos(
     .await?)
 }
 
+/// Identificador del paquete con ese código QR.
+pub async fn paquete_por_qr(
+    conexion: &mut MySqlConnection,
+    codigo_qr: &str,
+) -> Resultado<Option<u64>> {
+    Ok(
+        sqlx::query_scalar::<_, u64>("SELECT id FROM envios_paquete WHERE codigo_qr = ?")
+            .bind(codigo_qr)
+            .fetch_optional(conexion)
+            .await?,
+    )
+}
+
+/// Código QR de un paquete.
+pub async fn codigo_qr_de_paquete(
+    conexion: &mut MySqlConnection,
+    paquete_id: u64,
+) -> Resultado<Option<String>> {
+    Ok(
+        sqlx::query_scalar::<_, String>("SELECT codigo_qr FROM envios_paquete WHERE id = ?")
+            .bind(paquete_id)
+            .fetch_optional(conexion)
+            .await?,
+    )
+}
+
 /// Apunta una cancelación (RN-10, RF-74).
 #[allow(clippy::too_many_arguments)]
 pub async fn apuntar_cancelacion(
     conexion: &mut MySqlConnection,
     envio_id: Option<u64>,
-    pedido_id: u64,
+    pedido_id: Option<u64>,
     solicitada_por: u64,
     estado_al_cancelar: &str,
     durante_reparto: bool,
@@ -781,13 +884,14 @@ pub async fn registrar_entrada_almacen(
     Ok(r.rows_affected())
 }
 
-/// Órdenes con mercancía por recoger (en el vendedor o, en una devolución, en el comprador):
-/// recibidas o con la recogida pendiente; las devoluciones, solo con la vuelta pagada (RF-57).
+/// Órdenes con mercancía por recoger (en el vendedor o, en una devolución o un envío directo, en
+/// casa del cliente): recibidas o con la recogida pendiente; las devoluciones y los envíos
+/// directos, solo una vez pagados (RF-57, RF-145).
 pub async fn ordenes_por_recoger(conexion: &mut MySqlConnection) -> Resultado<Vec<u64>> {
     let filas: Vec<(u64,)> = sqlx::query_as(
         "SELECT id FROM envios_orden \
          WHERE estado IN ('recibida', 'recogida_pendiente') AND origen IN ('vendedor', 'cliente') \
-           AND (tipo <> 'devolucion' OR pago_vuelta <> 'pendiente') \
+           AND pago_vuelta <> 'pendiente' \
          ORDER BY id",
     )
     .fetch_all(conexion)
@@ -807,4 +911,843 @@ pub async fn paquetes_de_orden(
     .bind(orden_id)
     .fetch_all(conexion)
     .await?)
+}
+
+/// Orden que puede mover el simulador: sus datos y desde cuándo está en su estado.
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct FilaOrdenSimulable {
+    pub id: u64,
+    pub tipo: String,
+    pub origen: String,
+    pub estado: String,
+    pub almacen_id: Option<u64>,
+    /// Último cambio de la orden (o su alta, si no ha cambiado).
+    pub cambiada_en: DateTime<Utc>,
+    /// Paquetes ya preparados en el almacén.
+    pub preparados: i64,
+}
+
+/// Órdenes creadas desde un instante que no han terminado (ni entregadas, ni devueltas, ni
+/// canceladas), por id. Las usa el simulador (ADR-0023, D-08).
+pub async fn ordenes_simulables(
+    conexion: &mut MySqlConnection,
+    desde: DateTime<Utc>,
+) -> Resultado<Vec<FilaOrdenSimulable>> {
+    Ok(sqlx::query_as::<_, FilaOrdenSimulable>(
+        "SELECT o.id, CAST(o.tipo AS CHAR) AS tipo, CAST(o.origen AS CHAR) AS origen, \
+                CAST(o.estado AS CHAR) AS estado, o.almacen_id, \
+                COALESCE(o.actualizado_en, o.creado_en) AS cambiada_en, \
+                (SELECT COUNT(*) FROM envios_paquete p JOIN envios_envio e ON e.id = p.envio_id \
+                  WHERE e.orden_id = o.id AND p.preparado_en IS NOT NULL) AS preparados \
+         FROM envios_orden o \
+         WHERE o.creado_en >= ? \
+           AND o.estado NOT IN ('entregada', 'devuelta', 'cancelada') \
+         ORDER BY o.id",
+    )
+    .bind(desde)
+    .fetch_all(conexion)
+    .await?)
+}
+
+/// Cuenta del cliente al que avisar de una orden, si la tiene.
+pub async fn cliente_de_orden(
+    conexion: &mut MySqlConnection,
+    orden_id: u64,
+) -> Resultado<Option<u64>> {
+    let fila: Option<(Option<u64>,)> =
+        sqlx::query_as("SELECT cliente_usuario_id FROM envios_orden WHERE id = ?")
+            .bind(orden_id)
+            .fetch_optional(conexion)
+            .await?;
+    Ok(fila.and_then(|f| f.0))
+}
+
+// ---------------------------------------------------------------------------------------------
+// Entrega en un punto de recogida (RF-64)
+
+/// Los paquetes de una orden llegan a un punto: quedan en él desde ahora (PI-45) y el evento de
+/// llegada que se acaba de apuntar lleva el punto.
+pub async fn paquetes_en_punto(
+    conexion: &mut MySqlConnection,
+    orden_id: u64,
+    punto_id: u64,
+) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE envios_paquete p JOIN envios_envio e ON e.id = p.envio_id \
+         SET p.punto_id = ?, p.llegada_punto_en = UTC_TIMESTAMP(3), p.almacen_id = NULL, \
+             p.ubicacion_id = NULL \
+         WHERE e.orden_id = ?",
+    )
+    .bind(punto_id)
+    .bind(orden_id)
+    .execute(&mut *conexion)
+    .await?;
+    sqlx::query(
+        "UPDATE envios_evento v JOIN envios_paquete p ON p.id = v.paquete_id \
+         JOIN envios_envio e ON e.id = p.envio_id \
+         SET v.punto_id = ? \
+         WHERE e.orden_id = ? AND v.estado_codigo = 'en_punto' AND v.punto_id IS NULL",
+    )
+    .bind(punto_id)
+    .bind(orden_id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+/// Los paquetes de una orden salen del punto (entregados al cliente o de vuelta al almacén). La
+/// hora de llegada se queda como historia.
+pub async fn paquetes_fuera_de_punto(
+    conexion: &mut MySqlConnection,
+    orden_id: u64,
+) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE envios_paquete p JOIN envios_envio e ON e.id = p.envio_id \
+         SET p.punto_id = NULL WHERE e.orden_id = ?",
+    )
+    .bind(orden_id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+/// Guarda quién recogió la orden en el punto (PI-48).
+pub async fn apuntar_entrega_en_punto(
+    conexion: &mut MySqlConnection,
+    orden_id: u64,
+    punto_id: u64,
+    recogida: &crate::dominio::RecogidaEnPunto,
+    usuario_id: u64,
+) -> Resultado<()> {
+    sqlx::query(
+        "INSERT INTO envios_entrega_punto (orden_id, punto_id, nombre, documento, firma, momento, \
+         usuario_id) VALUES (?, ?, ?, ?, ?, UTC_TIMESTAMP(3), ?)",
+    )
+    .bind(orden_id)
+    .bind(punto_id)
+    .bind(&recogida.nombre)
+    .bind(&recogida.documento)
+    .bind(&recogida.firma)
+    .bind(usuario_id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+/// Orden que va a un punto o está en él, como la ve el comercio (P-14: sin teléfono, dirección
+/// ni contenido).
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaPaqueteDePunto {
+    pub id: u64,
+    pub codigo: String,
+    pub destinatario: String,
+    pub estado: String,
+    pub bultos: i64,
+    /// Cuándo llegó al punto, si ya llegó.
+    pub llegada_en: Option<DateTime<Utc>>,
+    /// Cuándo se recogió, si ya se recogió.
+    pub recogida_en: Option<DateTime<Utc>>,
+}
+
+/// Órdenes de un punto: las que van de camino (en tránsito o en reparto), las que esperan en él y
+/// las recogidas en los últimos `dias_historial` días. Primero las que esperan, por llegada.
+pub async fn paquetes_de_punto(
+    conexion: &mut MySqlConnection,
+    punto_id: u64,
+    dias_historial: u32,
+) -> Resultado<Vec<FilaPaqueteDePunto>> {
+    Ok(sqlx::query_as::<_, FilaPaqueteDePunto>(
+        "SELECT o.id, o.codigo, o.destinatario, CAST(o.estado AS CHAR) AS estado, \
+                (SELECT COUNT(*) FROM envios_paquete p JOIN envios_envio e ON e.id = p.envio_id \
+                  WHERE e.orden_id = o.id) AS bultos, \
+                (SELECT MAX(p.llegada_punto_en) FROM envios_paquete p \
+                  JOIN envios_envio e ON e.id = p.envio_id WHERE e.orden_id = o.id) AS llegada_en, \
+                x.momento AS recogida_en \
+         FROM envios_orden o \
+         LEFT JOIN envios_entrega_punto x ON x.orden_id = o.id \
+         WHERE o.punto_destino_id = ? \
+           AND (o.estado IN ('en_transito', 'en_reparto', 'en_punto', 'incidencia') \
+                OR (x.momento IS NOT NULL AND x.momento >= UTC_TIMESTAMP(3) - INTERVAL ? DAY)) \
+         ORDER BY FIELD(o.estado, 'en_punto', 'incidencia', 'en_reparto', 'en_transito', 'entregada'), \
+                  o.id",
+    )
+    .bind(punto_id)
+    .bind(dias_historial)
+    .fetch_all(conexion)
+    .await?)
+}
+
+/// Una orden por su código (`ENV-2026-000123`), bloqueada hasta el final de la transacción.
+pub async fn orden_por_codigo(
+    conexion: &mut MySqlConnection,
+    codigo: &str,
+) -> Resultado<Option<FilaOrden>> {
+    let mut consulta = QueryBuilder::new(SELECT_ORDEN);
+    consulta
+        .push(" WHERE codigo = ")
+        .push_bind(codigo)
+        .push(" FOR UPDATE");
+    Ok(consulta
+        .build_query_as::<FilaOrden>()
+        .fetch_optional(conexion)
+        .await?)
+}
+
+/// Cuándo llegaron al punto los paquetes de una orden (el último), si llegaron.
+pub async fn llegada_a_punto(
+    conexion: &mut MySqlConnection,
+    orden_id: u64,
+) -> Resultado<Option<DateTime<Utc>>> {
+    let (llegada,): (Option<DateTime<Utc>>,) = sqlx::query_as(
+        "SELECT MAX(p.llegada_punto_en) FROM envios_paquete p \
+         JOIN envios_envio e ON e.id = p.envio_id WHERE e.orden_id = ?",
+    )
+    .bind(orden_id)
+    .fetch_one(conexion)
+    .await?;
+    Ok(llegada)
+}
+
+/// Órdenes que ocupan un punto: van de camino hacia él o esperan en él.
+pub async fn ocupacion_de_punto(conexion: &mut MySqlConnection, punto_id: u64) -> Resultado<u64> {
+    let (n,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM envios_orden WHERE punto_destino_id = ? \
+         AND estado NOT IN ('entregada', 'devuelta', 'cancelada')",
+    )
+    .bind(punto_id)
+    .fetch_one(conexion)
+    .await?;
+    Ok(u64::try_from(n).unwrap_or(0))
+}
+
+// ---------------------------------------------------------------------------------------------
+// Tipos de paquete y tarifas por tramos (RF-23, RF-24, PI-15)
+// ---------------------------------------------------------------------------------------------
+
+/// Tipo de paquete.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaTipoPaquete {
+    pub id: u64,
+    pub codigo: String,
+    pub nombre: String,
+    pub peso_max_g: Option<u32>,
+    pub largo_max_mm: Option<u32>,
+    pub ancho_max_mm: Option<u32>,
+    pub alto_max_mm: Option<u32>,
+    pub estado: String,
+    pub motivo_baja: Option<String>,
+}
+
+const SELECT_TIPO: &str = "SELECT id, codigo, nombre, peso_max_g, largo_max_mm, ancho_max_mm, \
+     alto_max_mm, CAST(estado AS CHAR) AS estado, motivo_baja FROM envios_tipo_paquete";
+
+/// Tipos de paquete; con `solo_alta`, los que están de alta.
+pub async fn listar_tipos_paquete(
+    conexion: &mut MySqlConnection,
+    solo_alta: bool,
+) -> Resultado<Vec<FilaTipoPaquete>> {
+    let mut q = QueryBuilder::<sqlx::MySql>::new(SELECT_TIPO);
+    if solo_alta {
+        q.push(" WHERE estado = 'alta'");
+    }
+    q.push(" ORDER BY COALESCE(peso_max_g, 4294967295), codigo");
+    Ok(q.build_query_as::<FilaTipoPaquete>()
+        .fetch_all(conexion)
+        .await?)
+}
+
+/// Un tipo de paquete por su código, de alta o de baja.
+pub async fn tipo_paquete_por_codigo(
+    conexion: &mut MySqlConnection,
+    codigo: &str,
+) -> Resultado<Option<FilaTipoPaquete>> {
+    let mut q = QueryBuilder::<sqlx::MySql>::new(SELECT_TIPO);
+    q.push(" WHERE codigo = ").push_bind(codigo);
+    Ok(q.build_query_as::<FilaTipoPaquete>()
+        .fetch_optional(conexion)
+        .await?)
+}
+
+/// Datos de un tipo de paquete nuevo ya comprobados.
+#[derive(Debug, Clone)]
+pub struct DatosTipoPaquete<'a> {
+    pub codigo: &'a str,
+    pub nombre: &'a str,
+    pub peso_max_g: Option<u32>,
+    pub largo_max_mm: Option<u32>,
+    pub ancho_max_mm: Option<u32>,
+    pub alto_max_mm: Option<u32>,
+}
+
+/// Inserta un tipo de paquete y devuelve su id.
+pub async fn crear_tipo_paquete(
+    conexion: &mut MySqlConnection,
+    d: &DatosTipoPaquete<'_>,
+    usuario: u64,
+) -> Resultado<u64> {
+    let r = sqlx::query(
+        "INSERT INTO envios_tipo_paquete (codigo, nombre, peso_max_g, largo_max_mm, ancho_max_mm, \
+         alto_max_mm, creado_en, creado_por) VALUES (?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(3), ?)",
+    )
+    .bind(d.codigo)
+    .bind(d.nombre)
+    .bind(d.peso_max_g)
+    .bind(d.largo_max_mm)
+    .bind(d.ancho_max_mm)
+    .bind(d.alto_max_mm)
+    .bind(usuario)
+    .execute(conexion)
+    .await?;
+    Ok(r.last_insert_id())
+}
+
+/// Da de baja (con motivo) o reactiva un tipo de paquete.
+pub async fn cambiar_alta_tipo_paquete(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    alta: bool,
+    motivo: Option<&str>,
+    usuario: u64,
+) -> Resultado<()> {
+    if alta {
+        sqlx::query(
+            "UPDATE envios_tipo_paquete SET estado = 'alta', fecha_baja = NULL, motivo_baja = NULL, \
+             actualizado_en = UTC_TIMESTAMP(3), actualizado_por = ? WHERE id = ?",
+        )
+        .bind(usuario)
+        .bind(id)
+        .execute(conexion)
+        .await?;
+    } else {
+        sqlx::query(
+            "UPDATE envios_tipo_paquete SET estado = 'baja', fecha_baja = UTC_DATE(), \
+             motivo_baja = ?, actualizado_en = UTC_TIMESTAMP(3), actualizado_por = ? WHERE id = ?",
+        )
+        .bind(motivo)
+        .bind(usuario)
+        .bind(id)
+        .execute(conexion)
+        .await?;
+    }
+    Ok(())
+}
+
+/// Tramo de tarifa con su tipo de paquete.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaTramoTarifa {
+    pub id: u64,
+    pub tipo_paquete_id: u64,
+    pub tipo_codigo: String,
+    pub tipo_nombre: String,
+    pub modalidad: String,
+    pub peso_desde_g: u32,
+    pub peso_hasta_g: Option<u32>,
+    pub precio_cent: i64,
+    pub moneda: String,
+    pub vigente_desde: NaiveDate,
+    pub vigente_hasta: Option<NaiveDate>,
+}
+
+const SELECT_TRAMO: &str = "SELECT t.id, t.tipo_paquete_id, p.codigo AS tipo_codigo, \
+     p.nombre AS tipo_nombre, CAST(t.modalidad AS CHAR) AS modalidad, t.peso_desde_g, \
+     t.peso_hasta_g, t.precio_cent, t.moneda, t.vigente_desde, t.vigente_hasta \
+     FROM envios_tarifa t JOIN envios_tipo_paquete p ON p.id = t.tipo_paquete_id";
+
+/// Tramos de tarifa; con `solo_vigentes`, los que valen hoy o más adelante.
+pub async fn listar_tramos(
+    conexion: &mut MySqlConnection,
+    solo_vigentes: bool,
+    hoy: NaiveDate,
+) -> Resultado<Vec<FilaTramoTarifa>> {
+    let mut q = QueryBuilder::<sqlx::MySql>::new(SELECT_TRAMO);
+    if solo_vigentes {
+        q.push(" WHERE t.vigente_hasta IS NULL OR t.vigente_hasta >= ")
+            .push_bind(hoy);
+    }
+    q.push(" ORDER BY p.codigo, t.modalidad, t.vigente_desde, t.peso_desde_g, t.id");
+    Ok(q.build_query_as::<FilaTramoTarifa>()
+        .fetch_all(conexion)
+        .await?)
+}
+
+/// Un tramo por su id, bloqueado para modificarlo.
+pub async fn tramo_por_id(
+    conexion: &mut MySqlConnection,
+    id: u64,
+) -> Resultado<Option<FilaTramoTarifa>> {
+    let mut q = QueryBuilder::<sqlx::MySql>::new(SELECT_TRAMO);
+    q.push(" WHERE t.id = ").push_bind(id).push(" FOR UPDATE");
+    Ok(q.build_query_as::<FilaTramoTarifa>()
+        .fetch_optional(conexion)
+        .await?)
+}
+
+/// Tramo que vale un día para un tipo, una modalidad y un peso (desde sin incluir, hasta
+/// incluido; el primer tramo de un tipo empieza en 0 e incluye el 0).
+pub async fn tramo_aplicable(
+    conexion: &mut MySqlConnection,
+    tipo_paquete_id: u64,
+    modalidad: &str,
+    peso_g: u32,
+    dia: NaiveDate,
+) -> Resultado<Option<FilaTramoTarifa>> {
+    let mut q = QueryBuilder::<sqlx::MySql>::new(SELECT_TRAMO);
+    q.push(" WHERE t.tipo_paquete_id = ")
+        .push_bind(tipo_paquete_id)
+        .push(" AND t.modalidad = ")
+        .push_bind(modalidad)
+        .push(" AND (t.peso_desde_g < ")
+        .push_bind(peso_g)
+        .push(" OR t.peso_desde_g = 0) AND (t.peso_hasta_g IS NULL OR t.peso_hasta_g >= ")
+        .push_bind(peso_g)
+        .push(") AND t.vigente_desde <= ")
+        .push_bind(dia)
+        .push(" AND (t.vigente_hasta IS NULL OR t.vigente_hasta >= ")
+        .push_bind(dia)
+        .push(") ORDER BY t.peso_desde_g DESC, t.vigente_desde DESC LIMIT 1");
+    Ok(q.build_query_as::<FilaTramoTarifa>()
+        .fetch_optional(conexion)
+        .await?)
+}
+
+/// Datos de un tramo nuevo ya comprobados.
+#[derive(Debug, Clone)]
+pub struct DatosTramo<'a> {
+    pub tipo_paquete_id: u64,
+    pub modalidad: &'a str,
+    pub peso_desde_g: u32,
+    pub peso_hasta_g: Option<u32>,
+    pub precio_cent: i64,
+    pub moneda: &'a str,
+    pub vigente_desde: NaiveDate,
+}
+
+/// ¿Hay otro tramo del mismo tipo y modalidad que se solape en peso mientras ambos valen?
+pub async fn tramo_solapado(conexion: &mut MySqlConnection, d: &DatosTramo<'_>) -> Resultado<bool> {
+    let hasta = d.peso_hasta_g.unwrap_or(u32::MAX);
+    let (n,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM envios_tarifa \
+         WHERE tipo_paquete_id = ? AND modalidad = ? \
+           AND peso_desde_g < ? AND (peso_hasta_g IS NULL OR peso_hasta_g > ?) \
+           AND (vigente_hasta IS NULL OR vigente_hasta >= ?)",
+    )
+    .bind(d.tipo_paquete_id)
+    .bind(d.modalidad)
+    .bind(hasta)
+    .bind(d.peso_desde_g)
+    .bind(d.vigente_desde)
+    .fetch_one(conexion)
+    .await?;
+    Ok(n > 0)
+}
+
+/// Inserta un tramo y devuelve su id.
+pub async fn crear_tramo(
+    conexion: &mut MySqlConnection,
+    d: &DatosTramo<'_>,
+    usuario: u64,
+) -> Resultado<u64> {
+    let r = sqlx::query(
+        "INSERT INTO envios_tarifa (tipo_paquete_id, modalidad, peso_desde_g, peso_hasta_g, \
+         precio_cent, moneda, vigente_desde, creado_en, creado_por) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(3), ?)",
+    )
+    .bind(d.tipo_paquete_id)
+    .bind(d.modalidad)
+    .bind(d.peso_desde_g)
+    .bind(d.peso_hasta_g)
+    .bind(d.precio_cent)
+    .bind(d.moneda)
+    .bind(d.vigente_desde)
+    .bind(usuario)
+    .execute(conexion)
+    .await?;
+    Ok(r.last_insert_id())
+}
+
+/// Cierra la vigencia de un tramo: deja de valer después de `hasta`.
+pub async fn cerrar_tramo(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    hasta: NaiveDate,
+    usuario: u64,
+) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE envios_tarifa SET vigente_hasta = ?, actualizado_en = UTC_TIMESTAMP(3), \
+         actualizado_por = ? WHERE id = ?",
+    )
+    .bind(hasta)
+    .bind(usuario)
+    .bind(id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Envíos directos (RF-145)
+// ---------------------------------------------------------------------------------------------
+
+/// Datos del cliente y del precio de un envío directo.
+#[derive(Debug, Clone)]
+pub struct DatosEnvioDirecto<'a> {
+    pub cliente_id: u64,
+    pub tarifa_id: u64,
+    pub precio_cent: i64,
+    pub moneda: &'a str,
+    pub destinatario_telefono: Option<&'a str>,
+    pub destinatario_email: Option<&'a str>,
+}
+
+/// Completa el envío de una orden directa con su cliente, su tarifa y su precio.
+pub async fn completar_envio_directo(
+    conexion: &mut MySqlConnection,
+    envio_id: u64,
+    d: &DatosEnvioDirecto<'_>,
+) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE envios_envio SET etiqueta = 'particular', cliente_id = ?, tarifa_id = ?, \
+         precio_cent = ?, moneda = ?, destinatario_telefono = ?, destinatario_email = ? \
+         WHERE id = ?",
+    )
+    .bind(d.cliente_id)
+    .bind(d.tarifa_id)
+    .bind(d.precio_cent)
+    .bind(d.moneda)
+    .bind(d.destinatario_telefono)
+    .bind(d.destinatario_email)
+    .bind(envio_id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+/// Envío de una orden directa con su precio y su cliente.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaEnvioDirecto {
+    pub orden_id: u64,
+    pub envio_id: u64,
+    pub cliente_id: Option<u64>,
+    pub tipo_paquete: Option<String>,
+    pub peso_g: Option<u32>,
+    pub precio_cent: Option<i64>,
+    pub moneda: String,
+    pub pagado: bool,
+}
+
+const SELECT_ENVIO_DIRECTO: &str = "SELECT e.orden_id, e.id AS envio_id, e.cliente_id, \
+     (SELECT t.codigo FROM envios_paquete q JOIN envios_tipo_paquete t ON t.id = q.tipo_paquete_id \
+      WHERE q.envio_id = e.id ORDER BY q.id LIMIT 1) AS tipo_paquete, \
+     (SELECT CAST(SUM(q.peso_g) AS UNSIGNED) FROM envios_paquete q WHERE q.envio_id = e.id) AS peso_g, \
+     e.precio_cent, e.moneda, e.pagado \
+     FROM envios_envio e JOIN envios_orden o ON o.id = e.orden_id WHERE o.tipo = 'directo'";
+
+/// Envío de una orden directa.
+pub async fn envio_directo_de_orden(
+    conexion: &mut MySqlConnection,
+    orden_id: u64,
+) -> Resultado<Option<FilaEnvioDirecto>> {
+    let mut q = QueryBuilder::<sqlx::MySql>::new(SELECT_ENVIO_DIRECTO);
+    q.push(" AND o.id = ").push_bind(orden_id);
+    Ok(q.build_query_as::<FilaEnvioDirecto>()
+        .fetch_optional(conexion)
+        .await?)
+}
+
+/// Órdenes directas de un cliente, de la más reciente a la más antigua, y cuántas hay.
+pub async fn ordenes_directas_de_cliente(
+    conexion: &mut MySqlConnection,
+    cliente_id: u64,
+    limite: u32,
+    desplazamiento: u64,
+    orden: &Orden,
+) -> Resultado<(Vec<FilaOrden>, u64)> {
+    let mut q = QueryBuilder::<sqlx::MySql>::new(SELECT_ORDEN);
+    q.push(
+        " WHERE tipo = 'directo' AND id IN (SELECT orden_id FROM envios_envio \
+         WHERE orden_id IS NOT NULL AND cliente_id = ",
+    )
+    .push_bind(cliente_id)
+    .push(") ORDER BY ")
+    .push(orden.sql("id DESC"))
+    .push(" LIMIT ")
+    .push_bind(limite)
+    .push(" OFFSET ")
+    .push_bind(desplazamiento);
+    let filas = q
+        .build_query_as::<FilaOrden>()
+        .fetch_all(&mut *conexion)
+        .await?;
+    let (total,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM envios_orden o JOIN envios_envio e ON e.orden_id = o.id \
+         WHERE o.tipo = 'directo' AND e.cliente_id = ?",
+    )
+    .bind(cliente_id)
+    .fetch_one(conexion)
+    .await?;
+    Ok((filas, u64::try_from(total).unwrap_or(0)))
+}
+
+/// Marca pagado un envío directo (pago simulado, PI-112): la orden y su envío.
+pub async fn marcar_directo_pagado(
+    conexion: &mut MySqlConnection,
+    orden_id: u64,
+    usuario: u64,
+) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE envios_orden SET pago_vuelta = 'simulado', actualizado_en = UTC_TIMESTAMP(3), \
+         actualizado_por = ? WHERE id = ?",
+    )
+    .bind(usuario)
+    .bind(orden_id)
+    .execute(&mut *conexion)
+    .await?;
+    sqlx::query(
+        "UPDATE envios_envio SET pagado = TRUE, actualizado_en = UTC_TIMESTAMP(3), \
+         actualizado_por = ? WHERE orden_id = ?",
+    )
+    .bind(usuario)
+    .bind(orden_id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Credenciales de la API para empresas (RF-147) [PROVISIONAL · PI-121, PI-123]
+// ---------------------------------------------------------------------------------------------
+
+/// Credencial de la API (sin la clave).
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaCredencial {
+    pub id: u64,
+    pub cliente_id: u64,
+    pub nombre: String,
+    pub prefijo: String,
+    pub estado: String,
+    pub ultimo_uso_en: Option<DateTime<Utc>>,
+    pub creado_en: DateTime<Utc>,
+    pub revocada_en: Option<DateTime<Utc>>,
+}
+
+const SELECT_CREDENCIAL: &str = "SELECT id, cliente_id, nombre, prefijo, CAST(estado AS CHAR) AS estado, \
+     ultimo_uso_en, creado_en, revocada_en FROM envios_credencial_api";
+
+/// Inserta una credencial y devuelve su id.
+pub async fn crear_credencial(
+    conexion: &mut MySqlConnection,
+    cliente_id: u64,
+    nombre: &str,
+    prefijo: &str,
+    clave_hash: &str,
+    usuario: u64,
+) -> Resultado<u64> {
+    let r = sqlx::query(
+        "INSERT INTO envios_credencial_api (cliente_id, nombre, prefijo, clave_hash, creado_en, \
+         creado_por) VALUES (?, ?, ?, ?, UTC_TIMESTAMP(3), ?)",
+    )
+    .bind(cliente_id)
+    .bind(nombre)
+    .bind(prefijo)
+    .bind(clave_hash)
+    .bind(usuario)
+    .execute(conexion)
+    .await?;
+    Ok(r.last_insert_id())
+}
+
+/// Claves activas de un cliente, leídas con bloqueo: ve las que otra transacción acaba de
+/// confirmar, aunque esta ya hubiera leído antes (QA-36).
+pub async fn credenciales_activas(
+    conexion: &mut MySqlConnection,
+    cliente_id: u64,
+) -> Resultado<i64> {
+    let (n,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM (SELECT id FROM envios_credencial_api \
+         WHERE cliente_id = ? AND estado = 'activa' FOR UPDATE) AS activas",
+    )
+    .bind(cliente_id)
+    .fetch_one(conexion)
+    .await?;
+    Ok(n)
+}
+
+/// Credenciales, de un cliente o de todos, de la más reciente a la más antigua.
+pub async fn listar_credenciales(
+    conexion: &mut MySqlConnection,
+    cliente_id: Option<u64>,
+) -> Resultado<Vec<FilaCredencial>> {
+    let mut q = QueryBuilder::<sqlx::MySql>::new(SELECT_CREDENCIAL);
+    if let Some(c) = cliente_id {
+        q.push(" WHERE cliente_id = ").push_bind(c);
+    }
+    q.push(" ORDER BY id DESC LIMIT 500");
+    Ok(q.build_query_as::<FilaCredencial>()
+        .fetch_all(conexion)
+        .await?)
+}
+
+/// Una credencial por su id; con `bloquear`, para modificarla.
+pub async fn credencial_por_id(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    bloquear: bool,
+) -> Resultado<Option<FilaCredencial>> {
+    let mut q = QueryBuilder::<sqlx::MySql>::new(SELECT_CREDENCIAL);
+    q.push(" WHERE id = ").push_bind(id);
+    if bloquear {
+        q.push(" FOR UPDATE");
+    }
+    Ok(q.build_query_as::<FilaCredencial>()
+        .fetch_optional(conexion)
+        .await?)
+}
+
+/// Credencial activa con ese hash de clave.
+pub async fn credencial_activa_por_hash(
+    conexion: &mut MySqlConnection,
+    clave_hash: &str,
+) -> Resultado<Option<FilaCredencial>> {
+    let mut q = QueryBuilder::<sqlx::MySql>::new(SELECT_CREDENCIAL);
+    q.push(" WHERE estado = 'activa' AND clave_hash = ")
+        .push_bind(clave_hash);
+    Ok(q.build_query_as::<FilaCredencial>()
+        .fetch_optional(conexion)
+        .await?)
+}
+
+/// Apunta el último uso de una credencial.
+pub async fn usar_credencial(conexion: &mut MySqlConnection, id: u64) -> Resultado<()> {
+    sqlx::query("UPDATE envios_credencial_api SET ultimo_uso_en = UTC_TIMESTAMP(3) WHERE id = ?")
+        .bind(id)
+        .execute(conexion)
+        .await?;
+    Ok(())
+}
+
+/// Revoca una credencial (no se borra, RNF-08).
+pub async fn revocar_credencial(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    usuario: u64,
+) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE envios_credencial_api SET estado = 'revocada', revocada_en = UTC_TIMESTAMP(3), \
+         revocada_por = ? WHERE id = ?",
+    )
+    .bind(usuario)
+    .bind(id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Extras de la tarifa (RF-24, PI-15)
+// ---------------------------------------------------------------------------------------------
+
+/// Extra de la tarifa.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaExtra {
+    pub id: u64,
+    pub codigo: String,
+    pub nombre: String,
+    pub precio_cent: i64,
+    pub moneda: String,
+    pub estado: String,
+    pub motivo_baja: Option<String>,
+}
+
+const SELECT_EXTRA: &str = "SELECT id, codigo, nombre, precio_cent, moneda, \
+     CAST(estado AS CHAR) AS estado, motivo_baja FROM envios_extra";
+
+/// Extras; con `solo_alta`, los que se pueden contratar.
+pub async fn listar_extras(
+    conexion: &mut MySqlConnection,
+    solo_alta: bool,
+) -> Resultado<Vec<FilaExtra>> {
+    let mut q = QueryBuilder::<sqlx::MySql>::new(SELECT_EXTRA);
+    if solo_alta {
+        q.push(" WHERE estado = 'alta'");
+    }
+    q.push(" ORDER BY codigo");
+    Ok(q.build_query_as::<FilaExtra>().fetch_all(conexion).await?)
+}
+
+/// Un extra por su código, de alta o de baja.
+pub async fn extra_por_codigo(
+    conexion: &mut MySqlConnection,
+    codigo: &str,
+) -> Resultado<Option<FilaExtra>> {
+    let mut q = QueryBuilder::<sqlx::MySql>::new(SELECT_EXTRA);
+    q.push(" WHERE codigo = ").push_bind(codigo);
+    Ok(q.build_query_as::<FilaExtra>()
+        .fetch_optional(conexion)
+        .await?)
+}
+
+/// Inserta un extra y devuelve su id.
+pub async fn crear_extra(
+    conexion: &mut MySqlConnection,
+    codigo: &str,
+    nombre: &str,
+    precio_cent: i64,
+    usuario: u64,
+) -> Resultado<u64> {
+    let r = sqlx::query(
+        "INSERT INTO envios_extra (codigo, nombre, precio_cent, creado_en, creado_por) \
+         VALUES (?, ?, ?, UTC_TIMESTAMP(3), ?)",
+    )
+    .bind(codigo)
+    .bind(nombre)
+    .bind(precio_cent)
+    .bind(usuario)
+    .execute(conexion)
+    .await?;
+    Ok(r.last_insert_id())
+}
+
+/// Da de baja (con motivo) o reactiva un extra.
+pub async fn cambiar_alta_extra(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    alta: bool,
+    motivo: Option<&str>,
+    usuario: u64,
+) -> Resultado<()> {
+    let sql = if alta {
+        "UPDATE envios_extra SET estado = 'alta', fecha_baja = NULL, motivo_baja = ?, \
+         actualizado_en = UTC_TIMESTAMP(3), actualizado_por = ? WHERE id = ?"
+    } else {
+        "UPDATE envios_extra SET estado = 'baja', fecha_baja = UTC_DATE(), motivo_baja = ?, \
+         actualizado_en = UTC_TIMESTAMP(3), actualizado_por = ? WHERE id = ?"
+    };
+    sqlx::query(sql)
+        .bind(if alta { None } else { motivo })
+        .bind(usuario)
+        .bind(id)
+        .execute(conexion)
+        .await?;
+    Ok(())
+}
+
+/// Apunta los extras contratados en un envío con el precio de ese momento.
+pub async fn apuntar_extras_de_envio(
+    conexion: &mut MySqlConnection,
+    envio_id: u64,
+    extras: &[FilaExtra],
+) -> Resultado<()> {
+    for x in extras {
+        sqlx::query(
+            "INSERT INTO envios_envio_extra (envio_id, extra_id, precio_cent, moneda) \
+             VALUES (?, ?, ?, ?)",
+        )
+        .bind(envio_id)
+        .bind(x.id)
+        .bind(x.precio_cent)
+        .bind(&x.moneda)
+        .execute(&mut *conexion)
+        .await?;
+    }
+    Ok(())
 }

@@ -1,9 +1,11 @@
+import { conContenidos } from '../../core/contenidos/contenidos';
+
 /**
  * Textos de las pantallas del Marketplace, con claves `pantalla.elemento` (RF-139, RN-27, ADR-0012).
- * [PROVISIONAL · RF-139] Están aquí hasta que el backend sirva /contenidos; entonces se leerán de allí
- * con las mismas claves.
+ * Copia de respaldo en castellano (RN-27). Los textos vigentes llegan de
+ * `/contenidos` y se editan desde la aplicación (RF-140).
  */
-export const TEXTOS_MARKETPLACE = {
+export const TEXTOS_MARKETPLACE = conContenidos({
   'escaparate.titulo': 'Marketplace',
   'escaparate.subtitulo': 'Artículos del catálogo de amaSón, con envío gestionado por nuestra logística.',
   'escaparate.buscar': 'Buscar artículos',
@@ -17,6 +19,10 @@ export const TEXTOS_MARKETPLACE = {
   'escaparate.carrito': 'Carrito',
   'escaparate.mis_pedidos': 'Mis pedidos',
   'escaparate.entrar': 'Iniciar sesión',
+  'escaparate.alta': 'Hazte cliente',
+  'carrito.sin_cuenta': 'Para comprar necesitas ser cliente de amaSón. Si ya lo eres, inicia sesión al continuar; si no, solicita el alta.',
+  'carrito.login_subtitulo': 'Entra con tu cuenta de cliente para terminar la compra. Tu carrito se queda como está.',
+  'carrito.solicitar_alta': 'Solicitar el alta',
   'escaparate.panel': 'Mi panel',
   'escaparate.salir': 'Cerrar sesión',
   'paquete.ir_marketplace': '¿Quieres comprar? Entra en el Marketplace',
@@ -52,9 +58,28 @@ export const TEXTOS_MARKETPLACE = {
   'confirmar.resumen': 'Resumen',
   'confirmar.entrega': 'Entrega',
   'confirmar.direccion': 'Se envía a tu dirección de envío predeterminada.',
+  'confirmar.direccion_envio': 'Dirección de entrega',
+  'confirmar.cargando_direcciones': 'Cargando tus direcciones…',
+  'confirmar.predeterminada': 'Predeterminada',
+  'confirmar.otra_direccion': 'Otra dirección',
+  'confirmar.nueva_direccion': 'Escribe la dirección de entrega',
+  'confirmar.campo_linea1': 'Calle y número',
+  'confirmar.campo_linea2': 'Piso, puerta… (opcional)',
+  'confirmar.campo_cp': 'Código postal',
+  'confirmar.campo_localidad': 'Localidad',
+  'confirmar.campo_provincia': 'Provincia',
+  'confirmar.guardar_predeterminada': 'Usarla por defecto en mis próximas compras',
+  'confirmar.nueva_se_guarda': 'La guardamos entre tus direcciones para que la elijas la próxima vez.',
+  'confirmar.falta_direccion': 'Completa la calle, el código postal, la localidad y la provincia.',
+  'confirmar.cp_no_valido': 'El código postal tiene 5 dígitos.',
   'confirmar.pago': 'Pago',
-  'confirmar.pago_ficticio': 'Pago de demostración: no se cobra nada ni se pide ninguna tarjeta (PI-112).',
-  'confirmar.boton': 'Confirmar la compra',
+  'confirmar.pago_ficticio': 'Pago simulado: no se cobra nada ni se piden datos de la tarjeta (PI-112).',
+  'confirmar.metodo_tarjeta': 'Tarjeta (simulado)',
+  'confirmar.metodo_bizum': 'Bizum (simulado)',
+  'confirmar.metodo_transferencia': 'Transferencia (simulado)',
+  'confirmar.pagando': 'Procesando el pago simulado…',
+  'confirmar.pago_aceptado': 'Pago simulado aceptado',
+  'confirmar.boton': 'Pagar y confirmar',
   'confirmar.enviando': 'Confirmando…',
   'confirmar.hecho': '¡Compra confirmada!',
   'confirmar.pedido': 'Número de pedido',
@@ -67,6 +92,15 @@ export const TEXTOS_MARKETPLACE = {
   'pedidos.comprar': 'Comprar en el Marketplace',
   'pedidos.seguir': 'Seguir el envío',
   'articulo.del_vendedor': 'Lo envía el vendedor: Logística lo recoge en su almacén y tarda un poco más.',
+  'cancelacion.titulo': 'Cancelar el pedido',
+  'cancelacion.ayuda': 'Puedes cancelarlo mientras no se haya entregado.',
+  'cancelacion.en_reparto': 'Ya va en reparto: si lo cancelas no se entrega y vuelve a nuestro almacén.',
+  'cancelacion.motivo': 'Motivo (opcional)',
+  'cancelacion.motivo_ayuda': 'Por ejemplo: ya no lo necesito',
+  'cancelacion.pedir': 'Cancelar el pedido',
+  'cancelacion.hecha': 'Pedido cancelado.',
+  'cancelacion.hecha_reparto': 'Pedido cancelado. Ya iba en reparto: el repartidor no lo entregará y volverá al almacén.',
+  'cancelacion.provisional': 'Sin coste de momento; si ya lo habías pagado, Contabilidad tramita el reembolso (provisional PI-112).',
   'devolucion.titulo': 'Devolución',
   'devolucion.plazo': 'Puedes devolverlo hasta el',
   'devolucion.fuera_plazo': 'El plazo para devolverlo terminó el',
@@ -77,8 +111,17 @@ export const TEXTOS_MARKETPLACE = {
   'devolucion.codigo': 'Devolución',
   'devolucion.estado': 'Estado',
   'devolucion.pago': 'El envío de vuelta queda pagado; de momento no se cobra nada (provisional PI-112).',
+  'confirmar.domicilio': 'A mi dirección',
+  'confirmar.en_punto': 'Recoger en un punto de recogida',
+  'confirmar.elige_punto': 'Busca y elige el punto donde quieres recogerlo.',
+  'confirmar.punto_elegido': 'Lo recogerás en',
+  'confirmar.falta_punto': 'Elige un punto de recogida o cambia a «A mi dirección».',
+  'confirmar.punto': 'Punto de recogida',
+  'seguimiento.punto': 'Recógelo en',
+  'seguimiento.recoger_antes': 'Ya te espera. Recógelo antes del',
+  'seguimiento.recoger_con': 'Lleva tu DNI o NIE: te pedirán nombre, documento y firma.',
   'devolucion.provisional': 'Plazo de 14 días provisional hasta validar la política de devoluciones (PI-112).',
-} as const;
+} as const);
 
 export type ClaveMarketplace = keyof typeof TEXTOS_MARKETPLACE;
 export const tm = (k: ClaveMarketplace): string => TEXTOS_MARKETPLACE[k];

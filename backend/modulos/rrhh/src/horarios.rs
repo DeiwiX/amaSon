@@ -12,6 +12,7 @@ use chrono::{NaiveDate, Utc};
 use ident::interfaz;
 use ident::permisos::{Alcance, Sujeto};
 use nucleo::auditoria::{self, Accion, Apunte};
+use nucleo::orden::Orden;
 use nucleo::{ErrorNucleo, Resultado};
 use serde_json::json;
 
@@ -57,6 +58,7 @@ pub struct HorarioEmpleado {
 /// Filtros del listado de horarios.
 #[derive(Debug, Clone)]
 pub struct FiltroHorarios<'a> {
+    pub orden: Option<&'a str>,
     /// Código del departamento.
     pub departamento: Option<&'a str>,
     /// Fecha en la que se mira el horario; hoy si no se indica.
@@ -68,6 +70,7 @@ pub struct FiltroHorarios<'a> {
 impl Default for FiltroHorarios<'_> {
     fn default() -> Self {
         Self {
+            orden: None,
             departamento: None,
             fecha: None,
             pagina: 1,
@@ -166,6 +169,7 @@ impl ServicioRrhh {
         actor: &Sujeto,
         filtro: &FiltroHorarios<'_>,
     ) -> Resultado<Pagina<HorarioEmpleado>> {
+        let orden = Orden::analizar(filtro.orden, repo::ORDEN_HORARIOS)?;
         validar_paginacion(filtro.pagina, filtro.tam)?;
         let mut conexion = self.pool.acquire().await?;
         let matriz = interfaz::matriz_vigente(&mut conexion).await?;
@@ -179,9 +183,11 @@ impl ServicioRrhh {
         let (filas, total) = repo::listar_empleados(
             &mut conexion,
             &FiltroEmpleados {
+                orden,
                 departamentos: ids.as_deref(),
                 estado: Some(EstadoEmpleado::Alta.como_texto()),
                 es_repartidor: None,
+                usuario_id: None,
                 buscar: None,
                 limite: filtro.tam,
                 desplazamiento: u64::from(filtro.pagina - 1) * u64::from(filtro.tam),
@@ -211,6 +217,11 @@ impl ServicioRrhh {
     ) -> Resultado<HorarioEmpleado> {
         let mut conexion = self.pool.acquire().await?;
         let matriz = interfaz::matriz_vigente(&mut conexion).await?;
+        // Sin el permiso en ningún departamento, 403 antes de buscar la ficha: no se revela si
+        // existe (QA-63).
+        if matriz.alcance(actor, permiso::HORARIOS_VER) == Alcance::Ninguno {
+            return Err(sin_permiso(permiso::HORARIOS_VER));
+        }
         let fila = repo::empleado_por_id(&mut conexion, empleado_id, false)
             .await?
             .ok_or_else(no_encontrado)?;
@@ -240,16 +251,25 @@ impl ServicioRrhh {
     ) -> Resultado<()> {
         let mut tx = self.pool.begin().await?;
         let matriz = interfaz::matriz_vigente(&mut tx).await?;
-        let fila = repo::empleado_por_id(&mut tx, empleado_id, true)
-            .await?
-            .ok_or_else(no_encontrado)?;
+        // Sin el permiso en ningún departamento, 403 antes de buscar la ficha (QA-63).
+        let fila = if matriz.alcance(actor, permiso::HORARIOS_GESTIONAR) == Alcance::Ninguno {
+            None
+        } else {
+            Some(
+                repo::empleado_por_id(&mut tx, empleado_id, true)
+                    .await?
+                    .ok_or_else(no_encontrado)?,
+            )
+        };
         let departamentos = Departamentos::leer(&mut tx).await?;
-        if !permitido(
-            &matriz,
-            actor,
-            permiso::HORARIOS_GESTIONAR,
-            departamentos.codigo(fila.departamento_id),
-        ) {
+        let Some(fila) = fila.filter(|f| {
+            permitido(
+                &matriz,
+                actor,
+                permiso::HORARIOS_GESTIONAR,
+                departamentos.codigo(f.departamento_id),
+            )
+        }) else {
             return Err(denegar(
                 tx,
                 actor,
@@ -260,7 +280,7 @@ impl ServicioRrhh {
                 permiso::HORARIOS_GESTIONAR,
             )
             .await);
-        }
+        };
         if fila.estado != EstadoEmpleado::Alta.como_texto() {
             return Err(ErrorNucleo::Conflicto(
                 "el empleado está de baja: no se le puede cambiar el horario".into(),

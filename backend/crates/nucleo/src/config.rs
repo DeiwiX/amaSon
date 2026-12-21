@@ -61,6 +61,18 @@ pub struct ConfigLimites {
     /// Consultas del seguimiento público por minuto e IP
     /// (`AMASON_LIMITE_SEGUIMIENTO_MINUTO`; RF-26, PI-71).
     pub seguimiento_por_minuto: u32,
+    /// Lecturas del Marketplace por minuto e IP: escaparate, ficha de un artículo y «Mis
+    /// compras» (`AMASON_LIMITE_MARKETPLACE_MINUTO`; RF-142, RF-144).
+    pub marketplace_por_minuto: u32,
+    /// Compras y devoluciones del Marketplace por minuto e IP
+    /// (`AMASON_LIMITE_MARKETPLACE_COMPRAS_MINUTO`; RF-143).
+    pub marketplace_compras_por_minuto: u32,
+    /// Compras y devoluciones del Marketplace por hora e IP
+    /// (`AMASON_LIMITE_MARKETPLACE_COMPRAS_HORA`; RF-143).
+    pub marketplace_compras_por_hora: u32,
+    /// Avisos de claves de textos o imágenes que faltan por minuto e IP
+    /// (`AMASON_LIMITE_CONTENIDOS_FALLOS_MINUTO`; RN-27, QA-60).
+    pub contenidos_fallos_por_minuto: u32,
 }
 
 impl ConfigLimites {
@@ -70,18 +82,28 @@ impl ConfigLimites {
         correo_entrada_por_minuto: 0,
         correo_entrada_por_hora: 0,
         seguimiento_por_minuto: 0,
+        marketplace_por_minuto: 0,
+        marketplace_compras_por_minuto: 0,
+        marketplace_compras_por_hora: 0,
+        contenidos_fallos_por_minuto: 0,
     };
 }
 
 impl Default for ConfigLimites {
     /// **[PROVISIONAL]** 10 inicios de sesión por minuto; 5 correos de fuera por minuto y 30 por
-    /// hora; 30 consultas del seguimiento público por minuto, por IP.
+    /// hora; 30 consultas del seguimiento público por minuto; 60 lecturas del Marketplace por
+    /// minuto; 10 compras o devoluciones del Marketplace por minuto y 60 por hora; 60 avisos de
+    /// claves que faltan por minuto, por IP.
     fn default() -> Self {
         Self {
             sesion_por_minuto: 10,
             correo_entrada_por_minuto: 5,
             correo_entrada_por_hora: 30,
             seguimiento_por_minuto: 30,
+            marketplace_por_minuto: 60,
+            marketplace_compras_por_minuto: 10,
+            marketplace_compras_por_hora: 60,
+            contenidos_fallos_por_minuto: 60,
         }
     }
 }
@@ -266,6 +288,9 @@ pub struct Configuracion {
     /// `AMASON_CORS_ORIGENES`, ADR-0014). Vacío = CORS apagado. Por defecto, las aplicaciones
     /// Tauri ([`ORIGENES_APLICACION`]) y el ejecutable web ([`origenes_ejecutable_web`]).
     pub cors_origenes: Vec<String>,
+    /// Trae el simulador del reparto (`AMASON_SIMULADOR=si`, ADR-0023). Aunque lo traiga, arranca
+    /// apagado: se enciende desde «Tráfico» (`simulador.activo`). Por defecto, no.
+    pub simulador: bool,
 }
 
 /// Orígenes de las aplicaciones Tauri: `tauri://localhost` en macOS e iOS y
@@ -381,6 +406,17 @@ impl Configuracion {
             }
         };
 
+        let simulador = match leer("AMASON_SIMULADOR") {
+            None | Some("no" | "false" | "0") => false,
+            Some("si" | "true" | "1") => true,
+            Some(_) => {
+                return Err(ErrorNucleo::validacion(
+                    "AMASON_SIMULADOR",
+                    "debe ser si o no",
+                ));
+            }
+        };
+
         let limite = |clave: &str, defecto: u32| -> Resultado<u32> {
             u32::try_from(numero(clave, u64::from(defecto))?)
                 .map_err(|_| ErrorNucleo::validacion(clave, "número demasiado grande"))
@@ -402,6 +438,22 @@ impl Configuracion {
             seguimiento_por_minuto: limite(
                 "AMASON_LIMITE_SEGUIMIENTO_MINUTO",
                 por_defecto.seguimiento_por_minuto,
+            )?,
+            marketplace_por_minuto: limite(
+                "AMASON_LIMITE_MARKETPLACE_MINUTO",
+                por_defecto.marketplace_por_minuto,
+            )?,
+            marketplace_compras_por_minuto: limite(
+                "AMASON_LIMITE_MARKETPLACE_COMPRAS_MINUTO",
+                por_defecto.marketplace_compras_por_minuto,
+            )?,
+            marketplace_compras_por_hora: limite(
+                "AMASON_LIMITE_MARKETPLACE_COMPRAS_HORA",
+                por_defecto.marketplace_compras_por_hora,
+            )?,
+            contenidos_fallos_por_minuto: limite(
+                "AMASON_LIMITE_CONTENIDOS_FALLOS_MINUTO",
+                por_defecto.contenidos_fallos_por_minuto,
             )?,
         };
         let directorio_documentos =
@@ -630,6 +682,7 @@ impl Configuracion {
             cors_origenes,
             correo_externo,
             buzones,
+            simulador,
         })
     }
 }
@@ -751,12 +804,17 @@ mod pruebas {
             ("AMASON_BD_URL", "mysql://h/db"),
             ("AMASON_LIMITE_SESION_MINUTO", "0"),
             ("AMASON_LIMITE_CORREO_ENTRADA_HORA", "100"),
+            ("AMASON_LIMITE_MARKETPLACE_COMPRAS_HORA", "0"),
         ]))
         .expect("configuración válida");
         assert_eq!(c.limites.sesion_por_minuto, 0);
         assert_eq!(c.limites.correo_entrada_por_minuto, 5);
         assert_eq!(c.limites.correo_entrada_por_hora, 100);
         assert_eq!(c.limites.seguimiento_por_minuto, 30);
+        assert_eq!(c.limites.marketplace_por_minuto, 60);
+        assert_eq!(c.limites.marketplace_compras_por_minuto, 10);
+        assert_eq!(c.limites.marketplace_compras_por_hora, 0);
+        assert_eq!(c.limites.contenidos_fallos_por_minuto, 60);
         assert_eq!(c.directorio_documentos, PathBuf::from("datos/documentos"));
         assert_eq!(
             c.directorio_actualizaciones,
@@ -850,6 +908,18 @@ mod pruebas {
         assert_eq!(c.modulos_activos, vec!["identidad", "correo"]);
         assert_eq!(c.formato_registro, FormatoRegistro::Json);
         assert!(!c.migrar_al_arrancar);
+        assert!(!c.simulador);
+    }
+
+    #[test]
+    fn simulador_del_reparto() {
+        let base = ("AMASON_BD_URL", "mysql://u:p@h/db");
+        let c = Configuracion::desde_mapa(&mapa(&[base, ("AMASON_SIMULADOR", "si")]))
+            .expect("configuración válida");
+        assert!(c.simulador);
+        let e = Configuracion::desde_mapa(&mapa(&[base, ("AMASON_SIMULADOR", "quizá")]))
+            .expect_err("valor no válido");
+        assert!(e.to_string().contains("AMASON_SIMULADOR"));
     }
 
     #[test]

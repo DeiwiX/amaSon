@@ -15,6 +15,7 @@ use docs::almacen::Almacen;
 use docs::interfaz::{FichaDocumento, FicheroAjeno};
 use ident::permisos::Sujeto;
 use nucleo::auditoria::{self, Accion};
+use nucleo::orden::Orden;
 use nucleo::{ErrorNucleo, Resultado};
 use serde_json::{Value, json};
 
@@ -80,6 +81,7 @@ impl CambiosMantenimiento<'_> {
 /// Filtros y página del listado.
 #[derive(Debug, Clone)]
 pub struct FiltroListado {
+    pub orden: Option<String>,
     pub vehiculo_id: Option<u64>,
     /// Solo los que siguen en el taller.
     pub abiertos: bool,
@@ -90,6 +92,7 @@ pub struct FiltroListado {
 impl Default for FiltroListado {
     fn default() -> Self {
         Self {
+            orden: None,
             vehiculo_id: None,
             abiertos: false,
             pagina: 1,
@@ -134,6 +137,7 @@ impl ServicioFlota {
         actor: &Sujeto,
         filtro: &FiltroListado,
     ) -> Resultado<Pagina<Mantenimiento>> {
+        let orden = Orden::analizar(filtro.orden.as_deref(), repo::ORDEN_MANTENIMIENTOS)?;
         validar_paginacion(filtro.pagina, filtro.tam)?;
         let mut conexion = self.pool.acquire().await?;
         let ctx = Contexto::leer(&mut conexion).await?;
@@ -148,6 +152,7 @@ impl ServicioFlota {
         let (datos, total) = repo::listar_mantenimientos(
             &mut conexion,
             &repo::FiltroMantenimientos {
+                orden,
                 vehiculo_id: filtro.vehiculo_id,
                 abiertos: filtro.abiertos,
                 limite: filtro.tam,
@@ -173,9 +178,6 @@ impl ServicioFlota {
     ) -> Resultado<u64> {
         let mut tx = self.pool.begin().await?;
         let ctx = Contexto::leer(&mut tx).await?;
-        let vehiculo = repo::vehiculo_por_id(&mut tx, vehiculo_id, true)
-            .await?
-            .ok_or_else(vehiculo_no_encontrado)?;
         if !ctx.puede(actor, permiso::MANTENIMIENTOS_GESTIONAR) {
             return Err(denegar(
                 tx,
@@ -188,6 +190,9 @@ impl ServicioFlota {
             )
             .await);
         }
+        let vehiculo = repo::vehiculo_por_id(&mut tx, vehiculo_id, true)
+            .await?
+            .ok_or_else(vehiculo_no_encontrado)?;
         if vehiculo.estado == Estado::Baja.como_texto() {
             return Err(ErrorNucleo::Conflicto(
                 "el vehículo está de baja: reactívalo antes de registrar mantenimientos".into(),
@@ -261,9 +266,6 @@ impl ServicioFlota {
         }
         let mut tx = self.pool.begin().await?;
         let ctx = Contexto::leer(&mut tx).await?;
-        let fila = repo::mantenimiento_por_id(&mut tx, id, true)
-            .await?
-            .ok_or_else(no_encontrado)?;
         if !ctx.puede(actor, permiso::MANTENIMIENTOS_GESTIONAR) {
             return Err(denegar(
                 tx,
@@ -276,6 +278,9 @@ impl ServicioFlota {
             )
             .await);
         }
+        let fila = repo::mantenimiento_por_id(&mut tx, id, true)
+            .await?
+            .ok_or_else(no_encontrado)?;
         let vehiculo = repo::vehiculo_por_id(&mut tx, fila.vehiculo_id, true)
             .await?
             .ok_or_else(vehiculo_no_encontrado)?;
@@ -322,7 +327,7 @@ impl ServicioFlota {
             moneda: &moneda,
             descripcion: descripcion.as_deref(),
         };
-        let antes = para_auditoria(&DatosMantenimiento {
+        let mut antes = para_auditoria(&DatosMantenimiento {
             taller_id: fila.taller_id,
             tipo: &fila.tipo,
             entrada: fila.entrada,
@@ -332,6 +337,13 @@ impl ServicioFlota {
             moneda: &fila.moneda,
             descripcion: fila.descripcion.as_deref(),
         });
+        // Las fechas que se cambian quedan con su valor anterior en el apunte (QA-46, RNF-08).
+        if cambios.proxima_revision.is_some() {
+            antes["proxima_revision"] = json!(vehiculo.proxima_revision);
+        }
+        if cambios.proxima_itv.is_some() {
+            antes["proxima_itv"] = json!(vehiculo.proxima_itv);
+        }
         repo::modificar_mantenimiento(&mut tx, id, &guardar, actor.usuario_id).await?;
         let otros_abiertos = repo::abiertos_de(&mut tx, fila.vehiculo_id, Some(id)).await?;
         let en_taller = salida.is_none() || otros_abiertos > 0;
@@ -388,9 +400,6 @@ impl ServicioFlota {
     ) -> Resultado<u64> {
         let mut tx = self.pool.begin().await?;
         let ctx = Contexto::leer(&mut tx).await?;
-        let fila = repo::mantenimiento_por_id(&mut tx, id, true)
-            .await?
-            .ok_or_else(no_encontrado)?;
         if !ctx.puede(actor, permiso::MANTENIMIENTOS_GESTIONAR) {
             return Err(denegar(
                 tx,
@@ -403,6 +412,9 @@ impl ServicioFlota {
             )
             .await);
         }
+        let fila = repo::mantenimiento_por_id(&mut tx, id, true)
+            .await?
+            .ok_or_else(no_encontrado)?;
         let documento_id = docs::interfaz::guardar_documento(
             &mut tx,
             almacen,

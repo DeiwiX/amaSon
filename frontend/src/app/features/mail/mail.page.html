@@ -66,10 +66,6 @@
                [value]="store.query()" (input)="onSearch(q.value)">
       </form>
       <div class="me">
-        <button type="button" class="bell" [attr.aria-label]="store.inboxUnread() ? 'Avisos: ' + store.inboxUnread() + ' correos sin leer' : 'Avisos'">
-          <app-icon name="bell" [size]="20" />
-          @if (store.inboxUnread()) { <span class="dot"></span> }
-        </button>
         <span class="avatar">{{ userInitials() }}</span>
         <span class="who"><strong>{{ auth.user()?.fullName }}</strong><span>{{ roleText() }}</span></span>
       </div>

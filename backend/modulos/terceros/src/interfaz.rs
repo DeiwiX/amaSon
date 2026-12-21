@@ -213,6 +213,8 @@ pub struct ClienteBreve {
     pub nombre: String,
     /// `alta` o `baja`.
     pub estado: String,
+    /// `particular` o `empresa`.
+    pub tipo: String,
     /// Compra en la distribución.
     pub es_comercial: bool,
     /// Cuenta del portal, si está registrado.
@@ -230,6 +232,7 @@ impl From<repo::FilaClienteBreve> for ClienteBreve {
             codigo: f.codigo,
             nombre,
             estado: f.estado,
+            tipo: f.tipo,
             es_comercial: f.es_comercial,
             usuario_id: f.usuario_id,
         }
@@ -246,6 +249,16 @@ pub async fn cliente(
         .into_iter()
         .next()
         .map(Into::into))
+}
+
+/// Un cliente por su identificador, con su fila bloqueada hasta el final de la transacción: para
+/// operaciones que cuentan algo suyo y luego lo amplían (por ejemplo, sus claves de la API).
+pub async fn cliente_bloqueado(
+    conexion: &mut MySqlConnection,
+    cliente_id: u64,
+) -> Resultado<Option<ClienteBreve>> {
+    repo::bloquear_cliente(&mut *conexion, cliente_id).await?;
+    cliente(conexion, cliente_id).await
 }
 
 /// Varios clientes por sus identificadores; los que no existen no aparecen.
@@ -315,6 +328,62 @@ pub async fn crear_direccion(
     Ok((id, direccion))
 }
 
+/// Dirección de un cliente con su uso (`facturacion`, `envio` o `recogida`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DireccionDeCliente {
+    pub id: u64,
+    pub tipo: String,
+    pub predeterminada: bool,
+    pub direccion: Direccion,
+}
+
+/// Direcciones guardadas de un cliente, primero las de envío y la predeterminada. Las usa el
+/// Marketplace para que el comprador elija dónde recibir su compra (RF-142).
+pub async fn direcciones_de_cliente(
+    conexion: &mut MySqlConnection,
+    cliente_id: u64,
+) -> Resultado<Vec<DireccionDeCliente>> {
+    let vinculos = repo::direcciones_de_cliente(conexion, cliente_id).await?;
+    let mut ids: Vec<u64> = vinculos.iter().map(|v| v.0).collect();
+    ids.dedup();
+    let datos = direcciones(conexion, &ids).await?;
+    let mut vistas: Vec<u64> = Vec::new();
+    let mut lista = Vec::new();
+    for (id, tipo, predeterminada) in vinculos {
+        // Una misma dirección puede estar para varios usos: se muestra una vez, con el primero.
+        if vistas.contains(&id) {
+            continue;
+        }
+        if let Some((_, d)) = datos.iter().find(|(i, _)| *i == id) {
+            vistas.push(id);
+            lista.push(DireccionDeCliente {
+                id,
+                tipo,
+                predeterminada,
+                direccion: d.clone(),
+            });
+        }
+    }
+    Ok(lista)
+}
+
+/// Comprueba una dirección nueva (PI-97), la guarda y la añade a las de envío del cliente. Con
+/// `predeterminada`, pasa a ser la de envío por defecto. Devuelve su identificador. La usa el
+/// Marketplace cuando el comprador escribe una dirección nueva al comprar (RF-142). No comprueba
+/// permisos ni apunta en la auditoría: lo hace el caso de uso que la llama.
+pub async fn anadir_direccion_de_envio(
+    conexion: &mut MySqlConnection,
+    cliente_id: u64,
+    datos: &DatosDireccion<'_>,
+    predeterminada: bool,
+    creado_por: u64,
+) -> Resultado<u64> {
+    let direccion = datos.comprobar()?;
+    let id = repo::crear_direccion(conexion, &direccion, creado_por).await?;
+    repo::vincular_direccion_de_envio(conexion, cliente_id, id, predeterminada).await?;
+    Ok(id)
+}
+
 /// Comprueba una dirección (PI-97) y sustituye con ella a la guardada. Devuelve cómo ha quedado.
 pub async fn modificar_direccion(
     conexion: &mut MySqlConnection,
@@ -382,7 +451,7 @@ pub async fn clientes_con_cobro_periodico(
 }
 
 /// Guarda las condiciones de cobro de un cliente ya comprobadas por el módulo que las cambia
-/// (`facturacion`, con su permiso de autorizar pagos aplazados, PI-64, P-17), y deja el apunte en
+/// (`facturacion`, con los permisos de PI-103 y PI-64), y deja el apunte en
 /// la auditoría de la ficha del cliente (RF-106).
 pub async fn cambiar_condiciones_cobro(
     conexion: &mut MySqlConnection,
@@ -460,4 +529,92 @@ pub async fn datos_fiscales(
         email: c.email,
         direccion,
     }))
+}
+
+/// Ficha de proveedor de un cliente que vende en el Marketplace (RF-146) **[PROVISIONAL ·
+/// PI-119]**: el vendedor y el cliente son fichas separadas que se reconocen por el mismo
+/// documento fiscal, como el punto de recogida (PR 100).
+///
+/// Si ya hay un proveedor con el documento fiscal del cliente, se devuelve ese (aunque esté de
+/// baja: quien publica decide). Si no, se crea con los datos del cliente y una copia de su
+/// dirección de facturación (o de envío), y se apunta el alta en la auditoría. Devuelve su
+/// identificador y si se acaba de crear. No comprueba permisos: lo hace quien llama.
+pub async fn proveedor_de_cliente(
+    conexion: &mut MySqlConnection,
+    cliente_id: u64,
+    creado_por: u64,
+) -> Resultado<(u64, bool)> {
+    let cliente = repo::cliente_por_id(conexion, cliente_id)
+        .await?
+        .ok_or_else(|| ErrorNucleo::NoEncontrado("cliente".into()))?;
+    let existente: Option<(u64,)> =
+        sqlx::query_as("SELECT id FROM terceros_proveedor WHERE documento_fiscal = ?")
+            .bind(&cliente.documento_fiscal)
+            .fetch_optional(&mut *conexion)
+            .await?;
+    if let Some((id,)) = existente {
+        return Ok((id, false));
+    }
+    if repo::duplicado_de_proveedor(conexion, &cliente.documento_fiscal, &cliente.email, None)
+        .await?
+        .is_some()
+    {
+        return Err(ErrorNucleo::Conflicto(
+            "ya hay otro proveedor con el correo de este cliente: vincúlalo a mano en Compras"
+                .into(),
+        ));
+    }
+    let origen = match repo::direccion_de_facturacion_preferida(conexion, cliente_id).await? {
+        Some(id) => Some(id),
+        None => repo::direccion_de_envio_preferida(conexion, cliente_id).await?,
+    };
+    let fila = match origen {
+        Some(id) => repo::direccion_por_id(conexion, id).await?,
+        None => None,
+    }
+    .ok_or_else(|| {
+        ErrorNucleo::Conflicto(
+            "el cliente no tiene ninguna dirección: hace falta para recoger su mercancía".into(),
+        )
+    })?;
+    let copia = Direccion {
+        linea1: fila.linea1,
+        linea2: fila.linea2,
+        codigo_postal: fila.codigo_postal,
+        localidad: fila.localidad,
+        provincia: fila.provincia,
+        pais: fila.pais,
+    };
+    let direccion_id = repo::crear_direccion(conexion, &copia, creado_por).await?;
+    let razon_social = match cliente.apellidos.as_deref() {
+        Some(a) if !a.is_empty() => format!("{} {a}", cliente.nombre),
+        _ => cliente.nombre.clone(),
+    };
+    let datos = repo::DatosProveedor {
+        razon_social: &razon_social,
+        documento_fiscal: &cliente.documento_fiscal,
+        email: &cliente.email,
+        telefono: &cliente.telefono,
+        condiciones: Some("Vendedor del Marketplace (cliente con productos publicados)."),
+    };
+    let (id, codigo) = repo::crear_proveedor(conexion, &datos, direccion_id, creado_por).await?;
+    let departamento =
+        ident::interfaz::id_de_departamento(conexion, crate::servicio::DEPARTAMENTO_PROVEEDORES)
+            .await?;
+    auditoria::registrar(
+        conexion,
+        &Apunte::new(CODIGO, Accion::Alta, "terceros_proveedor")
+            .con_usuario(creado_por)
+            .con_entidad_id(id)
+            .con_departamento(departamento)
+            .con_despues(json!({
+                "codigo": codigo,
+                "razon_social": razon_social,
+                "documento_fiscal": cliente.documento_fiscal,
+                "origen": "vendedor_marketplace",
+                "cliente_id": cliente_id,
+            })),
+    )
+    .await?;
+    Ok((id, true))
 }

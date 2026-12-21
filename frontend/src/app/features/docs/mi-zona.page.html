@@ -1,0 +1,95 @@
+@if (!viewport.mobile()) { <app-side-nav (logout)="logout()" /> }
+<div class="content">
+  @if (!viewport.mobile()) { <app-barra-superior (salir)="logout()" /> }
+  <header>
+    @if (viewport.mobile()) { <a class="back" routerLink="/panel" aria-label="Volver al panel"><app-icon name="back" [size]="20" /></a> }
+    <div class="grow">
+      <h1>Mis documentos</h1>
+      <p>Sube aquí tus facturas, albaranes o escaneos para amaSón. Durante {{ zona()?.minutos_para_cambiar ?? 30 }} minutos puedes cambiarlos o borrarlos; después, pídeselo a un responsable de amaSón.</p>
+    </div>
+  </header>
+
+  <main>
+    @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+    @if (aviso() && !error()) { <p class="ok" role="status">{{ aviso() }}</p> }
+
+    @if (borrando(); as b) {
+      <div class="confirm card" role="alertdialog" aria-labelledby="borrar-t">
+        <p id="borrar-t">¿Borrar «{{ b.nombre }}»? Lo podrá recuperar un responsable de amaSón.</p>
+        <div class="actions">
+          <button type="button" class="ghost" (click)="borrando.set(null)">Cancelar</button>
+          <button type="button" class="primary danger" [disabled]="busy()" (click)="borrar()">Borrar</button>
+        </div>
+      </div>
+    }
+
+    @if (zona()) {
+      <section class="card subir" aria-label="Subir un archivo">
+        <h2>Subir un archivo</h2>
+        <div class="form">
+          <label class="field">Fichero
+            <input type="file" (change)="elegirFichero($event)" />
+          </label>
+          <label class="field">Nombre
+            <input type="text" maxlength="255" [value]="nombre()" (input)="nombre.set($any($event.target).value)" />
+          </label>
+          @if (carpetas().length > 1) {
+            <label class="field">Carpeta
+              <select [value]="carpetaId()" (change)="carpetaId.set($any($event.target).value)">
+                @for (c of carpetas(); track c.id) { <option [value]="c.id">{{ c.ruta }}</option> }
+              </select>
+            </label>
+          }
+          <button type="button" class="primary" [disabled]="busy() || !fichero() || !nombre().trim()" (click)="subir()">
+            <app-icon name="send" [size]="16" />Subir
+          </button>
+        </div>
+        <p class="note">Si ya hay un archivo con ese nombre, se le añade un número.</p>
+      </section>
+
+      <section class="card" aria-label="Lo que has subido">
+        <h2>Lo que has subido</h2>
+        @if (zona()!.archivos.length === 0) {
+          <p class="vacio">Todavía no has subido nada.</p>
+        } @else {
+          <ul class="archivos">
+            @for (a of zona()!.archivos; track a.id) {
+              <li>
+                <div class="info">
+                  @if (renombrando() === a.id) {
+                    <span class="renombrar">
+                      <input type="text" maxlength="255" aria-label="Nombre nuevo" [value]="nombreEdit()" (input)="nombreEdit.set($any($event.target).value)" (keydown.enter)="renombrar(a)" />
+                      <button type="button" class="ghost" [disabled]="busy()" (click)="renombrar(a)">Guardar</button>
+                      <button type="button" class="ghost" (click)="renombrando.set(null)">Cancelar</button>
+                    </span>
+                  } @else {
+                    <strong>{{ a.nombre }}</strong>
+                  }
+                  <span class="meta">{{ rutaDe(a.carpeta_id) }} · {{ tipo(a.tipo_mime) }} · {{ tamano(a.tamano_bytes) }} · subido el {{ a.creado_en | date: 'd/M/yyyy, HH:mm' }}@if (a.version_actual > 1) { · versión {{ a.version_actual }} }</span>
+                  @if (minutosRestantes(a) > 0) {
+                    <span class="plazo abierto">Puedes cambiarlo o borrarlo durante {{ minutosRestantes(a) }} min más</span>
+                  } @else {
+                    <span class="plazo cerrado">Para cambiarlo o borrarlo, pídeselo a un responsable de amaSón</span>
+                  }
+                </div>
+                <div class="botones">
+                  <button type="button" class="icon-btn" title="Descargar" aria-label="Descargar {{ a.nombre }}" (click)="descargar(a)"><app-icon name="download" [size]="16" /></button>
+                  @if (minutosRestantes(a) > 0) {
+                    <button type="button" class="icon-btn" title="Cambiar el nombre" aria-label="Cambiar el nombre de {{ a.nombre }}" (click)="empezarRenombrar(a)"><app-icon name="pen" [size]="16" /></button>
+                    <label class="icon-btn" title="Sustituir por otro fichero">
+                      <app-icon name="refresh" [size]="16" />
+                      <input type="file" class="sr" [attr.aria-label]="'Sustituir ' + a.nombre" (change)="sustituir(a, $event)" />
+                    </label>
+                    <button type="button" class="icon-btn danger" title="Borrar" aria-label="Borrar {{ a.nombre }}" (click)="borrando.set(a)"><app-icon name="trash" [size]="16" /></button>
+                  }
+                </div>
+              </li>
+            }
+          </ul>
+        }
+      </section>
+    } @else if (loading()) {
+      <p class="vacio">Cargando…</p>
+    }
+  </main>
+</div>

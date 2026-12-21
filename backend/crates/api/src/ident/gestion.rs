@@ -56,14 +56,35 @@ where
 }
 
 fn consulta_no_valida(rechazo: &QueryRejection) -> Response {
+    let texto = rechazo.body_text();
+    // Axum antepone su mensaje a la ruta del parámetro que identifica Serde.
+    let campo = texto
+        .strip_prefix("Failed to deserialize query string: ")
+        .and_then(|error| {
+            if let Some(nombre) = error
+                .strip_prefix("duplicate field `")
+                .or_else(|| error.strip_prefix("missing field `"))
+            {
+                nombre.split_once('`').map(|(campo, _)| campo)
+            } else {
+                error.split_once(": ").map(|(campo, _)| campo)
+            }
+        })
+        .filter(|campo| {
+            !campo.is_empty()
+                && campo
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        });
+    let detalle = match campo {
+        Some(campo) => format!("El parámetro «{campo}» no tiene un valor válido"),
+        None => "Los parámetros de la URL no son válidos".into(),
+    };
     problema(
-        StatusCode::BAD_REQUEST,
+        StatusCode::UNPROCESSABLE_ENTITY,
         "consulta_no_valida",
-        &format!(
-            "Los parámetros de la URL no son válidos: {}",
-            rechazo.body_text()
-        ),
-        None,
+        &detalle,
+        campo.map(str::to_owned),
     )
 }
 
@@ -109,8 +130,15 @@ pub struct ConsultaUsuarios {
     #[param(example = "VENT")]
     pub departamento: Option<String>,
     pub estado: Option<EstadoUsuarioApi>,
+    /// Código de rol: solo usuarios con ese rol vigente, en cualquier departamento.
+    #[param(example = "VENTAS")]
+    pub rol: Option<String>,
     /// Texto contenido en el nombre o en el correo.
     pub buscar: Option<String>,
+    /// Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).
+    /// Admite: `nombre_visible`, `correo`, `estado`, `tipo`, `ultimo_acceso`.
+    /// Sin él, por nombre visible.
+    pub orden: Option<String>,
 }
 
 /// Rol de un usuario.
@@ -221,12 +249,11 @@ pub struct PeticionAsignarRol {
     security(("sesion_cookie" = []), ("token_bearer" = [])),
     params(ConsultaUsuarios),
     responses(
-        (status = 200, description = "Página de usuarios, ordenados por nombre", body = PaginaUsuarios),
-        (status = 400, description = "Parámetros con formato no válido", body = crate::error::Problema),
+        (status = 200, description = "Página de usuarios, por defecto ordenados por nombre", body = PaginaUsuarios),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso, o departamento fuera de su alcance", body = crate::error::Problema),
         (status = 409, description = "Falta cambiar la contraseña inicial", body = crate::error::Problema),
-        (status = 422, description = "Página o tamaño fuera de rango", body = crate::error::Problema)
+        (status = 422, description = "Formato de consulta no válido. Página o tamaño fuera de rango u orden no válido", body = crate::error::Problema)
     )
 )]
 pub async fn listar_usuarios(
@@ -241,7 +268,9 @@ pub async fn listar_usuarios(
             &FiltroUsuarios {
                 departamento: consulta.departamento.as_deref(),
                 estado: consulta.estado.map(Into::into),
+                rol: consulta.rol.as_deref(),
                 buscar: consulta.buscar.as_deref(),
+                orden: consulta.orden.as_deref(),
                 pagina: consulta.pagina.unwrap_or(1),
                 tam: consulta.tam.unwrap_or(50),
             },

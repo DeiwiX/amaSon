@@ -9,13 +9,15 @@
 //!   defecto, PI-100: «debe dejar personalizarlo»). El parámetro lo cambia el superadministrador
 //!   desde los parámetros de identidad.
 //! - Una alerta no se cierra sola al reponer: alguien la atiende, para que el aviso no se
-//!   pierda sin que nadie lo vea (aceptado por el Product Owner el 14 dic 2026). **[PROVISIONAL]** El aviso a los departamentos
-//!   (PI-100) llegará con el módulo `notif`.
+//!   pierda sin que nadie lo vea (aceptado por el Product Owner el 14 dic 2026).
+//! - Al abrirse, `notif` avisa una vez a quien puede atenderlas (`almacen.alertas_gestionar` sobre
+//!   almacén; evento `almacen.stock_bajo`). **[PROVISIONAL · PI-100]** Los destinatarios.
 
 use chrono::{DateTime, Utc};
 use ident::interfaz;
 use ident::permisos::Sujeto;
 use nucleo::auditoria::Accion;
+use nucleo::orden::Orden;
 use nucleo::{ErrorNucleo, Resultado};
 use serde_json::json;
 
@@ -67,6 +69,7 @@ pub struct Alerta {
 /// Filtros y página del listado de alertas.
 #[derive(Debug, Clone)]
 pub struct FiltroListadoAlertas {
+    pub orden: Option<String>,
     pub estado: Option<EstadoAlerta>,
     pub almacen_id: Option<u64>,
     pub articulo_id: Option<u64>,
@@ -77,6 +80,7 @@ pub struct FiltroListadoAlertas {
 impl Default for FiltroListadoAlertas {
     fn default() -> Self {
         Self {
+            orden: None,
             estado: None,
             almacen_id: None,
             articulo_id: None,
@@ -93,6 +97,7 @@ impl ServicioAlmacen {
         actor: &Sujeto,
         filtro: &FiltroListadoAlertas,
     ) -> Resultado<Pagina<Alerta>> {
+        let orden = Orden::analizar(filtro.orden.as_deref(), repo::ORDEN_ALERTAS)?;
         validar_paginacion(filtro.pagina, filtro.tam)?;
         let mut conexion = self.pool.acquire().await?;
         let matriz = interfaz::matriz_vigente(&mut conexion).await?;
@@ -107,6 +112,7 @@ impl ServicioAlmacen {
         let (filas, total) = repo::listar_alertas(
             &mut conexion,
             &FiltroAlertas {
+                orden,
                 estado: filtro.estado.map(EstadoAlerta::como_texto),
                 almacen_id: filtro.almacen_id,
                 articulo_id: filtro.articulo_id,

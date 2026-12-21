@@ -62,6 +62,10 @@ pub struct NuevaOrden<'a> {
     pub destino: DireccionDestino<'a>,
     /// Dirección de la libreta del cliente de la que sale el destino, si sale de una.
     pub direccion_destino_id: Option<u64>,
+    /// Código del punto de recogida (`PUN-000001`) si el comprador lo recoge allí (RF-63,
+    /// RF-64). Entonces el destino es la dirección del punto con el nombre de `destino`, y
+    /// `direccion_destino_id` no se guarda.
+    pub punto_recogida: Option<&'a str>,
     /// Fecha comprometida de entrega.
     pub plazo_entrega: NaiveDate,
     /// Peso total en gramos, si se conoce el de todos los artículos; si no, cada unidad cuenta
@@ -84,7 +88,8 @@ pub struct OrdenCreada {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EstadoDeOrden {
     pub orden_id: u64,
-    pub pedido_id: u64,
+    /// Vacío en un envío directo (RF-145).
+    pub pedido_id: Option<u64>,
     /// `ENV-2026-000123` (o `DEV-…` en una devolución).
     pub codigo: String,
     pub tipo: TipoOrden,
@@ -137,7 +142,29 @@ pub async fn crear_orden(
     datos: &NuevaOrden<'_>,
     creado_por: u64,
 ) -> Resultado<OrdenCreada> {
-    let destino = dominio::validar_destino(&datos.destino)?;
+    let mut destino = dominio::validar_destino(&datos.destino)?;
+    let mut direccion_destino_id = datos.direccion_destino_id;
+    let punto = match datos
+        .punto_recogida
+        .map(str::trim)
+        .filter(|c| !c.is_empty())
+    {
+        Some(codigo) => {
+            let punto = punto_que_admite(conexion, codigo).await?;
+            destino = DestinoValido {
+                destinatario: destino.destinatario,
+                linea1: punto.direccion.linea1.clone(),
+                linea2: Some(punto.nombre_comercio.clone()),
+                codigo_postal: punto.direccion.codigo_postal.clone(),
+                localidad: punto.direccion.localidad.clone(),
+                provincia: punto.direccion.provincia.clone(),
+                pais: punto.direccion.pais.clone(),
+            };
+            direccion_destino_id = None;
+            Some(punto)
+        }
+        None => None,
+    };
     if datos.origen == Origen::Cliente {
         return Err(ErrorNucleo::validacion(
             "origen",
@@ -163,14 +190,15 @@ pub async fn crear_orden(
             orden_origen_id: None,
             motivo: None,
             pago_vuelta: "no_aplica",
-            pedido_id: datos.pedido_id,
+            pedido_id: Some(datos.pedido_id),
             pedido_codigo,
             cliente_usuario_id: datos.cliente_usuario_id,
             origen: datos.origen.como_texto(),
             almacen_id: datos.almacen_id,
             unidades,
             destino: &destino,
-            direccion_destino_id: datos.direccion_destino_id,
+            direccion_destino_id,
+            punto_destino_id: punto.as_ref().map(|p| p.id),
             plazo_entrega: plazo,
             estado: estado.como_texto(),
         },
@@ -194,13 +222,15 @@ pub async fn crear_orden(
             orden_id: id,
             orden_codigo: &codigo,
             tipo: TipoOrden::Entrega,
-            pedido_id: datos.pedido_id,
+            pedido_id: Some(datos.pedido_id),
             remitente: recogidas.first().map(|r| r.direccion.destinatario.as_str()),
             destinatario: &destino.destinatario,
-            direccion_destino_id: datos.direccion_destino_id,
+            direccion_destino_id,
+            punto_destino_id: punto.as_ref().map(|p| p.id),
             plazo_entrega: plazo,
             almacen_id: datos.almacen_id,
             peso_g: datos.peso_g,
+            tipo_paquete_id: None,
             unidades,
             creado_por,
         },
@@ -213,13 +243,14 @@ pub async fn crear_orden(
             orden_id: id,
             orden_codigo: &codigo,
             tipo: TipoOrden::Entrega,
-            pedido_id: datos.pedido_id,
+            pedido_id: Some(datos.pedido_id),
             pedido_codigo,
             cliente_usuario_id: datos.cliente_usuario_id,
-            recorrido: dominio::Recorrido::de_origen(datos.origen),
+            recorrido: dominio::Recorrido::de_orden(datos.origen, punto.is_some()),
             estado,
             anterior: None,
             plazo_entrega: plazo,
+            nota: None,
         },
     )
     .await?;
@@ -245,7 +276,8 @@ pub async fn crear_orden(
                 },
                 "plazo_entrega": plazo.to_string(),
                 "estado": estado.como_texto(),
-                "recorrido": dominio::Recorrido::de_origen(datos.origen).como_texto(),
+                "recorrido": dominio::Recorrido::de_orden(datos.origen, punto.is_some()).como_texto(),
+                "punto_recogida": punto.as_ref().map(|p| p.codigo.as_str()),
                 "recogidas": recogidas
                     .iter()
                     .map(|r| json!({
@@ -258,6 +290,32 @@ pub async fn crear_orden(
     )
     .await?;
     Ok(OrdenCreada { id, codigo })
+}
+
+/// Punto de recogida por su código, si puede recibir un paquete más: de alta, activo y sin
+/// llenar (capacidad máxima, contando lo que va de camino y lo que espera en él).
+///
+/// Errores: 422 si no existe y 409 si no admite envíos o está lleno.
+async fn punto_que_admite(
+    conexion: &mut MySqlConnection,
+    codigo: &str,
+) -> Resultado<puntos::interfaz::PuntoDeEntrega> {
+    let punto = puntos::interfaz::punto_por_codigo(conexion, codigo)
+        .await?
+        .ok_or_else(|| {
+            ErrorNucleo::validacion("punto_recogida", "no existe ese punto de recogida")
+        })?;
+    if !punto.admite_envios {
+        return Err(ErrorNucleo::Conflicto(
+            "ese punto de recogida no admite envíos ahora mismo: elige otro".into(),
+        ));
+    }
+    if repo::ocupacion_de_punto(conexion, punto.id).await? >= u64::from(punto.capacidad_maxima) {
+        return Err(ErrorNucleo::Conflicto(
+            "ese punto de recogida está lleno: elige otro".into(),
+        ));
+    }
+    Ok(punto)
 }
 
 /// Estado de la orden de entrega más reciente de un pedido, o `None` si el pedido no tiene.
@@ -386,6 +444,7 @@ pub async fn crear_devolucion(
             unidades: entrega.unidades,
             destino: &destino,
             direccion_destino_id: None,
+            punto_destino_id: None,
             plazo_entrega: plazo,
             estado: estado.como_texto(),
         },
@@ -414,9 +473,11 @@ pub async fn crear_devolucion(
             remitente: Some(&entrega.destinatario),
             destinatario: &destino.destinatario,
             direccion_destino_id: None,
+            punto_destino_id: None,
             plazo_entrega: plazo,
             almacen_id: None,
             peso_g,
+            tipo_paquete_id: None,
             unidades: entrega.unidades,
             creado_por,
         },
@@ -436,6 +497,7 @@ pub async fn crear_devolucion(
             estado,
             anterior: None,
             plazo_entrega: plazo,
+            nota: None,
         },
     )
     .await?;
@@ -480,6 +542,21 @@ pub fn anunciar_cancelacion(bus: &BusEventos, orden_id: u64) {
     ));
 }
 
+/// Tipo del suceso que se publica en el bus cuando Almacén deja preparada una orden
+/// (`envios.orden_preparada`).
+pub const SUCESO_ORDEN_PREPARADA: &str = "orden_preparada";
+
+/// Anuncia en el bus que Almacén ha preparado una orden, para que `reparto` la meta en las rutas
+/// del día si ya está planificado (ADR-0023). Se llama después de confirmar la transacción. Si
+/// nadie escucha no pasa nada: la orden entra en la siguiente planificación.
+pub fn anunciar_preparada(bus: &BusEventos, orden_id: u64) {
+    bus.publicar(EventoDominio::new(
+        CODIGO,
+        SUCESO_ORDEN_PREPARADA,
+        json!({ "orden_id": orden_id }),
+    ));
+}
+
 /// Paquetes preparados en un almacén que aún esperan ruta (su orden sigue en preparación).
 pub async fn paquetes_listos(
     conexion: &mut MySqlConnection,
@@ -491,6 +568,10 @@ pub async fn paquetes_listos(
 /// Pasa una orden a otro estado por el mismo camino que el cambio manual del panel: mismas
 /// comprobaciones, historial, trazabilidad, auditoría y aviso (RF-25, RF-106, PI-122). No
 /// comprueba permisos: lo hace quien llama. `usuario_id` es obligatorio para cancelar.
+///
+/// Si la orden va a un punto de recogida y está en reparto, pedir «entregada» (parada de entrega
+/// completada) la deja «en el punto de recogida» (RF-64): el devuelto
+/// [`CambioAplicado::estado`] dice el estado real.
 ///
 /// Errores: 404 si la orden no existe, 409 si el recorrido no lo permite y 422 si falta la nota
 /// de una incidencia.
@@ -505,6 +586,16 @@ pub async fn avanzar(
     let fila = repo::orden_por_id(conexion, orden_id, true)
         .await?
         .ok_or_else(|| ErrorNucleo::NoEncontrado("orden de envío".into()))?;
+    // En una orden a un punto de recogida, lo que el reparto da por entregado es la llegada al
+    // punto: allí la recoge después el cliente (RF-64).
+    let estado = if estado == EstadoOrden::Entregada
+        && fila.punto_destino_id.is_some()
+        && estado_de_texto(&fila.estado)? == EstadoOrden::EnReparto
+    {
+        EstadoOrden::EnPunto
+    } else {
+        estado
+    };
     transiciones::aplicar_cambio(conexion, &fila, estado, nota, usuario_id, origen).await
 }
 
@@ -544,6 +635,40 @@ pub async fn registrar_entrada_centro(
         .or(fila.almacen_id)
         .ok_or_else(|| ErrorNucleo::Conflicto("la orden no tiene almacén al que volver".into()))?;
     repo::registrar_entrada_almacen(conexion, orden_id, almacen_id).await?;
+    // La mercancía vuelve a las existencias (RF-32, RN-08, RN-10; QA-26, QA-27): la de una
+    // devolución, citando la devolución; la de una entrega que no se hizo, citando el pedido.
+    // Lo que no salió del almacén (vendedor, PI-120) o no tiene pedido (envío directo, RF-145)
+    // no cambia nada.
+    let devolucion = fila.tipo == TipoOrden::Devolucion.como_texto();
+    if let Some(pedido_id) = fila.pedido_id
+        && (devolucion || fila.tipo == TipoOrden::Entrega.como_texto())
+    {
+        let (tipo, origen, nota) = if devolucion {
+            (
+                almacen::dominio::TipoMovimiento::Devolucion,
+                almacen::dominio::OrigenMovimiento::Devolucion(orden_id),
+                "Devolución recibida en el centro logístico",
+            )
+        } else {
+            (
+                almacen::dominio::TipoMovimiento::Entrada,
+                almacen::dominio::OrigenMovimiento::Pedido(pedido_id),
+                "Vuelve del reparto sin entregar",
+            )
+        };
+        almacen::interfaz::reponer_de_pedido(
+            conexion,
+            &almacen::interfaz::VueltaDePedido {
+                pedido_id,
+                almacen_id: Some(almacen_id),
+                tipo,
+                origen,
+                usuario_id,
+                observaciones: Some(nota),
+            },
+        )
+        .await?;
+    }
     if fila.tipo == TipoOrden::Devolucion.como_texto()
         && estado_de_texto(&fila.estado)? == EstadoOrden::EnTransito
     {
@@ -573,6 +698,8 @@ pub struct DestinoDeOrden {
     pub destino: DestinoValido,
     /// Dirección de la libreta del cliente de la que se copió, si la hay.
     pub direccion_destino_id: Option<u64>,
+    /// Punto de recogida al que va, si va a uno (RF-64); `destino` es entonces su dirección.
+    pub punto_destino_id: Option<u64>,
     /// Sitios donde recoger la mercancía (vendedor o comprador en una devolución).
     pub recogidas: Vec<DestinoValido>,
     pub plazo_entrega: NaiveDate,
@@ -615,6 +742,7 @@ pub async fn destino_de_orden(
             pais: f.pais,
         },
         direccion_destino_id: f.direccion_destino_id,
+        punto_destino_id: f.punto_destino_id,
         recogidas,
         plazo_entrega: f.plazo_entrega,
         codigo: f.codigo,
@@ -633,6 +761,31 @@ pub async fn paquetes_de_orden(
     orden_id: u64,
 ) -> Resultado<Vec<(u64, Option<u32>)>> {
     repo::paquetes_de_orden(conexion, orden_id).await
+}
+
+/// Paquete con ese código QR (el de su etiqueta, RF-21), o `None`. El código se busca tal cual
+/// llega, sin espacios y en mayúsculas.
+pub async fn paquete_por_qr(
+    conexion: &mut MySqlConnection,
+    codigo_qr: &str,
+) -> Resultado<Option<u64>> {
+    let codigo: String = codigo_qr
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect::<String>()
+        .to_uppercase();
+    if codigo.is_empty() || codigo.len() > 40 {
+        return Ok(None);
+    }
+    repo::paquete_por_qr(conexion, &codigo).await
+}
+
+/// Código QR de un paquete, o `None` si no existe.
+pub async fn codigo_qr_de_paquete(
+    conexion: &mut MySqlConnection,
+    paquete_id: u64,
+) -> Resultado<Option<String>> {
+    repo::codigo_qr_de_paquete(conexion, paquete_id).await
 }
 
 /// Entrega más reciente de un pedido por su número, con quién la compró, para el seguimiento del
@@ -669,4 +822,53 @@ pub async fn entrega_por_numero_pedido(
         plazo_entrega: f.plazo_entrega,
         orden_codigo: f.codigo,
     }))
+}
+
+// ---------------------------------------------------------------------------------------------
+// Para el simulador (PR 6 del plan, ADR-0023)
+
+/// Orden que puede mover el simulador.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OrdenSimulable {
+    pub id: u64,
+    pub tipo: TipoOrden,
+    /// Sale de un almacén propio (se prepara allí); si no, se recoge en el vendedor o en el
+    /// comprador.
+    pub desde_almacen: bool,
+    pub estado: EstadoOrden,
+    /// Último cambio de la orden (o su alta): desde cuándo está en su estado.
+    pub cambiada_en: DateTime<Utc>,
+    /// Sus paquetes ya están preparados en el almacén.
+    pub preparada: bool,
+}
+
+/// Órdenes creadas desde `desde` que no han terminado, por id (D-08: el simulador solo toca las
+/// creadas después de encenderlo).
+pub async fn ordenes_simulables(
+    conexion: &mut MySqlConnection,
+    desde: DateTime<Utc>,
+) -> Resultado<Vec<OrdenSimulable>> {
+    repo::ordenes_simulables(conexion, desde)
+        .await?
+        .into_iter()
+        .map(|f| {
+            Ok(OrdenSimulable {
+                id: f.id,
+                tipo: TipoOrden::desde_texto(&f.tipo)
+                    .ok_or_else(|| ErrorNucleo::Interno(format!("tipo de orden: {}", f.tipo)))?,
+                desde_almacen: f.origen == "almacen_propio" && f.almacen_id.is_some(),
+                estado: estado_de_texto(&f.estado)?,
+                cambiada_en: f.cambiada_en,
+                preparada: f.preparados > 0,
+            })
+        })
+        .collect()
+}
+
+/// Cuenta del cliente dueño de una orden, si la tiene (para el mapa del seguimiento, RN-26).
+pub async fn cliente_de_orden(
+    conexion: &mut MySqlConnection,
+    orden_id: u64,
+) -> Resultado<Option<u64>> {
+    repo::cliente_de_orden(conexion, orden_id).await
 }

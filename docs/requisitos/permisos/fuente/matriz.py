@@ -70,6 +70,7 @@ MODULOS = [
         ("docs.documentos_modificar", "Editar, renombrar, mover y versionar documentos (PI-92)", False, "AD:T AV:D JF:D CO:D VE:D CT:D LG:D AL:D", "Un jefe modifica los de otro departamento solo si el superadministrador le da un rol en él (P-03)."),
         ("docs.documentos_dar_baja", "Enviar a la papelera y restaurar durante una semana (PI-93)", False, "AD:T AV:D JF:D CO:D VE:D CT:D LG:D AL:D", ""),
         ("docs.documentos_eliminar", "Eliminar definitivamente o vaciar la papelera antes de plazo (P-08)", False, "AD:T JF:D", ""),
+        ("docs.mi_zona_usar", "Subir y consultar sus propios archivos en la parte pública de su zona de documentos (RF-150, RN-28)", False, "CL:S", "Ve solo lo que ha subido él; lo cambia o lo borra durante 30 minutos (RN-28)."),
     ]),
     ("notif", "Notificaciones", "—", "", [
         ("notif.mis_avisos_ver", "Consultar y marcar como leídos sus propios avisos (PI-77)", False, todos("S") + " CL:S CM:S", "Cada usuario ve solo los suyos."),
@@ -137,6 +138,8 @@ MODULOS = [
         ("envios.mis_envios_cancelar_devolver", "Cancelar o devolver sus propios envíos (PI-70)", False, "CL:S", "Plazos y coste pendientes de validación legal (PI-112)."),
         ("envios.ordenes_ver", "Consultar las órdenes de envío y su historial (RF-143, RL2 §4)", False, "AD:T JF:T LG:D AL:T", "[PROPUESTA · RL2] Bandeja de Logística con las órdenes que llegan del Marketplace."),
         ("envios.ordenes_gestionar", "Cambiar el estado de las órdenes de envío: admisión, transporte, ruteo y entrega (RF-143, RF-144)", False, "AD:T JF:D LG:D AL:T", "[PROPUESTA · RL2] Cada cambio avisa al comprador (RF-144, PI-122)."),
+        ("envios.mis_envios_contratar", "Contratar y pagar sus propios envíos directos (RF-145)", False, "CL:S", "[PROPUESTA · RL2] Recogida y entrega a domicilio; pago simulado sin pasarela (PI-112, RNF-18)."),
+        ("envios.credenciales_api_gestionar", "Emitir y revocar las claves de la API para empresas (RF-147, PI-123)", True, "AD:T JF:D", "[PROPUESTA · RL2] [PROVISIONAL · PI-121, PI-123] La clave se enseña una vez; se revoca, no se borra (RNF-08)."),
     ]),
     ("flota", "Flota", "Logística", "", [
         *abmb("flota.vehiculos", "vehículos y talleres", "AD:T JF:T LG:D", "AD:T JF:D LG:D"),
@@ -169,6 +172,8 @@ MODULOS = [
     ]),
     ("marketplace", "Marketplace", "Ventas", "[PROPUESTA · RL2] Reabre PI-09. El escaparate es público y no necesita permiso (RF-142).", [
         ("marketplace.comprar", "Confirmar compras en el Marketplace y consultar las suyas (RF-142, RF-143, RF-144)", False, "CL:S", "[PROPUESTA · RL2] Pago ficticio, sin pasarela (PI-112)."),
+        ("marketplace.mis_productos_proponer", "Proponer productos propios para vender en el Marketplace y seguir su revisión (RF-146)", False, "CL:S", "[PROPUESTA] El cliente dado de alta rellena la ficha del producto; lo publica administración (18 dic 2026)."),
+        ("marketplace.productos_publicar", "Revisar, publicar, rechazar y retirar los productos que proponen los clientes (RF-146)", False, "AD:T", "[PROPUESTA] Administración por bloque (PI-119). Al publicar, el cliente queda como proveedor del artículo [PROVISIONAL · PI-119]."),
     ]),
 ]
 

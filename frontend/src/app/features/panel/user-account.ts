@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { Observable } from 'rxjs';
 import { toApiError } from '../../core/api/api-error';
 import { AdminUser, IdentApi } from '../../core/auth/app-modules';
@@ -6,6 +7,8 @@ import { AuthService } from '../../core/auth/auth.service';
 import { Icon } from '../../shared/icon';
 import { scrollIntoViewOnOpen } from '../../shared/scroll-into-view';
 import { generatePassword } from './password';
+import { EmpleadoListado, RrhhApi } from '../rrhh/rrhh.api';
+import { tr } from '../rrhh/rrhh.textos';
 
 /**
  * Gestión de una cuenta (RF-04, RF-14, §8.1 reglas 7, 8, 12 y 17):
@@ -15,19 +18,23 @@ import { generatePassword } from './password';
  * - ident.usuarios_eliminar: eliminar definitivamente una cuenta ya de baja (P-08).
  * Sin doble confirmación en lo que se puede deshacer (P-22); eliminar sí pide confirmarlo porque no
  * tiene vuelta atrás. Quién puede qué sobre quién lo decide el servidor.
+ * - rrhh.empleados_ver: ver si la cuenta de un empleado tiene ficha de RR. HH. y abrirla en Plantilla
+ *   para editarla; con rrhh.empleados_crear, crearla con los datos de la cuenta ya puestos (RF-04).
  * [PROVISIONAL, RF-139] Los textos están en el código hasta que el backend sirva /contenidos.
  */
 @Component({
   selector: 'app-user-account',
-  imports: [Icon],
+  imports: [Icon, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './user-account.html',
-  styleUrl: './admin-panel.css',
+  styleUrls: ['../../shared/controles.css', './admin-panel.css'],
 })
 export class UserAccount {
   private readonly api = inject(IdentApi);
   private readonly auth = inject(AuthService);
+  private readonly rrhh = inject(RrhhApi);
 
+  protected readonly tr = tr;
   readonly user = input.required<AdminUser>();
   readonly changed = output<string>();
   /** La cuenta ya no existe (eliminada). */
@@ -41,6 +48,14 @@ export class UserAccount {
   /** Solo cambia al abrir otra cuenta, no al recargar la lista. */
   private readonly userId = computed(() => this.user().id);
   protected readonly isSelf = computed(() => this.auth.user()?.id === this.user().id);
+
+  /** Ficha de RR. HH. de la cuenta: solo para empleados y para quien puede ver fichas. */
+  protected readonly canSeeFicha = computed(
+    () => this.user().type === 'interno' && this.auth.hasPermission('rrhh.empleados_ver') && this.auth.isModuleActive('rrhh'),
+  );
+  protected readonly canCreateFicha = computed(() => this.auth.hasPermission('rrhh.empleados_crear'));
+  /** undefined: cargando; null: sin ficha. */
+  protected readonly ficha = signal<EmpleadoListado | null | undefined>(undefined);
 
   protected readonly name = signal('');
   protected readonly email = signal('');
@@ -68,7 +83,20 @@ export class UserAccount {
       untracked(() => {
         this.newPassword.set(null);
         this.error.set(null);
+        this.loadFicha();
       });
+    });
+  }
+
+  private loadFicha(): void {
+    this.ficha.set(undefined);
+    if (!this.canSeeFicha()) return;
+    const id = this.user().id;
+    this.rrhh.empleados({ usuario_id: id, tam: 1 }).subscribe({
+      next: (p) => {
+        if (this.user().id === id) this.ficha.set(p.datos[0] ?? null);
+      },
+      error: () => this.ficha.set(null),
     });
   }
 

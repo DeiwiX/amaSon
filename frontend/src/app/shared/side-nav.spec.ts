@@ -27,6 +27,7 @@ describe('SideNav por rol', () => {
     return {
       items: [...el.querySelectorAll('a.item')].map((a) => a.textContent?.trim()),
       role: el.querySelector('.role-txt strong')?.textContent?.trim(),
+      text: el.textContent ?? '',
     };
   }
 
@@ -38,9 +39,10 @@ describe('SideNav por rol', () => {
   });
 
   it('oculta lo que el servidor no tiene activo aunque el rol tenga permiso', async () => {
-    // El simulado declara activos ident, correo, envíos, reparto, rrhh, flota y facturación; compras aún no existe.
+    // El simulado declara activos ident, correo, envíos, reparto, rrhh, flota, facturación, almacén y compras; catálogo aún no.
     const { items } = await menuFor('ernesto.cazzo@amason.es');
-    expect(items).not.toContain('Compras');
+    expect(items).not.toContain('Impuestos');
+    expect(items).toContain('Compras');
     expect(items).toContain('Facturación');
     expect(items).toContain('Flota');
   });
@@ -48,9 +50,14 @@ describe('SideNav por rol', () => {
   it('el repartidor solo ve sus opciones (matriz aprobada)', async () => {
     const { items, role } = await menuFor('sergio.pardo@amason.es');
     expect(role).toBe('Repartidor · Logística');
-    // «Mi reparto», Rutas y «Escanear bultos» salen con el módulo reparto (simulado), «Mi ficha» con rrhh
-    // y «Mi vehículo» con flota; la gestión de la flota no es suya.
-    expect(items).toEqual(['Mi panel', 'Mi reparto', 'Correo', 'Mi ficha', 'Mi vehículo', 'Rutas', 'Escanear bultos']);
+    // «Mi reparto» y «Escanear bultos» salen con el módulo reparto (simulado), «Mi ficha» con rrhh
+    // y «Mi vehículo» con flota; la gestión de la flota no es suya. «Rutas» no sale: aún no tiene pantalla.
+    expect(items).toEqual(['Mi panel', 'Mi reparto', 'Correo', 'Mi ficha', 'Mi vehículo', 'Escanear bultos']);
+  });
+
+  it('no dice cuántas opciones quedan fuera de su permiso (RNF-05)', async () => {
+    const { text } = await menuFor('sergio.pardo@amason.es');
+    expect(text).not.toContain('sin permiso');
   });
 
   it('el superadministrador lo ve todo', async () => {

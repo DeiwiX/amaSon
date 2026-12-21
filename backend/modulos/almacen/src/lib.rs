@@ -7,8 +7,9 @@
 //! (RNF-08); y alertas de existencias bajas con umbral por artículo o general (RF-117, PI-100).
 //!
 //! Compras, facturación y envíos registran sus movimientos por [`interfaz`], citando el documento
-//! que los origina. La reserva de existencias para pedidos no servidos (`cantidad_reservada`)
-//! queda para cuando el flujo de pedidos llegue al almacén.
+//! que los origina. Las compras del Marketplace reservan existencias (`cantidad_reservada`, tabla
+//! `almacen_reserva`): se descuentan con una salida cuando la orden sale del almacén y se liberan
+//! si se cancela antes ([`interfaz::reservar_para_pedido`], **[PROVISIONAL · PI-120, HU-19]**).
 //!
 //! Las migraciones son copia fiel del modelo de datos de referencia
 //! (`docs/bd/modelo/sql/10_almacen.sql`) y siembran el parámetro `stock.minimo_defecto`, los
@@ -73,6 +74,11 @@ impl Modulo for ModuloAlmacen {
                     modulo: "catalogo",
                     version_minima: Version::new(0, 1, 0),
                 },
+                // Avisos de existencias bajas (RF-117, PI-100).
+                Dependencia {
+                    modulo: "notif",
+                    version_minima: Version::new(0, 1, 0),
+                },
             ],
             permisos: vec![
                 Permiso::new(
@@ -113,6 +119,7 @@ mod pruebas {
         registro
             .registrar(terceros::ModuloTerceros)
             .expect("dependencia");
+        registro.registrar(notif::ModuloNotif).expect("dependencia");
         registro
             .registrar(::catalogo::ModuloCatalogo)
             .expect("dependencia");
@@ -122,11 +129,12 @@ mod pruebas {
                 "ident".to_string(),
                 "docs".to_string(),
                 "terceros".to_string(),
+                "notif".to_string(),
                 "catalogo".to_string(),
                 CODIGO.to_string(),
             ])
             .expect("dependencias y permisos bien formados");
-        assert_eq!(activos.len(), 5);
+        assert_eq!(activos.len(), 6);
         let declarados: Vec<&str> = ModuloAlmacen
             .descriptor()
             .permisos

@@ -35,12 +35,23 @@
         @if (t.deliveredAt) {
           <span class="eta">Entregado el {{ t.deliveredAt | date: "d 'de' MMMM, HH:mm" }}</span>
         } @else if (t.live.enabled) {
-          <span class="eta">Llega en unos <strong>{{ t.live.etaMinutes }} min</strong></span>
+          @if (t.live.etaMinutes !== null) { <span class="eta">Llega en unos <strong>{{ t.live.etaMinutes }} min</strong></span> }
         } @else if (t.estimatedDelivery) {
           <span class="eta">Entrega prevista: {{ t.estimatedDelivery | date: "EEEE d 'de' MMMM" }}</span>
         }
       </div>
     </section>
+
+    @if (t.pickupPoint; as pp) {
+      <section class="card anim-fade-up" aria-labelledby="pp-h">
+        <h2 id="pp-h"><app-icon name="pin" [size]="18" /> {{ tx('seguimiento.punto') }} {{ pp.name }}</h2>
+        <p>{{ pp.address }}</p>
+        @if (pp.deadline && t.status.code === 'en_punto') {
+          <p><strong>{{ tx('seguimiento.recoger_antes') }} {{ pp.deadline | date: "EEEE d 'de' MMMM, HH:mm" }}</strong></p>
+          <p class="fine">{{ tx('seguimiento.recoger_con') }}</p>
+        }
+      </section>
+    }
 
     <section class="card journey anim-fade-up" aria-labelledby="journey-h">
       <h2 id="journey-h">Recorrido del paquete</h2>
@@ -59,6 +70,8 @@
           Posición actualizada cada {{ refreshSeconds }} s.
           @if (t.live.source === 'linea') { Ruta aproximada (el servicio de rutas no respondió). }
           @if (t.live.source === 'tomtom') { Ruta y tiempo con tráfico real (TomTom). }
+          <!-- [PROVISIONAL · RF-139] texto aún en el código hasta que /contenidos lo sirva. -->
+          @if (t.live.source === 'servidor') { Posición y destino aproximados (unos 100 m); el tiempo se calcula en línea recta. }
           @if (t.notification.sent) { · Te enviamos este seguimiento por {{ t.notification.channel }} el {{ t.notification.at | date: 'd/M HH:mm' }}. }
         </p>
       </section>

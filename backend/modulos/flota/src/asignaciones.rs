@@ -14,6 +14,7 @@
 use chrono::{NaiveDateTime, Utc};
 use ident::permisos::Sujeto;
 use nucleo::auditoria::{self, Accion};
+use nucleo::orden::Orden;
 use nucleo::{ErrorNucleo, Resultado};
 use serde_json::{Value, json};
 
@@ -51,6 +52,7 @@ pub struct Asignada {
 /// Filtros y página del listado.
 #[derive(Debug, Clone)]
 pub struct FiltroListado {
+    pub orden: Option<String>,
     pub vehiculo_id: Option<u64>,
     pub empleado_id: Option<u64>,
     /// Solo las vigentes y las futuras.
@@ -62,6 +64,7 @@ pub struct FiltroListado {
 impl Default for FiltroListado {
     fn default() -> Self {
         Self {
+            orden: None,
             vehiculo_id: None,
             empleado_id: None,
             sin_terminar: false,
@@ -142,6 +145,7 @@ impl ServicioFlota {
         actor: &Sujeto,
         filtro: &FiltroListado,
     ) -> Resultado<Pagina<Asignacion>> {
+        let orden = Orden::analizar(filtro.orden.as_deref(), repo::ORDEN_ASIGNACIONES)?;
         validar_paginacion(filtro.pagina, filtro.tam)?;
         let mut conexion = self.pool.acquire().await?;
         let ctx = Contexto::leer(&mut conexion).await?;
@@ -157,11 +161,13 @@ impl ServicioFlota {
         let (filas, total) = repo::listar_asignaciones(
             &mut conexion,
             &FiltroAsignaciones {
+                orden,
                 vehiculo_id: filtro.vehiculo_id,
                 empleado_id: filtro.empleado_id,
                 sin_terminar_en: filtro.sin_terminar.then_some(ahora),
                 limite: filtro.tam,
                 desplazamiento: u64::from(filtro.pagina - 1) * u64::from(filtro.tam),
+                ..Default::default()
             },
         )
         .await?;
@@ -196,7 +202,8 @@ impl ServicioFlota {
                 &FiltroAsignaciones {
                     empleado_id: Some(e.id),
                     sin_terminar_en: Some(ahora),
-                    limite: 5,
+                    empezadas_en: Some(ahora),
+                    limite: 1,
                     ..Default::default()
                 },
             )
@@ -343,9 +350,6 @@ impl ServicioFlota {
     pub async fn terminar_asignacion(&self, actor: &Sujeto, id: u64) -> Resultado<()> {
         let mut tx = self.pool.begin().await?;
         let ctx = Contexto::leer(&mut tx).await?;
-        let fila = repo::asignacion_por_id(&mut tx, id, true)
-            .await?
-            .ok_or_else(no_encontrada)?;
         if !ctx.puede(actor, permiso::ASIGNACIONES_GESTIONAR) {
             return Err(denegar(
                 tx,
@@ -358,6 +362,9 @@ impl ServicioFlota {
             )
             .await);
         }
+        let fila = repo::asignacion_por_id(&mut tx, id, true)
+            .await?
+            .ok_or_else(no_encontrada)?;
         let ahora = Utc::now().naive_utc();
         let antes = json!({ "desde": fila.desde, "hasta": fila.hasta });
         let accion = match situacion(fila.desde, fila.hasta, ahora) {
@@ -400,6 +407,32 @@ mod pruebas {
         assert_eq!(
             situacion(t("2026-12-15 08:00"), Some(t("2026-12-16 11:00")), ahora),
             "terminada"
+        );
+    }
+}
+
+/// Casos del plan de pruebas de flota (T-FLO-A05).
+#[cfg(test)]
+mod casos_qa {
+    use super::*;
+
+    // T-FLO-A05 · RF-36: la asignación está vigente en [desde, hasta).
+    #[test]
+    fn rf36_la_asignacion_esta_vigente_desde_el_inicio_hasta_el_fin() {
+        let t = |s: &str| NaiveDateTime::parse_from_str(s, "%Y-%m-%d %H:%M").expect("fecha");
+        let desde = t("2026-12-18 08:00");
+        let hasta = Some(t("2026-12-18 15:00"));
+        assert_eq!(situacion(desde, hasta, t("2026-12-18 07:59")), "futura");
+        assert_eq!(situacion(desde, hasta, desde), "vigente", "inicio exacto");
+        assert_eq!(
+            situacion(desde, hasta, t("2026-12-18 15:00")),
+            "terminada",
+            "fin exacto"
+        );
+        assert_eq!(
+            situacion(desde, None, t("2030-01-01 00:00")),
+            "vigente",
+            "sin fin"
         );
     }
 }

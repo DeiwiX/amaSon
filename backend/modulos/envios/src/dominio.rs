@@ -46,15 +46,24 @@ impl Origen {
 pub enum TipoOrden {
     Entrega,
     Devolucion,
+    /// Envío que contrata un cliente (particular o empresa) sin pasar por el Marketplace: no
+    /// cita ningún pedido, se recoge donde dice el cliente y se entrega donde indica (RF-145
+    /// [PROPUESTA · RL2]).
+    Directo,
 }
 
 impl TipoOrden {
-    pub const TODOS: [TipoOrden; 2] = [TipoOrden::Entrega, TipoOrden::Devolucion];
+    pub const TODOS: [TipoOrden; 3] = [
+        TipoOrden::Entrega,
+        TipoOrden::Devolucion,
+        TipoOrden::Directo,
+    ];
 
     pub fn como_texto(self) -> &'static str {
         match self {
             TipoOrden::Entrega => "entrega",
             TipoOrden::Devolucion => "devolucion",
+            TipoOrden::Directo => "directo",
         }
     }
 
@@ -78,6 +87,8 @@ pub enum EstadoOrden {
     Recogida,
     EnTransito,
     EnReparto,
+    /// La mercancía espera en el punto de recogida a que el cliente la recoja (RF-64, PI-45).
+    EnPunto,
     Entregada,
     /// La devolución ha llegado al centro logístico (RN-08).
     EnCentro,
@@ -88,13 +99,14 @@ pub enum EstadoOrden {
 }
 
 impl EstadoOrden {
-    pub const TODOS: [EstadoOrden; 11] = [
+    pub const TODOS: [EstadoOrden; 12] = [
         EstadoOrden::Recibida,
         EstadoOrden::EnPreparacion,
         EstadoOrden::RecogidaPendiente,
         EstadoOrden::Recogida,
         EstadoOrden::EnTransito,
         EstadoOrden::EnReparto,
+        EstadoOrden::EnPunto,
         EstadoOrden::Entregada,
         EstadoOrden::EnCentro,
         EstadoOrden::Devuelta,
@@ -110,6 +122,7 @@ impl EstadoOrden {
             EstadoOrden::Recogida => "recogida",
             EstadoOrden::EnTransito => "en_transito",
             EstadoOrden::EnReparto => "en_reparto",
+            EstadoOrden::EnPunto => "en_punto",
             EstadoOrden::Entregada => "entregada",
             EstadoOrden::EnCentro => "en_centro",
             EstadoOrden::Devuelta => "devuelta",
@@ -131,6 +144,7 @@ impl EstadoOrden {
             EstadoOrden::Recogida => "Recogida",
             EstadoOrden::EnTransito => "En tránsito",
             EstadoOrden::EnReparto => "En reparto",
+            EstadoOrden::EnPunto => "En el punto de recogida",
             EstadoOrden::Entregada => "Entregada",
             EstadoOrden::EnCentro => "En el centro logístico",
             EstadoOrden::Devuelta => "Devuelta",
@@ -148,6 +162,9 @@ impl EstadoOrden {
 /// - Desde el vendedor: recibida → pendiente de recogida → recogida → en tránsito → en reparto →
 ///   entregada. Logística va a buscar la mercancía al local del vendedor (las direcciones de
 ///   recogida van en la orden) y la lleva al destino sin consolidarla antes en un almacén.
+/// - A un punto de recogida (RF-64): igual que a domicilio, pero tras el reparto la mercancía
+///   queda «en el punto de recogida» hasta que el cliente la recoge (entregada) o vence el plazo
+///   de custodia (PI-45) y Logística abre una incidencia para devolverla al almacén (PI-46).
 /// - Devolución (RF-75, RN-07, RN-08): recibida → pendiente de recogida → recogida → en
 ///   tránsito → en el centro logístico → devuelta. Se recoge en casa del comprador.
 ///
@@ -161,22 +178,55 @@ pub enum Recorrido {
     DesdeAlmacen,
     DesdeVendedor,
     Devolucion,
+    /// Desde un almacén propio hasta un punto de recogida (RF-64).
+    DesdeAlmacenAPunto,
+    /// Desde el vendedor hasta un punto de recogida (RF-64).
+    DesdeVendedorAPunto,
 }
 
 impl Recorrido {
-    pub const TODOS: [Recorrido; 3] = [
+    pub const TODOS: [Recorrido; 5] = [
         Recorrido::DesdeAlmacen,
         Recorrido::DesdeVendedor,
         Recorrido::Devolucion,
+        Recorrido::DesdeAlmacenAPunto,
+        Recorrido::DesdeVendedorAPunto,
     ];
 
-    /// Recorrido de una orden según de dónde sale la mercancía (del comprador, una devolución).
+    /// Recorrido de una orden a domicilio según de dónde sale la mercancía (del comprador, una
+    /// devolución).
     pub fn de_origen(origen: Origen) -> Self {
-        match origen {
-            Origen::AlmacenPropio => Recorrido::DesdeAlmacen,
-            Origen::Vendedor => Recorrido::DesdeVendedor,
-            Origen::Cliente => Recorrido::Devolucion,
+        Self::de_orden(origen, false)
+    }
+
+    /// Recorrido de una orden según de dónde sale la mercancía y si va a un punto de recogida
+    /// (RF-64). Una devolución nunca va a un punto.
+    pub fn de_orden(origen: Origen, a_punto: bool) -> Self {
+        match (origen, a_punto) {
+            (Origen::AlmacenPropio, false) => Recorrido::DesdeAlmacen,
+            (Origen::AlmacenPropio, true) => Recorrido::DesdeAlmacenAPunto,
+            (Origen::Vendedor, false) => Recorrido::DesdeVendedor,
+            (Origen::Vendedor, true) => Recorrido::DesdeVendedorAPunto,
+            (Origen::Cliente, _) => Recorrido::Devolucion,
         }
+    }
+
+    /// Recorrido de una orden según su tipo: un envío directo (RF-145) se recoge donde dice el
+    /// cliente y se lleva al destino, como la mercancía de un vendedor; el resto, según el origen.
+    pub fn de_tipo(tipo: TipoOrden, origen: Origen, a_punto: bool) -> Self {
+        match (tipo, a_punto) {
+            (TipoOrden::Directo, false) => Recorrido::DesdeVendedor,
+            (TipoOrden::Directo, true) => Recorrido::DesdeVendedorAPunto,
+            _ => Self::de_orden(origen, a_punto),
+        }
+    }
+
+    /// Indica si el recorrido termina en un punto de recogida (RF-64).
+    pub fn a_punto(self) -> bool {
+        matches!(
+            self,
+            Recorrido::DesdeAlmacenAPunto | Recorrido::DesdeVendedorAPunto
+        )
     }
 
     pub fn como_texto(self) -> &'static str {
@@ -184,6 +234,8 @@ impl Recorrido {
             Recorrido::DesdeAlmacen => "desde_almacen",
             Recorrido::DesdeVendedor => "desde_vendedor",
             Recorrido::Devolucion => "devolucion",
+            Recorrido::DesdeAlmacenAPunto => "desde_almacen_a_punto",
+            Recorrido::DesdeVendedorAPunto => "desde_vendedor_a_punto",
         }
     }
 
@@ -198,6 +250,23 @@ impl Recorrido {
                 Recogida,
                 EnTransito,
                 EnReparto,
+                Entregada,
+            ],
+            Recorrido::DesdeAlmacenAPunto => &[
+                Recibida,
+                EnPreparacion,
+                EnTransito,
+                EnReparto,
+                EnPunto,
+                Entregada,
+            ],
+            Recorrido::DesdeVendedorAPunto => &[
+                Recibida,
+                RecogidaPendiente,
+                Recogida,
+                EnTransito,
+                EnReparto,
+                EnPunto,
                 Entregada,
             ],
             Recorrido::Devolucion => &[
@@ -279,6 +348,10 @@ pub enum OrigenCambio {
     AppRepartidor,
     /// El propio sistema: planificación, simulador o avance automático (ADR-0023).
     Sistema,
+    /// El comercio del punto de recogida desde «Mi punto» (RF-64).
+    PuntoRecogida,
+    /// El propio cliente desde su cuenta: cancelación de su envío (RF-74).
+    Cliente,
 }
 
 impl OrigenCambio {
@@ -287,6 +360,8 @@ impl OrigenCambio {
             OrigenCambio::Panel => "panel",
             OrigenCambio::AppRepartidor => "app_repartidor",
             OrigenCambio::Sistema => "sistema",
+            OrigenCambio::PuntoRecogida => "punto_recogida",
+            OrigenCambio::Cliente => "cliente",
         }
     }
 }
@@ -542,7 +617,7 @@ pub fn codigo_orden(anio: i32, id: u64) -> String {
 /// Código visible de una orden según su tipo.
 pub fn codigo_de_tipo(tipo: TipoOrden, anio: i32, id: u64) -> String {
     match tipo {
-        TipoOrden::Entrega => codigo_orden(anio, id),
+        TipoOrden::Entrega | TipoOrden::Directo => codigo_orden(anio, id),
         TipoOrden::Devolucion => format!("DEV-{anio}-{id:06}"),
     }
 }
@@ -568,6 +643,104 @@ pub fn numero_pedido_valido(numero: &str) -> bool {
         && numero
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+}
+
+// ---------------------------------------------------------------------------------------------
+// Entrega en un punto de recogida (RF-64, PI-45, PI-48)
+
+/// Días de custodia si el punto no dice otra cosa (PI-45).
+pub const DIAS_CUSTODIA_DEFECTO: u8 = 3;
+
+/// Tamaño máximo de la firma (imagen PNG en data URL): 300 KB.
+pub const MAXIMO_FIRMA: usize = 300_000;
+
+/// Hasta cuándo guarda el punto un paquete que llegó en `llegada` (PI-45). Pasado ese momento
+/// vuelve al almacén (PI-46).
+pub fn vence_custodia(
+    llegada: chrono::DateTime<chrono::Utc>,
+    dias: u8,
+) -> chrono::DateTime<chrono::Utc> {
+    let dias = if dias == 0 {
+        DIAS_CUSTODIA_DEFECTO
+    } else {
+        dias
+    };
+    llegada + chrono::Duration::days(i64::from(dias))
+}
+
+/// Datos de quien recoge un paquete en el punto, ya comprobados (PI-48).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecogidaEnPunto {
+    pub nombre: String,
+    /// DNI o NIE en mayúsculas y sin espacios ni guiones.
+    pub documento: String,
+    /// Imagen PNG en data URL.
+    pub firma: String,
+}
+
+/// Letra de control del DNI: la del resto de dividir el número entre 23.
+const LETRAS_DNI: &[u8; 23] = b"TRWAGMYFPDXBNJZSQVHLCKE";
+
+/// Indica si el texto es un DNI (8 cifras y letra) o un NIE (X, Y o Z, 7 cifras y letra) con la
+/// letra de control correcta.
+pub fn documento_identidad_valido(documento: &str) -> bool {
+    let d = documento.as_bytes();
+    if d.len() != 9 || !d[8].is_ascii_uppercase() {
+        return false;
+    }
+    let prefijo = match d[0] {
+        b'X' => b'0',
+        b'Y' => b'1',
+        b'Z' => b'2',
+        c if c.is_ascii_digit() => c,
+        _ => return false,
+    };
+    let mut cifras = vec![prefijo];
+    cifras.extend_from_slice(&d[1..8]);
+    if !cifras.iter().all(u8::is_ascii_digit) {
+        return false;
+    }
+    let numero: u32 = cifras.iter().fold(0, |n, c| n * 10 + u32::from(c - b'0'));
+    LETRAS_DNI[(numero % 23) as usize] == d[8]
+}
+
+/// Comprueba los datos de quien recoge el paquete (PI-48): nombre, DNI o NIE válido y firma.
+/// **[PROVISIONAL] PI-112:** el tratamiento de estos datos está pendiente de validación legal.
+pub fn validar_recogida_en_punto(
+    nombre: &str,
+    documento: &str,
+    firma: &str,
+) -> Resultado<RecogidaEnPunto> {
+    let nombre = obligatorio("nombre", nombre, 150)?;
+    let documento: String = documento
+        .chars()
+        .filter(|c| !c.is_whitespace() && *c != '-')
+        .collect::<String>()
+        .to_uppercase();
+    if !documento_identidad_valido(&documento) {
+        return Err(ErrorNucleo::validacion(
+            "documento",
+            "no es un DNI ni un NIE válido",
+        ));
+    }
+    let firma = firma.trim();
+    if !firma.starts_with("data:image/png;base64,") || firma.len() <= 22 {
+        return Err(ErrorNucleo::validacion(
+            "firma",
+            "falta la firma de quien recoge",
+        ));
+    }
+    if firma.len() > MAXIMO_FIRMA {
+        return Err(ErrorNucleo::validacion(
+            "firma",
+            "la imagen de la firma es demasiado grande",
+        ));
+    }
+    Ok(RecogidaEnPunto {
+        nombre,
+        documento,
+        firma: firma.to_string(),
+    })
 }
 
 #[cfg(test)]
@@ -802,5 +975,352 @@ mod pruebas {
         assert!(numero_pedido_valido("PED-2026-000123"));
         assert!(!numero_pedido_valido("PED' OR 1=1"));
         assert!(!numero_pedido_valido(""));
+    }
+    #[test]
+    fn a_un_punto_el_reparto_deja_la_mercancia_en_el_punto() {
+        use EstadoOrden::*;
+        let r = Recorrido::de_orden(Origen::AlmacenPropio, true);
+        assert_eq!(r, Recorrido::DesdeAlmacenAPunto);
+        assert!(r.a_punto());
+        assert!(r.permite(EnReparto, EnPunto));
+        assert!(!r.permite(EnReparto, Entregada));
+        assert!(r.permite(EnPunto, Entregada));
+        assert!(!r.permite(EnPunto, Cancelada));
+        assert!(r.permite(EnPunto, Incidencia));
+        assert!(r.permite(Incidencia, EnPunto));
+        assert_eq!(r.ultimo(), Entregada);
+        let v = Recorrido::de_orden(Origen::Vendedor, true);
+        assert_eq!(v.siguientes(EnReparto)[0], EnPunto);
+        assert_eq!(
+            Recorrido::de_orden(Origen::Cliente, true),
+            Recorrido::Devolucion
+        );
+        assert!(!Recorrido::DesdeAlmacen.permite(EnReparto, EnPunto));
+    }
+
+    #[test]
+    fn la_custodia_vence_a_los_dias_del_punto() {
+        let llegada = chrono::DateTime::parse_from_rfc3339("2026-12-17T10:00:00Z")
+            .expect("fecha")
+            .with_timezone(&chrono::Utc);
+        assert_eq!(
+            vence_custodia(llegada, 3).to_rfc3339(),
+            "2026-12-20T10:00:00+00:00"
+        );
+        assert_eq!(vence_custodia(llegada, 0), vence_custodia(llegada, 3));
+    }
+
+    #[test]
+    fn quien_recoge_da_nombre_dni_y_firma() {
+        assert!(documento_identidad_valido("12345678Z"));
+        assert!(documento_identidad_valido("X1234567L"));
+        assert!(!documento_identidad_valido("12345678A"));
+        assert!(!documento_identidad_valido("1234567Z"));
+        let firma = "data:image/png;base64,iVBORw0KGgo=";
+        let r = validar_recogida_en_punto(" Ana Ficticia ", "12345678-z", firma).expect("válido");
+        assert_eq!(r.nombre, "Ana Ficticia");
+        assert_eq!(r.documento, "12345678Z");
+        assert!(validar_recogida_en_punto("", "12345678Z", firma).is_err());
+        assert!(validar_recogida_en_punto("Ana", "12345678A", firma).is_err());
+        assert!(validar_recogida_en_punto("Ana", "12345678Z", "").is_err());
+        assert!(
+            validar_recogida_en_punto("Ana", "12345678Z", "data:image/jpeg;base64,AAAA").is_err()
+        );
+    }
+}
+
+/// Casos del plan de pruebas, bloque de Kenneth (T-ENV-A).
+#[cfg(test)]
+mod casos_qa {
+    use super::*;
+    use EstadoOrden::*;
+
+    // T-ENV-A01 · RF-20, PI-12, ADR-0023
+    #[test]
+    fn pi12_cada_recorrido_admite_sus_transiciones() {
+        // Los recorridos, fijados aquí: si cambia un paso, la prueba lo dice.
+        let esperados: [(Recorrido, &[EstadoOrden]); 5] = [
+            (
+                Recorrido::DesdeAlmacen,
+                &[Recibida, EnPreparacion, EnTransito, EnReparto, Entregada],
+            ),
+            (
+                Recorrido::DesdeVendedor,
+                &[
+                    Recibida,
+                    RecogidaPendiente,
+                    Recogida,
+                    EnTransito,
+                    EnReparto,
+                    Entregada,
+                ],
+            ),
+            (
+                Recorrido::DesdeAlmacenAPunto,
+                &[
+                    Recibida,
+                    EnPreparacion,
+                    EnTransito,
+                    EnReparto,
+                    EnPunto,
+                    Entregada,
+                ],
+            ),
+            (
+                Recorrido::DesdeVendedorAPunto,
+                &[
+                    Recibida,
+                    RecogidaPendiente,
+                    Recogida,
+                    EnTransito,
+                    EnReparto,
+                    EnPunto,
+                    Entregada,
+                ],
+            ),
+            (
+                Recorrido::Devolucion,
+                &[
+                    Recibida,
+                    RecogidaPendiente,
+                    Recogida,
+                    EnTransito,
+                    EnCentro,
+                    Devuelta,
+                ],
+            ),
+        ];
+        for (r, pasos) in esperados {
+            assert_eq!(r.pasos(), pasos, "{r:?}");
+        }
+        // Lo que se ofrece desde cada estado, completo y en orden.
+        assert_eq!(
+            Recorrido::DesdeAlmacen.siguientes(Recibida),
+            vec![EnPreparacion, Incidencia, Cancelada]
+        );
+        assert_eq!(
+            Recorrido::DesdeAlmacen.siguientes(EnReparto),
+            vec![Entregada, Incidencia, Cancelada]
+        );
+        assert_eq!(
+            Recorrido::Devolucion.siguientes(EnTransito),
+            vec![EnCentro, Incidencia]
+        );
+        assert_eq!(
+            Recorrido::DesdeVendedor.siguientes(Incidencia),
+            vec![
+                RecogidaPendiente,
+                Recogida,
+                EnTransito,
+                EnReparto,
+                Cancelada
+            ]
+        );
+        for r in Recorrido::TODOS {
+            let pasos = r.pasos();
+            // Avanza de uno en uno y no se salta pasos.
+            for par in pasos.windows(2) {
+                assert!(
+                    r.permite(par[0], par[1]),
+                    "{r:?}: {:?} → {:?}",
+                    par[0],
+                    par[1]
+                );
+            }
+            for (i, desde) in pasos.iter().enumerate() {
+                for hasta in pasos.iter().skip(i + 2) {
+                    assert!(
+                        !r.permite(*desde, *hasta),
+                        "{r:?}: salto {desde:?} → {hasta:?}"
+                    );
+                }
+                // No se vuelve atrás sin pasar por una incidencia.
+                for hasta in pasos.iter().take(i) {
+                    assert!(
+                        !r.permite(*desde, *hasta),
+                        "{r:?}: atrás {desde:?} → {hasta:?}"
+                    );
+                }
+            }
+            // Desde una incidencia se vuelve a cualquier paso intermedio, ni al primero ni al último.
+            let intermedios = &pasos[1..pasos.len() - 1];
+            for e in intermedios {
+                assert!(r.permite(Incidencia, *e), "{r:?}: incidencia → {e:?}");
+            }
+            assert!(!r.permite(Incidencia, pasos[0]));
+            assert!(!r.permite(Incidencia, r.ultimo()));
+            // Los estados finales no admiten cambios.
+            assert!(r.siguientes(r.ultimo()).is_empty(), "{r:?}");
+            assert!(r.siguientes(Cancelada).is_empty(), "{r:?}");
+            // Lo que se ofrece es exactamente lo que se permite, con el paso siguiente primero.
+            assert_eq!(r.siguientes(pasos[0]).first(), Some(&pasos[1]));
+        }
+        assert_eq!(Recorrido::DesdeAlmacen.ultimo(), Entregada);
+        assert_eq!(Recorrido::DesdeAlmacenAPunto.ultimo(), Entregada);
+        assert_eq!(Recorrido::Devolucion.ultimo(), Devuelta);
+    }
+
+    // T-ENV-A02 · RF-74, RF-82, RN-10
+    #[test]
+    fn rn10_una_orden_cancelada_no_puede_entregarse() {
+        let r = Recorrido::DesdeAlmacen;
+        // Una entrega se cancela también en reparto: la mercancía vuelve con la furgoneta.
+        assert!(r.permite(EnReparto, Cancelada));
+        assert!(r.permite(EnTransito, Cancelada));
+        assert!(cancelacion_durante_reparto(EnReparto));
+        assert!(!cancelacion_durante_reparto(EnPreparacion));
+        // Cancelada es final: ni se entrega ni se reabre.
+        for hasta in [Entregada, EnReparto, Incidencia, Recibida] {
+            assert!(!r.permite(Cancelada, hasta), "cancelada → {hasta:?}");
+        }
+        // Una devolución en camino al centro no se cancela.
+        assert!(!Recorrido::Devolucion.permite(EnTransito, Cancelada));
+        // Entregada ya no se cancela.
+        assert!(!r.permite(Entregada, Cancelada));
+    }
+
+    // T-ENV-A03 · RF-143, PI-120 · [PROPUESTA · RL2] [PROVISIONAL · PI-120]; la variante del
+    // envío directo, RF-145 [PROPUESTA · RL2]
+    #[test]
+    fn pi120_el_origen_determina_si_se_prepara_o_se_recoge() {
+        let almacen = Recorrido::de_orden(Origen::AlmacenPropio, false);
+        let vendedor = Recorrido::de_orden(Origen::Vendedor, false);
+        assert!(almacen.pasos().contains(&EnPreparacion));
+        assert!(!almacen.pasos().contains(&RecogidaPendiente));
+        assert!(vendedor.pasos().contains(&RecogidaPendiente));
+        assert!(!vendedor.pasos().contains(&EnPreparacion));
+        assert_eq!(
+            Recorrido::de_orden(Origen::Cliente, true),
+            Recorrido::Devolucion
+        );
+        assert_eq!(
+            Recorrido::de_tipo(TipoOrden::Directo, Origen::Cliente, false),
+            Recorrido::DesdeVendedor
+        );
+        // Almacén: hay que decir cuál y no se recoge fuera; vendedor: sin almacén y con recogida.
+        assert!(validar_origen(Origen::AlmacenPropio, Some(1)).is_ok());
+        assert!(validar_origen(Origen::AlmacenPropio, None).is_err());
+        assert!(validar_origen(Origen::Vendedor, Some(1)).is_err());
+        assert!(validar_origen(Origen::Vendedor, None).is_ok());
+        assert!(validar_origen(Origen::Cliente, None).is_err());
+        let recogida = DatosRecogida {
+            proveedor_id: None,
+            direccion: DireccionDestino {
+                destinatario: "Vendedor",
+                linea1: "Polígono 1",
+                linea2: None,
+                codigo_postal: "29590",
+                localidad: "Campanillas",
+                provincia: "Málaga",
+                pais: "ES",
+            },
+            telefono: None,
+            unidades: 1,
+        };
+        assert!(validar_recogidas(Origen::Vendedor, &[]).is_err());
+        assert!(validar_recogidas(Origen::AlmacenPropio, &[recogida]).is_err());
+        assert_eq!(
+            validar_recogidas(Origen::Vendedor, &[recogida])
+                .expect("recogida")
+                .len(),
+            1
+        );
+    }
+
+    // T-ENV-A06 · RF-20, RF-23
+    #[test]
+    fn rf23_el_peso_se_reparte_en_bultos_validos() {
+        let tipos = [
+            TipoPaquete {
+                id: 1,
+                peso_max_g: 2_000,
+            },
+            TipoPaquete {
+                id: 2,
+                peso_max_g: 10_000,
+            },
+            TipoPaquete {
+                id: 3,
+                peso_max_g: 30_000,
+            },
+        ];
+        // Justo en el límite: un bulto del tipo que lo admite.
+        assert_eq!(
+            repartir_en_paquetes(2_000, &tipos).expect("bultos"),
+            vec![(1, 2_000)]
+        );
+        assert_eq!(
+            repartir_en_paquetes(2_001, &tipos).expect("bultos"),
+            vec![(2, 2_001)]
+        );
+        // Más que el mayor: varios del mayor y el resto en el que le toque, sin perder peso.
+        let bultos = repartir_en_paquetes(65_000, &tipos).expect("bultos");
+        assert_eq!(bultos, vec![(3, 30_000), (3, 30_000), (2, 5_000)]);
+        assert_eq!(bultos.iter().map(|b| b.1).sum::<u32>(), 65_000);
+        assert!(
+            bultos
+                .iter()
+                .all(|(t, p)| tipos.iter().any(|x| x.id == *t && *p <= x.peso_max_g))
+        );
+        // Sin tipos utilizables, error.
+        assert!(repartir_en_paquetes(100, &[]).is_err());
+        assert!(
+            repartir_en_paquetes(
+                100,
+                &[TipoPaquete {
+                    id: 9,
+                    peso_max_g: 0
+                }]
+            )
+            .is_err()
+        );
+    }
+
+    // T-ENV-A07 · RF-25
+    #[test]
+    fn rf25_una_incidencia_exige_una_nota_valida() {
+        assert!(validar_nota(None, Incidencia).is_err());
+        assert!(validar_nota(Some("   "), Incidencia).is_err());
+        assert_eq!(
+            validar_nota(Some("  Caja rota  "), Incidencia).expect("nota"),
+            Some("Caja rota".to_string())
+        );
+        assert_eq!(validar_nota(None, EnReparto).expect("sin nota"), None);
+        let larga = "x".repeat(MAXIMO_NOTA + 1);
+        assert!(validar_nota(Some(&larga), EnReparto).is_err());
+        let justa = "ñ".repeat(MAXIMO_NOTA);
+        assert!(
+            validar_nota(Some(&justa), Incidencia).is_ok(),
+            "cuenta caracteres, no bytes"
+        );
+    }
+
+    // T-ENV-A08 · RF-64, RN-02, PI-45, PI-48 · [PROVISIONAL · PI-112]
+    #[test]
+    fn rf64_la_recogida_valida_identidad_firma_y_custodia() {
+        let llegada = chrono::DateTime::parse_from_rfc3339("2026-12-14T10:00:00Z")
+            .expect("fecha")
+            .with_timezone(&chrono::Utc);
+        assert_eq!(
+            vence_custodia(llegada, 5),
+            llegada + chrono::Duration::days(5)
+        );
+        // Sin días del punto, los tres de PI-45.
+        assert_eq!(
+            vence_custodia(llegada, 0),
+            llegada + chrono::Duration::days(3)
+        );
+        assert!(documento_identidad_valido("12345678Z"));
+        assert!(documento_identidad_valido("X1234567L"));
+        assert!(!documento_identidad_valido("12345678A"), "letra de control");
+        assert!(!documento_identidad_valido("1234567Z"));
+        let firma = "data:image/png;base64,iVBORw0KGgo=";
+        let r = validar_recogida_en_punto(" Ana ", "x-1234567 l", firma).expect("recogida");
+        assert_eq!(r.documento, "X1234567L");
+        assert_eq!(r.nombre, "Ana");
+        assert!(validar_recogida_en_punto("", "12345678Z", firma).is_err());
+        assert!(validar_recogida_en_punto("Ana", "12345678Z", "").is_err());
+        let enorme = format!("data:image/png;base64,{}", "A".repeat(MAXIMO_FIRMA));
+        assert!(validar_recogida_en_punto("Ana", "12345678Z", &enorme).is_err());
     }
 }

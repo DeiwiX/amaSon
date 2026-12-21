@@ -244,6 +244,13 @@ export class MockAlmacen {
     return { linea1: txt('linea1'), linea2: txt('linea2') || null, codigo_postal: txt('codigo_postal'), localidad: txt('localidad'), provincia: txt('provincia'), pais: txt('pais') || 'ES' };
   }
 
+  /** Unidades libres del artículo en los almacenes de alta (como `almacen::interfaz`, RF-114). */
+  disponible(articuloId: string): number {
+    return this.datos.stock
+      .filter((s) => s.articulo_id === articuloId && this.datos.almacenes.some((a) => a.id === s.almacen_id && a.estado === 'alta'))
+      .reduce((n, s) => n + Math.max(0, s.cantidad - s.reservada), 0);
+  }
+
   private umbral(articuloId: string): number {
     return this.datos.umbrales.get(articuloId) ?? UMBRAL_GENERAL;
   }

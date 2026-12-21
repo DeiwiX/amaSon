@@ -10,9 +10,40 @@
 
 use chrono::{DateTime, NaiveDate, Utc};
 use nucleo::Resultado;
+use nucleo::orden::{CampoOrden, Orden};
 use sqlx::{MySqlConnection, QueryBuilder};
 
 use crate::servicio::patron_contiene;
+
+pub(crate) const ORDEN_PEDIDOS: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "codigo",
+        columna: "codigo",
+    },
+    CampoOrden {
+        nombre: "momento",
+        columna: "momento",
+    },
+    CampoOrden {
+        nombre: "estado",
+        columna: "estado",
+    },
+    CampoOrden {
+        nombre: "canal",
+        columna: "canal",
+    },
+];
+
+pub(crate) const ORDEN_MIS_COMPRAS: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "momento",
+        columna: "momento",
+    },
+    CampoOrden {
+        nombre: "pedido_codigo",
+        columna: "codigo",
+    },
+];
 
 /// Pedido guardado (sin sus líneas).
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -137,12 +168,12 @@ pub async fn modificar_pedido(
     Ok(())
 }
 
-/// Cambia el estado de un pedido.
+/// Cambia el estado de un pedido. Sin usuario, lo cambia el sistema (el envío del pedido).
 pub async fn cambiar_estado(
     conexion: &mut MySqlConnection,
     id: u64,
     estado: &str,
-    actualizado_por: u64,
+    actualizado_por: Option<u64>,
 ) -> Resultado<()> {
     sqlx::query(
         "UPDATE pedidos_pedido SET estado = ?, actualizado_en = UTC_TIMESTAMP(3), \
@@ -154,6 +185,18 @@ pub async fn cambiar_estado(
     .execute(conexion)
     .await?;
     Ok(())
+}
+
+/// Identificadores de los pedidos de un canal que aún no han terminado (ni recibidos ni
+/// cancelados).
+pub async fn abiertos_de_canal(conexion: &mut MySqlConnection, canal: &str) -> Resultado<Vec<u64>> {
+    Ok(sqlx::query_scalar::<_, u64>(
+        "SELECT id FROM pedidos_pedido \
+         WHERE canal = ? AND estado NOT IN ('recibido', 'cancelado') ORDER BY id",
+    )
+    .bind(canal)
+    .fetch_all(conexion)
+    .await?)
 }
 
 /// Borra definitivamente un pedido con sus líneas (PI-98).
@@ -175,6 +218,7 @@ pub async fn eliminar_pedido(conexion: &mut MySqlConnection, id: u64) -> Resulta
 /// Filtros del listado de pedidos.
 #[derive(Debug, Clone, Default)]
 pub struct FiltroPedidos<'a> {
+    pub orden: Orden,
     pub estado: Option<&'a str>,
     pub canal: Option<&'a str>,
     /// Solo los de estos clientes (`Some(&[])` no devuelve nada).
@@ -238,7 +282,9 @@ pub async fn listar_pedidos(
     let mut consulta = QueryBuilder::new(SELECT_PEDIDO);
     condiciones_pedidos(&mut consulta, filtro);
     consulta
-        .push(" ORDER BY momento DESC, id DESC LIMIT ")
+        .push(" ORDER BY ")
+        .push(filtro.orden.sql("momento DESC, id DESC"))
+        .push(" LIMIT ")
         .push_bind(filtro.limite)
         .push(" OFFSET ")
         .push_bind(filtro.desplazamiento);
@@ -361,4 +407,27 @@ pub async fn lineas_por_ids(
         .build_query_as::<FilaLinea>()
         .fetch_all(conexion)
         .await?)
+}
+
+/// Línea de un pedido en preparación, con el código y el momento de alta de su pedido.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaLineaPendiente {
+    pub pedido_id: u64,
+    pub codigo: String,
+    pub creado_en: chrono::DateTime<chrono::Utc>,
+    pub articulo_id: u64,
+    pub cantidad: u32,
+}
+
+/// Líneas de los pedidos en preparación, del pedido más antiguo al más nuevo.
+pub async fn lineas_en_preparacion(
+    conexion: &mut MySqlConnection,
+) -> Resultado<Vec<FilaLineaPendiente>> {
+    Ok(sqlx::query_as::<_, FilaLineaPendiente>(
+        "SELECT p.id AS pedido_id, p.codigo, p.creado_en, l.articulo_id, l.cantidad \
+         FROM pedidos_pedido p JOIN pedidos_linea l ON l.pedido_id = p.id \
+         WHERE p.estado = 'en_preparacion' ORDER BY p.creado_en, p.id, l.linea",
+    )
+    .fetch_all(conexion)
+    .await?)
 }

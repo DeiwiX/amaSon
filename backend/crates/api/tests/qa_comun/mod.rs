@@ -25,7 +25,7 @@ use tower::ServiceExt;
 
 pub const CLAVE_INICIAL: &str = "clave-inicial-de-prueba";
 pub const CLAVE_NUEVA: &str = "otra-clave-bastante-larga";
-pub const MODULOS: [&str; 15] = [
+pub const MODULOS: [&str; 16] = [
     "ident",
     "docs",
     "terceros",
@@ -41,6 +41,7 @@ pub const MODULOS: [&str; 15] = [
     "flota",
     "facturacion",
     "reparto",
+    "compras",
 ];
 
 /// BD de pruebas y API montada. `None` si no hay `AMASON_BD_URL_PRUEBAS`.
@@ -111,6 +112,7 @@ async fn preparar_completo(
     registro.registrar(rrhh::ModuloRrhh).expect("rrhh");
     registro.registrar(flota::ModuloFlota).expect("flota");
     registro.registrar(reparto::ModuloReparto).expect("reparto");
+    registro.registrar(compras::ModuloCompras).expect("compras");
     let activos = registro
         .resolver(&MODULOS.map(str::to_string))
         .expect("resuelve");
@@ -218,6 +220,12 @@ impl Entorno {
         let externo = format!("{}%@externo.example", self.prefijo);
         let rol = format!("{}%", self.prefijo_rol.replace('_', "\\_"));
         for (sql, patron) in [
+            // Pedidos de compra de los usuarios de prueba (sus líneas se borran en cascada).
+            (
+                "DELETE c FROM compras_pedido c JOIN ident_usuario u ON u.id = c.creado_por \
+                 WHERE u.login LIKE ?",
+                interno.as_str(),
+            ),
             // Órdenes de envío de los usuarios de prueba (solo inserción en la aplicación; aquí
             // se borran porque son datos ficticios de la prueba).
             (
@@ -304,6 +312,12 @@ impl Entorno {
                  JOIN ident_usuario u ON u.id = o.creado_por WHERE u.login LIKE ?",
                 interno.as_str(),
             ),
+            // Quién recogió en un punto de recogida (RF-64, PI-48).
+            (
+                "DELETE x FROM envios_entrega_punto x JOIN envios_orden o ON o.id = x.orden_id \
+                 JOIN ident_usuario u ON u.id = o.creado_por WHERE u.login LIKE ?",
+                interno.as_str(),
+            ),
             // Primero las devoluciones: apuntan a su orden de entrega.
             (
                 "DELETE o FROM envios_orden o JOIN ident_usuario u ON u.id = o.creado_por \
@@ -317,6 +331,12 @@ impl Entorno {
             ),
             (
                 "DELETE FROM terceros_solicitud WHERE email LIKE ?",
+                externo.as_str(),
+            ),
+            // Claves de la API para empresas de los clientes de prueba (RF-147).
+            (
+                "DELETE k FROM envios_credencial_api k JOIN terceros_cliente c \
+                 ON c.id = k.cliente_id WHERE c.email LIKE ?",
                 externo.as_str(),
             ),
             (
@@ -453,7 +473,18 @@ impl Entorno {
     }
 
     /// Entra desde la aplicación, cambia la contraseña inicial y devuelve el token.
+    ///
+    /// Quita la bienvenida que deja ese primer cambio de contraseña, para que las pruebas que
+    /// cuentan correos o avisos empiecen de cero; la bienvenida la prueba `bienvenida_real`
+    /// con [`Entorno::entrar_con_bienvenida`].
     pub async fn entrar(&self, correo: &str) -> String {
+        let token = self.entrar_con_bienvenida(correo).await;
+        quitar_bienvenida(&self.pool, correo).await;
+        token
+    }
+
+    /// Como [`Entorno::entrar`], sin quitar la bienvenida.
+    pub async fn entrar_con_bienvenida(&self, correo: &str) -> String {
         let token = self.token(correo, CLAVE_INICIAL).await;
         let r = self
             .pedir(
@@ -567,4 +598,21 @@ pub fn permiso_de(operacion: &Value) -> Option<String> {
 pub fn dni(numero: u32) -> String {
     const LETRAS: &[u8] = b"TRWAGMYFPDXBNJZSQVHLCKE";
     format!("{numero:08}{}", LETRAS[(numero % 23) as usize] as char)
+}
+
+/// Borra el correo y el aviso de bienvenida de un usuario (ver [`Entorno::entrar`]).
+pub async fn quitar_bienvenida(pool: &MySqlPool, login: &str) {
+    for sql in [
+        "DELETE m FROM correo_mensaje m JOIN correo_buzon b ON b.id = m.buzon_id \
+         JOIN ident_usuario u ON u.id = b.usuario_id \
+         WHERE u.login = ? AND m.message_id LIKE '<bienvenida-%'",
+        "DELETE n FROM notif_notificacion n JOIN ident_usuario u ON u.id = n.usuario_id \
+         WHERE u.login = ? AND n.evento = 'ident.bienvenida'",
+    ] {
+        sqlx::query(sql)
+            .bind(login)
+            .execute(pool)
+            .await
+            .expect("quitar la bienvenida");
+    }
 }

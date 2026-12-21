@@ -6,9 +6,8 @@ import { DIAS, diaDeHoy, direccionEnLinea, enlaceMapa, errorPuntos, tp, turnosDe
 /**
  * Buscador de puntos de recogida disponibles (RF-63) por código postal o localidad, con el horario de
  * hoy y de la semana. Lo usa la pantalla pública «Puntos de recogida» y, con `elegible`, sirve para
- * elegir el punto de entrega de un envío: emite el código del punto. [PROPUESTA · RF-63] Todavía no
- * está conectado a ningún flujo; lo conectará `envios` (modalidad `punto_recogida`, RF-64) cuando lo
- * admita (decisión D-02 del 17 dic 2026).
+ * elegir el punto de entrega de un envío: emite el punto elegido. [PROPUESTA · RF-63] Lo usa la
+ * confirmación de la compra del Marketplace para recoger el pedido en un punto (RF-64).
  */
 @Component({
   selector: 'app-selector-punto',
@@ -102,7 +101,9 @@ export class SelectorPunto {
   protected readonly DIAS = DIAS;
   protected readonly dias = [1, 2, 3, 4, 5, 6, 7];
   protected readonly hoy = diaDeHoy();
-  protected readonly cerrado = tp('horario.sin_turnos');
+  protected get cerrado(): string {
+    return tp('horario.sin_turnos');
+  }
   protected readonly turnosDelDia = turnosDelDia;
   protected readonly direccionEnLinea = direccionEnLinea;
   protected readonly enlaceMapa = enlaceMapa;

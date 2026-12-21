@@ -33,5 +33,8 @@ respondidas por el responsable del proyecto, y plan técnico del backend v0.1. L
 | [0021](0021-servidor-dentro-de-la-app.md) | El servidor va dentro de la app de escritorio y lo arranca el equipo marcado como servidor (fuera el `.bat`) | Aceptado, provisional (PI-72) |
 | [0022](0022-rendimiento-sesiones-y-arranque.md) | Menos viajes a la BD (memoria de sesiones y permisos, pool) y arranque más rápido de la app | Aceptado |
 | [0023](0023-reparto-automatico-y-simulador.md) | Reparto automático con lógica real en los módulos y simulador del mundo físico, sin servicios externos | Aceptado, provisional (PI-36, PI-38, PI-110, PI-112) |
+| [0024](0024-privilegios-por-carpeta.md) | Privilegios por carpeta en la gestión documental, para usuarios y roles (sustituye P-16) | Aceptado |
+| [0025](0025-avisos-por-correo-a-clientes.md) | Avisos por correo real a los clientes dados de alta: confirmación con factura y momentos clave del envío | Aceptado |
+| [0026](0026-web-servida-por-el-servidor.md) | El servidor sirve la web en `http://<servidor>:8080` y la publica junto al instalador de escritorio | Aceptado, provisional (PI-72) |
 
 Pendientes de redactar cuando se aborden: sincronización sin conexión.

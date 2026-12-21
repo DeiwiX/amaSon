@@ -10,14 +10,18 @@
 //!   2. se crea la orden de envío de Logística con el origen de la mercancía, el destino y el
 //!      plazo ([`envios::interfaz::crear_orden`], RL2 §4). El pedido y la orden son documentos
 //!      distintos (RN-22).
-//!   3. se cobra el pedido y se emite su factura, que sale directa y queda vinculada al pedido
-//!      ([`facturacion::interfaz::cobrar_pedido_con_tarjeta`], PI-66, decidido el 16 dic 2026).
+//!   3. se cobra el pedido. La factura sale al pagar si el cliente es de contado, o al cierre
+//!      si tiene cobro periódico ([`facturacion::interfaz::cobrar_pedido_con_tarjeta`], PI-66).
 //! - Si algún artículo lo custodia el vendedor, la orden sale con recorrido «desde el vendedor» y
 //!   lleva dónde recogerlo: el domicilio de su proveedor preferente, con las unidades de cada uno
 //!   **[PROVISIONAL · PI-119, PI-120]**. Una compra mixta sale en una sola orden «del vendedor».
 //! - Antes se comprueba que hay unidades suficientes de los artículos cuyas existencias lleva
-//!   amaSón. Las unidades no se reservan ni se descuentan: eso llegará con la preparación en el
-//!   almacén **[PROVISIONAL · PI-120, HU-19]**.
+//!   amaSón y, en la misma transacción, **se reservan** en el almacén de salida (o, si no basta,
+//!   en los demás): bajan las disponibles que ve el siguiente comprador. Las existencias se
+//!   bloquean mientras tanto, así dos compras a la vez no se llevan la misma unidad. La reserva se
+//!   **descuenta** con un movimiento de salida cuando la orden sale del almacén y se libera si la
+//!   orden se cancela antes ([`almacen::interfaz::reservar_para_pedido`],
+//!   **[PROVISIONAL · PI-120, HU-19]**).
 //! - «Mis compras» muestra los pedidos del canal `marketplace` del cliente con el estado de su
 //!   orden de envío (RF-144, RF-26) y, si la hay, de su devolución, con el último día para
 //!   pedirla ([`crate::devoluciones`], **[PROVISIONAL · PI-112]**).
@@ -43,6 +47,9 @@ use crate::{CODIGO, permiso};
 /// Entidad de los apuntes de auditoría del módulo: la compra (pedido más orden de envío).
 const ENTIDAD: &str = "marketplace_compra";
 
+/// Evento del aviso que confirma una compra al comprador (con la factura por correo).
+pub const EVENTO_COMPRA_CONFIRMADA: &str = "marketplace.compra_confirmada";
+
 /// Tamaño de página máximo de «Mis compras» (ADR-0010).
 pub const TAM_MAXIMO_COMPRAS: u32 = 200;
 
@@ -53,6 +60,30 @@ pub struct NuevaCompra<'a> {
     /// Una de las direcciones del cliente. Sin ella, se usa su dirección de envío
     /// predeterminada.
     pub direccion_entrega_id: Option<u64>,
+    /// Dirección nueva escrita al comprar. Se comprueba (PI-97), se guarda entre las de envío
+    /// del cliente y la compra va a ella. Excluye `direccion_entrega_id`.
+    pub direccion_nueva: Option<DireccionNueva<'a>>,
+    /// Código del punto de recogida (`PUN-000001`) si el comprador lo recoge allí en lugar de
+    /// recibirlo en casa (RF-63, RF-64). La dirección sigue siendo la del pedido; la orden de
+    /// envío va al punto. **[PROPUESTA]**
+    pub punto_recogida: Option<&'a str>,
+}
+
+/// Dirección nueva que el comprador escribe al confirmar la compra (RF-142).
+#[derive(Debug, Clone)]
+pub struct DireccionNueva<'a> {
+    pub datos: terceros::clientes::DatosDireccion<'a>,
+    /// Si pasa a ser su dirección de envío por defecto para las próximas compras.
+    pub predeterminada: bool,
+}
+
+/// Dirección guardada del comprador, para elegir dónde recibir la compra.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MiDireccion {
+    pub id: u64,
+    /// Si es la que se usa cuando no se elige ninguna.
+    pub predeterminada: bool,
+    pub direccion: terceros_if::Direccion,
 }
 
 /// Compra confirmada.
@@ -63,8 +94,8 @@ pub struct CompraConfirmada {
     pub pedido_codigo: String,
     /// `ENV-2026-000123`.
     pub orden_codigo: String,
-    /// Factura emitida al pagar: `A2026-000123` (PI-66).
-    pub factura_codigo: String,
+    /// Factura inmediata, si el cliente es de contado (PI-66).
+    pub factura_codigo: Option<String>,
     /// Total con impuestos, en céntimos.
     pub total_cent: i64,
     pub moneda: String,
@@ -101,6 +132,7 @@ pub struct Compra {
 /// Página y filtro de «Mis compras».
 #[derive(Debug, Clone)]
 pub struct FiltroMisCompras {
+    pub orden: Option<String>,
     /// Página, empezando en 1.
     pub pagina: u32,
     /// Elementos por página, entre 1 y [`TAM_MAXIMO_COMPRAS`].
@@ -109,7 +141,11 @@ pub struct FiltroMisCompras {
 
 impl Default for FiltroMisCompras {
     fn default() -> Self {
-        Self { pagina: 1, tam: 50 }
+        Self {
+            orden: None,
+            pagina: 1,
+            tam: 50,
+        }
     }
 }
 
@@ -142,9 +178,25 @@ impl ServicioMarketplace {
                     "tu cuenta no tiene ficha de cliente: pide a amaSón que la complete".into(),
                 )
             })?;
-        let direccion_id = match datos.direccion_entrega_id {
-            Some(d) => d,
-            None => terceros_if::direccion_de_envio_preferida(&mut tx, cliente.id)
+        let direccion_id = match (datos.direccion_entrega_id, &datos.direccion_nueva) {
+            (Some(_), Some(_)) => {
+                return Err(ErrorNucleo::validacion(
+                    "direccion_nueva",
+                    "elige una dirección guardada o escribe una nueva, no las dos",
+                ));
+            }
+            (None, Some(nueva)) => {
+                terceros_if::anadir_direccion_de_envio(
+                    &mut tx,
+                    cliente.id,
+                    &nueva.datos,
+                    nueva.predeterminada,
+                    actor.usuario_id,
+                )
+                .await?
+            }
+            (Some(d), None) => d,
+            (None, None) => terceros_if::direccion_de_envio_preferida(&mut tx, cliente.id)
                 .await?
                 .ok_or_else(|| {
                     ErrorNucleo::validacion(
@@ -159,6 +211,8 @@ impl ServicioMarketplace {
         let articulos = ::catalogo::interfaz::articulos(&mut tx, &ids).await?;
         let mut origenes = Vec::with_capacity(lineas.len());
         let mut necesidades = Vec::new();
+        // Unidades que hay que reservar en el almacén: (artículo, cantidad, nombre).
+        let mut por_reservar: Vec<(u64, u32, String)> = Vec::new();
         // Unidades que hay que recoger en cada proveedor (vendedor), en orden de aparición.
         let mut por_proveedor: Vec<(u64, u32)> = Vec::new();
         for (i, l) in lineas.iter().enumerate() {
@@ -201,6 +255,7 @@ impl ServicioMarketplace {
                     ));
                 }
                 necesidades.push((u64::from(l.cantidad), por_almacen));
+                por_reservar.push((articulo.id, l.cantidad, articulo.nombre.clone()));
             }
         }
         let origen = dominio::origen_de_la_orden(origenes);
@@ -263,6 +318,28 @@ impl ServicioMarketplace {
         )
         .await?;
 
+        // Reserva de las unidades en el almacén [PROVISIONAL · PI-120, HU-19].
+        for (articulo_id, cantidad, nombre) in &por_reservar {
+            almacen::interfaz::reservar_para_pedido(
+                &mut tx,
+                &almacen::interfaz::ReservaPedido {
+                    articulo_id: *articulo_id,
+                    cantidad: *cantidad,
+                    pedido_id: pedido.id,
+                    almacen_preferido: almacen_id,
+                    usuario_id: Some(actor.usuario_id),
+                },
+            )
+            .await
+            .map_err(|e| match e {
+                ErrorNucleo::Conflicto(_) => ErrorNucleo::validacion(
+                    "lineas",
+                    format!("ya no quedan unidades suficientes de «{nombre}»"),
+                ),
+                otro => otro,
+            })?;
+        }
+
         // 2. Orden de envío de Logística (RL2 §4).
         let direccion = terceros_if::direccion(&mut tx, direccion_id)
             .await?
@@ -321,6 +398,7 @@ impl ServicioMarketplace {
                     pais: &direccion.pais,
                 },
                 direccion_destino_id: Some(direccion_id),
+                punto_recogida: datos.punto_recogida,
                 plazo_entrega,
                 peso_g,
                 recogidas: &recogidas,
@@ -328,11 +406,42 @@ impl ServicioMarketplace {
             actor.usuario_id,
         )
         .await?;
-        // Al pagar se emite la factura, directa y vinculada al pedido (PI-66). El pago es
-        // ficticio mientras no haya pasarela [PROVISIONAL · PI-112].
+        // El cobro queda a cuenta si el cliente tiene cobro periódico (PI-66).
+        // El pago es ficticio mientras no haya pasarela [PROVISIONAL · PI-112].
         let cobro =
             facturacion::interfaz::cobrar_pedido_con_tarjeta(&mut tx, pedido.id, actor.usuario_id)
                 .await?;
+
+        // La confirmación de compra va en la misma transacción (PI-65, PI-86, RN-20).
+        // [PROVISIONAL · RF-139] textos en el código.
+        let factura_codigo = cobro.factura.as_ref().map(|f| f.codigo.as_str());
+        let adjunto = match &cobro.factura {
+            Some(f) => Some(facturacion::interfaz::pdf_factura(&mut tx, f.id).await?),
+            None => None,
+        };
+        let titulo = format!("Pedido {} confirmado", pedido.codigo);
+        let cuerpo = texto_confirmacion(
+            &cliente.nombre,
+            &pedido.codigo,
+            &facturacion::dominio::formatear_importe(pedido.importes.total, &pedido.moneda),
+            factura_codigo,
+            &orden.codigo,
+            plazo_entrega,
+        );
+        let mut aviso = notif::interfaz::NuevoAviso::new(EVENTO_COMPRA_CONFIRMADA, &titulo)
+            .con_cuerpo(&cuerpo)
+            .sobre(crate::logistica::ENTIDAD_PEDIDO, pedido.id)
+            .por(actor.usuario_id);
+        if let Some((nombre, pdf)) = &adjunto {
+            aviso = aviso.con_adjunto(nombre, "application/pdf", pdf);
+        }
+        let factura_codigo = cobro.factura.map(|f| f.codigo);
+        notif::interfaz::avisar(
+            &mut tx,
+            &notif::interfaz::Destino::Usuario(actor.usuario_id),
+            &aviso,
+        )
+        .await?;
 
         let departamento = interfaz::id_de_departamento(&mut tx, "VENT").await?;
         auditoria::registrar(
@@ -352,7 +461,10 @@ impl ServicioMarketplace {
                     "total_cent": pedido.importes.total,
                     "moneda": pedido.moneda,
                     "pago": "ficticio",
-                    "factura_codigo": cobro.factura.codigo,
+                    "direccion_entrega_id": direccion_id,
+                    "direccion_nueva": datos.direccion_nueva.is_some(),
+                    "unidades_reservadas": por_reservar.iter().map(|(a, c, _)| json!({ "articulo_id": a, "cantidad": c })).collect::<Vec<_>>(),
+                    "factura_codigo": factura_codigo,
                 })),
         )
         .await?;
@@ -361,11 +473,40 @@ impl ServicioMarketplace {
             pedido_id: pedido.id,
             pedido_codigo: pedido.codigo,
             orden_codigo: orden.codigo,
-            factura_codigo: cobro.factura.codigo,
+            factura_codigo,
             total_cent: pedido.importes.total,
             moneda: pedido.moneda,
             plazo_entrega,
         })
+    }
+
+    /// Direcciones guardadas del cliente que ha iniciado sesión, la predeterminada primero
+    /// (permiso `marketplace.comprar`; RF-142). Vacía si su cuenta no tiene ficha de cliente.
+    pub async fn mis_direcciones(&self, actor: &Sujeto) -> Resultado<Vec<MiDireccion>> {
+        let mut conexion = self.pool.acquire().await?;
+        let matriz = interfaz::matriz_vigente(&mut conexion).await?;
+        if !matriz.puede(actor, permiso::COMPRAR, None) {
+            return Err(prohibido(permiso::COMPRAR));
+        }
+        let Some(cliente) =
+            terceros_if::cliente_de_usuario(&mut conexion, actor.usuario_id).await?
+        else {
+            return Ok(Vec::new());
+        };
+        let preferida =
+            terceros_if::direccion_de_envio_preferida(&mut conexion, cliente.id).await?;
+        let mut lista: Vec<MiDireccion> =
+            terceros_if::direcciones_de_cliente(&mut conexion, cliente.id)
+                .await?
+                .into_iter()
+                .map(|d| MiDireccion {
+                    id: d.id,
+                    predeterminada: Some(d.id) == preferida,
+                    direccion: d.direccion,
+                })
+                .collect();
+        lista.sort_by_key(|d| !d.predeterminada);
+        Ok(lista)
     }
 
     /// Lista las compras del cliente que ha iniciado sesión, de la más reciente a la más
@@ -375,6 +516,7 @@ impl ServicioMarketplace {
         actor: &Sujeto,
         filtro: &FiltroMisCompras,
     ) -> Resultado<Pagina<Compra>> {
+        let orden = pedidos::interfaz::orden_compras(filtro.orden.as_deref())?;
         validar_paginacion(filtro.pagina, filtro.tam, TAM_MAXIMO_COMPRAS)?;
         let mut conexion = self.pool.acquire().await?;
         let matriz = interfaz::matriz_vigente(&mut conexion).await?;
@@ -398,6 +540,7 @@ impl ServicioMarketplace {
             Some(Canal::Marketplace),
             filtro.tam,
             desplazamiento(filtro.pagina, filtro.tam),
+            orden,
         )
         .await?;
         let ids: Vec<u64> = pedidos.iter().map(|p| p.id).collect();
@@ -410,7 +553,7 @@ impl ServicioMarketplace {
                 let de_tipo = |tipo| {
                     ordenes
                         .iter()
-                        .find(|o| o.pedido_id == p.id && o.tipo == tipo)
+                        .find(|o| o.pedido_id == Some(p.id) && o.tipo == tipo)
                 };
                 let orden = de_tipo(TipoOrden::Entrega);
                 let devolucion = de_tipo(TipoOrden::Devolucion);
@@ -443,4 +586,27 @@ impl ServicioMarketplace {
             total,
         })
     }
+}
+
+/// Texto del aviso de confirmación de una compra. **[PROVISIONAL · RF-139]**
+fn texto_confirmacion(
+    nombre: &str,
+    pedido: &str,
+    total: &str,
+    factura: Option<&str>,
+    seguimiento: &str,
+    plazo: NaiveDate,
+) -> String {
+    let facturacion = match factura {
+        Some(codigo) => format!("Te adjuntamos la factura {codigo}."),
+        None => "Hemos registrado el cobro a cuenta. Emitiremos la factura al cierre del periodo."
+            .into(),
+    };
+    format!(
+        "{nombre}, gracias por tu compra en amaSón.\n\n\
+         Hemos recibido tu pedido {pedido} y el pago de {total}. {facturacion}\n\n\
+         Te lo entregamos como tarde el {plazo}. Puedes seguir el envío con el código {seguimiento} \
+         o con el número de pedido, en «Mis compras» o en la página de seguimiento.",
+        plazo = plazo.format("%d/%m/%Y"),
+    )
 }

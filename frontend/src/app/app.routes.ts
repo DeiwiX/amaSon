@@ -57,7 +57,8 @@ export const routes: Routes = [
     path: 'reparto',
     title: 'Mi reparto · amaSón',
     canActivate: [authGuard, permissionGuard],
-    data: { permission: 'reparto.mis_entregas_registrar' },
+    // Ver su ruta, como GET /reparto/mis-rutas (QA-40); las acciones piden registrar entregas.
+    data: { permission: 'reparto.mis_rutas_ver' },
     loadComponent: () => import('./features/reparto/reparto.page').then((m) => m.RepartoPage),
   },
   {
@@ -83,6 +84,45 @@ export const routes: Routes = [
     canActivate: [authGuard, permissionGuard],
     data: { permission: ['pedidos.pedidos_ver', 'pedidos.mis_pedidos_ver'] },
     loadComponent: () => import('./features/pedidos/pedido.page').then((m) => m.PedidoPage),
+  },
+  {
+    // Pedidos de compra a proveedores (HU-49, RF-113, RF-114).
+    path: 'compras',
+    title: 'Compras · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'compras.pedidos_ver' },
+    loadComponent: () => import('./features/compras/compras.page').then((m) => m.ComprasPage),
+  },
+  {
+    // Va antes de compras/:id para que «nuevo» y «facturas» no se tomen por un id.
+    path: 'compras/nuevo',
+    title: 'Nuevo pedido de compra · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'compras.pedidos_crear' },
+    loadComponent: () => import('./features/compras/compra-nueva.page').then((m) => m.CompraNuevaPage),
+  },
+  {
+    // Facturas de proveedor, alta y IVA soportado (HU-49, PI-101).
+    path: 'compras/facturas',
+    title: 'Facturas de proveedor · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'compras.facturas_ver' },
+    loadComponent: () => import('./features/compras/facturas-compra.page').then((m) => m.FacturasCompraPage),
+  },
+  {
+    path: 'compras/facturas/:id',
+    title: 'Factura de proveedor · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'compras.facturas_ver' },
+    loadComponent: () => import('./features/compras/factura-compra.page').then((m) => m.FacturaCompraPage),
+  },
+  {
+    // Ficha de un pedido de compra: estados, recepción y facturas (HU-49, RN-22).
+    path: 'compras/:id',
+    title: 'Pedido de compra · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'compras.pedidos_ver' },
+    loadComponent: () => import('./features/compras/compra.page').then((m) => m.CompraPage),
   },
   {
     // Clientes (RF-03): listado con filtros, ficha, alta, modificación, baja y reactivación.
@@ -117,6 +157,30 @@ export const routes: Routes = [
     loadComponent: () => import('./features/docs/docs.page').then((m) => m.DocsPage),
   },
   {
+    // Mis documentos del cliente (RF-150, RN-28): sube a la parte pública de su zona y ve solo lo suyo.
+    path: 'mis-documentos',
+    title: 'Mis documentos · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'docs.mi_zona_usar' },
+    loadComponent: () => import('./features/docs/mi-zona.page').then((m) => m.MiZonaPage),
+  },
+  {
+    // Mis productos del cliente (RF-146) [PROPUESTA]: propone productos para el Marketplace y sigue su revisión.
+    path: 'mis-productos',
+    title: 'Mis productos · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'marketplace.mis_productos_proponer' },
+    loadComponent: () => import('./features/marketplace/productos/mis-productos.page').then((m) => m.MisProductosPage),
+  },
+  {
+    // Productos de clientes (RF-146) [PROPUESTA]: administración los publica, rechaza o retira.
+    path: 'marketplace/productos',
+    title: 'Productos de clientes · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'marketplace.productos_publicar' },
+    loadComponent: () => import('./features/marketplace/productos/productos-revision.page').then((m) => m.ProductosRevisionPage),
+  },
+  {
     // Auditoría: qué hace cada empleado y cuándo (RF-106, PI-94). [PROVISIONAL, PI-112]
     path: 'auditoria',
     title: 'Auditoría · amaSón',
@@ -148,6 +212,14 @@ export const routes: Routes = [
     canActivate: [authGuard, permissionGuard],
     data: { permission: ['facturacion.facturas_ver', 'facturacion.mis_facturas_ver'] },
     loadComponent: () => import('./features/facturacion/facturacion.page').then((m) => m.FacturacionPage),
+  },
+  {
+    // Tráfico (PI-34, ADR-0023; QA-41): encender y apagar el simulador del reparto.
+    path: 'trafico',
+    title: 'Tráfico · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'reparto.rutas_ver' },
+    loadComponent: () => import('./features/trafico/trafico.page').then((m) => m.TraficoPage),
   },
   {
     // Flota (PI-24 a PI-26, RF-36, RF-137): vehículos, talleres, mantenimiento y asignaciones a repartidores.
@@ -187,6 +259,12 @@ export const routes: Routes = [
     canActivate: [authGuard, permissionGuard],
     data: { permission: 'reparto.mis_entregas_registrar' },
     loadComponent: () => import('./features/reparto/escaneo.page').then((m) => m.EscaneoPage),
+  },
+  {
+    // Solicitar el alta como cliente, sin sesión (PI-68, 17 dic 2026): no hay autorregistro; la acepta administración.
+    path: 'alta-cliente',
+    title: 'Solicitar el alta como cliente · amaSón',
+    loadComponent: () => import('./features/alta-cliente/alta-cliente.page').then((m) => m.AltaClientePage),
   },
   {
     // Marketplace (RF-142, HU-18): escaparate, artículo y carrito públicos, sin sesión. [PROPUESTA · RL2]
@@ -242,7 +320,7 @@ export const routes: Routes = [
   {
     // Bandeja de Logística: órdenes de envío del Marketplace (RF-143, RL2 §4). [PROPUESTA · RL2]
     path: 'logistica/ordenes',
-    title: 'Órdenes de envío · amaSón',
+    title: 'Envíos · amaSón',
     canActivate: [authGuard, permissionGuard],
     data: { permission: 'envios.ordenes_ver' },
     loadComponent: () => import('./features/logistica/ordenes.page').then((m) => m.OrdenesPage),
@@ -254,6 +332,37 @@ export const routes: Routes = [
     canActivate: [authGuard, permissionGuard],
     data: { permission: 'envios.ordenes_ver' },
     loadComponent: () => import('./features/logistica/orden.page').then((m) => m.OrdenPage),
+  },
+  // ---- Envíos directos de particulares y empresas (RF-145, PI-124) [PROPUESTA · RL2] ----
+  {
+    path: 'mis-envios',
+    title: 'Mis envíos · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    // Consultar, como el servidor; contratar solo para «Enviar un paquete» (QA-37).
+    data: { permission: 'envios.mis_envios_ver' },
+    loadComponent: () => import('./features/envios-directos/mis-envios.page').then((m) => m.MisEnviosPage),
+  },
+  {
+    path: 'mis-envios/nuevo',
+    title: 'Enviar un paquete · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'envios.mis_envios_contratar' },
+    loadComponent: () => import('./features/envios-directos/nuevo-envio.page').then((m) => m.NuevoEnvioPage),
+  },
+  {
+    path: 'mis-envios/:id',
+    title: 'Envío · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'envios.mis_envios_ver' },
+    loadComponent: () => import('./features/envios-directos/mi-envio.page').then((m) => m.MiEnvioPage),
+  },
+  {
+    // Claves de la API para empresas (RF-147) [PROVISIONAL · PI-121, PI-123].
+    path: 'logistica/claves-api',
+    title: 'Claves de la API · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'envios.credenciales_api_gestionar' },
+    loadComponent: () => import('./features/envios-directos/claves-api.page').then((m) => m.ClavesApiPage),
   },
   // ---- Puntos de recogida (RF-58, RF-63, P-14) ----
   {

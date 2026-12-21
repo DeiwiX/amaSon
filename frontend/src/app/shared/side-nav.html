@@ -1,5 +1,5 @@
 <div class="brand"><app-logo [size]="34" /><span class="label">amaSón</span></div>
-<div class="menu">
+<div class="menu" #menu (scroll)="guardarDesplazamiento($event)">
   <a class="item" routerLink="/panel" routerLinkActive="current" [routerLinkActiveOptions]="exactWithFragment" ariaCurrentWhenActive="page" title="Mi panel">
     <app-icon name="dashboard" /><span class="label">Mi panel</span></a>
   @if (auth.canUseReparto()) {
@@ -29,9 +29,6 @@
       <a class="item" [routerLink]="m.route ?? '/panel'" [fragment]="m.route ? undefined : m.id" routerLinkActive="current"
          [routerLinkActiveOptions]="exactWithFragment" ariaCurrentWhenActive="page" [title]="m.title"><app-icon [name]="m.icon" /><span class="label">{{ m.title }}</span></a>
     }
-  }
-  @if (hidden() > 0) {
-    <span class="locked label" title="Opciones que tu rol no tiene concedidas"><app-icon name="lock" [size]="14" />{{ hidden() }} opciones sin permiso</span>
   }
 </div>
 <div class="foot">

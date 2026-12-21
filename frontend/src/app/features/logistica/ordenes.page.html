@@ -52,8 +52,8 @@
               @for (o of ordenes(); track o.id) {
                 <tr class="link" tabindex="0" (click)="open(o)" (keydown.enter)="open(o)">
                   <td><a class="mono" [routerLink]="['/logistica/ordenes', o.id]" (click)="$event.stopPropagation()">{{ o.codigo }}</a></td>
-                  <td class="mono">{{ o.pedido_codigo }}</td>
-                  <td>{{ origenTexto[o.origen] ?? o.origen }}@if (o.tipo === 'devolucion') { · {{ tipoTexto.devolucion }} }</td>
+                  <td class="mono">{{ o.tipo === 'directo' ? '—' : o.pedido_codigo }}</td>
+                  <td>@if (o.tipo === 'directo') { {{ tipoTexto.directo }} } @else { {{ origenTexto[o.origen] ?? o.origen }}@if (o.tipo === 'devolucion') { · {{ tipoTexto.devolucion }} } }</td>
                   <td>{{ o.destino.codigo_postal }} {{ o.destino.localidad }}</td>
                   <td>{{ o.plazo_entrega | date: 'd MMM y' }}</td>
                   <td><span [class]="'st o-' + o.estado">{{ estadoTexto[o.estado] ?? o.estado }}</span></td>
@@ -76,7 +76,7 @@
             <li>
               <a class="order" [routerLink]="['/logistica/ordenes', o.id]">
                 <span class="top"><strong class="mono">{{ o.codigo }}</strong><span [class]="'st o-' + o.estado">{{ estadoTexto[o.estado] ?? o.estado }}</span></span>
-                <span class="sub">{{ o.pedido_codigo }} · {{ o.destino.codigo_postal }} {{ o.destino.localidad }}</span>
+                <span class="sub">{{ o.tipo === 'directo' ? tipoTexto.directo : o.pedido_codigo }} · {{ o.destino.codigo_postal }} {{ o.destino.localidad }}</span>
                 <span class="sub">{{ t('ordenes.col_plazo') }}: {{ o.plazo_entrega | date: 'd MMM y' }}</span>
               </a>
             </li>

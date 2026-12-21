@@ -14,22 +14,31 @@ version_erp: "2026-12-16"
 **Para qué sirve.** Ver las facturas emitidas, saber qué está cobrado y qué no, descargar el PDF,
 corregir una factura con una rectificativa y consultar el IVA de cada trimestre.
 
-**Cómo salen las facturas.** No hay que hacerlas a mano: cuando se cobra un pedido, la factura sale
-sola y ya emitida, ligada al pedido. A los clientes con pagos acumulados se les factura al vencer su
-periodo (un mes, salvo que se acuerde otro de hasta tres). Las facturas se numeran por tipo y año sin
-saltos: `A2026-000001` las ordinarias y `R2026-000001` las rectificativas.
+**Cómo salen las facturas.** Al cobrar un pedido al contado, la factura se emite automáticamente y
+queda ligada al pedido. Los cobros de clientes con pagos acumulados o a plazos quedan a cuenta y
+se aplican al facturar sus albaranes al vencer el periodo (un mes, salvo que se acuerde otro de hasta
+tres). Las facturas se numeran por tipo y año sin saltos: `A2026-000001` las ordinarias y
+`R2026-000001` las rectificativas.
 
 **Antes de empezar.** Entra en **Facturación**, en el menú de Gestión.
 
-1. En la pestaña **Facturas**, filtra por estado (pendiente, pagada, vencida…), tipo o fechas.
+1. En la pestaña **Facturas**, filtra por estado (pendiente, pagada, vencida, reembolsada…), tipo o fechas.
 2. Pulsa una factura para ver su ficha: cliente, pedido, albaranes, líneas con su IVA, totales y cobros.
 3. **Descargar PDF** baja la factura en PDF.
 4. Si queda algo por cobrar, **Cobrar lo pendiente** apunta el cobro en efectivo.
 5. Para corregir una factura emitida, pulsa **Rectificar**, escribe el motivo y pulsa
    **Emitir rectificativa**. Sale una factura de la serie R por el importe completo, en negativo. La
    original no cambia.
+   Si la factura ya tiene rectificativas de reembolsos parciales, no se puede anular entera.
 6. **Facturar periodos vencidos** adelanta lo que el servidor hace solo cada hora con los clientes de
-   pagos acumulados.
+   pagos acumulados o a plazos.
+
+**Reembolsos.** Cuando se reembolsa un cobro, la factura cambia sola:
+
+- Si con el reembolso se ha devuelto todo lo facturado, la factura pasa a **Reembolsada**.
+- Si se devuelve solo una parte, sale sola una **rectificativa** de la serie R por lo devuelto, en
+  negativo y con su IVA, que apunta a la factura original. La ficha de la factura la enseña en
+  **Reembolsos parciales** y muestra cuánto se ha reembolsado.
 
 Las pestañas **Albaranes** (cada salida de mercancía y la factura a la que apunta), **Cobros** e
 **IVA** (base y cuota por trimestre y tipo) solo salen a quien tiene esos permisos.

@@ -32,7 +32,9 @@ pub struct ProveedorDeArticulo {
     /// Estado del proveedor: `alta` o `baja`.
     pub estado_proveedor: String,
     pub referencia_proveedor: Option<String>,
-    pub precio_compra_cent: i64,
+    /// Precio de compra sin impuestos, en céntimos. `None` si quien consulta no mantiene los
+    /// artículos y sus proveedores (QA-21, RNF-05).
+    pub precio_compra_cent: Option<i64>,
     pub moneda: String,
     pub plazo_entrega_dias: Option<u16>,
     pub preferente: bool,
@@ -62,10 +64,12 @@ pub struct CambiosProveedorDeArticulo<'a> {
     pub preferente: Option<bool>,
 }
 
-/// Proveedores de un artículo con su código y su razón social (primero el preferente).
+/// Proveedores de un artículo con su código y su razón social (primero el preferente). El precio
+/// de compra solo va si `con_precio` (quien puede modificar artículos y sus proveedores).
 pub(crate) async fn proveedores_con_nombre(
     conexion: &mut MySqlConnection,
     articulo_id: u64,
+    con_precio: bool,
 ) -> Resultado<Vec<ProveedorDeArticulo>> {
     let filas = repo::proveedores_de_articulo(conexion, articulo_id).await?;
     let ids: Vec<u64> = filas.iter().map(|f| f.proveedor_id).collect();
@@ -80,7 +84,7 @@ pub(crate) async fn proveedores_con_nombre(
                 razon_social: ficha.map(|p| p.razon_social.clone()).unwrap_or_default(),
                 estado_proveedor: ficha.map(|p| p.estado.clone()).unwrap_or_default(),
                 referencia_proveedor: f.referencia_proveedor,
-                precio_compra_cent: f.precio_compra_cent,
+                precio_compra_cent: con_precio.then_some(f.precio_compra_cent),
                 moneda: f.moneda,
                 plazo_entrega_dias: f.plazo_entrega_dias,
                 preferente: f.preferente,

@@ -28,10 +28,27 @@ pub fn rutas(limites: &LimitesPeticiones) -> Router<EstadoApp> {
         .route("/ordenes", get(listar_ordenes))
         .route("/ordenes/{id}", get(consultar_orden))
         .route("/ordenes/{id}/estado", post(cambiar_estado_orden))
+        .route("/ordenes/{id}/preparada", post(marcar_orden_preparada))
+        .route(
+            "/mis-envios/{pedido_id}/cancelacion",
+            post(cancelar_mi_envio),
+        )
+        .route("/mi-punto/paquetes", get(paquetes_de_mi_punto))
+        .route(
+            "/mi-punto/paquetes/{codigo}/llegada",
+            post(registrar_llegada_a_mi_punto),
+        )
+        .route(
+            "/mi-punto/paquetes/{codigo}/entrega",
+            post(entregar_en_mi_punto),
+        )
         .route(
             "/seguimiento/{numero_pedido}",
             get(seguimiento_publico.layer(limite_seguimiento)),
         )
+        .merge(crate::envios_tarifas::rutas())
+        .merge(crate::envios_directos::rutas(limites))
+        .merge(crate::envios_api_empresas::rutas(limites))
 }
 
 fn servicio(estado: &EstadoApp) -> ServicioEnvios {
@@ -57,7 +74,8 @@ fn instante(t: chrono::DateTime<chrono::Utc>) -> String {
 /// `en_transito` → `en_reparto` → `entregada`; desde el vendedor: `recibida` →
 /// `recogida_pendiente` → `recogida` → `en_transito` → `en_reparto` → `entregada`; una
 /// devolución: `recibida` → `recogida_pendiente` → `recogida` → `en_transito` → `en_centro` →
-/// `devuelta`; además `incidencia` y `cancelada` (**[PROVISIONAL] PI-112, PI-120, PI-122**).
+/// `devuelta`; a un punto de recogida (RF-64), tras `en_reparto` va `en_punto` y después
+/// `entregada`; además `incidencia` y `cancelada` (**[PROVISIONAL] PI-112, PI-120, PI-122**).
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum EstadoOrdenApi {
@@ -67,6 +85,8 @@ pub enum EstadoOrdenApi {
     Recogida,
     EnTransito,
     EnReparto,
+    /// En el punto de recogida, esperando al cliente (RF-64, PI-45).
+    EnPunto,
     Entregada,
     EnCentro,
     Devuelta,
@@ -83,6 +103,7 @@ impl From<EstadoOrdenApi> for EstadoOrden {
             EstadoOrdenApi::Recogida => EstadoOrden::Recogida,
             EstadoOrdenApi::EnTransito => EstadoOrden::EnTransito,
             EstadoOrdenApi::EnReparto => EstadoOrden::EnReparto,
+            EstadoOrdenApi::EnPunto => EstadoOrden::EnPunto,
             EstadoOrdenApi::Entregada => EstadoOrden::Entregada,
             EstadoOrdenApi::EnCentro => EstadoOrden::EnCentro,
             EstadoOrdenApi::Devuelta => EstadoOrden::Devuelta,
@@ -101,6 +122,7 @@ impl From<EstadoOrden> for EstadoOrdenApi {
             EstadoOrden::Recogida => EstadoOrdenApi::Recogida,
             EstadoOrden::EnTransito => EstadoOrdenApi::EnTransito,
             EstadoOrden::EnReparto => EstadoOrdenApi::EnReparto,
+            EstadoOrden::EnPunto => EstadoOrdenApi::EnPunto,
             EstadoOrden::Entregada => EstadoOrdenApi::Entregada,
             EstadoOrden::EnCentro => EstadoOrdenApi::EnCentro,
             EstadoOrden::Devuelta => EstadoOrdenApi::Devuelta,
@@ -130,7 +152,8 @@ impl From<Origen> for OrigenApi {
     }
 }
 
-/// Recorrido de la orden: `desde_almacen`, `desde_vendedor` o `devolucion`
+/// Recorrido de la orden: `desde_almacen`, `desde_vendedor`, `devolucion` o, hasta un punto de
+/// recogida (RF-64), `desde_almacen_a_punto` y `desde_vendedor_a_punto`
 /// (**[PROVISIONAL] PI-112, PI-120**).
 #[derive(Debug, Clone, Copy, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -138,14 +161,18 @@ pub enum RecorridoApi {
     DesdeAlmacen,
     DesdeVendedor,
     Devolucion,
+    DesdeAlmacenAPunto,
+    DesdeVendedorAPunto,
 }
 
-/// Entrega al comprador o devolución (RF-73, **[PROVISIONAL] PI-112**).
+/// Entrega al comprador, devolución (RF-73, **[PROVISIONAL] PI-112**) o envío directo de un
+/// cliente sin pedido (RF-145 [PROPUESTA · RL2]).
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum TipoOrdenApi {
     Entrega,
     Devolucion,
+    Directo,
 }
 
 impl From<TipoOrdenApi> for TipoOrden {
@@ -153,6 +180,7 @@ impl From<TipoOrdenApi> for TipoOrden {
         match t {
             TipoOrdenApi::Entrega => TipoOrden::Entrega,
             TipoOrdenApi::Devolucion => TipoOrden::Devolucion,
+            TipoOrdenApi::Directo => TipoOrden::Directo,
         }
     }
 }
@@ -162,6 +190,7 @@ impl From<TipoOrden> for TipoOrdenApi {
         match t {
             TipoOrden::Entrega => TipoOrdenApi::Entrega,
             TipoOrden::Devolucion => TipoOrdenApi::Devolucion,
+            TipoOrden::Directo => TipoOrdenApi::Directo,
         }
     }
 }
@@ -172,6 +201,8 @@ impl From<Recorrido> for RecorridoApi {
             Recorrido::DesdeAlmacen => RecorridoApi::DesdeAlmacen,
             Recorrido::DesdeVendedor => RecorridoApi::DesdeVendedor,
             Recorrido::Devolucion => RecorridoApi::Devolucion,
+            Recorrido::DesdeAlmacenAPunto => RecorridoApi::DesdeAlmacenAPunto,
+            Recorrido::DesdeVendedorAPunto => RecorridoApi::DesdeVendedorAPunto,
         }
     }
 }
@@ -188,12 +219,16 @@ pub struct ConsultaOrdenes {
     pub pagina: Option<u32>,
     /// Elementos por página, entre 1 y 200. Por defecto, 50.
     pub tam: Option<u32>,
-    /// Solo entregas o solo devoluciones.
+    /// Solo entregas, devoluciones o envíos directos.
     pub tipo: Option<TipoOrdenApi>,
     pub estado: Option<EstadoOrdenApi>,
     /// Texto contenido en el código de la orden, el número de pedido, el destinatario, la
     /// localidad o el código postal.
     pub q: Option<String>,
+    /// Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).
+    /// Admite: `codigo`, `creada_en`, `actualizada_en`, `estado`, `tipo`, `plazo_entrega`.
+    /// Sin él, de la más reciente a la más antigua.
+    pub orden: Option<String>,
 }
 
 /// Dirección de entrega copiada en la orden al admitirla.
@@ -238,8 +273,9 @@ pub struct OrdenListado {
     /// Pago del envío de vuelta (RF-57): `no_aplica`, `pendiente` o `simulado` (marcado como
     /// pagado sin cobro real, **[PROVISIONAL] PI-112**, RN-03).
     pub pago_vuelta: String,
-    /// Pedido comercial que la origina, como texto (RN-22).
-    pub pedido_id: String,
+    /// Pedido comercial que la origina, como texto (RN-22); `null` en un envío directo, cuyo
+    /// `pedido_codigo` es su propio número (RF-145).
+    pub pedido_id: Option<String>,
     /// `PED-2026-000123`.
     pub pedido_codigo: String,
     pub origen: OrigenApi,
@@ -269,7 +305,7 @@ impl From<Orden> for OrdenListado {
             orden_origen_id: o.orden_origen_id.map(|i| i.to_string()),
             motivo: o.motivo,
             pago_vuelta: o.pago_vuelta,
-            pedido_id: o.pedido_id.to_string(),
+            pedido_id: o.pedido_id.map(|p| p.to_string()),
             pedido_codigo: o.pedido_codigo,
             origen: o.origen.into(),
             recorrido: o.recorrido.into(),
@@ -350,6 +386,9 @@ pub struct FichaOrdenApi {
     /// Estados a los que puede pasar ahora, el paso siguiente primero; vacío si está cerrada.
     pub siguientes: Vec<EstadoOrdenApi>,
     pub eventos: Vec<EventoOrdenApi>,
+    /// Cuándo dejó Almacén preparados todos sus paquetes (RF-51, ADR-0023); nulo si falta alguno.
+    /// Solo cuenta en una orden en preparación: hasta entonces no entra en el reparto.
+    pub preparada_en: Option<String>,
 }
 
 impl From<FichaOrden> for FichaOrdenApi {
@@ -359,6 +398,7 @@ impl From<FichaOrden> for FichaOrdenApi {
             recogidas: f.recogidas.into_iter().map(Into::into).collect(),
             siguientes: f.siguientes.into_iter().map(Into::into).collect(),
             eventos: f.eventos.into_iter().map(Into::into).collect(),
+            preparada_en: f.preparada_en.map(instante),
         }
     }
 }
@@ -402,8 +442,84 @@ pub struct SeguimientoApi {
     /// Fecha comprometida de entrega (AAAA-MM-DD).
     #[schema(value_type = String, example = "2026-12-18")]
     pub plazo_entrega: String,
+    /// Si el pedido se recoge en un punto (RF-63, RF-64): cuál. Sin él, va a domicilio.
+    pub punto_recogida: Option<PuntoDelSeguimientoApi>,
+    /// Si ya espera en el punto: hasta cuándo se puede recoger (PI-45). ISO 8601, UTC.
+    pub recoger_antes_de: Option<String>,
     /// Del más antiguo al más reciente.
     pub eventos: Vec<PasoPublicoApi>,
+    /// Reparto en directo (RF-135, PI-110): solo si el envío va en una ruta planificada o en curso
+    /// del módulo `reparto` y su parada sigue pendiente. Sin él, no hay mapa.
+    pub directo: Option<DirectoApi>,
+}
+
+/// Reparto en directo de un envío, para cualquiera con su número (RF-135, RN-26; PI-109, PI-110;
+/// ADR-0023). La posición y el destino van redondeados a unos 100 m **[PROVISIONAL · PI-112]**.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct DirectoApi {
+    /// La ruta está en curso y quedan menos de `umbral` paradas antes: se ve la furgoneta.
+    pub visible: bool,
+    /// Parámetro `reparto.paradas_ver_posicion` (siete por defecto).
+    pub umbral: u32,
+    /// Paradas que el repartidor hará antes de la de este envío.
+    pub paradas_antes: u32,
+    /// Hora estimada de llegada (PI-31). ISO 8601, UTC.
+    pub hora_estimada: Option<String>,
+    /// Solo si `visible`: posición aproximada de la furgoneta.
+    pub posicion: Option<PosicionDirectoApi>,
+    /// Solo si `visible`: destino aproximado (nunca la dirección).
+    pub destino: Option<CoordenadasApi>,
+    /// Solo si `visible`: minutos que faltan, en línea recta (ADR-0023, RNF-18).
+    pub minutos: Option<u32>,
+}
+
+/// Posición aproximada de la furgoneta.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PosicionDirectoApi {
+    pub latitud: f64,
+    pub longitud: f64,
+    /// Cuándo se tomó. ISO 8601, UTC. Nulo si la ruta acaba de salir del centro y aún no ha
+    /// mandado ninguna: entonces es la del centro logístico.
+    pub momento: Option<String>,
+}
+
+/// Coordenadas aproximadas.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct CoordenadasApi {
+    pub latitud: f64,
+    pub longitud: f64,
+}
+
+impl From<::reparto::directo::DirectoPublico> for DirectoApi {
+    fn from(d: ::reparto::directo::DirectoPublico) -> Self {
+        Self {
+            visible: d.visible,
+            umbral: d.umbral,
+            paradas_antes: d.paradas_antes,
+            hora_estimada: d.hora_estimada.map(instante),
+            posicion: d.posicion.map(|p| PosicionDirectoApi {
+                latitud: p.punto.latitud,
+                longitud: p.punto.longitud,
+                momento: p.momento.map(instante),
+            }),
+            destino: d.destino.map(|p| CoordenadasApi {
+                latitud: p.latitud,
+                longitud: p.longitud,
+            }),
+            minutos: d.minutos,
+        }
+    }
+}
+
+/// Punto de recogida del pedido: los datos públicos de RF-63.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PuntoDelSeguimientoApi {
+    /// `PUN-000001`.
+    pub codigo: String,
+    pub nombre_comercio: String,
+    pub linea1: String,
+    pub codigo_postal: String,
+    pub localidad: String,
 }
 
 impl From<SeguimientoPublico> for SeguimientoApi {
@@ -418,6 +534,14 @@ impl From<SeguimientoPublico> for SeguimientoApi {
                 localidad: s.localidad,
             },
             plazo_entrega: s.plazo_entrega.to_string(),
+            punto_recogida: s.punto_recogida.map(|p| PuntoDelSeguimientoApi {
+                codigo: p.codigo,
+                nombre_comercio: p.nombre_comercio,
+                linea1: p.linea1,
+                codigo_postal: p.codigo_postal,
+                localidad: p.localidad,
+            }),
+            recoger_antes_de: s.recoger_antes_de.map(instante),
             eventos: s
                 .eventos
                 .into_iter()
@@ -426,6 +550,7 @@ impl From<SeguimientoPublico> for SeguimientoApi {
                     momento: instante(e.momento),
                 })
                 .collect(),
+            directo: None,
         }
     }
 }
@@ -443,12 +568,11 @@ impl From<SeguimientoPublico> for SeguimientoApi {
     security(("sesion_cookie" = []), ("token_bearer" = [])),
     params(ConsultaOrdenes),
     responses(
-        (status = 200, description = "Página de órdenes, de la más reciente a la más antigua", body = PaginaOrdenes),
-        (status = 400, description = "Parámetros con formato no válido", body = crate::error::Problema),
+        (status = 200, description = "Página de órdenes, por defecto de la más reciente a la más antigua", body = PaginaOrdenes),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 409, description = "Falta cambiar la contraseña inicial", body = crate::error::Problema),
-        (status = 422, description = "Página, tamaño o búsqueda fuera de rango", body = crate::error::Problema)
+        (status = 422, description = "Formato de consulta no válido. Página, tamaño o búsqueda fuera de rango u orden no válido", body = crate::error::Problema)
     )
 )]
 pub async fn listar_ordenes(
@@ -464,6 +588,7 @@ pub async fn listar_ordenes(
                 tipo: consulta.tipo.map(Into::into),
                 estado: consulta.estado.map(Into::into),
                 q: consulta.q.as_deref(),
+                orden: consulta.orden.as_deref(),
                 pagina: consulta.pagina.unwrap_or(1),
                 tam: consulta.tam.unwrap_or(50),
             },
@@ -530,7 +655,7 @@ pub async fn cambiar_estado_orden(
     Cuerpo(peticion): Cuerpo<PeticionEstadoOrden>,
 ) -> Result<Json<FichaOrdenApi>, ErrorApi> {
     actual.exigir_contrasena_cambiada()?;
-    let ficha = servicio(&estado)
+    let (ficha, avisado) = servicio(&estado)
         .cambiar_estado_orden(
             &actual.sesion.sujeto,
             id_de(&id)?,
@@ -543,13 +668,117 @@ pub async fn cambiar_estado_orden(
     if ficha.orden.estado == envios::interfaz::Estado::Cancelada {
         envios::interfaz::anunciar_cancelacion(&estado.eventos, ficha.orden.id);
     }
-    // El aviso al comprador lo da el Marketplace cuando le llega el de Logística (PI-122).
+    // El aviso al comprador lo da el Marketplace cuando le llega el de Logística (PI-122); al
+    // cliente de un envío directo lo avisa Logística, y su campana se entera al momento (RNF-12).
+    if let Some(usuario) = avisado {
+        notif::interfaz::anunciar(&estado.eventos, &[usuario]);
+    }
     Ok(Json(ficha.into()))
+}
+
+/// Almacén deja preparados los paquetes de una orden en preparación (permiso
+/// `envios.ordenes_gestionar`; RF-51, ADR-0023). La orden sigue «en preparación» hasta que el
+/// reparto la mete en una ruta; si el día ya está planificado, se intenta meter en las rutas en
+/// marcha. Devuelve la ficha con `preparada_en`.
+#[utoipa::path(
+    post,
+    path = "/api/v1/envios/ordenes/{id}/preparada",
+    tag = "envios",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("id" = String, Path, description = "Identificador de la orden")),
+    responses(
+        (status = 200, description = "Paquetes preparados; ficha actualizada", body = FichaOrdenApi),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "La orden no existe", body = crate::error::Problema),
+        (status = 409, description = "La orden no está en preparación o ya estaba preparada", body = crate::error::Problema)
+    )
+)]
+pub async fn marcar_orden_preparada(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(id): Path<String>,
+) -> Result<Json<FichaOrdenApi>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let ficha = servicio(&estado)
+        .marcar_preparada(&actual.sesion.sujeto, id_de(&id)?)
+        .await?;
+    // El reparto la mete en las rutas del día si ya está planificado (ADR-0023).
+    envios::interfaz::anunciar_preparada(&estado.eventos, ficha.orden.id);
+    Ok(Json(ficha.into()))
+}
+
+/// Cancelación de un envío propio.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct PeticionCancelacion {
+    /// Por qué se cancela, hasta 255 caracteres. Opcional.
+    pub motivo: Option<String>,
+}
+
+/// Envío cancelado por su cliente.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct EnvioCanceladoApi {
+    pub pedido_id: String,
+    #[schema(example = "PED-2026-000123")]
+    pub pedido_codigo: String,
+    #[schema(example = "ENV-2026-000123")]
+    pub orden_codigo: String,
+    /// Estado en el que estaba al cancelarlo.
+    pub anterior: EstadoOrdenApi,
+    /// Ya iba en la furgoneta: no se entrega y vuelve a la sede al terminar la ruta (RF-74,
+    /// RN-10).
+    pub durante_reparto: bool,
+}
+
+/// El cliente cancela el envío de un pedido suyo, también durante el reparto (permiso
+/// `envios.mis_envios_cancelar_devolver`; RF-74, §7.3, RN-10) **[PROVISIONAL · PI-112]**. Se
+/// avisa al repartidor si ya iba en reparto (RF-55) y al comprador por el Marketplace (PI-122).
+/// No devuelve el dinero por sí sola: el reembolso lo tramita Contabilidad.
+#[utoipa::path(
+    post,
+    path = "/api/v1/envios/mis-envios/{pedido_id}/cancelacion",
+    tag = "envios",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("pedido_id" = String, Path, description = "Pedido cuyo envío se cancela")),
+    request_body = PeticionCancelacion,
+    responses(
+        (status = 200, description = "Envío cancelado", body = EnvioCanceladoApi),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "El pedido no tiene envío o no es tuyo", body = crate::error::Problema),
+        (status = 409, description = "Ya no se puede cancelar (entregado, cancelado…)", body = crate::error::Problema),
+        (status = 422, description = "Motivo demasiado largo", body = crate::error::Problema)
+    )
+)]
+pub async fn cancelar_mi_envio(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(pedido_id): Path<String>,
+    Cuerpo(peticion): Cuerpo<PeticionCancelacion>,
+) -> Result<Json<EnvioCanceladoApi>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let id = pedido_id
+        .parse()
+        .map_err(|_| ErrorApi(ErrorNucleo::NoEncontrado("pedido".into())))?;
+    let cancelado = servicio(&estado)
+        .cancelar_mi_envio(&actual.sesion.sujeto, id, peticion.motivo.as_deref())
+        .await?;
+    // El reparto anula la parada y avisa al repartidor (RF-55, ADR-0023).
+    envios::interfaz::anunciar_cancelacion(&estado.eventos, cancelado.orden_id);
+    Ok(Json(EnvioCanceladoApi {
+        pedido_id: cancelado.pedido_id.to_string(),
+        pedido_codigo: cancelado.pedido_codigo,
+        orden_codigo: cancelado.orden_codigo,
+        anterior: cancelado.anterior.into(),
+        durante_reparto: cancelado.durante_reparto,
+    }))
 }
 
 /// Seguimiento público de un pedido por su número, sin sesión (RF-26, PI-71) **[PROPUESTA ·
 /// RL2]**. Enseña el estado, el plazo, el código postal y la localidad de destino y los pasos
-/// del historial; nunca el destinatario, la calle ni las notas internas.
+/// del historial; nunca el destinatario, la calle ni las notas internas. Con el módulo `reparto`
+/// activo y el envío en una ruta, añade `directo`: la furgoneta en el mapa cuando quedan menos
+/// de N paradas (RF-135, PI-110), redondeada a unos 100 m **[PROVISIONAL · PI-112]**.
 #[utoipa::path(
     get,
     path = "/api/v1/envios/seguimiento/{numero_pedido}",
@@ -569,5 +798,176 @@ pub async fn seguimiento_publico(
     let seguimiento = servicio(&estado)
         .seguimiento_publico(&numero_pedido)
         .await?;
-    Ok(Json(seguimiento.into()))
+    let mut respuesta = SeguimientoApi::from(seguimiento);
+    if estado.modulo_activo(::reparto::CODIGO) {
+        respuesta.directo = ::reparto::servicio::ServicioReparto::new(estado.pool.clone())
+            .directo_publico(&numero_pedido)
+            .await?
+            .map(Into::into);
+    }
+    Ok(Json(respuesta))
+}
+
+// ---------------------------------------------------------------------------------------------
+// «Mi punto»: paquetes del punto de recogida del comercio (RF-64, P-14)
+// ---------------------------------------------------------------------------------------------
+
+/// Paquete de un punto como lo ve su comercio: sin teléfono, dirección ni contenido (P-14).
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PaqueteDePuntoApi {
+    /// `ENV-2026-000123`: el número de la etiqueta.
+    pub codigo: String,
+    /// Nombre de quien lo recoge.
+    pub destinatario: String,
+    /// `en_transito` o `en_reparto` (viene), `en_punto` (espera), `entregada` (recogido) o
+    /// `incidencia`.
+    pub estado: EstadoOrdenApi,
+    pub bultos: u32,
+    /// Cuándo llegó al punto. ISO 8601, UTC.
+    pub llegada_en: Option<String>,
+    /// Hasta cuándo lo guarda el punto (PI-45). ISO 8601, UTC.
+    pub vence_en: Option<String>,
+    /// Sigue en el punto y ya pasó el plazo: vuelve al almacén (PI-46).
+    pub plazo_vencido: bool,
+    /// Cuándo lo recogió el cliente. ISO 8601, UTC.
+    pub recogido_en: Option<String>,
+}
+
+impl From<envios::mi_punto::PaqueteDePunto> for PaqueteDePuntoApi {
+    fn from(p: envios::mi_punto::PaqueteDePunto) -> Self {
+        Self {
+            codigo: p.codigo,
+            destinatario: p.destinatario,
+            estado: p.estado.into(),
+            bultos: p.bultos,
+            llegada_en: p.llegada_en.map(instante),
+            vence_en: p.vence_en.map(instante),
+            plazo_vencido: p.plazo_vencido,
+            recogido_en: p.recogido_en.map(instante),
+        }
+    }
+}
+
+/// Paquetes del punto del comercio: los que vienen, los que esperan y los recogidos los últimos
+/// 7 días.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PaquetesDeMiPuntoApi {
+    /// `PUN-000001`.
+    pub punto_codigo: String,
+    pub nombre_comercio: String,
+    /// Días que el punto guarda un paquete (PI-45).
+    pub dias_custodia: u8,
+    pub capacidad_maxima: u32,
+    /// Paquetes que vienen o esperan en el punto.
+    pub ocupacion: u64,
+    /// Primero los que esperan; después los que vienen y los recogidos.
+    pub paquetes: Vec<PaqueteDePuntoApi>,
+}
+
+/// Datos de quien recoge el paquete (PI-48) **[PROVISIONAL] PI-112**.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct PeticionEntregaEnPunto {
+    /// Nombre y apellidos de quien recoge.
+    pub nombre: String,
+    /// DNI o NIE (se admiten espacios y guiones).
+    pub documento: String,
+    /// Firma como imagen PNG en data URL (`data:image/png;base64,…`), hasta 300 KB.
+    pub firma: String,
+}
+
+/// Paquetes del punto de recogida de la cuenta (permiso `puntos.mi_punto_gestionar`; RF-64,
+/// P-14) **[PROPUESTA]**.
+#[utoipa::path(
+    get,
+    path = "/api/v1/envios/mi-punto/paquetes",
+    tag = "envios",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    responses(
+        (status = 200, description = "Paquetes del punto", body = PaquetesDeMiPuntoApi),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "La cuenta no tiene punto de recogida vinculado", body = crate::error::Problema)
+    )
+)]
+pub async fn paquetes_de_mi_punto(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+) -> Result<Json<PaquetesDeMiPuntoApi>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let p = servicio(&estado)
+        .paquetes_de_mi_punto(&actual.sesion.sujeto)
+        .await?;
+    Ok(Json(PaquetesDeMiPuntoApi {
+        punto_codigo: p.punto_codigo,
+        nombre_comercio: p.nombre_comercio,
+        dias_custodia: p.dias_custodia,
+        capacidad_maxima: p.capacidad_maxima,
+        ocupacion: p.ocupacion,
+        paquetes: p.paquetes.into_iter().map(Into::into).collect(),
+    }))
+}
+
+/// El comercio registra que un paquete ha llegado a su punto: pasa a `en_punto` y empieza el
+/// plazo de custodia (permiso `puntos.mi_punto_gestionar`; RF-64, PI-45) **[PROPUESTA]**.
+#[utoipa::path(
+    post,
+    path = "/api/v1/envios/mi-punto/paquetes/{codigo}/llegada",
+    tag = "envios",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("codigo" = String, Path, description = "Número de la etiqueta (`ENV-2026-000123`)")),
+    responses(
+        (status = 200, description = "Llegada registrada", body = PaqueteDePuntoApi),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "No es un paquete de su punto", body = crate::error::Problema),
+        (status = 409, description = "Todavía no ha salido a reparto o ya está en el punto", body = crate::error::Problema)
+    )
+)]
+pub async fn registrar_llegada_a_mi_punto(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(codigo): Path<String>,
+) -> Result<Json<PaqueteDePuntoApi>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let p = servicio(&estado)
+        .registrar_llegada_a_mi_punto(&actual.sesion.sujeto, &codigo)
+        .await?;
+    Ok(Json(p.into()))
+}
+
+/// El comercio entrega un paquete al cliente con su nombre, DNI o NIE y firma (permiso
+/// `puntos.mi_punto_gestionar`; RF-64, PI-48) **[PROPUESTA]** **[PROVISIONAL] PI-112**.
+#[utoipa::path(
+    post,
+    path = "/api/v1/envios/mi-punto/paquetes/{codigo}/entrega",
+    tag = "envios",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("codigo" = String, Path, description = "Número de la etiqueta (`ENV-2026-000123`)")),
+    request_body = PeticionEntregaEnPunto,
+    responses(
+        (status = 200, description = "Entregado al cliente", body = PaqueteDePuntoApi),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "No es un paquete de su punto", body = crate::error::Problema),
+        (status = 409, description = "El paquete no está en el punto", body = crate::error::Problema),
+        (status = 422, description = "Faltan el nombre o la firma, o el documento no es un DNI ni un NIE válido", body = crate::error::Problema)
+    )
+)]
+pub async fn entregar_en_mi_punto(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(codigo): Path<String>,
+    Cuerpo(peticion): Cuerpo<PeticionEntregaEnPunto>,
+) -> Result<Json<PaqueteDePuntoApi>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let p = servicio(&estado)
+        .entregar_en_mi_punto(
+            &actual.sesion.sujeto,
+            &codigo,
+            &peticion.nombre,
+            &peticion.documento,
+            &peticion.firma,
+        )
+        .await?;
+    Ok(Json(p.into()))
 }

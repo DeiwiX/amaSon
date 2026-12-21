@@ -17,6 +17,7 @@ pub mod errores;
 pub mod eventos;
 pub mod importe;
 pub mod modulo;
+pub mod orden;
 pub mod parametros;
 pub mod permisos;
 pub mod registro;

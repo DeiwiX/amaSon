@@ -67,12 +67,14 @@ npm run ejecutables -- escritorio -SinPublicar   # sin dejarlo en el servidor
 | Fichero en [`../ejecutables/`](../ejecutables/LEEME.md) (se sube al repositorio) | Qué es |
 |---|---|
 | `escritorio/amaSon-escritorio-instalador.exe` | Instalador de Windows (NSIS, por usuario) de la aplicación Tauri 2 (`src-tauri/`); se actualiza sola desde el servidor. Necesita WebView2, incluido en Windows 11 |
-| `web/amaSon-web.exe` | Sirve la web en `127.0.0.1:4300` y abre el navegador (`ejecutable-web/`) |
+| `web/amaSon-web.exe` | Sirve la web en `127.0.0.1:4300` y abre el navegador (`ejecutable-web/`). Ya no hace falta: el servidor sirve la web (ADR-0026) |
 | `android/amaSon-android.apk` | La misma aplicación Tauri para Android 8 o posterior, con firma de pruebas |
 
 1. Compila los ejecutables en el equipo del servidor (con `backend/.env` ya configurado): `npm run ejecutables`. Escribe el nombre (también `NOMBRE.local`) y las IP del equipo en `public/conexion.local.json` (fuera del repositorio), compila el servidor en release (`cargo build --release -p servidor`) y lo mete en el instalador de escritorio (`src-tauri/binaries/`, fuera del repositorio; `bundle.externalBin`). En Android se permite HTTP (`usesCleartextTraffic`).
 2. **El servidor lo arranca la app (ADR-0021).** En el equipo del servidor, una vez, pantalla **Servidor** → «Este equipo es el servidor» con la carpeta del `.env` (`src-tauri/src/servidor_propio.rs`, `core/api/servidor-propio.ts`). Abre el cortafuegos solo a la red local (pide administrador una vez). Desde entonces, al abrirse, la app de ese equipo arranca el servidor si no responde, sin ventana, en esa carpeta y escuchando en la red local (pasa a `0.0.0.0` por variables de entorno lo que el `.env` tenga en `127.0.0.1`), con el registro en `datos/servidor.log`. Sigue en marcha al cerrar la app; se cierra para instalar una versión nueva.
 3. Al abrirse, la app prueba la dirección escrita a mano en la pantalla **Servidor** (`/servidor`, enlazada desde el inicio de sesión), las del equipo del servidor, la última que funcionó y `127.0.0.1:8080`, y se queda con la primera que responde. Si ninguna responde (por ejemplo, el servidor ha pasado al punto de acceso de otro móvil y tiene otra IP), la de escritorio y la de Android recorren su propia subred /24 y lo encuentran solas en unos segundos; en la web hay que escribir la dirección en esa pantalla.
+
+**La web la sirve el servidor (ADR-0026).** `npm run ejecutables -- escritorio` (y `-- web`) copia la web conectada (`dist/conectado/browser`, la misma del instalador) a `backend/datos/actualizaciones/web/`, salvo con `-SinPublicar`. Se abre en `http://<servidor>:8080` desde cualquier equipo de la red local y, al arrancar, la web usa antes que nada el servidor que la ha servido (`origenDeLaPagina` en `core/api/servidor-conectado.ts`).
 
 **El escritorio se actualiza solo (ADR-0019).** Solo el de escritorio: Android e iOS tardan demasiado en compilarse.
 
@@ -85,7 +87,7 @@ npm run ejecutables -- escritorio -SinPublicar   # sin dejarlo en el servidor
 - Sin nada simulado: los módulos que el servidor aún no tiene no aparecen.
 - No cierran la decisión de plataformas (PI-72 y §10 de los requisitos). Al regenerarlos a mano, actualiza la tabla de [`../ejecutables/LEEME.md`](../ejecutables/LEEME.md) y súbelos en una PR propia.
 - Requisitos para compilar: Rust (con los destinos `aarch64-linux-android` y `armv7-linux-androideabi`), C++ de Visual Studio y, para la APK, Android SDK con NDK. La primera vez, Tauri descarga NSIS para el instalador.
-- iOS y macOS se compilarían igual (`tauri … --config src-tauri/tauri.conectado.conf.json`), pero no se ha probado. El proyecto de Xcode para iOS (`src-tauri/gen/apple/`, generado con `tauri ios init`) sí se sube al repositorio; el de Android (`gen/android/`) no. **[PROVISIONAL]** hasta cerrar la elección de plataformas (PI-72).
+- iOS y macOS se compilan igual en un Mac (`npm run tauri -- build|ios build --config src-tauri/tauri.conectado.conf.json`); la de macOS conecta por HTTP con el servidor de la red local; en iOS no se ha probado. iOS pide la versión 15 como mínimo (lo exige Xcode 27). Para abrir el proyecto en Xcode: `npm run tauri -- ios build --open --config src-tauri/tauri.conectado.conf.json`, y elegir el equipo de firma en «Signing & Capabilities»; no cierres esa terminal mientras compilas, porque Xcode la necesita. El proyecto de Xcode para iOS (`src-tauri/gen/apple/`, generado con `tauri ios init`) sí se sube al repositorio; el de Android (`gen/android/`) no. **[PROVISIONAL]** hasta cerrar la elección de plataformas (PI-72).
 
 ---
 
@@ -103,6 +105,8 @@ npm run ejecutables -- escritorio -SinPublicar   # sin dejarlo en el servidor
 | **Vitest 5 + jsdom** (`ng test`) | Pruebas unitarias y de integración con el simulado | Más rápido y ligero que Karma; no necesita abrir un navegador |
 | **Prettier** | Formato | Un único estilo de código sin discusiones |
 | **CSS propio** (sin librería de componentes) | Estilos | Angular Material o Bootstrap añadirían cientos de kB. Con variables CSS en `styles.css` y CSS por componente se mantiene el peso bajo |
+
+**Controles comunes** (`src/app/shared/controles.css`): el botón principal (`.primary`, naranja con texto blanco; `.primary.sm` en tablas) y las pestañas de los subapartados de un módulo (`<nav class="tabs">` con botones `.tab-btn`, la actual con `.current`) tienen un solo estilo para todos los módulos. Las pantallas del panel lo cargan el primero en `styleUrls` y no redefinen `.primary` ni `.tabs`; solo ajustan tamaños si hace falta.
 
 **Presupuesto de tamaño** (`angular.json`): aviso a partir de 500 kB iniciales y error a partir de 1 MB; cada hoja de estilos de componente, máximo 20 kB. Una dependencia nueva hay que justificarla en la PR, igual que en el backend.
 
@@ -144,6 +148,7 @@ frontend/
         │   ├── flota/       «Flota» (vehículos, mantenimiento, asignaciones, talleres) y «Mi vehículo»
         │   ├── almacen/     «Almacén» (existencias, movimientos, alertas de existencias bajas, almacenes y ubicaciones)
         │   ├── puntos/      «Puntos de recogida», «Mi punto» del comercio y la consulta pública de puntos con su selector
+        │   ├── compras/     «Compras»: pedidos a proveedor, recepción, facturas de proveedor, pagos e IVA soportado
         │   ├── facturacion/ «Facturación» (facturas, albaranes, cobros, IVA) y «Mis facturas» del cliente
         │   ├── rrhh/        «Plantilla» (empleados, horarios, ausencias, calendario, documentos) y «Mi ficha» [PROVISIONAL · PI-112]
         │   └── docs/        gestión documental: carpetas, versiones, búsqueda y papelera
@@ -157,15 +162,19 @@ frontend/
 - **`components/`** (si los hay): piezas internas de esa pantalla, que reciben datos por `input()` y avisan con `output()`.
 - **`data/`** (en correo): estado compartido de la bandeja (`mail.store.ts`) y el contador global de no leídos (`unread.service.ts`).
 
+### Textos de pantalla
+
+Al arrancar, la aplicación carga los textos vigentes de `/api/v1/contenidos` (RF-139, RN-27, ADR-0012). Los `*.textos.ts` contienen el respaldo en castellano. Para añadir un texto, declara su clave `pantalla.elemento` en el `*.textos.ts` de la pantalla y siembra la misma clave en una migración de `nucleo`. Los textos vigentes se editan desde la aplicación (RF-140).
+
 ### Barra superior común **[PROPUESTA]**
 
-`shared/barra-superior.ts` va arriba del contenido en las pantallas con sesión (escritorio; en el móvil no): atajos de la pantalla actual según los permisos y los módulos activos (`ATAJOS_POR_PANTALLA`, por prefijo de ruta), «Mi panel», el nombre y «Cerrar sesión». Textos en `shared/barra-superior.textos.ts` **[PROVISIONAL · RF-139]**. Para añadir una pantalla nueva, pon `@if (!viewport.mobile()) { <app-barra-superior (salir)="logout()" /> }` al principio de su `.content` y su línea en `ATAJOS_POR_PANTALLA`. Las pantallas públicas y las del Marketplace tienen su propia barra.
+`shared/barra-superior.ts` va arriba del contenido en las pantallas con sesión (escritorio; en el móvil no): atajos de la pantalla actual según los permisos y los módulos activos (`ATAJOS_POR_PANTALLA`, por prefijo de ruta), «Mi panel», el nombre y «Cerrar sesión». El respaldo de sus textos está en `shared/barra-superior.textos.ts`. Para añadir una pantalla nueva, pon `@if (!viewport.mobile()) { <app-barra-superior (salir)="logout()" /> }` al principio de su `.content` y su línea en `ATAJOS_POR_PANTALLA`. Las pantallas públicas y las del Marketplace tienen su propia barra.
 
 ### Piezas de `core/` que conviene conocer
 
 | Fichero | Qué hace |
 |---|---|
-| `core/auth/auth.service.ts` | Usuario en sesión, módulos activos del servidor y `hasPermission()`. También los atajos `canUseMail()`, `canUseReparto()`, `canUsePedidos()` y `homeUrl()` (a qué pantalla va cada rol al entrar) |
+| `core/auth/auth.service.ts` | Usuario en sesión, módulos activos del servidor y `hasPermission()`. También los atajos `canUseMail()`, `canUseReparto()`, `canUsePedidos()` y `homeUrl()` (al entrar, todos van a «Mi panel» salvo que tengan que cambiar la contraseña) |
 | `core/auth/auth.guard.ts` | `authGuard` (pide sesión) y `permissionGuard('permiso' \| ['p1','p2'])` (basta con tener uno) |
 | `core/auth/auth.interceptor.ts` | Envía la cookie de sesión. Con un 401 lleva al login; con un 409 por contraseña inicial, a cambiarla |
 | `core/auth/app-modules.ts` | Catálogo de opciones del menú: permiso necesario, módulo del backend y ruta |
@@ -187,26 +196,29 @@ frontend/
 | `/proveedores` | Proveedores (los «distribuidores» del dropshipping), en la misma pantalla (`terceros.proveedores_*`) | `terceros.proveedores_ver` | RF-112, RF-114, PI-97, PI-98 |
 | `/solicitudes` | Solicitudes de colaboración: correo de remitentes no registrados y peticiones de alta; responder, aceptar (empresa cliente, proveedor o punto de recogida) y rechazar con motivo (`terceros.solicitudes_resolver`) | `terceros.solicitudes_ver` | RF-98, RN-13, RN-16, PI-89 |
 | `/correo` | Correo interno y contador de no leídos | Permisos de correo | HU-08, RF-100, RNF-12 |
-| `/reparto` | Mi reparto (repartidor) | `reparto.mis_rutas_ver` | Vista repartidor, PI-49, PI-51, PI-52 |
-| `/reparto/escanear` | Escanear bultos con lector, a mano o con la cámara; ficha del bulto y entrega con documento y firma | `reparto.mis_entregas_registrar` | RF-21, RF-25, RF-49, PI-50, PI-53; DNI y firma **[PROVISIONAL, PI-112]** |
+| `/reparto` | Mi reparto (repartidor). Con el servidor real usa `/reparto/mis-rutas`, `/reparto/rutas/{id}/iniciar` y `cerrar` y `/reparto/paradas/{id}/intentos` con la prueba de entrega (ADR-0023, RN-02). DNI y firma **[PROVISIONAL · PI-112]**; si recibe otra persona se apunta cómo consta la autorización, y el aviso al destinatario solo está en el simulado **[PROVISIONAL · PI-51]** | `reparto.mis_rutas_ver` | Vista repartidor, PI-49, PI-51, PI-52 |
+| `/reparto/escanear` | Escanear bultos con lector, a mano o con la cámara; ficha del bulto y entrega con documento y firma. Con el servidor real usa `/reparto/mi-ruta` y `/reparto/lecturas` | `reparto.mis_entregas_registrar` | RF-21, RF-25, RF-49, PI-50, PI-53; DNI y firma **[PROVISIONAL, PI-112]** |
 | `/pedidos` | Listado: gestión (todos) o cliente (los suyos) | `pedidos.pedidos_ver` o `pedidos.mis_pedidos_ver` | HU-10, HU-12, RF-26, RF-70 |
 | `/pedidos/:id` | Detalle con estados, importes y acciones | Igual que el listado | HU-11, RF-18 |
 | `/pedidos/nuevo` | Alta de pedido comercial | `pedidos.pedidos_crear` | HU-09, RF-18, RN-22 |
 | `/marketplace`, `/marketplace/articulo/:id`, `/marketplace/carrito` | Escaparate del Marketplace, ficha del artículo y carrito (en el navegador) | Público, sin cuenta | RF-142, HU-18, RL2 §3; **[PROPUESTA · RL2]** |
-| `/marketplace/confirmar` | Confirmar la compra (pago ficticio; crea pedido y orden de envío). Lo comprado se ve en «Mis pedidos» (`/pedidos`, con «Seguir el envío» en cada uno); `/mis-compras` redirige allí | `marketplace.comprar` | RF-143, RF-144, RF-26, HU-18, HU-20; **[PROPUESTA · RL2]** |
+| `/marketplace/confirmar` | Confirmar la compra (pago ficticio; crea pedido y orden de envío), a domicilio o en un punto de recogida (`punto_recogida`, RF-64). Lo comprado se ve en «Mis pedidos» (`/pedidos`, con «Seguir el envío» en cada uno); `/mis-compras` redirige allí | `marketplace.comprar` | RF-143, RF-144, RF-26, HU-18, HU-20; **[PROPUESTA · RL2]** |
 | `/logistica/ordenes`, `/logistica/ordenes/:id` | Bandeja de órdenes de envío con filtro por estado y búsqueda; ficha con historial y cambio de estado | `envios.ordenes_ver` (cambiar estado: `envios.ordenes_gestionar`) | RF-143, HU-17, PI-120, PI-122; **[PROPUESTA · RL2]** |
 | `/plantilla` | Plantilla en cuatro pestañas (`?pestana=empleados\|horarios\|ausencias\|calendario`): fichas de empleados con alta, modificación, baja, reactivación, eliminación y contratos y nóminas; horarios semanales con fecha de vigencia; ausencias (aprobar, rechazar, registrar, anular); calendario del mes sin el motivo de la ausencia | `rrhh.empleados_ver`, `rrhh.horarios_ver` o `rrhh.ausencias_ver` (cada pestaña con el suyo) | RF-04, RF-118, PI-101, PI-03; **[PROVISIONAL · PI-112]** |
 | `/flota` | Flota en cuatro pestañas (`?pestana=vehiculos\|mantenimiento\|asignaciones\|talleres`): vehículos con alta, modificación, baja, reactivación, eliminación e historial del taller; entradas en el taller con salida, próximas revisión e ITV y factura; asignaciones a repartidores (aviso si está ausente) y talleres | `flota.vehiculos_ver` (cada acción con su permiso) | PI-24 a PI-26, RF-36, RF-137, RN-01 |
 | `/mi-vehiculo` | La furgoneta que lleva ahora el repartidor y sus asignaciones en curso o previstas | `flota.mi_vehiculo_ver` | RF-36 |
 | `/almacen` | Almacén en cuatro pestañas (`?pestana=existencias\|movimientos\|alertas\|almacenes`): existencias con filtros combinables y panel lateral para registrar entradas, salidas, ajustes, devoluciones, recuentos y mermas (con ubicación opcional) y cambiar el mínimo del artículo; historial de movimientos (solo lectura); alertas de existencias bajas que se marcan como atendidas; almacenes con su dirección, baja y reactivación, y sus ubicaciones | `almacen.existencias_ver` (registrar: `almacen.movimientos_crear`; alertas y mínimo: `almacen.alertas_gestionar`; almacenes y ubicaciones: `almacen.ubicaciones_gestionar`) | RF-30, RF-31, RF-114, RF-117, PI-17, PI-18, PI-19, PI-22, PI-100 |
 | `/puntos` | Puntos de recogida con filtros (`?buscar=`); ficha con datos, condiciones, horario por turnos y cuenta del comercio; activar o desactivar, baja, reactivación y eliminación con confirmación. El alta sale de «Solicitudes» (RN-13) | `puntos.puntos_ver` (cada acción con su permiso) | RF-58, RF-17, RN-13, PI-43 a PI-47 |
-| `/mi-punto` | Lo que ve el comercio de su punto: estado, horario y condiciones, sin editar. Es su pantalla de inicio. Los paquetes llegarán con envíos | `puntos.mi_punto_gestionar` | P-14, RF-64 [PROVISIONAL] |
-| `/puntos-disponibles` | Pública, sin sesión: puntos de alta y activos por código postal o localidad, con horario. `<app-selector-punto>` sirve para elegir punto cuando `envios` lo admita | — | RF-63 [PROPUESTA] |
+| `/mi-punto` | Lo que ve el comercio de su punto: estado, horario y condiciones, sin editar, y sus paquetes (ocupación, «Ha llegado» por número o en la fila, entrega con nombre, DNI/NIE y firma, plazo de custodia vencido) | `puntos.mi_punto_gestionar` | P-14, RF-64, PI-45, PI-48; **[PROVISIONAL · PI-112]** |
+| `/puntos-disponibles` | Pública, sin sesión: puntos de alta y activos por código postal o localidad, con horario. `<app-selector-punto>` es también el que usa `/marketplace/confirmar` para recoger en un punto | — | RF-63 [PROPUESTA] |
 | `/facturacion` | Facturas con ficha (líneas, albaranes, cobros), PDF, cobro de lo pendiente, rectificativa y cierre de periodos vencidos; pestañas `?pestana=facturas\|albaranes\|cobros\|iva`. El cliente ve «Mis facturas» con PDF y pago de prueba | `facturacion.facturas_ver` o `facturacion.mis_facturas_ver` (cada acción con su permiso) | RF-07, RF-123, PI-66, PI-102 a PI-104 |
+| `/compras`, `/compras/nuevo`, `/compras/:id` | Compras a proveedores: listado con filtros, alta de borrador, ficha con enviar, confirmar, cancelar, reactivar y eliminar, registro de lo que llega con el albarán del proveedor y «Revisar pedidos sin existencias» (pedido automático) | `compras.pedidos_ver` (cada acción con su permiso) | HU-49, RF-113, RF-114, PI-16, PI-99; **[PROVISIONAL · PI-113, PI-120, D-01, D-02]** |
+| `/compras/facturas`, `/compras/facturas/:id` | Facturas de proveedor con filtros, alta con desglose de IVA (avisa si no cuadra con lo recibido), ficha con pagos y registro de pagos, e IVA soportado del trimestre | `compras.facturas_ver` (pagos: `compras.pagos_ver` y `compras.pagos_registrar`) | HU-49, PI-101; **[PROVISIONAL · PI-112]** |
 | `/mi-ficha` | Datos, horario y vacaciones del propio empleado; pedir vacaciones o un permiso y retirar la solicitud pendiente | `rrhh.mi_ficha_ver` (pedir: `rrhh.mis_ausencias_solicitar`) | RF-04, RF-118; **[PROVISIONAL · PI-112]** |
 | `/configuracion` | Configuración: parámetros del sistema agrupados por módulo, con el valor editable en la fila (control según el tipo; los decimales admiten coma) y la fecha del último cambio. Moneda e idioma salen bloqueados | `ident.parametros_gestionar` (solo el superadministrador) | §8.1 regla 7 (P-07), RNF-05, RF-106; **[PROVISIONAL · PI-113]** |
 | `/catalogo/impuestos` | Tipos de impuesto: lista con vigente, cerrado o futuro; alta, cambio de nombre o de fin de vigencia y «Cerrar hoy». El código y el porcentaje no cambian. En el menú solo para quien los gestiona | `catalogo.articulos_ver` (gestionar: `catalogo.impuestos_gestionar`) | PI-104, RF-126, HU-99, RN-22 |
-| `/documentos` | Gestión documental: carpetas por departamento, subir (también arrastrando) y descargar, versiones, vínculos, búsqueda y papelera (`?carpeta=<id>` abre una carpeta). Visor y editor sencillo dentro de la app (`features/docs/visor/`): imágenes, PDF, texto; Word por párrafos y Excel celda a celda, sin dependencias (ZIP con `CompressionStream`); guardar sube una versión nueva | `docs.documentos_ver`; los botones según `docs.documentos_*` y el departamento de la carpeta | RF-02, RF-102, RF-103, RF-106, RF-108, RN-24, P-16, PI-92, PI-93 |
+| `/documentos` | Gestión documental: carpetas con privilegios por usuario y rol (panel «Privilegios» de cada carpeta), subir (también arrastrando) y descargar, versiones, vínculos, búsqueda y papelera (`?carpeta=<id>` abre una carpeta). Las carpetas de las zonas de clientes llevan etiqueta y no se renombran ni van a la papelera; «Documentos del cliente» en la ficha del cliente abre la suya. Visor y editor sencillo dentro de la app (`features/docs/visor/`): imágenes, PDF, texto; Word por párrafos y Excel celda a celda, sin dependencias (ZIP con `CompressionStream`); guardar sube una versión nueva | `docs.documentos_ver`; los botones según el `nivel` (oculto, leer, escribir, gestionar) que manda el servidor con cada carpeta y documento, y eliminar además con `docs.documentos_eliminar` | RF-02, RF-149, RF-102, RF-103, RF-106, RF-108, RN-24, PI-92, PI-93, ADR-0024 |
+| `/mis-documentos` | «Mis documentos» del cliente: sube a la parte pública de su zona, ve solo lo que ha subido y lo cambia, sustituye o borra durante 30 minutos | `docs.mi_zona_usar` | RF-150, RN-28 |
 
 ---
 
@@ -248,13 +260,13 @@ frontend/
 - **Real contra el servidor:** también clientes y proveedores (módulo `terceros`), salvo en la demo mientras los pedidos sean simulados (ver `docs/INTEGRACION.md`).
 - **Contrato tomado del backend, pero simulado** porque el servidor arrancado aún no tiene el módulo: **pedidos**, junto con el catálogo de artículos.
 - **Real contra el servidor [PROPUESTA · RL2]:** Marketplace (módulo `marketplace`), bandeja de Logística y seguimiento público por número de pedido (módulo `envios`, `GET /api/v1/envios/seguimiento/{numero}`); en la demo se simulan con `core/mock/mock-marketplace.ts` y `core/mock/mock-envios.ts`. El mapa en directo y la autorización a otra persona siguen solo en el simulado.
-- **[PROPUESTA], simulado:** correo interno; reparto, escaneo de bultos y autorización a otra persona (PI-49, PI-51, PI-52, `/reparto/mi-ruta` y `/reparto/lecturas`).
+- **[PROPUESTA], simulado:** correo interno; aviso al destinatario y autorización a otra persona desde su seguimiento (PI-49, PI-51). Reparto y escaneo de bultos ya usan el servidor real (`/reparto/mi-ruta`, `/reparto/lecturas`).
   - El correo simulado tiene un buzón por cuenta, como el módulo `correo` del servidor: lo que se envía queda en «Enviados» del remitente y llega a «Recibidos» de cada destinatario. Solo Ernesto Cazzo empieza con correos de ejemplo. Vive en memoria: se pierde al cerrar la aplicación o recargar la página.
 - **PROVISIONAL:**
   - Los estados del pedido dependen de **PI-12**. El detalle todavía no muestra la fecha de cada cambio de estado.
   - En los módulos simulados (correo, reparto, pedidos…) los permisos salen de la matriz aprobada, no de lo concedido en el servidor: retirar uno de esos permisos no oculta la opción hasta que el módulo exista en el servidor.
   - Los datos de DNI y firma en la entrega tienen la **validación normativa pendiente** (PI-112); solo se guardan iniciales y el documento enmascarado.
-  - Documentos: la sesión dice qué permisos tiene el usuario pero no su ámbito, así que la pantalla deduce el departamento de sus roles (`features/docs/docs-permisos.ts`): administración y superadministración, todos; el jefe consulta todos y modifica el suyo; el resto, su departamento. Solo oculta botones: decide el servidor. Los documentos sensibles siguen la regla provisional del servidor (PI-112).
+  - Documentos: cada carpeta y documento llega con el `nivel` de privilegio de quien consulta (RF-149, ADR-0024) y `features/docs/docs-permisos.ts` decide con él qué botones enseñar (leer: ver; escribir: subir, cambiar, papelera; gestionar: carpetas y privilegios). Las carpetas principales solo las crea administración. El simulado (`core/mock/mock-docs.ts`) calcula el nivel con la misma regla que el servidor. Solo oculta botones: decide el servidor. Los documentos sensibles siguen la regla provisional del servidor (PI-112).
 - **Bloqueado o pendiente:** HU-13, HU-14 y HU-15; vincular el envío al pedido, hasta que exista el módulo `envios`; GPS real, porque ahora es simulación (RF-40, RF-48).
 
 Más detalle de la conexión con el backend: [`docs/INTEGRACION.md`](docs/INTEGRACION.md).

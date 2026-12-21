@@ -16,12 +16,14 @@
 //!              "pedido_codigo": "PED-2026-000007", "cliente_usuario_id": "15",
 //!              "recorrido": "desde_almacen", "estado": "en_reparto",
 //!              "estado_nombre": "En reparto", "anterior": "en_transito",
-//!              "plazo_entrega": "2026-12-18" } }
+//!              "plazo_entrega": "2026-12-18", "nota": null } }
 //! ```
 //!
 //! `tipo_orden` es `entrega` o `devolucion` (RN-07); una devolución usa el recorrido
 //! `devolucion`. `cliente_usuario_id` es el dato que dio el Marketplace al crear la orden para saber a quién
-//! avisar; Logística solo lo devuelve. Las notas internas de Logística no viajan.
+//! avisar; Logística solo lo devuelve. `nota` es la nota que Logística escribió con el cambio
+//! (por ejemplo, el detalle de una incidencia), o `null`: PI-122 (3ª reunión, 17 dic 2026) pide
+//! devolver cada cambio «con su fecha y su nota» (QA-33). La fecha es `momento`.
 
 use chrono::{DateTime, Utc};
 use nucleo::Resultado;
@@ -45,25 +47,33 @@ pub(crate) struct DatosAviso<'a> {
     pub orden_id: u64,
     pub orden_codigo: &'a str,
     pub tipo: TipoOrden,
-    pub pedido_id: u64,
+    /// Vacío en un envío directo (RF-145): no es del Marketplace y no se le avisa.
+    pub pedido_id: Option<u64>,
     pub pedido_codigo: &'a str,
     pub cliente_usuario_id: Option<u64>,
     pub recorrido: Recorrido,
     pub estado: EstadoOrden,
     pub anterior: Option<EstadoOrden>,
     pub plazo_entrega: chrono::NaiveDate,
+    /// Nota del cambio, si la hay (PI-122).
+    pub nota: Option<&'a str>,
 }
 
 /// Guarda un aviso pendiente de enviar, dentro de la transacción del cambio que lo provoca.
+/// Las órdenes sin pedido (envíos directos, RF-145) no son del Marketplace: no se le avisa y
+/// devuelve `None`; a su cliente lo avisa [`crate::directos`].
 pub(crate) async fn apuntar(
     conexion: &mut MySqlConnection,
     tipo: &str,
     d: &DatosAviso<'_>,
-) -> Resultado<u64> {
+) -> Resultado<Option<u64>> {
+    let Some(pedido_id) = d.pedido_id else {
+        return Ok(None);
+    };
     let contenido = json!({
         "orden_codigo": d.orden_codigo,
         "tipo_orden": d.tipo.como_texto(),
-        "pedido_id": d.pedido_id.to_string(),
+        "pedido_id": pedido_id.to_string(),
         "pedido_codigo": d.pedido_codigo,
         "cliente_usuario_id": d.cliente_usuario_id.map(|u| u.to_string()),
         "recorrido": d.recorrido.como_texto(),
@@ -71,8 +81,11 @@ pub(crate) async fn apuntar(
         "estado_nombre": d.estado.nombre(),
         "anterior": d.anterior.map(EstadoOrden::como_texto),
         "plazo_entrega": d.plazo_entrega.to_string(),
+        "nota": d.nota,
     });
-    repo::apuntar_aviso(conexion, tipo, d.orden_id, &contenido.to_string()).await
+    repo::apuntar_aviso(conexion, tipo, d.orden_id, &contenido.to_string())
+        .await
+        .map(Some)
 }
 
 /// Aviso pendiente de enviar, ya con el cuerpo que se manda.

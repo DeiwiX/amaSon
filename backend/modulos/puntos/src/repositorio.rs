@@ -7,11 +7,43 @@
 //!   ejemplo, se pide a `terceros::interfaz`).
 
 use chrono::{NaiveDate, NaiveTime};
-use nucleo::Resultado;
 use nucleo::importe::Importe;
+use nucleo::orden::{CampoOrden, Orden};
+use nucleo::{ErrorNucleo, Resultado};
+use sqlx::mysql::MySqlDatabaseError;
 use sqlx::{MySqlConnection, QueryBuilder};
 
 use crate::dominio::Turno;
+
+pub(crate) const ORDEN_PUNTOS: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "codigo",
+        columna: "codigo",
+    },
+    CampoOrden {
+        nombre: "nombre_comercio",
+        columna: "nombre_comercio",
+    },
+    CampoOrden {
+        nombre: "estado",
+        columna: "estado",
+    },
+    CampoOrden {
+        nombre: "capacidad_maxima",
+        columna: "capacidad_maxima",
+    },
+];
+
+pub(crate) const ORDEN_DISPONIBLES: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "nombre_comercio",
+        columna: "nombre_comercio",
+    },
+    CampoOrden {
+        nombre: "codigo",
+        columna: "codigo",
+    },
+];
 
 /// Punto de recogida guardado.
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -54,6 +86,19 @@ pub async fn punto_por_id(
     if bloquear {
         consulta.push(" FOR UPDATE");
     }
+    Ok(consulta
+        .build_query_as::<FilaPunto>()
+        .fetch_optional(conexion)
+        .await?)
+}
+
+/// Un punto por su código público (`PUN-000001`).
+pub async fn punto_por_codigo(
+    conexion: &mut MySqlConnection,
+    codigo: &str,
+) -> Resultado<Option<FilaPunto>> {
+    let mut consulta = QueryBuilder::new(SELECT_PUNTO);
+    consulta.push(" WHERE codigo = ").push_bind(codigo);
     Ok(consulta
         .build_query_as::<FilaPunto>()
         .fetch_optional(conexion)
@@ -105,6 +150,40 @@ pub async fn duplicado(
     })
 }
 
+/// Fallo al guardar un punto. El servicio traduce los duplicados al conflicto de cada campo.
+pub enum ErrorEscrituraPunto {
+    Duplicado(&'static str),
+    Otro(ErrorNucleo),
+}
+
+fn error_mysql(e: &sqlx::Error) -> Option<&MySqlDatabaseError> {
+    e.as_database_error()?
+        .try_downcast_ref::<MySqlDatabaseError>()
+}
+
+fn campo_de_duplicado(numero: u16, mensaje: &str) -> Option<&'static str> {
+    if numero != 1062 {
+        return None;
+    }
+    // El índice va entre comillas al final del mensaje y puede llevar el nombre de la tabla.
+    let (_, indice) = mensaje.strip_suffix('\'')?.rsplit_once('\'')?;
+    let indice = indice.rsplit('.').next()?;
+    match indice {
+        "uk_puntos_punto_documento_fiscal" => Some("documento_fiscal"),
+        "uk_puntos_punto_solicitud_id" => Some("solicitud_id"),
+        "uk_puntos_punto_usuario_id" => Some("usuario_id"),
+        _ => None,
+    }
+}
+
+fn error_al_escribir_punto(e: sqlx::Error) -> ErrorEscrituraPunto {
+    if let Some(campo) = error_mysql(&e).and_then(|e| campo_de_duplicado(e.number(), e.message())) {
+        ErrorEscrituraPunto::Duplicado(campo)
+    } else {
+        ErrorEscrituraPunto::Otro(e.into())
+    }
+}
+
 /// Datos de la ficha de un punto, ya comprobados.
 #[derive(Debug, Clone)]
 pub struct DatosPunto<'a> {
@@ -126,7 +205,7 @@ pub async fn crear_punto(
     solicitud_id: u64,
     usuario_id: Option<u64>,
     creado_por: u64,
-) -> Resultado<(u64, String)> {
+) -> Result<(u64, String), ErrorEscrituraPunto> {
     // El código sale del id, que no se conoce hasta insertar: se inserta con uno provisional
     // único y se fija en la misma transacción.
     let r = sqlx::query(
@@ -151,14 +230,16 @@ pub async fn crear_punto(
     .bind(datos.comision.moneda.codigo())
     .bind(creado_por)
     .execute(&mut *conexion)
-    .await?;
+    .await
+    .map_err(error_al_escribir_punto)?;
     let id = r.last_insert_id();
     let codigo = format!("PUN-{id:06}");
     sqlx::query("UPDATE puntos_punto SET codigo = ? WHERE id = ?")
         .bind(&codigo)
         .bind(id)
         .execute(conexion)
-        .await?;
+        .await
+        .map_err(|e| ErrorEscrituraPunto::Otro(e.into()))?;
     Ok((id, codigo))
 }
 
@@ -168,7 +249,7 @@ pub async fn modificar_punto(
     id: u64,
     datos: &DatosPunto<'_>,
     actualizado_por: u64,
-) -> Resultado<()> {
+) -> Result<(), ErrorEscrituraPunto> {
     sqlx::query(
         "UPDATE puntos_punto SET nombre_comercio = ?, documento_fiscal = ?, persona_contacto = ?, \
          email = ?, telefono = ?, capacidad_maxima = ?, dias_custodia = ?, comision_cent = ?, \
@@ -186,7 +267,8 @@ pub async fn modificar_punto(
     .bind(actualizado_por)
     .bind(id)
     .execute(conexion)
-    .await?;
+    .await
+    .map_err(error_al_escribir_punto)?;
     Ok(())
 }
 
@@ -239,7 +321,7 @@ pub async fn vincular_cuenta(
     id: u64,
     usuario_id: Option<u64>,
     actualizado_por: u64,
-) -> Resultado<()> {
+) -> Result<(), ErrorEscrituraPunto> {
     sqlx::query(
         "UPDATE puntos_punto SET usuario_id = ?, actualizado_en = UTC_TIMESTAMP(3), \
          actualizado_por = ? WHERE id = ?",
@@ -248,7 +330,8 @@ pub async fn vincular_cuenta(
     .bind(actualizado_por)
     .bind(id)
     .execute(conexion)
-    .await?;
+    .await
+    .map_err(error_al_escribir_punto)?;
     Ok(())
 }
 
@@ -257,7 +340,17 @@ pub async fn eliminar_punto(conexion: &mut MySqlConnection, id: u64) -> Resultad
     sqlx::query("DELETE FROM puntos_punto WHERE id = ?")
         .bind(id)
         .execute(conexion)
-        .await?;
+        .await
+        .map_err(|e| {
+            if error_mysql(&e).is_some_and(|e| e.number() == 1451) {
+                ErrorNucleo::Conflicto(
+                    "el punto tiene paquetes en su historial: no se puede eliminar, déjalo de baja"
+                        .into(),
+                )
+            } else {
+                e.into()
+            }
+        })?;
     Ok(())
 }
 
@@ -320,6 +413,7 @@ pub async fn sustituir_horarios(
 /// Filtros y página del listado de puntos, ya comprobados.
 #[derive(Debug, Clone)]
 pub struct FiltroPuntos<'a> {
+    pub orden: Orden,
     pub estado: Option<&'a str>,
     pub activo: Option<bool>,
     /// Texto contenido en el código, el nombre, el correo o el documento fiscal.
@@ -371,7 +465,9 @@ pub async fn listar_puntos(
     let mut consulta = QueryBuilder::new(SELECT_PUNTO);
     filtrar(&mut consulta, filtro);
     consulta
-        .push(" ORDER BY nombre_comercio, id LIMIT ")
+        .push(" ORDER BY ")
+        .push(filtro.orden.sql("nombre_comercio, id"))
+        .push(" LIMIT ")
         .push_bind(filtro.limite)
         .push(" OFFSET ")
         .push_bind(filtro.desplazamiento);
@@ -395,6 +491,42 @@ pub async fn puntos_disponibles(conexion: &mut MySqlConnection) -> Resultado<Vec
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn rn13_reconoce_los_indices_unicos_del_punto() {
+        for (mensaje, campo) in [
+            (
+                "Duplicate entry 'B77000024' for key 'uk_puntos_punto_documento_fiscal'",
+                "documento_fiscal",
+            ),
+            (
+                "Duplicate entry '42' for key 'uk_puntos_punto_solicitud_id'",
+                "solicitud_id",
+            ),
+            (
+                "Duplicate entry '13' for key 'puntos_punto.uk_puntos_punto_usuario_id'",
+                "usuario_id",
+            ),
+        ] {
+            assert_eq!(campo_de_duplicado(1062, mensaje), Some(campo));
+        }
+    }
+
+    #[test]
+    fn rn13_descarta_otros_indices_y_otros_errores() {
+        assert_eq!(
+            campo_de_duplicado(
+                1062,
+                "Duplicate entry 'uk_puntos_punto_usuario_id' for key 'uk_puntos_punto_codigo'",
+            ),
+            None
+        );
+        assert_eq!(
+            campo_de_duplicado(1451, "for key 'uk_puntos_punto_usuario_id'"),
+            None
+        );
+        assert_eq!(campo_de_duplicado(1062, "Duplicate entry '13'"), None);
+    }
 
     #[test]
     fn los_comodines_se_escapan() {

@@ -100,6 +100,16 @@ fn esquema_respuesta(operacion: &Value, status: StatusCode) -> Option<&Value> {
 }
 
 /// true si el 200 de la operación es un fichero (`application/octet-stream`).
+/// La API para empresas (RF-147) entra con `X-Api-Key`, no con sesión: se prueba de principio a
+/// fin en `envios_api_empresas_real.rs`.
+fn usa_clave_api(operacion: &Value) -> bool {
+    operacion["security"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .any(|s| s.get("clave_api").is_some())
+}
+
 fn es_binaria(operacion: &Value) -> bool {
     operacion["responses"]["200"]["content"]
         .get("application/octet-stream")
@@ -214,6 +224,9 @@ async fn la_api_cumple_su_contrato() {
         let Some(operacion) = operaciones.get("get") else {
             continue;
         };
+        if usa_clave_api(operacion) {
+            continue;
+        }
         // El canal WebSocket (`/eventos`, 101) no responde 200 a un GET normal: se prueba de
         // principio a fin en `eventos_real.rs`.
         if operacion["responses"].get("101").is_some() {
@@ -244,12 +257,16 @@ async fn la_api_cumple_su_contrato() {
             continue;
         }
         let r = e.pedir(Method::GET, &concreta, Some(&raiz), None).await;
-        // «Mi punto» de quien no es un comercio, y «Mi ficha», «Mi vehículo» y «Mis rutas» de
-        // quien no tiene ficha de empleado, no existen: 404 en formato de problema.
+        // «Mi punto» (y sus paquetes) de quien no es un comercio, y «Mi ficha», «Mi vehículo», «Mis rutas» y «Mi ruta» de
+        // quien no tiene ficha de empleado, y «Mi zona» de documentos de quien no tiene ficha de cliente,
+        // no existen: 404 en formato de problema.
         if (ruta.ends_with("/mi-punto")
+            || ruta.ends_with("/mi-punto/paquetes")
             || ruta.ends_with("/mi-ficha")
             || ruta.ends_with("/mi-vehiculo")
-            || ruta.ends_with("/mis-rutas"))
+            || ruta.ends_with("/mis-rutas")
+            || ruta.ends_with("/mi-ruta")
+            || ruta.ends_with("/mi-zona"))
             && r.status == StatusCode::NOT_FOUND
         {
             revisar_error(&contrato, &r, &format!("GET {ruta}"), &mut errores);
@@ -289,6 +306,9 @@ async fn la_api_cumple_su_contrato() {
         let Some(operacion) = operaciones.get("get") else {
             continue;
         };
+        if usa_clave_api(operacion) {
+            continue;
+        }
         let parametros: Vec<&str> = operacion["parameters"]
             .as_array()
             .into_iter()
@@ -325,12 +345,11 @@ async fn la_api_cumple_su_contrato() {
                 ));
             }
         }
-        // Fuera de rango: 422 con el campo. Mal formados (`-1`, `abc`): hoy dan 400 sin campo,
-        // que se acepta aquí y queda como defecto QA-06 en `qa_defectos_real.rs`.
+        // Los valores mal formados y fuera de rango devuelven 422 con el campo.
         for (consulta, campo) in [
-            ("tam=-1", ""),
-            ("tam=abc", ""),
-            ("pagina=-1", ""),
+            ("tam=-1", "tam"),
+            ("tam=abc", "tam"),
+            ("pagina=-1", "pagina"),
             ("tam=0", "tam"),
             ("tam=201", "tam"),
             ("pagina=0", "pagina"),
@@ -344,13 +363,6 @@ async fn la_api_cumple_su_contrato() {
                     None,
                 )
                 .await;
-            if campo.is_empty() {
-                if !r.status.is_client_error() {
-                    errores.push(format!("{que}: {} (se esperaba 4xx)", r.status));
-                }
-                revisar_error(&contrato, &r, &que, &mut errores);
-                continue;
-            }
             if r.status != StatusCode::UNPROCESSABLE_ENTITY {
                 errores.push(format!(
                     "{que}: {} (se esperaba 422) {}",
@@ -372,6 +384,9 @@ async fn la_api_cumple_su_contrato() {
         let Some(operacion) = operaciones.get("get") else {
             continue;
         };
+        if usa_clave_api(operacion) {
+            continue;
+        }
         let con_buscar = operacion["parameters"]
             .as_array()
             .into_iter()
@@ -441,6 +456,7 @@ async fn la_api_cumple_su_contrato() {
             || !operaciones
                 .as_object()
                 .is_some_and(|o| o.contains_key("get"))
+            || usa_clave_api(&operaciones["get"])
         {
             continue;
         }
@@ -468,34 +484,55 @@ async fn la_api_cumple_su_contrato() {
         }
     }
 
-    // --- 5. Otros errores habituales también son problemas RFC 9457 (el 405 sin cuerpo es el
-    //        defecto QA-07, en `qa_defectos_real.rs`).
-    for (metodo, ruta, token, cuerpo) in [
-        (Method::GET, "/api/v1/no-existe", None, None),
-        (Method::GET, "/api/v1/ident/usuarios", None, None),
+    // --- 5. Otros errores habituales también son problemas RFC 9457.
+    for (metodo, ruta, token, cuerpo, esperado) in [
+        (
+            Method::GET,
+            "/api/v1/no-existe",
+            None,
+            None,
+            StatusCode::NOT_FOUND,
+        ),
+        (
+            Method::GET,
+            "/api/v1/ident/usuarios",
+            None,
+            None,
+            StatusCode::UNAUTHORIZED,
+        ),
+        (
+            Method::PUT,
+            "/api/v1/ident/usuarios",
+            None,
+            None,
+            StatusCode::METHOD_NOT_ALLOWED,
+        ),
         (
             Method::GET,
             "/api/v1/ident/parametros",
             Some(t_ana.as_str()),
             None,
+            StatusCode::FORBIDDEN,
         ),
         (
             Method::POST,
             "/api/v1/terceros/clientes",
             Some(raiz.as_str()),
             Some(json!({})),
+            StatusCode::UNPROCESSABLE_ENTITY,
         ),
         (
             Method::POST,
             "/api/v1/terceros/clientes",
             Some(raiz.as_str()),
             Some(json!([1, 2])),
+            StatusCode::UNPROCESSABLE_ENTITY,
         ),
     ] {
         let que = format!("{metodo} {ruta}");
         let r = e.pedir(metodo, ruta, token, cuerpo).await;
-        if r.status.is_success() || r.status.is_server_error() {
-            errores.push(format!("{que}: {}", r.status));
+        if r.status != esperado {
+            errores.push(format!("{que}: {} (se esperaba {esperado})", r.status));
         }
         revisar_error(&contrato, &r, &que, &mut errores);
     }

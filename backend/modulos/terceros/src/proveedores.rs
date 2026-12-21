@@ -15,6 +15,7 @@ use chrono::NaiveDate;
 use ident::interfaz;
 use ident::permisos::Sujeto;
 use nucleo::auditoria::{self, Accion, Apunte};
+use nucleo::orden::Orden;
 use nucleo::{ErrorNucleo, Resultado};
 use serde_json::{Value, json};
 
@@ -60,6 +61,7 @@ pub struct CambiosProveedor<'a> {
 /// Filtros y página del listado de proveedores.
 #[derive(Debug, Clone)]
 pub struct FiltroListado<'a> {
+    pub orden: Option<&'a str>,
     pub estado: Option<EstadoFicha>,
     /// Texto contenido en la razón social, el correo, el código o el documento fiscal.
     pub buscar: Option<&'a str>,
@@ -72,6 +74,7 @@ pub struct FiltroListado<'a> {
 impl Default for FiltroListado<'_> {
     fn default() -> Self {
         Self {
+            orden: None,
             estado: None,
             buscar: None,
             pagina: 1,
@@ -163,6 +166,7 @@ impl ServicioTerceros {
         actor: &Sujeto,
         filtro: &FiltroListado<'_>,
     ) -> Resultado<Pagina<ResumenProveedor>> {
+        let orden = Orden::analizar(filtro.orden, repo::ORDEN_PROVEEDORES)?;
         validar_paginacion(filtro.pagina, filtro.tam)?;
         let buscar = filtro.buscar.map(str::trim).filter(|t| !t.is_empty());
         if buscar.is_some_and(|t| t.chars().count() > 100) {
@@ -186,6 +190,7 @@ impl ServicioTerceros {
         let (filas, total) = repo::listar_proveedores(
             &mut conexion,
             &FiltroProveedores {
+                orden,
                 estado: filtro.estado.map(EstadoFicha::como_texto),
                 buscar,
                 limite: filtro.tam,

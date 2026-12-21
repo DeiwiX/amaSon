@@ -1,4 +1,5 @@
-//! Seguimiento público de una orden por número de pedido (RF-26, PI-71, RF-144 [PROPUESTA · RL2]).
+//! Seguimiento público de una orden por número de pedido (RF-26, PI-71, RF-144 [PROPUESTA · RL2])
+//! o, en un envío directo, por su propio número (RF-145).
 //!
 //! No pide sesión: quien tiene el número de pedido ve el estado, el plazo, la localidad de
 //! destino y los pasos del historial. Para no abrir datos personales, **no** muestra el
@@ -11,7 +12,7 @@
 use chrono::{DateTime, NaiveDate, Utc};
 use nucleo::{ErrorNucleo, Resultado};
 
-use crate::dominio::{self, EstadoOrden, Origen, Recorrido};
+use crate::dominio::{self, EstadoOrden, Origen, Recorrido, TipoOrden};
 use crate::interfaz::estado_de_texto;
 use crate::repositorio as repo;
 use crate::servicio::ServicioEnvios;
@@ -21,6 +22,16 @@ use crate::servicio::ServicioEnvios;
 pub struct PasoPublico {
     pub estado: EstadoOrden,
     pub momento: DateTime<Utc>,
+}
+
+/// Punto de recogida al que va el pedido: los mismos datos públicos de RF-63.
+#[derive(Debug, Clone)]
+pub struct PuntoDelSeguimiento {
+    pub codigo: String,
+    pub nombre_comercio: String,
+    pub linea1: String,
+    pub codigo_postal: String,
+    pub localidad: String,
 }
 
 /// Lo que ve cualquiera con el número de pedido.
@@ -34,6 +45,10 @@ pub struct SeguimientoPublico {
     pub codigo_postal: String,
     pub localidad: String,
     pub plazo_entrega: NaiveDate,
+    /// Si se recoge en un punto (RF-64): cuál.
+    pub punto_recogida: Option<PuntoDelSeguimiento>,
+    /// Si ya espera en el punto: hasta cuándo se puede recoger (PI-45).
+    pub recoger_antes_de: Option<DateTime<Utc>>,
     pub eventos: Vec<PasoPublico>,
 }
 
@@ -47,9 +62,14 @@ impl ServicioEnvios {
             return Err(no_encontrado());
         }
         let mut conexion = self.pool.acquire().await?;
-        let fila = repo::ultima_orden_por_numero_pedido(&mut conexion, &numero, "entrega")
-            .await?
-            .ok_or_else(no_encontrado)?;
+        // El número de un pedido o, en un envío directo (RF-145), el número del propio envío.
+        let fila =
+            match repo::ultima_orden_por_numero_pedido(&mut conexion, &numero, "entrega").await? {
+                Some(f) => f,
+                None => repo::ultima_orden_por_numero_pedido(&mut conexion, &numero, "directo")
+                    .await?
+                    .ok_or_else(no_encontrado)?,
+            };
         let eventos = repo::eventos_de_orden(&mut conexion, fila.id)
             .await?
             .into_iter()
@@ -62,9 +82,34 @@ impl ServicioEnvios {
             .collect::<Resultado<Vec<_>>>()?;
         let origen = Origen::desde_texto(&fila.origen)
             .ok_or_else(|| ErrorNucleo::Interno(format!("origen desconocido: {}", fila.origen)))?;
+        let estado = estado_de_texto(&fila.estado)?;
+        let mut punto_recogida = None;
+        let mut recoger_antes_de = None;
+        if let Some(punto_id) = fila.punto_destino_id
+            && let Some(p) = puntos::interfaz::punto_por_id(&mut conexion, punto_id).await?
+        {
+            if estado == EstadoOrden::EnPunto {
+                recoger_antes_de = repo::llegada_a_punto(&mut conexion, fila.id)
+                    .await?
+                    .map(|l| dominio::vence_custodia(l, p.dias_custodia));
+            }
+            punto_recogida = Some(PuntoDelSeguimiento {
+                codigo: p.codigo,
+                nombre_comercio: p.nombre_comercio,
+                linea1: p.direccion.linea1,
+                codigo_postal: p.direccion.codigo_postal,
+                localidad: p.direccion.localidad,
+            });
+        }
         Ok(SeguimientoPublico {
-            estado: estado_de_texto(&fila.estado)?,
-            recorrido: Recorrido::de_origen(origen),
+            estado,
+            punto_recogida,
+            recoger_antes_de,
+            recorrido: Recorrido::de_tipo(
+                TipoOrden::desde_texto(&fila.tipo).unwrap_or(TipoOrden::Entrega),
+                origen,
+                fila.punto_destino_id.is_some(),
+            ),
             numero_pedido: fila.pedido_codigo,
             orden_codigo: fila.codigo,
             codigo_postal: fila.codigo_postal,

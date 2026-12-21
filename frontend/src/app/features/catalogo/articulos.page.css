@@ -1,0 +1,6 @@
+/* Foto del artículo en el listado del catálogo [PROPUESTA · RF-142]. */
+.foto-celda { display: flex; align-items: center; gap: 10px; }
+.mini { width: 48px; height: 48px; flex: none; border-radius: 8px; background: var(--grey-soft); color: var(--navy-2); }
+.foto-acciones { display: flex; flex-wrap: wrap; gap: 6px; }
+.subir { cursor: pointer; position: relative; }
+.subir input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }

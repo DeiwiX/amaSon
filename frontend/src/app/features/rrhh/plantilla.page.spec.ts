@@ -9,6 +9,8 @@ import { MockBackend } from '../../core/mock/mock-backend';
 import { MOCK_PASSWORD } from '../../core/mock/mock-data';
 import { MiFichaPage } from './mi-ficha.page';
 import { PlantillaPage, editorDe, filasCalendario, turnosDe } from './plantilla.page';
+import { IdentApi } from '../../core/auth/app-modules';
+import { RrhhApi, rellenarDesdeCuenta, separarNombre } from './rrhh.api';
 import { resumenHorario } from './rrhh.textos';
 
 /** QA · Plantilla y Mi ficha (RF-04, RF-118, PI-101). [PROVISIONAL · PI-112] Datos ficticios. */
@@ -61,7 +63,7 @@ describe('PlantillaPage y MiFichaPage (QA)', () => {
     const el = await abrir('/plantilla', 'ernesto.cazzo@amason.es');
     const pestanas = [...el.querySelectorAll('.tab-btn')].map((b) => b.textContent?.trim());
     expect(pestanas).toEqual(['Empleados', 'Horarios', 'Ausencias', 'Calendario']);
-    expect(el.querySelectorAll('tbody tr').length).toBe(12);
+    expect(el.querySelectorAll('tbody tr').length).toBe(13);
     expect(el.querySelector('tbody')?.textContent).toContain('EMP-000003');
   });
 
@@ -94,7 +96,7 @@ describe('PlantillaPage y MiFichaPage (QA)', () => {
     escribir(el, 'ef-permiso', 'B');
     boton(el, 'Crear la ficha').click();
     await estable();
-    expect(el.querySelector('.notice')?.textContent).toContain('EMP-000014');
+    expect(el.querySelector('.notice')?.textContent).toContain('EMP-000015');
   });
 
   it('aprueba una solicitud pendiente', async () => {
@@ -127,6 +129,64 @@ describe('PlantillaPage y MiFichaPage (QA)', () => {
     await estable();
     expect(el.querySelector('.notice')?.textContent).toContain('Solicitud enviada');
     expect(el.querySelectorAll('tbody tr').length).toBe(antes + 1);
+  });
+
+  it('el superadministrador abre la ficha de un usuario por enlace y la edita (RF-04)', async () => {
+    const el = await abrir('/plantilla?ficha=3', 'irene.vidal@amason.es');
+    const panel = el.querySelector('app-empleado-ficha')!;
+    expect(panel.textContent).toContain('Sergio Pardo Lozano');
+    expect(panel.textContent).toContain('Sergio Pardo Lozano (sergio.pardo@amason.es)');
+    boton(el, 'Modificar').click();
+    await estable();
+    expect(el.querySelector<HTMLSelectElement>('#ef-cuenta')!.value).toBe('4');
+    escribir(el, 'ef-puesto', 'Jefe de ruta');
+    boton(el, 'Guardar cambios').click();
+    await estable();
+    expect(el.querySelector('.notice')?.textContent).toContain('Ficha guardada');
+    expect(el.querySelector('app-empleado-ficha')?.textContent).toContain('Jefe de ruta');
+  });
+
+  it('el alta abierta con una cuenta sale rellena con sus datos y queda enlazada', async () => {
+    await firstValueFrom(TestBed.inject(AuthService).login({ email: 'irene.vidal@amason.es', password: MOCK_PASSWORD }));
+    const r = await firstValueFrom(TestBed.inject(IdentApi).createUser({
+      correo: 'marta.nueva@amason.es', nombre_visible: 'Marta Nueva Sanz', tipo: 'interno', rol: 'CONTABILIDAD', departamento: 'CONT', contrasena_inicial: 'clave-inicial-1',
+    }));
+    const el = await abrir(`/plantilla?ficha=nuevo&cuenta=${r.id}`, 'irene.vidal@amason.es');
+    const valor = (id: string) => el.querySelector<HTMLInputElement | HTMLSelectElement>(`#${id}`)!.value;
+    expect(valor('ef-nombre')).toBe('Marta');
+    expect(valor('ef-apellidos')).toBe('Nueva Sanz');
+    expect(valor('ef-email')).toBe('marta.nueva@amason.es');
+    expect(valor('ef-dep')).toBe('CONT');
+    expect(valor('ef-cuenta')).toBe(r.id);
+    for (const [id, v] of [['ef-doc', 'X1234567L'], ['ef-tel', '600333444'], ['ef-l1', 'Calle Demo 2'], ['ef-cp', '29001'], ['ef-loc', 'Málaga'], ['ef-prov', 'Málaga']]) escribir(el, id, v);
+    boton(el, 'Crear la ficha').click();
+    await estable();
+    expect(el.querySelector('.notice')?.textContent).toContain('Ficha creada');
+    const fichas = await firstValueFrom(TestBed.inject(RrhhApi).empleados({ usuario_id: r.id }));
+    expect(fichas.datos[0]?.nombre).toBe('Marta');
+  });
+
+  it('«Mi ficha» lleva al superadministrador a editar la suya en Plantilla', async () => {
+    const el = await abrir('/mi-ficha', 'irene.vidal@amason.es');
+    expect(el.querySelector<HTMLAnchorElement>('#mf-editar')!.getAttribute('href')).toContain('ficha=14');
+  });
+
+  it('el repartidor no edita su ficha: se lo pide a administración', async () => {
+    const el = await abrir('/mi-ficha', 'sergio.pardo@amason.es');
+    expect(el.querySelector('#mf-editar')).toBeNull();
+    expect(el.textContent).toContain('pide a administración');
+  });
+
+  it('separa nombre y apellidos y rellena la ficha sin pisar lo escrito', () => {
+    expect(separarNombre('  Lucía  Moreno Prieto ')).toEqual({ nombre: 'Lucía', apellidos: 'Moreno Prieto' });
+    expect(separarNombre('Lucía')).toEqual({ nombre: 'Lucía', apellidos: '' });
+    const base = {
+      nombre: '', apellidos: 'Ya Escritos', documento_identidad: '', email_corporativo: '', telefono: '',
+      direccion: { linea1: '', codigo_postal: '', localidad: '', provincia: '' }, departamento: 'ADM', sector: '', puesto: '',
+      es_repartidor: false, permiso_conducir: '', usuario_id: '',
+    };
+    const d = rellenarDesdeCuenta(base, { id: '9', nombre: 'Ana Torres Gil', correo: 'ana@amason.es', departamento: 'LOG' });
+    expect(d).toEqual(expect.objectContaining({ nombre: 'Ana', apellidos: 'Ya Escritos', email_corporativo: 'ana@amason.es', departamento: 'LOG', usuario_id: '9' }));
   });
 
   it('convierte turnos al editor y al resumen', () => {

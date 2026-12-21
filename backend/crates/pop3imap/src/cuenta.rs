@@ -49,7 +49,7 @@ impl Cuenta {
             agente: Some(agente),
         };
         let sesion = match ident
-            .iniciar_sesion(usuario, clave, origen, Utc::now())
+            .iniciar_sesion_protocolo(usuario, clave, origen, Utc::now())
             .await
         {
             Ok(s) => s,

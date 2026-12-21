@@ -26,6 +26,7 @@ use crate::{CODIGO, permiso};
 /// Filtros y página de la consulta. Lo que va a `None` no filtra.
 #[derive(Debug, Clone)]
 pub struct FiltroConsulta<'a> {
+    pub orden: Option<&'a str>,
     /// Desde este instante, incluido.
     pub desde: Option<DateTime<Utc>>,
     /// Hasta este instante, excluido.
@@ -49,6 +50,7 @@ pub struct FiltroConsulta<'a> {
 impl Default for FiltroConsulta<'_> {
     fn default() -> Self {
         Self {
+            orden: None,
             desde: None,
             hasta: None,
             usuario_id: None,
@@ -109,6 +111,7 @@ impl ServicioIdent {
         actor: &Sujeto,
         filtro: &FiltroConsulta<'_>,
     ) -> Resultado<Pagina<ApunteAuditoria>> {
+        let orden = auditoria::orden_listado(filtro.orden)?;
         validar_paginacion(filtro.pagina, filtro.tam)?;
         if let (Some(desde), Some(hasta)) = (filtro.desde, filtro.hasta)
             && hasta <= desde
@@ -190,6 +193,7 @@ impl ServicioIdent {
         let (filas, total) = auditoria::consultar(
             &mut tx,
             &FiltroAuditoria {
+                orden,
                 desde: filtro.desde,
                 hasta: filtro.hasta,
                 usuario_id: filtro.usuario_id,

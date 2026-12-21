@@ -2,19 +2,21 @@
 
 use std::path::PathBuf;
 
-use axum::extract::{DefaultBodyLimit, Query, State};
-use axum::http::StatusCode;
-use axum::response::IntoResponse;
+use axum::extract::{DefaultBodyLimit, State};
+use axum::http::{HeaderValue, Method, StatusCode, Uri, header};
+use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
 use nucleo::ErrorNucleo;
 use serde::{Deserialize, Serialize};
 use tower_http::request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer};
+use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::trace::TraceLayer;
 use utoipa::{IntoParams, ToSchema};
 
-use crate::error::ErrorApi;
+use crate::error::{ErrorApi, problema};
 use crate::estado::{EstadoApp, InfoModulo};
+use crate::ident::Consulta;
 use crate::limite::LimitesPeticiones;
 
 /// Versión del servidor (la del workspace).
@@ -38,7 +40,8 @@ pub fn router_con_limites(estado: EstadoApp, limites: LimitesPeticiones) -> Rout
 
 /// Como [`router_con_limites`] y, si se indica el directorio de actualizaciones, con las rutas
 /// `/api/v1/app/escritorio` que reparten la versión nueva de la aplicación de escritorio
-/// conectada (ADR-0019) [PROVISIONAL · PI-72]. Es el que monta el servidor.
+/// conectada (ADR-0019) y con la web publicada en su carpeta `web/` fuera de `/api` (ADR-0026)
+/// [PROVISIONAL · PI-72]. Es el que monta el servidor.
 pub fn router_completo(
     estado: EstadoApp,
     limites: LimitesPeticiones,
@@ -48,24 +51,29 @@ pub fn router_completo(
         .route("/salud", get(salud))
         .route("/modulos", get(modulos))
         .route("/eventos", get(crate::eventos::abrir_canal));
-    if let Some(directorio) = directorio_actualizaciones {
+    if let Some(directorio) = directorio_actualizaciones.clone() {
         v1 = v1.nest("/app", crate::actualizaciones::rutas(directorio));
     }
     // Textos e imágenes de la aplicación (RF-139): tablas del núcleo, siempre presentes. Su
     // gestión necesita sesión y permisos, así que solo existe con `ident` activo.
     v1 = v1.nest(
         "/contenidos",
-        crate::contenidos::rutas(estado.modulo_activo(::ident::CODIGO)),
+        crate::contenidos::rutas(estado.modulo_activo(::ident::CODIGO), &limites),
     );
     // Las rutas de cada módulo solo existen si el módulo está activo (ADR-0005).
     if estado.modulo_activo(::ident::CODIGO) {
         v1 = v1.nest("/ident", crate::ident::rutas(&limites));
     }
     if estado.modulo_activo(::docs::CODIGO) {
-        v1 = v1.nest("/docs", crate::docs::rutas());
+        let mut docs = crate::docs::rutas();
+        // La zona de documentos de cada cliente necesita su ficha, que es de terceros (RF-150).
+        if estado.modulo_activo(::terceros::CODIGO) {
+            docs = docs.merge(crate::docs_zonas::rutas());
+        }
+        v1 = v1.nest("/docs", docs);
     }
     if estado.modulo_activo(::terceros::CODIGO) {
-        v1 = v1.nest("/terceros", crate::terceros::rutas());
+        v1 = v1.nest("/terceros", crate::terceros::rutas(&limites));
     }
     if estado.modulo_activo(::puntos::CODIGO) {
         v1 = v1.nest("/puntos", crate::puntos::rutas());
@@ -97,11 +105,14 @@ pub fn router_completo(
     if estado.modulo_activo(::almacen::CODIGO) {
         v1 = v1.nest("/almacen", crate::almacen::rutas());
     }
+    if estado.modulo_activo(::compras::CODIGO) {
+        v1 = v1.nest("/compras", crate::compras::rutas());
+    }
     if estado.modulo_activo(::envios::CODIGO) {
         v1 = v1.nest("/envios", crate::envios::rutas(&limites));
     }
     if estado.modulo_activo(::marketplace::CODIGO) {
-        v1 = v1.nest("/marketplace", crate::marketplace::rutas());
+        v1 = v1.nest("/marketplace", crate::marketplace::rutas(&limites));
     }
 
     // Las lecturas denegadas (403) quedan en la auditoría (PI-94), sea cual sea el módulo.
@@ -110,14 +121,41 @@ pub fn router_completo(
         crate::denegados::apuntar_lecturas_denegadas,
     ));
 
-    Router::new()
+    // Fuera de /api, la web que se publica junto al instalador de escritorio (ADR-0026)
+    // [PROVISIONAL · PI-72]. Sin directorio de actualizaciones, todo lo demás es 404.
+    let raiz = Router::new()
         .nest("/api/v1", v1)
-        .fallback(no_encontrado)
-        .layer(DefaultBodyLimit::max(LIMITE_CUERPO))
-        .layer(PropagateRequestIdLayer::x_request_id())
-        .layer(TraceLayer::new_for_http())
-        .layer(SetRequestIdLayer::x_request_id(MakeRequestUuid))
-        .with_state(estado)
+        .method_not_allowed_fallback(metodo_no_permitido);
+    let raiz = match directorio_actualizaciones {
+        Some(directorio) => {
+            let web = std::sync::Arc::new(directorio.join(crate::web::CARPETA));
+            raiz.fallback(move |metodo: Method, uri: Uri| {
+                let web = web.clone();
+                async move { crate::web::servir(&web, &metodo, &uri).await }
+            })
+        }
+        None => raiz.fallback(no_encontrado),
+    };
+    con_cabeceras_de_seguridad(
+        raiz.layer(DefaultBodyLimit::max(LIMITE_CUERPO))
+            .layer(PropagateRequestIdLayer::x_request_id())
+            .layer(TraceLayer::new_for_http())
+            .layer(SetRequestIdLayer::x_request_id(MakeRequestUuid))
+            .with_state(estado),
+    )
+}
+
+/// Añade las cabeceras de seguridad, incluidas las respuestas directas de las capas del router.
+pub fn con_cabeceras_de_seguridad(router: Router) -> Router {
+    router
+        .layer(SetResponseHeaderLayer::if_not_present(
+            header::X_CONTENT_TYPE_OPTIONS,
+            HeaderValue::from_static("nosniff"),
+        ))
+        .layer(SetResponseHeaderLayer::if_not_present(
+            header::X_FRAME_OPTIONS,
+            HeaderValue::from_static("DENY"),
+        ))
 }
 
 /// Estado del servidor y de la base de datos.
@@ -148,12 +186,13 @@ pub struct ParametrosSalud {
     params(ParametrosSalud),
     responses(
         (status = 200, description = "Servidor y BD disponibles (o BD sin comprobar)", body = RespuestaSalud),
+        (status = 422, description = "Parámetros con formato no válido", body = crate::error::Problema),
         (status = 503, description = "La BD no responde", body = RespuestaSalud)
     )
 )]
 pub async fn salud(
     State(estado): State<EstadoApp>,
-    Query(parametros): Query<ParametrosSalud>,
+    Consulta(parametros): Consulta<ParametrosSalud>,
 ) -> impl IntoResponse {
     if parametros.bd.as_deref() == Some("no") {
         let cuerpo = RespuestaSalud {
@@ -193,4 +232,14 @@ pub async fn modulos(State(estado): State<EstadoApp>) -> Json<Vec<InfoModulo>> {
 /// Respuesta para rutas que no existen.
 async fn no_encontrado() -> ErrorApi {
     ErrorApi(ErrorNucleo::NoEncontrado("ruta".into()))
+}
+
+/// Respuesta para un método que no admite la ruta. Axum añade la cabecera Allow.
+async fn metodo_no_permitido() -> Response {
+    problema(
+        StatusCode::METHOD_NOT_ALLOWED,
+        "metodo_no_permitido",
+        "El método HTTP no está permitido en esta ruta",
+        None,
+    )
 }

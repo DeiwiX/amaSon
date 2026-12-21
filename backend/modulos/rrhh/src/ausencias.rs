@@ -15,6 +15,7 @@ use chrono::{NaiveDate, NaiveDateTime};
 use ident::interfaz;
 use ident::permisos::{Alcance, Sujeto};
 use nucleo::auditoria::{self, Accion, Apunte};
+use nucleo::orden::Orden;
 use nucleo::{ErrorNucleo, Resultado};
 use serde_json::json;
 
@@ -46,6 +47,7 @@ pub struct NuevaAusencia {
 /// Filtros y página del listado de ausencias.
 #[derive(Debug, Clone)]
 pub struct FiltroListado<'a> {
+    pub orden: Option<&'a str>,
     pub empleado_id: Option<u64>,
     /// Código del departamento.
     pub departamento: Option<&'a str>,
@@ -60,6 +62,7 @@ pub struct FiltroListado<'a> {
 impl Default for FiltroListado<'_> {
     fn default() -> Self {
         Self {
+            orden: None,
             empleado_id: None,
             departamento: None,
             estado: None,
@@ -172,6 +175,7 @@ impl ServicioRrhh {
         actor: &Sujeto,
         filtro: &FiltroListado<'_>,
     ) -> Resultado<Pagina<Ausencia>> {
+        let orden = Orden::analizar(filtro.orden, repo::ORDEN_AUSENCIAS)?;
         validar_paginacion(filtro.pagina, filtro.tam)?;
         if let (Some(d), Some(h)) = (filtro.desde, filtro.hasta)
             && h < d
@@ -201,6 +205,7 @@ impl ServicioRrhh {
         let (filas, total) = repo::listar_ausencias(
             &mut tx,
             &FiltroAusencias {
+                orden,
                 empleado_id: filtro.empleado_id,
                 departamentos: ids.as_deref(),
                 estado: filtro.estado.map(EstadoAusencia::como_texto),
@@ -361,6 +366,12 @@ impl ServicioRrhh {
                 "la petición ya está resuelta".into(),
             ));
         }
+        // Nadie aprueba ni rechaza sus propias peticiones: queda para otra persona (QA-61).
+        if fila.empleado_usuario_id == Some(actor.usuario_id) {
+            return Err(ErrorNucleo::Conflicto(
+                "no puedes resolver tus propias peticiones de ausencia".into(),
+            ));
+        }
         let nuevo = if aprobar {
             EstadoAusencia::Aprobada
         } else {
@@ -468,12 +479,17 @@ impl ServicioRrhh {
             )
             .await);
         }
-        let fila = repo::empleado_de_usuario(&mut tx, actor.usuario_id)
-            .await?
-            .filter(|f| f.estado == EstadoEmpleado::Alta.como_texto())
-            .ok_or_else(|| {
-                ErrorNucleo::NoEncontrado("ficha de empleado enlazada a tu cuenta".into())
-            })?;
+        // La ficha se bloquea, como en `registrar_ausencia`: dos peticiones a la vez del mismo
+        // empleado se comprueban una detrás de otra y no se solapan (QA-62).
+        let enlazada = repo::empleado_de_usuario(&mut tx, actor.usuario_id).await?;
+        let fila = match enlazada {
+            Some(f) => repo::empleado_por_id(&mut tx, f.id, true).await?,
+            None => None,
+        }
+        .filter(|f| f.estado == EstadoEmpleado::Alta.como_texto())
+        .ok_or_else(|| {
+            ErrorNucleo::NoEncontrado("ficha de empleado enlazada a tu cuenta".into())
+        })?;
         dominio::periodo_ausencia(desde, hasta)?;
         if desde < chrono::Utc::now().date_naive() {
             return Err(ErrorNucleo::validacion(

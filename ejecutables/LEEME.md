@@ -11,7 +11,7 @@ iOS (ADR-0019): lo que antes estaba en `conectados/` está ahora aquí.
 | Fichero | Qué es |
 |---|---|
 | `escritorio/amaSon-escritorio-instalador.exe` | Instalador de la aplicación Tauri 2 para Windows (por usuario, sin pedir administrador). **Se actualiza sola** desde el servidor. Necesita WebView2 (incluido en Windows 11) |
-| [`web/amaSon-web.exe`](web/amaSon-web.exe) | Sirve la web en `127.0.0.1:4300` y abre el navegador |
+| [`web/amaSon-web.exe`](web/amaSon-web.exe) | Sirve la web en `127.0.0.1:4300` y abre el navegador. Ya no hace falta: el servidor sirve la web (ver abajo) |
 | [`android/amaSon-android.apk`](android/amaSon-android.apk) | La misma aplicación para Android 8 o posterior, con firma de pruebas |
 
 - **El servidor va dentro del instalador de escritorio (ADR-0021).** En el equipo que hace de
@@ -36,31 +36,50 @@ iOS (ADR-0019): lo que antes estaba en `conectados/` está ahora aquí.
 - **Cómo se publica una versión nueva:** en el equipo del servidor, desde `frontend/`,
   `npm run ejecutables -- escritorio` (añade `-SoloPublicar` para no tocar esta carpeta). La deja
   en `backend/datos/actualizaciones/` y las apps la cogen la próxima vez que se abran.
-- Android y la web no se actualizan solos: tardan demasiado en compilarse. Se recompilan a mano.
+- Android y el `.exe` web no se actualizan solos: tardan demasiado en compilarse. Se recompilan a mano.
+
+## La web la sirve el servidor (ADR-0026)
+
+- Desde cualquier equipo de la red local, abre en el navegador `http://<servidor>:8080`: no hay
+  que instalar nada y es la misma versión que reparte el servidor a la app de escritorio.
+- Se publica a la vez que el instalador: `npm run ejecutables -- escritorio` (o `-- web`) deja la
+  web en `backend/datos/actualizaciones/web/`; `-SinPublicar` lo evita. Basta con recargar la
+  página para ver la versión nueva.
 
 ## Versión actual
 
 ### Escritorio
 
-Instalador compilado el 16 dic 2026 desde `75bb255` (main tras la PR 109), versión `0.1.183`. Es
-la misma versión que reparte el servidor; las siguientes llegan solas al abrir la aplicación.
-Sustituye al ejecutable suelto anterior (`amaSon-escritorio.exe`, sin actualizador), que se ha
-quitado.
+Instalador compilado el 17 dic 2026 desde `5ffec32` (main tras la PR 137: menú lateral con
+nombres en ventanas no maximizadas y Mi ficha/Mi vehículo con datos de ejemplo), versión
+`0.1.220`. Es la misma versión que reparte el servidor; las siguientes llegan solas al abrir la
+aplicación.
 
 | Fichero | Origen | Tamaño | SHA-256 |
 |---|---|---|---|
-| `escritorio/amaSon-escritorio-instalador.exe` | `75bb255` | 15,4 MB | `384ae45929317f242e4870eaf1230cd5de3b9d4bf9818d2c66d3aa3d8ebca339` |
+| `escritorio/amaSon-escritorio-instalador.exe` | `5ffec32` | 23,0 MB | `54242b0075bcbcd36331f5ec936548da58cf074f636b4e72a0720957fe10684c` |
 
-### Web y Android
+### Web
 
-Compilados el 16 dic 2026 desde `bddcd78` (main tras la PR 107: visor de documentos, flota y
-servidor en la red local). Llevan la dirección del equipo que los compila; si el servidor cambia de IP, se escribe a mano en la pantalla «Servidor».
-Para enseñar la compra, el servidor necesita los módulos `envios` y `marketplace` en
+Compilado el 17 dic 2026 desde `71b14a2` (main tras la PR 150: privilegios por carpeta en
+/documentos e inicio de sesión en ventana emergente sobre el carrito del Marketplace). Lleva la
+dirección del equipo que lo compila; si el servidor cambia de IP, se escribe a mano en la pantalla
+«Servidor». Para enseñar la compra, el servidor necesita los módulos `envios` y `marketplace` en
 `AMASON_MODULOS` y sus migraciones.
 
 | Fichero | Origen | Tamaño | SHA-256 |
 |---|---|---|---|
-| `web/amaSon-web.exe` | `bddcd78` | 15,1 MB | `79c3d85390738f954f11ff539b5e5479cea97f0d4cee69c18c45f273f9a7f603` |
+| `web/amaSon-web.exe` | `71b14a2` | 15,6 MB | `d06090927f3e650685307d6a367cd15a5c9c6a00a8f1ba4e470a0aff8e1c906e` |
+
+### Android
+
+Compilado el 16 dic 2026 desde `bddcd78` (main tras la PR 107: visor de documentos, flota y
+servidor en la red local). Lleva la dirección del equipo que lo compila; si el servidor cambia de
+IP, se escribe a mano en la pantalla «Servidor». Para enseñar la compra, el servidor necesita los
+módulos `envios` y `marketplace` en `AMASON_MODULOS` y sus migraciones.
+
+| Fichero | Origen | Tamaño | SHA-256 |
+|---|---|---|---|
 | `android/amaSon-android.apk` | `bddcd78` | 35,2 MB | `ea514b6877b6d09b198d667dee87443b8f2a4bbb87522a039a34bc1f5ad6b2a2` |
 
 ## Al actualizarlos a mano

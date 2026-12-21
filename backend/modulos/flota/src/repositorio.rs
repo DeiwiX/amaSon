@@ -11,7 +11,85 @@
 
 use chrono::{NaiveDate, NaiveDateTime};
 use nucleo::Resultado;
+use nucleo::orden::{CampoOrden, Orden};
 use sqlx::{MySqlConnection, QueryBuilder};
+
+pub(crate) const ORDEN_VEHICULOS: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "matricula",
+        columna: "v.matricula",
+    },
+    CampoOrden {
+        nombre: "marca",
+        columna: "v.marca",
+    },
+    CampoOrden {
+        nombre: "modelo",
+        columna: "v.modelo",
+    },
+    CampoOrden {
+        nombre: "estado",
+        columna: "estado",
+    },
+    CampoOrden {
+        nombre: "situacion",
+        columna: "situacion",
+    },
+    CampoOrden {
+        nombre: "kilometros",
+        columna: "v.kilometros",
+    },
+    CampoOrden {
+        nombre: "proxima_itv",
+        columna: "v.proxima_itv",
+    },
+    CampoOrden {
+        nombre: "proxima_revision",
+        columna: "v.proxima_revision",
+    },
+    CampoOrden {
+        nombre: "fecha_alta",
+        columna: "v.fecha_alta",
+    },
+];
+
+pub(crate) const ORDEN_MANTENIMIENTOS: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "entrada",
+        columna: "m.entrada",
+    },
+    CampoOrden {
+        nombre: "salida",
+        columna: "m.salida",
+    },
+    CampoOrden {
+        nombre: "tipo",
+        columna: "tipo",
+    },
+    CampoOrden {
+        nombre: "matricula",
+        columna: "v.matricula",
+    },
+    CampoOrden {
+        nombre: "kilometros",
+        columna: "m.kilometros",
+    },
+];
+
+pub(crate) const ORDEN_ASIGNACIONES: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "desde",
+        columna: "a.desde",
+    },
+    CampoOrden {
+        nombre: "hasta",
+        columna: "a.hasta",
+    },
+    CampoOrden {
+        nombre: "matricula",
+        columna: "v.matricula",
+    },
+];
 
 // ---------------------------------------------------------------------------------------------
 // Vehículos
@@ -74,6 +152,7 @@ pub struct DatosVehiculo<'a> {
 /// Filtros del listado de vehículos.
 #[derive(Debug, Clone, Default)]
 pub struct FiltroVehiculos<'a> {
+    pub orden: Orden,
     pub estado: Option<&'a str>,
     pub situacion: Option<&'a str>,
     pub buscar: Option<&'a str>,
@@ -157,7 +236,9 @@ pub async fn listar_vehiculos(
     let mut consulta = QueryBuilder::new(SELECT_VEHICULO);
     filtrar_vehiculos(&mut consulta, f);
     consulta
-        .push(" ORDER BY v.matricula LIMIT ")
+        .push(" ORDER BY ")
+        .push(f.orden.sql("v.matricula, v.id"))
+        .push(" LIMIT ")
         .push_bind(f.limite)
         .push(" OFFSET ")
         .push_bind(f.desplazamiento);
@@ -549,6 +630,7 @@ pub struct DatosMantenimiento<'a> {
 /// Filtros del listado de mantenimientos.
 #[derive(Debug, Clone, Default)]
 pub struct FiltroMantenimientos {
+    pub orden: Orden,
     pub vehiculo_id: Option<u64>,
     /// Solo los que siguen en el taller (sin salida).
     pub abiertos: bool,
@@ -579,7 +661,9 @@ pub async fn listar_mantenimientos(
     let mut consulta = QueryBuilder::new(SELECT_MANTENIMIENTO);
     filtrar_mantenimientos(&mut consulta, f);
     consulta
-        .push(" ORDER BY m.entrada DESC, m.id DESC LIMIT ")
+        .push(" ORDER BY ")
+        .push(f.orden.sql("m.entrada DESC, m.id DESC"))
+        .push(" LIMIT ")
         .push_bind(f.limite)
         .push(" OFFSET ")
         .push_bind(f.desplazamiento);
@@ -718,10 +802,15 @@ const SELECT_ASIGNACION: &str = "SELECT a.id, a.vehiculo_id, v.matricula, a.empl
 /// Filtros del listado de asignaciones.
 #[derive(Debug, Clone, Default)]
 pub struct FiltroAsignaciones {
+    pub orden: Orden,
     pub vehiculo_id: Option<u64>,
     pub empleado_id: Option<u64>,
     /// Solo las que no han terminado en `ahora` (vigentes o futuras).
     pub sin_terminar_en: Option<NaiveDateTime>,
+    /// Solo las que ya han empezado en `ahora` (con `sin_terminar_en`, la vigente; QA-43).
+    pub empezadas_en: Option<NaiveDateTime>,
+    /// De la más antigua a la más reciente, para que la vigente vaya antes que las futuras.
+    pub ascendente: bool,
     pub limite: u32,
     pub desplazamiento: u64,
 }
@@ -740,6 +829,9 @@ fn filtrar_asignaciones(consulta: &mut QueryBuilder<sqlx::MySql>, f: &FiltroAsig
             .push_bind(ahora)
             .push(")");
     }
+    if let Some(ahora) = f.empezadas_en {
+        consulta.push(" AND a.desde <= ").push_bind(ahora);
+    }
 }
 
 pub async fn listar_asignaciones(
@@ -755,7 +847,13 @@ pub async fn listar_asignaciones(
     let mut consulta = QueryBuilder::new(SELECT_ASIGNACION);
     filtrar_asignaciones(&mut consulta, f);
     consulta
-        .push(" ORDER BY a.desde DESC, a.id DESC LIMIT ")
+        .push(" ORDER BY ")
+        .push(f.orden.sql(if f.ascendente {
+            "a.desde, a.id"
+        } else {
+            "a.desde DESC, a.id DESC"
+        }))
+        .push(" LIMIT ")
         .push_bind(f.limite)
         .push(" OFFSET ")
         .push_bind(f.desplazamiento);

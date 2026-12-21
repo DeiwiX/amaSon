@@ -16,6 +16,7 @@ use docs::interfaz::FicheroAjeno;
 use ident::interfaz::{self, Trabajador};
 use ident::permisos::{MatrizPermisos, Sujeto};
 use nucleo::auditoria::{self, Accion, Apunte, ResultadoAccion};
+use nucleo::orden::Orden;
 use nucleo::{ErrorNucleo, Resultado};
 use serde_json::json;
 use sqlx::MySqlConnection;
@@ -141,6 +142,7 @@ pub struct TotalCarpeta {
 /// Filtros y página de una carpeta.
 #[derive(Debug, Clone)]
 pub struct FiltroCarpeta<'a> {
+    pub orden: Option<&'a str>,
     /// Buzón de departamento; `None` = el propio (RF-93).
     pub buzon: Option<u64>,
     pub carpeta: Carpeta,
@@ -156,6 +158,7 @@ pub struct FiltroCarpeta<'a> {
 impl Default for FiltroCarpeta<'_> {
     fn default() -> Self {
         Self {
+            orden: None,
             buzon: None,
             carpeta: Carpeta::Entrada,
             solo_no_leidos: false,
@@ -954,6 +957,16 @@ impl ServicioCorreo {
                 Recepcion::Spam
             });
         }
+        // Los clientes del portal no intervienen en el correo (RN-21): lo que escriben no abre
+        // una solicitud de colaboración; se descarta y queda en la auditoría (QA-52).
+        if !registrado && interfaz::es_cliente_del_portal(&mut tx, &remitente).await? {
+            descartar_externo(
+                tx,
+                json!({ "motivo": "cliente_del_portal", "email": remitente }),
+            )
+            .await?;
+            return Ok(Recepcion::Descartado);
+        }
         // Un remitente automático (no-reply@…) no puede contestar: no abre solicitud.
         if !registrado && filtro::remitente_automatico(&remitente) {
             descartar_externo(
@@ -1259,6 +1272,7 @@ impl ServicioCorreo {
         actor: &Sujeto,
         filtro: &FiltroCarpeta<'_>,
     ) -> Resultado<Pagina<Mensaje>> {
+        let orden = Orden::analizar(filtro.orden, repo::ORDEN_MENSAJES)?;
         validar_paginacion(filtro.pagina, filtro.tam)?;
         let buscar = filtro.buscar.map(str::trim).filter(|t| !t.is_empty());
         if buscar.is_some_and(|t| t.chars().count() > 100) {
@@ -1282,6 +1296,7 @@ impl ServicioCorreo {
         let (filas, total) = repo::listar_mensajes(
             &mut conexion,
             &FiltroMensajes {
+                orden,
                 buzon_id,
                 carpeta: filtro.carpeta.como_texto(),
                 solo_no_leidos: filtro.solo_no_leidos,
@@ -1467,8 +1482,27 @@ impl ServicioCorreo {
                 "el correo no está en la papelera".into()
             }));
         }
+        // Al restaurar, vuelve a la carpeta de la que salió si se sabe y le corresponde por su
+        // sentido (QA-51); si no, a entrada o enviados como antes.
+        let anterior = if a_papelera {
+            None
+        } else {
+            repo::carpeta_anterior(&mut tx, fila.id)
+                .await?
+                .as_deref()
+                .and_then(Carpeta::desde_texto)
+                .filter(|c| match c {
+                    Carpeta::Archivo => true,
+                    Carpeta::Enviados => fila.sentido == SALIENTE,
+                    Carpeta::Entrada | Carpeta::Spam => fila.sentido != SALIENTE,
+                    Carpeta::Borradores => es_borrador(&fila),
+                    Carpeta::Papelera => false,
+                })
+        };
         let destino = if a_papelera {
             Carpeta::Papelera
+        } else if let Some(c) = anterior {
+            c
         } else if es_borrador(&fila) {
             Carpeta::Borradores
         } else if fila.sentido == SALIENTE {

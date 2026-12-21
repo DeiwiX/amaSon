@@ -22,7 +22,9 @@
 //! **[PROVISIONAL]** Sin pasarela de pago, los cobros con tarjeta son ficticios (PI-112). El PDF no
 //! lleva aún los datos fiscales del emisor ni las menciones legales (PI-112). Las claves hacia
 //! envíos, cancelaciones, devoluciones e incidencias esperan a que `envios` cree esas tablas.
-//! Quedan para más adelante el envío de la factura por correo y el aviso de impago (PI-65).
+//! La factura de una compra del Marketplace sale por correo al cliente con el aviso de confirmación
+//! ([`interfaz::pdf_factura`], decisión del 17 dic 2026). Queda para más adelante el aviso de
+//! impago (PI-65).
 //!
 //! Los datos de facturación son del departamento de Contabilidad: con él se comprueba el ámbito
 //! de quien tiene un permiso «para su departamento» (matriz de permisos).
@@ -62,8 +64,10 @@ pub const CODIGO: &str = "facturacion";
 /// Migraciones del módulo (carpeta `migraciones/`).
 static MIGRACIONES: Migrator = sqlx::migrate!("./migraciones");
 
-/// Permisos que declara el módulo, con la forma `facturacion.dato_accion` (ADR-0011).
+/// Permisos que usa el módulo (ADR-0011).
 pub mod permiso {
+    pub use terceros::permiso::CLIENTES_CONDICIONES_MODIFICAR;
+
     pub const ALBARANES_VER: &str = "facturacion.albaranes_ver";
     pub const ALBARANES_GESTIONAR: &str = "facturacion.albaranes_gestionar";
     pub const FACTURAS_VER: &str = "facturacion.facturas_ver";
@@ -151,6 +155,7 @@ mod pruebas {
         let mut registro = RegistroModulos::new();
         registro.registrar(ident::ModuloIdent).expect("dependencia");
         registro.registrar(docs::ModuloDocs).expect("dependencia");
+        registro.registrar(notif::ModuloNotif).expect("dependencia");
         registro
             .registrar(terceros::ModuloTerceros)
             .expect("dependencia");
@@ -175,13 +180,13 @@ mod pruebas {
         let activos = registro
             .resolver(
                 &[
-                    "ident", "docs", "terceros", "puntos", "catalogo", "almacen", "pedidos",
-                    "envios", CODIGO,
+                    "ident", "docs", "notif", "terceros", "puntos", "catalogo", "almacen",
+                    "pedidos", "envios", CODIGO,
                 ]
                 .map(str::to_string),
             )
             .expect("dependencias y permisos bien formados");
-        assert_eq!(activos.len(), 9);
+        assert_eq!(activos.len(), 10);
         let declarados: Vec<&str> = ModuloFacturacion
             .descriptor()
             .permisos

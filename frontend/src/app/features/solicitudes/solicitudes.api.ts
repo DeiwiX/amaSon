@@ -43,6 +43,23 @@ export interface Solicitud {
   recibida_en: string;
   /** Conversación. En el listado va vacía. */
   mensajes: MensajeSolicitud[];
+  /** Solo en las solicitudes de alta como cliente (origen `alta`, tipo `cliente`; PI-68). En el listado no viene. */
+  alta_cliente?: DatosAltaCliente | null;
+}
+
+/** Lo que trae una solicitud de alta como cliente para comprobarlo antes de aceptarla. */
+export interface DatosAltaCliente {
+  tipo_cliente: 'particular' | 'empresa';
+  apellidos?: string | null;
+  documento_fiscal: string;
+  direccion: DireccionApi;
+}
+
+/** Ficha y cuenta creadas al aceptar el alta de un cliente. */
+export interface AltaAceptada {
+  ficha_id: string;
+  codigo: string;
+  usuario_id: string;
 }
 
 export interface FiltroSolicitudes {
@@ -111,6 +128,14 @@ export class SolicitudesApi {
    * (terceros.solicitudes_resolver); como punto de recogida, POST /puntos/puntos (puntos.puntos_crear).
    * Desde ese momento es un colaborador validado y se le puede escribir (RF-95, PI-114).
    */
+  /**
+   * POST …/aprobar-alta (terceros.solicitudes_resolver; PI-68): acepta una solicitud de alta como
+   * cliente con los datos que mandó; crea su ficha y su cuenta ya vinculadas. Se le avisa por correo.
+   */
+  aceptarAlta(id: string, motivo: string): Observable<AltaAceptada> {
+    return this.http.post<AltaAceptada>(this.url(`/${encodeURIComponent(id)}/aprobar-alta`), { motivo: motivo.trim() || null });
+  }
+
   aceptar(id: string, d: DatosAceptacion): Observable<Aceptada> {
     const direccion = {
       linea1: d.direccion.linea1.trim(), linea2: d.direccion.linea2?.trim() || null, codigo_postal: d.direccion.codigo_postal.trim(),

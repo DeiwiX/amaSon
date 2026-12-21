@@ -8,13 +8,16 @@
 //!   el proveedor directamente (dropshipping) no.
 //! - Si tras un movimiento las existencias quedan por debajo del umbral del artículo (o del
 //!   general, 50 por defecto; PI-100), se abre una alerta (RF-117), una sola mientras siga
-//!   abierta. **[PROVISIONAL]** El aviso a los departamentos llegará con `notif`.
+//!   abierta, y se avisa por `notif` a quien puede atenderla (QA-29). **[PROVISIONAL · PI-100]**
+//! - El filtro «con alerta» del listado son las existencias que están ahora bajo el umbral: una
+//!   alerta abierta de algo ya repuesto se ve en «Alertas», no aquí (QA-28).
 //! - Dos movimientos del mismo artículo y almacén a la vez se esperan (FOR UPDATE).
 
 use chrono::{DateTime, NaiveDate, Utc};
 use ident::interfaz;
 use ident::permisos::Sujeto;
 use nucleo::auditoria::Accion;
+use nucleo::orden::Orden;
 use nucleo::{ErrorNucleo, Resultado};
 use serde_json::json;
 use sqlx::MySqlConnection;
@@ -56,11 +59,12 @@ pub struct Existencia {
 /// Filtros y página del listado de existencias.
 #[derive(Debug, Clone)]
 pub struct FiltroListadoExistencias<'a> {
+    pub orden: Option<&'a str>,
     pub almacen_id: Option<u64>,
     pub articulo_id: Option<u64>,
     /// Texto contenido en el nombre, el código, el EAN o el fabricante del artículo.
     pub buscar: Option<&'a str>,
-    /// Solo las que tienen una alerta abierta (existencias bajas).
+    /// Solo las que están ahora bajo su umbral (stock bajo, RF-117), con o sin alerta abierta.
     pub con_alerta: bool,
     pub pagina: u32,
     pub tam: u32,
@@ -69,6 +73,7 @@ pub struct FiltroListadoExistencias<'a> {
 impl Default for FiltroListadoExistencias<'_> {
     fn default() -> Self {
         Self {
+            orden: None,
             almacen_id: None,
             articulo_id: None,
             buscar: None,
@@ -103,6 +108,7 @@ pub struct Movimiento {
 /// Filtros y página del listado de movimientos.
 #[derive(Debug, Clone)]
 pub struct FiltroListadoMovimientos {
+    pub orden: Option<String>,
     pub articulo_id: Option<u64>,
     pub almacen_id: Option<u64>,
     pub tipo: Option<TipoMovimiento>,
@@ -117,6 +123,7 @@ pub struct FiltroListadoMovimientos {
 impl Default for FiltroListadoMovimientos {
     fn default() -> Self {
         Self {
+            orden: None,
             articulo_id: None,
             almacen_id: None,
             tipo: None,
@@ -258,15 +265,57 @@ pub(crate) async fn evaluar_alerta(
     if existencia.alerta_id.is_some() || !dominio::bajo_minimo(existencia.cantidad, umbral) {
         return Ok(None);
     }
-    repo::abrir_alerta(
+    let alerta_id = repo::abrir_alerta(
         conexion,
         existencia.articulo_id,
         existencia.almacen_id,
         existencia.cantidad,
         usuario_id,
     )
-    .await
-    .map(Some)
+    .await?;
+    avisar_de_alerta(conexion, existencia, umbral, alerta_id, usuario_id).await?;
+    Ok(Some(alerta_id))
+}
+
+/// Evento de `notif` de una alerta de existencias bajas.
+pub const EVENTO_STOCK_BAJO: &str = "almacen.stock_bajo";
+
+/// Avisa al departamento de almacén (quien puede atender alertas) de una alerta recién abierta
+/// (RF-117, PI-100, QA-29). Solo al abrirla: mientras siga abierta no se repite.
+/// **[PROVISIONAL · PI-100]** Destinatarios: `almacen.alertas_gestionar` sobre ALM.
+async fn avisar_de_alerta(
+    conexion: &mut MySqlConnection,
+    existencia: &FilaExistencia,
+    umbral: u32,
+    alerta_id: u64,
+    usuario_id: Option<u64>,
+) -> Resultado<()> {
+    let articulo = ::catalogo::interfaz::articulos(conexion, &[existencia.articulo_id])
+        .await?
+        .into_iter()
+        .next();
+    let nombre = articulo
+        .map(|a| format!("{} {}", a.codigo, a.nombre))
+        .unwrap_or_else(|| format!("artículo {}", existencia.articulo_id));
+    let titulo = format!("Existencias bajas: {nombre}");
+    let cuerpo = format!(
+        "Quedan {} unidades y el mínimo es {umbral}. Atiende la alerta o pide al proveedor.",
+        existencia.cantidad
+    );
+    let mut aviso = notif::interfaz::NuevoAviso::new(EVENTO_STOCK_BAJO, &titulo)
+        .con_cuerpo(&cuerpo)
+        .sobre("almacen_alerta_stock", alerta_id);
+    if let Some(u) = usuario_id {
+        aviso = aviso.por(u);
+    }
+    notif::interfaz::avisar_a_quien_puede(
+        conexion,
+        permiso::ALERTAS_GESTIONAR,
+        Some(DEPARTAMENTO_ALMACEN),
+        &aviso,
+    )
+    .await?;
+    Ok(())
 }
 
 /// Códigos de los almacenes citados.
@@ -303,6 +352,7 @@ impl ServicioAlmacen {
         actor: &Sujeto,
         filtro: &FiltroListadoExistencias<'_>,
     ) -> Resultado<Pagina<Existencia>> {
+        let orden = Orden::analizar(filtro.orden, repo::ORDEN_EXISTENCIAS)?;
         validar_paginacion(filtro.pagina, filtro.tam)?;
         let buscar = texto_de_busqueda(filtro.buscar)?;
         let mut conexion = self.pool.acquire().await?;
@@ -325,18 +375,59 @@ impl ServicioAlmacen {
                 None => encontrados,
             });
         }
-        let (filas, total) = repo::listar_existencias(
-            &mut conexion,
-            &FiltroExistencias {
-                almacen_id: filtro.almacen_id,
-                articulos: articulos.as_deref(),
-                con_alerta: filtro.con_alerta,
-                limite: filtro.tam,
-                desplazamiento: u64::from(filtro.pagina - 1) * u64::from(filtro.tam),
-            },
-        )
-        .await?;
+        let desplazamiento = u64::from(filtro.pagina - 1) * u64::from(filtro.tam);
         let general = repo::umbral_general(&mut conexion).await?;
+        let (filas, total) = if filtro.con_alerta {
+            // Stock bajo (QA-28): las que están ahora bajo su umbral. El umbral sale del
+            // catálogo, así que se filtra aquí y se pagina después.
+            let (todas, _) = repo::listar_existencias(
+                &mut conexion,
+                &FiltroExistencias {
+                    orden: Orden::default(),
+                    almacen_id: filtro.almacen_id,
+                    articulos: articulos.as_deref(),
+                    limite: u32::MAX,
+                    desplazamiento: 0,
+                },
+            )
+            .await?;
+            let citados =
+                articulos_citados(&mut conexion, todas.iter().map(|f| f.articulo_id)).await?;
+            let mut bajas: Vec<FilaExistencia> = todas
+                .into_iter()
+                .filter(|f| {
+                    let minimo = citados
+                        .iter()
+                        .find(|a| a.id == f.articulo_id)
+                        .and_then(|a| a.stock_minimo);
+                    dominio::bajo_minimo(f.cantidad, dominio::umbral(minimo, general))
+                })
+                .collect();
+            orden.ordenar(&mut bajas, |campo, a, b| match campo {
+                "cantidad" => a.cantidad.cmp(&b.cantidad),
+                "cantidad_reservada" => a.cantidad_reservada.cmp(&b.cantidad_reservada),
+                _ => unreachable!("campo de orden validado"),
+            });
+            let total = u64::try_from(bajas.len()).unwrap_or(u64::MAX);
+            let pagina = bajas
+                .into_iter()
+                .skip(usize::try_from(desplazamiento).unwrap_or(usize::MAX))
+                .take(usize::try_from(filtro.tam).unwrap_or(usize::MAX))
+                .collect();
+            (pagina, total)
+        } else {
+            repo::listar_existencias(
+                &mut conexion,
+                &FiltroExistencias {
+                    orden,
+                    almacen_id: filtro.almacen_id,
+                    articulos: articulos.as_deref(),
+                    limite: filtro.tam,
+                    desplazamiento,
+                },
+            )
+            .await?
+        };
         let almacenes =
             codigos_de_almacen(&mut conexion, filas.iter().map(|f| f.almacen_id)).await?;
         let articulos =
@@ -379,6 +470,7 @@ impl ServicioAlmacen {
         actor: &Sujeto,
         filtro: &FiltroListadoMovimientos,
     ) -> Resultado<Pagina<Movimiento>> {
+        let orden = Orden::analizar(filtro.orden.as_deref(), repo::ORDEN_MOVIMIENTOS)?;
         validar_paginacion(filtro.pagina, filtro.tam)?;
         if let (Some(d), Some(h)) = (filtro.desde, filtro.hasta)
             && d > h
@@ -401,6 +493,7 @@ impl ServicioAlmacen {
         let (filas, total) = repo::listar_movimientos(
             &mut conexion,
             &FiltroMovimientos {
+                orden,
                 articulo_id: filtro.articulo_id,
                 almacen_id: filtro.almacen_id,
                 tipo: filtro.tipo.map(TipoMovimiento::como_texto),

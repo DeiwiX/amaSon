@@ -12,7 +12,9 @@
 # (ADR-0021). Va firmado con la clave de este equipo y, salvo con -SinPublicar, se deja tambien en
 # el directorio de actualizaciones del servidor (backend\datos\actualizaciones), de donde lo cogen
 # las apps al abrirse.
-#   -SinPublicar  no lo deja en el servidor
+# La web (la misma que va dentro del instalador) se publica tambien en el servidor, que la sirve
+# en http://<servidor>:8080 (ADR-0026).
+#   -SinPublicar  no lo deja en el servidor (ni el instalador ni la web)
 #   -SoloPublicar no lo copia a <repo>\ejecutables (para publicar una version nueva en el servidor
 #                 sin cambiar ficheros del repositorio)
 param(
@@ -68,8 +70,9 @@ function Get-Version {
     return "0.1.$n"
 }
 
-# Deja el instalador firmado y actual.json en el directorio de actualizaciones del servidor.
-function Publicar-Escritorio([string]$Instalador, [string]$Version) {
+# Directorio de actualizaciones del servidor (AMASON_ACTUALIZACIONES_DIRECTORIO del .env, o
+# backend\datos\actualizaciones).
+function Get-DirActualizaciones {
     $backend = Join-Path $repo 'backend'
     $dir = 'datos\actualizaciones'
     $fichEnv = Join-Path $backend '.env'
@@ -79,6 +82,30 @@ function Publicar-Escritorio([string]$Instalador, [string]$Version) {
         }
     }
     if (-not [IO.Path]::IsPathRooted($dir)) { $dir = Join-Path $backend $dir }
+    return $dir
+}
+
+# Deja la web conectada (dist\conectado\browser) en la carpeta web del directorio de
+# actualizaciones, de donde la sirve el servidor en http://<servidor>:8080 (ADR-0026). Se copia
+# aparte y se cambia de nombre al final, para que el servidor no sirva nunca una web a medias.
+function Publicar-Web {
+    $origen = Join-Path $front 'dist\conectado\browser'
+    if (-not (Test-Path (Join-Path $origen 'index.html'))) { throw "No esta compilada la web en $origen." }
+    $dir = New-Item -ItemType Directory -Force (Get-DirActualizaciones)
+    $web = Join-Path $dir.FullName 'web'
+    $nueva = Join-Path $dir.FullName 'web.nueva'
+    $vieja = Join-Path $dir.FullName 'web.anterior'
+    foreach ($d in $nueva, $vieja) { if (Test-Path $d) { Remove-Item $d -Recurse -Force } }
+    Copy-Item $origen $nueva -Recurse -Force
+    if (Test-Path $web) { Rename-Item $web 'web.anterior' }
+    Rename-Item $nueva 'web'
+    if (Test-Path $vieja) { Remove-Item $vieja -Recurse -Force }
+    Write-Host "Publicada la web en ${web}: se abre en el navegador en http://<servidor>:8080."
+}
+
+# Deja el instalador firmado y actual.json en el directorio de actualizaciones del servidor.
+function Publicar-Escritorio([string]$Instalador, [string]$Version) {
+    $dir = Get-DirActualizaciones
     $destino = New-Item -ItemType Directory -Force (Join-Path $dir 'escritorio')
     $nombre = Split-Path $Instalador -Leaf
     Copy-Item $Instalador (Join-Path $destino $nombre) -Force
@@ -164,10 +191,12 @@ try {
         $instalador = (Get-ChildItem 'src-tauri\target\release\bundle\nsis' -Filter "*_${version}_x64-setup.exe").FullName
         if (-not $instalador -or -not (Test-Path "$instalador.sig")) { throw 'No se ha generado el instalador firmado.' }
         Copy-Salida $instalador 'escritorio' 'amaSon-escritorio-instalador.exe'
-        if (-not $SinPublicar) { Publicar-Escritorio $instalador $version }
+        # La web publicada en el servidor es la misma que lleva dentro el instalador (ADR-0026).
+        if (-not $SinPublicar) { Publicar-Escritorio $instalador $version; Publicar-Web }
     }
     if ($Cual -in 'todos', 'web') {
         Invoke-Paso { npm.cmd run build:conectado }
+        if (-not $SinPublicar) { Publicar-Web }
         Invoke-Paso { cargo build --release --manifest-path ejecutable-web\Cargo.toml --features conectado }
         Copy-Salida 'ejecutable-web\target\release\amason-web-demo.exe' 'web' 'amaSon-web.exe'
     }

@@ -90,7 +90,7 @@ const tallerVacio = () => ({ nombre: '', documento_fiscal: '', telefono: '', ema
   imports: [Icon, SideNav, BarraSuperior, RouterLink, NgTemplateOutlet],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './flota.page.html',
-  styleUrls: ['../panel/admin-panel.css', '../terceros/tercero-ficha.css', '../panel/users.page.css', '../rrhh/rrhh.css', './flota.css'],
+  styleUrls: ['../../shared/controles.css', '../panel/admin-panel.css', '../terceros/tercero-ficha.css', '../panel/users.page.css', '../rrhh/rrhh.css', './flota.css'],
 })
 export class FlotaPage {
   protected readonly viewport = inject(Viewport);

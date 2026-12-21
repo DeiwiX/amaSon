@@ -1,12 +1,13 @@
+import { conContenidos } from '../../core/contenidos/contenidos';
 import { toApiError } from '../../core/api/api-error';
 import type { EstadoAusencia, TipoAusencia, TipoDocumento, Turno } from './rrhh.api';
 
 /**
  * Textos de «Plantilla» y «Mi ficha», con claves `pantalla.elemento` (RF-139, RN-27, ADR-0012).
- * [PROVISIONAL · RF-139] Están aquí hasta que el backend sirva /contenidos; entonces se leerán de allí
- * con las mismas claves.
+ * Copia de respaldo en castellano (RN-27). Los textos vigentes llegan de
+ * `/contenidos` y se editan desde la aplicación (RF-140).
  */
-export const TEXTOS_RRHH = {
+export const TEXTOS_RRHH = conContenidos({
   'plantilla.titulo': 'Plantilla',
   'plantilla.aviso':
     'Datos personales y laborales de la plantilla. Solo los ve quien tiene el permiso, y cada consulta de una ficha queda apuntada en la auditoría. ' +
@@ -28,13 +29,31 @@ export const TEXTOS_RRHH = {
   'ficha.documentos_vacio': 'Sin documentos archivados.',
   'ficha.baja_ayuda': 'La baja conserva la ficha, su horario y sus documentos; se puede reactivar.',
   'ficha.eliminar_ayuda': 'Eliminar borra la ficha para siempre. Solo se puede si está de baja y no tiene documentos archivados.',
+  'ficha.cuenta': 'Cuenta con la que entra (opcional)',
+  'ficha.cuenta_ninguna': 'Sin cuenta',
+  'ficha.cuenta_ayuda': 'Al elegir la cuenta se rellenan solos el nombre, el correo y el departamento.',
+  'alta_ficha.crear': 'Crear también su ficha de empleado',
+  'alta_ficha.ayuda':
+    'Así le sale «Mi ficha» al entrar. El nombre, el correo y el departamento se copian de la cuenta; aquí solo faltan sus datos personales.',
+  'alta_ficha.sin_permiso': 'La ficha de empleado la crea administración desde Plantilla.',
+  'alta_ficha.nombre_completo': 'Escribe el nombre y al menos un apellido para crear la ficha.',
+  'alta_ficha.departamento': 'Elige el departamento para crear la ficha.',
+  'alta_ficha.cuenta_sin_ficha': 'La cuenta ya está creada, pero la ficha no se ha podido crear:',
+  'alta_ficha.reintentar': 'Corrígelo y pulsa «Crear la ficha».',
+  'cuenta.ficha_titulo': 'Ficha de empleado',
+  'cuenta.ficha_abrir': 'Abrir y editar su ficha',
+  'cuenta.sin_ficha': 'Esta cuenta no tiene ficha de empleado, así que no le sale «Mi ficha».',
+  'cuenta.ficha_crear': 'Crear su ficha',
   'mi_ficha.titulo': 'Mi ficha',
   'mi_ficha.sin_ficha': 'Tu cuenta no está enlazada a ninguna ficha de empleado. Pídeselo a administración.',
+  'mi_ficha.sin_ficha_admin': 'Tu cuenta no está enlazada a ninguna ficha de empleado. Puedes crearla desde Plantilla.',
+  'mi_ficha.crear': 'Crear mi ficha',
+  'mi_ficha.editar': 'Editar mis datos',
   'mi_ficha.pedir': 'Pedir vacaciones o un permiso',
   'mi_ficha.pedir_ayuda': 'La solicitud llega a administración, que la aprueba o la rechaza. Te llegará un aviso con la respuesta.',
   'mi_ficha.vacio_ausencias': 'No tienes vacaciones ni ausencias este año.',
   'mi_ficha.dias': 'días laborables de vacaciones aprobadas este año',
-} as const;
+} as const);
 
 export type ClaveRrhh = keyof typeof TEXTOS_RRHH;
 export const tr = (k: ClaveRrhh): string => TEXTOS_RRHH[k];

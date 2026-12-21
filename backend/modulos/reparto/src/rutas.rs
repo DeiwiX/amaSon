@@ -13,6 +13,7 @@
 //! Las altas de rutas las hace la planificación ([`crate::planificacion`]).
 
 use chrono::{DateTime, Duration, NaiveDate, Utc};
+use docs::almacen::Almacen;
 use envios::interfaz::{self as envios_if, Estado, OrigenCambio};
 use ident::permisos::Sujeto;
 use nucleo::auditoria::{self, Accion};
@@ -213,6 +214,7 @@ pub(crate) async fn iniciar_en(
         ));
     }
     repo::cambiar_estado_ruta(conexion, ruta_id, "en_curso", usuario_id).await?;
+    repo::marcar_iniciada_desde(conexion, ruta_id, origen.como_texto()).await?;
     for p in repo::paradas_de_ruta(conexion, ruta_id).await? {
         if p.tipo != "entrega" || p.estado != "pendiente" {
             continue;
@@ -240,6 +242,101 @@ pub(crate) async fn iniciar_en(
     Ok(())
 }
 
+/// Prueba de una entrega tal como llega: quién recibe, su documento y su firma (RN-02, PI-48,
+/// PI-51, PI-52). **[PROVISIONAL · PI-112]** pendiente de validación legal.
+#[derive(Debug, Clone)]
+pub struct DatosPrueba<'a> {
+    pub receptor_nombre: &'a str,
+    pub es_destinatario: bool,
+    /// Obligatoria si recibe otra persona: cómo consta la autorización del destinatario (PI-51).
+    pub autorizacion: Option<&'a str>,
+    /// `dni`, `nie` o `pasaporte`.
+    pub documento_tipo: &'a str,
+    pub documento_numero: &'a str,
+    /// Firma en PNG: `data:image/png;base64,...`.
+    pub firma: &'a str,
+}
+
+/// Prueba ya comprobada.
+#[derive(Debug, Clone)]
+pub(crate) struct PruebaValida {
+    pub(crate) nombre: String,
+    pub(crate) es_destinatario: bool,
+    pub(crate) autorizacion: Option<String>,
+    pub(crate) tipo: &'static str,
+    /// Documento enmascarado (`****678Z`): lo único que se guarda (PI-112).
+    pub(crate) enmascarado: String,
+    pub(crate) firma: Vec<u8>,
+}
+
+pub(crate) fn validar_prueba(p: &DatosPrueba<'_>) -> Resultado<PruebaValida> {
+    let nombre = p.receptor_nombre.trim();
+    if nombre.chars().count() < 2 || nombre.chars().count() > 150 {
+        return Err(ErrorNucleo::validacion(
+            "receptor_nombre",
+            "escribe el nombre de quien recibe (de 2 a 150 caracteres)",
+        ));
+    }
+    let autorizacion = p.autorizacion.map(str::trim).filter(|a| !a.is_empty());
+    if !p.es_destinatario && autorizacion.is_none() {
+        return Err(ErrorNucleo::validacion(
+            "autorizacion",
+            "otra persona solo con autorización del destinatario (PI-51)",
+        ));
+    }
+    if autorizacion.is_some_and(|a| a.chars().count() > 255) {
+        return Err(ErrorNucleo::validacion(
+            "autorizacion",
+            "como mucho 255 caracteres",
+        ));
+    }
+    let tipo = dominio::tipo_documento(p.documento_tipo)?;
+    let numero = dominio::numero_documento(p.documento_numero)?;
+    Ok(PruebaValida {
+        nombre: nombre.to_string(),
+        es_destinatario: p.es_destinatario,
+        autorizacion: if p.es_destinatario {
+            None
+        } else {
+            autorizacion.map(str::to_string)
+        },
+        tipo,
+        enmascarado: dominio::enmascarar_documento(&numero),
+        firma: dominio::firma_png(p.firma)?,
+    })
+}
+
+/// Guarda la firma como documento (ADR-0020) y la prueba de cada intento de la entrega.
+pub(crate) async fn guardar_prueba(
+    conexion: &mut MySqlConnection,
+    almacen: &Almacen,
+    prueba: &PruebaValida,
+    intentos: &[u64],
+    usuario_id: u64,
+    departamento_id: Option<u64>,
+) -> Resultado<()> {
+    if intentos.is_empty() {
+        return Ok(());
+    }
+    let firma_id = docs::interfaz::guardar_documento(
+        conexion,
+        almacen,
+        &docs::interfaz::FicheroAjeno {
+            modulo: crate::CODIGO,
+            nombre: &format!("firma-intento-{}.png", intentos[0]),
+            tipo_mime: Some("image/png"),
+            contenido: &prueba.firma,
+            subido_por: Some(usuario_id),
+            departamento_id,
+        },
+    )
+    .await?;
+    for intento_id in intentos {
+        repo::guardar_prueba_entrega(conexion, *intento_id, prueba, firma_id).await?;
+    }
+    Ok(())
+}
+
 /// Registra el intento en una parada pendiente de una ruta en curso (PI-49, PI-50, D-15).
 pub(crate) async fn registrar_intento_en(
     conexion: &mut MySqlConnection,
@@ -248,7 +345,7 @@ pub(crate) async fn registrar_intento_en(
     observaciones: Option<&str>,
     usuario_id: Option<u64>,
     origen: OrigenCambio,
-) -> Resultado<()> {
+) -> Resultado<Vec<u64>> {
     let parada = repo::parada_por_id(conexion, parada_id, true)
         .await?
         .ok_or_else(parada_no_encontrada)?;
@@ -274,6 +371,7 @@ pub(crate) async fn registrar_intento_en(
     }
     let paquetes = repo::paquetes_de_parada(conexion, parada_id).await?;
     let mut numero = 1;
+    let mut intentos = Vec::with_capacity(paquetes.len());
     for paquete_id in &paquetes {
         let n = repo::intentos_de_paquete(conexion, *paquete_id).await? + 1;
         if n > 2 {
@@ -282,15 +380,17 @@ pub(crate) async fn registrar_intento_en(
             ));
         }
         numero = numero.max(n);
-        repo::registrar_intento(
-            conexion,
-            *paquete_id,
-            parada_id,
-            n,
-            resultado.como_texto(),
-            observaciones,
-        )
-        .await?;
+        intentos.push(
+            repo::registrar_intento(
+                conexion,
+                *paquete_id,
+                parada_id,
+                n,
+                resultado.como_texto(),
+                observaciones,
+            )
+            .await?,
+        );
     }
     let nuevo_estado = if resultado.bien() {
         "completada"
@@ -377,7 +477,7 @@ pub(crate) async fn registrar_intento_en(
         .await?
         .ok_or_else(ruta_no_encontrada)?;
     recalcular(conexion, &ruta, usuario_id).await?;
-    Ok(())
+    Ok(intentos)
 }
 
 /// Cierra una ruta en curso: anula lo pendiente, devuelve al centro lo no entregado (su orden pasa
@@ -534,10 +634,19 @@ impl ServicioReparto {
     pub async fn iniciar_ruta(&self, actor: &Sujeto, id: u64) -> Resultado<Ruta> {
         let mut tx = self.pool.begin().await?;
         let ctx = Contexto::leer(&mut tx).await?;
-        let ruta = repo::ruta_por_id(&mut tx, id, true)
-            .await?
-            .ok_or_else(ruta_no_encontrada)?;
-        let Some(origen) = self.quien_actua(&mut tx, &ctx, actor, &ruta).await? else {
+        // Sin ninguno de los dos permisos, 403 antes de buscar la ruta: no se revela si existe
+        // (QA-63).
+        let origen = if ctx.puede(actor, permiso::RUTAS_MODIFICAR)
+            || ctx.puede_lo_suyo(actor, permiso::MIS_ENTREGAS_REGISTRAR)
+        {
+            let ruta = repo::ruta_por_id(&mut tx, id, true)
+                .await?
+                .ok_or_else(ruta_no_encontrada)?;
+            self.quien_actua(&mut tx, &ctx, actor, &ruta).await?
+        } else {
+            None
+        };
+        let Some(origen) = origen else {
             return Err(denegar(
                 tx,
                 actor,
@@ -571,43 +680,125 @@ impl ServicioReparto {
     }
 
     /// Registra el intento en una parada (permiso `reparto.rutas_modificar`, o el repartidor de
-    /// la ruta con `reparto.mis_entregas_registrar`). 422 si el resultado no es válido; 409 si la
-    /// ruta no está en curso o la parada ya no está pendiente.
+    /// la ruta con `reparto.mis_entregas_registrar`). 422 si el resultado no es válido o falta la
+    /// prueba de una entrega; 409 si la ruta no está en curso o la parada ya no está pendiente.
+    ///
+    /// Una entrega hecha (`entregado` en una parada de entrega) necesita la prueba: quién recibe,
+    /// su documento y su firma (RN-02, PI-53) **[PROVISIONAL · PI-112]**. La firma se guarda en la
+    /// gestión documental (`almacen`) y el documento, solo enmascarado.
     pub async fn registrar_intento(
         &self,
         actor: &Sujeto,
         parada_id: u64,
         resultado: &str,
         observaciones: Option<&str>,
+        prueba: Option<&DatosPrueba<'_>>,
+        almacen: &Almacen,
     ) -> Resultado<Ruta> {
         let mut tx = self.pool.begin().await?;
         let ctx = Contexto::leer(&mut tx).await?;
-        let parada = repo::parada_por_id(&mut tx, parada_id, false)
+        let ruta_id = match self
+            .intento_del_actor(
+                &mut tx,
+                &ctx,
+                actor,
+                parada_id,
+                resultado,
+                observaciones,
+                prueba,
+                almacen,
+            )
             .await?
-            .ok_or_else(parada_no_encontrada)?;
-        let ruta = repo::ruta_por_id(&mut tx, parada.ruta_id, false)
+        {
+            Ok(ruta_id) => ruta_id,
+            Err(denegado) => {
+                return Err(denegar(
+                    tx,
+                    actor,
+                    Accion::Modificacion,
+                    ENTIDAD_PARADA,
+                    Some(parada_id),
+                    denegado,
+                    permiso::MIS_ENTREGAS_REGISTRAR,
+                )
+                .await);
+            }
+        };
+        let fila = repo::ruta_por_id(&mut tx, ruta_id, false)
             .await?
             .ok_or_else(ruta_no_encontrada)?;
-        let Some(origen) = self.quien_actua(&mut tx, &ctx, actor, &ruta).await? else {
-            return Err(denegar(
-                tx,
-                actor,
-                Accion::Modificacion,
-                ENTIDAD_PARADA,
-                Some(parada_id),
-                json!({ "resultado": resultado }),
-                permiso::MIS_ENTREGAS_REGISTRAR,
-            )
-            .await);
+        let vista = vista_ruta(&mut tx, fila).await?;
+        tx.commit().await?;
+        Ok(vista)
+    }
+
+    /// Intento de `actor` en una parada, dentro de la transacción del llamante: permiso, prueba
+    /// de entrega, intento y auditoría. `Ok(Err(detalle))` si no tiene permiso (el llamante lo
+    /// deniega y audita); si no, el id de la ruta.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) async fn intento_del_actor(
+        &self,
+        tx: &mut MySqlConnection,
+        ctx: &Contexto,
+        actor: &Sujeto,
+        parada_id: u64,
+        resultado: &str,
+        observaciones: Option<&str>,
+        prueba: Option<&DatosPrueba<'_>>,
+        almacen: &Almacen,
+    ) -> Resultado<Result<u64, serde_json::Value>> {
+        let parada = repo::parada_por_id(tx, parada_id, false)
+            .await?
+            .ok_or_else(parada_no_encontrada)?;
+        let ruta = repo::ruta_por_id(tx, parada.ruta_id, false)
+            .await?
+            .ok_or_else(ruta_no_encontrada)?;
+        let Some(origen) = self.quien_actua(tx, ctx, actor, &ruta).await? else {
+            return Ok(Err(json!({ "resultado": resultado })));
         };
         let resultado = ResultadoIntento::desde_texto(resultado.trim()).ok_or_else(|| {
             ErrorNucleo::validacion(
                 "resultado",
-                "entregado, ausente, rechazado, direccion_erronea u otro",
+                "entregado, ausente, rechazado, sin_firma, direccion_erronea u otro",
             )
         })?;
-        registrar_intento_en(
-            &mut tx,
+        // Los mismos conflictos que registrar_intento_en, antes de pedir la prueba.
+        if ruta.estado != "en_curso" {
+            return Err(ErrorNucleo::Conflicto(
+                "la ruta no está en curso: iníciala antes".into(),
+            ));
+        }
+        if parada.estado != "pendiente" {
+            return Err(ErrorNucleo::Conflicto(
+                "esa parada ya no está pendiente".into(),
+            ));
+        }
+        let sin_observaciones = observaciones.is_none_or(|o| o.trim().is_empty());
+        if resultado == ResultadoIntento::SinFirma && sin_observaciones {
+            return Err(ErrorNucleo::validacion(
+                "observaciones",
+                "explica por qué no firma (PI-53)",
+            ));
+        }
+        let con_prueba = resultado == ResultadoIntento::Entregado && parada.tipo == "entrega";
+        let prueba = match (con_prueba, prueba) {
+            (true, Some(p)) => Some(validar_prueba(p)?),
+            (true, None) => {
+                return Err(ErrorNucleo::validacion(
+                    "prueba",
+                    "una entrega necesita quién recibe, su documento y su firma (RN-02)",
+                ));
+            }
+            (false, Some(_)) => {
+                return Err(ErrorNucleo::validacion(
+                    "prueba",
+                    "la prueba solo acompaña a una entrega hecha",
+                ));
+            }
+            (false, None) => None,
+        };
+        let intentos = registrar_intento_en(
+            tx,
             parada_id,
             resultado,
             observaciones,
@@ -615,25 +806,30 @@ impl ServicioReparto {
             origen,
         )
         .await?;
+        if let Some(p) = &prueba {
+            guardar_prueba(tx, almacen, p, &intentos, actor.usuario_id, ctx.logistica).await?;
+        }
         auditoria::registrar(
-            &mut tx,
+            tx,
             &ctx.apunte(
                 Some(actor.usuario_id),
                 Accion::Modificacion,
                 ENTIDAD_PARADA,
                 parada_id,
             )
-            .con_despues(
-                json!({ "resultado": resultado.como_texto(), "observaciones": observaciones }),
-            ),
+            .con_despues(json!({
+                "resultado": resultado.como_texto(),
+                "observaciones": observaciones,
+                // Nunca el número completo ni la firma (PI-112).
+                "prueba": prueba.as_ref().map(|p| json!({
+                    "receptor": p.nombre,
+                    "es_destinatario": p.es_destinatario,
+                    "documento": format!("{} {}", p.tipo, p.enmascarado),
+                })),
+            })),
         )
         .await?;
-        let fila = repo::ruta_por_id(&mut tx, ruta.id, false)
-            .await?
-            .ok_or_else(ruta_no_encontrada)?;
-        let vista = vista_ruta(&mut tx, fila).await?;
-        tx.commit().await?;
-        Ok(vista)
+        Ok(Ok(ruta.id))
     }
 
     /// Cierra una ruta en curso (permiso `reparto.rutas_modificar`, o su repartidor con

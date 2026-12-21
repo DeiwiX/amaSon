@@ -100,6 +100,8 @@ async fn factura_al_cobrar_el_pedido_y_portal_del_cliente_por_http() {
                 "nombre": format!("{NOMBRE} taza"),
                 "precio_venta": { "centimos": 1250, "moneda": "EUR" },
                 "impuesto": "IVA21",
+                // Sin existencias propias: el albarán no mueve almacén (QA-25).
+                "gestiona_stock": false,
             })),
         )
         .await;
@@ -238,6 +240,69 @@ async fn factura_al_cobrar_el_pedido_y_portal_del_cliente_por_http() {
         )
         .await;
     assert_eq!(r.status, StatusCode::CREATED, "{}", r.cuerpo);
+    // Reembolso parcial (decisión del 18 dic 2026, PI-104): se emite una rectificativa por los
+    // 5 € que referencia la factura, y la factura sigue pagada.
+    assert_eq!(r.cuerpo["factura"]["id"], factura.as_str(), "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["factura_reembolsada"], false, "{}", r.cuerpo);
+    let rectificativa = r.cuerpo["rectificativa"]["id"]
+        .as_str()
+        .expect("rectificativa")
+        .to_string();
+    assert!(
+        r.cuerpo["rectificativa"]["codigo"]
+            .as_str()
+            .expect("código")
+            .starts_with('R'),
+        "{}",
+        r.cuerpo
+    );
+    assert_eq!(r.cuerpo["rectificativa"]["total"]["centimos"], -500);
+    let r = e
+        .pedir(
+            Method::GET,
+            &format!("{facturas}/{rectificativa}"),
+            Some(&conta),
+            None,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert_eq!(
+        r.cuerpo["rectifica"]["id"],
+        factura.as_str(),
+        "{}",
+        r.cuerpo
+    );
+    let suma: i64 = r.cuerpo["lineas"]
+        .as_array()
+        .expect("líneas")
+        .iter()
+        .map(|l| {
+            l["base"]["centimos"].as_i64().expect("base")
+                + l["cuota"]["centimos"].as_i64().expect("cuota")
+        })
+        .sum();
+    assert_eq!(suma, -500, "{}", r.cuerpo);
+    let r = e.pedir(Method::GET, &ficha, Some(&conta), None).await;
+    assert_eq!(r.cuerpo["factura"]["estado_pago"], "pagada", "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["factura"]["reembolsado"]["centimos"], 500);
+    assert_eq!(
+        r.cuerpo["rectificativas_parciales"][0]["id"],
+        rectificativa.as_str(),
+        "{}",
+        r.cuerpo
+    );
+    assert!(r.cuerpo["rectificada_por"].is_null(), "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["cobros"].as_array().expect("cobros").len(), 2);
+    // Con una rectificativa parcial ya no se anula entera (se rectificaría dos veces).
+    let r = e
+        .pedir(
+            Method::POST,
+            &format!("{ficha}/rectificar"),
+            Some(&conta),
+            Some(json!({ "motivo": "Doble" })),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.cuerpo);
     let r = e
         .pedir(
             Method::POST,
@@ -247,6 +312,51 @@ async fn factura_al_cobrar_el_pedido_y_portal_del_cliente_por_http() {
         )
         .await;
     assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.cuerpo);
+    // Lo que queda: la factura queda devuelta entera y pasa a reembolsada, sin otra
+    // rectificativa.
+    let r = e
+        .pedir(
+            Method::POST,
+            &reembolsos,
+            Some(&conta),
+            Some(json!({ "motivo": "Devolución del pedido" })),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["factura_reembolsada"], true, "{}", r.cuerpo);
+    assert!(r.cuerpo["rectificativa"].is_null(), "{}", r.cuerpo);
+    let r = e.pedir(Method::GET, &ficha, Some(&conta), None).await;
+    assert_eq!(
+        r.cuerpo["factura"]["estado_pago"], "reembolsada",
+        "{}",
+        r.cuerpo
+    );
+    assert_eq!(r.cuerpo["factura"]["reembolsado"]["centimos"], 3025);
+    assert_eq!(
+        r.cuerpo["rectificativas_parciales"]
+            .as_array()
+            .expect("rectificativas")
+            .len(),
+        1
+    );
+    let r = e
+        .pedir(
+            Method::GET,
+            &format!("{facturas}?estado_pago=reembolsada"),
+            Some(&conta),
+            None,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert!(
+        r.cuerpo["datos"]
+            .as_array()
+            .expect("datos")
+            .iter()
+            .any(|f| f["id"] == factura.as_str()),
+        "{}",
+        r.cuerpo
+    );
 
     // --- Albarán de la salida: ventas no puede (403); de más (409); línea ajena (422).
     let albaranes = "/api/v1/facturacion/albaranes";
@@ -328,7 +438,8 @@ async fn factura_al_cobrar_el_pedido_y_portal_del_cliente_por_http() {
         )
         .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
-    assert_eq!(r.cuerpo["total"], 1);
+    // La factura y la rectificativa del reembolso parcial.
+    assert_eq!(r.cuerpo["total"], 2);
     let r = e
         .pedir(Method::GET, &format!("{ficha}/pdf"), Some(&conta), None)
         .await;
@@ -365,7 +476,8 @@ async fn factura_al_cobrar_el_pedido_y_portal_del_cliente_por_http() {
         )
         .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
-    assert_eq!(r.cuerpo["total"], 1, "{}", r.cuerpo);
+    // También ve la rectificativa de su reembolso parcial.
+    assert_eq!(r.cuerpo["total"], 2, "{}", r.cuerpo);
     let mia = format!("/api/v1/facturacion/mis-facturas/{factura}");
     let r = e.pedir(Method::GET, &mia, Some(&ana), None).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
@@ -385,8 +497,34 @@ async fn factura_al_cobrar_el_pedido_y_portal_del_cliente_por_http() {
     let r = e.pedir(Method::GET, facturas, Some(&ana), None).await;
     assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.cuerpo);
 
-    // --- Rectificativa total: serie R, total negativo; sin motivo, 422.
-    let rectificar = format!("{ficha}/rectificar");
+    // --- Rectificativa total, sobre otro pedido cobrado sin reembolsos: serie R, total
+    // negativo; sin motivo, 422.
+    let r = e
+        .pedir(
+            Method::POST,
+            "/api/v1/pedidos/pedidos",
+            Some(&ventas),
+            Some(json!({
+                "cliente_id": cliente_ana,
+                "canal": "telefono",
+                "direccion_entrega_id": direccion_ana.to_string(),
+                "lineas": [{ "articulo_id": taza, "cantidad": 2 }],
+            })),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.cuerpo);
+    let otro = id(&r.cuerpo);
+    let r = e
+        .pedir(
+            Method::POST,
+            &format!("/api/v1/facturacion/pedidos/{otro}/cobro"),
+            Some(&conta),
+            Some(json!({ "modalidad": "tarjeta" })),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.cuerpo);
+    let otra_factura = r.cuerpo["factura"]["id"].as_str().expect("id").to_string();
+    let rectificar = format!("{facturas}/{otra_factura}/rectificar");
     let r = e
         .pedir(
             Method::POST,

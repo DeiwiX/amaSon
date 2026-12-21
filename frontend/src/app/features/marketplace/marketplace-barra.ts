@@ -22,6 +22,7 @@ import { tm } from './marketplace.textos';
       @if (auth.hasPermission('pedidos.mis_pedidos_ver') || auth.hasPermission('marketplace.comprar')) {
         <a class="enlace" routerLink="/pedidos"><app-icon name="bag" [size]="18" /><span class="txt">{{ t('escaparate.mis_pedidos') }}</span></a>
       } @else if (!auth.isAuthenticated()) {
+        <a class="enlace" routerLink="/alta-cliente"><app-icon name="pen" [size]="18" /><span class="txt">{{ t('escaparate.alta') }}</span></a>
         <a class="enlace" routerLink="/login" [queryParams]="{ returnUrl: '/marketplace' }"><app-icon name="user" [size]="18" /><span class="txt">{{ t('escaparate.entrar') }}</span></a>
       }
       @if (auth.user(); as u) {
@@ -35,7 +36,7 @@ import { tm } from './marketplace.textos';
     </nav>
   `,
   styles: `
-    .barra { display: flex; align-items: center; gap: 8px; padding: 12px 32px; background: var(--grad-navy); color: #fff; box-shadow: var(--sh-navy); }
+    .barra { display: flex; align-items: center; gap: 8px; padding: calc(12px + env(safe-area-inset-top)) calc(32px + env(safe-area-inset-right)) 12px calc(32px + env(safe-area-inset-left)); background: var(--grad-navy); color: #fff; box-shadow: var(--sh-navy); }
     .marca { display: flex; align-items: center; gap: 10px; color: #fff; text-decoration: none; font-weight: 800; font-size: 18px; }
     .marca small { font-weight: 600; font-size: 12px; color: var(--on-navy); letter-spacing: 0.06em; text-transform: uppercase; }
     .hueco { flex: 1 1 auto; }
@@ -45,7 +46,7 @@ import { tm } from './marketplace.textos';
     .enlace:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
     .carrito { background: var(--grad-orange); color: #fff; box-shadow: var(--sh-orange); }
     .cuenta { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: #fff; color: var(--orange-ink); font-size: 12px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; }
-    @media (max-width: 720px) { .barra { padding: 10px 14px; } .txt, .marca small, .quien { display: none; } }
+    @media (max-width: 720px) { .barra { padding: calc(10px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) 10px calc(14px + env(safe-area-inset-left)); } .txt, .marca small, .quien { display: none; } }
   `,
 })
 export class MarketplaceBarra {

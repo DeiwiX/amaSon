@@ -10,9 +10,52 @@
 
 use chrono::NaiveDate;
 use nucleo::Resultado;
+use nucleo::orden::{CampoOrden, Orden};
 use sqlx::{MySqlConnection, QueryBuilder};
 
 use crate::servicio::patron_contiene;
+
+pub(crate) const ORDEN_ESCAPARATE: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "nombre",
+        columna: "a.nombre",
+    },
+    CampoOrden {
+        nombre: "codigo",
+        columna: "a.codigo",
+    },
+    CampoOrden {
+        nombre: "precio_venta",
+        columna: "a.precio_venta_cent",
+    },
+];
+
+pub(crate) const ORDEN_ARTICULOS: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "codigo",
+        columna: "a.codigo",
+    },
+    CampoOrden {
+        nombre: "nombre",
+        columna: "a.nombre",
+    },
+    CampoOrden {
+        nombre: "fabricante",
+        columna: "a.fabricante",
+    },
+    CampoOrden {
+        nombre: "precio_venta",
+        columna: "a.precio_venta_cent",
+    },
+    CampoOrden {
+        nombre: "estado",
+        columna: "estado",
+    },
+    CampoOrden {
+        nombre: "impuesto",
+        columna: "t.codigo",
+    },
+];
 
 // ---------------------------------------------------------------------------------------------
 // Tipos de impuesto
@@ -165,14 +208,18 @@ pub struct FilaArticulo {
     pub fecha_alta: NaiveDate,
     pub fecha_baja: Option<NaiveDate>,
     pub motivo_baja: Option<String>,
+    /// Primeros 16 caracteres de la huella de su foto, si tiene (`?v=` de la URL).
+    pub imagen_huella: Option<String>,
 }
 
 const SELECT_ARTICULO: &str = "SELECT a.id, a.codigo, a.ean, a.nombre, a.descripcion, \
      a.fabricante, a.precio_venta_cent, a.moneda, a.tipo_impuesto_id, \
      t.codigo AS impuesto_codigo, CAST(ROUND(t.porcentaje * 100) AS SIGNED) AS porcentaje_centesimas, \
      a.peso_g, a.largo_mm, a.ancho_mm, a.alto_mm, a.gestiona_stock, a.stock_minimo, \
-     CAST(a.origen_stock AS CHAR) AS origen_stock, CAST(a.estado AS CHAR) AS estado, a.fecha_alta, a.fecha_baja, a.motivo_baja \
-     FROM catalogo_articulo a JOIN catalogo_tipo_impuesto t ON t.id = a.tipo_impuesto_id";
+     CAST(a.origen_stock AS CHAR) AS origen_stock, CAST(a.estado AS CHAR) AS estado, a.fecha_alta, a.fecha_baja, a.motivo_baja, \
+     LEFT(i.huella, 16) AS imagen_huella \
+     FROM catalogo_articulo a JOIN catalogo_tipo_impuesto t ON t.id = a.tipo_impuesto_id \
+     LEFT JOIN catalogo_articulo_imagen i ON i.articulo_id = a.id";
 
 /// Un artículo por su identificador; con `bloquear`, la fila queda bloqueada hasta el final de
 /// la transacción.
@@ -410,6 +457,7 @@ pub async fn eliminar_articulo(conexion: &mut MySqlConnection, id: u64) -> Resul
 /// Filtros del listado de artículos.
 #[derive(Debug, Clone, Default)]
 pub struct FiltroArticulos<'a> {
+    pub orden: Orden,
     pub estado: Option<&'a str>,
     pub buscar: Option<&'a str>,
     pub proveedor_id: Option<u64>,
@@ -420,6 +468,8 @@ pub struct FiltroArticulos<'a> {
     pub gestiona_stock: Option<bool>,
     /// `almacen_propio` o `vendedor` **[PROVISIONAL · PI-120]**.
     pub origen_stock: Option<&'a str>,
+    /// Con unidades (`true`) o sin ellas (`false`), según la lista de `almacen` (RF-114).
+    pub existencias: Option<(bool, &'a [u64])>,
     pub limite: u32,
     pub desplazamiento: u64,
 }
@@ -460,6 +510,26 @@ fn condiciones_articulos(consulta: &mut QueryBuilder<sqlx::MySql>, filtro: &Filt
         consulta
             .push(" AND a.origen_stock = ")
             .push_bind(origen.to_string());
+    }
+    if let Some((con, ids)) = filtro.existencias {
+        match (con, ids.is_empty()) {
+            (true, true) => {
+                consulta.push(" AND 1 = 0");
+            }
+            (false, true) => {}
+            (con, false) => {
+                consulta.push(if con {
+                    " AND a.id IN ("
+                } else {
+                    " AND a.id NOT IN ("
+                });
+                let mut lista = consulta.separated(", ");
+                for id in ids {
+                    lista.push_bind(*id);
+                }
+                consulta.push(")");
+            }
+        }
     }
     if let Some(proveedor) = filtro.proveedor_id {
         consulta
@@ -504,7 +574,9 @@ pub async fn listar_articulos(
     let mut consulta = QueryBuilder::new(SELECT_ARTICULO);
     condiciones_articulos(&mut consulta, filtro);
     consulta
-        .push(" ORDER BY a.nombre, a.id LIMIT ")
+        .push(" ORDER BY ")
+        .push(filtro.orden.sql("a.nombre, a.id"))
+        .push(" LIMIT ")
         .push_bind(filtro.limite)
         .push(" OFFSET ")
         .push_bind(filtro.desplazamiento);
@@ -684,4 +756,94 @@ pub async fn quitar_articulo_proveedor(conexion: &mut MySqlConnection, id: u64) 
         .execute(conexion)
         .await?;
     Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Fotos de artículos [PROPUESTA · RF-142]
+// ---------------------------------------------------------------------------------------------
+
+/// Foto de un artículo, lista para servirla.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaImagenArticulo {
+    pub tipo_mime: String,
+    pub huella: String,
+    pub texto_alternativo: String,
+    pub datos: Vec<u8>,
+}
+
+/// Foto de un artículo, si tiene.
+pub async fn imagen_de_articulo(
+    conexion: &mut MySqlConnection,
+    articulo_id: u64,
+) -> Resultado<Option<FilaImagenArticulo>> {
+    Ok(sqlx::query_as::<_, FilaImagenArticulo>(
+        "SELECT CAST(tipo_mime AS CHAR) AS tipo_mime, huella, texto_alternativo, datos \
+         FROM catalogo_articulo_imagen WHERE articulo_id = ?",
+    )
+    .bind(articulo_id)
+    .fetch_optional(conexion)
+    .await?)
+}
+
+/// Huella de la foto de un artículo, bloqueando la fila si existe.
+pub async fn huella_de_imagen(
+    conexion: &mut MySqlConnection,
+    articulo_id: u64,
+) -> Resultado<Option<String>> {
+    Ok(sqlx::query_scalar::<_, String>(
+        "SELECT huella FROM catalogo_articulo_imagen WHERE articulo_id = ? FOR UPDATE",
+    )
+    .bind(articulo_id)
+    .fetch_optional(conexion)
+    .await?)
+}
+
+/// Foto nueva o sustituta de un artículo.
+#[derive(Debug, Clone)]
+pub struct DatosImagenArticulo<'a> {
+    pub datos: &'a [u8],
+    pub tipo_mime: &'a str,
+    pub ancho: Option<u16>,
+    pub alto: Option<u16>,
+    pub huella: &'a str,
+    pub texto_alternativo: &'a str,
+}
+
+/// Guarda la foto de un artículo, sustituyendo la que tuviera.
+pub async fn guardar_imagen(
+    conexion: &mut MySqlConnection,
+    articulo_id: u64,
+    d: &DatosImagenArticulo<'_>,
+    usuario_id: u64,
+) -> Resultado<()> {
+    sqlx::query(
+        "INSERT INTO catalogo_articulo_imagen \
+         (articulo_id, datos, tipo_mime, tamano_bytes, ancho, alto, huella, texto_alternativo, \
+          actualizado_por) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) \
+         ON DUPLICATE KEY UPDATE datos = VALUES(datos), tipo_mime = VALUES(tipo_mime), \
+         tamano_bytes = VALUES(tamano_bytes), ancho = VALUES(ancho), alto = VALUES(alto), \
+         huella = VALUES(huella), texto_alternativo = VALUES(texto_alternativo), \
+         actualizado_por = VALUES(actualizado_por)",
+    )
+    .bind(articulo_id)
+    .bind(d.datos)
+    .bind(d.tipo_mime)
+    .bind(u32::try_from(d.datos.len()).unwrap_or(u32::MAX))
+    .bind(d.ancho)
+    .bind(d.alto)
+    .bind(d.huella)
+    .bind(d.texto_alternativo)
+    .bind(usuario_id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+/// Quita la foto de un artículo. Devuelve si tenía.
+pub async fn quitar_imagen(conexion: &mut MySqlConnection, articulo_id: u64) -> Resultado<bool> {
+    let r = sqlx::query("DELETE FROM catalogo_articulo_imagen WHERE articulo_id = ?")
+        .bind(articulo_id)
+        .execute(conexion)
+        .await?;
+    Ok(r.rows_affected() > 0)
 }

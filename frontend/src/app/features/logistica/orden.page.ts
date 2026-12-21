@@ -9,7 +9,7 @@ import { BarraSuperior } from '../../shared/barra-superior';
 import { Viewport } from '../../shared/viewport';
 import { PackageService } from '../package/package.service';
 import { EnviosApi, EstadoOrden, OrdenFicha, siguientesDe } from './envios.api';
-import { ClaveLogistica, ESTADO_ORDEN_TEXTOS, ORIGEN_TEXTOS, TEXTOS_LOGISTICA, TIPO_ORDEN_TEXTOS } from './logistica.textos';
+import { ClaveLogistica, ESTADO_ORDEN_TEXTOS, ORIGEN_TEXTOS, TEXTOS_LOGISTICA, TIPO_ORDEN_TEXTOS, ORIGEN_DIRECTO_TEXTO } from './logistica.textos';
 
 /**
  * Ficha de una orden de envío (RF-143, RF-144): datos, dónde recoger (vendedor o, en una devolución,
@@ -21,7 +21,7 @@ import { ClaveLogistica, ESTADO_ORDEN_TEXTOS, ORIGEN_TEXTOS, TEXTOS_LOGISTICA, T
   imports: [Icon, SideNav, BarraSuperior, RouterLink, DatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './orden.page.html',
-  styleUrls: ['../pedidos/pedidos.css', './logistica.css'],
+  styleUrls: ['../../shared/controles.css', '../pedidos/pedidos.css', './logistica.css'],
 })
 export class OrdenPage {
   /** /logistica/ordenes/:id (withComponentInputBinding). */
@@ -36,6 +36,7 @@ export class OrdenPage {
   protected readonly t = (k: ClaveLogistica) => TEXTOS_LOGISTICA[k];
   protected readonly estadoTexto = ESTADO_ORDEN_TEXTOS;
   protected readonly origenTexto = ORIGEN_TEXTOS;
+  protected readonly origenDirecto = ORIGEN_DIRECTO_TEXTO;
   protected readonly tipoTexto = TIPO_ORDEN_TEXTOS;
   protected readonly puedeGestionar = this.auth.hasPermission('envios.ordenes_gestionar');
 
@@ -43,6 +44,8 @@ export class OrdenPage {
   protected readonly error = signal<string | null>(null);
   protected readonly guardando = signal(false);
   protected readonly guardado = signal(false);
+  protected readonly preparando = signal(false);
+  protected readonly preparadaOk = signal(false);
   protected readonly nuevo = signal<EstadoOrden | ''>('');
   protected readonly nota = signal('');
   /** La nota es obligatoria al pasar a «incidencia». */
@@ -85,6 +88,27 @@ export class OrdenPage {
       error: (e) => {
         this.error.set(toApiError(e).title);
         this.guardando.set(false);
+      },
+    });
+  }
+
+  /** Almacén deja listos los paquetes (RF-51, ADR-0023). */
+  protected preparar(): void {
+    const o = this.orden();
+    if (!o) return;
+    this.preparando.set(true);
+    this.preparadaOk.set(false);
+    this.guardado.set(false);
+    this.error.set(null);
+    this.api.marcarPreparada(o.id).subscribe({
+      next: (r) => {
+        this.orden.set(r);
+        this.preparando.set(false);
+        this.preparadaOk.set(true);
+      },
+      error: (e) => {
+        this.error.set(toApiError(e).title);
+        this.preparando.set(false);
       },
     });
   }

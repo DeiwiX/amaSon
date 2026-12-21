@@ -33,6 +33,7 @@ CREATE TABLE IF NOT EXISTS reparto_ruta (
     distancia_estimada_m         INT UNSIGNED NULL,
     duracion_estimada_s          INT UNSIGNED NULL,
     inicio_real                  DATETIME(3) NULL,
+    iniciada_desde               ENUM('panel','app_repartidor','sistema') NULL COMMENT 'Quién la inició: si fue el repartidor desde la app, el simulador no registra sus resultados (ADR-0023).',
     fin_real                     DATETIME(3) NULL,
     version                      INT UNSIGNED NOT NULL DEFAULT 1 COMMENT 'Sube con cada cambio (RF-132).',
     creado_en                    DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Alta del registro (UTC).',
@@ -126,6 +127,25 @@ CREATE TABLE IF NOT EXISTS reparto_prueba_entrega (
     CONSTRAINT ck_reparto_prueba_entrega_1 CHECK (receptor_es_destinatario OR autorizacion IS NOT NULL)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='DNI y firma del receptor (RN-02, PI-48, PI-51, PI-52). Cifrado por campo; pendiente de validación legal (PI-112).';
+
+CREATE TABLE IF NOT EXISTS reparto_lectura (
+    id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',
+    paquete_id                   BIGINT UNSIGNED NOT NULL,
+    ruta_id                      BIGINT UNSIGNED NOT NULL,
+    parada_id                    BIGINT UNSIGNED NULL,
+    usuario_id                   BIGINT UNSIGNED NOT NULL COMMENT 'Quién leyó el QR.',
+    accion                       ENUM('cargar','entregar','no_entregado','recoger','devolver_almacen') NOT NULL,
+    momento                      DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    observaciones                VARCHAR(255) NULL,
+    PRIMARY KEY (id),
+    KEY ix_reparto_lectura_1 (paquete_id, ruta_id),
+    KEY ix_reparto_lectura_2 (ruta_id),
+    CONSTRAINT fk_reparto_lectura_paquete_id FOREIGN KEY (paquete_id) REFERENCES envios_paquete (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT fk_reparto_lectura_ruta_id FOREIGN KEY (ruta_id) REFERENCES reparto_ruta (id) ON DELETE CASCADE ON UPDATE RESTRICT,
+    CONSTRAINT fk_reparto_lectura_parada_id FOREIGN KEY (parada_id) REFERENCES reparto_parada (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT fk_reparto_lectura_usuario_id FOREIGN KEY (usuario_id) REFERENCES ident_usuario (id) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='Lecturas del QR de los bultos por el repartidor (RF-21, RF-25).';
 
 CREATE TABLE IF NOT EXISTS reparto_posicion (
     vehiculo_id                  BIGINT UNSIGNED NOT NULL,
@@ -232,6 +252,7 @@ CREATE TABLE IF NOT EXISTS reparto_mensaje (
 INSERT INTO nucleo_parametro (clave, valor, tipo, descripcion) VALUES
  ('reparto.intentos_max', '2', 'entero', 'Intentos de entrega antes de devolver al almacén (PI-49, PI-50).'),
  ('reparto.intervalo_posicion_s', '60', 'entero', 'Cada cuántos segundos se guarda la posición (PI-35).'),
+ ('reparto.paradas_ver_posicion', '7', 'entero', 'Con menos de estas paradas antes de la suya, quien tenga el número de seguimiento ve la furgoneta en el mapa (RF-135, PI-110).'),
  ('reparto.alerta_desvio_km', '1', 'decimal', 'Desvío respecto a la línea de la ruta que dispara alerta. Provisional: PI-36.'),
  ('reparto.fuera_ruta_pct', '15', 'decimal', 'Fuera de ruta si alarga más de este % (PI-108).'),
  ('reparto.fuera_ruta_km', '5', 'decimal', 'Fuera de ruta si alarga más de estos km (PI-108).'),

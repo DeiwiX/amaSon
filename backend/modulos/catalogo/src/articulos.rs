@@ -14,6 +14,7 @@ use chrono::NaiveDate;
 use ident::interfaz;
 use ident::permisos::Sujeto;
 use nucleo::auditoria::{self, Accion, Apunte};
+use nucleo::orden::Orden;
 use nucleo::{ErrorNucleo, Resultado};
 use serde_json::{Value, json};
 
@@ -29,7 +30,7 @@ use crate::{CODIGO, permiso};
 pub(crate) const ENTIDAD: &str = "catalogo_articulo";
 const ESTADO_BAJA: &str = "baja";
 /// Longitud máxima de la descripción.
-const MAXIMO_DESCRIPCION: usize = 5000;
+pub(crate) const MAXIMO_DESCRIPCION: usize = 5000;
 
 /// Datos para dar de alta un artículo.
 #[derive(Debug, Clone)]
@@ -98,9 +99,19 @@ impl CambiosArticulo<'_> {
     }
 }
 
+/// Filtro por existencias reales (RF-114).
+#[derive(Debug, Clone, Copy)]
+pub struct FiltroExistencias<'a> {
+    /// `true`: solo los que tienen unidades; `false`: solo los que no.
+    pub con: bool,
+    /// Artículos con unidades libres, según `almacen::interfaz::articulos_con_existencias`.
+    pub articulos_con_unidades: &'a [u64],
+}
+
 /// Filtros y página del listado de artículos (RF-114: filtros combinables).
 #[derive(Debug, Clone)]
 pub struct FiltroListado<'a> {
+    pub orden: Option<&'a str>,
     pub estado: Option<EstadoFicha>,
     /// Texto contenido en el nombre, el código, el EAN o el fabricante.
     pub buscar: Option<&'a str>,
@@ -117,6 +128,10 @@ pub struct FiltroListado<'a> {
     pub gestiona_stock: Option<bool>,
     /// Solo los de este origen de la mercancía **[PROVISIONAL · PI-120]**.
     pub origen_stock: Option<&'a str>,
+    /// Con unidades libres en almacén (`con: true`) o sin ellas. La lista de artículos con
+    /// unidades la da el módulo `almacen` (`articulos_con_existencias`), que es quien las guarda:
+    /// `catalogo` no lee sus tablas (RF-114, QA-20).
+    pub existencias: Option<FiltroExistencias<'a>>,
     /// Página, empezando en 1.
     pub pagina: u32,
     /// Elementos por página, entre 1 y [`crate::servicio::TAM_MAXIMO`].
@@ -126,6 +141,7 @@ pub struct FiltroListado<'a> {
 impl Default for FiltroListado<'_> {
     fn default() -> Self {
         Self {
+            orden: None,
             estado: None,
             buscar: None,
             proveedor_id: None,
@@ -135,6 +151,7 @@ impl Default for FiltroListado<'_> {
             precio_hasta: None,
             gestiona_stock: None,
             origen_stock: None,
+            existencias: None,
             pagina: 1,
             tam: 50,
         }
@@ -158,6 +175,8 @@ pub struct ResumenArticulo {
     /// `almacen_propio` o `vendedor` **[PROVISIONAL · PI-120]**.
     pub origen_stock: String,
     pub estado: String,
+    /// Primeros 16 caracteres de la huella de su foto, si tiene **[PROPUESTA · RF-142]**.
+    pub imagen_huella: Option<String>,
 }
 
 impl From<FilaArticulo> for ResumenArticulo {
@@ -175,6 +194,7 @@ impl From<FilaArticulo> for ResumenArticulo {
             gestiona_stock: f.gestiona_stock,
             origen_stock: f.origen_stock,
             estado: f.estado,
+            imagen_huella: f.imagen_huella,
         }
     }
 }
@@ -206,9 +226,11 @@ pub struct Articulo {
     pub motivo_baja: Option<String>,
     /// Proveedores que lo sirven: primero el preferente (PI-99).
     pub proveedores: Vec<ProveedorDeArticulo>,
+    /// Primeros 16 caracteres de la huella de su foto, si tiene **[PROPUESTA · RF-142]**.
+    pub imagen_huella: Option<String>,
 }
 
-fn duplicado(campo: &'static str) -> ErrorNucleo {
+pub(crate) fn duplicado(campo: &'static str) -> ErrorNucleo {
     ErrorNucleo::Conflicto(match campo {
         "codigo" => "ya existe un artículo con ese código".into(),
         _ => "ya existe un artículo con ese EAN".into(),
@@ -235,7 +257,7 @@ fn para_auditoria(d: &DatosArticulo<'_>, impuesto: &str) -> Value {
 }
 
 /// Tipo de impuesto vigente por su código (id y código canónico).
-async fn impuesto_vigente(
+pub(crate) async fn impuesto_vigente(
     conexion: &mut sqlx::MySqlConnection,
     codigo: &str,
 ) -> Resultado<(u64, String)> {
@@ -258,7 +280,7 @@ fn opcion_texto(campo: &str, valor: Option<&str>, maximo: usize) -> Resultado<Op
     dominio::texto_opcional(campo, valor, maximo)
 }
 
-fn ean_opcional(valor: Option<&str>) -> Resultado<Option<String>> {
+pub(crate) fn ean_opcional(valor: Option<&str>) -> Resultado<Option<String>> {
     match valor.map(str::trim).filter(|t| !t.is_empty()) {
         Some(e) => dominio::ean(e).map(Some),
         None => Ok(None),
@@ -272,6 +294,7 @@ impl ServicioCatalogo {
         actor: &Sujeto,
         filtro: &FiltroListado<'_>,
     ) -> Resultado<Pagina<ResumenArticulo>> {
+        let orden = Orden::analizar(filtro.orden, repo::ORDEN_ARTICULOS)?;
         validar_paginacion(filtro.pagina, filtro.tam)?;
         let buscar = texto_de_busqueda(filtro.buscar)?;
         let fabricante = texto_de_busqueda(filtro.fabricante)
@@ -310,6 +333,7 @@ impl ServicioCatalogo {
         let (filas, total) = repo::listar_articulos(
             &mut conexion,
             &FiltroArticulos {
+                orden,
                 estado: filtro.estado.map(EstadoFicha::como_texto),
                 buscar,
                 proveedor_id: filtro.proveedor_id,
@@ -319,6 +343,9 @@ impl ServicioCatalogo {
                 precio_hasta: filtro.precio_hasta,
                 gestiona_stock: filtro.gestiona_stock,
                 origen_stock,
+                existencias: filtro
+                    .existencias
+                    .map(|e| (e.con, e.articulos_con_unidades)),
                 limite: filtro.tam,
                 desplazamiento: u64::from(filtro.pagina - 1) * u64::from(filtro.tam),
             },
@@ -333,7 +360,7 @@ impl ServicioCatalogo {
     }
 
     /// Devuelve la ficha completa de un artículo con sus proveedores (permiso
-    /// `catalogo.articulos_ver`).
+    /// `catalogo.articulos_ver`). El precio de compra solo va con `catalogo.articulos_modificar`.
     pub async fn consultar_articulo(
         &self,
         actor: &Sujeto,
@@ -352,7 +379,16 @@ impl ServicioCatalogo {
         let f = repo::articulo_por_id(&mut conexion, articulo_id, false)
             .await?
             .ok_or_else(|| ErrorNucleo::NoEncontrado("artículo".into()))?;
-        let proveedores = proveedores_con_nombre(&mut conexion, articulo_id).await?;
+        // QA-21 (RNF-05) [PROPUESTA]: el precio de compra es dato de compras; solo lo ve quien
+        // mantiene los artículos y sus proveedores (`catalogo.articulos_modificar`). La matriz no
+        // tiene un permiso propio para él.
+        let con_precio = permitido(
+            &matriz,
+            actor,
+            permiso::ARTICULOS_MODIFICAR,
+            DEPARTAMENTO_ARTICULOS,
+        );
+        let proveedores = proveedores_con_nombre(&mut conexion, articulo_id, con_precio).await?;
         Ok(Articulo {
             id: f.id,
             codigo: f.codigo,
@@ -376,6 +412,7 @@ impl ServicioCatalogo {
             fecha_baja: f.fecha_baja,
             motivo_baja: f.motivo_baja,
             proveedores,
+            imagen_huella: f.imagen_huella,
         })
     }
 

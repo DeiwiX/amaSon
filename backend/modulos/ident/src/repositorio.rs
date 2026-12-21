@@ -6,9 +6,89 @@
 
 use chrono::{DateTime, NaiveDate, Utc};
 use nucleo::Resultado;
+use nucleo::orden::{CampoOrden, Orden};
 use sqlx::{MySqlConnection, QueryBuilder};
 
 use crate::permisos::{Ambito, Concesion, RolAsignado};
+
+pub(crate) const ORDEN_USUARIOS: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "nombre_visible",
+        columna: "u.nombre_visible",
+    },
+    CampoOrden {
+        nombre: "correo",
+        columna: "u.login",
+    },
+    CampoOrden {
+        nombre: "estado",
+        columna: "estado",
+    },
+    CampoOrden {
+        nombre: "tipo",
+        columna: "tipo",
+    },
+    CampoOrden {
+        nombre: "ultimo_acceso",
+        columna: "u.ultimo_acceso",
+    },
+];
+
+pub(crate) const ORDEN_CONCESIONES: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "permiso",
+        columna: "p.codigo",
+    },
+    CampoOrden {
+        nombre: "ambito",
+        columna: "rp.ambito",
+    },
+    CampoOrden {
+        nombre: "departamento",
+        columna: "d.codigo",
+    },
+];
+
+pub(crate) const ORDEN_ROLES: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "codigo",
+        columna: "codigo",
+    },
+    CampoOrden {
+        nombre: "nombre",
+        columna: "nombre",
+    },
+    CampoOrden {
+        nombre: "estado",
+        columna: "estado",
+    },
+];
+
+pub(crate) const ORDEN_PERMISOS: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "codigo",
+        columna: "codigo",
+    },
+    CampoOrden {
+        nombre: "modulo",
+        columna: "modulo",
+    },
+];
+
+pub(crate) const ORDEN_DEPARTAMENTOS: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "codigo",
+        columna: "codigo",
+    },
+    CampoOrden {
+        nombre: "nombre",
+        columna: "nombre",
+    },
+    CampoOrden {
+        nombre: "estado",
+        columna: "estado",
+    },
+];
 
 /// Clase de usuario (`ident_usuario.tipo`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -159,12 +239,36 @@ pub async fn crear_usuario(
     Ok(r.last_insert_id())
 }
 
+/// Marca que el usuario ya no tiene que cambiar la contraseña al entrar: la eligió él (p. ej. al
+/// pedir el alta como cliente, PI-68).
+pub async fn no_debe_cambiar_clave(
+    conexion: &mut MySqlConnection,
+    usuario_id: u64,
+) -> Resultado<()> {
+    sqlx::query("UPDATE ident_usuario SET debe_cambiar_clave = FALSE WHERE id = ?")
+        .bind(usuario_id)
+        .execute(conexion)
+        .await?;
+    Ok(())
+}
+
 /// Indica si ya existe un usuario con ese login.
 pub async fn existe_login(conexion: &mut MySqlConnection, login: &str) -> Resultado<bool> {
     let fila: Option<(u64,)> = sqlx::query_as("SELECT id FROM ident_usuario WHERE login = ?")
         .bind(login)
         .fetch_optional(conexion)
         .await?;
+    Ok(fila.is_some())
+}
+
+/// Indica si ese nombre de acceso es de una cuenta de cliente del portal que no está de baja.
+pub async fn es_cliente_del_portal(conexion: &mut MySqlConnection, login: &str) -> Resultado<bool> {
+    let fila: Option<(u64,)> = sqlx::query_as(
+        "SELECT id FROM ident_usuario WHERE login = ? AND tipo = 'cliente' AND estado <> 'baja'",
+    )
+    .bind(login)
+    .fetch_optional(conexion)
+    .await?;
     Ok(fila.is_some())
 }
 
@@ -324,13 +428,15 @@ pub struct AltaSesion<'a> {
     pub expira_en: DateTime<Utc>,
     pub ip: Option<&'a str>,
     pub agente: Option<&'a str>,
+    /// Huella del identificador del equipo, si la aplicación lo manda.
+    pub equipo_hash: Option<&'a str>,
 }
 
 /// Inserta una sesión y devuelve su id.
 pub async fn crear_sesion(conexion: &mut MySqlConnection, alta: &AltaSesion<'_>) -> Resultado<u64> {
     let r = sqlx::query(
-        "INSERT INTO ident_sesion (usuario_id, tipo, token_hash, expira_en, ip, agente) \
-         VALUES (?, ?, ?, ?, ?, ?)",
+        "INSERT INTO ident_sesion (usuario_id, tipo, token_hash, expira_en, ip, agente, equipo_hash) \
+         VALUES (?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(alta.usuario_id)
     .bind(alta.tipo.como_texto())
@@ -339,6 +445,7 @@ pub async fn crear_sesion(conexion: &mut MySqlConnection, alta: &AltaSesion<'_>)
     .bind(alta.ip)
     // La columna admite 255 caracteres; un agente más largo se recorta.
     .bind(alta.agente.map(|a| a.chars().take(255).collect::<String>()))
+    .bind(alta.equipo_hash)
     .execute(conexion)
     .await?;
     Ok(r.last_insert_id())
@@ -415,6 +522,33 @@ pub async fn tocar_sesion(
         .execute(conexion)
         .await?;
     Ok(())
+}
+
+/// Sesión vigente de un usuario, con su último uso.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct SesionAbierta {
+    pub id: u64,
+    pub tipo: String,
+    pub ultimo_uso_en: Option<DateTime<Utc>>,
+    pub equipo_hash: Option<String>,
+}
+
+/// Sesiones sin revocar ni caducar de un usuario, bloqueando sus filas. No cuenta las de los
+/// servicios de red propios (`servicio::AGENTES_DE_PROTOCOLO`).
+pub async fn sesiones_abiertas_de_usuario(
+    conexion: &mut MySqlConnection,
+    usuario_id: u64,
+    ahora: DateTime<Utc>,
+) -> Resultado<Vec<SesionAbierta>> {
+    Ok(sqlx::query_as::<_, SesionAbierta>(
+        "SELECT id, tipo, ultimo_uso_en, equipo_hash FROM ident_sesion \
+         WHERE usuario_id = ? AND revocada_en IS NULL AND expira_en > ? \
+         AND (agente IS NULL OR agente NOT IN ('sftp', 'pop3', 'imap', 'smtp')) FOR UPDATE",
+    )
+    .bind(usuario_id)
+    .bind(ahora)
+    .fetch_all(conexion)
+    .await?)
 }
 
 /// Sustituye el token de una sesión por otro y recuerda el anterior para detectar su reutilización.
@@ -601,9 +735,12 @@ pub async fn contar_activos_con_rol(
 /// Filtros del listado de usuarios.
 #[derive(Debug, Clone, Default)]
 pub struct FiltroListado<'a> {
+    pub orden: Orden,
     /// `None`: sin límite por departamento. `Some`: solo usuarios con un rol vigente en alguno.
     pub departamentos: Option<&'a [String]>,
     pub estado: Option<&'a str>,
+    /// Código de rol que el usuario debe tener vigente.
+    pub rol: Option<&'a str>,
     /// Texto que debe aparecer en el nombre o en el correo.
     pub buscar: Option<&'a str>,
     pub limite: u32,
@@ -625,6 +762,17 @@ fn condiciones_listado(consulta: &mut QueryBuilder<sqlx::MySql>, filtro: &Filtro
     consulta.push(" WHERE 1 = 1");
     if let Some(estado) = filtro.estado {
         consulta.push(" AND u.estado = ").push_bind(estado);
+    }
+    if let Some(rol) = filtro.rol {
+        consulta
+            .push(
+                " AND EXISTS (SELECT 1 FROM ident_usuario_rol ur \
+                 JOIN ident_rol r ON r.id = ur.rol_id \
+                 WHERE ur.usuario_id = u.id AND ur.desde <= UTC_DATE() \
+                   AND (ur.hasta IS NULL OR ur.hasta >= UTC_DATE()) AND r.codigo = ",
+            )
+            .push_bind(rol)
+            .push(")");
     }
     if let Some(texto) = filtro.buscar {
         // Los comodines del usuario se buscan como texto literal.
@@ -676,7 +824,9 @@ pub async fn listar_usuarios(
     );
     condiciones_listado(&mut consulta, filtro);
     consulta
-        .push(" ORDER BY u.nombre_visible, u.id LIMIT ")
+        .push(" ORDER BY ")
+        .push(filtro.orden.sql("u.nombre_visible, u.id"))
+        .push(" LIMIT ")
         .push_bind(filtro.limite)
         .push(" OFFSET ")
         .push_bind(filtro.desplazamiento);
@@ -1007,7 +1157,7 @@ pub async fn concesiones_de_rol(
 ) -> Resultado<Vec<FilaConcesion>> {
     Ok(
         sqlx::query_as::<_, FilaConcesion>(sqlx::AssertSqlSafe(format!(
-            "{SELECT_CONCESION} WHERE rp.rol_id = ? ORDER BY p.codigo, d.codigo"
+            "{SELECT_CONCESION} WHERE rp.rol_id = ? ORDER BY p.codigo, d.codigo, rp.id"
         )))
         .bind(rol_id)
         .fetch_all(conexion)
@@ -1247,6 +1397,21 @@ pub async fn roles_vigentes_de_activos(
          ORDER BY ur.usuario_id",
     )
     .fetch_all(conexion)
+    .await?)
+}
+
+/// Correo y nombre de una cuenta activa de fuera (cliente o comercio), por su identificador.
+/// Las cuentas internas no cuentan: su nombre de acceso es el correo corporativo.
+pub async fn contacto_externo(
+    conexion: &mut MySqlConnection,
+    id: u64,
+) -> Resultado<Option<(String, String)>> {
+    Ok(sqlx::query_as(
+        "SELECT login, nombre_visible FROM ident_usuario \
+         WHERE id = ? AND estado = 'activo' AND tipo IN ('cliente', 'comercio')",
+    )
+    .bind(id)
+    .fetch_optional(conexion)
     .await?)
 }
 

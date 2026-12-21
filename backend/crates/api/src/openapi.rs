@@ -6,10 +6,15 @@ use utoipa::{Modify, OpenApi};
 use crate::actualizaciones;
 use crate::almacen;
 use crate::catalogo;
+use crate::compras;
 use crate::contenidos;
 use crate::correo;
 use crate::docs;
+use crate::docs_zonas;
 use crate::envios;
+use crate::envios_api_empresas;
+use crate::envios_directos;
+use crate::envios_tarifas;
 use crate::error::Problema;
 use crate::estado::InfoModulo;
 use crate::eventos;
@@ -49,6 +54,14 @@ impl Modify for Seguridad {
                     .build(),
             ),
         );
+        componentes.add_security_scheme(
+            "clave_api",
+            SecurityScheme::ApiKey(ApiKey::Header(ApiKeyValue::with_description(
+                "X-Api-Key",
+                "API para empresas [PROPUESTA · RL2]: clave que emite Logística \
+                 (POST /api/v1/envios/credenciales-api). Solo en la red local (RNF-18).",
+            ))),
+        );
     }
 }
 
@@ -60,7 +73,9 @@ impl Modify for Seguridad {
 #[openapi(
     info(
         title = "API de amaSón",
-        description = "API REST del ERP de amaSón. Errores en formato RFC 9457 (Problema).",
+        description = "API REST del ERP de amaSón. Errores en formato RFC 9457 (Problema). \
+            Una consulta o un cuerpo JSON no válidos devuelven 422. Un método no admitido \
+            por la ruta devuelve 405 (`metodo_no_permitido`) con la cabecera `Allow`.",
         version = "1.0.0"
     ),
     paths(
@@ -103,6 +118,9 @@ impl Modify for Seguridad {
         docs::enviar_carpeta_a_papelera,
         docs::restaurar_carpeta,
         docs::eliminar_carpeta,
+        docs::listar_privilegios,
+        docs::asignar_privilegio,
+        docs::retirar_privilegio,
         docs::listar_documentos,
         docs::subir_documento,
         docs::consultar_documento,
@@ -116,6 +134,13 @@ impl Modify for Seguridad {
         docs::desvincular_documento,
         docs::consultar_papelera,
         docs::vaciar_papelera,
+        docs_zonas::consultar_mi_zona,
+        docs_zonas::subir_a_mi_zona,
+        docs_zonas::descargar_de_mi_zona,
+        docs_zonas::renombrar_en_mi_zona,
+        docs_zonas::sustituir_en_mi_zona,
+        docs_zonas::borrar_de_mi_zona,
+        docs_zonas::abrir_zona_de_cliente,
         terceros::listar_clientes,
         terceros::crear_cliente,
         terceros::consultar_cliente,
@@ -131,7 +156,9 @@ impl Modify for Seguridad {
         terceros::listar_solicitudes,
         terceros::consultar_solicitud,
         terceros::responder_solicitud,
+        terceros::solicitar_alta_de_cliente,
         terceros::aprobar_solicitud,
+        terceros::aprobar_alta_de_cliente,
         terceros::rechazar_solicitud,
         puntos::listar_puntos,
         puntos::crear_punto,
@@ -192,6 +219,9 @@ impl Modify for Seguridad {
         catalogo::listar_articulos,
         catalogo::crear_articulo,
         catalogo::consultar_articulo,
+        catalogo::obtener_imagen_de_articulo,
+        catalogo::poner_imagen_de_articulo,
+        catalogo::quitar_imagen_de_articulo,
         catalogo::modificar_articulo,
         catalogo::dar_de_baja_articulo,
         catalogo::reactivar_articulo,
@@ -212,12 +242,42 @@ impl Modify for Seguridad {
         pedidos::eliminar_pedido,
         pedidos::listar_mis_pedidos,
         pedidos::consultar_mi_pedido,
+        compras::listar_pedidos,
+        compras::crear_pedido,
+        compras::consultar_pedido,
+        compras::modificar_pedido,
+        compras::enviar_pedido,
+        compras::confirmar_pedido,
+        compras::cancelar_pedido,
+        compras::reactivar_pedido,
+        compras::eliminar_pedido,
+        compras::registrar_recepcion,
+        compras::listar_facturas,
+        compras::registrar_factura,
+        compras::consultar_factura,
+        compras::corregir_factura,
+        compras::pagos_de_factura,
+        compras::registrar_pago,
+        compras::iva_soportado,
+        compras::revisar_reposicion,
+        compras::margen,
+        compras::exportar,
         marketplace::listar_escaparate,
         marketplace::consultar_articulo,
         marketplace::comprar,
         marketplace::listar_mis_compras,
+        marketplace::listar_mis_direcciones,
         marketplace::solicitar_devolucion,
         marketplace::recibir_aviso_logistica,
+        marketplace::listar_mis_productos,
+        marketplace::proponer_producto,
+        marketplace::modificar_mi_producto,
+        marketplace::retirar_mi_producto,
+        marketplace::listar_productos,
+        marketplace::consultar_producto,
+        marketplace::publicar_producto,
+        marketplace::rechazar_producto,
+        marketplace::retirar_producto,
         almacen::listar_almacenes,
         almacen::crear_almacen,
         almacen::consultar_almacen,
@@ -236,7 +296,37 @@ impl Modify for Seguridad {
         envios::listar_ordenes,
         envios::consultar_orden,
         envios::cambiar_estado_orden,
+        envios::marcar_orden_preparada,
+        envios::cancelar_mi_envio,
         envios::seguimiento_publico,
+        envios::paquetes_de_mi_punto,
+        envios::registrar_llegada_a_mi_punto,
+        envios::entregar_en_mi_punto,
+        envios_tarifas::listar_tipos_paquete,
+        envios_tarifas::crear_tipo_paquete,
+        envios_tarifas::dar_baja_tipo_paquete,
+        envios_tarifas::reactivar_tipo_paquete,
+        envios_tarifas::listar_extras,
+        envios_tarifas::crear_extra,
+        envios_tarifas::dar_baja_extra,
+        envios_tarifas::reactivar_extra,
+        envios_tarifas::listar_tarifas,
+        envios_tarifas::crear_tarifa,
+        envios_tarifas::cerrar_tarifa,
+        envios_directos::cotizar,
+        envios_directos::contratar_envio,
+        envios_directos::listar_mis_envios,
+        envios_directos::consultar_mi_envio,
+        envios_directos::pagar_mi_envio,
+        envios_directos::cancelar_mi_envio,
+        envios_api_empresas::listar_credenciales,
+        envios_api_empresas::emitir_credencial,
+        envios_api_empresas::revocar_credencial,
+        envios_api_empresas::contratar_envio_externo,
+        envios_api_empresas::listar_envios_externo,
+        envios_api_empresas::consultar_envio_externo,
+        envios_api_empresas::pagar_envio_externo,
+        envios_api_empresas::cancelar_envio_externo,
         rrhh::listar_empleados,
         rrhh::crear_empleado,
         rrhh::consultar_empleado,
@@ -294,6 +384,8 @@ impl Modify for Seguridad {
         reparto::cerrar_ruta,
         reparto::registrar_intento,
         reparto::mis_rutas,
+        reparto::hoja_bultos,
+        reparto::registrar_lectura,
         reparto::seguimiento,
         reparto::anadir_parada,
         reparto::mover_parada,
@@ -304,6 +396,8 @@ impl Modify for Seguridad {
         reparto::ver_alerta,
         reparto::cerrar_alerta,
         reparto::registrar_posicion,
+        reparto::consultar_simulador,
+        reparto::cambiar_simulador,
         facturacion::listar_facturas,
         facturacion::emitir_factura,
         facturacion::cerrar_periodos,
@@ -330,7 +424,28 @@ impl Modify for Seguridad {
         facturacion::pdf_mi_factura,
         facturacion::pagar_mi_factura
     ),
-    components(schemas(RespuestaSalud, InfoModulo, Problema, actualizaciones::VersionEscritorio, actualizaciones::InstaladorPlataforma, contenidos::ImagenContenido, eventos::MensajeEvento)),
+    components(schemas(
+        RespuestaSalud,
+        InfoModulo,
+        Problema,
+        actualizaciones::VersionEscritorio,
+        actualizaciones::InstaladorPlataforma,
+        almacen::EstadoAlertaApi,
+        catalogo::EstadoFichaApi,
+        compras::EstadoCompraApi,
+        compras::EstadoPagoApi,
+        contenidos::ImagenContenido,
+        docs::EstadoApi,
+        eventos::MensajeEvento,
+        flota::EstadoFlotaApi,
+        ident::EstadoAltaApi,
+        ident::EstadoUsuarioApi,
+        puntos::EstadoPuntoApi,
+        rrhh::EstadoAusenciaApi,
+        rrhh::EstadoEmpleadoApi,
+        rrhh::TipoDocumentoApi,
+        terceros::EstadoSolicitudApi
+    )),
     modifiers(&Seguridad),
     tags(
         (name = "nucleo", description = "Estado del servidor y de los módulos, y canal de eventos en tiempo real (WebSocket)"),
@@ -343,6 +458,7 @@ impl Modify for Seguridad {
         (name = "notif", description = "Avisos del propio ERP a cada usuario: cambios de estado, cancelaciones, cambios de ruta y alertas (propuesta, ADR-0010)"),
         (name = "catalogo", description = "Catálogo de artículos: fichas, proveedores de cada artículo y tipos de impuesto (propuesta, ADR-0010)"),
         (name = "pedidos", description = "Pedidos comerciales desde la gestión y pedidos propios del panel del cliente (propuesta, ADR-0010)"),
+        (name = "compras", description = "Compras a proveedores: pedidos de compra a mano para existencias propias (PI-16) o para un pedido de venta (PI-99), recepción de la mercancía en el almacén, facturas de proveedor, pagos e IVA soportado (PI-101), borradores automáticos para los pedidos sin existencias (PI-99), margen venta − compra (PI-99) y exportación en CSV para la gestoría (PI-101) (propuesta, ADR-0010)"),
         (name = "almacen", description = "Almacenes y ubicaciones, existencias, movimientos y alertas de existencias bajas (propuesta, ADR-0010)"),
         (name = "envios", description = "Órdenes de envío de Logística y seguimiento público por número de pedido [PROPUESTA · RL2] (propuesta, ADR-0010)"),
         (name = "marketplace", description = "Escaparate público y compras del cliente en el Marketplace [PROPUESTA · RL2] (propuesta, ADR-0010)"),

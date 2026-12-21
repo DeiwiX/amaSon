@@ -166,7 +166,10 @@ pub struct FacturaApi {
     pub total: ImporteApi,
     pub cobrado: ImporteApi,
     pub pendiente: ImporteApi,
-    /// `pendiente`, `parcial`, `pagada`, `vencida` o `anulada`.
+    /// Lo devuelto al cliente de los cobros. En el detalle requiere permiso de consulta de pagos.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reembolsado: Option<ImporteApi>,
+    /// `pendiente`, `parcial`, `pagada`, `vencida`, `reembolsada` o `anulada`.
     pub estado_pago: String,
     /// `automatica`, `manual` o `solicitud_cliente`.
     pub origen: String,
@@ -183,6 +186,7 @@ impl From<Factura> for FacturaApi {
             total: importe(f.total_cent, m),
             cobrado: importe(f.cobrado_cent, m),
             pendiente: importe(f.pendiente_cent, m),
+            reembolsado: f.reembolsado_cent.map(|cent| importe(cent, m)),
             codigo: f.codigo,
             serie: f.serie,
             numero: f.numero,
@@ -259,6 +263,15 @@ fn referencia((id, codigo): (u64, String)) -> ReferenciaApi {
     }
 }
 
+/// Rectificativa de un reembolso parcial (total negativo).
+#[derive(Debug, Serialize, ToSchema)]
+pub struct RectificativaApi {
+    pub id: String,
+    #[schema(example = "R2026-000004")]
+    pub codigo: String,
+    pub total: ImporteApi,
+}
+
 /// Factura con sus líneas, sus albaranes, sus cobros y su rectificativa.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct FacturaDetalleApi {
@@ -267,8 +280,10 @@ pub struct FacturaDetalleApi {
     pub lineas: Vec<LineaFacturaApi>,
     pub albaranes: Vec<ReferenciaApi>,
     pub cobros: Vec<CobroFacturaApi>,
-    /// Rectificativa que la anula, si la tiene.
+    /// Rectificativa que la anula entera, si la tiene.
     pub rectificada_por: Option<ReferenciaApi>,
+    /// Rectificativas de sus reembolsos parciales, por orden de emisión.
+    pub rectificativas_parciales: Vec<RectificativaApi>,
     /// Factura que rectifica, si es rectificativa.
     pub rectifica: Option<ReferenciaApi>,
 }
@@ -306,6 +321,15 @@ impl From<FacturaDetalle> for FacturaDetalleApi {
                 })
                 .collect(),
             rectificada_por: d.rectificada_por.map(referencia),
+            rectificativas_parciales: d
+                .rectificativas_parciales
+                .into_iter()
+                .map(|(id, codigo, total)| RectificativaApi {
+                    id: id.to_string(),
+                    codigo,
+                    total: importe(total, m),
+                })
+                .collect(),
             rectifica: d.rectifica.map(referencia),
         }
     }
@@ -342,12 +366,16 @@ pub struct ConsultaFacturas {
     pub pedido_id: Option<String>,
     /// `ordinaria` o `rectificativa`.
     pub tipo: Option<String>,
-    /// `pendiente`, `parcial`, `pagada`, `vencida` o `anulada`.
+    /// `pendiente`, `parcial`, `pagada`, `vencida`, `reembolsada` o `anulada`.
     pub estado_pago: Option<String>,
     /// Emitidas desde esta fecha (AAAA-MM-DD).
     pub desde: Option<String>,
     /// Emitidas hasta esta fecha (AAAA-MM-DD).
     pub hasta: Option<String>,
+    /// Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).
+    /// Admite: `numero`, `fecha_emision`, `fecha_vencimiento`, `total`, `estado_pago`.
+    /// Sin él, de la más reciente a la más antigua.
+    pub orden: Option<String>,
 }
 
 /// Albaranes que se facturan a mano.
@@ -494,6 +522,10 @@ pub struct ConsultaAlbaranes {
     pub facturado: Option<bool>,
     /// `emitido`, `entregado` o `anulado`.
     pub estado: Option<String>,
+    /// Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).
+    /// Admite: `codigo`, `fecha`, `estado`.
+    /// Sin él, por fecha, del más reciente al más antiguo.
+    pub orden: Option<String>,
 }
 
 /// Línea que sale en un albarán.
@@ -532,10 +564,11 @@ pub struct PeticionCobro {
     pub referencia: Option<String>,
 }
 
-/// Pedido cobrado: su factura y el cobro.
+/// Pedido cobrado, con factura si se emite en el acto.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct PedidoCobradoApi {
-    pub factura: FacturaEmitidaApi,
+    #[schema(required = true)]
+    pub factura: Option<FacturaEmitidaApi>,
     pub pago_id: String,
 }
 
@@ -597,6 +630,10 @@ pub struct ConsultaPagos {
     pub cliente_id: Option<String>,
     /// `cobro` o `reembolso`.
     pub tipo: Option<String>,
+    /// Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).
+    /// Admite: `momento`, `importe`, `tipo`, `estado`.
+    /// Sin él, del más reciente al más antiguo.
+    pub orden: Option<String>,
 }
 
 /// Reembolso de un cobro. Sin importe, todo lo que queda por reembolsar.
@@ -604,6 +641,19 @@ pub struct ConsultaPagos {
 pub struct PeticionReembolso {
     pub importe_cent: Option<i64>,
     pub motivo: String,
+}
+
+/// Reembolso registrado y su efecto en la factura del cobro (decisión del 18 dic 2026, PI-104).
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ReembolsoApi {
+    /// Identificador del reembolso.
+    pub id: String,
+    /// Factura del cobro, si el cobro está aplicado a una sola factura ordinaria.
+    pub factura: Option<ReferenciaApi>,
+    /// Con este reembolso la factura queda devuelta entera: su estado pasa a `reembolsada`.
+    pub factura_reembolsada: bool,
+    /// Rectificativa emitida por un reembolso parcial.
+    pub rectificativa: Option<FacturaEmitidaApi>,
 }
 
 /// Condiciones de cobro de un cliente (RF-124; RN-12, RN-23; PI-63, PI-103).
@@ -698,6 +748,10 @@ pub struct ConsultaReclamaciones {
     pub tam: Option<u32>,
     pub cliente_id: Option<String>,
     pub estado: Option<String>,
+    /// Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).
+    /// Admite: `codigo`, `creada_en`, `estado`, `tipo`.
+    /// Sin él, de la más reciente a la más antigua.
+    pub orden: Option<String>,
 }
 
 /// Reclamación nueva.
@@ -723,6 +777,10 @@ pub struct PeticionEstadoReclamacion {
 pub struct ConsultaPagina {
     pub pagina: Option<u32>,
     pub tam: Option<u32>,
+    /// Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).
+    /// Admite: `numero`, `fecha_emision`, `fecha_vencimiento`, `total`, `estado_pago`.
+    /// Sin él, de la más reciente a la más antigua.
+    pub orden: Option<String>,
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -737,10 +795,10 @@ pub struct ConsultaPagina {
     security(("sesion_cookie" = []), ("token_bearer" = [])),
     params(ConsultaFacturas),
     responses(
-        (status = 200, description = "Página de facturas, de la más reciente a la más antigua", body = PaginaFacturas),
+        (status = 200, description = "Página de facturas, por defecto de la más reciente a la más antigua", body = PaginaFacturas),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
-        (status = 422, description = "Algún filtro no es válido", body = crate::error::Problema)
+        (status = 422, description = "Filtro u orden no válidos", body = crate::error::Problema)
     )
 )]
 pub async fn listar_facturas(
@@ -750,6 +808,7 @@ pub async fn listar_facturas(
 ) -> Result<Json<PaginaFacturas>, ErrorApi> {
     actual.exigir_contrasena_cambiada()?;
     let filtro = FiltroFacturas {
+        orden: c.orden.as_deref(),
         cliente_id: id_opcional("cliente_id", c.cliente_id.as_deref())?,
         pedido_id: id_opcional("pedido_id", c.pedido_id.as_deref())?,
         tipo: c.tipo.as_deref(),
@@ -843,8 +902,11 @@ pub async fn cerrar_periodos(
     }))
 }
 
-/// Una factura con sus líneas, albaranes, cobros y rectificativa (permiso
-/// `facturacion.facturas_ver`).
+/// Una factura con su saldo, líneas, albaranes y rectificativa
+/// (permiso `facturacion.facturas_ver`).
+///
+/// Los cobros, los reembolsos y sus rectificativas parciales requieren `facturacion.pagos_ver`.
+/// La consulta de esos datos queda auditada.
 #[utoipa::path(
     get,
     path = "/api/v1/facturacion/facturas/{id}",
@@ -1016,7 +1078,7 @@ pub async fn resumen_iva(
         (status = 200, description = "Página de albaranes", body = PaginaAlbaranes),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
-        (status = 422, description = "Algún filtro no es válido", body = crate::error::Problema)
+        (status = 422, description = "Filtro u orden no válidos", body = crate::error::Problema)
     )
 )]
 pub async fn listar_albaranes(
@@ -1026,6 +1088,7 @@ pub async fn listar_albaranes(
 ) -> Result<Json<PaginaAlbaranes>, ErrorApi> {
     actual.exigir_contrasena_cambiada()?;
     let filtro = FiltroAlbaranes {
+        orden: c.orden.as_deref(),
         pedido_id: id_opcional("pedido_id", c.pedido_id.as_deref())?,
         factura_id: id_opcional("factura_id", c.factura_id.as_deref())?,
         facturado: c.facturado,
@@ -1182,7 +1245,7 @@ pub async fn anular_albaran(
 // Cobros y reembolsos
 // ---------------------------------------------------------------------------------------------
 
-/// Cobra un pedido entero y emite su factura, directa y vinculada al pedido (permiso
+/// Cobra un pedido entero, a cuenta si el cliente tiene cobro periódico (permiso
 /// `facturacion.pagos_registrar`, PI-66).
 #[utoipa::path(
     post,
@@ -1192,11 +1255,21 @@ pub async fn anular_albaran(
     params(("id" = String, Path, description = "Identificador del pedido")),
     request_body = PeticionCobro,
     responses(
-        (status = 201, description = "Pedido cobrado y facturado", body = PedidoCobradoApi),
+        (
+            status = 201,
+            description = "Pedido cobrado. Si el cobro es a cuenta, factura es null y se emite \
+                           al cierre del periodo.",
+            body = PedidoCobradoApi
+        ),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 404, description = "No existe el pedido", body = crate::error::Problema),
-        (status = 409, description = "Ya está cobrado o está cancelado", body = crate::error::Problema),
+        (
+            status = 409,
+            description = "El pedido ya está cobrado, está cancelado o carece de importe que \
+                           cobrar a cuenta",
+            body = crate::error::Problema
+        ),
         (status = 422, description = "Modalidad no válida", body = crate::error::Problema)
     )
 )]
@@ -1220,7 +1293,7 @@ pub async fn cobrar_pedido(
     Ok((
         StatusCode::CREATED,
         Json(PedidoCobradoApi {
-            factura: cobrado.factura.into(),
+            factura: cobrado.factura.map(Into::into),
             pago_id: cobrado.pago_id.to_string(),
         }),
     )
@@ -1239,7 +1312,7 @@ pub async fn cobrar_pedido(
         (status = 200, description = "Página de pagos", body = PaginaPagos),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
-        (status = 422, description = "Algún filtro no es válido", body = crate::error::Problema)
+        (status = 422, description = "Filtro u orden no válidos", body = crate::error::Problema)
     )
 )]
 pub async fn listar_pagos(
@@ -1252,6 +1325,7 @@ pub async fn listar_pagos(
         .listar_pagos(
             &actual.sesion.sujeto,
             &FiltroPagos {
+                orden: c.orden.as_deref(),
                 cliente_id: id_opcional("cliente_id", c.cliente_id.as_deref())?,
                 tipo: c.tipo.as_deref(),
             },
@@ -1267,7 +1341,9 @@ pub async fn listar_pagos(
     }))
 }
 
-/// Reembolsa todo o parte de un cobro (permiso `facturacion.pagos_registrar`).
+/// Reembolsa todo o parte de un cobro (permiso `facturacion.pagos_registrar`). Si con él la
+/// factura del cobro queda devuelta entera, pasa a `reembolsada`; si no, se emite una
+/// rectificativa por lo reembolsado (PI-104, [PROVISIONAL · PI-112]).
 #[utoipa::path(
     post,
     path = "/api/v1/facturacion/pagos/{id}/reembolsos",
@@ -1276,7 +1352,7 @@ pub async fn listar_pagos(
     params(("id" = String, Path, description = "Identificador del cobro")),
     request_body = PeticionReembolso,
     responses(
-        (status = 201, description = "Reembolso registrado", body = Creado),
+        (status = 201, description = "Reembolso registrado", body = ReembolsoApi),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 404, description = "No existe", body = crate::error::Problema),
@@ -1299,7 +1375,16 @@ pub async fn reembolsar(
             &p.motivo,
         )
         .await?;
-    Ok((StatusCode::CREATED, Json(Creado { id: r.to_string() })).into_response())
+    Ok((
+        StatusCode::CREATED,
+        Json(ReembolsoApi {
+            id: r.id.to_string(),
+            factura: r.factura.map(referencia),
+            factura_reembolsada: r.factura_reembolsada,
+            rectificativa: r.rectificativa.map(Into::into),
+        }),
+    )
+        .into_response())
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1332,9 +1417,7 @@ pub async fn condiciones(
     Ok(Json(c.into()))
 }
 
-/// Cambia las condiciones de cobro de un cliente: autorizar el pago acumulado o a plazos, el
-/// periodo de facturación y el vencimiento (permiso `facturacion.pagos_aplazados_autorizar`,
-/// PI-64).
+/// Cambia las condiciones de cobro de un cliente (permiso `terceros.clientes_condiciones_modificar`).
 #[utoipa::path(
     patch,
     path = "/api/v1/facturacion/clientes/{id}/condiciones",
@@ -1387,7 +1470,7 @@ pub async fn cambiar_condiciones(
         (status = 200, description = "Página de reclamaciones", body = PaginaReclamaciones),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
-        (status = 422, description = "Algún filtro no es válido", body = crate::error::Problema)
+        (status = 422, description = "Filtro u orden no válidos", body = crate::error::Problema)
     )
 )]
 pub async fn listar_reclamaciones(
@@ -1400,6 +1483,7 @@ pub async fn listar_reclamaciones(
         .listar_reclamaciones(
             &actual.sesion.sujeto,
             &FiltroReclamaciones {
+                orden: c.orden.as_deref(),
                 cliente_id: id_opcional("cliente_id", c.cliente_id.as_deref())?,
                 estado: c.estado.as_deref(),
             },
@@ -1500,7 +1584,8 @@ pub async fn estado_reclamacion(
     responses(
         (status = 200, description = "Página de sus facturas", body = PaginaFacturas),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
-        (status = 403, description = "Sin permiso", body = crate::error::Problema)
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 422, description = "Orden no válido", body = crate::error::Problema)
     )
 )]
 pub async fn mis_facturas(
@@ -1514,6 +1599,7 @@ pub async fn mis_facturas(
             &actual.sesion.sujeto,
             c.pagina.unwrap_or(1),
             c.tam.unwrap_or(50),
+            c.orden.as_deref(),
         )
         .await?;
     Ok(Json(p.into()))

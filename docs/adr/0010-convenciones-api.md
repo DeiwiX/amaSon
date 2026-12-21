@@ -19,7 +19,9 @@ comporten igual para que el cliente generado y las tablas del frontend sean unif
 - **JSON:** claves en `snake_case` en español sin tildes; fechas ISO 8601 en UTC; importes como
   `{"centimos": 1349, "moneda": "EUR"}` (ADR-0007); identificadores como texto.
 - **Listados:** `?pagina=1&tam=50&orden=campo,-otro` y filtros como parámetros con el nombre del
-  campo. `tam` máximo 200. Respuesta:
+  campo. Cada listado declara en el contrato su lista de campos ordenables. Un campo no admitido
+  devuelve 422 con `campo: orden`. El orden por defecto se aplica siempre como desempate antes de
+  paginar. `tam` máximo 200. Respuesta:
   `{"datos": [...], "pagina": 1, "tam": 50, "total": 1234}`.
 - **Errores:** `application/problem+json` (RFC 9457) con `codigo` estable y `campo` en validaciones.
   Códigos HTTP: 401 sin sesión, 403 sin permiso, 404 no existe o no visible, 409 conflicto de

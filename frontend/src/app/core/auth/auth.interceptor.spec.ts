@@ -32,7 +32,7 @@ describe('authInterceptor (sesión por cookie)', () => {
   it('al iniciar sesión envía correo, contraseña y tipo web, y luego lee la sesión', async () => {
     const done = firstValueFrom(TestBed.inject(AuthService).login({ email: ' ana@amason.es ', password: 'una-clave-larga' }));
     const post = ctrl.expectOne({ method: 'POST', url: '/api/v1/ident/sesion' });
-    expect(post.request.body).toEqual({ correo: 'ana@amason.es', contrasena: 'una-clave-larga', tipo: 'web' });
+    expect(post.request.body).toEqual({ correo: 'ana@amason.es', contrasena: 'una-clave-larga', tipo: 'web', mantener: false, equipo: expect.any(String) });
     expect(post.request.withCredentials).toBe(true);
     expect(post.request.headers.has('Authorization')).toBe(false);
     post.flush({ usuario: { id: '9', nombre_visible: 'Ana' }, debe_cambiar_contrasena: false, expira_en: '2026-12-13T20:00:00Z' });

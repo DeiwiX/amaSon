@@ -19,10 +19,10 @@ rrhh.workspace = true
 flota.workspace = true
 envios.workspace = true
 almacen.workspace = true
+docs.workspace = true
 
 [dev-dependencies]
 tokio.workspace = true
-docs.workspace = true
 puntos.workspace = true
 catalogo.workspace = true
 pedidos.workspace = true

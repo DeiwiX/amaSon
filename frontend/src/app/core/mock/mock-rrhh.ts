@@ -19,7 +19,8 @@ import { MockResult, problem } from './mock-backend';
  * empleados, horarios, ausencias, calendario, documentos laborales y «Mi ficha», con las mismas
  * reglas (permisos, alcance por departamento, validaciones, 404/409/422).
  * [PROVISIONAL · PI-112] Datos FICTICIOS (RF-06), en memoria: se reinician al recargar.
- * Las fichas 1 a 5 están enlazadas a las cuentas de la demo (Ernesto, Lucía, Sergio, Nerea y Tomás).
+ * Las fichas 1 a 5 están enlazadas a las cuentas de la demo (Ernesto, Lucía, Sergio, Nerea y Tomás) y
+ * la 14 a la de Irene, la superadministradora.
  */
 
 export interface ActorRrhh {
@@ -122,6 +123,9 @@ function seedEmpleados(): EmpleadoMock[] {
     emp(11, 'Rosa', 'Delgado Peña', 'ALM', 'Mozo de almacén', { turnos: semana('14:00', '22:00') }),
     emp(12, 'Hugo', 'Ramos Ferrer', 'LOG', 'Repartidor', { es_repartidor: true, permiso_conducir: 'B', sector: 'Reparto', turnos: partido() }),
     emp(13, 'Elena', 'Vázquez Soler', 'ADM', 'Técnica de recursos humanos'),
+    // La superadministradora también tiene ficha (y furgoneta de ejemplo en flota) para que «Mi ficha»
+    // y «Mi vehículo» no salgan vacíos al entrar con ella.
+    emp(14, 'Irene', 'Vidal Soto', 'ADM', 'Dirección general', { usuario_id: '1', es_repartidor: true, permiso_conducir: 'B', fecha_alta: '2020-01-13' }),
   ];
 }
 
@@ -280,7 +284,10 @@ export class MockRrhh {
     const buscar = (q.get('buscar') ?? '').trim().toLowerCase();
     const dep = q.get('departamento');
     const rep = q.get('es_repartidor');
+    const usuario = q.get('usuario_id');
+    if (usuario !== null && !/^\d+$/.test(usuario)) return validacion('usuario_id', 'debe ser el identificador de una cuenta');
     const lista = this.empleados
+      .filter((e) => usuario === null || e.usuario_id === usuario)
       .filter((e) => a === null || a.includes(e.departamento))
       .filter((e) => !dep || e.departamento === dep)
       .filter((e) => !estado || e.estado === estado)

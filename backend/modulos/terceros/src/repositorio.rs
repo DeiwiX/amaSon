@@ -9,9 +9,79 @@
 
 use chrono::{DateTime, NaiveDate, Utc};
 use nucleo::Resultado;
+use nucleo::orden::{CampoOrden, Orden};
 use sqlx::{MySqlConnection, QueryBuilder};
 
 use crate::dominio::Direccion;
+
+pub(crate) const ORDEN_SOLICITUDES: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "recibida_en",
+        columna: "creado_en",
+    },
+    CampoOrden {
+        nombre: "estado",
+        columna: "estado",
+    },
+    CampoOrden {
+        nombre: "tipo",
+        columna: "tipo",
+    },
+    CampoOrden {
+        nombre: "nombre",
+        columna: "nombre",
+    },
+    CampoOrden {
+        nombre: "email",
+        columna: "email",
+    },
+];
+
+pub(crate) const ORDEN_PROVEEDORES: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "codigo",
+        columna: "codigo",
+    },
+    CampoOrden {
+        nombre: "razon_social",
+        columna: "razon_social",
+    },
+    CampoOrden {
+        nombre: "email",
+        columna: "email",
+    },
+    CampoOrden {
+        nombre: "estado",
+        columna: "estado",
+    },
+];
+
+pub(crate) const ORDEN_CLIENTES: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "codigo",
+        columna: "codigo",
+    },
+    CampoOrden {
+        nombre: "nombre",
+        columna: "nombre",
+    },
+    CampoOrden {
+        nombre: "apellidos",
+        columna: "apellidos",
+    },
+    CampoOrden {
+        nombre: "email",
+        columna: "email",
+    },
+    CampoOrden {
+        nombre: "estado",
+        columna: "estado",
+    },
+    CampoOrden {
+        nombre: "tipo",
+        columna: "tipo",
+    },
+];
 
 /// Ficha de cliente tal como está guardada, con su dirección de facturación predeterminada.
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -192,9 +262,11 @@ pub async fn cambiar_estado_cliente(
 /// Filtros del listado de clientes.
 #[derive(Debug, Clone)]
 pub struct FiltroClientes<'a> {
+    pub orden: Orden,
     pub estado: Option<&'a str>,
     pub tipo: Option<&'a str>,
     pub buscar: Option<&'a str>,
+    pub poblacion: Option<&'a str>,
     pub limite: u32,
     pub desplazamiento: u64,
 }
@@ -233,6 +305,16 @@ fn condiciones_clientes(consulta: &mut QueryBuilder<sqlx::MySql>, filtro: &Filtr
         }
         consulta.push(")");
     }
+    if let Some(poblacion) = filtro.poblacion {
+        consulta
+            .push(
+                " AND EXISTS (SELECT 1 FROM terceros_cliente_direccion cd \
+                 JOIN terceros_direccion d ON d.id = cd.direccion_id \
+                 WHERE cd.cliente_id = terceros_cliente.id AND d.localidad = ",
+            )
+            .push_bind(poblacion.to_string())
+            .push(")");
+    }
 }
 
 /// Página del listado de clientes, ordenada por nombre, y el total que cumple el filtro.
@@ -247,7 +329,9 @@ pub async fn listar_clientes(
     let mut consulta = QueryBuilder::new(SELECT_CLIENTE);
     condiciones_clientes(&mut consulta, filtro);
     consulta
-        .push(" ORDER BY nombre, apellidos, id LIMIT ")
+        .push(" ORDER BY ")
+        .push(filtro.orden.sql("nombre, apellidos, id"))
+        .push(" LIMIT ")
         .push_bind(filtro.limite)
         .push(" OFFSET ")
         .push_bind(filtro.desplazamiento);
@@ -352,8 +436,9 @@ pub async fn modificar_direccion(
 pub async fn crear_direccion(
     conexion: &mut MySqlConnection,
     direccion: &Direccion,
-    creado_por: u64,
+    creado_por: impl Into<Option<u64>>,
 ) -> Resultado<u64> {
+    let creado_por: Option<u64> = creado_por.into();
     let r = sqlx::query(
         "INSERT INTO terceros_direccion \
          (linea1, linea2, codigo_postal, localidad, provincia, pais, creado_por) \
@@ -547,6 +632,7 @@ pub async fn cambiar_estado_proveedor(
 /// Filtros del listado de proveedores.
 #[derive(Debug, Clone)]
 pub struct FiltroProveedores<'a> {
+    pub orden: Orden,
     pub estado: Option<&'a str>,
     pub buscar: Option<&'a str>,
     pub limite: u32,
@@ -601,7 +687,9 @@ pub async fn listar_proveedores(
     let mut consulta = QueryBuilder::new(SELECT_PROVEEDOR);
     condiciones_proveedores(&mut consulta, filtro);
     consulta
-        .push(" ORDER BY razon_social, id LIMIT ")
+        .push(" ORDER BY ")
+        .push(filtro.orden.sql("razon_social, id"))
+        .push(" LIMIT ")
         .push_bind(filtro.limite)
         .push(" OFFSET ")
         .push_bind(filtro.desplazamiento);
@@ -711,6 +799,98 @@ pub async fn crear_solicitud_de_correo(
     }
 }
 
+/// Solicitud de alta como cliente del portal, ya comprobada (PI-68).
+#[derive(Debug, Clone)]
+pub struct DatosSolicitudDeAlta<'a> {
+    /// Nombre, o razón social si es una empresa.
+    pub nombre: &'a str,
+    pub documento_fiscal: &'a str,
+    pub email: &'a str,
+    pub telefono: &'a str,
+    pub direccion_id: u64,
+    /// `{"tipo_cliente": "particular" | "empresa", "apellidos": ...}`.
+    pub datos: &'a serde_json::Value,
+    pub clave_hash: &'a str,
+    pub asunto: &'a str,
+    /// Comentario del solicitante, si lo deja.
+    pub texto: Option<&'a str>,
+}
+
+/// Abre una solicitud de alta como cliente. Devuelve `None` si ese correo ya tiene una
+/// solicitud pendiente.
+pub async fn crear_solicitud_de_alta(
+    conexion: &mut MySqlConnection,
+    d: &DatosSolicitudDeAlta<'_>,
+) -> Resultado<Option<u64>> {
+    let r = sqlx::query(
+        "INSERT INTO terceros_solicitud (origen, tipo, nombre, documento_fiscal, email, telefono, \
+         asunto, texto, direccion_id, datos, cuenta_clave_hash) \
+         VALUES ('alta', 'cliente', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(d.nombre)
+    .bind(d.documento_fiscal)
+    .bind(d.email)
+    .bind(d.telefono)
+    .bind(d.asunto)
+    .bind(d.texto)
+    .bind(d.direccion_id)
+    .bind(d.datos.to_string())
+    .bind(d.clave_hash)
+    .execute(conexion)
+    .await;
+    match r {
+        Ok(r) => Ok(Some(r.last_insert_id())),
+        Err(sqlx::Error::Database(e)) if e.is_unique_violation() => Ok(None),
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// Lo que guarda una solicitud de alta como cliente para crear la ficha y la cuenta.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaDatosDeAlta {
+    pub direccion_id: Option<u64>,
+    pub datos: Option<String>,
+    pub cuenta_clave_hash: Option<String>,
+}
+
+/// Dirección, datos adicionales y hash de la contraseña de una solicitud.
+pub async fn datos_de_alta(conexion: &mut MySqlConnection, id: u64) -> Resultado<FilaDatosDeAlta> {
+    Ok(sqlx::query_as::<_, FilaDatosDeAlta>(
+        "SELECT direccion_id, datos, cuenta_clave_hash FROM terceros_solicitud WHERE id = ?",
+    )
+    .bind(id)
+    .fetch_one(conexion)
+    .await?)
+}
+
+/// Borra el hash de la contraseña de una solicitud ya resuelta: no se guarda más de lo necesario.
+pub async fn olvidar_clave_de_solicitud(conexion: &mut MySqlConnection, id: u64) -> Resultado<()> {
+    sqlx::query("UPDATE terceros_solicitud SET cuenta_clave_hash = NULL WHERE id = ?")
+        .bind(id)
+        .execute(conexion)
+        .await?;
+    Ok(())
+}
+
+/// Vincula una ficha de cliente con la cuenta con la que entra al portal.
+pub async fn vincular_cuenta_de_cliente(
+    conexion: &mut MySqlConnection,
+    cliente_id: u64,
+    usuario_id: u64,
+    por: u64,
+) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE terceros_cliente SET usuario_id = ?, actualizado_en = UTC_TIMESTAMP(3), \
+         actualizado_por = ? WHERE id = ?",
+    )
+    .bind(usuario_id)
+    .bind(por)
+    .bind(cliente_id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
 /// Mensaje de la conversación de una solicitud.
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct FilaMensajeDeSolicitud {
@@ -778,6 +958,7 @@ pub async fn mensajes_de_solicitud(
 /// Filtros y página del listado de solicitudes.
 #[derive(Debug, Clone)]
 pub struct FiltroSolicitudes<'a> {
+    pub orden: Orden,
     pub estado: Option<&'a str>,
     pub buscar: Option<&'a str>,
     pub limite: u32,
@@ -829,7 +1010,9 @@ pub async fn listar_solicitudes(
     let mut consulta = QueryBuilder::new(SELECT_SOLICITUD);
     condiciones_solicitudes(&mut consulta, filtro);
     consulta
-        .push(" ORDER BY creado_en DESC, id DESC LIMIT ")
+        .push(" ORDER BY ")
+        .push(filtro.orden.sql("creado_en DESC, id DESC"))
+        .push(" LIMIT ")
         .push_bind(filtro.limite)
         .push(" OFFSET ")
         .push_bind(filtro.desplazamiento);
@@ -954,12 +1137,24 @@ pub struct FilaClienteBreve {
     pub nombre: String,
     pub apellidos: Option<String>,
     pub estado: String,
+    pub tipo: String,
     pub es_comercial: bool,
     pub usuario_id: Option<u64>,
 }
 
 const SELECT_CLIENTE_BREVE: &str = "SELECT id, codigo, nombre, apellidos, \
-     CAST(estado AS CHAR) AS estado, es_comercial, usuario_id FROM terceros_cliente";
+     CAST(estado AS CHAR) AS estado, CAST(tipo AS CHAR) AS tipo, es_comercial, usuario_id \
+     FROM terceros_cliente";
+
+/// Bloquea la fila de un cliente hasta el final de la transacción, para que dos operaciones
+/// sobre él no se crucen.
+pub async fn bloquear_cliente(conexion: &mut MySqlConnection, cliente_id: u64) -> Resultado<()> {
+    sqlx::query("SELECT id FROM terceros_cliente WHERE id = ? FOR UPDATE")
+        .bind(cliente_id)
+        .fetch_optional(conexion)
+        .await?;
+    Ok(())
+}
 
 /// Clientes por sus identificadores (los que no existen no aparecen).
 pub async fn clientes_breves(
@@ -1110,4 +1305,49 @@ pub async fn direccion_de_facturacion_preferida(
     .fetch_optional(conexion)
     .await?;
     Ok(fila.map(|f| f.0))
+}
+
+/// Direcciones de un cliente con su uso, para elegir dónde recibir una compra (RF-142):
+/// `(direccion_id, tipo, predeterminada)`, primero las de envío y la predeterminada.
+pub async fn direcciones_de_cliente(
+    conexion: &mut MySqlConnection,
+    cliente_id: u64,
+) -> Resultado<Vec<(u64, String, bool)>> {
+    Ok(sqlx::query_as::<_, (u64, String, bool)>(
+        "SELECT direccion_id, CAST(tipo AS CHAR) AS tipo, predeterminada \
+         FROM terceros_cliente_direccion WHERE cliente_id = ? \
+         ORDER BY (tipo = 'envio') DESC, predeterminada DESC, id",
+    )
+    .bind(cliente_id)
+    .fetch_all(conexion)
+    .await?)
+}
+
+/// Vincula una dirección ya guardada al cliente como dirección de envío. Con `predeterminada`,
+/// pasa a ser la de envío por defecto y deja de serlo la anterior.
+pub async fn vincular_direccion_de_envio(
+    conexion: &mut MySqlConnection,
+    cliente_id: u64,
+    direccion_id: u64,
+    predeterminada: bool,
+) -> Resultado<()> {
+    if predeterminada {
+        sqlx::query(
+            "UPDATE terceros_cliente_direccion SET predeterminada = FALSE \
+             WHERE cliente_id = ? AND tipo = 'envio'",
+        )
+        .bind(cliente_id)
+        .execute(&mut *conexion)
+        .await?;
+    }
+    sqlx::query(
+        "INSERT INTO terceros_cliente_direccion (cliente_id, direccion_id, tipo, predeterminada) \
+         VALUES (?, ?, 'envio', ?)",
+    )
+    .bind(cliente_id)
+    .bind(direccion_id)
+    .bind(predeterminada)
+    .execute(conexion)
+    .await?;
+    Ok(())
 }

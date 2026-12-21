@@ -21,6 +21,7 @@ tracing-subscriber.workspace = true
 dotenvy.workspace = true
 sftp.workspace = true
 pop3imap.workspace = true
+simulador.workspace = true
 
 # Módulos funcionales (los añade `cargo xtask nuevo-modulo`; no borrar la marca siguiente).
 ident.workspace = true
@@ -38,6 +39,7 @@ rrhh.workspace = true
 flota.workspace = true
 facturacion.workspace = true
 reparto.workspace = true
+compras.workspace = true
 # xtask:modulos
 
 [lints]

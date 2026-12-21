@@ -9,7 +9,35 @@
 
 use chrono::{DateTime, Utc};
 use nucleo::Resultado;
+use nucleo::orden::{CampoOrden, Orden};
 use sqlx::{MySqlConnection, QueryBuilder};
+
+pub(crate) const ORDEN_DOCUMENTOS: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "nombre",
+        columna: "d.nombre",
+    },
+    CampoOrden {
+        nombre: "creado_en",
+        columna: "d.creado_en",
+    },
+    CampoOrden {
+        nombre: "actualizado_en",
+        columna: "d.actualizado_en",
+    },
+    CampoOrden {
+        nombre: "tamano_bytes",
+        columna: "v.tamano_bytes",
+    },
+    CampoOrden {
+        nombre: "tipo_mime",
+        columna: "d.tipo_mime",
+    },
+    CampoOrden {
+        nombre: "estado",
+        columna: "estado",
+    },
+];
 
 // ---------------------------------------------------------------------------------------------
 // Carpetas
@@ -22,6 +50,10 @@ pub struct FilaCarpeta {
     pub nombre: String,
     pub carpeta_padre_id: Option<u64>,
     pub departamento_id: Option<u64>,
+    /// Carpeta de las zonas de clientes (RF-150): `clientes`, `cliente`, `privada` o `publica`.
+    pub zona: Option<String>,
+    /// Ficha de cliente de la zona.
+    pub cliente_id: Option<u64>,
     pub estado: String,
     pub en_papelera_desde: Option<DateTime<Utc>>,
     pub creado_en: DateTime<Utc>,
@@ -29,7 +61,8 @@ pub struct FilaCarpeta {
 }
 
 const SELECT_CARPETA: &str = "SELECT id, nombre, carpeta_padre_id, departamento_id, \
-     CAST(estado AS CHAR) AS estado, en_papelera_desde, creado_en, creado_por FROM docs_carpeta";
+     CAST(zona AS CHAR) AS zona, cliente_id, CAST(estado AS CHAR) AS estado, en_papelera_desde, \
+     creado_en, creado_por FROM docs_carpeta";
 
 /// Una carpeta por su identificador; con `bloquear`, la fila queda bloqueada hasta el final de
 /// la transacción.
@@ -52,11 +85,12 @@ pub async fn carpeta_por_id(
 /// Filtro del listado de carpetas.
 #[derive(Debug, Clone)]
 pub struct FiltroCarpetas<'a> {
-    /// `None`: las carpetas raíz.
-    pub padre: Option<u64>,
+    /// `Some(None)`: las carpetas raíz; `Some(Some(id))`: las hijas de esa carpeta; `None`: de
+    /// cualquier sitio.
+    pub padre: Option<Option<u64>>,
     pub estado: &'a str,
-    /// `None`: de cualquier departamento.
-    pub departamentos: Option<&'a [u64]>,
+    /// `None`: cualquier carpeta; `Some(ids)`: solo esas (las que el actor puede ver, RF-149).
+    pub ids: Option<&'a [u64]>,
 }
 
 /// Subcarpetas de una carpeta (o raíces), ordenadas por nombre.
@@ -67,18 +101,19 @@ pub async fn listar_carpetas(
     let mut consulta = QueryBuilder::new(SELECT_CARPETA);
     consulta.push(" WHERE estado = ").push_bind(filtro.estado);
     match filtro.padre {
-        Some(p) => {
+        Some(Some(p)) => {
             consulta.push(" AND carpeta_padre_id = ").push_bind(p);
         }
-        None => {
+        Some(None) => {
             consulta.push(" AND carpeta_padre_id IS NULL");
         }
+        None => {}
     }
-    if let Some(ids) = filtro.departamentos {
+    if let Some(ids) = filtro.ids {
         if ids.is_empty() {
             return Ok(Vec::new());
         }
-        consulta.push(" AND departamento_id IN (");
+        consulta.push(" AND id IN (");
         let mut separados = consulta.separated(", ");
         for id in ids {
             separados.push_bind(*id);
@@ -92,18 +127,18 @@ pub async fn listar_carpetas(
         .await?)
 }
 
-/// Carpetas en la papelera, de los departamentos indicados (`None`: de todos).
+/// Carpetas en la papelera, de entre las indicadas (`None`: todas).
 pub async fn carpetas_en_papelera(
     conexion: &mut MySqlConnection,
-    departamentos: Option<&[u64]>,
+    ids: Option<&[u64]>,
 ) -> Resultado<Vec<FilaCarpeta>> {
     let mut consulta = QueryBuilder::new(SELECT_CARPETA);
     consulta.push(" WHERE estado = 'papelera'");
-    if let Some(ids) = departamentos {
+    if let Some(ids) = ids {
         if ids.is_empty() {
             return Ok(Vec::new());
         }
-        consulta.push(" AND departamento_id IN (");
+        consulta.push(" AND id IN (");
         let mut separados = consulta.separated(", ");
         for id in ids {
             separados.push_bind(*id);
@@ -286,12 +321,15 @@ pub async fn documento_por_id(
 /// Filtro del listado y la búsqueda de documentos (RF-103).
 #[derive(Debug, Clone, Default)]
 pub struct FiltroDocumentos<'a> {
+    pub orden: Orden,
     /// Solo los de esta carpeta (sin contar subcarpetas).
     pub carpeta: Option<u64>,
     /// `activo` o `papelera`.
     pub estado: &'a str,
-    /// `None`: de cualquier departamento. Siempre se excluyen los documentos sin carpeta, que
-    /// son de otros módulos.
+    /// `None`: de cualquier carpeta; `Some(ids)`: solo de esas (las que el actor puede ver,
+    /// RF-149). Siempre se excluyen los documentos sin carpeta, que son de otros módulos.
+    pub carpetas: Option<&'a [u64]>,
+    /// Solo los de estos departamentos.
     pub departamentos: Option<&'a [u64]>,
     /// Documentos sensibles que puede ver: `None`, todos; `Some(ids)`, solo los de esos
     /// departamentos.
@@ -314,6 +352,18 @@ fn filtrar_documentos(consulta: &mut QueryBuilder<sqlx::MySql>, f: &FiltroDocume
         .push_bind(f.estado);
     if let Some(c) = f.carpeta {
         consulta.push(" AND d.carpeta_id = ").push_bind(c);
+    }
+    if let Some(ids) = f.carpetas {
+        if ids.is_empty() {
+            consulta.push(" AND FALSE");
+        } else {
+            consulta.push(" AND d.carpeta_id IN (");
+            let mut separados = consulta.separated(", ");
+            for id in ids {
+                separados.push_bind(*id);
+            }
+            consulta.push(")");
+        }
     }
     if let Some(ids) = f.departamentos {
         if ids.is_empty() {
@@ -390,7 +440,9 @@ pub async fn listar_documentos(
     let mut consulta = QueryBuilder::new(SELECT_DOCUMENTO);
     filtrar_documentos(&mut consulta, filtro);
     consulta
-        .push(" ORDER BY d.nombre, d.id LIMIT ")
+        .push(" ORDER BY ")
+        .push(filtro.orden.sql("d.nombre, d.id"))
+        .push(" LIMIT ")
         .push_bind(filtro.limite)
         .push(" OFFSET ")
         .push_bind(filtro.desplazamiento);
@@ -542,17 +594,17 @@ pub async fn cambiar_estado_documento(
     Ok(())
 }
 
-/// Documentos en la papelera que viven en carpetas de esos departamentos (`None`: de todos).
+/// Documentos en la papelera que viven en esas carpetas (`None`: en cualquiera).
 pub async fn documentos_en_papelera(
     conexion: &mut MySqlConnection,
-    departamentos: Option<&[u64]>,
+    carpetas: Option<&[u64]>,
 ) -> Resultado<Vec<FilaDocumento>> {
     let mut consulta = QueryBuilder::new(SELECT_DOCUMENTO);
     filtrar_documentos(
         &mut consulta,
         &FiltroDocumentos {
             estado: "papelera",
-            departamentos,
+            carpetas,
             ..Default::default()
         },
     );
@@ -740,4 +792,225 @@ pub async fn eliminar_vinculo(conexion: &mut MySqlConnection, id: u64) -> Result
         .execute(conexion)
         .await?;
     Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Privilegios por carpeta (RF-149)
+// ---------------------------------------------------------------------------------------------
+
+/// Todas las carpetas, en cualquier estado, con su carpeta padre: el árbol de los privilegios.
+pub async fn arbol_de_carpetas(
+    conexion: &mut MySqlConnection,
+) -> Resultado<Vec<(u64, Option<u64>)>> {
+    Ok(
+        sqlx::query_as("SELECT id, carpeta_padre_id FROM docs_carpeta")
+            .fetch_all(conexion)
+            .await?,
+    )
+}
+
+/// Asignación de privilegio tal como está guardada.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaPrivilegio {
+    pub id: u64,
+    pub carpeta_id: u64,
+    pub usuario_id: Option<u64>,
+    pub rol_id: Option<u64>,
+    pub departamento_id: Option<u64>,
+    pub nivel: String,
+    pub creado_en: DateTime<Utc>,
+}
+
+const SELECT_PRIVILEGIO: &str = "SELECT id, carpeta_id, usuario_id, rol_id, departamento_id, \
+     CAST(nivel AS CHAR) AS nivel, creado_en FROM docs_privilegio";
+
+/// Todas las asignaciones de privilegio.
+pub async fn privilegios(conexion: &mut MySqlConnection) -> Resultado<Vec<FilaPrivilegio>> {
+    Ok(
+        sqlx::query_as::<_, FilaPrivilegio>(sqlx::AssertSqlSafe(format!(
+            "{SELECT_PRIVILEGIO} ORDER BY carpeta_id, id"
+        )))
+        .fetch_all(conexion)
+        .await?,
+    )
+}
+
+/// Una asignación por su identificador, bloqueada hasta el final de la transacción.
+pub async fn privilegio_por_id(
+    conexion: &mut MySqlConnection,
+    id: u64,
+) -> Resultado<Option<FilaPrivilegio>> {
+    Ok(
+        sqlx::query_as::<_, FilaPrivilegio>(sqlx::AssertSqlSafe(format!(
+            "{SELECT_PRIVILEGIO} WHERE id = ? FOR UPDATE"
+        )))
+        .bind(id)
+        .fetch_optional(conexion)
+        .await?,
+    )
+}
+
+/// Destinatario de una asignación nueva: un usuario o un rol (con departamento opcional).
+#[derive(Debug, Clone, Copy)]
+pub struct DestinatarioFila {
+    pub usuario_id: Option<u64>,
+    pub rol_id: Option<u64>,
+    pub departamento_id: Option<u64>,
+}
+
+/// Crea o cambia la asignación de ese destinatario en la carpeta. Devuelve su identificador y
+/// el nivel que tenía, si ya existía.
+pub async fn asignar_privilegio(
+    conexion: &mut MySqlConnection,
+    carpeta_id: u64,
+    destinatario: DestinatarioFila,
+    nivel: &str,
+    actor: u64,
+) -> Resultado<(u64, Option<String>)> {
+    let anterior: Option<(u64, String)> = sqlx::query_as(
+        "SELECT id, CAST(nivel AS CHAR) FROM docs_privilegio WHERE carpeta_id = ? \
+         AND usuario_id <=> ? AND rol_id <=> ? AND departamento_id <=> ? FOR UPDATE",
+    )
+    .bind(carpeta_id)
+    .bind(destinatario.usuario_id)
+    .bind(destinatario.rol_id)
+    .bind(destinatario.departamento_id)
+    .fetch_optional(&mut *conexion)
+    .await?;
+    if let Some((id, antes)) = anterior {
+        sqlx::query(
+            "UPDATE docs_privilegio SET nivel = ?, actualizado_en = UTC_TIMESTAMP(3), \
+             actualizado_por = ? WHERE id = ?",
+        )
+        .bind(nivel)
+        .bind(actor)
+        .bind(id)
+        .execute(conexion)
+        .await?;
+        return Ok((id, Some(antes)));
+    }
+    let r = sqlx::query(
+        "INSERT INTO docs_privilegio (carpeta_id, usuario_id, rol_id, departamento_id, nivel, \
+         creado_por) VALUES (?, ?, ?, ?, ?, ?)",
+    )
+    .bind(carpeta_id)
+    .bind(destinatario.usuario_id)
+    .bind(destinatario.rol_id)
+    .bind(destinatario.departamento_id)
+    .bind(nivel)
+    .bind(actor)
+    .execute(conexion)
+    .await?;
+    Ok((r.last_insert_id(), None))
+}
+
+/// Borra una asignación.
+pub async fn retirar_privilegio(conexion: &mut MySqlConnection, id: u64) -> Resultado<()> {
+    sqlx::query("DELETE FROM docs_privilegio WHERE id = ?")
+        .bind(id)
+        .execute(conexion)
+        .await?;
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Zonas de documentos de clientes (RF-150)
+// ---------------------------------------------------------------------------------------------
+
+/// Carpeta de una zona: la raíz `clientes` (sin cliente) o la `cliente`, `privada` o `publica`
+/// de un cliente.
+pub async fn carpeta_de_zona(
+    conexion: &mut MySqlConnection,
+    zona: &str,
+    cliente_id: Option<u64>,
+    bloquear: bool,
+) -> Resultado<Option<FilaCarpeta>> {
+    let mut consulta = QueryBuilder::new(SELECT_CARPETA);
+    consulta.push(" WHERE zona = ").push_bind(zona);
+    match cliente_id {
+        Some(c) => consulta.push(" AND cliente_id = ").push_bind(c),
+        None => consulta.push(" AND cliente_id IS NULL"),
+    };
+    consulta.push(" ORDER BY id LIMIT 1");
+    if bloquear {
+        consulta.push(" FOR UPDATE");
+    }
+    Ok(consulta
+        .build_query_as::<FilaCarpeta>()
+        .fetch_optional(conexion)
+        .await?)
+}
+
+/// Carpeta raíz con ese nombre, si la hay.
+pub async fn carpeta_raiz_por_nombre(
+    conexion: &mut MySqlConnection,
+    nombre: &str,
+) -> Resultado<Option<FilaCarpeta>> {
+    let mut consulta = QueryBuilder::new(SELECT_CARPETA);
+    consulta
+        .push(" WHERE carpeta_padre_id IS NULL AND nombre = ")
+        .push_bind(nombre)
+        .push(" FOR UPDATE");
+    Ok(consulta
+        .build_query_as::<FilaCarpeta>()
+        .fetch_optional(conexion)
+        .await?)
+}
+
+/// Crea una carpeta de una zona y devuelve su identificador.
+pub async fn crear_carpeta_de_zona(
+    conexion: &mut MySqlConnection,
+    nombre: &str,
+    padre: Option<u64>,
+    zona: &str,
+    cliente_id: Option<u64>,
+    usuario: u64,
+) -> Resultado<u64> {
+    let r = sqlx::query(
+        "INSERT INTO docs_carpeta (nombre, carpeta_padre_id, zona, cliente_id, creado_por) \
+         VALUES (?, ?, ?, ?, ?)",
+    )
+    .bind(nombre)
+    .bind(padre)
+    .bind(zona)
+    .bind(cliente_id)
+    .bind(usuario)
+    .execute(conexion)
+    .await?;
+    Ok(r.last_insert_id())
+}
+
+/// Marca una carpeta que ya existía como raíz de las zonas de clientes.
+pub async fn marcar_raiz_de_zonas(conexion: &mut MySqlConnection, id: u64) -> Resultado<()> {
+    sqlx::query("UPDATE docs_carpeta SET zona = 'clientes' WHERE id = ?")
+        .bind(id)
+        .execute(conexion)
+        .await?;
+    Ok(())
+}
+
+/// Documentos activos que subió el usuario a alguna de esas carpetas, del más reciente al más
+/// antiguo.
+pub async fn documentos_subidos_por(
+    conexion: &mut MySqlConnection,
+    carpetas: &[u64],
+    usuario: u64,
+) -> Resultado<Vec<FilaDocumento>> {
+    if carpetas.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut consulta = QueryBuilder::new(SELECT_DOCUMENTO);
+    consulta
+        .push(" WHERE d.estado = 'activo' AND d.creado_por = ")
+        .push_bind(usuario)
+        .push(" AND d.carpeta_id IN (");
+    let mut separados = consulta.separated(", ");
+    for id in carpetas {
+        separados.push_bind(*id);
+    }
+    consulta.push(") ORDER BY d.creado_en DESC, d.id DESC");
+    Ok(consulta
+        .build_query_as::<FilaDocumento>()
+        .fetch_all(conexion)
+        .await?)
 }
