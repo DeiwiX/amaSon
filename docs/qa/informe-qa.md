@@ -348,8 +348,14 @@ pruebas pasan también:
   ninguna prueba depende de lo que deja otra.
 
 Además, ninguna prueba está desactivada (`skip`, `only`, `todo`) ni se queda sin comprobaciones
-(`expect`), y la matriz de permisos generada está al día (`npm run permisos`, como en la CI). No se
-ha probado con Node 22, el de la CI: en local hay Node 24.
+(`expect`), y la matriz de permisos generada está al día (`npm run permisos`, como en la CI).
+
+**Con Node 22, el de la CI (21 dic 2026).** En local hay Node 24, así que se repitió todo con
+Node 22.24.0 (portable, oficial de nodejs.org, con su SHA-256 comprobado) sobre una copia limpia del
+commit y `npm ci`, como hace la CI: matriz de permisos al día, las 415 pruebas tres veces seguidas,
+con el reloj adelantado 400 días, en orden aleatorio (3 semillas), en Kiritimati y Pago Pago, y los
+67 ficheros por separado; compilación de producción (385,42 kB, igual que con Node 24), `tsc` sin
+errores y `npm run comprobar:sin-simulado` correcto. No falló nada.
 
 Las pruebas se han comprobado estropeando a propósito el código que prueban: las 12 de «Servidor»
 detectan las 9 averías probadas, las 3 del aviso detectan las 4, la nueva de N02 detecta que el 401
