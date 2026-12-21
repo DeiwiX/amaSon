@@ -29,7 +29,7 @@ describe('authInterceptor (sesión por cookie)', () => {
 
   afterEach(() => ctrl.verify());
 
-  it('al iniciar sesión envía correo, contraseña y tipo web, y luego lee la sesión (T-FE-N02)', async () => {
+  it('al iniciar sesión envía correo, contraseña y tipo web, y luego lee la sesión', async () => {
     const done = firstValueFrom(TestBed.inject(AuthService).login({ email: ' ana@amason.es ', password: 'una-clave-larga' }));
     const post = ctrl.expectOne({ method: 'POST', url: '/api/v1/ident/sesion' });
     expect(post.request.body).toEqual({ correo: 'ana@amason.es', contrasena: 'una-clave-larga', tipo: 'web', mantener: false, equipo: expect.any(String) });
@@ -48,7 +48,7 @@ describe('authInterceptor (sesión por cookie)', () => {
     expect(user.permissions).toContain('ident.usuarios_ver');
   });
 
-  it('usa los permisos del servidor si GET /ident/sesion los envía (T-FE-N02)', async () => {
+  it('usa los permisos del servidor si GET /ident/sesion los envía', async () => {
     const done = firstValueFrom(TestBed.inject(AuthService).me());
     ctrl.expectOne('/api/v1/ident/sesion').flush({
       usuario: { id: '9', nombre_visible: 'Ana' }, correo: 'ana@amason.es', es_superadministrador: false, debe_cambiar_contrasena: false,
@@ -57,7 +57,7 @@ describe('authInterceptor (sesión por cookie)', () => {
     expect((await done).permissions).toEqual(['correo.mi_buzon_usar']);
   });
 
-  it('los módulos simulados siguen la matriz; los del servidor, lo que envía el servidor (P-21) (T-FE-N02)', () => {
+  it('los módulos simulados siguen la matriz; los del servidor, lo que envía el servidor (P-21)', () => {
     const sesion = {
       usuario: { id: '4', nombre_visible: 'Sergio' }, correo: 'sergio@amason.es', es_superadministrador: false, debe_cambiar_contrasena: false,
       roles: [{ rol: 'REPARTIDOR', departamento: 'LOG' }], permisos: ['notif.mis_avisos_ver'],
@@ -89,6 +89,29 @@ describe('authInterceptor (sesión por cookie)', () => {
     const done = firstValueFrom(http.get('/api/v1/ident/usuarios')).catch((e: unknown) => e);
     ctrl.expectOne('/api/v1/ident/usuarios').flush({ title: 'Sin sesión', status: 401, codigo: 'no_autenticado' }, { status: 401, statusText: 'Unauthorized' });
     await done;
+    expect(navigate).toHaveBeenCalledWith(['/login'], { queryParams: { sessionExpired: 1 } });
+  });
+
+  it('ADR-0009: con la sesión abierta, un 401 la cierra en la aplicación y lleva al acceso (T-FE-N02)', async () => {
+    const auth = TestBed.inject(AuthService);
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const entrar = firstValueFrom(auth.login({ email: 'ana@amason.es', password: 'una-clave-larga' }));
+    ctrl.expectOne({ method: 'POST', url: '/api/v1/ident/sesion' }).flush({
+      usuario: { id: '9', nombre_visible: 'Ana' }, debe_cambiar_contrasena: false, expira_en: '2026-12-13T20:00:00Z',
+    });
+    ctrl.expectOne({ method: 'GET', url: '/api/v1/ident/sesion' }).flush({
+      usuario: { id: '9', nombre_visible: 'Ana' }, correo: 'ana@amason.es', es_superadministrador: false, debe_cambiar_contrasena: false,
+      roles: [{ rol: 'JEFE_DEPTO', departamento: 'ALM' }],
+    });
+    await entrar;
+    expect(auth.isAuthenticated()).toBe(true);
+
+    // El servidor da la sesión por caducada a mitad de trabajo.
+    const caducada = firstValueFrom(http.get('/api/v1/ident/usuarios')).catch((e: unknown) => e);
+    ctrl.expectOne('/api/v1/ident/usuarios').flush({ title: 'Sin sesión', status: 401, codigo: 'no_autenticado' }, { status: 401, statusText: 'Unauthorized' });
+    await caducada;
+    expect(auth.isAuthenticated()).toBe(false);
+    expect(auth.user()).toBeNull();
     expect(navigate).toHaveBeenCalledWith(['/login'], { queryParams: { sessionExpired: 1 } });
   });
 

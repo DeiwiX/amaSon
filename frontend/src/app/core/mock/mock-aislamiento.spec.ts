@@ -1,4 +1,8 @@
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { provideApi } from '../api/provide-api';
 import { MockBackend } from './mock-backend';
+import { MOCK_SETUP } from './mock-setup';
 
 const MARCA = '«cambiado por otra prueba»';
 const NUMERO_MARCA = -424242.42;
@@ -91,9 +95,22 @@ function diferencias(a: unknown, b: unknown, camino = 'backend', salida: string[
  * parado, un simulado recién creado es siempre igual a otro, así que se compara dato a dato.
  */
 describe('simulado aislado entre pruebas (T-FE-N06)', () => {
+  const AHORA = new Date('2026-12-21T09:00:00Z');
+  /**
+   * Foto de referencia, tomada una sola vez antes de que ninguna prueba ensucie nada: si se tomara en
+   * cada prueba, un fallo de aislamiento podría dejarla ya sucia y ocultarse en las pruebas siguientes.
+   */
+  let limpio: unknown;
+  beforeAll(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(AHORA);
+    limpio = foto(new MockBackend());
+    vi.useRealTimers();
+  });
+
   beforeEach(() => {
     vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-12-21T09:00:00Z'));
+    vi.setSystemTime(AHORA);
   });
   afterEach(() => vi.useRealTimers());
 
@@ -102,21 +119,36 @@ describe('simulado aislado entre pruebas (T-FE-N06)', () => {
   });
 
   it('un simulado nuevo no ve nada de lo que cambió el anterior (T-FE-N06)', () => {
-    const limpio = foto(new MockBackend());
     ensuciar(new MockBackend());
     expect(diferencias(limpio, foto(new MockBackend()))).toEqual([]);
   });
 
   it('reset() deja el simulado como recién creado aunque la prueba lo haya cambiado todo (T-FE-N06)', () => {
-    const limpio = foto(new MockBackend());
     const backend = new MockBackend();
     ensuciar(backend);
     backend.reset();
     expect(diferencias(limpio, foto(backend))).toEqual([]);
   });
 
+  it('como en las pruebas de pantalla: tras ensuciar el de una prueba, la siguiente recibe uno limpio (T-FE-N06)', () => {
+    const preparar = () =>
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouter([]),
+          provideApi({ production: false, apiBaseUrl: '/api/v1', mockBackend: MOCK_SETUP }),
+        ],
+      });
+    preparar();
+    const dePrimera = TestBed.inject(MockBackend);
+    ensuciar(dePrimera);
+    TestBed.resetTestingModule(); // lo que hace Angular entre una prueba y la siguiente
+    preparar();
+    const deSegunda = TestBed.inject(MockBackend);
+    expect(deSegunda).not.toBe(dePrimera);
+    expect(diferencias(limpio, foto(deSegunda))).toEqual([]);
+  });
+
   it('la prueba de verdad ensucia: sin reset() se ven los cambios (control de la comparación) (T-FE-N06)', () => {
-    const limpio = foto(new MockBackend());
     const backend = new MockBackend();
     ensuciar(backend);
     expect(diferencias(limpio, foto(backend)).length).toBeGreaterThan(0);

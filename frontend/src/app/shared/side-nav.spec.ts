@@ -55,7 +55,7 @@ describe('SideNav por rol', () => {
     expect(items).toEqual(['Mi panel', 'Mi reparto', 'Correo', 'Mi ficha', 'Mi vehículo', 'Escanear bultos']);
   });
 
-  it('no dice cuántas opciones quedan fuera de su permiso (RNF-05) (T-FE-N07)', async () => {
+  it('no dice cuántas opciones quedan fuera de su permiso (RNF-05)', async () => {
     const { text } = await menuFor('sergio.pardo@amason.es');
     expect(text).not.toContain('sin permiso');
   });

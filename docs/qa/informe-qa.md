@@ -286,30 +286,39 @@ Sin defectos. Casos T-FE-N01 a T-FE-N09 (21 dic 2026):
 | Caso | Resultado | Prueba |
 |---|---|---|
 | T-FE-N01 · guarda: sin sesión al acceso y vuelta a la página pedida | Pasa | `core/auth/auth.guard.spec.ts` (3), `features/auth/login.page.spec.ts` («returnUrl») |
-| T-FE-N02 · token en las peticiones y cierre de sesión con 401 | Pasa | `core/auth/auth.interceptor.spec.ts` (6), `core/api/servidor-conectado.spec.ts` (token) |
+| T-FE-N02 · token en las peticiones y cierre de sesión con 401 | Pasa (1 nueva) | `core/auth/auth.interceptor.spec.ts` (4), `core/api/servidor-conectado.spec.ts` (token) |
 | T-FE-N03 · `toApiError` en castellano | Pasa | `core/api/api-error.spec.ts` (5) |
 | T-FE-N04 · aviso de actualización del escritorio | Pasa (3 nuevas) | `shared/aviso-actualizacion.spec.ts`; la lógica, en `core/api/actualizacion.spec.ts` |
-| T-FE-N05 · pantalla «Servidor» | Pasa (11 nuevas) | `features/auth/servidor.page.spec.ts` |
-| T-FE-N06 · el simulado trabaja sobre una copia en cada prueba | **Corregido** en esta PR (4 nuevas) | `core/mock/mock-aislamiento.spec.ts` |
-| T-FE-N07 · menú: solo módulos activos y permitidos | Pasa | `shared/side-nav.spec.ts` (5) |
+| T-FE-N05 · pantalla «Servidor» | Pasa (12 nuevas) | `features/auth/servidor.page.spec.ts` |
+| T-FE-N06 · el simulado trabaja sobre una copia en cada prueba | **Corregido** en esta PR (5 nuevas) | `core/mock/mock-aislamiento.spec.ts` |
+| T-FE-N07 · menú: solo módulos activos y permitidos | Pasa | `shared/side-nav.spec.ts` (4) |
 | T-FE-N08 · `matriz-permisos.ts` al día con el CSV | Pasa | `npm run permisos` no cambia nada (comprobado en local; el paso de la CI que lo hace está parado con GitHub Actions) |
 | T-FE-N09 · el simulado no entra en producción, conectado ni `servidor` | Pasa | `npm run comprobar:sin-simulado` (la compilación de demostración sí lo lleva, como control) |
 
-T-FE-N06 era la observación de §5.1. `mock-aislamiento.spec.ts`, con el reloj parado, cambia todo lo
-que alcanza de un simulado (textos, números, sí/no, listas y mapas) y compara dato a dato un
-simulado nuevo, y el mismo tras `reset()`, con uno recién creado. Dos casos de control comprueban
-que la comparación funciona (dos simulados nuevos son iguales; sin `reset()` se ven los cambios).
-Encontró cuatro sitios que compartían objetos con los datos de partida: los roles de las cuentas
-(`mock-ident.ts`), el precio de las líneas de pedido (`mock-pedidos.ts`), los valores de la
-auditoría sembrada (`mock-auditoria.ts`) y los pasos del recorrido de las órdenes
-(`mock-envios.ts`). Ahora se copian; quitando cualquiera de los cuatro arreglos, la prueba falla.
-No compara `latencyMs` (configuración que fija cada prueba) ni `reparto.seq` (§5.4). Tampoco alcanza
-`vanState` (`mock-backend.ts`), estado de módulo de la furgoneta que solo cambia con una clave de
-TomTom, que las pruebas no tienen.
+T-FE-N02: la prueba que ya había del 401 solo miraba que se fuera al acceso; la nueva abre sesión
+y comprueba además que la sesión se cierra en la aplicación.
 
-Las pruebas nuevas se han comprobado estropeando a propósito el código que prueban: las 11 de
-«Servidor» detectan las 7 averías probadas, las 3 del aviso detectan las 4, y
-`comprobar:sin-simulado` sale con error si el simulado entra en producción.
+T-FE-N06 era la observación de §5.1. `mock-aislamiento.spec.ts`, con el reloj parado, toma una foto
+de referencia de un simulado recién creado antes de que ninguna prueba toque nada; después cambia
+todo lo que alcanza de un simulado (textos, números, sí/no, listas y mapas) y compara dato a dato
+con la referencia un simulado nuevo, el mismo tras `reset()` y el que TestBed da a la prueba
+siguiente. Dos casos de control comprueban que la comparación funciona (dos simulados nuevos son
+iguales; sin `reset()` se ven los cambios). Encontró cuatro sitios que compartían objetos con los
+datos de partida: los roles de las cuentas (`mock-ident.ts`), el precio de las líneas de pedido
+(`mock-pedidos.ts`), los valores de la auditoría sembrada (`mock-auditoria.ts`) y los pasos del
+recorrido de las órdenes (`mock-envios.ts`). Ahora se copian; quitando cualquiera de los cuatro
+arreglos fallan tres de sus cinco pruebas. No compara `latencyMs` (configuración que fija cada
+prueba) ni `reparto.seq` (§5.4). Tampoco alcanza `vanState` (`mock-backend.ts`), estado de módulo
+de la furgoneta que solo cambia con una clave de TomTom, que las pruebas no tienen.
+
+T-FE-N09: `comprobar:sin-simulado` compila cada configuración con mapas de código y mira si alguno
+de los ficheros fuente del paquete es de `src/app/core/mock/`; así detecta también un trozo suelto
+del simulado, no solo sus datos.
+
+Las pruebas se han comprobado estropeando a propósito el código que prueban: las 12 de «Servidor»
+detectan las 9 averías probadas, las 3 del aviso detectan las 4, la nueva de N02 detecta que el 401
+no cierre la sesión, y `comprobar:sin-simulado` sale con error si el simulado, o una sola de sus
+funciones, entra en producción.
 
 **Cómo reproducirlos:**
 - **Backend:** con `AMASON_BD_URL_PRUEBAS` definida, desde `backend/`, ejecuta
@@ -405,6 +414,12 @@ como regresión.
   códigos de las autorizaciones siguen creciendo tras `reset()`; no hace que una prueba vea datos
   de otra (TestBed crea un simulado nuevo en cada una). Se deja al responsable del simulado de
   reparto (Kenneth).
+- **«si el cliente no firma, queda como intento fallido» (`features/reparto/escaneo.page.spec.ts`)
+  falla de vez en cuando con todas las pruebas a la vez** («expected 'en_reparto' to be
+  'problema'») y pasa siempre ejecutada sola. No es por datos compartidos (T-FE-N06): la prueba
+  espera 30 ms fijos (`espera()`) a que el simulado conteste y, con el equipo cargado, a veces no
+  basta. Ya pasaba antes de estos cambios. Es del bloque de Kenneth: conviene esperar a que la
+  pantalla termine en lugar de un tiempo fijo.
 - **«la papelera deja recuperar…» (`features/docs/docs.page.spec.ts`) falla ya en `main`, también
   ejecutada sola.** Es el fallo anterior conocido; se revisa con el módulo de documentos (T-FE-P05).
 

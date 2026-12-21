@@ -139,6 +139,23 @@ describe('ServidorPage (T-FE-N05)', () => {
     expect(navegar).toHaveBeenCalledWith(['/login']);
   });
 
+  it('R1: mientras busca lo indica y no deja pulsar otra vez; al terminar, vuelve a dejar (T-FE-N05)', async () => {
+    let terminar!: (encontrado: boolean) => void;
+    servidor.descubrir.mockImplementation(() => new Promise<boolean>((r) => (terminar = r)));
+    const { el, fixture, pulsar, alerta, pintar } = montar();
+    await pulsar('Buscar el servidor otra vez');
+    fixture.detectChanges();
+    const botones = () => [...el.querySelectorAll<HTMLButtonElement>('button')];
+    expect(botones()[0].textContent).toContain('Buscando…');
+    expect(botones()[0].querySelector('.spinner')).not.toBeNull();
+    expect(botones().every((b) => b.disabled)).toBe(true);
+    terminar(false);
+    await pintar();
+    expect(botones().some((b) => b.disabled)).toBe(false);
+    expect(botones()[0].textContent).toContain('Buscar el servidor otra vez');
+    expect(alerta()).toContain('misma red');
+  });
+
   it('ADR-0016: si no encuentra el servidor en la red, explica qué comprobar y no sale de la pantalla (T-FE-N05)', async () => {
     servidor.encuentra = false;
     const { pulsar, alerta } = montar();
