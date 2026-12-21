@@ -507,6 +507,21 @@ pub async fn marcar_mensaje(
 }
 
 /// Mueve una copia a otra carpeta.
+/// Carpeta que ocupaba un correo antes de ir a la papelera, si se sabe (QA-51).
+pub async fn carpeta_anterior(
+    conexion: &mut MySqlConnection,
+    mensaje_id: u64,
+) -> Resultado<Option<String>> {
+    Ok(
+        sqlx::query_scalar(
+            "SELECT CAST(carpeta_anterior AS CHAR) FROM correo_mensaje WHERE id = ?",
+        )
+        .bind(mensaje_id)
+        .fetch_one(conexion)
+        .await?,
+    )
+}
+
 pub async fn mover_mensaje(
     conexion: &mut MySqlConnection,
     mensaje_id: u64,
@@ -516,9 +531,13 @@ pub async fn mover_mensaje(
     let buzon = buzon_de_mensaje(conexion, mensaje_id).await?;
     let uid = nuevo_uid(conexion, buzon).await?;
     sqlx::query(
-        "UPDATE correo_mensaje SET carpeta = ?, uid_imap = ?, actualizado_en = UTC_TIMESTAMP(3), \
+        // MariaDB asigna de izquierda a derecha: `carpeta_anterior` toma la carpeta de antes.
+        "UPDATE correo_mensaje SET \
+         carpeta_anterior = IF(? = 'papelera', IF(carpeta = 'papelera', carpeta_anterior, carpeta), NULL), \
+         carpeta = ?, uid_imap = ?, actualizado_en = UTC_TIMESTAMP(3), \
          actualizado_por = ? WHERE id = ?",
     )
+    .bind(carpeta)
     .bind(carpeta)
     .bind(uid)
     .bind(por)
