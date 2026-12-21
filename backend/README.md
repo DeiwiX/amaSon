@@ -17,7 +17,7 @@ Estado: **fase 1 en curso**. Hay cimientos (fase 0) y el módulo `ident` (identi
 sus tablas y sus casos de uso: inicio, renovación y cierre de sesión, bloqueo por intentos, alta,
 listado, modificación, baja, reactivación y eliminación definitiva de usuarios, asignación de
 roles con fecha de fin, creación de roles, concesión y retirada de permisos, contraseñas, permisos
-por rol y departamento (ADR-0011) y los permisos vigentes de quien ha entrado en `GET /ident/sesion`, consulta de la auditoría por departamento y parámetros del
+por rol y departamento (ADR-0011) y los permisos vigentes de quien ha entrado en `GET /ident/sesion`, consulta y exportación de la auditoría (solo administración, con filtro por `tipo` y `resultado=fallido`; P-11 cambiada el 21 dic 2026) y parámetros del
 sistema (`nucleo::parametros`), todo con auditoría. Una cuenta solo puede estar abierta en un equipo a la vez (RF-151): el
 segundo inicio de sesión responde 409 `sesion_en_uso` mientras la otra sesión se haya usado en los últimos
 `ident.sesion_minutos_inactividad` minutos (5 por defecto; las más viejas se cierran y se entra). La regla la enciende el
@@ -61,7 +61,11 @@ intentos fallidos; con la contraseña inicial sin cambiar no se entra) y se ve u
 nivel sin departamento, como «Clientes y empresas» (RF-150), salen en `/` junto a los departamentos. Cada operación
 pasa por los casos de uso de `docs`, así que los permisos, los sensibles y la auditoría son los
 mismos que en la API: subir un fichero con un nombre que ya existe crea una versión nueva, borrar
-manda a la papelera y `mkdir` directamente bajo un departamento crea una carpeta raíz suya (solo la administración). No hay
+manda a la papelera y `mkdir` directamente bajo un departamento crea una carpeta raíz suya (solo la administración).
+Con «escribir» no se renombra ni se borra lo ajeno (solo el propietario, quien gestiona la carpeta o la administración;
+el `uid` del fichero es el del propietario). Además de lo que apunta `docs`, el SFTP deja en la auditoría (módulo `sftp`)
+cada subida, descarga, carpeta nueva, renombrado y borrado con su ruta y su resultado, y la entrada y la salida con
+`canal: sftp` (hoja del cliente, 21 dic 2026). No hay
 FTP sin cifrar (la contraseña viajaría en claro). La clave de host se genera la primera vez en
 `AMASON_SFTP_CLAVE_HOST` (por defecto `datos/sftp_clave_host`, fuera del repositorio). Para
 probarlo: `sftp -P 2222 correo@amason.example@127.0.0.1` o FileZilla/WinSCP con protocolo SFTP.

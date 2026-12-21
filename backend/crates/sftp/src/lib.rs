@@ -40,6 +40,10 @@ use crate::sistema::SesionSftp;
 /// Programa que figura en la auditoría como origen de la sesión.
 pub const AGENTE: &str = "sftp";
 
+/// Módulo con el que se apunta en la auditoría lo que se hace por SFTP (hoja del cliente, bloque
+/// 4); la entrada y la salida las apunta `ident` con `"canal": "sftp"`.
+pub const CODIGO_AUDITORIA: &str = "sftp";
+
 /// Lee la clave del servidor o, si no existe, crea una Ed25519 y la guarda (formato OpenSSH).
 /// La huella de esta clave es la que los clientes guardan la primera vez que se conectan: si se
 /// pierde, avisarán de que el servidor ha cambiado.
@@ -120,6 +124,7 @@ impl russh::server::Server for ServidorSftp {
             almacen: self.almacen.clone(),
             ip: direccion.map(|d| d.ip().to_string()),
             token: None,
+            usuario_id: None,
             canales: Vec::new(),
         }
     }
@@ -136,6 +141,8 @@ pub struct ConexionSsh {
     ip: Option<String>,
     /// Token de la sesión de `ident`, una vez dentro.
     token: Option<String>,
+    /// Quién ha entrado.
+    usuario_id: Option<u64>,
     canales: Vec<Channel<Msg>>,
 }
 
@@ -177,6 +184,7 @@ impl russh::server::Handler for ConexionSsh {
         {
             Ok(s) if !s.debe_cambiar_clave => {
                 self.token = Some(s.token);
+                self.usuario_id = Some(s.usuario_id);
                 Ok(Auth::Accept)
             }
             Ok(s) => {
@@ -215,14 +223,19 @@ impl russh::server::Handler for ConexionSsh {
         session: &mut Session,
     ) -> Result<(), Self::Error> {
         let posicion = self.canales.iter().position(|c| c.id() == channel_id);
-        match (nombre, posicion, self.token.clone()) {
-            ("sftp", Some(i), Some(token)) => {
+        match (nombre, posicion, self.token.clone(), self.usuario_id) {
+            ("sftp", Some(i), Some(token), Some(usuario_id)) => {
                 let canal = self.canales.swap_remove(i);
                 session.channel_success(channel_id)?;
                 let sesion = SesionSftp::new(
                     ServicioDocs::new(self.pool.clone(), self.almacen.clone()),
                     self.ident(),
                     token,
+                    sistema::Quien {
+                        pool: self.pool.clone(),
+                        usuario_id,
+                        ip: self.ip.clone(),
+                    },
                 );
                 russh_sftp::server::run(canal.into_stream(), sesion).await;
             }

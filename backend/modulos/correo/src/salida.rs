@@ -23,8 +23,10 @@ use lettre::message::header::ContentType;
 use lettre::message::{Attachment, Mailbox, MultiPart, SinglePart};
 use lettre::transport::smtp::authentication::Credentials;
 use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
+use nucleo::auditoria::{self, Accion, Apunte, ResultadoAccion};
 use nucleo::config::{ConfigServidorCorreo, SeguridadCorreo};
 use nucleo::{ErrorNucleo, Resultado};
+use serde_json::json;
 use sqlx::MySqlConnection;
 
 use crate::publica::CuentaPublica;
@@ -128,9 +130,20 @@ impl ServicioCorreo {
                     Err(e) => Err((e.to_string(), false)),
                 };
             let momento = Utc::now();
+            let para: serde_json::Value =
+                serde_json::from_str(&fila.destinatarios).unwrap_or_default();
+            // Correo enviado al exterior, con éxito o sin él (hoja del cliente, bloque 4). Sin
+            // asunto ni texto (PI-112).
+            let apunte = Apunte::new(crate::CODIGO, Accion::Envio, "correo_mensaje")
+                .con_entidad_id(fila.mensaje_id);
             match resultado {
                 Ok(()) => {
                     repo::salida_enviada(&mut tx, fila.id, momento).await?;
+                    auditoria::registrar(
+                        &mut tx,
+                        &apunte.con_despues(json!({ "canal": "smtp_exterior", "para": para })),
+                    )
+                    .await?;
                     resumen.enviados += 1;
                 }
                 Err((error, permanente)) => {
@@ -142,6 +155,17 @@ impl ServicioCorreo {
                         .await?;
                     tracing::warn!(salida = fila.id, %error, definitivo, "no se pudo enviar un correo por SMTP");
                     if definitivo {
+                        auditoria::registrar(
+                            &mut tx,
+                            &apunte
+                                .con_despues(json!({
+                                    "canal": "smtp_exterior",
+                                    "para": para,
+                                    "error": error,
+                                }))
+                                .con_resultado(ResultadoAccion::Error),
+                        )
+                        .await?;
                         resumen.fallidos += 1;
                     } else {
                         resumen.reintentos += 1;

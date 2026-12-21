@@ -70,7 +70,7 @@ export const CATALOGO_PERMISOS: readonly { codigo: string; modulo: string; descr
   {
     "codigo": "ident.auditoria_ver",
     "modulo": "ident",
-    "descripcion": "Consultar la auditoría (RF-106, PI-94, P-11)",
+    "descripcion": "Consultar y exportar la auditoría (RF-106, PI-94, P-11)",
     "sensible": true
   },
   {
@@ -937,7 +937,6 @@ export const PERMISOS_POR_ROL: Readonly<Record<string, readonly string[]>> = {
     "ident.usuarios_modificar",
     "ident.roles_asignar",
     "ident.permisos_ver",
-    "ident.auditoria_ver",
     "docs.documentos_ver",
     "docs.documentos_crear",
     "docs.documentos_modificar",

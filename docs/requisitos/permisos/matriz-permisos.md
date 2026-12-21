@@ -32,7 +32,7 @@ Departamento responsable de los datos: El del usuario (según su rol).
 | `ident.roles_gestionar`<br>Crear, modificar y dar de baja roles que no son de sistema (P-20) |  | Todos | — | — | — | — | — | — | — | — | — | — |
 | `ident.permisos_ver`<br>Consultar roles, departamentos y permisos |  | Todos | — | Su dpto. | — | — | — | — | — | — | — | — |
 | `ident.permisos_gestionar`<br>Conceder y retirar permisos a roles y departamentos (RF-14, RN-17, P-04) | S | Todos | — | — | — | — | — | — | — | — | — | — |
-| `ident.auditoria_ver`<br>Consultar la auditoría (RF-106, PI-94, P-11) | S | Todos | — | Su dpto. | — | — | — | — | — | — | — | — |
+| `ident.auditoria_ver`<br>Consultar y exportar la auditoría (RF-106, PI-94, P-11) | S | Todos | — | — | — | — | — | — | — | — | — | — |
 | `ident.parametros_gestionar`<br>Cambiar los parámetros del sistema (P-07) | S | — | — | — | — | — | — | — | — | — | — | — |
 | `ident.contenidos_gestionar`<br>Modificar los textos e imágenes de la aplicación, ver su historial y restaurarlos (RF-140, PI-115) |  | Todos | — | — | — | — | — | — | — | — | — | — |
 
@@ -40,7 +40,7 @@ Departamento responsable de los datos: El del usuario (según su rol).
 - `ident.usuarios_dar_baja`: El jefe lo solicita a administración (P-13).
 - `ident.usuarios_eliminar`: Los jefes no: las bajas de usuario son de administración (P-13).
 - `ident.roles_asignar`: El jefe solo asigna roles de empleado de su departamento (P-12).
-- `ident.auditoria_ver`: El jefe ve solo la actividad sobre datos de su departamento.
+- `ident.auditoria_ver`: Solo administración, aunque se conceda a otro rol (P-11 cambiada en la hoja del cliente, 21 dic 2026).
 - `ident.parametros_gestionar`: Solo el superadministrador.
 - `ident.contenidos_gestionar`: Administrador y superadministrador (PI-115, 14 dic 2026).
 

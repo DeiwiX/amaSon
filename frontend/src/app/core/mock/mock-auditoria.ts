@@ -26,7 +26,21 @@ export interface ActorAuditoria {
   roleAssignments: { role: string; department: string | null }[];
 }
 
-export const ACCIONES = ['acceso', 'consulta', 'alta', 'modificacion', 'baja', 'eliminacion', 'descarga', 'permiso', 'inicio_sesion', 'fallo_sesion'];
+export const ACCIONES = [
+  'acceso', 'consulta', 'alta', 'modificacion', 'baja', 'eliminacion', 'descarga', 'permiso', 'inicio_sesion', 'fallo_sesion',
+  'cierre_sesion', 'envio', 'recepcion',
+];
+
+/** Grupos del filtro `tipo`, con las mismas condiciones que nucleo::auditoria::TipoApunte. */
+export const TIPOS: Record<string, (a: ApunteSimulado) => boolean> = {
+  sesion: (a) => ['inicio_sesion', 'fallo_sesion', 'cierre_sesion'].includes(a.accion),
+  correo: (a) => a.modulo === 'correo' && (['envio', 'recepcion'].includes(a.accion) || a.entidad === 'correo_mensaje'),
+  ftp: (a) => a.modulo === 'sftp' || a.valores_despues?.['canal'] === 'sftp',
+  documentos: (a) => a.modulo === 'docs',
+  datos: (a) => ['alta', 'modificacion', 'baja', 'eliminacion'].includes(a.accion),
+  permisos: (a) => a.accion === 'permiso',
+  consultas: (a) => ['acceso', 'consulta', 'descarga'].includes(a.accion),
+};
 
 /** [autor (id de MOCK_USERS o null), horas atrás, módulo, acción, entidad, id, dpto., resultado, después] */
 type Semilla = [string | null, number, string, string, string, string | null, string | null, ApunteSimulado['resultado'], Record<string, unknown> | null];
@@ -39,18 +53,22 @@ const SEMILLAS: Semilla[] = [
   ['6', 68, 'ident', 'fallo_sesion', 'ident_sesion', null, null, 'denegado', null],
   ['4', 50, 'ident', 'inicio_sesion', 'ident_sesion', null, null, 'ok', null],
   ['4', 49, 'docs', 'descarga', 'docs_documento', '31', 'LOG', 'ok', { nombre: 'Hoja de ruta 12-dic.pdf', version: 1 }],
-  ['4', 48.5, 'correo', 'alta', 'correo_mensaje', '905', null, 'ok', null],
+  ['4', 48.5, 'correo', 'envio', 'correo_mensaje', '905', null, 'ok', { canal: 'aplicacion', de: 'luis.romero@amason.es', para: ['ana.garcia@amason.es'], externos: 0, adjuntos: 1 }],
+  [null, 48, 'correo', 'recepcion', 'correo_mensaje', '906', null, 'ok', { canal: 'exterior', de: 'proveedor@ejemplo.com', para: ['compras@amason.es'], carpeta: 'entrada' }],
+  ['4', 47.8, 'ident', 'inicio_sesion', 'ident_sesion', null, null, 'ok', { canal: 'sftp' }],
+  ['4', 47.7, 'sftp', 'alta', 'sftp', null, 'LOG', 'ok', { operacion: 'subir', ruta: '/LOG/Rutas/hoja-14-dic.pdf' }],
+  ['4', 47.6, 'sftp', 'baja', 'sftp', null, 'LOG', 'denegado', { operacion: 'borrar', ruta: '/LOG/Rutas/inventario-ajeno.xlsx' }],
   ['5', 47, 'ident', 'inicio_sesion', 'ident_sesion', null, null, 'ok', null],
   ['5', 46.5, 'pedidos', 'modificacion', 'pedidos_pedido', 'PED-2017', 'LOG', 'ok', { estado: 'preparado' }],
   ['5', 46, 'terceros', 'consulta', '/terceros/clientes/7', null, null, 'denegado', { ruta: '/terceros/clientes/7', permiso: 'terceros.clientes_ver' }],
   ['2', 28.5, 'terceros', 'consulta', 'terceros_cliente', '14', 'VENT', 'ok', null],
-  ['2', 27, 'ident', 'acceso', 'ident_sesion', null, null, 'ok', { evento: 'cierre_sesion' }],
+  ['2', 27, 'ident', 'cierre_sesion', 'ident_sesion', null, null, 'ok', { canal: 'web' }],
   ['2', 30, 'ident', 'inicio_sesion', 'ident_sesion', null, null, 'ok', null],
   ['2', 29.5, 'ident', 'permiso', 'ident_usuario_rol', '5', 'LOG', 'ok', { rol: 'LOGISTICA', departamento: 'LOG' }],
   ['2', 29, 'terceros', 'alta', 'terceros_cliente', '14', null, 'ok', { codigo: 'CLI-0014', nombre: 'Transportes Ficticios S.L.' }],
   ['3', 26, 'ident', 'inicio_sesion', 'ident_sesion', null, null, 'ok', null],
   ['3', 25.5, 'docs', 'alta', 'docs_documento', '44', 'ALM', 'ok', { nombre: 'Inventario semanal.xlsx', version: 1 }],
-  ['3', 25, 'correo', 'alta', 'correo_mensaje', '911', null, 'denegado', null],
+  ['3', 25, 'correo', 'recepcion', 'correo_mensaje', null, null, 'denegado', { canal: 'exterior', de: 'desconocido@ejemplo.com', motivo: 'remitente sin dar de alta' }],
   ['4', 6, 'ident', 'inicio_sesion', 'ident_sesion', null, null, 'ok', null],
   ['4', 5.5, 'docs', 'consulta', 'docs_documento', '31', 'LOG', 'ok', null],
   ['3', 3, 'ident', 'inicio_sesion', 'ident_sesion', null, null, 'ok', null],
@@ -60,21 +78,19 @@ const SEMILLAS: Semilla[] = [
 
 /**
  * Auditoría del backend simulado (RF-106, PI-94), con las reglas de backend/modulos/ident/src/auditoria.rs:
- *   - administración (superadministrador o rol ADMIN) ve todos los apuntes;
- *   - un jefe de departamento, los de datos de su departamento y los de lo que hacen quienes hoy
- *     tienen un rol en él (P-11);
+ *   - solo administración (superadministrador o rol ADMIN) ve y exporta los apuntes, aunque otro rol
+ *     tenga el permiso (P-11, cambiada en la hoja del cliente el 21 dic 2026);
+ *   - filtros combinables por tipo, usuario, fechas, módulo, acción, departamento y resultado
+ *     («fallido» = denegado o error);
  *   - cada consulta queda, a su vez, apuntada (P-05), después de leer.
- * Del correo no se guarda contenido ni destinatarios (PI-112). Estado solo en memoria; datos ficticios.
+ * Del correo se guardan remitente y destinatarios, nunca asunto ni contenido (PI-112). Estado solo en
+ * memoria; datos ficticios.
  */
 export class MockAuditoria {
   private apuntes: ApunteSimulado[] = [];
   private seq = 0;
 
-  constructor(
-    private readonly usuarios: () => MockAccount[],
-    /** Roles vigentes de una cuenta (los de MockIdent, que cambian al asignar o retirar). */
-    private readonly rolesDe: (u: MockAccount) => { rol: string; departamento: string | null }[] = (u) => u.roles,
-  ) {
+  constructor(private readonly usuarios: () => MockAccount[]) {
     this.reset();
   }
 
@@ -147,6 +163,7 @@ export class MockAuditoria {
     return {
       desde: q.get('desde'), hasta: q.get('hasta'), usuario: texto(q.get('usuario')), modulo: texto(q.get('modulo')),
       accion: texto(q.get('accion')), departamento: texto(q.get('departamento')), resultado: texto(q.get('resultado')),
+      tipo: texto(q.get('tipo')),
     };
   }
 
@@ -163,31 +180,26 @@ export class MockAuditoria {
     const modulo = texto(q.get('modulo'));
     const departamento = texto(q.get('departamento'));
     const resultado = texto(q.get('resultado'));
+    if (resultado && !['ok', 'denegado', 'error', 'fallido'].includes(resultado)) return validacion('resultado', 'Debe ser ok, denegado, error o fallido');
+    const tipo = texto(q.get('tipo'));
+    if (tipo && !(tipo in TIPOS)) return validacion('tipo', 'Debe ser sesion, correo, ftp, documentos, datos, permisos o consultas');
     const pedido = { ...this.pedido(q), ...extra };
 
-    if (!actor.permissions.includes('ident.auditoria_ver')) {
+    const administracion = actor.isSuperAdmin || actor.roleAssignments.some((r) => r.role === 'ADMIN');
+    if (!actor.permissions.includes('ident.auditoria_ver') || !administracion) {
       this.registrar(actor.id, 'ident', apunte, 'nucleo_auditoria', { resultado: 'denegado', despues: pedido });
-      return { status: 403, body: { type: 'about:blank', title: 'No tienes permiso para esta acción', status: 403, detail: 'No tienes permiso para esta acción', codigo: 'prohibido' } };
+      return { status: 403, body: { type: 'about:blank', title: 'No tienes permiso para esta acción', status: 403, detail: 'Solo administración puede consultar la auditoría', codigo: 'prohibido' } };
     }
-    const todo = actor.isSuperAdmin || actor.roleAssignments.some((r) => r.role === 'ADMIN');
-    const propios = actor.roleAssignments.filter((r) => r.role === 'JEFE_DEPTO' && r.department).map((r) => r.department as string);
-    if (!todo && departamento && !propios.includes(departamento)) {
-      this.registrar(actor.id, 'ident', apunte, 'nucleo_auditoria', { resultado: 'denegado', despues: pedido });
-      return { status: 403, body: { type: 'about:blank', title: 'No tienes permiso para esta acción', status: 403, detail: 'Solo puedes consultar la auditoría de tu departamento', codigo: 'prohibido' } };
-    }
-    const miembros = new Set(
-      this.usuarios().filter((u) => this.rolesDe(u).some((r) => r.departamento && propios.includes(r.departamento))).map((u) => u.id),
-    );
 
     return this.apuntes
-      .filter((a) => todo || (a.departamento !== null && propios.includes(a.departamento)) || (a.usuario !== null && miembros.has(a.usuario.id)))
       .filter((a) => desde === null || Date.parse(a.momento) >= desde)
       .filter((a) => hasta === null || Date.parse(a.momento) < hasta)
       .filter((a) => !usuario || a.usuario?.id === usuario)
       .filter((a) => !modulo || a.modulo === modulo)
       .filter((a) => !accion || a.accion === accion)
       .filter((a) => !departamento || a.departamento === departamento)
-      .filter((a) => !resultado || a.resultado === resultado)
+      .filter((a) => !resultado || a.resultado === resultado || (resultado === 'fallido' && a.resultado !== 'ok'))
+      .filter((a) => !tipo || TIPOS[tipo](a))
       .sort((a, b) => b.momento.localeCompare(a.momento) || Number(b.id) - Number(a.id));
   }
 

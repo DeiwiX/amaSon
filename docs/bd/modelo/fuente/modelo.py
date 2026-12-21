@@ -36,7 +36,7 @@ tabla("nucleo", "nucleo_auditoria", "Registro de auditoría de cambios y accesos
       ["momento FECHAHORA def=CURRENT_TIMESTAMP(3) // Cuándo (UTC).",
        "usuario_id ID? // Quién; nulo en procesos automáticos. Sin FK: el registro sobrevive a cualquier borrado.",
        "modulo VARCHAR(64) // Módulo que registra.",
-       "accion ENUM('acceso','consulta','alta','modificacion','baja','eliminacion','descarga','permiso','inicio_sesion','fallo_sesion') // Qué se hizo.",
+       "accion ENUM('acceso','consulta','alta','modificacion','baja','eliminacion','descarga','permiso','inicio_sesion','fallo_sesion','cierre_sesion','envio','recepcion') // Qué se hizo.",
        "entidad VARCHAR(64) // Tabla u objeto afectado.",
        "entidad_id VARCHAR(64)? // Identificador del registro afectado.",
        "departamento_id ID? // Departamento del dato afectado, si lo tiene; lo rellena el módulo que registra. Sin FK, como usuario_id (P-11).",
@@ -44,7 +44,7 @@ tabla("nucleo", "nucleo_auditoria", "Registro de auditoría de cambios y accesos
        "valores_despues JSON? // Estado posterior.",
        "ip VARCHAR(45)? // Dirección de origen.",
        "resultado ENUM('ok','denegado','error') def='ok' // Resultado."],
-      indices=["momento", "entidad, entidad_id", "usuario_id, momento", "departamento_id, momento"], solo_insercion=True)
+      indices=["momento", "entidad, entidad_id", "usuario_id, momento", "departamento_id, momento", "accion, momento", "modulo, momento"], solo_insercion=True)
 
 tabla("nucleo", "nucleo_contenido_texto", "Textos que muestra la aplicación (títulos, menús, botones, etiquetas, ayudas, avisos), por clave e idioma. Se cambian sin tocar código (RF-139); alcance según PI-116.", "RF-139, RF-140, RN-27, RNF-16",
       ["clave VARCHAR(150) // Clave estable que usa el código: pantalla.elemento, p. ej. acceso.boton_entrar.",

@@ -18640,7 +18640,7 @@
           "ident"
         ],
         "summary": "Consulta la auditoría, del apunte más reciente al más antiguo (permiso `ident.auditoria_ver`).",
-        "description": "Administración ve todos los apuntes. Un jefe ve los de datos de su departamento y los de lo\nque hacen quienes tienen un rol en él. Cada consulta queda, a su vez, apuntada: para que las\npáginas no se desplacen al avanzar, conviene fijar `hasta` en la primera petición.",
+        "description": "Solo la administración (rol Administrador o superadministrador; hoja del cliente, 21 dic\n2026): cualquier otro recibe 403 aunque tenga el permiso. Los filtros se combinan (tipo,\nusuario, fechas, resultado…). Cada consulta queda, a su vez, apuntada: para que las páginas no\nse desplacen al avanzar, conviene fijar `hasta` en la primera petición.",
         "operationId": "consultar_auditoria",
         "parameters": [
           {
@@ -18707,11 +18707,21 @@
           {
             "name": "accion",
             "in": "query",
-            "description": "`acceso`, `consulta`, `alta`, `modificacion`, `baja`, `eliminacion`, `descarga`,\n`permiso`, `inicio_sesion` o `fallo_sesion`.",
+            "description": "`acceso`, `consulta`, `alta`, `modificacion`, `baja`, `eliminacion`, `descarga`,\n`permiso`, `inicio_sesion`, `fallo_sesion`, `cierre_sesion`, `envio` (correo enviado) o\n`recepcion` (correo recibido).",
             "required": false,
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "tipo",
+            "in": "query",
+            "description": "Grupo de apuntes: `sesion` (inicios, cierres e intentos fallidos), `correo` (enviados,\nrecibidos y rechazados), `ftp` (lo hecho por SFTP), `documentos`, `datos` (altas, cambios,\nbajas y eliminaciones), `permisos` o `consultas` (consultas, accesos y descargas).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "sesion"
           },
           {
             "name": "entidad",
@@ -18745,7 +18755,7 @@
           {
             "name": "resultado",
             "in": "query",
-            "description": "`ok`, `denegado` o `error`.",
+            "description": "`ok` (éxito), `denegado`, `error` o `fallido` (denegado o error).",
             "required": false,
             "schema": {
               "type": "string"
@@ -18783,7 +18793,7 @@
             }
           },
           "403": {
-            "description": "Sin permiso, o departamento fuera de su alcance",
+            "description": "No es administración, sin permiso, o departamento fuera de su alcance",
             "content": {
               "application/json": {
                 "schema": {
@@ -18888,6 +18898,15 @@
             }
           },
           {
+            "name": "tipo",
+            "in": "query",
+            "description": "Grupo de apuntes, como en la consulta.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "entidad",
             "in": "query",
             "description": "Tabla u objeto afectado.",
@@ -18917,7 +18936,7 @@
           {
             "name": "resultado",
             "in": "query",
-            "description": "`ok`, `denegado` o `error`.",
+            "description": "`ok`, `denegado`, `error` o `fallido`, como en la consulta.",
             "required": false,
             "schema": {
               "type": "string"
@@ -18955,7 +18974,7 @@
             }
           },
           "403": {
-            "description": "Sin permiso, o departamento fuera de su alcance",
+            "description": "No es administración, sin permiso, o departamento fuera de su alcance",
             "content": {
               "application/json": {
                 "schema": {

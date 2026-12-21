@@ -81,7 +81,7 @@ export class MockBackend {
     crearCuentaDeCliente: (email: string, nombre: string, clave: string) => this.ident.crearCuentaDeCliente(email, nombre, clave),
   });
   /** Auditoría (GET /ident/auditoria): actividad ficticia más lo que se haga en el simulado. */
-  readonly auditoria = new MockAuditoria(() => this.ident.usuarios, (u) => this.ident.rolesOf(u));
+  readonly auditoria = new MockAuditoria(() => this.ident.usuarios);
   /** Carpetas, documentos, versiones y papelera (módulo `docs`, con el contrato del backend). */
   readonly docs = new MockDocs();
   /** Órdenes de envío de Logística y su seguimiento público (módulo `envios`). [PROPUESTA · RL2] */
@@ -206,7 +206,7 @@ export class MockBackend {
     // ---- Sesión (ident) ----
     if (method === 'POST' && route === '/ident/sesion') return this.login(req.body as PeticionSesion);
     if (method === 'DELETE' && route === '/ident/sesion') {
-      if (this.sessionUserId) this.auditoria.registrar(this.sessionUserId, 'ident', 'acceso', 'ident_sesion', { despues: { evento: 'cierre_sesion' } });
+      if (this.sessionUserId) this.auditoria.registrar(this.sessionUserId, 'ident', 'cierre_sesion', 'ident_sesion', { despues: { canal: 'web' } });
       this.sessionUserId = null;
       return { status: 204 };
     }

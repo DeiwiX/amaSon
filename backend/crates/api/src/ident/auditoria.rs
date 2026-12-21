@@ -11,7 +11,7 @@ use axum::{Json, Router};
 use chrono::{DateTime, Days, NaiveDate, NaiveTime, SecondsFormat, Utc};
 use ident::auditoria::{ApunteAuditoria, FiltroConsulta};
 use nucleo::ErrorNucleo;
-use nucleo::auditoria::{Accion, ResultadoAccion};
+use nucleo::auditoria::{Accion, ResultadoAccion, TipoApunte};
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
@@ -47,8 +47,14 @@ pub struct ConsultaAuditoria {
     #[param(example = "ident")]
     pub modulo: Option<String>,
     /// `acceso`, `consulta`, `alta`, `modificacion`, `baja`, `eliminacion`, `descarga`,
-    /// `permiso`, `inicio_sesion` o `fallo_sesion`.
+    /// `permiso`, `inicio_sesion`, `fallo_sesion`, `cierre_sesion`, `envio` (correo enviado) o
+    /// `recepcion` (correo recibido).
     pub accion: Option<String>,
+    /// Grupo de apuntes: `sesion` (inicios, cierres e intentos fallidos), `correo` (enviados,
+    /// recibidos y rechazados), `ftp` (lo hecho por SFTP), `documentos`, `datos` (altas, cambios,
+    /// bajas y eliminaciones), `permisos` o `consultas` (consultas, accesos y descargas).
+    #[param(example = "sesion")]
+    pub tipo: Option<String>,
     /// Tabla u objeto afectado.
     #[param(example = "ident_usuario")]
     pub entidad: Option<String>,
@@ -57,7 +63,7 @@ pub struct ConsultaAuditoria {
     /// Código del departamento del dato afectado.
     #[param(example = "VENT")]
     pub departamento: Option<String>,
-    /// `ok`, `denegado` o `error`.
+    /// `ok` (éxito), `denegado`, `error` o `fallido` (denegado o error).
     pub resultado: Option<String>,
     /// Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).
     /// Admite: `momento`, `modulo`, `accion`, `resultado`.
@@ -82,13 +88,15 @@ pub struct ConsultaExportacion {
     pub modulo: Option<String>,
     /// Acción, como en la consulta.
     pub accion: Option<String>,
+    /// Grupo de apuntes, como en la consulta.
+    pub tipo: Option<String>,
     /// Tabla u objeto afectado.
     pub entidad: Option<String>,
     /// Identificador del registro afectado.
     pub entidad_id: Option<String>,
     /// Código del departamento del dato afectado.
     pub departamento: Option<String>,
-    /// `ok`, `denegado` o `error`.
+    /// `ok`, `denegado`, `error` o `fallido`, como en la consulta.
     pub resultado: Option<String>,
     /// Orden, como en la consulta.
     pub orden: Option<String>,
@@ -106,6 +114,7 @@ impl From<ConsultaExportacion> for (Option<String>, ConsultaAuditoria) {
                 usuario: c.usuario,
                 modulo: c.modulo,
                 accion: c.accion,
+                tipo: c.tipo,
                 entidad: c.entidad,
                 entidad_id: c.entidad_id,
                 departamento: c.departamento,
@@ -218,9 +227,10 @@ fn instante(campo: &str, texto: &str, dia_entero: bool) -> Result<DateTime<Utc>,
 
 /// Consulta la auditoría, del apunte más reciente al más antiguo (permiso `ident.auditoria_ver`).
 ///
-/// Administración ve todos los apuntes. Un jefe ve los de datos de su departamento y los de lo
-/// que hacen quienes tienen un rol en él. Cada consulta queda, a su vez, apuntada: para que las
-/// páginas no se desplacen al avanzar, conviene fijar `hasta` en la primera petición.
+/// Solo la administración (rol Administrador o superadministrador; hoja del cliente, 21 dic
+/// 2026): cualquier otro recibe 403 aunque tenga el permiso. Los filtros se combinan (tipo,
+/// usuario, fechas, resultado…). Cada consulta queda, a su vez, apuntada: para que las páginas no
+/// se desplacen al avanzar, conviene fijar `hasta` en la primera petición.
 #[utoipa::path(
     get,
     path = "/api/v1/ident/auditoria",
@@ -230,7 +240,7 @@ fn instante(campo: &str, texto: &str, dia_entero: bool) -> Result<DateTime<Utc>,
     responses(
         (status = 200, description = "Página de apuntes", body = PaginaAuditoria),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
-        (status = 403, description = "Sin permiso, o departamento fuera de su alcance", body = crate::error::Problema),
+        (status = 403, description = "No es administración, sin permiso, o departamento fuera de su alcance", body = crate::error::Problema),
         (status = 409, description = "Falta cambiar la contraseña inicial", body = crate::error::Problema),
         (status = 422, description = "Formato de consulta no válido. Filtro, página o tamaño no válidos u orden no válido", body = crate::error::Problema)
     )
@@ -281,12 +291,28 @@ fn filtro_de(consulta: &ConsultaAuditoria) -> Result<FiltroConsulta<'_>, ErrorNu
                 .ok_or_else(|| ErrorNucleo::validacion("accion", "no es una acción conocida"))
         })
         .transpose()?;
+    let fallidos = consulta.resultado.as_deref() == Some("fallido");
     let resultado = consulta
         .resultado
         .as_deref()
+        .filter(|_| !fallidos)
         .map(|t| {
             ResultadoAccion::desde_texto(t).ok_or_else(|| {
-                ErrorNucleo::validacion("resultado", "debe ser ok, denegado o error")
+                ErrorNucleo::validacion("resultado", "debe ser ok, denegado, error o fallido")
+            })
+        })
+        .transpose()?;
+    let tipo = consulta
+        .tipo
+        .as_deref()
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .map(|t| {
+            TipoApunte::desde_texto(t).ok_or_else(|| {
+                ErrorNucleo::validacion(
+                    "tipo",
+                    "debe ser sesion, correo, ftp, documentos, datos, permisos o consultas",
+                )
             })
         })
         .transpose()?;
@@ -300,6 +326,8 @@ fn filtro_de(consulta: &ConsultaAuditoria) -> Result<FiltroConsulta<'_>, ErrorNu
         entidad_id: consulta.entidad_id.as_deref(),
         departamento: consulta.departamento.as_deref(),
         resultado,
+        tipo,
+        fallidos,
         orden: consulta.orden.as_deref(),
         pagina: consulta.pagina.unwrap_or(1),
         tam: consulta.tam.unwrap_or(50),
@@ -313,6 +341,7 @@ fn describir_filtro(c: &ConsultaAuditoria) -> String {
         ("hasta", &c.hasta),
         ("usuario", &c.usuario),
         ("módulo", &c.modulo),
+        ("tipo", &c.tipo),
         ("acción", &c.accion),
         ("entidad", &c.entidad),
         ("id", &c.entidad_id),
@@ -348,7 +377,7 @@ fn describir_filtro(c: &ConsultaAuditoria) -> String {
     responses(
         (status = 200, description = "Fichero CSV o PDF", content_type = "text/csv", body = String),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
-        (status = 403, description = "Sin permiso, o departamento fuera de su alcance", body = crate::error::Problema),
+        (status = 403, description = "No es administración, sin permiso, o departamento fuera de su alcance", body = crate::error::Problema),
         (status = 409, description = "Falta cambiar la contraseña inicial", body = crate::error::Problema),
         (status = 422, description = "Formato no válido (csv o pdf) o filtro no válido", body = crate::error::Problema)
     )

@@ -60,7 +60,7 @@ MODULOS = [
         ("ident.roles_gestionar", "Crear, modificar y dar de baja roles que no son de sistema (P-20)", False, "AD:T", ""),
         ("ident.permisos_ver", "Consultar roles, departamentos y permisos", False, "AD:T JF:D", ""),
         ("ident.permisos_gestionar", "Conceder y retirar permisos a roles y departamentos (RF-14, RN-17, P-04)", True, "AD:T", ""),
-        ("ident.auditoria_ver", "Consultar la auditoría (RF-106, PI-94, P-11)", True, "AD:T JF:D", "El jefe ve solo la actividad sobre datos de su departamento."),
+        ("ident.auditoria_ver", "Consultar y exportar la auditoría (RF-106, PI-94, P-11)", True, "AD:T", "Solo administración, aunque se conceda a otro rol (P-11 cambiada en la hoja del cliente, 21 dic 2026)."),
         ("ident.parametros_gestionar", "Cambiar los parámetros del sistema (P-07)", True, "", "Solo el superadministrador."),
         ("ident.contenidos_gestionar", "Modificar los textos e imágenes de la aplicación, ver su historial y restaurarlos (RF-140, PI-115)", False, "AD:T", "Administrador y superadministrador (PI-115, 14 dic 2026)."),
     ]),

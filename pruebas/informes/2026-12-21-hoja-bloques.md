@@ -11,7 +11,7 @@ cómo quedaron. El de la mañana (cinco faltas, PR 227) está en
 | 1. Modelo de datos | PR 229 | Hecho |
 | 2. CRUD y validaciones | PR 229 | Hecho |
 | 3. FTP | PR 229 | Hecho |
-| 4. Logs y auditoría | PR 229 | Pendiente |
+| 4. Logs y auditoría | PR 229 | Hecho |
 | 5. Correo: buzones al dar de alta | PR 229 | Pendiente |
 | 6. Entrega fallida | PR 229 | Pendiente |
 
@@ -172,4 +172,59 @@ Pasadas: `sftp` 7/7, `docs_casos_real` 20/20, `docs_real`, `docs_zonas_real`, m�
 | B3-01 | `rnf08_si_falla_la_version_en_bd_no_queda_el_fichero` forzaba el fallo con un autor inexistente; con la clave ajena del propietario falla antes de escribir el fichero y la prueba ya no llegaba al disco | Prueba ajustada: un disparador de la prueba hace fallar la versión después de escribir el fichero; comprueba lo mismo (RNF-08) |
 | B3-02 | `qa_contrato_real` pedía `GET /docs/privilegios` sin parámetros y recibía 422 | La prueba pide `?rol=VENTAS` |
 | B3-03 | Clippy: tipo de tupla demasiado complejo y ordenaciones mejorables | Corregido (`CarpetaConNombre`, `sort_by_key`) |
+
+## Bloque 4 · Logs y auditoría
+
+**Qué pedía la hoja:** registrar los correos enviados y recibidos con éxito (antes solo los
+denegados), los inicios y cierres de sesión, los intentos fallidos y las operaciones FTP; filtro
+combinado por tipo, usuario, fechas y resultado; exportar lo filtrado a CSV y PDF en la API y en la
+pantalla; que solo el Administrador vea y exporte, también por la API (quitárselo a JEFE_DEPTO).
+
+**Qué se ha hecho** (RF-106, RNF-13, RNF-05, RF-141, PI-94; P-11 cambiada):
+
+| Pide | Dónde queda |
+|---|---|
+| Correos enviados | Acción nueva `envio` (módulo `correo`): al entregar desde la aplicación (`canal: aplicacion`, con remitente, destinatarios, número de externos y de adjuntos), al salir por SMTP al exterior (`smtp_exterior`) y, si la salida falla del todo, `envio` con resultado `error` |
+| Correos recibidos | Acción nueva `recepcion`: los que llegan del exterior a un buzón (`exterior`), los que llegan por el SMTP interno (`smtp_interno`) y los de remitentes sin dar de alta que abren una solicitud; los descartados quedan como `recepcion` `denegado`. Nunca se guarda el asunto ni el cuerpo (PI-112) |
+| Inicio, cierre y fallos de sesión | `cierre_sesion` es ahora una acción propia (antes `acceso` con `evento`); inicio, fallo y cierre llevan `canal` (aplicación, web, sftp…) |
+| Operaciones FTP | El SFTP apunta en el módulo `sftp` cada subida, descarga, carpeta nueva, borrado y renombrado, con la ruta y el resultado (`ok`, `denegado` o `error`) |
+| Filtro combinado | `tipo` (`sesion`, `correo`, `ftp`, `documentos`, `datos`, `permisos`, `consultas`) y `resultado=fallido` (denegado o error), combinables con `usuario`, `desde`, `hasta`, `modulo`, `accion` y `departamento`; índices nuevos por acción y por módulo (migración `20261221200000_nucleo_auditoria_tipos.sql`) |
+| Exportar lo filtrado | `GET /ident/auditoria/exportar` acepta los mismos filtros, `tipo` incluido; en la pantalla, «Exportar a CSV» y «Exportar a PDF» exportan lo que hay filtrado |
+| Solo administración | `ident::auditoria` rechaza con 403 a quien no es rol `ADMIN` ni superadministrador, aunque tenga `ident.auditoria_ver`; JEFE_DEPTO pierde el permiso (migración `20261221200100_ident_auditoria_solo_admin.sql`, `catalogo.rs` y matriz de permisos regenerada); requisitos §8.1, regla 11 reescrita |
+| Pantalla | `/auditoria`: desplegable «Tipo», «Éxito» y «Fallido» en «Resultado», nombres de las acciones nuevas y aviso al día |
+
+Lectura mía, avisada en la PR: el «tipo» de la hoja se hace con grupos (sesiones, correo, FTP,
+documentos, datos, permisos y consultas), además del filtro por acción que ya había; «error» en el
+resultado se entiende como «fallido» (lo denegado y los errores). Del correo se guardan remitente y
+destinatarios, que la auditoría no guardaba antes: hace falta para saber qué correo se envió, pero
+es un dato personal más en la auditoría (PI-112 sigue abierto).
+
+### Pruebas
+
+| Caso | Qué comprueba | Resultado |
+|---|---|---|
+| T-HOJA-A01 | Inicio, fallo y cierre de sesión con `tipo=sesion`; filtro combinado usuario + fechas + `resultado=fallido` | Correcta |
+| T-HOJA-A02 | Correo entre empleados: `envio` con canal `aplicacion` y sin asunto; correo del exterior a `/correo/entrada`: `recepcion` `ok`; `tipo=correo` | Correcta |
+| T-HOJA-A03 | 422 con `tipo=otra` y `resultado=regular`; la exportación CSV tiene tantas filas como la consulta filtrada; el PDF se genera | Correcta |
+| T-HOJA-A04 | La descarga queda apuntada con el `tipo` pedido | Correcta |
+| T-IDENT-E05 | Administración consulta y exporta; jefe, empleado y un rol hecho a mano con `ident.auditoria_ver` reciben 403 en la consulta, con `?departamento=` y en la exportación PDF | Correcta |
+| T-DOCS-G08 (SFTP) | Subir, descargar y crear carpeta quedan `ok` en el módulo `sftp`; borrar lo ajeno, `denegado`; inicio, fallo y cierre de la sesión SFTP con `canal: sftp` | Correcta |
+| `auditoria_real` (módulo `ident`, reescrita) | Los jefes reciben «prohibido» con y sin filtros, y cada intento queda apuntado | Correcta |
+| Frontend | Filtro «Tipo» (sesiones, correo, FTP) combinado con «Fallido», exportación filtrada, 422 con un tipo desconocido, 403 a un jefe en consulta y exportación | Correctas |
+
+Pasadas: `hoja_auditoria_real`, `ident_casos_real` 32/32, `ident_real`, `auditoria_real`, módulos
+`ident`, `nucleo`, `correo` y `sftp` (con `casos_real` 8/8), las ocho baterías de correo,
+`notif_correo_real`, `qa_correo_entrada_real`, `qa_contrato_real`, `qa_permisos_rutas_real`,
+`orden_real`, `qa_textos_real`, `api_contrato_casos_real`, `catalogo_casos_real`,
+`contenidos_real`, `contenidos_casos_real`, `facturacion_casos_real`, `qa_integridad_real` y
+`terceros_casos_real`; clippy limpio; frontend de auditoría, panel y barra superior 32/32.
+
+### Errores encontrados
+
+| Id | Error | Estado |
+|---|---|---|
+| B4-01 | La migración de índices nuevos falló en la BD de pruebas: el nombre `ix_nucleo_auditoria_4` ya existía (es el de departamento) | Corregido: índices con nombre propio (`ix_nucleo_auditoria_accion` y `_modulo`); en la BD de pruebas hubo que borrar el intento fallido de `_sqlx_migrations` |
+| B4-02 | En la prueba, las horas con `+00:00` en la URL llegaban al servidor con un espacio en lugar del `+` y daban 422 | Prueba corregida (horas con `Z`); no es un fallo del servidor: el `+` sin codificar en una URL es un espacio |
+| B4-03 | `ident_real` y `auditoria_real` comprobaban que un jefe veía la auditoría de su departamento | Ajustadas a la regla nueva: 403 |
+| B4-04 | El SFTP no podía apuntar: `serde_json` era solo dependencia de pruebas del crate | Pasada a dependencia normal (ya estaba en el espacio de trabajo; no añade nada al ejecutable) |
 

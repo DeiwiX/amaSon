@@ -18,8 +18,7 @@ russh-sftp.workspace = true
 sqlx.workspace = true
 tokio.workspace = true
 tracing.workspace = true
-
-[dev-dependencies]
+# Valores de los apuntes de auditoría de lo que se hace por SFTP (hoja del cliente, bloque 4).
 serde_json.workspace = true
 
 [lints]

@@ -15,10 +15,10 @@ import { Apunte, AuditoriaApi, FiltroAuditoria, FormatoExportacion, nombreExport
 export const TEXTOS = {
   titulo: 'Auditoría',
   aviso:
-    'Quién hizo qué y cuándo: altas, cambios, bajas, permisos, descargas, fichas de clientes y proveedores consultadas, ' +
-    'consultas denegadas por falta de permiso, y entradas y salidas de la sesión. ' +
-    'No es un registro de cada pantalla que se abre, y del correo no se guarda el contenido ni los destinatarios. ' +
-    'Tu consulta también queda apuntada.',
+    'Quién hizo qué y cuándo: entradas, salidas e intentos fallidos de sesión, correos enviados y recibidos, ' +
+    'operaciones por SFTP, altas, cambios, bajas, permisos, descargas, fichas consultadas y consultas denegadas. ' +
+    'Del correo se guardan el remitente y los destinatarios, nunca el asunto ni el contenido. ' +
+    'Solo administración ve y exporta la auditoría, y tu consulta también queda apuntada.',
   vacio: 'No hay apuntes con esos filtros.',
   sistema: 'Proceso automático',
   desconocido: 'Desconocido',
@@ -30,7 +30,7 @@ export const TEXTOS = {
 
 /** Nombre de cada acción del servidor (nucleo::auditoria::Accion). */
 export const ACCIONES: Record<string, string> = {
-  acceso: 'Acceso y cierre de sesión',
+  acceso: 'Acceso',
   consulta: 'Consulta',
   alta: 'Alta',
   modificacion: 'Modificación',
@@ -40,6 +40,20 @@ export const ACCIONES: Record<string, string> = {
   permiso: 'Roles y permisos',
   inicio_sesion: 'Inicio de sesión',
   fallo_sesion: 'Inicio de sesión fallido',
+  cierre_sesion: 'Cierre de sesión',
+  envio: 'Correo enviado',
+  recepcion: 'Correo recibido',
+};
+
+/** Grupos del filtro «Tipo» (nucleo::auditoria::TipoApunte; hoja del cliente, 21 dic 2026). */
+export const TIPOS: Record<string, string> = {
+  sesion: 'Sesiones (entradas, salidas y fallos)',
+  correo: 'Correo enviado y recibido',
+  ftp: 'FTP / SFTP',
+  documentos: 'Documentos',
+  datos: 'Altas, cambios y bajas',
+  permisos: 'Roles y permisos',
+  consultas: 'Consultas y descargas',
 };
 
 /** Módulos del servidor que apuntan en la auditoría. */
@@ -53,9 +67,18 @@ export const MODULOS: Record<string, string> = {
   pedidos: 'Pedidos',
   puntos: 'Puntos de recogida',
   notif: 'Avisos',
+  sftp: 'SFTP',
+  flota: 'Flota',
+  reparto: 'Reparto',
+  envios: 'Envíos',
+  facturacion: 'Facturación',
+  rrhh: 'RR. HH.',
 };
 
 const RESULTADOS: Record<string, string> = { ok: 'Hecho', denegado: 'Denegado', error: 'Error' };
+
+/** Opciones del filtro «Resultado»: «Fallido» reúne lo denegado y los errores. */
+const FILTRO_RESULTADO: Record<string, string> = { ok: 'Éxito', fallido: 'Fallido (denegado o error)', denegado: 'Denegado', error: 'Error' };
 
 /** Nombre legible del objeto afectado (tabla del servidor); lo que no esté aquí se enseña tal cual. */
 const ENTIDADES: Record<string, string> = {
@@ -82,6 +105,7 @@ const ENTIDADES: Record<string, string> = {
   pedidos_pedido: 'Pedido',
   puntos_punto: 'Punto de recogida',
   notif_aviso: 'Aviso',
+  sftp: 'Fichero por SFTP',
 };
 
 const TAM = 50;
@@ -93,10 +117,10 @@ interface Empleado {
 }
 
 /**
- * Auditoría (RF-106, PI-94, RNF-13): qué ha hecho cada empleado y cuándo, con filtros por empleado,
- * fechas, módulo, tipo de acción y resultado. Contra GET /api/v1/ident/auditoria.
- * Administración ve todo; un jefe, lo de su departamento y lo que hacen sus miembros (§8.1, regla 11):
- * lo decide el servidor, la pantalla solo enseña lo que devuelve (RNF-05).
+ * Auditoría (RF-106, PI-94, RNF-13): qué ha hecho cada empleado y cuándo, con filtros combinables por
+ * tipo, empleado, fechas, módulo, acción y resultado, y exportación de lo filtrado a CSV o PDF.
+ * Contra GET /api/v1/ident/auditoria. Solo administración la ve (§8.1, regla 11, cambiada el 21 dic
+ * 2026): lo decide el servidor, la pantalla solo enseña lo que devuelve (RNF-05).
  * [PROVISIONAL, PI-112] La auditoría de la actividad de los trabajadores sigue pendiente de validación legal.
  * `?usuario=<id>` abre la pantalla ya filtrada por esa persona (enlace desde «Usuarios y roles»).
  */
@@ -119,7 +143,8 @@ export class AuditoriaPage {
   protected readonly t = TEXTOS;
   protected readonly acciones = Object.entries(ACCIONES);
   protected readonly modulos = Object.entries(MODULOS);
-  protected readonly resultados = Object.entries(RESULTADOS);
+  protected readonly tipos = Object.entries(TIPOS);
+  protected readonly resultados = Object.entries(FILTRO_RESULTADO);
 
   protected readonly rows = signal<Apunte[]>([]);
   protected readonly total = signal(0);
@@ -136,6 +161,7 @@ export class AuditoriaPage {
   protected readonly usuario = signal(this.route.snapshot.queryParamMap.get('usuario') ?? '');
   protected readonly desde = signal('');
   protected readonly hasta = signal('');
+  protected readonly tipo = signal('');
   protected readonly modulo = signal('');
   protected readonly accion = signal('');
   protected readonly resultado = signal('');
@@ -167,7 +193,7 @@ export class AuditoriaPage {
   }
 
   /** Cambia un filtro y vuelve a buscar desde la primera página. */
-  protected set(campo: 'usuario' | 'desde' | 'hasta' | 'modulo' | 'accion' | 'resultado', valor: string): void {
+  protected set(campo: 'usuario' | 'desde' | 'hasta' | 'tipo' | 'modulo' | 'accion' | 'resultado', valor: string): void {
     this[campo].set(valor);
     if (campo === 'usuario') this.syncUrl();
     this.search();
@@ -180,7 +206,7 @@ export class AuditoriaPage {
   }
 
   protected limpiar(): void {
-    for (const s of [this.usuario, this.desde, this.hasta, this.modulo, this.accion, this.resultado]) s.set('');
+    for (const s of [this.usuario, this.desde, this.hasta, this.tipo, this.modulo, this.accion, this.resultado]) s.set('');
     this.syncUrl();
     this.search();
   }
@@ -239,7 +265,7 @@ export class AuditoriaPage {
   }
 
   protected accionDe(a: Apunte): string {
-    // El servidor apunta el cierre de sesión como «acceso» con `evento: cierre_sesion`.
+    // Hasta el 21 dic 2026 el cierre de sesión se apuntaba como «acceso» con `evento: cierre_sesion`.
     if (a.accion === 'acceso' && a.despues?.['evento'] === 'cierre_sesion') return 'Cierre de sesión';
     return ACCIONES[a.accion] ?? a.accion;
   }
@@ -288,6 +314,7 @@ export class AuditoriaPage {
       usuario: this.usuario(),
       desde: this.desde(),
       hasta: hastaEfectivo(this.hasta(), this.corte),
+      tipo: this.tipo(),
       modulo: this.modulo(),
       accion: this.accion(),
       resultado: this.resultado(),

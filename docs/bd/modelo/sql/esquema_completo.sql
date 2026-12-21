@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS nucleo_auditoria (
     momento                      DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Cuándo (UTC).',
     usuario_id                   BIGINT UNSIGNED NULL COMMENT 'Quién; nulo en procesos automáticos. Sin FK: el registro sobrevive a cualquier borrado.',
     modulo                       VARCHAR(64) NOT NULL COMMENT 'Módulo que registra.',
-    accion                       ENUM('acceso','consulta','alta','modificacion','baja','eliminacion','descarga','permiso','inicio_sesion','fallo_sesion') NOT NULL COMMENT 'Qué se hizo.',
+    accion                       ENUM('acceso','consulta','alta','modificacion','baja','eliminacion','descarga','permiso','inicio_sesion','fallo_sesion','cierre_sesion','envio','recepcion') NOT NULL COMMENT 'Qué se hizo.',
     entidad                      VARCHAR(64) NOT NULL COMMENT 'Tabla u objeto afectado.',
     entidad_id                   VARCHAR(64) NULL COMMENT 'Identificador del registro afectado.',
     departamento_id              BIGINT UNSIGNED NULL COMMENT 'Departamento del dato afectado, si lo tiene; lo rellena el módulo que registra. Sin FK, como usuario_id (P-11).',
@@ -35,7 +35,9 @@ CREATE TABLE IF NOT EXISTS nucleo_auditoria (
     KEY ix_nucleo_auditoria_1 (momento),
     KEY ix_nucleo_auditoria_2 (entidad, entidad_id),
     KEY ix_nucleo_auditoria_3 (usuario_id, momento),
-    KEY ix_nucleo_auditoria_4 (departamento_id, momento)
+    KEY ix_nucleo_auditoria_4 (departamento_id, momento),
+    KEY ix_nucleo_auditoria_accion (accion, momento),
+    KEY ix_nucleo_auditoria_modulo (modulo, momento)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='Registro de auditoría de cambios y accesos. Solo inserción; se conserva 1 año (decisión D, PI-94 pendiente).';
 

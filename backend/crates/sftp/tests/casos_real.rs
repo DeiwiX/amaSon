@@ -680,3 +680,90 @@ async fn hoja_sftp_solo_el_propietario_renombra_y_borra_lo_suyo() {
     })
     .await;
 }
+
+#[tokio::test]
+async fn hoja_sftp_apunta_entradas_salidas_y_operaciones_en_la_auditoria() {
+    // T-DOCS-G08 (hoja del cliente, bloque 4)
+    probar(|e| async move {
+        let vendedor = e.usuario(VENTAS, "VENTAS", "VENT").await;
+        let comprador = e.usuario(COMPRAS, "COMPRAS", "COMP").await;
+        let c = e.carpeta(&vendedor).await;
+        e.docs
+            .asignar_privilegio(
+                &e.root,
+                c,
+                NuevoDestinatario::Usuario(comprador.usuario_id),
+                Nivel::Escribir,
+            )
+            .await
+            .expect("escritura");
+        let ruta = format!("/VENT/{CARPETA}");
+        let ajeno = format!("{ruta}/{PREFIJO}de-ventas.txt");
+        {
+            let (_ssh_v, v) = e.entrar(VENTAS).await;
+            v.write(ajeno.as_str(), b"de ventas").await.expect("subida");
+        }
+        assert!(
+            conectar(e.direccion, COMPRAS, "clave-ficticia-incorrecta")
+                .await
+                .is_none()
+        );
+        {
+            let (ssh, s) = e.entrar(COMPRAS).await;
+            let propio = format!("{ruta}/{PREFIJO}de-compras.txt");
+            s.write(propio.as_str(), b"de compras")
+                .await
+                .expect("subida");
+            s.read(ajeno.as_str()).await.expect("descarga");
+            s.create_dir(format!("{ruta}/{PREFIJO}nueva"))
+                .await
+                .expect("carpeta");
+            assert!(s.remove_file(ajeno.as_str()).await.is_err());
+            s.close().await.expect("cierra el SFTP");
+            ssh.disconnect(russh::Disconnect::ByApplication, "", "es")
+                .await
+                .expect("desconexión");
+        }
+        // Lo que ha hecho por SFTP queda en el módulo `sftp`, con su resultado.
+        let operaciones: Vec<(String, String, String)> = sqlx::query_as(
+            "SELECT JSON_VALUE(valores_despues, '$.operacion'), accion, resultado \
+             FROM nucleo_auditoria WHERE modulo = 'sftp' AND usuario_id = ? ORDER BY id",
+        )
+        .bind(comprador.usuario_id)
+        .fetch_all(&e.pool)
+        .await
+        .expect("apuntes de SFTP");
+        let tiene = |op: &str, accion: &str, resultado: &str| {
+            operaciones
+                .iter()
+                .any(|(o, a, r)| o == op && a == accion && r == resultado)
+        };
+        assert!(tiene("subir", "alta", "ok"), "{operaciones:?}");
+        assert!(tiene("descargar", "descarga", "ok"), "{operaciones:?}");
+        assert!(tiene("crear_carpeta", "alta", "ok"), "{operaciones:?}");
+        assert!(tiene("borrar", "baja", "denegado"), "{operaciones:?}");
+        // La entrada, el intento fallido y la salida los apunta `ident` con el canal «sftp».
+        let mut sesiones: Vec<String> = Vec::new();
+        for _ in 0..40 {
+            sesiones = sqlx::query_scalar(
+                "SELECT accion FROM nucleo_auditoria WHERE usuario_id = ? \
+                 AND JSON_VALUE(valores_despues, '$.canal') = 'sftp' ORDER BY id",
+            )
+            .bind(comprador.usuario_id)
+            .fetch_all(&e.pool)
+            .await
+            .expect("sesiones");
+            if sesiones.iter().any(|a| a == "cierre_sesion") {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        for accion in ["fallo_sesion", "inicio_sesion", "cierre_sesion"] {
+            assert!(
+                sesiones.iter().any(|a| a == accion),
+                "falta {accion}: {sesiones:?}"
+            );
+        }
+    })
+    .await;
+}

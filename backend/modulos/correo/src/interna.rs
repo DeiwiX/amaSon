@@ -38,6 +38,7 @@ use docs::almacen::Almacen;
 use ident::interfaz;
 use lettre::transport::smtp::authentication::{Credentials, Mechanism};
 use lettre::{AsyncSmtpTransport, AsyncTransport, Tokio1Executor};
+use nucleo::auditoria::{self, Accion, Apunte};
 use nucleo::{ErrorNucleo, Resultado};
 
 use crate::mensajes::{CopiaRecibida, copiar_en_buzon};
@@ -353,7 +354,7 @@ impl ServicioCorreo {
         };
 
         let mut copias = 0;
-        for direccion in para {
+        for direccion in &para {
             let buzon = if let Some(t) = interfaz::trabajador_por_correo(&mut tx, direccion).await?
             {
                 Some(asegurar_buzon(&mut tx, &t, creado_por.unwrap_or_default()).await?)
@@ -382,6 +383,19 @@ impl ServicioCorreo {
             copias += 1;
         }
         repo::entrega_hecha(&mut tx, fila.id, Utc::now()).await?;
+        // Correo recibido con éxito en los buzones de dentro (hoja del cliente, bloque 4). Sin
+        // asunto ni texto (PI-112).
+        let mut apunte = Apunte::new(crate::CODIGO, Accion::Recepcion, "correo_mensaje")
+            .con_despues(serde_json::json!({
+                "canal": "smtp_interno",
+                "de": remitente,
+                "para": para,
+                "buzones": copias,
+            }));
+        if let Some(u) = creado_por {
+            apunte = apunte.con_usuario(u);
+        }
+        auditoria::registrar(&mut tx, &apunte.con_entidad_id(fila.mensaje_id)).await?;
         tx.commit().await?;
         Ok(RecepcionInterna::Entregado(copias))
     }
