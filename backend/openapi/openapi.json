@@ -25732,7 +25732,7 @@
             }
           },
           "409": {
-            "description": "La petición ya está resuelta",
+            "description": "La petición ya está resuelta, o es tuya: nadie resuelve sus propias peticiones",
             "content": {
               "application/json": {
                 "schema": {
@@ -25805,7 +25805,7 @@
             }
           },
           "409": {
-            "description": "La petición ya está resuelta",
+            "description": "La petición ya está resuelta, o es tuya: nadie resuelve sus propias peticiones",
             "content": {
               "application/json": {
                 "schema": {
