@@ -1080,3 +1080,24 @@ pub async fn ultima_posicion_de_ruta(
     .fetch_optional(conexion)
     .await?)
 }
+
+/// Pasa una ruta a otro repartidor y otra furgoneta. Sube la versión.
+pub async fn cambiar_repartidor_ruta(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    repartidor_id: u64,
+    vehiculo_id: u64,
+    usuario_id: u64,
+) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE reparto_ruta SET repartidor_id = ?, vehiculo_id = ?, version = version + 1, \
+         actualizado_en = UTC_TIMESTAMP(3), actualizado_por = ? WHERE id = ?",
+    )
+    .bind(repartidor_id)
+    .bind(vehiculo_id)
+    .bind(usuario_id)
+    .bind(id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}

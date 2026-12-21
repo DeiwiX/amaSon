@@ -24157,6 +24157,58 @@
         ]
       }
     },
+    "/api/v1/reparto/ordenes-sin-ruta": {
+      "get": {
+        "tags": [
+          "reparto"
+        ],
+        "summary": "Órdenes con paquetes listos en el centro y sin parada pendiente: las que se pueden añadir a\nmano a una ruta (permiso `reparto.rutas_ver`, RF-132).",
+        "operationId": "ordenes_sin_ruta",
+        "responses": {
+          "200": {
+            "description": "Órdenes sin ruta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OrdenSinRutaApi"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/reparto/paradas/{id}": {
       "patch": {
         "tags": [
@@ -24649,6 +24701,104 @@
           },
           "404": {
             "description": "No existe o no es suya",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "reparto"
+        ],
+        "summary": "Cambia el repartidor de una ruta que aún no ha empezado; la ruta pasa a su furgoneta de Flota\n(permiso `reparto.rutas_modificar`, RF-37, RF-38).",
+        "operationId": "cambiar_repartidor",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la ruta",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CambioRepartidorApi"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Ruta al día",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RutaApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe la ruta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "La ruta ya empezó, o el repartidor está ausente u ocupado ese día",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "No es un repartidor",
             "content": {
               "application/json": {
                 "schema": {
@@ -30368,6 +30518,19 @@
           }
         }
       },
+      "CambioRepartidorApi": {
+        "type": "object",
+        "description": "Repartidor nuevo de una ruta planificada.",
+        "required": [
+          "repartidor_id"
+        ],
+        "properties": {
+          "repartidor_id": {
+            "type": "string",
+            "description": "Ficha de empleado del repartidor (RR. HH.)."
+          }
+        }
+      },
       "CambioSimuladorApi": {
         "type": "object",
         "description": "Cambios del simulador; lo que no se manda no cambia.",
@@ -34376,6 +34539,41 @@
           "unidades": {
             "type": "integer",
             "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "OrdenSinRutaApi": {
+        "type": "object",
+        "description": "Orden lista en el centro y sin ruta.",
+        "required": [
+          "orden_id",
+          "codigo",
+          "destinatario",
+          "codigo_postal",
+          "localidad",
+          "paquetes"
+        ],
+        "properties": {
+          "codigo": {
+            "type": "string"
+          },
+          "codigo_postal": {
+            "type": "string"
+          },
+          "destinatario": {
+            "type": "string"
+          },
+          "localidad": {
+            "type": "string"
+          },
+          "orden_id": {
+            "type": "string"
+          },
+          "paquetes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Paquetes listos en el centro.",
             "minimum": 0
           }
         }
