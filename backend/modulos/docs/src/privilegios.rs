@@ -313,7 +313,8 @@ mod pruebas {
     }
 
     #[test]
-    fn entre_roles_gana_el_mayor_y_cuenta_el_departamento() {
+    fn p16_el_privilegio_se_hereda_de_la_carpeta_y_respeta_el_departamento_del_rol() {
+        // T-DOCS-A04
         let a = arbol(vec![
             rol(1, "VENTAS", None, Nivel::Leer),
             rol(1, "JEFE_DEPTO", Some("VENT"), Nivel::Gestionar),
@@ -321,6 +322,8 @@ mod pruebas {
         let jefe_ventas = sujeto(8, &[("VENTAS", Some("VENT")), ("JEFE_DEPTO", Some("VENT"))]);
         let jefe_compras = sujeto(9, &[("JEFE_DEPTO", Some("COMP"))]);
         assert_eq!(a.nivel(&jefe_ventas, 2), Nivel::Gestionar);
+        assert_eq!(a.nivel(&jefe_ventas, 3), Nivel::Gestionar);
+        assert_eq!(a.nivel(&jefe_ventas, 5), Nivel::Oculto);
         // El jefe de otro departamento no ve la rama: ya no hay acceso transversal (§8.1).
         assert_eq!(a.nivel(&jefe_compras, 2), Nivel::Oculto);
     }
