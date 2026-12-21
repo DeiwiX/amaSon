@@ -142,10 +142,14 @@ Entorno: MariaDB 10.11 local (en CI se usa `mariadb:lts`), Rust estable, Node 22
 | QA-54 | Baja | **Corregido:** los nombres de carpeta y documento reservados en Windows (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`, con o sin extensión) dan 422; lo que llega de otros módulos (adjuntos de fuera) se guarda con un guion bajo delante para no perderlo. Era: Docs: la validación admite nombres reservados de Windows como `CON`, `LPT1` y `con.txt` tanto para carpetas como para documentos. El nombre visible puede fallar al guardarse en un equipo Windows. | RF-102 | `T-DOCS-A01` · `rf102_rechaza_nombres_reservados_de_windows` (`docs/src/dominio.rs`) |
 | QA-55 | Media | Docs: al vincular un documento a un cliente inexistente, la API devuelve 201. La entidad y el identificador no nulo se validan, pero falta comprobar la existencia del registro por la interfaz del módulo propietario. El catálogo pide 422 en `entidad_id`. | RF-102 | `T-DOCS-D04` · `rf102_un_vinculo_a_un_cliente_inexistente_da_422` (`docs_casos_real.rs`) |
 | QA-56 | Baja | **Corregido:** el nombre solo recorta espacios; un tabulador o un salto de línea en los extremos da 422. Era: Docs: `dominio::nombre` recorta los extremos antes de validar. Por eso admite tabuladores y saltos de línea al principio o al final de nombres de carpeta y documento, aunque el catálogo exige rechazarlos. | RF-102 | `T-DOCS-A01` · `rf102_rechaza_controles_en_los_extremos_del_nombre` (`docs/src/dominio.rs`) |
+| QA-57 | Baja | Ident: el alta de usuario (`POST /ident/usuarios`) devuelve los errores de validación con el nombre interno del campo: un correo mal formado da `campo: login` y una contraseña inicial que no cumple la política, `campo: contrasena`. La petición los llama `correo` y `contrasena_inicial` (ADR-0010: `campo` es el de la petición), así que la pantalla no puede señalar el campo. `PATCH /ident/usuarios/{id}` sí traduce `login` a `correo`. | RF-11, ADR-0010 | `T-IDENT-D07` · `rf11_un_alta_no_valida_nombra_el_campo_de_la_peticion` (`ident_casos_real.rs`) |
+| QA-58 | Baja | Ident: el listado de usuarios (`GET /ident/usuarios`) no filtra por rol. El catálogo pide combinar estado, departamento, rol y texto; `?rol=` se ignora y devuelve todos. | RF-11 | `T-IDENT-D06` · `rf11_el_listado_filtra_por_rol` (`ident_casos_real.rs`) |
 
 **Cómo reproducirlos:**
 - **Backend:** con `AMASON_BD_URL_PRUEBAS` definida, desde `backend/`, ejecuta
   `cargo test -p api --test qa_defectos_real -- --ignored`.
+- **QA-57 y QA-58:** con `AMASON_BD_URL_PRUEBAS` definida, desde `backend/`, ejecuta
+  `cargo test -p api --test ident_casos_real -- --ignored --test-threads=1`.
 - **QA-54 y QA-56:** desde `backend/`, ejecuta
   `cargo test -p docs --lib rf102_rechaza -- --ignored`.
 - **QA-55:** con `AMASON_BD_URL_PRUEBAS` definida, desde `backend/`, ejecuta
