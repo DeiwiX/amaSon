@@ -78,7 +78,8 @@ tengas privilegio en la carpeta.
 5. **Ve el documento sin descargarlo.** Pulsa el ojo de su fila (o haz doble clic en ella), o «Ver» en
    su ficha. Se abren dentro de la aplicación las imágenes, los PDF, los Word (.docx), los Excel
    (.xlsx), los CSV y los ficheros de texto. Con el ojo de cada línea de «Versiones» ves una versión
-   anterior. Los formatos antiguos (.doc, .xls) y los demás se descargan.
+   anterior. Los PDF se ven página a página, con «−», «+» y «Ajustar al ancho» para el tamaño. Los
+   formatos antiguos (.doc, .xls) y los demás se descargan.
 
    ![Un Excel abierto dentro de la aplicación](../capturas/documentos/08-ver.jpg)
 
@@ -127,7 +128,7 @@ tengas privilegio en la carpeta.
 | «ya hay un documento con ese nombre en la carpeta» | No se repiten nombres dentro de una carpeta | Abre ese documento y usa «Subir versión nueva», o cambia el nombre |
 | «No se ha podido abrir Word/Excel aquí» | Es un formato antiguo, está protegido con contraseña o dañado | Pulsa «Descargar» y ábrelo en tu equipo |
 | No aparece «Editar» | Solo puedes leer en esa carpeta, estás viendo una versión anterior o el formato no se edita en la aplicación (PDF, imágenes, .doc, .xls) | Abre la versión actual, o descarga, edita y sube una versión nueva |
-| El PDF sale en blanco | Algunos móviles no enseñan PDF dentro de la aplicación | Pulsa «Descargar» |
+| El PDF no se abre | Está dañado o tiene contraseña | Pulsa «Descargar» y ábrelo en el equipo |
 | «la carpeta tiene contenido» | Solo se borra una carpeta vacía | Manda antes a la papelera lo que contiene |
 | «ha vencido el plazo para restaurar el documento» | Lleva más de 7 días en la papelera | Solo quien gestiona la carpeta y puede eliminar lo borra definitivamente |
 | «No tienes permiso para esta acción» | Tu privilegio en esa carpeta no llega para hacerlo | Pídelo a quien la gestiona o a administración |

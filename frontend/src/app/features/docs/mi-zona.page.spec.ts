@@ -37,10 +37,29 @@ describe('MiZonaPage (QA)', () => {
     await firstValueFrom(TestBed.inject(DocsApi).subirAMiZona(new File(['x'], 'Factura.pdf', { type: 'application/pdf' }), 'Factura.pdf'));
     (fixture.componentInstance as unknown as { cargar(): void }).cargar();
     await estable(fixture);
-    expect([...el.querySelectorAll('.archivos strong')].map((n) => n.textContent)).toEqual(['Factura.pdf']);
+    expect([...el.querySelectorAll('.archivos .nombre')].map((n) => n.textContent)).toEqual(['Factura.pdf']);
     expect(el.querySelector('.plazo.abierto')?.textContent).toContain('30 min');
-    // Descargar, cambiar el nombre, sustituir y borrar.
-    expect(el.querySelectorAll('.archivos .botones .icon-btn').length).toBe(4);
+    // Ver, descargar, cambiar el nombre, sustituir y borrar.
+    expect(el.querySelectorAll('.archivos .botones .icon-btn').length).toBe(5);
+  });
+
+  it('el cliente ve lo que ha subido dentro de la aplicación, sin poder editarlo ahí (PI-92)', async () => {
+    await firstValueFrom(TestBed.inject(AuthService).login({ email: 'cliente@ejemplo.test', password: MOCK_PASSWORD }));
+    await firstValueFrom(TestBed.inject(DocsApi).subirAMiZona(new File(['Hola, amaSón'], 'nota.txt', { type: 'text/plain' }), 'nota.txt'));
+    const fixture = TestBed.createComponent(MiZonaPage);
+    await estable(fixture);
+    const el = fixture.nativeElement as HTMLElement;
+    (el.querySelector('.archivos .botones .icon-btn[title="Ver"]') as HTMLButtonElement).click();
+    await estable(fixture);
+    await new Promise((r) => setTimeout(r, 20));
+    await estable(fixture);
+    const visor = el.querySelector('app-docs-visor') as HTMLElement;
+    expect(visor.querySelector('h2')?.textContent).toBe('nota.txt');
+    expect(visor.querySelector('.v-pre')?.textContent).toBe('Hola, amaSón');
+    expect([...visor.querySelectorAll('button')].some((b) => b.textContent?.includes('Editar'))).toBe(false);
+    (visor.querySelector('button[aria-label="Cerrar"]') as HTMLButtonElement).click();
+    await estable(fixture);
+    expect(el.querySelector('app-docs-visor')).toBeNull();
   });
 
   it('el personal de amaSón no tiene «Mis documentos»: no tiene ficha de cliente', async () => {

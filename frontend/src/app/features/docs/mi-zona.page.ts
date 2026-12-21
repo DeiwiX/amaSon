@@ -10,19 +10,21 @@ import { BarraSuperior } from '../../shared/barra-superior';
 import { Viewport } from '../../shared/viewport';
 import { PackageService } from '../package/package.service';
 import { ArchivoDeZona, CarpetaDeZona, DocsApi, MiZona, formatTamano, tipoCorto } from './docs.api';
+import { DocsVisor } from './visor/docs-visor';
 
 /**
  * «Mis documentos» (RF-150, RN-28): la parte pública de la zona de documentos del cliente. Sube
  * archivos (a la parte pública o a una de sus subcarpetas), ve solo lo que ha subido él y lo cambia
  * o lo borra durante los 30 minutos siguientes a la subida; después tiene que pedírselo a un
  * responsable de amaSón. La parte privada y lo que deje amaSón no se ven aquí. El servidor vuelve
- * a comprobarlo todo (RNF-05).
+ * a comprobarlo todo (RNF-05). Lo subido se ve dentro de la aplicación con el mismo visor que
+ * «Documentos» (PI-92), solo para leer: para cambiarlo está «Sustituir» mientras dure el plazo.
  *
  * [PROVISIONAL, RF-139] Los textos están en el código hasta que el backend sirva /contenidos.
  */
 @Component({
   selector: 'app-mi-zona-page',
-  imports: [Icon, SideNav, BarraSuperior, RouterLink, DatePipe],
+  imports: [Icon, SideNav, BarraSuperior, RouterLink, DatePipe, DocsVisor],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './mi-zona.page.html',
   styleUrl: './mi-zona.page.css',
@@ -54,6 +56,10 @@ export class MiZonaPage {
   protected readonly renombrando = signal<string | null>(null);
   protected readonly nombreEdit = signal('');
   protected readonly borrando = signal<ArchivoDeZona | null>(null);
+  /** Archivo abierto en el visor. */
+  protected readonly viendo = signal<ArchivoDeZona | null>(null);
+  /** El visor lee el fichero de la zona del cliente, no de la gestión documental. */
+  protected readonly leerDeMiZona = (id: string): Observable<Blob> => this.api.descargarDeMiZona(id);
 
   /** Carpetas de la parte pública con su ruta («Pública / Facturas»), para elegir dónde subir. */
   protected readonly carpetas = computed(() => {
@@ -126,6 +132,10 @@ export class MiZonaPage {
       },
       error: (e) => this.error.set(this.mensaje(e)),
     });
+  }
+
+  protected ver(a: ArchivoDeZona): void {
+    this.viendo.set(a);
   }
 
   protected empezarRenombrar(a: ArchivoDeZona): void {
