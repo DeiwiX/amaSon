@@ -54,6 +54,15 @@ pub async fn guardar_documento(
     almacen: &Almacen,
     fichero: &FicheroAjeno<'_>,
 ) -> Resultado<u64> {
+    guardar_en(conexion, almacen, fichero, None).await
+}
+
+async fn guardar_en(
+    conexion: &mut MySqlConnection,
+    almacen: &Almacen,
+    fichero: &FicheroAjeno<'_>,
+    carpeta_id: Option<u64>,
+) -> Resultado<u64> {
     // Lo que llega de otros módulos no se rechaza por llamarse como un dispositivo de Windows:
     // se renombra (QA-54).
     let nombre = dominio::nombre_documento(&dominio::nombre_sin_reservar(fichero.nombre.trim()))?;
@@ -69,7 +78,7 @@ pub async fn guardar_documento(
         conexion,
         &DatosDocumento {
             nombre: &nombre,
-            carpeta_id: None,
+            carpeta_id,
             departamento_id: fichero.departamento_id,
             tipo_mime: &tipo_mime,
             sensible: false,
@@ -119,6 +128,110 @@ pub async fn guardar_documento(
         return Err(e);
     }
     Ok(id)
+}
+
+/// Carpeta del archivo documental de un módulo, como `["Facturación", "Facturas"]` (RF-102,
+/// RF-149). Si no existe se crea, del departamento indicado, y en la raíz se da el nivel **leer**
+/// a cada rol que tiene `permiso` en la matriz vigente (con su departamento si la concesión lo
+/// pide): así solo la ven quienes tienen ese permiso, además de la administración (ADR-0024).
+/// Los privilegios de una carpeta que ya existía no se tocan: los gestiona la administración.
+#[derive(Debug, Clone, Copy)]
+pub struct CarpetaArchivo<'a> {
+    pub ruta: &'a [&'a str],
+    pub departamento_id: Option<u64>,
+    pub permiso: &'a str,
+}
+
+/// Guarda un fichero de otro módulo en la carpeta de su archivo, creándola si hace falta
+/// ([`CarpetaArchivo`]). Si en la carpeta ya hay un documento activo con ese nombre (un aviso
+/// repetido), no guarda otra copia y devuelve el que había. No comprueba permisos.
+pub async fn archivar(
+    conexion: &mut MySqlConnection,
+    almacen: &Almacen,
+    carpeta: &CarpetaArchivo<'_>,
+    fichero: &FicheroAjeno<'_>,
+) -> Resultado<u64> {
+    let carpeta_id = carpeta_de_archivo(conexion, carpeta).await?;
+    let nombre = dominio::nombre_documento(&dominio::nombre_sin_reservar(fichero.nombre.trim()))?;
+    if let Some(d) = repo::documento_activo_por_nombre(conexion, carpeta_id, &nombre).await? {
+        return Ok(d.id);
+    }
+    guardar_en(conexion, almacen, fichero, Some(carpeta_id)).await
+}
+
+async fn carpeta_de_archivo(
+    conexion: &mut MySqlConnection,
+    carpeta: &CarpetaArchivo<'_>,
+) -> Resultado<u64> {
+    let mut padre: Option<u64> = None;
+    for nombre in carpeta.ruta {
+        let nombre = dominio::nombre_carpeta(nombre)?;
+        let existente = match padre {
+            None => repo::carpeta_raiz_por_nombre(conexion, &nombre).await?,
+            Some(p) => repo::subcarpeta_por_nombre(conexion, p, &nombre).await?,
+        };
+        let id = match existente {
+            Some(c) => c.id,
+            None => {
+                let id = repo::crear_carpeta_del_sistema(
+                    conexion,
+                    &nombre,
+                    padre,
+                    carpeta.departamento_id,
+                )
+                .await?;
+                auditoria::registrar(
+                    conexion,
+                    &Apunte::new(crate::CODIGO, Accion::Alta, crate::carpetas::ENTIDAD)
+                        .con_entidad_id(id)
+                        .con_departamento(carpeta.departamento_id)
+                        .con_despues(json!({ "nombre": nombre, "carpeta_padre_id": padre })),
+                )
+                .await?;
+                if padre.is_none() {
+                    dar_lectura_por_permiso(conexion, id, carpeta.permiso).await?;
+                }
+                id
+            }
+        };
+        padre = Some(id);
+    }
+    padre.ok_or_else(|| ErrorNucleo::validacion("carpeta", "falta la ruta"))
+}
+
+/// Nivel leer en la carpeta para cada rol con `permiso` en la matriz vigente.
+async fn dar_lectura_por_permiso(
+    conexion: &mut MySqlConnection,
+    carpeta_id: u64,
+    permiso: &str,
+) -> Resultado<()> {
+    let matriz = ident::interfaz::matriz_vigente(conexion).await?;
+    let roles = ident::interfaz::roles(conexion).await?;
+    let departamentos = ident::interfaz::departamentos(conexion).await?;
+    for c in matriz.concesiones().iter().filter(|c| c.permiso == permiso) {
+        let Some(rol) = roles.iter().find(|r| r.codigo == c.rol) else {
+            continue;
+        };
+        let departamento_id = match &c.departamento {
+            None => None,
+            Some(codigo) => match departamentos.iter().find(|d| &d.codigo == codigo) {
+                Some(d) => Some(d.id),
+                None => continue,
+            },
+        };
+        repo::asignar_privilegio_del_sistema(
+            conexion,
+            carpeta_id,
+            repo::DestinatarioFila {
+                usuario_id: None,
+                rol_id: Some(rol.id),
+                departamento_id,
+            },
+            "leer",
+        )
+        .await?;
+    }
+    Ok(())
 }
 
 /// Datos de un documento y de su versión actual, sin su contenido.

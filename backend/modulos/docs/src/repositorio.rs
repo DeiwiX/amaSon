@@ -1014,3 +1014,65 @@ pub async fn documentos_subidos_por(
         .fetch_all(conexion)
         .await?)
 }
+
+// ---------------------------------------------------------------------------------------------
+// Archivo documental de otros módulos (facturas, albaranes…)
+// ---------------------------------------------------------------------------------------------
+
+/// Subcarpeta activa o no con ese nombre dentro de `padre`, si la hay (bloqueada).
+pub async fn subcarpeta_por_nombre(
+    conexion: &mut MySqlConnection,
+    padre: u64,
+    nombre: &str,
+) -> Resultado<Option<FilaCarpeta>> {
+    let mut consulta = QueryBuilder::new(SELECT_CARPETA);
+    consulta
+        .push(" WHERE carpeta_padre_id = ")
+        .push_bind(padre)
+        .push(" AND nombre = ")
+        .push_bind(nombre)
+        .push(" FOR UPDATE");
+    Ok(consulta
+        .build_query_as::<FilaCarpeta>()
+        .fetch_optional(conexion)
+        .await?)
+}
+
+/// Crea una carpeta sin usuario (la crea el servidor) y devuelve su identificador.
+pub async fn crear_carpeta_del_sistema(
+    conexion: &mut MySqlConnection,
+    nombre: &str,
+    padre: Option<u64>,
+    departamento_id: Option<u64>,
+) -> Resultado<u64> {
+    let r = sqlx::query(
+        "INSERT INTO docs_carpeta (nombre, carpeta_padre_id, departamento_id) VALUES (?, ?, ?)",
+    )
+    .bind(nombre)
+    .bind(padre)
+    .bind(departamento_id)
+    .execute(conexion)
+    .await?;
+    Ok(r.last_insert_id())
+}
+
+/// Asignación de privilegio que da el servidor (sin usuario) en una carpeta recién creada.
+pub async fn asignar_privilegio_del_sistema(
+    conexion: &mut MySqlConnection,
+    carpeta_id: u64,
+    destinatario: DestinatarioFila,
+    nivel: &str,
+) -> Resultado<()> {
+    sqlx::query(
+        "INSERT IGNORE INTO docs_privilegio (carpeta_id, usuario_id, rol_id, departamento_id, \
+         nivel) VALUES (?, ?, ?, ?, ?)",
+    )
+    .bind(carpeta_id)
+    .bind(destinatario.usuario_id)
+    .bind(destinatario.rol_id)
+    .bind(destinatario.departamento_id)
+    .bind(nivel)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}

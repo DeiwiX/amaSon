@@ -11,6 +11,8 @@ use crate::dominio::Modalidad;
 use crate::emision;
 
 pub use crate::emision::{FacturaEmitida, PedidoCobrado};
+/// Almacén de ficheros de la gestión documental, para [`archivar_factura_de_pedido`].
+pub use docs::almacen::Almacen;
 
 /// Cobra con tarjeta un pedido entero. Si el cliente tiene cobro periódico, deja el cobro a
 /// cuenta (PI-66). Sin pasarela de pago, el cobro es ficticio y la referencia la pone la
@@ -42,4 +44,60 @@ pub async fn pdf_factura(
         .ok_or_else(|| nucleo::ErrorNucleo::NoEncontrado("factura".into()))?;
     let detalle = crate::facturas::detalle(conexion, fila, false).await?;
     crate::pdf::documento(conexion, &detalle).await
+}
+
+/// Carpeta del archivo documental donde se guardan las facturas emitidas (RF-102, RF-149). La
+/// raíz «Facturación» es de Contabilidad y solo la ven los roles con `facturacion.facturas_ver`
+/// y la administración ([`docs::interfaz::archivar`]).
+pub const CARPETA_FACTURAS: &[&str] = &["Facturación", "Facturas"];
+
+/// Factura de un pedido entregado, ya archivada: su PDF para mandarlo al cliente.
+#[derive(Debug, Clone)]
+pub struct FacturaArchivada {
+    pub factura_id: u64,
+    pub documento_id: u64,
+    pub nombre_pdf: String,
+    pub pdf: Vec<u8>,
+}
+
+/// Al entregarse un pedido: genera el PDF de su factura y lo guarda en la carpeta de facturas
+/// del archivo documental (si el aviso se repite, no se duplica). `None` si el pedido no tiene
+/// factura emitida (por ejemplo, un cliente que paga a periodo vencido, RN-23). No comprueba
+/// permisos: lo llama el Marketplace al saber que el envío se ha entregado.
+pub async fn archivar_factura_de_pedido(
+    conexion: &mut MySqlConnection,
+    almacen: &Almacen,
+    pedido_id: u64,
+) -> Resultado<Option<FacturaArchivada>> {
+    let Some(factura) = crate::repositorio::factura_de_pedido(conexion, pedido_id).await? else {
+        return Ok(None);
+    };
+    let (nombre_pdf, pdf) = pdf_factura(conexion, factura.id).await?;
+    let departamento_id =
+        ident::interfaz::id_de_departamento(conexion, crate::dominio::DEPARTAMENTO_CONTABILIDAD)
+            .await?;
+    let documento_id = docs::interfaz::archivar(
+        conexion,
+        almacen,
+        &docs::interfaz::CarpetaArchivo {
+            ruta: CARPETA_FACTURAS,
+            departamento_id,
+            permiso: crate::permiso::FACTURAS_VER,
+        },
+        &docs::interfaz::FicheroAjeno {
+            modulo: crate::CODIGO,
+            nombre: &nombre_pdf,
+            tipo_mime: Some("application/pdf"),
+            contenido: &pdf,
+            subido_por: None,
+            departamento_id,
+        },
+    )
+    .await?;
+    Ok(Some(FacturaArchivada {
+        factura_id: factura.id,
+        documento_id,
+        nombre_pdf,
+        pdf,
+    }))
 }

@@ -253,7 +253,7 @@ export class MockBackend {
     // ---- Reparto: hoja de ruta, escaneo de bultos y entregas [PROPUESTA: aún no está en el backend] ----
     const esc = this.escaneo.handle(method, route, req.body, user.id, perms);
     if (esc) return esc;
-    const rep = this.reparto.handle(method, route, req.body, perms);
+    const rep = this.reparto.handle(method, route, req.body, perms, new URLSearchParams(req.params.toString()));
     if (rep) return rep;
     const ter = this.terceros.handle(method, route, new URLSearchParams(req.params.toString()), req.body, perms);
     if (ter) return ter;
