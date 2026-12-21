@@ -119,8 +119,11 @@ crea su ficha de cliente y su cuenta `CLIENTE` ya vinculadas. Antes pasa el filt
 (RF-99, `modulos/correo/src/filtro.rs`): reglas que gestiona administración en
 `/api/v1/correo/reglas` y una puntuación **[PROVISIONAL]** con umbral en el parámetro
 `correo.umbral_spam`; el spam de un colaborador va a su carpeta de spam y el de un desconocido no
-abre solicitud. Los buzones de departamento (RF-93) los crea administración en
-`/api/v1/correo/buzones` y los usan los trabajadores del departamento con el parámetro `buzon`
+abre solicitud. El buzón personal se crea la primera vez que hace falta (RF-95) o, desde la hoja
+del cliente (21 dic 2026), lo crea administración (`correo.cuentas_gestionar`) al dar de alta la
+cuenta (`crear_buzon` en `POST /api/v1/ident/usuarios`) o después con
+`POST /api/v1/correo/buzones/personales`; un buzón vacío no impide eliminar la cuenta. Los buzones
+de departamento (RF-93) los crea administración en `/api/v1/correo/buzones` y los usan los trabajadores del departamento con el parámetro `buzon`
 (o `desde` al escribir). Los adjuntos se suben a un borrador
 (`POST /api/v1/correo/borradores/{id}/adjuntos`) y se guardan en la gestión documental
 (`correo_adjunto` → `docs_documento`); hasta 20 por correo y 25 MB en total

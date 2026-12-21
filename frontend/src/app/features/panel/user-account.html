@@ -35,6 +35,18 @@
     }
   }
 
+  @if (canMailbox()) {
+    <h3>Buzón de correo</h3>
+    @if (mailbox(); as dir) {
+      <p class="note" role="status" id="ua-buzon">Su buzón es <strong class="mono">{{ dir }}</strong>.</p>
+    } @else {
+      <div class="row">
+        <button type="button" class="ghost" id="ua-crear-buzon" [disabled]="busy()" (click)="createMailbox()">Crear su buzón de correo</button>
+        <span class="note">Si aún no lo tiene. Si no, se crea solo la primera vez que abra el correo.</span>
+      </div>
+    }
+  }
+
   @if (canReset() && !isSelf()) {
     <h3>Contraseña</h3>
     @if (newPassword(); as clave) {

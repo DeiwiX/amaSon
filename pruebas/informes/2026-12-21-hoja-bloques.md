@@ -12,7 +12,7 @@ cómo quedaron. El de la mañana (cinco faltas, PR 227) está en
 | 2. CRUD y validaciones | PR 229 | Hecho |
 | 3. FTP | PR 229 | Hecho |
 | 4. Logs y auditoría | PR 229 | Hecho |
-| 5. Correo: buzones al dar de alta | PR 229 | Pendiente |
+| 5. Correo: buzones al dar de alta | PR 229 | Hecho |
 | 6. Entrega fallida | PR 229 | Pendiente |
 
 ## Bloque 1 · Modelo de datos
@@ -227,4 +227,41 @@ Pasadas: `hoja_auditoria_real`, `ident_casos_real` 32/32, `ident_real`, `auditor
 | B4-02 | En la prueba, las horas con `+00:00` en la URL llegaban al servidor con un espacio en lugar del `+` y daban 422 | Prueba corregida (horas con `Z`); no es un fallo del servidor: el `+` sin codificar en una URL es un espacio |
 | B4-03 | `ident_real` y `auditoria_real` comprobaban que un jefe veía la auditoría de su departamento | Ajustadas a la regla nueva: 403 |
 | B4-04 | El SFTP no podía apuntar: `serde_json` era solo dependencia de pruebas del crate | Pasada a dependencia normal (ya estaba en el espacio de trabajo; no añade nada al ejecutable) |
+
+## Bloque 5 · Correo: buzones creados al dar de alta
+
+**Qué pedía la hoja:** que el administrador cree los buzones al dar de alta un usuario (hasta ahora
+se creaban al abrirlos por primera vez).
+
+**Qué se ha hecho** (RF-95, RF-04, RF-14, RNF-05, PI-87):
+
+| Pide | Dónde queda |
+|---|---|
+| Crear el buzón con el alta | `POST /ident/usuarios` admite `crear_buzon`; sin él, el buzón de una cuenta interna se crea si quien da el alta tiene `correo.cuentas_gestionar` (solo administración en la matriz). La respuesta trae `buzon` con su dirección o `aviso_buzon` si la cuenta se creó y el buzón no |
+| Solo el administrador | Con `crear_buzon: true` y sin permiso, 403 y la cuenta no se crea (queda el intento en la auditoría); un jefe que da altas en su departamento las crea sin buzón, que se crea al abrirlo como antes |
+| Para las cuentas que ya existen | `POST /correo/buzones/personales {usuario_id}`: 201 con la dirección, 409 si ya lo tiene, 422 si no es de empleado o está de baja |
+| Pantallas | Casilla «Crear ya su buzón de correo» (marcada) en «Nueva cuenta» y botón «Crear su buzón de correo» en «Cuenta» de «Usuarios y roles» |
+| Sin efectos colaterales | El buzón vacío que nace con la cuenta no impide eliminarla (P-08): al eliminar una cuenta de baja, si eso es lo único que la retiene, se quita y queda apuntado. Un buzón con correo nunca se borra (RNF-08) |
+
+Lectura mía, avisada en la PR: «al dar de alta» se hace por defecto, sin preguntar, cuando da el
+alta administración; la casilla deja no crearlo. RF-95 recoge el cambio.
+
+### Pruebas
+
+| Caso | Qué comprueba | Resultado |
+|---|---|---|
+| T-HOJA-B01 | El administrador da de alta y el buzón existe ya, con la dirección de la cuenta, y es el mismo que encuentra la persona al entrar; queda en la auditoría; con `crear_buzon: false` no se crea y se crea después (409 la segunda vez); el buzón vacío no impide eliminar la cuenta; 422 para un comercio (sin crear la cuenta) y para ids que no son de empleado; el jefe da altas sin buzón y recibe 403 si lo pide, sin crearse la cuenta | Correcta |
+| Frontend | Alta con buzón (se enseña la dirección), alta sin buzón y creación desde «Cuenta», cuenta que ya lo tenía (enseña su dirección, sin error); el jefe no ve la casilla y recibe 403 | Correctas |
+
+Pasadas: `hoja_buzones_real`, `ident_casos_real` 32/32, `ident_real`, las ocho baterías de correo,
+`notif_correo_real`, `qa_correo_entrada_real`, `hoja_auditoria_real`, `qa_contrato_real`,
+`qa_permisos_rutas_real`, `orden_real`, `qa_integridad_real`, RR. HH. y módulo `correo`; clippy
+limpio; frontend de «Usuarios y roles» 21/21.
+
+### Errores encontrados
+
+| Id | Error | Estado |
+|---|---|---|
+| B5-01 | Con el buzón creado en el alta, `pi98_la_baja_conserva_al_usuario_y_solo_se_elimina_sin_historial` ya no podía eliminar una cuenta sin historial: la clave ajena del buzón la retenía (409) | Corregido en el servidor: al eliminar, un buzón sin ningún correo se quita (solo si la cuenta está de baja y después de comprobar el permiso) |
+| B5-02 | La limpieza de la prueba nueva fallaba si un usuario de la prueba concedía roles a una cuenta con correo de fuera (la limpieza solo borra las cuentas con correo interno) | Prueba corregida: todas sus cuentas usan el correo interno de la prueba |
 

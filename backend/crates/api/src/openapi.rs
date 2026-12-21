@@ -209,6 +209,7 @@ impl Modify for Seguridad {
         correo::borrar_regla,
         correo::listar_buzones,
         correo::crear_buzon,
+        correo::crear_buzon_personal,
         correo::cambiar_estado_buzon,
         correo::adjuntar,
         correo::quitar_adjunto,

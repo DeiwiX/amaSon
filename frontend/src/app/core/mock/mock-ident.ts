@@ -50,6 +50,11 @@ export class MockIdent {
   private roles: Rol[] = [];
   private concesiones: Concesion[] = [];
   private asignaciones = new Map<string, Asignacion[]>();
+  /**
+   * Buzón personal de cada cuenta que ya lo tiene (hoja del cliente, bloque 5). Las cuentas de
+   * partida ya lo tienen (el correo simulado las usa); las nuevas, si lo crea administración.
+   */
+  private buzones = new Map<string, string>();
   private seq = 0;
 
   constructor() {
@@ -63,6 +68,7 @@ export class MockIdent {
     MOCK_USERS.forEach((u, i) => Object.assign(u, CUENTAS_INICIALES[i], { roles: CUENTAS_INICIALES[i].roles.map((r) => ({ ...r })) }));
     this.usuarios = [...MOCK_USERS];
     this.passwords.clear();
+    this.buzones = new Map(MOCK_USERS.filter((u) => u.type === 'interno').map((u) => [u.id, u.email.toLowerCase()]));
     this.roles = MOCK_ROLES.map(([codigo, nombre, descripcion]) => ({ codigo, nombre, descripcion, es_sistema: true, estado: 'alta' }));
     this.concesiones = Object.entries(PERMISOS_POR_ROL).flatMap(([rol, permisos]) =>
       permisos.map((permiso) => ({ id: this.nextId(), rol, permiso, ambito: 'todos' as const, departamento: null })),
@@ -156,6 +162,7 @@ export class MockIdent {
     if (concesion && method === 'DELETE') return this.retirarPermiso(decodeURIComponent(concesion[1]), decodeURIComponent(concesion[2]), actor, perms);
 
     if (method === 'POST' && route === '/ident/usuarios') return this.crearUsuario(b, actor, perms);
+    if (method === 'POST' && route === '/correo/buzones/personales') return this.crearBuzon(String(b['usuario_id'] ?? '').trim(), perms);
     const usuario = route.match(/^\/ident\/usuarios\/([^/]+)(?:\/(reactivar|eliminar|restablecer-contrasena))?$/);
     if (usuario) {
       const id = decodeURIComponent(usuario[1]);
@@ -275,7 +282,12 @@ export class MockIdent {
     const departamento = typeof b['departamento'] === 'string' && b['departamento'] ? b['departamento'] : null;
     const tipo = b['tipo'];
     const clave = String(b['contrasena_inicial'] ?? '');
+    const pideBuzon = typeof b['crear_buzon'] === 'boolean' ? b['crear_buzon'] : null;
+    const puedeBuzon = perms.includes('correo.cuentas_gestionar');
     if (!this.cubre(actor, perms, 'ident.usuarios_crear', null, departamento)) return prohibido('ident.usuarios_crear');
+    // Con el buzón pedido expresamente, todo se comprueba antes de crear la cuenta (como el servidor).
+    if (pideBuzon === true && tipo !== 'interno') return validacion('crear_buzon', 'solo las cuentas de empleado tienen buzón corporativo');
+    if (pideBuzon === true && !puedeBuzon) return prohibido('correo.cuentas_gestionar');
     const puedeRol = rol === 'SUPERADMIN' ? this.isSuperAdmin(actor) : !ROLES_DE_ADMINISTRACION.includes(rol) || this.isSuperAdmin(actor) || perms.includes('ident.permisos_gestionar');
     if (!puedeRol) return prohibido('ident.permisos_gestionar');
     if (!esCorreo(correo)) return validacion('login', 'debe ser una dirección de correo');
@@ -291,7 +303,23 @@ export class MockIdent {
     this.usuarios.push({ id, fullName: nombre, email: correo, type: tipo, status: 'activo', superadmin: rol === 'SUPERADMIN', mustChangePassword: true, roles: [] });
     this.asignaciones.set(id, [{ id: this.nextId(), rol, departamento, desde: hoy(), hasta: null }]);
     this.passwords.set(id, clave);
-    return { status: 201, body: { id } };
+    const conBuzon = tipo === 'interno' && (pideBuzon ?? puedeBuzon);
+    if (conBuzon) this.buzones.set(id, correo);
+    return { status: 201, body: { id, buzon: conBuzon ? { id: `b${id}`, direccion: correo } : null, aviso_buzon: null } };
+  }
+
+  /** POST /correo/buzones/personales (correo.cuentas_gestionar; hoja del cliente, bloque 5). */
+  private crearBuzon(id: string, perms: string[]): Result {
+    if (!perms.includes('correo.cuentas_gestionar')) return prohibido('correo.cuentas_gestionar');
+    const u = this.usuarios.find((x) => x.id === id);
+    if (!u || u.type !== 'interno' || u.status === 'baja') {
+      return validacion('usuario_id', 'solo las cuentas de empleado que no están de baja tienen buzón corporativo');
+    }
+    const ya = this.buzones.get(id);
+    if (ya) return conflicto(`ya tiene su buzón: ${ya}`);
+    const direccion = u.email.toLowerCase();
+    this.buzones.set(id, direccion);
+    return { status: 201, body: { id: `b${id}`, direccion } };
   }
 
   private modificarUsuario(id: string, b: Record<string, unknown>, actor: MockAccount, perms: string[]): Result {
@@ -338,6 +366,8 @@ export class MockIdent {
     this.usuarios = this.usuarios.filter((x) => x !== u);
     this.asignaciones.delete(id);
     this.passwords.delete(id);
+    // Su buzón vacío no la retiene (hoja del cliente, bloque 5).
+    this.buzones.delete(id);
     return { status: 204 };
   }
 

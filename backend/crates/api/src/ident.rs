@@ -386,6 +386,23 @@ pub struct PeticionNuevoUsuario {
     /// El usuario tendrá que cambiarla en su primer acceso.
     #[schema(format = Password)]
     pub contrasena_inicial: String,
+    /// Crear ya el buzón de correo de la cuenta (hoja del cliente, bloque 5). Solo para cuentas
+    /// internas y con `correo.cuentas_gestionar`. Sin el campo, se crea si quien da el alta
+    /// puede; con `true` y sin permiso, 403 y no se crea la cuenta; con `false`, el buzón se crea
+    /// la primera vez que haga falta (RF-95).
+    #[serde(default)]
+    pub crear_buzon: Option<bool>,
+}
+
+/// Cuenta recién creada.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct RespuestaUsuarioCreado {
+    /// Identificador, como texto.
+    pub id: String,
+    /// Buzón de correo creado con la cuenta, si se ha creado.
+    pub buzon: Option<crate::correo::BuzonPersonalApi>,
+    /// Por qué no se ha podido crear el buzón que tocaba (la cuenta sí queda creada).
+    pub aviso_buzon: Option<String>,
 }
 
 /// Recurso recién creado.
@@ -697,7 +714,8 @@ async fn dar_bienvenida(estado: &EstadoApp, usuario_id: u64) {
 /// Da de alta un usuario con su rol inicial (permiso `ident.usuarios_crear`).
 ///
 /// Administración puede hacerlo en cualquier departamento y jefatura solo en el suyo. El usuario
-/// tendrá que cambiar la contraseña en su primer acceso.
+/// tendrá que cambiar la contraseña en su primer acceso. Con una cuenta interna, quien tiene
+/// `correo.cuentas_gestionar` crea a la vez su buzón de correo (hoja del cliente, bloque 5).
 #[utoipa::path(
     post,
     path = "/api/v1/ident/usuarios",
@@ -705,9 +723,9 @@ async fn dar_bienvenida(estado: &EstadoApp, usuario_id: u64) {
     security(("sesion_cookie" = []), ("token_bearer" = [])),
     request_body = PeticionNuevoUsuario,
     responses(
-        (status = 201, description = "Usuario creado", body = RespuestaCreado),
+        (status = 201, description = "Usuario creado", body = RespuestaUsuarioCreado),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
-        (status = 403, description = "Sin permiso para esa alta", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso para esa alta, o para crear el buzón pedido", body = crate::error::Problema),
         (status = 409, description = "El correo ya existe, o falta cambiar la contraseña inicial", body = crate::error::Problema),
         (status = 422, description = "Dato no válido", body = crate::error::Problema)
     )
@@ -718,9 +736,36 @@ pub async fn crear_usuario(
     Cuerpo(peticion): Cuerpo<PeticionNuevoUsuario>,
 ) -> Result<Response, ErrorApi> {
     actual.exigir_contrasena_cambiada()?;
+    let actor = &actual.sesion.sujeto;
+    let interna = matches!(peticion.tipo, TipoUsuarioApi::Interno);
+    let correo_activo = estado.modulo_activo(::correo::CODIGO);
+    let correo = ::correo::servicio::ServicioCorreo::new(estado.pool.clone());
+    // Con el buzón pedido expresamente, todo se comprueba antes de crear la cuenta.
+    let crear_buzon = match peticion.crear_buzon {
+        Some(true) => {
+            if !interna {
+                return Err(ErrorNucleo::validacion(
+                    "crear_buzon",
+                    "solo las cuentas de empleado tienen buzón corporativo",
+                )
+                .into());
+            }
+            if !correo_activo {
+                return Err(ErrorNucleo::validacion(
+                    "crear_buzon",
+                    "el correo no está activo en este servidor",
+                )
+                .into());
+            }
+            correo.exigir_gestion_de_buzones(actor).await?;
+            true
+        }
+        Some(false) => false,
+        None => interna && correo_activo && correo.puede_gestionar_buzones(actor).await?,
+    };
     let id = servicio(&estado)
         .crear_usuario(
-            &actual.sesion.sujeto,
+            actor,
             &NuevoUsuario {
                 login: &peticion.correo,
                 nombre_visible: &peticion.nombre_visible,
@@ -742,7 +787,23 @@ pub async fn crear_usuario(
             }
             otro => otro,
         })?;
-    let cuerpo = RespuestaCreado { id: id.to_string() };
+    // La cuenta ya está creada: si el buzón falla, se dice y se puede crear después.
+    let (buzon, aviso_buzon) = if crear_buzon {
+        match correo.crear_buzon_personal(actor, id).await {
+            Ok(b) => (Some(b.into()), None),
+            Err(e) => {
+                tracing::warn!(usuario_id = id, error = %e, "cuenta creada sin buzón");
+                (None, Some(e.to_string()))
+            }
+        }
+    } else {
+        (None, None)
+    };
+    let cuerpo = RespuestaUsuarioCreado {
+        id: id.to_string(),
+        buzon,
+        aviso_buzon,
+    };
     Ok((StatusCode::CREATED, Json(cuerpo)).into_response())
 }
 

@@ -182,6 +182,24 @@ pub async fn cambiar_estado_de_buzon(
     Ok(())
 }
 
+/// Borra un buzón que no tiene ningún correo (sus reglas se van con él). `false` si tiene
+/// correo o si algo más lo usa.
+pub async fn borrar_buzon_vacio(conexion: &mut MySqlConnection, buzon_id: u64) -> Resultado<bool> {
+    let r = sqlx::query(
+        "DELETE FROM correo_buzon WHERE id = ? \
+         AND NOT EXISTS (SELECT 1 FROM correo_mensaje m WHERE m.buzon_id = ?)",
+    )
+    .bind(buzon_id)
+    .bind(buzon_id)
+    .execute(conexion)
+    .await;
+    match r {
+        Ok(r) => Ok(r.rows_affected() == 1),
+        Err(sqlx::Error::Database(e)) if e.is_foreign_key_violation() => Ok(false),
+        Err(e) => Err(e.into()),
+    }
+}
+
 /// Crea el buzón personal de un usuario. Devuelve `None` si la dirección ya está en uso.
 pub async fn crear_buzon(
     conexion: &mut MySqlConnection,
