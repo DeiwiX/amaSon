@@ -21,17 +21,17 @@ describe('authGuard y permissionGuard (QA)', () => {
   const estado = (url: string) => ({ url }) as RouterStateSnapshot;
   const url = (r: unknown) => TestBed.inject(Router).serializeUrl(r as UrlTree);
 
-  it('sin sesión manda al login recordando a dónde iba', () => {
+  it('sin sesión manda al login recordando a dónde iba (T-FE-N01)', () => {
     const r = TestBed.runInInjectionContext(() => authGuard(ruta(), estado('/panel/usuarios')));
     expect(url(r)).toBe('/login?returnUrl=%2Fpanel%2Fusuarios');
   });
 
-  it('con sesión deja pasar', async () => {
+  it('con sesión deja pasar (T-FE-N01)', async () => {
     await firstValueFrom(TestBed.inject(AuthService).login({ email: 'sergio.pardo@amason.es', password: MOCK_PASSWORD }));
     expect(TestBed.runInInjectionContext(() => authGuard(ruta(), estado('/panel')))).toBe(true);
   });
 
-  it('sin el permiso de la ruta manda a «Mi panel»; con él, deja pasar', async () => {
+  it('sin el permiso de la ruta manda a «Mi panel»; con él, deja pasar (T-FE-N01)', async () => {
     await firstValueFrom(TestBed.inject(AuthService).login({ email: 'sergio.pardo@amason.es', password: MOCK_PASSWORD }));
     const r = TestBed.runInInjectionContext(() => permissionGuard(ruta('ident.usuarios_ver'), estado('/panel/usuarios')));
     expect(url(r)).toBe('/panel');

@@ -9,8 +9,8 @@ import { SideNav } from '../../shared/side-nav';
 import { BarraSuperior } from '../../shared/barra-superior';
 import { Viewport } from '../../shared/viewport';
 import { PackageService } from '../package/package.service';
-import { ArchivoDeZona, CarpetaDeZona, DocsApi, MiZona, formatTamano, tipoCorto } from './docs.api';
-import { DocsVisor } from './visor/docs-visor';
+import { ArchivoDeZona, CarpetaDeZona, DocsApi, FacturaDeZona, MiZona, formatTamano, tipoCorto } from './docs.api';
+import { DocVisor, DocsVisor } from './visor/docs-visor';
 
 /**
  * «Mis documentos» (RF-150, RN-28): la parte pública de la zona de documentos del cliente. Sube
@@ -19,6 +19,10 @@ import { DocsVisor } from './visor/docs-visor';
  * responsable de amaSón. La parte privada y lo que deje amaSón no se ven aquí. El servidor vuelve
  * a comprobarlo todo (RNF-05). Lo subido se ve dentro de la aplicación con el mismo visor que
  * «Documentos» (PI-92), solo para leer: para cambiarlo está «Sustituir» mientras dure el plazo.
+ *
+ * Desde su primera compra tiene también la carpeta «Facturas», donde la aplicación guarda la factura
+ * de cada pedido (petición del Product Owner del 21 dic 2026). Las ve y las descarga, pero no las
+ * cambia ni las borra.
  *
  * [PROVISIONAL, RF-139] Los textos están en el código hasta que el backend sirva /contenidos.
  */
@@ -56,8 +60,8 @@ export class MiZonaPage {
   protected readonly renombrando = signal<string | null>(null);
   protected readonly nombreEdit = signal('');
   protected readonly borrando = signal<ArchivoDeZona | null>(null);
-  /** Archivo abierto en el visor. */
-  protected readonly viendo = signal<ArchivoDeZona | null>(null);
+  /** Archivo o factura abierto en el visor. */
+  protected readonly viendo = signal<(DocVisor & { nombre: string }) | null>(null);
   /** El visor lee el fichero de la zona del cliente, no de la gestión documental. */
   protected readonly leerDeMiZona = (id: string): Observable<Blob> => this.api.descargarDeMiZona(id);
 
@@ -120,7 +124,7 @@ export class MiZonaPage {
     });
   }
 
-  protected descargar(a: ArchivoDeZona): void {
+  protected descargar(a: { id: string; nombre: string }): void {
     this.api.descargarDeMiZona(a.id).subscribe({
       next: (blob) => {
         const url = URL.createObjectURL(blob);
@@ -136,6 +140,11 @@ export class MiZonaPage {
 
   protected ver(a: ArchivoDeZona): void {
     this.viendo.set(a);
+  }
+
+  /** Las facturas tienen una sola versión: no se cambian. */
+  protected verFactura(f: FacturaDeZona): void {
+    this.viendo.set({ ...f, version_actual: 1 });
   }
 
   protected empezarRenombrar(a: ArchivoDeZona): void {

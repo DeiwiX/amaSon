@@ -2,7 +2,7 @@
 
 **Actividad:** implementar las cinco faltas de la hoja del cliente y probarlas con un bloque breve de
 pruebas. Este informe es solo de esta actividad: qué se probó, qué errores salieron y cómo quedaron.
-**Rama:** `claude/project-thread-bd7h69` (desde `main` 0669633) · **Requisitos:** v0.4.
+**Rama:** `claude/project-thread-bd7h69` (desde `main` 0669633, con `main` 6846905 integrado al final) · **Requisitos:** v0.4.
 
 | Falta de la hoja | Qué se ha hecho | Requisitos |
 |---|---|---|
@@ -16,10 +16,10 @@ pruebas. Este informe es solo de esta actividad: qué se probó, qué errores sa
 
 | Bloque | Dónde | Resultado |
 |---|---|---|
-| Backend completo (`cargo test --workspace`, MariaDB local) | `backend/` | **775 de 775** correctas |
+| Backend completo (`cargo test --workspace`, MariaDB local) | `backend/` | **775 de 775** correctas; tras integrar `main`, 494 de 495 en los módulos que cambian (la que falla es E-10, ajena a esta actividad, y pasa al repetirla) |
 | Formato y lint (`cargo fmt --check`, `cargo clippy -D warnings`) | `backend/` | Limpios |
 | Contrato OpenAPI regenerado y pruebas de contrato (ADR-0010) | `backend/openapi/openapi.json` | Correctas |
-| Frontend (`ng test`) | `frontend/` | **405 de 405** correctas (8 nuevas) |
+| Frontend (`ng test`) | `frontend/` | **405 de 405** correctas (8 nuevas); **427 de 427** tras integrar `main` |
 | Compilación de producción (`npm run build`) | `frontend/` | Correcta |
 | **Bloque E2E de la hoja**, HOJ-01 a HOJ-06, contra un servidor de pruebas con los 16 módulos | `pruebas/e2e/escenarios/s13_hoja_cliente.py` | **24 de 24** (6 de la hoja y 18 de los que dependen) |
 | Esquema del modelo de datos cargado en MariaDB | `docs/bd/modelo/sql/esquema_completo.sql` | Carga sin errores |
@@ -48,6 +48,7 @@ Los escenarios E2E se lanzan solos con `--solo "HOJ-*"` (ver [`../e2e/README.md`
 | E-06 | `clippy` rechazaba `registrar_intento` por tener 8 argumentos | `cargo clippy -D warnings` | Baja | **Corregido** con `allow`, como ya hacía `intento_del_actor` |
 | E-07 | La prueba nueva del CSV miraba el BOM con `Blob.text()`, que lo quita al leer | `ng test` | Baja (de la prueba, no del código) | **Corregido**: se mira en bytes |
 | E-08 | **Del entorno de pruebas, no del código:** al recrear la BD de pruebas, los ficheros de documentos de ejecuciones anteriores siguen en `backend/crates/api/datos/documentos`. Los ids nuevos chocan con ellos y el servidor responde 500 («ya existe en el almacén el fichero…»); la prueba que falla deja la BD sucia y arrastra a las siguientes (hasta 91 fallos en una pasada) | Batería completa del backend tras recrear la BD | Media: confunde, parecen fallos del código | **Sorteado**: borrar esa carpeta a la vez que la BD. Propuesta: que las pruebas usen una carpeta temporal por ejecución |
+| E-10 | **Prueba frágil que ya estaba:** `p11_el_jefe_solo_ve_la_auditoria_de_su_departamento` filtra solo por `entidad_id` y falla cuando el id de la sesión del jefe coincide con el del usuario de Compras (en una BD recién creada los ids van a la par) | Pruebas tras integrar `main` | Baja: no es un fallo del programa | **Sin tocar**: pasa al repetirla (32 de 32). Arreglo propuesto: filtrar también por `entidad` |
 | E-09 | **De la batería E2E:** con la sesión única encendida (RF-151, `ident.sesion_unica`) la batería falla en IDE-01 con 409, porque vuelve a entrar con cada perfil | Primera pasada del bloque E2E | Baja | **Documentado** en `pruebas/e2e/README.md`: apagarla en la BD de pruebas |
 
 ## 3. Lo que no cubre este bloque

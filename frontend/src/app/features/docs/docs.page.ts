@@ -46,9 +46,10 @@ const NIVEL_TEXTO: Record<Nivel, { nombre: string; ayuda: string }> = {
 /** Carpetas de las zonas de clientes (RF-150): no se renombran, ni se mueven, ni van a la papelera. */
 const ZONA_TEXTO: Record<ZonaCarpeta, { nombre: string; ayuda: string }> = {
   clientes: { nombre: 'Zonas de clientes', ayuda: 'Una carpeta por cliente, con su parte privada y su parte pública' },
-  cliente: { nombre: 'Zona del cliente', ayuda: 'Parte privada (solo amaSón) y parte pública (el cliente sube y ve lo suyo)' },
+  cliente: { nombre: 'Zona del cliente', ayuda: 'Parte privada (solo amaSón), parte pública (el cliente sube y ve lo suyo) y, desde su primera compra, sus facturas' },
   privada: { nombre: 'Privada', ayuda: 'Solo amaSón: el cliente no la ve' },
   publica: { nombre: 'Pública', ayuda: 'El cliente sube aquí y ve solo lo que ha subido él' },
+  facturas: { nombre: 'Facturas', ayuda: 'Las guarda la aplicación al comprar el cliente; él las ve y las descarga, pero no las cambia' },
 };
 
 interface Confirmacion {

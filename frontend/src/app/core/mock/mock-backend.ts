@@ -264,7 +264,14 @@ export class MockBackend {
     const prd = this.productos.handle(method, route, new URLSearchParams(req.params.toString()), req.body, perms, user.id);
     if (prd) return prd;
     const mkt = this.marketplace.handle(method, route, req.body, perms, user.id);
-    if (mkt) return mkt;
+    if (mkt) {
+      // La factura de la compra queda en «Mis documentos» del cliente (RF-150, 21 dic 2026).
+      const compra = mkt.body as { pedido_codigo?: string; factura_codigo?: string | null } | undefined;
+      if (method === 'POST' && route === '/marketplace/compras' && mkt.status === 201 && compra?.pedido_codigo) {
+        this.docs.guardarFacturaDelUsuario(user.id, `factura-${compra.factura_codigo ?? compra.pedido_codigo}.pdf`);
+      }
+      return mkt;
+    }
     const rh = this.rrhh.handle(method, route, new URLSearchParams(req.params.toString()), req.body, actor, user.fullName);
     if (rh) return rh;
     const fl = this.flota.handle(method, route, new URLSearchParams(req.params.toString()), req.body, actor);

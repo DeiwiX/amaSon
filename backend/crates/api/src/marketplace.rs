@@ -455,6 +455,7 @@ pub async fn comprar(
                 }),
                 punto_recogida: peticion.punto_recogida.as_deref(),
             },
+            &crate::docs::almacen(),
         )
         .await?;
     let cuerpo = CompraConfirmadaApi {

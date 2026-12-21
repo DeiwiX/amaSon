@@ -92,7 +92,7 @@ const ID_PUNTO = 901;
 /** Campos que dependen del tipo y del origen; `siguientes` se calcula al responder. */
 function base(tipo: TipoOrden, origen: OrigenMercancia) {
   const recorrido = tipo === 'directo' ? 'desde_vendedor' : recorridoDeOrigen(origen);
-  return { tipo, orden_origen_id: null, motivo: null, pago_vuelta: 'no_aplica' as const, recorrido, pasos: PASOS_RECORRIDO[recorrido], recogidas: [], siguientes: [] };
+  return { tipo, orden_origen_id: null, motivo: null, pago_vuelta: 'no_aplica' as const, recorrido, pasos: [...PASOS_RECORRIDO[recorrido]], recogidas: [], siguientes: [] };
 }
 
 /** La orden tal como la devuelve el servidor, con los estados a los que puede pasar. */
@@ -193,7 +193,7 @@ export class MockEnvios {
           provincia: n.punto.direccion.provincia, pais: n.punto.direccion.pais ?? 'ES' }
       : n.destino;
     const o: OrdenFicha = {
-      ...base('entrega', origen), recorrido, pasos: PASOS_RECORRIDO[recorrido],
+      ...base('entrega', origen), recorrido, pasos: [...PASOS_RECORRIDO[recorrido]],
       id: String(id), codigo: `ENV-${ahora.getUTCFullYear()}-${String(id).padStart(6, '0')}`,
       pedido_id: n.pedido_id, pedido_codigo: n.pedido_codigo, origen,
       almacen_id: origen === 'vendedor' ? null : n.almacen_id ?? 'ALM-SEV', destino,
@@ -501,7 +501,7 @@ export class MockEnvios {
     const momento = ahora.toISOString();
     const codigo = `ENV-${ahora.getUTCFullYear()}-${String(id).padStart(6, '0')}`;
     const o: OrdenFicha = {
-      ...base('directo', 'cliente'), recorrido: 'desde_vendedor', pasos: PASOS_RECORRIDO.desde_vendedor, pago_vuelta: 'pendiente',
+      ...base('directo', 'cliente'), recorrido: 'desde_vendedor', pasos: [...PASOS_RECORRIDO.desde_vendedor], pago_vuelta: 'pendiente',
       id: String(id), codigo, pedido_id: null, pedido_codigo: codigo, origen: 'cliente', almacen_id: null, destino,
       plazo_entrega: c.fecha_estimada, estado: 'recibida', unidades: 1,
       recogidas: [{ proveedor_id: null, direccion: recogida, telefono: b.recogida_telefono?.trim() || null, unidades: 1 }],

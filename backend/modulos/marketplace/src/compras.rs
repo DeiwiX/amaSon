@@ -151,11 +151,14 @@ impl Default for FiltroMisCompras {
 
 impl ServicioMarketplace {
     /// Confirma una compra del cliente que ha iniciado sesión: registra el pedido y la orden de
-    /// envío en la misma operación (permiso `marketplace.comprar`; RF-142, RF-143).
+    /// envío en la misma operación (permiso `marketplace.comprar`; RF-142, RF-143). La factura
+    /// queda además en «Mis documentos» del cliente, en su carpeta «Facturas», que se crea con
+    /// la primera compra (RF-150; `almacen` es el de la gestión documental).
     pub async fn comprar(
         &self,
         actor: &Sujeto,
         datos: &NuevaCompra<'_>,
+        almacen: &facturacion::interfaz::Almacen,
     ) -> Resultado<CompraConfirmada> {
         let mut tx = self.pool.begin().await?;
         let matriz = interfaz::matriz_vigente(&mut tx).await?;
@@ -411,6 +414,16 @@ impl ServicioMarketplace {
         let cobro =
             facturacion::interfaz::cobrar_pedido_con_tarjeta(&mut tx, pedido.id, actor.usuario_id)
                 .await?;
+        // Carpeta «Facturas» de «Mis documentos» del cliente, con la factura si ya se ha emitido
+        // (RF-150; petición del Product Owner del 21 dic 2026).
+        facturacion::interfaz::archivar_facturas_en_zona_del_cliente(
+            &mut tx,
+            almacen,
+            cliente.id,
+            actor.usuario_id,
+            true,
+        )
+        .await?;
 
         // La confirmación de compra va en la misma transacción (PI-65, PI-86, RN-20).
         // [PROVISIONAL · RF-139] textos en el código.

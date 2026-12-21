@@ -24,6 +24,31 @@
     }
 
     @if (zona()) {
+      <section class="card" aria-label="Tus facturas">
+        <h2>Facturas</h2>
+        @if (!zona()!.facturas_id) {
+          <p class="vacio">Cuando hagas tu primera compra, aquí aparecerá la carpeta con las facturas de tus pedidos.</p>
+        } @else if (zona()!.facturas.length === 0) {
+          <p class="vacio">Todavía no hay facturas: se guardan aquí en cuanto se emiten.</p>
+        } @else {
+          <p class="note">Las guarda amaSón con cada pedido. Puedes verlas y descargarlas, pero no cambiarlas.</p>
+          <ul class="archivos">
+            @for (f of zona()!.facturas; track f.id) {
+              <li>
+                <div class="info">
+                  <button type="button" class="nombre" [title]="'Ver ' + f.nombre" (click)="verFactura(f)">{{ f.nombre }}</button>
+                  <span class="meta">{{ tipo(f.tipo_mime) }} · {{ tamano(f.tamano_bytes) }} · guardada el {{ f.creado_en | date: 'd/M/yyyy, HH:mm' }}</span>
+                </div>
+                <div class="botones">
+                  <button type="button" class="icon-btn" title="Ver" aria-label="Ver {{ f.nombre }}" (click)="verFactura(f)"><app-icon name="eye" [size]="16" /></button>
+                  <button type="button" class="icon-btn" title="Descargar" aria-label="Descargar {{ f.nombre }}" (click)="descargar(f)"><app-icon name="download" [size]="16" /></button>
+                </div>
+              </li>
+            }
+          </ul>
+        }
+      </section>
+
       <section class="card subir" aria-label="Subir un archivo">
         <h2>Subir un archivo</h2>
         <div class="form">

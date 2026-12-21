@@ -1015,6 +1015,23 @@ pub async fn documentos_subidos_por(
         .await?)
 }
 
+/// Documentos activos de una carpeta, del más reciente al más antiguo (la de facturas de una
+/// zona de cliente, RF-150).
+pub async fn documentos_activos_de_carpeta(
+    conexion: &mut MySqlConnection,
+    carpeta: u64,
+) -> Resultado<Vec<FilaDocumento>> {
+    let mut consulta = QueryBuilder::new(SELECT_DOCUMENTO);
+    consulta
+        .push(" WHERE d.estado = 'activo' AND d.carpeta_id = ")
+        .push_bind(carpeta)
+        .push(" ORDER BY d.creado_en DESC, d.id DESC");
+    Ok(consulta
+        .build_query_as::<FilaDocumento>()
+        .fetch_all(conexion)
+        .await?)
+}
+
 // ---------------------------------------------------------------------------------------------
 // Archivo documental de otros módulos (facturas, albaranes…)
 // ---------------------------------------------------------------------------------------------

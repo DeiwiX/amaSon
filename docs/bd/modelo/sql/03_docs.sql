@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS docs_carpeta (
     carpeta_padre_id             BIGINT UNSIGNED NULL COMMENT 'Nulo en la raíz.',
     padre_clave                  BIGINT UNSIGNED AS (COALESCE(carpeta_padre_id,0)) PERSISTENT,
     departamento_id              BIGINT UNSIGNED NULL COMMENT 'Departamento propietario (permisos).',
-    zona                         ENUM('clientes','cliente','privada','publica') NULL COMMENT 'Carpeta de las zonas de clientes (RF-150): la raíz, la del cliente y sus partes privada y pública.',
+    zona                         ENUM('clientes','cliente','privada','publica','facturas') NULL COMMENT 'Carpeta de las zonas de clientes (RF-150): la raíz, la del cliente, sus partes privada y pública y la de sus facturas.',
     cliente_id                   BIGINT UNSIGNED NULL COMMENT 'Ficha de cliente (terceros) de la zona; sin FK porque terceros depende de docs.',
     estado                       ENUM('activa','papelera') NOT NULL DEFAULT 'activa' COMMENT 'Papelera 1 semana (PI-93).',
     en_papelera_desde            DATETIME(3) NULL COMMENT 'Para purgar al cumplir el plazo.',

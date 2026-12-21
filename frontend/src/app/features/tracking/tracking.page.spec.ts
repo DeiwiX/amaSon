@@ -1,4 +1,5 @@
 import { MOCK_SETUP } from '../../core/mock/mock-setup';
+import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -11,7 +12,12 @@ import { EnviosApi } from '../logistica/envios.api';
 import { TrackingApi, aTracking } from './tracking.api';
 import { TrackingPage } from './tracking.page';
 
-const settle = () => new Promise((r) => setTimeout(r, 20));
+/**
+ * Espera a que la aplicación termine lo que tiene en marcha (peticiones al simulado incluidas). Antes
+ * se esperaban 20 ms fijos: con el equipo cargado o el simulado lento, la respuesta podía no haber
+ * llegado todavía y la prueba fallaba de vez en cuando.
+ */
+const settle = () => TestBed.inject(ApplicationRef).whenStable();
 
 describe('Seguimiento público por número de pedido (backend simulado)', () => {
   beforeEach(() => {

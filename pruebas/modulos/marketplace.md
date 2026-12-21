@@ -29,6 +29,7 @@ frontend (`carrito.service.spec.ts`, `marketplace-barra.spec.ts`, `mock-marketpl
 | T-MKT-C02 | RF-143 | Si falla cualquiera de los tres, no queda ninguno |
 | T-MKT-C03 | ADR-0015 | El Marketplace no lee tablas de `envios` ni de `pedidos` (revisión de código o prueba de dependencias) |
 | T-MKT-C04 | ADR-0018 | Aviso de Logística con firma válida se apunta; firma mala → 401; aviso repetido → idempotente |
+| T-MKT-C05 | RF-150 | La compra crea, si falta, la carpeta «Facturas» de «Mis documentos» con la factura (una sola carpeta, sin duplicados); el cliente la descarga pero no la cambia ni la borra (409); una factura que falte se recoge al abrir «Mis documentos» |
 
 ### D. API
 
