@@ -1,11 +1,16 @@
 //! Seguimiento en directo de un envío para quien tenga su número (RF-135, RN-26; PI-109, PI-110;
 //! ADR-0023, revisión del 17 dic 2026).
 //!
-//! Logística decidió en la 3ª reunión que cualquier persona con el número de seguimiento ve por
-//! dónde va el paquete cuando quedan menos de N paradas antes de la suya, y que N es un parámetro
-//! (`reparto.paradas_ver_posicion`, siete por defecto). La posición se da redondeada a tres
-//! decimales (unos 100 m) **[PROVISIONAL · PI-112]**: enseñar en público la posición de un
-//! trabajador necesita validación legal. El destino también va redondeado: nunca la dirección.
+//! **[PROPUESTA · RF-135, RN-26]** Cualquiera con el número de seguimiento ve por dónde va el
+//! paquete durante todo el reparto con el umbral por defecto (0). Un valor positivo de
+//! `reparto.paradas_ver_posicion` exige que queden menos de N paradas antes de la suya.
+//! El mapa muestra el centro logístico para los envíos propios que esperan para salir y los
+//! devueltos tras un intento de entrega fallido (PI-34, PI-49, PI-50). Antes de la recogida de
+//! mercancía del vendedor o de un envío directo (PI-120, RF-145), muestra el centro del primer
+//! código postal de recogida y su localidad.
+//! La posición se da redondeada a tres decimales (unos 100 m) **[PROVISIONAL · PI-112]**:
+//! enseñar en público la posición de un trabajador necesita validación legal. El destino
+//! también se muestra redondeado, sin la dirección.
 //!
 //! Sin sesión ni permisos, igual que el seguimiento público de `envios` (PI-71); lo protege el
 //! límite de peticiones por IP de esa ruta. La posición es la última guardada de la ruta (la del
@@ -16,22 +21,24 @@
 
 use chrono::{DateTime, Utc};
 use envios::interfaz as envios_if;
-use nucleo::Resultado;
+use nucleo::{ErrorNucleo, Resultado};
 
-use crate::dominio::{Enrutador, Punto};
+use crate::dominio::{Enrutador, LugarEspera, Punto, donde_espera};
 use crate::planificacion::centro_logistico;
 use crate::repositorio as repo;
 use crate::servicio::{self, ServicioReparto};
 
-/// Paradas por defecto si falta el parámetro (el ejemplo de RF-135).
-pub const PARADAS_VER_POSICION_DEFECTO: u32 = 7;
+/// Umbral por defecto: 0 permite ver la furgoneta durante todo el reparto.
+pub const PARADAS_VER_POSICION_DEFECTO: u32 = 0;
 
 /// Lo que se enseña del reparto de un envío a quien tiene su número.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DirectoPublico {
-    /// Se ve la furgoneta: la ruta está en curso y quedan menos de `umbral` paradas antes.
+    /// La ruta ya ha salido del almacén.
+    pub en_curso: bool,
+    /// Se ve la furgoneta: la ruta está en curso y el umbral permite mostrarla.
     pub visible: bool,
-    /// Paradas que tienen que quedar antes (como mucho `umbral - 1`) para ver la furgoneta.
+    /// Con 0 se ve todo el reparto. Si es positivo, deben quedar menos de `umbral` paradas antes.
     pub umbral: u32,
     /// Paradas pendientes que el repartidor hará antes de la de este envío.
     pub paradas_antes: u32,
@@ -54,19 +61,27 @@ pub struct PosicionAproximada {
     pub momento: Option<DateTime<Utc>>,
 }
 
+/// Ubicación pública del paquete durante la espera [PROPUESTA · RF-135, RN-26].
+pub struct EsperaPublica {
+    pub tipo: LugarEspera,
+    pub nombre: Option<String>,
+    pub localidad: Option<String>,
+    pub punto: Punto,
+}
+
 /// Redondea a tres decimales: unos 100 m de latitud (PI-110) **[PROVISIONAL · PI-112]**.
 pub fn aproximar(p: Punto) -> Punto {
     let r = |x: f64| (x * 1000.0).round() / 1000.0;
     Punto::new(r(p.latitud), r(p.longitud))
 }
 
-/// Con menos de `umbral` paradas antes de la suya y la ruta en curso se ve la furgoneta
-/// (RN-26; PI-109: se cuentan las de antes, no la suya).
+/// Con la ruta en curso, un umbral 0 permite ver toda la ruta. Si es positivo, solo se ve
+/// con menos de `umbral` paradas antes de la suya (RN-26, PI-109).
 pub fn se_ve(ruta_en_curso: bool, paradas_antes: u32, umbral: u32) -> bool {
-    ruta_en_curso && paradas_antes < umbral
+    ruta_en_curso && (umbral == 0 || paradas_antes < umbral)
 }
 
-/// Paradas que tienen que quedar antes para ver la furgoneta (`reparto.paradas_ver_posicion`).
+/// Umbral de paradas para ver la furgoneta (`reparto.paradas_ver_posicion`).
 pub(crate) async fn umbral(conexion: &mut sqlx::MySqlConnection) -> Resultado<u32> {
     let n = servicio::parametro_f64(
         conexion,
@@ -74,7 +89,7 @@ pub(crate) async fn umbral(conexion: &mut sqlx::MySqlConnection) -> Resultado<u3
         f64::from(PARADAS_VER_POSICION_DEFECTO),
     )
     .await?;
-    Ok(if n >= 1.0 {
+    Ok(if n >= 0.0 {
         n.min(f64::from(u32::MAX)) as u32
     } else {
         PARADAS_VER_POSICION_DEFECTO
@@ -82,17 +97,69 @@ pub(crate) async fn umbral(conexion: &mut sqlx::MySqlConnection) -> Resultado<u3
 }
 
 impl ServicioReparto {
-    /// Reparto en directo del envío del pedido con ese número, para el seguimiento público.
-    /// `None` si el envío no va en ninguna ruta planificada o en curso (por ejemplo, si se pasó
-    /// a «en reparto» a mano sin ruta), o si su parada ya no está pendiente.
-    pub async fn directo_publico(&self, numero_pedido: &str) -> Resultado<Option<DirectoPublico>> {
+    /// Punto de espera del paquete para el mapa público [PROPUESTA · RF-135, RN-26].
+    pub async fn espera_publica(
+        &self,
+        orden_id: u64,
+        ruta_en_curso: Option<bool>,
+    ) -> Resultado<Option<EsperaPublica>> {
         let mut conexion = self.pool.acquire().await?;
-        let Some(entrega) =
-            envios_if::entrega_por_numero_pedido(&mut conexion, numero_pedido).await?
-        else {
+        let Some(orden) = envios_if::destino_de_orden(&mut conexion, orden_id).await? else {
             return Ok(None);
         };
-        let Some(suya) = repo::paradas_pendientes_de_orden(&mut conexion, entrega.orden_id)
+        let estado = orden.estado.como_texto();
+        let recogida = orden.recogidas.into_iter().next();
+        let ultimo_intento = if estado == "incidencia" && ruta_en_curso != Some(true) {
+            let paquete_ids: Vec<_> = envios_if::paquetes_de_orden(&mut conexion, orden_id)
+                .await?
+                .into_iter()
+                .map(|(id, _)| id)
+                .collect();
+            repo::ultimo_intento_de_entrega(&mut conexion, &paquete_ids).await?
+        } else {
+            None
+        };
+        let tipo = donde_espera(
+            estado,
+            recogida.is_some(),
+            ruta_en_curso,
+            ultimo_intento.as_deref(),
+        );
+        match (tipo, recogida) {
+            (Some(LugarEspera::Almacen), _) => {
+                let (id, punto) = match centro_logistico(&mut conexion).await {
+                    Err(ErrorNucleo::Conflicto(_)) => return Ok(None),
+                    resultado => resultado?,
+                };
+                Ok(almacen::interfaz::almacen(&mut conexion, id)
+                    .await?
+                    .map(|almacen| EsperaPublica {
+                        tipo: LugarEspera::Almacen,
+                        nombre: Some(almacen.nombre),
+                        localidad: None,
+                        punto,
+                    }))
+            }
+            (Some(LugarEspera::Origen), Some(recogida)) => {
+                let centro =
+                    repo::centro_codigo_postal(&mut conexion, &recogida.codigo_postal).await?;
+                Ok(centro.map(|(lat, lon, _)| EsperaPublica {
+                    tipo: LugarEspera::Origen,
+                    nombre: None,
+                    localidad: Some(recogida.localidad),
+                    punto: aproximar(Punto::new(lat, lon)),
+                }))
+            }
+            _ => Ok(None),
+        }
+    }
+
+    /// Reparto en directo de la orden, para el seguimiento público.
+    /// `None` si el envío no va en ninguna ruta planificada o en curso (por ejemplo, si se pasó
+    /// a «en reparto» a mano sin ruta), o si su parada ya no está pendiente.
+    pub async fn directo_publico(&self, orden_id: u64) -> Resultado<Option<DirectoPublico>> {
+        let mut conexion = self.pool.acquire().await?;
+        let Some(suya) = repo::paradas_pendientes_de_orden(&mut conexion, orden_id)
             .await?
             .into_iter()
             .find(|p| p.tipo == "entrega")
@@ -119,8 +186,10 @@ impl ServicioReparto {
             .collect();
         let paradas_antes = u32::try_from(antes.len()).unwrap_or(u32::MAX);
         let umbral = umbral(&mut conexion).await?;
+        let en_curso = ruta.estado == "en_curso";
         let mut directo = DirectoPublico {
-            visible: se_ve(ruta.estado == "en_curso", paradas_antes, umbral),
+            en_curso,
+            visible: se_ve(en_curso, paradas_antes, umbral),
             umbral,
             paradas_antes,
             hora_estimada: suya.hora_estimada,
@@ -192,6 +261,14 @@ mod pruebas {
         assert!(!se_ve(false, 0, 7));
         assert!(se_ve(true, 2, 3));
         assert!(!se_ve(true, 3, 3));
+    }
+
+    #[test]
+    fn con_umbral_cero_se_ve_durante_todo_el_reparto() {
+        for paradas in [0, 25] {
+            assert!(se_ve(true, paradas, 0));
+            assert!(!se_ve(false, paradas, 0));
+        }
     }
 }
 

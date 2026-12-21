@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, ElementRef, OnDestroy, afterNextRender, effect, input, viewChild } from '@angular/core';
 import * as L from 'leaflet';
 import { loadTomTomKey } from '../../core/mapa/tomtom-key';
+import type { Tracking } from './tracking.api';
 
 type LatLng = [number, number];
 
@@ -19,6 +20,20 @@ const BASE_2D = {
 /** Centro logístico de Málaga, la única sede (PI-34, ADR-0023): vista inicial antes de tener ruta. */
 const VISTA_INICIAL: LatLng = [36.7213, -4.4214];
 
+// [PROPUESTA · RF-135, RN-26]
+const ICONOS_ESPERA = {
+  almacen: L.divIcon({
+    className: '',
+    html: '<span class="store"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10l9-6 9 6v10H3z"/><path d="M8 20v-7h8v7m-8-4h8"/></svg></span>',
+    iconSize: [30, 30], iconAnchor: [15, 15],
+  }),
+  origen: L.divIcon({
+    className: '',
+    html: '<span class="origin"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7l8-4 8 4v10l-8 4-8-4z"/><path d="m4 7 8 4 8-4M12 11v10M8 5l8 4"/></svg></span>',
+    iconSize: [30, 30], iconAnchor: [15, 15],
+  }),
+};
+
 /**
  * Mapa de seguimiento con Leaflet. Base: mapa 2D propio de Sevilla (datos de OpenStreetMap) con la
  * paleta de amaSón; fuera de su zona, teselas de OpenStreetMap teñidas con la misma paleta.
@@ -36,6 +51,7 @@ const VISTA_INICIAL: LatLng = [36.7213, -4.4214];
 export class LiveMap implements OnDestroy {
   readonly vehicle = input<{ lat: number; lng: number } | null>(null);
   readonly destination = input<{ lat: number; lng: number } | null>(null);
+  readonly waitingAt = input<Tracking['waitingAt']>(null);
   readonly path = input<LatLng[]>([]);
   /** Lo que tarda en recorrer el tramo entre dos actualizaciones (igual que el intervalo de refresco). */
   readonly durationMs = input(4000);
@@ -44,6 +60,7 @@ export class LiveMap implements OnDestroy {
   private map?: L.Map;
   private van?: L.Marker;
   private dest?: L.Marker;
+  private waitingMarker?: L.Marker;
   private casing?: L.Polyline;
   private line?: L.Polyline;
   private fitted = false;
@@ -91,6 +108,7 @@ export class LiveMap implements OnDestroy {
     effect(() => {
       this.vehicle();
       this.destination();
+      this.waitingAt();
       this.path();
       this.update();
     });
@@ -102,6 +120,26 @@ export class LiveMap implements OnDestroy {
     const path = this.path();
     const v = this.vehicle();
     const d = this.destination();
+    const w = this.waitingAt();
+
+    if (w) {
+      const location: LatLng = [w.lat, w.lng];
+      const moved = !this.waitingMarker?.getLatLng().equals(location);
+      const icon = ICONOS_ESPERA[w.kind];
+      const title = w.name ?? w.place ?? '';
+      if (!this.waitingMarker) {
+        this.waitingMarker = L.marker(location, { icon, title, keyboard: false }).addTo(map);
+      } else {
+        if (moved) this.waitingMarker.setLatLng(location);
+        if (this.waitingMarker.options.icon !== icon) this.waitingMarker.setIcon(icon);
+        this.waitingMarker.options.title = title;
+        this.waitingMarker.getElement()?.setAttribute('title', title);
+      }
+      if (!v && moved) map.setView(location, 15);
+    } else {
+      this.waitingMarker?.remove();
+      this.waitingMarker = undefined;
+    }
 
     if (d && !this.dest) {
       this.dest = L.marker([d.lat, d.lng], {

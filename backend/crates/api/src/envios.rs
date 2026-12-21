@@ -449,17 +449,55 @@ pub struct SeguimientoApi {
     /// Del más antiguo al más reciente.
     pub eventos: Vec<PasoPublicoApi>,
     /// Reparto en directo (RF-135, PI-110): solo si el envío va en una ruta planificada o en curso
-    /// del módulo `reparto` y su parada sigue pendiente. Sin él, no hay mapa.
+    /// del módulo `reparto` y su parada sigue pendiente.
     pub directo: Option<DirectoApi>,
+    /// Lugar de espera del paquete en el mapa público [PROPUESTA · RF-135].
+    pub ubicacion: Option<UbicacionEsperaApi>,
+}
+
+/// Punto de espera en el almacén o en el origen de la recogida [PROPUESTA · RF-135].
+#[derive(Debug, Serialize, ToSchema)]
+pub struct UbicacionEsperaApi {
+    pub tipo: TipoUbicacionEsperaApi,
+    pub nombre: Option<String>,
+    pub localidad: Option<String>,
+    pub latitud: f64,
+    pub longitud: f64,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum TipoUbicacionEsperaApi {
+    Almacen,
+    Origen,
+}
+
+impl From<::reparto::directo::EsperaPublica> for UbicacionEsperaApi {
+    fn from(espera: ::reparto::directo::EsperaPublica) -> Self {
+        use ::reparto::dominio::LugarEspera;
+
+        Self {
+            tipo: match espera.tipo {
+                LugarEspera::Almacen => TipoUbicacionEsperaApi::Almacen,
+                LugarEspera::Origen => TipoUbicacionEsperaApi::Origen,
+            },
+            nombre: espera.nombre,
+            localidad: espera.localidad,
+            latitud: espera.punto.latitud,
+            longitud: espera.punto.longitud,
+        }
+    }
 }
 
 /// Reparto en directo de un envío, para cualquiera con su número (RF-135, RN-26; PI-109, PI-110;
 /// ADR-0023). La posición y el destino van redondeados a unos 100 m **[PROVISIONAL · PI-112]**.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct DirectoApi {
-    /// La ruta está en curso y quedan menos de `umbral` paradas antes: se ve la furgoneta.
+    /// La ruta ya ha salido del almacén.
+    pub en_curso: bool,
+    /// La ruta está en curso y el umbral permite mostrar la furgoneta.
     pub visible: bool,
-    /// Parámetro `reparto.paradas_ver_posicion` (siete por defecto).
+    /// Parámetro `reparto.paradas_ver_posicion`: 0 por defecto, durante todo el reparto.
     pub umbral: u32,
     /// Paradas que el repartidor hará antes de la de este envío.
     pub paradas_antes: u32,
@@ -493,6 +531,7 @@ pub struct CoordenadasApi {
 impl From<::reparto::directo::DirectoPublico> for DirectoApi {
     fn from(d: ::reparto::directo::DirectoPublico) -> Self {
         Self {
+            en_curso: d.en_curso,
             visible: d.visible,
             umbral: d.umbral,
             paradas_antes: d.paradas_antes,
@@ -551,6 +590,7 @@ impl From<SeguimientoPublico> for SeguimientoApi {
                 })
                 .collect(),
             directo: None,
+            ubicacion: None,
         }
     }
 }
@@ -777,8 +817,10 @@ pub async fn cancelar_mi_envio(
 /// Seguimiento público de un pedido por su número, sin sesión (RF-26, PI-71) **[PROPUESTA ·
 /// RL2]**. Enseña el estado, el plazo, el código postal y la localidad de destino y los pasos
 /// del historial; nunca el destinatario, la calle ni las notas internas. Con el módulo `reparto`
-/// activo y el envío en una ruta, añade `directo`: la furgoneta en el mapa cuando quedan menos
-/// de N paradas (RF-135, PI-110), redondeada a unos 100 m **[PROVISIONAL · PI-112]**.
+/// activo añade `directo` para la ruta y `ubicacion` para mostrar el almacén o el origen
+/// cuando corresponda **[PROPUESTA · RF-135, RN-26]**. Por defecto, la furgoneta se ve
+/// durante todo el reparto. La posición de la furgoneta y la del origen de la recogida se
+/// redondean a unos 100 m (PI-110) **[PROVISIONAL · PI-112]**.
 #[utoipa::path(
     get,
     path = "/api/v1/envios/seguimiento/{numero_pedido}",
@@ -798,12 +840,18 @@ pub async fn seguimiento_publico(
     let seguimiento = servicio(&estado)
         .seguimiento_publico(&numero_pedido)
         .await?;
+    let orden_id = seguimiento.orden_id;
     let mut respuesta = SeguimientoApi::from(seguimiento);
     if estado.modulo_activo(::reparto::CODIGO) {
-        respuesta.directo = ::reparto::servicio::ServicioReparto::new(estado.pool.clone())
-            .directo_publico(&numero_pedido)
-            .await?
-            .map(Into::into);
+        let reparto = ::reparto::servicio::ServicioReparto::new(estado.pool.clone());
+        respuesta.directo = reparto.directo_publico(orden_id).await?.map(Into::into);
+        let directo = respuesta.directo.as_ref();
+        if !directo.is_some_and(|d| d.visible) {
+            respuesta.ubicacion = reparto
+                .espera_publica(orden_id, directo.map(|d| d.en_curso))
+                .await?
+                .map(Into::into);
+        }
     }
     Ok(Json(respuesta))
 }

@@ -611,14 +611,14 @@ export function vanOnRoute(now: number, st = vanState): { van: [number, number];
   return { van: last, rest: [last], metersLeft: 0 };
 }
 
-/** Seguimiento simulado: PED-2038 en directo (5 paradas), PED-2017 a 12 paradas, PED-2041 en almacén. */
+/** Seguimiento simulado: PED-2038 y PED-2017 en directo (5 y 12 paradas), PED-2041 en almacén. */
 function mockTracking(orderNumber: string, id: string) {
   const ev = (status: string, name: string, at: string, place: string | null = null) => ({ status, name, at, place, note: null });
   const events = [ev('registrado', 'Registrado', '2026-12-10T08:00:00Z'), ev('en_almacen', 'En almacén', '2026-12-10T10:00:00Z', 'Centro logístico Sevilla')];
   const onRoute = id !== 'AMS-2041';
   if (onRoute) events.push(ev('en_reparto', 'En reparto', '2026-12-11T08:05:00Z'));
   const remaining = id === 'AMS-2038' ? 5 : onRoute ? 12 : null;
-  const live = remaining !== null && remaining < 7;
+  const live = remaining !== null;
   // La furgoneta recorre la ruta a velocidad real (x1) y vuelve a empezar al llegar.
   if (live) refreshTomTomRoute(VAN_STOPS);
   const { van, rest, metersLeft } = vanOnRoute(Date.now());
@@ -631,7 +631,7 @@ function mockTracking(orderNumber: string, id: string) {
     deliveredAt: null,
     events,
     live: {
-      enabled: live, threshold: 7, stopsRemaining: remaining,
+      enabled: live, threshold: 0, stopsRemaining: remaining,
       vehicle: live ? { lat: van[0], lng: van[1], speedKmh: Math.round(vanState.mps * 3.6), at: new Date().toISOString() } : null,
       destination: live ? { lat: 37.384, lng: -6.004 } : null,
       path: live ? [van, ...rest] : [],

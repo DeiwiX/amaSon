@@ -173,6 +173,14 @@ export interface SeguimientoEnvio {
   punto_recogida?: { codigo: string; nombre_comercio: string; linea1: string; codigo_postal: string; localidad: string } | null;
   /** Si ya espera en el punto: hasta cuándo se puede recoger (PI-45). */
   recoger_antes_de?: string | null;
+  /** Punto de espera del paquete [PROPUESTA · RF-135, RN-26]. */
+  ubicacion?: {
+    tipo: 'almacen' | 'origen';
+    nombre: string | null;
+    localidad: string | null;
+    latitud: number;
+    longitud: number;
+  } | null;
   /** Sin la nota: las notas son internas de Logística y no se enseñan sin sesión. */
   eventos: { estado: EstadoOrden; momento: string; nota?: string | null }[];
 }

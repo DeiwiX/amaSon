@@ -1,15 +1,18 @@
 import { MOCK_SETUP } from '../../core/mock/mock-setup';
-import { ApplicationRef } from '@angular/core';
+import { ApplicationRef, Component, input } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, of } from 'rxjs';
+import { vi } from 'vitest';
 import { provideApi } from '../../core/api/provide-api';
 import { MockBackend } from '../../core/mock/mock-backend';
 import { AuthService } from '../../core/auth/auth.service';
 import { MOCK_PASSWORD } from '../../core/mock/mock-data';
 import { LIMITE_SEGUIMIENTO, MockEnvios } from '../../core/mock/mock-envios';
 import { EnviosApi } from '../logistica/envios.api';
-import { TrackingApi, aTracking } from './tracking.api';
+import { LiveMap } from './live-map';
+import { Tracking, TrackingApi, aTracking } from './tracking.api';
 import { TrackingPage } from './tracking.page';
 
 /**
@@ -19,16 +22,29 @@ import { TrackingPage } from './tracking.page';
  */
 const settle = () => TestBed.inject(ApplicationRef).whenStable();
 
+/** Comprueba los datos que la página pasa al mapa sin inicializar Leaflet ni cargar teselas. */
+@Component({ selector: 'app-live-map', template: '' })
+class MapaDePrueba {
+  readonly vehicle = input<Tracking['live']['vehicle']>(null);
+  readonly destination = input<Tracking['live']['destination']>(null);
+  readonly path = input<Tracking['live']['path']>([]);
+  readonly durationMs = input(0);
+  readonly waitingAt = input<Tracking['waitingAt']>(null);
+}
+
 describe('Seguimiento público por número de pedido (backend simulado)', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
       imports: [TrackingPage],
       providers: [provideRouter([]), provideApi({ production: false, apiBaseUrl: '/api/v1', mockBackend: MOCK_SETUP })],
+    }).overrideComponent(TrackingPage, {
+      remove: { imports: [LiveMap] },
+      add: { imports: [MapaDePrueba] },
     });
     TestBed.inject(MockBackend).latencyMs = 0;
   });
 
-  it('se consulta sin iniciar sesión y activa el directo con menos de 7 paradas', async () => {
+  it('se consulta sin iniciar sesión y activa el directo con la ruta en curso', async () => {
     const t = await firstValueFrom(TestBed.inject(TrackingApi).get('PED-2038'));
     expect(t.live.stopsRemaining).toBe(5);
     expect(t.live.enabled).toBe(true);
@@ -38,7 +54,7 @@ describe('Seguimiento público por número de pedido (backend simulado)', () => 
     expect(t.trackingCode).toBe('ENV-2026-000002');
   });
 
-  it('con 7 paradas o más muestra el aviso en lugar del mapa', async () => {
+  it('con 12 paradas muestra el mapa en directo', async () => {
     const fixture = TestBed.createComponent(TrackingPage);
     fixture.componentRef.setInput('id', 'PED-2017');
     fixture.detectChanges();
@@ -47,9 +63,44 @@ describe('Seguimiento público por número de pedido (backend simulado)', () => 
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('.code')?.textContent).toContain('PED-2017');
     expect(el.textContent).toContain('Envío ENV-2026-000001');
-    expect(el.querySelector('.wait')?.textContent).toContain('12 paradas');
-    expect(el.querySelector('app-live-map')).toBeNull();
+    expect(el.querySelector('app-live-map')).not.toBeNull();
+    expect(el.querySelector('.live-bar')?.textContent).toContain('12');
+    expect(el.querySelector('.wait')).toBeNull();
     fixture.destroy();
+  });
+
+  it('PED-2041 espera en el centro logístico de Málaga', async () => {
+    const t = await firstValueFrom(TestBed.inject(TrackingApi).get('PED-2041'));
+    expect(t.live.enabled).toBe(false);
+    expect(t.waitingAt).toEqual({
+      kind: 'almacen', name: 'Centro logístico Málaga', place: null, lat: 36.7213, lng: -4.4214,
+    });
+  });
+
+  it('muestra la vuelta al almacén cuando falla la entrega', async () => {
+    const tracking = aTracking({
+      numero_pedido: 'PED-2041', orden_codigo: 'ENV-2026-000003', estado: 'incidencia',
+      destino: { codigo_postal: '41001', localidad: 'Sevilla' }, plazo_entrega: null, eventos: [],
+      ubicacion: {
+        tipo: 'almacen', nombre: 'Centro logístico Málaga', localidad: null,
+        latitud: 36.7213, longitud: -4.4214,
+      },
+    });
+    const get = vi.spyOn(TestBed.inject(TrackingApi), 'get').mockReturnValue(of(tracking));
+    const fixture = TestBed.createComponent(TrackingPage);
+    try {
+      fixture.componentRef.setInput('id', 'PED-2041');
+      fixture.detectChanges();
+      await settle();
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('.live-bar h2')?.textContent)
+        .toContain('No pudimos entregarlo y ha vuelto a Centro logístico Málaga');
+      const map = fixture.debugElement.query(By.directive(MapaDePrueba));
+      expect(map?.injector.get(MapaDePrueba).waitingAt()).toEqual(tracking.waitingAt);
+    } finally {
+      fixture.destroy();
+      get.mockRestore();
+    }
   });
 
   it('el recorrido gráfico marca la etapa actual y la furgoneta en el tramo de reparto', async () => {
@@ -61,6 +112,12 @@ describe('Seguimiento público por número de pedido (backend simulado)', () => 
     const steps = [...(fixture.nativeElement as HTMLElement).querySelectorAll('app-journey li')];
     expect(steps.map((li) => li.className)).toEqual(['done', 'now', 'next', 'next']);
     expect(steps[1].textContent).toContain('En almacén');
+    expect(fixture.nativeElement.querySelector('.live-bar')?.textContent)
+      .toContain('Tu paquete está en Centro logístico Málaga');
+    const map = fixture.debugElement.query(By.directive(MapaDePrueba));
+    expect(map?.injector.get(MapaDePrueba).waitingAt()).toEqual({
+      kind: 'almacen', name: 'Centro logístico Málaga', place: null, lat: 36.7213, lng: -4.4214,
+    });
     fixture.componentRef.setInput('id', 'PED-2017');
     fixture.detectChanges();
     await settle();
@@ -151,6 +208,39 @@ describe('Seguimiento público por número de pedido (backend simulado)', () => 
 });
 
 describe('Directo que manda el servidor (RF-135, PI-110)', () => {
+  it('con la ruta planificada y pendiente de salir enseña el almacén', () => {
+    const t = aTracking({
+      numero_pedido: 'PED-1', orden_codigo: 'ENV-1', estado: 'en_preparacion',
+      destino: { codigo_postal: '29001', localidad: 'Málaga' }, plazo_entrega: null, eventos: [],
+      directo: {
+        visible: false, en_curso: false, umbral: 0, paradas_antes: 3,
+        hora_estimada: null, posicion: null, destino: null, minutos: null,
+      },
+      ubicacion: {
+        tipo: 'almacen', nombre: 'Centro logístico Málaga', localidad: null,
+        latitud: 36.7213, longitud: -4.4214,
+      },
+    });
+    expect(t.live.enabled).toBe(false);
+    expect(t.live.stopsRemaining).toBe(3);
+    expect(t.waitingAt).toEqual({
+      kind: 'almacen', name: 'Centro logístico Málaga', place: null, lat: 36.7213, lng: -4.4214,
+    });
+  });
+
+  it('aTracking: el origen lleva la localidad y el punto aproximado', () => {
+    const t = aTracking({
+      numero_pedido: 'PED-1', orden_codigo: 'ENV-1', estado: 'recogida_pendiente',
+      destino: { codigo_postal: '29001', localidad: 'Málaga' }, plazo_entrega: null, eventos: [],
+      ubicacion: {
+        tipo: 'origen', nombre: null, localidad: 'Sevilla', latitud: 37.389, longitud: -5.984,
+      },
+    });
+    expect(t.waitingAt).toEqual({
+      kind: 'origen', name: null, place: 'Sevilla', lat: 37.389, lng: -5.984,
+    });
+  });
+
   it('con la ruta en curso pinta la furgoneta y la línea recta hasta el destino', async () => {
     const { aDirecto } = await import('./tracking.api');
     const live = aDirecto({

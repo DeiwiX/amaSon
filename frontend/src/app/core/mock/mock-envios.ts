@@ -16,6 +16,9 @@ const ESTADOS: EstadoOrden[] = ['recibida', 'en_preparacion', 'recogida_pendient
   'en_punto', 'entregada', 'en_centro', 'devuelta', 'incidencia', 'cancelada'];
 /** Centro logístico al que vuelven las devoluciones (RN-08). Ficticio. */
 const CENTRO: DestinoOrden = { destinatario: 'Centro logístico de Sevilla', linea1: 'Polígono Ficticio, nave 3', linea2: null, codigo_postal: '41016', localidad: 'Sevilla', provincia: 'Sevilla', pais: 'ES' };
+/** Puntos de espera del mapa de demostración [PROPUESTA · RF-135, RN-26]. */
+const ALMACEN_SEGUIMIENTO = { tipo: 'almacen', nombre: 'Centro logístico Málaga', localidad: null, latitud: 36.7213, longitud: -4.4214 } as const;
+const ORIGEN_SEGUIMIENTO = { tipo: 'origen', nombre: null, latitud: 37.389, longitud: -5.984 } as const;
 /** Peticiones al seguimiento público que se admiten por minuto antes de responder 429. */
 export const LIMITE_SEGUIMIENTO = 60;
 
@@ -521,10 +524,21 @@ export class MockEnvios {
       numero_pedido: o.pedido_codigo, orden_codigo: o.codigo, estado: o.estado, pasos: o.pasos,
       destino: { codigo_postal: o.destino.codigo_postal, localidad: o.destino.localidad }, plazo_entrega: o.plazo_entrega,
       ...this.puntoDelSeguimiento(o),
+      ubicacion: this.ubicacionDeEspera(o),
       // Sin notas: son internas de Logística.
       eventos: o.eventos.map(({ estado, momento }) => ({ estado, momento })),
     };
     return { status: 200, body };
+  }
+
+  private ubicacionDeEspera(o: OrdenFicha): SeguimientoEnvio['ubicacion'] {
+    const recogida = o.recogidas[0];
+    if (recogida) {
+      return o.estado === 'recibida' || o.estado === 'recogida_pendiente'
+        ? { ...ORIGEN_SEGUIMIENTO, localidad: recogida.direccion.localidad }
+        : null;
+    }
+    return o.estado === 'recibida' || o.estado === 'en_preparacion' ? ALMACEN_SEGUIMIENTO : null;
   }
 
   private puntoDelSeguimiento(o: OrdenFicha): Pick<SeguimientoEnvio, 'punto_recogida' | 'recoger_antes_de'> {

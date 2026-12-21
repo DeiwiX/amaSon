@@ -745,15 +745,20 @@ async fn reparto_del_dia_por_http() {
     assert_eq!(r.status, StatusCode::FORBIDDEN);
 
     // --- Seguimiento público con el número (RF-135, PI-110): la ruta aún no ha salido, así que
-    // trae las paradas de antes pero no la furgoneta.
+    // muestra el almacén y las paradas de antes.
     let publico = format!("/api/v1/envios/seguimiento/{pedido_codigo}");
     let r = e.pedir(Method::GET, &publico, None, None).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
     let directo = &r.cuerpo["directo"];
     assert_eq!(directo["visible"], false, "{}", r.cuerpo);
-    assert_eq!(directo["umbral"], 7, "{}", r.cuerpo);
+    assert_eq!(directo["en_curso"], false, "{}", r.cuerpo);
+    assert_eq!(directo["umbral"], 0, "{}", r.cuerpo);
     assert!(directo["paradas_antes"].is_u64(), "{}", r.cuerpo);
     assert!(directo["posicion"].is_null(), "{}", r.cuerpo);
+    let ubicacion = &r.cuerpo["ubicacion"];
+    assert_eq!(ubicacion["tipo"], "almacen", "{}", r.cuerpo);
+    assert!(ubicacion["latitud"].is_number(), "{}", r.cuerpo);
+    assert!(ubicacion["nombre"].is_string(), "{}", r.cuerpo);
 
     // --- Se cancela la otra entrega antes de salir (RF-74): la parada se anula y el repartidor
     // recibe un aviso que debe confirmar (RF-55).
@@ -895,6 +900,12 @@ async fn reparto_del_dia_por_http() {
     assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
     let directo = &r.cuerpo["directo"];
     assert_eq!(directo["visible"], true, "{}", r.cuerpo);
+    assert_eq!(directo["en_curso"], true, "{}", r.cuerpo);
+    assert!(
+        r.cuerpo.get("ubicacion").is_some_and(Value::is_null),
+        "{}",
+        r.cuerpo
+    );
     let redondeado = |v: &Value| {
         let x = v.as_f64().expect("coordenada");
         ((x * 1000.0).round() - x * 1000.0).abs() < 1e-6
@@ -919,7 +930,7 @@ async fn reparto_del_dia_por_http() {
         .expect("paradas");
     assert_eq!(r.cuerpo["directo"]["visible"], antes == 0, "{}", r.cuerpo);
     sqlx::query(
-        "UPDATE nucleo_parametro SET valor = '7' WHERE clave = 'reparto.paradas_ver_posicion'",
+        "UPDATE nucleo_parametro SET valor = '0' WHERE clave = 'reparto.paradas_ver_posicion'",
     )
     .execute(&e.pool)
     .await

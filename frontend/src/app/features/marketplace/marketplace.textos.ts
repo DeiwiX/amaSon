@@ -120,6 +120,13 @@ export const TEXTOS_MARKETPLACE = conContenidos({
   'seguimiento.punto': 'Recógelo en',
   'seguimiento.recoger_antes': 'Ya te espera. Recógelo antes del',
   'seguimiento.recoger_con': 'Lleva tu DNI o NIE: te pedirán nombre, documento y firma.',
+  'seguimiento.en_almacen': 'Tu paquete está en',
+  'seguimiento.sale_hoy': 'Ya tiene ruta: sale hoy a reparto',
+  'seguimiento.almacen_aviso': 'Cuando salga a reparto, verás aquí por dónde va el repartidor.',
+  // [PROPUESTA · RF-135, RN-26]
+  'seguimiento.en_origen': 'Tu paquete aún está en el punto de recogida, en',
+  'seguimiento.origen_aviso': 'Cuando lo recojamos y salga a reparto, verás aquí por dónde va el repartidor.',
+  'seguimiento.vuelta_almacen': 'No pudimos entregarlo y ha vuelto a',
   'devolucion.provisional': 'Plazo de 14 días provisional hasta validar la política de devoluciones (PI-112).',
 } as const);
 

@@ -2,7 +2,7 @@
 id: seguimiento.seguir
 titulo: Seguir un pedido sin cuenta
 roles: [cualquier persona con el número de pedido]
-requisitos: [RF-26, RN-11, RF-135, RN-26, RF-144]
+requisitos: [RF-26, RN-11, RF-135, RN-26, RF-144, RF-145]
 pi_abiertos: [PI-109, PI-122]
 pantallas: [seguimiento, comun]
 estado: borrador
@@ -15,7 +15,7 @@ version_erp: "2026-12-15 (demostración, datos ficticios)"
 
 **Antes de empezar.** Ten a mano el **número de pedido**, que viene en el correo de confirmación
 (por ejemplo, PED-2041). No hace falta ningún código ni contraseña (PI-71). Sirve también para las
-compras hechas en el Marketplace.
+compras hechas en el Marketplace. Para un envío directo (RF-145), usa el número del envío.
 
 ## Pasos
 
@@ -37,8 +37,20 @@ compras hechas en el Marketplace.
    el envío está «En transporte», el recorrido sigue marcando la etapa «En almacén» y la etiqueta de
    arriba dice «En transporte».
 
-4. Cuando quedan **menos de siete paradas** para tu entrega, aparece el **seguimiento en directo** con
-   el mapa y el número de paradas que faltan (RF-135, RN-26). En esta versión el recorrido es simulado.
+4. **[PROPUESTA · RF-135, RN-26]** Por defecto, desde que sale a reparto puedes ver en el
+   **seguimiento en directo** la posición del repartidor y el número de paradas que faltan. En esta
+   versión el recorrido es simulado. Antes de que salga, el mapa depende de dónde está el paquete.
+
+   - Si sale del **almacén**, verás el almacén mientras el pedido esté recibido, en preparación o
+     asignado a una ruta que aún no ha salido.
+   - Si la entrega quedó **con incidencia** porque la dirección era incorrecta, no había nadie, se
+     rechazó el paquete o faltó la firma, el mapa indica que ha vuelto al almacén.
+   - Si la mercancía espera en el **vendedor** o en el origen de un **envío directo**, verás la
+     localidad y el centro aproximado del código postal de la primera recogida. Ese punto desaparece
+     cuando se recoge el paquete.
+
+   En los demás casos el punto de espera queda oculto, incluido el estado «En centro» de una
+   devolución.
 
 ## Qué puede salir mal
 
@@ -46,7 +58,6 @@ compras hechas en el Marketplace.
 |---|---|---|
 | El campo se marca en rojo | El número no tiene el formato letras, guion y número | Revísalo en el correo de confirmación |
 | «No encontramos ningún pedido…» | El número no existe o tiene un error | Comprueba el número; si sigue, contacta con amaSón |
-| No aparece el mapa | Todavía quedan siete paradas o más | Vuelve a mirar más tarde |
 | «Con incidencia» | Logística ha encontrado un problema con el envío | Espera a que se resuelva o contacta con amaSón |
 | «Demasiadas consultas: espera un minuto» | Se han hecho muchas consultas seguidas desde la página | Espera un minuto y vuelve a probar |
 

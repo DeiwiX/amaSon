@@ -165,8 +165,8 @@ pub async fn registrar_posicion(
 
 pub use crate::repositorio::FilaRutaSimulable as RutaSimulable;
 
-/// Paradas que tienen que quedar, como mucho, antes de la de un envío para que se vea la furgoneta
-/// si falta el parámetro `reparto.paradas_ver_posicion` (RF-135: siete es un ejemplo).
+/// Umbral si falta `reparto.paradas_ver_posicion`: 0 muestra la furgoneta durante todo el
+/// reparto (RF-135, RN-26).
 pub const PARADAS_PARA_VER_POSICION: usize = crate::directo::PARADAS_VER_POSICION_DEFECTO as usize;
 
 /// Parada de una ruta tal como la recorre el simulador.
@@ -246,10 +246,10 @@ pub async fn planificar_solo(
     crate::planificacion::planificar_con(conexion, fecha, None, Some(solo)).await
 }
 
-/// Cuentas de los clientes con una entrega pendiente en la ruta a la que le quedan menos de
-/// `reparto.paradas_ver_posicion` paradas antes (RF-135, RN-26, PI-109): a ellos se les empuja la
-/// posición por el canal de eventos. Sin sesión, cualquiera con el número la ve en el seguimiento
-/// público ([`crate::directo`], PI-110).
+/// Cuentas de los clientes con entrega pendiente durante todo el reparto si el umbral es 0, o
+/// con menos de `reparto.paradas_ver_posicion` paradas antes si es positivo (RF-135, RN-26, PI-109).
+/// Reciben la posición por el canal de eventos. Sin sesión, cualquiera con el número la ve en
+/// el seguimiento público ([`crate::directo`], PI-110).
 pub async fn clientes_que_ven_la_ruta(
     conexion: &mut MySqlConnection,
     ruta_id: u64,
@@ -259,10 +259,10 @@ pub async fn clientes_que_ven_la_ruta(
         .into_iter()
         .filter(|p| p.estado == "pendiente")
         .collect();
-    let umbral = crate::directo::umbral(conexion).await? as usize;
+    let umbral = crate::directo::umbral(conexion).await?;
     let mut clientes = Vec::new();
     for (antes, p) in pendientes.iter().enumerate() {
-        if antes >= umbral {
+        if !crate::directo::se_ve(true, u32::try_from(antes).unwrap_or(u32::MAX), umbral) {
             break;
         }
         if p.tipo != "entrega" {

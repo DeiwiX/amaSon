@@ -37,6 +37,8 @@ pub struct PuntoDelSeguimiento {
 /// Lo que ve cualquiera con el número de pedido.
 #[derive(Debug, Clone)]
 pub struct SeguimientoPublico {
+    /// Identificador interno de la orden para consultar el reparto.
+    pub orden_id: u64,
     pub numero_pedido: String,
     pub orden_codigo: String,
     pub estado: EstadoOrden,
@@ -102,6 +104,7 @@ impl ServicioEnvios {
             });
         }
         Ok(SeguimientoPublico {
+            orden_id: fila.id,
             estado,
             punto_recogida,
             recoger_antes_de,

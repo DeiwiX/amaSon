@@ -16,9 +16,9 @@ import { DeliveryAuthorization, Tracking, TrackingApi } from './tracking.api';
 const REFRESH_MS = 4_000;
 
 /**
- * Seguimiento PÚBLICO por número de pedido (RF-26, PI-70): sin iniciar sesión ni código de verificación.
- * Si quedan menos de N paradas (parámetro seguimiento.umbral_paradas, 7 por defecto)
- * hasta la del paquete, se muestra el mapa en directo con la ruta (OSRM/OpenStreetMap).
+ * Seguimiento público por número de pedido (RF-26, PI-71), sin sesión ni código de verificación.
+ * [PROPUESTA · RF-135, RN-26] El mapa muestra el punto de espera cuando corresponde y, por
+ * defecto, la furgoneta durante todo el reparto.
  */
 @Component({
   selector: 'app-tracking-page',
@@ -75,8 +75,8 @@ export class TrackingPage {
       next: (t) => {
         this.packages.remember(t.orderNumber);
         this.data.set(t);
-        // Mientras siga en reparto, se refresca (en directo cada 4 s; si no, cada 30 s para ver si se activa).
-        if (!t.status.final && t.live.stopsRemaining !== null) {
+        // En directo se refresca cada 4 s; si hay punto de espera o paradas pendientes, cada 30 s.
+        if (!t.status.final && (t.live.stopsRemaining !== null || t.waitingAt)) {
           this.timer = setTimeout(() => this.load(id), t.live.enabled ? REFRESH_MS : 30_000);
         }
       },
