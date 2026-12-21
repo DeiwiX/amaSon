@@ -658,6 +658,8 @@ pub struct FiltroListado<'a> {
     /// `None`: sin límite por departamento. `Some`: solo usuarios con un rol vigente en alguno.
     pub departamentos: Option<&'a [String]>,
     pub estado: Option<&'a str>,
+    /// Código de rol que el usuario debe tener vigente.
+    pub rol: Option<&'a str>,
     /// Texto que debe aparecer en el nombre o en el correo.
     pub buscar: Option<&'a str>,
     pub limite: u32,
@@ -679,6 +681,17 @@ fn condiciones_listado(consulta: &mut QueryBuilder<sqlx::MySql>, filtro: &Filtro
     consulta.push(" WHERE 1 = 1");
     if let Some(estado) = filtro.estado {
         consulta.push(" AND u.estado = ").push_bind(estado);
+    }
+    if let Some(rol) = filtro.rol {
+        consulta
+            .push(
+                " AND EXISTS (SELECT 1 FROM ident_usuario_rol ur \
+                 JOIN ident_rol r ON r.id = ur.rol_id \
+                 WHERE ur.usuario_id = u.id AND ur.desde <= UTC_DATE() \
+                   AND (ur.hasta IS NULL OR ur.hasta >= UTC_DATE()) AND r.codigo = ",
+            )
+            .push_bind(rol)
+            .push(")");
     }
     if let Some(texto) = filtro.buscar {
         // Los comodines del usuario se buscan como texto literal.
