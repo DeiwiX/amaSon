@@ -335,6 +335,22 @@ del simulado, no solo sus datos.
   de 1, seguimiento 4 de 12) y las nuevas pasan con 0, 60 y 500 ms; con 60 ms en todo el simulado
   pasan las 415 pruebas.
 
+**Vuelta de revisión de toda la batería (21 dic 2026).** Con los arreglos anteriores, las 415
+pruebas pasan también:
+
+- **En orden aleatorio**, con 5 semillas distintas (configuración de Vitest con
+  `sequence.shuffle`; la opción `--runner-args=--sequence.shuffle` no cambiaba el orden, se
+  comprobó con dos semillas).
+- **En 5 zonas horarias:** UTC, Los Ángeles (UTC−8), Kiritimati (UTC+14), Pago Pago (UTC−11) y
+  Madrid. En Git Bash la variable `TZ` no llega a Node, así que se fijó dentro del proceso y cada
+  ejecución comprobaba su desfase (con un desfase equivocado la ejecución falla).
+- **Cada fichero por separado:** los 67 ficheros de pruebas pasan solos y suman las 415, así que
+  ninguna prueba depende de lo que deja otra.
+
+Además, ninguna prueba está desactivada (`skip`, `only`, `todo`) ni se queda sin comprobaciones
+(`expect`), y la matriz de permisos generada está al día (`npm run permisos`, como en la CI). No se
+ha probado con Node 22, el de la CI: en local hay Node 24.
+
 Las pruebas se han comprobado estropeando a propósito el código que prueban: las 12 de «Servidor»
 detectan las 9 averías probadas, las 3 del aviso detectan las 4, la nueva de N02 detecta que el 401
 no cierre la sesión, y `comprobar:sin-simulado` sale con error si el simulado, o una sola de sus
