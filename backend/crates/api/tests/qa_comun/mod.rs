@@ -571,7 +571,9 @@ pub async fn enviar(app: &Router, peticion: Request<Body>) -> Respuesta {
     let r = app.clone().oneshot(peticion).await.expect("respuesta");
     let status = r.status();
     let cabeceras = r.headers().clone();
-    let bytes = to_bytes(r.into_body(), 1 << 20).await.expect("cuerpo");
+    // 16 MiB: la exportación de la auditoría (CSV o PDF) de una BD de pruebas que se reutiliza
+    // entre ejecuciones pasa con facilidad de 1 MiB.
+    let bytes = to_bytes(r.into_body(), 1 << 24).await.expect("cuerpo");
     let cuerpo = if bytes.is_empty() {
         Value::Null
     } else {

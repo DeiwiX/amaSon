@@ -24,7 +24,7 @@ MariaDB 10.11, InnoDB, utf8mb4_unicode_ci; nombres ASCII en español con prefijo
 | compras | catalogo, terceros, almacen, pedidos, docs, ident |
 | puntos | terceros, ident |
 | envios | pedidos, terceros, puntos, almacen, ident, notif |
-| flota | rrhh, terceros, docs, ident |
+| flota | rrhh, terceros, docs, ident, puntos |
 | reparto | flota, envios, puntos, terceros, rrhh, notif, docs, ident |
 | facturacion | pedidos, envios, terceros, catalogo, docs, ident |
 
@@ -37,6 +37,18 @@ python3 generar.py ../sql          # SQL por módulo
 sudo mariadb amason_test --force < prueba_datos.sql   # prueba de humo: 7 rechazos esperados
 python3 doc.py && node render.js svg && node render.js pdf ../amaSon_modelo_datos_vX.pdf X   # PDF (npm i @viz-js/viz playwright)
 ```
+
+## Cambios del 21 dic 2026: núcleo logístico de la hoja del cliente (ADR-0027)
+
+Diagrama E-R: [`er/hoja-logistica.svg`](er/hoja-logistica.svg) (fuente `er/hoja-logistica.dot`, generada con `python3 fuente/er_hoja.py ../er/hoja-logistica.dot` y dibujada con `@viz-js/viz`).
+
+- `flota_base` (nueva): bases con código único (`MLG` sembrada).
+- `flota_vehiculo`: `base` es ahora clave ajena a `flota_base.codigo`, gana `ruta_fija_id` y el tipo se restringe también con `CHECK (tipo IN ('furgoneta','monovolumen'))`.
+- `flota_ruta_fija` (nueva): ruta fija con código único y su base. `flota_ruta_fija_punto` (nueva): puntos de cada ruta, en orden; N:M con `puntos_punto`. `flota` depende ahora de `puntos`.
+- `reparto_servicio` (nueva): clave primaria (`punto_id`, `codigo`), numeración independiente por punto; un disparador da el siguiente código si se inserta con 0.
+- `puntos_punto`: `contador_servicios`, `contador_entregados` y `contador_recogidos`, que solo escriben disparadores. Los de servicios están aquí (`15_reparto.sql`); los de entregados y recogidos van sobre `envios_orden_evento` y `envios_entrega_punto`, que solo crean las migraciones del backend (`envios/migraciones/20261221180200_…`), igual que `envios_orden.punto_origen_id` y su `CHECK` de origen distinto del destino.
+- `motor.py` admite `fk=tabla.columna` para claves ajenas a una columna única.
+- `esquema_completo.sql` se ha rehecho uniendo los ficheros por módulo: le faltaban `docs_privilegio` y la zona `facturas` de `03_docs.sql`.
 
 ## Cambios del 16 dic 2026: reparto automático y simulador (ADR-0023)
 

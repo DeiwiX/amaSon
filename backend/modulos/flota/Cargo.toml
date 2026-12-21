@@ -14,6 +14,7 @@ docs.workspace = true
 terceros.workspace = true
 rrhh.workspace = true
 notif.workspace = true
+puntos.workspace = true
 sqlx.workspace = true
 chrono.workspace = true
 serde_json.workspace = true

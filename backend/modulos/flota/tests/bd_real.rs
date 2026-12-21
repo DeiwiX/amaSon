@@ -32,6 +32,9 @@ async fn migra_y_siembra_permisos_y_concesiones() {
         .expect("dependencia");
     registro.registrar(notif::ModuloNotif).expect("dependencia");
     registro.registrar(rrhh::ModuloRrhh).expect("dependencia");
+    registro
+        .registrar(puntos::ModuloPuntos)
+        .expect("dependencia");
     registro.registrar(ModuloFlota).expect("registro");
     let activos = registro
         .resolver(&[
@@ -40,6 +43,7 @@ async fn migra_y_siembra_permisos_y_concesiones() {
             "terceros".to_string(),
             "notif".to_string(),
             rrhh::CODIGO.to_string(),
+            puntos::CODIGO.to_string(),
             flota::CODIGO.to_string(),
         ])
         .expect("resuelve");
@@ -57,7 +61,10 @@ async fn migra_y_siembra_permisos_y_concesiones() {
     .expect("tablas");
     let esperadas: BTreeSet<String> = [
         "flota_asignacion",
+        "flota_base",
         "flota_mantenimiento",
+        "flota_ruta_fija",
+        "flota_ruta_fija_punto",
         "flota_taller",
         "flota_vehiculo",
     ]

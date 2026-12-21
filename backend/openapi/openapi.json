@@ -31299,7 +31299,7 @@
       },
       "ContadoresPuntoApi": {
         "type": "object",
-        "description": "Contadores de la ficha del punto (hoja del cliente, 21 dic 2026; RF-64).",
+        "description": "Contadores de la ficha del punto (hoja del cliente, 21 dic 2026; RF-64). Son columnas del\npunto que mantienen los disparadores de la base de datos, así que siempre cuadran.",
         "required": [
           "servicios",
           "entregados",
@@ -31309,19 +31309,19 @@
           "entregados": {
             "type": "integer",
             "format": "int64",
-            "description": "Órdenes que el repartidor ya ha dejado en el punto.",
+            "description": "Pedidos con destino en el punto que ya han llegado a él.",
             "minimum": 0
           },
           "recogidos": {
             "type": "integer",
             "format": "int64",
-            "description": "Paquetes que el cliente ya ha recogido en el punto.",
+            "description": "Pedidos recogidos en el punto: por el cliente o, si el punto es su origen, por Logística.",
             "minimum": 0
           },
           "servicios": {
             "type": "integer",
             "format": "int64",
-            "description": "Órdenes de entrega que van al punto, sin las canceladas.",
+            "description": "Servicios hechos en el punto (cada paso de un vehículo para entregar o recoger).",
             "minimum": 0
           }
         }
@@ -41116,7 +41116,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/ContadoresPuntoApi",
-                "description": "Servicios, entregados y recogidos del punto (solo con el módulo de envíos activo)."
+                "description": "Servicios, entregados y recogidos del punto. Siempre viene; es opcional en el contrato\npara no romper a quien lo leía antes de los disparadores."
               },
               {
                 "type": "null"

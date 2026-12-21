@@ -21,7 +21,7 @@ export const TEXTOS_RUTAS = {
   'rutas.sin_coordenadas': 'Su código postal no tiene coordenadas (dalo de alta):',
   'rutas.repartidor': 'Repartidor',
   'rutas.vehiculo': 'Furgoneta',
-  'rutas.servicio': 'Servicio',
+  'rutas.servicio': 'Viaje',
   'rutas.progreso': 'Hechas',
   'rutas.distancia': 'Distancia',
   'rutas.duracion': 'Duración',

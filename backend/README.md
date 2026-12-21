@@ -272,7 +272,9 @@ con turnos partidos (PI-41 a PI-47); logística lo consulta, lo modifica, lo act
 le vincula la cuenta del comercio; administración lo da de baja, lo reactiva o lo elimina (PI-98).
 El comercio ve su punto en `GET /api/v1/puntos/mi-punto` (P-14) y cualquiera puede consultar los
 puntos disponibles en la ruta pública `GET /api/v1/puntos/disponibles` (RF-63, **[PROPUESTA]**).
-Los paquetes del punto (RF-64) los lleva `envios` (ver más abajo). `puntos::interfaz` da a otros
+Los paquetes del punto (RF-64) los lleva `envios` (ver más abajo). La ficha trae los contadores del
+punto (servicios, entregados y recogidos), que son columnas de `puntos_punto` que solo escriben
+disparadores de `envios` y `reparto` (ADR-0027). `puntos::interfaz` da a otros
 módulos el punto por código, por id o por la cuenta del comercio. Se activa con
 `AMASON_MODULOS=ident,docs,terceros,puntos`.
 
@@ -491,8 +493,11 @@ fechas de revisión e ITV y, cuando faltan `flota.dias_aviso_mantenimiento` día
 una sola vez por fecha a quien tiene `flota.mantenimientos_gestionar` en Logística
 (`flota.revision_proxima`, `flota.itv_proxima`; decisión del Product Owner del 16 dic 2026). Los
 listados con un ámbito que no llega a Logística salen vacíos. `flota::interfaz` da a `reparto` el
-vehículo de un empleado y las furgonetas con repartidor de un día. Se activa con
-`AMASON_MODULOS=ident,docs,notif,terceros,rrhh,flota`.
+vehículo de un empleado y las furgonetas con repartidor de un día. Desde la hoja del cliente
+(21 dic 2026, ADR-0027) cada vehículo es de una base (`flota_base`, código único; la del vehículo
+tiene que existir y estar de alta) y puede cubrir una ruta fija (`flota_ruta_fija`, con sus puntos
+de entrega en `flota_ruta_fija_punto`), así que `flota` depende de `puntos`. Se activa con
+`AMASON_MODULOS=ident,docs,notif,terceros,rrhh,puntos,flota`.
 
 El módulo `reparto` (RF-37, RF-38, RF-44, RF-47, RF-49, RN-01, RN-15, PI-28, PI-29, PI-31, PI-49,
 PI-50; ADR-0023) lleva zonas y rutas en `/api/v1/reparto`. **Zonas** (`/zonas`): grupos de códigos

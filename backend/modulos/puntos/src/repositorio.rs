@@ -67,12 +67,16 @@ pub struct FilaPunto {
     pub fecha_alta: NaiveDate,
     pub fecha_baja: Option<NaiveDate>,
     pub motivo_baja: Option<String>,
+    pub contador_servicios: u32,
+    pub contador_entregados: u32,
+    pub contador_recogidos: u32,
 }
 
 const SELECT_PUNTO: &str = "SELECT id, codigo, nombre_comercio, documento_fiscal, \
      persona_contacto, email, telefono, direccion_id, solicitud_id, usuario_id, capacidad_maxima, \
      dias_custodia, comision_cent, moneda, activo, CAST(estado AS CHAR) AS estado, fecha_alta, \
-     fecha_baja, motivo_baja FROM puntos_punto";
+     fecha_baja, motivo_baja, contador_servicios, contador_entregados, contador_recogidos \
+     FROM puntos_punto";
 
 /// Un punto por su identificador. Con `bloquear`, la fila queda bloqueada hasta el final de la
 /// transacción.

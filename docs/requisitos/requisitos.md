@@ -175,7 +175,7 @@ Inventario funcional único, organizado por módulos. Se conserva el identificad
 | **RF-39**  | Consultar la efectividad de las entregas realizadas.                                                                                                                        |
 | **RF-40**  | Realizar seguimiento de vehículos durante el reparto: inicialmente simulado (RF-48); seguimiento real en una fase posterior por acordar.                                    |
 | **RF-41**  | Detectar desviaciones de ruta y alertar al personal responsable con parámetros configurables, evitando avisos repetitivos; umbral de distancia y paradas por definir.       |
-| **RF-44**  | Generar y optimizar automáticamente rutas de reparto y organizar los paquetes por ruta para evitar desplazamientos innecesarios. Cada servicio (ruta) se numera de forma correlativa por base y tipo de vehículo, p. ej. `MLG-F-000001` (hoja del cliente, 21 dic 2026; PI-24). |
+| **RF-44**  | Generar y optimizar automáticamente rutas de reparto y organizar los paquetes por ruta para evitar desplazamientos innecesarios. Cada viaje del día se numera de forma correlativa por base y tipo de vehículo, p. ej. `MLG-F-000001`. Cada camión cubre una **ruta fija** (código único, de una base) que pasa por varios puntos de entrega, y un punto puede estar en varias rutas. Cada paso de un vehículo por un punto es un **servicio**, numerado de forma independiente en cada punto: clave (punto, código) (hoja del cliente, 21 dic 2026; PI-24). |
 | **RF-47**  | Incorporar recogidas de devoluciones a las rutas de reparto cuando coincidan.                                                                                               |
 | **RF-48**  | Simular los desplazamientos de los vehículos para demostrar el funcionamiento del seguimiento.                                                                              |
 | **RF-132** | Permitir a administración añadir y modificar paradas asignadas, comprobar su coherencia, advertir si están fuera de ruta sin impedir el cambio y notificarlo al repartidor. |
@@ -196,11 +196,11 @@ Inventario funcional único, organizado por módulos. Se conserva el identificad
 
 | **ID**    | **Requisito funcional**                                                              |
 |-----------|--------------------------------------------------------------------------------------|
-| **RF-58** | Gestionar puntos físicos de recogida: dar de alta, activar y desactivar. La ficha del punto enseña sus contadores: servicios (envíos dirigidos al punto, sin los cancelados), entregados en el punto y recogidos por el cliente (hoja del cliente, 21 dic 2026). |
+| **RF-58** | Gestionar puntos físicos de recogida: dar de alta, activar y desactivar. La ficha del punto enseña sus contadores: servicios hechos en el punto, pedidos entregados en él y pedidos recogidos en él (por el cliente o, si el punto es el origen del pedido, por Logística). Los mantiene al día la propia base de datos con disparadores, así que siempre cuadran (hoja del cliente, 21 dic 2026). |
 | **RF-61** | Permitir a los comercios solicitar convertirse en puntos de recogida.                |
 | **RF-17** | Permitir al administrador aprobar solicitudes y dar de alta comercios colaboradores. |
 | **RF-63** | Permitir a los clientes consultar los puntos de recogida disponibles.                |
-| **RF-64** | Permitir enviar y recibir paquetes mediante puntos físicos de recogida.              |
+| **RF-64** | Permitir enviar y recibir paquetes mediante puntos físicos de recogida. Cada pedido de Logística (orden de envío) puede tener un punto de origen, donde se deja la mercancía, y un punto de destino, donde se entrega; no pueden ser el mismo (hoja del cliente, 21 dic 2026). |
 
 ### 4.11. Portal, devoluciones y cancelaciones
 
@@ -406,7 +406,7 @@ Registro único de investigación: Resuelto = respuesta suficiente para esta fas
 
 | **ID**    | **Cuestión pendiente**                                                                                                                    | **Estado** |
 |-----------|-------------------------------------------------------------------------------------------------------------------------------------------|------------|
-| **PI-24** | ¿Cuántos vehículos tienen y de qué tipos? — 10 furgonetas. **Ampliado (hoja del cliente, 21 dic 2026, regla del enunciado; decisión del Product Owner por tarjeta):** la flota admite **furgonetas y monovolúmenes**; cada vehículo tiene una **base** (el centro o un punto, por defecto MLG) y cada servicio de reparto recibe un número correlativo por base y tipo de vehículo, p. ej. `MLG-F-000001` (RF-44). | Resuelto   |
+| **PI-24** | ¿Cuántos vehículos tienen y de qué tipos? — 10 furgonetas. **Ampliado (hoja del cliente, 21 dic 2026, regla del enunciado; decisión del Product Owner por tarjeta):** la flota admite **furgonetas y monovolúmenes**; cada vehículo tiene una **base** (el centro o un punto, por defecto MLG) y cada viaje del día recibe un número correlativo por base y tipo de vehículo, p. ej. `MLG-F-000001` (RF-44). **Ampliado otra vez (21 dic 2026, tarde, a petición del Product Owner):** las bases son una entidad con código único; cada camión es de **una base** y cubre **una ruta fija**; las rutas fijas pasan por varios puntos de entrega (N:M); los **servicios** se numeran por punto con clave (punto, código), lo que sustituye a numerar los servicios por base y tipo (que queda como número del viaje del día). | Resuelto   |
 | **PI-25** | ¿Cuál es la capacidad de carga de cada vehículo? **Respuesta (11 dic 2026; prototipo, pestaña PI):** 500kg | Resuelto |
 | **PI-26** | ¿Qué información se debe registrar de cada vehículo? **Respuesta (11 dic 2026; prototipo, pestaña PI):** estado, matricula, conductor asignado, localizacion, taller asignado, kms realizados | Resuelto |
 | **PI-27** | ¿Cuántos repartidores existen? **Respuesta (11 dic 2026; prototipo, pestaña PI):** 15 | Resuelto |

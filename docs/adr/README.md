@@ -36,5 +36,6 @@ respondidas por el responsable del proyecto, y plan técnico del backend v0.1. L
 | [0024](0024-privilegios-por-carpeta.md) | Privilegios por carpeta en la gestión documental, para usuarios y roles (sustituye P-16) | Aceptado |
 | [0025](0025-avisos-por-correo-a-clientes.md) | Avisos por correo real a los clientes dados de alta: confirmación con factura y momentos clave del envío | Aceptado |
 | [0026](0026-web-servida-por-el-servidor.md) | El servidor sirve la web en `http://<servidor>:8080` y la publica junto al instalador de escritorio | Aceptado, provisional (PI-72) |
+| [0027](0027-modelo-logistico-de-la-hoja.md) | Bases, rutas fijas, servicios por punto y contadores de los puntos con disparadores (hoja del cliente) | Aceptado |
 
 Pendientes de redactar cuando se aborden: sincronización sin conexión.

@@ -184,6 +184,19 @@ pub async fn vehiculo_por_id(
         .await?)
 }
 
+/// Estado de la base con ese código (`alta` o `baja`), o `None` si no existe.
+pub async fn estado_base(
+    conexion: &mut MySqlConnection,
+    codigo: &str,
+) -> Resultado<Option<String>> {
+    Ok(sqlx::query_scalar::<_, String>(
+        "SELECT CAST(estado AS CHAR) FROM flota_base WHERE codigo = ?",
+    )
+    .bind(codigo)
+    .fetch_optional(conexion)
+    .await?)
+}
+
 /// Indica si otra fila ya usa esa matrícula.
 pub async fn matricula_usada(
     conexion: &mut MySqlConnection,

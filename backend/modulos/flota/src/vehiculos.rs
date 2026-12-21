@@ -203,6 +203,16 @@ pub(crate) fn vehiculo(f: FilaVehiculo, conductores: &HashMap<u64, Conductor>) -
 }
 
 /// Comprueba que el taller existe y está de alta.
+/// La base tiene que existir y estar de alta: el vehículo la apunta con una clave ajena
+/// (hoja del cliente, 21 dic 2026; PI-24, PI-34).
+pub(crate) async fn comprobar_base(conexion: &mut MySqlConnection, codigo: &str) -> Resultado<()> {
+    match repo::estado_base(conexion, codigo).await? {
+        Some(e) if e == Estado::Alta.como_texto() => Ok(()),
+        Some(_) => Err(ErrorNucleo::validacion("base", "la base está de baja")),
+        None => Err(ErrorNucleo::validacion("base", "no existe esa base")),
+    }
+}
+
 pub(crate) async fn comprobar_taller(conexion: &mut MySqlConnection, id: u64) -> Resultado<()> {
     match repo::taller_por_id(conexion, id, false).await? {
         Some(t) if t.estado == Estado::Alta.como_texto() => Ok(()),
@@ -350,6 +360,7 @@ impl ServicioFlota {
         let caracteristicas = dominio::caracteristicas(&datos.caracteristicas)?;
         let tipo = dominio::tipo_vehiculo(datos.tipo.unwrap_or("furgoneta"))?;
         let base = dominio::base(datos.base.unwrap_or(dominio::BASE_DEFECTO))?;
+        comprobar_base(&mut tx, &base).await?;
         if let Some(t) = datos.taller_id {
             comprobar_taller(&mut tx, t).await?;
         }
@@ -448,7 +459,13 @@ impl ServicioFlota {
             None => fila.tipo.clone(),
         };
         let base = match cambios.base {
-            Some(b) => dominio::base(b)?,
+            Some(b) => {
+                let base = dominio::base(b)?;
+                if base != fila.base {
+                    comprobar_base(&mut tx, &base).await?;
+                }
+                base
+            }
             None => fila.base.clone(),
         };
         let situacion = match cambios.situacion {

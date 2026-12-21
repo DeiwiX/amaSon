@@ -199,8 +199,11 @@ async fn flota_por_http() {
         .expect("terceros");
     registro.registrar(notif::ModuloNotif).expect("notif");
     registro.registrar(rrhh::ModuloRrhh).expect("rrhh");
+    registro.registrar(puntos::ModuloPuntos).expect("puntos");
     registro.registrar(flota::ModuloFlota).expect("flota");
-    let codigos = ["ident", "docs", "terceros", "notif", "rrhh", "flota"];
+    let codigos = [
+        "ident", "docs", "terceros", "notif", "rrhh", "puntos", "flota",
+    ];
     let activos = registro
         .resolver(&codigos.map(str::to_string))
         .expect("resuelve");
