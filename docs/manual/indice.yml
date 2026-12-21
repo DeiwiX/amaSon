@@ -61,6 +61,7 @@ capitulos:
       - { id: logistica.ordenes-de-envio, fichero: ordenes-de-envio.md, titulo: "Gestionar las órdenes de envío del Marketplace", estado: provisional }
       - { id: logistica.articulos-del-vendedor, fichero: articulos-del-vendedor.md, titulo: "Marcar qué artículos tiene el vendedor", estado: provisional }
       - { id: logistica.trafico, fichero: trafico.md, titulo: "Encender y apagar el simulador del reparto", estado: borrador }
+      - { id: logistica.rutas, fichero: rutas.md, titulo: "Planificar y seguir las rutas de reparto", estado: borrador }
   - id: rrhh
     titulo: Recursos humanos
     carpeta: 11-rrhh

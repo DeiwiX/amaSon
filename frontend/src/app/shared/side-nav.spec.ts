@@ -51,7 +51,7 @@ describe('SideNav por rol', () => {
     const { items, role } = await menuFor('sergio.pardo@amason.es');
     expect(role).toBe('Repartidor · Logística');
     // «Mi reparto» y «Escanear bultos» salen con el módulo reparto (simulado), «Mi ficha» con rrhh
-    // y «Mi vehículo» con flota; la gestión de la flota no es suya. «Rutas» no sale: aún no tiene pantalla.
+    // y «Mi vehículo» con flota; la gestión de la flota no es suya. «Rutas» no sale: es de Logística (reparto.rutas_ver).
     expect(items).toEqual(['Mi panel', 'Mi reparto', 'Correo', 'Mi ficha', 'Mi vehículo', 'Escanear bultos']);
   });
 

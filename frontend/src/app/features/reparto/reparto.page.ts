@@ -145,7 +145,7 @@ export class RepartoPage {
   protected load(quiet = false): void {
     this.api.route().subscribe({
       next: (r) => { this.route.set(r.route); this.loadError.set(null); },
-      error: (e) => { if (!quiet) this.loadError.set(toApiError(e).title); },
+      error: (e) => { if (!quiet) { const err = toApiError(e); this.loadError.set(err.detail ? `${err.title}: ${err.detail}` : err.title); } },
     });
   }
 

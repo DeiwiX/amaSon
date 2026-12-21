@@ -214,6 +214,14 @@ export const routes: Routes = [
     loadComponent: () => import('./features/facturacion/facturacion.page').then((m) => m.FacturacionPage),
   },
   {
+    // Rutas (ADR-0023, RN-25): rutas del día, planificación, inicio/cierre y envíos pendientes de ruta.
+    path: 'rutas',
+    title: 'Rutas · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'reparto.rutas_ver' },
+    loadComponent: () => import('./features/rutas/rutas.page').then((m) => m.RutasPage),
+  },
+  {
     // Tráfico (PI-34, ADR-0023; QA-41): encender y apagar el simulador del reparto.
     path: 'trafico',
     title: 'Tráfico · amaSón',

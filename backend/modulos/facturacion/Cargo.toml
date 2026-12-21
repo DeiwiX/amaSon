@@ -18,6 +18,8 @@ almacen.workspace = true
 sqlx.workspace = true
 chrono.workspace = true
 serde_json.workspace = true
+# Archivo de facturas en la gestión documental (RF-102, RF-149).
+docs.workspace = true
 
 [lints]
 workspace = true
@@ -26,5 +28,4 @@ workspace = true
 notif.workspace = true
 puntos.workspace = true
 tokio.workspace = true
-docs.workspace = true
 envios.workspace = true

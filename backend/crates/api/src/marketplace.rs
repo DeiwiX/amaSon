@@ -637,7 +637,9 @@ pub async fn recibir_aviso_logistica(
     let texto = std::str::from_utf8(&cuerpo)
         .map_err(|_| ErrorApi(ErrorNucleo::validacion("aviso", "no es texto UTF-8")))?;
     let aviso = AvisoLogistica::desde_json(texto)?;
-    let atendido = servicio(&estado).recibir_aviso_logistica(&aviso).await?;
+    let atendido = servicio(&estado)
+        .recibir_aviso_logistica(&aviso, &crate::docs::almacen())
+        .await?;
     // Ya confirmado: el aviso llega al comprador al momento por `/api/v1/eventos` (RNF-12).
     notif::interfaz::anunciar(&estado.eventos, &atendido.avisados);
     Ok(Json(AvisoAtendidoApi {

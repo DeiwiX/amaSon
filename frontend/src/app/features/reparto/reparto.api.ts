@@ -5,6 +5,7 @@ import { map } from 'rxjs/operators';
 import { API_CONFIG, apiUrl } from '../../core/api/api-config';
 import { AuthService } from '../../core/auth/auth.service';
 import { DocType, Relation } from '../../shared/documento';
+import { hoyLocal } from '../rutas/rutas.api';
 import { MiRuta, PeticionLectura, RespuestaLectura } from './reparto.models';
 
 export { docError } from '../../shared/documento';
@@ -100,7 +101,7 @@ export function desdeRutaApi(r: RutaApi): DeliveryRoute {
 }
 
 /** La ruta que toca: la que está en curso; si no, la de hoy; si no, la planificada más próxima. */
-export function rutaDelDia(rutas: RutaApi[], hoy = new Date().toISOString().slice(0, 10)): RutaApi | null {
+export function rutaDelDia(rutas: RutaApi[], hoy = hoyLocal()): RutaApi | null {
   const vivas = rutas.filter((r) => r.estado !== 'cancelada');
   return vivas.find((r) => r.estado === 'en_curso')
     ?? vivas.find((r) => r.fecha === hoy)
