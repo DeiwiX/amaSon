@@ -290,16 +290,26 @@ Sin defectos. Casos T-FE-N01 a T-FE-N09 (21 dic 2026):
 | T-FE-N03 · `toApiError` en castellano | Pasa | `core/api/api-error.spec.ts` (5) |
 | T-FE-N04 · aviso de actualización del escritorio | Pasa (3 nuevas) | `shared/aviso-actualizacion.spec.ts`; la lógica, en `core/api/actualizacion.spec.ts` |
 | T-FE-N05 · pantalla «Servidor» | Pasa (11 nuevas) | `features/auth/servidor.page.spec.ts` |
-| T-FE-N06 · el simulado trabaja sobre una copia en cada prueba | **Corregido** en esta PR (2 nuevas) | `core/mock/mock-aislamiento.spec.ts` |
+| T-FE-N06 · el simulado trabaja sobre una copia en cada prueba | **Corregido** en esta PR (4 nuevas) | `core/mock/mock-aislamiento.spec.ts` |
 | T-FE-N07 · menú: solo módulos activos y permitidos | Pasa | `shared/side-nav.spec.ts` (5) |
-| T-FE-N08 · `matriz-permisos.ts` al día con el CSV | Pasa | `npm run permisos` no cambia nada (la CI lo comprueba) |
+| T-FE-N08 · `matriz-permisos.ts` al día con el CSV | Pasa | `npm run permisos` no cambia nada (comprobado en local; el paso de la CI que lo hace está parado con GitHub Actions) |
 | T-FE-N09 · el simulado no entra en producción, conectado ni `servidor` | Pasa | `npm run comprobar:sin-simulado` (la compilación de demostración sí lo lleva, como control) |
 
-T-FE-N06 era la observación de §5.1: `mock-aislamiento.spec.ts` ensucia un simulado entero y
-comprueba que uno nuevo, o el mismo tras `reset()`, no ve nada. Encontró cuatro sitios que
-compartían objetos con los datos de partida: los roles de las cuentas (`mock-ident.ts`), el precio
-de las líneas de pedido (`mock-pedidos.ts`), los valores de la auditoría sembrada
-(`mock-auditoria.ts`) y los pasos del recorrido de las órdenes (`mock-envios.ts`). Ahora se copian.
+T-FE-N06 era la observación de §5.1. `mock-aislamiento.spec.ts`, con el reloj parado, cambia todo lo
+que alcanza de un simulado (textos, números, sí/no, listas y mapas) y compara dato a dato un
+simulado nuevo, y el mismo tras `reset()`, con uno recién creado. Dos casos de control comprueban
+que la comparación funciona (dos simulados nuevos son iguales; sin `reset()` se ven los cambios).
+Encontró cuatro sitios que compartían objetos con los datos de partida: los roles de las cuentas
+(`mock-ident.ts`), el precio de las líneas de pedido (`mock-pedidos.ts`), los valores de la
+auditoría sembrada (`mock-auditoria.ts`) y los pasos del recorrido de las órdenes
+(`mock-envios.ts`). Ahora se copian; quitando cualquiera de los cuatro arreglos, la prueba falla.
+No compara `latencyMs` (configuración que fija cada prueba) ni `reparto.seq` (§5.4). Tampoco alcanza
+`vanState` (`mock-backend.ts`), estado de módulo de la furgoneta que solo cambia con una clave de
+TomTom, que las pruebas no tienen.
+
+Las pruebas nuevas se han comprobado estropeando a propósito el código que prueban: las 11 de
+«Servidor» detectan las 7 averías probadas, las 3 del aviso detectan las 4, y
+`comprobar:sin-simulado` sale con error si el simulado entra en producción.
 
 **Cómo reproducirlos:**
 - **Backend:** con `AMASON_BD_URL_PRUEBAS` definida, desde `backend/`, ejecuta
@@ -391,6 +401,10 @@ como regresión.
 - **La pantalla «Servidor» y el aviso de actualización llevan sus textos en el código.** Están
   marcados [PROVISIONAL · RF-139] (claves `servidor.*` y `actualizacion.*`); se ven antes de
   conectar con el servidor, así que no pueden depender solo de `/contenidos`.
+- **`reset()` del simulado de reparto no vuelve a poner a 0 su contador (`reparto.seq`).** Los
+  códigos de las autorizaciones siguen creciendo tras `reset()`; no hace que una prueba vea datos
+  de otra (TestBed crea un simulado nuevo en cada una). Se deja al responsable del simulado de
+  reparto (Kenneth).
 - **«la papelera deja recuperar…» (`features/docs/docs.page.spec.ts`) falla ya en `main`, también
   ejecutada sola.** Es el fallo anterior conocido; se revisa con el módulo de documentos (T-FE-P05).
 

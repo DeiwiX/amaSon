@@ -170,7 +170,7 @@ describe('ServidorPage (T-FE-N05)', () => {
     expect(servidor.descubrir).toHaveBeenCalled();
   });
 
-  it('RNF-01 (R9): los campos tienen su etiqueta y los botones se pueden usar con teclado (T-FE-N05)', () => {
+  it('RNF-01 (R9): cada campo tiene su etiqueta y cada botón, nombre y foco con el teclado (T-FE-N05)', () => {
     propio.estado.set({ incluido: true, directorio: 'C:\\amaSon\\backend', enMarcha: true });
     const { el } = montar();
     for (const input of el.querySelectorAll('input')) {
@@ -179,9 +179,19 @@ describe('ServidorPage (T-FE-N05)', () => {
         input.id,
       ).toBeTruthy();
     }
-    for (const boton of el.querySelectorAll('button')) {
+    const botones = [...el.querySelectorAll<HTMLButtonElement>('button')];
+    expect(botones.length).toBe(4);
+    for (const boton of botones) {
       expect(boton.textContent?.trim()).toBeTruthy();
-      expect(boton.tabIndex).toBeGreaterThanOrEqual(0);
+      expect(boton.disabled, boton.textContent!).toBe(false);
+      // Se llega con el tabulador (un tabindex="-1" lo sacaría del orden) y recibe el foco.
+      expect(boton.tabIndex, boton.textContent!).toBe(0);
+      boton.focus();
+      expect(document.activeElement, boton.textContent!).toBe(boton);
     }
+    // Con Intro en la dirección se envía el formulario: el botón de guardar es el de envío.
+    const enviar = el.querySelector<HTMLButtonElement>('form button[type="submit"]');
+    expect(enviar?.textContent).toContain('Usar esta dirección');
+    expect(el.querySelector('form')!.contains(el.querySelector('#direccion'))).toBe(true);
   });
 });
