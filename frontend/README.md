@@ -19,6 +19,7 @@ npm run start:demo       # servidor real + módulos que aún no existen, simulad
 npm test                 # pruebas (Vitest)
 npm run build            # compilación de producción → dist/amason-frontend
 npm run permisos         # regenera los permisos desde la matriz aprobada
+npm run comprobar:sin-simulado  # QA: el simulado no entra en producción, conectado ni servidor (T-FE-N09)
 ```
 
 | Comando | Entorno (`src/environments/`) | Qué es real y qué es simulado |

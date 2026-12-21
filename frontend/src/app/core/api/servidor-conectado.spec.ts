@@ -181,7 +181,7 @@ describe('servidor de los ejecutables conectados (ADR-0014, ADR-0016)', () => {
 
     afterEach(() => ctrl.verify());
 
-    it('pide sesión de aplicación, guarda el token y lo envía sin cookie', async () => {
+    it('pide sesión de aplicación, guarda el token y lo envía sin cookie (T-FE-N02)', async () => {
       const auth = TestBed.inject(AuthService);
       const done = firstValueFrom(
         auth.login({ email: 'ana@amason.es', password: 'una-clave-larga' }),

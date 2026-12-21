@@ -277,7 +277,29 @@ Sin defectos.
 
 ### 4.6 Bloque de Juanjo (frontend)
 
-Pendiente: el plan de pruebas de su bloque aún no se ha ejecutado.
+Catálogo: `pruebas/modulos/frontend.md` (PR 135). Cada módulo va en su rama `feature/HU-qa-fe-<módulo>`.
+
+#### Núcleo
+
+Sin defectos. Casos T-FE-N01 a T-FE-N09 (21 dic 2026):
+
+| Caso | Resultado | Prueba |
+|---|---|---|
+| T-FE-N01 · guarda: sin sesión al acceso y vuelta a la página pedida | Pasa | `core/auth/auth.guard.spec.ts` (3), `features/auth/login.page.spec.ts` («returnUrl») |
+| T-FE-N02 · token en las peticiones y cierre de sesión con 401 | Pasa | `core/auth/auth.interceptor.spec.ts` (6), `core/api/servidor-conectado.spec.ts` (token) |
+| T-FE-N03 · `toApiError` en castellano | Pasa | `core/api/api-error.spec.ts` (5) |
+| T-FE-N04 · aviso de actualización del escritorio | Pasa (3 nuevas) | `shared/aviso-actualizacion.spec.ts`; la lógica, en `core/api/actualizacion.spec.ts` |
+| T-FE-N05 · pantalla «Servidor» | Pasa (11 nuevas) | `features/auth/servidor.page.spec.ts` |
+| T-FE-N06 · el simulado trabaja sobre una copia en cada prueba | **Corregido** en esta PR (2 nuevas) | `core/mock/mock-aislamiento.spec.ts` |
+| T-FE-N07 · menú: solo módulos activos y permitidos | Pasa | `shared/side-nav.spec.ts` (5) |
+| T-FE-N08 · `matriz-permisos.ts` al día con el CSV | Pasa | `npm run permisos` no cambia nada (la CI lo comprueba) |
+| T-FE-N09 · el simulado no entra en producción, conectado ni `servidor` | Pasa | `npm run comprobar:sin-simulado` (la compilación de demostración sí lo lleva, como control) |
+
+T-FE-N06 era la observación de §5.1: `mock-aislamiento.spec.ts` ensucia un simulado entero y
+comprueba que uno nuevo, o el mismo tras `reset()`, no ve nada. Encontró cuatro sitios que
+compartían objetos con los datos de partida: los roles de las cuentas (`mock-ident.ts`), el precio
+de las líneas de pedido (`mock-pedidos.ts`), los valores de la auditoría sembrada
+(`mock-auditoria.ts`) y los pasos del recorrido de las órdenes (`mock-envios.ts`). Ahora se copian.
 
 **Cómo reproducirlos:**
 - **Backend:** con `AMASON_BD_URL_PRUEBAS` definida, desde `backend/`, ejecuta
@@ -317,10 +339,9 @@ como regresión.
   cerrar sesión no falla si ya estaba cerrada.
 - **Protección CSRF.** ADR-0009 pide «protección CSRF». Hoy se apoya en `SameSite=Strict`, cuerpos
   solo JSON y sin CORS, sin token anti-CSRF. Es razonable, pero conviene recogerlo en el ADR.
-- **Los datos del backend simulado se comparten entre pruebas.** `MockBackend` modifica los
-  objetos de `MOCK_USERS`: por ejemplo, cambiar la contraseña quita `mustChangePassword` para el
-  resto de la ejecución. Las pruebas nuevas restauran a mano lo que usan. Conviene que el simulado
-  trabaje sobre una copia.
+- **Resuelta (T-FE-N06, §4.6): los datos del backend simulado se compartían entre pruebas.**
+  `MockBackend` modificaba objetos de los datos de partida (cuentas, líneas de pedido, auditoría y
+  órdenes de envío). Ahora cada simulado, y cada `reset()`, trabaja sobre su copia.
 - **El administrador recibe 409 al dar altas hasta cambiar su contraseña inicial.** Es lo
   esperado (PI-69), pero el mensaje «conflicto: antes de continuar…» se ve sin contexto en una
   herramienta o script.
@@ -362,6 +383,16 @@ como regresión.
 - **Los archivos de RR. HH. no salen en la API de docs.** Los contratos y nóminas se guardan sin
   carpeta y se consultan desde la ficha del empleado, como los adjuntos del correo (T-DOCS-C02,
   T-DOCS-E05).
+
+### 5.4 Bloque de Juanjo
+
+#### Núcleo
+
+- **La pantalla «Servidor» y el aviso de actualización llevan sus textos en el código.** Están
+  marcados [PROVISIONAL · RF-139] (claves `servidor.*` y `actualizacion.*`); se ven antes de
+  conectar con el servidor, así que no pueden depender solo de `/contenidos`.
+- **«la papelera deja recuperar…» (`features/docs/docs.page.spec.ts`) falla ya en `main`, también
+  ejecutada sola.** Es el fallo anterior conocido; se revisa con el módulo de documentos (T-FE-P05).
 
 ## 6. Rendimiento (RNF-03, RNF-04)
 

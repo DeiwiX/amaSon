@@ -112,7 +112,7 @@ describe('LoginPage (QA)', () => {
     expect(alerta()).toContain('espacios al principio o al final');
   });
 
-  it('vuelve a la página que se pedía (returnUrl)', async () => {
+  it('vuelve a la página que se pedía (returnUrl) (T-FE-N01)', async () => {
     const { fixture, escribir, enviar } = montar();
     fixture.componentRef.setInput('returnUrl', '/correo');
     const navegar = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
