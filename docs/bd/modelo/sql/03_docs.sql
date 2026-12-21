@@ -38,13 +38,16 @@ CREATE TABLE IF NOT EXISTS docs_documento (
     eliminado_por                BIGINT UNSIGNED NULL COMMENT 'Quién lo envió a la papelera (RN-18).',
     creado_en                    DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Alta del registro (UTC).',
     creado_por                   BIGINT UNSIGNED NULL COMMENT 'Usuario que lo creó (sin FK: lo audita nucleo_auditoria).',
+    propietario_id               BIGINT UNSIGNED NULL COMMENT 'Propietario: renombra, mueve y borra el documento, además de quien gestiona la carpeta y la administración (hoja del cliente, 21 dic 2026).',
     actualizado_en               DATETIME(3) NULL COMMENT 'Última modificación (UTC).',
     actualizado_por              BIGINT UNSIGNED NULL COMMENT 'Usuario de la última modificación.',
     PRIMARY KEY (id),
     KEY ix_docs_documento_1 (carpeta_id, nombre),
+    KEY ix_docs_documento_propietario (propietario_id),
     CONSTRAINT fk_docs_documento_carpeta_id FOREIGN KEY (carpeta_id) REFERENCES docs_carpeta (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT fk_docs_documento_departamento_id FOREIGN KEY (departamento_id) REFERENCES ident_departamento (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT fk_docs_documento_eliminado_por FOREIGN KEY (eliminado_por) REFERENCES ident_usuario (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT fk_docs_documento_propietario FOREIGN KEY (propietario_id) REFERENCES ident_usuario (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT ck_docs_documento_1 CHECK (estado = 'activo' OR en_papelera_desde IS NOT NULL)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='Ficha del documento; el contenido está en MinIO/S3 (decisión D-08).';
