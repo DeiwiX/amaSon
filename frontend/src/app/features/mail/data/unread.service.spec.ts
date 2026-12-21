@@ -1,3 +1,4 @@
+import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { firstValueFrom } from 'rxjs';
 import { provideApi } from '../../../core/api/provide-api';
@@ -20,7 +21,8 @@ describe('UnreadService', () => {
     await firstValueFrom(auth.login({ email: 'ernesto.cazzo@amason.es', password: MOCK_PASSWORD }));
     const unread = TestBed.inject(UnreadService);
     TestBed.tick();
-    await new Promise((r) => setTimeout(r, 10));
+    // Espera a que llegue la cuenta del servidor (antes, 10 ms fijos que con el simulado lento no bastaban).
+    await TestBed.inject(ApplicationRef).whenStable();
     const n = unread.count();
     expect(n).not.toBeNull();
     expect(unread.arrived()).toBe(0);

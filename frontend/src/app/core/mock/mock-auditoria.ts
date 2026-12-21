@@ -82,7 +82,7 @@ export class MockAuditoria {
     this.seq = 0;
     const ahora = Date.now();
     this.apuntes = SEMILLAS.map(([autor, horas, modulo, accion, entidad, entidadId, dpto, resultado, despues]) =>
-      this.crear(autor, new Date(ahora - horas * 3600_000).toISOString(), modulo, accion, entidad, entidadId, dpto, resultado, null, despues),
+      this.crear(autor, new Date(ahora - horas * 3600_000).toISOString(), modulo, accion, entidad, entidadId, dpto, resultado, null, despues && structuredClone(despues)),
     );
   }
 

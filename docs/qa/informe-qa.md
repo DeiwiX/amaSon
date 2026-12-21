@@ -277,7 +277,90 @@ Sin defectos.
 
 ### 4.6 Bloque de Juanjo (frontend)
 
-Pendiente: el plan de pruebas de su bloque aún no se ha ejecutado.
+Catálogo: `pruebas/modulos/frontend.md` (PR 135). Cada módulo va en su rama `feature/HU-qa-fe-<módulo>`.
+
+#### Núcleo
+
+Sin defectos. Casos T-FE-N01 a T-FE-N09 (21 dic 2026):
+
+| Caso | Resultado | Prueba |
+|---|---|---|
+| T-FE-N01 · guarda: sin sesión al acceso y vuelta a la página pedida | Pasa | `core/auth/auth.guard.spec.ts` (3), `features/auth/login.page.spec.ts` («returnUrl») |
+| T-FE-N02 · token en las peticiones y cierre de sesión con 401 | Pasa (1 nueva) | `core/auth/auth.interceptor.spec.ts` (4), `core/api/servidor-conectado.spec.ts` (token) |
+| T-FE-N03 · `toApiError` en castellano | Pasa | `core/api/api-error.spec.ts` (5) |
+| T-FE-N04 · aviso de actualización del escritorio | Pasa (3 nuevas) | `shared/aviso-actualizacion.spec.ts`; la lógica, en `core/api/actualizacion.spec.ts` |
+| T-FE-N05 · pantalla «Servidor» | Pasa (12 nuevas) | `features/auth/servidor.page.spec.ts` |
+| T-FE-N06 · el simulado trabaja sobre una copia en cada prueba | **Corregido** en esta PR (5 nuevas) | `core/mock/mock-aislamiento.spec.ts` |
+| T-FE-N07 · menú: solo módulos activos y permitidos | Pasa | `shared/side-nav.spec.ts` (4) |
+| T-FE-N08 · `matriz-permisos.ts` al día con el CSV | Pasa | `npm run permisos` no cambia nada (comprobado en local; el paso de la CI que lo hace está parado con GitHub Actions) |
+| T-FE-N09 · el simulado no entra en producción, conectado ni `servidor` | Pasa | `npm run comprobar:sin-simulado` (la compilación de demostración sí lo lleva, como control) |
+
+T-FE-N02: la prueba que ya había del 401 solo miraba que se fuera al acceso; la nueva abre sesión
+y comprueba además que la sesión se cierra en la aplicación.
+
+T-FE-N06 era la observación de §5.1. `mock-aislamiento.spec.ts`, con el reloj parado, toma una foto
+de referencia de un simulado recién creado antes de que ninguna prueba toque nada; después cambia
+todo lo que alcanza de un simulado (textos, números, sí/no, listas y mapas) y compara dato a dato
+con la referencia un simulado nuevo, el mismo tras `reset()` y el que TestBed da a la prueba
+siguiente. Dos casos de control comprueban que la comparación funciona (dos simulados nuevos son
+iguales; sin `reset()` se ven los cambios). Encontró cuatro sitios que compartían objetos con los
+datos de partida: los roles de las cuentas (`mock-ident.ts`), el precio de las líneas de pedido
+(`mock-pedidos.ts`), los valores de la auditoría sembrada (`mock-auditoria.ts`) y los pasos del
+recorrido de las órdenes (`mock-envios.ts`). Ahora se copian; quitando cualquiera de los cuatro
+arreglos fallan tres de sus cinco pruebas. No compara `latencyMs` (configuración que fija cada
+prueba) ni `reparto.seq` (§5.4). Tampoco alcanza `vanState` (`mock-backend.ts`), estado de módulo
+de la furgoneta que solo cambia con una clave de TomTom, que las pruebas no tienen.
+
+T-FE-N09: `comprobar:sin-simulado` compila cada configuración con mapas de código y mira si alguno
+de los ficheros fuente del paquete es de `src/app/core/mock/`; así detecta también un trozo suelto
+del simulado, no solo sus datos.
+
+**Pruebas que fallaban o fallaban a ratos (21 dic 2026).** Se buscó la causa y se corrigió:
+
+- **«la papelera deja recuperar…» (`features/docs/docs.page.spec.ts`)** fallaba siempre desde el
+  19 dic: el documento de la papelera del simulado tenía fecha fija (12 dic) y el plazo de 7 días
+  (PI-93) venció con el calendario. Ahora entra en la papelera «hace dos días», contados desde hoy
+  (`mock-docs.ts`).
+- **Una factura de compras habría hecho lo mismo el 5 ene 2027:** vencía el 4 ene y dos pruebas
+  (T-COMP-H04) esperan «Pagada en parte». Ahora vence a 14 días de hoy (`mock-compras.ts`, bloque de
+  Pablo). Para encontrar estas fechas, `npm run test:reloj-adelantado` pasa todas las pruebas como si
+  fuera dentro de 400 días (`src/testing/reloj-adelantado.ts`); pasan las 415. Con el reloj
+  adelantado 0, 5 y 10 días no fallaba nada, y con 15, 30, 200 y 1100 caía la de compras.
+- **«si el cliente no firma…» (`features/reparto/escaneo.page.spec.ts`, bloque de Kenneth)** fallaba
+  a ratos: esperaba 30 ms fijos a que contestara el simulado. Ahora espera a que la pantalla termine
+  (`fixture.whenStable()`). La misma espera fija tenían `mail.page.spec.ts`,
+  `mail/data/unread.service.spec.ts` y `tracking.page.spec.ts` (20 y 10 ms); ahora esperan a que
+  la aplicación termine (`ApplicationRef.whenStable()`). Con el simulado tardando 60 ms en cada
+  respuesta, las versiones anteriores fallaban siempre (escaneo 5 de 5, correo 2 de 3, sin leer 1
+  de 1, seguimiento 4 de 12) y las nuevas pasan con 0, 60 y 500 ms; con 60 ms en todo el simulado
+  pasan las 415 pruebas.
+
+**Vuelta de revisión de toda la batería (21 dic 2026).** Con los arreglos anteriores, las 415
+pruebas pasan también:
+
+- **En orden aleatorio**, con 5 semillas distintas (configuración de Vitest con
+  `sequence.shuffle`; la opción `--runner-args=--sequence.shuffle` no cambiaba el orden, se
+  comprobó con dos semillas).
+- **En 5 zonas horarias:** UTC, Los Ángeles (UTC−8), Kiritimati (UTC+14), Pago Pago (UTC−11) y
+  Madrid. En Git Bash la variable `TZ` no llega a Node, así que se fijó dentro del proceso y cada
+  ejecución comprobaba su desfase (con un desfase equivocado la ejecución falla).
+- **Cada fichero por separado:** los 67 ficheros de pruebas pasan solos y suman las 415, así que
+  ninguna prueba depende de lo que deja otra.
+
+Además, ninguna prueba está desactivada (`skip`, `only`, `todo`) ni se queda sin comprobaciones
+(`expect`), y la matriz de permisos generada está al día (`npm run permisos`, como en la CI).
+
+**Con Node 22, el de la CI (21 dic 2026).** En local hay Node 24, así que se repitió todo con
+Node 22.24.0 (portable, oficial de nodejs.org, con su SHA-256 comprobado) sobre una copia limpia del
+commit y `npm ci`, como hace la CI: matriz de permisos al día, las 415 pruebas tres veces seguidas,
+con el reloj adelantado 400 días, en orden aleatorio (3 semillas), en Kiritimati y Pago Pago, y los
+67 ficheros por separado; compilación de producción (385,42 kB, igual que con Node 24), `tsc` sin
+errores y `npm run comprobar:sin-simulado` correcto. No falló nada.
+
+Las pruebas se han comprobado estropeando a propósito el código que prueban: las 12 de «Servidor»
+detectan las 9 averías probadas, las 3 del aviso detectan las 4, la nueva de N02 detecta que el 401
+no cierre la sesión, y `comprobar:sin-simulado` sale con error si el simulado, o una sola de sus
+funciones, entra en producción.
 
 **Cómo reproducirlos:**
 - **Backend:** con `AMASON_BD_URL_PRUEBAS` definida, desde `backend/`, ejecuta
@@ -317,10 +400,9 @@ como regresión.
   cerrar sesión no falla si ya estaba cerrada.
 - **Protección CSRF.** ADR-0009 pide «protección CSRF». Hoy se apoya en `SameSite=Strict`, cuerpos
   solo JSON y sin CORS, sin token anti-CSRF. Es razonable, pero conviene recogerlo en el ADR.
-- **Los datos del backend simulado se comparten entre pruebas.** `MockBackend` modifica los
-  objetos de `MOCK_USERS`: por ejemplo, cambiar la contraseña quita `mustChangePassword` para el
-  resto de la ejecución. Las pruebas nuevas restauran a mano lo que usan. Conviene que el simulado
-  trabaje sobre una copia.
+- **Resuelta (T-FE-N06, §4.6): los datos del backend simulado se compartían entre pruebas.**
+  `MockBackend` modificaba objetos de los datos de partida (cuentas, líneas de pedido, auditoría y
+  órdenes de envío). Ahora cada simulado, y cada `reset()`, trabaja sobre su copia.
 - **El administrador recibe 409 al dar altas hasta cambiar su contraseña inicial.** Es lo
   esperado (PI-69), pero el mensaje «conflicto: antes de continuar…» se ve sin contexto en una
   herramienta o script.
@@ -362,6 +444,22 @@ como regresión.
 - **Los archivos de RR. HH. no salen en la API de docs.** Los contratos y nóminas se guardan sin
   carpeta y se consultan desde la ficha del empleado, como los adjuntos del correo (T-DOCS-C02,
   T-DOCS-E05).
+
+### 5.4 Bloque de Juanjo
+
+#### Núcleo
+
+- **La pantalla «Servidor» y el aviso de actualización llevan sus textos en el código.** Están
+  marcados [PROVISIONAL · RF-139] (claves `servidor.*` y `actualizacion.*`); se ven antes de
+  conectar con el servidor, así que no pueden depender solo de `/contenidos`.
+- **`reset()` del simulado de reparto no vuelve a poner a 0 su contador (`reparto.seq`).** Los
+  códigos de las autorizaciones siguen creciendo tras `reset()`; no hace que una prueba vea datos
+  de otra (TestBed crea un simulado nuevo en cada una). Se deja al responsable del simulado de
+  reparto (Kenneth).
+- **Con el plazo de la papelera cumplido, la pantalla de documentos sigue ofreciendo «Recuperar».**
+  Enseña «Plazo cumplido», pero el botón está y el servidor responde «ha vencido el plazo para
+  restaurar». El mensaje es claro y no se pierde nada; queda para decidir con el módulo de
+  documentos (T-FE-P05) si el botón debe ocultarse.
 
 ## 6. Rendimiento (RNF-03, RNF-04)
 

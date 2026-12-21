@@ -88,7 +88,9 @@ export class MockCompras {
     this.estado(c, 'enviado');
     this.alta('4', '2', null, [{ articulo_id: '4', cantidad: 4 }], '2026-12-16');
     this.facturas = [
-      this.factura('1', '1', 'EF-2026-1187', '1', '2026-12-05', '2027-01-04', a.importes.total.centimos,
+      // Vence dentro de 14 días, contados desde hoy: con una fecha fija (era el 4 ene 2027) pasaba a
+      // «vencida» con el calendario. La 2 sí está vencida a propósito.
+      this.factura('1', '1', 'EF-2026-1187', '1', '2026-12-05', dentroDeDias(14), a.importes.total.centimos,
         [{ porcentaje: 21, base_cent: a.importes.base.centimos, cuota_cent: a.importes.impuesto.centimos }]),
       this.factura('2', '2', 'TP-88301', null, '2026-10-20', '2026-11-19', 36_300, [{ porcentaje: 21, base_cent: 30_000, cuota_cent: 6_300 }]),
     ];
@@ -428,6 +430,11 @@ export class MockCompras {
     const tipos = [...porTipo.entries()].sort((a, b) => b[0] - a[0]).map(([porcentaje, x]) => ({ porcentaje, base: EUR(x.base), cuota: EUR(x.cuota) }));
     return { status: 200, body: { anio, trimestre, tipos, base_cent: tipos.reduce((s, t) => s + t.base.centimos, 0), cuota_cent: tipos.reduce((s, t) => s + t.cuota.centimos, 0) } };
   }
+}
+
+/** Fecha (AAAA-MM-DD) de dentro de `dias` días. */
+function dentroDeDias(dias: number): string {
+  return new Date(Date.now() + dias * 86_400_000).toISOString().slice(0, 10);
 }
 
 function hoy(): string {

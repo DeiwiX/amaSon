@@ -53,7 +53,7 @@ function linea(n: number, articuloId: string, cantidad: number, descuento = 0): 
   const impuesto = Math.round((base * a.porcentaje_impuesto) / 100);
   return {
     linea: n, articulo_id: a.id, articulo_codigo: a.codigo, articulo_nombre: a.nombre, cantidad,
-    precio_unitario: a.precio_venta, descuento_pct: descuento, porcentaje_impuesto: a.porcentaje_impuesto,
+    precio_unitario: { ...a.precio_venta }, descuento_pct: descuento, porcentaje_impuesto: a.porcentaje_impuesto,
     importes: { base: EUR(base), impuesto: EUR(impuesto), total: EUR(base + impuesto) },
   };
 }

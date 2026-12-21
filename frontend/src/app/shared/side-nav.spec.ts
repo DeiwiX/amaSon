@@ -31,14 +31,14 @@ describe('SideNav por rol', () => {
     };
   }
 
-  it('el administrador ve gestión y administración', async () => {
+  it('el administrador ve gestión y administración (T-FE-N07)', async () => {
     const { items, role } = await menuFor('ernesto.cazzo@amason.es');
     expect(role).toBe('Administrador · Administración');
     expect(items).toContain('Usuarios y roles');
     expect(items).toContain('Envíos');
   });
 
-  it('oculta lo que el servidor no tiene activo aunque el rol tenga permiso', async () => {
+  it('oculta lo que el servidor no tiene activo aunque el rol tenga permiso (T-FE-N07)', async () => {
     // El simulado declara activos ident, correo, envíos, reparto, rrhh, flota, facturación, almacén y compras; catálogo aún no.
     const { items } = await menuFor('ernesto.cazzo@amason.es');
     expect(items).not.toContain('Impuestos');
@@ -47,7 +47,7 @@ describe('SideNav por rol', () => {
     expect(items).toContain('Flota');
   });
 
-  it('el repartidor solo ve sus opciones (matriz aprobada)', async () => {
+  it('el repartidor solo ve sus opciones (matriz aprobada) (T-FE-N07)', async () => {
     const { items, role } = await menuFor('sergio.pardo@amason.es');
     expect(role).toBe('Repartidor · Logística');
     // «Mi reparto» y «Escanear bultos» salen con el módulo reparto (simulado), «Mi ficha» con rrhh
@@ -60,7 +60,7 @@ describe('SideNav por rol', () => {
     expect(text).not.toContain('sin permiso');
   });
 
-  it('el superadministrador lo ve todo', async () => {
+  it('el superadministrador lo ve todo (T-FE-N07)', async () => {
     const { items } = await menuFor('irene.vidal@amason.es');
     expect(items).toContain('Configuración');
     expect(items).toContain('Auditoría');

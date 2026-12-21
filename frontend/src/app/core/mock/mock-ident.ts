@@ -34,7 +34,7 @@ const RESERVADOS = ['ident.permisos_gestionar', 'ident.parametros_gestionar'];
 const ROLES_DE_ADMINISTRACION = ['ADMIN', 'JEFE_DEPTO'];
 const CODIGO_ROL = /^[A-Z][A-Z0-9_]{1,39}$/;
 /** Copia de las cuentas tal como empiezan, para que `reset()` deshaga altas, bajas y cambios. */
-const CUENTAS_INICIALES = MOCK_USERS.map((u) => ({ ...u, roles: [...u.roles] }));
+const CUENTAS_INICIALES = MOCK_USERS.map((u) => ({ ...u, roles: u.roles.map((r) => ({ ...r })) }));
 
 /**
  * Gestión de roles y permisos del módulo `ident` en el backend simulado, con las mismas rutas y
@@ -59,7 +59,8 @@ export class MockIdent {
   reset(): void {
     this.seq = 0;
     // Se reutilizan los objetos de MOCK_USERS (otras piezas los consultan), con sus datos iniciales.
-    MOCK_USERS.forEach((u, i) => Object.assign(u, CUENTAS_INICIALES[i], { roles: [...CUENTAS_INICIALES[i].roles] }));
+    // Los roles se copian uno a uno: si no, lo que cambie una prueba lo verían las siguientes (T-FE-N06).
+    MOCK_USERS.forEach((u, i) => Object.assign(u, CUENTAS_INICIALES[i], { roles: CUENTAS_INICIALES[i].roles.map((r) => ({ ...r })) }));
     this.usuarios = [...MOCK_USERS];
     this.passwords.clear();
     this.roles = MOCK_ROLES.map(([codigo, nombre, descripcion]) => ({ codigo, nombre, descripcion, es_sistema: true, estado: 'alta' }));

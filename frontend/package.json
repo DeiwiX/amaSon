@@ -8,6 +8,8 @@
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
     "permisos": "node scripts/permisos-desde-matriz.mjs",
+    "comprobar:sin-simulado": "node scripts/comprobar-sin-simulado.mjs",
+    "test:reloj-adelantado": "ng test --watch=false --setup-files src/testing/reloj-adelantado.ts",
     "start:servidor": "ng serve --configuration servidor",
     "start:demo": "ng serve --configuration demo",
     "build:demo-local": "ng build --configuration demo-local",
