@@ -119,9 +119,17 @@ export interface DocumentoListado {
   recuperable_hasta?: string | null;
   creado_en: string;
   creado_por?: string | null;
+  /** Propietario: renombra, mueve y borra el documento (hoja del cliente, bloque 3). Al principio, quien lo subió. */
+  propietario_id?: string | null;
+  propietario_nombre?: string | null;
   actualizado_en?: string | null;
   /** Nivel de privilegio de quien consulta en la carpeta del documento (RF-149). */
   nivel?: Nivel;
+  /**
+   * Si quien consulta puede renombrar, mover y mandar a la papelera el documento: su propietario,
+   * quien gestiona la carpeta o la administración. Con «escribir» solo se toca lo propio.
+   */
+  puede_tocar?: boolean;
 }
 
 /** Asignación de privilegio en una carpeta: a un usuario o a un rol (RF-149). */
@@ -135,6 +143,18 @@ export interface Privilegio {
   departamento?: string | null;
   nivel: Nivel;
   creado_en: string;
+}
+
+/** Asignación con la ruta legible de su carpeta, para el panel de administración. */
+export interface PrivilegioConRuta extends Privilegio {
+  /** Por ejemplo «LOG / Facturas / 2026». */
+  carpeta_ruta: string;
+}
+
+/** GET /docs/privilegios: lo que tiene un usuario o un rol en todo el árbol y dónde se le puede dar. */
+export interface PrivilegiosDe {
+  asignaciones: PrivilegioConRuta[];
+  carpetas: { id: string; ruta: string }[];
 }
 
 /** GET /docs/carpetas/{id}/privilegios. */
@@ -320,6 +340,14 @@ export class DocsApi {
 
   retirarPrivilegio(id: string, privilegioId: string): Observable<unknown> {
     return this.http.delete(this.url(`/carpetas/${encodeURIComponent(id)}/privilegios/${encodeURIComponent(privilegioId)}`));
+  }
+
+  /**
+   * Privilegios de un usuario o de un rol en todo el árbol (solo administración; hoja del cliente,
+   * bloque 3). Valen para la aplicación y para el SFTP.
+   */
+  privilegiosDe(destinatario: Destinatario): Observable<PrivilegiosDe> {
+    return this.http.get<PrivilegiosDe>(this.url('/privilegios'), { params: params({ ...destinatario }) });
   }
 
   /** Busca documentos (RF-103). */

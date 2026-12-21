@@ -46,26 +46,26 @@ export interface FiltroAuditoria {
   desde?: string;
   /** AAAA-MM-DD (incluye el día entero) o fecha y hora ISO 8601 (excluida). */
   hasta?: string;
+  /**
+   * Grupo de apuntes (hoja del cliente, 21 dic 2026): sesion, correo, ftp, documentos, datos,
+   * permisos o consultas. Se combina con los demás filtros.
+   */
+  tipo?: string;
   modulo?: string;
   accion?: string;
   departamento?: string;
+  /** ok, denegado, error o «fallido» (denegado o error). */
   resultado?: string;
   pagina?: number;
   tam?: number;
 }
 
-/**
- * GET /api/v1/ident/auditoria (permiso `ident.auditoria_ver`, RF-106, PI-94, RNF-13).
- * El servidor decide qué apuntes ve cada uno: administración todos; un jefe, los de datos de su
- * departamento y los de lo que hacen quienes tienen un rol en él (§8.1, regla 11). Cada consulta
- * queda a su vez apuntada, así que al paginar hay que fijar `hasta` en la primera petición.
- */
 /** Formatos de la exportación (hoja del cliente, 21 dic 2026). */
 export type FormatoExportacion = 'csv' | 'pdf';
 
 /** Añade a `params` los filtros que no estén vacíos. */
 function conFiltros(params: HttpParams, f: FiltroAuditoria): HttpParams {
-  for (const k of ['usuario', 'desde', 'hasta', 'modulo', 'accion', 'departamento', 'resultado'] as const) {
+  for (const k of ['usuario', 'desde', 'hasta', 'tipo', 'modulo', 'accion', 'departamento', 'resultado'] as const) {
     const v = f[k]?.trim();
     if (v) params = params.set(k, v);
   }
@@ -78,6 +78,13 @@ export function nombreExportacion(formato: FormatoExportacion, ahora = new Date(
   return `auditoria-${ahora.getFullYear()}${d(ahora.getMonth() + 1)}${d(ahora.getDate())}-${d(ahora.getHours())}${d(ahora.getMinutes())}.${formato}`;
 }
 
+/**
+ * GET /api/v1/ident/auditoria (permiso `ident.auditoria_ver`, RF-106, PI-94, RNF-13).
+ * Solo administración (administrador y superadministrador) consulta y exporta la auditoría, aunque el
+ * permiso se conceda a otro rol (§8.1, regla 11, cambiada el 21 dic 2026): a los demás el servidor
+ * responde 403. Cada consulta queda a su vez apuntada, así que al paginar hay que fijar `hasta` en la
+ * primera petición.
+ */
 @Injectable({ providedIn: 'root' })
 export class AuditoriaApi {
   private readonly http = inject(HttpClient);

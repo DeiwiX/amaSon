@@ -1,5 +1,5 @@
-//! Consulta de la auditoría contra una MariaDB real: administración ve todo y cada jefe, lo de
-//! su departamento (P-11).
+//! Consulta de la auditoría contra una MariaDB real: solo administración la ve, también los jefes
+//! reciben «prohibido» (P-11, cambiada en la hoja del cliente el 21 dic 2026).
 //!
 //! Solo se ejecuta si existe `AMASON_BD_URL_PRUEBAS`. Todos los datos son ficticios (RF-06) y
 //! los usuarios de prueba se borran al empezar y al terminar. Los apuntes no se borran: la
@@ -57,7 +57,7 @@ async fn entrar(servicio: &ServicioIdent, login: &str) -> Sujeto {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn administracion_ve_todo_y_cada_jefe_lo_suyo() {
+async fn solo_administracion_ve_la_auditoria() {
     let Ok(url) = std::env::var("AMASON_BD_URL_PRUEBAS") else {
         eprintln!("AMASON_BD_URL_PRUEBAS no definida: prueba omitida");
         return;
@@ -309,95 +309,49 @@ async fn administracion_ve_todo_y_cada_jefe_lo_suyo() {
             .all(|a| segunda.datos.iter().all(|b| a.id != b.id))
     );
 
-    // --- Cada jefe ve lo de su departamento: sus datos y lo que hacen sus miembros.
-    let de_ventas = servicio
-        .consultar_auditoria(&jefe_ventas, &desde_inicio())
-        .await
-        .expect("auditoría del jefe de ventas");
-    let miembros = [jefe_ventas_id, vendedor_id];
-    assert!(de_ventas.total > 0 && de_ventas.total < todo.total);
-    assert!(de_ventas.datos.iter().all(|a| {
-        a.departamento.as_deref() == Some("VENT")
-            || a.autor.as_ref().is_some_and(|u| miembros.contains(&u.id))
-    }));
-    // Lo que el administrador hizo sobre un dato de ventas.
-    assert!(de_ventas.datos.iter().any(|a| {
-        a.entidad == "ident_usuario_rol" && a.autor.as_ref().is_some_and(|u| u.id == admin_id)
-    }));
-    // Lo que intentó su vendedor, aunque no sea un dato de ningún departamento.
-    assert!(de_ventas.datos.iter().any(|a| {
-        a.entidad == "nucleo_auditoria"
-            && a.resultado == "denegado"
-            && a.autor.as_ref().is_some_and(|u| u.id == vendedor_id)
-    }));
-    // Nada de compras ni de la administración general.
-    assert!(
-        de_ventas
-            .datos
-            .iter()
-            .all(|a| a.departamento.as_deref() != Some("COMP"))
-    );
-    assert!(!de_ventas.datos.iter().any(|a| {
-        a.entidad == "ident_usuario"
-            && a.entidad_id.as_deref() == Some(comprador_id.to_string().as_str())
-    }));
-    assert!(!de_ventas.datos.iter().any(|a| {
-        a.accion == "inicio_sesion" && a.autor.as_ref().is_some_and(|u| u.id == admin_id)
-    }));
-    // Filtrar por otro departamento no le está permitido; por el suyo, sí.
-    assert!(prohibido(
-        &servicio
-            .consultar_auditoria(
-                &jefe_ventas,
-                &FiltroConsulta {
-                    departamento: Some("COMP"),
-                    ..desde_inicio()
-                }
-            )
-            .await
-    ));
-    let solo_ventas = servicio
-        .consultar_auditoria(
+    // --- P-11 cambiada en la hoja del cliente (21 dic 2026): solo administración ve la auditoría.
+    // Los jefes conservan antes el alcance de su departamento; ahora ni el suyo, ni con filtros.
+    for (quien, filtro) in [
+        (&jefe_ventas, desde_inicio()),
+        (
             &jefe_ventas,
-            &FiltroConsulta {
+            FiltroConsulta {
                 departamento: Some("VENT"),
                 ..desde_inicio()
             },
-        )
-        .await
-        .expect("filtro por su departamento");
-    // Alta del jefe, alta del vendedor y asignación del segundo rol.
-    assert_eq!(solo_ventas.total, 3);
-    // Filtrar por el administrador no le enseña lo que este hizo fuera de ventas.
-    let del_admin = servicio
-        .consultar_auditoria(
+        ),
+        (
             &jefe_ventas,
+            FiltroConsulta {
+                usuario_id: Some(vendedor_id),
+                ..desde_inicio()
+            },
+        ),
+        (&jefa_compras, desde_inicio()),
+    ] {
+        assert!(prohibido(
+            &servicio.consultar_auditoria(quien, &filtro).await
+        ));
+    }
+    // El intento denegado queda apuntado como cualquier otro.
+    let intentos = servicio
+        .consultar_auditoria(
+            &admin,
             &FiltroConsulta {
-                usuario_id: Some(admin_id),
+                entidad: Some("nucleo_auditoria"),
+                usuario_id: Some(jefe_ventas_id),
+                resultado: Some(ResultadoAccion::Denegado),
                 ..desde_inicio()
             },
         )
         .await
-        .expect("filtro por autor");
-    assert_eq!(del_admin.total, 1);
-    assert_eq!(del_admin.datos[0].entidad, "ident_usuario_rol");
-    // La jefa de compras no ve lo de ventas.
-    let de_la_jefa = servicio
-        .consultar_auditoria(&jefa_compras, &desde_inicio())
-        .await
-        .expect("auditoría de la jefa de compras");
-    assert!(
-        de_la_jefa
-            .datos
-            .iter()
-            .all(|a| a.departamento.as_deref() != Some("VENT"))
-    );
-    assert!(
-        de_la_jefa
-            .datos
-            .iter()
-            .any(|a| a.entidad_id.as_deref() == Some(comprador_id.to_string().as_str()))
-    );
+        .expect("intentos del jefe");
+    assert_eq!(intentos.total, 3);
+    // Lo que el administrador hizo sobre un dato de compras sigue en la auditoría completa.
+    assert!(todo.datos.iter().any(|a| {
+        a.entidad == "ident_usuario"
+            && a.entidad_id.as_deref() == Some(comprador_id.to_string().as_str())
+    }));
 
     // --- Validaciones.
     assert!(no_valido(
@@ -437,7 +391,7 @@ async fn administracion_ve_todo_y_cada_jefe_lo_suyo() {
         "tam"
     ));
 
-    // --- Cada consulta queda apuntada (P-05): las del administrador hasta aquí son seis.
+    // --- Cada consulta queda apuntada (P-05): las del administrador hasta aquí son siete.
     let consultas = servicio
         .consultar_auditoria(
             &admin,
@@ -451,7 +405,7 @@ async fn administracion_ve_todo_y_cada_jefe_lo_suyo() {
         )
         .await
         .expect("consultas apuntadas");
-    assert_eq!(consultas.total, 6);
+    assert_eq!(consultas.total, 7);
     assert!(consultas.datos[0].valores_despues.is_some());
 
     limpiar(&pool).await;

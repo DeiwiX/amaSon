@@ -28,10 +28,20 @@
           </select>
         </label>
         <button type="button" class="ghost" [disabled]="!anyFilter()" (click)="clear()">{{ t('ordenes.quitar_filtros') }}</button>
+        @if (puedeCrear) {
+          <button type="button" class="ghost" (click)="nuevoPedido.set(!nuevoPedido())" [attr.aria-expanded]="nuevoPedido()">{{ t('ordenes.nuevo_pedido') }}</button>
+        }
       </div>
     </section>
 
     @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+
+    @if (puedeCrear && nuevoPedido()) {
+      <section class="card editor anim-fade-up" aria-labelledby="pp-h">
+        <h2 id="pp-h">{{ t('ordenes.nuevo_pedido') }}</h2>
+        <app-pedido-puntos (guardado)="pedidoCreado($event)" (cancelado)="nuevoPedido.set(false)" />
+      </section>
+    }
 
     <section class="card anim-fade-up" aria-labelledby="list-h" [attr.aria-busy]="loading()">
       <h2 id="list-h">{{ total() }} {{ t('ordenes.total') }}</h2>

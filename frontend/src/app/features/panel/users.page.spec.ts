@@ -1,4 +1,5 @@
 import { MOCK_SETUP } from '../../core/mock/mock-setup';
+import { HttpClient } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -106,6 +107,30 @@ describe('UsersPage (QA)', () => {
     boton(el, 'Retirar Empleado de almacén · Almacén').click();
     await asentar(fixture);
     expect(filaDe(el, 'sergio.pardo@amason.es').textContent).not.toContain('Empleado de almacén');
+  });
+
+  it('la administración da y retira privilegios de documentos y FTP a una cuenta desde el panel (hoja, bloque 3)', async () => {
+    const { fixture, el } = await montar();
+    boton(el, 'Roles de Sergio Pardo Lozano').click();
+    await asentar(fixture);
+    const panel = el.querySelector<HTMLElement>('app-user-roles app-privilegios-docs')!;
+    expect(panel.textContent).toContain('Documentos y FTP');
+    expect(panel.querySelector('ul.grants')).toBeNull();
+    const [carpeta, nivel] = [...panel.querySelectorAll<HTMLSelectElement>('form select')];
+    const ventas = [...carpeta.options].find((o) => o.textContent === 'VENT / Ventas / Clientes')!;
+    carpeta.value = ventas.value;
+    carpeta.dispatchEvent(new Event('change'));
+    nivel.value = 'escribir';
+    nivel.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    panel.querySelector<HTMLButtonElement>('form button[type="submit"]')!.click();
+    await asentar(fixture);
+    const filas = panel.querySelectorAll('ul.grants li');
+    expect(filas.length).toBe(1);
+    expect(filas[0].textContent).toContain('VENT / Ventas / Clientes');
+    boton(panel, 'Retirar el privilegio en VENT / Ventas / Clientes').click();
+    await asentar(fixture);
+    expect(panel.querySelector('ul.grants')).toBeNull();
   });
 
   it('un jefe no puede asignar el rol de administrador: se ve la explicación del servidor (P-12)', async () => {
@@ -237,6 +262,55 @@ describe('UsersPage (QA)', () => {
     await firstValueFrom(auth.logout());
     const user = await firstValueFrom(auth.login({ email: 'pablo.nuevo@amason.es', password: clave }));
     expect(user.mustChangePassword).toBe(true);
+  });
+
+  it('el administrador crea el buzón de correo al dar de alta, o después desde la cuenta (hoja, bloque 5)', async () => {
+    await entrar('ernesto.cazzo@amason.es');
+    const { fixture, el } = await montar();
+    await altaDe(el, fixture, { nombre: 'Rosa Buzón Ruiz', correo: 'rosa.buzon@amason.es', rol: 'VENTAS', dep: 'VENT' });
+    expect(el.querySelector('#nu-buzon-hecho')?.textContent?.trim()).toBe('rosa.buzon@amason.es');
+
+    // Sin marcar la casilla, la cuenta se crea sin buzón y se crea después desde «Cuenta».
+    [...el.querySelectorAll<HTMLButtonElement>('app-new-user button')].find((b) => b.textContent?.includes('Dar de alta otra'))!.click();
+    await asentar(fixture);
+    elegir(el, '#nu-nombre', 'Tomás Sin Buzón');
+    elegir(el, '#nu-correo', 'tomas.sinbuzon@amason.es');
+    elegir(el, '#nu-rol', 'VENTAS');
+    elegir(el, '#nu-dep', 'VENT');
+    for (const id of ['#nu-con-ficha', '#nu-con-buzon']) {
+      const casilla = el.querySelector<HTMLInputElement>(id)!;
+      casilla.checked = false;
+      casilla.dispatchEvent(new Event('change'));
+    }
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('app-new-user button[type="submit"]')!.click();
+    await asentar(fixture);
+    expect(el.querySelector('#nu-clave-hecha')).not.toBeNull();
+    expect(el.querySelector('#nu-buzon-hecho')).toBeNull();
+    boton(el, 'Cuenta de Tomás Sin Buzón').click();
+    await asentar(fixture);
+    el.querySelector<HTMLButtonElement>('#ua-crear-buzon')!.click();
+    await asentar(fixture);
+    expect(el.querySelector('#ua-buzon')?.textContent).toContain('tomas.sinbuzon@amason.es');
+
+    // Una cuenta que ya lo tiene: se enseña su dirección, no un error.
+    boton(el, 'Cuenta de Sergio Pardo Lozano').click();
+    await asentar(fixture);
+    el.querySelector<HTMLButtonElement>('#ua-crear-buzon')!.click();
+    await asentar(fixture);
+    expect(el.querySelector('#ua-buzon')?.textContent).toContain('sergio.pardo@amason.es');
+    expect(el.querySelector('app-user-account [role="alert"]')).toBeNull();
+  });
+
+  it('un jefe da altas sin buzón: solo lo crea administración (hoja, bloque 5)', async () => {
+    await entrar('lucia.moreno@amason.es');
+    const { fixture, el } = await montar();
+    [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes('Nueva cuenta'))!.click();
+    await asentar(fixture);
+    expect(el.querySelector('#nu-con-buzon')).toBeNull();
+    const http = TestBed.inject(HttpClient);
+    const err = await firstValueFrom(http.post('/api/v1/correo/buzones/personales', { usuario_id: '4' })).then(() => null, (e) => e);
+    expect(err?.status).toBe(403);
   });
 
   it('un jefe solo da altas en su departamento y con roles de empleado (P-12)', async () => {

@@ -107,6 +107,9 @@ pub struct FilaVehiculo {
     pub caracteristicas: Option<String>,
     pub tipo: String,
     pub base: String,
+    /// Ruta fija que cubre (hoja del cliente; ADR-0027).
+    pub ruta_fija_id: Option<u64>,
+    pub ruta_fija_codigo: Option<String>,
     pub situacion: String,
     pub kilometros: u32,
     pub taller_id: Option<u64>,
@@ -127,14 +130,15 @@ const SELECT_VEHICULO: &str = "SELECT v.id, v.matricula, v.marca, v.modelo, \
      CAST(v.carga_max_kg AS DOUBLE) AS carga_max_kg, \
      CAST(v.volumen_max_m3 AS DOUBLE) AS volumen_max_m3, \
      CAST(v.caracteristicas AS CHAR) AS caracteristicas, CAST(v.tipo AS CHAR) AS tipo, v.base, \
-     CAST(v.situacion AS CHAR) AS situacion, \
+     v.ruta_fija_id, rf.codigo AS ruta_fija_codigo, CAST(v.situacion AS CHAR) AS situacion, \
      v.kilometros, v.taller_id, t.nombre AS taller_nombre, v.proxima_revision, v.proxima_itv, \
      v.aviso_revision_para, v.aviso_itv_para, CAST(v.estado AS CHAR) AS estado, v.fecha_alta, \
      v.fecha_baja, v.motivo_baja, \
      (SELECT a.empleado_id FROM flota_asignacion a WHERE a.vehiculo_id = v.id \
         AND a.desde <= UTC_TIMESTAMP(3) AND (a.hasta IS NULL OR a.hasta > UTC_TIMESTAMP(3)) \
         ORDER BY a.desde DESC LIMIT 1) AS empleado_actual \
-     FROM flota_vehiculo v LEFT JOIN flota_taller t ON t.id = v.taller_id";
+     FROM flota_vehiculo v LEFT JOIN flota_taller t ON t.id = v.taller_id \
+     LEFT JOIN flota_ruta_fija rf ON rf.id = v.ruta_fija_id";
 
 /// Datos de un vehículo, ya comprobados.
 #[derive(Debug, Clone)]
@@ -147,6 +151,7 @@ pub struct DatosVehiculo<'a> {
     pub caracteristicas: Option<&'a str>,
     pub tipo: &'a str,
     pub base: &'a str,
+    pub ruta_fija_id: Option<u64>,
     pub situacion: &'a str,
     pub kilometros: u32,
     pub taller_id: Option<u64>,
@@ -182,6 +187,19 @@ pub async fn vehiculo_por_id(
         .build_query_as::<FilaVehiculo>()
         .fetch_optional(conexion)
         .await?)
+}
+
+/// Estado de la base con ese código (`alta` o `baja`), o `None` si no existe.
+pub async fn estado_base(
+    conexion: &mut MySqlConnection,
+    codigo: &str,
+) -> Resultado<Option<String>> {
+    Ok(sqlx::query_scalar::<_, String>(
+        "SELECT CAST(estado AS CHAR) FROM flota_base WHERE codigo = ?",
+    )
+    .bind(codigo)
+    .fetch_optional(conexion)
+    .await?)
 }
 
 /// Indica si otra fila ya usa esa matrícula.
@@ -261,8 +279,9 @@ pub async fn crear_vehiculo(
 ) -> Resultado<u64> {
     let r = sqlx::query(
         "INSERT INTO flota_vehiculo (matricula, marca, modelo, carga_max_kg, volumen_max_m3, \
-         caracteristicas, tipo, base, situacion, kilometros, taller_id, proxima_revision, \
-         proxima_itv, creado_por) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+         caracteristicas, tipo, base, ruta_fija_id, situacion, kilometros, taller_id, \
+         proxima_revision, proxima_itv, creado_por) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(d.matricula)
     .bind(d.marca)
@@ -272,6 +291,7 @@ pub async fn crear_vehiculo(
     .bind(d.caracteristicas)
     .bind(d.tipo)
     .bind(d.base)
+    .bind(d.ruta_fija_id)
     .bind(d.situacion)
     .bind(d.kilometros)
     .bind(d.taller_id)
@@ -291,7 +311,8 @@ pub async fn modificar_vehiculo(
 ) -> Resultado<()> {
     sqlx::query(
         "UPDATE flota_vehiculo SET matricula = ?, marca = ?, modelo = ?, carga_max_kg = ?, \
-         volumen_max_m3 = ?, caracteristicas = ?, tipo = ?, base = ?, situacion = ?, kilometros = ?, taller_id = ?, \
+         volumen_max_m3 = ?, caracteristicas = ?, tipo = ?, base = ?, ruta_fija_id = ?, \
+         situacion = ?, kilometros = ?, taller_id = ?, \
          proxima_revision = ?, proxima_itv = ?, actualizado_en = UTC_TIMESTAMP(3), \
          actualizado_por = ? WHERE id = ?",
     )
@@ -303,6 +324,7 @@ pub async fn modificar_vehiculo(
     .bind(d.caracteristicas)
     .bind(d.tipo)
     .bind(d.base)
+    .bind(d.ruta_fija_id)
     .bind(d.situacion)
     .bind(d.kilometros)
     .bind(d.taller_id)
@@ -998,4 +1020,384 @@ pub async fn vehiculos_con_repartidor(
         }
     }
     Ok(filas)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Bases y rutas fijas (hoja del cliente, 21 dic 2026; ADR-0027)
+// ---------------------------------------------------------------------------------------------
+
+/// Base guardada, con cuántos vehículos y rutas fijas de alta salen de ella.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaBase {
+    pub id: u64,
+    pub codigo: String,
+    pub nombre: String,
+    pub direccion_id: Option<u64>,
+    pub estado: String,
+    pub fecha_alta: NaiveDate,
+    pub fecha_baja: Option<NaiveDate>,
+    pub motivo_baja: Option<String>,
+    pub vehiculos: i64,
+    pub rutas: i64,
+}
+
+const SELECT_BASE: &str = "SELECT b.id, b.codigo, b.nombre, b.direccion_id, \
+     CAST(b.estado AS CHAR) AS estado, b.fecha_alta, b.fecha_baja, b.motivo_baja, \
+     (SELECT COUNT(*) FROM flota_vehiculo v WHERE v.base = b.codigo AND v.estado = 'alta') \
+        AS vehiculos, \
+     (SELECT COUNT(*) FROM flota_ruta_fija r WHERE r.base = b.codigo AND r.estado = 'alta') \
+        AS rutas \
+     FROM flota_base b";
+
+pub async fn base_por_id(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    bloquear: bool,
+) -> Resultado<Option<FilaBase>> {
+    if bloquear {
+        sqlx::query("SELECT id FROM flota_base WHERE id = ? FOR UPDATE")
+            .bind(id)
+            .fetch_optional(&mut *conexion)
+            .await?;
+    }
+    let mut consulta = QueryBuilder::new(SELECT_BASE);
+    consulta.push(" WHERE b.id = ").push_bind(id);
+    Ok(consulta
+        .build_query_as::<FilaBase>()
+        .fetch_optional(conexion)
+        .await?)
+}
+
+pub async fn listar_bases(
+    conexion: &mut MySqlConnection,
+    estado: Option<&str>,
+) -> Resultado<Vec<FilaBase>> {
+    let mut consulta = QueryBuilder::new(SELECT_BASE);
+    if let Some(e) = estado {
+        consulta.push(" WHERE b.estado = ").push_bind(e);
+    }
+    consulta.push(" ORDER BY b.codigo");
+    Ok(consulta
+        .build_query_as::<FilaBase>()
+        .fetch_all(conexion)
+        .await?)
+}
+
+pub async fn codigo_base_usado(conexion: &mut MySqlConnection, codigo: &str) -> Resultado<bool> {
+    Ok(
+        sqlx::query_scalar::<_, u64>("SELECT id FROM flota_base WHERE codigo = ? LIMIT 1")
+            .bind(codigo)
+            .fetch_optional(conexion)
+            .await?
+            .is_some(),
+    )
+}
+
+pub async fn crear_base(
+    conexion: &mut MySqlConnection,
+    codigo: &str,
+    nombre: &str,
+    direccion_id: Option<u64>,
+    usuario: u64,
+) -> Resultado<u64> {
+    let r = sqlx::query(
+        "INSERT INTO flota_base (codigo, nombre, direccion_id, creado_por) VALUES (?, ?, ?, ?)",
+    )
+    .bind(codigo)
+    .bind(nombre)
+    .bind(direccion_id)
+    .bind(usuario)
+    .execute(conexion)
+    .await?;
+    Ok(r.last_insert_id())
+}
+
+pub async fn modificar_base(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    nombre: &str,
+    direccion_id: Option<u64>,
+    usuario: u64,
+) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE flota_base SET nombre = ?, direccion_id = ?, actualizado_en = UTC_TIMESTAMP(3), \
+         actualizado_por = ? WHERE id = ?",
+    )
+    .bind(nombre)
+    .bind(direccion_id)
+    .bind(usuario)
+    .bind(id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+pub async fn cambiar_estado_base(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    baja: bool,
+    motivo: Option<&str>,
+    usuario: u64,
+) -> Resultado<()> {
+    let sql = if baja {
+        "UPDATE flota_base SET estado = 'baja', fecha_baja = UTC_DATE(), motivo_baja = ?, \
+         actualizado_en = UTC_TIMESTAMP(3), actualizado_por = ? WHERE id = ?"
+    } else {
+        "UPDATE flota_base SET estado = 'alta', fecha_baja = NULL, motivo_baja = ?, \
+         actualizado_en = UTC_TIMESTAMP(3), actualizado_por = ? WHERE id = ?"
+    };
+    sqlx::query(sql)
+        .bind(motivo)
+        .bind(usuario)
+        .bind(id)
+        .execute(conexion)
+        .await?;
+    Ok(())
+}
+
+/// Cuántos vehículos y rutas fijas (de alta o de baja) apuntan a la base.
+pub async fn usos_de_base(conexion: &mut MySqlConnection, codigo: &str) -> Resultado<(u64, u64)> {
+    let (vehiculos, rutas): (i64, i64) = sqlx::query_as(
+        "SELECT (SELECT COUNT(*) FROM flota_vehiculo WHERE base = ?), \
+                (SELECT COUNT(*) FROM flota_ruta_fija WHERE base = ?)",
+    )
+    .bind(codigo)
+    .bind(codigo)
+    .fetch_one(conexion)
+    .await?;
+    Ok((
+        u64::try_from(vehiculos).unwrap_or(0),
+        u64::try_from(rutas).unwrap_or(0),
+    ))
+}
+
+/// Borra una base que nadie usa. Devuelve `false` si la base de datos lo impide (algún vehículo
+/// o ruta la cita).
+pub async fn eliminar_base(conexion: &mut MySqlConnection, id: u64) -> Resultado<bool> {
+    match sqlx::query("DELETE FROM flota_base WHERE id = ?")
+        .bind(id)
+        .execute(conexion)
+        .await
+    {
+        Ok(_) => Ok(true),
+        Err(sqlx::Error::Database(e)) if e.is_foreign_key_violation() => Ok(false),
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// Ruta fija guardada.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaRutaFija {
+    pub id: u64,
+    pub codigo: String,
+    pub nombre: String,
+    pub base: String,
+    pub descripcion: Option<String>,
+    pub estado: String,
+    pub fecha_alta: NaiveDate,
+    pub fecha_baja: Option<NaiveDate>,
+    pub motivo_baja: Option<String>,
+}
+
+const SELECT_RUTA_FIJA: &str = "SELECT r.id, r.codigo, r.nombre, r.base, r.descripcion, \
+     CAST(r.estado AS CHAR) AS estado, r.fecha_alta, r.fecha_baja, r.motivo_baja \
+     FROM flota_ruta_fija r";
+
+/// Datos de una ruta fija, ya comprobados.
+#[derive(Debug, Clone)]
+pub struct DatosRutaFija<'a> {
+    pub codigo: &'a str,
+    pub nombre: &'a str,
+    pub base: &'a str,
+    pub descripcion: Option<&'a str>,
+}
+
+pub async fn ruta_fija_por_id(
+    conexion: &mut MySqlConnection,
+    id: u64,
+) -> Resultado<Option<FilaRutaFija>> {
+    let mut consulta = QueryBuilder::new(SELECT_RUTA_FIJA);
+    consulta.push(" WHERE r.id = ").push_bind(id);
+    Ok(consulta
+        .build_query_as::<FilaRutaFija>()
+        .fetch_optional(conexion)
+        .await?)
+}
+
+pub async fn bloquear_ruta_fija(conexion: &mut MySqlConnection, id: u64) -> Resultado<()> {
+    sqlx::query("SELECT id FROM flota_ruta_fija WHERE id = ? FOR UPDATE")
+        .bind(id)
+        .fetch_optional(conexion)
+        .await?;
+    Ok(())
+}
+
+pub async fn listar_rutas_fijas(
+    conexion: &mut MySqlConnection,
+    estado: Option<&str>,
+    base: Option<&str>,
+    punto_id: Option<u64>,
+) -> Resultado<Vec<FilaRutaFija>> {
+    let mut consulta = QueryBuilder::new(SELECT_RUTA_FIJA);
+    consulta.push(" WHERE 1 = 1");
+    if let Some(e) = estado {
+        consulta.push(" AND r.estado = ").push_bind(e);
+    }
+    if let Some(b) = base {
+        consulta.push(" AND r.base = ").push_bind(b);
+    }
+    if let Some(p) = punto_id {
+        consulta
+            .push(" AND EXISTS (SELECT 1 FROM flota_ruta_fija_punto rp WHERE rp.ruta_fija_id = r.id AND rp.punto_id = ")
+            .push_bind(p)
+            .push(")");
+    }
+    consulta.push(" ORDER BY r.codigo");
+    Ok(consulta
+        .build_query_as::<FilaRutaFija>()
+        .fetch_all(conexion)
+        .await?)
+}
+
+/// Indica si otra ruta fija ya usa ese código.
+pub async fn codigo_ruta_fija_usado(
+    conexion: &mut MySqlConnection,
+    codigo: &str,
+    excluir: Option<u64>,
+) -> Resultado<bool> {
+    Ok(sqlx::query_scalar::<_, u64>(
+        "SELECT id FROM flota_ruta_fija WHERE codigo = ? AND id <> ? LIMIT 1",
+    )
+    .bind(codigo)
+    .bind(excluir.unwrap_or(0))
+    .fetch_optional(conexion)
+    .await?
+    .is_some())
+}
+
+/// Puntos de una ruta fija, en orden: `(punto_id, orden)`.
+pub async fn puntos_de_ruta_fija(
+    conexion: &mut MySqlConnection,
+    id: u64,
+) -> Resultado<Vec<(u64, u16)>> {
+    Ok(sqlx::query_as::<_, (u64, u16)>(
+        "SELECT punto_id, orden FROM flota_ruta_fija_punto WHERE ruta_fija_id = ? ORDER BY orden",
+    )
+    .bind(id)
+    .fetch_all(conexion)
+    .await?)
+}
+
+/// Vehículos que cubren la ruta fija: `(id, matrícula, estado)`.
+pub async fn vehiculos_de_ruta_fija(
+    conexion: &mut MySqlConnection,
+    id: u64,
+) -> Resultado<Vec<(u64, String, String)>> {
+    Ok(sqlx::query_as::<_, (u64, String, String)>(
+        "SELECT id, matricula, CAST(estado AS CHAR) FROM flota_vehiculo WHERE ruta_fija_id = ? \
+         ORDER BY matricula",
+    )
+    .bind(id)
+    .fetch_all(conexion)
+    .await?)
+}
+
+pub async fn crear_ruta_fija(
+    conexion: &mut MySqlConnection,
+    d: &DatosRutaFija<'_>,
+    usuario: u64,
+) -> Resultado<u64> {
+    let r = sqlx::query(
+        "INSERT INTO flota_ruta_fija (codigo, nombre, base, descripcion, creado_por) \
+         VALUES (?, ?, ?, ?, ?)",
+    )
+    .bind(d.codigo)
+    .bind(d.nombre)
+    .bind(d.base)
+    .bind(d.descripcion)
+    .bind(usuario)
+    .execute(conexion)
+    .await?;
+    Ok(r.last_insert_id())
+}
+
+pub async fn modificar_ruta_fija(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    d: &DatosRutaFija<'_>,
+    usuario: u64,
+) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE flota_ruta_fija SET codigo = ?, nombre = ?, base = ?, descripcion = ?, \
+         actualizado_en = UTC_TIMESTAMP(3), actualizado_por = ? WHERE id = ?",
+    )
+    .bind(d.codigo)
+    .bind(d.nombre)
+    .bind(d.base)
+    .bind(d.descripcion)
+    .bind(usuario)
+    .bind(id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+/// Sustituye los puntos de la ruta por los de la lista, en ese orden (1, 2, 3...).
+pub async fn fijar_puntos_de_ruta_fija(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    puntos: &[u64],
+) -> Resultado<()> {
+    sqlx::query("DELETE FROM flota_ruta_fija_punto WHERE ruta_fija_id = ?")
+        .bind(id)
+        .execute(&mut *conexion)
+        .await?;
+    for (i, punto) in puntos.iter().enumerate() {
+        sqlx::query(
+            "INSERT INTO flota_ruta_fija_punto (ruta_fija_id, punto_id, orden) VALUES (?, ?, ?)",
+        )
+        .bind(id)
+        .bind(punto)
+        .bind(u16::try_from(i + 1).unwrap_or(u16::MAX))
+        .execute(&mut *conexion)
+        .await?;
+    }
+    Ok(())
+}
+
+pub async fn cambiar_estado_ruta_fija(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    baja: bool,
+    motivo: Option<&str>,
+    usuario: u64,
+) -> Resultado<()> {
+    let sql = if baja {
+        "UPDATE flota_ruta_fija SET estado = 'baja', fecha_baja = UTC_DATE(), motivo_baja = ?, \
+         actualizado_en = UTC_TIMESTAMP(3), actualizado_por = ? WHERE id = ?"
+    } else {
+        "UPDATE flota_ruta_fija SET estado = 'alta', fecha_baja = NULL, motivo_baja = ?, \
+         actualizado_en = UTC_TIMESTAMP(3), actualizado_por = ? WHERE id = ?"
+    };
+    sqlx::query(sql)
+        .bind(motivo)
+        .bind(usuario)
+        .bind(id)
+        .execute(conexion)
+        .await?;
+    Ok(())
+}
+
+/// Borra una ruta fija y sus puntos. Devuelve `false` si la base de datos lo impide (algún
+/// vehículo la cubre o hay servicios que la citan).
+pub async fn eliminar_ruta_fija(conexion: &mut MySqlConnection, id: u64) -> Resultado<bool> {
+    match sqlx::query("DELETE FROM flota_ruta_fija WHERE id = ?")
+        .bind(id)
+        .execute(conexion)
+        .await
+    {
+        Ok(_) => Ok(true),
+        Err(sqlx::Error::Database(e)) if e.is_foreign_key_violation() => Ok(false),
+        Err(e) => Err(e.into()),
+    }
 }

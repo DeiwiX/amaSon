@@ -4,7 +4,8 @@ Define módulos y tablas con una sintaxis compacta y genera:
 - el SQL de MariaDB por módulo (en orden de dependencias),
 - los datos de la documentación (diccionario, relaciones, normalización).
 
-Sintaxis de columna:  "nombre TIPO[?] [uk] [fk=tabla[:cascade|:setnull]] [def=VALOR] [gen=EXPR] // descripción"
+Sintaxis de columna:  "nombre TIPO[?] [uk] [fk=tabla[.columna][:cascade|:setnull]] [def=VALOR] [gen=EXPR] // descripción"
+(con «.columna», la FK apunta a esa columna única en lugar de a la clave primaria)
   - TIPO es SQL de MariaDB, con alias: ID, CENT, MONEDA, FECHAHORA, BOOL, JSON, EMAIL, TEL.
   - '?' detrás del tipo = admite NULL.
 """
@@ -47,6 +48,7 @@ class Col:
         self.nulo = bool(opc)
         self.uk = False
         self.fk = None
+        self.fk_columna = None
         self.fk_accion = "RESTRICT"
         self.default = None
         self.gen = None
@@ -59,6 +61,8 @@ class Col:
                 if ":" in v:
                     v, acc = v.split(":")
                     self.fk_accion = {"cascade": "CASCADE", "setnull": "SET NULL"}[acc]
+                if "." in v:
+                    v, self.fk_columna = v.split(".")
                 self.fk = v
             elif t.startswith("def="):
                 self.default = t[4:]
@@ -197,7 +201,7 @@ def sql_tabla(t):
     for c in cols:
         if c.fk:
             nombre = f"fk_{t['nombre']}_{c.nombre}"[:64]
-            ref = TABLAS[c.fk]["pk"] or ["id"]
+            ref = [c.fk_columna] if c.fk_columna else (TABLAS[c.fk]["pk"] or ["id"])
             lineas.append(f"    CONSTRAINT {nombre} FOREIGN KEY ({c.nombre}) REFERENCES {c.fk} ({ref[0]})"
                           f" ON DELETE {c.fk_accion} ON UPDATE RESTRICT")
     if t["baja"]:

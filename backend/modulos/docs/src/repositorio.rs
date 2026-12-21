@@ -288,6 +288,8 @@ pub struct FilaDocumento {
     pub eliminado_por: Option<u64>,
     pub creado_en: DateTime<Utc>,
     pub creado_por: Option<u64>,
+    /// Quien renombra, mueve y borra el documento (además de quien gestiona la carpeta).
+    pub propietario_id: Option<u64>,
     pub actualizado_en: Option<DateTime<Utc>>,
     pub actualizado_por: Option<u64>,
     pub tamano_bytes: Option<u64>,
@@ -295,8 +297,8 @@ pub struct FilaDocumento {
 
 const SELECT_DOCUMENTO: &str = "SELECT d.id, d.nombre, d.carpeta_id, d.departamento_id, \
      d.tipo_mime, d.sensible, d.propiedades, d.version_actual, CAST(d.estado AS CHAR) AS estado, \
-     d.en_papelera_desde, d.eliminado_por, d.creado_en, d.creado_por, d.actualizado_en, \
-     d.actualizado_por, v.tamano_bytes \
+     d.en_papelera_desde, d.eliminado_por, d.creado_en, d.creado_por, d.propietario_id, \
+     d.actualizado_en, d.actualizado_por, v.tamano_bytes \
      FROM docs_documento d \
      LEFT JOIN docs_version v ON v.documento_id = d.id AND v.numero = d.version_actual";
 
@@ -510,7 +512,8 @@ pub async fn crear_documento(
 ) -> Resultado<u64> {
     let r = sqlx::query(
         "INSERT INTO docs_documento (nombre, carpeta_id, departamento_id, tipo_mime, sensible, \
-         propiedades, version_actual, creado_por) VALUES (?, ?, ?, ?, ?, ?, 1, ?)",
+         propiedades, version_actual, creado_por, propietario_id) \
+         VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)",
     )
     .bind(d.nombre)
     .bind(d.carpeta_id)
@@ -518,6 +521,7 @@ pub async fn crear_documento(
     .bind(d.tipo_mime)
     .bind(d.sensible)
     .bind(d.propiedades)
+    .bind(usuario)
     .bind(usuario)
     .execute(conexion)
     .await?;
@@ -542,6 +546,25 @@ pub async fn modificar_documento(
     .bind(d.tipo_mime)
     .bind(d.sensible)
     .bind(d.propiedades)
+    .bind(usuario)
+    .bind(id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+/// Cambia el propietario de un documento (hoja del cliente, bloque 3).
+pub async fn cambiar_propietario(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    propietario: u64,
+    usuario: u64,
+) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE docs_documento SET propietario_id = ?, actualizado_en = CURRENT_TIMESTAMP(3), \
+         actualizado_por = ? WHERE id = ?",
+    )
+    .bind(propietario)
     .bind(usuario)
     .bind(id)
     .execute(conexion)
@@ -807,6 +830,22 @@ pub async fn arbol_de_carpetas(
             .fetch_all(conexion)
             .await?,
     )
+}
+
+/// Carpeta activa para dibujar rutas: id, nombre, carpeta padre y departamento.
+pub type CarpetaConNombre = (u64, String, Option<u64>, Option<u64>);
+
+/// Carpetas activas con su nombre, su padre y su departamento: para escribir la ruta de cada
+/// una en el panel de administración (hoja del cliente, bloque 3).
+pub async fn carpetas_con_nombre(
+    conexion: &mut MySqlConnection,
+) -> Resultado<Vec<CarpetaConNombre>> {
+    Ok(sqlx::query_as(
+        "SELECT id, nombre, carpeta_padre_id, departamento_id FROM docs_carpeta \
+         WHERE estado = 'activa'",
+    )
+    .fetch_all(conexion)
+    .await?)
 }
 
 /// Asignación de privilegio tal como está guardada.

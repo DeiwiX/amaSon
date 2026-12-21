@@ -1,9 +1,11 @@
 //! Consulta de la auditoría (RF-106, PI-94; requisitos §8.1, regla 11).
 //!
-//! - Quien tiene `ident.auditoria_ver` con ámbito «todos» (administración) consulta todos los
-//!   apuntes.
-//! - Quien lo tiene solo para su departamento (cada jefe, P-11) consulta los apuntes de datos de
-//!   ese departamento y los de lo que hacen quienes hoy tienen un rol en él.
+//! - Solo la administración (rol Administrador o superadministrador) con `ident.auditoria_ver`
+//!   consulta y exporta la auditoría, también por la API (hoja del cliente, 21 dic 2026: cambia
+//!   P-11, que dejaba a cada jefe ver la de su departamento). Aunque alguien conceda el permiso a
+//!   otro rol, sin ser administración recibe 403.
+//! - Si el permiso de un administrador estuviera limitado a unos departamentos, ve los apuntes de
+//!   datos de esos departamentos y los de lo que hacen quienes hoy tienen un rol en ellos.
 //! - La auditoría es un dato sensible: cada consulta queda, a su vez, apuntada (P-05).
 //!
 //! Los apuntes viven en `nucleo_auditoria`, que es del núcleo; este módulo decide quién ve qué y
@@ -12,7 +14,9 @@
 use std::collections::BTreeSet;
 
 use chrono::{DateTime, Utc};
-use nucleo::auditoria::{self, Accion, Apunte, FiltroAuditoria, Limite, ResultadoAccion};
+use nucleo::auditoria::{
+    self, Accion, Apunte, FiltroAuditoria, Limite, ResultadoAccion, TipoApunte,
+};
 use nucleo::{ErrorNucleo, Resultado};
 use serde_json::{Value, json};
 
@@ -41,6 +45,10 @@ pub struct FiltroConsulta<'a> {
     /// Código del departamento del dato afectado.
     pub departamento: Option<&'a str>,
     pub resultado: Option<ResultadoAccion>,
+    /// Grupo de apuntes: sesiones, correo, FTP… (hoja del cliente, bloque 4).
+    pub tipo: Option<TipoApunte>,
+    /// Solo lo que no salió bien (`denegado` o `error`).
+    pub fallidos: bool,
     /// Página, empezando en 1.
     pub pagina: u32,
     /// Elementos por página, entre 1 y [`crate::gestion::TAM_MAXIMO`].
@@ -60,6 +68,8 @@ impl Default for FiltroConsulta<'_> {
             entidad_id: None,
             departamento: None,
             resultado: None,
+            tipo: None,
+            fallidos: false,
             pagina: 1,
             tam: 50,
         }
@@ -102,6 +112,9 @@ fn texto(t: Option<&str>) -> Option<&str> {
 fn json_de(texto: Option<String>) -> Option<Value> {
     texto.and_then(|t| serde_json::from_str(&t).ok())
 }
+
+/// Rol de administración (requisitos §8).
+const ROL_ADMIN: &str = "ADMIN";
 
 /// Apuntes que caben, como mucho, en una exportación de la auditoría.
 pub const MAXIMO_EXPORTACION: u32 = 10_000;
@@ -165,7 +178,12 @@ impl ServicioIdent {
             "entidad": entidad,
             "entidad_id": entidad_id,
             "departamento": departamento,
-            "resultado": filtro.resultado.map(ResultadoAccion::como_texto),
+            "resultado": if filtro.fallidos {
+                Some("fallido")
+            } else {
+                filtro.resultado.map(ResultadoAccion::como_texto)
+            },
+            "tipo": filtro.tipo.map(TipoApunte::como_texto),
             "pagina": filtro.pagina,
             "formato": (apunte == Accion::Descarga).then_some("exportación"),
         });
@@ -173,7 +191,11 @@ impl ServicioIdent {
         let mut tx = self.pool.begin().await?;
         let matriz = MatrizPermisos::new(repo::concesiones(&mut tx).await?);
         let alcance = matriz.alcance(actor, permiso::AUDITORIA_VER);
+        // Solo administración (hoja del cliente, 21 dic 2026), aunque otro rol tenga el permiso.
+        let administracion = actor.activo
+            && (actor.es_superadministrador() || actor.roles.iter().any(|r| r.rol == ROL_ADMIN));
         let fuera_de_alcance = match (&alcance, departamento) {
+            _ if !administracion => true,
             (Alcance::Ninguno, _) => true,
             (Alcance::Departamentos(_), Some(d)) => !alcance.cubre(Some(d)),
             _ => false,
@@ -233,6 +255,8 @@ impl ServicioIdent {
                 entidad_id,
                 departamento_id,
                 resultado: filtro.resultado,
+                tipo: filtro.tipo,
+                fallidos: filtro.fallidos,
                 limite,
                 maximo: filtro.tam,
                 desplazamiento: u64::from(filtro.pagina - 1) * u64::from(filtro.tam),

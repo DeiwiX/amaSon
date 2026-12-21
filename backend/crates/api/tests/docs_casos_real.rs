@@ -29,6 +29,7 @@ const FLOTA: &str = "/api/v1/flota";
 const MATRICULA_FICTICIA: &str = "QADOCS137";
 const PDF: &[u8] = b"%PDF-1.4\nDocumento ficticio";
 static TURNO: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+const DESPUES_FALLO_VERSION: &str = "DROP TRIGGER IF EXISTS prueba_docs_api_version_fallida";
 
 async fn limpiar(e: &Entorno) {
     let patron = format!("{PREFIJO}%");
@@ -67,6 +68,11 @@ async fn limpiar(e: &Entorno) {
             .await
             .expect("limpieza");
     }
+    // Disparador que T-DOCS-F02 pone para que falle la versión; si la prueba se cae, se quita aquí.
+    sqlx::query(DESPUES_FALLO_VERSION)
+        .execute(&e.pool)
+        .await
+        .expect("quita el disparador de la prueba");
     loop {
         let n = sqlx::query(
             "DELETE c FROM docs_carpeta c \
@@ -863,7 +869,14 @@ async fn rf108_la_concesion_del_superadmin_permite_editar_la_rama_ajena() {
             .await;
         problema(&r, StatusCode::FORBIDDEN, "prohibido", None);
 
+        // Hoja del cliente, bloque 3: con «escribir» no se renombra un documento de otra
+        // persona (aquí, del superadministrador); hace falta gestionar la carpeta.
         conceder(e, &raiz, &c, &jefe_id, "escribir").await;
+        let r = e
+            .pedir(Method::PATCH, &doc, Some(&jefe), Some(cambio.clone()))
+            .await;
+        problema(&r, StatusCode::FORBIDDEN, "prohibido", None);
+        conceder(e, &raiz, &c, &jefe_id, "gestionar").await;
         exito(
             e,
             Method::PATCH,
@@ -1205,18 +1218,37 @@ async fn rnf08_si_falla_la_version_en_bd_no_queda_el_fichero() {
     probar(async |e| {
         let raiz = e.raiz().await;
         let c = carpeta(e, &raiz, "fallo-insert-version", "VENT").await;
-        // El identificador de autor se admite en la ficha y la FK lo rechaza en la versión,
-        // después de escribir el fichero. Se inyecta por el mismo servicio que llama la API.
-        let autor_ausente = ident::permisos::Sujeto {
-            usuario_id: u64::MAX,
+        // La versión se inserta después de escribir el fichero. Para que falle justo ahí, un
+        // disparador de la prueba rechaza la versión de este documento. (Antes se usaba un autor
+        // inexistente; desde el bloque 3 de la hoja la ficha ya lleva propietario con FK y
+        // fallaría antes de llegar al disco.)
+        sqlx::query(
+            "CREATE TRIGGER prueba_docs_api_version_fallida BEFORE INSERT ON docs_version \
+             FOR EACH ROW BEGIN \
+               IF (SELECT nombre FROM docs_documento WHERE id = NEW.documento_id) \
+                  = 'prueba-docs-api-version-fallida.pdf' THEN \
+                 SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'fallo inyectado por la prueba'; \
+               END IF; \
+             END",
+        )
+        .execute(&e.pool)
+        .await
+        .expect("disparador de la prueba");
+        let autor: u64 = sqlx::query_scalar("SELECT id FROM ident_usuario WHERE login = ?")
+            .bind(e.interno("root"))
+            .fetch_one(&e.pool)
+            .await
+            .expect("superadministrador de la prueba");
+        let autor = ident::permisos::Sujeto {
+            usuario_id: autor,
             activo: true,
             roles: vec![ident::permisos::RolAsignado::new("ADMIN", Some("ADM"))],
         };
         let almacen = api::docs::almacen();
         let docs = docs::servicio::ServicioDocs::new(e.pool.clone(), almacen.clone());
-        let error = docs
+        let resultado = docs
             .subir_documento(
-                &autor_ausente,
+                &autor,
                 &docs::documentos::NuevoDocumento {
                     nombre: concat!("prueba-docs-api-", "version-fallida.pdf"),
                     carpeta_id: numero(&c),
@@ -1227,10 +1259,12 @@ async fn rnf08_si_falla_la_version_en_bd_no_queda_el_fichero() {
                 },
                 PDF.to_vec(),
             )
+            .await;
+        sqlx::query(DESPUES_FALLO_VERSION)
+            .execute(&e.pool)
             .await
-            .expect_err("falla la FK del autor de la versión");
-        assert!(matches!(error, nucleo::ErrorNucleo::Interno(detalle)
-            if detalle.contains("fk_docs_version_subido_por")));
+            .expect("quita el disparador");
+        resultado.expect_err("falla la inserción de la versión");
         let objetos = std::fs::read_dir(almacen.raiz().join("documentos"))
             .expect("se alcanzó la escritura en disco");
         for objeto in objetos {
@@ -1293,6 +1327,220 @@ async fn rnf08_dos_subidas_simultaneas_guardan_ambas_versiones() {
         let (estado, original) = bytes(e, &format!("{doc}/contenido?version=1"), &raiz).await;
         assert_eq!(estado, StatusCode::OK);
         assert_eq!(original.as_ref(), PDF);
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn hoja_solo_el_propietario_renombra_mueve_y_borra_lo_suyo() {
+    // T-DOCS-H01 (hoja del cliente, bloque 3; RF-149, RF-141)
+    probar(async |e| {
+        let raiz = e.raiz().await;
+        let c = carpeta(e, &raiz, "propietarios", "VENT").await;
+        let (a_id, a) = sesion(e, &raiz, "propietaria", "VENTAS", Some("VENT")).await;
+        let (b_id, b) = sesion(e, &raiz, "escritor", "COMPRAS", Some("COMP")).await;
+        let (_, admin) = sesion(e, &raiz, "admin-prop", "ADMIN", Some("ADM")).await;
+        conceder(e, &raiz, &c, &a_id, "escribir").await;
+        conceder(e, &raiz, &c, &b_id, "escribir").await;
+
+        // El documento es de quien lo sube; la ficha lo dice y sabe si se puede tocar.
+        let doc_a = documento(e, &a, &c, "de-a.pdf").await;
+        let ruta_a = format!("{DOCUMENTOS}/{doc_a}");
+        let ficha = exito(e, Method::GET, &ruta_a, &a, None, StatusCode::OK).await;
+        assert_eq!(ficha["propietario_id"], a_id.as_str(), "{ficha}");
+        assert!(
+            ficha["propietario_nombre"]
+                .as_str()
+                .is_some_and(|n| !n.is_empty())
+        );
+        assert_eq!(ficha["puede_tocar"], true);
+        let listado = exito(
+            e,
+            Method::GET,
+            &format!("{DOCUMENTOS}?carpeta_id={c}"),
+            &b,
+            None,
+            StatusCode::OK,
+        )
+        .await;
+        let fila = elementos(&listado["datos"])
+            .iter()
+            .find(|d| d["id"] == doc_a.as_str())
+            .expect("el escritor ve el documento");
+        assert_eq!(fila["puede_tocar"], false, "{fila}");
+
+        // Con «escribir» se crea una subcarpeta y se sube lo propio...
+        let sub = exito(
+            e,
+            Method::POST,
+            CARPETAS,
+            &b,
+            Some(json!({"nombre": format!("{PREFIJO}sub-de-b"), "carpeta_padre_id": c})),
+            StatusCode::CREATED,
+        )
+        .await;
+        let sub = id(&sub).to_string();
+        let doc_b = documento(e, &b, &c, "de-b.pdf").await;
+        exito(
+            e,
+            Method::PATCH,
+            &format!("{DOCUMENTOS}/{doc_b}"),
+            &b,
+            Some(json!({"nombre": format!("{PREFIJO}de-b-renombrado.pdf")})),
+            StatusCode::NO_CONTENT,
+        )
+        .await;
+        // ...pero no se renombra, mueve, borra ni se cambia el dueño de lo ajeno.
+        for cambio in [
+            json!({"nombre": format!("{PREFIJO}robado.pdf")}),
+            json!({"carpeta_id": sub}),
+            json!({"propietario_id": b_id}),
+        ] {
+            let r = e
+                .pedir(Method::PATCH, &ruta_a, Some(&b), Some(cambio))
+                .await;
+            problema(&r, StatusCode::FORBIDDEN, "prohibido", None);
+        }
+        let r = e.pedir(Method::DELETE, &ruta_a, Some(&b), None).await;
+        problema(&r, StatusCode::FORBIDDEN, "prohibido", None);
+        let ficha = exito(e, Method::GET, &ruta_a, &a, None, StatusCode::OK).await;
+        assert_eq!(ficha["nombre"], format!("{PREFIJO}de-a.pdf"));
+        let denegados: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM nucleo_auditoria WHERE usuario_id = ? \
+             AND entidad = 'docs_documento' AND entidad_id = ? AND resultado = 'denegado'",
+        )
+        .bind(numero(&b_id))
+        .bind(&doc_a)
+        .fetch_one(&e.pool)
+        .await
+        .expect("auditoría");
+        assert!(denegados >= 4, "denegaciones apuntadas: {denegados}");
+
+        // La propietaria sí; la administración cambia el dueño (a una cuenta que exista).
+        exito(
+            e,
+            Method::PATCH,
+            &ruta_a,
+            &a,
+            Some(json!({"nombre": format!("{PREFIJO}de-a-v2.pdf")})),
+            StatusCode::NO_CONTENT,
+        )
+        .await;
+        let r = e
+            .pedir(
+                Method::PATCH,
+                &ruta_a,
+                Some(&admin),
+                Some(json!({"propietario_id": "999999999"})),
+            )
+            .await;
+        problema(
+            &r,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "validacion",
+            Some("propietario_id"),
+        );
+        exito(
+            e,
+            Method::PATCH,
+            &ruta_a,
+            &admin,
+            Some(json!({"propietario_id": b_id})),
+            StatusCode::NO_CONTENT,
+        )
+        .await;
+        let r = e
+            .pedir(
+                Method::PATCH,
+                &ruta_a,
+                Some(&a),
+                Some(json!({"nombre": format!("{PREFIJO}ya-no-es-mio.pdf")})),
+            )
+            .await;
+        problema(&r, StatusCode::FORBIDDEN, "prohibido", None);
+        baja(e, &b, &ruta_a).await;
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn hoja_el_panel_de_administracion_ve_los_privilegios_por_usuario_y_por_rol() {
+    // T-DOCS-H02 (hoja del cliente, bloque 3; RF-149)
+    probar(async |e| {
+        let raiz = e.raiz().await;
+        let c = carpeta(e, &raiz, "panel", "VENT").await;
+        let (u_id, u) = sesion(e, &raiz, "persona", "VENTAS", Some("VENT")).await;
+        let (_, admin) = sesion(e, &raiz, "admin-panel", "ADMIN", Some("ADM")).await;
+        conceder(e, &raiz, &c, &u_id, "escribir").await;
+        exito(
+            e,
+            Method::PUT,
+            &format!("{CARPETAS}/{c}/privilegios"),
+            &raiz,
+            Some(json!({"rol": "COMPRAS", "departamento": "COMP", "nivel": "leer"})),
+            StatusCode::OK,
+        )
+        .await;
+        let ruta = "/api/v1/docs/privilegios";
+        let de_usuario = exito(
+            e,
+            Method::GET,
+            &format!("{ruta}?usuario_id={u_id}"),
+            &admin,
+            None,
+            StatusCode::OK,
+        )
+        .await;
+        let fila = elementos(&de_usuario["asignaciones"])
+            .iter()
+            .find(|p| p["carpeta_id"] == c.as_str())
+            .expect("asignación del usuario");
+        assert_eq!(fila["nivel"], "escribir");
+        assert!(
+            fila["carpeta_ruta"]
+                .as_str()
+                .is_some_and(|r| r.starts_with("VENT / ") && r.contains("panel")),
+            "{fila}"
+        );
+        assert!(
+            elementos(&de_usuario["carpetas"])
+                .iter()
+                .any(|x| x["id"] == c.as_str())
+        );
+        let de_rol = exito(
+            e,
+            Method::GET,
+            &format!("{ruta}?rol=COMPRAS&departamento=COMP"),
+            &admin,
+            None,
+            StatusCode::OK,
+        )
+        .await;
+        assert!(
+            elementos(&de_rol["asignaciones"])
+                .iter()
+                .any(|p| p["carpeta_id"] == c.as_str() && p["nivel"] == "leer")
+        );
+        for consulta in ["", "?usuario_id=1&rol=VENTAS"] {
+            let r = e
+                .pedir(
+                    Method::GET,
+                    &format!("{ruta}{consulta}"),
+                    Some(&admin),
+                    None,
+                )
+                .await;
+            problema(&r, StatusCode::UNPROCESSABLE_ENTITY, "validacion", None);
+        }
+        let r = e
+            .pedir(
+                Method::GET,
+                &format!("{ruta}?usuario_id={u_id}"),
+                Some(&u),
+                None,
+            )
+            .await;
+        problema(&r, StatusCode::FORBIDDEN, "prohibido", None);
     })
     .await;
 }

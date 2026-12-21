@@ -52,6 +52,7 @@ pub fn rutas(limites: &LimitesPeticiones) -> Router<EstadoApp> {
         .route("/mensajes/{id}/hilo", get(consultar_hilo))
         .route("/carpetas", get(totales_por_carpeta))
         .route("/buzones", get(listar_buzones).post(crear_buzon))
+        .route("/buzones/personales", post(crear_buzon_personal))
         .route("/buzones/{id}", axum::routing::patch(cambiar_estado_buzon))
         .route("/borradores", post(crear_borrador))
         .route("/borradores/{id}", put(modificar_borrador))
@@ -75,7 +76,7 @@ pub fn rutas(limites: &LimitesPeticiones) -> Router<EstadoApp> {
         )
 }
 
-fn servicio(estado: &EstadoApp) -> ServicioCorreo {
+pub(crate) fn servicio(estado: &EstadoApp) -> ServicioCorreo {
     ServicioCorreo::new(estado.pool.clone())
         .con_cuenta_publica(estado.correo_publico.clone())
         .con_entrega_interna(estado.correo_interno.clone())
@@ -1268,6 +1269,32 @@ pub struct PeticionBuzon {
     pub direccion: String,
 }
 
+/// Buzón personal que crea administración (hoja del cliente, bloque 5).
+#[derive(Deserialize, ToSchema)]
+pub struct PeticionBuzonPersonal {
+    /// Identificador de la cuenta de empleado, como texto.
+    #[schema(example = "42")]
+    pub usuario_id: String,
+}
+
+/// Buzón personal recién creado.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct BuzonPersonalApi {
+    /// Identificador del buzón, como texto.
+    pub id: String,
+    /// Su dirección: el correo corporativo de la cuenta.
+    pub direccion: String,
+}
+
+impl From<::correo::buzones::BuzonPersonal> for BuzonPersonalApi {
+    fn from(b: ::correo::buzones::BuzonPersonal) -> Self {
+        Self {
+            id: b.id.to_string(),
+            direccion: b.direccion,
+        }
+    }
+}
+
 /// Estado de un buzón.
 #[derive(Debug, Clone, Copy, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -1345,6 +1372,39 @@ pub async fn crear_buzon(
         .await?;
     let cuerpo = MensajeEnviado { id: id.to_string() };
     Ok((StatusCode::CREATED, Json(cuerpo)).into_response())
+}
+
+/// Crea el buzón personal de una cuenta de empleado que aún no lo tiene (permiso
+/// `correo.cuentas_gestionar`; hoja del cliente, bloque 5). Hasta ahora solo se creaba la
+/// primera vez que hacía falta (RF-95). Al dar de alta la cuenta se puede crear a la vez
+/// (`crear_buzon` en `POST /ident/usuarios`).
+#[utoipa::path(
+    post,
+    path = "/api/v1/correo/buzones/personales",
+    tag = "correo",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    request_body = PeticionBuzonPersonal,
+    responses(
+        (status = 201, description = "Buzón creado", body = BuzonPersonalApi),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 409, description = "Ya tiene buzón, o su dirección es de un buzón de departamento", body = crate::error::Problema),
+        (status = 422, description = "La cuenta no existe, no es de empleado o está de baja", body = crate::error::Problema)
+    )
+)]
+pub async fn crear_buzon_personal(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Cuerpo(p): Cuerpo<PeticionBuzonPersonal>,
+) -> Result<Response, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let usuario_id: u64 = p.usuario_id.trim().parse().map_err(|_| {
+        ErrorNucleo::validacion("usuario_id", "debe ser el identificador de una cuenta")
+    })?;
+    let buzon = servicio(&estado)
+        .crear_buzon_personal(&actual.sesion.sujeto, usuario_id)
+        .await?;
+    Ok((StatusCode::CREATED, Json(BuzonPersonalApi::from(buzon))).into_response())
 }
 
 /// Activa, suspende o da de baja un buzón, personal o de departamento

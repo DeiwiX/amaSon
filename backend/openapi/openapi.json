@@ -6466,6 +6466,85 @@
         ]
       }
     },
+    "/api/v1/correo/buzones/personales": {
+      "post": {
+        "tags": [
+          "correo"
+        ],
+        "summary": "Crea el buzón personal de una cuenta de empleado que aún no lo tiene (permiso\n`correo.cuentas_gestionar`; hoja del cliente, bloque 5). Hasta ahora solo se creaba la\nprimera vez que hacía falta (RF-95). Al dar de alta la cuenta se puede crear a la vez\n(`crear_buzon` en `POST /ident/usuarios`).",
+        "operationId": "crear_buzon_personal",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionBuzonPersonal"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Buzón creado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuzonPersonalApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya tiene buzón, o su dirección es de un buzón de departamento",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "La cuenta no existe, no es de empleado o está de baja",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/correo/buzones/{id}": {
       "patch": {
         "tags": [
@@ -9170,7 +9249,7 @@
             }
           },
           "403": {
-            "description": "Sin permiso",
+            "description": "Sin permiso; o renombrar o mover un documento de otra persona sin ser su propietario, gestionar la carpeta ni ser administración; o cambiar el propietario sin gestionar la carpeta",
             "content": {
               "application/json": {
                 "schema": {
@@ -10334,6 +10413,94 @@
           },
           "403": {
             "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/docs/privilegios": {
+      "get": {
+        "tags": [
+          "docs"
+        ],
+        "summary": "Privilegios de documentos y FTP de un usuario o de un rol en todo el árbol (solo la\nadministración; hoja del cliente, bloque 3). Es lo que enseña el panel de administración; se\ndan y se quitan con `PUT` y `DELETE` en `/docs/carpetas/{id}/privilegios`.",
+        "operationId": "privilegios_de",
+        "parameters": [
+          {
+            "name": "usuario_id",
+            "in": "query",
+            "description": "Identificador de la cuenta.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "rol",
+            "in": "query",
+            "description": "Código del rol.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "departamento",
+            "in": "query",
+            "description": "Con `rol`, solo las asignaciones limitadas a este departamento.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Asignaciones y carpetas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivilegiosDeApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Solo la administración",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Falta `usuario_id` o `rol`, o vienen los dos",
             "content": {
               "application/json": {
                 "schema": {
@@ -12234,6 +12401,73 @@
             "token_bearer": []
           }
         ]
+      },
+      "post": {
+        "tags": [
+          "envios"
+        ],
+        "summary": "Da de alta un pedido entre dos puntos de entrega (permiso `envios.envios_crear`). Sigue el\nmismo camino que las demás órdenes (preparación, reparto, seguimiento).",
+        "operationId": "crear_pedido",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionNuevoPedido"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Pedido creado; su ficha",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FichaOrdenApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Falta un punto, son el mismo, no existe o está de baja, u otro dato no es válido; `campo` dice cuál",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
       }
     },
     "/api/v1/envios/ordenes/{id}": {
@@ -12297,6 +12531,175 @@
           },
           "409": {
             "description": "Falta cambiar la contraseña inicial",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "envios"
+        ],
+        "summary": "Borra un pedido entre puntos que dio de alta Logística y sigue «recibido» sin moverse\n(permiso `envios.envios_eliminar`). Los demás se cancelan con `POST /ordenes/{id}/estado`.",
+        "operationId": "eliminar_pedido",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la orden",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Pedido borrado"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "La orden no existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Viene de una compra o de un cliente, o ya se ha movido: se cancela",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "envios"
+        ],
+        "summary": "Cambia el punto de origen o de destino, el destinatario, las unidades o el plazo de un pedido\nque todavía no ha salido (permiso `envios.envios_modificar`).",
+        "operationId": "modificar_pedido",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la orden",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionModificarPedido"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Pedido modificado; su ficha",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FichaOrdenApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "La orden no existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya ha salido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Algún dato no es válido o no hay cambios",
             "content": {
               "application/json": {
                 "schema": {
@@ -15604,6 +16007,532 @@
         ]
       }
     },
+    "/api/v1/flota/bases": {
+      "get": {
+        "tags": [
+          "flota"
+        ],
+        "summary": "Lista las bases (permiso `flota.vehiculos_ver`).",
+        "operationId": "listar_bases",
+        "parameters": [
+          {
+            "name": "estado",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/EstadoFlotaApi"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bases, por código",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BaseApi"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "flota"
+        ],
+        "summary": "Da de alta una base (permiso `flota.vehiculos_crear`).",
+        "operationId": "crear_base",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionBase"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Base creada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Creado"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya existe una base con ese código",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Algún dato no es válido; `campo` dice cuál",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/flota/bases/{id}": {
+      "get": {
+        "tags": [
+          "flota"
+        ],
+        "summary": "Una base (permiso `flota.vehiculos_ver`).",
+        "operationId": "consultar_base",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la base",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "La base",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BaseApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "flota"
+        ],
+        "summary": "Da de baja una base sin vehículos ni rutas de alta (permiso `flota.vehiculos_dar_baja`).",
+        "operationId": "dar_de_baja_base",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la base",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "motivo",
+            "in": "query",
+            "description": "Motivo de la baja, hasta 255 caracteres.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Base dada de baja"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya estaba de baja, es la base por defecto o tiene vehículos o rutas de alta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "flota"
+        ],
+        "summary": "Modifica el nombre o la dirección de una base de alta (permiso `flota.vehiculos_modificar`).",
+        "operationId": "modificar_base",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la base",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionBase"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Base modificada"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Está de baja",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Algún dato no es válido, se intenta cambiar el código o no hay cambios",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/flota/bases/{id}/eliminar": {
+      "post": {
+        "tags": [
+          "flota"
+        ],
+        "summary": "Elimina definitivamente una base de baja que ningún vehículo ni ruta cita (permiso\n`flota.vehiculos_eliminar`; RNF-08).",
+        "operationId": "eliminar_base",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la base",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Base eliminada"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No está de baja o la citan vehículos o rutas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/flota/bases/{id}/reactivar": {
+      "post": {
+        "tags": [
+          "flota"
+        ],
+        "summary": "Reactiva una base de baja (permiso `flota.vehiculos_dar_baja`).",
+        "operationId": "reactivar_base",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la base",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Base reactivada"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No estaba de baja",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/flota/mantenimientos": {
       "get": {
         "tags": [
@@ -16162,6 +17091,570 @@
           },
           "403": {
             "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/flota/rutas-fijas": {
+      "get": {
+        "tags": [
+          "flota"
+        ],
+        "summary": "Lista las rutas fijas con sus puntos (permiso `flota.vehiculos_ver`).",
+        "operationId": "listar_rutas_fijas",
+        "parameters": [
+          {
+            "name": "estado",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/EstadoFlotaApi"
+            }
+          },
+          {
+            "name": "base",
+            "in": "query",
+            "description": "Código de la base.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "punto_id",
+            "in": "query",
+            "description": "Solo las rutas que pasan por este punto de entrega (identificador).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Rutas fijas, por código",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RutaFijaApi"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Filtro no válido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "flota"
+        ],
+        "summary": "Da de alta una ruta fija con sus puntos (permiso `flota.vehiculos_crear`).",
+        "operationId": "crear_ruta_fija",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionRutaFija"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Ruta fija creada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Creado"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya existe una ruta con ese código",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Algún dato no es válido (base, puntos repetidos o de baja...); `campo` dice cuál",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/flota/rutas-fijas/{id}": {
+      "get": {
+        "tags": [
+          "flota"
+        ],
+        "summary": "Una ruta fija con sus puntos y sus vehículos (permiso `flota.vehiculos_ver`).",
+        "operationId": "consultar_ruta_fija",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la ruta fija",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "La ruta fija",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RutaFijaApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "flota"
+        ],
+        "summary": "Da de baja una ruta fija que no cubre ningún vehículo de alta (permiso\n`flota.vehiculos_dar_baja`).",
+        "operationId": "dar_de_baja_ruta_fija",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la ruta fija",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "motivo",
+            "in": "query",
+            "description": "Motivo de la baja, hasta 255 caracteres.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Ruta fija dada de baja"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya estaba de baja o la cubre un vehículo de alta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "flota"
+        ],
+        "summary": "Modifica una ruta fija de alta (permiso `flota.vehiculos_modificar`).",
+        "operationId": "modificar_ruta_fija",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la ruta fija",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionRutaFija"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Ruta fija modificada"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Está de baja, el código ya existe o la cubre un vehículo de otra base",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Algún dato no es válido o no hay cambios",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/flota/rutas-fijas/{id}/eliminar": {
+      "post": {
+        "tags": [
+          "flota"
+        ],
+        "summary": "Elimina definitivamente una ruta fija de baja que ningún vehículo ni servicio cita (permiso\n`flota.vehiculos_eliminar`; RNF-08). Sus puntos se van con ella.",
+        "operationId": "eliminar_ruta_fija",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la ruta fija",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Ruta fija eliminada"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No está de baja o la citan vehículos o servicios",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/flota/rutas-fijas/{id}/reactivar": {
+      "post": {
+        "tags": [
+          "flota"
+        ],
+        "summary": "Reactiva una ruta fija de baja (permiso `flota.vehiculos_dar_baja`).",
+        "operationId": "reactivar_ruta_fija",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la ruta fija",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Ruta fija reactivada"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No estaba de baja",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Su base está de baja",
             "content": {
               "application/json": {
                 "schema": {
@@ -17226,7 +18719,7 @@
           "ident"
         ],
         "summary": "Consulta la auditoría, del apunte más reciente al más antiguo (permiso `ident.auditoria_ver`).",
-        "description": "Administración ve todos los apuntes. Un jefe ve los de datos de su departamento y los de lo\nque hacen quienes tienen un rol en él. Cada consulta queda, a su vez, apuntada: para que las\npáginas no se desplacen al avanzar, conviene fijar `hasta` en la primera petición.",
+        "description": "Solo la administración (rol Administrador o superadministrador; hoja del cliente, 21 dic\n2026): cualquier otro recibe 403 aunque tenga el permiso. Los filtros se combinan (tipo,\nusuario, fechas, resultado…). Cada consulta queda, a su vez, apuntada: para que las páginas no\nse desplacen al avanzar, conviene fijar `hasta` en la primera petición.",
         "operationId": "consultar_auditoria",
         "parameters": [
           {
@@ -17293,11 +18786,21 @@
           {
             "name": "accion",
             "in": "query",
-            "description": "`acceso`, `consulta`, `alta`, `modificacion`, `baja`, `eliminacion`, `descarga`,\n`permiso`, `inicio_sesion` o `fallo_sesion`.",
+            "description": "`acceso`, `consulta`, `alta`, `modificacion`, `baja`, `eliminacion`, `descarga`,\n`permiso`, `inicio_sesion`, `fallo_sesion`, `cierre_sesion`, `envio` (correo enviado) o\n`recepcion` (correo recibido).",
             "required": false,
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "tipo",
+            "in": "query",
+            "description": "Grupo de apuntes: `sesion` (inicios, cierres e intentos fallidos), `correo` (enviados,\nrecibidos y rechazados), `ftp` (lo hecho por SFTP), `documentos`, `datos` (altas, cambios,\nbajas y eliminaciones), `permisos` o `consultas` (consultas, accesos y descargas).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "sesion"
           },
           {
             "name": "entidad",
@@ -17331,7 +18834,7 @@
           {
             "name": "resultado",
             "in": "query",
-            "description": "`ok`, `denegado` o `error`.",
+            "description": "`ok` (éxito), `denegado`, `error` o `fallido` (denegado o error).",
             "required": false,
             "schema": {
               "type": "string"
@@ -17369,7 +18872,7 @@
             }
           },
           "403": {
-            "description": "Sin permiso, o departamento fuera de su alcance",
+            "description": "No es administración, sin permiso, o departamento fuera de su alcance",
             "content": {
               "application/json": {
                 "schema": {
@@ -17474,6 +18977,15 @@
             }
           },
           {
+            "name": "tipo",
+            "in": "query",
+            "description": "Grupo de apuntes, como en la consulta.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "entidad",
             "in": "query",
             "description": "Tabla u objeto afectado.",
@@ -17503,7 +19015,7 @@
           {
             "name": "resultado",
             "in": "query",
-            "description": "`ok`, `denegado` o `error`.",
+            "description": "`ok`, `denegado`, `error` o `fallido`, como en la consulta.",
             "required": false,
             "schema": {
               "type": "string"
@@ -17541,7 +19053,7 @@
             }
           },
           "403": {
-            "description": "Sin permiso, o departamento fuera de su alcance",
+            "description": "No es administración, sin permiso, o departamento fuera de su alcance",
             "content": {
               "application/json": {
                 "schema": {
@@ -18998,7 +20510,7 @@
           "ident"
         ],
         "summary": "Da de alta un usuario con su rol inicial (permiso `ident.usuarios_crear`).",
-        "description": "Administración puede hacerlo en cualquier departamento y jefatura solo en el suyo. El usuario\ntendrá que cambiar la contraseña en su primer acceso.",
+        "description": "Administración puede hacerlo en cualquier departamento y jefatura solo en el suyo. El usuario\ntendrá que cambiar la contraseña en su primer acceso. Con una cuenta interna, quien tiene\n`correo.cuentas_gestionar` crea a la vez su buzón de correo (hoja del cliente, bloque 5).",
         "operationId": "crear_usuario",
         "requestBody": {
           "content": {
@@ -19016,7 +20528,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RespuestaCreado"
+                  "$ref": "#/components/schemas/RespuestaUsuarioCreado"
                 }
               }
             }
@@ -19032,7 +20544,7 @@
             }
           },
           "403": {
-            "description": "Sin permiso para esa alta",
+            "description": "Sin permiso para esa alta, o para crear el buzón pedido",
             "content": {
               "application/json": {
                 "schema": {
@@ -23550,7 +25062,7 @@
             }
           },
           "409": {
-            "description": "El punto no está de baja o tiene paquetes en su historial",
+            "description": "El punto no está de baja o figura en pedidos, paquetes, rutas fijas o servicios",
             "content": {
               "application/json": {
                 "schema": {
@@ -24581,6 +26093,81 @@
         ]
       }
     },
+    "/api/v1/reparto/paradas/{id}/justificante": {
+      "get": {
+        "tags": [
+          "reparto"
+        ],
+        "summary": "Foto del justificante de una entrega fallida de la parada (hoja del cliente, 21 dic 2026,\nbloque 6). Solo quien tiene `reparto.pruebas_entrega_ver` sobre Logística: a los demás,\ntambién al repartidor que la hizo, 403 y queda en la auditoría. Cada apertura se apunta.\n**[PROVISIONAL · PI-112]**",
+        "operationId": "foto_justificante",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Identificador de la parada",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "La foto (JPEG, PNG o WebP)",
+            "content": {
+              "image/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe la parada o no tiene foto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/reparto/planificar": {
       "post": {
         "tags": [
@@ -25301,6 +26888,484 @@
           },
           "404": {
             "description": "No existe o no es suyo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/reparto/servicios": {
+      "get": {
+        "tags": [
+          "reparto"
+        ],
+        "summary": "Servicios, del más reciente al más antiguo (permiso `reparto.rutas_ver`).",
+        "operationId": "listar_servicios",
+        "parameters": [
+          {
+            "name": "orden",
+            "in": "query",
+            "description": "Orden (ADR-0010): `fecha`, `punto`, `codigo`, `tipo` o `vehiculo`, separados por comas y con\n`-` delante para el orden inverso. Por defecto, los más recientes primero.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "punto_id",
+            "in": "query",
+            "description": "Identificador del punto de entrega.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "vehiculo_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ruta_fija_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "desde",
+            "in": "query",
+            "description": "Desde esta fecha (`AAAA-MM-DD`), incluida.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "hasta",
+            "in": "query",
+            "description": "Hasta esta fecha (`AAAA-MM-DD`), incluida.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pagina",
+            "in": "query",
+            "description": "Página, desde 1.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "tam",
+            "in": "query",
+            "description": "Tamaño de página, hasta 200. Por defecto, 50.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página de servicios",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginaServiciosApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Filtro, página u orden no válidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "reparto"
+        ],
+        "summary": "Da de alta un servicio en un punto (permiso `reparto.rutas_crear`).",
+        "operationId": "crear_servicio",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionServicio"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Servicio creado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServicioApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ese número ya existe en el punto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Algún dato no es válido (punto, vehículo o ruta que no existen o están de baja, ruta que no pasa por el punto...); `campo` dice cuál",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/reparto/servicios/{punto_id}/{codigo}": {
+      "get": {
+        "tags": [
+          "reparto"
+        ],
+        "summary": "Un servicio por su clave (permiso `reparto.rutas_ver`).",
+        "operationId": "consultar_servicio",
+        "parameters": [
+          {
+            "name": "punto_id",
+            "in": "path",
+            "description": "Identificador del punto de entrega",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "codigo",
+            "in": "path",
+            "description": "Número del servicio dentro del punto",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "El servicio",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServicioApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "El punto o el número de la ruta no son números",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "reparto"
+        ],
+        "summary": "Borra un servicio (permiso `reparto.rutas_eliminar`). El contador del punto baja solo.",
+        "operationId": "eliminar_servicio",
+        "parameters": [
+          {
+            "name": "punto_id",
+            "in": "path",
+            "description": "Identificador del punto de entrega",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "codigo",
+            "in": "path",
+            "description": "Número del servicio dentro del punto",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Servicio borrado"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "El punto o el número de la ruta no son números",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "reparto"
+        ],
+        "summary": "Modifica un servicio (permiso `reparto.rutas_modificar`).",
+        "operationId": "modificar_servicio",
+        "parameters": [
+          {
+            "name": "punto_id",
+            "in": "path",
+            "description": "Identificador del punto de entrega",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "codigo",
+            "in": "path",
+            "description": "Número del servicio dentro del punto",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionServicio"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Servicio modificado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServicioApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Algún dato no es válido, se intenta cambiar la clave o no hay cambios",
             "content": {
               "application/json": {
                 "schema": {
@@ -30538,6 +32603,75 @@
           }
         }
       },
+      "BaseApi": {
+        "type": "object",
+        "description": "Base de la flota: de dónde salen los vehículos y sus rutas fijas.",
+        "required": [
+          "id",
+          "codigo",
+          "nombre",
+          "vehiculos",
+          "rutas",
+          "estado",
+          "fecha_alta"
+        ],
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "description": "Código único, en mayúsculas. No cambia una vez creada.",
+            "example": "MLG"
+          },
+          "direccion": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DireccionApi"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "estado": {
+            "type": "string",
+            "description": "`alta` o `baja`."
+          },
+          "fecha_alta": {
+            "type": "string"
+          },
+          "fecha_baja": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "description": "Identificador, como texto."
+          },
+          "motivo_baja": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nombre": {
+            "type": "string",
+            "example": "Centro logístico de Málaga"
+          },
+          "rutas": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Rutas fijas de alta que salen de ella.",
+            "minimum": 0
+          },
+          "vehiculos": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Vehículos de alta que salen de ella.",
+            "minimum": 0
+          }
+        }
+      },
       "BorradorAutomaticoApi": {
         "type": "object",
         "description": "Borrador creado por la revisión.",
@@ -30675,6 +32809,24 @@
           }
         }
       },
+      "BuzonPersonalApi": {
+        "type": "object",
+        "description": "Buzón personal recién creado.",
+        "required": [
+          "id",
+          "direccion"
+        ],
+        "properties": {
+          "direccion": {
+            "type": "string",
+            "description": "Su dirección: el correo corporativo de la cuenta."
+          },
+          "id": {
+            "type": "string",
+            "description": "Identificador del buzón, como texto."
+          }
+        }
+      },
       "Calendario": {
         "type": "object",
         "description": "Ausencias del calendario.",
@@ -30766,6 +32918,22 @@
           "spam",
           "papelera"
         ]
+      },
+      "CarpetaConRutaApi": {
+        "type": "object",
+        "description": "Carpeta con su ruta, para elegir dónde dar un privilegio.",
+        "required": [
+          "id",
+          "ruta"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "ruta": {
+            "type": "string"
+          }
+        }
       },
       "CarpetaDeZonaApi": {
         "type": "object",
@@ -31299,7 +33467,7 @@
       },
       "ContadoresPuntoApi": {
         "type": "object",
-        "description": "Contadores de la ficha del punto (hoja del cliente, 21 dic 2026; RF-64).",
+        "description": "Contadores de la ficha del punto (hoja del cliente, 21 dic 2026; RF-64). Son columnas del\npunto que mantienen los disparadores de la base de datos, así que siempre cuadran.",
         "required": [
           "servicios",
           "entregados",
@@ -31309,19 +33477,19 @@
           "entregados": {
             "type": "integer",
             "format": "int64",
-            "description": "Órdenes que el repartidor ya ha dejado en el punto.",
+            "description": "Pedidos con destino en el punto que ya han llegado a él.",
             "minimum": 0
           },
           "recogidos": {
             "type": "integer",
             "format": "int64",
-            "description": "Paquetes que el cliente ya ha recogido en el punto.",
+            "description": "Pedidos recogidos en el punto: por el cliente o, si el punto es su origen, por Logística.",
             "minimum": 0
           },
           "servicios": {
             "type": "integer",
             "format": "int64",
-            "description": "Órdenes de entrega que van al punto, sin las canceladas.",
+            "description": "Servicios hechos en el punto (cada paso de un vehículo para entregar o recoger).",
             "minimum": 0
           }
         }
@@ -32013,7 +34181,8 @@
           "tamano_bytes",
           "estado",
           "creado_en",
-          "nivel"
+          "nivel",
+          "puede_tocar"
         ],
         "properties": {
           "actualizado_en": {
@@ -32071,6 +34240,24 @@
               "null"
             ],
             "description": "Propiedades libres (PI-91)."
+          },
+          "propietario_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Propietario: renombra, mueve y borra el documento, además de quien gestiona la carpeta y la\nadministración (hoja del cliente, bloque 3). Al principio, quien lo subió."
+          },
+          "propietario_nombre": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nombre visible del propietario."
+          },
+          "puede_tocar": {
+            "type": "boolean",
+            "description": "Si quien consulta puede renombrar, mover y mandar a la papelera este documento."
           },
           "recuperable_hasta": {
             "type": [
@@ -34804,6 +36991,20 @@
             "description": "Fecha comprometida de entrega (AAAA-MM-DD).",
             "example": "2026-12-18"
           },
+          "punto_destino_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Punto de entrega al que va, como texto (RF-64)."
+          },
+          "punto_origen_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Punto de entrega donde se recoge, como texto (hoja del cliente; ADR-0027)."
+          },
           "recorrido": {
             "$ref": "#/components/schemas/RecorridoApi"
           },
@@ -35999,6 +38200,39 @@
           }
         }
       },
+      "PaginaServiciosApi": {
+        "type": "object",
+        "description": "Página del listado de servicios.",
+        "required": [
+          "datos",
+          "pagina",
+          "tam",
+          "total"
+        ],
+        "properties": {
+          "datos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServicioApi"
+            }
+          },
+          "pagina": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "tam": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
       "PaginaSolicitudes": {
         "type": "object",
         "description": "Página de la cola de solicitudes.",
@@ -36412,7 +38646,8 @@
           "id",
           "orden",
           "tipo",
-          "estado"
+          "estado",
+          "justificante"
         ],
         "properties": {
           "codigo_postal": {
@@ -36453,6 +38688,10 @@
           },
           "id": {
             "type": "string"
+          },
+          "justificante": {
+            "type": "boolean",
+            "description": "Tiene foto del justificante de una entrega fallida; se abre con\n`GET /reparto/paradas/{id}/justificante` (solo `reparto.pruebas_entrega_ver`)."
           },
           "latitud": {
             "type": [
@@ -37201,6 +39440,36 @@
           }
         }
       },
+      "PeticionBase": {
+        "type": "object",
+        "description": "Datos de una base. En el alta, `codigo` y `nombre` son obligatorios. En una modificación, lo\nque no se envía no se toca, `direccion: null` la quita y el código no se puede cambiar.",
+        "properties": {
+          "codigo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "SEV"
+          },
+          "direccion": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DireccionApi"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "nombre": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "Base de Sevilla"
+          }
+        }
+      },
       "PeticionBorrador": {
         "type": "object",
         "description": "Contenido de un borrador. Todo puede ir vacío; los destinatarios se comprueban al enviarlo.",
@@ -37254,6 +39523,20 @@
           "direccion": {
             "type": "string",
             "description": "Dirección del buzón, por ejemplo `ventas@amason.example`."
+          }
+        }
+      },
+      "PeticionBuzonPersonal": {
+        "type": "object",
+        "description": "Buzón personal que crea administración (hoja del cliente, bloque 5).",
+        "required": [
+          "usuario_id"
+        ],
+        "properties": {
+          "usuario_id": {
+            "type": "string",
+            "description": "Identificador de la cuenta de empleado, como texto.",
+            "example": "42"
           }
         }
       },
@@ -38290,6 +40573,13 @@
             ],
             "description": "Sustituye todas las propiedades; `{}` las quita."
           },
+          "propietario_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Nuevo propietario (identificador de la cuenta, como texto). Solo quien gestiona la carpeta\no la administración."
+          },
           "sensible": {
             "type": [
               "boolean",
@@ -38475,29 +40765,40 @@
       },
       "PeticionModificarPedido": {
         "type": "object",
-        "description": "Cambios en un pedido en preparación. Lo que no se envía no se toca; `null` borra.",
+        "description": "Cambios sobre un pedido que todavía no ha salido. Lo que no se envía no se toca;\n`punto_origen_id: null` lo quita.",
         "properties": {
-          "direccion_entrega_id": {
+          "destinatario": {
             "type": [
               "string",
               "null"
             ]
           },
-          "lineas": {
+          "plazo_entrega": {
             "type": [
-              "array",
+              "string",
               "null"
             ],
-            "items": {
-              "$ref": "#/components/schemas/LineaPeticion"
-            },
-            "description": "Sustituyen a todas las líneas; los precios se vuelven a copiar del catálogo."
+            "description": "`AAAA-MM-DD`."
           },
-          "observaciones": {
+          "punto_destino_id": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "punto_origen_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "unidades": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
           }
         }
       },
@@ -38865,6 +41166,13 @@
               "string",
               "null"
             ]
+          },
+          "ruta_fija_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Ruta fija que cubre; `null` se la quita."
           },
           "situacion": {
             "oneOf": [
@@ -39404,41 +41712,53 @@
       },
       "PeticionNuevoPedido": {
         "type": "object",
-        "description": "Datos para registrar un pedido.",
-        "required": [
-          "cliente_id",
-          "canal",
-          "lineas"
-        ],
+        "description": "Pedido nuevo entre dos puntos de entrega.",
         "properties": {
-          "canal": {
-            "$ref": "#/components/schemas/CanalApi",
-            "description": "Por dónde llegó el pedido (PI-10)."
-          },
-          "cliente_id": {
-            "type": "string",
-            "description": "Identificador del cliente, como texto. Debe estar de alta y comprar en la distribución."
-          },
-          "direccion_entrega_id": {
+          "destinatario": {
             "type": [
               "string",
               "null"
             ],
-            "description": "Una de las direcciones del cliente. Sin ella, la entrega se acuerda después."
+            "description": "Quién lo recibe; por defecto, el comercio del punto de destino."
           },
-          "lineas": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/LineaPeticion"
-            },
-            "description": "Entre 1 y 500 líneas, un artículo por línea."
+          "peso_g": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Peso total en gramos; sin él, el de las unidades por defecto.",
+            "minimum": 0
           },
-          "observaciones": {
+          "plazo_entrega": {
             "type": [
               "string",
               "null"
             ],
-            "description": "Hasta 1000 caracteres."
+            "description": "`AAAA-MM-DD`; por defecto, dentro de dos días."
+          },
+          "punto_destino_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Punto al que va (identificador, como texto). Obligatorio y distinto del de origen."
+          },
+          "punto_origen_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Punto donde se recoge (identificador, como texto). Obligatorio."
+          },
+          "unidades": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Por defecto, 1.",
+            "minimum": 0
           }
         }
       },
@@ -39693,6 +42013,13 @@
             "type": "string",
             "example": "luis.mora@amason.example"
           },
+          "crear_buzon": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Crear ya el buzón de correo de la cuenta (hoja del cliente, bloque 5). Solo para cuentas\ninternas y con `correo.cuentas_gestionar`. Sin el campo, se crea si quien da el alta\npuede; con `true` y sin permiso, 403 y no se crea la cuenta; con `false`, el buzón se crea\nla primera vez que haga falta (RF-95)."
+          },
           "departamento": {
             "type": [
               "string",
@@ -39779,6 +42106,13 @@
               "null"
             ],
             "description": "`AAAA-MM-DD`."
+          },
+          "ruta_fija_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Ruta fija que cubre, como texto; tiene que salir de la misma base."
           },
           "taller_id": {
             "type": [
@@ -40163,6 +42497,108 @@
             "format": "int32",
             "description": "Versión vigente que se ve en el editor; si ya no lo es, 409.",
             "minimum": 0
+          }
+        }
+      },
+      "PeticionRutaFija": {
+        "type": "object",
+        "description": "Datos de una ruta fija. En el alta, `codigo` y `nombre` son obligatorios y la base es `MLG`\nsi no se indica. En una modificación, lo que no se envía no se toca; `puntos` sustituye la\nlista entera, en ese orden.",
+        "properties": {
+          "base": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "MLG"
+          },
+          "codigo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "MLG-R01"
+          },
+          "descripcion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nombre": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "Centro y Soho"
+          },
+          "puntos": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Identificadores de los puntos de entrega, en el orden en que los recorre."
+          }
+        }
+      },
+      "PeticionServicio": {
+        "type": "object",
+        "description": "Datos de un servicio. En el alta, `punto_id` y `vehiculo_id` son obligatorios; sin `codigo`\nse da el siguiente número del punto, sin `fecha` es hoy y sin `ruta_fija_id` se toma la del\nvehículo si pasa por el punto. En una modificación, lo que no se envía no se toca y `null`\nquita la ruta; el punto y el número no cambian.",
+        "properties": {
+          "codigo": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Número dentro del punto (desde 1).",
+            "minimum": 0
+          },
+          "fecha": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`AAAA-MM-DD`."
+          },
+          "observaciones": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "punto_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ruta_fija_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ruta_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tipo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`entrega`, `recogida` o `entrega_y_recogida` (por defecto)."
+          },
+          "vehiculo_id": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -40574,6 +43010,26 @@
           }
         }
       },
+      "PrivilegioConRutaApi": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/PrivilegioApi"
+          },
+          {
+            "type": "object",
+            "required": [
+              "carpeta_ruta"
+            ],
+            "properties": {
+              "carpeta_ruta": {
+                "type": "string",
+                "description": "Ruta legible de la carpeta, por ejemplo «LOG / Facturas»."
+              }
+            }
+          }
+        ],
+        "description": "Una asignación con la ruta de su carpeta."
+      },
       "PrivilegiosCarpetaApi": {
         "type": "object",
         "description": "Privilegios de una carpeta: los suyos y los que hereda de las de arriba.",
@@ -40599,6 +43055,28 @@
               "$ref": "#/components/schemas/PrivilegioApi"
             },
             "description": "Asignaciones hechas en esta carpeta."
+          }
+        }
+      },
+      "PrivilegiosDeApi": {
+        "type": "object",
+        "description": "Privilegios de un usuario o de un rol en todo el árbol y las carpetas donde se pueden dar.",
+        "required": [
+          "asignaciones",
+          "carpetas"
+        ],
+        "properties": {
+          "asignaciones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PrivilegioConRutaApi"
+            }
+          },
+          "carpetas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CarpetaConRutaApi"
+            }
           }
         }
       },
@@ -41021,6 +43499,39 @@
           }
         }
       },
+      "PuntoDeRutaApi": {
+        "type": "object",
+        "description": "Punto de entrega de una ruta fija, en su orden.",
+        "required": [
+          "orden",
+          "punto_id",
+          "codigo",
+          "nombre",
+          "localidad"
+        ],
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "example": "PUN-000001"
+          },
+          "localidad": {
+            "type": "string"
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "orden": {
+            "type": "integer",
+            "format": "int32",
+            "description": "1, 2, 3...",
+            "minimum": 0
+          },
+          "punto_id": {
+            "type": "string",
+            "description": "Identificador del punto, como texto."
+          }
+        }
+      },
       "PuntoDelSeguimientoApi": {
         "type": "object",
         "description": "Punto de recogida del pedido: los datos públicos de RF-63.",
@@ -41116,7 +43627,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/ContadoresPuntoApi",
-                "description": "Servicios, entregados y recogidos del punto (solo con el módulo de envíos activo)."
+                "description": "Servicios, entregados y recogidos del punto. Siempre viene; es opcional en el contrato\npara no romper a quien lo leía antes de los disparadores."
               },
               {
                 "type": "null"
@@ -41766,6 +44277,37 @@
           }
         }
       },
+      "RespuestaUsuarioCreado": {
+        "type": "object",
+        "description": "Cuenta recién creada.",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "aviso_buzon": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Por qué no se ha podido crear el buzón que tocaba (la cuenta sí queda creada)."
+          },
+          "buzon": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BuzonPersonalApi",
+                "description": "Buzón de correo creado con la cuenta, si se ha creado."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": "string",
+            "description": "Identificador, como texto."
+          }
+        }
+      },
       "ResultadoCierreApi": {
         "type": "object",
         "description": "Facturas emitidas al cerrar el periodo.",
@@ -42027,6 +44569,75 @@
           }
         }
       },
+      "RutaFijaApi": {
+        "type": "object",
+        "description": "Ruta fija: la línea que cubre un camión, con sus puntos en orden. No es la ruta del día.",
+        "required": [
+          "id",
+          "codigo",
+          "nombre",
+          "base",
+          "puntos",
+          "vehiculos",
+          "estado",
+          "fecha_alta"
+        ],
+        "properties": {
+          "base": {
+            "type": "string",
+            "description": "Código de la base de la que sale.",
+            "example": "MLG"
+          },
+          "codigo": {
+            "type": "string",
+            "description": "Código único.",
+            "example": "MLG-R01"
+          },
+          "descripcion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "estado": {
+            "type": "string",
+            "description": "`alta` o `baja`."
+          },
+          "fecha_alta": {
+            "type": "string"
+          },
+          "fecha_baja": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "motivo_baja": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "puntos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PuntoDeRutaApi"
+            }
+          },
+          "vehiculos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VehiculoDeRutaApi"
+            }
+          }
+        }
+      },
       "SeguimientoApi": {
         "type": "object",
         "description": "Seguimiento público de un pedido (RF-26, PI-71).",
@@ -42150,6 +44761,91 @@
           "plazo_entrega": {
             "type": "string",
             "format": "date"
+          }
+        }
+      },
+      "ServicioApi": {
+        "type": "object",
+        "description": "Servicio en un punto de entrega: una pasada de un camión para entregar o recoger.",
+        "required": [
+          "punto_id",
+          "punto_codigo",
+          "punto_nombre",
+          "codigo",
+          "fecha",
+          "tipo",
+          "vehiculo_id",
+          "matricula",
+          "tipo_vehiculo"
+        ],
+        "properties": {
+          "codigo": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Número del servicio dentro de su punto: 1, 2, 3...",
+            "example": 1,
+            "minimum": 0
+          },
+          "fecha": {
+            "type": "string",
+            "description": "`AAAA-MM-DD`."
+          },
+          "matricula": {
+            "type": "string"
+          },
+          "observaciones": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "punto_codigo": {
+            "type": "string",
+            "example": "PUN-000001"
+          },
+          "punto_id": {
+            "type": "string",
+            "description": "Identificador del punto, como texto. Con `codigo`, la clave del servicio."
+          },
+          "punto_nombre": {
+            "type": "string"
+          },
+          "ruta_codigo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Número del viaje del día (`MLG-F-000001`)."
+          },
+          "ruta_fija_codigo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ruta_fija_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ruta_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Ruta del día en la que se hizo, si la hay."
+          },
+          "tipo": {
+            "type": "string",
+            "description": "`entrega`, `recogida` o `entrega_y_recogida`."
+          },
+          "tipo_vehiculo": {
+            "type": "string",
+            "description": "`furgoneta` o `monovolumen`."
+          },
+          "vehiculo_id": {
+            "type": "string"
           }
         }
       },
@@ -43065,6 +45761,20 @@
               "null"
             ]
           },
+          "ruta_fija_codigo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "MLG-R01"
+          },
+          "ruta_fija_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Ruta fija que cubre (una sola, de su misma base), como texto."
+          },
           "situacion": {
             "type": "string",
             "description": "`disponible`, `en_ruta` o `en_taller`."
@@ -43092,6 +45802,27 @@
               "null"
             ],
             "format": "double"
+          }
+        }
+      },
+      "VehiculoDeRutaApi": {
+        "type": "object",
+        "description": "Vehículo que cubre una ruta fija.",
+        "required": [
+          "id",
+          "matricula",
+          "estado"
+        ],
+        "properties": {
+          "estado": {
+            "type": "string",
+            "description": "`alta` o `baja`."
+          },
+          "id": {
+            "type": "string"
+          },
+          "matricula": {
+            "type": "string"
           }
         }
       },

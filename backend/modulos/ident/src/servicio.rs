@@ -341,9 +341,18 @@ impl ServicioIdent {
         let mut tx = self.pool.begin().await?;
         let usuario = repo::usuario_por_login_bloqueando(&mut tx, &login).await?;
 
+        // Por qué programa entra (SFTP, POP3…), para filtrar la auditoría por canal (hoja del
+        // cliente, bloque 4). En la aplicación no se apunta.
+        let canal = origen.agente.filter(|a| es_agente_de_protocolo(a));
+        let con_canal = |mut v: serde_json::Value| {
+            if let Some(c) = canal {
+                v["canal"] = json!(c);
+            }
+            v
+        };
         let fallo = |motivo: &'static str, usuario_id: Option<u64>| {
             let mut apunte = Apunte::new(CODIGO, Accion::FalloSesion, "ident_usuario")
-                .con_despues(json!({ "motivo": motivo }))
+                .con_despues(con_canal(json!({ "motivo": motivo })))
                 .con_ip(origen.ip)
                 .con_resultado(ResultadoAccion::Denegado);
             if let Some(id) = usuario_id {
@@ -462,7 +471,7 @@ impl ServicioIdent {
             &Apunte::new(CODIGO, Accion::InicioSesion, "ident_sesion")
                 .con_usuario(usuario.id)
                 .con_entidad_id(sesion_id)
-                .con_despues(json!({ "tipo": origen.tipo.como_texto() }))
+                .con_despues(con_canal(json!({ "tipo": origen.tipo.como_texto() })))
                 .con_ip(origen.ip),
         )
         .await?;
@@ -610,12 +619,19 @@ impl ServicioIdent {
         if let Some(sesion) = repo::sesion_por_token_hash(&mut tx, &tokens::hash(token)).await? {
             if sesion.revocada_en.is_none() {
                 repo::revocar_sesion(&mut tx, sesion.id, ahora).await?;
+                let mut despues = json!({ "evento": "cierre_sesion" });
+                if let Some(a) = repo::agente_de_sesion(&mut tx, sesion.id)
+                    .await?
+                    .filter(|a| es_agente_de_protocolo(a))
+                {
+                    despues["canal"] = json!(a);
+                }
                 auditoria::registrar(
                     &mut tx,
-                    &Apunte::new(CODIGO, Accion::Acceso, "ident_sesion")
+                    &Apunte::new(CODIGO, Accion::CierreSesion, "ident_sesion")
                         .con_usuario(sesion.usuario_id)
                         .con_entidad_id(sesion.id)
-                        .con_despues(json!({ "evento": "cierre_sesion" })),
+                        .con_despues(despues),
                 )
                 .await?;
             }

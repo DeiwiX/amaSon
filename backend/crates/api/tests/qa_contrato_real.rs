@@ -240,6 +240,9 @@ async fn la_api_cumple_su_contrato() {
             .replace("{codigo}", "VENTAS");
         let concreta = if ruta.ends_with("/destinatarios") {
             format!("{concreta}?buscar=ana")
+        } else if ruta.ends_with("/docs/privilegios") {
+            // Pide una cuenta o un rol (hoja del cliente, bloque 3).
+            format!("{concreta}?rol=VENTAS")
         } else if ruta.ends_with("/rrhh/calendario") {
             let hoy = chrono::Utc::now().date_naive();
             format!(

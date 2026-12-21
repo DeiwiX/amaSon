@@ -2,11 +2,11 @@
 id: usuarios.alta-y-baja-de-cuentas
 titulo: Dar de alta, de baja y gestionar las cuentas del personal
 roles: [Superadministrador, Administrador, Jefe de departamento]
-requisitos: [RF-04, RF-14, RNF-05]
+requisitos: [RF-04, RF-14, RF-95, RNF-05]
 pi_abiertos: []
 pantallas: [usuarios]
 estado: borrador
-version_erp: "2026-12-18"
+version_erp: "2026-12-21"
 ---
 
 # Dar de alta, de baja y gestionar las cuentas del personal
@@ -14,7 +14,7 @@ version_erp: "2026-12-18"
 **Para qué sirve.** Crear la cuenta con la que un empleado nuevo (o un comercio colaborador) entra en
 el ERP, cambiar su nombre o su correo, darle una contraseña nueva si la ha olvidado y darle de baja
 cuando se va. Con la cuenta de un empleado se crea a la vez su **ficha de empleado** de RR. HH.
-(RF-04), para que le salga «Mi ficha» al entrar. Los **clientes** no se dan de alta aquí: piden el
+(RF-04), para que le salga «Mi ficha» al entrar, y su **buzón de correo** (RF-95). Los **clientes** no se dan de alta aquí: piden el
 alta y se acepta desde «Solicitudes» (PI-68).
 
 **Antes de empezar.** Entra en **Usuarios y roles** (apartado «Administración»). Según tu rol (§8.1 de
@@ -37,11 +37,15 @@ los requisitos, regla 12):
    opcional; si reparte, marca «Es repartidor» y escribe su permiso de conducir). El nombre, el
    apellido, el correo y el departamento se copian solos de la cuenta, así que el nombre tiene que
    llevar al menos un apellido y hay que elegir departamento. Si no quieres crearla todavía, desmárcalo.
-6. Pulsa «Dar de alta».
+6. Si es un empleado y eres administración, deja marcado **«Crear ya su buzón de correo»**: su
+   buzón queda listo con la dirección con la que entrará, sin esperar a que lo abra por primera vez.
+   Si lo desmarcas, se crea solo la primera vez que abra el correo, o lo creas después desde «Cuenta».
+   Un jefe de departamento no ve esta casilla: el buzón de sus altas se crea al abrirlo.
+7. Pulsa «Dar de alta».
 
    ![Formulario «Nueva cuenta» con la ficha de empleado](../capturas/usuarios/06-nueva-cuenta.jpg)
 
-7. Aparecen el correo, la contraseña inicial y el código de su ficha (`EMP-…`). **Dáselos a la
+8. Aparecen el correo, la contraseña inicial, el código de su ficha (`EMP-…`) y su buzón de correo. **Dáselos a la
    persona en mano o por teléfono**, no por correo. Al entrar por primera vez tendrá que poner una
    contraseña suya.
 
@@ -68,8 +72,11 @@ Pulsa «Cuenta» en la fila de la persona:
 - **Ficha de empleado**: enseña el código de su ficha de RR. HH. y el botón «Abrir y editar su
   ficha», que lleva a Plantilla con ella abierta. Si no tiene ficha, «Crear su ficha» abre el alta ya
   rellena con su nombre, su correo y su departamento. Solo lo ve quien tiene permiso sobre las fichas.
+- **Buzón de correo** (solo administración, cuentas de empleado): «Crear su buzón de correo» lo crea
+  si aún no lo tiene; si ya lo tenía, enseña su dirección.
 - **Eliminar definitivamente**: solo con la cuenta ya de baja, y pide confirmarlo. Si la persona
-  figura en otros registros (correos, pedidos…), el sistema no la borra y la deja de baja.
+  figura en otros registros (correos, pedidos…), el sistema no la borra y la deja de baja. Un buzón
+  vacío, sin ningún correo, no lo impide: se quita con la cuenta.
 
 Tu propia cuenta no la puedes dar de baja ni restablecer desde aquí: tu contraseña se cambia en
 «Cambiar la contraseña».
@@ -81,6 +88,7 @@ Tu propia cuenta no la puedes dar de baja ni restablecer desde aquí: tu contras
 | «… (ident.permisos_gestionar)» al dar de alta | Ese rol (administrador, jefe) solo lo da administración | Elige un rol de empleado o pídelo a administración |
 | «… (ident.usuarios_crear)» | Estás dando de alta fuera de tu departamento | Elige tu departamento |
 | «ya existe un usuario con ese correo» | El correo ya tiene cuenta, quizá de baja | Busca la cuenta y reactívala |
+| «La cuenta está creada, pero no su buzón de correo» | La dirección ya es la de un buzón de departamento | Cambia el correo de la cuenta o habla con quien gestiona ese buzón |
 | «la contraseña debe tener al menos 10 caracteres» | Contraseña inicial demasiado corta | Pulsa «Otra» |
 | «no puede empezar ni acabar en espacio» | La contraseña inicial tiene un espacio al principio o al final, a menudo por copiar y pegar | Bórralo o pulsa «Otra» |
 | «La cuenta ya está creada, pero la ficha no se ha podido crear» | La cuenta existe; un dato de la ficha no es válido (DNI, teléfono, código postal…) | Corrige el campo en rojo y pulsa «Crear la ficha» |

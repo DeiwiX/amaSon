@@ -221,6 +221,21 @@ pub struct Punto {
     pub fecha_baja: Option<NaiveDate>,
     pub motivo_baja: Option<String>,
     pub horarios: Vec<Turno>,
+    /// Contadores del punto, que mantienen los disparadores de la base de datos (hoja del
+    /// cliente, 21 dic 2026; RF-64).
+    pub contadores: Contadores,
+}
+
+/// Servicios hechos en el punto y pedidos entregados y recogidos en él. Son columnas de
+/// `puntos_punto` que solo escriben los disparadores, así que siempre cuadran con sus datos.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Contadores {
+    /// Servicios hechos en el punto (`reparto_servicio`).
+    pub servicios: u32,
+    /// Pedidos con destino en el punto que ya han llegado a él.
+    pub entregados: u32,
+    /// Pedidos recogidos en el punto: por el cliente o, si el punto es su origen, por Logística.
+    pub recogidos: u32,
 }
 
 /// Punto que puede elegir un cliente (RF-63): sin datos de contacto ni condiciones.
@@ -261,6 +276,11 @@ fn ficha(f: FilaPunto, direccion: Option<Direccion>, horarios: Vec<Turno>) -> Re
         fecha_baja: f.fecha_baja,
         motivo_baja: f.motivo_baja,
         horarios,
+        contadores: Contadores {
+            servicios: f.contador_servicios,
+            entregados: f.contador_entregados,
+            recogidos: f.contador_recogidos,
+        },
     })
 }
 

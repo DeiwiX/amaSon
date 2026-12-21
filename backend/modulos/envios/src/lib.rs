@@ -38,6 +38,7 @@ pub mod interfaz;
 pub mod mi_punto;
 pub mod mis_envios;
 pub mod ordenes;
+pub mod pedidos_puntos;
 pub mod preparacion;
 pub mod repositorio;
 pub mod seguimiento;

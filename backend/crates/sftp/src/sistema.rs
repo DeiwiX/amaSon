@@ -29,11 +29,14 @@ use docs::servicio::ServicioDocs;
 use ident::permisos::Sujeto;
 use ident::servicio::ServicioIdent;
 use nucleo::ErrorNucleo;
+use nucleo::auditoria::{self, Accion, Apunte, ResultadoAccion};
 use russh_sftp::protocol::{
     Attrs, Data, File, FileAttributes, Handle, Name, OpenFlags, SftpHandle, SftpString, Status,
     StatusCode, Version,
 };
 use russh_sftp::server::StatusReply;
+use serde_json::json;
+use sqlx::MySqlPool;
 
 use crate::ruta;
 
@@ -126,16 +129,29 @@ enum Abierto {
 }
 
 struct Escritura {
+    /// Ruta pedida, para la auditoría.
+    ruta: String,
     carpeta_id: u64,
     nombre: String,
     existente: Option<u64>,
     contenido: Vec<u8>,
 }
 
+/// Quién está conectado, para la auditoría de lo que hace por SFTP.
+pub struct Quien {
+    pub pool: MySqlPool,
+    pub usuario_id: u64,
+    pub ip: Option<String>,
+}
+
 /// Sesión SFTP de un usuario ya identificado.
 pub struct SesionSftp {
     docs: ServicioDocs,
     ident: ServicioIdent,
+    /// Para apuntar en la auditoría lo que se hace por SFTP (hoja del cliente, bloque 4).
+    pool: MySqlPool,
+    usuario_id: u64,
+    ip: Option<String>,
     /// Token de la sesión de `ident` abierta al entrar.
     token: String,
     abiertos: HashMap<Vec<u8>, Abierto>,
@@ -157,14 +173,25 @@ fn atributos_directorio(fecha: Option<DateTime<Utc>>) -> FileAttributes {
     a
 }
 
+/// Atributos de un documento. El propietario (hoja del cliente, bloque 3) sale como dueño del
+/// fichero: `uid` es su identificador y `ls -l` (y la columna «Propietario» de WinSCP) enseña su
+/// login sin el dominio. Los permisos `rw-r--r--` dicen que solo él toca el fichero; quien gestiona
+/// la carpeta y la administración también pueden, y lo decide el servidor en cada operación.
 fn atributos_documento(d: &ResumenDocumento) -> FileAttributes {
     let t = segundos(d.actualizado_en.unwrap_or(d.creado_en));
+    let dueno = d
+        .propietario_login
+        .as_deref()
+        .map(|l| l.split('@').next().unwrap_or(l).to_string());
     FileAttributes {
         size: Some(d.tamano_bytes),
         permissions: Some(0o100644),
         atime: Some(t),
         mtime: Some(t),
-        ..Default::default()
+        uid: d.propietario_id.and_then(|u| u32::try_from(u).ok()),
+        user: dueno.clone(),
+        group: dueno.map(|_| "amason".to_string()),
+        gid: d.propietario_id.map(|_| 0),
     }
 }
 
@@ -194,10 +221,13 @@ fn atributos(nodo: &Nodo) -> FileAttributes {
 }
 
 impl SesionSftp {
-    pub fn new(docs: ServicioDocs, ident: ServicioIdent, token: String) -> Self {
+    pub fn new(docs: ServicioDocs, ident: ServicioIdent, token: String, quien: Quien) -> Self {
         Self {
             docs,
             ident,
+            pool: quien.pool,
+            usuario_id: quien.usuario_id,
+            ip: quien.ip,
             token,
             abiertos: HashMap::new(),
             siguiente: 1,
@@ -411,6 +441,249 @@ impl SesionSftp {
     }
 }
 
+/// Las operaciones que cambian algo o descargan, sin apuntar: los métodos del protocolo las
+/// llaman y apuntan el resultado (hoja del cliente, bloque 4).
+impl SesionSftp {
+    async fn open_sin_apunte(
+        &mut self,
+        id: u32,
+        filename: SftpString,
+        pflags: OpenFlags,
+        _attrs: FileAttributes,
+    ) -> Result<Handle, Fallo> {
+        let actor = self.actor().await?;
+        let escribir = pflags.intersects(OpenFlags::WRITE | OpenFlags::APPEND | OpenFlags::CREATE);
+        if !escribir {
+            let nodo = self.resolver(&actor, &partes_de(&filename)?).await?;
+            let Nodo::Documento(d) = nodo else {
+                return Err(Fallo::general("no es un documento"));
+            };
+            let descarga = self.docs.descargar_documento(&actor, d.id, None).await?;
+            let handle = self.nuevo_identificador(Abierto::Lectura {
+                contenido: descarga.contenido,
+            });
+            return Ok(Handle { id, handle });
+        }
+        let (padre, nombre) = self.padre_y_nombre(&actor, &filename).await?;
+        let Nodo::Carpeta { id: carpeta_id, .. } = padre else {
+            return Err(Fallo::prohibido(
+                "los documentos se guardan dentro de una carpeta de un departamento",
+            ));
+        };
+        if self.subcarpeta(&actor, &padre, &nombre).await?.is_some() {
+            return Err(Fallo::general("ya hay una carpeta con ese nombre"));
+        }
+        let existente = self
+            .docs
+            .documento_por_nombre(&actor, carpeta_id, &nombre)
+            .await?
+            .map(|d| d.id);
+        if existente.is_some() && pflags.contains(OpenFlags::EXCLUDE) {
+            return Err(Fallo::general("ya existe un documento con ese nombre"));
+        }
+        if existente.is_none() && !pflags.contains(OpenFlags::CREATE) {
+            return Err(Fallo::no_existe());
+        }
+        let handle = self.nuevo_identificador(Abierto::Escritura(Escritura {
+            ruta: filename.to_string(),
+            carpeta_id,
+            nombre,
+            existente,
+            contenido: Vec::new(),
+        }));
+        Ok(Handle { id, handle })
+    }
+
+    async fn close_sin_apunte(&mut self, id: u32, handle: SftpHandle) -> Result<Status, Fallo> {
+        match self.abiertos.remove(handle.as_bytes()) {
+            Some(Abierto::Escritura(e)) => {
+                self.guardar(e).await?;
+                Ok(ok(id))
+            }
+            Some(_) => Ok(ok(id)),
+            None => Err(Fallo::general("identificador no válido")),
+        }
+    }
+
+    async fn mkdir_sin_apunte(
+        &mut self,
+        id: u32,
+        path: SftpString,
+        _attrs: FileAttributes,
+    ) -> Result<Status, Fallo> {
+        let actor = self.actor().await?;
+        // Carpeta raíz de un departamento: la decide el servicio aunque el departamento no se
+        // vea, para que el intento sin permiso quede en la auditoría (RF-106).
+        // Si la primera parte es una carpeta sin departamento («Clientes y empresas»), es una
+        // subcarpeta de esa carpeta y se resuelve como las demás.
+        if let [departamento, nombre] = partes_de(&path)?.as_slice()
+            && !self
+                .sin_departamento(&actor)
+                .await?
+                .iter()
+                .any(|c| &c.nombre == departamento)
+        {
+            let nueva = NuevaCarpeta {
+                nombre,
+                carpeta_padre_id: None,
+                departamento: Some(departamento.as_str()),
+            };
+            self.docs.crear_carpeta(&actor, &nueva).await?;
+            return Ok(ok(id));
+        }
+        let (padre, nombre) = self.padre_y_nombre(&actor, &path).await?;
+        let nueva = match &padre {
+            Nodo::Departamento(d) => NuevaCarpeta {
+                nombre: &nombre,
+                carpeta_padre_id: None,
+                departamento: Some(d.as_str()),
+            },
+            Nodo::Carpeta { id, .. } => NuevaCarpeta {
+                nombre: &nombre,
+                carpeta_padre_id: Some(*id),
+                departamento: None,
+            },
+            _ => {
+                return Err(Fallo::prohibido(
+                    "las carpetas se crean dentro de un departamento",
+                ));
+            }
+        };
+        self.docs.crear_carpeta(&actor, &nueva).await?;
+        Ok(ok(id))
+    }
+
+    async fn remove_sin_apunte(&mut self, id: u32, filename: SftpString) -> Result<Status, Fallo> {
+        let actor = self.actor().await?;
+        match self.resolver(&actor, &partes_de(&filename)?).await? {
+            Nodo::Documento(d) => {
+                self.docs.enviar_documento_a_papelera(&actor, d.id).await?;
+                Ok(ok(id))
+            }
+            _ => Err(Fallo::general("no es un documento")),
+        }
+    }
+
+    async fn rmdir_sin_apunte(&mut self, id: u32, path: SftpString) -> Result<Status, Fallo> {
+        let actor = self.actor().await?;
+        match self.resolver(&actor, &partes_de(&path)?).await? {
+            Nodo::Carpeta { id: carpeta, .. } => {
+                self.docs.enviar_carpeta_a_papelera(&actor, carpeta).await?;
+                Ok(ok(id))
+            }
+            _ => Err(Fallo::prohibido("solo se pueden borrar carpetas")),
+        }
+    }
+
+    async fn rename_sin_apunte(
+        &mut self,
+        id: u32,
+        oldpath: SftpString,
+        newpath: SftpString,
+    ) -> Result<Status, Fallo> {
+        let actor = self.actor().await?;
+        let origen = self.resolver(&actor, &partes_de(&oldpath)?).await?;
+        let (destino, nombre) = self.padre_y_nombre(&actor, &newpath).await?;
+        match (origen, &destino) {
+            (Nodo::Documento(d), Nodo::Carpeta { id: carpeta, .. }) => {
+                self.docs
+                    .modificar_documento(
+                        &actor,
+                        d.id,
+                        &CambiosDocumento {
+                            nombre: Some(&nombre),
+                            carpeta_id: Some(*carpeta),
+                            ..Default::default()
+                        },
+                    )
+                    .await?;
+            }
+            (Nodo::Carpeta { id: carpeta, .. }, Nodo::Carpeta { id: padre, .. }) => {
+                self.docs
+                    .modificar_carpeta(
+                        &actor,
+                        carpeta,
+                        &CambiosCarpeta {
+                            nombre: Some(&nombre),
+                            carpeta_padre_id: Some(Some(*padre)),
+                        },
+                    )
+                    .await?;
+            }
+            (
+                Nodo::Carpeta {
+                    id: carpeta,
+                    departamento,
+                    ..
+                },
+                Nodo::Departamento(d),
+            ) => {
+                if departamento.as_deref() != Some(d.as_str()) {
+                    return Err(Fallo::general(
+                        "una carpeta no se puede mover a otro departamento",
+                    ));
+                }
+                self.docs
+                    .modificar_carpeta(
+                        &actor,
+                        carpeta,
+                        &CambiosCarpeta {
+                            nombre: Some(&nombre),
+                            carpeta_padre_id: Some(None),
+                        },
+                    )
+                    .await?;
+            }
+            (Nodo::Documento(_), _) => {
+                return Err(Fallo::prohibido(
+                    "los documentos se guardan dentro de una carpeta de un departamento",
+                ));
+            }
+            _ => return Err(Fallo::prohibido("eso no se puede renombrar")),
+        }
+        Ok(ok(id))
+    }
+
+    /// Apunta en la auditoría una operación hecha por SFTP (módulo `sftp`), con su resultado:
+    /// `denegado` si no tenía permiso, `error` si falló por otra cosa. Si no se puede apuntar, se
+    /// avisa en el registro del servidor y la operación sigue (ya está hecha o rechazada).
+    async fn apuntar<T>(
+        &self,
+        operacion: &str,
+        accion: Accion,
+        ruta: &str,
+        destino: Option<&str>,
+        resultado: &Result<T, Fallo>,
+    ) {
+        let (estado, error) = match resultado {
+            Ok(_) => (ResultadoAccion::Ok, None),
+            Err(f) if f.codigo == StatusCode::PermissionDenied => {
+                (ResultadoAccion::Denegado, Some(f.mensaje.clone()))
+            }
+            Err(f) => (ResultadoAccion::Error, Some(f.mensaje.clone())),
+        };
+        let mut despues = json!({ "operacion": operacion, "ruta": ruta });
+        if let Some(d) = destino {
+            despues["destino"] = json!(d);
+        }
+        if let Some(e) = error {
+            despues["error"] = json!(e);
+        }
+        let apunte = Apunte::new(crate::CODIGO_AUDITORIA, accion, "sftp")
+            .con_usuario(self.usuario_id)
+            .con_ip(self.ip.as_deref())
+            .con_despues(despues)
+            .con_resultado(estado);
+        let hecho = match self.pool.acquire().await {
+            Ok(mut c) => auditoria::registrar(&mut c, &apunte).await,
+            Err(e) => Err(e.into()),
+        };
+        if let Err(e) = hecho {
+            tracing::warn!(error = %e, "no se pudo apuntar la operación SFTP en la auditoría");
+        }
+    }
+}
+
 impl russh_sftp::server::Handler for SesionSftp {
     type Error = Fallo;
 
@@ -513,55 +786,6 @@ impl russh_sftp::server::Handler for SesionSftp {
         }
     }
 
-    async fn open(
-        &mut self,
-        id: u32,
-        filename: SftpString,
-        pflags: OpenFlags,
-        _attrs: FileAttributes,
-    ) -> Result<Handle, Self::Error> {
-        let actor = self.actor().await?;
-        let escribir = pflags.intersects(OpenFlags::WRITE | OpenFlags::APPEND | OpenFlags::CREATE);
-        if !escribir {
-            let nodo = self.resolver(&actor, &partes_de(&filename)?).await?;
-            let Nodo::Documento(d) = nodo else {
-                return Err(Fallo::general("no es un documento"));
-            };
-            let descarga = self.docs.descargar_documento(&actor, d.id, None).await?;
-            let handle = self.nuevo_identificador(Abierto::Lectura {
-                contenido: descarga.contenido,
-            });
-            return Ok(Handle { id, handle });
-        }
-        let (padre, nombre) = self.padre_y_nombre(&actor, &filename).await?;
-        let Nodo::Carpeta { id: carpeta_id, .. } = padre else {
-            return Err(Fallo::prohibido(
-                "los documentos se guardan dentro de una carpeta de un departamento",
-            ));
-        };
-        if self.subcarpeta(&actor, &padre, &nombre).await?.is_some() {
-            return Err(Fallo::general("ya hay una carpeta con ese nombre"));
-        }
-        let existente = self
-            .docs
-            .documento_por_nombre(&actor, carpeta_id, &nombre)
-            .await?
-            .map(|d| d.id);
-        if existente.is_some() && pflags.contains(OpenFlags::EXCLUDE) {
-            return Err(Fallo::general("ya existe un documento con ese nombre"));
-        }
-        if existente.is_none() && !pflags.contains(OpenFlags::CREATE) {
-            return Err(Fallo::no_existe());
-        }
-        let handle = self.nuevo_identificador(Abierto::Escritura(Escritura {
-            carpeta_id,
-            nombre,
-            existente,
-            contenido: Vec::new(),
-        }));
-        Ok(Handle { id, handle })
-    }
-
     async fn read(
         &mut self,
         id: u32,
@@ -608,85 +832,64 @@ impl russh_sftp::server::Handler for SesionSftp {
         Ok(ok(id))
     }
 
-    async fn close(&mut self, id: u32, handle: SftpHandle) -> Result<Status, Self::Error> {
-        match self.abiertos.remove(handle.as_bytes()) {
-            Some(Abierto::Escritura(e)) => {
-                self.guardar(e).await?;
-                Ok(ok(id))
-            }
-            Some(_) => Ok(ok(id)),
-            None => Err(Fallo::general("identificador no válido")),
+    async fn open(
+        &mut self,
+        id: u32,
+        filename: SftpString,
+        pflags: OpenFlags,
+        attrs: FileAttributes,
+    ) -> Result<Handle, Self::Error> {
+        let escribir = pflags.intersects(OpenFlags::WRITE | OpenFlags::APPEND | OpenFlags::CREATE);
+        let r = self
+            .open_sin_apunte(id, filename.clone(), pflags, attrs)
+            .await;
+        // Bajar se apunta al abrir; subir, al cerrar (o aquí si ya no se deja).
+        if !escribir {
+            self.apuntar("descargar", Accion::Descarga, &filename, None, &r)
+                .await;
+        } else if r.is_err() {
+            self.apuntar("subir", Accion::Alta, &filename, None, &r)
+                .await;
         }
+        r
+    }
+
+    async fn close(&mut self, id: u32, handle: SftpHandle) -> Result<Status, Self::Error> {
+        let ruta = match self.abiertos.get(handle.as_bytes()) {
+            Some(Abierto::Escritura(e)) => Some(e.ruta.clone()),
+            _ => None,
+        };
+        let r = self.close_sin_apunte(id, handle).await;
+        if let Some(ruta) = ruta {
+            self.apuntar("subir", Accion::Alta, &ruta, None, &r).await;
+        }
+        r
     }
 
     async fn mkdir(
         &mut self,
         id: u32,
         path: SftpString,
-        _attrs: FileAttributes,
+        attrs: FileAttributes,
     ) -> Result<Status, Self::Error> {
-        let actor = self.actor().await?;
-        // Carpeta raíz de un departamento: la decide el servicio aunque el departamento no se
-        // vea, para que el intento sin permiso quede en la auditoría (RF-106).
-        // Si la primera parte es una carpeta sin departamento («Clientes y empresas»), es una
-        // subcarpeta de esa carpeta y se resuelve como las demás.
-        if let [departamento, nombre] = partes_de(&path)?.as_slice()
-            && !self
-                .sin_departamento(&actor)
-                .await?
-                .iter()
-                .any(|c| &c.nombre == departamento)
-        {
-            let nueva = NuevaCarpeta {
-                nombre,
-                carpeta_padre_id: None,
-                departamento: Some(departamento.as_str()),
-            };
-            self.docs.crear_carpeta(&actor, &nueva).await?;
-            return Ok(ok(id));
-        }
-        let (padre, nombre) = self.padre_y_nombre(&actor, &path).await?;
-        let nueva = match &padre {
-            Nodo::Departamento(d) => NuevaCarpeta {
-                nombre: &nombre,
-                carpeta_padre_id: None,
-                departamento: Some(d.as_str()),
-            },
-            Nodo::Carpeta { id, .. } => NuevaCarpeta {
-                nombre: &nombre,
-                carpeta_padre_id: Some(*id),
-                departamento: None,
-            },
-            _ => {
-                return Err(Fallo::prohibido(
-                    "las carpetas se crean dentro de un departamento",
-                ));
-            }
-        };
-        self.docs.crear_carpeta(&actor, &nueva).await?;
-        Ok(ok(id))
+        let r = self.mkdir_sin_apunte(id, path.clone(), attrs).await;
+        self.apuntar("crear_carpeta", Accion::Alta, &path, None, &r)
+            .await;
+        r
     }
 
     async fn remove(&mut self, id: u32, filename: SftpString) -> Result<Status, Self::Error> {
-        let actor = self.actor().await?;
-        match self.resolver(&actor, &partes_de(&filename)?).await? {
-            Nodo::Documento(d) => {
-                self.docs.enviar_documento_a_papelera(&actor, d.id).await?;
-                Ok(ok(id))
-            }
-            _ => Err(Fallo::general("no es un documento")),
-        }
+        let r = self.remove_sin_apunte(id, filename.clone()).await;
+        self.apuntar("borrar", Accion::Baja, &filename, None, &r)
+            .await;
+        r
     }
 
     async fn rmdir(&mut self, id: u32, path: SftpString) -> Result<Status, Self::Error> {
-        let actor = self.actor().await?;
-        match self.resolver(&actor, &partes_de(&path)?).await? {
-            Nodo::Carpeta { id: carpeta, .. } => {
-                self.docs.enviar_carpeta_a_papelera(&actor, carpeta).await?;
-                Ok(ok(id))
-            }
-            _ => Err(Fallo::prohibido("solo se pueden borrar carpetas")),
-        }
+        let r = self.rmdir_sin_apunte(id, path.clone()).await;
+        self.apuntar("borrar_carpeta", Accion::Baja, &path, None, &r)
+            .await;
+        r
     }
 
     async fn rename(
@@ -695,66 +898,17 @@ impl russh_sftp::server::Handler for SesionSftp {
         oldpath: SftpString,
         newpath: SftpString,
     ) -> Result<Status, Self::Error> {
-        let actor = self.actor().await?;
-        let origen = self.resolver(&actor, &partes_de(&oldpath)?).await?;
-        let (destino, nombre) = self.padre_y_nombre(&actor, &newpath).await?;
-        match (origen, &destino) {
-            (Nodo::Documento(d), Nodo::Carpeta { id: carpeta, .. }) => {
-                self.docs
-                    .modificar_documento(
-                        &actor,
-                        d.id,
-                        &CambiosDocumento {
-                            nombre: Some(&nombre),
-                            carpeta_id: Some(*carpeta),
-                            ..Default::default()
-                        },
-                    )
-                    .await?;
-            }
-            (Nodo::Carpeta { id: carpeta, .. }, Nodo::Carpeta { id: padre, .. }) => {
-                self.docs
-                    .modificar_carpeta(
-                        &actor,
-                        carpeta,
-                        &CambiosCarpeta {
-                            nombre: Some(&nombre),
-                            carpeta_padre_id: Some(Some(*padre)),
-                        },
-                    )
-                    .await?;
-            }
-            (
-                Nodo::Carpeta {
-                    id: carpeta,
-                    departamento,
-                    ..
-                },
-                Nodo::Departamento(d),
-            ) => {
-                if departamento.as_deref() != Some(d.as_str()) {
-                    return Err(Fallo::general(
-                        "una carpeta no se puede mover a otro departamento",
-                    ));
-                }
-                self.docs
-                    .modificar_carpeta(
-                        &actor,
-                        carpeta,
-                        &CambiosCarpeta {
-                            nombre: Some(&nombre),
-                            carpeta_padre_id: Some(None),
-                        },
-                    )
-                    .await?;
-            }
-            (Nodo::Documento(_), _) => {
-                return Err(Fallo::prohibido(
-                    "los documentos se guardan dentro de una carpeta de un departamento",
-                ));
-            }
-            _ => return Err(Fallo::prohibido("eso no se puede renombrar")),
-        }
-        Ok(ok(id))
+        let r = self
+            .rename_sin_apunte(id, oldpath.clone(), newpath.clone())
+            .await;
+        self.apuntar(
+            "renombrar",
+            Accion::Modificacion,
+            &oldpath,
+            Some(&newpath),
+            &r,
+        )
+        .await;
+        r
     }
 }

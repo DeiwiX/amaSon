@@ -48,6 +48,17 @@ pub struct Parada {
     pub hora_real: Option<DateTime<Utc>>,
     /// `pendiente`, `completada`, `fallida` o `anulada`.
     pub estado: String,
+    /// Tiene foto del justificante de una entrega fallida; la abre solo quien tiene
+    /// `reparto.pruebas_entrega_ver` ([`ServicioReparto::justificante_de_parada`]).
+    pub con_justificante: bool,
+}
+
+/// Foto del justificante de una entrega fallida, para enseñarla a quien puede verla.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FotoJustificante {
+    pub nombre: String,
+    pub tipo_mime: String,
+    pub contenido: Vec<u8>,
 }
 
 /// Ruta con sus paradas.
@@ -124,6 +135,7 @@ pub(crate) async fn vista_ruta(conexion: &mut MySqlConnection, f: FilaRuta) -> R
             hora_estimada: p.hora_estimada,
             hora_real: p.hora_real,
             estado: p.estado,
+            con_justificante: p.con_justificante,
         });
     }
     Ok(Ruta {
@@ -219,6 +231,7 @@ pub(crate) async fn iniciar_en(
     }
     repo::cambiar_estado_ruta(conexion, ruta_id, "en_curso", usuario_id).await?;
     repo::marcar_iniciada_desde(conexion, ruta_id, origen.como_texto()).await?;
+    let mut puntos_de_la_ruta = Vec::new();
     for p in repo::paradas_de_ruta(conexion, ruta_id).await? {
         if p.tipo != "entrega" || p.estado != "pendiente" {
             continue;
@@ -227,6 +240,11 @@ pub(crate) async fn iniciar_en(
             continue;
         };
         let actual = envios_if::destino_de_orden(conexion, orden_id).await?;
+        if let Some(punto) = actual.as_ref().and_then(|d| d.punto_destino_id)
+            && !puntos_de_la_ruta.contains(&punto)
+        {
+            puntos_de_la_ruta.push(punto);
+        }
         if actual.is_some_and(|d| d.estado == Estado::EnTransito) {
             envios_if::avanzar(
                 conexion,
@@ -239,6 +257,8 @@ pub(crate) async fn iniciar_en(
             .await?;
         }
     }
+    crate::servicios::registrar_servicios_de_ruta(conexion, &ruta, &puntos_de_la_ruta, usuario_id)
+        .await?;
     let ruta = repo::ruta_por_id(conexion, ruta_id, false)
         .await?
         .ok_or_else(ruta_no_encontrada)?;
@@ -414,9 +434,15 @@ async fn aviso_entrega_fallida(
     if let Some(obs) = observaciones.map(str::trim).filter(|o| !o.is_empty()) {
         texto.push_str(&format!("Observaciones: {obs}\n"));
     }
+    // La foto no viaja en el correo: la abre en la aplicación solo quien tiene permiso (hoja
+    // del cliente, bloque 6).
     match justificante_id {
-        Some(id) => texto.push_str(&format!(
-            "Foto del justificante: documento {id} de la gestión documental.\n"
+        Some(_) => texto.push_str(&format!(
+            "Foto del justificante: guardada. Ábrela en «Rutas», ruta {} del {}, parada {} \
+             (solo la ven las personas autorizadas).\n",
+            ruta.codigo_servicio.as_deref().unwrap_or("sin número"),
+            ruta.fecha.format("%d/%m/%Y"),
+            parada.orden
         )),
         None => texto.push_str("Sin foto del justificante.\n"),
     }
@@ -848,6 +874,61 @@ impl ServicioReparto {
             }
         }
         vista_ruta(&mut conexion, ruta).await
+    }
+
+    /// Foto del justificante de una entrega fallida de la parada (la más reciente). Solo la abre
+    /// quien tiene `reparto.pruebas_entrega_ver` sobre Logística (hoja del cliente, 21 dic 2026,
+    /// bloque 6): a los demás, también al repartidor que la hizo, se les deniega y queda en la
+    /// auditoría. Cada apertura queda apuntada como descarga (RF-106).
+    /// **[PROVISIONAL · PI-112]** Es un dato que puede ser personal: validación legal pendiente.
+    pub async fn justificante_de_parada(
+        &self,
+        actor: &Sujeto,
+        almacen: &Almacen,
+        parada_id: u64,
+    ) -> Resultado<FotoJustificante> {
+        let mut tx = self.pool.begin().await?;
+        let ctx = Contexto::leer(&mut tx).await?;
+        if !ctx.puede(actor, permiso::PRUEBAS_ENTREGA_VER) {
+            return Err(denegar(
+                tx,
+                actor,
+                Accion::Descarga,
+                ENTIDAD_PARADA,
+                Some(parada_id),
+                json!({ "justificante": true }),
+                permiso::PRUEBAS_ENTREGA_VER,
+            )
+            .await);
+        }
+        repo::parada_por_id(&mut tx, parada_id, false)
+            .await?
+            .ok_or_else(parada_no_encontrada)?;
+        let (documento_id, intento_id) = repo::justificante_de_parada(&mut tx, parada_id)
+            .await?
+            .ok_or_else(|| ErrorNucleo::NoEncontrado("foto del justificante".into()))?;
+        let (ficha, contenido) =
+            docs::interfaz::contenido_documento(&mut tx, almacen, documento_id).await?;
+        auditoria::registrar(
+            &mut tx,
+            &ctx.apunte(
+                Some(actor.usuario_id),
+                Accion::Descarga,
+                ENTIDAD_PARADA,
+                parada_id,
+            )
+            .con_despues(json!({
+                "justificante_documento_id": documento_id,
+                "intento_id": intento_id,
+            })),
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(FotoJustificante {
+            nombre: ficha.nombre,
+            tipo_mime: ficha.tipo_mime,
+            contenido,
+        })
     }
 
     /// Rutas del repartidor enlazado a la cuenta desde hace una semana (permiso

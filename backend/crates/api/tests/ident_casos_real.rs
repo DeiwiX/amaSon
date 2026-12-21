@@ -1519,46 +1519,41 @@ async fn rn17_solo_administracion_concede_permisos() {
 }
 
 #[tokio::test]
-async fn p11_el_jefe_solo_ve_la_auditoria_de_su_departamento() {
-    // T-IDENT-E05
+async fn p11_solo_administracion_ve_y_exporta_la_auditoria() {
+    // T-IDENT-E05 (cambiada en la hoja del cliente, 21 dic 2026: antes el jefe veía la de su
+    // departamento; ahora solo administración, también por la API)
     probar(async |e| {
         let raiz = e.raiz().await;
+        let (_, admin) = sesion(e, &raiz, "admin-e05", "ADMIN", Some("ADM")).await;
         let (_, jefe) = sesion(e, &raiz, "jefe-e05", "JEFE_DEPTO", Some("VENT")).await;
         let (_, empleado) = sesion(e, &raiz, "empleado-e05", "VENTAS", Some("VENT")).await;
-        let de_ventas = e
-            .alta(
-                &raiz,
-                &e.interno("ventas-e05"),
-                "interno",
-                "VENTAS",
-                Some("VENT"),
-            )
-            .await;
-        let de_compras = e
-            .alta(
-                &raiz,
-                &e.interno("compras-e05"),
-                "interno",
-                "COMPRAS",
-                Some("COMP"),
-            )
-            .await;
+        // Un rol hecho a mano con el permiso concedido sigue sin poder: no es administración.
+        let codigo = rol(e, &raiz, "E05").await;
+        let r = conceder(e, &raiz, &codigo, "ident.auditoria_ver", "todos").await;
+        assert_eq!(r.status, StatusCode::CREATED, "{}", r.cuerpo);
+        let (_, con_permiso) = sesion(e, &raiz, "permiso-e05", &codigo, Some("VENT")).await;
 
-        let propio = auditoria(e, &jefe, &format!("entidad_id={de_ventas}")).await;
-        assert!(propio["total"].as_u64().expect("total") >= 1, "{propio}");
-        let ajeno = auditoria(e, &jefe, &format!("entidad_id={de_compras}")).await;
-        assert_eq!(ajeno["total"], 0, "{ajeno}");
+        let pagina = auditoria(e, &admin, "resultado=ok").await;
+        assert!(pagina["total"].as_u64().expect("total") >= 1, "{pagina}");
         let r = e
             .pedir(
                 Method::GET,
-                &format!("{AUDITORIA}?departamento=COMP"),
-                Some(&jefe),
+                &format!("{AUDITORIA}/exportar?formato=csv"),
+                Some(&admin),
                 None,
             )
             .await;
-        problema(&r, StatusCode::FORBIDDEN, "prohibido", None);
-        let r = e.pedir(Method::GET, AUDITORIA, Some(&empleado), None).await;
-        problema(&r, StatusCode::FORBIDDEN, "prohibido", None);
+        assert_eq!(r.status, StatusCode::OK);
+        for token in [&jefe, &empleado, &con_permiso] {
+            for ruta in [
+                AUDITORIA.to_string(),
+                format!("{AUDITORIA}?departamento=VENT"),
+                format!("{AUDITORIA}/exportar?formato=pdf"),
+            ] {
+                let r = e.pedir(Method::GET, &ruta, Some(token), None).await;
+                problema(&r, StatusCode::FORBIDDEN, "prohibido", None);
+            }
+        }
     })
     .await;
 }
@@ -1668,7 +1663,8 @@ async fn rf106_las_sesiones_y_el_bloqueo_quedan_en_la_auditoria() {
         let hay =
             |accion: &str, detalle: &str| resumen.iter().any(|(a, d)| a == accion && d == detalle);
         assert!(hay("inicio_sesion", "aplicacion"), "{resumen:?}");
-        assert!(hay("acceso", "cierre_sesion"), "{resumen:?}");
+        // Desde la hoja del cliente (bloque 4), el cierre de sesión tiene su propia acción.
+        assert!(hay("cierre_sesion", "cierre_sesion"), "{resumen:?}");
         assert!(hay("fallo_sesion", "clave_incorrecta"), "{resumen:?}");
         assert!(
             hay("fallo_sesion", "clave_incorrecta_y_bloqueo"),

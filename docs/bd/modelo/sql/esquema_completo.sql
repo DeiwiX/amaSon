@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS nucleo_auditoria (
     momento                      DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Cuándo (UTC).',
     usuario_id                   BIGINT UNSIGNED NULL COMMENT 'Quién; nulo en procesos automáticos. Sin FK: el registro sobrevive a cualquier borrado.',
     modulo                       VARCHAR(64) NOT NULL COMMENT 'Módulo que registra.',
-    accion                       ENUM('acceso','consulta','alta','modificacion','baja','eliminacion','descarga','permiso','inicio_sesion','fallo_sesion') NOT NULL COMMENT 'Qué se hizo.',
+    accion                       ENUM('acceso','consulta','alta','modificacion','baja','eliminacion','descarga','permiso','inicio_sesion','fallo_sesion','cierre_sesion','envio','recepcion') NOT NULL COMMENT 'Qué se hizo.',
     entidad                      VARCHAR(64) NOT NULL COMMENT 'Tabla u objeto afectado.',
     entidad_id                   VARCHAR(64) NULL COMMENT 'Identificador del registro afectado.',
     departamento_id              BIGINT UNSIGNED NULL COMMENT 'Departamento del dato afectado, si lo tiene; lo rellena el módulo que registra. Sin FK, como usuario_id (P-11).',
@@ -35,7 +35,9 @@ CREATE TABLE IF NOT EXISTS nucleo_auditoria (
     KEY ix_nucleo_auditoria_1 (momento),
     KEY ix_nucleo_auditoria_2 (entidad, entidad_id),
     KEY ix_nucleo_auditoria_3 (usuario_id, momento),
-    KEY ix_nucleo_auditoria_4 (departamento_id, momento)
+    KEY ix_nucleo_auditoria_4 (departamento_id, momento),
+    KEY ix_nucleo_auditoria_accion (accion, momento),
+    KEY ix_nucleo_auditoria_modulo (modulo, momento)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='Registro de auditoría de cambios y accesos. Solo inserción; se conserva 1 año (decisión D, PI-94 pendiente).';
 
@@ -296,7 +298,7 @@ CREATE TABLE IF NOT EXISTS docs_carpeta (
     carpeta_padre_id             BIGINT UNSIGNED NULL COMMENT 'Nulo en la raíz.',
     padre_clave                  BIGINT UNSIGNED AS (COALESCE(carpeta_padre_id,0)) PERSISTENT,
     departamento_id              BIGINT UNSIGNED NULL COMMENT 'Departamento propietario (permisos).',
-    zona                         ENUM('clientes','cliente','privada','publica') NULL COMMENT 'Carpeta de las zonas de clientes (RF-150): la raíz, la del cliente y sus partes privada y pública.',
+    zona                         ENUM('clientes','cliente','privada','publica','facturas') NULL COMMENT 'Carpeta de las zonas de clientes (RF-150): la raíz, la del cliente, sus partes privada y pública y la de sus facturas.',
     cliente_id                   BIGINT UNSIGNED NULL COMMENT 'Ficha de cliente (terceros) de la zona; sin FK porque terceros depende de docs.',
     estado                       ENUM('activa','papelera') NOT NULL DEFAULT 'activa' COMMENT 'Papelera 1 semana (PI-93).',
     en_papelera_desde            DATETIME(3) NULL COMMENT 'Para purgar al cumplir el plazo.',
@@ -326,13 +328,16 @@ CREATE TABLE IF NOT EXISTS docs_documento (
     eliminado_por                BIGINT UNSIGNED NULL COMMENT 'Quién lo envió a la papelera (RN-18).',
     creado_en                    DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Alta del registro (UTC).',
     creado_por                   BIGINT UNSIGNED NULL COMMENT 'Usuario que lo creó (sin FK: lo audita nucleo_auditoria).',
+    propietario_id               BIGINT UNSIGNED NULL COMMENT 'Propietario: renombra, mueve y borra el documento, además de quien gestiona la carpeta y la administración (hoja del cliente, 21 dic 2026).',
     actualizado_en               DATETIME(3) NULL COMMENT 'Última modificación (UTC).',
     actualizado_por              BIGINT UNSIGNED NULL COMMENT 'Usuario de la última modificación.',
     PRIMARY KEY (id),
     KEY ix_docs_documento_1 (carpeta_id, nombre),
+    KEY ix_docs_documento_propietario (propietario_id),
     CONSTRAINT fk_docs_documento_carpeta_id FOREIGN KEY (carpeta_id) REFERENCES docs_carpeta (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT fk_docs_documento_departamento_id FOREIGN KEY (departamento_id) REFERENCES ident_departamento (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT fk_docs_documento_eliminado_por FOREIGN KEY (eliminado_por) REFERENCES ident_usuario (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT fk_docs_documento_propietario FOREIGN KEY (propietario_id) REFERENCES ident_usuario (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT ck_docs_documento_1 CHECK (estado = 'activo' OR en_papelera_desde IS NOT NULL)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='Ficha del documento; el contenido está en MinIO/S3 (decisión D-08).';
@@ -374,6 +379,30 @@ CREATE TABLE IF NOT EXISTS docs_vinculo (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='Vincula un documento con cualquier registro de negocio (cliente, pedido, factura, empleado...).';
 
+
+CREATE TABLE IF NOT EXISTS docs_privilegio (
+    id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',
+    carpeta_id                   BIGINT UNSIGNED NOT NULL COMMENT 'Rama a la que se da el privilegio; se hereda hacia abajo (RF-149).',
+    usuario_id                   BIGINT UNSIGNED NULL COMMENT 'Usuario al que se da (o rol_id).',
+    rol_id                       BIGINT UNSIGNED NULL COMMENT 'Rol al que se da (o usuario_id).',
+    departamento_id              BIGINT UNSIGNED NULL COMMENT 'Con rol: solo quien tiene el rol en ese departamento; nulo, en cualquiera.',
+    nivel                        ENUM('oculto','leer','escribir','gestionar') NOT NULL COMMENT 'Oculto no ve la rama; gestionar concede privilegios (RF-149).',
+    destinatario_clave           VARCHAR(80) AS (IF(usuario_id IS NOT NULL, CONCAT('u:', usuario_id), CONCAT('r:', rol_id, ':', COALESCE(departamento_id, 0)))) PERSISTENT COMMENT 'Una asignación por destinatario y carpeta.',
+    creado_en                    DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Alta del registro (UTC).',
+    creado_por                   BIGINT UNSIGNED NULL COMMENT 'Usuario que lo creó (sin FK: lo audita nucleo_auditoria).',
+    actualizado_en               DATETIME(3) NULL COMMENT 'Última modificación (UTC).',
+    actualizado_por              BIGINT UNSIGNED NULL COMMENT 'Usuario de la última modificación.',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_docs_privilegio_1 (carpeta_id, destinatario_clave),
+    KEY ix_docs_privilegio_1 (usuario_id),
+    CONSTRAINT fk_docs_privilegio_carpeta_id FOREIGN KEY (carpeta_id) REFERENCES docs_carpeta (id) ON DELETE CASCADE ON UPDATE RESTRICT,
+    CONSTRAINT fk_docs_privilegio_usuario_id FOREIGN KEY (usuario_id) REFERENCES ident_usuario (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT fk_docs_privilegio_rol_id FOREIGN KEY (rol_id) REFERENCES ident_rol (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT fk_docs_privilegio_departamento_id FOREIGN KEY (departamento_id) REFERENCES ident_departamento (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT ck_docs_privilegio_1 CHECK ((usuario_id IS NULL) <> (rol_id IS NULL)),
+    CONSTRAINT ck_docs_privilegio_2 CHECK (usuario_id IS NULL OR departamento_id IS NULL)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='Privilegios por carpeta a usuarios y roles (RF-149, §8.1; sustituye P-16).';
 
 -- Parámetros del módulo (se siembran con el módulo, RN-14)
 INSERT INTO nucleo_parametro (clave, valor, tipo, descripcion) VALUES
@@ -736,6 +765,9 @@ CREATE TABLE IF NOT EXISTS puntos_punto (
     comision_cent                BIGINT NOT NULL DEFAULT 0 COMMENT 'Por paquete (PI-47).',
     moneda                       CHAR(3) NOT NULL,
     activo                       BOOLEAN NOT NULL DEFAULT TRUE COMMENT 'Activar y desactivar (RF-58).',
+    contador_servicios           INT UNSIGNED NOT NULL DEFAULT 0 COMMENT 'Servicios hechos en el punto; lo mantiene un disparador (hoja del cliente).',
+    contador_entregados          INT UNSIGNED NOT NULL DEFAULT 0 COMMENT 'Pedidos entregados en el punto; lo mantiene un disparador.',
+    contador_recogidos           INT UNSIGNED NOT NULL DEFAULT 0 COMMENT 'Pedidos recogidos en el punto; lo mantiene un disparador.',
     estado                       ENUM('alta','baja') NOT NULL DEFAULT 'alta' COMMENT 'Baja lógica: una baja admite alta posterior (PI-98).',
     fecha_alta                   DATE NOT NULL DEFAULT (CURRENT_DATE) COMMENT 'Fecha de alta.',
     fecha_baja                   DATE NULL COMMENT 'Fecha de baja.',
@@ -1567,8 +1599,8 @@ INSERT INTO envios_estado (codigo, nombre, orden, es_final, visible_cliente) VAL
  ('cancelada', 'Cancelada', 99, TRUE, TRUE);
 
 -- Módulo flota: Flota
--- Depende de: rrhh, terceros, docs, ident
--- Vehículos, talleres, mantenimiento y asignación a repartidores.
+-- Depende de: rrhh, terceros, docs, ident, puntos
+-- Bases, vehículos, rutas fijas, talleres, mantenimiento y asignación a repartidores.
 
 CREATE TABLE IF NOT EXISTS flota_taller (
     id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',
@@ -1592,6 +1624,61 @@ CREATE TABLE IF NOT EXISTS flota_taller (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='Talleres externos (PI-26: taller asignado).';
 
+CREATE TABLE IF NOT EXISTS flota_base (
+    id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',
+    codigo                       VARCHAR(10) NOT NULL COMMENT 'Código único de la base, en mayúsculas (MLG).',
+    nombre                       VARCHAR(100) NOT NULL,
+    direccion_id                 BIGINT UNSIGNED NULL COMMENT 'Dónde está la base.',
+    estado                       ENUM('alta','baja') NOT NULL DEFAULT 'alta' COMMENT 'Baja lógica: una baja admite alta posterior (PI-98).',
+    fecha_alta                   DATE NOT NULL DEFAULT (CURRENT_DATE) COMMENT 'Fecha de alta.',
+    fecha_baja                   DATE NULL COMMENT 'Fecha de baja.',
+    motivo_baja                  VARCHAR(255) NULL COMMENT 'Motivo de la baja.',
+    creado_en                    DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Alta del registro (UTC).',
+    creado_por                   BIGINT UNSIGNED NULL COMMENT 'Usuario que lo creó (sin FK: lo audita nucleo_auditoria).',
+    actualizado_en               DATETIME(3) NULL COMMENT 'Última modificación (UTC).',
+    actualizado_por              BIGINT UNSIGNED NULL COMMENT 'Usuario de la última modificación.',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_flota_base_codigo (codigo),
+    CONSTRAINT fk_flota_base_direccion_id FOREIGN KEY (direccion_id) REFERENCES terceros_direccion (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT ck_flota_base_baja CHECK (estado = 'alta' OR fecha_baja IS NOT NULL),
+    CONSTRAINT ck_flota_base_1 CHECK (codigo REGEXP '^[A-Z0-9]{2,10}$')
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='Bases de la flota: de dónde salen los vehículos (hoja del cliente, 21 dic 2026; PI-24, PI-34).';
+
+CREATE TABLE IF NOT EXISTS flota_ruta_fija (
+    id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',
+    codigo                       VARCHAR(20) NOT NULL COMMENT 'Código único de la ruta (MLG-R01).',
+    nombre                       VARCHAR(100) NOT NULL,
+    base                         VARCHAR(10) NOT NULL COMMENT 'Base de la que sale la ruta.',
+    descripcion                  VARCHAR(255) NULL,
+    estado                       ENUM('alta','baja') NOT NULL DEFAULT 'alta' COMMENT 'Baja lógica: una baja admite alta posterior (PI-98).',
+    fecha_alta                   DATE NOT NULL DEFAULT (CURRENT_DATE) COMMENT 'Fecha de alta.',
+    fecha_baja                   DATE NULL COMMENT 'Fecha de baja.',
+    motivo_baja                  VARCHAR(255) NULL COMMENT 'Motivo de la baja.',
+    creado_en                    DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Alta del registro (UTC).',
+    creado_por                   BIGINT UNSIGNED NULL COMMENT 'Usuario que lo creó (sin FK: lo audita nucleo_auditoria).',
+    actualizado_en               DATETIME(3) NULL COMMENT 'Última modificación (UTC).',
+    actualizado_por              BIGINT UNSIGNED NULL COMMENT 'Usuario de la última modificación.',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_flota_ruta_fija_codigo (codigo),
+    CONSTRAINT fk_flota_ruta_fija_base FOREIGN KEY (base) REFERENCES flota_base (codigo) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT ck_flota_ruta_fija_baja CHECK (estado = 'alta' OR fecha_baja IS NOT NULL),
+    CONSTRAINT ck_flota_ruta_fija_1 CHECK (codigo REGEXP '^[A-Z0-9][A-Z0-9-]{1,19}$')
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='Rutas fijas: la línea que cubre cada camión (hoja del cliente, 21 dic 2026). Distinta de la ruta del día (reparto_ruta, ADR-0023).';
+
+CREATE TABLE IF NOT EXISTS flota_ruta_fija_punto (
+    ruta_fija_id                 BIGINT UNSIGNED NOT NULL,
+    punto_id                     BIGINT UNSIGNED NOT NULL COMMENT 'Punto de entrega por el que pasa.',
+    orden                        SMALLINT UNSIGNED NOT NULL COMMENT 'Posición del punto en la ruta (1, 2, 3...).',
+    PRIMARY KEY (ruta_fija_id, punto_id),
+    UNIQUE KEY uk_flota_ruta_fija_punto_1 (ruta_fija_id, orden),
+    CONSTRAINT fk_flota_ruta_fija_punto_ruta_fija_id FOREIGN KEY (ruta_fija_id) REFERENCES flota_ruta_fija (id) ON DELETE CASCADE ON UPDATE RESTRICT,
+    CONSTRAINT fk_flota_ruta_fija_punto_punto_id FOREIGN KEY (punto_id) REFERENCES puntos_punto (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT ck_flota_ruta_fija_punto_1 CHECK (orden > 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='Puntos de entrega de cada ruta fija, en orden: N:M entre rutas y puntos (una ruta pasa por varios puntos y un punto puede estar en varias rutas).';
+
 CREATE TABLE IF NOT EXISTS flota_vehiculo (
     id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',
     matricula                    VARCHAR(10) NOT NULL,
@@ -1600,8 +1687,9 @@ CREATE TABLE IF NOT EXISTS flota_vehiculo (
     carga_max_kg                 DECIMAL(7,2) NOT NULL DEFAULT 500 COMMENT 'PI-25.',
     volumen_max_m3               DECIMAL(5,2) NULL,
     caracteristicas              SET('refrigerado','rampa','isotermo') NULL,
-    tipo                         ENUM('furgoneta','monovolumen') NOT NULL DEFAULT 'furgoneta' COMMENT 'Tipo de vehículo (amplía PI-24; hoja del cliente, 21 dic 2026).',
-    base                         VARCHAR(10) NOT NULL DEFAULT 'MLG' COMMENT 'Base desde la que sale: numera los servicios de reparto (PI-24, PI-34).',
+    tipo                         ENUM('furgoneta','monovolumen') NOT NULL DEFAULT 'furgoneta' COMMENT 'Tipo de vehículo; también lo restringe un CHECK (amplía PI-24; hoja del cliente, 21 dic 2026).',
+    base                         VARCHAR(10) NOT NULL DEFAULT 'MLG' COMMENT 'Base desde la que sale; numera sus viajes del día (PI-24, PI-34).',
+    ruta_fija_id                 BIGINT UNSIGNED NULL COMMENT 'Ruta fija que cubre (una sola).',
     situacion                    ENUM('disponible','en_ruta','en_taller') NOT NULL DEFAULT 'disponible' COMMENT 'Estado (PI-26).',
     kilometros                   INT UNSIGNED NOT NULL DEFAULT 0 COMMENT 'Km realizados (PI-26).',
     taller_id                    BIGINT UNSIGNED NULL COMMENT 'Taller asignado (PI-26).',
@@ -1620,11 +1708,14 @@ CREATE TABLE IF NOT EXISTS flota_vehiculo (
     actualizado_por              BIGINT UNSIGNED NULL COMMENT 'Usuario de la última modificación.',
     PRIMARY KEY (id),
     UNIQUE KEY uk_flota_vehiculo_matricula (matricula),
+    CONSTRAINT fk_flota_vehiculo_base FOREIGN KEY (base) REFERENCES flota_base (codigo) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT fk_flota_vehiculo_ruta_fija_id FOREIGN KEY (ruta_fija_id) REFERENCES flota_ruta_fija (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT fk_flota_vehiculo_taller_id FOREIGN KEY (taller_id) REFERENCES flota_taller (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT ck_flota_vehiculo_baja CHECK (estado = 'alta' OR fecha_baja IS NOT NULL),
-    CONSTRAINT ck_flota_vehiculo_1 CHECK (carga_max_kg > 0)
+    CONSTRAINT ck_flota_vehiculo_1 CHECK (carga_max_kg > 0),
+    CONSTRAINT ck_flota_vehiculo_2 CHECK (tipo IN ('furgoneta','monovolumen'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-  COMMENT='Furgonetas (PI-24 a PI-26). Localización y conductor actuales se obtienen de reparto_posicion y flota_asignacion.';
+  COMMENT='Camiones de la flota: furgonetas y monovolúmenes (PI-24 a PI-26), cada uno de una base y, si la tiene asignada, de una ruta fija. Localización y conductor actuales se obtienen de reparto_posicion y flota_asignacion.';
 
 CREATE TABLE IF NOT EXISTS flota_mantenimiento (
     id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',
@@ -1677,6 +1768,8 @@ CREATE TABLE IF NOT EXISTS flota_asignacion (
 INSERT INTO nucleo_parametro (clave, valor, tipo, descripcion) VALUES
  ('flota.capacidad_kg_defecto', '500', 'decimal', 'Capacidad de carga por defecto de una furgoneta (PI-25).'),
  ('flota.dias_aviso_mantenimiento', '15', 'entero', 'Días de antelación con que se avisa a Logística de la próxima revisión o ITV (RF-137).');
+-- Base por defecto de los vehículos (hoja del cliente, 21 dic 2026; PI-34)
+INSERT INTO flota_base (codigo, nombre) VALUES ('MLG', 'Centro logístico de Málaga');
 DELIMITER //
 -- Un vehículo no puede tener dos asignaciones que se solapen (RF-36)
 CREATE TRIGGER flota_asignacion_bi BEFORE INSERT ON flota_asignacion FOR EACH ROW
@@ -1759,6 +1852,30 @@ CREATE TABLE IF NOT EXISTS reparto_contador_servicio (
     PRIMARY KEY (base, tipo_vehiculo)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='Último número de servicio dado por base y tipo de vehículo; se reserva en la misma transacción que crea la ruta.';
+
+CREATE TABLE IF NOT EXISTS reparto_servicio (
+    punto_id                     BIGINT UNSIGNED NOT NULL COMMENT 'Punto de entrega donde se hace.',
+    codigo                       INT UNSIGNED NOT NULL COMMENT 'Número del servicio dentro de su punto: 1, 2, 3... Con 0, lo pone un disparador.',
+    fecha                        DATE NOT NULL COMMENT 'Día del servicio.',
+    tipo                         ENUM('entrega','recogida','entrega_y_recogida') NOT NULL DEFAULT 'entrega_y_recogida',
+    vehiculo_id                  BIGINT UNSIGNED NOT NULL COMMENT 'Camión que lo hace.',
+    ruta_fija_id                 BIGINT UNSIGNED NULL COMMENT 'Ruta fija a la que pertenece, si la hay.',
+    ruta_id                      BIGINT UNSIGNED NULL COMMENT 'Ruta del día (ADR-0023) en la que se hizo, si la hay.',
+    observaciones                VARCHAR(255) NULL,
+    creado_en                    DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Alta del registro (UTC).',
+    creado_por                   BIGINT UNSIGNED NULL COMMENT 'Usuario que lo creó (sin FK: lo audita nucleo_auditoria).',
+    actualizado_en               DATETIME(3) NULL COMMENT 'Última modificación (UTC).',
+    actualizado_por              BIGINT UNSIGNED NULL COMMENT 'Usuario de la última modificación.',
+    PRIMARY KEY (punto_id, codigo),
+    KEY ix_reparto_servicio_1 (vehiculo_id, fecha),
+    KEY ix_reparto_servicio_2 (fecha),
+    CONSTRAINT fk_reparto_servicio_punto_id FOREIGN KEY (punto_id) REFERENCES puntos_punto (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT fk_reparto_servicio_vehiculo_id FOREIGN KEY (vehiculo_id) REFERENCES flota_vehiculo (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT fk_reparto_servicio_ruta_fija_id FOREIGN KEY (ruta_fija_id) REFERENCES flota_ruta_fija (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT fk_reparto_servicio_ruta_id FOREIGN KEY (ruta_id) REFERENCES reparto_ruta (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT ck_reparto_servicio_1 CHECK (codigo > 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='Servicios hechos en cada punto de entrega: cada paso de un vehículo por el punto para entregar o recoger. Numerados de forma independiente en cada punto: la clave es (punto_id, codigo), así el servicio 1 existe en el punto A y en el B sin chocar (hoja del cliente, 21 dic 2026).';
 
 CREATE TABLE IF NOT EXISTS reparto_parada (
     id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',
@@ -1965,6 +2082,7 @@ CREATE TABLE IF NOT EXISTS reparto_mensaje (
 INSERT INTO nucleo_parametro (clave, valor, tipo, descripcion) VALUES
  ('reparto.intentos_max', '2', 'entero', 'Intentos de entrega antes de devolver al almacén (PI-49, PI-50).'),
  ('reparto.intervalo_posicion_s', '60', 'entero', 'Cada cuántos segundos se guarda la posición (PI-35).'),
+ ('reparto.paradas_ver_posicion', '0', 'entero', 'Con menos de estas paradas antes de la suya, quien tenga el número de seguimiento ve la furgoneta en el mapa; 0, durante todo el reparto (RF-135, PI-110).'),
  ('reparto.alerta_desvio_km', '1', 'decimal', 'Desvío respecto a la línea de la ruta que dispara alerta. Provisional: PI-36.'),
  ('reparto.fuera_ruta_pct', '15', 'decimal', 'Fuera de ruta si alarga más de este % (PI-108).'),
  ('reparto.fuera_ruta_km', '5', 'decimal', 'Fuera de ruta si alarga más de estos km (PI-108).'),
@@ -1979,6 +2097,31 @@ INSERT INTO nucleo_parametro (clave, valor, tipo, descripcion) VALUES
  ('simulador.minutos_preparacion', '120', 'entero', 'Minutos que tarda en prepararse una orden en el simulador.'),
  ('simulador.prob_ausente', '0.10', 'decimal', 'Probabilidad de que el destinatario esté ausente en el simulador.'),
  ('simulador.desde', '', 'texto', 'Solo se simulan órdenes creadas después de este instante; se fija al encenderlo por primera vez.');
+DELIMITER //
+-- Servicios numerados por punto: con código 0, el siguiente número de su punto (hoja del cliente)
+CREATE TRIGGER reparto_servicio_codigo_bi BEFORE INSERT ON reparto_servicio FOR EACH ROW
+BEGIN
+  IF NEW.codigo = 0 THEN
+    SET NEW.codigo = (SELECT COALESCE(MAX(s.codigo), 0) + 1 FROM reparto_servicio s WHERE s.punto_id = NEW.punto_id);
+  END IF;
+END//
+-- Contador de servicios del punto siempre al día (puntos_punto.contador_servicios)
+CREATE TRIGGER reparto_servicio_contador_ai AFTER INSERT ON reparto_servicio FOR EACH ROW
+BEGIN
+  UPDATE puntos_punto SET contador_servicios = contador_servicios + 1 WHERE id = NEW.punto_id;
+END//
+CREATE TRIGGER reparto_servicio_contador_ad AFTER DELETE ON reparto_servicio FOR EACH ROW
+BEGIN
+  UPDATE puntos_punto SET contador_servicios = IF(contador_servicios > 0, contador_servicios - 1, 0) WHERE id = OLD.punto_id;
+END//
+CREATE TRIGGER reparto_servicio_contador_au AFTER UPDATE ON reparto_servicio FOR EACH ROW
+BEGIN
+  IF NEW.punto_id <> OLD.punto_id THEN
+    UPDATE puntos_punto SET contador_servicios = IF(contador_servicios > 0, contador_servicios - 1, 0) WHERE id = OLD.punto_id;
+    UPDATE puntos_punto SET contador_servicios = contador_servicios + 1 WHERE id = NEW.punto_id;
+  END IF;
+END//
+DELIMITER ;
 
 -- Módulo facturacion: Facturación y cobros
 -- Depende de: pedidos, envios, terceros, catalogo, docs, ident

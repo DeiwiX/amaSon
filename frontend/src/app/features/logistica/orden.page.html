@@ -67,6 +67,21 @@
           </section>
         }
 
+        @if (esPedidoEntrePuntos() && (puedeModificar || puedeEliminar)) {
+          <section class="card anim-fade-up" aria-labelledby="pp-edit-h">
+            <h2 id="pp-edit-h">{{ t('ordenes.modificar_pedido') }}</h2>
+            @if (editandoPedido()) {
+              <app-pedido-puntos [orden]="o" (guardado)="pedidoGuardado($event)" (cancelado)="editandoPedido.set(false)" />
+            } @else {
+              <p class="note">{{ t('ordenes.pedido_puntos_ayuda') }}</p>
+              <div class="botones-pedido">
+                @if (puedeModificar) { <button type="button" class="primary" (click)="editandoPedido.set(true)">{{ t('ordenes.modificar_pedido') }}</button> }
+                @if (puedeEliminar) { <button type="button" class="ghost danger" [disabled]="eliminando()" (click)="eliminarPedido()">{{ t('ordenes.eliminar_pedido') }}</button> }
+              </div>
+            }
+          </section>
+        }
+
         @if (o.estado === 'en_preparacion') {
           <section class="card anim-fade-up" aria-labelledby="prep-h">
             <h2 id="prep-h">{{ t('orden.preparacion') }}</h2>

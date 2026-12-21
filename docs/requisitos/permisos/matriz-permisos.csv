@@ -9,7 +9,7 @@ Identidad y acceso;ident.roles_asignar;Asignar y retirar roles a usuarios, con f
 Identidad y acceso;ident.roles_gestionar;Crear, modificar y dar de baja roles que no son de sistema (P-20);;Todos;;;;;;;;;;;
 Identidad y acceso;ident.permisos_ver;Consultar roles, departamentos y permisos;;Todos;;Su dpto.;;;;;;;;;
 Identidad y acceso;ident.permisos_gestionar;Conceder y retirar permisos a roles y departamentos (RF-14, RN-17, P-04);Sí;Todos;;;;;;;;;;;
-Identidad y acceso;ident.auditoria_ver;Consultar la auditoría (RF-106, PI-94, P-11);Sí;Todos;;Su dpto.;;;;;;;;;El jefe ve solo la actividad sobre datos de su departamento.
+Identidad y acceso;ident.auditoria_ver;Consultar y exportar la auditoría (RF-106, PI-94, P-11);Sí;Todos;;;;;;;;;;;Solo administración, aunque se conceda a otro rol (P-11 cambiada en la hoja del cliente, 21 dic 2026).
 Identidad y acceso;ident.parametros_gestionar;Cambiar los parámetros del sistema (P-07);Sí;;;;;;;;;;;;Solo el superadministrador.
 Identidad y acceso;ident.contenidos_gestionar;Modificar los textos e imágenes de la aplicación, ver su historial y restaurarlos (RF-140, PI-115);;Todos;;;;;;;;;;;Administrador y superadministrador (PI-115, 14 dic 2026).
 Documentos;docs.documentos_ver;Consultar y descargar carpetas y documentos (RF-16, RN-24);;Todos;Su dpto.;Todos;Su dpto.;Su dpto.;Su dpto.;Su dpto.;Su dpto.;;;;Los jefes consultan los de todos los departamentos (P-03).
@@ -111,7 +111,7 @@ Rutas y reparto;reparto.rutas_eliminar;Eliminar definitivamente rutas y paradas 
 Rutas y reparto;reparto.zonas_gestionar;Mantener las zonas de reparto;;Todos;;Su dpto.;;;;;;;;;
 Rutas y reparto;reparto.alertas_gestionar;Configurar y atender alertas de desviación (RN-14);;Todos;;Su dpto.;;;;Su dpto.;;;;;
 Rutas y reparto;reparto.posiciones_ver;Ver la posición de los repartidores en ruta;Sí;Todos;;Su dpto.;;;;Su dpto.;;;;;Geolocalización de trabajadores: validación legal pendiente (PI-112).
-Rutas y reparto;reparto.pruebas_entrega_ver;Consultar DNI y firma de las entregas (RN-02);Sí;Todos;;Su dpto.;;;;;;;;;DNI y firma: validación legal pendiente (PI-112).
+Rutas y reparto;reparto.pruebas_entrega_ver;Consultar DNI y firma de las entregas y la foto de las entregas fallidas (RN-02);Sí;Todos;;Su dpto.;;;;;;;;;DNI, firma y foto del justificante: validación legal pendiente (PI-112). Sin él, abrir la foto da 403 (hoja del cliente, 21 dic 2026).
 Rutas y reparto;reparto.mis_rutas_ver;Consultar sus rutas y entregas asignadas y su historial (P-15);;;;;;;;;;Lo suyo;;;No ve las de otros repartidores.
 Rutas y reparto;reparto.mis_entregas_registrar;Registrar entregas, recogidas, intentos, pausas y mensajes de sus rutas (RN-15);;;;;;;;;;Lo suyo;;;
 Rutas y reparto;reparto.mi_seguimiento_ver;Ver el seguimiento de su envío cuando quedan menos de siete paradas (RN-26);;;;;;;;;;;Lo suyo;;

@@ -358,9 +358,23 @@ pub async fn eliminar_usuario(
 ) -> Result<StatusCode, ErrorApi> {
     actual.exigir_contrasena_cambiada()?;
     let id = id_de(&id, "usuario")?;
-    servicio(&estado)
-        .eliminar_usuario(&actual.sesion.sujeto, id)
-        .await?;
+    let actor = &actual.sesion.sujeto;
+    match servicio(&estado).eliminar_usuario(actor, id).await {
+        // El buzón vacío que se crea con la cuenta (hoja del cliente, bloque 5) no es historial:
+        // si es lo único que la retiene, se quita y se vuelve a intentar. `ident` ya ha
+        // comprobado el permiso y que la cuenta está de baja.
+        Err(ErrorNucleo::Conflicto(motivo)) if estado.modulo_activo(::correo::CODIGO) => {
+            if ::correo::servicio::ServicioCorreo::new(estado.pool.clone())
+                .quitar_buzon_vacio(actor.usuario_id, id)
+                .await?
+            {
+                servicio(&estado).eliminar_usuario(actor, id).await?;
+            } else {
+                return Err(ErrorNucleo::Conflicto(motivo).into());
+            }
+        }
+        r => r?,
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 

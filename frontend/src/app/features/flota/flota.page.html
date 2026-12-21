@@ -59,7 +59,7 @@
                 @for (v of vehiculos(); track v.id) {
                   <tr [class.off]="v.estado === 'baja'" [class.sel]="v.id === openId()">
                     <td class="mono"><strong>{{ v.matricula }}</strong></td>
-                    <td><span class="chip tipo">{{ TIPOS_VEHICULO[v.tipo] }} · {{ v.base }}</span> {{ v.marca }} {{ v.modelo }}<span class="sub">{{ v.carga_max_kg }} kg@if (v.volumen_max_m3) { · {{ v.volumen_max_m3 }} m³ }</span>
+                    <td><span class="chip tipo">{{ TIPOS_VEHICULO[v.tipo] }} · {{ v.base }}@if (v.ruta_fija_codigo) { · {{ v.ruta_fija_codigo }} }</span> {{ v.marca }} {{ v.modelo }}<span class="sub">{{ v.carga_max_kg }} kg@if (v.volumen_max_m3) { · {{ v.volumen_max_m3 }} m³ }</span>
                       @if (v.caracteristicas.length) { <span class="chips">@for (c of v.caracteristicas; track c) { <span class="chip">{{ CARACTERISTICAS[c] }}</span> }</span> }
                     </td>
                     <td>@if (v.estado === 'baja') { <span class="st baja">de baja</span> } @else { <span [class]="'st ' + v.situacion">{{ SITUACIONES[v.situacion] }}</span> }</td>
@@ -129,6 +129,10 @@
           }
         </section>
       }
+
+      @case ('bases') { <app-flota-bases /> }
+      @case ('rutas') { <app-flota-rutas-fijas /> }
+      @case ('servicios') { <app-flota-servicios /> }
 
       @case ('mantenimiento') {
         <section class="card anim-fade-up" aria-labelledby="fm-h">
@@ -393,7 +397,17 @@
       </select>
     </label>
     <label class="field" [class.bad]="bad('base')">Base
-      <input id="fv-base" type="text" maxlength="10" autocomplete="off" placeholder="MLG" [value]="d.base" (input)="setCampo('base', $any($event.target).value)">
+      <select id="fv-base" (change)="setBase($any($event.target).value)">
+        <option value="" [selected]="!d.base">MLG (por defecto)</option>
+        @for (b of bases(); track b.id) { <option [value]="b.codigo" [selected]="d.base === b.codigo">{{ b.codigo }} · {{ b.nombre }}</option> }
+        @if (d.base && !conBase(d.base)) { <option [value]="d.base" selected>{{ d.base }}</option> }
+      </select>
+    </label>
+    <label class="field" [class.bad]="bad('ruta_fija_id')">Ruta fija
+      <select id="fv-ruta" (change)="setCampo('ruta_fija_id', $any($event.target).value)">
+        <option value="" [selected]="!d.ruta_fija_id">Ninguna</option>
+        @for (r of rutasDeLaBase(); track r.id) { <option [value]="r.id" [selected]="d.ruta_fija_id === r.id">{{ r.codigo }} · {{ r.nombre }}</option> }
+      </select>
     </label>
     <label class="field" [class.bad]="bad('kilometros')">Kilómetros
       <input id="fv-km" type="text" inputmode="numeric" placeholder="0" [value]="d.kilometros" (input)="setCampo('kilometros', $any($event.target).value)">
@@ -421,6 +435,7 @@
       <button type="button" class="ghost" (click)="v ? editando.set(false) : openId.set(null)">Cancelar</button>
       <span class="hint">{{ tr('flota.capacidad_ayuda') }}</span>
       <span class="hint">{{ tr('flota.tipo_base_ayuda') }}</span>
+      <span class="hint">{{ tr('flota.ruta_vehiculo_ayuda') }}</span>
     </div>
   </form>
 </ng-template>

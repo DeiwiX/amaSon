@@ -139,7 +139,16 @@
                         <td>{{ p.orden_codigo ?? '—' }}</td>
                         <td>{{ p.destinatario ?? '—' }}</td>
                         <td>{{ p.direccion ?? '—' }} {{ p.codigo_postal ?? '' }}</td>
-                        <td><span class="st p-{{ p.estado }}">{{ te('rutas.parada.' + p.estado) }}</span></td>
+                        <td>
+                          <span class="st p-{{ p.estado }}">{{ te('rutas.parada.' + p.estado) }}</span>
+                          @if (p.justificante) {
+                            @if (puedeVerFoto) {
+                              <button type="button" class="mini foto-btn" [disabled]="ocupado()" (click)="verFoto(r, p)">{{ t('rutas.ver_foto') }}</button>
+                            } @else {
+                              <span class="note con-foto">{{ t('rutas.con_foto') }}</span>
+                            }
+                          }
+                        </td>
                         @if (editable(r)) {
                           <td class="mover">
                             <button type="button" class="mini" [disabled]="ocupado() || !puedeMover(r, p, -1)" (click)="mover(r, p, -1)" [attr.aria-label]="t('rutas.subir') + ' ' + p.orden">↑</button>
@@ -151,6 +160,15 @@
                   </tbody>
                 </table>
               </div>
+              @if (foto(); as f) {
+                @if (f.ruta === r.id) {
+                  <figure class="foto">
+                    <figcaption>{{ t('rutas.foto_titulo') }} {{ f.parada }}</figcaption>
+                    <img [src]="f.url" [alt]="t('rutas.foto_titulo') + ' ' + f.parada" />
+                    <button type="button" (click)="cerrarFoto()">{{ t('rutas.cerrar_foto') }}</button>
+                  </figure>
+                }
+              }
             }
           }
         </section>

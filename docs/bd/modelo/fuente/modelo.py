@@ -20,7 +20,7 @@ modulo("pedidos", "Pedidos comerciales", ["terceros", "catalogo", "ident"], "Ped
 modulo("compras", "Compras a proveedor", ["catalogo", "terceros", "almacen", "pedidos", "docs", "ident"], "Pedidos y facturas de proveedor y sus pagos (PI-99, PI-101).")
 modulo("puntos", "Puntos de recogida", ["terceros", "ident"], "Comercios colaboradores y sus horarios.")
 modulo("envios", "Envíos y trazabilidad", ["pedidos", "terceros", "puntos", "almacen", "ident", "notif"], "Envíos, paquetes, trazabilidad, devoluciones, cancelaciones e incidencias.")
-modulo("flota", "Flota", ["rrhh", "terceros", "docs", "ident"], "Vehículos, talleres, mantenimiento y asignación a repartidores.")
+modulo("flota", "Flota", ["rrhh", "terceros", "docs", "ident", "puntos"], "Bases, vehículos, rutas fijas, talleres, mantenimiento y asignación a repartidores.")
 modulo("reparto", "Rutas y reparto", ["flota", "envios", "puntos", "terceros", "rrhh", "notif", "docs", "ident"], "Rutas, paradas, intentos y pruebas de entrega, posiciones, pausas, alertas y mensajes cliente-repartidor.")
 modulo("facturacion", "Facturación y cobros", ["pedidos", "envios", "terceros", "catalogo", "docs", "ident"], "Albaranes, facturas, cobros, reembolsos y reclamaciones.")
 
@@ -36,7 +36,7 @@ tabla("nucleo", "nucleo_auditoria", "Registro de auditoría de cambios y accesos
       ["momento FECHAHORA def=CURRENT_TIMESTAMP(3) // Cuándo (UTC).",
        "usuario_id ID? // Quién; nulo en procesos automáticos. Sin FK: el registro sobrevive a cualquier borrado.",
        "modulo VARCHAR(64) // Módulo que registra.",
-       "accion ENUM('acceso','consulta','alta','modificacion','baja','eliminacion','descarga','permiso','inicio_sesion','fallo_sesion') // Qué se hizo.",
+       "accion ENUM('acceso','consulta','alta','modificacion','baja','eliminacion','descarga','permiso','inicio_sesion','fallo_sesion','cierre_sesion','envio','recepcion') // Qué se hizo.",
        "entidad VARCHAR(64) // Tabla u objeto afectado.",
        "entidad_id VARCHAR(64)? // Identificador del registro afectado.",
        "departamento_id ID? // Departamento del dato afectado, si lo tiene; lo rellena el módulo que registra. Sin FK, como usuario_id (P-11).",
@@ -44,7 +44,7 @@ tabla("nucleo", "nucleo_auditoria", "Registro de auditoría de cambios y accesos
        "valores_despues JSON? // Estado posterior.",
        "ip VARCHAR(45)? // Dirección de origen.",
        "resultado ENUM('ok','denegado','error') def='ok' // Resultado."],
-      indices=["momento", "entidad, entidad_id", "usuario_id, momento", "departamento_id, momento"], solo_insercion=True)
+      indices=["momento", "entidad, entidad_id", "usuario_id, momento", "departamento_id, momento", "accion, momento", "modulo, momento"], solo_insercion=True)
 
 tabla("nucleo", "nucleo_contenido_texto", "Textos que muestra la aplicación (títulos, menús, botones, etiquetas, ayudas, avisos), por clave e idioma. Se cambian sin tocar código (RF-139); alcance según PI-116.", "RF-139, RF-140, RN-27, RNF-16",
       ["clave VARCHAR(150) // Clave estable que usa el código: pantalla.elemento, p. ej. acceso.boton_entrar.",
@@ -612,7 +612,10 @@ tabla("puntos", "puntos_punto", "Comercio colaborador que actúa como punto de r
        "dias_custodia TINYINT UNSIGNED def=3 // Luego vuelve al almacén (PI-45, PI-46).",
        "comision_cent CENT def=0 // Por paquete (PI-47).",
        "moneda MONEDA",
-       "activo BOOL def=TRUE // Activar y desactivar (RF-58)."],
+       "activo BOOL def=TRUE // Activar y desactivar (RF-58).",
+       "contador_servicios INT UNSIGNED def=0 // Servicios hechos en el punto; lo mantiene un disparador (hoja del cliente).",
+       "contador_entregados INT UNSIGNED def=0 // Pedidos entregados en el punto; lo mantiene un disparador.",
+       "contador_recogidos INT UNSIGNED def=0 // Pedidos recogidos en el punto; lo mantiene un disparador."],
       baja=True)
 
 tabla("puntos", "puntos_horario", "Horario de apertura de cada punto (PI-44); admite turnos partidos.", "RF-63",
@@ -772,15 +775,35 @@ tabla("flota", "flota_taller", "Talleres externos (PI-26: taller asignado).", "R
        "direccion_id ID? fk=terceros_direccion"],
       baja=True)
 
-tabla("flota", "flota_vehiculo", "Furgonetas (PI-24 a PI-26). Localización y conductor actuales se obtienen de reparto_posicion y flota_asignacion.", "RF-35, RF-38, PI-25, PI-26",
+tabla("flota", "flota_base", "Bases de la flota: de dónde salen los vehículos (hoja del cliente, 21 dic 2026; PI-24, PI-34).", "PI-24, PI-34",
+      ["codigo VARCHAR(10) uk // Código único de la base, en mayúsculas (MLG).",
+       "nombre VARCHAR(100)",
+       "direccion_id ID? fk=terceros_direccion // Dónde está la base."],
+      baja=True, checks=["codigo REGEXP '^[A-Z0-9]{2,10}$'"])
+
+tabla("flota", "flota_ruta_fija", "Rutas fijas: la línea que cubre cada camión (hoja del cliente, 21 dic 2026). Distinta de la ruta del día (reparto_ruta, ADR-0023).", "RF-44, PI-24",
+      ["codigo VARCHAR(20) uk // Código único de la ruta (MLG-R01).",
+       "nombre VARCHAR(100)",
+       "base VARCHAR(10) fk=flota_base.codigo // Base de la que sale la ruta.",
+       "descripcion VARCHAR(255)?"],
+      baja=True, checks=["codigo REGEXP '^[A-Z0-9][A-Z0-9-]{1,19}$'"])
+
+tabla("flota", "flota_ruta_fija_punto", "Puntos de entrega de cada ruta fija, en orden: N:M entre rutas y puntos (una ruta pasa por varios puntos y un punto puede estar en varias rutas).", "RF-44",
+      ["ruta_fija_id ID fk=flota_ruta_fija:cascade",
+       "punto_id ID fk=puntos_punto // Punto de entrega por el que pasa.",
+       "orden SMALLINT UNSIGNED // Posición del punto en la ruta (1, 2, 3...)."],
+      pk=["ruta_fija_id", "punto_id"], uniques=["ruta_fija_id, orden"], checks=["orden > 0"], auditoria=False)
+
+tabla("flota", "flota_vehiculo", "Camiones de la flota: furgonetas y monovolúmenes (PI-24 a PI-26), cada uno de una base y, si la tiene asignada, de una ruta fija. Localización y conductor actuales se obtienen de reparto_posicion y flota_asignacion.", "RF-35, RF-38, PI-24, PI-25, PI-26",
       ["matricula VARCHAR(10) uk",
        "marca VARCHAR(40)?",
        "modelo VARCHAR(40)?",
        "carga_max_kg DECIMAL(7,2) def=500 // PI-25.",
        "volumen_max_m3 DECIMAL(5,2)?",
        "caracteristicas SET('refrigerado','rampa','isotermo')?",
-       "tipo ENUM('furgoneta','monovolumen') def='furgoneta' // Tipo de vehículo (amplía PI-24; hoja del cliente, 21 dic 2026).",
-       "base VARCHAR(10) def='MLG' // Base desde la que sale: numera los servicios de reparto (PI-24, PI-34).",
+       "tipo ENUM('furgoneta','monovolumen') def='furgoneta' // Tipo de vehículo; también lo restringe un CHECK (amplía PI-24; hoja del cliente, 21 dic 2026).",
+       "base VARCHAR(10) def='MLG' fk=flota_base.codigo // Base desde la que sale; numera sus viajes del día (PI-24, PI-34).",
+       "ruta_fija_id ID? fk=flota_ruta_fija // Ruta fija que cubre (una sola).",
        "situacion ENUM('disponible','en_ruta','en_taller') def='disponible' // Estado (PI-26).",
        "kilometros INT UNSIGNED def=0 // Km realizados (PI-26).",
        "taller_id ID? fk=flota_taller // Taller asignado (PI-26).",
@@ -789,7 +812,7 @@ tabla("flota", "flota_vehiculo", "Furgonetas (PI-24 a PI-26). Localización y co
        "aviso_revision_para DATE? // Fecha de revisión ya avisada a Logística, para no repetir el aviso (RF-137).",
        "aviso_itv_para DATE? // Fecha de ITV ya avisada a Logística (RF-137).",
        "codigo_origen VARCHAR(40)?"],
-      baja=True, checks=["carga_max_kg > 0"])
+      baja=True, checks=["carga_max_kg > 0", "tipo IN ('furgoneta','monovolumen')"])
 
 tabla("flota", "flota_mantenimiento", "Revisiones, ITV, averías y otras entradas en taller (RF-137, aprobado el 16 dic 2026; PI-111: sí).", "RF-137, PI-111",
       ["vehiculo_id ID fk=flota_vehiculo",
@@ -844,6 +867,17 @@ tabla("reparto", "reparto_contador_servicio", "Último número de servicio dado 
        "tipo_vehiculo ENUM('furgoneta','monovolumen')",
        "ultimo INT UNSIGNED def=0 // Último número dado."],
       pk=["base", "tipo_vehiculo"], auditoria=False)
+
+tabla("reparto", "reparto_servicio", "Servicios hechos en cada punto de entrega: cada paso de un vehículo por el punto para entregar o recoger. Numerados de forma independiente en cada punto: la clave es (punto_id, codigo), así el servicio 1 existe en el punto A y en el B sin chocar (hoja del cliente, 21 dic 2026).", "RF-44, RF-64",
+      ["punto_id ID fk=puntos_punto // Punto de entrega donde se hace.",
+       "codigo INT UNSIGNED // Número del servicio dentro de su punto: 1, 2, 3... Con 0, lo pone un disparador.",
+       "fecha DATE // Día del servicio.",
+       "tipo ENUM('entrega','recogida','entrega_y_recogida') def='entrega_y_recogida'",
+       "vehiculo_id ID fk=flota_vehiculo // Camión que lo hace.",
+       "ruta_fija_id ID? fk=flota_ruta_fija // Ruta fija a la que pertenece, si la hay.",
+       "ruta_id ID? fk=reparto_ruta // Ruta del día (ADR-0023) en la que se hizo, si la hay.",
+       "observaciones VARCHAR(255)?"],
+      pk=["punto_id", "codigo"], checks=["codigo > 0"], indices=["vehiculo_id, fecha", "fecha"])
 
 tabla("reparto", "reparto_parada", "Paradas ordenadas: entregas, recogidas de devolución, puntos y almacén (RN-15).", "RF-44, RF-47, RF-132, RN-25",
       ["ruta_id ID fk=reparto_ruta:cascade",

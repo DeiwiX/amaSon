@@ -54,6 +54,23 @@ pub async fn trabajador_por_id(
     Ok(repo::trabajador_por_id(conexion, id).await?.map(trabajador))
 }
 
+/// Login y nombre visible de varias cuentas, por su identificador (las que no existen no
+/// salen). La usa `docs` para enseñar el propietario de cada documento (hoja del cliente,
+/// bloque 3), también en el listado del SFTP.
+pub async fn nombres_de_usuarios(
+    conexion: &mut MySqlConnection,
+    ids: &[u64],
+) -> Resultado<std::collections::HashMap<u64, Trabajador>> {
+    let mut unicos = ids.to_vec();
+    unicos.sort_unstable();
+    unicos.dedup();
+    Ok(repo::nombres_de_usuarios(conexion, &unicos)
+        .await?
+        .into_iter()
+        .map(|t| (t.0, trabajador(t)))
+        .collect())
+}
+
 /// El trabajador con ese correo corporativo, si existe y no está de baja.
 pub async fn trabajador_por_correo(
     conexion: &mut MySqlConnection,

@@ -106,6 +106,11 @@ export interface PeticionNuevoUsuario {
   departamento?: string | null;
   /** El usuario tendrá que cambiarla en su primer acceso. */
   contrasena_inicial: string;
+  /**
+   * Crear ya su buzón de correo (hoja del cliente, bloque 5): solo cuentas internas y con
+   * `correo.cuentas_gestionar`. Sin el campo lo decide el servidor (lo crea si quien da el alta puede).
+   */
+  crear_buzon?: boolean;
 }
 
 /** PATCH /ident/usuarios/{id}. Lo que no se envía no se toca. */
@@ -116,6 +121,19 @@ export interface PeticionModificarUsuario {
 
 export interface RespuestaCreado {
   id: string;
+}
+
+/** Buzón personal recién creado (POST /correo/buzones/personales o con el alta). */
+export interface BuzonPersonal {
+  id: string;
+  direccion: string;
+}
+
+/** Respuesta de POST /ident/usuarios: la cuenta y, si se ha creado con ella, su buzón. */
+export interface RespuestaUsuarioCreado extends RespuestaCreado {
+  buzon?: BuzonPersonal | null;
+  /** Por qué no se ha creado el buzón que tocaba (la cuenta sí). */
+  aviso_buzon?: string | null;
 }
 
 export interface RolUsuario {

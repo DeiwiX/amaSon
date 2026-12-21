@@ -29,6 +29,11 @@ const ROLES_EXTERNOS = ['CLIENTE', 'COMERCIO'];
  * `rrhh.empleados_crear` y si el servidor tiene el módulo rrhh. Si la cuenta se crea pero la ficha
  * no (por ejemplo, un DNI con la letra mal), la cuenta se conserva y se puede reintentar solo la ficha.
  * [PROVISIONAL · PI-112] Datos de RR. HH. pendientes de validación legal.
+ *
+ * Con la cuenta de un empleado, administración (`correo.cuentas_gestionar`) crea también su buzón
+ * de correo, marcado por defecto (hoja del cliente, 21 dic 2026, bloque 5); antes solo se creaba
+ * la primera vez que se abría (RF-95). Si la cuenta se crea pero el buzón no, se avisa: se puede
+ * crear después desde la cuenta.
  * [PROVISIONAL, RF-139] Los textos están en el código hasta que el backend sirva /contenidos.
  */
 @Component({
@@ -61,6 +66,13 @@ export class NewUser {
   protected readonly error = signal<string | null>(null);
   /** Datos de la cuenta recién creada, para dárselos a la persona. */
   protected readonly done = signal<{ email: string; password: string; ficha: string | null } | null>(null);
+
+  // ---- Buzón de correo (hoja del cliente, bloque 5) ----
+  /** Quien da el alta gestiona buzones y el servidor tiene el correo. */
+  protected readonly canBuzon = computed(() => this.auth.hasPermission('correo.cuentas_gestionar') && this.auth.isModuleActive('correo'));
+  protected readonly withBuzon = signal(true);
+  /** Buzón creado con la cuenta, o el aviso de por qué no. */
+  protected readonly buzon = signal<{ direccion: string | null; aviso: string | null } | null>(null);
 
   // ---- Ficha de empleado (RR. HH.) ----
   /** Quien da el alta puede crear fichas y el servidor tiene el módulo rrhh. */
@@ -157,9 +169,11 @@ export class NewUser {
         rol: this.role(),
         departamento: this.department() || null,
         contrasena_inicial: password,
+        ...(this.type() === 'interno' && this.canBuzon() ? { crear_buzon: this.withBuzon() } : {}),
       })
       .subscribe({
         next: (r) => {
+          this.buzon.set(r.buzon || r.aviso_buzon ? { direccion: r.buzon?.direccion ?? null, aviso: r.aviso_buzon ?? null } : null);
           this.created.emit({ id: r.id, message: `Cuenta de ${this.name().trim()} creada. Tendrá que cambiar la contraseña al entrar.` });
           if (this.fichaOn()) this.createFicha({ id: r.id, email, password });
           else {
@@ -223,6 +237,7 @@ export class NewUser {
   /** Deja el formulario listo para otra alta. */
   protected another(): void {
     this.done.set(null);
+    this.buzon.set(null);
     this.pendingAccount.set(null);
     this.name.set('');
     this.email.set('');

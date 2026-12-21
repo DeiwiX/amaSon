@@ -9,6 +9,7 @@ import { BarraSuperior } from '../../shared/barra-superior';
 import { Viewport } from '../../shared/viewport';
 import { PackageService } from '../package/package.service';
 import { EnviosApi, EstadoOrden, OrdenFicha, siguientesDe } from './envios.api';
+import { PedidoPuntosForm } from './pedido-puntos.form';
 import { ClaveLogistica, ESTADO_ORDEN_TEXTOS, ORIGEN_TEXTOS, TEXTOS_LOGISTICA, TIPO_ORDEN_TEXTOS, ORIGEN_DIRECTO_TEXTO } from './logistica.textos';
 
 /**
@@ -18,10 +19,11 @@ import { ClaveLogistica, ESTADO_ORDEN_TEXTOS, ORIGEN_TEXTOS, TEXTOS_LOGISTICA, T
  */
 @Component({
   selector: 'app-orden-page',
-  imports: [Icon, SideNav, BarraSuperior, RouterLink, DatePipe],
+  imports: [Icon, SideNav, BarraSuperior, RouterLink, DatePipe, PedidoPuntosForm],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './orden.page.html',
   styleUrls: ['../../shared/controles.css', '../pedidos/pedidos.css', './logistica.css'],
+  styles: '.botones-pedido { display: flex; gap: 8px; flex-wrap: wrap; }',
 })
 export class OrdenPage {
   /** /logistica/ordenes/:id (withComponentInputBinding). */
@@ -40,6 +42,12 @@ export class OrdenPage {
   protected readonly tipoTexto = TIPO_ORDEN_TEXTOS;
   protected readonly puedeGestionar = this.auth.hasPermission('envios.ordenes_gestionar');
 
+  /** Pedido entre puntos (bloque 2 de la hoja): se modifica y se elimina con los permisos de envíos. */
+  protected readonly puedeModificar = this.auth.hasPermission('envios.envios_modificar');
+  protected readonly puedeEliminar = this.auth.hasPermission('envios.envios_eliminar');
+  protected readonly editandoPedido = signal(false);
+  protected readonly eliminando = signal(false);
+
   protected readonly orden = signal<OrdenFicha | null>(null);
   protected readonly error = signal<string | null>(null);
   protected readonly guardando = signal(false);
@@ -50,6 +58,10 @@ export class OrdenPage {
   protected readonly nota = signal('');
   /** La nota es obligatoria al pasar a «incidencia». */
   protected readonly faltaNota = computed(() => this.nuevo() === 'incidencia' && !this.nota().trim());
+  protected readonly esPedidoEntrePuntos = computed(() => {
+    const o = this.orden();
+    return !!o && o.tipo === 'directo' && !!o.punto_origen_id && !!o.punto_destino_id && ['recibida', 'en_preparacion', 'recogida_pendiente'].includes(o.estado);
+  });
   protected readonly historial = computed(() => [...(this.orden()?.eventos ?? [])].reverse());
   protected readonly siguientes = computed(() => {
     const o = this.orden();
@@ -88,6 +100,28 @@ export class OrdenPage {
       error: (e) => {
         this.error.set(toApiError(e).title);
         this.guardando.set(false);
+      },
+    });
+  }
+
+  protected pedidoGuardado(o: OrdenFicha): void {
+    this.orden.set(o);
+    this.editandoPedido.set(false);
+    this.guardado.set(true);
+  }
+
+  /** Solo se borra un pedido recién dado de alta; si ya se movió, el servidor responde 409 y se cancela. */
+  protected eliminarPedido(): void {
+    const o = this.orden();
+    if (!o || this.eliminando()) return;
+    this.eliminando.set(true);
+    this.error.set(null);
+    this.api.eliminarPedido(o.id).subscribe({
+      next: () => this.router.navigate(['/logistica/ordenes']),
+      error: (e) => {
+        const err = toApiError(e);
+        this.error.set(err.detail || err.title);
+        this.eliminando.set(false);
       },
     });
   }

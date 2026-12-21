@@ -70,6 +70,8 @@ pub struct FilaOrden {
     pub pedido_codigo: String,
     pub cliente_usuario_id: Option<u64>,
     pub origen: String,
+    /// Punto de entrega donde se recoge la mercancía (hoja del cliente; ADR-0027).
+    pub punto_origen_id: Option<u64>,
     pub almacen_id: Option<u64>,
     pub unidades: u32,
     pub destinatario: String,
@@ -90,7 +92,7 @@ pub struct FilaOrden {
 
 const SELECT_ORDEN: &str = "SELECT id, codigo, CAST(tipo AS CHAR) AS tipo, orden_origen_id, \
      motivo, CAST(pago_vuelta AS CHAR) AS pago_vuelta, pedido_id, pedido_codigo, cliente_usuario_id, \
-     CAST(origen AS CHAR) AS origen, almacen_id, unidades, destinatario, linea1, linea2, \
+     CAST(origen AS CHAR) AS origen, punto_origen_id, almacen_id, unidades, destinatario, linea1, linea2, \
      codigo_postal, localidad, provincia, pais, direccion_destino_id, punto_destino_id, \
      plazo_entrega, CAST(estado AS CHAR) AS estado, creado_en, actualizado_en FROM envios_orden";
 
@@ -1750,4 +1752,134 @@ pub async fn apuntar_extras_de_envio(
         .await?;
     }
     Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Pedidos entre puntos (hoja del cliente, 21 dic 2026; ADR-0027)
+// ---------------------------------------------------------------------------------------------
+
+/// Fija el punto de origen y el de destino de una orden y de su envío. Con punto de destino, la
+/// dirección de entrega es la del punto (`destino`).
+pub async fn fijar_puntos_de_orden(
+    conexion: &mut MySqlConnection,
+    orden_id: u64,
+    punto_origen_id: Option<u64>,
+    punto_destino_id: Option<u64>,
+    destino: &DestinoValido,
+    usuario: u64,
+) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE envios_orden SET punto_origen_id = ?, punto_destino_id = ?, destinatario = ?, \
+         linea1 = ?, linea2 = ?, codigo_postal = ?, localidad = ?, provincia = ?, pais = ?, \
+         actualizado_en = UTC_TIMESTAMP(3), actualizado_por = ? WHERE id = ?",
+    )
+    .bind(punto_origen_id)
+    .bind(punto_destino_id)
+    .bind(&destino.destinatario)
+    .bind(&destino.linea1)
+    .bind(&destino.linea2)
+    .bind(&destino.codigo_postal)
+    .bind(&destino.localidad)
+    .bind(&destino.provincia)
+    .bind(&destino.pais)
+    .bind(usuario)
+    .bind(orden_id)
+    .execute(&mut *conexion)
+    .await?;
+    sqlx::query(
+        "UPDATE envios_envio SET punto_origen_id = ?, punto_destino_id = ?, \
+         destinatario_nombre = ?, actualizado_en = UTC_TIMESTAMP(3), actualizado_por = ? \
+         WHERE orden_id = ?",
+    )
+    .bind(punto_origen_id)
+    .bind(punto_destino_id)
+    .bind(&destino.destinatario)
+    .bind(usuario)
+    .bind(orden_id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+/// Sustituye los sitios de recogida de una orden.
+pub async fn sustituir_recogidas(
+    conexion: &mut MySqlConnection,
+    orden_id: u64,
+    recogidas: &[RecogidaValida],
+) -> Resultado<()> {
+    sqlx::query("DELETE FROM envios_orden_recogida WHERE orden_id = ?")
+        .bind(orden_id)
+        .execute(&mut *conexion)
+        .await?;
+    crear_recogidas(conexion, orden_id, recogidas).await
+}
+
+/// Cambia las unidades y el plazo de entrega de una orden (y la fecha estimada de su envío).
+pub async fn modificar_unidades_y_plazo(
+    conexion: &mut MySqlConnection,
+    orden_id: u64,
+    unidades: u32,
+    plazo_entrega: NaiveDate,
+    usuario: u64,
+) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE envios_orden SET unidades = ?, plazo_entrega = ?, \
+         actualizado_en = UTC_TIMESTAMP(3), actualizado_por = ? WHERE id = ?",
+    )
+    .bind(unidades)
+    .bind(plazo_entrega)
+    .bind(usuario)
+    .bind(orden_id)
+    .execute(&mut *conexion)
+    .await?;
+    sqlx::query("UPDATE envios_envio SET fecha_estimada = ? WHERE orden_id = ?")
+        .bind(plazo_entrega)
+        .bind(orden_id)
+        .execute(conexion)
+        .await?;
+    Ok(())
+}
+
+/// Pasos del historial de una orden.
+pub async fn cuantos_eventos(conexion: &mut MySqlConnection, orden_id: u64) -> Resultado<u64> {
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM envios_orden_evento WHERE orden_id = ?")
+        .bind(orden_id)
+        .fetch_one(conexion)
+        .await?;
+    Ok(u64::try_from(n).unwrap_or(0))
+}
+
+/// Borra una orden que no ha empezado a moverse, con su envío, sus paquetes, su historial, sus
+/// recogidas y sus avisos. Devuelve `false` si algo de fuera la cita (por ejemplo, una ruta).
+pub async fn eliminar_orden_sin_mover(
+    conexion: &mut MySqlConnection,
+    orden_id: u64,
+) -> Resultado<bool> {
+    let pasos = [
+        "DELETE ev FROM envios_evento ev JOIN envios_paquete p ON p.id = ev.paquete_id \
+         JOIN envios_envio e ON e.id = p.envio_id WHERE e.orden_id = ?",
+        "DELETE p FROM envios_paquete p JOIN envios_envio e ON e.id = p.envio_id \
+         WHERE e.orden_id = ?",
+        "DELETE x FROM envios_envio_extra x JOIN envios_envio e ON e.id = x.envio_id \
+         WHERE e.orden_id = ?",
+        "DELETE c FROM envios_cancelacion c JOIN envios_envio e ON e.id = c.envio_id \
+         WHERE e.orden_id = ?",
+        "DELETE FROM envios_envio WHERE orden_id = ?",
+        "DELETE FROM envios_aviso WHERE orden_id = ?",
+        "DELETE FROM envios_orden_recogida WHERE orden_id = ?",
+        "DELETE FROM envios_orden_evento WHERE orden_id = ?",
+        "DELETE FROM envios_orden WHERE id = ?",
+    ];
+    for sql in pasos {
+        match sqlx::query(sql)
+            .bind(orden_id)
+            .execute(&mut *conexion)
+            .await
+        {
+            Ok(_) => {}
+            Err(sqlx::Error::Database(e)) if e.is_foreign_key_violation() => return Ok(false),
+            Err(e) => return Err(e.into()),
+        }
+    }
+    Ok(true)
 }

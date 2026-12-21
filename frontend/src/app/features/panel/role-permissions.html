@@ -76,4 +76,7 @@
       </form>
     }
   }
+  @if (verDocs()) {
+    <app-privilegios-docs [destinatario]="{ rol: role().code }" [departments]="departments()" />
+  }
 </section>

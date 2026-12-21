@@ -43,6 +43,8 @@ pub struct NuevoVehiculo<'a> {
     pub tipo: Option<&'a str>,
     /// Código de la base; por defecto `MLG`.
     pub base: Option<&'a str>,
+    /// Ruta fija que cubre; tiene que salir de la misma base (hoja del cliente; ADR-0027).
+    pub ruta_fija_id: Option<u64>,
     pub kilometros: Option<u32>,
     pub taller_id: Option<u64>,
     pub proxima_revision: Option<NaiveDate>,
@@ -61,6 +63,8 @@ pub struct CambiosVehiculo<'a> {
     pub caracteristicas: Option<Vec<&'a str>>,
     pub tipo: Option<&'a str>,
     pub base: Option<&'a str>,
+    /// `Some(None)` le quita la ruta fija.
+    pub ruta_fija_id: Option<Option<u64>>,
     /// Solo «disponible» o «en ruta»: el taller lo gestionan los mantenimientos.
     pub situacion: Option<Situacion>,
     pub kilometros: Option<u32>,
@@ -79,6 +83,7 @@ impl CambiosVehiculo<'_> {
             && self.caracteristicas.is_none()
             && self.tipo.is_none()
             && self.base.is_none()
+            && self.ruta_fija_id.is_none()
             && self.situacion.is_none()
             && self.kilometros.is_none()
             && self.taller_id.is_none()
@@ -134,6 +139,9 @@ pub struct Vehiculo {
     pub tipo: String,
     /// Código de la base (`MLG`).
     pub base: String,
+    /// Ruta fija que cubre, con su código.
+    pub ruta_fija_id: Option<u64>,
+    pub ruta_fija_codigo: Option<String>,
     /// `disponible`, `en_ruta` o `en_taller`.
     pub situacion: String,
     pub kilometros: u32,
@@ -189,6 +197,8 @@ pub(crate) fn vehiculo(f: FilaVehiculo, conductores: &HashMap<u64, Conductor>) -
         volumen_max_m3: f.volumen_max_m3,
         tipo: f.tipo,
         base: f.base,
+        ruta_fija_id: f.ruta_fija_id,
+        ruta_fija_codigo: f.ruta_fija_codigo,
         situacion: f.situacion,
         kilometros: f.kilometros,
         taller_id: f.taller_id,
@@ -203,6 +213,47 @@ pub(crate) fn vehiculo(f: FilaVehiculo, conductores: &HashMap<u64, Conductor>) -
 }
 
 /// Comprueba que el taller existe y está de alta.
+/// La base tiene que existir y estar de alta: el vehículo la apunta con una clave ajena
+/// (hoja del cliente, 21 dic 2026; PI-24, PI-34).
+pub(crate) async fn comprobar_base(conexion: &mut MySqlConnection, codigo: &str) -> Resultado<()> {
+    match repo::estado_base(conexion, codigo).await? {
+        Some(e) if e == Estado::Alta.como_texto() => Ok(()),
+        Some(_) => Err(ErrorNucleo::validacion("base", "la base está de baja")),
+        None => Err(ErrorNucleo::validacion("base", "no existe esa base")),
+    }
+}
+
+/// La ruta fija tiene que existir, estar de alta y salir de la base del vehículo: un camión
+/// cubre UNA ruta de SU base (hoja del cliente; ADR-0027).
+pub(crate) async fn comprobar_ruta_fija(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    base: &str,
+) -> Resultado<()> {
+    let Some(ruta) = repo::ruta_fija_por_id(conexion, id).await? else {
+        return Err(ErrorNucleo::validacion(
+            "ruta_fija_id",
+            "no existe esa ruta fija",
+        ));
+    };
+    if ruta.estado != Estado::Alta.como_texto() {
+        return Err(ErrorNucleo::validacion(
+            "ruta_fija_id",
+            format!("la ruta {} está de baja", ruta.codigo),
+        ));
+    }
+    if ruta.base != base {
+        return Err(ErrorNucleo::validacion(
+            "ruta_fija_id",
+            format!(
+                "la ruta {} sale de la base {}, no de {base}",
+                ruta.codigo, ruta.base
+            ),
+        ));
+    }
+    Ok(())
+}
+
 pub(crate) async fn comprobar_taller(conexion: &mut MySqlConnection, id: u64) -> Resultado<()> {
     match repo::taller_por_id(conexion, id, false).await? {
         Some(t) if t.estado == Estado::Alta.como_texto() => Ok(()),
@@ -224,6 +275,7 @@ fn para_auditoria(d: &DatosVehiculo<'_>) -> Value {
         "caracteristicas": d.caracteristicas,
         "tipo": d.tipo,
         "base": d.base,
+        "ruta_fija_id": d.ruta_fija_id,
         "situacion": d.situacion,
         "kilometros": d.kilometros,
         "taller_id": d.taller_id,
@@ -242,6 +294,7 @@ fn datos_de(f: &FilaVehiculo) -> DatosVehiculo<'_> {
         caracteristicas: f.caracteristicas.as_deref().filter(|c| !c.is_empty()),
         tipo: &f.tipo,
         base: &f.base,
+        ruta_fija_id: f.ruta_fija_id,
         situacion: &f.situacion,
         kilometros: f.kilometros,
         taller_id: f.taller_id,
@@ -350,6 +403,10 @@ impl ServicioFlota {
         let caracteristicas = dominio::caracteristicas(&datos.caracteristicas)?;
         let tipo = dominio::tipo_vehiculo(datos.tipo.unwrap_or("furgoneta"))?;
         let base = dominio::base(datos.base.unwrap_or(dominio::BASE_DEFECTO))?;
+        comprobar_base(&mut tx, &base).await?;
+        if let Some(r) = datos.ruta_fija_id {
+            comprobar_ruta_fija(&mut tx, r, &base).await?;
+        }
         if let Some(t) = datos.taller_id {
             comprobar_taller(&mut tx, t).await?;
         }
@@ -367,6 +424,7 @@ impl ServicioFlota {
             caracteristicas: caracteristicas.as_deref(),
             tipo,
             base: &base,
+            ruta_fija_id: datos.ruta_fija_id,
             situacion: Situacion::Disponible.como_texto(),
             kilometros: datos.kilometros.unwrap_or(0),
             taller_id: datos.taller_id,
@@ -448,8 +506,30 @@ impl ServicioFlota {
             None => fila.tipo.clone(),
         };
         let base = match cambios.base {
-            Some(b) => dominio::base(b)?,
+            Some(b) => {
+                let base = dominio::base(b)?;
+                if base != fila.base {
+                    comprobar_base(&mut tx, &base).await?;
+                }
+                base
+            }
             None => fila.base.clone(),
+        };
+        let ruta_fija_id = match cambios.ruta_fija_id {
+            Some(Some(r)) => {
+                comprobar_ruta_fija(&mut tx, r, &base).await?;
+                Some(r)
+            }
+            Some(None) => None,
+            None => {
+                // Si cambia de base, la ruta que tenía tiene que seguir saliendo de la nueva.
+                if let Some(r) = fila.ruta_fija_id
+                    && base != fila.base
+                {
+                    comprobar_ruta_fija(&mut tx, r, &base).await?;
+                }
+                fila.ruta_fija_id
+            }
         };
         let situacion = match cambios.situacion {
             Some(Situacion::EnTaller) => {
@@ -490,6 +570,7 @@ impl ServicioFlota {
             caracteristicas: caracteristicas.as_deref(),
             tipo: &tipo,
             base: &base,
+            ruta_fija_id,
             situacion: &situacion,
             kilometros,
             taller_id,

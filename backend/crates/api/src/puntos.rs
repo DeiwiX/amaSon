@@ -339,42 +339,22 @@ pub struct PuntoFicha {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub motivo_baja: Option<String>,
     pub horarios: Vec<TurnoApi>,
-    /// Servicios, entregados y recogidos del punto (solo con el módulo de envíos activo).
+    /// Servicios, entregados y recogidos del punto. Siempre viene; es opcional en el contrato
+    /// para no romper a quien lo leía antes de los disparadores.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub contadores: Option<ContadoresPuntoApi>,
 }
 
-/// Contadores de la ficha del punto (hoja del cliente, 21 dic 2026; RF-64).
+/// Contadores de la ficha del punto (hoja del cliente, 21 dic 2026; RF-64). Son columnas del
+/// punto que mantienen los disparadores de la base de datos, así que siempre cuadran.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct ContadoresPuntoApi {
-    /// Órdenes de entrega que van al punto, sin las canceladas.
+    /// Servicios hechos en el punto (cada paso de un vehículo para entregar o recoger).
     pub servicios: u64,
-    /// Órdenes que el repartidor ya ha dejado en el punto.
+    /// Pedidos con destino en el punto que ya han llegado a él.
     pub entregados: u64,
-    /// Paquetes que el cliente ya ha recogido en el punto.
+    /// Pedidos recogidos en el punto: por el cliente o, si el punto es su origen, por Logística.
     pub recogidos: u64,
-}
-
-/// Añade a la ficha los contadores del punto si el módulo de envíos está activo.
-async fn con_contadores(
-    estado: &EstadoApp,
-    mut ficha: PuntoFicha,
-    id: u64,
-) -> Result<PuntoFicha, ErrorApi> {
-    if estado.modulo_activo(::envios::CODIGO) {
-        let mut conexion = estado
-            .pool
-            .acquire()
-            .await
-            .map_err(nucleo::ErrorNucleo::from)?;
-        let c = ::envios::interfaz::contadores_punto(&mut conexion, id).await?;
-        ficha.contadores = Some(ContadoresPuntoApi {
-            servicios: c.servicios,
-            entregados: c.entregados,
-            recogidos: c.recogidos,
-        });
-    }
-    Ok(ficha)
 }
 
 impl From<Punto> for PuntoFicha {
@@ -402,7 +382,11 @@ impl From<Punto> for PuntoFicha {
             fecha_baja: p.fecha_baja.map(|f| f.to_string()),
             motivo_baja: p.motivo_baja,
             horarios: p.horarios.into_iter().map(Into::into).collect(),
-            contadores: None,
+            contadores: Some(ContadoresPuntoApi {
+                servicios: u64::from(p.contadores.servicios),
+                entregados: u64::from(p.contadores.entregados),
+                recogidos: u64::from(p.contadores.recogidos),
+            }),
         }
     }
 }
@@ -571,8 +555,7 @@ pub async fn consultar_punto(
     let punto = servicio(&estado)
         .consultar_punto(&actual.sesion.sujeto, id_de(&id, "punto de recogida")?)
         .await?;
-    let id = punto.id;
-    Ok(Json(con_contadores(&estado, punto.into(), id).await?))
+    Ok(Json(punto.into()))
 }
 
 /// Modifica los datos, la dirección o el horario de un punto
@@ -823,7 +806,7 @@ pub async fn desvincular_cuenta(
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 404, description = "El punto no existe", body = crate::error::Problema),
-        (status = 409, description = "El punto no está de baja o tiene paquetes en su historial", body = crate::error::Problema)
+        (status = 409, description = "El punto no está de baja o figura en pedidos, paquetes, rutas fijas o servicios", body = crate::error::Problema)
     )
 )]
 pub async fn eliminar_punto(
@@ -859,8 +842,7 @@ pub async fn mi_punto(
 ) -> Result<Json<PuntoFicha>, ErrorApi> {
     actual.exigir_contrasena_cambiada()?;
     let punto = servicio(&estado).mi_punto(&actual.sesion.sujeto).await?;
-    let id = punto.id;
-    Ok(Json(con_contadores(&estado, punto.into(), id).await?))
+    Ok(Json(punto.into()))
 }
 
 /// Puntos de recogida disponibles para los clientes (RF-63). Ruta pública: no exige sesión.

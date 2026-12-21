@@ -59,6 +59,9 @@ interface PrivilegioMock extends AsignacionNivel {
 }
 
 /** Roles de empleado que escriben en las carpetas de su departamento al empezar (como la migración). */
+/** Explicación del 403 al tocar lo ajeno (la misma idea que el servidor). */
+const AJENO = 'El documento es de otra persona: solo su propietario, quien gestiona la carpeta o administración lo renombra, lo mueve o lo manda a la papelera.';
+
 const ROLES_EMPLEADO = ['ADMINISTRATIVO', 'COMPRAS', 'VENTAS', 'CONTABILIDAD', 'LOGISTICA', 'ALMACEN'];
 
 export class MockDocs {
@@ -194,6 +197,7 @@ export class MockDocs {
       if (method === 'GET') return this.listarCarpetas(q.get('padre_id'), actor);
       if (method === 'POST') return this.crearCarpeta(body as { nombre?: string; carpeta_padre_id?: string | null; departamento?: string | null }, actor);
     }
+    if (route === '/docs/privilegios' && method === 'GET') return this.privilegiosDe(q, actor);
     let m = route.match(/^\/docs\/carpetas\/([^/]+)\/privilegios(\/([^/]+))?$/);
     if (m) {
       const c = this.carpetas.find((x) => x.id === m![1]);
@@ -229,6 +233,7 @@ export class MockDocs {
       if (!sub && method === 'PATCH') return this.modificarDoc(d, body as Record<string, unknown>, actor);
       if (!sub && method === 'DELETE') {
         if (!this.puede(actor, 'dar_baja', dept)) return prohibido();
+        if (!this.puedeTocar(d, actor)) return prohibido(AJENO);
         if (d.estado === 'papelera') return conflicto('Ya está en la papelera');
         d.estado = 'papelera';
         d.en_papelera_desde = new Date().toISOString();
@@ -294,6 +299,12 @@ export class MockDocs {
 
   private puede(actor: ActorDocs, accion: AccionDoc, carpetaId: string | null | undefined): boolean {
     return puedeDoc({ ...actor, fullName: '', email: '', department: null, mustChangePassword: false }, accion, this.nivel(actor, carpetaId));
+  }
+
+  /** Renombrar, mover o mandar a la papelera: propietario, quien gestiona la carpeta o administración (hoja, bloque 3). */
+  private puedeTocar(d: DocumentoMock, actor: ActorDocs): boolean {
+    const propietario = d.propietario_id ?? d.creado_por ?? null;
+    return propietario === actor.id || esAdministracion(actor) || this.nivel(actor, d.carpeta_id) === 'gestionar';
   }
 
   /** Departamento propietario: el de la carpeta raíz de su ruta (P-16). */
@@ -420,7 +431,11 @@ export class MockDocs {
 
   private listado(d: DocumentoMock, actor: ActorDocs): DocumentoListado {
     const { versiones: _v, vinculos: _l, ...rest } = d;
-    return { ...rest, departamento: this.dept(d), nivel: this.nivel(actor, d.carpeta_id), recuperable_hasta: d.estado === 'papelera' ? recuperableHasta(d.en_papelera_desde) : null };
+    const propietario = d.propietario_id ?? d.creado_por ?? null;
+    return {
+      ...rest, departamento: this.dept(d), nivel: this.nivel(actor, d.carpeta_id), propietario_id: propietario,
+      puede_tocar: this.puedeTocar(d, actor), recuperable_hasta: d.estado === 'papelera' ? recuperableHasta(d.en_papelera_desde) : null,
+    };
   }
 
   private ficha(d: DocumentoMock, actor: ActorDocs) {
@@ -473,6 +488,9 @@ export class MockDocs {
 
   private modificarDoc(d: DocumentoMock, b: Record<string, unknown>, actor: ActorDocs): MockResult {
     if (!this.puede(actor, 'modificar', d.carpeta_id)) return prohibido();
+    const renombra = b?.['nombre'] !== undefined && String(b['nombre'] ?? '').trim() !== d.nombre;
+    const mueve = typeof b?.['carpeta_id'] === 'string' && b['carpeta_id'] !== d.carpeta_id;
+    if ((renombra || mueve) && !this.puedeTocar(d, actor)) return prohibido(AJENO);
     if (b?.['nombre'] !== undefined) {
       const nombre = String(b['nombre'] ?? '').trim();
       if (!nombre) return validacion('nombre', 'no puede estar vacío');
@@ -565,6 +583,36 @@ export class MockDocs {
       id, carpeta_id: c.id, usuario_id: usuario || null, rol: rol || null, departamento, nivel, creado_en: new Date().toISOString(),
     });
     return { status: 200, body: { id } };
+  }
+
+  /** GET /docs/privilegios: los de un usuario o un rol en todo el árbol (solo administración). */
+  private privilegiosDe(q: URLSearchParams, actor: ActorDocs): MockResult {
+    if (!esAdministracion(actor)) return prohibido();
+    const usuario = q.get('usuario_id')?.trim() || null;
+    const rol = q.get('rol')?.trim() || null;
+    const departamento = q.get('departamento')?.trim() || null;
+    if (!!usuario === !!rol) return validacion('usuario_id', 'indica una cuenta (usuario_id) o un rol (rol), no las dos');
+    const ruta = (id: string): string => {
+      const partes: string[] = [];
+      let c = this.carpetas.find((x) => x.id === id);
+      let raiz = c;
+      while (c) {
+        partes.unshift(c.nombre);
+        raiz = c;
+        c = this.carpetas.find((x) => x.id === c!.carpeta_padre_id);
+      }
+      if (raiz?.departamento) partes.unshift(raiz.departamento);
+      return partes.join(' / ');
+    };
+    const carpetas = this.carpetas
+      .filter((c) => c.estado === 'activa')
+      .map((c) => ({ id: c.id, ruta: ruta(c.id) }))
+      .sort((a, b) => a.ruta.localeCompare(b.ruta, 'es'));
+    const asignaciones = this.privilegios
+      .filter((p) => (usuario ? p.usuario_id === usuario : p.rol === rol && (!departamento || p.departamento === departamento)))
+      .map((p) => ({ ...this.privilegioApi(p), carpeta_ruta: ruta(p.carpeta_id) }))
+      .sort((a, b) => a.carpeta_ruta.localeCompare(b.carpeta_ruta, 'es'));
+    return { status: 200, body: { asignaciones, carpetas } };
   }
 
   private retirarPrivilegio(c: CarpetaMock, id: string): MockResult {
@@ -766,7 +814,7 @@ function fakeHash(s: string): string {
   return h.toString(16).padStart(8, '0').repeat(8);
 }
 
-const prohibido = () => problem(403, 'No tienes permiso para esta acción', 'prohibido');
+const prohibido = (detalle = 'No tienes permiso para esta acción') => problem(403, 'No tienes permiso para esta acción', 'prohibido', undefined, undefined, detalle);
 const noEncontrado = (t: string) => problem(404, t, 'no_encontrado');
 const conflicto = (t: string) => problem(409, t, 'conflicto');
 const validacion = (campo: string, detalle: string) => problem(422, 'Datos no válidos', 'validacion', { [campo]: [detalle] }, campo);

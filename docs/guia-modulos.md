@@ -178,7 +178,8 @@ Desde `backend/`:
 ## 6. Estructura de un módulo
 
 Todos los módulos tienen esta forma (mira `modulos/terceros` como ejemplo completo). El generador
-crea `Cargo.toml`, `lib.rs`, `dominio.rs`, `servicio.rs`, `repositorio.rs` y `migraciones/LEEME.md`;
+crea `Cargo.toml`, `build.rs`, `lib.rs`, `dominio.rs`, `servicio.rs`, `repositorio.rs` y
+`migraciones/LEEME.md`;
 `catalogo.rs`, los ficheros de casos de uso, las migraciones y `tests/` se añaden a mano siguiendo
 el modelo de `terceros`. El permiso de ejemplo `<codigo>.ver` que pone el generador se sustituye por
 los de la matriz.
@@ -186,6 +187,7 @@ los de la matriz.
 ```text
 backend/modulos/<codigo>/
 ├── Cargo.toml
+├── build.rs            recompila el crate si cambia una migración (sqlx::migrate! las mete al compilar)
 ├── migraciones/
 │   ├── LEEME.md
 │   ├── AAAAMMDDHHMMSS_<codigo>_tablas_iniciales.sql

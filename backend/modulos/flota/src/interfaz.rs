@@ -24,6 +24,10 @@ pub struct VehiculoBreve {
     pub base: String,
     /// `disponible`, `en_ruta` o `en_taller`.
     pub situacion: String,
+    /// `alta` o `baja`.
+    pub estado: String,
+    /// Ruta fija que cubre (hoja del cliente; ADR-0027).
+    pub ruta_fija_id: Option<u64>,
 }
 
 impl VehiculoBreve {
@@ -64,6 +68,8 @@ pub async fn vehiculos_con_repartidor(
                 tipo: v.tipo,
                 base: v.base,
                 situacion: v.situacion,
+                estado: v.estado,
+                ruta_fija_id: v.ruta_fija_id,
             },
             empleado_id,
         })
@@ -100,6 +106,8 @@ pub async fn vehiculo_de_empleado(
             tipo: v.tipo,
             base: v.base,
             situacion: v.situacion,
+            estado: v.estado,
+            ruta_fija_id: v.ruta_fija_id,
         }))
 }
 
@@ -115,5 +123,42 @@ pub async fn vehiculo(conexion: &mut MySqlConnection, id: u64) -> Resultado<Opti
             tipo: v.tipo,
             base: v.base,
             situacion: v.situacion,
+            estado: v.estado,
+            ruta_fija_id: v.ruta_fija_id,
         }))
+}
+
+/// Lo que otro módulo necesita saber de una ruta fija (hoja del cliente; ADR-0027).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RutaFijaBreve {
+    pub id: u64,
+    pub codigo: String,
+    /// Código de la base de la que sale.
+    pub base: String,
+    /// `alta` o `baja`.
+    pub estado: String,
+    /// Puntos de entrega por los que pasa, en orden.
+    pub puntos: Vec<u64>,
+}
+
+/// Una ruta fija por su id (de alta o de baja), o `None` si no existe.
+pub async fn ruta_fija(
+    conexion: &mut MySqlConnection,
+    id: u64,
+) -> Resultado<Option<RutaFijaBreve>> {
+    let Some(r) = repo::ruta_fija_por_id(conexion, id).await? else {
+        return Ok(None);
+    };
+    let puntos = repo::puntos_de_ruta_fija(conexion, id)
+        .await?
+        .into_iter()
+        .map(|(p, _)| p)
+        .collect();
+    Ok(Some(RutaFijaBreve {
+        id: r.id,
+        codigo: r.codigo,
+        base: r.base,
+        estado: r.estado,
+        puntos,
+    }))
 }

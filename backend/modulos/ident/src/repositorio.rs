@@ -452,6 +452,20 @@ pub async fn crear_sesion(conexion: &mut MySqlConnection, alta: &AltaSesion<'_>)
 }
 
 /// Busca la sesión cuyo token vigente tiene ese hash, bloqueando la fila.
+/// Programa con el que se abrió una sesión (`sftp`, `pop3`…), si se apuntó.
+pub async fn agente_de_sesion(
+    conexion: &mut MySqlConnection,
+    id: u64,
+) -> Resultado<Option<String>> {
+    Ok(
+        sqlx::query_scalar::<_, Option<String>>("SELECT agente FROM ident_sesion WHERE id = ?")
+            .bind(id)
+            .fetch_optional(conexion)
+            .await?
+            .flatten(),
+    )
+}
+
 pub async fn sesion_por_token_hash(
     conexion: &mut MySqlConnection,
     token_hash: &str,

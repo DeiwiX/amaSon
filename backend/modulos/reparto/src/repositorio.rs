@@ -457,11 +457,17 @@ pub struct FilaParada {
     pub estado: String,
     pub anadida_manualmente: bool,
     pub fuera_de_ruta: bool,
+    /// Algún intento fallido de la parada tiene foto del justificante (hoja del cliente). Las
+    /// consultas que no la piden (paradas pendientes) la dejan en `false`.
+    #[sqlx(default)]
+    pub con_justificante: bool,
 }
 
 const SELECT_PARADA: &str = "SELECT id, ruta_id, orden, CAST(tipo AS CHAR) AS tipo, orden_id, \
      CAST(latitud AS DOUBLE) AS latitud, CAST(longitud AS DOUBLE) AS longitud, hora_estimada, \
-     hora_real, CAST(estado AS CHAR) AS estado, anadida_manualmente, fuera_de_ruta \
+     hora_real, CAST(estado AS CHAR) AS estado, anadida_manualmente, fuera_de_ruta, \
+     EXISTS (SELECT 1 FROM reparto_intento i WHERE i.parada_id = reparto_parada.id \
+     AND i.justificante_documento_id IS NOT NULL) AS con_justificante \
      FROM reparto_parada";
 
 /// Datos de una parada nueva.
@@ -1173,6 +1179,21 @@ pub async fn cambiar_repartidor_ruta(
     Ok(())
 }
 
+/// Foto del justificante más reciente de una parada: (documento, intento).
+pub(crate) async fn justificante_de_parada(
+    conexion: &mut MySqlConnection,
+    parada_id: u64,
+) -> Resultado<Option<(u64, u64)>> {
+    Ok(sqlx::query_as(
+        "SELECT justificante_documento_id, id FROM reparto_intento \
+         WHERE parada_id = ? AND justificante_documento_id IS NOT NULL \
+         ORDER BY id DESC LIMIT 1",
+    )
+    .bind(parada_id)
+    .fetch_optional(conexion)
+    .await?)
+}
+
 /// Apunta la foto del justificante en los intentos fallidos de una parada.
 pub(crate) async fn guardar_justificante(
     conexion: &mut MySqlConnection,
@@ -1187,4 +1208,242 @@ pub(crate) async fn guardar_justificante(
             .await?;
     }
     Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Servicios por punto (hoja del cliente, 21 dic 2026; ADR-0027)
+// ---------------------------------------------------------------------------------------------
+
+/// Servicio guardado, con el código de su ruta del día si la tiene.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaServicio {
+    pub punto_id: u64,
+    pub codigo: u32,
+    pub fecha: NaiveDate,
+    pub tipo: String,
+    pub vehiculo_id: u64,
+    pub ruta_fija_id: Option<u64>,
+    pub ruta_id: Option<u64>,
+    pub ruta_codigo: Option<String>,
+    pub observaciones: Option<String>,
+}
+
+const SELECT_SERVICIO: &str = "SELECT s.punto_id, s.codigo, s.fecha, CAST(s.tipo AS CHAR) AS tipo, \
+     s.vehiculo_id, s.ruta_fija_id, s.ruta_id, r.codigo_servicio AS ruta_codigo, s.observaciones \
+     FROM reparto_servicio s LEFT JOIN reparto_ruta r ON r.id = s.ruta_id";
+
+/// Datos de un servicio, ya comprobados.
+#[derive(Debug, Clone)]
+pub struct DatosServicio<'a> {
+    pub fecha: NaiveDate,
+    pub tipo: &'a str,
+    pub vehiculo_id: u64,
+    pub ruta_fija_id: Option<u64>,
+    pub ruta_id: Option<u64>,
+    pub observaciones: Option<&'a str>,
+}
+
+/// Campos por los que se puede ordenar el listado de servicios (ADR-0010).
+pub(crate) const ORDEN_SERVICIOS: &[nucleo::orden::CampoOrden] = &[
+    nucleo::orden::CampoOrden {
+        nombre: "fecha",
+        columna: "s.fecha",
+    },
+    nucleo::orden::CampoOrden {
+        nombre: "punto",
+        columna: "s.punto_id",
+    },
+    nucleo::orden::CampoOrden {
+        nombre: "codigo",
+        columna: "s.codigo",
+    },
+    nucleo::orden::CampoOrden {
+        nombre: "tipo",
+        columna: "s.tipo",
+    },
+    nucleo::orden::CampoOrden {
+        nombre: "vehiculo",
+        columna: "s.vehiculo_id",
+    },
+];
+
+/// Filtros del listado de servicios.
+#[derive(Debug, Clone, Default)]
+pub struct FiltroServicios {
+    pub orden: nucleo::orden::Orden,
+    pub punto_id: Option<u64>,
+    pub vehiculo_id: Option<u64>,
+    pub ruta_fija_id: Option<u64>,
+    pub desde: Option<NaiveDate>,
+    pub hasta: Option<NaiveDate>,
+    pub limite: u32,
+    pub desplazamiento: u64,
+}
+
+fn filtrar_servicios(consulta: &mut QueryBuilder<sqlx::MySql>, f: &FiltroServicios) {
+    consulta.push(" WHERE 1 = 1");
+    if let Some(p) = f.punto_id {
+        consulta.push(" AND s.punto_id = ").push_bind(p);
+    }
+    if let Some(v) = f.vehiculo_id {
+        consulta.push(" AND s.vehiculo_id = ").push_bind(v);
+    }
+    if let Some(r) = f.ruta_fija_id {
+        consulta.push(" AND s.ruta_fija_id = ").push_bind(r);
+    }
+    if let Some(d) = f.desde {
+        consulta.push(" AND s.fecha >= ").push_bind(d);
+    }
+    if let Some(h) = f.hasta {
+        consulta.push(" AND s.fecha <= ").push_bind(h);
+    }
+}
+
+pub async fn listar_servicios(
+    conexion: &mut MySqlConnection,
+    f: &FiltroServicios,
+) -> Resultado<(Vec<FilaServicio>, u64)> {
+    let mut contar = QueryBuilder::new("SELECT COUNT(*) FROM reparto_servicio s");
+    filtrar_servicios(&mut contar, f);
+    let total: i64 = contar
+        .build_query_scalar()
+        .fetch_one(&mut *conexion)
+        .await?;
+    let mut consulta = QueryBuilder::new(SELECT_SERVICIO);
+    filtrar_servicios(&mut consulta, f);
+    consulta
+        .push(" ORDER BY ")
+        .push(f.orden.sql("s.fecha DESC, s.punto_id, s.codigo DESC"))
+        .push(" LIMIT ")
+        .push_bind(f.limite)
+        .push(" OFFSET ")
+        .push_bind(f.desplazamiento);
+    let filas = consulta
+        .build_query_as::<FilaServicio>()
+        .fetch_all(conexion)
+        .await?;
+    Ok((filas, u64::try_from(total).unwrap_or(0)))
+}
+
+pub async fn servicio_por_clave(
+    conexion: &mut MySqlConnection,
+    punto_id: u64,
+    codigo: u32,
+    bloquear: bool,
+) -> Resultado<Option<FilaServicio>> {
+    if bloquear {
+        sqlx::query(
+            "SELECT codigo FROM reparto_servicio WHERE punto_id = ? AND codigo = ? FOR UPDATE",
+        )
+        .bind(punto_id)
+        .bind(codigo)
+        .fetch_optional(&mut *conexion)
+        .await?;
+    }
+    let mut consulta = QueryBuilder::new(SELECT_SERVICIO);
+    consulta
+        .push(" WHERE s.punto_id = ")
+        .push_bind(punto_id)
+        .push(" AND s.codigo = ")
+        .push_bind(codigo);
+    Ok(consulta
+        .build_query_as::<FilaServicio>()
+        .fetch_optional(conexion)
+        .await?)
+}
+
+/// Siguiente número de servicio del punto. Bloquea los servicios del punto hasta el final de la
+/// transacción, para que dos altas a la vez no se lleven el mismo número.
+pub async fn siguiente_codigo_servicio(
+    conexion: &mut MySqlConnection,
+    punto_id: u64,
+) -> Resultado<u32> {
+    let maximo: Option<u32> = sqlx::query_scalar(
+        "SELECT codigo FROM reparto_servicio WHERE punto_id = ? ORDER BY codigo DESC LIMIT 1 \
+         FOR UPDATE",
+    )
+    .bind(punto_id)
+    .fetch_optional(conexion)
+    .await?;
+    Ok(maximo.unwrap_or(0) + 1)
+}
+
+pub async fn crear_servicio(
+    conexion: &mut MySqlConnection,
+    punto_id: u64,
+    codigo: u32,
+    d: &DatosServicio<'_>,
+    usuario: Option<u64>,
+) -> Resultado<()> {
+    sqlx::query(
+        "INSERT INTO reparto_servicio (punto_id, codigo, fecha, tipo, vehiculo_id, ruta_fija_id, \
+         ruta_id, observaciones, creado_por) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(punto_id)
+    .bind(codigo)
+    .bind(d.fecha)
+    .bind(d.tipo)
+    .bind(d.vehiculo_id)
+    .bind(d.ruta_fija_id)
+    .bind(d.ruta_id)
+    .bind(d.observaciones)
+    .bind(usuario)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+pub async fn modificar_servicio(
+    conexion: &mut MySqlConnection,
+    punto_id: u64,
+    codigo: u32,
+    d: &DatosServicio<'_>,
+    usuario: u64,
+) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE reparto_servicio SET fecha = ?, tipo = ?, vehiculo_id = ?, ruta_fija_id = ?, \
+         ruta_id = ?, observaciones = ?, actualizado_en = UTC_TIMESTAMP(3), actualizado_por = ? \
+         WHERE punto_id = ? AND codigo = ?",
+    )
+    .bind(d.fecha)
+    .bind(d.tipo)
+    .bind(d.vehiculo_id)
+    .bind(d.ruta_fija_id)
+    .bind(d.ruta_id)
+    .bind(d.observaciones)
+    .bind(usuario)
+    .bind(punto_id)
+    .bind(codigo)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+pub async fn eliminar_servicio(
+    conexion: &mut MySqlConnection,
+    punto_id: u64,
+    codigo: u32,
+) -> Resultado<()> {
+    sqlx::query("DELETE FROM reparto_servicio WHERE punto_id = ? AND codigo = ?")
+        .bind(punto_id)
+        .bind(codigo)
+        .execute(conexion)
+        .await?;
+    Ok(())
+}
+
+/// Indica si la ruta del día ya tiene un servicio en el punto.
+pub async fn ruta_tiene_servicio_en(
+    conexion: &mut MySqlConnection,
+    ruta_id: u64,
+    punto_id: u64,
+) -> Resultado<bool> {
+    Ok(sqlx::query_scalar::<_, u32>(
+        "SELECT codigo FROM reparto_servicio WHERE ruta_id = ? AND punto_id = ? LIMIT 1",
+    )
+    .bind(ruta_id)
+    .bind(punto_id)
+    .fetch_optional(conexion)
+    .await?
+    .is_some())
 }

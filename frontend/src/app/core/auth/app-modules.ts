@@ -4,6 +4,7 @@ import { Observable, map } from 'rxjs';
 import { API_CONFIG, apiUrl } from '../api/api-config';
 import { User } from './auth.models';
 import {
+  BuzonPersonal,
   DepartamentoCatalogo,
   Pagina,
   PeticionAsignarRol,
@@ -15,6 +16,7 @@ import {
   PermisoCatalogo,
   PermisoDeRol,
   RespuestaCreado,
+  RespuestaUsuarioCreado,
   RolCatalogo,
   UsuarioListado,
 } from './ident.models';
@@ -189,8 +191,16 @@ export class IdentApi {
   }
 
   /** POST /ident/usuarios (permiso ident.usuarios_crear). Un jefe, solo en su departamento y con roles de empleado (P-12). */
-  createUser(body: PeticionNuevoUsuario): Observable<RespuestaCreado> {
-    return this.http.post<RespuestaCreado>(apiUrl(this.config, '/ident/usuarios'), body);
+  createUser(body: PeticionNuevoUsuario): Observable<RespuestaUsuarioCreado> {
+    return this.http.post<RespuestaUsuarioCreado>(apiUrl(this.config, '/ident/usuarios'), body);
+  }
+
+  /**
+   * POST /correo/buzones/personales (permiso correo.cuentas_gestionar; hoja del cliente, bloque 5):
+   * crea el buzón de una cuenta de empleado que aún no lo tiene. 409 si ya lo tiene.
+   */
+  createMailbox(usuarioId: string): Observable<BuzonPersonal> {
+    return this.http.post<BuzonPersonal>(apiUrl(this.config, '/correo/buzones/personales'), { usuario_id: usuarioId });
   }
 
   /** PATCH /ident/usuarios/{id} (permiso ident.usuarios_modificar): correo o nombre. */

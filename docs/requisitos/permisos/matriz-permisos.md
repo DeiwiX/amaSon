@@ -32,7 +32,7 @@ Departamento responsable de los datos: El del usuario (según su rol).
 | `ident.roles_gestionar`<br>Crear, modificar y dar de baja roles que no son de sistema (P-20) |  | Todos | — | — | — | — | — | — | — | — | — | — |
 | `ident.permisos_ver`<br>Consultar roles, departamentos y permisos |  | Todos | — | Su dpto. | — | — | — | — | — | — | — | — |
 | `ident.permisos_gestionar`<br>Conceder y retirar permisos a roles y departamentos (RF-14, RN-17, P-04) | S | Todos | — | — | — | — | — | — | — | — | — | — |
-| `ident.auditoria_ver`<br>Consultar la auditoría (RF-106, PI-94, P-11) | S | Todos | — | Su dpto. | — | — | — | — | — | — | — | — |
+| `ident.auditoria_ver`<br>Consultar y exportar la auditoría (RF-106, PI-94, P-11) | S | Todos | — | — | — | — | — | — | — | — | — | — |
 | `ident.parametros_gestionar`<br>Cambiar los parámetros del sistema (P-07) | S | — | — | — | — | — | — | — | — | — | — | — |
 | `ident.contenidos_gestionar`<br>Modificar los textos e imágenes de la aplicación, ver su historial y restaurarlos (RF-140, PI-115) |  | Todos | — | — | — | — | — | — | — | — | — | — |
 
@@ -40,7 +40,7 @@ Departamento responsable de los datos: El del usuario (según su rol).
 - `ident.usuarios_dar_baja`: El jefe lo solicita a administración (P-13).
 - `ident.usuarios_eliminar`: Los jefes no: las bajas de usuario son de administración (P-13).
 - `ident.roles_asignar`: El jefe solo asigna roles de empleado de su departamento (P-12).
-- `ident.auditoria_ver`: El jefe ve solo la actividad sobre datos de su departamento.
+- `ident.auditoria_ver`: Solo administración, aunque se conceda a otro rol (P-11 cambiada en la hoja del cliente, 21 dic 2026).
 - `ident.parametros_gestionar`: Solo el superadministrador.
 - `ident.contenidos_gestionar`: Administrador y superadministrador (PI-115, 14 dic 2026).
 
@@ -262,13 +262,13 @@ Departamento responsable de los datos: Logística. Seguimiento simulado (RF-40, 
 | `reparto.zonas_gestionar`<br>Mantener las zonas de reparto |  | Todos | — | Su dpto. | — | — | — | — | — | — | — | — |
 | `reparto.alertas_gestionar`<br>Configurar y atender alertas de desviación (RN-14) |  | Todos | — | Su dpto. | — | — | — | Su dpto. | — | — | — | — |
 | `reparto.posiciones_ver`<br>Ver la posición de los repartidores en ruta | S | Todos | — | Su dpto. | — | — | — | Su dpto. | — | — | — | — |
-| `reparto.pruebas_entrega_ver`<br>Consultar DNI y firma de las entregas (RN-02) | S | Todos | — | Su dpto. | — | — | — | — | — | — | — | — |
+| `reparto.pruebas_entrega_ver`<br>Consultar DNI y firma de las entregas y la foto de las entregas fallidas (RN-02) | S | Todos | — | Su dpto. | — | — | — | — | — | — | — | — |
 | `reparto.mis_rutas_ver`<br>Consultar sus rutas y entregas asignadas y su historial (P-15) |  | — | — | — | — | — | — | — | — | Lo suyo | — | — |
 | `reparto.mis_entregas_registrar`<br>Registrar entregas, recogidas, intentos, pausas y mensajes de sus rutas (RN-15) |  | — | — | — | — | — | — | — | — | Lo suyo | — | — |
 | `reparto.mi_seguimiento_ver`<br>Ver el seguimiento de su envío cuando quedan menos de siete paradas (RN-26) |  | — | — | — | — | — | — | — | — | — | Lo suyo | — |
 
 - `reparto.posiciones_ver`: Geolocalización de trabajadores: validación legal pendiente (PI-112).
-- `reparto.pruebas_entrega_ver`: DNI y firma: validación legal pendiente (PI-112).
+- `reparto.pruebas_entrega_ver`: DNI, firma y foto del justificante: validación legal pendiente (PI-112). Sin él, abrir la foto da 403 (hoja del cliente, 21 dic 2026).
 - `reparto.mis_rutas_ver`: No ve las de otros repartidores.
 
 ## Albaranes, facturas y cobros (`facturacion`)

@@ -8,8 +8,12 @@ import { Icon } from '../../shared/icon';
 import { SideNav } from '../../shared/side-nav';
 import { Viewport } from '../../shared/viewport';
 import { PackageService } from '../package/package.service';
+import { BasesPanel } from './bases.panel';
+import { RutasFijasPanel } from './rutas-fijas.panel';
+import { ServiciosPanel } from './servicios.panel';
 import {
   Asignacion,
+  Base,
   Caracteristica,
   DatosMantenimiento,
   DatosVehiculo,
@@ -17,6 +21,7 @@ import {
   FlotaApi,
   Mantenimiento,
   Repartidor,
+  RutaFija,
   Situacion,
   Taller,
   TipoMantenimiento,
@@ -41,7 +46,9 @@ import {
   urgencia,
 } from './flota.textos';
 
-export type PestanaFlota = 'vehiculos' | 'mantenimiento' | 'asignaciones' | 'talleres';
+export type PestanaFlota = 'vehiculos' | 'bases' | 'rutas' | 'servicios' | 'mantenimiento' | 'asignaciones' | 'talleres';
+
+const PESTANAS: PestanaFlota[] = ['vehiculos', 'bases', 'rutas', 'servicios', 'mantenimiento', 'asignaciones', 'talleres'];
 
 const TAM = 50;
 
@@ -51,7 +58,7 @@ const hoy = (): string => {
 };
 
 export const vehiculoVacio = (): DatosVehiculo => ({
-  matricula: '', marca: '', modelo: '', carga_max_kg: '', volumen_max_m3: '', caracteristicas: [], tipo: 'furgoneta', base: '',
+  matricula: '', marca: '', modelo: '', carga_max_kg: '', volumen_max_m3: '', caracteristicas: [], tipo: 'furgoneta', base: '', ruta_fija_id: '',
   kilometros: '', taller_id: '', proxima_revision: '', proxima_itv: '',
 });
 
@@ -60,7 +67,7 @@ export function formularioDe(v: Vehiculo): DatosVehiculo {
   return {
     matricula: v.matricula, marca: v.marca ?? '', modelo: v.modelo ?? '', carga_max_kg: String(v.carga_max_kg),
     volumen_max_m3: v.volumen_max_m3 === null || v.volumen_max_m3 === undefined ? '' : String(v.volumen_max_m3),
-    caracteristicas: [...v.caracteristicas], tipo: v.tipo, base: v.base, kilometros: String(v.kilometros), taller_id: v.taller_id ?? '',
+    caracteristicas: [...v.caracteristicas], tipo: v.tipo, base: v.base, ruta_fija_id: v.ruta_fija_id ?? '', kilometros: String(v.kilometros), taller_id: v.taller_id ?? '',
     proxima_revision: v.proxima_revision ?? '', proxima_itv: v.proxima_itv ?? '',
   };
 }
@@ -89,7 +96,7 @@ const tallerVacio = () => ({ nombre: '', documento_fiscal: '', telefono: '', ema
  */
 @Component({
   selector: 'app-flota-page',
-  imports: [Icon, SideNav, BarraSuperior, RouterLink, NgTemplateOutlet],
+  imports: [Icon, SideNav, BarraSuperior, RouterLink, NgTemplateOutlet, BasesPanel, RutasFijasPanel, ServiciosPanel],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './flota.page.html',
   styleUrls: ['../../shared/controles.css', '../panel/admin-panel.css', '../terceros/tercero-ficha.css', '../panel/users.page.css', '../rrhh/rrhh.css', './flota.css'],
@@ -126,7 +133,8 @@ export class FlotaPage {
     taller: this.auth.hasPermission('flota.mantenimientos_gestionar'),
     asignar: this.auth.hasPermission('flota.asignaciones_gestionar'),
   };
-  protected readonly pestanas: PestanaFlota[] = ['vehiculos', 'mantenimiento', 'asignaciones', 'talleres'];
+  /** «Servicios» usa los permisos del reparto (`reparto.rutas_ver`). */
+  protected readonly pestanas: PestanaFlota[] = PESTANAS.filter((p) => p !== 'servicios' || this.auth.hasPermission('reparto.rutas_ver'));
   protected readonly pestana = signal<PestanaFlota>(this.pestanaInicial());
 
   protected readonly error = signal<string | null>(null);
@@ -134,6 +142,15 @@ export class FlotaPage {
   protected readonly notice = signal<string | null>(null);
   protected readonly loading = signal(false);
   protected readonly busy = signal(false);
+
+  /** Bases y rutas fijas de alta, para los desplegables del vehículo. */
+  protected readonly bases = signal<Base[]>([]);
+  protected readonly rutasFijas = signal<RutaFija[]>([]);
+  /** Rutas fijas de la base elegida en el formulario (sin base, MLG). */
+  protected readonly rutasDeLaBase = computed(() => {
+    const base = (this.form().base.trim() || 'MLG').toUpperCase();
+    return this.rutasFijas().filter((r) => r.base === base);
+  });
 
   /** Talleres de alta, para los desplegables (y todos, para la pestaña). */
   protected readonly talleres = signal<Taller[]>([]);
@@ -185,7 +202,7 @@ export class FlotaPage {
 
   private pestanaInicial(): PestanaFlota {
     const pedida = this.route.snapshot.queryParamMap.get('pestana') as PestanaFlota | null;
-    return pedida && ['vehiculos', 'mantenimiento', 'asignaciones', 'talleres'].includes(pedida) ? pedida : 'vehiculos';
+    return pedida && this.pestanas.includes(pedida) ? pedida : 'vehiculos';
   }
 
   protected nombrePestana(p: PestanaFlota): string {
@@ -209,7 +226,14 @@ export class FlotaPage {
       case 'mantenimiento': return this.cargarMantenimientos();
       case 'asignaciones': return this.cargarAsignaciones();
       case 'talleres': return this.cargarTalleres();
+      // Bases, rutas fijas y servicios se cargan solos al mostrarse.
+      default: return;
     }
+  }
+
+  private cargarBasesYRutas(): void {
+    this.api.bases('alta').subscribe({ next: (b) => this.bases.set(b), error: () => this.bases.set([]) });
+    this.api.rutasFijas({ estado: 'alta' }).subscribe({ next: (r) => this.rutasFijas.set(r), error: () => this.rutasFijas.set([]) });
   }
 
   private cargarTalleres(): void {
@@ -261,6 +285,7 @@ export class FlotaPage {
     this.editando.set(v === 'nuevo');
     this.form.set(v === 'nuevo' ? vehiculoVacio() : formularioDe(v));
     this.historial.set([]);
+    this.cargarBasesYRutas();
     if (v !== 'nuevo') {
       this.api.mantenimientos({ vehiculo_id: v.id, tam: 200 }).subscribe({ next: (p) => this.historial.set(p.datos), error: () => this.historial.set([]) });
     }
@@ -268,11 +293,21 @@ export class FlotaPage {
 
   protected editar(v: Vehiculo): void {
     this.form.set(formularioDe(v));
+    this.cargarBasesYRutas();
     this.editando.set(!this.editando());
   }
 
   protected setCampo(campo: keyof Omit<DatosVehiculo, 'caracteristicas' | 'tipo'>, v: string): void {
     this.form.update((f) => ({ ...f, [campo]: v }));
+  }
+
+  /** Al cambiar de base, la ruta fija elegida deja de valer si es de otra base. */
+  protected setBase(base: string): void {
+    this.form.update((f) => ({ ...f, base, ruta_fija_id: this.rutasFijas().some((r) => r.id === f.ruta_fija_id && r.base === (base || 'MLG')) ? f.ruta_fija_id : '' }));
+  }
+
+  protected conBase(codigo: string): boolean {
+    return this.bases().some((b) => b.codigo === codigo);
   }
 
   protected setTipo(tipo: TipoVehiculo): void {

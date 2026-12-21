@@ -807,7 +807,7 @@ async fn sesion_contrasena_y_altas_por_http() {
     .await;
     assert_eq!(r.status, StatusCode::CONFLICT);
 
-    // --- Auditoría: administración la ve entera; el jefe, la de su departamento (P-11).
+    // --- Auditoría: solo administración la ve (P-11, cambiada el 21 dic 2026).
     let auditoria = "/api/v1/ident/auditoria";
     let r = pedir(&app, Method::GET, auditoria, Con::Nada, None).await;
     assert_eq!(r.status, StatusCode::UNAUTHORIZED);
@@ -847,6 +847,8 @@ async fn sesion_contrasena_y_altas_por_http() {
         assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{consulta}");
         assert_eq!(r.cuerpo["campo"], campo, "{consulta}");
     }
+    // P-11 cambiada en la hoja del cliente (21 dic 2026): el jefe ya no ve la auditoría, ni la de
+    // su propio departamento.
     let r = pedir(
         &app,
         Method::GET,
@@ -855,9 +857,7 @@ async fn sesion_contrasena_y_altas_por_http() {
         None,
     )
     .await;
-    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
-    assert!(r.cuerpo["total"].as_u64().is_some_and(|n| n >= 1));
-    assert_eq!(r.cuerpo["datos"][0]["departamento"], "VENT");
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.cuerpo);
     let antes: chrono::NaiveDateTime = sqlx::query_scalar("SELECT UTC_TIMESTAMP(3)")
         .fetch_one(&pool)
         .await

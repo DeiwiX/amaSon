@@ -2,7 +2,7 @@
 id: logistica.ordenes-de-envio
 titulo: Gestionar las órdenes de envío del Marketplace
 roles: [Logística, Almacén, Jefe de departamento, Administración]
-requisitos: [RF-143, RF-144, RF-73, RF-75, RF-51, RF-37, RN-07, RN-08, RNF-01, RNF-05, RN-22]
+requisitos: [RF-143, RF-144, RF-73, RF-75, RF-51, RF-37, RF-64, RN-07, RN-08, RNF-01, RNF-05, RN-22]
 pi_abiertos: [PI-112, PI-119, PI-120, PI-122]
 pantallas: [ordenes, orden]
 estado: provisional
@@ -99,8 +99,10 @@ orden.
 
 Si la entrega falla, el repartidor puede hacer una **foto del justificante** (el aviso que deja o la
 puerta cerrada) desde «Mi reparto» o al escanear el bulto: se guarda en la gestión documental con el
-intento y Flota recibe el aviso en la campana y en su buzón interno, con el envío, el servicio, el
-vehículo, el repartidor, el motivo y si hay foto.
+intento y Flota recibe el aviso en la campana y un correo en su buzón, enviado desde el buzón del
+repartidor, con el envío, el servicio, el vehículo, el repartidor, el motivo y si hay foto. La foto
+no va en el correo: se abre en «Rutas» y solo la ven las personas autorizadas (ver
+[Rutas](rutas.md)).
 
 Cuando el repartidor cierra una parada en «Mi reparto», la orden pasa sola a «Entregada» o a «Con
 incidencia».
@@ -113,6 +115,21 @@ logístico (RN-08). La ficha enseña el motivo que dio el comprador y que el env
 **pagado sin cobro real**: de momento no hay pagos (PI-112).
 
 ![Ficha de una devolución](../capturas/logistica/07-devolucion.jpg)
+
+## Pedido entre dos puntos de entrega
+
+Logística puede dar de alta un **pedido entre puntos**: se recoge en un punto de entrega (origen) y se
+lleva a otro (destino).
+
+1. En **Envíos**, pulsa «Nuevo pedido entre puntos».
+2. Elige el **punto de origen** y el **punto de destino** (tienen que ser distintos y estar de alta), las
+   unidades y, si quieres, el plazo (si no, dentro de dos días) y el destinatario (si no, el comercio del
+   punto de destino).
+3. Pulsa «Dar de alta». Se abre su ficha; sigue el mismo camino que las demás órdenes.
+
+Mientras no ha salido (recibida, en preparación o pendiente de recogida), en su ficha puedes
+«Modificar el pedido» (puntos, unidades, plazo o destinatario). «Eliminar el pedido» solo vale recién
+dado de alta; si ya se ha movido, se cancela cambiando su estado.
 
 ## Qué puede salir mal
 

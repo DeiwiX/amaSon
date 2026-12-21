@@ -30,6 +30,7 @@ const VENTAS: &str = "prueba-docs-sftp-ventas@amason.example";
 const COMPRAS: &str = "prueba-docs-sftp-compras@amason.example";
 const CARPETA: &str = "prueba-docs-sftp-carpeta";
 const ADMIN: &str = "prueba-docs-sftp-admin@amason.example";
+const OTRO: &str = "prueba-docs-sftp-otro@amason.example";
 /// Carpeta de primer nivel sin departamento, como «Clientes y empresas» (RF-150).
 const COMUN: &str = "prueba-docs-sftp-clientes";
 const CLAVE_INICIAL: &str = "clave-inicial-de-prueba";
@@ -579,6 +580,190 @@ async fn rf150_sftp_ensena_las_carpetas_raiz_sin_departamento() {
         assert!(!nombres(&c, "/").await.contains(&COMUN.to_string()));
         assert!(c.read_dir(format!("/{COMUN}")).await.is_err());
         assert!(c.read(fichero.as_str()).await.is_err());
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn hoja_sftp_solo_el_propietario_renombra_y_borra_lo_suyo() {
+    // T-DOCS-G07 (hoja del cliente, bloque 3)
+    probar(|e| async move {
+        let vendedor = e.usuario(VENTAS, "VENTAS", "VENT").await;
+        let comprador = e.usuario(COMPRAS, "COMPRAS", "COMP").await;
+        let otro = e.usuario(OTRO, "COMPRAS", "COMP").await;
+        e.usuario(ADMIN, "ADMIN", "ADM").await;
+        let c = e.carpeta(&vendedor).await;
+        for quien in [&comprador, &otro] {
+            e.docs
+                .asignar_privilegio(
+                    &e.root,
+                    c,
+                    NuevoDestinatario::Usuario(quien.usuario_id),
+                    Nivel::Escribir,
+                )
+                .await
+                .expect("escritura en la carpeta");
+        }
+        let ruta = format!("/VENT/{CARPETA}");
+        let propio = format!("{ruta}/{PREFIJO}propio.txt");
+
+        // El comprador sube un fichero: es suyo y el SFTP lo enseña como dueño.
+        let (_ssh_c, cs) = e.entrar(COMPRAS).await;
+        cs.write(propio.as_str(), b"del comprador")
+            .await
+            .expect("subida del propietario");
+        let atributos = cs.metadata(propio.as_str()).await.expect("atributos");
+        assert_eq!(
+            atributos.uid,
+            u32::try_from(comprador.usuario_id).ok(),
+            "el uid es el del propietario"
+        );
+
+        // Otro con escritura crea carpeta y sube lo suyo, pero no renombra ni borra lo ajeno.
+        let (_ssh_o, os) = e.entrar(OTRO).await;
+        os.create_dir(format!("{ruta}/{PREFIJO}sub"))
+            .await
+            .expect("crear carpeta con escritura");
+        os.write(format!("{ruta}/{PREFIJO}de-otro.txt"), b"del otro")
+            .await
+            .expect("subir con escritura");
+        assert!(
+            os.rename(propio.as_str(), format!("{ruta}/{PREFIJO}robado.txt"))
+                .await
+                .is_err(),
+            "no renombra lo ajeno"
+        );
+        assert!(
+            os.rename(
+                propio.as_str(),
+                format!("{ruta}/{PREFIJO}sub/{PREFIJO}propio.txt")
+            )
+            .await
+            .is_err(),
+            "no mueve lo ajeno"
+        );
+        assert!(
+            os.remove_file(propio.as_str()).await.is_err(),
+            "no borra lo ajeno"
+        );
+        assert_eq!(
+            cs.read(propio.as_str()).await.expect("sigue ahí"),
+            b"del comprador"
+        );
+        let denegaciones: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM nucleo_auditoria \
+             WHERE usuario_id = ? AND entidad = 'docs_documento' AND resultado = 'denegado'",
+        )
+        .bind(otro.usuario_id)
+        .fetch_one(&e.pool)
+        .await
+        .expect("auditoría");
+        assert!(denegaciones >= 3, "las denegaciones quedan en la auditoría");
+
+        // El propietario sí renombra lo suyo.
+        let renombrado = format!("{ruta}/{PREFIJO}renombrado.txt");
+        cs.rename(propio.as_str(), renombrado.as_str())
+            .await
+            .expect("el propietario renombra");
+        // La administración (y quien gestiona la carpeta) también borra lo ajeno.
+        let (_ssh_a, a) = e.entrar(ADMIN).await;
+        a.remove_file(renombrado.as_str())
+            .await
+            .expect("la administración borra");
+        let (_ssh_v, v) = e.entrar(VENTAS).await;
+        v.remove_file(format!("{ruta}/{PREFIJO}de-otro.txt"))
+            .await
+            .expect("quien gestiona la carpeta borra");
+        let mut quedan = nombres(&cs, &ruta).await;
+        quedan.sort();
+        assert_eq!(quedan, [format!("{PREFIJO}sub")]);
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn hoja_sftp_apunta_entradas_salidas_y_operaciones_en_la_auditoria() {
+    // T-DOCS-G08 (hoja del cliente, bloque 4)
+    probar(|e| async move {
+        let vendedor = e.usuario(VENTAS, "VENTAS", "VENT").await;
+        let comprador = e.usuario(COMPRAS, "COMPRAS", "COMP").await;
+        let c = e.carpeta(&vendedor).await;
+        e.docs
+            .asignar_privilegio(
+                &e.root,
+                c,
+                NuevoDestinatario::Usuario(comprador.usuario_id),
+                Nivel::Escribir,
+            )
+            .await
+            .expect("escritura");
+        let ruta = format!("/VENT/{CARPETA}");
+        let ajeno = format!("{ruta}/{PREFIJO}de-ventas.txt");
+        {
+            let (_ssh_v, v) = e.entrar(VENTAS).await;
+            v.write(ajeno.as_str(), b"de ventas").await.expect("subida");
+        }
+        assert!(
+            conectar(e.direccion, COMPRAS, "clave-ficticia-incorrecta")
+                .await
+                .is_none()
+        );
+        {
+            let (ssh, s) = e.entrar(COMPRAS).await;
+            let propio = format!("{ruta}/{PREFIJO}de-compras.txt");
+            s.write(propio.as_str(), b"de compras")
+                .await
+                .expect("subida");
+            s.read(ajeno.as_str()).await.expect("descarga");
+            s.create_dir(format!("{ruta}/{PREFIJO}nueva"))
+                .await
+                .expect("carpeta");
+            assert!(s.remove_file(ajeno.as_str()).await.is_err());
+            s.close().await.expect("cierra el SFTP");
+            ssh.disconnect(russh::Disconnect::ByApplication, "", "es")
+                .await
+                .expect("desconexión");
+        }
+        // Lo que ha hecho por SFTP queda en el módulo `sftp`, con su resultado.
+        let operaciones: Vec<(String, String, String)> = sqlx::query_as(
+            "SELECT JSON_VALUE(valores_despues, '$.operacion'), accion, resultado \
+             FROM nucleo_auditoria WHERE modulo = 'sftp' AND usuario_id = ? ORDER BY id",
+        )
+        .bind(comprador.usuario_id)
+        .fetch_all(&e.pool)
+        .await
+        .expect("apuntes de SFTP");
+        let tiene = |op: &str, accion: &str, resultado: &str| {
+            operaciones
+                .iter()
+                .any(|(o, a, r)| o == op && a == accion && r == resultado)
+        };
+        assert!(tiene("subir", "alta", "ok"), "{operaciones:?}");
+        assert!(tiene("descargar", "descarga", "ok"), "{operaciones:?}");
+        assert!(tiene("crear_carpeta", "alta", "ok"), "{operaciones:?}");
+        assert!(tiene("borrar", "baja", "denegado"), "{operaciones:?}");
+        // La entrada, el intento fallido y la salida los apunta `ident` con el canal «sftp».
+        let mut sesiones: Vec<String> = Vec::new();
+        for _ in 0..40 {
+            sesiones = sqlx::query_scalar(
+                "SELECT accion FROM nucleo_auditoria WHERE usuario_id = ? \
+                 AND JSON_VALUE(valores_despues, '$.canal') = 'sftp' ORDER BY id",
+            )
+            .bind(comprador.usuario_id)
+            .fetch_all(&e.pool)
+            .await
+            .expect("sesiones");
+            if sesiones.iter().any(|a| a == "cierre_sesion") {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        for accion in ["fallo_sesion", "inicio_sesion", "cierre_sesion"] {
+            assert!(
+                sesiones.iter().any(|a| a == accion),
+                "falta {accion}: {sesiones:?}"
+            );
+        }
     })
     .await;
 }

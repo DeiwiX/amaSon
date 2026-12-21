@@ -39,6 +39,9 @@ WinSCP). Ves y puedes tocar lo mismo que en la aplicación: ni más ni menos.
 5. Para **bajar** un documento, arrástralo a tu ordenador. Siempre te llevas la última versión.
 6. Para **subir** un documento, arrástralo a una carpeta. Si ya hay uno con el mismo nombre, no se
    pierde: se guarda como **versión nueva** del mismo documento.
+7. En la columna **«Propietario»** (en WinSCP; con `ls -l`, la tercera columna) ves de quién es cada
+   documento: el nombre de su cuenta sin `@amason.es`. Solo su propietario, quien gestiona la carpeta
+   y administración lo renombran, lo mueven o lo borran.
 
 ## Qué puede salir mal
 
@@ -46,6 +49,7 @@ WinSCP). Ves y puedes tocar lo mismo que en la aplicación: ni más ni menos.
 |---|---|---|
 | «Acceso denegado» al conectar | Contraseña incorrecta, cuenta bloqueada o contraseña inicial sin cambiar | Entra en la aplicación y cambia la contraseña; si sigue fallando, avisa al administrador |
 | «Permiso denegado» al subir o crear | En esa carpeta solo puedes leer | Pide el privilegio «Escribir» a quien la gestiona o al administrador |
+| «Permiso denegado» al renombrar, mover o borrar un documento | Es de otra persona (mira «Propietario») y solo tienes «Escribir» | Pídeselo a su propietario, a quien gestiona la carpeta o a administración |
 | No ves una carpeta o un documento | No tienes privilegio en ella o es un documento sensible | Es normal: pídeselo a quien la gestiona |
 | «No se puede conectar» o «tiempo agotado» | No estás en la red de la oficina o el servidor está apagado | Conéctate a la red local y comprueba con el administrador que el servidor está en marcha |
 | «Fallo» al subir un fichero muy grande | Pasa de 100 MiB | Divide el fichero o pide ayuda al administrador |
@@ -55,13 +59,14 @@ WinSCP). Ves y puedes tocar lo mismo que en la aplicación: ni más ni menos.
 **¿Si borro un documento desde el programa, se pierde?** No. Va a la papelera de la gestión
 documental y se puede recuperar desde la aplicación.
 
-**¿Puedo borrar un documento que subió otra persona?** Solo si **gestionas** la carpeta. Con
-«escribir» borras los que subiste tú; si intentas borrar uno ajeno, el programa da un error de
-permiso y el intento queda en la auditoría. Igual que en la aplicación.
+**¿Puedo borrar, renombrar o mover un documento que subió otra persona?** Solo si **gestionas** la
+carpeta o eres de administración. Con «escribir» haces eso solo con los tuyos (de los que eres
+propietario); si lo intentas con uno ajeno, el programa da un error de permiso y el intento queda en
+la auditoría. Sí puedes subir una versión nueva encima. Igual que en la aplicación.
 
-**¿Puedo cambiar el nombre o moverlo a otra carpeta?** Un documento, si puedes escribir en su carpeta
-y en la de destino; una carpeta, si la gestionas. Igual que en la aplicación. Queda anotado en el
-historial.
+**¿Puedo cambiar el nombre o moverlo a otra carpeta?** Un documento tuyo, si puedes escribir en su
+carpeta y en la de destino; una carpeta, si la gestionas. Igual que en la aplicación. Queda anotado
+en el historial.
 
 **¿Puedo crear carpetas?** Sí, dentro de una carpeta en la que puedes escribir. Las carpetas
 principales solo las crea administración.

@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { firstValueFrom } from 'rxjs';
+import { Observable, firstValueFrom } from 'rxjs';
 import { provideApi } from '../../core/api/provide-api';
 import { AuthService } from '../../core/auth/auth.service';
 import { MockBackend } from '../../core/mock/mock-backend';
@@ -11,7 +11,7 @@ import { MOCK_SETUP } from '../../core/mock/mock-setup';
 import { AuditoriaApi } from './auditoria.api';
 import { AuditoriaPage, hastaEfectivo } from './auditoria.page';
 
-/** QA · Auditoría por empleado: filtros, alcance por rol y apunte de cada consulta (RF-106, PI-94, P-05, P-11). */
+/** QA · Auditoría por empleado: filtros combinados, solo administración y apunte de cada consulta (RF-106, PI-94, P-05, P-11). */
 describe('AuditoriaPage (QA)', () => {
   let harness: RouterTestingHarness;
 
@@ -126,13 +126,50 @@ describe('AuditoriaPage (QA)', () => {
     expect(detalle).toContain('almacen_movimiento');
   });
 
-  it('un jefe solo ve lo de su departamento y lo que hacen sus miembros (P-11)', async () => {
+  it('solo administración ve y exporta la auditoría; un jefe recibe 403 (P-11 cambiada, 21 dic)', async () => {
     await entrar('lucia.moreno@amason.es');
-    const p = await firstValueFrom(TestBed.inject(AuditoriaApi).consultar({ tam: 200 }));
-    expect(p.datos.length).toBeGreaterThan(0);
-    // Sergio (reparto, LOG) no es de Almacén y sus apuntes no son de datos de Almacén.
-    expect(p.datos.some((a) => a.autor?.id === '4')).toBe(false);
-    expect(p.datos.every((a) => a.departamento === 'ALM' || ['3', '6'].includes(a.autor?.id ?? ''))).toBe(true);
+    const api = TestBed.inject(AuditoriaApi);
+    const peticiones: Observable<unknown>[] = [api.consultar({ tam: 200 }), api.consultar({ departamento: 'ALM' }), api.exportar({}, 'csv')];
+    for (const peticion of peticiones) {
+      const err = await firstValueFrom(peticion).then(() => null, (e) => e);
+      expect(err?.status).toBe(403);
+    }
+  });
+
+  it('filtra por tipo combinado con resultado: sesiones, correo, FTP y «Fallido»', async () => {
+    const el = await abrir('/auditoria');
+    const acciones = () => [...el.querySelectorAll('tbody tr:not(.detail) td:nth-child(3) strong')].map((s) => s.textContent ?? '');
+    const modulos = () => [...el.querySelectorAll('tbody tr:not(.detail) td:nth-child(3) .sub')].map((s) => s.textContent ?? '');
+
+    elegir(el, 'a-tipo', 'sesion');
+    await estable();
+    expect(acciones().length).toBeGreaterThan(0);
+    expect(acciones().every((a) => ['Inicio de sesión', 'Inicio de sesión fallido', 'Cierre de sesión'].includes(a))).toBe(true);
+    expect(acciones()).toContain('Cierre de sesión');
+
+    elegir(el, 'a-tipo', 'correo');
+    await estable();
+    expect(acciones()).toContain('Correo enviado');
+    expect(acciones()).toContain('Correo recibido');
+
+    elegir(el, 'a-tipo', 'ftp');
+    await estable();
+    expect(acciones().length).toBeGreaterThanOrEqual(3);
+    expect(modulos().every((m) => m === 'SFTP' || m === 'Identidad y acceso')).toBe(true);
+
+    elegir(el, 'a-resultado', 'fallido');
+    await estable();
+    const resultados = [...el.querySelectorAll('tbody .st')].map((s) => s.textContent);
+    expect(resultados).toEqual(['Denegado']);
+    expect(el.textContent).toContain('Fichero por SFTP');
+
+    const filtrado = await firstValueFrom(TestBed.inject(AuditoriaApi).exportar({ tipo: 'ftp', resultado: 'fallido' }, 'csv'));
+    const lineas = (await filtrado.text()).split('\r\n').slice(1).filter(Boolean);
+    expect(lineas.length).toBe(1);
+    expect(lineas[0]).toContain('sftp');
+
+    const err = await firstValueFrom(TestBed.inject(AuditoriaApi).consultar({ tipo: 'otra' })).then(() => null, (e) => e);
+    expect(err?.status).toBe(422);
   });
 
   it('cada consulta y cada cambio quedan apuntados; sin permiso, se deniega', async () => {
@@ -164,7 +201,7 @@ describe('AuditoriaPage (QA)', () => {
     const api = TestBed.inject(AuditoriaApi);
     const sergio = await firstValueFrom(api.consultar({ usuario: '4', tam: 200 }));
     expect(sergio.datos.some((a) => a.accion === 'consulta' && a.resultado === 'denegado' && a.entidad === '/terceros/clientes')).toBe(true);
-    expect(sergio.datos.some((a) => a.accion === 'acceso' && a.despues?.['evento'] === 'cierre_sesion')).toBe(true);
+    expect(sergio.datos.some((a) => a.accion === 'cierre_sesion')).toBe(true);
     const ernesto = await firstValueFrom(api.consultar({ usuario: '2', tam: 200 }));
     expect(ernesto.datos.some((a) => a.accion === 'consulta' && a.entidad === 'terceros_cliente' && a.entidadId === '1')).toBe(true);
 

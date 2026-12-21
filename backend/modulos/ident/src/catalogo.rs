@@ -77,7 +77,7 @@ pub fn concesiones_iniciales() -> Vec<Concesion> {
         c("ADMIN", None, p::ROLES_GESTIONAR, Ambito::Todos),
         c("ADMIN", None, p::AUDITORIA_VER, Ambito::Todos),
         c("JEFE_DEPTO", None, p::ROLES_ASIGNAR, propio),
-        c("JEFE_DEPTO", None, p::AUDITORIA_VER, propio),
+        // P-11 cambiada en la hoja del cliente (21 dic 2026): la auditoría, solo administración.
         // Textos e imágenes de la aplicación (RF-140, PI-115), 14 dic 2026.
         c("ADMIN", None, p::CONTENIDOS_GESTIONAR, Ambito::Todos),
     ]
@@ -165,9 +165,9 @@ mod pruebas {
         // P-08: el administrador elimina definitivamente; el jefe no elimina usuarios.
         assert!(m.puede(&admin, permiso::USUARIOS_ELIMINAR, Some("LOG")));
         assert!(!m.puede(&jefe, permiso::USUARIOS_ELIMINAR, Some("VENT")));
-        // P-11: auditoría completa para administración; cada jefe, la de su departamento.
+        // P-11 (cambiada el 21 dic 2026): la auditoría, solo administración; el jefe, nada.
         assert!(m.puede(&admin, permiso::AUDITORIA_VER, Some("CONT")));
-        assert!(m.puede(&jefe, permiso::AUDITORIA_VER, Some("VENT")));
+        assert!(!m.puede(&jefe, permiso::AUDITORIA_VER, Some("VENT")));
         assert!(!m.puede(&jefe, permiso::AUDITORIA_VER, Some("CONT")));
         assert!(!m.puede(&vendedor, permiso::AUDITORIA_VER, Some("VENT")));
         // P-12 y P-20: el jefe asigna roles en su departamento; crear roles, el administrador.

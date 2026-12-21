@@ -16,6 +16,8 @@ export interface ParadaRuta {
   destinatario?: string | null;
   orden_codigo?: string | null;
   orden_id?: string | null;
+  /** Algún intento fallido de la parada guardó la foto del justificante (hoja del cliente, bloque 6). */
+  justificante?: boolean;
 }
 
 /** Ruta de un día (RutaApi de openapi.json). */
@@ -103,6 +105,14 @@ export class RutasApi {
   anadirParada(rutaId: string, ordenId: string): Observable<{ ruta: RutaDia; fuera_de_ruta: boolean }> {
     return this.http.post<{ ruta: RutaDia; fuera_de_ruta: boolean }>(
       apiUrl(this.config, `/reparto/rutas/${encodeURIComponent(rutaId)}/paradas`), { orden_id: ordenId });
+  }
+
+  /**
+   * GET /reparto/paradas/{id}/justificante: la foto del último intento fallido. Solo quien tiene
+   * `reparto.pruebas_entrega_ver` (RN-02); a los demás el servidor les responde 403 y lo apunta.
+   */
+  justificante(paradaId: string): Observable<Blob> {
+    return this.http.get(apiUrl(this.config, `/reparto/paradas/${encodeURIComponent(paradaId)}/justificante`), { responseType: 'blob' });
   }
 
   /** PATCH /reparto/paradas/{id} (reparto.rutas_modificar): mueve una parada pendiente a la posición `orden`. */

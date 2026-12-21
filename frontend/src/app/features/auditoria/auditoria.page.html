@@ -44,6 +44,12 @@
         <label class="field">Hasta
           <input id="a-hasta" type="date" [value]="hasta()" (change)="set('hasta', $any($event.target).value)">
         </label>
+        <label class="field">Tipo
+          <select id="a-tipo" (change)="set('tipo', $any($event.target).value)">
+            <option value="" [selected]="tipo() === ''">Todos</option>
+            @for (o of tipos; track o[0]) { <option [value]="o[0]" [selected]="tipo() === o[0]">{{ o[1] }}</option> }
+          </select>
+        </label>
         <label class="field">Acción
           <select id="a-accion" (change)="set('accion', $any($event.target).value)">
             <option value="" [selected]="accion() === ''">Todas</option>

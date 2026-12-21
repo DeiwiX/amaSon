@@ -18,6 +18,8 @@ import { tr } from '../rrhh/rrhh.textos';
  * - ident.usuarios_eliminar: eliminar definitivamente una cuenta ya de baja (P-08).
  * Sin doble confirmación en lo que se puede deshacer (P-22); eliminar sí pide confirmarlo porque no
  * tiene vuelta atrás. Quién puede qué sobre quién lo decide el servidor.
+ * - correo.cuentas_gestionar: crear el buzón de correo de un empleado que aún no lo tiene (hoja del
+ *   cliente, bloque 5; antes solo se creaba la primera vez que lo abría, RF-95).
  * - rrhh.empleados_ver: ver si la cuenta de un empleado tiene ficha de RR. HH. y abrirla en Plantilla
  *   para editarla; con rrhh.empleados_crear, crearla con los datos de la cuenta ya puestos (RF-04).
  * [PROVISIONAL, RF-139] Los textos están en el código hasta que el backend sirva /contenidos.
@@ -45,6 +47,12 @@ export class UserAccount {
   protected readonly canReset = computed(() => this.auth.hasPermission('ident.contrasenas_restablecer'));
   protected readonly canDeactivate = computed(() => this.auth.hasPermission('ident.usuarios_dar_baja'));
   protected readonly canDelete = computed(() => this.auth.hasPermission('ident.usuarios_eliminar'));
+  /** Crear el buzón: cuentas de empleado activas, quien gestiona buzones y con el correo activo. */
+  protected readonly canMailbox = computed(
+    () => this.user().type === 'interno' && this.user().status !== 'baja' && this.auth.hasPermission('correo.cuentas_gestionar') && this.auth.isModuleActive('correo'),
+  );
+  /** Dirección del buzón recién creado (o que ya tenía), para enseñarla. */
+  protected readonly mailbox = signal<string | null>(null);
   /** Solo cambia al abrir otra cuenta, no al recargar la lista. */
   private readonly userId = computed(() => this.user().id);
   protected readonly isSelf = computed(() => this.auth.user()?.id === this.user().id);
@@ -82,6 +90,7 @@ export class UserAccount {
       this.userId();
       untracked(() => {
         this.newPassword.set(null);
+        this.mailbox.set(null);
         this.error.set(null);
         this.loadFicha();
       });
@@ -115,6 +124,27 @@ export class UserAccount {
     this.run(this.api.resetPassword(this.user().id, clave), () => {
       this.newPassword.set(clave);
       this.changed.emit(`Contraseña restablecida. ${this.user().fullName} tendrá que cambiarla al entrar.`);
+    });
+  }
+
+  protected createMailbox(): void {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.error.set(null);
+    this.api.createMailbox(this.user().id).subscribe({
+      next: (b) => {
+        this.busy.set(false);
+        this.mailbox.set(b.direccion);
+        this.changed.emit(`Buzón de correo ${b.direccion} creado.`);
+      },
+      error: (e) => {
+        this.busy.set(false);
+        const err = toApiError(e);
+        // 409: ya lo tenía; se enseña su dirección como hecho, no como error.
+        const ya = err.status === 409 ? /ya tiene su buzón: (\S+)/.exec(err.detail ?? '') : null;
+        if (ya) this.mailbox.set(ya[1]);
+        else this.error.set(err.detail || err.title);
+      },
     });
   }
 

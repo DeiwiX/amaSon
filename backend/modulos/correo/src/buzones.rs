@@ -8,7 +8,9 @@
 //! `creado_por`.
 //!
 //! Los crea y suspende o da de baja administración (`correo.cuentas_gestionar`, PI-87). Los
-//! buzones personales se crean solos (RF-95); el mismo permiso puede suspenderlos. Nada se borra
+//! buzones personales se crean solos la primera vez que hacen falta (RF-95) o, desde la hoja del
+//! cliente (21 dic 2026, bloque 5), los crea administración al dar de alta la cuenta o después
+//! ([`ServicioCorreo::crear_buzon_personal`]); el mismo permiso puede suspenderlos. Nada se borra
 //! (RNF-08): un buzón de baja conserva su correo y deja de recibir.
 
 use ident::interfaz;
@@ -19,7 +21,9 @@ use serde_json::json;
 
 use crate::dominio;
 use crate::repositorio as repo;
-use crate::servicio::{ServicioCorreo, departamentos_accesibles, puede_usar_su_buzon};
+use crate::servicio::{
+    ServicioCorreo, asegurar_buzon, departamentos_accesibles, puede_usar_su_buzon,
+};
 use crate::{CODIGO, permiso};
 
 const ENTIDAD: &str = "correo_buzon";
@@ -54,6 +58,13 @@ pub struct BuzonAccesible {
     pub estado: String,
     /// Correos sin leer en la bandeja de entrada.
     pub no_leidos: u64,
+}
+
+/// Buzón personal que administración acaba de crear (hoja del cliente, bloque 5).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BuzonPersonal {
+    pub id: u64,
+    pub direccion: String,
 }
 
 /// Departamento dueño de un buzón.
@@ -162,6 +173,133 @@ impl ServicioCorreo {
         .await?;
         tx.commit().await?;
         Ok(id)
+    }
+
+    /// Indica si el actor puede crear y gestionar buzones (`correo.cuentas_gestionar`). Sirve al
+    /// alta de cuentas para decidir si crea el buzón sin preguntar; no deja apunte.
+    pub async fn puede_gestionar_buzones(&self, actor: &Sujeto) -> Resultado<bool> {
+        let mut conexion = self.pool.acquire().await?;
+        let matriz = interfaz::matriz_vigente(&mut conexion).await?;
+        Ok(matriz.puede(actor, permiso::CUENTAS_GESTIONAR, None))
+    }
+
+    /// Comprueba que el actor puede gestionar buzones; si no, deja el intento en la auditoría y
+    /// devuelve «prohibido». Lo usa el alta de cuentas cuando se pide el buzón expresamente,
+    /// antes de crear la cuenta.
+    pub async fn exigir_gestion_de_buzones(&self, actor: &Sujeto) -> Resultado<()> {
+        let mut tx = self.pool.begin().await?;
+        let matriz = interfaz::matriz_vigente(&mut tx).await?;
+        if matriz.puede(actor, permiso::CUENTAS_GESTIONAR, None) {
+            return Ok(());
+        }
+        auditoria::registrar(
+            &mut tx,
+            &Apunte::new(CODIGO, Accion::Alta, ENTIDAD)
+                .con_usuario(actor.usuario_id)
+                .con_resultado(ResultadoAccion::Denegado)
+                .con_despues(json!({ "personal": true })),
+        )
+        .await?;
+        tx.commit().await?;
+        Err(ErrorNucleo::Prohibido {
+            permiso: permiso::CUENTAS_GESTIONAR.to_string(),
+        })
+    }
+
+    /// Crea el buzón personal de un trabajador (permiso `correo.cuentas_gestionar`; hoja del
+    /// cliente, bloque 5). Hasta ahora solo se creaba la primera vez que hacía falta (RF-95).
+    ///
+    /// Su dirección es el correo corporativo del trabajador. Falla con «conflicto» si ya tiene
+    /// buzón o si la dirección es de un buzón de departamento, y con «no válido» si la cuenta no
+    /// es interna o está de baja (los clientes y comercios no tienen correo corporativo).
+    pub async fn crear_buzon_personal(
+        &self,
+        actor: &Sujeto,
+        usuario_id: u64,
+    ) -> Resultado<BuzonPersonal> {
+        let mut tx = self.pool.begin().await?;
+        let matriz = interfaz::matriz_vigente(&mut tx).await?;
+        if !matriz.puede(actor, permiso::CUENTAS_GESTIONAR, None) {
+            auditoria::registrar(
+                &mut tx,
+                &Apunte::new(CODIGO, Accion::Alta, ENTIDAD)
+                    .con_usuario(actor.usuario_id)
+                    .con_resultado(ResultadoAccion::Denegado)
+                    .con_despues(json!({ "personal": true, "usuario_id": usuario_id })),
+            )
+            .await?;
+            tx.commit().await?;
+            return Err(ErrorNucleo::Prohibido {
+                permiso: permiso::CUENTAS_GESTIONAR.to_string(),
+            });
+        }
+        let trabajador = interfaz::trabajador_por_id(&mut tx, usuario_id)
+            .await?
+            .ok_or_else(|| {
+                ErrorNucleo::validacion(
+                    "usuario_id",
+                    "solo las cuentas de empleado que no están de baja tienen buzón corporativo",
+                )
+            })?;
+        if let Some(buzon) = repo::buzon_de_usuario(&mut tx, usuario_id).await? {
+            return Err(ErrorNucleo::Conflicto(format!(
+                "ya tiene su buzón: {}",
+                buzon.direccion
+            )));
+        }
+        let buzon = asegurar_buzon(&mut tx, &trabajador, actor.usuario_id).await?;
+        auditoria::registrar(
+            &mut tx,
+            &Apunte::new(CODIGO, Accion::Alta, ENTIDAD)
+                .con_usuario(actor.usuario_id)
+                .con_entidad_id(buzon.id)
+                .con_despues(json!({
+                    "direccion": buzon.direccion,
+                    "usuario_id": usuario_id,
+                    "personal": true,
+                })),
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(BuzonPersonal {
+            id: buzon.id,
+            direccion: buzon.direccion,
+        })
+    }
+
+    /// Quita el buzón personal de una cuenta de baja si no tiene ni un correo, para que se pueda
+    /// eliminar la cuenta (P-08). Un buzón vacío no es historial: es el que se crea con la cuenta
+    /// (hoja del cliente, bloque 5). Devuelve `false` si no había buzón, si tiene correo o si la
+    /// cuenta no está de baja; en esos casos no toca nada (RNF-08). Lo llama la API al eliminar
+    /// la cuenta, después de que `ident` haya comprobado el permiso.
+    pub async fn quitar_buzon_vacio(&self, por: u64, usuario_id: u64) -> Resultado<bool> {
+        let mut tx = self.pool.begin().await?;
+        if interfaz::trabajador_por_id(&mut tx, usuario_id)
+            .await?
+            .is_some()
+        {
+            return Ok(false);
+        }
+        let Some(buzon) = repo::buzon_de_usuario(&mut tx, usuario_id).await? else {
+            return Ok(false);
+        };
+        if !repo::borrar_buzon_vacio(&mut tx, buzon.id).await? {
+            return Ok(false);
+        }
+        auditoria::registrar(
+            &mut tx,
+            &Apunte::new(CODIGO, Accion::Eliminacion, ENTIDAD)
+                .con_usuario(por)
+                .con_entidad_id(buzon.id)
+                .con_antes(json!({
+                    "direccion": buzon.direccion,
+                    "usuario_id": usuario_id,
+                    "personal": true,
+                })),
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(true)
     }
 
     /// Activa, suspende o da de baja un buzón, personal o de departamento

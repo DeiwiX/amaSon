@@ -28,6 +28,12 @@ export const TEXTOS_LOGISTICA = conContenidos({
   'ordenes.col_actualizada': 'Último cambio',
   'ordenes.anterior': 'Anterior',
   'ordenes.siguiente': 'Siguiente',
+  'ordenes.nuevo_pedido': 'Nuevo pedido entre puntos',
+  'ordenes.modificar_pedido': 'Modificar el pedido',
+  'ordenes.eliminar_pedido': 'Eliminar el pedido',
+  'ordenes.pedido_puntos_ayuda':
+    'Un pedido entre puntos se recoge en el punto de origen y se lleva al de destino, que tienen que ser distintos y estar de alta. ' +
+    'Sigue el mismo camino que las demás órdenes. Se puede cambiar mientras no ha salido; solo se elimina recién dado de alta (después, se cancela).',
   'ordenes.nota': 'Estados provisionales hasta validar el flujo con Logística (RL2).',
   'orden.volver': 'Volver a las órdenes',
   'orden.titulo': 'Orden de envío',

@@ -9,7 +9,9 @@
       <dt>Correo</dt><dd class="mono">{{ d.email }}</dd>
       <dt>Contraseña inicial</dt><dd class="mono" id="nu-clave-hecha">{{ d.password }}</dd>
       @if (d.ficha) { <dt>Ficha de empleado</dt><dd class="mono" id="nu-ficha-hecha">{{ d.ficha }}</dd> }
+      @if (buzon()?.direccion; as dir) { <dt>Buzón de correo</dt><dd class="mono" id="nu-buzon-hecho">{{ dir }}</dd> }
     </dl>
+    @if (buzon()?.aviso; as aviso) { <p class="error" role="alert" id="nu-buzon-aviso">La cuenta está creada, pero no su buzón de correo: {{ aviso }}. Puedes crearlo después desde «Cuenta».</p> }
     <div class="row">
       <button type="button" class="primary" (click)="another()">Dar de alta otra</button>
       <button type="button" class="ghost" (click)="closed.emit()">Cerrar</button>
@@ -51,6 +53,9 @@
           <button type="button" class="ghost" (click)="regenerate()" title="Generar otra" [disabled]="!!pendingAccount()">Otra</button>
         </span>
       </label>
+      @if (type() === 'interno' && canBuzon()) {
+        <label class="nu-check nu-full"><input id="nu-con-buzon" type="checkbox" [checked]="withBuzon()" [disabled]="!!pendingAccount()" (change)="withBuzon.set($any($event.target).checked)"> Crear ya su buzón de correo (con la dirección con la que entrará)</label>
+      }
       @if (type() === 'interno') {
         @if (canFicha()) {
           <label class="nu-check nu-full"><input id="nu-con-ficha" type="checkbox" [checked]="withFicha()" [disabled]="!!pendingAccount()" (change)="withFicha.set($any($event.target).checked)"> {{ tr('alta_ficha.crear') }}</label>

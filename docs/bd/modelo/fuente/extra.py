@@ -80,6 +80,8 @@ EXTRA["flota"] = """
 INSERT INTO nucleo_parametro (clave, valor, tipo, descripcion) VALUES
  ('flota.capacidad_kg_defecto', '500', 'decimal', 'Capacidad de carga por defecto de una furgoneta (PI-25).'),
  ('flota.dias_aviso_mantenimiento', '15', 'entero', 'Días de antelación con que se avisa a Logística de la próxima revisión o ITV (RF-137).');
+-- Base por defecto de los vehículos (hoja del cliente, 21 dic 2026; PI-34)
+INSERT INTO flota_base (codigo, nombre) VALUES ('MLG', 'Centro logístico de Málaga');
 DELIMITER //
 -- Un vehículo no puede tener dos asignaciones que se solapen (RF-36)
 CREATE TRIGGER flota_asignacion_bi BEFORE INSERT ON flota_asignacion FOR EACH ROW
@@ -211,6 +213,31 @@ INSERT INTO nucleo_parametro (clave, valor, tipo, descripcion) VALUES
  ('simulador.minutos_preparacion', '120', 'entero', 'Minutos que tarda en prepararse una orden en el simulador.'),
  ('simulador.prob_ausente', '0.10', 'decimal', 'Probabilidad de que el destinatario esté ausente en el simulador.'),
  ('simulador.desde', '', 'texto', 'Solo se simulan órdenes creadas después de este instante; se fija al encenderlo por primera vez.');
+DELIMITER //
+-- Servicios numerados por punto: con código 0, el siguiente número de su punto (hoja del cliente)
+CREATE TRIGGER reparto_servicio_codigo_bi BEFORE INSERT ON reparto_servicio FOR EACH ROW
+BEGIN
+  IF NEW.codigo = 0 THEN
+    SET NEW.codigo = (SELECT COALESCE(MAX(s.codigo), 0) + 1 FROM reparto_servicio s WHERE s.punto_id = NEW.punto_id);
+  END IF;
+END//
+-- Contador de servicios del punto siempre al día (puntos_punto.contador_servicios)
+CREATE TRIGGER reparto_servicio_contador_ai AFTER INSERT ON reparto_servicio FOR EACH ROW
+BEGIN
+  UPDATE puntos_punto SET contador_servicios = contador_servicios + 1 WHERE id = NEW.punto_id;
+END//
+CREATE TRIGGER reparto_servicio_contador_ad AFTER DELETE ON reparto_servicio FOR EACH ROW
+BEGIN
+  UPDATE puntos_punto SET contador_servicios = IF(contador_servicios > 0, contador_servicios - 1, 0) WHERE id = OLD.punto_id;
+END//
+CREATE TRIGGER reparto_servicio_contador_au AFTER UPDATE ON reparto_servicio FOR EACH ROW
+BEGIN
+  IF NEW.punto_id <> OLD.punto_id THEN
+    UPDATE puntos_punto SET contador_servicios = IF(contador_servicios > 0, contador_servicios - 1, 0) WHERE id = OLD.punto_id;
+    UPDATE puntos_punto SET contador_servicios = contador_servicios + 1 WHERE id = NEW.punto_id;
+  END IF;
+END//
+DELIMITER ;
 """
 
 EXTRA["compras"] = """

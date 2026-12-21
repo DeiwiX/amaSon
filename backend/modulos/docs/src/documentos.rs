@@ -56,9 +56,18 @@ pub struct ResumenDocumento {
     pub recuperable_hasta: Option<DateTime<Utc>>,
     pub creado_en: DateTime<Utc>,
     pub creado_por: Option<u64>,
+    /// Propietario: renombra, mueve y borra el documento, además de quien gestiona la carpeta y
+    /// la administración (hoja del cliente, bloque 3). Al principio, quien lo creó.
+    pub propietario_id: Option<u64>,
+    /// Nombre visible del propietario.
+    pub propietario_nombre: Option<String>,
+    /// Login del propietario (lo enseña el SFTP en `ls -l`).
+    pub propietario_login: Option<String>,
     pub actualizado_en: Option<DateTime<Utc>>,
     /// Nivel de privilegio de quien consulta en la carpeta del documento (RF-149).
     pub nivel: Nivel,
+    /// Si quien consulta puede renombrar, mover y mandar a la papelera este documento.
+    pub puede_tocar: bool,
 }
 
 /// Versión de un documento.
@@ -131,6 +140,8 @@ pub struct CambiosDocumento<'a> {
     /// Sustituye todas las propiedades; `null` o `{}` las quita.
     pub propiedades: Option<&'a Value>,
     pub sensible: Option<bool>,
+    /// Nuevo propietario (solo quien gestiona la carpeta o la administración).
+    pub propietario_id: Option<u64>,
 }
 
 /// Filtros y página de la búsqueda de documentos (RF-103).
@@ -195,6 +206,10 @@ pub(crate) fn resumen(
 ) -> ResumenDocumento {
     ResumenDocumento {
         nivel: f.carpeta_id.map_or(Nivel::Oculto, |c| p.nivel(actor, c)),
+        puede_tocar: puede_tocar_ajeno(p, actor, f.carpeta_id, f.propietario_id),
+        propietario_id: f.propietario_id,
+        propietario_nombre: None,
+        propietario_login: None,
         id: f.id,
         departamento: p.codigo(f.departamento_id).map(str::to_string),
         propiedades: f
@@ -259,16 +274,38 @@ async fn documento_propio(
         .ok_or_else(no_encontrado)
 }
 
-/// Indica si el actor puede mandar a la papelera un documento: siempre el suyo; el de otra
-/// persona, solo con «gestionar» en la carpeta (o siendo administración).
-pub(crate) fn puede_borrar_de_otro(
+/// Indica si el actor puede renombrar, mover o mandar a la papelera un documento: el
+/// propietario, quien gestiona la carpeta y la administración. Con «escribir» se crean carpetas y
+/// se suben documentos, pero lo ajeno no se toca (hoja del cliente, 21 dic 2026; RF-149, RNF-05).
+/// Vale igual por SFTP, que llama a estos mismos casos de uso.
+pub(crate) fn puede_tocar_ajeno(
     p: &Permisos,
     actor: &Sujeto,
     carpeta_id: Option<u64>,
-    creado_por: Option<u64>,
+    propietario: Option<u64>,
 ) -> bool {
-    creado_por == Some(actor.usuario_id)
+    propietario == Some(actor.usuario_id)
+        || crate::privilegios::es_administracion(actor)
         || carpeta_id.is_some_and(|c| p.nivel(actor, c) >= Nivel::Gestionar)
+}
+
+/// Pone el nombre y el login del propietario a cada documento.
+pub(crate) async fn poner_propietarios(
+    conexion: &mut sqlx::MySqlConnection,
+    documentos: &mut [ResumenDocumento],
+) -> Resultado<()> {
+    let ids: Vec<u64> = documentos.iter().filter_map(|d| d.propietario_id).collect();
+    if ids.is_empty() {
+        return Ok(());
+    }
+    let nombres = ident::interfaz::nombres_de_usuarios(conexion, &ids).await?;
+    for d in documentos {
+        if let Some(t) = d.propietario_id.and_then(|id| nombres.get(&id)) {
+            d.propietario_nombre = Some(t.nombre.clone());
+            d.propietario_login = Some(t.correo.clone());
+        }
+    }
+    Ok(())
 }
 
 fn propiedades_en_texto(valor: Option<&Value>) -> Resultado<Option<String>> {
@@ -389,11 +426,13 @@ impl ServicioDocs {
         )
         .await?;
         let dias = dias_de_papelera(&mut conexion).await?;
+        let mut datos: Vec<ResumenDocumento> = filas
+            .into_iter()
+            .map(|f| resumen(&p, actor, f, dias))
+            .collect();
+        poner_propietarios(&mut conexion, &mut datos).await?;
         Ok(Pagina {
-            datos: filas
-                .into_iter()
-                .map(|f| resumen(&p, actor, f, dias))
-                .collect(),
+            datos,
             pagina: filtro.pagina,
             tam: filtro.tam,
             total,
@@ -427,17 +466,21 @@ impl ServicioDocs {
         let versiones = repo::versiones(&mut tx, id).await?;
         let vinculos = repo::vinculos(&mut tx, id).await?;
         let dias = dias_de_papelera(&mut tx).await?;
+        let ficha_departamento = fila.departamento_id;
+        let mut ficha = [resumen(&p, actor, fila, dias)];
+        poner_propietarios(&mut tx, &mut ficha).await?;
+        let [ficha] = ficha;
         auditoria::registrar(
             &mut tx,
             &Apunte::new(CODIGO, Accion::Consulta, ENTIDAD)
                 .con_usuario(actor.usuario_id)
                 .con_entidad_id(id)
-                .con_departamento(fila.departamento_id),
+                .con_departamento(ficha_departamento),
         )
         .await?;
         tx.commit().await?;
         Ok(Documento {
-            resumen: resumen(&p, actor, fila, dias),
+            resumen: ficha,
             versiones: versiones.into_iter().map(version).collect(),
             vinculos: vinculos.into_iter().map(vinculo).collect(),
         })
@@ -692,6 +735,7 @@ impl ServicioDocs {
             && cambios.carpeta_id.is_none()
             && cambios.propiedades.is_none()
             && cambios.sensible.is_none()
+            && cambios.propietario_id.is_none()
         {
             return Err(ErrorNucleo::validacion(
                 "nombre",
@@ -733,6 +777,58 @@ impl ServicioDocs {
                 "el documento está en la papelera: restáuralo antes".into(),
             ));
         }
+        // Renombrar o mover un documento ajeno: propietario, quien gestiona la carpeta o la
+        // administración (hoja del cliente, bloque 3). Vale igual por SFTP.
+        let mueve = cambios
+            .carpeta_id
+            .is_some_and(|c| Some(c) != actual.carpeta_id);
+        if (nombre != actual.nombre || mueve)
+            && !puede_tocar_ajeno(&p, actor, actual.carpeta_id, actual.propietario_id)
+        {
+            return Err(denegar(
+                tx,
+                actor,
+                Accion::Modificacion,
+                ENTIDAD,
+                Some(id),
+                json!({
+                    "cambio": if mueve { "mover" } else { "renombrar" },
+                    "motivo": "documento de otra persona",
+                }),
+                Nivel::Gestionar.como_permiso(),
+            )
+            .await);
+        }
+        // Cambiar el propietario: solo quien gestiona la carpeta o la administración, y a una
+        // cuenta activa.
+        let propietario = match cambios.propietario_id {
+            Some(nuevo) if Some(nuevo) != actual.propietario_id => {
+                let gestiona = crate::privilegios::es_administracion(actor)
+                    || actual
+                        .carpeta_id
+                        .is_some_and(|c| p.nivel(actor, c) >= Nivel::Gestionar);
+                if !gestiona {
+                    return Err(denegar(
+                        tx,
+                        actor,
+                        Accion::Modificacion,
+                        ENTIDAD,
+                        Some(id),
+                        json!({ "cambio": "propietario", "propietario_id": nuevo }),
+                        Nivel::Gestionar.como_permiso(),
+                    )
+                    .await);
+                }
+                if !ident::interfaz::usuario_activo(&mut tx, nuevo).await? {
+                    return Err(ErrorNucleo::validacion(
+                        "propietario_id",
+                        "la cuenta no existe o no está activa",
+                    ));
+                }
+                Some(nuevo)
+            }
+            _ => None,
+        };
         let (carpeta_id, departamento_id) = match cambios.carpeta_id {
             Some(destino_id) if Some(destino_id) != actual.carpeta_id => {
                 let destino = repo::carpeta_por_id(&mut tx, destino_id, true)
@@ -788,6 +884,9 @@ impl ServicioDocs {
             actor.usuario_id,
         )
         .await?;
+        if let Some(nuevo) = propietario {
+            repo::cambiar_propietario(&mut tx, id, nuevo, actor.usuario_id).await?;
+        }
         let como_json = |t: Option<&str>| t.and_then(|t| serde_json::from_str::<Value>(t).ok());
         auditoria::registrar(
             &mut tx,
@@ -797,6 +896,7 @@ impl ServicioDocs {
                 .con_departamento(departamento_id)
                 .con_antes(json!({
                     "nombre": actual.nombre,
+                    "propietario_id": actual.propietario_id,
                     "carpeta_id": actual.carpeta_id,
                     "departamento": p.codigo(actual.departamento_id),
                     "sensible": actual.sensible,
@@ -804,6 +904,7 @@ impl ServicioDocs {
                 }))
                 .con_despues(json!({
                     "nombre": nombre,
+                    "propietario_id": propietario.or(actual.propietario_id),
                     "carpeta_id": carpeta_id,
                     "departamento": p.codigo(departamento_id),
                     "sensible": sensible,
@@ -860,9 +961,10 @@ impl ServicioDocs {
             )
             .await);
         }
-        // Con «escribir» solo se borran los documentos propios; los de otros piden «gestionar»
-        // en la carpeta (hoja del cliente, 21 dic 2026; RF-149, RNF-05). Vale igual por SFTP.
-        if a_papelera && !puede_borrar_de_otro(&p, actor, actual.carpeta_id, actual.creado_por) {
+        // Con «escribir» solo se borran los documentos propios; los de otros piden ser el
+        // propietario, gestionar la carpeta o ser administración (hoja del cliente, 21 dic 2026;
+        // RF-149, RNF-05). Vale igual por SFTP.
+        if a_papelera && !puede_tocar_ajeno(&p, actor, actual.carpeta_id, actual.propietario_id) {
             return Err(denegar(
                 tx,
                 actor,
@@ -996,7 +1098,10 @@ impl ServicioDocs {
             return Ok(None);
         }
         let dias = dias_de_papelera(&mut conexion).await?;
-        Ok(Some(resumen(&p, actor, fila, dias)))
+        let mut uno = [resumen(&p, actor, fila, dias)];
+        poner_propietarios(&mut conexion, &mut uno).await?;
+        let [uno] = uno;
+        Ok(Some(uno))
     }
 
     /// Lo que hay en la papelera de las carpetas que el actor puede ver (nivel leer, RF-149).

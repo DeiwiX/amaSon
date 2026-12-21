@@ -557,6 +557,23 @@ pub(crate) async fn entregar(
     if !internos.is_empty() {
         repo::encolar_entrega(tx, enviado, &internos, momento, actor.usuario_id).await?;
     }
+    // Correo enviado con éxito (hoja del cliente, bloque 4): quién, desde qué buzón y a quién,
+    // sin asunto ni texto (PI-112). Lo de fuera vuelve a apuntarse al salir por SMTP.
+    let para: Vec<&str> = entregas.iter().map(|(_, d, _)| d.as_str()).collect();
+    auditoria::registrar(
+        tx,
+        &Apunte::new(CODIGO, Accion::Envio, "correo_mensaje")
+            .con_usuario(actor.usuario_id)
+            .con_entidad_id(enviado)
+            .con_despues(json!({
+                "canal": "aplicacion",
+                "de": envio.buzon.direccion,
+                "para": para,
+                "externos": externos.len(),
+                "adjuntos": envio.adjuntos.len(),
+            })),
+    )
+    .await?;
     Ok(enviado)
 }
 
@@ -645,7 +662,7 @@ async fn descartar_externo(
 ) -> Resultado<()> {
     auditoria::registrar(
         &mut tx,
-        &Apunte::new(CODIGO, Accion::Alta, "correo_mensaje")
+        &Apunte::new(CODIGO, Accion::Recepcion, "correo_mensaje")
             .con_despues(json!({ "origen": "entrada", "datos": datos }))
             .con_resultado(ResultadoAccion::Denegado),
     )
@@ -978,7 +995,18 @@ impl ServicioCorreo {
         }
         let traidos = adjuntos.map_or(0, |(a, _)| a.len());
         if !registrado {
-            drop(tx);
+            // Recibido con éxito: va a la cola de solicitudes (RF-98; hoja del cliente, bloque 4).
+            auditoria::registrar(
+                &mut tx,
+                &Apunte::new(CODIGO, Accion::Recepcion, "correo_mensaje").con_despues(json!({
+                    "canal": "exterior",
+                    "de": remitente,
+                    "para": para,
+                    "destino": "solicitud",
+                })),
+            )
+            .await?;
+            tx.commit().await?;
             let cuerpo = if traidos > 0 {
                 con_aviso(
                     &cuerpo,
@@ -1132,6 +1160,19 @@ impl ServicioCorreo {
                 repo::crear_adjunto(&mut tx, copia, documento).await?;
             }
         }
+        // Correo de fuera recibido con éxito (hoja del cliente, bloque 4), sin asunto ni texto.
+        auditoria::registrar(
+            &mut tx,
+            &Apunte::new(CODIGO, Accion::Recepcion, "correo_mensaje")
+                .con_entidad_id(copia)
+                .con_despues(json!({
+                    "canal": "exterior",
+                    "de": remitente,
+                    "para": buzon.direccion,
+                    "carpeta": carpeta.como_texto(),
+                })),
+        )
+        .await?;
         tx.commit().await?;
         Ok(if carpeta == Carpeta::Spam {
             Recepcion::Spam

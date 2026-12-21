@@ -40,5 +40,11 @@ cuenta y una furgoneta asignada en «Flota».
      o que ya tenga otra ruta.
 6. Si con las rutas en marcha llega un envío que alarga alguna, sale en «Envíos pendientes de ruta»:
    mételo en la ruta propuesta o déjalo para otro día (RN-25).
+7. **Foto de una entrega fallida.** En «Ver paradas», una parada fallida con foto del justificante
+   tiene el botón «Ver foto»: la foto se abre debajo de la tabla y se cierra con «Cerrar la foto».
+   Solo la abre quien tiene el permiso de ver las pruebas de entrega
+   (`reparto.pruebas_entrega_ver`: administración y el jefe de Logística, o quien lo reciba en el
+   panel); los demás ven «Con foto» y, si la piden, el servidor la deniega y lo apunta en la
+   auditoría. Cada vez que alguien la abre también queda apuntado.
 
 **Capturas.** Pendientes de hacer con datos ficticios.

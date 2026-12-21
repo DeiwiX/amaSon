@@ -17,7 +17,7 @@ Estado: **fase 1 en curso**. Hay cimientos (fase 0) y el módulo `ident` (identi
 sus tablas y sus casos de uso: inicio, renovación y cierre de sesión, bloqueo por intentos, alta,
 listado, modificación, baja, reactivación y eliminación definitiva de usuarios, asignación de
 roles con fecha de fin, creación de roles, concesión y retirada de permisos, contraseñas, permisos
-por rol y departamento (ADR-0011) y los permisos vigentes de quien ha entrado en `GET /ident/sesion`, consulta de la auditoría por departamento y parámetros del
+por rol y departamento (ADR-0011) y los permisos vigentes de quien ha entrado en `GET /ident/sesion`, consulta y exportación de la auditoría (solo administración, con filtro por `tipo` y `resultado=fallido`; P-11 cambiada el 21 dic 2026) y parámetros del
 sistema (`nucleo::parametros`), todo con auditoría. Una cuenta solo puede estar abierta en un equipo a la vez (RF-151): el
 segundo inicio de sesión responde 409 `sesion_en_uso` mientras la otra sesión se haya usado en los últimos
 `ident.sesion_minutos_inactividad` minutos (5 por defecto; las más viejas se cierran y se entra). La regla la enciende el
@@ -61,7 +61,11 @@ intentos fallidos; con la contraseña inicial sin cambiar no se entra) y se ve u
 nivel sin departamento, como «Clientes y empresas» (RF-150), salen en `/` junto a los departamentos. Cada operación
 pasa por los casos de uso de `docs`, así que los permisos, los sensibles y la auditoría son los
 mismos que en la API: subir un fichero con un nombre que ya existe crea una versión nueva, borrar
-manda a la papelera y `mkdir` directamente bajo un departamento crea una carpeta raíz suya (solo la administración). No hay
+manda a la papelera y `mkdir` directamente bajo un departamento crea una carpeta raíz suya (solo la administración).
+Con «escribir» no se renombra ni se borra lo ajeno (solo el propietario, quien gestiona la carpeta o la administración;
+el `uid` del fichero es el del propietario). Además de lo que apunta `docs`, el SFTP deja en la auditoría (módulo `sftp`)
+cada subida, descarga, carpeta nueva, renombrado y borrado con su ruta y su resultado, y la entrada y la salida con
+`canal: sftp` (hoja del cliente, 21 dic 2026). No hay
 FTP sin cifrar (la contraseña viajaría en claro). La clave de host se genera la primera vez en
 `AMASON_SFTP_CLAVE_HOST` (por defecto `datos/sftp_clave_host`, fuera del repositorio). Para
 probarlo: `sftp -P 2222 correo@amason.example@127.0.0.1` o FileZilla/WinSCP con protocolo SFTP.
@@ -115,8 +119,11 @@ crea su ficha de cliente y su cuenta `CLIENTE` ya vinculadas. Antes pasa el filt
 (RF-99, `modulos/correo/src/filtro.rs`): reglas que gestiona administración en
 `/api/v1/correo/reglas` y una puntuación **[PROVISIONAL]** con umbral en el parámetro
 `correo.umbral_spam`; el spam de un colaborador va a su carpeta de spam y el de un desconocido no
-abre solicitud. Los buzones de departamento (RF-93) los crea administración en
-`/api/v1/correo/buzones` y los usan los trabajadores del departamento con el parámetro `buzon`
+abre solicitud. El buzón personal se crea la primera vez que hace falta (RF-95) o, desde la hoja
+del cliente (21 dic 2026), lo crea administración (`correo.cuentas_gestionar`) al dar de alta la
+cuenta (`crear_buzon` en `POST /api/v1/ident/usuarios`) o después con
+`POST /api/v1/correo/buzones/personales`; un buzón vacío no impide eliminar la cuenta. Los buzones
+de departamento (RF-93) los crea administración en `/api/v1/correo/buzones` y los usan los trabajadores del departamento con el parámetro `buzon`
 (o `desde` al escribir). Los adjuntos se suben a un borrador
 (`POST /api/v1/correo/borradores/{id}/adjuntos`) y se guardan en la gestión documental
 (`correo_adjunto` → `docs_documento`); hasta 20 por correo y 25 MB en total
@@ -272,7 +279,9 @@ con turnos partidos (PI-41 a PI-47); logística lo consulta, lo modifica, lo act
 le vincula la cuenta del comercio; administración lo da de baja, lo reactiva o lo elimina (PI-98).
 El comercio ve su punto en `GET /api/v1/puntos/mi-punto` (P-14) y cualquiera puede consultar los
 puntos disponibles en la ruta pública `GET /api/v1/puntos/disponibles` (RF-63, **[PROPUESTA]**).
-Los paquetes del punto (RF-64) los lleva `envios` (ver más abajo). `puntos::interfaz` da a otros
+Los paquetes del punto (RF-64) los lleva `envios` (ver más abajo). La ficha trae los contadores del
+punto (servicios, entregados y recogidos), que son columnas de `puntos_punto` que solo escriben
+disparadores de `envios` y `reparto` (ADR-0027). `puntos::interfaz` da a otros
 módulos el punto por código, por id o por la cuenta del comercio. Se activa con
 `AMASON_MODULOS=ident,docs,terceros,puntos`.
 
@@ -491,8 +500,11 @@ fechas de revisión e ITV y, cuando faltan `flota.dias_aviso_mantenimiento` día
 una sola vez por fecha a quien tiene `flota.mantenimientos_gestionar` en Logística
 (`flota.revision_proxima`, `flota.itv_proxima`; decisión del Product Owner del 16 dic 2026). Los
 listados con un ámbito que no llega a Logística salen vacíos. `flota::interfaz` da a `reparto` el
-vehículo de un empleado y las furgonetas con repartidor de un día. Se activa con
-`AMASON_MODULOS=ident,docs,notif,terceros,rrhh,flota`.
+vehículo de un empleado y las furgonetas con repartidor de un día. Desde la hoja del cliente
+(21 dic 2026, ADR-0027) cada vehículo es de una base (`flota_base`, código único; la del vehículo
+tiene que existir y estar de alta) y puede cubrir una ruta fija (`flota_ruta_fija`, con sus puntos
+de entrega en `flota_ruta_fija_punto`), así que `flota` depende de `puntos`. Se activa con
+`AMASON_MODULOS=ident,docs,notif,terceros,rrhh,puntos,flota`.
 
 El módulo `reparto` (RF-37, RF-38, RF-44, RF-47, RF-49, RN-01, RN-15, PI-28, PI-29, PI-31, PI-49,
 PI-50; ADR-0023) lleva zonas y rutas en `/api/v1/reparto`. **Zonas** (`/zonas`): grupos de códigos
@@ -513,7 +525,13 @@ cambio sube la versión de la ruta y recalcula las horas pendientes. Una entrega
 **prueba de entrega** (RN-02, PI-53): quién recibe, su documento y su firma en PNG; la firma se
 guarda en la gestión documental (ADR-0020) y el documento **solo enmascarado** (`****678Z`) hasta
 acordar el cifrado **[PROVISIONAL · PI-112]**; sin firma, el intento queda como `sin_firma` con el
-motivo. **Escaneo de bultos** (RF-21, RF-25, RF-49): `GET /mi-ruta` (`reparto.mis_rutas_ver`) da
+motivo. Una **entrega fallida** puede llevar la foto del justificante (`justificante`, data URL de
+hasta 5 MB), que se guarda en la gestión documental con el intento; las paradas traen
+`justificante: true` y la foto se abre con `GET /paradas/{id}/justificante`, solo con
+`reparto.pruebas_entrega_ver` (a los demás, 403 apuntado en la auditoría; abrirla también se
+apunta). El aviso a Flota sale como correo del buzón de quien registra el intento, por el SMTP
+propio cuando está en marcha (`correo::ServicioCorreo::enviar_aviso_por_smtp`), sin la foto
+adjunta (hoja del cliente, 21 dic 2026). **Escaneo de bultos** (RF-21, RF-25, RF-49): `GET /mi-ruta` (`reparto.mis_rutas_ver`) da
 la ruta en curso, la de hoy o la próxima, con los bultos de cada parada y su estado deducido, y
 `POST /lecturas` (`reparto.mis_entregas_registrar`) apunta cada lectura del QR en
 `reparto_lectura`: cargar y vuelta al almacén solo quedan en la trazabilidad; entregar, recoger y

@@ -893,6 +893,7 @@ dependencies = [
  "ident",
  "notif",
  "nucleo",
+ "puntos",
  "rrhh",
  "serde_json",
  "sqlx",

@@ -48,6 +48,12 @@ pub enum Accion {
     Permiso,
     InicioSesion,
     FalloSesion,
+    /// Cierre de sesión, en la aplicación o por SFTP (hoja del cliente, bloque 4).
+    CierreSesion,
+    /// Correo enviado (hoja del cliente, bloque 4).
+    Envio,
+    /// Correo recibido (hoja del cliente, bloque 4).
+    Recepcion,
 }
 
 impl Accion {
@@ -63,6 +69,9 @@ impl Accion {
             Accion::Permiso => "permiso",
             Accion::InicioSesion => "inicio_sesion",
             Accion::FalloSesion => "fallo_sesion",
+            Accion::CierreSesion => "cierre_sesion",
+            Accion::Envio => "envio",
+            Accion::Recepcion => "recepcion",
         }
     }
 
@@ -79,6 +88,9 @@ impl Accion {
             Accion::Permiso,
             Accion::InicioSesion,
             Accion::FalloSesion,
+            Accion::CierreSesion,
+            Accion::Envio,
+            Accion::Recepcion,
         ]
         .into_iter()
         .find(|a| a.como_texto() == t)
@@ -112,6 +124,73 @@ impl ResultadoAccion {
         ]
         .into_iter()
         .find(|r| r.como_texto() == t)
+    }
+}
+
+/// Grupo de apuntes para el filtro «tipo» de la consulta (hoja del cliente, bloque 4): junta
+/// las acciones y módulos que una persona busca a la vez.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TipoApunte {
+    /// Inicios de sesión, cierres e intentos fallidos (aplicación y SFTP).
+    Sesion,
+    /// Correos enviados y recibidos, y los que no se dejaron enviar o se descartaron.
+    Correo,
+    /// Lo que se hace por SFTP: entrar (y los intentos fallidos), salir, subir, bajar,
+    /// renombrar, borrar y crear carpetas.
+    Ftp,
+    /// Gestión documental.
+    Documentos,
+    /// Altas, cambios, bajas y eliminaciones de datos.
+    Datos,
+    /// Concesión y retirada de roles, permisos y privilegios.
+    Permisos,
+    /// Consultas, accesos y descargas.
+    Consultas,
+}
+
+impl TipoApunte {
+    pub const TODOS: [TipoApunte; 7] = [
+        TipoApunte::Sesion,
+        TipoApunte::Correo,
+        TipoApunte::Ftp,
+        TipoApunte::Documentos,
+        TipoApunte::Datos,
+        TipoApunte::Permisos,
+        TipoApunte::Consultas,
+    ];
+
+    pub fn como_texto(self) -> &'static str {
+        match self {
+            TipoApunte::Sesion => "sesion",
+            TipoApunte::Correo => "correo",
+            TipoApunte::Ftp => "ftp",
+            TipoApunte::Documentos => "documentos",
+            TipoApunte::Datos => "datos",
+            TipoApunte::Permisos => "permisos",
+            TipoApunte::Consultas => "consultas",
+        }
+    }
+
+    pub fn desde_texto(t: &str) -> Option<Self> {
+        Self::TODOS.into_iter().find(|x| x.como_texto() == t)
+    }
+
+    /// Condición SQL sobre `nucleo_auditoria`; solo con literales fijos.
+    fn condicion(self) -> &'static str {
+        match self {
+            TipoApunte::Sesion => "accion IN ('inicio_sesion', 'fallo_sesion', 'cierre_sesion')",
+            TipoApunte::Correo => {
+                "(modulo = 'correo' AND (accion IN ('envio', 'recepcion') \
+                 OR entidad = 'correo_mensaje'))"
+            }
+            TipoApunte::Ftp => {
+                "(modulo = 'sftp' OR JSON_VALUE(valores_despues, '$.canal') = 'sftp')"
+            }
+            TipoApunte::Documentos => "modulo = 'docs'",
+            TipoApunte::Datos => "accion IN ('alta', 'modificacion', 'baja', 'eliminacion')",
+            TipoApunte::Permisos => "accion = 'permiso'",
+            TipoApunte::Consultas => "accion IN ('acceso', 'consulta', 'descarga')",
+        }
     }
 }
 
@@ -254,6 +333,10 @@ pub struct FiltroAuditoria<'a> {
     pub entidad_id: Option<&'a str>,
     pub departamento_id: Option<u64>,
     pub resultado: Option<ResultadoAccion>,
+    /// Grupo de apuntes (hoja del cliente, bloque 4).
+    pub tipo: Option<TipoApunte>,
+    /// Solo lo que no salió bien: `denegado` o `error`.
+    pub fallidos: bool,
     /// Si se indica, solo se devuelven los apuntes que caen dentro del límite.
     pub limite: Option<Limite<'a>>,
     /// Filas que se devuelven como máximo.
@@ -320,6 +403,12 @@ fn filtrar<'a>(consulta: &mut QueryBuilder<MySql>, filtro: &FiltroAuditoria<'a>)
         consulta
             .push(" AND resultado = ")
             .push_bind(resultado.como_texto());
+    }
+    if let Some(tipo) = filtro.tipo {
+        consulta.push(" AND ").push(tipo.condicion());
+    }
+    if filtro.fallidos {
+        consulta.push(" AND resultado <> 'ok'");
     }
     if let Some(limite) = filtro.limite {
         consulta.push(" AND (1 = 0");

@@ -16,6 +16,26 @@ export const TEXTOS_FLOTA = conContenidos({
   'flota.pestana_mantenimiento': 'Mantenimiento',
   'flota.pestana_asignaciones': 'Asignaciones',
   'flota.pestana_talleres': 'Talleres',
+  'flota.pestana_bases': 'Bases',
+  'flota.pestana_rutas': 'Rutas fijas',
+  'flota.pestana_servicios': 'Servicios',
+  'flota.nueva_base': 'Nueva base',
+  'flota.nueva_ruta': 'Nueva ruta fija',
+  'flota.nuevo_servicio': 'Nuevo servicio',
+  'flota.vacio_bases': 'No hay bases con ese filtro.',
+  'flota.vacio_rutas': 'No hay rutas fijas con esos filtros.',
+  'flota.vacio_servicios': 'No hay servicios con esos filtros.',
+  'flota.bases_ayuda':
+    'Cada vehículo sale de una base. El código (de 2 a 10 letras o cifras, por ejemplo MLG) no cambia una vez creada. ' +
+    'Para dar de baja una base no puede tener vehículos ni rutas fijas de alta; para eliminarla, no puede tener ninguno.',
+  'flota.rutas_ayuda':
+    'Una ruta fija es el recorrido habitual por varios puntos de entrega, en orden. Un punto puede estar en varias rutas. ' +
+    'El vehículo que la hace tiene que salir de la misma base. No es el viaje de un día: ese se planifica en «Rutas».',
+  'flota.servicios_ayuda':
+    'Cada punto numera sus servicios desde 1: el 1 del punto A y el 1 del punto B son distintos. Si dejas el número vacío se usa el ' +
+    'siguiente libre. Al iniciar una ruta del día se apunta solo un servicio de entrega en cada punto por el que pasa.',
+  'flota.ruta_vehiculo_ayuda': 'Solo salen las rutas fijas de alta de la base elegida.',
+  'flota.puntos_ruta_ayuda': 'Añade los puntos en el orden en que se recorren. Puedes subirlos, bajarlos o quitarlos.',
   'flota.nuevo_vehiculo': 'Nuevo vehículo',
   'flota.nuevo_taller': 'Nuevo taller',
   'flota.registrar_entrada': 'Registrar una entrada en el taller',
@@ -26,8 +46,8 @@ export const TEXTOS_FLOTA = conContenidos({
   'flota.vacio_talleres': 'No hay talleres dados de alta.',
   'flota.capacidad_ayuda': 'Si dejas la carga vacía se usa la capacidad por defecto (500 kg).',
   'flota.tipo_base_ayuda':
-    'El tipo y la base numeran los servicios de reparto: cada ruta que sale de una base con un tipo de vehículo recibe ' +
-    'el número siguiente, por ejemplo MLG-F-000001 (furgoneta) o MLG-M-000001 (monovolumen). Sin base, se usa MLG (Málaga).',
+    'El tipo solo puede ser furgoneta o monovolumen. La base es de dónde sale el vehículo y numera sus viajes del día: ' +
+    'MLG-F-000001 (furgoneta) o MLG-M-000001 (monovolumen). Sin base, se usa MLG (Málaga).',
   'flota.entrada_ayuda':
     'Sin fecha de salida, el vehículo pasa a «en el taller» y no se puede asignar. Al apuntar la salida vuelve a estar disponible. ' +
     'Las fechas de la próxima revisión e ITV se guardan en el vehículo.',
@@ -136,7 +156,8 @@ export const NOMBRES_CAMPO: Record<string, string> = {
   proxima_itv: 'Próxima ITV', situacion: 'Situación', nombre: 'Nombre', documento_fiscal: 'NIF', telefono: 'Teléfono', email: 'Correo',
   vehiculo_id: 'Vehículo', tipo: 'Tipo', entrada: 'Entrada', salida: 'Salida', coste_cent: 'Coste', moneda: 'Moneda',
   descripcion: 'Descripción', empleado_id: 'Repartidor', desde: 'Desde', hasta: 'Hasta', motivo: 'Motivo', fichero: 'Fichero',
-  cambios: 'Cambios',
+  cambios: 'Cambios', codigo: 'Código', base: 'Base', ruta_fija_id: 'Ruta fija', puntos: 'Puntos', direccion: 'Dirección',
+  punto_id: 'Punto', ruta_id: 'Ruta del día', fecha: 'Fecha', observaciones: 'Observaciones', referencia: 'Referencia', datos: 'Datos',
 };
 
 /** Mensaje de error para la pantalla y el campo que lo causa (si el servidor lo nombra). */

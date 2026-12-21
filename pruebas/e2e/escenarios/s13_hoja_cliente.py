@@ -81,8 +81,11 @@ def servicios_numerados(c: Contexto):
 @escenario("HOJ-03", "La ficha del punto trae servicios, entregados y recogidos", seccion=SECCION,
            modulos=["puntos", "envios"], requisitos=["RF-64", "RF-58"], depende=["PUN-01"])
 def contadores_punto(c: Contexto):
-    """Administración y el propio comercio ven los tres contadores en la ficha del punto; son números
-    enteros y nunca hay más recogidos que entregados ni más entregados que servicios."""
+    """Administración y el propio comercio ven los tres contadores en la ficha del punto y son números
+    enteros. Desde el bloque 1 de la hoja (21 dic) son columnas del punto que mantienen disparadores:
+    servicios = pasos de un vehículo por el punto, entregados = pedidos llegados al punto y recogidos =
+    pedidos recogidos en él (por el cliente o por Logística en su origen), así que no tienen por qué
+    ir uno dentro de otro."""
     p = c.compartido["punto"]
     for quien, ruta in (("ADMIN", f"/puntos/puntos/{p['id']}"), ("COMERCIO", "/puntos/mi-punto")):
         with c.paso(f"{quien}: contadores en la ficha"):
@@ -91,8 +94,6 @@ def contadores_punto(c: Contexto):
             c.comprobar(isinstance(k, dict), f"la ficha no trae «contadores»: {r.texto[:200]}")
             for campo in ("servicios", "entregados", "recogidos"):
                 c.comprobar(isinstance(k.get(campo), int) and k[campo] >= 0, f"contador {campo} no válido: {k}")
-            c.comprobar(k["recogidos"] <= k["entregados"] <= k["servicios"],
-                        f"contadores incoherentes: {k}")
 
 
 @escenario("HOJ-04", "Con «escribir» solo se borran los documentos propios", seccion=SECCION, escritura=True,

@@ -31,12 +31,14 @@
 
 pub mod asignaciones;
 pub mod avisos;
+pub mod bases;
 pub mod catalogo;
 pub mod dominio;
 pub mod interfaz;
 pub mod mantenimientos;
 pub mod mi_vehiculo;
 pub mod repositorio;
+pub mod rutas_fijas;
 pub mod servicio;
 pub mod talleres;
 pub mod vehiculos;
@@ -73,7 +75,7 @@ impl Modulo for ModuloFlota {
             codigo: CODIGO,
             nombre: "Flota",
             version: Version::new(0, 1, 0),
-            dependencias: ["ident", "docs", "terceros", "rrhh", "notif"]
+            dependencias: ["ident", "docs", "terceros", "rrhh", "notif", "puntos"]
                 .into_iter()
                 .map(|modulo| Dependencia {
                     modulo,
@@ -131,11 +133,19 @@ mod pruebas {
             .expect("dependencia");
         registro.registrar(notif::ModuloNotif).expect("dependencia");
         registro.registrar(rrhh::ModuloRrhh).expect("dependencia");
+        registro
+            .registrar(puntos::ModuloPuntos)
+            .expect("dependencia");
         registro.registrar(ModuloFlota).expect("código válido");
         let activos = registro
-            .resolver(&["ident", "docs", "terceros", "notif", "rrhh", CODIGO].map(str::to_string))
+            .resolver(
+                &[
+                    "ident", "docs", "terceros", "notif", "rrhh", "puntos", CODIGO,
+                ]
+                .map(str::to_string),
+            )
             .expect("dependencias y permisos bien formados");
-        assert_eq!(activos.len(), 6);
+        assert_eq!(activos.len(), 7);
         let declarados: Vec<&str> = ModuloFlota
             .descriptor()
             .permisos

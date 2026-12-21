@@ -84,6 +84,7 @@ async fn migra_y_siembra_permisos_y_concesiones() {
         "reparto_posicion",
         "reparto_prueba_entrega",
         "reparto_ruta",
+        "reparto_servicio",
         "reparto_zona",
     ]
     .iter()
