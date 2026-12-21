@@ -139,10 +139,17 @@ Entorno: MariaDB 10.11 local (en CI se usa `mariadb:lts`), Rust estable, Node 22
 | QA-50 | Baja | **Corregido:** `asunto` y `direccion` solo recortan espacios; un salto de línea o cualquier carácter de control se rechaza también en los extremos (422 con su campo). Era: Correo: `dominio::asunto` y `dominio::direccion` aplican `trim()` antes de validar. Un CRLF al principio o al final de la cabecera se recorta y se admite. El catálogo exige un error de dominio y un 422 con el campo por HTTP. | RF-95, T-CORREO-A04 | `rf95_rechaza_crlf_en_los_extremos_de_una_cabecera` (`correo/src/dominio.rs`) y `rf95_la_api_rechaza_crlf_en_los_extremos_de_las_cabeceras` (`correo_casos_real.rs`) |
 | QA-51 | Media | **Corregido:** al ir a la papelera la copia guarda su carpeta en `carpeta_anterior` (migración nueva, [PROPUESTA]) y al restaurarla vuelve a ella si le corresponde por su sentido; lo que ya estaba en la papelera se restaura como antes. Era: Correo: al restaurar un mensaje archivado o enviado a spam, la aplicación lo devuelve a entrada si era entrante y a enviados si era saliente. `ServicioCorreo::mover` decide por el tipo de mensaje y el catálogo pide la carpeta que ocupaba antes de ir a papelera. | RF-93, RNF-08 | `T-CORREO-B03` · `rnf08_restaura_un_correo_a_su_carpeta_original` (`correo/tests/casos_real.rs`) |
 | QA-52 | Media | **Corregido:** si el remitente no es colaborador y su dirección es la de una cuenta de cliente del portal, el correo se descarta con un apunte en la auditoría (`cliente_del_portal`) y no abre solicitud. Era: Correo: un remitente con cuenta de cliente del portal entra por la rama de remitentes sin validar y crea una solicitud. La recepción consulta si la dirección es de un trabajador o colaborador validado y no distingue la cuenta del portal en esa rama. | RN-21 | `T-CORREO-C05` · `rn21_el_correo_de_un_cliente_del_portal_no_abre_solicitud` (`correo/tests/casos_real.rs`) |
+| QA-54 | Baja | Docs: la validación admite nombres reservados de Windows como `CON`, `LPT1` y `con.txt` tanto para carpetas como para documentos. El nombre visible puede fallar al guardarse en un equipo Windows. | RF-102 | `T-DOCS-A01` · `rf102_rechaza_nombres_reservados_de_windows` (`docs/src/dominio.rs`) |
+| QA-55 | Media | Docs: al vincular un documento a un cliente inexistente, la API devuelve 201. La entidad y el identificador no nulo se validan, pero falta comprobar la existencia del registro por la interfaz del módulo propietario. El catálogo pide 422 en `entidad_id`. | RF-102 | `T-DOCS-D04` · `rf102_un_vinculo_a_un_cliente_inexistente_da_422` (`docs_casos_real.rs`) |
+| QA-56 | Baja | Docs: `dominio::nombre` recorta los extremos antes de validar. Por eso admite tabuladores y saltos de línea al principio o al final de nombres de carpeta y documento, aunque el catálogo exige rechazarlos. | RF-102 | `T-DOCS-A01` · `rf102_rechaza_controles_en_los_extremos_del_nombre` (`docs/src/dominio.rs`) |
 
 **Cómo reproducirlos:**
 - **Backend:** con `AMASON_BD_URL_PRUEBAS` definida, desde `backend/`, ejecuta
   `cargo test -p api --test qa_defectos_real -- --ignored`.
+- **QA-54 y QA-56:** desde `backend/`, ejecuta
+  `cargo test -p docs --lib rf102_rechaza -- --ignored`.
+- **QA-55:** con `AMASON_BD_URL_PRUEBAS` definida, desde `backend/`, ejecuta
+  `cargo test -p api --test docs_casos_real -- --ignored`.
 - **QA-09** (corregido): `npx ng test --watch=false` desde `frontend/`.
 - **QA-38** (sin base de datos): desde `backend/`,
   `cargo test -p reparto --lib rn02_una_firma_png_truncada_no_vale -- --ignored`.
@@ -184,6 +191,14 @@ como regresión.
 - **El administrador recibe 409 al dar altas hasta cambiar su contraseña inicial.** Es lo
   esperado (PI-69), pero el mensaje «conflicto: antes de continuar…» se ve sin contexto en una
   herramienta o script.
+- **El catálogo de docs es anterior a RF-149 y a PI-96.** Sin privilegio en una rama, la API
+  responde 404 (la rama no existe para quien no la ve) y, al subir o crear una subcarpeta en ella,
+  422 en el campo de la carpeta, no 403. El jefe también necesita un privilegio en una rama ajena
+  (P-16 sustituida el 17 dic 2026), y se admite cualquier formato de fichero (PI-96). Las pruebas
+  siguen las reglas vigentes (T-DOCS-D06, T-DOCS-E01 a T-DOCS-E04).
+- **Los archivos de RR. HH. no salen en la API de docs.** Los contratos y nóminas se guardan sin
+  carpeta y se consultan desde la ficha del empleado, como los adjuntos del correo (T-DOCS-C02,
+  T-DOCS-E05).
 
 ## 6. Rendimiento (RNF-03, RNF-04)
 
