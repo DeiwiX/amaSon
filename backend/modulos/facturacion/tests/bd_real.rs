@@ -53,6 +53,7 @@ async fn migra_y_siembra_permisos_y_concesiones() {
         "notif",
         "terceros",
         "puntos",
+        "notif",
         "catalogo",
         "almacen",
         "pedidos",

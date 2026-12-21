@@ -82,7 +82,7 @@ Guía práctica en [`frontend/README.md`](frontend/README.md) y conexión con el
 - **Contrato:** el único contrato real es `backend/openapi/openapi.json`. Lo que el servidor todavía no tiene va en `frontend/docs/api/openapi.yaml`, marcado como **[PROPUESTA]**, y se adapta cuando el backend lo implementa.
 - **Permisos:** `core/auth/matriz-permisos.ts` se genera con `npm run permisos` desde `docs/requisitos/permisos/matriz-permisos.csv`; no se edita a mano. La interfaz solo oculta: quien protege es el servidor (RNF-05).
 - **Simulado:** el backend simulado (`core/mock/`) solo entra en desarrollo y en la demo (`start:demo`, `build:demo-local`), nunca en la compilación de producción ni en `servidor`.
-- **Textos e imágenes (RF-139, RN-27, ADR-0012):** ningún texto ni imagen visible se escribe en el código; se usan claves `pantalla.elemento` que se guardan en la base de datos. Hasta que el backend sirva `/contenidos`, lo nuevo se marca **[PROVISIONAL]**.
+- **Textos e imágenes (RF-139, RN-27, ADR-0012):** ningún texto ni imagen visible se escribe en el código; se usan claves `pantalla.elemento` que se guardan en la base de datos. Los textos vigentes se cargan de `/contenidos` al arrancar. Para añadir un texto, pon la clave en su `*.textos.ts` con el respaldo en castellano y siembra la misma clave en una migración de `nucleo`.
 - **Manual (RNF-10):** cada funcionalidad entregada actualiza su ficha en `docs/manual/`, con capturas hechas con datos ficticios.
 - **Antes de abrir una PR que toque `frontend/`:** `npm test` y `npm run build`.
 

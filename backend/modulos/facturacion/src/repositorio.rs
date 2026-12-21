@@ -2,8 +2,8 @@
 //! parámetros. No comprueba permisos: eso lo hacen los casos de uso.
 
 use chrono::{DateTime, NaiveDate, Utc};
-use nucleo::Resultado;
 use nucleo::orden::{CampoOrden, Orden};
+use nucleo::{ErrorNucleo, Resultado};
 use sqlx::{MySqlConnection, QueryBuilder};
 
 pub(crate) const ORDEN_RECLAMACIONES: &[CampoOrden] = &[
@@ -274,13 +274,15 @@ pub async fn facturas_de_cobro(
     pago_id: u64,
 ) -> Resultado<Vec<u64>> {
     let filas: Vec<(u64,)> = sqlx::query_as(
-        "SELECT DISTINCT factura_id FROM facturacion_pago_aplicacion WHERE pago_id = ? \
-         ORDER BY factura_id",
+        "SELECT factura_id FROM facturacion_pago_aplicacion \
+         WHERE pago_id = ? AND factura_id IS NOT NULL ORDER BY factura_id FOR UPDATE",
     )
     .bind(pago_id)
     .fetch_all(conexion)
     .await?;
-    Ok(filas.into_iter().map(|f| f.0).collect())
+    let mut ids: Vec<_> = filas.into_iter().map(|f| f.0).collect();
+    ids.dedup();
+    Ok(ids)
 }
 
 /// Rectificativa de una factura, si la tiene.
@@ -772,6 +774,7 @@ pub async fn albaran_tiene_lineas_facturadas(
 pub struct FilaPago {
     pub id: u64,
     pub cliente_id: Option<u64>,
+    pub pedido_id: Option<u64>,
     pub tipo: String,
     pub momento: DateTime<Utc>,
     pub importe_cent: i64,
@@ -785,7 +788,7 @@ pub struct FilaPago {
     pub registrado_por: Option<u64>,
 }
 
-const SELECT_PAGO: &str = "SELECT id, cliente_id, CAST(tipo AS CHAR) AS tipo, momento, \
+const SELECT_PAGO: &str = "SELECT id, cliente_id, pedido_id, CAST(tipo AS CHAR) AS tipo, momento, \
      importe_cent, moneda, CAST(modalidad AS CHAR) AS modalidad, CAST(estado AS CHAR) AS estado, \
      referencia_redsys, pago_original_id, reclamacion_id, autorizado_por, registrado_por \
      FROM facturacion_pago";
@@ -794,6 +797,7 @@ const SELECT_PAGO: &str = "SELECT id, cliente_id, CAST(tipo AS CHAR) AS tipo, mo
 #[derive(Debug, Clone)]
 pub struct DatosPago<'a> {
     pub cliente_id: Option<u64>,
+    pub pedido_id: Option<u64>,
     /// `cobro` o `reembolso`.
     pub tipo: &'a str,
     pub importe_cent: i64,
@@ -810,11 +814,14 @@ pub struct DatosPago<'a> {
 pub async fn crear_pago(conexion: &mut MySqlConnection, d: &DatosPago<'_>) -> Resultado<u64> {
     let r = sqlx::query(
         "INSERT INTO facturacion_pago \
-         (cliente_id, tipo, momento, importe_cent, moneda, modalidad, estado, referencia_redsys, \
-          pago_original_id, reclamacion_id, autorizado_por, registrado_por, creado_en, creado_por) \
-         VALUES (?, ?, UTC_TIMESTAMP(3), ?, ?, ?, 'confirmado', ?, ?, ?, ?, ?, UTC_TIMESTAMP(3), ?)",
+         (cliente_id, pedido_id, tipo, momento, importe_cent, moneda, modalidad, estado, \
+          referencia_redsys, pago_original_id, reclamacion_id, autorizado_por, registrado_por, \
+          creado_en, creado_por) \
+         VALUES (?, ?, ?, UTC_TIMESTAMP(3), ?, ?, ?, 'confirmado', ?, ?, ?, ?, ?, \
+                 UTC_TIMESTAMP(3), ?)",
     )
     .bind(d.cliente_id)
+    .bind(d.pedido_id)
     .bind(d.tipo)
     .bind(d.importe_cent)
     .bind(d.moneda)
@@ -826,8 +833,79 @@ pub async fn crear_pago(conexion: &mut MySqlConnection, d: &DatosPago<'_>) -> Re
     .bind(d.registrado_por)
     .bind(d.registrado_por)
     .execute(conexion)
-    .await?;
+    .await;
+    let r = match r {
+        Err(sqlx::Error::Database(e))
+            if d.pedido_id.is_some()
+                && e.is_unique_violation()
+                && e.message().contains("uk_facturacion_pago_pedido_id") =>
+        {
+            return Err(ErrorNucleo::Conflicto("el pedido ya está cobrado".into()));
+        }
+        otro => otro?,
+    };
     Ok(r.last_insert_id())
+}
+
+/// Busca un cobro a cuenta. El índice único también protege al insertar desde una instantánea
+/// anterior a otro cobro del mismo pedido.
+pub async fn cobro_a_cuenta_de_pedido(
+    conexion: &mut MySqlConnection,
+    pedido_id: u64,
+) -> Resultado<Option<u64>> {
+    Ok(
+        sqlx::query_scalar("SELECT id FROM facturacion_pago WHERE pedido_id = ?")
+            .bind(pedido_id)
+            .fetch_optional(conexion)
+            .await?,
+    )
+}
+
+/// Bloquea los cobros a cuenta de los pedidos cuyos albaranes se han ligado a esta factura.
+pub async fn cobros_a_cuenta_de_albaranes(
+    conexion: &mut MySqlConnection,
+    factura_id: u64,
+    cliente_id: u64,
+    moneda: &str,
+) -> Resultado<Vec<(u64, i64)>> {
+    Ok(sqlx::query_as(
+        "SELECT id, importe_cent FROM facturacion_pago \
+         WHERE cliente_id = ? AND moneda = ? AND tipo = 'cobro' AND estado = 'confirmado' \
+           AND pedido_id IN (SELECT pedido_id FROM facturacion_albaran WHERE factura_id = ?) \
+         ORDER BY id FOR UPDATE",
+    )
+    .bind(cliente_id)
+    .bind(moneda)
+    .bind(factura_id)
+    .fetch_all(conexion)
+    .await?)
+}
+
+/// Total que ya se ha aplicado o devuelto. Las lecturas actuales ven los cambios confirmados
+/// antes de adquirir el bloqueo del cobro.
+pub async fn consumido_de_cobro_a_cuenta(
+    conexion: &mut MySqlConnection,
+    pago_id: u64,
+) -> Resultado<i64> {
+    let aplicado: Vec<i64> = sqlx::query_scalar(
+        "SELECT importe_cent FROM facturacion_pago_aplicacion WHERE pago_id = ? FOR UPDATE",
+    )
+    .bind(pago_id)
+    .fetch_all(&mut *conexion)
+    .await?;
+    let reembolsado = reembolsado_de(conexion, pago_id).await?;
+    // Los reembolsos imputados a una factura revierten parte de lo ya aplicado.
+    let devuelto_de_facturas: Vec<i64> = sqlx::query_scalar(
+        "SELECT a.importe_cent FROM facturacion_pago_aplicacion a \
+         JOIN facturacion_pago d ON d.id = a.pago_id \
+         WHERE d.pago_original_id = ? AND d.tipo = 'reembolso' AND d.estado = 'confirmado' \
+         FOR UPDATE",
+    )
+    .bind(pago_id)
+    .fetch_all(conexion)
+    .await?;
+    Ok(aplicado.into_iter().sum::<i64>() + reembolsado
+        - devuelto_de_facturas.into_iter().sum::<i64>())
 }
 
 /// Aplica (parte de) un pago a una factura.
@@ -866,16 +944,16 @@ pub async fn pago_por_id(
         .await?)
 }
 
-/// Lo ya reembolsado de un cobro.
+/// Lo ya reembolsado de un cobro, consultado bajo el bloqueo del cobro original.
 pub async fn reembolsado_de(conexion: &mut MySqlConnection, pago_id: u64) -> Resultado<i64> {
-    let (total,): (i64,) = sqlx::query_as(
-        "SELECT CAST(COALESCE(SUM(importe_cent), 0) AS SIGNED) FROM facturacion_pago \
-         WHERE pago_original_id = ? AND tipo = 'reembolso' AND estado = 'confirmado'",
+    let importes: Vec<i64> = sqlx::query_scalar(
+        "SELECT importe_cent FROM facturacion_pago \
+         WHERE pago_original_id = ? AND tipo = 'reembolso' AND estado = 'confirmado' FOR UPDATE",
     )
     .bind(pago_id)
-    .fetch_one(conexion)
+    .fetch_all(conexion)
     .await?;
-    Ok(total)
+    Ok(importes.into_iter().sum())
 }
 
 /// Pagos aplicados a una factura y los reembolsos de esos cobros.
@@ -883,17 +961,26 @@ pub async fn pagos_de_factura(
     conexion: &mut MySqlConnection,
     factura_id: u64,
 ) -> Resultado<Vec<FilaPago>> {
-    let mut consulta = QueryBuilder::new(SELECT_PAGO);
-    consulta
-        .push(" WHERE id IN (SELECT pago_id FROM facturacion_pago_aplicacion WHERE factura_id = ")
-        .push_bind(factura_id)
-        .push(") OR (tipo = 'reembolso' AND pago_original_id IN (SELECT pago_id FROM facturacion_pago_aplicacion WHERE factura_id = ")
-        .push_bind(factura_id)
-        .push(")) ORDER BY momento, id");
-    Ok(consulta
-        .build_query_as::<FilaPago>()
-        .fetch_all(conexion)
-        .await?)
+    Ok(sqlx::query_as(
+        "SELECT p.id, p.cliente_id, p.pedido_id, CAST(p.tipo AS CHAR) AS tipo, p.momento, \
+         CAST(COALESCE(a.importe_cent, p.importe_cent) AS SIGNED) AS importe_cent, p.moneda, \
+         CAST(p.modalidad AS CHAR) AS modalidad, CAST(p.estado AS CHAR) AS estado, \
+         p.referencia_redsys, p.pago_original_id, p.reclamacion_id, p.autorizado_por, \
+         p.registrado_por \
+         FROM facturacion_pago p \
+         LEFT JOIN (SELECT pago_id, SUM(importe_cent) AS importe_cent \
+                    FROM facturacion_pago_aplicacion \
+                    WHERE factura_id = ? GROUP BY pago_id) a ON a.pago_id = p.id \
+         WHERE a.pago_id IS NOT NULL OR (p.tipo = 'reembolso' AND p.pago_original_id IN ( \
+             SELECT o.id FROM facturacion_pago_aplicacion pa \
+             JOIN facturacion_pago o ON o.id = pa.pago_id \
+             WHERE pa.factura_id = ? AND o.pedido_id IS NULL \
+         )) ORDER BY p.momento, p.id",
+    )
+    .bind(factura_id)
+    .bind(factura_id)
+    .fetch_all(conexion)
+    .await?)
 }
 
 /// Filtro del listado de pagos.

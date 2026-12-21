@@ -1,9 +1,12 @@
 //! Rutas HTTP de `marketplace` (propuesta, ADR-0010) **[PROPUESTA · RL2]**: escaparate público y
 //! compras del cliente (RF-142, RF-143, RF-144; HU-18).
 //!
+//! El escaparate se consulta sin sesión y solo desde la red local (RNF-18, ADR-0016,
+//! decisión del Product Owner del 18 dic 2026).
+//!
 //! Las reglas (qué se ve, quién compra, qué se crea al confirmar) están en
-//! [`marketplace::escaparate`] y [`marketplace::compras`]; aquí solo se valida el formato y se
-//! traduce el resultado.
+//! [`marketplace::escaparate`] y [`marketplace::compras`]. La capa HTTP aplica el filtro de red,
+//! valida el formato y traduce el resultado.
 
 use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, Path, State};
@@ -29,6 +32,7 @@ use crate::error::ErrorApi;
 use crate::estado::EstadoApp;
 use crate::ident::{Consulta, Cuerpo, SesionActual};
 use crate::limite::{LimitesPeticiones, limitar};
+use crate::red_local::solo_red_local;
 
 /// Tamaño máximo del cuerpo de un aviso de Logística. Un aviso es un JSON pequeño; sin este
 /// tope, cualquiera podría mandar cuerpos de 10 MiB y hacer que el servidor calcule su firma.
@@ -45,7 +49,8 @@ use crate::terceros::DireccionApi;
 pub fn rutas(limites: &LimitesPeticiones) -> Router<EstadoApp> {
     let lecturas = middleware::from_fn_with_state(limites.marketplace.clone(), limitar);
     let compras = middleware::from_fn_with_state(limites.marketplace_compras.clone(), limitar);
-    Router::new()
+    // El escaparate público solo responde en la red local (QA-16, RNF-18, ADR-0016).
+    let escaparate = Router::new()
         .route(
             "/escaparate",
             get(listar_escaparate.layer(lecturas.clone())),
@@ -54,6 +59,9 @@ pub fn rutas(limites: &LimitesPeticiones) -> Router<EstadoApp> {
             "/escaparate/{articulo_id}",
             get(consultar_articulo.layer(lecturas.clone())),
         )
+        .route_layer(middleware::from_fn(solo_red_local));
+    Router::new()
+        .merge(escaparate)
         .route("/compras", post(comprar.layer(compras.clone())))
         .route(
             "/mis-compras",
@@ -230,9 +238,9 @@ pub struct CompraConfirmadaApi {
     pub pedido_codigo: String,
     #[schema(example = "ENV-2026-000123")]
     pub orden_codigo: String,
-    /// Factura emitida al pagar, directa y vinculada al pedido (PI-66).
-    #[schema(example = "A2026-000123")]
-    pub factura_codigo: String,
+    /// Código de la factura inmediata. Es null si el cobro queda a cuenta (PI-66).
+    #[schema(example = "A2026-000123", required = true)]
+    pub factura_codigo: Option<String>,
     /// Total con impuestos.
     pub total: ImporteApi,
     /// Fecha de entrega comprometida (AAAA-MM-DD) [PROVISIONAL · PI-120].
@@ -336,8 +344,8 @@ fn pagina_escaparate(p: Pagina<ArticuloEscaparate>) -> PaginaEscaparate {
     params(ConsultaEscaparate),
     responses(
         (status = 200, description = "Página del escaparate", body = PaginaEscaparate),
-        (status = 400, description = "Parámetros con formato no válido", body = crate::error::Problema),
-        (status = 422, description = "Página, tamaño o búsqueda fuera de rango u orden no válido", body = crate::error::Problema),
+        (status = 403, description = "Acceso desde fuera de la red local", body = crate::error::Problema),
+        (status = 422, description = "Formato de consulta no válido. Página, tamaño o búsqueda fuera de rango u orden no válido", body = crate::error::Problema),
         (status = 429, description = "Demasiadas peticiones desde la misma IP (**[PROVISIONAL]** por defecto, 60 lecturas del Marketplace por minuto); `Retry-After` dice cuántos segundos esperar", body = crate::error::Problema,
             headers(("Retry-After" = u64, description = "Segundos que hay que esperar antes de reintentar")))
     )
@@ -365,6 +373,7 @@ pub async fn listar_escaparate(
     params(("articulo_id" = String, Path, description = "Identificador del artículo")),
     responses(
         (status = 200, description = "Artículo del escaparate", body = ArticuloEscaparateApi),
+        (status = 403, description = "Acceso desde fuera de la red local", body = crate::error::Problema),
         (status = 404, description = "No existe o no está a la venta", body = crate::error::Problema),
         (status = 429, description = "Demasiadas peticiones desde la misma IP (**[PROVISIONAL]** por defecto, 60 lecturas del Marketplace por minuto); `Retry-After` dice cuántos segundos esperar", body = crate::error::Problema,
             headers(("Retry-After" = u64, description = "Segundos que hay que esperar antes de reintentar")))
@@ -497,11 +506,10 @@ pub async fn listar_mis_direcciones(
     params(ConsultaMisCompras),
     responses(
         (status = 200, description = "Página de compras propias", body = PaginaCompras),
-        (status = 400, description = "Parámetros con formato no válido", body = crate::error::Problema),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 409, description = "Falta cambiar la contraseña inicial", body = crate::error::Problema),
-        (status = 422, description = "Página o tamaño fuera de rango u orden no válido", body = crate::error::Problema),
+        (status = 422, description = "Formato de consulta no válido. Página o tamaño fuera de rango u orden no válido", body = crate::error::Problema),
         (status = 429, description = "Demasiadas peticiones desde la misma IP (**[PROVISIONAL]** por defecto, 60 lecturas del Marketplace por minuto); `Retry-After` dice cuántos segundos esperar", body = crate::error::Problema,
             headers(("Retry-After" = u64, description = "Segundos que hay que esperar antes de reintentar")))
     )

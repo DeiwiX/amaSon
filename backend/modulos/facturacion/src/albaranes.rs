@@ -409,7 +409,10 @@ impl ServicioFacturacion {
         if fila.estado == estado {
             return Ok(());
         }
-        if estado == "anulado" && repo::albaran_tiene_lineas_facturadas(&mut tx, id).await? {
+        if estado == "anulado"
+            && (fila.factura_id.is_some()
+                || repo::albaran_tiene_lineas_facturadas(&mut tx, id).await?)
+        {
             return Err(ErrorNucleo::Conflicto(
                 "el albarán ya está facturado: corrige la factura con una rectificativa".into(),
             ));

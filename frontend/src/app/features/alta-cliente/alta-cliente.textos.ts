@@ -1,9 +1,11 @@
+import { conContenidos } from '../../core/contenidos/contenidos';
+
 /**
  * Textos de la solicitud de alta como cliente, con claves `pantalla.elemento` (RF-139, RN-27, ADR-0012).
- * [PROVISIONAL · RF-139] Están aquí hasta que el backend sirva /contenidos; entonces se leerán de allí
- * con las mismas claves.
+ * Copia de respaldo en castellano (RN-27). Los textos vigentes llegan de
+ * `/contenidos` y se editan desde la aplicación (RF-140).
  */
-export const TEXTOS_ALTA_CLIENTE = {
+export const TEXTOS_ALTA_CLIENTE = conContenidos({
   'alta_cliente.titulo': 'Solicitar el alta como cliente',
   'alta_cliente.subtitulo':
     'Para comprar en el Marketplace o enviar paquetes necesitas ser cliente de amaSón. Rellena tus datos: revisamos la solicitud y, cuando la aceptemos, te avisamos por correo y ya puedes entrar.',
@@ -43,7 +45,7 @@ export const TEXTOS_ALTA_CLIENTE = {
   'alta_cliente.corta': 'La contraseña debe tener al menos 10 caracteres.',
   'alta_cliente.enlace': '¿Aún no eres cliente? Solicita el alta',
   'alta_cliente.carrito_aviso': 'Para comprar necesitas ser cliente de amaSón.',
-} as const;
+} as const);
 
 export type ClaveAltaCliente = keyof typeof TEXTOS_ALTA_CLIENTE;
 export const tac = (k: ClaveAltaCliente): string => TEXTOS_ALTA_CLIENTE[k];

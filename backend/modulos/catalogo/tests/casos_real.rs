@@ -114,6 +114,11 @@ async fn limpiar(pool: &MySqlPool) {
             &patron,
         ),
         (
+            "DELETE x FROM almacen_reserva x JOIN almacen_almacen a ON a.id = x.almacen_id \
+             WHERE a.codigo = ?",
+            CODIGO_ALMACEN,
+        ),
+        (
             "DELETE x FROM almacen_alerta_stock x JOIN almacen_almacen a ON a.id = x.almacen_id \
              WHERE a.codigo = ?",
             CODIGO_ALMACEN,
@@ -559,7 +564,8 @@ async fn rn22_el_pedido_conserva_el_precio_y_el_impuesto_copiados() {
             )
             .await
             .expect("alta del cliente");
-        let pedidos = ServicioPedidos::new(pool.clone());
+        let pedidos =
+            ServicioPedidos::new(pool.clone(), nucleo::eventos::BusEventos::new(8), false);
         let (pedido, _) = pedidos
             .crear_pedido(
                 actor,

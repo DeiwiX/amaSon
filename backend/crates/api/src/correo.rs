@@ -368,7 +368,7 @@ pub struct PaginaMensajes {
     responses(
         (status = 202, description = "Correo recibido"),
         (status = 409, description = "El remitente ya tiene una solicitud pendiente con demasiados mensajes", body = crate::error::Problema),
-        (status = 422, description = "Algún dato no es válido; `campo` dice cuál", body = crate::error::Problema),
+        (status = 422, description = "JSON, tipo de contenido o datos no válidos", body = crate::error::Problema),
         (status = 429, description = "Demasiados correos desde la misma IP (**[PROVISIONAL]** por defecto, 5 por minuto y 30 por hora); `Retry-After` dice cuántos segundos esperar", body = crate::error::Problema,
             headers(("Retry-After" = u64, description = "Segundos que hay que esperar antes de reintentar")))
     )
@@ -458,10 +458,9 @@ pub async fn buscar_destinatarios(
     params(ConsultaMensajes),
     responses(
         (status = 200, description = "Página de correos, sin el texto completo", body = PaginaMensajes),
-        (status = 400, description = "Parámetros con formato no válido", body = crate::error::Problema),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin correo corporativo", body = crate::error::Problema),
-        (status = 422, description = "Página o tamaño fuera de rango u orden no válido", body = crate::error::Problema)
+        (status = 422, description = "Formato de consulta no válido. Página o tamaño fuera de rango u orden no válido", body = crate::error::Problema)
     )
 )]
 pub async fn listar_mensajes(

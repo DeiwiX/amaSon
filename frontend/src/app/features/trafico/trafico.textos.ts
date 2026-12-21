@@ -1,9 +1,11 @@
+import { conContenidos } from '../../core/contenidos/contenidos';
+
 /**
  * Textos de «Tráfico» (PI-34, ADR-0023), con claves `pantalla.elemento` (RF-139, RN-27, ADR-0012).
- * [PROVISIONAL · RF-139] Están aquí hasta que el backend sirva /contenidos; entonces se leerán de
- * allí con las mismas claves.
+ * Copia de respaldo en castellano (RN-27). Los textos vigentes llegan de
+ * `/contenidos` y se editan desde la aplicación (RF-140).
  */
-export const TEXTOS_TRAFICO = {
+export const TEXTOS_TRAFICO = conContenidos({
   'trafico.titulo': 'Tráfico',
   'trafico.subtitulo': 'El simulador del reparto: mueve las furgonetas y lo que pasa en cada puerta.',
   'trafico.actualizar': 'Actualizar',
@@ -23,6 +25,6 @@ export const TEXTOS_TRAFICO = {
   'trafico.ausente': 'Probabilidad de que no haya nadie en casa',
   'trafico.solo_consulta': 'Solo el superadministrador puede encenderlo, apagarlo o cambiar su velocidad.',
   'trafico.cambiado': 'Simulador actualizado',
-} as const;
+} as const);
 
 export type ClaveTrafico = keyof typeof TEXTOS_TRAFICO;

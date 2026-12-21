@@ -1,12 +1,13 @@
+import { conContenidos } from '../../core/contenidos/contenidos';
 import { toApiError } from '../../core/api/api-error';
 import type { EstadoAusencia, TipoAusencia, TipoDocumento, Turno } from './rrhh.api';
 
 /**
  * Textos de «Plantilla» y «Mi ficha», con claves `pantalla.elemento` (RF-139, RN-27, ADR-0012).
- * [PROVISIONAL · RF-139] Están aquí hasta que el backend sirva /contenidos; entonces se leerán de allí
- * con las mismas claves.
+ * Copia de respaldo en castellano (RN-27). Los textos vigentes llegan de
+ * `/contenidos` y se editan desde la aplicación (RF-140).
  */
-export const TEXTOS_RRHH = {
+export const TEXTOS_RRHH = conContenidos({
   'plantilla.titulo': 'Plantilla',
   'plantilla.aviso':
     'Datos personales y laborales de la plantilla. Solo los ve quien tiene el permiso, y cada consulta de una ficha queda apuntada en la auditoría. ' +
@@ -52,7 +53,7 @@ export const TEXTOS_RRHH = {
   'mi_ficha.pedir_ayuda': 'La solicitud llega a administración, que la aprueba o la rechaza. Te llegará un aviso con la respuesta.',
   'mi_ficha.vacio_ausencias': 'No tienes vacaciones ni ausencias este año.',
   'mi_ficha.dias': 'días laborables de vacaciones aprobadas este año',
-} as const;
+} as const);
 
 export type ClaveRrhh = keyof typeof TEXTOS_RRHH;
 export const tr = (k: ClaveRrhh): string => TEXTOS_RRHH[k];

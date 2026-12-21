@@ -687,10 +687,9 @@ impl From<MiVehiculo> for MiVehiculoApi {
     params(ConsultaVehiculos),
     responses(
         (status = 200, description = "Página de vehículos, por defecto por matrícula", body = PaginaVehiculos),
-        (status = 400, description = "Parámetros con formato no válido", body = crate::error::Problema),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
-        (status = 422, description = "Página, tamaño o búsqueda no válidos u orden no válido", body = crate::error::Problema)
+        (status = 422, description = "Formato de consulta no válido. Página, tamaño o búsqueda no válidos u orden no válido", body = crate::error::Problema)
     )
 )]
 pub async fn listar_vehiculos(

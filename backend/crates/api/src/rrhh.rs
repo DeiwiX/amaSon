@@ -727,11 +727,10 @@ impl From<MiFicha> for MiFichaApi {
     params(ConsultaEmpleados),
     responses(
         (status = 200, description = "Página de fichas, por defecto por apellidos y nombre", body = PaginaEmpleados),
-        (status = 400, description = "Parámetros con formato no válido", body = crate::error::Problema),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 409, description = "Falta cambiar la contraseña inicial", body = crate::error::Problema),
-        (status = 422, description = "Página, tamaño, departamento o búsqueda no válidos u orden no válido", body = crate::error::Problema)
+        (status = 422, description = "Formato de consulta no válido. Página, tamaño, departamento o búsqueda no válidos u orden no válido", body = crate::error::Problema)
     )
 )]
 pub async fn listar_empleados(
@@ -1164,10 +1163,9 @@ pub async fn calendario(
     params(ConsultaAusencias),
     responses(
         (status = 200, description = "Página de ausencias, por defecto de la más reciente a la más antigua", body = PaginaAusencias),
-        (status = 400, description = "Parámetros con formato no válido", body = crate::error::Problema),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
-        (status = 422, description = "Fechas, departamento, página o tamaño no válidos u orden no válido", body = crate::error::Problema)
+        (status = 422, description = "Formato de consulta no válido. Fechas, departamento, página o tamaño no válidos u orden no válido", body = crate::error::Problema)
     )
 )]
 pub async fn listar_ausencias(

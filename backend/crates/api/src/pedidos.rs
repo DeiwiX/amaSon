@@ -44,7 +44,11 @@ pub fn rutas() -> Router<EstadoApp> {
 }
 
 fn servicio(estado: &EstadoApp) -> ServicioPedidos {
-    ServicioPedidos::new(estado.pool.clone())
+    ServicioPedidos::new(
+        estado.pool.clone(),
+        estado.eventos.clone(),
+        estado.modulo_activo(envios::CODIGO),
+    )
 }
 
 /// Un identificador que no es un número no puede existir: 404, no 400.
@@ -415,11 +419,10 @@ fn pagina_api(p: pedidos::servicio::Pagina<ResumenPedido>) -> PaginaPedidos {
     params(ConsultaPedidos),
     responses(
         (status = 200, description = "Página de pedidos, por defecto del más reciente al más antiguo", body = PaginaPedidos),
-        (status = 400, description = "Parámetros con formato no válido", body = crate::error::Problema),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 409, description = "Falta cambiar la contraseña inicial", body = crate::error::Problema),
-        (status = 422, description = "Página, tamaño o fechas fuera de rango u orden no válido", body = crate::error::Problema)
+        (status = 422, description = "Formato de consulta no válido. Página, tamaño o fechas fuera de rango u orden no válido", body = crate::error::Problema)
     )
 )]
 pub async fn listar_pedidos(
@@ -606,7 +609,9 @@ pub async fn cambiar_estado_pedido(
 
 /// Cancela un pedido, también durante el reparto (permiso `pedidos.pedidos_dar_baja`; RF-74).
 ///
-/// La cancelación es la baja del pedido: se puede reactivar.
+/// El pedido se puede reactivar. Con Envíos activo, una orden de entrega pendiente se cancela
+/// en la misma transacción. Si Envíos rechaza el cambio, se devuelve su error y se revierte
+/// la cancelación del pedido.
 #[utoipa::path(
     post,
     path = "/api/v1/pedidos/pedidos/{id}/cancelar",
@@ -617,8 +622,8 @@ pub async fn cambiar_estado_pedido(
         (status = 204, description = "Pedido cancelado"),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
-        (status = 404, description = "El pedido no existe", body = crate::error::Problema),
-        (status = 409, description = "Ya estaba cancelado, o ya se recibió", body = crate::error::Problema),
+        (status = 404, description = "El pedido o la orden de entrega no existe", body = crate::error::Problema),
+        (status = 409, description = "El pedido ya estaba cancelado o recibido, o la orden de entrega no admite la cancelación", body = crate::error::Problema),
         (status = 422, description = "Motivo demasiado largo", body = crate::error::Problema)
     )
 )]
@@ -710,11 +715,10 @@ pub async fn eliminar_pedido(
     params(ConsultaMisPedidos),
     responses(
         (status = 200, description = "Página de pedidos propios, por defecto del más reciente al más antiguo", body = PaginaPedidos),
-        (status = 400, description = "Parámetros con formato no válido", body = crate::error::Problema),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 409, description = "Falta cambiar la contraseña inicial", body = crate::error::Problema),
-        (status = 422, description = "Página o tamaño fuera de rango u orden no válido", body = crate::error::Problema)
+        (status = 422, description = "Formato de consulta no válido. Página o tamaño fuera de rango u orden no válido", body = crate::error::Problema)
     )
 )]
 pub async fn listar_mis_pedidos(

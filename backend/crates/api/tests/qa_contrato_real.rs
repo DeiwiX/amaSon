@@ -345,12 +345,11 @@ async fn la_api_cumple_su_contrato() {
                 ));
             }
         }
-        // Fuera de rango: 422 con el campo. Mal formados (`-1`, `abc`): hoy dan 400 sin campo,
-        // que se acepta aquí y queda como defecto QA-06 en `qa_defectos_real.rs`.
+        // Los valores mal formados y fuera de rango devuelven 422 con el campo.
         for (consulta, campo) in [
-            ("tam=-1", ""),
-            ("tam=abc", ""),
-            ("pagina=-1", ""),
+            ("tam=-1", "tam"),
+            ("tam=abc", "tam"),
+            ("pagina=-1", "pagina"),
             ("tam=0", "tam"),
             ("tam=201", "tam"),
             ("pagina=0", "pagina"),
@@ -364,13 +363,6 @@ async fn la_api_cumple_su_contrato() {
                     None,
                 )
                 .await;
-            if campo.is_empty() {
-                if !r.status.is_client_error() {
-                    errores.push(format!("{que}: {} (se esperaba 4xx)", r.status));
-                }
-                revisar_error(&contrato, &r, &que, &mut errores);
-                continue;
-            }
             if r.status != StatusCode::UNPROCESSABLE_ENTITY {
                 errores.push(format!(
                     "{que}: {} (se esperaba 422) {}",
@@ -492,34 +484,55 @@ async fn la_api_cumple_su_contrato() {
         }
     }
 
-    // --- 5. Otros errores habituales también son problemas RFC 9457 (el 405 sin cuerpo es el
-    //        defecto QA-07, en `qa_defectos_real.rs`).
-    for (metodo, ruta, token, cuerpo) in [
-        (Method::GET, "/api/v1/no-existe", None, None),
-        (Method::GET, "/api/v1/ident/usuarios", None, None),
+    // --- 5. Otros errores habituales también son problemas RFC 9457.
+    for (metodo, ruta, token, cuerpo, esperado) in [
+        (
+            Method::GET,
+            "/api/v1/no-existe",
+            None,
+            None,
+            StatusCode::NOT_FOUND,
+        ),
+        (
+            Method::GET,
+            "/api/v1/ident/usuarios",
+            None,
+            None,
+            StatusCode::UNAUTHORIZED,
+        ),
+        (
+            Method::PUT,
+            "/api/v1/ident/usuarios",
+            None,
+            None,
+            StatusCode::METHOD_NOT_ALLOWED,
+        ),
         (
             Method::GET,
             "/api/v1/ident/parametros",
             Some(t_ana.as_str()),
             None,
+            StatusCode::FORBIDDEN,
         ),
         (
             Method::POST,
             "/api/v1/terceros/clientes",
             Some(raiz.as_str()),
             Some(json!({})),
+            StatusCode::UNPROCESSABLE_ENTITY,
         ),
         (
             Method::POST,
             "/api/v1/terceros/clientes",
             Some(raiz.as_str()),
             Some(json!([1, 2])),
+            StatusCode::UNPROCESSABLE_ENTITY,
         ),
     ] {
         let que = format!("{metodo} {ruta}");
         let r = e.pedir(metodo, ruta, token, cuerpo).await;
-        if r.status.is_success() || r.status.is_server_error() {
-            errores.push(format!("{que}: {}", r.status));
+        if r.status != esperado {
+            errores.push(format!("{que}: {} (se esperaba {esperado})", r.status));
         }
         revisar_error(&contrato, &r, &que, &mut errores);
     }

@@ -12,6 +12,7 @@ nucleo.workspace = true
 ident.workspace = true
 terceros.workspace = true
 catalogo.workspace = true
+envios.workspace = true
 sqlx.workspace = true
 chrono.workspace = true
 serde_json.workspace = true

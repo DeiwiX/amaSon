@@ -101,7 +101,9 @@ export class SelectorPunto {
   protected readonly DIAS = DIAS;
   protected readonly dias = [1, 2, 3, 4, 5, 6, 7];
   protected readonly hoy = diaDeHoy();
-  protected readonly cerrado = tp('horario.sin_turnos');
+  protected get cerrado(): string {
+    return tp('horario.sin_turnos');
+  }
   protected readonly turnosDelDia = turnosDelDia;
   protected readonly direccionEnLinea = direccionEnLinea;
   protected readonly enlaceMapa = enlaceMapa;

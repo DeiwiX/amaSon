@@ -212,11 +212,10 @@ pub struct AvisosMarcados {
     params(ConsultaAvisos),
     responses(
         (status = 200, description = "Página de avisos", body = PaginaAvisos),
-        (status = 400, description = "Parámetros con formato no válido", body = crate::error::Problema),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 409, description = "Falta cambiar la contraseña inicial", body = crate::error::Problema),
-        (status = 422, description = "Página, tamaño o evento fuera de rango u orden no válido", body = crate::error::Problema)
+        (status = 422, description = "Formato de consulta no válido. Página, tamaño o evento fuera de rango u orden no válido", body = crate::error::Problema)
     )
 )]
 pub async fn listar_avisos(

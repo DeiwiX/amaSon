@@ -526,7 +526,8 @@ async fn los_filtros_y_la_paginacion_del_listado() {
                 None,
             )
             .await;
-        assert_eq!(r.status, StatusCode::BAD_REQUEST, "{}", r.cuerpo);
+        // Un parámetro de consulta no válido da 422 (ADR-0010, QA-18).
+        assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.cuerpo);
         assert_eq!(r.tipo(), "application/problem+json");
     })
     .await;

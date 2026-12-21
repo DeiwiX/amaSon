@@ -4,11 +4,10 @@
 //! - Recibe el siguiente número de su serie (tipo y año) dentro de la misma transacción, que
 //!   bloquea la serie: la numeración es correlativa y sin huecos.
 //! - Las líneas son una copia fija de lo facturado, con el IVA por línea (PI-104).
-//! - Al **pagar un pedido** se factura el pedido entero y la factura queda vinculada a él; los
-//!   albaranes del pedido, los que ya hubiera y los que salgan después, apuntan a ella
-//!   ([`cobrar_pedido`]).
-//! - A los clientes con **pagos acumulados o a plazos** se les factura a periodo vencido con los
-//!   albaranes pendientes ([`crate::cierre`]).
+//! - Al **pagar un pedido** al contado se factura el pedido entero y se vinculan sus albaranes.
+//! - Por decisión del Product Owner (PI-66, RN-12, 17 dic 2026), si el cliente tiene **pagos
+//!   acumulados o a plazos**, el cobro se registra a cuenta. Se aplica al facturar sus albaranes
+//!   a periodo vencido ([`crate::cierre`]) o al emitir la factura manualmente.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -281,7 +280,7 @@ pub(crate) async fn lineas_de_albaranes(
 }
 
 /// Emite la factura de unos albaranes del mismo cliente y moneda: los liga primero a la factura
-/// (lo exige el modelo de datos) y después inserta las líneas.
+/// (lo exige el modelo de datos), inserta las líneas y aplica los cobros a cuenta.
 pub(crate) async fn facturar_albaranes(
     conexion: &mut MySqlConnection,
     grupo: &AlbaranesDeCliente,
@@ -341,6 +340,23 @@ pub(crate) async fn facturar_albaranes(
         repo::ligar_albaran(conexion, a.id, id, emitida_por).await?;
     }
     repo::crear_lineas_factura(conexion, id, &lineas).await?;
+    let mut pendiente = base + impuestos;
+    if pendiente > 0 {
+        let cobros =
+            repo::cobros_a_cuenta_de_albaranes(conexion, id, grupo.cliente_id, &grupo.moneda)
+                .await?;
+        for (pago_id, importe) in cobros {
+            let disponible = importe - repo::consumido_de_cobro_a_cuenta(conexion, pago_id).await?;
+            let aplicado = disponible.min(pendiente);
+            if aplicado > 0 {
+                repo::aplicar_pago(conexion, pago_id, id, aplicado).await?;
+                pendiente -= aplicado;
+            }
+            if pendiente == 0 {
+                break;
+            }
+        }
+    }
     nueva.lineas = lineas;
     let codigo = dominio::codigo_factura(&serie, numero);
     let departamento =
@@ -375,15 +391,15 @@ pub(crate) async fn facturar_albaranes(
     })
 }
 
-/// Pedido cobrado y facturado.
+/// Pedido cobrado, con factura si se emite en el acto.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PedidoCobrado {
-    pub factura: FacturaEmitida,
+    pub factura: Option<FacturaEmitida>,
     pub pago_id: u64,
 }
 
-/// Cobra un pedido entero y emite su factura en la misma transacción (PI-66: la factura se emite
-/// al pagar y sale directa). La factura queda vinculada al pedido y sus albaranes apuntan a ella.
+/// Cobra un pedido entero. Para clientes de cobro periódico, deja el pago a cuenta del pedido.
+/// En las demás modalidades, emite también la factura y vincula los albaranes del pedido.
 ///
 /// `registrado_por` es quien registra el cobro: un empleado de Contabilidad o el propio comprador
 /// del Marketplace. La factura la emite la aplicación (`emitida_por` vacío, origen automático).
@@ -397,6 +413,12 @@ pub(crate) async fn cobrar_pedido(
     let pedido = pedidos::interfaz::pedido_para_facturar(conexion, pedido_id, true)
         .await?
         .ok_or_else(|| ErrorNucleo::NoEncontrado("pedido".into()))?;
+    if repo::cobro_a_cuenta_de_pedido(conexion, pedido.id)
+        .await?
+        .is_some()
+    {
+        return Err(ErrorNucleo::Conflicto("el pedido ya está cobrado".into()));
+    }
     if pedido.estado == "cancelado" {
         return Err(ErrorNucleo::Conflicto(
             "el pedido está cancelado: no se puede cobrar".into(),
@@ -410,26 +432,41 @@ pub(crate) async fn cobrar_pedido(
             "el pedido ya está cobrado y facturado".into(),
         ));
     }
+    let a_cuenta = terceros::interfaz::condiciones_cobro(conexion, pedido.cliente_id, false)
+        .await?
+        .is_some_and(|c| matches!(c.modalidad_pago.as_str(), "acumulado" | "plazos"));
     let hoy = Utc::now().date_naive();
     let lineas = lineas_de_pedido(conexion, &pedido).await?;
-    let factura = emitir(
-        conexion,
-        &NuevaFactura {
-            tipo: TipoFactura::Ordinaria,
-            cliente_id: pedido.cliente_id,
-            pedido_id: Some(pedido.id),
-            fecha_emision: hoy,
-            periodo: None,
-            // Ya está pagada: vence el mismo día.
-            fecha_vencimiento: hoy,
-            moneda: pedido.moneda.clone(),
-            origen: "automatica",
-            rectifica_id: None,
-            emitida_por: None,
-            lineas,
-        },
-    )
-    .await?;
+    let (factura, importe_cent) = if a_cuenta {
+        let total = lineas.iter().map(|l| l.base_cent + l.cuota_cent).sum();
+        if total <= 0 {
+            return Err(ErrorNucleo::Conflicto(
+                "el pedido no tiene nada que cobrar".into(),
+            ));
+        }
+        (None, total)
+    } else {
+        let factura = emitir(
+            conexion,
+            &NuevaFactura {
+                tipo: TipoFactura::Ordinaria,
+                cliente_id: pedido.cliente_id,
+                pedido_id: Some(pedido.id),
+                fecha_emision: hoy,
+                periodo: None,
+                // Ya está pagada: vence el mismo día.
+                fecha_vencimiento: hoy,
+                moneda: pedido.moneda.clone(),
+                origen: "automatica",
+                rectifica_id: None,
+                emitida_por: None,
+                lineas,
+            },
+        )
+        .await?;
+        let total = factura.total_cent;
+        (Some(factura), total)
+    };
     let referencia = match (
         modalidad,
         referencia.map(str::trim).filter(|r| !r.is_empty()),
@@ -441,24 +478,25 @@ pub(crate) async fn cobrar_pedido(
         )),
         _ => None,
     };
-    let pago_id = registrar_cobro(
-        conexion,
-        &CobroNuevo {
-            cliente_id: Some(pedido.cliente_id),
-            importe_cent: factura.total_cent,
-            moneda: &factura.moneda,
-            modalidad,
-            referencia: referencia.as_deref(),
-            registrado_por,
-        },
-        factura.id,
-    )
-    .await?;
-    repo::ligar_albaranes_de_pedido(conexion, pedido.id, factura.id, registrado_por).await?;
+    let cobro = CobroNuevo {
+        cliente_id: Some(pedido.cliente_id),
+        importe_cent,
+        moneda: &pedido.moneda,
+        modalidad,
+        referencia: referencia.as_deref(),
+        registrado_por,
+    };
+    let pago_id = if let Some(factura) = &factura {
+        let id = registrar_cobro(conexion, &cobro, factura.id).await?;
+        repo::ligar_albaranes_de_pedido(conexion, pedido.id, factura.id, registrado_por).await?;
+        id
+    } else {
+        guardar_cobro(conexion, &cobro, None, Some(pedido.id)).await?
+    };
     Ok(PedidoCobrado { factura, pago_id })
 }
 
-/// Cobro que se registra contra una factura.
+/// Cobro que se registra para una factura o a cuenta de un pedido.
 pub(crate) struct CobroNuevo<'a> {
     pub cliente_id: Option<u64>,
     pub importe_cent: i64,
@@ -478,10 +516,20 @@ pub(crate) async fn registrar_cobro(
         // Una factura a cero (todo con descuento) no lleva cobro.
         return Ok(0);
     }
+    guardar_cobro(conexion, cobro, Some(factura_id), None).await
+}
+
+async fn guardar_cobro(
+    conexion: &mut MySqlConnection,
+    cobro: &CobroNuevo<'_>,
+    factura_id: Option<u64>,
+    pedido_id: Option<u64>,
+) -> Resultado<u64> {
     let pago_id = repo::crear_pago(
         conexion,
         &DatosPago {
             cliente_id: cobro.cliente_id,
+            pedido_id,
             tipo: "cobro",
             importe_cent: cobro.importe_cent,
             moneda: cobro.moneda,
@@ -494,20 +542,26 @@ pub(crate) async fn registrar_cobro(
         },
     )
     .await?;
-    repo::aplicar_pago(conexion, pago_id, factura_id, cobro.importe_cent).await?;
+    if let Some(factura_id) = factura_id {
+        repo::aplicar_pago(conexion, pago_id, factura_id, cobro.importe_cent).await?;
+    }
     let departamento =
         ident::interfaz::id_de_departamento(conexion, DEPARTAMENTO_CONTABILIDAD).await?;
+    let mut despues = json!({
+        "tipo": "cobro",
+        "cliente_id": cobro.cliente_id,
+        "factura_id": factura_id,
+        "importe_cent": cobro.importe_cent,
+        "moneda": cobro.moneda,
+        "modalidad": cobro.modalidad.como_texto(),
+    });
+    if let Some(pedido_id) = pedido_id {
+        despues["pedido_id"] = json!(pedido_id);
+    }
     let mut apunte = Apunte::new(CODIGO, Accion::Alta, ENTIDAD_PAGO)
         .con_entidad_id(pago_id)
         .con_departamento(departamento)
-        .con_despues(json!({
-            "tipo": "cobro",
-            "cliente_id": cobro.cliente_id,
-            "factura_id": factura_id,
-            "importe_cent": cobro.importe_cent,
-            "moneda": cobro.moneda,
-            "modalidad": cobro.modalidad.como_texto(),
-        }));
+        .con_despues(despues);
     if let Some(u) = cobro.registrado_por {
         apunte = apunte.con_usuario(u);
     }

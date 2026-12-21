@@ -174,11 +174,10 @@ fn instante(campo: &str, texto: &str, dia_entero: bool) -> Result<DateTime<Utc>,
     params(ConsultaAuditoria),
     responses(
         (status = 200, description = "Página de apuntes", body = PaginaAuditoria),
-        (status = 400, description = "Parámetros con formato no válido", body = crate::error::Problema),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso, o departamento fuera de su alcance", body = crate::error::Problema),
         (status = 409, description = "Falta cambiar la contraseña inicial", body = crate::error::Problema),
-        (status = 422, description = "Filtro, página o tamaño no válidos u orden no válido", body = crate::error::Problema)
+        (status = 422, description = "Formato de consulta no válido. Filtro, página o tamaño no válidos u orden no válido", body = crate::error::Problema)
     )
 )]
 pub async fn consultar_auditoria(

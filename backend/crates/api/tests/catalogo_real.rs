@@ -312,7 +312,7 @@ async fn articulos_proveedores_e_impuestos_por_http() {
             None,
         )
         .await;
-    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
     let r = e
         .pedir(
             Method::GET,

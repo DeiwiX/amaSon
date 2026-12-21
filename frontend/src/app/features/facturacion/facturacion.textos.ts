@@ -1,16 +1,18 @@
+import { conContenidos } from '../../core/contenidos/contenidos';
 import { toApiError } from '../../core/api/api-error';
 import type { EstadoAlbaran, EstadoPago, OrigenFactura, TipoFactura } from './facturacion.api';
 
 /**
  * Textos de «Facturación» y «Mis facturas», con claves `pantalla.elemento` (RF-139, RN-27, ADR-0012).
- * [PROVISIONAL · RF-139] Están aquí hasta que el backend sirva /contenidos; entonces se leerán de allí
- * con las mismas claves.
+ * Copia de respaldo en castellano (RN-27). Los textos vigentes llegan de
+ * `/contenidos` y se editan desde la aplicación (RF-140).
  */
-export const TEXTOS_FACTURACION = {
+export const TEXTOS_FACTURACION = conContenidos({
   'facturacion.titulo': 'Facturación',
   'facturacion.aviso':
-    'Las facturas salen solas al cobrar cada pedido, ya emitidas. A los clientes con pagos acumulados se les factura ' +
-    'al vencer su periodo (un mes, salvo que se acuerde otro). Una factura emitida no se cambia: se corrige con una rectificativa.',
+    'Las facturas al contado salen solas al cobrar el pedido. Los cobros de clientes con pagos acumulados o a plazos ' +
+    'se registran a cuenta y se facturan al vencer el periodo (un mes, salvo que se acuerde otro). ' +
+    'Para corregir una factura emitida, se emite una rectificativa.',
   'facturacion.pestana_facturas': 'Facturas',
   'facturacion.pestana_albaranes': 'Albaranes',
   'facturacion.pestana_cobros': 'Cobros',
@@ -26,12 +28,13 @@ export const TEXTOS_FACTURACION = {
     'Se emite una factura rectificativa de la serie R por el importe completo, en negativo. La original queda como estaba.',
   'facturacion.descargar': 'Descargar PDF',
   'facturacion.cobrar': 'Cobrar lo pendiente',
+  'facturacion.cobro_a_cuenta': 'Cobro registrado. Se facturará al cierre del periodo.',
   'mis_facturas.titulo': 'Mis facturas',
   'mis_facturas.aviso': 'Tus facturas, de la más reciente a la más antigua. Puedes descargarlas en PDF.',
   'mis_facturas.vacio': 'Todavía no tienes facturas.',
   'mis_facturas.pagar': 'Pagar ahora',
   'mis_facturas.pago_ficticio': 'Pago de prueba: no se cobra nada de verdad.',
-} as const;
+} as const);
 
 export type ClaveFacturacion = keyof typeof TEXTOS_FACTURACION;
 export const tf = (k: ClaveFacturacion): string => TEXTOS_FACTURACION[k];

@@ -1,12 +1,13 @@
+import { conContenidos } from '../../core/contenidos/contenidos';
 import { toApiError } from '../../core/api/api-error';
 import type { Caracteristica, Situacion, SituacionAsignacion, TipoMantenimiento } from './flota.api';
 
 /**
  * Textos de «Flota» y «Mi vehículo», con claves `pantalla.elemento` (RF-139, RN-27, ADR-0012).
- * [PROVISIONAL · RF-139] Están aquí hasta que el backend sirva /contenidos; entonces se leerán de allí
- * con las mismas claves.
+ * Copia de respaldo en castellano (RN-27). Los textos vigentes llegan de
+ * `/contenidos` y se editan desde la aplicación (RF-140).
  */
-export const TEXTOS_FLOTA = {
+export const TEXTOS_FLOTA = conContenidos({
   'flota.titulo': 'Flota',
   'flota.aviso':
     'Furgonetas de reparto, sus entradas en el taller y a quién se asigna cada una. ' +
@@ -40,7 +41,7 @@ export const TEXTOS_FLOTA = {
   'mi_vehiculo.sin_vehiculo': 'Hoy no tienes ningún vehículo asignado. Pregunta en Logística.',
   'mi_vehiculo.proximas': 'Tus asignaciones',
   'mi_vehiculo.proximas_vacio': 'No tienes más asignaciones previstas.',
-} as const;
+} as const);
 
 export type ClaveFlota = keyof typeof TEXTOS_FLOTA;
 export const tr = (k: ClaveFlota): string => TEXTOS_FLOTA[k];

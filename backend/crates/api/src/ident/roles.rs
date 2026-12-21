@@ -311,10 +311,9 @@ fn partes<T, U: From<T>>(p: Pagina<T>) -> (Vec<U>, u32, u32, u64) {
     params(ConsultaRoles),
     responses(
         (status = 200, description = "Página de roles, por defecto ordenados por código", body = PaginaRoles),
-        (status = 400, description = "Parámetros con formato no válido", body = crate::error::Problema),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
-        (status = 422, description = "Página o tamaño fuera de rango u orden no válido", body = crate::error::Problema)
+        (status = 422, description = "Formato de consulta no válido. Página o tamaño fuera de rango u orden no válido", body = crate::error::Problema)
     )
 )]
 pub async fn listar_roles(
@@ -358,10 +357,9 @@ pub async fn listar_roles(
     params(ConsultaPagina),
     responses(
         (status = 200, description = "Página de departamentos, por defecto ordenados por código", body = PaginaDepartamentos),
-        (status = 400, description = "Parámetros con formato no válido", body = crate::error::Problema),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
-        (status = 422, description = "Página o tamaño fuera de rango u orden no válido", body = crate::error::Problema)
+        (status = 422, description = "Formato de consulta no válido. Página o tamaño fuera de rango u orden no válido", body = crate::error::Problema)
     )
 )]
 pub async fn listar_departamentos(
@@ -402,10 +400,9 @@ pub async fn listar_departamentos(
     params(ConsultaPermisos),
     responses(
         (status = 200, description = "Página de permisos, por defecto ordenados por código", body = PaginaPermisos),
-        (status = 400, description = "Parámetros con formato no válido", body = crate::error::Problema),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
-        (status = 422, description = "Página o tamaño fuera de rango u orden no válido", body = crate::error::Problema)
+        (status = 422, description = "Formato de consulta no válido. Página o tamaño fuera de rango u orden no válido", body = crate::error::Problema)
     )
 )]
 pub async fn listar_permisos(
@@ -448,11 +445,10 @@ pub async fn listar_permisos(
     params(("codigo" = String, Path, description = "Código del rol"), ConsultaConcesiones),
     responses(
         (status = 200, description = "Página de permisos del rol, por defecto ordenados por código", body = PaginaPermisosDeRol),
-        (status = 400, description = "Parámetros con formato no válido", body = crate::error::Problema),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 404, description = "El rol no existe", body = crate::error::Problema),
-        (status = 422, description = "Página o tamaño fuera de rango u orden no válido", body = crate::error::Problema)
+        (status = 422, description = "Formato de consulta no válido. Página o tamaño fuera de rango u orden no válido", body = crate::error::Problema)
     )
 )]
 pub async fn listar_permisos_de_rol(

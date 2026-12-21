@@ -75,25 +75,38 @@ impl ServicioFacturacion {
 
     /// Una factura del cliente (`facturacion.mis_facturas_ver`).
     pub async fn mi_factura(&self, actor: &Sujeto, id: u64) -> Resultado<FacturaDetalle> {
-        let mut conexion = self.pool.acquire().await?;
-        let ctx = Contexto::leer(&mut conexion).await?;
+        let mut tx = self.pool.begin().await?;
+        let ctx = Contexto::leer(&mut tx).await?;
+        let fila = Self::fila_de_mi_factura(&mut tx, &ctx, actor, id).await?;
+        let detalle = facturas::detalle_auditado(&mut tx, fila, &ctx, actor).await?;
+        tx.commit().await?;
+        Ok(detalle)
+    }
+
+    async fn fila_de_mi_factura(
+        conexion: &mut sqlx::MySqlConnection,
+        ctx: &Contexto,
+        actor: &Sujeto,
+        id: u64,
+    ) -> Resultado<repo::FilaFacturaSaldo> {
         if !ctx.tiene(actor, permiso::MIS_FACTURAS_VER) {
             return Err(sin_permiso(permiso::MIS_FACTURAS_VER));
         }
-        let cliente = cliente_del_actor(&mut conexion, actor)
+        let cliente = cliente_del_actor(conexion, actor)
             .await?
             .ok_or_else(no_encontrada)?;
-        let fila = repo::factura_con_saldo(&mut conexion, id)
+        repo::factura_con_saldo(conexion, id)
             .await?
             .filter(|f| f.factura.cliente_id == cliente)
-            .ok_or_else(no_encontrada)?;
-        facturas::detalle(&mut conexion, fila).await
+            .ok_or_else(no_encontrada)
     }
 
     /// PDF de una factura del cliente (`facturacion.mis_facturas_ver`).
     pub async fn pdf_mi_factura(&self, actor: &Sujeto, id: u64) -> Resultado<(String, Vec<u8>)> {
-        let detalle = self.mi_factura(actor, id).await?;
         let mut conexion = self.pool.acquire().await?;
+        let ctx = Contexto::leer(&mut conexion).await?;
+        let fila = Self::fila_de_mi_factura(&mut conexion, &ctx, actor, id).await?;
+        let detalle = facturas::detalle(&mut conexion, fila, false).await?;
         crate::pdf::documento(&mut conexion, &detalle).await
     }
 
