@@ -97,6 +97,11 @@ cualquier etapa intermedia. Se puede **cancelar** mientras la mercancía no ha s
 preparación, pendiente de recogida o con incidencia). «Entregada», «Devuelta» y «Cancelada» cierran la
 orden.
 
+Si la entrega falla, el repartidor puede hacer una **foto del justificante** (el aviso que deja o la
+puerta cerrada) desde «Mi reparto» o al escanear el bulto: se guarda en la gestión documental con el
+intento y Flota recibe el aviso en la campana y en su buzón interno, con el envío, el servicio, el
+vehículo, el repartidor, el motivo y si hay foto.
+
 Cuando el repartidor cierra una parada en «Mi reparto», la orden pasa sola a «Entregada» o a «Con
 incidencia».
 

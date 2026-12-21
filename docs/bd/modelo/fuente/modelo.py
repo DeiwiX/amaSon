@@ -779,6 +779,8 @@ tabla("flota", "flota_vehiculo", "Furgonetas (PI-24 a PI-26). Localización y co
        "carga_max_kg DECIMAL(7,2) def=500 // PI-25.",
        "volumen_max_m3 DECIMAL(5,2)?",
        "caracteristicas SET('refrigerado','rampa','isotermo')?",
+       "tipo ENUM('furgoneta','monovolumen') def='furgoneta' // Tipo de vehículo (amplía PI-24; hoja del cliente, 21 dic 2026).",
+       "base VARCHAR(10) def='MLG' // Base desde la que sale: numera los servicios de reparto (PI-24, PI-34).",
        "situacion ENUM('disponible','en_ruta','en_taller') def='disponible' // Estado (PI-26).",
        "kilometros INT UNSIGNED def=0 // Km realizados (PI-26).",
        "taller_id ID? fk=flota_taller // Taller asignado (PI-26).",
@@ -822,6 +824,10 @@ tabla("reparto", "reparto_ruta", "Ruta de un día de un vehículo y un repartido
        "vehiculo_id ID fk=flota_vehiculo",
        "repartidor_id ID fk=rrhh_empleado",
        "zona_id ID? fk=reparto_zona",
+       "base VARCHAR(10)? // Base del vehículo al crear la ruta (PI-24).",
+       "tipo_vehiculo ENUM('furgoneta','monovolumen')? // Tipo del vehículo al crear la ruta (PI-24).",
+       "numero_servicio INT UNSIGNED? // Correlativo dentro de la base y el tipo (hoja del cliente, 21 dic 2026).",
+       "codigo_servicio VARCHAR(30)? uk // BASE-T-NNNNNN, p. ej. MLG-F-000001.",
        "estado ENUM('planificada','en_curso','finalizada','cancelada') def='planificada'",
        "generada_automaticamente BOOL def=TRUE",
        "criterio ENUM('distancia','tiempo','distancia_tiempo') def='distancia_tiempo' // PI-29.",
@@ -831,7 +837,13 @@ tabla("reparto", "reparto_ruta", "Ruta de un día de un vehículo y un repartido
        "iniciada_desde ENUM('panel','app_repartidor','sistema')? // Quién la inició: si fue el repartidor desde la app, el simulador no registra sus resultados (ADR-0023).",
        "fin_real FECHAHORA?",
        "version INT UNSIGNED def=1 // Sube con cada cambio (RF-132)."],
-      indices=["fecha, vehiculo_id", "repartidor_id, fecha"])
+      indices=["fecha, vehiculo_id", "repartidor_id, fecha"], uniques=["base, tipo_vehiculo, numero_servicio"])
+
+tabla("reparto", "reparto_contador_servicio", "Último número de servicio dado por base y tipo de vehículo; se reserva en la misma transacción que crea la ruta.", "RF-44, PI-24",
+      ["base VARCHAR(10)",
+       "tipo_vehiculo ENUM('furgoneta','monovolumen')",
+       "ultimo INT UNSIGNED def=0 // Último número dado."],
+      pk=["base", "tipo_vehiculo"], auditoria=False)
 
 tabla("reparto", "reparto_parada", "Paradas ordenadas: entregas, recogidas de devolución, puntos y almacén (RN-15).", "RF-44, RF-47, RF-132, RN-25",
       ["ruta_id ID fk=reparto_ruta:cascade",
@@ -865,7 +877,8 @@ tabla("reparto", "reparto_intento", "Intentos de entrega o recogida; máximo 2 (
        "resultado ENUM('entregado','ausente','rechazado','sin_firma','direccion_erronea','dejado_en_lugar_acordado','otro') // Sin firma no se entrega (PI-53).",
        "latitud COORD?",
        "longitud COORD?",
-       "observaciones VARCHAR(255)?"],
+       "observaciones VARCHAR(255)?",
+       "justificante_documento_id ID? fk=docs_documento // Foto del justificante de una entrega fallida (RF-136; hoja del cliente, 21 dic 2026)."],
       uniques=["paquete_id, numero"], checks=["numero BETWEEN 1 AND 2"], solo_insercion=True)
 
 tabla("reparto", "reparto_prueba_entrega", "DNI y firma del receptor (RN-02, PI-48, PI-51, PI-52). Cifrado por campo; pendiente de validación legal (PI-112).", "RF-52, RN-02",

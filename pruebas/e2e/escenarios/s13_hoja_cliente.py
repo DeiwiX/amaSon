@@ -22,7 +22,7 @@ from bateria.nucleo import Contexto, escenario
 
 from ._comun import crear, esperar_aviso, generador
 
-SECCION = "13 · Hoja del cliente (21 dic)"
+SECCION = "16 · Hoja del cliente (21 dic)"
 CODIGO_SERVICIO = re.compile(r"^[A-Z0-9]{2,10}-[FM]-\d{6}$")
 CSV_PRUEBA = b"articulo;precio\nHOJA-1;10\n"
 

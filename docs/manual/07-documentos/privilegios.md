@@ -6,7 +6,7 @@ requisitos: [RF-149, RF-02, RF-16, RNF-05, RF-141]
 pi_abiertos: []
 pantallas: [documentos.privilegios]
 estado: borrador
-version_erp: "2026-12-17"
+version_erp: "2026-12-21"
 ---
 
 # Dar privilegios en una carpeta
@@ -24,8 +24,8 @@ Hay cuatro niveles. Cada uno incluye lo del anterior:
 |---|---|
 | Oculto | Nada: la carpeta no se ve |
 | Leer | Ver y descargar los documentos |
-| Escribir | Subir documentos y versiones nuevas, cambiarlos, mandarlos a la papelera y crear subcarpetas |
-| Gestionar | Renombrar, mover y mandar carpetas a la papelera, y dar privilegios a otros |
+| Escribir | Subir documentos y versiones nuevas, cambiarlos, mandar a la papelera **los que subiste tú** y crear subcarpetas |
+| Gestionar | Mandar a la papelera documentos de otros, renombrar, mover y mandar carpetas a la papelera, y dar privilegios a otros |
 
 **Cómo se reparten.** Un privilegio vale para la carpeta y para todas las que tiene dentro, hasta que
 una de ellas tenga el suyo: manda siempre el más cercano. Se puede dar a **una persona** o a **un

@@ -6,7 +6,7 @@ requisitos: [RF-141, RF-149, RNF-17, RNF-18, RF-02, RF-16, RF-102, RNF-08]
 pi_abiertos: [PI-112]
 pantallas: []
 estado: provisional
-version_erp: "2026-12-17"
+version_erp: "2026-12-21"
 ---
 
 # Subir y bajar documentos con un programa de SFTP
@@ -54,6 +54,10 @@ WinSCP). Ves y puedes tocar lo mismo que en la aplicación: ni más ni menos.
 
 **¿Si borro un documento desde el programa, se pierde?** No. Va a la papelera de la gestión
 documental y se puede recuperar desde la aplicación.
+
+**¿Puedo borrar un documento que subió otra persona?** Solo si **gestionas** la carpeta. Con
+«escribir» borras los que subiste tú; si intentas borrar uno ajeno, el programa da un error de
+permiso y el intento queda en la auditoría. Igual que en la aplicación.
 
 **¿Puedo cambiar el nombre o moverlo a otra carpeta?** Un documento, si puedes escribir en su carpeta
 y en la de destino; una carpeta, si la gestionas. Igual que en la aplicación. Queda anotado en el

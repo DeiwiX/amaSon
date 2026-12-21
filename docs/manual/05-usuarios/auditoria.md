@@ -6,7 +6,7 @@ requisitos: [RF-106, RNF-13, RNF-05]
 pi_abiertos: [PI-112]
 pantallas: [auditoria]
 estado: provisional
-version_erp: "2026-12-14"
+version_erp: "2026-12-21"
 ---
 
 # Consultar la auditoría y la actividad de cada empleado
@@ -44,6 +44,13 @@ qué **resultado** («Hecho», «Denegado» o «Error»).
 ![Pantalla «Auditoría» con la actividad de todos](../capturas/auditoria/01-auditoria.jpg)
 
 Pulsa «Actualizar» para ver lo que haya pasado desde que abriste la pantalla.
+
+## Exportar a CSV o PDF
+
+Con los filtros que tengas puestos, pulsa **«Exportar a CSV»** (se abre con Excel; las columnas van
+separadas por punto y coma) o **«Exportar a PDF»** (una tabla apaisada, con los denegados en
+negrita). Se exportan como mucho 10.000 apuntes, del más reciente al más antiguo, hasta el instante
+en que hiciste la búsqueda. La descarga también queda apuntada en la auditoría.
 
 ## Ver solo lo que ha hecho un empleado
 

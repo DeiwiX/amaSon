@@ -25,7 +25,8 @@ cuenta y una furgoneta asignada en «Flota».
 1. En el menú, pulsa «Rutas». Sale el día de hoy; cambia el «Día» para ver otro.
 2. Si el día no tiene rutas, pulsa «Planificar el día». Verás cuántas rutas y paradas se han creado
    y qué envíos no caben o tienen un código postal sin coordenadas.
-3. Cada ruta enseña su repartidor, su furgoneta, su estado y cuántas paradas lleva hechas. Pulsa
+3. Cada ruta enseña su repartidor, su furgoneta, su **número de servicio** (por base y tipo de
+   vehículo, como `MLG-F-000001`), su estado y cuántas paradas lleva hechas. Pulsa
    «Ver paradas» para ver el orden, la hora, el envío, el destinatario y la dirección.
 4. «Iniciar» pone en curso una ruta planificada; «Cerrar» termina una en curso. El repartidor
    también puede hacerlo desde «Mi reparto».

@@ -6,7 +6,7 @@ requisitos: [RF-58, RF-17, RN-13]
 pi_abiertos: [PI-42]
 pantallas: [puntos]
 estado: borrador
-version_erp: "2026-12-17"
+version_erp: "2026-12-21"
 ---
 
 # Gestionar los puntos de recogida
@@ -25,7 +25,9 @@ administración, administrativos, jefes, ventas, logística y almacén; solo alg
 1. Busca el punto por código, nombre, correo o CIF. Con los desplegables eliges si ves los **de alta**,
    **de baja** o todos, y si se **ofrecen a clientes** o están desactivados.
 2. Pulsa «Ficha» para ver sus datos, condiciones (capacidad, días de custodia y comisión), horario,
-   cuenta del comercio y de qué solicitud salió.
+   cuenta del comercio y de qué solicitud salió. En **Actividad del punto** salen tres contadores:
+   **servicios** (envíos dirigidos al punto, sin los cancelados), **entregados en el punto** (los que
+   el repartidor ya ha dejado allí) y **recogidos por el cliente**.
 
    ![Ficha de un punto](../capturas/puntos/02-ficha.jpg)
 

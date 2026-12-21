@@ -6,7 +6,7 @@ requisitos: [RF-64]
 pi_abiertos: [PI-112]
 pantallas: [mi_punto]
 estado: provisional
-version_erp: "2026-12-17"
+version_erp: "2026-12-21"
 ---
 
 # Consultar mi punto de recogida y entregar paquetes
@@ -19,6 +19,9 @@ paquetes que los clientes recogen en tu tienda: cuáles vienen, cuáles tienes y
 **Mi punto**. Si te dice que tu cuenta no está vinculada, escribe a amaSón.
 
 ![Mi punto en el móvil](../capturas/puntos/04-mi-punto.jpg)
+
+En **Actividad del punto** ves cuántos envíos se han mandado a tu punto (servicios), cuántos te ha
+dejado el repartidor (entregados) y cuántos se han llevado ya los clientes (recogidos).
 
 Los datos y el horario los cambia amaSón: si algo no es correcto, pídeselo.
 

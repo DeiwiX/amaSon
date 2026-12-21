@@ -6,7 +6,7 @@ requisitos: [RF-36, RF-137, RN-01, PI-24, PI-25, PI-26, PI-111]
 pi_abiertos: []
 pantallas: [flota]
 estado: borrador
-version_erp: "2026-12-16"
+version_erp: "2026-12-21"
 ---
 
 # Gestionar los vehículos, el taller y las asignaciones
@@ -28,7 +28,12 @@ En la lista, la etiqueta naranja junto a una fecha dice cuánto falta («en 6 d�
 2. Escribe la **matrícula** (con o sin espacios: se guarda sin ellos) y, si quieres, marca, modelo,
    volumen, características (refrigerado, rampa, isotermo) y las fechas de la próxima revisión e ITV.
 3. Si dejas la **carga máxima** vacía, se ponen 500 kg.
-4. Pulsa «Dar de alta».
+4. Elige el **tipo** (furgoneta o monovolumen) y escribe la **base** de la que sale (por ejemplo
+   `MLG`; si la dejas vacía, se pone MLG). Con el tipo y la base se numeran los servicios de
+   reparto: cada ruta que sale de esa base con ese tipo de vehículo recibe el número siguiente,
+   como `MLG-F-000001` (furgoneta) o `MLG-M-000001` (monovolumen). En la lista, cada vehículo
+   enseña su tipo y su base.
+5. Pulsa «Dar de alta».
 
 ![Formulario de alta de un vehículo](../capturas/flota/03-alta.jpg)
 
