@@ -187,6 +187,35 @@ pub fn caracteristicas(lista: &[&str]) -> Resultado<Option<String>> {
     Ok((!ordenadas.is_empty()).then(|| ordenadas.join(",")))
 }
 
+/// Tipos de vehículo que admite la flota (regla del enunciado; amplía PI-24).
+pub const TIPOS: [&str; 2] = ["furgoneta", "monovolumen"];
+
+/// Base por defecto de los vehículos: el único centro logístico, Málaga (PI-34, ADR-0023).
+pub const BASE_DEFECTO: &str = "MLG";
+
+/// Tipo de vehículo comprobado: `furgoneta` o `monovolumen`.
+pub fn tipo_vehiculo(valor: &str) -> Resultado<&'static str> {
+    let v = valor.trim().to_lowercase();
+    TIPOS
+        .iter()
+        .copied()
+        .find(|t| *t == v)
+        .ok_or_else(|| ErrorNucleo::validacion("tipo", "admite solo furgoneta o monovolumen"))
+}
+
+/// Código de la base del vehículo: de 2 a 10 letras o cifras, en mayúsculas (`MLG`).
+pub fn base(valor: &str) -> Resultado<String> {
+    let v = valor.trim().to_uppercase();
+    if (2..=10).contains(&v.len()) && v.chars().all(|c| c.is_ascii_alphanumeric()) {
+        Ok(v)
+    } else {
+        Err(ErrorNucleo::validacion(
+            "base",
+            "debe tener de 2 a 10 letras o cifras, sin espacios",
+        ))
+    }
+}
+
 /// Lista de características guardada en la columna `SET`.
 pub fn lista_caracteristicas(guardadas: Option<&str>) -> Vec<String> {
     guardadas
@@ -318,6 +347,19 @@ mod pruebas {
         assert!(carga_kg(f64::NAN).is_err());
         assert_eq!(volumen_m3(None).expect("válido"), None);
         assert!(volumen_m3(Some(-1.0)).is_err());
+    }
+
+    #[test]
+    fn el_tipo_y_la_base_se_comprueban() {
+        assert_eq!(
+            tipo_vehiculo(" Monovolumen").expect("válido"),
+            "monovolumen"
+        );
+        assert_eq!(tipo_vehiculo("furgoneta").expect("válido"), "furgoneta");
+        assert!(tipo_vehiculo("camión").is_err());
+        assert_eq!(base(" mlg ").expect("válida"), "MLG");
+        assert!(base("M").is_err());
+        assert!(base("ML G").is_err());
     }
 
     #[test]

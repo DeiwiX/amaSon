@@ -15,8 +15,13 @@
     <section class="card anim-fade-up" aria-labelledby="a-h">
       <div class="filters">
         <h2 id="a-h">Actividad</h2>
-        <button type="button" class="ghost sm" (click)="search()" aria-label="Actualizar"><app-icon name="refresh" [size]="14" /> Actualizar</button>
+        <span class="exportar">
+          <button type="button" class="ghost sm" [disabled]="!!exportando() || !total()" (click)="exportar('csv')" [title]="t.exportar_ayuda">{{ exportando() === 'csv' ? t.exportando : t.exportar_csv }}</button>
+          <button type="button" class="ghost sm" [disabled]="!!exportando() || !total()" (click)="exportar('pdf')" [title]="t.exportar_ayuda">{{ exportando() === 'pdf' ? t.exportando : t.exportar_pdf }}</button>
+          <button type="button" class="ghost sm" (click)="search()" aria-label="Actualizar"><app-icon name="refresh" [size]="14" /> Actualizar</button>
+        </span>
       </div>
+      <p class="hint">{{ t.exportar_ayuda }}</p>
       <div class="grid-filters">
         <label class="field">Empleado
           @if (empleados().length) {

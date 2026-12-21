@@ -54,6 +54,8 @@ export interface MiRuta {
   vehiculo: string;
   /** `planificada` o `en_curso`: para entregar hay que empezar la ruta en «Mi reparto». */
   estado?: string;
+  /** Número del servicio por base y tipo de vehículo (MLG-F-000001); falta en rutas antiguas. */
+  codigo_servicio?: string | null;
   paradas: ParadaRuta[];
 }
 
@@ -67,6 +69,8 @@ export interface PeticionLectura {
   receptor?: ReceptorEntrega;
   /** Obligatorias si el cliente se niega a firmar (resultado sin_firma, PI-53). */
   observaciones?: string;
+  /** Solo con accion = no_entregado: foto del justificante como data URL (RF-136, hasta 5 MB). */
+  justificante?: string;
 }
 
 /**

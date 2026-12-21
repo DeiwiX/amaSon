@@ -4,6 +4,8 @@
 //! filtros y se traduce el resultado.
 
 use axum::extract::State;
+use axum::http::{HeaderValue, StatusCode, header};
+use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
 use chrono::{DateTime, Days, NaiveDate, NaiveTime, SecondsFormat, Utc};
@@ -20,7 +22,9 @@ use crate::estado::EstadoApp;
 
 /// Rutas de auditoría, relativas a `/api/v1/ident`.
 pub(super) fn rutas() -> Router<EstadoApp> {
-    Router::new().route("/auditoria", get(consultar_auditoria))
+    Router::new()
+        .route("/auditoria", get(consultar_auditoria))
+        .route("/auditoria/exportar", get(exportar_auditoria))
 }
 
 /// Filtros y página de la consulta de auditoría.
@@ -59,6 +63,57 @@ pub struct ConsultaAuditoria {
     /// Admite: `momento`, `modulo`, `accion`, `resultado`.
     /// Sin él, del más reciente al más antiguo.
     pub orden: Option<String>,
+}
+
+/// Formato y filtros de la exportación de la auditoría (los de la consulta, sin página).
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ConsultaExportacion {
+    /// `csv` (por defecto) o `pdf`.
+    #[param(example = "csv")]
+    pub formato: Option<String>,
+    /// Desde este instante, incluido: fecha (AAAA-MM-DD, en UTC) o fecha y hora ISO 8601.
+    pub desde: Option<String>,
+    /// Hasta este instante: una fecha incluye el día entero.
+    pub hasta: Option<String>,
+    /// Identificador del usuario que hizo la operación.
+    pub usuario: Option<String>,
+    /// Código del módulo que registró el apunte.
+    pub modulo: Option<String>,
+    /// Acción, como en la consulta.
+    pub accion: Option<String>,
+    /// Tabla u objeto afectado.
+    pub entidad: Option<String>,
+    /// Identificador del registro afectado.
+    pub entidad_id: Option<String>,
+    /// Código del departamento del dato afectado.
+    pub departamento: Option<String>,
+    /// `ok`, `denegado` o `error`.
+    pub resultado: Option<String>,
+    /// Orden, como en la consulta.
+    pub orden: Option<String>,
+}
+
+impl From<ConsultaExportacion> for (Option<String>, ConsultaAuditoria) {
+    fn from(c: ConsultaExportacion) -> Self {
+        (
+            c.formato,
+            ConsultaAuditoria {
+                pagina: None,
+                tam: None,
+                desde: c.desde,
+                hasta: c.hasta,
+                usuario: c.usuario,
+                modulo: c.modulo,
+                accion: c.accion,
+                entidad: c.entidad,
+                entidad_id: c.entidad_id,
+                departamento: c.departamento,
+                resultado: c.resultado,
+                orden: c.orden,
+            },
+        )
+    }
 }
 
 /// Quién hizo la operación.
@@ -186,6 +241,20 @@ pub async fn consultar_auditoria(
     Consulta(consulta): Consulta<ConsultaAuditoria>,
 ) -> Result<Json<PaginaAuditoria>, ErrorApi> {
     actual.exigir_contrasena_cambiada()?;
+    let filtro = filtro_de(&consulta)?;
+    let pagina = servicio(&estado)
+        .consultar_auditoria(&actual.sesion.sujeto, &filtro)
+        .await?;
+    Ok(Json(PaginaAuditoria {
+        datos: pagina.datos.into_iter().map(Into::into).collect(),
+        pagina: pagina.pagina,
+        tam: pagina.tam,
+        total: pagina.total,
+    }))
+}
+
+/// Traduce los filtros de la consulta.
+fn filtro_de(consulta: &ConsultaAuditoria) -> Result<FiltroConsulta<'_>, ErrorNucleo> {
     let desde = consulta
         .desde
         .as_deref()
@@ -221,31 +290,122 @@ pub async fn consultar_auditoria(
             })
         })
         .transpose()?;
+    Ok(FiltroConsulta {
+        desde,
+        hasta,
+        usuario_id,
+        modulo: consulta.modulo.as_deref(),
+        accion,
+        entidad: consulta.entidad.as_deref(),
+        entidad_id: consulta.entidad_id.as_deref(),
+        departamento: consulta.departamento.as_deref(),
+        resultado,
+        orden: consulta.orden.as_deref(),
+        pagina: consulta.pagina.unwrap_or(1),
+        tam: consulta.tam.unwrap_or(50),
+    })
+}
+
+/// Descripción en una línea del filtro aplicado, para la cabecera del PDF.
+fn describir_filtro(c: &ConsultaAuditoria) -> String {
+    let partes: Vec<String> = [
+        ("desde", &c.desde),
+        ("hasta", &c.hasta),
+        ("usuario", &c.usuario),
+        ("módulo", &c.modulo),
+        ("acción", &c.accion),
+        ("entidad", &c.entidad),
+        ("id", &c.entidad_id),
+        ("departamento", &c.departamento),
+        ("resultado", &c.resultado),
+    ]
+    .iter()
+    .filter_map(|(n, v)| {
+        v.as_deref()
+            .filter(|t| !t.trim().is_empty())
+            .map(|t| format!("{n} {t}"))
+    })
+    .collect();
+    if partes.is_empty() {
+        "sin filtro".into()
+    } else {
+        partes.join(", ")
+    }
+}
+
+/// Descarga en CSV o PDF los apuntes que cumplen el filtro, hasta 10 000 (permiso
+/// `ident.auditoria_ver`; hoja del cliente, 21 dic 2026).
+///
+/// Mismos filtros y mismo alcance que la consulta; se ignoran `pagina` y `tam`. La descarga
+/// queda apuntada en la propia auditoría como `descarga`. El CSV va separado por `;`, en UTF-8
+/// con BOM para Excel, e incluye los valores antes y después; el PDF, no.
+#[utoipa::path(
+    get,
+    path = "/api/v1/ident/auditoria/exportar",
+    tag = "ident",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(ConsultaExportacion),
+    responses(
+        (status = 200, description = "Fichero CSV o PDF", content_type = "text/csv", body = String),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso, o departamento fuera de su alcance", body = crate::error::Problema),
+        (status = 409, description = "Falta cambiar la contraseña inicial", body = crate::error::Problema),
+        (status = 422, description = "Formato no válido (csv o pdf) o filtro no válido", body = crate::error::Problema)
+    )
+)]
+pub async fn exportar_auditoria(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Consulta(exportacion): Consulta<ConsultaExportacion>,
+) -> Result<Response, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let (formato, consulta): (Option<String>, ConsultaAuditoria) = exportacion.into();
+    let formato = formato
+        .as_deref()
+        .map(|f| f.trim().to_ascii_lowercase())
+        .unwrap_or_else(|| "csv".into());
+    if formato != "csv" && formato != "pdf" {
+        return Err(ErrorNucleo::validacion("formato", "debe ser csv o pdf").into());
+    }
+    let filtro = filtro_de(&consulta)?;
+    let ahora = Utc::now();
     let pagina = servicio(&estado)
-        .consultar_auditoria(
-            &actual.sesion.sujeto,
-            &FiltroConsulta {
-                desde,
-                hasta,
-                usuario_id,
-                modulo: consulta.modulo.as_deref(),
-                accion,
-                entidad: consulta.entidad.as_deref(),
-                entidad_id: consulta.entidad_id.as_deref(),
-                departamento: consulta.departamento.as_deref(),
-                resultado,
-                orden: consulta.orden.as_deref(),
-                pagina: consulta.pagina.unwrap_or(1),
-                tam: consulta.tam.unwrap_or(50),
-            },
-        )
+        .exportar_auditoria(&actual.sesion.sujeto, &filtro)
         .await?;
-    Ok(Json(PaginaAuditoria {
-        datos: pagina.datos.into_iter().map(Into::into).collect(),
-        pagina: pagina.pagina,
-        tam: pagina.tam,
-        total: pagina.total,
-    }))
+    let sello = ahora.format("%Y%m%d-%H%M%S");
+    let (tipo, nombre, datos) = if formato == "pdf" {
+        (
+            "application/pdf",
+            format!("auditoria-{sello}.pdf"),
+            ident::auditoria_exportar::pdf(
+                &pagina.datos,
+                pagina.total,
+                &describir_filtro(&consulta),
+                ahora,
+            ),
+        )
+    } else {
+        (
+            "text/csv; charset=utf-8",
+            format!("auditoria-{sello}.csv"),
+            ident::auditoria_exportar::csv(&pagina.datos),
+        )
+    };
+    let mut r = (StatusCode::OK, datos).into_response();
+    let h = r.headers_mut();
+    h.insert(header::CONTENT_TYPE, HeaderValue::from_static(tipo));
+    h.insert(
+        header::CONTENT_DISPOSITION,
+        crate::docs::disposicion(&nombre),
+    );
+    h.insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("private, no-store"),
+    );
+    if let Ok(v) = HeaderValue::from_str(&pagina.total.to_string()) {
+        h.insert("x-total-apuntes", v);
+    }
+    Ok(r)
 }
 
 #[cfg(test)]

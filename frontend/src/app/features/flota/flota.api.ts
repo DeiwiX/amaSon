@@ -15,6 +15,8 @@ export type EstadoFlota = 'alta' | 'baja';
 export type Situacion = 'disponible' | 'en_ruta' | 'en_taller';
 export type TipoMantenimiento = 'revision' | 'averia' | 'itv' | 'otro';
 export type Caracteristica = 'refrigerado' | 'rampa' | 'isotermo';
+/** Tipo de vehículo de la hoja del cliente (amplía PI-24, 21 dic 2026). */
+export type TipoVehiculo = 'furgoneta' | 'monovolumen';
 export type SituacionAsignacion = 'vigente' | 'futura' | 'terminada';
 
 export interface Conductor {
@@ -31,6 +33,9 @@ export interface Vehiculo {
   carga_max_kg: number;
   volumen_max_m3?: number | null;
   caracteristicas: Caracteristica[];
+  tipo: TipoVehiculo;
+  /** Base de la que sale (código del centro o del punto, p. ej. «MLG»); numera los servicios de reparto. */
+  base: string;
   situacion: Situacion;
   kilometros: number;
   taller_id?: string | null;
@@ -106,6 +111,9 @@ export interface DatosVehiculo {
   carga_max_kg: string;
   volumen_max_m3: string;
   caracteristicas: Caracteristica[];
+  tipo: TipoVehiculo;
+  /** Vacío: la base por defecto (MLG). */
+  base: string;
   kilometros: string;
   taller_id: string;
   proxima_revision: string;
@@ -151,6 +159,8 @@ export function peticionVehiculo(d: DatosVehiculo): Record<string, unknown> {
     carga_max_kg: numero(d.carga_max_kg),
     volumen_max_m3: numero(d.volumen_max_m3),
     caracteristicas: d.caracteristicas,
+    tipo: d.tipo,
+    base: opcional(d.base),
     kilometros: numero(d.kilometros),
     taller_id: opcional(d.taller_id),
     proxima_revision: opcional(d.proxima_revision),
@@ -168,6 +178,8 @@ export function cambiosDeVehiculo(antes: Vehiculo, d: DatosVehiculo): Record<str
   const volumen = numero(d.volumen_max_m3);
   if (volumen !== (antes.volumen_max_m3 ?? null)) c['volumen_max_m3'] = volumen;
   if ([...d.caracteristicas].sort().join() !== [...antes.caracteristicas].sort().join()) c['caracteristicas'] = d.caracteristicas;
+  if (d.tipo !== antes.tipo) c['tipo'] = d.tipo;
+  if (d.base.trim() && d.base.trim().toUpperCase() !== antes.base) c['base'] = d.base.trim();
   const km = numero(d.kilometros);
   if (km !== null && km !== antes.kilometros) c['kilometros'] = km;
   if ((opcional(d.taller_id) ?? null) !== (antes.taller_id ?? null)) c['taller_id'] = opcional(d.taller_id);

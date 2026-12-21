@@ -19,3 +19,5 @@ table.changes td { padding: 6px 10px; word-break: break-all; }
 @media (max-width: 720px) {
   .grid-filters { grid-template-columns: 1fr 1fr; }
 }
+/* Exportar a CSV y PDF (hoja del cliente, 21 dic 2026). */
+.exportar { display: inline-flex; flex-wrap: wrap; gap: 6px; }

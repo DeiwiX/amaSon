@@ -120,6 +120,15 @@
                           <div><dt>Custodia</dt><dd>{{ f.dias_custodia }} {{ f.dias_custodia === 1 ? 'día' : 'días' }}</dd></div>
                           <div><dt>Comisión por paquete</dt><dd>{{ euros(f.comision.centimos, f.comision.moneda) }}</dd></div>
                         </dl>
+                        @if (f.contadores; as c) {
+                          <h3>{{ tp('puntos.bloque_contadores') }}</h3>
+                          <dl class="ficha contadores">
+                            <div><dt>{{ tp('puntos.contador_servicios') }}</dt><dd class="cifra">{{ c.servicios }}</dd></div>
+                            <div><dt>{{ tp('puntos.contador_entregados') }}</dt><dd class="cifra">{{ c.entregados }}</dd></div>
+                            <div><dt>{{ tp('puntos.contador_recogidos') }}</dt><dd class="cifra">{{ c.recogidos }}</dd></div>
+                          </dl>
+                          <p class="hint">{{ tp('puntos.contadores_ayuda') }}</p>
+                        }
                         <h3>{{ tp('puntos.bloque_horario') }}</h3>
                         <dl class="ficha semana">
                           @for (d of dias; track d) { <div><dt>{{ DIAS[d] }}</dt><dd>{{ turnosDelDia(f.horarios, d) }}</dd></div> }

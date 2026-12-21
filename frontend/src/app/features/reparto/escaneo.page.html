@@ -5,7 +5,7 @@
     @if (viewport.mobile()) { <a class="back" routerLink="/panel" aria-label="Volver al panel"><app-icon name="back" [size]="20" /></a> }
     <div class="grow">
       <h1>Escanear bultos</h1>
-      <p>Escanea la etiqueta de cada bulto, no el albarán. @if (ruta(); as r) { {{ r.vehiculo }} · ruta {{ r.id }} }</p>
+      <p>Escanea la etiqueta de cada bulto, no el albarán. @if (ruta(); as r) { {{ r.vehiculo }} · @if (r.codigo_servicio) { servicio <span class="mono">{{ r.codigo_servicio }}</span> } @else { ruta {{ r.id }} } }</p>
     </div>
     @if (ruta()) {
       <div class="carga" [class.ok]="carga().cargados === carga().total" title="Bultos de entrega ya cargados">
@@ -33,6 +33,14 @@
                 @for (r of resultados; track r) { <option [value]="r">{{ nombreResultado[r] }}</option> }
               </select>
             </label>
+            <label class="foto-btn">@if (preparandoFoto()) { Preparando la foto… } @else { {{ foto() ? 'Cambiar la foto del justificante' : 'Foto del justificante (opcional)' }} }
+              <input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" (change)="elegirFoto($any($event.target))">
+            </label>
+            @if (foto(); as fj) {
+              <span class="foto-lista"><img [src]="fj" alt="Foto del justificante"> <button type="button" class="sec" (click)="quitarFoto()">Quitar</button></span>
+            }
+            @if (errorFoto()) { <p class="error" role="alert">{{ errorFoto() }}</p> }
+            <p class="nota">Si dejas aviso o la puerta está cerrada, haz una foto: se guarda con el intento y Flota recibe un correo.</p>
           </div>
         }
 
@@ -107,8 +115,18 @@
                     @for (r of resultados; track r) { <option [value]="r">{{ nombreResultado[r] }}</option> }
                   </select>
                 </label>
+                @if (f.parada.tipo === 'entrega') {
+                  <label class="foto-btn">@if (preparandoFoto()) { Preparando la foto… } @else { {{ foto() ? 'Cambiar la foto del justificante' : 'Foto del justificante (opcional)' }} }
+                    <input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" (change)="elegirFoto($any($event.target))">
+                  </label>
+                  @if (foto(); as fj) {
+                    <span class="foto-lista"><img [src]="fj" alt="Foto del justificante"> <button type="button" class="sec" (click)="quitarFoto()">Quitar</button></span>
+                  }
+                  @if (errorFoto()) { <p class="error" role="alert">{{ errorFoto() }}</p> }
+                  <p class="nota">Si dejas aviso o la puerta está cerrada, haz una foto: se guarda con el intento y Flota recibe un correo.</p>
+                }
                 <div class="f-botones">
-                  <button type="submit" class="primary" [disabled]="enviando()">Confirmar intento fallido</button>
+                  <button type="submit" class="primary" [disabled]="enviando() || preparandoFoto()">Confirmar intento fallido</button>
                   <button type="button" class="sec" (click)="cancelarFicha()">Cancelar</button>
                 </div>
               </form>

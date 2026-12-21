@@ -1,6 +1,6 @@
 import { conContenidos } from '../../core/contenidos/contenidos';
 import { toApiError } from '../../core/api/api-error';
-import type { Caracteristica, Situacion, SituacionAsignacion, TipoMantenimiento } from './flota.api';
+import type { Caracteristica, Situacion, SituacionAsignacion, TipoMantenimiento, TipoVehiculo } from './flota.api';
 
 /**
  * Textos de «Flota» y «Mi vehículo», con claves `pantalla.elemento` (RF-139, RN-27, ADR-0012).
@@ -25,6 +25,9 @@ export const TEXTOS_FLOTA = conContenidos({
   'flota.vacio_asignaciones': 'No hay asignaciones con esos filtros.',
   'flota.vacio_talleres': 'No hay talleres dados de alta.',
   'flota.capacidad_ayuda': 'Si dejas la carga vacía se usa la capacidad por defecto (500 kg).',
+  'flota.tipo_base_ayuda':
+    'El tipo y la base numeran los servicios de reparto: cada ruta que sale de una base con un tipo de vehículo recibe ' +
+    'el número siguiente, por ejemplo MLG-F-000001 (furgoneta) o MLG-M-000001 (monovolumen). Sin base, se usa MLG (Málaga).',
   'flota.entrada_ayuda':
     'Sin fecha de salida, el vehículo pasa a «en el taller» y no se puede asignar. Al apuntar la salida vuelve a estar disponible. ' +
     'Las fechas de la próxima revisión e ITV se guardan en el vehículo.',
@@ -50,6 +53,11 @@ export const SITUACIONES: Record<Situacion, string> = {
   disponible: 'Disponible',
   en_ruta: 'En ruta',
   en_taller: 'En el taller',
+};
+
+export const TIPOS_VEHICULO: Record<TipoVehiculo, string> = {
+  furgoneta: 'Furgoneta',
+  monovolumen: 'Monovolumen',
 };
 
 export const TIPOS_MANTENIMIENTO: Record<TipoMantenimiento, string> = {

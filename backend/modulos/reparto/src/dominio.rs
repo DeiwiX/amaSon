@@ -554,6 +554,47 @@ pub fn firma_png(texto: &str) -> Resultado<Vec<u8>> {
     Ok(bytes)
 }
 
+/// Tamaño máximo de la foto del justificante de una entrega fallida, ya decodificada.
+pub const MAXIMO_FOTO_BYTES: usize = 5 * 1024 * 1024;
+
+/// Foto del justificante de una entrega fallida (hoja del cliente, 21 dic 2026; RF-136): JPEG,
+/// PNG o WebP como `data:image/...;base64,...`. Devuelve el tipo MIME, la extensión y los
+/// bytes; 422 si no es una de esas imágenes o pesa más de 5 MiB.
+pub fn foto_justificante(texto: &str) -> Resultado<(&'static str, &'static str, Vec<u8>)> {
+    let error = || {
+        ErrorNucleo::validacion(
+            "justificante",
+            "debe ser una foto JPEG, PNG o WebP en data URL",
+        )
+    };
+    let texto = texto.trim();
+    let (mime, ext, datos) = if let Some(d) = texto.strip_prefix("data:image/jpeg;base64,") {
+        ("image/jpeg", "jpg", d)
+    } else if let Some(d) = texto.strip_prefix("data:image/png;base64,") {
+        ("image/png", "png", d)
+    } else if let Some(d) = texto.strip_prefix("data:image/webp;base64,") {
+        ("image/webp", "webp", d)
+    } else {
+        return Err(error());
+    };
+    if datos.len() > MAXIMO_FOTO_BYTES / 3 * 4 + 4 {
+        return Err(ErrorNucleo::validacion(
+            "justificante",
+            "la foto pesa más de 5 MB",
+        ));
+    }
+    let bytes = base64(datos).ok_or_else(error)?;
+    let cabecera_valida = match mime {
+        "image/jpeg" => bytes.starts_with(&[0xFF, 0xD8, 0xFF]),
+        "image/png" => bytes.starts_with(&[0x89, b'P', b'N', b'G']),
+        _ => bytes.len() > 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP",
+    };
+    if !cabecera_valida {
+        return Err(error());
+    }
+    Ok((mime, ext, bytes))
+}
+
 /// Un PNG entero (QA-38): la firma del formato, `IHDR` el primero con sus 13 bytes, al menos un
 /// `IDAT` con la imagen, `IEND` el último y nada detrás. Cada trozo cabe en lo que queda y su
 /// CRC cuadra. No decodifica la imagen, para no añadir dependencias (RNF-03).
@@ -965,6 +1006,20 @@ mod pruebas {
         );
         assert!(validar_codigo_zona("Málaga").is_err());
         assert!(validar_nombre_zona("  ").is_err());
+    }
+
+    #[test]
+    fn la_foto_del_justificante_se_comprueba() {
+        let png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+        let (mime, ext, bytes) = foto_justificante(png).expect("png válido");
+        assert_eq!((mime, ext), ("image/png", "png"));
+        assert!(!bytes.is_empty());
+        // JPEG mínimo: la cabecera FF D8 FF.
+        assert!(foto_justificante("data:image/jpeg;base64,/9j/4AAQ").is_ok());
+        // Un PNG disfrazado de JPEG no vale.
+        assert!(foto_justificante(&png.replace("image/png", "image/jpeg")).is_err());
+        assert!(foto_justificante("data:image/gif;base64,R0lGODlh").is_err());
+        assert!(foto_justificante("hola").is_err());
     }
 
     #[test]

@@ -109,6 +109,7 @@ impl Modify for Seguridad {
         ident::listar_departamentos,
         ident::listar_permisos,
         ident::consultar_auditoria,
+        ident::exportar_auditoria,
         ident::listar_parametros,
         ident::cambiar_parametro,
         docs::listar_carpetas,

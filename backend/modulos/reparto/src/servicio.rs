@@ -200,8 +200,9 @@ pub(crate) async fn avisar_repartidor(
     Ok(Some(usuario_id))
 }
 
-/// Avisa a quien tiene un permiso sobre los datos de Logística (y al superadministrador, que lo
-/// puede todo). Devuelve los usuarios avisados.
+/// Avisa a quien tiene un permiso sobre los datos de Logística (el superadministrador solo si
+/// tiene además un rol con el permiso). Devuelve los identificadores de los avisos creados, no
+/// los de los usuarios (ver `notif::interfaz::avisar_a_usuarios`).
 pub(crate) async fn avisar_a_logistica(
     conexion: &mut MySqlConnection,
     permiso: &str,

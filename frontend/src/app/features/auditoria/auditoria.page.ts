@@ -9,7 +9,7 @@ import { SideNav } from '../../shared/side-nav';
 import { BarraSuperior } from '../../shared/barra-superior';
 import { Viewport } from '../../shared/viewport';
 import { PackageService } from '../package/package.service';
-import { Apunte, AuditoriaApi, FiltroAuditoria } from './auditoria.api';
+import { Apunte, AuditoriaApi, FiltroAuditoria, FormatoExportacion, nombreExportacion } from './auditoria.api';
 
 /** Textos de la pantalla. [PROVISIONAL, RF-139] En el código hasta que el backend sirva /contenidos. */
 export const TEXTOS = {
@@ -22,6 +22,10 @@ export const TEXTOS = {
   vacio: 'No hay apuntes con esos filtros.',
   sistema: 'Proceso automático',
   desconocido: 'Desconocido',
+  exportar_csv: 'Exportar a CSV',
+  exportar_pdf: 'Exportar a PDF',
+  exportar_ayuda: 'Se exportan, con los filtros de arriba, hasta 10.000 apuntes. El CSV se abre con Excel. La descarga también queda apuntada.',
+  exportando: 'Preparando…',
 };
 
 /** Nombre de cada acción del servidor (nucleo::auditoria::Accion). */
@@ -124,6 +128,8 @@ export class AuditoriaPage {
   protected readonly error = signal<string | null>(null);
   /** Apunte desplegado para ver el detalle. */
   protected readonly openId = signal<string | null>(null);
+  /** Formato que se está exportando, para desactivar los botones mientras tanto. */
+  protected readonly exportando = signal<FormatoExportacion | null>(null);
 
   /** Empleados para el desplegable: los que deja ver GET /ident/usuarios (permiso ident.usuarios_ver). */
   protected readonly empleados = signal<Empleado[]>([]);
@@ -199,6 +205,29 @@ export class AuditoriaPage {
         this.loading.set(false);
         this.rows.set([]);
         this.total.set(0);
+        const err = toApiError(e);
+        this.error.set(err.detail || err.title);
+      },
+    });
+  }
+
+  /** Fichero con los apuntes de los filtros de ahora, hasta el mismo corte que la tabla. */
+  protected exportar(formato: FormatoExportacion): void {
+    if (this.exportando()) return;
+    this.exportando.set(formato);
+    const { pagina: _p, tam: _t, ...filtro } = this.filtro(1);
+    this.api.exportar(filtro, formato).subscribe({
+      next: (blob) => {
+        this.exportando.set(null);
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = nombreExportacion(formato);
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      },
+      error: (e) => {
+        this.exportando.set(null);
         const err = toApiError(e);
         this.error.set(err.detail || err.title);
       },

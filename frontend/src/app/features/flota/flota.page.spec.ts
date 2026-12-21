@@ -164,9 +164,12 @@ describe('FlotaPage y MiVehiculoPage (QA)', () => {
     expect(urgencia('2026-12-21', 15, hoy)).toBe('en 5 días');
     expect(urgencia('2027-03-01', 15, hoy)).toBeNull();
     expect(centimos('180,50')).toBe(18050);
-    const v = { id: '1', matricula: '1001DMO', carga_max_kg: 500, caracteristicas: [], situacion: 'disponible', kilometros: 10, estado: 'alta', fecha_alta: '2024-01-01' } as const;
+    const v = { id: '1', matricula: '1001DMO', carga_max_kg: 500, caracteristicas: [], tipo: 'furgoneta', base: 'MLG', situacion: 'disponible', kilometros: 10, estado: 'alta', fecha_alta: '2024-01-01' } as const;
     const f = formularioDe({ ...v, caracteristicas: [] });
     expect(cambiosDeVehiculo({ ...v, caracteristicas: [] }, f)).toEqual({});
     expect(cambiosDeVehiculo({ ...v, caracteristicas: [] }, { ...f, matricula: '1001 dmo', caracteristicas: ['rampa'] })).toEqual({ caracteristicas: ['rampa'] });
+    // Hoja del cliente (21 dic): tipo y base del vehículo; la base se compara en mayúsculas.
+    expect(cambiosDeVehiculo({ ...v, caracteristicas: [] }, { ...f, tipo: 'monovolumen', base: 'mlg' })).toEqual({ tipo: 'monovolumen' });
+    expect(cambiosDeVehiculo({ ...v, caracteristicas: [] }, { ...f, base: 'sev' })).toEqual({ base: 'sev' });
   });
 });

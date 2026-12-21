@@ -58,6 +58,8 @@ pub struct Ruta {
     pub vehiculo_id: u64,
     pub repartidor_id: u64,
     pub zona_id: Option<u64>,
+    /// Número del servicio por base y tipo de vehículo (`MLG-F-000001`).
+    pub codigo_servicio: Option<String>,
     /// `planificada`, `en_curso`, `finalizada` o `cancelada`.
     pub estado: String,
     pub distancia_estimada_m: Option<u32>,
@@ -130,6 +132,7 @@ pub(crate) async fn vista_ruta(conexion: &mut MySqlConnection, f: FilaRuta) -> R
         vehiculo_id: f.vehiculo_id,
         repartidor_id: f.repartidor_id,
         zona_id: f.zona_id,
+        codigo_servicio: f.codigo_servicio,
         estado: f.estado,
         distancia_estimada_m: f.distancia_estimada_m,
         duracion_estimada_s: f.duracion_estimada_s,
@@ -336,6 +339,109 @@ pub(crate) async fn guardar_prueba(
         repo::guardar_prueba_entrega(conexion, *intento_id, prueba, firma_id).await?;
     }
     Ok(())
+}
+
+/// Correo interno que hay que dejar a Flota por una entrega fallida (hoja del cliente, 21 dic
+/// 2026). Lo entrega la capa `api` con el módulo de correo, si está activo; el aviso de la
+/// campana ya se ha dejado dentro de la transacción del intento.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AvisoFlota {
+    /// Personas de Logística con permiso sobre la flota.
+    pub usuarios: Vec<u64>,
+    pub asunto: String,
+    pub texto: String,
+    /// Identificador fijo del correo, para no repetirlo.
+    pub message_id: String,
+}
+
+/// Permiso de quien recibe el aviso de una entrega fallida: quien gestiona la flota.
+pub const PERMISO_AVISO_FLOTA: &str = "flota.vehiculos_modificar";
+
+fn motivo_fallida(resultado: ResultadoIntento) -> &'static str {
+    match resultado.como_texto() {
+        "ausente" => "destinatario ausente",
+        "rechazado" => "el destinatario rechaza el paquete",
+        "sin_firma" => "el destinatario no firma",
+        "direccion_erronea" => "dirección errónea",
+        "dejado_en_lugar_acordado" => "dejado en el lugar acordado",
+        _ => "otro motivo",
+    }
+}
+
+/// Avisa por la campana a quien gestiona la flota y prepara el correo interno.
+#[allow(clippy::too_many_arguments)]
+async fn aviso_entrega_fallida(
+    conexion: &mut MySqlConnection,
+    ruta: &FilaRuta,
+    parada: &FilaParada,
+    resultado: ResultadoIntento,
+    observaciones: Option<&str>,
+    justificante_id: Option<u64>,
+    intento_id: u64,
+) -> Resultado<AvisoFlota> {
+    let orden = match parada.orden_id {
+        Some(id) => envios::interfaz::destino_de_orden(conexion, id).await?,
+        None => None,
+    };
+    let vehiculo = flota::interfaz::vehiculo(conexion, ruta.vehiculo_id).await?;
+    let repartidor = rrhh::interfaz::empleado(conexion, ruta.repartidor_id).await?;
+    let envio = orden.as_ref().map_or("sin orden", |o| o.codigo.as_str());
+    let asunto = format!("Entrega fallida: envío {envio}");
+    let mut texto = format!(
+        "Se ha registrado una entrega fallida.\n\n\
+         Envío: {envio}\n\
+         Servicio: {}\n\
+         Parada: {}\n\
+         Vehículo: {}\n\
+         Repartidor: {}\n\
+         Motivo: {}\n",
+        ruta.codigo_servicio.as_deref().unwrap_or("sin número"),
+        parada.orden,
+        vehiculo
+            .as_ref()
+            .map_or("desconocido", |v| v.matricula.as_str()),
+        repartidor
+            .as_ref()
+            .map_or("desconocido", |e| e.nombre_completo.as_str()),
+        motivo_fallida(resultado),
+    );
+    if let Some(o) = &orden {
+        texto.push_str(&format!(
+            "Destino: {}, {} {}\n",
+            o.destino.destinatario, o.destino.codigo_postal, o.destino.localidad
+        ));
+    }
+    if let Some(obs) = observaciones.map(str::trim).filter(|o| !o.is_empty()) {
+        texto.push_str(&format!("Observaciones: {obs}\n"));
+    }
+    match justificante_id {
+        Some(id) => texto.push_str(&format!(
+            "Foto del justificante: documento {id} de la gestión documental.\n"
+        )),
+        None => texto.push_str("Sin foto del justificante.\n"),
+    }
+    crate::servicio::avisar_a_logistica(
+        conexion,
+        PERMISO_AVISO_FLOTA,
+        "reparto.entrega_fallida",
+        &asunto,
+        &texto,
+        (crate::servicio::ENTIDAD_PARADA, parada.id),
+    )
+    .await?;
+    // Los mismos destinatarios que el aviso, para el correo interno.
+    let usuarios = ident::interfaz::usuarios_con_permiso(
+        conexion,
+        PERMISO_AVISO_FLOTA,
+        Some(crate::servicio::DEPARTAMENTO_LOGISTICA),
+    )
+    .await?;
+    Ok(AvisoFlota {
+        usuarios,
+        asunto,
+        texto,
+        message_id: format!("<entrega-fallida-{}-{intento_id}@amason>", parada.id),
+    })
 }
 
 /// Registra el intento en una parada pendiente de una ruta en curso (PI-49, PI-50, D-15).
@@ -822,6 +928,10 @@ impl ServicioReparto {
     /// Una entrega hecha (`entregado` en una parada de entrega) necesita la prueba: quién recibe,
     /// su documento y su firma (RN-02, PI-53) **[PROVISIONAL · PI-112]**. La firma se guarda en la
     /// gestión documental (`almacen`) y el documento, solo enmascarado.
+    ///
+    /// Si la entrega falla, `justificante` puede traer la foto (RF-136, hoja del cliente del
+    /// 21 dic 2026) y se devuelve el aviso que hay que dejar a Flota.
+    #[allow(clippy::too_many_arguments)]
     pub async fn registrar_intento(
         &self,
         actor: &Sujeto,
@@ -829,11 +939,12 @@ impl ServicioReparto {
         resultado: &str,
         observaciones: Option<&str>,
         prueba: Option<&DatosPrueba<'_>>,
+        justificante: Option<&str>,
         almacen: &Almacen,
-    ) -> Resultado<Ruta> {
+    ) -> Resultado<(Ruta, Option<AvisoFlota>)> {
         let mut tx = self.pool.begin().await?;
         let ctx = Contexto::leer(&mut tx).await?;
-        let ruta_id = match self
+        let (ruta_id, aviso) = match self
             .intento_del_actor(
                 &mut tx,
                 &ctx,
@@ -842,11 +953,12 @@ impl ServicioReparto {
                 resultado,
                 observaciones,
                 prueba,
+                justificante,
                 almacen,
             )
             .await?
         {
-            Ok(ruta_id) => ruta_id,
+            Ok(hecho) => hecho,
             Err(denegado) => {
                 return Err(denegar(
                     tx,
@@ -865,7 +977,7 @@ impl ServicioReparto {
             .ok_or_else(ruta_no_encontrada)?;
         let vista = vista_ruta(&mut tx, fila).await?;
         tx.commit().await?;
-        Ok(vista)
+        Ok((vista, aviso))
     }
 
     /// Intento de `actor` en una parada, dentro de la transacción del llamante: permiso, prueba
@@ -881,8 +993,9 @@ impl ServicioReparto {
         resultado: &str,
         observaciones: Option<&str>,
         prueba: Option<&DatosPrueba<'_>>,
+        justificante: Option<&str>,
         almacen: &Almacen,
-    ) -> Resultado<Result<u64, serde_json::Value>> {
+    ) -> Resultado<Result<(u64, Option<AvisoFlota>), serde_json::Value>> {
         let parada = repo::parada_por_id(tx, parada_id, false)
             .await?
             .ok_or_else(parada_no_encontrada)?;
@@ -933,6 +1046,19 @@ impl ServicioReparto {
             }
             (false, None) => None,
         };
+        // Entrega fallida: foto del justificante opcional y aviso a Flota (hoja del cliente,
+        // 21 dic 2026; RF-136).
+        let fallida = resultado != ResultadoIntento::Entregado && parada.tipo == "entrega";
+        let foto = match justificante.map(str::trim).filter(|j| !j.is_empty()) {
+            Some(j) if fallida => Some(crate::dominio::foto_justificante(j)?),
+            Some(_) => {
+                return Err(ErrorNucleo::validacion(
+                    "justificante",
+                    "la foto del justificante solo acompaña a una entrega fallida",
+                ));
+            }
+            None => None,
+        };
         let intentos = registrar_intento_en(
             tx,
             parada_id,
@@ -945,6 +1071,40 @@ impl ServicioReparto {
         if let Some(p) = &prueba {
             guardar_prueba(tx, almacen, p, &intentos, actor.usuario_id, ctx.logistica).await?;
         }
+        let mut justificante_id = None;
+        if let (Some((mime, ext, bytes)), Some(primero)) = (&foto, intentos.first()) {
+            let id = docs::interfaz::guardar_documento(
+                tx,
+                almacen,
+                &docs::interfaz::FicheroAjeno {
+                    modulo: crate::CODIGO,
+                    nombre: &format!("justificante-intento-{primero}.{ext}"),
+                    tipo_mime: Some(mime),
+                    contenido: bytes,
+                    subido_por: Some(actor.usuario_id),
+                    departamento_id: ctx.logistica,
+                },
+            )
+            .await?;
+            repo::guardar_justificante(tx, &intentos, id).await?;
+            justificante_id = Some(id);
+        }
+        let aviso = if fallida {
+            Some(
+                aviso_entrega_fallida(
+                    tx,
+                    &ruta,
+                    &parada,
+                    resultado,
+                    observaciones,
+                    justificante_id,
+                    intentos.first().copied().unwrap_or(0),
+                )
+                .await?,
+            )
+        } else {
+            None
+        };
         auditoria::registrar(
             tx,
             &ctx.apunte(
@@ -962,10 +1122,11 @@ impl ServicioReparto {
                     "es_destinatario": p.es_destinatario,
                     "documento": format!("{} {}", p.tipo, p.enmascarado),
                 })),
+                "justificante_documento_id": justificante_id,
             })),
         )
         .await?;
-        Ok(Ok(ruta.id))
+        Ok(Ok((ruta.id, aviso)))
     }
 
     /// Cierra una ruta en curso (permiso `reparto.rutas_modificar`, o su repartidor con

@@ -273,6 +273,12 @@ pub struct VehiculoApi {
     pub volumen_max_m3: Option<f64>,
     /// `refrigerado`, `rampa`, `isotermo`.
     pub caracteristicas: Vec<String>,
+    /// `furgoneta` o `monovolumen`.
+    #[schema(example = "furgoneta")]
+    pub tipo: String,
+    /// Código de la base del vehículo.
+    #[schema(example = "MLG")]
+    pub base: String,
     /// `disponible`, `en_ruta` o `en_taller`.
     pub situacion: String,
     pub kilometros: u32,
@@ -306,6 +312,8 @@ impl From<Vehiculo> for VehiculoApi {
             carga_max_kg: v.carga_max_kg,
             volumen_max_m3: v.volumen_max_m3,
             caracteristicas: v.caracteristicas,
+            tipo: v.tipo,
+            base: v.base,
             situacion: v.situacion,
             kilometros: v.kilometros,
             taller_id: v.taller_id.map(|t| t.to_string()),
@@ -342,6 +350,10 @@ pub struct PeticionNuevoVehiculo {
     pub volumen_max_m3: Option<f64>,
     #[serde(default)]
     pub caracteristicas: Vec<String>,
+    /// `furgoneta` (por defecto) o `monovolumen`.
+    pub tipo: Option<String>,
+    /// Código de la base; por defecto `MLG`.
+    pub base: Option<String>,
     pub kilometros: Option<u32>,
     /// Taller asignado, como texto.
     pub taller_id: Option<String>,
@@ -362,6 +374,10 @@ pub struct PeticionModificarVehiculo {
     #[schema(value_type = Option<f64>, nullable)]
     pub volumen_max_m3: Option<Option<f64>>,
     pub caracteristicas: Option<Vec<String>>,
+    /// `furgoneta` o `monovolumen`.
+    pub tipo: Option<String>,
+    /// Código de la base.
+    pub base: Option<String>,
     /// Solo `disponible` o `en_ruta`.
     pub situacion: Option<SituacionApi>,
     pub kilometros: Option<u32>,
@@ -750,6 +766,8 @@ pub async fn crear_vehiculo(
                 carga_max_kg: p.carga_max_kg,
                 volumen_max_m3: p.volumen_max_m3,
                 caracteristicas: p.caracteristicas.iter().map(String::as_str).collect(),
+                tipo: p.tipo.as_deref(),
+                base: p.base.as_deref(),
                 kilometros: p.kilometros,
                 taller_id: id_opcional("taller_id", p.taller_id.as_deref())?,
                 proxima_revision: fecha_opcional(
@@ -831,6 +849,8 @@ pub async fn modificar_vehiculo(
                     .caracteristicas
                     .as_ref()
                     .map(|l| l.iter().map(String::as_str).collect()),
+                tipo: p.tipo.as_deref(),
+                base: p.base.as_deref(),
                 situacion: p.situacion.map(Into::into),
                 kilometros: p.kilometros,
                 taller_id,

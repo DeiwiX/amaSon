@@ -142,6 +142,12 @@ export class MockPuntos {
     this.envios.sembrarPunto(this.deEntrega(p));
   }
 
+  /** Ficha con los contadores de servicios, entregados y recogidos (hoja del cliente, 21 dic 2026). */
+  private conContadores(p: PuntoMock): PuntoMock {
+    if (!this.envios) return p;
+    return { ...p, contadores: this.envios.contadoresDePunto(p.codigo) };
+  }
+
   private deEntrega(p: PuntoMock): PuntoDeEntregaMock {
     return { codigo: p.codigo, nombre_comercio: p.nombre_comercio, direccion: { ...p.direccion }, dias_custodia: p.dias_custodia, capacidad_maxima: p.capacidad_maxima };
   }
@@ -202,7 +208,7 @@ export class MockPuntos {
     if (route === '/puntos/mi-punto' && method === 'GET') {
       if (!puede('mi_punto_gestionar')) return prohibido('puntos.mi_punto_gestionar');
       const p = this.puntos.find((x) => x.usuario_id === actor.id);
-      return p ? { status: 200, body: p } : noEncontrado('la cuenta no está vinculada a ningún punto');
+      return p ? { status: 200, body: this.conContadores(p) } : noEncontrado('la cuenta no está vinculada a ningún punto');
     }
     if (route === '/puntos/puntos') {
       if (method === 'GET') return puede('puntos_ver') ? this.listar(q) : prohibido('puntos.puntos_ver');
@@ -216,7 +222,7 @@ export class MockPuntos {
 
     if (!accion && method === 'GET') {
       if (!puede('puntos_ver')) return prohibido('puntos.puntos_ver');
-      return p ? { status: 200, body: p } : noEncontrado();
+      return p ? { status: 200, body: this.conContadores(p) } : noEncontrado();
     }
     if (!accion && method === 'PATCH') {
       if (!puede('puntos_modificar')) return prohibido('puntos.puntos_modificar');

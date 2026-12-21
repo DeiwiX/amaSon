@@ -20,6 +20,7 @@ import {
   Situacion,
   Taller,
   TipoMantenimiento,
+  TipoVehiculo,
   Vehiculo,
   cambiosDeVehiculo,
   centimos,
@@ -27,6 +28,7 @@ import {
 import {
   CARACTERISTICAS,
   SITUACIONES,
+  TIPOS_VEHICULO,
   SITUACIONES_ASIGNACION,
   TIPOS_MANTENIMIENTO,
   aUtc,
@@ -49,8 +51,8 @@ const hoy = (): string => {
 };
 
 export const vehiculoVacio = (): DatosVehiculo => ({
-  matricula: '', marca: '', modelo: '', carga_max_kg: '', volumen_max_m3: '', caracteristicas: [], kilometros: '', taller_id: '',
-  proxima_revision: '', proxima_itv: '',
+  matricula: '', marca: '', modelo: '', carga_max_kg: '', volumen_max_m3: '', caracteristicas: [], tipo: 'furgoneta', base: '',
+  kilometros: '', taller_id: '', proxima_revision: '', proxima_itv: '',
 });
 
 /** Datos del vehículo → formulario. */
@@ -58,7 +60,7 @@ export function formularioDe(v: Vehiculo): DatosVehiculo {
   return {
     matricula: v.matricula, marca: v.marca ?? '', modelo: v.modelo ?? '', carga_max_kg: String(v.carga_max_kg),
     volumen_max_m3: v.volumen_max_m3 === null || v.volumen_max_m3 === undefined ? '' : String(v.volumen_max_m3),
-    caracteristicas: [...v.caracteristicas], kilometros: String(v.kilometros), taller_id: v.taller_id ?? '',
+    caracteristicas: [...v.caracteristicas], tipo: v.tipo, base: v.base, kilometros: String(v.kilometros), taller_id: v.taller_id ?? '',
     proxima_revision: v.proxima_revision ?? '', proxima_itv: v.proxima_itv ?? '',
   };
 }
@@ -109,6 +111,8 @@ export class FlotaPage {
   protected readonly SITUACIONES = SITUACIONES;
   protected readonly TIPOS = TIPOS_MANTENIMIENTO;
   protected readonly CARACTERISTICAS = CARACTERISTICAS;
+  protected readonly TIPOS_VEHICULO = TIPOS_VEHICULO;
+  protected readonly tiposVehiculo = Object.entries(TIPOS_VEHICULO) as [TipoVehiculo, string][];
   protected readonly SIT_ASIG = SITUACIONES_ASIGNACION;
   protected readonly situaciones = Object.entries(SITUACIONES) as [Situacion, string][];
   protected readonly tipos = Object.entries(TIPOS_MANTENIMIENTO) as [TipoMantenimiento, string][];
@@ -267,8 +271,12 @@ export class FlotaPage {
     this.editando.set(!this.editando());
   }
 
-  protected setCampo(campo: keyof Omit<DatosVehiculo, 'caracteristicas'>, v: string): void {
+  protected setCampo(campo: keyof Omit<DatosVehiculo, 'caracteristicas' | 'tipo'>, v: string): void {
     this.form.update((f) => ({ ...f, [campo]: v }));
+  }
+
+  protected setTipo(tipo: TipoVehiculo): void {
+    this.form.update((f) => ({ ...f, tipo }));
   }
 
   protected setCaracteristica(c: Caracteristica, on: boolean): void {

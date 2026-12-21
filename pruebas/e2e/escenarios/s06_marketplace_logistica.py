@@ -358,9 +358,14 @@ def entrega(c: Contexto):
         c.igual(_orden_por_codigo(c, o["codigo"]).get("estado"), "en_reparto", "estado de la orden")
     with c.paso("Resultado inventado → 422"):
         c.esperar(rep.post(f"/reparto/paradas/{parada['id']}/intentos", {"resultado": "perdido"}), 422)
-    with c.paso("Primer intento: ausente"):
+    with c.paso("Foto del justificante que no es una imagen → 422 (hoja del cliente, 21 dic)"):
+        c.esperar(rep.post(f"/reparto/paradas/{parada['id']}/intentos",
+                           {"resultado": "ausente", "justificante": "data:image/gif;base64,R0lGODlh"}), 422)
+    with c.paso("Primer intento: ausente, con la foto del justificante"):
         r = c.esperar(rep.post(f"/reparto/paradas/{parada['id']}/intentos",
-                               {"resultado": "ausente", "observaciones": "No contesta (ficticio)"}), 200)
+                               {"resultado": "ausente", "observaciones": "No contesta (ficticio)",
+                                "justificante": FIRMA_FICTICIA}), 200)
+        c.compartido["fallida_con_foto"] = True
         segunda = next((p for p in r.get("paradas", []) if str(p.get("orden_id")) == str(o["id"])
                         and p.get("estado") == "pendiente"), None)
         c.comprobar(segunda, "tras «ausente» no queda un segundo intento pendiente (PI-49)")

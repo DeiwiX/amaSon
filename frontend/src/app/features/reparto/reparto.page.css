@@ -136,3 +136,9 @@ legend { font-size: 12px; font-weight: 800; letter-spacing: 0.05em; text-transfo
   .mini { flex-basis: calc(100% - 42px); margin-left: 42px; }
   .doc .type { width: 110px; }
 }
+/* Foto del justificante de la entrega fallida (RF-136). */
+.field.foto { display: flex; flex-direction: column; gap: 6px; }
+.foto-btn { display: inline-flex; align-items: center; justify-content: center; align-self: flex-start; min-height: 40px; padding: 0 14px; border: 1px dashed var(--field-border); border-radius: 10px; background: #f6f8fb; color: var(--navy); font-weight: 600; cursor: pointer; }
+.foto-btn input { display: none; }
+.foto-lista { display: inline-flex; align-items: center; gap: 8px; }
+.foto-lista img { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; border: 1px solid var(--field-border); }

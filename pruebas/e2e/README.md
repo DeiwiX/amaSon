@@ -136,6 +136,7 @@ batería) y **Saltado** (módulo sin activar, falta una dependencia o una herram
 | 13 · Seguridad y auditoría | SEG-01…05 | CORS, textos raros en buscadores, bajas, auditoría, seguimiento público sin datos personales |
 | 14 · Tiempos de respuesta | RND-01…02 | Mediana de los listados y 20 usuarios a la vez (RNF-03, RNF-04) |
 | 15 · Pantallas | PAN-01…02 | Cada perfil abre sus pantallas sin errores de JavaScript, sin 5xx, sin claves sin traducir, y no ve las ajenas |
+| 16 · Hoja del cliente (21 dic) | HOJ-01…06 | Tipo y base del vehículo, servicios numerados por base y tipo, contadores del punto, borrar documentos ajenos solo con «gestionar», foto del justificante y aviso a Flota en la entrega fallida, auditoría exportada a CSV y PDF. Se lanzan solos con `--solo "HOJ-*"`; informe de la actividad en [`../informes/2026-12-21-hoja-cliente.md`](../informes/2026-12-21-hoja-cliente.md) |
 
 ## Hallazgos conocidos (18 dic 2026)
 
@@ -144,6 +145,16 @@ preparada (`POST /envios/ordenes/{id}/preparada`), la clienta cancela su envío
 (`POST /envios/mis-envios/{pedido_id}/cancelacion`, RF-74) y los títulos de los errores van en
 castellano. Contra un servidor sin esos cambios, LOG-01 y REP-05 siguen funcionando por el camino
 antiguo (`--mysql` y cancelación por Logística) y apuntan el hallazgo.
+
+## Sesión única en el servidor de pruebas
+
+Con el parámetro `ident.sesion_unica` en `true` (RF-151) la segunda entrada de una misma cuenta
+responde 409 y la batería, que vuelve a entrar con cada perfil, falla en IDE-01. En la base de datos
+**de pruebas** (nunca en la real) hay que apagarlo antes de lanzarla:
+
+```sql
+UPDATE nucleo_parametro SET valor = 'false' WHERE clave = 'ident.sesion_unica';
+```
 
 ## Cómo añadir escenarios
 

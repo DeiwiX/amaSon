@@ -189,7 +189,7 @@ export class MockReparto {
   private rutaApi() {
     const r = this.route;
     return {
-      id: r.id, fecha: r.date, estado: r.status, repartidor_id: this.repartidorId, vehiculo_id: '1', zona_id: null, version: 1,
+      id: r.id, fecha: r.date, estado: r.status, repartidor_id: this.repartidorId, vehiculo_id: '1', zona_id: null, codigo_servicio: 'MLG-F-000014', version: 1,
       distancia_estimada_m: 18_400, duracion_estimada_s: 9_000, inicio_real: null, fin_real: null,
       paradas: r.stops.map((p) => ({
         id: p.id, orden: p.order, tipo: p.type, estado: p.status, hora_estimada: p.eta, hora_real: p.doneAt,

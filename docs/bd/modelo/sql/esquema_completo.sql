@@ -1600,6 +1600,8 @@ CREATE TABLE IF NOT EXISTS flota_vehiculo (
     carga_max_kg                 DECIMAL(7,2) NOT NULL DEFAULT 500 COMMENT 'PI-25.',
     volumen_max_m3               DECIMAL(5,2) NULL,
     caracteristicas              SET('refrigerado','rampa','isotermo') NULL,
+    tipo                         ENUM('furgoneta','monovolumen') NOT NULL DEFAULT 'furgoneta' COMMENT 'Tipo de vehículo (amplía PI-24; hoja del cliente, 21 dic 2026).',
+    base                         VARCHAR(10) NOT NULL DEFAULT 'MLG' COMMENT 'Base desde la que sale: numera los servicios de reparto (PI-24, PI-34).',
     situacion                    ENUM('disponible','en_ruta','en_taller') NOT NULL DEFAULT 'disponible' COMMENT 'Estado (PI-26).',
     kilometros                   INT UNSIGNED NOT NULL DEFAULT 0 COMMENT 'Km realizados (PI-26).',
     taller_id                    BIGINT UNSIGNED NULL COMMENT 'Taller asignado (PI-26).',
@@ -1722,6 +1724,10 @@ CREATE TABLE IF NOT EXISTS reparto_ruta (
     vehiculo_id                  BIGINT UNSIGNED NOT NULL,
     repartidor_id                BIGINT UNSIGNED NOT NULL,
     zona_id                      BIGINT UNSIGNED NULL,
+    base                         VARCHAR(10) NULL COMMENT 'Base del vehículo al crear la ruta (PI-24).',
+    tipo_vehiculo                ENUM('furgoneta','monovolumen') NULL COMMENT 'Tipo del vehículo al crear la ruta (PI-24).',
+    numero_servicio              INT UNSIGNED NULL COMMENT 'Correlativo dentro de la base y el tipo (hoja del cliente, 21 dic 2026).',
+    codigo_servicio              VARCHAR(30) NULL COMMENT 'BASE-T-NNNNNN, p. ej. MLG-F-000001.',
     estado                       ENUM('planificada','en_curso','finalizada','cancelada') NOT NULL DEFAULT 'planificada',
     generada_automaticamente     BOOLEAN NOT NULL DEFAULT TRUE,
     criterio                     ENUM('distancia','tiempo','distancia_tiempo') NOT NULL DEFAULT 'distancia_tiempo' COMMENT 'PI-29.',
@@ -1736,6 +1742,8 @@ CREATE TABLE IF NOT EXISTS reparto_ruta (
     actualizado_en               DATETIME(3) NULL COMMENT 'Última modificación (UTC).',
     actualizado_por              BIGINT UNSIGNED NULL COMMENT 'Usuario de la última modificación.',
     PRIMARY KEY (id),
+    UNIQUE KEY uk_reparto_ruta_codigo_servicio (codigo_servicio),
+    UNIQUE KEY uk_reparto_ruta_1 (base, tipo_vehiculo, numero_servicio),
     KEY ix_reparto_ruta_1 (fecha, vehiculo_id),
     KEY ix_reparto_ruta_2 (repartidor_id, fecha),
     CONSTRAINT fk_reparto_ruta_vehiculo_id FOREIGN KEY (vehiculo_id) REFERENCES flota_vehiculo (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
@@ -1743,6 +1751,14 @@ CREATE TABLE IF NOT EXISTS reparto_ruta (
     CONSTRAINT fk_reparto_ruta_zona_id FOREIGN KEY (zona_id) REFERENCES reparto_zona (id) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='Ruta de un día de un vehículo y un repartidor.';
+
+CREATE TABLE IF NOT EXISTS reparto_contador_servicio (
+    base                         VARCHAR(10) NOT NULL,
+    tipo_vehiculo                ENUM('furgoneta','monovolumen') NOT NULL,
+    ultimo                       INT UNSIGNED NOT NULL DEFAULT 0 COMMENT 'Último número dado.',
+    PRIMARY KEY (base, tipo_vehiculo)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='Último número de servicio dado por base y tipo de vehículo; se reserva en la misma transacción que crea la ruta.';
 
 CREATE TABLE IF NOT EXISTS reparto_parada (
     id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',
@@ -1797,10 +1813,12 @@ CREATE TABLE IF NOT EXISTS reparto_intento (
     latitud                      DECIMAL(9,6) NULL,
     longitud                     DECIMAL(9,6) NULL,
     observaciones                VARCHAR(255) NULL,
+    justificante_documento_id    BIGINT UNSIGNED NULL COMMENT 'Foto del justificante de una entrega fallida (RF-136; hoja del cliente, 21 dic 2026).',
     PRIMARY KEY (id),
     UNIQUE KEY uk_reparto_intento_1 (paquete_id, numero),
     CONSTRAINT fk_reparto_intento_paquete_id FOREIGN KEY (paquete_id) REFERENCES envios_paquete (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT fk_reparto_intento_parada_id FOREIGN KEY (parada_id) REFERENCES reparto_parada (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT fk_reparto_intento_justificante_documento_id FOREIGN KEY (justificante_documento_id) REFERENCES docs_documento (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT ck_reparto_intento_1 CHECK (numero BETWEEN 1 AND 2)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='Intentos de entrega o recogida; máximo 2 (PI-49, PI-50).';

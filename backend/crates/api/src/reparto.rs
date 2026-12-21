@@ -7,7 +7,8 @@
 //! aquí solo se valida el formato y se traduce el resultado. Los identificadores van como texto;
 //! las fechas, como `AAAA-MM-DD`, y los instantes, en RFC 3339 (UTC).
 
-use axum::extract::{Path, State};
+use axum::extract::{DefaultBodyLimit, Path, State};
+use axum::handler::Handler;
 use axum::http::StatusCode;
 use axum::routing::{get, patch, post};
 use axum::{Json, Router};
@@ -28,6 +29,10 @@ use crate::ident::{Consulta, Cuerpo, SesionActual};
 use crate::terceros::ConsultaBaja;
 
 /// Rutas del módulo, relativas a `/api/v1/reparto`.
+/// Cuerpo máximo de un intento o una lectura con la foto del justificante (5 MiB en base64,
+/// más los demás datos).
+const LIMITE_CON_FOTO: usize = 8 * 1024 * 1024;
+
 pub fn rutas() -> Router<EstadoApp> {
     Router::new()
         .route("/zonas", get(listar_zonas).post(crear_zona))
@@ -42,10 +47,16 @@ pub fn rutas() -> Router<EstadoApp> {
         .route("/ordenes-sin-ruta", get(ordenes_sin_ruta))
         .route("/rutas/{id}/iniciar", post(iniciar_ruta))
         .route("/rutas/{id}/cerrar", post(cerrar_ruta))
-        .route("/paradas/{id}/intentos", post(registrar_intento))
+        .route(
+            "/paradas/{id}/intentos",
+            post(registrar_intento.layer(DefaultBodyLimit::max(LIMITE_CON_FOTO))),
+        )
         .route("/mis-rutas", get(mis_rutas))
         .route("/mi-ruta", get(hoja_bultos))
-        .route("/lecturas", post(registrar_lectura))
+        .route(
+            "/lecturas",
+            post(registrar_lectura.layer(DefaultBodyLimit::max(LIMITE_CON_FOTO))),
+        )
         .route("/seguimiento/{numero}", get(seguimiento))
         .route("/rutas/{id}/paradas", post(anadir_parada))
         .route("/paradas/{id}", patch(mover_parada))
@@ -399,6 +410,9 @@ pub struct RutaApi {
     pub vehiculo_id: String,
     pub repartidor_id: String,
     pub zona_id: Option<String>,
+    /// Número del servicio por base y tipo de vehículo (`MLG-F-000001`).
+    #[schema(example = "MLG-F-000001")]
+    pub codigo_servicio: Option<String>,
     /// `planificada`, `en_curso`, `finalizada` o `cancelada`.
     pub estado: String,
     pub distancia_estimada_m: Option<u32>,
@@ -420,6 +434,7 @@ impl From<Ruta> for RutaApi {
             vehiculo_id: r.vehiculo_id.to_string(),
             repartidor_id: r.repartidor_id.to_string(),
             zona_id: r.zona_id.map(|i| i.to_string()),
+            codigo_servicio: r.codigo_servicio,
             estado: r.estado,
             distancia_estimada_m: r.distancia_estimada_m,
             duracion_estimada_s: r.duracion_estimada_s,
@@ -647,6 +662,9 @@ pub struct IntentoApi {
     pub observaciones: Option<String>,
     /// Obligatoria en una entrega hecha (`entregado` en una parada de entrega, RN-02).
     pub prueba: Option<PruebaEntregaApi>,
+    /// Solo en una entrega fallida: foto del justificante como data URL (JPEG, PNG o WebP,
+    /// hasta 5 MB). Se guarda en la gestión documental y se avisa a Flota.
+    pub justificante: Option<String>,
 }
 
 /// Prueba de entrega: quién recibe, su documento y su firma (RN-02, PI-48, PI-51, PI-52).
@@ -705,17 +723,43 @@ pub async fn registrar_intento(
 ) -> Result<Json<RutaApi>, ErrorApi> {
     actual.exigir_contrasena_cambiada()?;
     let id = id_de(&id, "parada")?;
-    let ruta = servicio(&estado)
+    let (ruta, aviso) = servicio(&estado)
         .registrar_intento(
             &actual.sesion.sujeto,
             id,
             &c.resultado,
             c.observaciones.as_deref(),
             c.prueba.as_ref().map(PruebaEntregaApi::datos).as_ref(),
+            c.justificante.as_deref(),
             &crate::docs::almacen(),
         )
         .await?;
+    avisar_a_flota(&estado, aviso).await;
     Ok(Json(ruta.into()))
+}
+
+/// Tras una entrega fallida: anuncia el aviso de la campana y deja el correo interno a Flota si
+/// el módulo de correo está activo (hoja del cliente, 21 dic 2026). Un fallo del correo no
+/// deshace el intento, que ya está guardado: queda en el registro del servidor.
+async fn avisar_a_flota(estado: &EstadoApp, aviso: Option<reparto::rutas::AvisoFlota>) {
+    let Some(aviso) = aviso else {
+        return;
+    };
+    if estado.modulo_activo(::notif::CODIGO) {
+        ::notif::interfaz::anunciar(&estado.eventos, &aviso.usuarios);
+    }
+    if estado.modulo_activo(::correo::CODIGO)
+        && let Err(e) = ::correo::servicio::ServicioCorreo::new(estado.pool.clone())
+            .dejar_aviso_interno(
+                &aviso.usuarios,
+                &aviso.asunto,
+                &aviso.texto,
+                &aviso.message_id,
+            )
+            .await
+    {
+        tracing::warn!(error = %e, "no se ha podido dejar el correo de la entrega fallida a Flota");
+    }
 }
 
 /// Rutas del repartidor de la cuenta desde hace una semana (permiso `reparto.mis_rutas_ver`).
@@ -779,6 +823,9 @@ pub struct MiRutaApi {
     pub vehiculo: String,
     /// `planificada`, `en_curso`, `finalizada`.
     pub estado: String,
+    /// Número del servicio por base y tipo de vehículo (p. ej. `MLG-F-000001`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub codigo_servicio: Option<String>,
     pub paradas: Vec<ParadaBultosApi>,
 }
 
@@ -789,6 +836,7 @@ impl From<reparto::bultos::HojaBultos> for MiRutaApi {
             fecha: h.fecha,
             vehiculo: h.vehiculo,
             estado: h.estado,
+            codigo_servicio: h.codigo_servicio,
             paradas: h
                 .paradas
                 .into_iter()
@@ -849,6 +897,8 @@ pub struct LecturaApi {
     pub receptor: Option<PruebaEntregaApi>,
     /// Hasta 255 caracteres; obligatorias con `sin_firma` (PI-53).
     pub observaciones: Option<String>,
+    /// Con `no_entregado`: foto del justificante como data URL (JPEG, PNG o WebP, hasta 5 MB).
+    pub justificante: Option<String>,
 }
 
 /// Resultado de la lectura.
@@ -903,10 +953,12 @@ pub async fn registrar_lectura(
                 resultado: c.resultado.as_deref(),
                 receptor: c.receptor.as_ref().map(PruebaEntregaApi::datos),
                 observaciones: c.observaciones.as_deref(),
+                justificante: c.justificante.as_deref(),
             },
             &crate::docs::almacen(),
         )
         .await?;
+    avisar_a_flota(&estado, l.aviso_flota.clone()).await;
     Ok(Json(RespuestaLecturaApi {
         codigo_qr: l.codigo_qr,
         envio: l.envio,

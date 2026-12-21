@@ -218,6 +218,19 @@ export class MockEnvios {
     return this.ordenes.filter((o) => this.enPunto.get(o.id)?.punto.codigo === codigoPunto && !['entregada', 'devuelta', 'cancelada'].includes(o.estado)).length;
   }
 
+  /**
+   * Contadores de la ficha del punto (como envios::interfaz::contadores_punto, RF-64): servicios hacia
+   * el punto sin los cancelados, los que ya han llegado al punto y los que el cliente ha recogido.
+   */
+  contadoresDePunto(codigoPunto: string): { servicios: number; entregados: number; recogidos: number } {
+    const del = this.ordenes.filter((o) => this.enPunto.get(o.id)?.punto.codigo === codigoPunto && o.estado !== 'cancelada');
+    return {
+      servicios: del.length,
+      entregados: del.filter((o) => !!this.enPunto.get(o.id)?.llegada_en || ['en_punto', 'entregada'].includes(o.estado)).length,
+      recogidos: del.filter((o) => !!this.enPunto.get(o.id)?.recogida).length,
+    };
+  }
+
   /** GET /envios/mi-punto/paquetes del comercio del punto (P-14: sin teléfono, dirección ni contenido). */
   paquetesDePunto(punto: PuntoDeEntregaMock, ahora = new Date()): MockResult {
     const desde = ahora.getTime() - 7 * DIA_MS;

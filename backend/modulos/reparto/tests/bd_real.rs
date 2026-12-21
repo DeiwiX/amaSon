@@ -73,6 +73,7 @@ async fn migra_y_siembra_permisos_y_concesiones() {
     let esperadas: BTreeSet<String> = [
         "reparto_alerta",
         "reparto_codigo_postal",
+        "reparto_contador_servicio",
         "reparto_decision",
         "reparto_intento",
         "reparto_lectura",

@@ -170,7 +170,7 @@ export class MockBackend {
     if (method === 'GET') {
       // Como el servidor: la lectura denegada queda apuntada con la ruta, salvo la de la auditoría,
       // que ya apunta su propio intento (crates/api/src/denegados.rs).
-      if (result.status === 403 && route !== '/ident/auditoria') {
+      if (result.status === 403 && route !== '/ident/auditoria' && route !== '/ident/auditoria/exportar') {
         const modulo = route.split('/')[1] || 'api';
         this.auditoria.registrar(this.sessionUserId, modulo === 'mail' ? 'correo' : modulo, 'consulta', route, { resultado: 'denegado', despues: { ruta: route } });
       }

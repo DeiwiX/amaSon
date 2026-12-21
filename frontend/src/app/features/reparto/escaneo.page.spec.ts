@@ -24,6 +24,7 @@ interface Pagina {
   enviar(): void;
   accionFicha(a: AccionEscaneo): void;
   confirmarFicha(): void;
+  foto: { set(v: string | null): void };
 }
 
 /** Cargar y entregar desde la ficha del bulto, contra el backend simulado (RF-21, RF-25). */
@@ -108,6 +109,19 @@ describe('EscaneoPage: cargar y entregar desde la ficha', () => {
     p.enviar();
     expect(p.pendiente()).toBe('entregar');
     expect(p.ficha()?.bulto.estado).toBe('en_reparto');
+  });
+
+  it('el intento fallido lleva la foto del justificante y avisa de que Flota lo sabe (RF-136)', async () => {
+    await consultar('AMS-2041-01');
+    p.accionFicha('cargar');
+    await espera();
+    expect(p.ruta()?.codigo_servicio).toBe('MLG-F-000014');
+    p.accionFicha('no_entregado');
+    p.foto.set('data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ==');
+    p.confirmarFicha();
+    await espera();
+    expect(p.ultima()?.ok).toBe(true);
+    expect(p.ultima()?.mensaje).toContain('Flota avisada');
   });
 
   it('en modo «Cargar» el código escaneado se registra', async () => {

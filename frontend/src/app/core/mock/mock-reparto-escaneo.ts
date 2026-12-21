@@ -19,6 +19,8 @@ const RESULTADOS: ResultadoFallido[] = ['ausente', 'rechazado', 'sin_firma', 'di
 const DOC_TIPOS: DocType[] = ['dni', 'nie', 'pasaporte'];
 /** Una firma de verdad es un PNG en base64 de cierto tamaño (como en origin/feature/frontend). */
 const PATRON_FIRMA = /^data:image\/png;base64,[A-Za-z0-9+/=]{200,}$/;
+/** Foto del justificante de una entrega fallida (RF-136). */
+const PATRON_FOTO = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
 
 /** Hoja de ruta FICTICIA del repartidor de prueba (RF-06). Dos bultos en el primer envío (PI-13). */
 function rutaInicial(): MiRuta {
@@ -33,6 +35,7 @@ function rutaInicial(): MiRuta {
     id: 'R-2026-12-14-01',
     fecha: '2026-12-14',
     vehiculo: 'Furgoneta 4821-KLM',
+    codigo_servicio: 'MLG-F-000014',
     paradas: [
       { orden: 1, tipo: 'entrega', destinatario: 'Laura Prueba Gómez', direccion: 'C/ Ficticia 12, 2.º B, Málaga',
         bultos: [b('AMS-2038-01', 'AMS-2038'), b('AMS-2038-02', 'AMS-2038')] },
@@ -94,6 +97,11 @@ export class MockRepartoEscaneo {
     if (!bulto) return problem(404, 'Este bulto no está en tu hoja de ruta de hoy', 'no_encontrado');
 
     const conflicto = (msg: string) => problem(409, msg, 'conflicto');
+    // Foto del justificante (RF-136): solo en una entrega fallida, JPEG, PNG o WebP.
+    if (p.justificante !== undefined && p.justificante !== null) {
+      if (p.accion !== 'no_entregado') return invalido('justificante', 'La foto del justificante solo va con una entrega fallida.');
+      if (!PATRON_FOTO.test(String(p.justificante))) return invalido('justificante', 'La foto tiene que ser JPEG, PNG o WebP.');
+    }
     let nuevo: EstadoBulto;
     let intento: number | undefined;
     let aviso: string | undefined;
