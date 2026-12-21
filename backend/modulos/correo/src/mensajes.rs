@@ -954,6 +954,16 @@ impl ServicioCorreo {
                 Recepcion::Spam
             });
         }
+        // Los clientes del portal no intervienen en el correo (RN-21): lo que escriben no abre
+        // una solicitud de colaboración; se descarta y queda en la auditoría (QA-52).
+        if !registrado && interfaz::es_cliente_del_portal(&mut tx, &remitente).await? {
+            descartar_externo(
+                tx,
+                json!({ "motivo": "cliente_del_portal", "email": remitente }),
+            )
+            .await?;
+            return Ok(Recepcion::Descartado);
+        }
         // Un remitente automático (no-reply@…) no puede contestar: no abre solicitud.
         if !registrado && filtro::remitente_automatico(&remitente) {
             descartar_externo(
@@ -1467,8 +1477,27 @@ impl ServicioCorreo {
                 "el correo no está en la papelera".into()
             }));
         }
+        // Al restaurar, vuelve a la carpeta de la que salió si se sabe y le corresponde por su
+        // sentido (QA-51); si no, a entrada o enviados como antes.
+        let anterior = if a_papelera {
+            None
+        } else {
+            repo::carpeta_anterior(&mut tx, fila.id)
+                .await?
+                .as_deref()
+                .and_then(Carpeta::desde_texto)
+                .filter(|c| match c {
+                    Carpeta::Archivo => true,
+                    Carpeta::Enviados => fila.sentido == SALIENTE,
+                    Carpeta::Entrada | Carpeta::Spam => fila.sentido != SALIENTE,
+                    Carpeta::Borradores => es_borrador(&fila),
+                    Carpeta::Papelera => false,
+                })
+        };
         let destino = if a_papelera {
             Carpeta::Papelera
+        } else if let Some(c) = anterior {
+            c
         } else if es_borrador(&fila) {
             Carpeta::Borradores
         } else if fila.sentido == SALIENTE {

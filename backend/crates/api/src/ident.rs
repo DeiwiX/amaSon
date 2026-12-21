@@ -677,7 +677,18 @@ pub async fn crear_usuario(
                 clave_inicial: &peticion.contrasena_inicial,
             },
         )
-        .await?;
+        .await
+        .map_err(|e| match e {
+            // El dominio llama «login» y «contrasena» a lo que el contrato llama «correo» y
+            // «contrasena_inicial» (ADR-0010: `campo` es el de la petición).
+            ErrorNucleo::Validacion { campo, mensaje } if campo == "login" => {
+                ErrorNucleo::validacion("correo", mensaje)
+            }
+            ErrorNucleo::Validacion { campo, mensaje } if campo == "contrasena" => {
+                ErrorNucleo::validacion("contrasena_inicial", mensaje)
+            }
+            otro => otro,
+        })?;
     let cuerpo = RespuestaCreado { id: id.to_string() };
     Ok((StatusCode::CREATED, Json(cuerpo)).into_response())
 }

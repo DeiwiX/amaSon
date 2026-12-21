@@ -60,7 +60,9 @@ impl Carpeta {
 ///
 /// Solo comprueba la forma (`alguien@dominio`); si existe o no lo decide el servicio.
 pub fn direccion(campo: &'static str, texto: &str) -> Resultado<String> {
-    let d = texto.trim().to_lowercase();
+    // Los espacios de los extremos se recortan, pero un salto de línea o cualquier otro
+    // carácter de control se rechaza también en los extremos (inyección de cabeceras, QA-50).
+    let d = texto.trim_matches(' ').to_lowercase();
     let valida = d.len() <= 254
         && !d.chars().any(|c| c.is_whitespace() || c.is_control())
         && matches!(d.split_once('@'), Some((usuario, dominio))
@@ -77,7 +79,8 @@ pub fn direccion(campo: &'static str, texto: &str) -> Resultado<String> {
 
 /// Asunto de un correo: puede ir vacío.
 pub fn asunto(texto: &str) -> Resultado<String> {
-    let a = texto.trim();
+    // Solo se recortan espacios: un CRLF en los extremos se rechaza (QA-50).
+    let a = texto.trim_matches(' ');
     if a.chars().count() > MAXIMO_ASUNTO || a.chars().any(|c| c.is_control()) {
         return Err(ErrorNucleo::validacion(
             "asunto",
@@ -137,15 +140,50 @@ pub fn extracto(cuerpo: &str) -> String {
 
 #[cfg(test)]
 mod pruebas {
+    //! T-CORREO-A03: la etiqueta pública se comprueba en
+    //! publica::pruebas::reconoce_a_que_buzon_va_lo_que_llega.
+    //! QA-50: se recortan los saltos de línea en los extremos de una cabecera.
+
     use super::*;
 
     #[test]
-    fn direcciones() {
+    fn rf95_rechaza_crlf_en_asunto_y_destinatario() {
+        // T-CORREO-A04
+        assert!(matches!(
+            asunto("Prueba\r\nSegunda línea"),
+            Err(ErrorNucleo::Validacion { campo, .. }) if campo == "asunto"
+        ));
+        assert!(matches!(
+            direccion("para", "prueba-correo\r\n@amason.example"),
+            Err(ErrorNucleo::Validacion { campo, .. }) if campo == "para"
+        ));
+    }
+
+    #[test]
+    fn rf95_rechaza_crlf_en_los_extremos_de_una_cabecera() {
+        // T-CORREO-A04
+        let asunto_invalido = asunto("Prueba\r\n");
+        let para_invalido = direccion("para", "\r\nprueba-correo@amason.example");
+        assert!(
+            asunto_invalido.is_err() && para_invalido.is_err(),
+            "asunto: {asunto_invalido:?}, para: {para_invalido:?}"
+        );
+    }
+
+    #[test]
+    fn rf95_normaliza_direcciones_y_rechaza_las_mal_formadas() {
+        // T-CORREO-A03
         assert_eq!(
             direccion("para", " Ana.Prueba@Amason.example ")
                 .ok()
                 .as_deref(),
             Some("ana.prueba@amason.example")
+        );
+        assert_eq!(
+            direccion("para", " Ana.Prueba+Oficina@Amason.example ")
+                .ok()
+                .as_deref(),
+            Some("ana.prueba+oficina@amason.example")
         );
         for mala in ["", "sin-arroba", "@dominio", "ana@", "a b@c.d", "a@b@c"] {
             assert!(direccion("para", mala).is_err(), "{mala}");
