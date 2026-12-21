@@ -565,26 +565,37 @@ pub async fn imagen_max_bytes(conexion: &mut MySqlConnection) -> Resultado<usize
 }
 
 /// Contenidos vigentes de las pantallas pedidas (todas si la lista está vacía).
+///
+/// Lo que no existe en `idioma` se sirve en castellano ([`IDIOMA_RESPALDO`]), para que la
+/// pantalla no enseñe claves técnicas (RNF-16, QA-59) **[PROVISIONAL · PI-113]**.
 pub async fn paquete(
     conexion: &mut MySqlConnection,
     pantallas: &[String],
     idioma: &str,
 ) -> Resultado<Paquete> {
-    let mut q =
-        QueryBuilder::new("SELECT clave, valor FROM nucleo_contenido_texto WHERE idioma = ");
-    q.push_bind(idioma);
+    let mut q = QueryBuilder::new("SELECT clave, valor, ");
+    filtrar_idiomas(&mut q, idioma, "nucleo_contenido_texto");
     filtrar_pantallas(&mut q, pantallas);
-    q.push(" ORDER BY clave");
-    let textos: Vec<(String, String)> = q.build_query_as().fetch_all(&mut *conexion).await?;
+    let filas: Vec<(String, String, bool)> = q.build_query_as().fetch_all(&mut *conexion).await?;
+    let textos = preferir_propios(filas, |(clave, _, propio)| (clave.as_str(), *propio))
+        .into_iter()
+        .map(|(clave, valor, _)| (clave, valor))
+        .collect::<Vec<_>>();
 
-    let mut q = QueryBuilder::new(
-        "SELECT clave, huella, texto_alternativo, ancho, alto FROM nucleo_contenido_imagen \
-         WHERE idioma = ",
-    );
-    q.push_bind(idioma);
+    let mut q = QueryBuilder::new("SELECT clave, huella, texto_alternativo, ancho, alto, ");
+    filtrar_idiomas(&mut q, idioma, "nucleo_contenido_imagen");
     filtrar_pantallas(&mut q, pantallas);
-    q.push(" ORDER BY clave");
-    let imagenes: Vec<RefImagen> = q.build_query_as().fetch_all(&mut *conexion).await?;
+    let filas: Vec<RefImagenIdioma> = q.build_query_as().fetch_all(&mut *conexion).await?;
+    let imagenes = preferir_propios(filas, |i| (i.clave.as_str(), i.propio))
+        .into_iter()
+        .map(|i| RefImagen {
+            clave: i.clave,
+            huella: i.huella,
+            texto_alternativo: i.texto_alternativo,
+            ancho: i.ancho,
+            alto: i.alto,
+        })
+        .collect::<Vec<_>>();
 
     let huella = huella_paquete(idioma, &textos, &imagenes);
     Ok(Paquete {
@@ -593,6 +604,42 @@ pub async fn paquete(
         imagenes,
         huella,
     })
+}
+
+/// Imagen leída con la marca de si está en el idioma pedido o es la de respaldo.
+#[derive(Debug, sqlx::FromRow)]
+struct RefImagenIdioma {
+    clave: String,
+    huella: String,
+    texto_alternativo: String,
+    ancho: Option<u16>,
+    alto: Option<u16>,
+    propio: bool,
+}
+
+/// Completa `SELECT …, ` con la columna `propio` (¿está en el idioma pedido?), la tabla y
+/// `WHERE idioma IN (pedido, respaldo)`.
+fn filtrar_idiomas(q: &mut QueryBuilder<sqlx::MySql>, idioma: &str, tabla: &str) {
+    q.push("idioma = ")
+        .push_bind(idioma.to_string())
+        .push(" AS propio FROM ")
+        .push(tabla)
+        .push(" WHERE idioma IN (")
+        .push_bind(idioma.to_string())
+        .push(", ")
+        .push_bind(IDIOMA_RESPALDO)
+        .push(")");
+}
+
+/// Ordena por clave y, si una clave está en los dos idiomas, se queda con la del pedido.
+fn preferir_propios<T>(mut filas: Vec<T>, clave: impl Fn(&T) -> (&str, bool)) -> Vec<T> {
+    filas.sort_by(|a, b| {
+        let (ca, pa) = clave(a);
+        let (cb, pb) = clave(b);
+        ca.cmp(cb).then(pb.cmp(&pa))
+    });
+    filas.dedup_by(|b, a| clave(a).0 == clave(b).0);
+    filas
 }
 
 fn filtrar_pantallas(q: &mut QueryBuilder<sqlx::MySql>, pantallas: &[String]) {
@@ -607,7 +654,8 @@ fn filtrar_pantallas(q: &mut QueryBuilder<sqlx::MySql>, pantallas: &[String]) {
     q.push(")");
 }
 
-/// Datos de una imagen vigente.
+/// Datos de una imagen vigente; si no está en `idioma`, la de castellano (RNF-16, QA-59)
+/// **[PROVISIONAL · PI-113]**.
 pub async fn datos_imagen(
     conexion: &mut MySqlConnection,
     clave: &str,
@@ -615,9 +663,11 @@ pub async fn datos_imagen(
 ) -> Resultado<Option<DatosImagen>> {
     Ok(sqlx::query_as::<_, DatosImagen>(
         "SELECT tipo_mime, huella, datos FROM nucleo_contenido_imagen \
-         WHERE clave = ? AND idioma = ?",
+         WHERE clave = ? AND idioma IN (?, ?) ORDER BY idioma = ? DESC LIMIT 1",
     )
     .bind(clave)
+    .bind(idioma)
+    .bind(IDIOMA_RESPALDO)
     .bind(idioma)
     .fetch_optional(conexion)
     .await?)
