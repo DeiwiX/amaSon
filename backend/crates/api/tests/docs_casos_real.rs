@@ -1,6 +1,7 @@
 //! Gestión documental por HTTP contra MariaDB (AMASON_BD_URL_PRUEBAS).
 //!
-//! QA-55: se admiten vínculos a registros inexistentes.
+//! Los vínculos a registros inexistentes se admiten (antes QA-55, ahora observación por decisión
+//! de Carlos, 20 dic 2026): docs no lee tablas de otros módulos (ADR-0004).
 //!
 //! El catálogo es anterior a RF-149 y a PI-96 y se ajusta a ellos (observaciones del informe de QA):
 //! una rama sin privilegio se oculta con 404 en lugar de 403, el jefe necesita privilegio en una
@@ -426,9 +427,8 @@ async fn rf102_anade_y_quita_un_vinculo_a_un_cliente() {
 }
 
 #[tokio::test]
-#[ignore = "QA-55: la API admite vínculos a registros inexistentes"]
-async fn rf102_un_vinculo_a_un_cliente_inexistente_da_422() {
-    // T-DOCS-D04
+async fn adr0004_un_vinculo_a_un_registro_inexistente_se_admite() {
+    // T-DOCS-D04: el catálogo pedía 422, pero docs no comprueba registros ajenos (ADR-0004).
     probar(async |e| {
         let raiz = e.raiz().await;
         let c = carpeta(e, &raiz, "vinculo-ausente", "VENT").await;
@@ -447,12 +447,7 @@ async fn rf102_un_vinculo_a_un_cliente_inexistente_da_422() {
                 Some(json!({"entidad": "terceros_cliente", "entidad_id": u64::MAX.to_string()})),
             )
             .await;
-        problema(
-            &r,
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "validacion",
-            Some("entidad_id"),
-        );
+        assert_eq!(r.status, StatusCode::CREATED, "{}", r.cuerpo);
     })
     .await;
 }

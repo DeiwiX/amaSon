@@ -30,8 +30,37 @@ pub enum Estado {
 
 /// Nombre de carpeta o de documento: sin espacios sobrantes, sin barras ni caracteres de
 /// control, y sin ser `.` ni `..`, para que se pueda guardar con ese nombre en cualquier equipo.
+/// Nombres que Windows reserva para dispositivos, con o sin extensión (`CON`, `con.txt`,
+/// `LPT1.pdf`): no se pueden guardar en un equipo Windows (QA-54).
+pub fn es_nombre_reservado(nombre: &str) -> bool {
+    let base = nombre
+        .split('.')
+        .next()
+        .unwrap_or("")
+        .trim_end()
+        .to_ascii_uppercase();
+    matches!(base.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || (base.len() == 4
+            && (base.starts_with("COM") || base.starts_with("LPT"))
+            && base.as_bytes()[3].is_ascii_digit()
+            && base.as_bytes()[3] != b'0')
+}
+
+/// Si el nombre está reservado en Windows, le antepone un guion bajo (`CON.txt` → `_CON.txt`).
+/// Para los ficheros que llegan de otros módulos (adjuntos de correo de fuera, por ejemplo),
+/// que no deben perderse por su nombre (RNF-08).
+pub fn nombre_sin_reservar(nombre: &str) -> String {
+    if es_nombre_reservado(nombre) {
+        format!("_{nombre}")
+    } else {
+        nombre.to_string()
+    }
+}
+
 fn nombre(campo: &'static str, texto: &str, maximo: usize) -> Resultado<String> {
-    let t = texto.trim();
+    // Solo se recortan espacios: un tabulador o un salto de línea en los extremos se rechaza
+    // como en el resto del nombre (QA-56).
+    let t = texto.trim_matches(' ');
     if t.is_empty() {
         return Err(ErrorNucleo::validacion(campo, "no puede estar vacío"));
     }
@@ -48,6 +77,12 @@ fn nombre(campo: &'static str, texto: &str, maximo: usize) -> Resultado<String> 
         return Err(ErrorNucleo::validacion(
             campo,
             "no puede llevar barras ni caracteres de control",
+        ));
+    }
+    if es_nombre_reservado(t) {
+        return Err(ErrorNucleo::validacion(
+            campo,
+            "es un nombre reservado de Windows (CON, PRN, AUX, NUL, COM1…, LPT1…)",
         ));
     }
     Ok(t.to_string())
@@ -239,7 +274,16 @@ mod pruebas {
     }
 
     #[test]
-    #[ignore = "QA-54: se admiten nombres reservados de Windows"]
+    fn rf102_los_reservados_de_otros_modulos_se_renombran() {
+        assert_eq!(nombre_sin_reservar("CON.txt"), "_CON.txt");
+        assert_eq!(nombre_sin_reservar("com1"), "_com1");
+        assert_eq!(nombre_sin_reservar("contrato.pdf"), "contrato.pdf");
+        assert_eq!(nombre_sin_reservar("COM10.txt"), "COM10.txt");
+        assert_eq!(nombre_sin_reservar("LPT0"), "LPT0");
+        assert!(nombre_documento(&nombre_sin_reservar("nul.pdf")).is_ok());
+    }
+
+    #[test]
     fn rf102_rechaza_nombres_reservados_de_windows() {
         // T-DOCS-A01
         let mut admitidos = Vec::new();
@@ -255,7 +299,6 @@ mod pruebas {
     }
 
     #[test]
-    #[ignore = "QA-56: se admiten controles en los extremos después de recortarlos"]
     fn rf102_rechaza_controles_en_los_extremos_del_nombre() {
         // T-DOCS-A01
         let admitidos: Vec<_> = [
