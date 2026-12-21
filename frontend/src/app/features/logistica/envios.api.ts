@@ -173,6 +173,8 @@ export interface SeguimientoEnvio {
   punto_recogida?: { codigo: string; nombre_comercio: string; linea1: string; codigo_postal: string; localidad: string } | null;
   /** Si ya espera en el punto: hasta cuándo se puede recoger (PI-45). */
   recoger_antes_de?: string | null;
+  /** Centro logístico, si el paquete espera allí (PI-34). */
+  almacen?: { nombre: string; latitud: number; longitud: number } | null;
   /** Sin la nota: las notas son internas de Logística y no se enseñan sin sesión. */
   eventos: { estado: EstadoOrden; momento: string; nota?: string | null }[];
 }

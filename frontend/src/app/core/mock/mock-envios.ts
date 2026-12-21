@@ -16,6 +16,9 @@ const ESTADOS: EstadoOrden[] = ['recibida', 'en_preparacion', 'recogida_pendient
   'en_punto', 'entregada', 'en_centro', 'devuelta', 'incidencia', 'cancelada'];
 /** Centro logístico al que vuelven las devoluciones (RN-08). Ficticio. */
 const CENTRO: DestinoOrden = { destinatario: 'Centro logístico de Sevilla', linea1: 'Polígono Ficticio, nave 3', linea2: null, codigo_postal: '41016', localidad: 'Sevilla', provincia: 'Sevilla', pais: 'ES' };
+/** Centro logístico del mapa público y estados de espera en el almacén (PI-34, ADR-0023). */
+const ALMACEN_SEGUIMIENTO = { nombre: 'Centro logístico Málaga', latitud: 36.7213, longitud: -4.4214 };
+const ESTADOS_EN_ALMACEN: readonly EstadoOrden[] = ['recibida', 'en_preparacion', 'en_centro'];
 /** Peticiones al seguimiento público que se admiten por minuto antes de responder 429. */
 export const LIMITE_SEGUIMIENTO = 60;
 
@@ -521,6 +524,7 @@ export class MockEnvios {
       numero_pedido: o.pedido_codigo, orden_codigo: o.codigo, estado: o.estado, pasos: o.pasos,
       destino: { codigo_postal: o.destino.codigo_postal, localidad: o.destino.localidad }, plazo_entrega: o.plazo_entrega,
       ...this.puntoDelSeguimiento(o),
+      almacen: ESTADOS_EN_ALMACEN.includes(o.estado) ? ALMACEN_SEGUIMIENTO : null,
       // Sin notas: son internas de Logística.
       eventos: o.eventos.map(({ estado, momento }) => ({ estado, momento })),
     };

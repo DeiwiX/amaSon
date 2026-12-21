@@ -37,8 +37,10 @@ compras hechas en el Marketplace.
    el envío está «En transporte», el recorrido sigue marcando la etapa «En almacén» y la etiqueta de
    arriba dice «En transporte».
 
-4. Cuando quedan **menos de siete paradas** para tu entrega, aparece el **seguimiento en directo** con
-   el mapa y el número de paradas que faltan (RF-135, RN-26). En esta versión el recorrido es simulado.
+4. **[PROPUESTA · RF-135, RN-26]** Si el paquete espera en el centro logístico, el mapa muestra el
+   **almacén**. Por defecto, desde que sale a reparto puedes ver en el **seguimiento en directo**
+   la posición del repartidor y el número de paradas que faltan. En esta versión el recorrido es
+   simulado.
 
 ## Qué puede salir mal
 
@@ -46,7 +48,6 @@ compras hechas en el Marketplace.
 |---|---|---|
 | El campo se marca en rojo | El número no tiene el formato letras, guion y número | Revísalo en el correo de confirmación |
 | «No encontramos ningún pedido…» | El número no existe o tiene un error | Comprueba el número; si sigue, contacta con amaSón |
-| No aparece el mapa | Todavía quedan siete paradas o más | Vuelve a mirar más tarde |
 | «Con incidencia» | Logística ha encontrado un problema con el envío | Espera a que se resuelva o contacta con amaSón |
 | «Demasiadas consultas: espera un minuto» | Se han hecho muchas consultas seguidas desde la página | Espera un minuto y vuelve a probar |
 

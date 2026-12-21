@@ -36,6 +36,7 @@ const VISTA_INICIAL: LatLng = [36.7213, -4.4214];
 export class LiveMap implements OnDestroy {
   readonly vehicle = input<{ lat: number; lng: number } | null>(null);
   readonly destination = input<{ lat: number; lng: number } | null>(null);
+  readonly warehouse = input<{ lat: number; lng: number; name: string } | null>(null);
   readonly path = input<LatLng[]>([]);
   /** Lo que tarda en recorrer el tramo entre dos actualizaciones (igual que el intervalo de refresco). */
   readonly durationMs = input(4000);
@@ -44,6 +45,7 @@ export class LiveMap implements OnDestroy {
   private map?: L.Map;
   private van?: L.Marker;
   private dest?: L.Marker;
+  private store?: L.Marker;
   private casing?: L.Polyline;
   private line?: L.Polyline;
   private fitted = false;
@@ -91,6 +93,7 @@ export class LiveMap implements OnDestroy {
     effect(() => {
       this.vehicle();
       this.destination();
+      this.warehouse();
       this.path();
       this.update();
     });
@@ -102,6 +105,27 @@ export class LiveMap implements OnDestroy {
     const path = this.path();
     const v = this.vehicle();
     const d = this.destination();
+    const w = this.warehouse();
+
+    if (w) {
+      const location: LatLng = [w.lat, w.lng];
+      const moved = !this.store?.getLatLng().equals(location);
+      if (!this.store) {
+        this.store = L.marker(location, {
+          icon: L.divIcon({ className: '', html: '<span class="store"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10l9-6 9 6v10H3z"/><path d="M8 20v-7h8v7m-8-4h8"/></svg></span>', iconSize: [30, 30], iconAnchor: [15, 15] }),
+          title: w.name,
+          keyboard: false,
+        }).addTo(map);
+      } else {
+        if (moved) this.store.setLatLng(location);
+        this.store.options.title = w.name;
+        this.store.getElement()?.setAttribute('title', w.name);
+      }
+      if (!v && moved) map.setView(location, 15);
+    } else {
+      this.store?.remove();
+      this.store = undefined;
+    }
 
     if (d && !this.dest) {
       this.dest = L.marker([d.lat, d.lng], {

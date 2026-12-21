@@ -9,8 +9,8 @@ import { ESTADO_ORDEN_TEXTOS } from '../logistica/logistica.textos';
 /**
  * Lo que enseña la pantalla de seguimiento público (sin sesión ni código: decisión del Product Owner
  * del 13 dic 2026 sobre el PI-71). Se construye con `aTracking` a partir de GET
- * /envios/seguimiento/{numero_pedido} del módulo `envios` (RF-26, RF-144). El directo, el aviso y la
- * autorización a otra persona aún no los sirve el backend: si la respuesta no los trae, salen apagados.
+ * /envios/seguimiento/{numero_pedido} del módulo `envios` (RF-26, RF-144). Con `reparto` activo
+ * puede incluir la posición en directo o el almacén donde espera el envío.
  */
 export interface Tracking {
   /** Número del pedido comercial con el que se consulta. */
@@ -27,8 +27,9 @@ export interface Tracking {
   estimatedDelivery: string | null;
   deliveredAt: string | null;
   events: { status: string; name: string; at: string; place: string | null; note: string | null }[];
+  warehouse: { name: string; lat: number; lng: number } | null;
   live: {
-    /** true cuando quedan menos de `threshold` paradas hasta la del paquete. */
+    /** La furgoneta se ve en reparto con umbral 0 o con menos de `threshold` paradas antes. */
     enabled: boolean;
     threshold: number;
     stopsRemaining: number | null;
@@ -78,9 +79,11 @@ export interface AuthorizationRequest {
  * [PROVISIONAL · PI-112].
  */
 export interface DirectoServidor {
-  /** La ruta está en curso y quedan menos de `umbral` paradas antes de la suya. */
+  /** La ruta está en curso y el umbral permite mostrar la furgoneta. */
   visible: boolean;
-  /** Parámetro `reparto.paradas_ver_posicion` (7 por defecto). */
+  /** La ruta ya ha salido del almacén. */
+  en_curso?: boolean;
+  /** Parámetro `reparto.paradas_ver_posicion`: 0 por defecto, durante todo el reparto. */
   umbral: number;
   paradas_antes: number;
   hora_estimada: string | null;
@@ -119,7 +122,7 @@ const CODIGO_ETAPA: Record<EstadoOrden, string> = {
 };
 
 const SIN_DIRECTO: Tracking['live'] = {
-  enabled: false, threshold: 7, stopsRemaining: null, vehicle: null, destination: null, path: [], etaMinutes: null, source: null,
+  enabled: false, threshold: 0, stopsRemaining: null, vehicle: null, destination: null, path: [], etaMinutes: null, source: null,
 };
 
 function esDelServidor(d: DirectoServidor | Tracking['live']): d is DirectoServidor {
@@ -167,6 +170,9 @@ export function aTracking(s: SeguimientoConExtras): Tracking {
     estimatedDelivery: s.plazo_entrega,
     deliveredAt: entrega?.momento ?? null,
     events: s.eventos.map((e) => ({ status: CODIGO_ETAPA[e.estado] ?? e.estado, name: nombre(e.estado), at: e.momento, place: null, note: e.nota ?? null })),
+    warehouse: s.almacen
+      ? { name: s.almacen.nombre, lat: s.almacen.latitud, lng: s.almacen.longitud }
+      : null,
     live: aDirecto(s.directo),
     notification: s.aviso ?? { sent: false },
     authorization: s.autorizacion ?? { canAuthorize: false, doorNoticeAt: null, current: null },

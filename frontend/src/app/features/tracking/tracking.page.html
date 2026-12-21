@@ -75,7 +75,19 @@
           @if (t.notification.sent) { · Te enviamos este seguimiento por {{ t.notification.channel }} el {{ t.notification.at | date: 'd/M HH:mm' }}. }
         </p>
       </section>
-    } @else if (t.live.stopsRemaining !== null) {
+    } @else if (t.warehouse; as w) {
+      <section class="card live anim-fade-up" aria-labelledby="warehouse-h">
+        <div class="live-bar">
+          <app-icon name="box" [size]="18" />
+          <h2 id="warehouse-h">{{ tx('seguimiento.en_almacen') }} {{ w.name }}</h2>
+          @if (t.live.stopsRemaining !== null) {
+            <span class="stops">{{ tx('seguimiento.sale_hoy') }}</span>
+          }
+        </div>
+        <app-live-map class="map" [warehouse]="w" />
+        <p class="fine">{{ tx('seguimiento.almacen_aviso') }}</p>
+      </section>
+    } @else if (t.live.stopsRemaining !== null && t.live.threshold > 0) {
       <section class="card wait anim-fade-up">
         <span class="big-ic"><app-icon name="truck" [size]="24" /></span>
         <div>

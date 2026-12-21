@@ -449,17 +449,29 @@ pub struct SeguimientoApi {
     /// Del más antiguo al más reciente.
     pub eventos: Vec<PasoPublicoApi>,
     /// Reparto en directo (RF-135, PI-110): solo si el envío va en una ruta planificada o en curso
-    /// del módulo `reparto` y su parada sigue pendiente. Sin él, no hay mapa.
+    /// del módulo `reparto` y su parada sigue pendiente.
     pub directo: Option<DirectoApi>,
+    /// Si el paquete aún no ha salido a reparto y espera en el centro logístico (PI-34).
+    pub almacen: Option<AlmacenSeguimientoApi>,
+}
+
+/// Nombre y coordenadas del almacén que se muestra en el mapa público.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct AlmacenSeguimientoApi {
+    pub nombre: String,
+    pub latitud: f64,
+    pub longitud: f64,
 }
 
 /// Reparto en directo de un envío, para cualquiera con su número (RF-135, RN-26; PI-109, PI-110;
 /// ADR-0023). La posición y el destino van redondeados a unos 100 m **[PROVISIONAL · PI-112]**.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct DirectoApi {
-    /// La ruta está en curso y quedan menos de `umbral` paradas antes: se ve la furgoneta.
+    /// La ruta ya ha salido del almacén.
+    pub en_curso: bool,
+    /// La ruta está en curso y el umbral permite mostrar la furgoneta.
     pub visible: bool,
-    /// Parámetro `reparto.paradas_ver_posicion` (siete por defecto).
+    /// Parámetro `reparto.paradas_ver_posicion`: 0 por defecto, durante todo el reparto.
     pub umbral: u32,
     /// Paradas que el repartidor hará antes de la de este envío.
     pub paradas_antes: u32,
@@ -493,6 +505,7 @@ pub struct CoordenadasApi {
 impl From<::reparto::directo::DirectoPublico> for DirectoApi {
     fn from(d: ::reparto::directo::DirectoPublico) -> Self {
         Self {
+            en_curso: d.en_curso,
             visible: d.visible,
             umbral: d.umbral,
             paradas_antes: d.paradas_antes,
@@ -551,6 +564,7 @@ impl From<SeguimientoPublico> for SeguimientoApi {
                 })
                 .collect(),
             directo: None,
+            almacen: None,
         }
     }
 }
@@ -777,8 +791,9 @@ pub async fn cancelar_mi_envio(
 /// Seguimiento público de un pedido por su número, sin sesión (RF-26, PI-71) **[PROPUESTA ·
 /// RL2]**. Enseña el estado, el plazo, el código postal y la localidad de destino y los pasos
 /// del historial; nunca el destinatario, la calle ni las notas internas. Con el módulo `reparto`
-/// activo y el envío en una ruta, añade `directo`: la furgoneta en el mapa cuando quedan menos
-/// de N paradas (RF-135, PI-110), redondeada a unos 100 m **[PROVISIONAL · PI-112]**.
+/// activo añade `directo` para la ruta y `almacen` si el paquete espera en el centro logístico
+/// (PI-34). Por defecto, la furgoneta se ve durante todo el reparto **[PROPUESTA · RF-135, RN-26]**.
+/// Su posición se redondea a unos 100 m (PI-110) **[PROVISIONAL · PI-112]**.
 #[utoipa::path(
     get,
     path = "/api/v1/envios/seguimiento/{numero_pedido}",
@@ -800,12 +815,33 @@ pub async fn seguimiento_publico(
         .await?;
     let mut respuesta = SeguimientoApi::from(seguimiento);
     if estado.modulo_activo(::reparto::CODIGO) {
-        respuesta.directo = ::reparto::servicio::ServicioReparto::new(estado.pool.clone())
+        let reparto = ::reparto::servicio::ServicioReparto::new(estado.pool.clone());
+        respuesta.directo = reparto
             .directo_publico(&numero_pedido)
             .await?
             .map(Into::into);
+        if espera_en_almacen(respuesta.estado, respuesta.directo.as_ref()) {
+            respuesta.almacen = reparto
+                .almacen_publico()
+                .await?
+                .map(|a| AlmacenSeguimientoApi {
+                    nombre: a.nombre,
+                    latitud: a.punto.latitud,
+                    longitud: a.punto.longitud,
+                });
+        }
     }
     Ok(Json(respuesta))
+}
+
+fn espera_en_almacen(estado: EstadoOrdenApi, directo: Option<&DirectoApi>) -> bool {
+    match directo {
+        Some(directo) => !directo.en_curso,
+        None => matches!(
+            estado,
+            EstadoOrdenApi::Recibida | EstadoOrdenApi::EnPreparacion | EstadoOrdenApi::EnCentro
+        ),
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
