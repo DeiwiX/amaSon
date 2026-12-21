@@ -33,7 +33,9 @@ WinSCP). Ves y puedes tocar lo mismo que en la aplicación: ni más ni menos.
 3. La primera vez, el programa te pregunta si te fías de la «clave del servidor». Comprueba con el
    administrador que la huella coincide y acéptala.
 4. Verás las carpetas en las que tienes privilegio, las mismas que en la pantalla «Documentos».
-   Dentro están las mismas carpetas que en la aplicación.
+   Arriba del todo salen agrupadas por departamento (una carpeta por cada código, como `VENT`);
+   las que no son de ningún departamento, como «Clientes y empresas», salen ahí mismo, junto a
+   los departamentos. Dentro están las mismas carpetas que en la aplicación.
 5. Para **bajar** un documento, arrástralo a tu ordenador. Siempre te llevas la última versión.
 6. Para **subir** un documento, arrástralo a una carpeta. Si ya hay uno con el mismo nombre, no se
    pierde: se guarda como **versión nueva** del mismo documento.
