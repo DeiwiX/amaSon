@@ -233,12 +233,24 @@
         @if (show('notes'); as e) { <small class="err">{{ e }}</small> }
       </label>
 
+      @if (real && open()?.type === 'entrega' && (!delivering() || refused())) {
+        <div class="field foto">
+          <span>Foto del justificante <em>(opcional)</em></span>
+          <label class="foto-btn">{{ preparingPhoto() ? 'Preparando la foto…' : photo() ? 'Cambiar la foto' : 'Hacer o elegir una foto' }}
+            <input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" (change)="pickPhoto($any($event.target))" />
+          </label>
+          @if (photo(); as f) { <span class="foto-lista"><img [src]="f" alt="Foto del justificante" /> <button type="button" class="btn ghost" (click)="photo.set(null)">Quitar</button></span> }
+          @if (photoError()) { <small class="err">{{ photoError() }}</small> }
+          <small class="muted">Del aviso que dejas o de la puerta cerrada: se guarda con el intento y Flota recibe un correo.</small>
+        </div>
+      }
+
       @if (formError()) { <p class="error" role="alert">{{ formError() }}</p> }
     </div>
 
     <div class="sheet-foot">
       <button type="button" class="btn ghost" (click)="close()" [disabled]="sending()">Cancelar</button>
-      <button type="submit" class="btn primary" [disabled]="sending() || (tried() && !valid())">
+      <button type="submit" class="btn primary" [disabled]="sending() || preparingPhoto() || (tried() && !valid())">
         {{ sending() ? 'Guardando…' : delivering() ? 'Confirmar entrega' : 'Registrar incidencia' }}
       </button>
     </div>

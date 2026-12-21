@@ -60,17 +60,31 @@ export interface FiltroAuditoria {
  * departamento y los de lo que hacen quienes tienen un rol en él (§8.1, regla 11). Cada consulta
  * queda a su vez apuntada, así que al paginar hay que fijar `hasta` en la primera petición.
  */
+/** Formatos de la exportación (hoja del cliente, 21 dic 2026). */
+export type FormatoExportacion = 'csv' | 'pdf';
+
+/** Añade a `params` los filtros que no estén vacíos. */
+function conFiltros(params: HttpParams, f: FiltroAuditoria): HttpParams {
+  for (const k of ['usuario', 'desde', 'hasta', 'modulo', 'accion', 'departamento', 'resultado'] as const) {
+    const v = f[k]?.trim();
+    if (v) params = params.set(k, v);
+  }
+  return params;
+}
+
+/** Nombre del fichero exportado: «auditoria-20261221-1130.csv», con la hora del equipo. */
+export function nombreExportacion(formato: FormatoExportacion, ahora = new Date()): string {
+  const d = (n: number) => String(n).padStart(2, '0');
+  return `auditoria-${ahora.getFullYear()}${d(ahora.getMonth() + 1)}${d(ahora.getDate())}-${d(ahora.getHours())}${d(ahora.getMinutes())}.${formato}`;
+}
+
 @Injectable({ providedIn: 'root' })
 export class AuditoriaApi {
   private readonly http = inject(HttpClient);
   private readonly config = inject(API_CONFIG);
 
   consultar(f: FiltroAuditoria): Observable<Pagina<Apunte>> {
-    let params = new HttpParams().set('pagina', f.pagina ?? 1).set('tam', f.tam ?? 50);
-    for (const k of ['usuario', 'desde', 'hasta', 'modulo', 'accion', 'departamento', 'resultado'] as const) {
-      const v = f[k]?.trim();
-      if (v) params = params.set(k, v);
-    }
+    const params = conFiltros(new HttpParams().set('pagina', f.pagina ?? 1).set('tam', f.tam ?? 50), f);
     return this.http.get<Pagina<ApunteApi>>(apiUrl(this.config, '/ident/auditoria'), { params }).pipe(
       map((p) => ({
         ...p,
@@ -90,5 +104,15 @@ export class AuditoriaApi {
         })),
       })),
     );
+  }
+
+  /**
+   * GET /api/v1/ident/auditoria/exportar (mismo permiso y filtros que la consulta, sin páginas):
+   * CSV para Excel (separado por «;», con BOM) o PDF apaisado; hasta 10.000 apuntes. La descarga
+   * queda apuntada en la propia auditoría (RF-106, RNF-13).
+   */
+  exportar(f: FiltroAuditoria, formato: FormatoExportacion): Observable<Blob> {
+    const params = conFiltros(new HttpParams().set('formato', formato), f);
+    return this.http.get(apiUrl(this.config, '/ident/auditoria/exportar'), { params, responseType: 'blob' });
   }
 }

@@ -8,6 +8,7 @@ import { SideNav } from '../../shared/side-nav';
 import { BarraSuperior } from '../../shared/barra-superior';
 import { Viewport } from '../../shared/viewport';
 import { PackageService } from '../package/package.service';
+import { prepararFoto } from './foto-justificante';
 import { HojaEntrega, ResultadoHoja } from './hoja-entrega';
 import { RepartoApi } from './reparto.api';
 import {
@@ -94,6 +95,13 @@ export class EscaneoPage {
   protected readonly pendiente = signal<'entregar' | 'no_entregado' | null>(null);
   /** Error del servidor al confirmar desde la hoja de entrega (se enseña dentro de la hoja). */
   protected readonly errorHoja = signal<string | null>(null);
+  /**
+   * Foto del justificante de la entrega fallida, ya reducida (RF-136): va con el siguiente
+   * «no entregado» y el servidor avisa a Flota.
+   */
+  protected readonly foto = signal<string | null>(null);
+  protected readonly errorFoto = signal<string | null>(null);
+  protected readonly preparandoFoto = signal(false);
 
   private readonly campo = viewChild<ElementRef<HTMLInputElement>>('campo');
   /** Última etiqueta vista por la cámara, para no leerla dos veces mientras sigue delante. */
@@ -175,6 +183,29 @@ export class EscaneoPage {
     this.olvidarHasta(this.codigoFicha());
     this.pendiente.set(null);
     this.errorHoja.set(null);
+    this.quitarFoto();
+  }
+
+  /** Foto elegida o hecha con la cámara del móvil para el intento fallido. */
+  protected async elegirFoto(campo: HTMLInputElement): Promise<void> {
+    const fichero = campo.files?.[0];
+    campo.value = '';
+    if (!fichero) return;
+    this.errorFoto.set(null);
+    this.preparandoFoto.set(true);
+    try {
+      this.foto.set(await prepararFoto(fichero));
+    } catch (e) {
+      this.foto.set(null);
+      this.errorFoto.set(e instanceof Error ? e.message : 'No se ha podido leer la foto.');
+    } finally {
+      this.preparandoFoto.set(false);
+    }
+  }
+
+  protected quitarFoto(): void {
+    this.foto.set(null);
+    this.errorFoto.set(null);
   }
 
   /**
@@ -204,6 +235,9 @@ export class EscaneoPage {
     if (this.enviando()) return;
     const peticion: PeticionLectura = { ...extra, codigo_qr: codigo, accion };
     if (accion === 'no_entregado' && !peticion.resultado) peticion.resultado = this.motivo();
+    // La foto solo vale para una entrega fallida, no para una recogida (el servidor la rechazaría).
+    const foto = accion === 'no_entregado' && fichaDeBulto(this.ruta(), codigo)?.parada.tipo === 'entrega' ? this.foto() : null;
+    if (foto && !peticion.justificante) peticion.justificante = foto;
     const desdeHoja = this.pendiente() === 'entregar';
 
     this.enviando.set(true);
@@ -212,7 +246,9 @@ export class EscaneoPage {
         this.olvidarHasta(codigo);
         const intento = r.intento ? ` · intento ${r.intento} de 2` : '';
         const doc = r.documento ? ` · ${r.documento}` : '';
-        this.apuntar(codigo, accion, true, `${this.nombreEstado[r.estado]}${intento}${doc}${r.aviso ? '. ' + r.aviso : ''}`);
+        const conFoto = peticion.justificante ? '. Foto del justificante guardada y Flota avisada' : '';
+        this.apuntar(codigo, accion, true, `${this.nombreEstado[r.estado]}${intento}${doc}${r.aviso ? '. ' + r.aviso : ''}${conFoto}`);
+        if (peticion.justificante) this.quitarFoto();
         this.pendiente.set(null);
         this.errorHoja.set(null);
         this.codigoFicha.set(codigo);

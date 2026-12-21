@@ -77,7 +77,7 @@
               } @else {
                 <strong>{{ t('rutas.repartidor') }}: {{ repartidor(r.repartidor_id) }}</strong>
               }
-              <span class="note">{{ t('rutas.vehiculo') }}: {{ vehiculo(r.vehiculo_id) }}</span>
+              <span class="note">{{ t('rutas.vehiculo') }}: {{ vehiculo(r.vehiculo_id) }}@if (r.codigo_servicio) { · {{ t('rutas.servicio') }} <strong class="mono">{{ r.codigo_servicio }}</strong> }</span>
             </div>
             <span class="st r-{{ r.estado }}">{{ te('rutas.estado.' + r.estado) }}</span>
           </div>

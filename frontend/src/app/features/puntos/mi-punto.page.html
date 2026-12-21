@@ -23,6 +23,18 @@
         }
       </section>
 
+      @if (p.contadores; as c) {
+        <section class="card anim-fade-up" aria-labelledby="mp-cont">
+          <h2 id="mp-cont">{{ tp('puntos.bloque_contadores') }}</h2>
+          <dl class="ficha contadores">
+            <div><dt>{{ tp('puntos.contador_servicios') }}</dt><dd class="cifra">{{ c.servicios }}</dd></div>
+            <div><dt>{{ tp('puntos.contador_entregados') }}</dt><dd class="cifra">{{ c.entregados }}</dd></div>
+            <div><dt>{{ tp('puntos.contador_recogidos') }}</dt><dd class="cifra">{{ c.recogidos }}</dd></div>
+          </dl>
+          <p class="hint">{{ tp('puntos.contadores_ayuda') }}</p>
+        </section>
+      }
+
       <section class="card anim-fade-up" aria-labelledby="mp-hor">
         <h2 id="mp-hor">{{ tp('puntos.bloque_horario') }}</h2>
         <dl class="ficha semana">

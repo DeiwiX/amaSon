@@ -100,13 +100,58 @@ export class MockAuditoria {
     );
   }
 
-  /** GET /ident/auditoria. null si la ruta no es de aquí. */
+  /** GET /ident/auditoria y GET /ident/auditoria/exportar. null si la ruta no es de aquí. */
   handle(method: string, route: string, q: URLSearchParams, actor: ActorAuditoria): Result | null {
-    if (method !== 'GET' || route !== '/ident/auditoria') return null;
+    if (method !== 'GET') return null;
+    if (route === '/ident/auditoria/exportar') return this.exportar(q, actor);
+    if (route !== '/ident/auditoria') return null;
     const pagina = Number(q.get('pagina') ?? 1);
     const tam = Number(q.get('tam') ?? 50);
     if (!Number.isInteger(pagina) || pagina < 1) return validacion('pagina', 'Debe ser 1 o mayor');
     if (!Number.isInteger(tam) || tam < 1 || tam > 200) return validacion('tam', 'Entre 1 y 200');
+    const filas = this.filtrar(q, actor, 'consulta', { pagina });
+    if (!Array.isArray(filas)) return filas;
+    const datos = filas.slice((pagina - 1) * tam, pagina * tam).map((a) => structuredClone(a));
+    // P-05: la propia consulta queda apuntada, después de leer para no verse a sí misma.
+    this.registrar(actor.id, 'ident', 'consulta', 'nucleo_auditoria', { despues: { ...this.pedido(q), pagina } });
+    return { status: 200, body: { datos, pagina, tam, total: filas.length } };
+  }
+
+  /**
+   * GET /ident/auditoria/exportar?formato=csv|pdf (hoja del cliente, 21 dic 2026): los mismos filtros,
+   * hasta 10.000 apuntes, y la descarga queda apuntada. El PDF simulado solo lleva el resumen.
+   */
+  private exportar(q: URLSearchParams, actor: ActorAuditoria): Result {
+    const formato = (q.get('formato') ?? 'csv').trim().toLowerCase();
+    if (formato !== 'csv' && formato !== 'pdf') return validacion('formato', 'csv o pdf');
+    const filas = this.filtrar(q, actor, 'descarga', { formato: 'exportación' });
+    if (!Array.isArray(filas)) return filas;
+    const lista = filas.slice(0, 10_000);
+    this.registrar(actor.id, 'ident', 'descarga', 'nucleo_auditoria', { despues: { ...this.pedido(q), formato: 'exportación' } });
+    if (formato === 'pdf') return { status: 200, body: new Blob([pdfSimulado(`amaSon - Auditoria (simulada): ${lista.length} apuntes`)], { type: 'application/pdf' }) };
+    const celda = (v: unknown): string => {
+      let t = v === null || v === undefined ? '' : typeof v === 'string' ? v : JSON.stringify(v);
+      if (/^[=+\-@\t]/.test(t)) t = "'" + t;
+      return /[;"\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+    };
+    const cab = 'id;momento_utc;usuario_id;usuario;modulo;accion;entidad;entidad_id;departamento;resultado;ip;valores';
+    const lineas = lista.map((a) => [
+      a.id, a.momento, a.usuario?.id ?? '', a.usuario?.nombre_visible ?? a.usuario?.correo ?? '', a.modulo, a.accion, a.entidad,
+      a.entidad_id ?? '', a.departamento ?? '', a.resultado, a.ip ?? '',
+      a.valores_antes || a.valores_despues ? { antes: a.valores_antes, despues: a.valores_despues } : '',
+    ].map(celda).join(';'));
+    return { status: 200, body: new Blob(['\uFEFF' + [cab, ...lineas].join('\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' }) };
+  }
+
+  private pedido(q: URLSearchParams): Record<string, unknown> {
+    return {
+      desde: q.get('desde'), hasta: q.get('hasta'), usuario: texto(q.get('usuario')), modulo: texto(q.get('modulo')),
+      accion: texto(q.get('accion')), departamento: texto(q.get('departamento')), resultado: texto(q.get('resultado')),
+    };
+  }
+
+  /** Comprueba filtros y permisos y devuelve los apuntes que ve `actor`, del más reciente al más antiguo. */
+  private filtrar(q: URLSearchParams, actor: ActorAuditoria, apunte: 'consulta' | 'descarga', extra: Record<string, unknown>): Result | ApunteSimulado[] {
     const desde = instante(q.get('desde'), false);
     const hasta = instante(q.get('hasta'), true);
     if (desde === undefined) return validacion('desde', 'Fecha no válida');
@@ -118,23 +163,23 @@ export class MockAuditoria {
     const modulo = texto(q.get('modulo'));
     const departamento = texto(q.get('departamento'));
     const resultado = texto(q.get('resultado'));
-    const pedido = { desde: q.get('desde'), hasta: q.get('hasta'), usuario, modulo, accion, departamento, resultado, pagina };
+    const pedido = { ...this.pedido(q), ...extra };
 
     if (!actor.permissions.includes('ident.auditoria_ver')) {
-      this.registrar(actor.id, 'ident', 'consulta', 'nucleo_auditoria', { resultado: 'denegado', despues: pedido });
+      this.registrar(actor.id, 'ident', apunte, 'nucleo_auditoria', { resultado: 'denegado', despues: pedido });
       return { status: 403, body: { type: 'about:blank', title: 'No tienes permiso para esta acción', status: 403, detail: 'No tienes permiso para esta acción', codigo: 'prohibido' } };
     }
     const todo = actor.isSuperAdmin || actor.roleAssignments.some((r) => r.role === 'ADMIN');
     const propios = actor.roleAssignments.filter((r) => r.role === 'JEFE_DEPTO' && r.department).map((r) => r.department as string);
     if (!todo && departamento && !propios.includes(departamento)) {
-      this.registrar(actor.id, 'ident', 'consulta', 'nucleo_auditoria', { resultado: 'denegado', despues: pedido });
+      this.registrar(actor.id, 'ident', apunte, 'nucleo_auditoria', { resultado: 'denegado', despues: pedido });
       return { status: 403, body: { type: 'about:blank', title: 'No tienes permiso para esta acción', status: 403, detail: 'Solo puedes consultar la auditoría de tu departamento', codigo: 'prohibido' } };
     }
     const miembros = new Set(
       this.usuarios().filter((u) => this.rolesDe(u).some((r) => r.departamento && propios.includes(r.departamento))).map((u) => u.id),
     );
 
-    const filas = this.apuntes
+    return this.apuntes
       .filter((a) => todo || (a.departamento !== null && propios.includes(a.departamento)) || (a.usuario !== null && miembros.has(a.usuario.id)))
       .filter((a) => desde === null || Date.parse(a.momento) >= desde)
       .filter((a) => hasta === null || Date.parse(a.momento) < hasta)
@@ -144,10 +189,6 @@ export class MockAuditoria {
       .filter((a) => !departamento || a.departamento === departamento)
       .filter((a) => !resultado || a.resultado === resultado)
       .sort((a, b) => b.momento.localeCompare(a.momento) || Number(b.id) - Number(a.id));
-    const datos = filas.slice((pagina - 1) * tam, pagina * tam).map((a) => structuredClone(a));
-    // P-05: la propia consulta queda apuntada, después de leer para no verse a sí misma.
-    this.registrar(actor.id, 'ident', 'consulta', 'nucleo_auditoria', { despues: pedido });
-    return { status: 200, body: { datos, pagina, tam, total: filas.length } };
   }
 
   private crear(
@@ -165,6 +206,28 @@ export class MockAuditoria {
       resultado,
     };
   }
+}
+
+/** PDF de una página con una línea de texto (solo ASCII): basta para la demo. */
+function pdfSimulado(linea: string): string {
+  const flujo = `BT /F1 14 Tf 60 520 Td (${linea.replace(/[()\\]/g, '')}) Tj ET`;
+  const objetos = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    `<< /Length ${flujo.length} >>\nstream\n${flujo}\nendstream`,
+  ];
+  let pdf = '%PDF-1.4\n';
+  const offsets: number[] = [];
+  objetos.forEach((o, i) => {
+    offsets.push(pdf.length);
+    pdf += `${i + 1} 0 obj\n${o}\nendobj\n`;
+  });
+  const xref = pdf.length;
+  pdf += `xref\n0 ${objetos.length + 1}\n0000000000 65535 f \n`;
+  for (const o of offsets) pdf += `${String(o).padStart(10, '0')} 00000 n \n`;
+  return pdf + `trailer\n<< /Size ${objetos.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
 }
 
 function texto(v: string | null): string | null {

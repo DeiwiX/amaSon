@@ -34391,6 +34391,13 @@
           "paradas"
         ],
         "properties": {
+          "codigo_servicio": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Número del servicio por base y tipo de vehículo (p. ej. `MLG-F-000001`)."
+          },
           "estado": {
             "type": "string",
             "description": "`planificada`, `en_curso`, `finalizada`."

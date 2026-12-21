@@ -823,6 +823,9 @@ pub struct MiRutaApi {
     pub vehiculo: String,
     /// `planificada`, `en_curso`, `finalizada`.
     pub estado: String,
+    /// Número del servicio por base y tipo de vehículo (p. ej. `MLG-F-000001`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub codigo_servicio: Option<String>,
     pub paradas: Vec<ParadaBultosApi>,
 }
 
@@ -833,6 +836,7 @@ impl From<reparto::bultos::HojaBultos> for MiRutaApi {
             fecha: h.fecha,
             vehiculo: h.vehiculo,
             estado: h.estado,
+            codigo_servicio: h.codigo_servicio,
             paradas: h
                 .paradas
                 .into_iter()

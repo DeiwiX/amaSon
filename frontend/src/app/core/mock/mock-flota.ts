@@ -44,6 +44,8 @@ interface VehiculoMock {
   carga_max_kg: number;
   volumen_max_m3: number | null;
   caracteristicas: Caracteristica[];
+  tipo: 'furgoneta' | 'monovolumen';
+  base: string;
   situacion: Situacion;
   kilometros: number;
   taller_id: string | null;
@@ -119,7 +121,7 @@ function seedTalleres(): Taller[] {
 function seedVehiculos(): VehiculoMock[] {
   const v = (id: number, matricula: string, modelo: string, km: number, revision: number, itv: number, extra: Partial<VehiculoMock> = {}): VehiculoMock => ({
     id: String(id), matricula, marca: 'Furgoneta Genérica', modelo, carga_max_kg: CAPACIDAD_DEFECTO, volumen_max_m3: 8,
-    caracteristicas: [], situacion: 'disponible', kilometros: km, taller_id: '1', proxima_revision: hoyMas(revision), proxima_itv: hoyMas(itv),
+    caracteristicas: [], tipo: 'furgoneta', base: 'MLG', situacion: 'disponible', kilometros: km, taller_id: '1', proxima_revision: hoyMas(revision), proxima_itv: hoyMas(itv),
     estado: 'alta', fecha_alta: '2024-03-01', fecha_baja: null, motivo_baja: null, ...extra,
   });
   // PI-24: diez furgonetas; PI-25: 500 kg cada una.
@@ -132,7 +134,7 @@ function seedVehiculos(): VehiculoMock[] {
     v(6, '1006DMO', 'Modelo L3', 18_400, 170, 400, { volumen_max_m3: 10 }),
     v(7, '1007DMO', 'Modelo L2', 70_120, -3, 90),
     v(8, '1008DMO', 'Modelo L2', 45_600, 60, 240),
-    v(9, '1009DMO', 'Modelo L1', 33_010, 80, 150, { volumen_max_m3: 6 }),
+    v(9, '1009DMO', 'Modelo L1', 33_010, 80, 150, { volumen_max_m3: 6, tipo: 'monovolumen' }),
     v(10, '1010DMO', 'Modelo L1', 98_700, 200, 30, { estado: 'baja', fecha_baja: '2026-10-31', motivo_baja: 'Averiada sin reparación económica' }),
   ];
 }
@@ -310,6 +312,16 @@ export class MockFlota {
       }
       v.caracteristicas = (['refrigerado', 'rampa', 'isotermo'] as Caracteristica[]).filter((c) => l.includes(c));
     }
+    if ('tipo' in d && d['tipo'] !== null) {
+      const t = String(d['tipo']).trim().toLowerCase();
+      if (t !== 'furgoneta' && t !== 'monovolumen') return validacion('tipo', 'admite solo furgoneta o monovolumen');
+      v.tipo = t;
+    }
+    if ('base' in d && d['base'] !== null) {
+      const b = String(d['base']).trim().toUpperCase();
+      if (!/^[A-Z0-9]{2,10}$/.test(b)) return validacion('base', 'de 2 a 10 letras o cifras, sin espacios');
+      v.base = b;
+    }
     if ('kilometros' in d && d['kilometros'] !== null) {
       const k = Number(d['kilometros']);
       if (!Number.isInteger(k) || k < 0) return validacion('kilometros', 'un número entero, 0 o más');
@@ -344,6 +356,7 @@ export class MockFlota {
     const id = String(this.vehiculos.reduce((m, v) => Math.max(m, Number(v.id)), 0) + 1);
     const v: VehiculoMock = {
       id, matricula: '', marca: null, modelo: null, carga_max_kg: CAPACIDAD_DEFECTO, volumen_max_m3: null, caracteristicas: [],
+      tipo: 'furgoneta', base: 'MLG',
       situacion: 'disponible', kilometros: 0, taller_id: null, proxima_revision: null, proxima_itv: null, estado: 'alta',
       fecha_alta: hoyMas(0), fecha_baja: null, motivo_baja: null,
     };

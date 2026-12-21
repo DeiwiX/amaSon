@@ -116,8 +116,10 @@ export function rutaDelDia(rutas: RutaApi[], hoy = hoyLocal()): RutaApi | null {
  */
 export function intentoReal(body: DeliveryConfirmation): Record<string, unknown> {
   const observaciones = body.notes?.trim().slice(0, 255) || null;
-  if (body.result !== 'entregado') return { resultado: body.result, observaciones };
-  if (body.refusedToSign) return { resultado: 'sin_firma', observaciones };
+  // Foto del justificante de la entrega fallida (RF-136): el servidor la guarda y avisa a Flota.
+  const justificante = body.photo ? { justificante: body.photo } : {};
+  if (body.result !== 'entregado') return { resultado: body.result, observaciones, ...justificante };
+  if (body.refusedToSign) return { resultado: 'sin_firma', observaciones, ...justificante };
   return {
     resultado: 'entregado',
     observaciones,
@@ -145,6 +147,8 @@ export interface DeliveryConfirmation {
   signature?: string;
   refusedToSign?: boolean;
   notes?: string;
+  /** Entrega fallida: foto del justificante como data URL (RF-136). Solo con el servidor real. */
+  photo?: string;
 }
 
 export const RESULT_LABELS: Record<DeliveryResult, string> = {

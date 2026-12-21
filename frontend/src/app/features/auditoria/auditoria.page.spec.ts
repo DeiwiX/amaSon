@@ -70,6 +70,22 @@ describe('AuditoriaPage (QA)', () => {
     expect(el.querySelector('h1')?.textContent).toContain('Lucía Moreno');
   });
 
+  it('exporta a CSV y PDF con los filtros, y la descarga queda apuntada (hoja del cliente, 21 dic)', async () => {
+    await entrar('ernesto.cazzo@amason.es');
+    const api = TestBed.inject(AuditoriaApi);
+    const csv = await firstValueFrom(api.exportar({ resultado: 'denegado' }, 'csv'));
+    // Con BOM para que Excel lo abra en UTF-8 (Blob.text() lo quita al leer).
+    expect([...new Uint8Array(await csv.arrayBuffer()).slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+    const texto = await csv.text();
+    expect(texto).toContain('id;momento_utc;usuario_id;usuario;modulo;accion');
+    expect(texto.split('\r\n').slice(1).filter(Boolean).every((l) => l.split(';')[9] === 'denegado')).toBe(true);
+    const pdf = await firstValueFrom(api.exportar({}, 'pdf'));
+    expect(pdf.type).toBe('application/pdf');
+    expect((await pdf.text()).startsWith('%PDF-')).toBe(true);
+    const descargas = await firstValueFrom(api.consultar({ accion: 'descarga', modulo: 'ident' }));
+    expect(descargas.datos.length).toBeGreaterThanOrEqual(2);
+  });
+
   it('filtra por tipo de acción y por resultado', async () => {
     const el = await abrir('/auditoria');
     elegir(el, 'a-accion', 'inicio_sesion');

@@ -26,6 +26,8 @@ export interface RutaDia {
   repartidor_id: string;
   vehiculo_id: string;
   zona_id?: string | null;
+  /** Número del servicio por base y tipo de vehículo (MLG-F-000001); falta en rutas anteriores a la numeración. */
+  codigo_servicio?: string | null;
   version: number;
   distancia_estimada_m?: number | null;
   duracion_estimada_s?: number | null;

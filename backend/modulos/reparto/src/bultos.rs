@@ -63,6 +63,9 @@ pub struct HojaBultos {
     pub vehiculo: String,
     /// `planificada` o `en_curso`…
     pub estado: String,
+    /// Número del servicio por base y tipo de vehículo (p. ej. `MLG-F-000001`); `None` en las
+    /// rutas anteriores a la numeración.
+    pub codigo_servicio: Option<String>,
     pub paradas: Vec<ParadaBultos>,
 }
 
@@ -237,6 +240,7 @@ impl ServicioReparto {
         .map(|v| v.matricula)
         .unwrap_or_else(|| "—".into());
         let estado_ruta = ruta.estado.clone();
+        let codigo_servicio = ruta.codigo_servicio.clone();
         let (id, fecha) = (ruta.id, ruta.fecha);
         let vista = vista_ruta(&mut conexion, ruta).await?;
         let lecturas = ultimas_lecturas(&mut conexion, id).await?;
@@ -281,6 +285,7 @@ impl ServicioReparto {
             fecha,
             vehiculo,
             estado: estado_ruta,
+            codigo_servicio,
             paradas,
         })
     }

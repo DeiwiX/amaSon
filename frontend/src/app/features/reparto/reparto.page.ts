@@ -18,6 +18,7 @@ import {
   docError,
 } from './reparto.api';
 import { SignaturePad } from './signature-pad';
+import { prepararFoto } from './foto-justificante';
 
 const REFRESCO_MS = 20_000;
 
@@ -96,6 +97,10 @@ export class RepartoPage {
   protected readonly serverErrors = signal<Record<string, string[]>>({});
   protected readonly formError = signal<string | null>(null);
   protected readonly notifying = signal(false);
+  /** Foto del justificante de la entrega fallida, ya reducida (RF-136). Solo con el servidor real. */
+  protected readonly photo = signal<string | null>(null);
+  protected readonly photoError = signal<string | null>(null);
+  protected readonly preparingPhoto = signal(false);
   /** Hay que esperar a que el destinatario autorice a alguien: se consulta cada pocos segundos. */
   protected readonly waitingAuthorization = computed(
     () => !this.real && !!this.open() && this.delivering() && !this.isRecipient() && !this.open()!.authorized);
@@ -178,6 +183,8 @@ export class RepartoPage {
     this.refused.set(false);
     this.notes.set('');
     this.authNote.set('');
+    this.photo.set(null);
+    this.photoError.set(null);
     this.tried.set(false);
     this.serverErrors.set({});
     this.formError.set(null);
@@ -185,6 +192,23 @@ export class RepartoPage {
 
   protected close(): void {
     if (!this.sending()) this.open.set(null);
+  }
+
+  /** Foto hecha con la cámara del móvil o elegida del equipo. */
+  protected async pickPhoto(input: HTMLInputElement): Promise<void> {
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    this.photoError.set(null);
+    this.preparingPhoto.set(true);
+    try {
+      this.photo.set(await prepararFoto(file));
+    } catch (e) {
+      this.photo.set(null);
+      this.photoError.set(e instanceof Error ? e.message : 'No se ha podido leer la foto.');
+    } finally {
+      this.preparingPhoto.set(false);
+    }
   }
 
   protected setResult(r: DeliveryResult): void {
@@ -259,6 +283,7 @@ export class RepartoPage {
       .confirm(stop.id, {
         result: this.result(),
         notes: this.notes().trim() || undefined,
+        photo: stop.type === 'entrega' && (!delivering || this.refused()) && this.photo() ? this.photo()! : undefined,
         ...(delivering
           ? {
               receiverName: this.receiverName().trim(),
@@ -277,7 +302,7 @@ export class RepartoPage {
           this.open.set(null);
           if (this.real && delivering && this.refused()) this.flash(`Parada ${stop.order}: sin firma no se entrega`);
           else this.flash(delivering ? `Parada ${stop.order} entregada${this.isRecipient() ? '' : ' a la persona autorizada'}`
-            : `Parada ${stop.order}: ${RESULT_LABELS[this.result()].toLowerCase()}${r.notified ? '. Hemos avisado al destinatario' : ''}`);
+            : `Parada ${stop.order}: ${RESULT_LABELS[this.result()].toLowerCase()}${r.notified ? '. Hemos avisado al destinatario' : ''}${this.photo() ? '. Foto guardada y Flota avisada' : ''}`);
           this.load(true);
         },
         error: (e) => {

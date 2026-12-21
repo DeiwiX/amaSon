@@ -21,6 +21,13 @@ export const TEXTOS_PUNTOS = conContenidos({
   'puntos.bloque_datos': 'Datos del comercio',
   'puntos.bloque_condiciones': 'Condiciones',
   'puntos.bloque_horario': 'Horario de apertura',
+  'puntos.bloque_contadores': 'Actividad del punto',
+  'puntos.contador_servicios': 'Servicios',
+  'puntos.contador_entregados': 'Entregados en el punto',
+  'puntos.contador_recogidos': 'Recogidos por el cliente',
+  'puntos.contadores_ayuda':
+    'Servicios: envíos dirigidos a este punto, sin los cancelados. Entregados: los que el repartidor ya ha dejado aquí. ' +
+    'Recogidos: los que el cliente ya se ha llevado.',
   'puntos.bloque_cuenta': 'Cuenta del comercio',
   'puntos.bloque_origen': 'Origen',
   'puntos.capacidad_ayuda': 'Paquetes que puede guardar a la vez (de 1 a 10.000).',

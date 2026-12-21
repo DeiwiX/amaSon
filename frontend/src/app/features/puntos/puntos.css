@@ -32,3 +32,6 @@
 .paquetes-punto .entrega { display: grid; gap: 10px; max-width: 520px; padding: 6px 0; }
 .paquetes-punto .entrega h3 { margin: 0; font-size: 15px; color: var(--navy); }
 .paquetes-punto .entrega .acciones { display: flex; gap: 10px; justify-content: flex-end; }
+/* Contadores de la ficha del punto (hoja del cliente, 21 dic 2026). */
+.ficha.contadores { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+.ficha.contadores .cifra { font-size: 22px; font-weight: 800; color: var(--navy); font-variant-numeric: tabular-nums; }

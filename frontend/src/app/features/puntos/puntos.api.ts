@@ -75,6 +75,19 @@ export interface PuntoFicha {
   fecha_baja?: string | null;
   motivo_baja?: string | null;
   horarios: Turno[];
+  /** Contadores de la hoja del cliente (21 dic 2026); faltan si el servidor no tiene envíos. */
+  contadores?: ContadoresPunto | null;
+}
+
+/**
+ * Contadores de la ficha del punto (RF-64): servicios (órdenes de entrega hacia el punto, sin las
+ * canceladas), entregados (los que el repartidor ya ha dejado en el punto) y recogidos (los que el
+ * cliente ya se ha llevado).
+ */
+export interface ContadoresPunto {
+  servicios: number;
+  entregados: number;
+  recogidos: number;
 }
 
 /** Punto que puede elegir un cliente: sin datos de contacto ni condiciones (GET /puntos/disponibles). */

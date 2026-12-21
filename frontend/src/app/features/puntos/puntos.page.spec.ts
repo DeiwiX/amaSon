@@ -158,6 +158,9 @@ describe('Puntos de recogida (QA)', () => {
     expect(el.textContent).toContain('Los clientes pueden elegir tu punto');
     expect(el.textContent).toContain('3 días');
     expect(el.querySelectorAll('.ficha.semana div').length).toBe(7);
+    // Contadores de la hoja del cliente (21 dic): servicios, entregados y recogidos.
+    expect(el.textContent).toContain('Actividad del punto');
+    expect(el.querySelectorAll('.ficha.contadores .cifra').length).toBe(3);
     expect([...el.querySelectorAll('button')].some((b) => b.textContent?.includes('Modificar'))).toBe(false);
     // Al entrar, todos van a «Mi panel» (18 dic); «Mi punto» sigue en el menú.
     expect(TestBed.inject(AuthService).homeUrl()).toBe('/panel');

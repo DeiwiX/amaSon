@@ -59,7 +59,7 @@
                 @for (v of vehiculos(); track v.id) {
                   <tr [class.off]="v.estado === 'baja'" [class.sel]="v.id === openId()">
                     <td class="mono"><strong>{{ v.matricula }}</strong></td>
-                    <td>{{ v.marca }} {{ v.modelo }}<span class="sub">{{ v.carga_max_kg }} kg@if (v.volumen_max_m3) { · {{ v.volumen_max_m3 }} m³ }</span>
+                    <td><span class="chip tipo">{{ TIPOS_VEHICULO[v.tipo] }} · {{ v.base }}</span> {{ v.marca }} {{ v.modelo }}<span class="sub">{{ v.carga_max_kg }} kg@if (v.volumen_max_m3) { · {{ v.volumen_max_m3 }} m³ }</span>
                       @if (v.caracteristicas.length) { <span class="chips">@for (c of v.caracteristicas; track c) { <span class="chip">{{ CARACTERISTICAS[c] }}</span> }</span> }
                     </td>
                     <td>@if (v.estado === 'baja') { <span class="st baja">de baja</span> } @else { <span [class]="'st ' + v.situacion">{{ SITUACIONES[v.situacion] }}</span> }</td>
@@ -387,6 +387,14 @@
     <label class="field" [class.bad]="bad('volumen_max_m3')">Volumen (m³, opcional)
       <input id="fv-volumen" type="text" inputmode="decimal" [value]="d.volumen_max_m3" (input)="setCampo('volumen_max_m3', $any($event.target).value)">
     </label>
+    <label class="field" [class.bad]="bad('tipo')">Tipo
+      <select id="fv-tipo" (change)="setTipo($any($event.target).value)">
+        @for (t of tiposVehiculo; track t[0]) { <option [value]="t[0]" [selected]="d.tipo === t[0]">{{ t[1] }}</option> }
+      </select>
+    </label>
+    <label class="field" [class.bad]="bad('base')">Base
+      <input id="fv-base" type="text" maxlength="10" autocomplete="off" placeholder="MLG" [value]="d.base" (input)="setCampo('base', $any($event.target).value)">
+    </label>
     <label class="field" [class.bad]="bad('kilometros')">Kilómetros
       <input id="fv-km" type="text" inputmode="numeric" placeholder="0" [value]="d.kilometros" (input)="setCampo('kilometros', $any($event.target).value)">
     </label>
@@ -412,6 +420,7 @@
       <button type="submit" class="primary" [disabled]="busy()">{{ v ? 'Guardar cambios' : 'Dar de alta' }}</button>
       <button type="button" class="ghost" (click)="v ? editando.set(false) : openId.set(null)">Cancelar</button>
       <span class="hint">{{ tr('flota.capacidad_ayuda') }}</span>
+      <span class="hint">{{ tr('flota.tipo_base_ayuda') }}</span>
     </div>
   </form>
 </ng-template>
