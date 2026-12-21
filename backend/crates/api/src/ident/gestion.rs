@@ -109,6 +109,9 @@ pub struct ConsultaUsuarios {
     #[param(example = "VENT")]
     pub departamento: Option<String>,
     pub estado: Option<EstadoUsuarioApi>,
+    /// Código de rol: solo usuarios con ese rol vigente, en cualquier departamento.
+    #[param(example = "VENTAS")]
+    pub rol: Option<String>,
     /// Texto contenido en el nombre o en el correo.
     pub buscar: Option<String>,
 }
@@ -241,6 +244,7 @@ pub async fn listar_usuarios(
             &FiltroUsuarios {
                 departamento: consulta.departamento.as_deref(),
                 estado: consulta.estado.map(Into::into),
+                rol: consulta.rol.as_deref(),
                 buscar: consulta.buscar.as_deref(),
                 pagina: consulta.pagina.unwrap_or(1),
                 tam: consulta.tam.unwrap_or(50),

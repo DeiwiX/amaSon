@@ -461,7 +461,9 @@ pub async fn ausencia_por_id(
         .await?)
 }
 
-/// Indica si el empleado tiene otra ausencia no rechazada que pisa el periodo.
+/// Indica si el empleado tiene otra ausencia no rechazada que pisa el periodo. Es una lectura
+/// con bloqueo: con la ficha ya bloqueada, ve lo último guardado aunque la transacción sea
+/// anterior (QA-62).
 pub async fn ausencia_solapada(
     conexion: &mut MySqlConnection,
     empleado_id: u64,
@@ -471,7 +473,7 @@ pub async fn ausencia_solapada(
 ) -> Resultado<bool> {
     let (n,): (i64,) = sqlx::query_as(
         "SELECT COUNT(*) FROM rrhh_ausencia WHERE empleado_id = ? AND estado <> 'rechazada' \
-         AND desde <= ? AND hasta >= ? AND id <> ?",
+         AND desde <= ? AND hasta >= ? AND id <> ? LOCK IN SHARE MODE",
     )
     .bind(empleado_id)
     .bind(hasta)
