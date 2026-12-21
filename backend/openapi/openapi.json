@@ -4755,7 +4755,7 @@
           "contenidos"
         ],
         "summary": "Avisa de contenidos que el cliente no ha podido mostrar y ha sustituido por su copia de\nrespaldo (RN-27).",
-        "description": "Público, porque puede pasar en la pantalla de acceso. Solo se apunta en el registro del\nservidor (nivel `warn`), no en la base de datos, para que nadie pueda llenarla desde fuera.",
+        "description": "Público, porque puede pasar en la pantalla de acceso. Solo se apunta en el registro del\nservidor (nivel `warn`), no en la base de datos, para que nadie pueda llenarla desde fuera.\nTiene límite de avisos por minuto e IP (`AMASON_LIMITE_CONTENIDOS_FALLOS_MINUTO`, QA-60)\n[PROVISIONAL]: pasado el límite responde 429 con `Retry-After`.",
         "operationId": "registrar_fallos",
         "requestBody": {
           "content": {
@@ -4773,6 +4773,16 @@
           },
           "422": {
             "description": "Claves no válidas o demasiadas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiados avisos seguidos desde la misma IP",
             "content": {
               "application/json": {
                 "schema": {
