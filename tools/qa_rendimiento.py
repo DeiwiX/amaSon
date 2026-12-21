@@ -118,9 +118,13 @@ def sembrar(api: Api, clientes: int, usuarios: int, correos: int):
         e, c, _ = api_u.pedir("POST", "/ident/sesion",
                              {"correo": correo, "contrasena": CLAVE + "-ini", "tipo": "aplicacion"})
         if e == 200:
-            Api(api.url[: -len("/api/v1")], c["token"]).pedir(
+            propia = Api(api.url[: -len("/api/v1")], c["token"])
+            propia.pedir(
                 "POST", "/ident/sesion/cambiar-contrasena",
                 {"contrasena_actual": CLAVE + "-ini", "contrasena_nueva": CLAVE})
+            # Una cuenta solo puede estar abierta en un equipo a la vez (RF-152): se cierra
+            # para que la medición pueda volver a entrar con ella.
+            propia.pedir("DELETE", "/ident/sesion")
         return correo
 
     cuentas = [c for c in en_paralelo(usuarios, usuario, hilos=4) if c]
@@ -138,6 +142,7 @@ def sembrar(api: Api, clientes: int, usuarios: int, correos: int):
             return estado == 201
 
         ok = sum(en_paralelo(correos, correo))
+        remitente.pedir("DELETE", "/ident/sesion")
         print(f"  correos: {ok}/{correos} en {time.perf_counter() - t:.1f} s")
     return cuentas
 

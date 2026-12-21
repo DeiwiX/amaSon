@@ -147,6 +147,8 @@ Entorno: MariaDB 10.11 local (en CI se usa `mariadb:lts`), Rust estable, Node 22
 | QA-60 | Baja | **Corregido:** Contenidos: `POST /contenidos/fallos` (avisos de claves que faltan, sin sesión) no tiene límite de peticiones: 300 avisos seguidos dan 2xx y solo dejan un `tracing::warn` cada uno; cualquiera en la red local puede llenar el registro. Debe responder 429 pasado un límite. | RN-27, RNF-05, RNF-08 | `T-CONT-D05` · `rn27_los_avisos_de_claves_que_faltan_tienen_limite` (`contenidos_casos_real.rs`) |
 | QA-61 | Media | **Corregido:** RR. HH.: quien tiene `rrhh.ausencias_gestionar` y una ficha enlazada puede aprobar o rechazar sus propias peticiones de ausencia (`POST /rrhh/ausencias/{id}/aprobar` da 204). `resolver_ausencia` no compara la cuenta que resuelve con la del empleado; al pedirla ya se excluye a la propia persona de los avisos. Debe responder 403 o 409 y dejarla pendiente para otra persona. | RF-118, RNF-05 | `T-RRHH-E04` · `rf118_nadie_aprueba_sus_propias_ausencias` (`rrhh_casos_real.rs`) |
 | QA-62 | Media | **Corregido:** RR. HH.: dos peticiones de ausencia a la vez del mismo empleado para las mismas fechas dan 201 las dos. `solicitar_ausencia` lee la ficha sin bloquearla y comprueba el solape sin bloqueo, así que las dos transacciones pasan. Debe guardarse una y la otra dar 409 («se solapa con otra ausencia»), como cuando no van a la vez (en `registrar_ausencia` la ficha sí se bloquea). | RF-118, RNF-08 | `T-RRHH-A02` · `rf118_dos_peticiones_a_la_vez_no_se_solapan` (`rrhh_casos_real.rs`) |
+| QA-63 | Baja | Permisos: sin el permiso, un registro que no existe da 404 en lugar de 403 en 10 operaciones (`ident/usuarios/{id}` baja, cambio, eliminar, reactivar y retirar rol; `facturacion/albaranes/{id}/anular` y `/entregar`; `facturacion/clientes/{id}/condiciones`; `reparto/rutas/{id}/iniciar`; `rrhh/empleados/{id}/horario`). El servicio busca el registro antes de mirar el permiso, así que quien no tiene permiso puede saber qué identificadores existen. Debe responder 403 exista o no, como se corrigió en flota (QA-45). Los documentos quedan fuera: ahí lo que no se puede ver no existe (RF-149, PI-96). | RF-14, RF-16, RNF-05, ADR-0010 | §8 · `sin_el_permiso_cada_operacion_responde_403` (`qa_permisos_rutas_real.rs`) |
+| QA-64 | Media | Textos: el servidor ya sirve `/contenidos` (RF-139, RF-140), pero el frontend sigue con sus textos en el código (`*.textos.ts`, marcados [PROVISIONAL · RF-139] «hasta que el backend sirva /contenidos») y no los pide al servidor: de sus 966 claves `pantalla.elemento`, ninguna está en `nucleo_contenido_texto`. Hay que sembrar las claves en la base de datos (migración) y que las pantallas las lean de `/contenidos`. | RF-139, RN-27, ADR-0012 | §8 · `rn27_cada_clave_del_frontend_existe_en_el_servidor` (`qa_textos_real.rs`) |
 
 **Cómo reproducirlos:**
 - **Backend:** con `AMASON_BD_URL_PRUEBAS` definida, desde `backend/`, ejecuta
@@ -162,6 +164,8 @@ Entorno: MariaDB 10.11 local (en CI se usa `mariadb:lts`), Rust estable, Node 22
   `cargo test -p reparto --lib rn02_una_firma_png_truncada_no_vale -- --ignored`.
 - **QA-39** (con `AMASON_BD_URL_PRUEBAS`): desde `backend/`,
   `cargo test -p api --test reparto_casos_real -- --ignored`.
+- **QA-63 y QA-64** (con `AMASON_BD_URL_PRUEBAS`): desde `backend/`,
+  `cargo test -p api --test qa_permisos_rutas_real --test qa_textos_real -- --ignored`.
 - **QA-61 y QA-62** (con `AMASON_BD_URL_PRUEBAS`): desde `backend/`,
   `cargo test -p api --test rrhh_casos_real -- --ignored --test-threads=1`.
 - **QA-59 y QA-60** (con `AMASON_BD_URL_PRUEBAS`): desde `backend/`,
@@ -258,6 +262,25 @@ No hubo ningún error y la prueba duró 0,9 s en total.
 - **Búsqueda de texto.** `buscar` es lo más lento: unos 11 ms con 5.000 clientes. Crece con el
   volumen, porque no hay índice de texto. Hoy es irrelevante a esta escala (unos 300-500 clientes
   al mes, PI-76).
+
+### Repetición con los 16 módulos (20 dic 2026, bloque de David, T-NUC-E01 a E03)
+
+Misma herramienta (`tools/qa_rendimiento.py`, ajustada a la sesión única de RF-152: cierra la
+sesión de cada cuenta sembrada) con los 16 módulos activos, en un entorno de 4 núcleos, MariaDB en
+la misma máquina, 2.000 clientes, 50 usuarios y 1.000 correos. Solo se informa.
+
+| Medida | Antes (pocos módulos) | Ahora (16 módulos) |
+|---|---|---|
+| Binario | 15 MB | 48 MB |
+| Arranque hasta `/salud` (migraciones aplicadas) | 13 ms | 29 ms |
+| Memoria en reposo | 9 MB | 23 MB |
+| Memoria tras 50 inicios de sesión a la vez | ~250 MB | ~244 MB |
+| Listados (p95, el más lento) | 13,7 ms | 8,5 ms (`buscar` en clientes) |
+| Inicio de sesión, 50 a la vez (p50 / p95) | 347 / 602 ms | 341 / 373 ms |
+| Consultas, 250 a la vez (p50 / p95) | 53 / 415 ms | 26 / 50 ms |
+| Errores | 0 | 0 |
+
+Sigue valiendo lo de «A vigilar»: la memoria de Argon2 con inicios de sesión simultáneos.
 
 ## 7. Qué falta por cubrir
 
