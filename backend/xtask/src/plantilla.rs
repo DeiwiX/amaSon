@@ -109,6 +109,7 @@ pub fn nuevo_modulo(
 
     let ficheros = [
         ("Cargo.toml", CARGO),
+        ("build.rs", BUILD),
         ("src/lib.rs", LIB),
         ("src/dominio.rs", DOMINIO),
         ("src/servicio.rs", SERVICIO),
@@ -158,6 +159,14 @@ sqlx.workspace = true
 
 [lints]
 workspace = true
+"#;
+
+const BUILD: &str = r#"//! Vuelve a compilar el crate cuando cambia una migración: `sqlx::migrate!` las mete en el
+//! binario al compilar y, sin esto, una compilación incremental no ve los ficheros nuevos.
+
+fn main() {
+    println!("cargo:rerun-if-changed=migraciones");
+}
 "#;
 
 const LIB: &str = r#"//! Módulo «{{nombre}}».
@@ -298,7 +307,7 @@ mod pruebas {
         let raiz = raiz_temporal("genera");
         let creados =
             nuevo_modulo(&raiz, "puntos_recogida", "Puntos de recogida", "puntos").expect("genera");
-        assert_eq!(creados.len(), 9);
+        assert_eq!(creados.len(), 10);
 
         let lib = fs::read_to_string(raiz.join("modulos/puntos_recogida/src/lib.rs")).expect("lib");
         assert!(lib.contains("pub struct ModuloPuntosRecogida;"));

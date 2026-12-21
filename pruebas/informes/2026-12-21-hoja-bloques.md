@@ -63,8 +63,8 @@ MariaDB (98 tablas y vistas, 10 disparadores).
 |---|---|
 | `hoja_modelo_real` en BD vacía y en BD con datos | 1 de 1, las dos |
 | `cargo fmt --check` y `cargo clippy --workspace --all-targets -D warnings` | Limpios |
-| `cargo test --workspace` | _pendiente_ |
-| `ng test` y `npm run build` (solo cambian tres textos) | _pendiente_ |
+| `cargo test --workspace` | 782 de 782 tras corregir B1-05 y B1-06 (la primera pasada dio 781 de 782) |
+| `ng test` y `npm run build` (solo cambian tres textos) | 431 de 431; compila |
 
 ### Errores encontrados
 
@@ -75,3 +75,4 @@ MariaDB (98 tablas y vistas, 10 disparadores).
 | B1-03 | Las violaciones de clave ajena, de `CHECK` y de unicidad que llegan a la API sin validar antes salen como 500 (el núcleo las trata como error interno) | Se arregla en el bloque 2 (validaciones sin 500) |
 | B1-04 | El escenario E2E HOJ-03 suponía que recogidos ≤ entregados ≤ servicios, que ya no se cumple con los contadores nuevos | Corregido: comprueba que son enteros no negativos |
 | B1-05 | Ya en `main`: la prueba de contrato `la_api_cumple_su_contrato` fallaba al leer `GET /ident/auditoria/exportar` (de la PR 227): con la BD de pruebas reutilizada, el CSV de toda la auditoría pasa de 1 MiB, el límite del lector de respuestas de las pruebas | Corregido en las pruebas: el lector admite hasta 16 MiB. Los filtros de la exportación llegan en el bloque 4 |
+| B1-06 | `qa_textos_real` decía que faltaban seis textos del seguimiento (de la PR 228) que sí tienen su migración. Causa: `sqlx::migrate!` mete las migraciones en el binario al compilar y una compilación incremental no ve los ficheros nuevos, así que el servidor salía sin ellas (es lo mismo que pasó al publicar la 0.1.339 en el portátil, que se sorteó tocando ficheros a mano) | Corregido: cada crate con migraciones tiene un `build.rs` con `cargo:rerun-if-changed=migraciones`, y el generador de módulos lo crea en los nuevos |
