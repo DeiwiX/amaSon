@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Recuadro de aviso: fondo naranja suave con una franja naranja a la izquierda. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape><solid android:color="@color/naranja_suave" /><corners android:radius="8dp" /></shape>
+    </item>
+    <item android:width="4dp" android:gravity="start">
+        <shape><solid android:color="@color/naranja" /><corners android:radius="2dp" /></shape>
+    </item>
+</layer-list>

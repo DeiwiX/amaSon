@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <style name="Base.Theme.Manual" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/marino</item>
+        <item name="colorOnPrimary">@color/blanco</item>
+        <item name="colorSecondary">@color/naranja</item>
+        <item name="colorOnSecondary">@color/blanco</item>
+        <item name="colorSecondaryContainer">@color/naranja_suave</item>
+        <item name="colorOnSecondaryContainer">@color/naranja_tinta</item>
+        <item name="android:colorBackground">@color/fondo</item>
+        <item name="colorSurface">@color/fondo</item>
+        <item name="colorOnSurface">@color/texto</item>
+        <item name="colorOnSurfaceVariant">@color/texto_suave</item>
+        <item name="colorOutlineVariant">@color/borde</item>
+    </style>
+
+    <style name="Theme.Manual" parent="Base.Theme.Manual" />
+
+    <!-- Visor de imágenes a pantalla completa. -->
+    <style name="Theme.Manual.Visor" parent="Theme.Manual">
+        <item name="android:colorBackground">@color/negro</item>
+    </style>
+
+    <!-- Barra superior azul marino, igual en modo claro y oscuro. -->
+    <style name="Widget.Manual.Barra" parent="Widget.Material3.Toolbar">
+        <item name="android:background">@color/marino</item>
+        <item name="titleTextColor">@color/blanco</item>
+        <item name="subtitleTextColor">@color/marino_claro</item>
+        <item name="navigationIconTint">@color/blanco</item>
+        <item name="android:theme">@style/ThemeOverlay.Material3.Dark.ActionBar</item>
+        <!-- El menú desplegable usa los colores normales, no los de la barra oscura. -->
+        <item name="popupTheme">@style/ThemeOverlay.Material3.Light</item>
+    </style>
+
+    <!-- Tarjeta de las listas. -->
+    <style name="Widget.Manual.Tarjeta" parent="Widget.Material3.CardView.Outlined">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginHorizontal">@dimen/margen</item>
+        <item name="android:layout_marginVertical">@dimen/margen_pequeno</item>
+        <item name="cardCornerRadius">@dimen/radio</item>
+        <item name="strokeColor">@color/borde</item>
+    </style>
+
+    <!-- Texto normal de un bloque del manual. -->
+    <style name="Widget.Manual.Texto" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textAppearance">?attr/textAppearanceBodyLarge</item>
+        <item name="android:textColor">@color/texto</item>
+        <item name="android:lineSpacingMultiplier">1.15</item>
+    </style>
+
+    <!-- Etiqueta pequeña en mayúsculas («Provisional», «Lo que ves»…). -->
+    <style name="Widget.Manual.Etiqueta" parent="">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textAppearance">?attr/textAppearanceLabelMedium</item>
+        <item name="android:textColor">@color/naranja</item>
+        <item name="android:textAllCaps">true</item>
+    </style>
+</resources>

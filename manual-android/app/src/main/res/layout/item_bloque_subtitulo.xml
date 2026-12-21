@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Subtítulo dentro de un apartado («Pasos», «Qué puede salir mal»…). -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/texto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:accessibilityHeading="true"
+    tools:targetApi="28"
+    android:paddingHorizontal="@dimen/margen"
+    android:paddingTop="20dp"
+    android:paddingBottom="@dimen/margen_pequeno"
+    android:textAppearance="?attr/textAppearanceTitleLarge"
+    android:textColor="@color/naranja"
+    android:textStyle="bold" />

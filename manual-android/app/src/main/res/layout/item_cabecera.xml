@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cabecera de una lista: logotipo (opcional), título, subtítulo, detalle y etiqueta. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingHorizontal="@dimen/margen"
+    android:paddingTop="@dimen/margen_medio"
+    android:paddingBottom="@dimen/margen">
+
+    <ImageView
+        android:id="@+id/imagen"
+        tools:ignore="ContentDescription"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="@dimen/margen"
+        android:adjustViewBounds="true"
+        android:background="@color/marino"
+        android:padding="@dimen/margen"
+        android:scaleType="fitStart" />
+
+    <TextView
+        android:id="@+id/titulo"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:accessibilityHeading="true"
+        tools:targetApi="28"
+        android:textAppearance="?attr/textAppearanceHeadlineSmall"
+        android:textColor="@color/texto"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/subtitulo"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/margen_pequeno"
+        android:textAppearance="?attr/textAppearanceBodyLarge"
+        android:textColor="@color/texto_suave" />
+
+    <TextView
+        android:id="@+id/detalle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/margen_pequeno"
+        android:textAppearance="?attr/textAppearanceLabelMedium"
+        android:textColor="@color/texto_suave" />
+
+    <TextView
+        android:id="@+id/etiqueta"
+        style="@style/Widget.Manual.Etiqueta"
+        android:layout_marginTop="@dimen/margen_medio"
+        android:background="@drawable/fondo_etiqueta"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="4dp" />
+</LinearLayout>
