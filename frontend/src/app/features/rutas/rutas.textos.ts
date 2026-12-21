@@ -49,6 +49,17 @@ export const TEXTOS_RUTAS = {
   'rutas.parada.completada': 'Entregada',
   'rutas.parada.fallida': 'Fallida',
   'rutas.parada.anulada': 'Anulada',
+  'rutas.cambiar_repartidor': 'Cambiar de repartidor',
+  'rutas.repartidor_cambiado': 'Repartidor cambiado',
+  'rutas.anadir_envios': 'Añadir envíos',
+  'rutas.anadir_seleccionados': 'Añadir los marcados',
+  'rutas.sin_envios_libres': 'No hay envíos preparados sin ruta.',
+  'rutas.envios_anadidos': 'Envíos añadidos a la ruta',
+  'rutas.fuera_de_ruta': 'Alguno queda lejos de la ruta: revisa el orden.',
+  'rutas.subir': 'Subir',
+  'rutas.bajar': 'Bajar',
+  'rutas.col_mover': 'Orden',
+  'rutas.bultos': 'bultos',
 } as const;
 
 export type ClaveRutas = keyof typeof TEXTOS_RUTAS;

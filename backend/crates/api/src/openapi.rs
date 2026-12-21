@@ -380,6 +380,8 @@ impl Modify for Seguridad {
         reparto::planificar,
         reparto::rutas_del_dia,
         reparto::consultar_ruta,
+        reparto::cambiar_repartidor,
+        reparto::ordenes_sin_ruta,
         reparto::iniciar_ruta,
         reparto::cerrar_ruta,
         reparto::registrar_intento,

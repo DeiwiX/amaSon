@@ -56,6 +56,16 @@ export interface DecisionRuta {
   coste_pct?: number | null;
 }
 
+/** Orden lista en el centro y sin ruta (OrdenSinRutaApi). */
+export interface OrdenSinRuta {
+  orden_id: string;
+  codigo: string;
+  destinatario: string;
+  codigo_postal: string;
+  localidad: string;
+  paquetes: number;
+}
+
 /** Rutas del reparto (ADR-0023): consulta, planificación del día, inicio y cierre y decisiones. */
 @Injectable({ providedIn: 'root' })
 export class RutasApi {
@@ -75,6 +85,27 @@ export class RutasApi {
   /** POST /reparto/rutas/{id}/iniciar o /cerrar (reparto.rutas_modificar). */
   cambiar(id: string, accion: 'iniciar' | 'cerrar'): Observable<RutaDia> {
     return this.http.post<RutaDia>(apiUrl(this.config, `/reparto/rutas/${encodeURIComponent(id)}/${accion}`), {});
+  }
+
+  /** PATCH /reparto/rutas/{id} (reparto.rutas_modificar): otro repartidor para una ruta planificada. */
+  cambiarRepartidor(id: string, repartidorId: string): Observable<RutaDia> {
+    return this.http.patch<RutaDia>(apiUrl(this.config, `/reparto/rutas/${encodeURIComponent(id)}`), { repartidor_id: repartidorId });
+  }
+
+  /** GET /reparto/ordenes-sin-ruta (reparto.rutas_ver): envíos listos que se pueden añadir. */
+  ordenesSinRuta(): Observable<OrdenSinRuta[]> {
+    return this.http.get<OrdenSinRuta[]>(apiUrl(this.config, '/reparto/ordenes-sin-ruta'));
+  }
+
+  /** POST /reparto/rutas/{id}/paradas (reparto.rutas_modificar): añade un envío en el mejor hueco. */
+  anadirParada(rutaId: string, ordenId: string): Observable<{ ruta: RutaDia; fuera_de_ruta: boolean }> {
+    return this.http.post<{ ruta: RutaDia; fuera_de_ruta: boolean }>(
+      apiUrl(this.config, `/reparto/rutas/${encodeURIComponent(rutaId)}/paradas`), { orden_id: ordenId });
+  }
+
+  /** PATCH /reparto/paradas/{id} (reparto.rutas_modificar): mueve una parada pendiente a la posición `orden`. */
+  moverParada(paradaId: string, orden: number): Observable<RutaDia> {
+    return this.http.patch<RutaDia>(apiUrl(this.config, `/reparto/paradas/${encodeURIComponent(paradaId)}`), { orden });
   }
 
   /** GET /reparto/decisiones (reparto.rutas_ver): envíos pendientes de meter en una ruta. */

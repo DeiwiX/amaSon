@@ -11,7 +11,7 @@ version_erp: "2026-12-21"
 
 # Planificar y seguir las rutas de reparto
 
-**Para qué sirve.** Reparte entre las furgonetas con repartidor los envíos que el almacén ya ha
+**Para qué sirve.** Reparte automáticamente entre las furgonetas con repartidor los envíos que el almacén ya ha
 preparado y deja una ruta por furgoneta. **Hasta que no se planifica el día, ningún repartidor ve
 su ruta en «Mi reparto».** Después se siguen las rutas parada a parada.
 
@@ -29,7 +29,15 @@ cuenta y una furgoneta asignada en «Flota».
    «Ver paradas» para ver el orden, la hora, el envío, el destinatario y la dirección.
 4. «Iniciar» pone en curso una ruta planificada; «Cerrar» termina una en curso. El repartidor
    también puede hacerlo desde «Mi reparto».
-5. Si con las rutas en marcha llega un envío que alarga alguna, sale en «Envíos pendientes de ruta»:
+5. Para cambiar una ruta (planificada o en curso):
+   - **Añadir envíos**: marca uno o varios de los envíos preparados que aún no tienen ruta y pulsa
+     «Añadir los marcados». Cada uno entra en el hueco que menos alarga la ruta.
+   - **Reordenar**: en «Ver paradas», sube (↑) o baja (↓) las paradas pendientes. El repartidor
+     recibe un aviso.
+   - **Cambiar de repartidor** (solo si la ruta aún no ha empezado): elígelo en el desplegable. La
+     ruta pasa a la furgoneta que tenga asignada en «Flota»; no se puede elegir a uno ausente ese día
+     o que ya tenga otra ruta.
+6. Si con las rutas en marcha llega un envío que alarga alguna, sale en «Envíos pendientes de ruta»:
    mételo en la ruta propuesta o déjalo para otro día (RN-25).
 
 **Capturas.** Pendientes de hacer con datos ficticios.

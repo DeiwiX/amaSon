@@ -1,8 +1,8 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { forkJoin, of } from 'rxjs';
-import { catchError, map } from 'rxjs/operators';
+import { concat, forkJoin, of } from 'rxjs';
+import { catchError, last, map } from 'rxjs/operators';
 import { toApiError } from '../../core/api/api-error';
 import { AuthService } from '../../core/auth/auth.service';
 import { BarraSuperior } from '../../shared/barra-superior';
@@ -11,7 +11,7 @@ import { SideNav } from '../../shared/side-nav';
 import { Viewport } from '../../shared/viewport';
 import { FlotaApi } from '../flota/flota.api';
 import { PackageService } from '../package/package.service';
-import { DecisionRuta, Planificacion, RutaDia, RutasApi, hoyLocal } from './rutas.api';
+import { DecisionRuta, OrdenSinRuta, ParadaRuta, Planificacion, RutaDia, RutasApi, hoyLocal } from './rutas.api';
 import { ClaveRutas, TEXTOS_RUTAS } from './rutas.textos';
 
 /**
@@ -51,7 +51,13 @@ export class RutasPage {
   protected readonly ocupado = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly aviso = signal<string | null>(null);
-  private readonly repartidores = signal<Record<string, string>>({});
+  /** Repartidores que se pueden elegir (Flota), por empleado. */
+  protected readonly listaRepartidores = signal<{ id: string; nombre: string }[]>([]);
+  protected readonly repartidores = signal<Record<string, string>>({});
+  /** Ruta con el panel «Añadir envíos» abierto, envíos libres y marcados. */
+  protected readonly anadiendo = signal<string | null>(null);
+  protected readonly libres = signal<OrdenSinRuta[]>([]);
+  protected readonly marcados = signal<ReadonlySet<string>>(new Set());
   private readonly vehiculos = signal<Record<string, string>>({});
 
   protected readonly pendientes = computed(() => this.decisiones().filter((d) => d.estado === 'pendiente'));
@@ -75,6 +81,81 @@ export class RutasPage {
 
   protected paradas(r: RutaDia) {
     return [...r.paradas].sort((a, b) => a.orden - b.orden);
+  }
+
+  protected editable(r: RutaDia): boolean {
+    return this.puedeModificar && (r.estado === 'planificada' || r.estado === 'en_curso');
+  }
+
+  /** Paradas pendientes en orden: solo esas se pueden mover. */
+  private pendientesDe(r: RutaDia): ParadaRuta[] {
+    return this.paradas(r).filter((p) => p.estado === 'pendiente');
+  }
+
+  protected puedeMover(r: RutaDia, p: ParadaRuta, paso: -1 | 1): boolean {
+    const ps = this.pendientesDe(r);
+    const i = ps.findIndex((x) => x.id === p.id);
+    return i >= 0 && i + paso >= 0 && i + paso < ps.length;
+  }
+
+  protected mover(r: RutaDia, p: ParadaRuta, paso: -1 | 1): void {
+    const ps = this.pendientesDe(r);
+    const destino = ps[ps.findIndex((x) => x.id === p.id) + paso];
+    if (!destino) return;
+    this.ocupar();
+    this.api.moverParada(p.id, destino.orden).subscribe({
+      next: (nueva) => this.reemplazar(nueva, 'rutas.cambiado'),
+      error: (e) => this.fallo(e),
+    });
+  }
+
+  protected cambiarRepartidor(r: RutaDia, repartidorId: string): void {
+    if (!repartidorId || repartidorId === r.repartidor_id) return;
+    this.ocupar();
+    this.api.cambiarRepartidor(r.id, repartidorId).subscribe({
+      next: (nueva) => this.reemplazar(nueva, 'rutas.repartidor_cambiado'),
+      error: (e) => { this.fallo(e); this.load(); },
+    });
+  }
+
+  protected abrirAnadir(r: RutaDia): void {
+    if (this.anadiendo() === r.id) { this.anadiendo.set(null); return; }
+    this.anadiendo.set(r.id);
+    this.marcados.set(new Set());
+    this.api.ordenesSinRuta().subscribe({
+      next: (os) => this.libres.set(os),
+      error: (e) => this.fallo(e),
+    });
+  }
+
+  protected marcar(id: string, si: boolean): void {
+    this.marcados.update((m) => { const n = new Set(m); if (si) n.add(id); else n.delete(id); return n; });
+  }
+
+  /** Añade los envíos marcados uno detrás de otro: cada uno entra en el hueco que menos alarga la ruta. */
+  protected anadirMarcados(r: RutaDia): void {
+    const ids = [...this.marcados()];
+    if (!ids.length) return;
+    this.ocupar();
+    let fuera = false;
+    concat(...ids.map((id) => this.api.anadirParada(r.id, id))).pipe(
+      map((x) => { fuera ||= x.fuera_de_ruta; return x.ruta; }),
+      last(),
+    ).subscribe({
+      next: (nueva) => {
+        this.reemplazar(nueva, 'rutas.envios_anadidos');
+        if (fuera) this.aviso.set(`${this.t('rutas.envios_anadidos')}. ${this.t('rutas.fuera_de_ruta')}`);
+        this.anadiendo.set(null);
+        this.abierta.set(r.id);
+      },
+      error: (e) => { this.fallo(e); this.load(); },
+    });
+  }
+
+  private reemplazar(nueva: RutaDia, aviso: ClaveRutas): void {
+    this.rutas.update((rs) => (rs ?? []).map((x) => (x.id === nueva.id ? nueva : x)));
+    this.ocupado.set(false);
+    this.aviso.set(this.t(aviso));
   }
 
   protected cambiarFecha(v: string): void {
@@ -122,11 +203,7 @@ export class RutasPage {
   protected cambiar(r: RutaDia, accion: 'iniciar' | 'cerrar'): void {
     this.ocupar();
     this.api.cambiar(r.id, accion).subscribe({
-      next: (nueva) => {
-        this.rutas.update((rs) => (rs ?? []).map((x) => (x.id === nueva.id ? nueva : x)));
-        this.ocupado.set(false);
-        this.aviso.set(this.t('rutas.cambiado'));
-      },
+      next: (nueva) => this.reemplazar(nueva, 'rutas.cambiado'),
       error: (e) => this.fallo(e),
     });
   }
@@ -158,9 +235,11 @@ export class RutasPage {
   /** Nombres del repartidor y la matrícula, si la cuenta puede verlos en Flota; si no, el id. */
   private cargarNombres(): void {
     this.flota.repartidores().pipe(
-      map((rs) => Object.fromEntries(rs.map((r) => [r.empleado_id, r.nombre]))),
-      catchError(() => of({})),
-    ).subscribe((m) => this.repartidores.set(m));
+      catchError(() => of([])),
+    ).subscribe((rs) => {
+      this.repartidores.set(Object.fromEntries(rs.map((r) => [r.empleado_id, r.nombre])));
+      this.listaRepartidores.set(rs.filter((r) => !r.ausente_hoy).map((r) => ({ id: r.empleado_id, nombre: r.nombre })));
+    });
     this.flota.vehiculos({ tam: 200 }).pipe(
       map((p) => Object.fromEntries(p.datos.map((v) => [v.id, v.matricula]))),
       catchError(() => of({})),

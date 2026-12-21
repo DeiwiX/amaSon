@@ -12,3 +12,8 @@ ul.decisiones li { display: flex; flex-wrap: wrap; align-items: center; justify-
 .st.r-finalizada, .st.p-completada { background: #e3f5e9; color: #1d6b3a; }
 .st.r-cancelada, .st.p-anulada { background: #eceef2; color: #5b6472; }
 .st.p-fallida { background: #fdecec; color: #8a1f1f; }
+.anadir { display: flex; flex-direction: column; gap: 8px; }
+ul.libres { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; max-height: 260px; overflow-y: auto; }
+ul.libres label { display: flex; gap: 8px; align-items: center; }
+td.mover { white-space: nowrap; }
+td.mover .mini { padding: 2px 8px; }

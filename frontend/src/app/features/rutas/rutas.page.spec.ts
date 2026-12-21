@@ -79,4 +79,24 @@ describe('RutasPage', () => {
     await estable();
     expect(el.textContent).toContain('Día planificado');
   });
+
+  it('quien las modifica añade varios envíos a la ruta y reordena las paradas', async () => {
+    const el = await abrir(['reparto.rutas_ver', 'reparto.rutas_modificar']);
+    boton(el, 'Añadir envíos')!.click();
+    await estable();
+    const casillas = [...el.querySelectorAll('ul.libres input[type="checkbox"]')] as HTMLInputElement[];
+    expect(casillas.length).toBe(2);
+    for (const c of casillas) { c.checked = true; c.dispatchEvent(new Event('change')); }
+    await estable();
+    boton(el, 'Añadir los marcados (2)')!.click();
+    await estable();
+    expect(el.textContent).toContain('0 / 6');
+    expect(el.textContent).toContain('ENV-2026-000902');
+    const filas = () => [...el.querySelectorAll('tbody tr')].map((f) => f.textContent ?? '');
+    expect(filas()[0]).toContain('AMS-2038');
+    (el.querySelector('button[aria-label="Bajar 1"]') as HTMLButtonElement).click();
+    await estable();
+    expect(filas()[0]).toContain('AMS-2017');
+    expect(filas()[1]).toContain('AMS-2038');
+  });
 });

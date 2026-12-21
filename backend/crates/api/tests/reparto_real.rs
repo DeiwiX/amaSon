@@ -678,6 +678,57 @@ async fn reparto_del_dia_por_http() {
         .await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
 
+    // --- Envíos sin ruta (todo está planificado) y cambio de repartidor (RF-37, RF-38).
+    let sin_ruta = "/api/v1/reparto/ordenes-sin-ruta";
+    let r = e.pedir(Method::GET, sin_ruta, Some(&ventas), None).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    let r = e.pedir(Method::GET, sin_ruta, Some(&logistica), None).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert!(
+        !r.cuerpo
+            .as_array()
+            .expect("lista")
+            .iter()
+            .any(|o| o["orden_id"] == de_ana.to_string().as_str()),
+        "{}",
+        r.cuerpo
+    );
+    let r = e
+        .pedir(Method::GET, &ficha_ruta, Some(&logistica), None)
+        .await;
+    let repartidor = r.cuerpo["repartidor_id"]
+        .as_str()
+        .expect("repartidor")
+        .to_string();
+    let r = e
+        .pedir(
+            Method::PATCH,
+            &ficha_ruta,
+            Some(&ventas),
+            Some(json!({ "repartidor_id": repartidor })),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.cuerpo);
+    let r = e
+        .pedir(
+            Method::PATCH,
+            &ficha_ruta,
+            Some(&logistica),
+            Some(json!({ "repartidor_id": "999999999" })),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.cuerpo);
+    let r = e
+        .pedir(
+            Method::PATCH,
+            &ficha_ruta,
+            Some(&logistica),
+            Some(json!({ "repartidor_id": repartidor })),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["repartidor_id"], repartidor.as_str());
+
     // --- Seguimiento de Ana con sesión (D-05): sin posición; Luis no lo ve (404); ventas, 403.
     let seguimiento = format!("/api/v1/reparto/seguimiento/{pedido_codigo}");
     let r = e.pedir(Method::GET, &seguimiento, Some(&ana), None).await;

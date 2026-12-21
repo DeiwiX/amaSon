@@ -53,6 +53,14 @@ function seedRoute(): DeliveryRoute {
   };
 }
 
+/** Envíos listos en el centro y sin ruta (GET /reparto/ordenes-sin-ruta). Datos ficticios. */
+function libresIniciales() {
+  return [
+    { orden_id: '901', codigo: 'ENV-2026-000901', destinatario: 'Marta Ficticia Gil', codigo_postal: '41011', localidad: 'Sevilla', paquetes: 2 },
+    { orden_id: '902', codigo: 'ENV-2026-000902', destinatario: 'Comercio Demo Sur', codigo_postal: '41007', localidad: 'Sevilla', paquetes: 1 },
+  ];
+}
+
 export class MockReparto {
   private route = seedRoute();
   private autorizaciones = new Map<string, Autorizacion>();
@@ -62,8 +70,13 @@ export class MockReparto {
   private seq = 0;
   /** Simulador del reparto (GET/PUT /reparto/simulador, ADR-0023): arranca apagado. */
   private simulador = simuladorInicial();
+  /** Repartidor de la ruta simulada (empleado 3, Sergio) y envíos listos sin ruta. */
+  private repartidorId = '3';
+  private libres = libresIniciales();
 
   reset(): void {
+    this.repartidorId = '3';
+    this.libres = libresIniciales();
     this.route = seedRoute();
     this.simulador = simuladorInicial();
     this.autorizaciones.clear();
@@ -113,7 +126,9 @@ export class MockReparto {
    */
   private handleRutas(method: string, route: string, body: unknown, perms: string[], q: URLSearchParams): MockResult | null {
     const esRutas = route === '/reparto/rutas' || route === '/reparto/planificar' || route === '/reparto/decisiones'
-      || /^\/reparto\/(rutas|decisiones)\/[^/]+\/(iniciar|cerrar|aceptar|posponer)$/.test(route);
+      || route === '/reparto/ordenes-sin-ruta'
+      || /^\/reparto\/(rutas|decisiones)\/[^/]+\/(iniciar|cerrar|aceptar|posponer|paradas)$/.test(route)
+      || (method === 'PATCH' && /^\/reparto\/(rutas|paradas)\/[^/]+$/.test(route));
     if (!esRutas) return null;
     const prohibido = () => problem(403, 'No tienes permiso para esta acción', 'prohibido');
     if (!perms.includes('reparto.rutas_ver')) return prohibido();
@@ -122,6 +137,7 @@ export class MockReparto {
       return { status: 200, body: fecha === this.route.date ? [this.rutaApi()] : [] };
     }
     if (method === 'GET' && route === '/reparto/decisiones') return { status: 200, body: [] };
+    if (method === 'GET' && route === '/reparto/ordenes-sin-ruta') return { status: 200, body: this.libres };
     if (method === 'POST' && route === '/reparto/planificar') {
       if (!perms.includes('reparto.rutas_crear')) return prohibido();
       const fecha = ((body ?? {}) as { fecha?: string }).fecha ?? this.route.date;
@@ -129,6 +145,35 @@ export class MockReparto {
       return { status: 201, body: { fecha, rutas: [], paradas: 0, sin_hueco: [], sin_coordenadas: [] } };
     }
     if (!perms.includes('reparto.rutas_modificar')) return prohibido();
+    const b = (body ?? {}) as Record<string, unknown>;
+    if (method === 'PATCH' && route === `/reparto/rutas/${this.route.id}`) {
+      if (this.route.status !== 'planificada') return problem(409, 'Solo se cambia el repartidor de una ruta que aún no ha empezado', 'conflicto');
+      this.repartidorId = String(b['repartidor_id'] ?? this.repartidorId);
+      return { status: 200, body: this.rutaApi() };
+    }
+    const pm = route.match(/^\/reparto\/paradas\/([^/]+)$/);
+    if (method === 'PATCH' && pm) {
+      const p = this.route.stops.find((x) => x.id === decodeURIComponent(pm[1]));
+      const otra = this.route.stops.find((x) => x.order === Number(b['orden']));
+      if (!p || p.status !== 'pendiente') return problem(409, 'Solo se mueve una parada pendiente', 'conflicto');
+      if (!otra || otra.status !== 'pendiente') return problem(422, 'Dato no válido', 'validacion', undefined, 'orden', 'debe ser la posición de otra parada pendiente');
+      [p.order, otra.order] = [otra.order, p.order];
+      this.route.stops.sort((x, y) => x.order - y.order);
+      return { status: 200, body: this.rutaApi() };
+    }
+    if (method === 'POST' && route === `/reparto/rutas/${this.route.id}/paradas`) {
+      const o = this.libres.find((x) => x.orden_id === b['orden_id']);
+      if (!o) return problem(409, 'La orden no está lista', 'conflicto');
+      this.libres = this.libres.filter((x) => x !== o);
+      const n = this.route.stops.length + 1;
+      this.route.stops.push({
+        id: `p${n}`, order: n, type: 'entrega', status: 'pendiente', eta: null, doneAt: null,
+        address: { line1: 'Calle Ficticia', line2: null, postalCode: o.codigo_postal, city: o.localidad, lat: null, lng: null },
+        recipient: { name: o.destinatario, phone: null }, authorized: null, absenceNoticeAt: null,
+        packages: [{ id: `pq${n}`, qr: `QR-${o.codigo}`, tracking: o.codigo, type: 'caja', weightKg: 1 }], attempt: null,
+      });
+      return { status: 201, body: { ruta: this.rutaApi(), fuera_de_ruta: false } };
+    }
     const m = route.match(/^\/reparto\/rutas\/([^/]+)\/(iniciar|cerrar)$/);
     if (method === 'POST' && m) {
       if (decodeURIComponent(m[1]) !== this.route.id) return problem(404, 'Ruta no encontrada', 'no_encontrado');
@@ -144,7 +189,7 @@ export class MockReparto {
   private rutaApi() {
     const r = this.route;
     return {
-      id: r.id, fecha: r.date, estado: r.status, repartidor_id: '3', vehiculo_id: '1', zona_id: null, version: 1,
+      id: r.id, fecha: r.date, estado: r.status, repartidor_id: this.repartidorId, vehiculo_id: '1', zona_id: null, version: 1,
       distancia_estimada_m: 18_400, duracion_estimada_s: 9_000, inicio_real: null, fin_real: null,
       paradas: r.stops.map((p) => ({
         id: p.id, orden: p.order, tipo: p.type, estado: p.status, hora_estimada: p.eta, hora_real: p.doneAt,
