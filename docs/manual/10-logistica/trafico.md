@@ -15,6 +15,12 @@ version_erp: "2026-12-19"
 decide qué pasa en cada puerta (entregado o ausente), con la misma lógica de rutas, alertas y avisos
 que usarán los repartidores (PI-34). Desde «Tráfico» se ve si está encendido y a qué velocidad.
 
+Las rutas que planificas tú en «Rutas», o que el repartidor inicia desde «Mi reparto», las lleva
+una persona: el simulador no entrega nada en ellas, pero sí mueve su furgoneta hasta la parada
+siguiente y la deja allí hasta que el repartidor registra la entrega. Así el cliente ve el mapa en
+el seguimiento (RF-135). Con el simulador apagado, el mapa enseña la furgoneta en la última parada
+atendida.
+
 **Antes de empezar.** Para ver la pantalla necesitas poder consultar las rutas
 (`reparto.rutas_ver`). Para encenderlo, apagarlo o cambiar la velocidad tienes que ser el
 superadministrador (gestiona los parámetros del sistema, §8.1 P-07).

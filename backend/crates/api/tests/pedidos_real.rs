@@ -432,6 +432,67 @@ async fn pedidos_de_la_gestion_y_del_panel_del_cliente_por_http() {
     let r = e.pedir(Method::GET, &ruta, Some(&ventas), None).await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
 
+    // --- Un pedido por teléfono que llega a «Recibido» avisa a su cliente con cuenta, también por
+    // correo (21 dic 2026, RN-20, PI-65). Sin factura emitida, el correo va sin adjunto.
+    let r = e
+        .pedir(
+            Method::POST,
+            pedidos,
+            Some(&ventas),
+            Some(pedido(
+                &cliente_luis,
+                &direccion_luis,
+                json!([{ "articulo_id": plato, "cantidad": 1 }]),
+            )),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.cuerpo);
+    let pedido_luis = id(&r.cuerpo);
+    let codigo_luis = r.cuerpo["codigo"].as_str().expect("código").to_string();
+    let estado_luis = format!("{pedidos}/{pedido_luis}/estado");
+    for siguiente in ["preparado", "enviado", "en_reparto", "recibido"] {
+        let r = e
+            .pedir(
+                Method::POST,
+                &estado_luis,
+                Some(&ventas),
+                Some(json!({ "estado": siguiente })),
+            )
+            .await;
+        assert_eq!(
+            r.status,
+            StatusCode::NO_CONTENT,
+            "{siguiente}: {}",
+            r.cuerpo
+        );
+    }
+    let avisos: Vec<(String, Option<String>, Option<String>)> = sqlx::query_as(
+        "SELECT n.titulo, c.destino, c.adjunto_nombre FROM notif_notificacion n \
+         LEFT JOIN notif_correo c ON c.notificacion_id = n.id \
+         WHERE n.usuario_id = ? AND n.evento = 'pedidos.recibido'",
+    )
+    .bind(usuario_luis.parse::<u64>().expect("número"))
+    .fetch_all(&e.pool)
+    .await
+    .expect("avisos de Luis");
+    assert_eq!(avisos.len(), 1, "{avisos:?}");
+    assert!(avisos[0].0.contains(&codigo_luis), "{avisos:?}");
+    assert_eq!(
+        avisos[0].1.as_deref(),
+        Some(e.interno("luis").as_str()),
+        "{avisos:?}"
+    );
+    assert_eq!(avisos[0].2, None, "{avisos:?}");
+    // Ana no tiene ningún pedido recibido: no recibe nada.
+    let (de_ana,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM notif_notificacion WHERE usuario_id = ? AND evento = 'pedidos.recibido'",
+    )
+    .bind(usuario_ana.parse::<u64>().expect("número"))
+    .fetch_one(&e.pool)
+    .await
+    .expect("avisos de Ana");
+    assert_eq!(de_ana, 0);
+
     // --- Todo queda en la auditoría (RF-106), también el intento denegado.
     let acciones: Vec<(String, String)> = sqlx::query_as(
         "SELECT CAST(accion AS CHAR), CAST(resultado AS CHAR) FROM nucleo_auditoria \

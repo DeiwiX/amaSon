@@ -925,6 +925,76 @@ async fn reparto_del_dia_por_http() {
     .await
     .expect("umbral");
 
+    // --- Con el simulador encendido, una ruta que lleva una persona (planificada por Logística e
+    // iniciada por el repartidor) no la atiende el simulador, pero su furgoneta sí se mueve: el
+    // cliente ve el mapa (RF-135) sin que se entregue nada solo (D-08, 21 dic 2026).
+    let claves = ["simulador.activo", "simulador.desde", "simulador.velocidad"];
+    let mut previos = Vec::new();
+    for clave in claves {
+        let valor: Option<(String,)> =
+            sqlx::query_as("SELECT valor FROM nucleo_parametro WHERE clave = ?")
+                .bind(clave)
+                .fetch_optional(&e.pool)
+                .await
+                .expect("parámetro");
+        previos.push((clave, valor.map(|(v,)| v)));
+    }
+    let poner = |clave: &'static str, valor: String| {
+        let pool = e.pool.clone();
+        async move {
+            sqlx::query(
+                "INSERT INTO nucleo_parametro (clave, valor, tipo, descripcion) \
+                 VALUES (?, ?, 'texto', 'prueba') ON DUPLICATE KEY UPDATE valor = VALUES(valor)",
+            )
+            .bind(clave)
+            .bind(valor)
+            .execute(&pool)
+            .await
+            .expect("parámetro del simulador");
+        }
+    };
+    poner("simulador.activo", "si".into()).await;
+    poner("simulador.desde", Utc::now().to_rfc3339()).await;
+    poner("simulador.velocidad", "1000".into()).await;
+    let mut sim = simulador::Simulador::new(e.pool.clone());
+    let mut ahora = Utc::now();
+    for _ in 0..5 {
+        ahora += chrono::Duration::seconds(2);
+        let paso = sim.paso(ahora).await.expect("paso del simulador");
+        assert!(paso.activo);
+        assert!(paso.intentos.is_empty(), "{paso:?}");
+        assert!(paso.cerradas.is_empty(), "{paso:?}");
+    }
+    for (clave, valor) in previos {
+        match valor {
+            Some(v) => poner(clave, v).await,
+            None => {
+                sqlx::query("DELETE FROM nucleo_parametro WHERE clave = ?")
+                    .bind(clave)
+                    .execute(&e.pool)
+                    .await
+                    .expect("parámetro");
+            }
+        }
+    }
+    let (movidas,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM reparto_posicion WHERE ruta_id = ? AND origen = 'simulacion'",
+    )
+    .bind(&ruta)
+    .fetch_one(&e.pool)
+    .await
+    .expect("posiciones");
+    assert!(movidas >= 1, "posiciones simuladas: {movidas}");
+    assert_eq!(estado_orden(&e, de_ana).await, "en_reparto");
+    let r = e.pedir(Method::GET, &publico, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["directo"]["visible"], true, "{}", r.cuerpo);
+    assert!(
+        r.cuerpo["directo"]["posicion"]["momento"].is_string(),
+        "{}",
+        r.cuerpo
+    );
+
     // --- Envíos nuevos a mitad de ruta (§2.4, PI-108): uno junto al centro entra solo; otro de
     // otra zona queda pendiente de decidir y se acepta a mano, fuera de ruta (RN-25).
     let linea_cerca = format!("{CALLE} 5");

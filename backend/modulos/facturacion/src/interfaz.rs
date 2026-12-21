@@ -101,3 +101,63 @@ pub async fn archivar_factura_de_pedido(
         pdf,
     }))
 }
+
+/// Evento del aviso al cliente cuando recibe un pedido que no es del Marketplace.
+pub const EVENTO_PEDIDO_RECIBIDO: &str = "pedidos.recibido";
+
+/// Entidad a la que apunta ese aviso.
+const ENTIDAD_PEDIDO: &str = "pedidos_pedido";
+
+/// Un pedido que no es del Marketplace (teléfono, portal…) acaba de pasar a «Recibido» desde la
+/// gestión de pedidos: se archiva su factura y se avisa al cliente, en la aplicación y por
+/// correo, con la factura en PDF si la tiene (decisión del usuario del 21 dic 2026; amplía PI-65
+/// como en la entrega del Marketplace).
+///
+/// Solo se escribe al cliente que tiene cuenta (RN-20): sin cuenta, o con una cuenta que no es
+/// una dirección válida, no sale nada. Los pedidos del Marketplace no se tocan aquí: su aviso
+/// sale de la entrega de su orden de envío. Devuelve el usuario avisado, para anunciarlo en el
+/// bus de eventos después de confirmar (RNF-12). No comprueba permisos.
+pub async fn avisar_pedido_recibido(
+    conexion: &mut MySqlConnection,
+    almacen: &Almacen,
+    pedido_id: u64,
+) -> Resultado<Option<u64>> {
+    let Some(pedido) = pedidos::interfaz::pedido(conexion, pedido_id).await? else {
+        return Ok(None);
+    };
+    if pedido.estado != "recibido" || pedido.canal == "marketplace" {
+        return Ok(None);
+    }
+    let Some(usuario) = terceros::interfaz::cliente(conexion, pedido.cliente_id)
+        .await?
+        .and_then(|c| c.usuario_id)
+    else {
+        return Ok(None);
+    };
+    if !ident::interfaz::usuario_activo(conexion, usuario).await? {
+        return Ok(None);
+    }
+    let factura = archivar_factura_de_pedido(conexion, almacen, pedido_id).await?;
+    let titulo = format!("Tu pedido {}: recibido", pedido.codigo);
+    let cuerpo = match &factura {
+        Some(_) => format!(
+            "Tu pedido {} consta como recibido.\n\nTe adjuntamos la factura de tu pedido en PDF.",
+            pedido.codigo
+        ),
+        None => format!("Tu pedido {} consta como recibido.", pedido.codigo),
+    };
+    let mut aviso = notif::interfaz::NuevoAviso::new(EVENTO_PEDIDO_RECIBIDO, &titulo)
+        .con_cuerpo(&cuerpo)
+        .sobre(ENTIDAD_PEDIDO, pedido_id)
+        .tambien_por_correo();
+    if let Some(f) = &factura {
+        aviso = aviso.con_adjunto(&f.nombre_pdf, "application/pdf", &f.pdf);
+    }
+    notif::interfaz::avisar(
+        conexion,
+        &notif::interfaz::Destino::Usuario(usuario),
+        &aviso,
+    )
+    .await?;
+    Ok(Some(usuario))
+}

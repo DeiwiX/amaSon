@@ -20,12 +20,13 @@ chrono.workspace = true
 serde_json.workspace = true
 # Archivo de facturas en la gestión documental (RF-102, RF-149).
 docs.workspace = true
+# Aviso y correo al cliente, con la factura, cuando recibe un pedido (RN-20, PI-65; 21 dic 2026).
+notif.workspace = true
 
 [lints]
 workspace = true
 
 [dev-dependencies]
-notif.workspace = true
 puntos.workspace = true
 tokio.workspace = true
 envios.workspace = true
