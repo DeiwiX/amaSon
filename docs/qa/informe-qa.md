@@ -2,7 +2,7 @@
 
 Al final están [cómo ejecutar las pruebas](#9-cómo-ejecutar-las-pruebas) y el [prompt para corregir los defectos](#10-prompt-para-corregir-los-defectos) que siguen abiertos.
 
-> **Estado a 21 dic 2026:** corregidos QA-01 a QA-04, QA-06 a QA-16, QA-18 a QA-52, QA-54 y QA-56 a QA-64 (QA-64 solo en el servidor: falta que las pantallas lean `/contenidos`). QA-53 y QA-55 pasaron a observaciones. Siguen abiertos QA-05 y QA-17.
+> **Estado a 21 dic 2026:** corregidos QA-01 a QA-04, QA-06 a QA-16, QA-18 a QA-52, QA-54 y QA-56 a QA-64 (QA-64 solo en el servidor: falta que las pantallas lean `/contenidos`). QA-53 y QA-55 pasaron a observaciones. Siguen abiertos QA-05, QA-17 y QA-65.
 
 Revisión de calidad del backend y del frontend en dos pasadas del 14 dic 2026:
 
@@ -130,6 +130,7 @@ Ordenados por el bloque de cada persona y, dentro, por módulo. Los IDs no cambi
 | QA-13 | Media | **Corregido:** el permiso `facturacion.pagos_ver` reserva los cobros, los reembolsos y sus rectificativas parciales en el detalle. La consulta queda auditada y el PDF prescinde de estos datos. Era: `GET /api/v1/facturacion/facturas/{id}` devuelve los cobros (importe, modalidad y momento) con solo `facturacion.facturas_ver`; consultar pagos exige `facturacion.pagos_ver`, que es sensible y deja auditoría. | P-05, RNF-05 | `p05_el_detalle_de_factura_reserva_datos_de_pago_al_permiso_sensible` |
 | QA-14 | Baja | **Corregido:** un albarán ligado a una factura o con líneas facturadas devuelve 409 al intentar anularlo. Era: Se puede anular un albarán de un pedido ya cobrado y facturado (su factura automática, PI-66): la comprobación solo mira si hay líneas de factura del albarán, no si el albarán apunta a una factura. Lo esperado: 409 y corregir con rectificativa. | RF-07, PI-66 | `rf07_impide_anular_el_albaran_del_pedido_ya_facturado` |
 | QA-19 | Media | **Corregido.** El Product Owner decidió el 17 dic 2026 que al pagar un pedido de un cliente con cobro acumulado se registre el cobro a cuenta y se difiera la factura al cierre. El cierre ya trata igual los pagos a plazos. La API devuelve 201 con `factura: null`, rechaza el segundo cobro con 409 y aplica el adelanto al facturar los albaranes del pedido. | PI-66, RN-12 | `pi66_el_cobro_de_un_cliente_acumulado_espera_al_cierre` |
+| QA-65 | Media | Abierto (21 dic 2026, al fusionar la PR 201): dos emisiones de factura a la vez en la misma serie chocan a veces con un interbloqueo de MariaDB (`1213 Deadlock found`) y una de las dos acaba en error 500. `siguiente_numero` hace `SELECT MAX(numero) … FOR UPDATE` y los bloqueos de hueco de las dos transacciones se cruzan al insertar. Falló 2 de cada 4 ejecuciones. Hay que numerar sin interbloqueo (fila contador por serie bloqueada con `FOR UPDATE`, o reintentar la transacción ante el error 1213). | PI-66, RNF-08 | `pi66_dos_emisiones_simultaneas_reciben_numeros_correlativos` (`facturacion/tests/casos_real.rs`, marcada `#[ignore = "QA-65"]`) |
 
 #### Pedidos
 

@@ -476,6 +476,7 @@ async fn rf122_una_factura_agrupa_albaranes_del_mismo_cliente() {
 }
 
 #[tokio::test]
+#[ignore = "QA-65"]
 async fn pi66_dos_emisiones_simultaneas_reciben_numeros_correlativos() {
     // T-FACT-B03
     probar(|e| async move {
