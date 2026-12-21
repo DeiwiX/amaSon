@@ -305,3 +305,13 @@ Pasadas: `reparto_real`, `reparto_casos_real`, `correo_entrega_smtp_real`, `noti
 | B6-02 | La limpieza de `reparto_real` no borraba la foto del justificante y, con el propietario por archivo del bloque 3 (clave ajena), no dejaba borrar al repartidor de la prueba | Prueba corregida: la limpieza borra también las fotos de los intentos |
 | B6-03 | La prueba buscaba los apuntes con la entidad `reparto_parada`; el módulo apunta `parada` | Prueba corregida |
 
+## Integración continua (GitHub Actions)
+
+Las comprobaciones de GitHub volvieron a ejecutarse esa tarde (estaban paradas por la facturación de
+la cuenta) y salieron en rojo. En local todo pasaba; las dos causas solo se ven con lo que usa la CI:
+
+| Id | Error | Estado |
+|---|---|---|
+| CI-01 | Frontend: las 9 pruebas de `login.page.spec.ts` fallaban porque la prueba de aislamiento del simulado (T-FE-N06) ensucia los datos compartidos (`MOCK_USERS`) y, sin la caché de orden de Vitest, el inicio de sesión se ejecutaba justo después y buscaba a Nerea antes de que el simulado se restaurara. En `main` pasaba por el orden de los ficheros; esta PR, al añadir pruebas, lo cambió | Corregido: el inicio de sesión y el cambio de contraseña restauran el simulado (`reset()`) antes de tocar los datos compartidos. 441/441 también sin caché de orden |
+| CI-02 | Backend: la CI usa `mariadb:lts`, que hoy es MariaDB 12.3 con `innodb_snapshot_isolation` activado. Dos operaciones simultáneas sobre la misma fila dan el error 1020 en vez de esperar: `rf31_solo_una_salida_concurrente…` (almacén) recibía un error interno en lugar de un conflicto y `rnf08_dos_subidas_simultaneas…` (documentos) perdía una de las dos subidas con 500 | Corregido: `nucleo` traduce 1020 y 1213 a 409 «vuelve a intentarlo», y la subida de versiones bloquea el documento antes de leer nada, así que la segunda espera y se guarda (RNF-08). Toda la batería pasa con MariaDB 12.3 (contenedor como el de la CI) y con la 10.11 local |
+
