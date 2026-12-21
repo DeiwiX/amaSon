@@ -719,6 +719,27 @@ pub async fn ultimo_intento_de_parada(
     .await?)
 }
 
+/// Resultado del último intento de entrega de cualquiera de estos paquetes.
+pub async fn ultimo_intento_de_entrega(
+    conexion: &mut MySqlConnection,
+    paquete_ids: &[u64],
+) -> Resultado<Option<String>> {
+    if paquete_ids.is_empty() {
+        return Ok(None);
+    }
+    let mut consulta = QueryBuilder::new(
+        "SELECT CAST(i.resultado AS CHAR) FROM reparto_intento i \
+         JOIN reparto_parada p ON p.id = i.parada_id \
+         WHERE p.tipo = 'entrega' AND i.paquete_id IN (",
+    );
+    let mut ids = consulta.separated(", ");
+    for id in paquete_ids {
+        ids.push_bind(*id);
+    }
+    ids.push_unseparated(") ORDER BY i.momento DESC, i.id DESC LIMIT 1");
+    Ok(consulta.build_query_scalar().fetch_optional(conexion).await?)
+}
+
 /// Deja libre el número de orden `desde` en una ruta: las paradas con ese número o mayor suben
 /// uno (en dos pasos, para no chocar con la clave única `(ruta_id, orden)`).
 pub async fn hacer_hueco(

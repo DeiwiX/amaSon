@@ -529,9 +529,15 @@ el comprador con sesión ve estado, paradas que quedan y hora estimada, sin posi
 Con un valor positivo, solo se ve cuando quedan menos paradas antes que el umbral. El mapa muestra
 la última posición de la ruta (o la del centro si aún no hay ninguna) y el destino, redondeados a
 unos 100 m **[PROVISIONAL · PI-112]**, y los minutos en línea recta. Lo ve cualquiera con el número,
-sin sesión. Si el paquete espera en el centro logístico, `almacen` trae su nombre y las coordenadas
-del centro de su código postal, cuando están disponibles. Se muestra si la ruta sigue planificada
-o si el envío está sin ruta en `recibida`, `en_preparacion` o `en_centro`.
+sin sesión. **[PROPUESTA · RF-135, RN-26]** La furgoneta tiene prioridad en el mapa. El campo
+`ubicacion` muestra el almacén, con su nombre y el centro de su código postal (PI-34), para las
+órdenes sin recogidas en `recibida`, `en_preparacion` o con ruta pendiente de salir. En
+`incidencia` también lo muestra si el último intento de entrega de sus paquetes fue
+`direccion_erronea`, `ausente`, `rechazado` o `sin_firma` (PI-49, PI-50). En pedidos con stock
+del vendedor (PI-120) y envíos directos (RF-145) muestra la localidad de la primera recogida y el
+centro de su código postal redondeado a tres decimales (PI-110) en `recibida` y `recogida_pendiente`.
+El resto de estados, incluido `en_centro`, y las ubicaciones que no se pueden situar dan
+`ubicacion: null`.
 **Envíos a mitad de ruta** (§2.4 del plan; `reparto::interfaz::insertar_orden`, que usará el
 simulador): la orden lista entra en la ruta en marcha que menos se alarga; si queda fuera de ruta en
 todas (otra zona, o más de `reparto.fuera_ruta_pct` % o `reparto.fuera_ruta_km` km, PI-108) o no hay

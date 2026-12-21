@@ -755,8 +755,10 @@ async fn reparto_del_dia_por_http() {
     assert_eq!(directo["umbral"], 0, "{}", r.cuerpo);
     assert!(directo["paradas_antes"].is_u64(), "{}", r.cuerpo);
     assert!(directo["posicion"].is_null(), "{}", r.cuerpo);
-    assert!(r.cuerpo["almacen"]["latitud"].is_number(), "{}", r.cuerpo);
-    assert!(r.cuerpo["almacen"]["nombre"].is_string(), "{}", r.cuerpo);
+    let ubicacion = &r.cuerpo["ubicacion"];
+    assert_eq!(ubicacion["tipo"], "almacen", "{}", r.cuerpo);
+    assert!(ubicacion["latitud"].is_number(), "{}", r.cuerpo);
+    assert!(ubicacion["nombre"].is_string(), "{}", r.cuerpo);
 
     // --- Se cancela la otra entrega antes de salir (RF-74): la parada se anula y el repartidor
     // recibe un aviso que debe confirmar (RF-55).
@@ -900,7 +902,7 @@ async fn reparto_del_dia_por_http() {
     assert_eq!(directo["visible"], true, "{}", r.cuerpo);
     assert_eq!(directo["en_curso"], true, "{}", r.cuerpo);
     assert!(
-        r.cuerpo.get("almacen").is_some_and(Value::is_null),
+        r.cuerpo.get("ubicacion").is_some_and(Value::is_null),
         "{}",
         r.cuerpo
     );

@@ -21,6 +21,40 @@ impl Punto {
     }
 }
 
+/// Lugar que se muestra mientras el paquete espera [PROPUESTA · RF-135, RN-26].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LugarEspera {
+    Almacen,
+    Origen,
+}
+
+/// Decide qué punto mostrar en el seguimiento público [PROPUESTA · RF-135, RN-26].
+pub fn donde_espera(
+    estado: &str,
+    viene_de_origen: bool,
+    ruta_en_curso: Option<bool>,
+    ultimo_intento: Option<&str>,
+) -> Option<LugarEspera> {
+    if ruta_en_curso == Some(true) {
+        return None;
+    }
+
+    match (estado, viene_de_origen) {
+        ("incidencia", _) => match ultimo_intento {
+            Some("direccion_erronea" | "ausente" | "rechazado" | "sin_firma") => {
+                Some(LugarEspera::Almacen)
+            }
+            _ => None,
+        },
+        ("recibida" | "recogida_pendiente", true) => Some(LugarEspera::Origen),
+        ("recibida" | "en_preparacion", false) => Some(LugarEspera::Almacen),
+        ("en_transito" | "en_reparto", false) if ruta_en_curso == Some(false) => {
+            Some(LugarEspera::Almacen)
+        }
+        _ => None,
+    }
+}
+
 /// Distancia en línea recta entre dos puntos (fórmula del semiverseno), en metros.
 pub fn distancia_recta_m(a: Punto, b: Punto) -> f64 {
     let (la1, la2) = (a.latitud.to_radians(), b.latitud.to_radians());
@@ -659,6 +693,67 @@ pub fn validar_nombre_zona(nombre: &str) -> Resultado<String> {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn espera_en_el_almacen_hasta_que_sale_la_ruta() {
+        for estado in ["recibida", "en_preparacion"] {
+            assert_eq!(
+                donde_espera(estado, false, None, None),
+                Some(LugarEspera::Almacen)
+            );
+        }
+        assert_eq!(
+            donde_espera("en_transito", false, Some(false), None),
+            Some(LugarEspera::Almacen)
+        );
+        assert_eq!(donde_espera("en_transito", false, None, None), None);
+        assert_eq!(donde_espera("recibida", false, Some(true), None), None);
+    }
+
+    #[test]
+    fn solo_los_fallos_de_entrega_indicados_muestran_el_almacen_en_incidencia() {
+        for viene_de_origen in [false, true] {
+            for resultado in ["direccion_erronea", "ausente", "rechazado", "sin_firma"] {
+                assert_eq!(
+                    donde_espera("incidencia", viene_de_origen, None, Some(resultado)),
+                    Some(LugarEspera::Almacen),
+                    "{resultado}"
+                );
+            }
+            for intento in [Some("otro"), Some("entregado"), None] {
+                assert_eq!(
+                    donde_espera("incidencia", viene_de_origen, None, intento),
+                    None
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn muestra_el_origen_hasta_la_recogida() {
+        for estado in ["recibida", "recogida_pendiente"] {
+            for ruta in [None, Some(false)] {
+                assert_eq!(
+                    donde_espera(estado, true, ruta, None),
+                    Some(LugarEspera::Origen)
+                );
+            }
+        }
+        for estado in ["recogida", "en_transito"] {
+            assert_eq!(donde_espera(estado, true, Some(false), None), None);
+        }
+        assert_eq!(
+            donde_espera("recogida_pendiente", true, Some(true), None),
+            None
+        );
+    }
+
+    #[test]
+    fn no_muestra_almacen_en_centro_ni_al_terminar() {
+        for estado in ["en_centro", "en_punto", "entregada", "devuelta", "cancelada"] {
+            assert_eq!(donde_espera(estado, false, Some(false), None), None);
+        }
+    }
 
     fn malaga() -> Punto {
         Punto::new(36.7213, -4.4214)

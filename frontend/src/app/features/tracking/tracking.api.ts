@@ -10,7 +10,7 @@ import { ESTADO_ORDEN_TEXTOS } from '../logistica/logistica.textos';
  * Lo que enseña la pantalla de seguimiento público (sin sesión ni código: decisión del Product Owner
  * del 13 dic 2026 sobre el PI-71). Se construye con `aTracking` a partir de GET
  * /envios/seguimiento/{numero_pedido} del módulo `envios` (RF-26, RF-144). Con `reparto` activo
- * puede incluir la posición en directo o el almacén donde espera el envío.
+ * puede incluir la posición en directo o el lugar donde espera el envío [PROPUESTA · RF-135, RN-26].
  */
 export interface Tracking {
   /** Número del pedido comercial con el que se consulta. */
@@ -27,7 +27,7 @@ export interface Tracking {
   estimatedDelivery: string | null;
   deliveredAt: string | null;
   events: { status: string; name: string; at: string; place: string | null; note: string | null }[];
-  warehouse: { name: string; lat: number; lng: number } | null;
+  waitingAt: { kind: 'almacen' | 'origen'; name: string | null; place: string | null; lat: number; lng: number } | null;
   live: {
     /** La furgoneta se ve en reparto con umbral 0 o con menos de `threshold` paradas antes. */
     enabled: boolean;
@@ -153,6 +153,7 @@ export function aDirecto(d: DirectoServidor | Tracking['live'] | null | undefine
 export function aTracking(s: SeguimientoConExtras): Tracking {
   const nombre = (e: EstadoOrden) => ESTADO_ORDEN_TEXTOS[e] ?? e;
   const entrega = [...s.eventos].reverse().find((e) => e.estado === 'entregada');
+  const ubicacion = s.ubicacion;
   return {
     orderNumber: s.numero_pedido,
     trackingCode: s.orden_codigo,
@@ -170,8 +171,11 @@ export function aTracking(s: SeguimientoConExtras): Tracking {
     estimatedDelivery: s.plazo_entrega,
     deliveredAt: entrega?.momento ?? null,
     events: s.eventos.map((e) => ({ status: CODIGO_ETAPA[e.estado] ?? e.estado, name: nombre(e.estado), at: e.momento, place: null, note: e.nota ?? null })),
-    warehouse: s.almacen
-      ? { name: s.almacen.nombre, lat: s.almacen.latitud, lng: s.almacen.longitud }
+    waitingAt: ubicacion
+      ? {
+          kind: ubicacion.tipo, name: ubicacion.nombre, place: ubicacion.localidad,
+          lat: ubicacion.latitud, lng: ubicacion.longitud,
+        }
       : null,
     live: aDirecto(s.directo),
     notification: s.aviso ?? { sent: false },

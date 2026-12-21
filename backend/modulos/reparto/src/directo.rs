@@ -4,7 +4,10 @@
 //! **[PROPUESTA · RF-135, RN-26]** Cualquiera con el número de seguimiento ve por dónde va el
 //! paquete durante todo el reparto con el umbral por defecto (0). Un valor positivo de
 //! `reparto.paradas_ver_posicion` exige que queden menos de N paradas antes de la suya.
-//! Mientras el envío espera en el almacén, se muestra el centro logístico (PI-34).
+//! El mapa muestra el centro logístico para los envíos propios que esperan para salir y los
+//! devueltos tras un intento de entrega fallido (PI-34, PI-49, PI-50). Antes de la recogida de
+//! mercancía del vendedor o de un envío directo (PI-120, RF-145), muestra el centro del primer
+//! código postal de recogida y su localidad.
 //! La posición se da redondeada a tres decimales (unos 100 m) **[PROVISIONAL · PI-112]**:
 //! enseñar en público la posición de un trabajador necesita validación legal. El destino
 //! también se muestra redondeado, sin la dirección.
@@ -18,9 +21,9 @@
 
 use chrono::{DateTime, Utc};
 use envios::interfaz as envios_if;
-use nucleo::Resultado;
+use nucleo::{ErrorNucleo, Resultado};
 
-use crate::dominio::{Enrutador, Punto};
+use crate::dominio::{Enrutador, LugarEspera, Punto, donde_espera};
 use crate::planificacion::centro_logistico;
 use crate::repositorio as repo;
 use crate::servicio::{self, ServicioReparto};
@@ -58,9 +61,11 @@ pub struct PosicionAproximada {
     pub momento: Option<DateTime<Utc>>,
 }
 
-/// Nombre y ubicación pública del centro logístico (PI-34).
-pub struct AlmacenPublico {
-    pub nombre: String,
+/// Ubicación pública del paquete durante la espera [PROPUESTA · RF-135, RN-26].
+pub struct EsperaPublica {
+    pub tipo: LugarEspera,
+    pub nombre: Option<String>,
+    pub localidad: Option<String>,
     pub punto: Punto,
 }
 
@@ -92,35 +97,69 @@ pub(crate) async fn umbral(conexion: &mut sqlx::MySqlConnection) -> Resultado<u3
 }
 
 impl ServicioReparto {
-    /// Centro logístico para el mapa público, si se puede consultar y situar.
-    pub async fn almacen_publico(&self) -> Resultado<Option<AlmacenPublico>> {
-        let Ok(mut conexion) = self.pool.acquire().await else {
+    /// Punto de espera del paquete para el mapa público [PROPUESTA · RF-135, RN-26].
+    pub async fn espera_publica(
+        &self,
+        orden_id: u64,
+        ruta_en_curso: Option<bool>,
+    ) -> Resultado<Option<EsperaPublica>> {
+        let mut conexion = self.pool.acquire().await?;
+        let Some(orden) = envios_if::destino_de_orden(&mut conexion, orden_id).await? else {
             return Ok(None);
         };
-        let Ok((id, punto)) = centro_logistico(&mut conexion).await else {
-            return Ok(None);
+        let estado = orden.estado.como_texto();
+        let recogida = orden.recogidas.into_iter().next();
+        let ultimo_intento = if estado == "incidencia" && ruta_en_curso != Some(true) {
+            let paquete_ids: Vec<_> = envios_if::paquetes_de_orden(&mut conexion, orden_id)
+                .await?
+                .into_iter()
+                .map(|(id, _)| id)
+                .collect();
+            repo::ultimo_intento_de_entrega(&mut conexion, &paquete_ids).await?
+        } else {
+            None
         };
-        Ok(almacen::interfaz::almacen(&mut conexion, id)
-            .await
-            .ok()
-            .flatten()
-            .map(|almacen| AlmacenPublico {
-                nombre: almacen.nombre,
-                punto,
-            }))
+        let tipo = donde_espera(
+            estado,
+            recogida.is_some(),
+            ruta_en_curso,
+            ultimo_intento.as_deref(),
+        );
+        match (tipo, recogida) {
+            (Some(LugarEspera::Almacen), _) => {
+                let (id, punto) = match centro_logistico(&mut conexion).await {
+                    Err(ErrorNucleo::Conflicto(_)) => return Ok(None),
+                    resultado => resultado?,
+                };
+                Ok(almacen::interfaz::almacen(&mut conexion, id)
+                    .await?
+                    .map(|almacen| EsperaPublica {
+                        tipo: LugarEspera::Almacen,
+                        nombre: Some(almacen.nombre),
+                        localidad: None,
+                        punto,
+                    }))
+            }
+            (Some(LugarEspera::Origen), Some(recogida)) => {
+                let centro =
+                    repo::centro_codigo_postal(&mut conexion, &recogida.codigo_postal).await?;
+                Ok(centro.map(|(lat, lon, _)| EsperaPublica {
+                    tipo: LugarEspera::Origen,
+                    nombre: None,
+                    localidad: Some(recogida.localidad),
+                    punto: aproximar(Punto::new(lat, lon)),
+                }))
+            }
+            _ => Ok(None),
+        }
     }
 
-    /// Reparto en directo del envío del pedido con ese número, para el seguimiento público.
+    /// Reparto en directo de la orden, para el seguimiento público.
     /// `None` si el envío no va en ninguna ruta planificada o en curso (por ejemplo, si se pasó
     /// a «en reparto» a mano sin ruta), o si su parada ya no está pendiente.
-    pub async fn directo_publico(&self, numero_pedido: &str) -> Resultado<Option<DirectoPublico>> {
+    pub async fn directo_publico(&self, orden_id: u64) -> Resultado<Option<DirectoPublico>> {
         let mut conexion = self.pool.acquire().await?;
-        let Some(entrega) =
-            envios_if::entrega_por_numero_pedido(&mut conexion, numero_pedido).await?
-        else {
-            return Ok(None);
-        };
-        let Some(suya) = repo::paradas_pendientes_de_orden(&mut conexion, entrega.orden_id)
+        let Some(suya) = repo::paradas_pendientes_de_orden(&mut conexion, orden_id)
             .await?
             .into_iter()
             .find(|p| p.tipo == "entrega")

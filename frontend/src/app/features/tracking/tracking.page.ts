@@ -17,7 +17,7 @@ const REFRESH_MS = 4_000;
 
 /**
  * Seguimiento público por número de pedido (RF-26, PI-71), sin sesión ni código de verificación.
- * [PROPUESTA · RF-135, RN-26] El mapa muestra el almacén mientras el envío espera allí y, por
+ * [PROPUESTA · RF-135, RN-26] El mapa muestra el punto de espera cuando corresponde y, por
  * defecto, la furgoneta durante todo el reparto.
  */
 @Component({
@@ -75,8 +75,8 @@ export class TrackingPage {
       next: (t) => {
         this.packages.remember(t.orderNumber);
         this.data.set(t);
-        // En directo se refresca cada 4 s y, mientras espera la salida o el umbral, cada 30 s.
-        if (!t.status.final && (t.live.stopsRemaining !== null || t.warehouse)) {
+        // En directo se refresca cada 4 s; si hay punto de espera o paradas pendientes, cada 30 s.
+        if (!t.status.final && (t.live.stopsRemaining !== null || t.waitingAt)) {
           this.timer = setTimeout(() => this.load(id), t.live.enabled ? REFRESH_MS : 30_000);
         }
       },

@@ -3,7 +3,8 @@ import { ApplicationRef, Component, input } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, of } from 'rxjs';
+import { vi } from 'vitest';
 import { provideApi } from '../../core/api/provide-api';
 import { MockBackend } from '../../core/mock/mock-backend';
 import { AuthService } from '../../core/auth/auth.service';
@@ -28,7 +29,7 @@ class MapaDePrueba {
   readonly destination = input<Tracking['live']['destination']>(null);
   readonly path = input<Tracking['live']['path']>([]);
   readonly durationMs = input(0);
-  readonly warehouse = input<Tracking['warehouse']>(null);
+  readonly waitingAt = input<Tracking['waitingAt']>(null);
 }
 
 describe('Seguimiento público por número de pedido (backend simulado)', () => {
@@ -71,7 +72,35 @@ describe('Seguimiento público por número de pedido (backend simulado)', () => 
   it('PED-2041 espera en el centro logístico de Málaga', async () => {
     const t = await firstValueFrom(TestBed.inject(TrackingApi).get('PED-2041'));
     expect(t.live.enabled).toBe(false);
-    expect(t.warehouse).toEqual({ name: 'Centro logístico Málaga', lat: 36.7213, lng: -4.4214 });
+    expect(t.waitingAt).toEqual({
+      kind: 'almacen', name: 'Centro logístico Málaga', place: null, lat: 36.7213, lng: -4.4214,
+    });
+  });
+
+  it('muestra la vuelta al almacén cuando falla la entrega', async () => {
+    const tracking = aTracking({
+      numero_pedido: 'PED-2041', orden_codigo: 'ENV-2026-000003', estado: 'incidencia',
+      destino: { codigo_postal: '41001', localidad: 'Sevilla' }, plazo_entrega: null, eventos: [],
+      ubicacion: {
+        tipo: 'almacen', nombre: 'Centro logístico Málaga', localidad: null,
+        latitud: 36.7213, longitud: -4.4214,
+      },
+    });
+    const get = vi.spyOn(TestBed.inject(TrackingApi), 'get').mockReturnValue(of(tracking));
+    const fixture = TestBed.createComponent(TrackingPage);
+    try {
+      fixture.componentRef.setInput('id', 'PED-2041');
+      fixture.detectChanges();
+      await settle();
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('.live-bar h2')?.textContent)
+        .toContain('No pudimos entregarlo y ha vuelto a Centro logístico Málaga');
+      const map = fixture.debugElement.query(By.directive(MapaDePrueba));
+      expect(map?.injector.get(MapaDePrueba).waitingAt()).toEqual(tracking.waitingAt);
+    } finally {
+      fixture.destroy();
+      get.mockRestore();
+    }
   });
 
   it('el recorrido gráfico marca la etapa actual y la furgoneta en el tramo de reparto', async () => {
@@ -86,8 +115,8 @@ describe('Seguimiento público por número de pedido (backend simulado)', () => 
     expect(fixture.nativeElement.querySelector('.live-bar')?.textContent)
       .toContain('Tu paquete está en Centro logístico Málaga');
     const map = fixture.debugElement.query(By.directive(MapaDePrueba));
-    expect(map?.injector.get(MapaDePrueba).warehouse()).toEqual({
-      name: 'Centro logístico Málaga', lat: 36.7213, lng: -4.4214,
+    expect(map?.injector.get(MapaDePrueba).waitingAt()).toEqual({
+      kind: 'almacen', name: 'Centro logístico Málaga', place: null, lat: 36.7213, lng: -4.4214,
     });
     fixture.componentRef.setInput('id', 'PED-2017');
     fixture.detectChanges();
@@ -187,11 +216,29 @@ describe('Directo que manda el servidor (RF-135, PI-110)', () => {
         visible: false, en_curso: false, umbral: 0, paradas_antes: 3,
         hora_estimada: null, posicion: null, destino: null, minutos: null,
       },
-      almacen: { nombre: 'Centro logístico Málaga', latitud: 36.7213, longitud: -4.4214 },
+      ubicacion: {
+        tipo: 'almacen', nombre: 'Centro logístico Málaga', localidad: null,
+        latitud: 36.7213, longitud: -4.4214,
+      },
     });
     expect(t.live.enabled).toBe(false);
     expect(t.live.stopsRemaining).toBe(3);
-    expect(t.warehouse).toEqual({ name: 'Centro logístico Málaga', lat: 36.7213, lng: -4.4214 });
+    expect(t.waitingAt).toEqual({
+      kind: 'almacen', name: 'Centro logístico Málaga', place: null, lat: 36.7213, lng: -4.4214,
+    });
+  });
+
+  it('aTracking: el origen lleva la localidad y el punto aproximado', () => {
+    const t = aTracking({
+      numero_pedido: 'PED-1', orden_codigo: 'ENV-1', estado: 'recogida_pendiente',
+      destino: { codigo_postal: '29001', localidad: 'Málaga' }, plazo_entrega: null, eventos: [],
+      ubicacion: {
+        tipo: 'origen', nombre: null, localidad: 'Sevilla', latitud: 37.389, longitud: -5.984,
+      },
+    });
+    expect(t.waitingAt).toEqual({
+      kind: 'origen', name: null, place: 'Sevilla', lat: 37.389, lng: -5.984,
+    });
   });
 
   it('con la ruta en curso pinta la furgoneta y la línea recta hasta el destino', async () => {
