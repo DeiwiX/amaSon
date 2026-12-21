@@ -12501,7 +12501,7 @@
         "tags": [
           "envios"
         ],
-        "summary": "Seguimiento público de un pedido por su número, sin sesión (RF-26, PI-71) **[PROPUESTA ·\nRL2]**. Enseña el estado, el plazo, el código postal y la localidad de destino y los pasos\ndel historial; nunca el destinatario, la calle ni las notas internas. Con el módulo `reparto`\nactivo y el envío en una ruta, añade `directo`: la furgoneta en el mapa cuando quedan menos\nde N paradas (RF-135, PI-110), redondeada a unos 100 m **[PROVISIONAL · PI-112]**.",
+        "summary": "Seguimiento público de un pedido por su número, sin sesión (RF-26, PI-71) **[PROPUESTA ·\nRL2]**. Enseña el estado, el plazo, el código postal y la localidad de destino y los pasos\ndel historial; nunca el destinatario, la calle ni las notas internas. Con el módulo `reparto`\nactivo añade `directo` para la ruta y `almacen` si el paquete espera en el centro logístico\n(PI-34). Por defecto, la furgoneta se ve durante todo el reparto **[PROPUESTA · RF-135, RN-26]**.\nSu posición se redondea a unos 100 m (PI-110) **[PROVISIONAL · PI-112]**.",
         "operationId": "seguimiento_publico",
         "parameters": [
           {
@@ -29610,6 +29610,28 @@
           }
         }
       },
+      "AlmacenSeguimientoApi": {
+        "type": "object",
+        "description": "Nombre y coordenadas del almacén que se muestra en el mapa público.",
+        "required": [
+          "nombre",
+          "latitud",
+          "longitud"
+        ],
+        "properties": {
+          "latitud": {
+            "type": "number",
+            "format": "double"
+          },
+          "longitud": {
+            "type": "number",
+            "format": "double"
+          },
+          "nombre": {
+            "type": "string"
+          }
+        }
+      },
       "AltaClienteAprobada": {
         "type": "object",
         "description": "Ficha y cuenta creadas al aceptar el alta de un cliente.",
@@ -31655,6 +31677,7 @@
         "type": "object",
         "description": "Reparto en directo de un envío, para cualquiera con su número (RF-135, RN-26; PI-109, PI-110;\nADR-0023). La posición y el destino van redondeados a unos 100 m **[PROVISIONAL · PI-112]**.",
         "required": [
+          "en_curso",
           "visible",
           "umbral",
           "paradas_antes"
@@ -31670,6 +31693,10 @@
                 "type": "null"
               }
             ]
+          },
+          "en_curso": {
+            "type": "boolean",
+            "description": "La ruta ya ha salido del almacén."
           },
           "hora_estimada": {
             "type": [
@@ -31707,12 +31734,12 @@
           "umbral": {
             "type": "integer",
             "format": "int32",
-            "description": "Parámetro `reparto.paradas_ver_posicion` (siete por defecto).",
+            "description": "Parámetro `reparto.paradas_ver_posicion`: 0 por defecto, durante todo el reparto.",
             "minimum": 0
           },
           "visible": {
             "type": "boolean",
-            "description": "La ruta está en curso y quedan menos de `umbral` paradas antes: se ve la furgoneta."
+            "description": "La ruta está en curso y el umbral permite mostrar la furgoneta."
           }
         }
       },
@@ -41766,6 +41793,17 @@
           "eventos"
         ],
         "properties": {
+          "almacen": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AlmacenSeguimientoApi",
+                "description": "Si el paquete aún no ha salido a reparto y espera en el centro logístico (PI-34)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "destino": {
             "$ref": "#/components/schemas/DestinoPublicoApi"
           },
@@ -41773,7 +41811,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/DirectoApi",
-                "description": "Reparto en directo (RF-135, PI-110): solo si el envío va en una ruta planificada o en curso\ndel módulo `reparto` y su parada sigue pendiente. Sin él, no hay mapa."
+                "description": "Reparto en directo (RF-135, PI-110): solo si el envío va en una ruta planificada o en curso\ndel módulo `reparto` y su parada sigue pendiente."
               },
               {
                 "type": "null"
