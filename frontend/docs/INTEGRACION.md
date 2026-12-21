@@ -169,9 +169,9 @@ etiqueta `contenidos` de `backend/openapi/openapi.json`); falta que el frontend 
 
 | Ruta | Sesión | Para qué |
 |---|---|---|
-| `GET /contenidos?pantalla=comun,acceso` | No | Textos (`{clave: valor}`) e imágenes (`{clave: {url, huella, texto_alternativo, ancho, alto}}`) de esas pantallas; sin `pantalla`, todas. Responde con `ETag`; con `If-None-Match` igual, **304** sin cuerpo |
+| `GET /contenidos?pantalla=comun,acceso` | No | Textos (`{clave: valor}`) e imágenes (`{clave: {url, huella, texto_alternativo, ancho, alto}}`) de esas pantallas; sin `pantalla`, todas. Lo que no existe en el `idioma` pedido sale en castellano (QA-59, [PROVISIONAL · PI-113]). Responde con `ETag`; con `If-None-Match` igual, **304** sin cuerpo |
 | `GET /contenidos/imagenes/{clave}?idioma=es&v=…` | No | La imagen. Usar tal cual la `url` del listado: lleva la huella en `v` y se guarda en caché un año (si la imagen cambia, cambia la `url`) |
-| `POST /contenidos/fallos` | No | `{pantalla, claves: [...], motivo: "falta" \| "sin_conexion"}` cuando se usa la copia de respaldo (RN-27). Se apunta en el registro del servidor; responde 204 |
+| `POST /contenidos/fallos` | No | `{pantalla, claves: [...], motivo: "falta" \| "sin_conexion"}` cuando se usa la copia de respaldo (RN-27). Se apunta en el registro del servidor; responde 204. Límite de 60 avisos por minuto e IP: pasado, **429** con `Retry-After` (QA-60, [PROVISIONAL]); el cliente no reintenta |
 | `GET /contenidos/gestion/pantallas` | `ident.contenidos_gestionar` | Pantallas con cuántos textos e imágenes tiene cada una |
 | `GET /contenidos/gestion/textos?pantalla=&buscar=` | idem | Textos para el editor: `valor`, `longitud_max`, `marcadores`, `descripcion`, `version`, último cambio |
 | `GET /contenidos/gestion/imagenes?pantalla=&buscar=` | idem | Fichas de las imágenes (sin el fichero; `url` para verlo) |

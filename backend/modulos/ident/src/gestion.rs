@@ -58,6 +58,8 @@ pub struct FiltroUsuarios<'a> {
     /// Código de departamento: solo usuarios con un rol vigente en él.
     pub departamento: Option<&'a str>,
     pub estado: Option<EstadoUsuario>,
+    /// Código de rol: solo usuarios con ese rol vigente, en cualquier departamento.
+    pub rol: Option<&'a str>,
     /// Texto contenido en el nombre o en el correo.
     pub buscar: Option<&'a str>,
     /// Página, empezando en 1.
@@ -71,6 +73,7 @@ impl Default for FiltroUsuarios<'_> {
         Self {
             departamento: None,
             estado: None,
+            rol: None,
             buscar: None,
             pagina: 1,
             tam: 50,
@@ -292,6 +295,7 @@ impl ServicioIdent {
             &FiltroListado {
                 departamentos: departamentos.as_deref(),
                 estado: filtro.estado.map(EstadoUsuario::como_texto),
+                rol: filtro.rol.map(str::trim).filter(|r| !r.is_empty()),
                 buscar,
                 limite: filtro.tam,
                 desplazamiento: u64::from(filtro.pagina - 1) * u64::from(filtro.tam),

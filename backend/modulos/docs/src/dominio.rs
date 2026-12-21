@@ -30,8 +30,37 @@ pub enum Estado {
 
 /// Nombre de carpeta o de documento: sin espacios sobrantes, sin barras ni caracteres de
 /// control, y sin ser `.` ni `..`, para que se pueda guardar con ese nombre en cualquier equipo.
+/// Nombres que Windows reserva para dispositivos, con o sin extensión (`CON`, `con.txt`,
+/// `LPT1.pdf`): no se pueden guardar en un equipo Windows (QA-54).
+pub fn es_nombre_reservado(nombre: &str) -> bool {
+    let base = nombre
+        .split('.')
+        .next()
+        .unwrap_or("")
+        .trim_end()
+        .to_ascii_uppercase();
+    matches!(base.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || (base.len() == 4
+            && (base.starts_with("COM") || base.starts_with("LPT"))
+            && base.as_bytes()[3].is_ascii_digit()
+            && base.as_bytes()[3] != b'0')
+}
+
+/// Si el nombre está reservado en Windows, le antepone un guion bajo (`CON.txt` → `_CON.txt`).
+/// Para los ficheros que llegan de otros módulos (adjuntos de correo de fuera, por ejemplo),
+/// que no deben perderse por su nombre (RNF-08).
+pub fn nombre_sin_reservar(nombre: &str) -> String {
+    if es_nombre_reservado(nombre) {
+        format!("_{nombre}")
+    } else {
+        nombre.to_string()
+    }
+}
+
 fn nombre(campo: &'static str, texto: &str, maximo: usize) -> Resultado<String> {
-    let t = texto.trim();
+    // Solo se recortan espacios: un tabulador o un salto de línea en los extremos se rechaza
+    // como en el resto del nombre (QA-56).
+    let t = texto.trim_matches(' ');
     if t.is_empty() {
         return Err(ErrorNucleo::validacion(campo, "no puede estar vacío"));
     }
@@ -48,6 +77,12 @@ fn nombre(campo: &'static str, texto: &str, maximo: usize) -> Resultado<String> 
         return Err(ErrorNucleo::validacion(
             campo,
             "no puede llevar barras ni caracteres de control",
+        ));
+    }
+    if es_nombre_reservado(t) {
+        return Err(ErrorNucleo::validacion(
+            campo,
+            "es un nombre reservado de Windows (CON, PRN, AUX, NUL, COM1…, LPT1…)",
         ));
     }
     Ok(t.to_string())
@@ -217,17 +252,21 @@ pub fn plazo_vencido(en_papelera_desde: DateTime<Utc>, dias: i64, ahora: DateTim
 
 #[cfg(test)]
 mod pruebas {
+    //! QA-54: se admiten los nombres reservados de Windows.
+    //! QA-56: los caracteres de control en los extremos se recortan antes de validar.
     use super::*;
     use serde_json::json;
 
     #[test]
-    fn nombres() {
+    fn rf102_valida_nombres_de_carpetas_y_documentos() {
+        // T-DOCS-A01
         assert_eq!(
             nombre_documento("  Contrato 2026.docx ").expect("válido"),
             "Contrato 2026.docx"
         );
-        for malo in ["", "   ", ".", "..", "a/b", "a\\b", "a\nb"] {
+        for malo in ["", "   ", ".", "..", "a/b", "a\\b", "a\nb", "a\0b", "a\tb"] {
             assert!(nombre_documento(malo).is_err(), "{malo:?}");
+            assert!(nombre_carpeta(malo).is_err(), "{malo:?}");
         }
         assert!(nombre_carpeta(&"x".repeat(150)).is_ok());
         assert!(nombre_carpeta(&"x".repeat(151)).is_err());
@@ -235,7 +274,49 @@ mod pruebas {
     }
 
     #[test]
-    fn tipos_de_contenido() {
+    fn rf102_los_reservados_de_otros_modulos_se_renombran() {
+        assert_eq!(nombre_sin_reservar("CON.txt"), "_CON.txt");
+        assert_eq!(nombre_sin_reservar("com1"), "_com1");
+        assert_eq!(nombre_sin_reservar("contrato.pdf"), "contrato.pdf");
+        assert_eq!(nombre_sin_reservar("COM10.txt"), "COM10.txt");
+        assert_eq!(nombre_sin_reservar("LPT0"), "LPT0");
+        assert!(nombre_documento(&nombre_sin_reservar("nul.pdf")).is_ok());
+    }
+
+    #[test]
+    fn rf102_rechaza_nombres_reservados_de_windows() {
+        // T-DOCS-A01
+        let mut admitidos = Vec::new();
+        for nombre in ["CON", "PRN", "AUX", "NUL", "COM1", "LPT1", "con.txt"] {
+            if nombre_carpeta(nombre).is_ok() || nombre_documento(nombre).is_ok() {
+                admitidos.push(nombre);
+            }
+        }
+        assert!(
+            admitidos.is_empty(),
+            "nombres reservados admitidos: {admitidos:?}"
+        );
+    }
+
+    #[test]
+    fn rf102_rechaza_controles_en_los_extremos_del_nombre() {
+        // T-DOCS-A01
+        let admitidos: Vec<_> = [
+            "\ncontrato.pdf",
+            "contrato.pdf\r\n",
+            "\tFacturas",
+            "Facturas\t",
+        ]
+        .into_iter()
+        .filter(|nombre| nombre_carpeta(nombre).is_ok() || nombre_documento(nombre).is_ok())
+        .collect();
+        assert!(admitidos.is_empty(), "controles admitidos: {admitidos:?}");
+    }
+
+    #[test]
+    fn rf02_valida_los_tipos_de_contenido() {
+        // T-DOCS-A02
+        // El límite de tamaño se aplica al recibir el cuerpo HTTP (T-DOCS-D06).
         assert_eq!(tipo_mime(None).expect("vacío"), TIPO_DESCONOCIDO);
         assert_eq!(tipo_mime(Some("  ")).expect("vacío"), TIPO_DESCONOCIDO);
         assert_eq!(
@@ -248,6 +329,14 @@ mod pruebas {
             ))
             .is_ok()
         );
+        for tipo in [
+            "application/msword",
+            "application/pdf",
+            "image/png",
+            "image/jpeg",
+        ] {
+            assert_eq!(tipo_mime(Some(tipo)).expect("tipo admitido"), tipo);
+        }
         for malo in ["texto", "a/", "/b", "a/b/c", "a b/c"] {
             assert!(tipo_mime(Some(malo)).is_err(), "{malo}");
         }
@@ -283,14 +372,22 @@ mod pruebas {
     }
 
     #[test]
-    fn plazo_de_papelera() {
+    fn pi93_la_papelera_caduca_a_la_semana() {
+        // T-DOCS-A03
         assert_eq!(dias_de_papelera(Some("7")), 7);
         assert_eq!(dias_de_papelera(Some("0")), 7);
         assert_eq!(dias_de_papelera(Some("x")), 7);
         assert_eq!(dias_de_papelera(None), 7);
         assert_eq!(dias_de_papelera(Some("10")), 10);
-        let desde = Utc::now();
-        assert!(!plazo_vencido(desde, 7, desde + Duration::days(6)));
-        assert!(plazo_vencido(desde, 7, desde + Duration::days(7)));
+        let desde = DateTime::parse_from_rfc3339("2026-01-01T10:30:00Z")
+            .expect("fecha de baja")
+            .with_timezone(&Utc);
+        let vence = DateTime::parse_from_rfc3339("2026-01-08T10:30:00Z")
+            .expect("fecha de caducidad")
+            .with_timezone(&Utc);
+        let dias = dias_de_papelera(None);
+        assert_eq!(fin_del_plazo(desde, dias), vence);
+        assert!(!plazo_vencido(desde, dias, vence - Duration::seconds(1)));
+        assert!(plazo_vencido(desde, dias, vence));
     }
 }

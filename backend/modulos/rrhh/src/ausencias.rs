@@ -361,6 +361,12 @@ impl ServicioRrhh {
                 "la petición ya está resuelta".into(),
             ));
         }
+        // Nadie aprueba ni rechaza sus propias peticiones: queda para otra persona (QA-61).
+        if fila.empleado_usuario_id == Some(actor.usuario_id) {
+            return Err(ErrorNucleo::Conflicto(
+                "no puedes resolver tus propias peticiones de ausencia".into(),
+            ));
+        }
         let nuevo = if aprobar {
             EstadoAusencia::Aprobada
         } else {
@@ -468,12 +474,17 @@ impl ServicioRrhh {
             )
             .await);
         }
-        let fila = repo::empleado_de_usuario(&mut tx, actor.usuario_id)
-            .await?
-            .filter(|f| f.estado == EstadoEmpleado::Alta.como_texto())
-            .ok_or_else(|| {
-                ErrorNucleo::NoEncontrado("ficha de empleado enlazada a tu cuenta".into())
-            })?;
+        // La ficha se bloquea, como en `registrar_ausencia`: dos peticiones a la vez del mismo
+        // empleado se comprueban una detrás de otra y no se solapan (QA-62).
+        let enlazada = repo::empleado_de_usuario(&mut tx, actor.usuario_id).await?;
+        let fila = match enlazada {
+            Some(f) => repo::empleado_por_id(&mut tx, f.id, true).await?,
+            None => None,
+        }
+        .filter(|f| f.estado == EstadoEmpleado::Alta.como_texto())
+        .ok_or_else(|| {
+            ErrorNucleo::NoEncontrado("ficha de empleado enlazada a tu cuenta".into())
+        })?;
         dominio::periodo_ausencia(desde, hasta)?;
         if desde < chrono::Utc::now().date_naive() {
             return Err(ErrorNucleo::validacion(
