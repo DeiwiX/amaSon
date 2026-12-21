@@ -78,6 +78,7 @@ Marca: **[P]** provisional, **(hay)** ya cubierto.
 | T-DOCS-G03 | RF-141 | Los mismos permisos que la API: sin acceso a la carpeta, SFTP no la lista ni deja escribir |
 | T-DOCS-G04 | RF-141 | Lo hecho por SFTP queda en la misma auditoría |
 | T-DOCS-G05 | — | Rutas con `..` o enlaces no salen de la raíz |
+| T-DOCS-G06 | RF-141, RF-150 | Las carpetas raíz sin departamento («Clientes y empresas») salen en `/` para quien tiene privilegio, se puede crear y subir dentro, y quien no lo tiene no las ve |
 
 ### H. Frontend (Juanjo, ver [frontend.md](frontend.md))
 

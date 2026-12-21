@@ -2,7 +2,9 @@
 //!
 //! El árbol es `/<DEPARTAMENTO>/<carpeta>/<subcarpeta>/…/<documento>`: el primer nivel son los
 //! códigos de los departamentos de las carpetas de primer nivel que el usuario ve por sus
-//! privilegios (RF-149); debajo, esas carpetas.
+//! privilegios (RF-149); debajo, esas carpetas. Las carpetas de primer nivel sin departamento,
+//! como «Clientes y empresas» (RF-150), salen también en el primer nivel, junto a los
+//! departamentos.
 
 /// Normaliza una ruta del cliente (absoluta o relativa a `/`) a sus partes, resolviendo `.` y
 /// `..`. `None` si la ruta no es texto UTF-8 válido.

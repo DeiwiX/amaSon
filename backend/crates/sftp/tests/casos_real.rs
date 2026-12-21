@@ -29,6 +29,9 @@ const AUTOR: &str = "prueba-docs-sftp-autor@amason.example";
 const VENTAS: &str = "prueba-docs-sftp-ventas@amason.example";
 const COMPRAS: &str = "prueba-docs-sftp-compras@amason.example";
 const CARPETA: &str = "prueba-docs-sftp-carpeta";
+const ADMIN: &str = "prueba-docs-sftp-admin@amason.example";
+/// Carpeta de primer nivel sin departamento, como «Clientes y empresas» (RF-150).
+const COMUN: &str = "prueba-docs-sftp-clientes";
 const CLAVE_INICIAL: &str = "clave-inicial-de-prueba";
 const CLAVE_NUEVA: &str = "otra-clave-bastante-larga";
 static TURNO: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
@@ -44,6 +47,9 @@ async fn limpiar(pool: &MySqlPool, ruta: &Path) {
     let patron = format!("{PREFIJO}%");
     for sql in [
         "DELETE FROM docs_documento WHERE nombre LIKE ?",
+        // Primero las subcarpetas, que la clave foránea del padre no deja borrar antes.
+        "DELETE FROM docs_carpeta WHERE carpeta_padre_id IN \
+         (SELECT id FROM (SELECT id FROM docs_carpeta WHERE nombre LIKE ?) x)",
         "DELETE FROM docs_carpeta WHERE nombre LIKE ?",
         "DELETE a FROM nucleo_auditoria a JOIN ident_usuario u ON u.id = a.usuario_id \
          WHERE u.login LIKE ?",
@@ -503,6 +509,76 @@ async fn rf141_sftp_confina_las_rutas_a_su_raiz_virtual() {
         );
         assert!(sftp.read_link(enlace.as_str()).await.is_err());
         assert_eq!(nombres(&sftp, &padre).await, [nombre]);
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn rf150_sftp_ensena_las_carpetas_raiz_sin_departamento() {
+    // T-DOCS-G06
+    probar(|e| async move {
+        let admin = e.usuario(ADMIN, "ADMIN", "ADM").await;
+        let vendedor = e.usuario(VENTAS, "VENTAS", "VENT").await;
+        e.usuario(COMPRAS, "COMPRAS", "COMP").await;
+        e.carpeta(&vendedor).await;
+        // La raíz de las zonas de clientes no tiene departamento: se crea como la crea
+        // `docs::zonas`, porque la API no deja crear carpetas raíz sin departamento.
+        let comun =
+            sqlx::query("INSERT INTO docs_carpeta (nombre, departamento_id) VALUES (?, NULL)")
+                .bind(COMUN)
+                .execute(&e.pool)
+                .await
+                .expect("carpeta sin departamento")
+                .last_insert_id();
+        e.docs
+            .asignar_privilegio(
+                &admin,
+                comun,
+                NuevoDestinatario::Usuario(vendedor.usuario_id),
+                Nivel::Escribir,
+            )
+            .await
+            .expect("privilegio de ventas en la carpeta común");
+
+        // La administración la ve en la raíz, junto a los departamentos.
+        let (_ssh_a, a) = e.entrar(ADMIN).await;
+        let raiz = nombres(&a, "/").await;
+        assert!(raiz.contains(&"VENT".to_string()), "{raiz:?}");
+        assert!(raiz.contains(&COMUN.to_string()), "{raiz:?}");
+
+        // Ventas, con privilegio, la ve, crea dentro una subcarpeta y sube un documento.
+        let (_ssh_v, v) = e.entrar(VENTAS).await;
+        let mut raiz = nombres(&v, "/").await;
+        raiz.sort();
+        assert_eq!(raiz, ["VENT", COMUN]);
+        let sub = format!("/{COMUN}/{PREFIJO}cliente");
+        v.create_dir(sub.as_str()).await.expect("subcarpeta");
+        let fichero = format!("{sub}/{PREFIJO}factura.txt");
+        v.write(fichero.as_str(), b"factura escaneada")
+            .await
+            .expect("subida");
+        assert_eq!(
+            v.read(fichero.as_str()).await.expect("descarga"),
+            b"factura escaneada"
+        );
+        assert_eq!(
+            nombres(&v, &format!("/{COMUN}")).await,
+            [format!("{PREFIJO}cliente")]
+        );
+        // La aplicación ve lo mismo que el SFTP.
+        let hijas = e
+            .docs
+            .listar_carpetas(&vendedor, Some(comun))
+            .await
+            .expect("subcarpetas desde la aplicación");
+        assert_eq!(hijas.len(), 1);
+        assert_eq!(hijas[0].nombre, format!("{PREFIJO}cliente"));
+
+        // Compras, sin privilegio, ni la ve ni puede entrar.
+        let (_ssh_c, c) = e.entrar(COMPRAS).await;
+        assert!(!nombres(&c, "/").await.contains(&COMUN.to_string()));
+        assert!(c.read_dir(format!("/{COMUN}")).await.is_err());
+        assert!(c.read(fichero.as_str()).await.is_err());
     })
     .await;
 }
