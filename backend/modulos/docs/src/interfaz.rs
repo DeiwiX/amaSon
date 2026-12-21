@@ -280,3 +280,41 @@ pub async fn contenido_documento(
         contenido,
     ))
 }
+
+/// Guarda una factura en la carpeta «Facturas» de la zona del cliente, creándola si hace falta
+/// (RF-150; petición del Product Owner del 21 dic 2026). Si ya hay un documento activo con ese
+/// nombre, no guarda otra copia y devuelve el que había. El documento no tiene titular (lo guarda
+/// la aplicación), así que el cliente lo ve y lo descarga, pero no lo cambia ni lo borra.
+/// `usuario` es quien provoca la creación de la carpeta. No comprueba permisos.
+pub async fn archivar_en_zona_de_cliente(
+    conexion: &mut MySqlConnection,
+    almacen: &Almacen,
+    usuario: u64,
+    cliente: &crate::zonas::ClienteDeZona<'_>,
+    fichero: &FicheroAjeno<'_>,
+) -> Resultado<u64> {
+    let carpeta_id = crate::zonas::asegurar_carpeta_de_facturas(conexion, usuario, cliente).await?;
+    let nombre = dominio::nombre_documento(&dominio::nombre_sin_reservar(fichero.nombre.trim()))?;
+    if let Some(d) = repo::documento_activo_por_nombre(conexion, carpeta_id, &nombre).await? {
+        return Ok(d.id);
+    }
+    guardar_en(conexion, almacen, fichero, Some(carpeta_id)).await
+}
+
+/// Crea, si falta, la carpeta «Facturas» de la zona del cliente y devuelve su identificador,
+/// aunque todavía no haya ninguna factura que guardar (un cliente que paga a periodo vencido).
+pub async fn carpeta_de_facturas_de_cliente(
+    conexion: &mut MySqlConnection,
+    usuario: u64,
+    cliente: &crate::zonas::ClienteDeZona<'_>,
+) -> Resultado<u64> {
+    crate::zonas::asegurar_carpeta_de_facturas(conexion, usuario, cliente).await
+}
+
+/// Nombres de los documentos que ya hay en la carpeta de facturas del cliente.
+pub async fn nombres_en_facturas_de_cliente(
+    conexion: &mut MySqlConnection,
+    cliente_id: u64,
+) -> Resultado<std::collections::HashSet<String>> {
+    crate::zonas::nombres_en_facturas(conexion, cliente_id).await
+}

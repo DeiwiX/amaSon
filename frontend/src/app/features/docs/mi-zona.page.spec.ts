@@ -6,6 +6,7 @@ import { AuthService } from '../../core/auth/auth.service';
 import { MockBackend } from '../../core/mock/mock-backend';
 import { MOCK_PASSWORD } from '../../core/mock/mock-data';
 import { MOCK_SETUP } from '../../core/mock/mock-setup';
+import { MarketplaceApi } from '../marketplace/marketplace.api';
 import { DocsApi } from './docs.api';
 import { MiZonaPage } from './mi-zona.page';
 
@@ -60,6 +61,27 @@ describe('MiZonaPage (QA)', () => {
     (visor.querySelector('button[aria-label="Cerrar"]') as HTMLButtonElement).click();
     await estable(fixture);
     expect(el.querySelector('app-docs-visor')).toBeNull();
+  });
+
+  it('al comprar aparece la carpeta «Facturas» con la factura, que se ve y se descarga pero no se cambia (RF-150)', async () => {
+    await firstValueFrom(TestBed.inject(AuthService).login({ email: 'cliente@ejemplo.test', password: MOCK_PASSWORD }));
+    const fixture = TestBed.createComponent(MiZonaPage);
+    await estable(fixture);
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).toContain('Cuando hagas tu primera compra');
+
+    const compra = await firstValueFrom(TestBed.inject(MarketplaceApi).comprar({ lineas: [{ articulo_id: '1', cantidad: 1 }], direccion_entrega_id: null }));
+    (fixture.componentInstance as unknown as { cargar(): void }).cargar();
+    await estable(fixture);
+    const facturas = el.querySelector('section[aria-label="Tus facturas"]') as HTMLElement;
+    const nombres = [...facturas.querySelectorAll('.nombre')].map((n) => n.textContent);
+    expect(nombres).toEqual([`factura-${compra.factura_codigo ?? compra.pedido_codigo}.pdf`]);
+    // Solo ver y descargar.
+    expect(facturas.querySelectorAll('.botones .icon-btn').length).toBe(2);
+    // No sale con lo que ha subido él, y no se puede borrar.
+    expect(el.textContent).toContain('Todavía no has subido nada');
+    const id = (await firstValueFrom(TestBed.inject(DocsApi).miZona())).facturas[0].id;
+    await expect(firstValueFrom(TestBed.inject(DocsApi).borrarDeMiZona(id))).rejects.toBeTruthy();
   });
 
   it('el personal de amaSón no tiene «Mis documentos»: no tiene ficha de cliente', async () => {

@@ -187,6 +187,15 @@ impl Entorno {
     pub async fn limpiar_facturacion(&self) {
         let externo = format!("{}%@externo.example", self.prefijo);
         for sql in [
+            // Facturas guardadas en «Mis documentos» y las carpetas de la zona del cliente
+            // (RF-150); las versiones se borran en cascada.
+            "DELETE d FROM docs_documento d JOIN docs_carpeta c ON c.id = d.carpeta_id \
+             WHERE c.zona IN ('facturas', 'publica', 'privada') \
+             AND c.cliente_id IN (SELECT id FROM terceros_cliente WHERE email LIKE ?)",
+            "DELETE FROM docs_carpeta WHERE zona IN ('facturas', 'publica', 'privada') \
+             AND cliente_id IN (SELECT id FROM terceros_cliente WHERE email LIKE ?)",
+            "DELETE FROM docs_carpeta WHERE zona = 'cliente' \
+             AND cliente_id IN (SELECT id FROM terceros_cliente WHERE email LIKE ?)",
             // Primero los reembolsos: apuntan al cobro original.
             "DELETE FROM facturacion_pago WHERE pago_original_id IS NOT NULL \
              AND cliente_id IN (SELECT id FROM terceros_cliente WHERE email LIKE ?)",

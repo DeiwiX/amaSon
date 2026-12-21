@@ -38,7 +38,7 @@ export interface Carpeta {
   creado_en: string;
 }
 
-export type ZonaCarpeta = 'clientes' | 'cliente' | 'privada' | 'publica';
+export type ZonaCarpeta = 'clientes' | 'cliente' | 'privada' | 'publica' | 'facturas';
 
 /** Carpeta de la parte pública a la que el cliente puede subir (RF-150). */
 export interface CarpetaDeZona {
@@ -62,6 +62,15 @@ export interface ArchivoDeZona {
   cambiable_hasta: string;
 }
 
+/** Factura del cliente en su carpeta «Facturas» (RF-150, 21 dic 2026): solo se ve y se descarga. */
+export interface FacturaDeZona {
+  id: string;
+  nombre: string;
+  tipo_mime: string;
+  tamano_bytes: number;
+  creado_en: string;
+}
+
 /** GET /docs/mi-zona: lo que el cliente ve de su zona. */
 export interface MiZona {
   publica_id: string;
@@ -69,6 +78,10 @@ export interface MiZona {
   /** Solo lo que ha subido él, del más reciente al más antiguo. */
   archivos: ArchivoDeZona[];
   minutos_para_cambiar: number;
+  /** Su carpeta «Facturas», que se crea con su primera compra. */
+  facturas_id?: string | null;
+  /** Sus facturas, de la más reciente a la más antigua. */
+  facturas: FacturaDeZona[];
 }
 
 /** POST /docs/clientes/{id}/zona: carpetas de la zona de un cliente. */

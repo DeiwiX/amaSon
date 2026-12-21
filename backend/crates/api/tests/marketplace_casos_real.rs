@@ -781,6 +781,113 @@ async fn rnf08_una_compra_fallida_no_deja_pedido_orden_ni_factura() {
     .await;
 }
 
+// T-MKT-C05. La factura de la compra queda en «Mis documentos» del cliente, en su carpeta
+// «Facturas», que se crea con la primera compra; la descarga, pero no la cambia ni la borra
+// (RF-150; petición del Product Owner del 21 dic 2026).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn rf150_la_factura_de_la_compra_queda_en_mis_documentos() {
+    probar(async |e| {
+        const MI_ZONA: &str = "/api/v1/docs/mi-zona";
+        let s = montar(e).await;
+        // Antes de comprar no tiene carpeta de facturas.
+        let r = e.pedir(Method::GET, MI_ZONA, Some(&s.ana), None).await;
+        estado(&r, StatusCode::OK);
+        assert!(r.cuerpo.get("facturas_id").is_none(), "{}", r.cuerpo);
+        assert_eq!(r.cuerpo["facturas"], json!([]));
+
+        let r = comprar(e, &s.ana, json!([{ "articulo_id": s.taza, "cantidad": 1 }])).await;
+        estado(&r, StatusCode::CREATED);
+        let factura = r.cuerpo["factura_codigo"]
+            .as_str()
+            .expect("factura")
+            .to_string();
+        let r = comprar(
+            e,
+            &s.ana,
+            json!([{ "articulo_id": s.lampara, "cantidad": 1 }]),
+        )
+        .await;
+        estado(&r, StatusCode::CREATED);
+
+        let r = e.pedir(Method::GET, MI_ZONA, Some(&s.ana), None).await;
+        estado(&r, StatusCode::OK);
+        assert!(r.cuerpo["facturas_id"].is_string(), "{}", r.cuerpo);
+        let facturas = r.cuerpo["facturas"].as_array().expect("facturas");
+        assert_eq!(
+            facturas.len(),
+            2,
+            "una por compra, sin duplicados: {}",
+            r.cuerpo
+        );
+        // No son archivos suyos: no salen con lo que ha subido él.
+        assert_eq!(r.cuerpo["archivos"], json!([]));
+        let nombre = format!("factura-{factura}.pdf");
+        let id = facturas
+            .iter()
+            .find(|f| f["nombre"] == nombre.as_str())
+            .and_then(|f| f["id"].as_str())
+            .expect("la factura de la primera compra")
+            .to_string();
+
+        // Una sola carpeta «Facturas» aunque compre dos veces y vuelva a entrar.
+        let carpetas: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM docs_carpeta c JOIN terceros_cliente t ON t.id = c.cliente_id \
+             WHERE c.zona = 'facturas' AND t.usuario_id = ?",
+        )
+        .bind(s.usuario_ana)
+        .fetch_one(&e.pool)
+        .await
+        .expect("carpetas");
+        assert_eq!(carpetas, 1);
+
+        let ruta = format!("{MI_ZONA}/archivos/{id}/contenido");
+        let r = e.pedir(Method::GET, &ruta, Some(&s.ana), None).await;
+        estado(&r, StatusCode::OK);
+        assert!(
+            r.cuerpo.as_str().is_some_and(|t| t.starts_with("%PDF")),
+            "debe ser un PDF"
+        );
+        let r = e
+            .pedir(
+                Method::DELETE,
+                &format!("{MI_ZONA}/archivos/{id}"),
+                Some(&s.ana),
+                None,
+            )
+            .await;
+        estado(&r, StatusCode::CONFLICT);
+        let r = e
+            .pedir(
+                Method::PATCH,
+                &format!("{MI_ZONA}/archivos/{id}"),
+                Some(&s.ana),
+                Some(json!({ "nombre": "otra.pdf" })),
+            )
+            .await;
+        estado(&r, StatusCode::CONFLICT);
+
+        // Una factura que falte (emitida fuera de la compra, como la de periodo vencido) se
+        // recoge al abrir «Mis documentos». Aquí se simula quitando la que ya estaba.
+        sqlx::query(
+            "UPDATE docs_documento SET estado = 'papelera', en_papelera_desde = NOW() WHERE id = ?",
+        )
+        .bind(&id)
+        .execute(&e.pool)
+        .await
+        .expect("quitar la factura");
+        let r = e.pedir(Method::GET, MI_ZONA, Some(&s.ana), None).await;
+        estado(&r, StatusCode::OK);
+        let facturas = r.cuerpo["facturas"].as_array().expect("facturas");
+        assert_eq!(facturas.len(), 2, "{}", r.cuerpo);
+        assert!(
+            facturas
+                .iter()
+                .any(|f| f["nombre"] == nombre.as_str() && f["id"] != id.as_str())
+        );
+    })
+    .await;
+}
+
 // T-MKT-C04 (ADR-0018) [PROVISIONAL · PI-122].
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn adr0018_el_aviso_de_logistica_exige_firma_y_no_se_repite() {

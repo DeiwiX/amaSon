@@ -18,7 +18,7 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use docs::zonas::{ArchivoDeZona, ClienteDeZona, MiZona, Zona};
+use docs::zonas::{ArchivoDeZona, ClienteDeZona, FacturaDeZona, MiZona, Zona};
 use ident::permisos::Sujeto;
 use nucleo::ErrorNucleo;
 use serde::{Deserialize, Serialize};
@@ -119,6 +119,30 @@ impl From<ArchivoDeZona> for ArchivoDeZonaApi {
     }
 }
 
+/// Factura del cliente en su carpeta «Facturas»: solo se consulta y se descarga.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct FacturaDeZonaApi {
+    pub id: String,
+    #[schema(example = "factura-A2026-000007.pdf")]
+    pub nombre: String,
+    pub tipo_mime: String,
+    pub tamano_bytes: u64,
+    /// Cuándo se guardó.
+    pub creado_en: String,
+}
+
+impl From<FacturaDeZona> for FacturaDeZonaApi {
+    fn from(f: FacturaDeZona) -> Self {
+        Self {
+            id: f.id.to_string(),
+            nombre: f.nombre,
+            tipo_mime: f.tipo_mime,
+            tamano_bytes: f.tamano_bytes,
+            creado_en: fecha(f.creado_en),
+        }
+    }
+}
+
 /// Lo que el cliente ve de su zona (RF-150).
 #[derive(Debug, Serialize, ToSchema)]
 pub struct MiZonaApi {
@@ -131,6 +155,12 @@ pub struct MiZonaApi {
     /// Minutos que tiene para cambiar o borrar lo que sube (RN-28).
     #[schema(example = 30)]
     pub minutos_para_cambiar: i64,
+    /// Su carpeta «Facturas», que se crea con su primera compra; sin ella, aún no ha comprado.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub facturas_id: Option<String>,
+    /// Sus facturas, de la más reciente a la más antigua. Se descargan con la misma ruta que
+    /// sus archivos, pero no se cambian ni se borran.
+    pub facturas: Vec<FacturaDeZonaApi>,
 }
 
 impl From<MiZona> for MiZonaApi {
@@ -148,6 +178,8 @@ impl From<MiZona> for MiZonaApi {
                 .collect(),
             archivos: z.archivos.into_iter().map(Into::into).collect(),
             minutos_para_cambiar: z.minutos_para_cambiar,
+            facturas_id: z.facturas_id.map(|i| i.to_string()),
+            facturas: z.facturas.into_iter().map(Into::into).collect(),
         }
     }
 }
@@ -200,8 +232,9 @@ pub struct VersionZona {
 // Rutas del cliente
 // ---------------------------------------------------------------------------------------------
 
-/// Lo que el cliente ve de su zona: la parte pública, sus subcarpetas y lo que ha subido él
-/// (RF-150; permiso `docs.mi_zona_usar`). La zona se crea la primera vez.
+/// Lo que el cliente ve de su zona: la parte pública, sus subcarpetas, lo que ha subido él y sus
+/// facturas (RF-150; permiso `docs.mi_zona_usar`). La zona se crea la primera vez. Si
+/// facturación está activa, antes se guardan en su carpeta «Facturas» las que falten.
 #[utoipa::path(
     get,
     path = "/api/v1/docs/mi-zona",
@@ -221,8 +254,34 @@ pub async fn consultar_mi_zona(
     actual.exigir_contrasena_cambiada()?;
     let actor = &actual.sesion.sujeto;
     let cliente = cliente_del_actor(&estado, actor).await?;
+    if estado.modulo_activo("facturacion") {
+        recoger_facturas(&estado, cliente.id, actor.usuario_id).await;
+    }
     let zona = servicio(&estado).mi_zona(actor, &de_zona(&cliente)).await?;
     Ok(Json(zona.into()))
+}
+
+/// Guarda en la carpeta «Facturas» del cliente las facturas emitidas que aún no estén, como las
+/// de periodo vencido o las emitidas a mano (petición del 21 dic 2026). Si falla, el cliente ve
+/// igualmente su zona y se vuelve a intentar la próxima vez: no se pierde nada (RNF-08).
+async fn recoger_facturas(estado: &EstadoApp, cliente_id: u64, usuario: u64) {
+    let resultado: Result<usize, ErrorNucleo> = async {
+        let mut tx = estado.pool.begin().await?;
+        let n = facturacion::interfaz::archivar_facturas_en_zona_del_cliente(
+            &mut tx,
+            &crate::docs::almacen(),
+            cliente_id,
+            usuario,
+            false,
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(n)
+    }
+    .await;
+    if let Err(e) = resultado {
+        tracing::warn!(cliente_id, error = %e, "no se pudieron guardar las facturas en su zona");
+    }
 }
 
 /// Sube un archivo del cliente a la parte pública de su zona (RF-150; permiso
@@ -276,7 +335,8 @@ pub async fn subir_a_mi_zona(
     }
 }
 
-/// Descarga un archivo que el cliente subió a su zona (permiso `docs.mi_zona_usar`).
+/// Descarga un archivo que el cliente subió a su zona, o una de sus facturas (permiso
+/// `docs.mi_zona_usar`).
 #[utoipa::path(
     get,
     path = "/api/v1/docs/mi-zona/archivos/{id}/contenido",
@@ -329,7 +389,7 @@ pub async fn descargar_de_mi_zona(
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 404, description = "No existe o no lo subió él", body = crate::error::Problema),
-        (status = 409, description = "Ha pasado el plazo de RN-28 o el nombre está en uso", body = crate::error::Problema),
+        (status = 409, description = "Ha pasado el plazo de RN-28, es una factura o el nombre está en uso", body = crate::error::Problema),
         (status = 422, description = "Nombre no válido", body = crate::error::Problema)
     )
 )]
@@ -363,7 +423,7 @@ pub async fn renombrar_en_mi_zona(
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 404, description = "No existe o no lo subió él", body = crate::error::Problema),
-        (status = 409, description = "Ha pasado el plazo de RN-28", body = crate::error::Problema),
+        (status = 409, description = "Ha pasado el plazo de RN-28 o es una factura", body = crate::error::Problema),
         (status = 413, description = "Fichero demasiado grande", body = crate::error::Problema)
     )
 )]
@@ -406,7 +466,7 @@ pub async fn sustituir_en_mi_zona(
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 404, description = "No existe o no lo subió él", body = crate::error::Problema),
-        (status = 409, description = "Ha pasado el plazo de RN-28", body = crate::error::Problema)
+        (status = 409, description = "Ha pasado el plazo de RN-28 o es una factura", body = crate::error::Problema)
     )
 )]
 pub async fn borrar_de_mi_zona(
