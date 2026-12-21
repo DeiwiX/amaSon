@@ -9,8 +9,9 @@
 //!
 //! Sin sesión ni permisos, igual que el seguimiento público de `envios` (PI-71); lo protege el
 //! límite de peticiones por IP de esa ruta. La posición es la última guardada de la ruta (la del
-//! simulador o la que manda el repartidor, PI-35); si la ruta acaba de salir y aún no hay
-//! ninguna, la del centro logístico, de donde salen todas (PI-34). El mapa deja de verse cuando
+//! simulador o la que manda el repartidor, PI-35) o, si el repartidor ha atendido una parada
+//! después, la de esa parada; si la ruta acaba de salir y aún no hay ninguna, la del centro
+//! logístico, de donde salen todas (PI-34). El mapa deja de verse cuando
 //! la parada deja de estar pendiente (PI-109: al confirmar la entrega).
 
 use chrono::{DateTime, Utc};
@@ -101,8 +102,18 @@ impl ServicioReparto {
         let Some(ruta) = repo::ruta_por_id(&mut conexion, suya.ruta_id, false).await? else {
             return Ok(None);
         };
-        let antes: Vec<_> = repo::paradas_de_ruta(&mut conexion, ruta.id)
-            .await?
+        let paradas = repo::paradas_de_ruta(&mut conexion, ruta.id).await?;
+        // Última parada ya atendida: dónde estuvo la furgoneta por última vez si nadie ha mandado
+        // su posición (el simulador apagado y sin GPS en la aplicación del repartidor).
+        let ultima_atendida = paradas
+            .iter()
+            .filter(|p| p.estado == "completada" || p.estado == "fallida")
+            .filter_map(|p| match (p.hora_real, p.latitud, p.longitud) {
+                (Some(h), Some(la), Some(lo)) => Some((h, Punto::new(la, lo))),
+                _ => None,
+            })
+            .max_by_key(|(h, _)| *h);
+        let antes: Vec<_> = paradas
             .into_iter()
             .filter(|p| p.estado == "pendiente" && p.orden < suya.orden)
             .collect();
@@ -120,9 +131,16 @@ impl ServicioReparto {
         if !directo.visible {
             return Ok(Some(directo));
         }
-        let (momento, punto) = match repo::ultima_posicion_de_ruta(&mut conexion, ruta.id).await? {
-            Some((momento, la, lo)) => (Some(momento), Punto::new(la, lo)),
-            None => (None, centro_logistico(&mut conexion).await?.1),
+        let guardada = repo::ultima_posicion_de_ruta(&mut conexion, ruta.id).await?;
+        let (momento, punto) = match (guardada, ultima_atendida) {
+            // Si la última parada se atendió después de la última posición guardada, la
+            // furgoneta está allí (o más adelante).
+            (Some((momento, _, _)), Some((atendida, punto))) if atendida > momento => {
+                (Some(atendida), punto)
+            }
+            (Some((momento, la, lo)), _) => (Some(momento), Punto::new(la, lo)),
+            (None, Some((atendida, punto))) => (Some(atendida), punto),
+            (None, None) => (None, centro_logistico(&mut conexion).await?.1),
         };
         let destino = match (suya.latitud, suya.longitud) {
             (Some(la), Some(lo)) => Some(Punto::new(la, lo)),

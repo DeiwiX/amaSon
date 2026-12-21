@@ -30,7 +30,10 @@ que se construya ahora tiene que servir entonces.
    (`simulador.activo`, con `ident.parametros_gestionar`). Solo toca órdenes creadas después de
    `simulador.desde`, que se fija al encenderlo por primera vez, así que los datos de la demo no
    cambian. Si una ruta la ha iniciado un repartidor desde la app, el simulador no registra sus
-   resultados.
+   resultados. *(21 dic 2026)* Tampoco los de las rutas que planifica una persona en «Rutas»; en
+   esas rutas solo simula la posición de la furgoneta (no hay GPS real, RF-40, RF-48), que espera
+   en cada parada a que el repartidor registre el intento, para que el seguimiento del cliente
+   tenga mapa (RF-135).
 3. **Un solo reloj con multiplicador.** Todo usa la hora real; `simulador.velocidad` (1, 10, 60…)
    divide las esperas y acelera el movimiento. Nunca se guardan fechas futuras. Con x≠1 las horas
    guardadas no coinciden con las horas fijas de los parámetros (planificación a las 8:00, salida a
