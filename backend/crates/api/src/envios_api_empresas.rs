@@ -309,7 +309,12 @@ pub async fn listar_envios_externo(
     Consulta(c): Consulta<ConsultaMisEnvios>,
 ) -> Result<Json<PaginaEnviosDirectos>, ErrorApi> {
     let pagina = servicio(&estado)
-        .mis_envios_directos(&e.sujeto, c.pagina.unwrap_or(1), c.tam.unwrap_or(50), c.orden.as_deref())
+        .mis_envios_directos(
+            &e.sujeto,
+            c.pagina.unwrap_or(1),
+            c.tam.unwrap_or(50),
+            c.orden.as_deref(),
+        )
         .await?;
     Ok(Json(PaginaEnviosDirectos {
         datos: pagina.datos.into_iter().map(Into::into).collect(),

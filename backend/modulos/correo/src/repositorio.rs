@@ -7,8 +7,8 @@
 //!   vista `correo_v_colaborador`, que el modelo de datos define en este módulo.
 
 use chrono::{DateTime, Utc};
-use nucleo::{ErrorNucleo, Resultado};
 use nucleo::orden::{CampoOrden, Orden};
+use nucleo::{ErrorNucleo, Resultado};
 use sqlx::{MySqlConnection, QueryBuilder};
 
 pub(crate) const ORDEN_MENSAJES: &[CampoOrden] = &[

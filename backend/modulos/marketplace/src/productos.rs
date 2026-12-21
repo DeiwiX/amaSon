@@ -583,7 +583,8 @@ impl ServicioMarketplace {
                 total: 0,
             });
         };
-        self.pagina(&mut conexion, Some(cliente.id), filtro, &orden).await
+        self.pagina(&mut conexion, Some(cliente.id), filtro, &orden)
+            .await
     }
 
     async fn pagina(

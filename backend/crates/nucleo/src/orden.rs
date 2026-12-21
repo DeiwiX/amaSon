@@ -77,7 +77,11 @@ impl Orden {
             for (campo, descendente) in self.campos() {
                 let resultado = comparar(campo, a, b);
                 if resultado != Ordering::Equal {
-                    return if descendente { resultado.reverse() } else { resultado };
+                    return if descendente {
+                        resultado.reverse()
+                    } else {
+                        resultado
+                    };
                 }
             }
             Ordering::Equal
@@ -119,7 +123,7 @@ mod pruebas {
     #[test]
     fn vacio_usa_el_orden_habitual() {
         for texto in [None, Some(""), Some(" \t ")] {
-            let orden = Orden::analizar(texto, CAMPOS).unwrap();
+            let orden = Orden::analizar(texto, CAMPOS).expect("orden vacío válido");
             assert_eq!(orden.sql("a.id"), "a.id");
             assert_eq!(orden.campos().count(), 0);
         }
@@ -127,9 +131,10 @@ mod pruebas {
 
     #[test]
     fn uno_o_varios_campos_con_desempate() {
-        let orden = Orden::analizar(Some("precio"), CAMPOS).unwrap();
+        let orden = Orden::analizar(Some("precio"), CAMPOS).expect("campo permitido");
         assert_eq!(orden.sql("a.id"), "a.precio_cent ASC, a.id");
-        let orden = Orden::analizar(Some(" codigo, -nombre , precio "), CAMPOS).unwrap();
+        let orden = Orden::analizar(Some(" codigo, -nombre , precio "), CAMPOS)
+            .expect("campos permitidos con espacios");
         assert_eq!(
             orden.sql("a.id"),
             "a.codigo ASC, a.nombre DESC, a.precio_cent ASC, a.id"
@@ -143,7 +148,7 @@ mod pruebas {
 
     #[test]
     fn conserva_el_orden_previo_de_las_filas_empatadas() {
-        let orden = Orden::analizar(Some("-precio,nombre"), CAMPOS).unwrap();
+        let orden = Orden::analizar(Some("-precio,nombre"), CAMPOS).expect("orden válido");
         let mut filas = [(1, 10, "a"), (2, 20, "b"), (3, 10, "a"), (4, 20, "a")];
         orden.ordenar(&mut filas, |campo, a, b| match campo {
             "precio" => a.1.cmp(&b.1),
@@ -162,7 +167,7 @@ mod pruebas {
             "-",
             "codigo,nombre,precio,estado,fecha,tipo",
         ] {
-            let error = Orden::analizar(Some(texto), CAMPOS).unwrap_err();
+            let error = Orden::analizar(Some(texto), CAMPOS).expect_err("orden inválido");
             let ErrorNucleo::Validacion { campo, mensaje } = error else {
                 panic!("Se esperaba un error de validación");
             };

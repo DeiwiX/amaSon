@@ -29,7 +29,10 @@ fn el_contrato_publica_el_orden_de_los_listados() {
     for (ruta, metodos) in versionado["paths"].as_object().expect("rutas versionadas") {
         if incluido(ruta) && parametro(&metodos["get"], "tam") {
             let operacion = &generado["paths"][ruta.as_str()]["get"];
-            assert!(parametro(operacion, "tam"), "{ruta} ha perdido la paginación");
+            assert!(
+                parametro(operacion, "tam"),
+                "{ruta} ha perdido la paginación"
+            );
             assert!(parametro(operacion, "orden"), "{ruta} no declara orden");
         }
     }

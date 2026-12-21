@@ -192,7 +192,9 @@ async fn roles_catalogos_y_concesiones() {
         &servicio.listar_permisos(&vendedor, None, pag, None).await
     ));
     assert!(prohibido(
-        &servicio.listar_concesiones(&vendedor, "ADMIN", pag, None).await
+        &servicio
+            .listar_concesiones(&vendedor, "ADMIN", pag, None)
+            .await
     ));
     let departamentos = servicio
         .listar_departamentos(&jefe, pag, None)
@@ -201,7 +203,12 @@ async fn roles_catalogos_y_concesiones() {
     assert_eq!(departamentos.total, 6);
     assert_eq!(departamentos.datos[0].codigo, "ADM");
     let permisos = servicio
-        .listar_permisos(&admin, Some("ident"), Paginacion { pagina: 2, tam: 5 }, None)
+        .listar_permisos(
+            &admin,
+            Some("ident"),
+            Paginacion { pagina: 2, tam: 5 },
+            None,
+        )
         .await
         .expect("permisos");
     assert_eq!((permisos.total, permisos.datos.len()), (13, 5));
