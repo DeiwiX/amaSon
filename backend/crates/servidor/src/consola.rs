@@ -325,4 +325,161 @@ mod pruebas {
         assert!(todo.contains("Base de datos: no responde"), "{todo}");
         assert!(todo.ends_with("Hasta luego.\r\n"), "{todo}");
     }
+
+    // --- Casos del plan de pruebas (bloque de David, `pruebas/modulos/nucleo-servidor.md`).
+
+    /// Pool perezoso hacia un puerto sin servidor.
+    fn pool_sin_bd() -> PoolBd {
+        nucleo::bd::crear_pool(&ConfigBd {
+            url: "mysql://usuaria:secreta@127.0.0.1:9/nada".into(),
+            max_conexiones: 1,
+            segundos_espera: 1,
+        })
+        .expect("pool perezoso")
+    }
+
+    async fn consola(pool: PoolBd) -> std::net::SocketAddr {
+        let oyente = TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("puerto libre");
+        let dir = oyente.local_addr().expect("dirección");
+        tokio::spawn(atender(oyente, Arc::new(info()), pool));
+        dir
+    }
+
+    /// Lee hasta que aparece `fin` o pasan 5 s.
+    async fn leer_hasta(c: &mut TcpStream, fin: &str) -> String {
+        let mut todo = Vec::new();
+        let mut bufer = [0u8; 1024];
+        let limite = tokio::time::Instant::now() + Duration::from_secs(5);
+        while !String::from_utf8_lossy(&todo).contains(fin) {
+            match tokio::time::timeout_at(limite, c.read(&mut bufer)).await {
+                Ok(Ok(0)) | Err(_) => break,
+                Ok(Ok(n)) => todo.extend_from_slice(&bufer[..n]),
+                Ok(Err(e)) => panic!("lectura: {e}"),
+            }
+        }
+        String::from_utf8_lossy(&todo).into_owned()
+    }
+
+    async fn conversar(dir: std::net::SocketAddr, entrada: &[u8]) -> String {
+        let mut c = TcpStream::connect(dir).await.expect("conexión");
+        c.write_all(entrada).await.expect("escritura");
+        let mut todo = String::new();
+        tokio::time::timeout(Duration::from_secs(10), c.read_to_string(&mut todo))
+            .await
+            .expect("a tiempo")
+            .expect("lectura");
+        todo
+    }
+
+    #[tokio::test]
+    async fn d03_ayuda_modulos_y_estado_responden() {
+        // T-NUC-D03
+        let dir = consola(pool_sin_bd()).await;
+        let todo = conversar(dir, b"ayuda\r\nMODULOS\r\n?\r\n\r\nsalir\r\n").await;
+        for orden in ["ayuda", "estado", "modulos", "bd", "salir"] {
+            assert!(
+                todo.contains(&format!("\n{orden} ")),
+                "falta «{orden}»: {todo}"
+            );
+        }
+        assert!(todo.contains("ident, docs\r\n"), "{todo}");
+        assert_eq!(todo.matches("amason> ").count(), 5, "{todo}");
+        let estado = responder(&Orden::Estado, &info());
+        assert!(
+            estado.contains("En marcha desde hace 0 d 00:00:0"),
+            "{estado}"
+        );
+    }
+
+    #[test]
+    fn d03_tiempo_en_marcha_legible() {
+        assert_eq!(duracion_legible(Duration::from_secs(0)), "0 d 00:00:00");
+        assert_eq!(
+            duracion_legible(Duration::from_secs(86_400 + 3_600 + 61)),
+            "1 d 01:01:01"
+        );
+    }
+
+    #[tokio::test]
+    async fn d03_bd_responde_con_la_base_de_datos_real() {
+        // T-NUC-D03 con MariaDB de verdad (solo si existe `AMASON_BD_URL_PRUEBAS`).
+        let Ok(url) = std::env::var("AMASON_BD_URL_PRUEBAS") else {
+            return;
+        };
+        let pool = nucleo::bd::crear_pool(&ConfigBd {
+            url,
+            max_conexiones: 1,
+            segundos_espera: 5,
+        })
+        .expect("pool");
+        let dir = consola(pool).await;
+        let todo = conversar(dir, b"bd\r\nsalir\r\n").await;
+        assert!(todo.contains("Base de datos: responde."), "{todo}");
+    }
+
+    #[tokio::test]
+    async fn d04_ninguna_orden_muestra_secretos_ni_ejecuta_nada() {
+        // T-NUC-D04: órdenes que parecen peligrosas son «desconocidas», el eco se corta a 40
+        // caracteres y el fallo de la BD no enseña la URL ni el usuario.
+        let dir = consola(pool_sin_bd()).await;
+        let largo = format!("drop table ident_usuario; {}", "x".repeat(100));
+        let entrada = format!("{largo}\r\nset modulos=\r\nshutdown\r\nbd\r\nmodulos\r\nsalir\r\n");
+        let todo = conversar(dir, entrada.as_bytes()).await;
+        assert_eq!(todo.matches("No conozco «").count(), 3, "{todo}");
+        assert!(!todo.contains(&largo), "el eco debe ir recortado: {todo}");
+        assert!(todo.contains("Base de datos: no responde"), "{todo}");
+        for secreto in ["secreta", "usuaria", "mysql://", "127.0.0.1:9"] {
+            assert!(!todo.contains(secreto), "muestra «{secreto}»: {todo}");
+        }
+        assert!(
+            todo.contains("ident, docs\r\n"),
+            "los módulos siguen igual: {todo}"
+        );
+    }
+
+    #[tokio::test]
+    async fn d05_limite_de_conexiones() {
+        // T-NUC-D05: la quinta conexión se rechaza; al cerrar una, entra otra.
+        let dir = consola(pool_sin_bd()).await;
+        let mut abiertas = Vec::new();
+        for _ in 0..MAX_CONEXIONES {
+            let mut c = TcpStream::connect(dir).await.expect("conexión");
+            let saludo = leer_hasta(&mut c, "amason> ").await;
+            assert!(saludo.contains("solo lectura"), "{saludo}");
+            abiertas.push(c);
+        }
+        let mut sobrante = TcpStream::connect(dir).await.expect("conexión");
+        let mut texto = String::new();
+        tokio::time::timeout(Duration::from_secs(5), sobrante.read_to_string(&mut texto))
+            .await
+            .expect("a tiempo")
+            .expect("lectura");
+        assert_eq!(texto, "Demasiadas conexiones; prueba luego.\r\n");
+
+        let mut primera = abiertas.remove(0);
+        primera.write_all(b"salir\r\n").await.expect("salir");
+        leer_hasta(&mut primera, "Hasta luego.").await;
+        drop(primera);
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        let mut nueva = TcpStream::connect(dir).await.expect("conexión");
+        let saludo = leer_hasta(&mut nueva, "amason> ").await;
+        assert!(saludo.contains("solo lectura"), "{saludo}");
+    }
+
+    #[tokio::test]
+    async fn d05_una_linea_demasiado_larga_se_descarta() {
+        // T-NUC-D05: la línea larga se descarta y la consola sigue atendiendo.
+        let dir = consola(pool_sin_bd()).await;
+        let mut entrada = vec![b'a'; MAX_LINEA];
+        entrada.extend_from_slice(b"b\r\nmodulos\r\nsalir\r\n");
+        let todo = conversar(dir, &entrada).await;
+        assert!(
+            todo.contains("Orden demasiado larga; descartada."),
+            "{todo}"
+        );
+        assert!(todo.contains("ident, docs\r\n"), "{todo}");
+        assert!(todo.ends_with("Hasta luego.\r\n"), "{todo}");
+    }
 }
