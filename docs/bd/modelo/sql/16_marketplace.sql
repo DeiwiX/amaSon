@@ -1,0 +1,50 @@
+-- Módulo marketplace: Marketplace [PROPUESTA · RL2]
+-- Depende de: terceros, catalogo, ident
+-- Productos propuestos por clientes y avisos recibidos de Logística (RF-142 a RF-146, ADR-0015).
+
+CREATE TABLE IF NOT EXISTS marketplace_producto (
+    id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',
+    codigo                       VARCHAR(20) NOT NULL COMMENT 'PRP-000123.',
+    cliente_id                   BIGINT UNSIGNED NOT NULL COMMENT 'Cliente que lo vende.',
+    nombre                       VARCHAR(150) NOT NULL,
+    descripcion                  TEXT NOT NULL COMMENT 'Para el comprador.',
+    fabricante                   VARCHAR(100) NULL COMMENT 'Marca o fabricante.',
+    ean                          VARCHAR(14) NULL COMMENT 'Código de barras, si lo tiene.',
+    precio_venta_cent            BIGINT NOT NULL COMMENT 'Precio que propone el cliente, sin impuestos.',
+    moneda                       CHAR(3) NOT NULL COMMENT 'ADR-0007.',
+    peso_g                       INT UNSIGNED NULL COMMENT 'Para la tarifa y el vehículo (RN-01).',
+    largo_mm                     INT UNSIGNED NULL,
+    ancho_mm                     INT UNSIGNED NULL,
+    alto_mm                      INT UNSIGNED NULL,
+    estado                       ENUM('pendiente','publicado','rechazado','retirado') NOT NULL DEFAULT 'pendiente',
+    motivo                       VARCHAR(500) NULL COMMENT 'Motivo del rechazo o de la retirada.',
+    articulo_id                  BIGINT UNSIGNED NULL COMMENT 'Artículo del catálogo creado al publicarlo.',
+    revisado_por                 BIGINT UNSIGNED NULL COMMENT 'Quién lo publicó o lo rechazó por última vez.',
+    revisado_en                  DATETIME(3) NULL,
+    creado_en                    DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Alta del registro (UTC).',
+    creado_por                   BIGINT UNSIGNED NULL COMMENT 'Usuario que lo creó (sin FK: lo audita nucleo_auditoria).',
+    actualizado_en               DATETIME(3) NULL COMMENT 'Última modificación (UTC).',
+    actualizado_por              BIGINT UNSIGNED NULL COMMENT 'Usuario de la última modificación.',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_marketplace_producto_codigo (codigo),
+    UNIQUE KEY uk_marketplace_producto_articulo_id (articulo_id),
+    KEY ix_marketplace_producto_1 (cliente_id, estado),
+    KEY ix_marketplace_producto_2 (estado, creado_en),
+    CONSTRAINT fk_marketplace_producto_cliente_id FOREIGN KEY (cliente_id) REFERENCES terceros_cliente (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT fk_marketplace_producto_articulo_id FOREIGN KEY (articulo_id) REFERENCES catalogo_articulo (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT ck_marketplace_producto_1 CHECK (precio_venta_cent >= 0),
+    CONSTRAINT ck_marketplace_producto_2 CHECK (estado <> 'publicado' OR articulo_id IS NOT NULL)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='Producto propuesto por un cliente para el Marketplace (RF-146). [PROPUESTA]';
+
+CREATE TABLE IF NOT EXISTS marketplace_aviso_logistica (
+    aviso_id                     BIGINT UNSIGNED NOT NULL COMMENT 'Número del aviso en Logística.',
+    tipo                         VARCHAR(40) NOT NULL COMMENT 'orden.admitida, orden.estado_cambiado...',
+    orden_codigo                 VARCHAR(20) NOT NULL COMMENT 'ENV-2026-000123.',
+    pedido_codigo                VARCHAR(20) NOT NULL COMMENT 'PED-2026-000123.',
+    estado                       VARCHAR(30) NOT NULL COMMENT 'Estado de la orden que comunica.',
+    recibido_en                  DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Cuándo llegó (UTC).',
+    PRIMARY KEY (aviso_id),
+    KEY ix_marketplace_aviso_logistica_1 (pedido_codigo)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='Avisos de Logística ya atendidos por el Marketplace (PI-122). [PROPUESTA · RL2]';

@@ -43,7 +43,7 @@ CREATE TABLE IF NOT EXISTS facturacion_albaran (
     id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',
     codigo                       VARCHAR(20) NOT NULL,
     pedido_id                    BIGINT UNSIGNED NOT NULL,
-    envio_id                     BIGINT UNSIGNED NULL COMMENT 'Envío que lo transporta.',
+    envio_id                     BIGINT UNSIGNED NULL COMMENT 'Envío que lo transporta. Sin FK, como en el programa.',
     fecha                        DATE NOT NULL,
     estado                       ENUM('emitido','entregado','anulado') NOT NULL DEFAULT 'emitido',
     factura_id                   BIGINT UNSIGNED NULL COMMENT 'Una sola factura por albarán (RF-122).',
@@ -56,7 +56,6 @@ CREATE TABLE IF NOT EXISTS facturacion_albaran (
     KEY ix_facturacion_albaran_1 (pedido_id),
     KEY ix_facturacion_albaran_2 (factura_id),
     CONSTRAINT fk_facturacion_albaran_pedido_id FOREIGN KEY (pedido_id) REFERENCES pedidos_pedido (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-    CONSTRAINT fk_facturacion_albaran_envio_id FOREIGN KEY (envio_id) REFERENCES envios_envio (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT fk_facturacion_albaran_factura_id FOREIGN KEY (factura_id) REFERENCES facturacion_factura (id) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='Albarán: se genera al salir la mercancía, uno por salida (PI-102). El cliente se obtiene por el pedido.';
@@ -79,7 +78,7 @@ CREATE TABLE IF NOT EXISTS facturacion_factura_linea (
     factura_id                   BIGINT UNSIGNED NOT NULL,
     linea                        SMALLINT UNSIGNED NOT NULL,
     albaran_linea_id             BIGINT UNSIGNED NULL COMMENT 'Mercancía; cada línea de albarán se factura una vez.',
-    envio_id                     BIGINT UNSIGNED NULL COMMENT 'Servicio de envío (RF-83).',
+    envio_id                     BIGINT UNSIGNED NULL COMMENT 'Servicio de envío (RF-83). Sin FK, como en el programa.',
     concepto                     VARCHAR(255) NOT NULL,
     cantidad                     INT UNSIGNED NOT NULL,
     precio_unitario_cent         BIGINT NOT NULL,
@@ -91,7 +90,6 @@ CREATE TABLE IF NOT EXISTS facturacion_factura_linea (
     UNIQUE KEY uk_facturacion_factura_linea_1 (factura_id, linea),
     CONSTRAINT fk_facturacion_factura_linea_factura_id FOREIGN KEY (factura_id) REFERENCES facturacion_factura (id) ON DELETE CASCADE ON UPDATE RESTRICT,
     CONSTRAINT fk_facturacion_factura_linea_albaran_linea_id FOREIGN KEY (albaran_linea_id) REFERENCES facturacion_albaran_linea (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-    CONSTRAINT fk_facturacion_factura_linea_envio_id FOREIGN KEY (envio_id) REFERENCES envios_envio (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT ck_facturacion_factura_linea_1 CHECK (albaran_linea_id IS NULL OR envio_id IS NULL)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='Líneas de factura: copia fija de lo facturado (IVA por línea, PI-104).';
@@ -103,8 +101,8 @@ CREATE TABLE IF NOT EXISTS facturacion_reclamacion (
     tipo                         ENUM('reclamacion','reembolso','cancelacion','pago_pendiente') NOT NULL,
     pedido_id                    BIGINT UNSIGNED NULL,
     factura_id                   BIGINT UNSIGNED NULL,
-    envio_id                     BIGINT UNSIGNED NULL,
-    incidencia_id                BIGINT UNSIGNED NULL,
+    envio_id                     BIGINT UNSIGNED NULL COMMENT 'Sin FK, como en el programa.',
+    incidencia_id                BIGINT UNSIGNED NULL COMMENT 'Incidencia del envío. Sin FK: el programa no tiene tabla de incidencias (RF-136, propuesta).',
     descripcion                  TEXT NOT NULL,
     estado                       ENUM('abierta','en_revision','resuelta','rechazada') NOT NULL DEFAULT 'abierta',
     resolucion                   TEXT NULL,
@@ -121,8 +119,6 @@ CREATE TABLE IF NOT EXISTS facturacion_reclamacion (
     CONSTRAINT fk_facturacion_reclamacion_cliente_id FOREIGN KEY (cliente_id) REFERENCES terceros_cliente (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT fk_facturacion_reclamacion_pedido_id FOREIGN KEY (pedido_id) REFERENCES pedidos_pedido (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT fk_facturacion_reclamacion_factura_id FOREIGN KEY (factura_id) REFERENCES facturacion_factura (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-    CONSTRAINT fk_facturacion_reclamacion_envio_id FOREIGN KEY (envio_id) REFERENCES envios_envio (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-    CONSTRAINT fk_facturacion_reclamacion_incidencia_id FOREIGN KEY (incidencia_id) REFERENCES envios_incidencia (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT fk_facturacion_reclamacion_resuelta_por FOREIGN KEY (resuelta_por) REFERENCES ident_usuario (id) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='Reclamaciones, solicitudes de reembolso y cancelaciones con su documentación (RF-127).';
@@ -139,8 +135,9 @@ CREATE TABLE IF NOT EXISTS facturacion_pago (
     referencia_redsys            VARCHAR(64) NULL,
     pago_original_id             BIGINT UNSIGNED NULL COMMENT 'Cobro que se reembolsa.',
     reclamacion_id               BIGINT UNSIGNED NULL,
-    cancelacion_id               BIGINT UNSIGNED NULL COMMENT 'Dinero de un pedido cancelado, menos el envío (PI-57).',
-    devolucion_id                BIGINT UNSIGNED NULL COMMENT 'Reembolso de una devolución (PI-62).',
+    cancelacion_id               BIGINT UNSIGNED NULL COMMENT 'Dinero de un pedido cancelado, menos el envío (PI-57). Sin FK, como en el programa.',
+    devolucion_id                BIGINT UNSIGNED NULL COMMENT 'Reembolso de una devolución (PI-62): la orden de devolución de envios_orden. Sin FK.',
+    pedido_id                    BIGINT UNSIGNED NULL COMMENT 'Pedido cobrado a cuenta para facturar sus albaranes al cierre (PI-66, RN-12). Sin FK, como en el programa.',
     autorizado_por               BIGINT UNSIGNED NULL,
     registrado_por               BIGINT UNSIGNED NULL COMMENT 'Cobros manuales.',
     creado_en                    DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Alta del registro (UTC).',
@@ -149,12 +146,11 @@ CREATE TABLE IF NOT EXISTS facturacion_pago (
     actualizado_por              BIGINT UNSIGNED NULL COMMENT 'Usuario de la última modificación.',
     PRIMARY KEY (id),
     UNIQUE KEY uk_facturacion_pago_referencia_redsys (referencia_redsys),
+    UNIQUE KEY uk_facturacion_pago_pedido_id (pedido_id),
     KEY ix_facturacion_pago_1 (cliente_id, momento),
     CONSTRAINT fk_facturacion_pago_cliente_id FOREIGN KEY (cliente_id) REFERENCES terceros_cliente (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT fk_facturacion_pago_pago_original_id FOREIGN KEY (pago_original_id) REFERENCES facturacion_pago (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT fk_facturacion_pago_reclamacion_id FOREIGN KEY (reclamacion_id) REFERENCES facturacion_reclamacion (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-    CONSTRAINT fk_facturacion_pago_cancelacion_id FOREIGN KEY (cancelacion_id) REFERENCES envios_cancelacion (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-    CONSTRAINT fk_facturacion_pago_devolucion_id FOREIGN KEY (devolucion_id) REFERENCES envios_devolucion (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT fk_facturacion_pago_autorizado_por FOREIGN KEY (autorizado_por) REFERENCES ident_usuario (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT fk_facturacion_pago_registrado_por FOREIGN KEY (registrado_por) REFERENCES ident_usuario (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT ck_facturacion_pago_1 CHECK (importe_cent > 0),
@@ -167,8 +163,8 @@ CREATE TABLE IF NOT EXISTS facturacion_pago_aplicacion (
     id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',
     pago_id                      BIGINT UNSIGNED NOT NULL,
     factura_id                   BIGINT UNSIGNED NULL,
-    envio_id                     BIGINT UNSIGNED NULL,
-    devolucion_id                BIGINT UNSIGNED NULL COMMENT 'Transporte de devolución (RF-57, RN-03).',
+    envio_id                     BIGINT UNSIGNED NULL COMMENT 'Sin FK, como en el programa.',
+    devolucion_id                BIGINT UNSIGNED NULL COMMENT 'Transporte de devolución (RF-57, RN-03). Sin FK.',
     importe_cent                 BIGINT NOT NULL,
     PRIMARY KEY (id),
     KEY ix_facturacion_pago_aplicacion_1 (factura_id),
@@ -176,8 +172,6 @@ CREATE TABLE IF NOT EXISTS facturacion_pago_aplicacion (
     KEY ix_facturacion_pago_aplicacion_3 (devolucion_id),
     CONSTRAINT fk_facturacion_pago_aplicacion_pago_id FOREIGN KEY (pago_id) REFERENCES facturacion_pago (id) ON DELETE CASCADE ON UPDATE RESTRICT,
     CONSTRAINT fk_facturacion_pago_aplicacion_factura_id FOREIGN KEY (factura_id) REFERENCES facturacion_factura (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-    CONSTRAINT fk_facturacion_pago_aplicacion_envio_id FOREIGN KEY (envio_id) REFERENCES envios_envio (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-    CONSTRAINT fk_facturacion_pago_aplicacion_devolucion_id FOREIGN KEY (devolucion_id) REFERENCES envios_devolucion (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT ck_facturacion_pago_aplicacion_1 CHECK (importe_cent > 0),
     CONSTRAINT ck_facturacion_pago_aplicacion_2 CHECK ((factura_id IS NOT NULL) + (envio_id IS NOT NULL) + (devolucion_id IS NOT NULL) = 1)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
@@ -221,11 +215,12 @@ END//
 -- Un pago solo se aplica a documentos de su misma moneda (no hay cambio de divisa: PI-113)
 CREATE TRIGGER facturacion_pago_aplicacion_bi BEFORE INSERT ON facturacion_pago_aplicacion FOR EACH ROW
 BEGIN
-  DECLARE v_moneda CHAR(3) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;  -- misma intercalación que las columnas (MariaDB 11)
-  SELECT moneda INTO v_moneda FROM facturacion_pago WHERE id = NEW.pago_id;
-  IF (NEW.factura_id IS NOT NULL AND v_moneda <> (SELECT moneda FROM facturacion_factura WHERE id = NEW.factura_id))
-     OR (NEW.envio_id IS NOT NULL AND v_moneda <> (SELECT moneda FROM envios_envio WHERE id = NEW.envio_id))
-     OR (NEW.devolucion_id IS NOT NULL AND v_moneda <> (SELECT moneda FROM envios_devolucion WHERE id = NEW.devolucion_id)) THEN
+  -- Como en el programa: solo se comprueba la factura; envio_id y devolucion_id no llevan FK.
+  -- Sin variables locales: en MariaDB 11 toman la intercalación por defecto del servidor y la
+  -- comparación con la columna fallaría por mezcla de intercalaciones.
+  IF NEW.factura_id IS NOT NULL
+     AND (SELECT moneda FROM facturacion_pago WHERE id = NEW.pago_id)
+         <> (SELECT moneda FROM facturacion_factura WHERE id = NEW.factura_id) THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'facturacion_pago_aplicacion: moneda distinta de la del pago';
   END IF;
 END//

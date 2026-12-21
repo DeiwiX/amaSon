@@ -101,6 +101,16 @@ CREATE TABLE IF NOT EXISTS nucleo_contenido_version (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='Historial de cada texto e imagen: guarda la versión que se sustituye para poder consultarla y recuperarla (RF-140, RNF-08). Solo inserción.';
 
+CREATE TABLE IF NOT EXISTS nucleo_modulo (
+    codigo                       VARCHAR(64) NOT NULL,
+    nombre                       VARCHAR(128) NOT NULL,
+    version                      VARCHAR(32) NOT NULL,
+    activo                       BOOLEAN NOT NULL DEFAULT FALSE,
+    actualizado                  DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    PRIMARY KEY (codigo)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='Módulos del monolito y su versión; la aplicación activa o no cada uno (ADR-0005, PR #4). La columna actualizado se pone sola al cambiar la fila (ON UPDATE).';
+
 
 -- Parámetros iniciales (valores de los PI respondidos; se cambian sin tocar código, RN-14)
 INSERT INTO nucleo_parametro (clave, valor, tipo, descripcion) VALUES

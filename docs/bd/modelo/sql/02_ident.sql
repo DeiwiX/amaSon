@@ -110,6 +110,7 @@ CREATE TABLE IF NOT EXISTS ident_sesion (
     revocada_en                  DATETIME(3) NULL COMMENT 'Cierre o revocación.',
     ip                           VARCHAR(45) NULL COMMENT 'Dirección de origen.',
     agente                       VARCHAR(255) NULL COMMENT 'Navegador o aplicación.',
+    equipo_hash                  CHAR(64) NULL COMMENT 'SHA-256 del identificador al azar del equipo; nunca en claro (RF-151, RF-152).',
     PRIMARY KEY (id),
     UNIQUE KEY uk_ident_sesion_token_hash (token_hash),
     KEY ix_ident_sesion_1 (usuario_id, revocada_en),
@@ -155,7 +156,7 @@ INSERT INTO ident_rol (codigo, nombre, descripcion, es_sistema) VALUES
  ('VENTAS', 'Empleado de ventas', 'Clientes y pedidos comerciales.', TRUE),
  ('CONTABILIDAD', 'Empleado de contabilidad', 'Facturación, albaranes y operaciones económicas.', TRUE),
  ('JEFE_DEPTO', 'Jefe de departamento', 'Acceso transversal a documentos de otros departamentos (RN-24).', TRUE);
--- El cliente no registrado no tiene cuenta: consulta con código de un solo uso (envios_codigo_consulta, PI-70/71).
+-- El cliente no registrado no tiene cuenta: consulta el seguimiento con el número del pedido (envios_orden.pedido_codigo, RF-26, PI-70/71).
 
 INSERT INTO ident_departamento (codigo, nombre) VALUES
  ('ADM', 'Administración'), ('COMP', 'Compras'), ('VENT', 'Ventas'),

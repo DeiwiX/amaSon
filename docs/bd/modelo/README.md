@@ -26,13 +26,14 @@ MariaDB 10.11, InnoDB, utf8mb4_unicode_ci; nombres ASCII en español con prefijo
 | envios | pedidos, terceros, puntos, almacen, ident, notif |
 | flota | rrhh, terceros, docs, ident |
 | reparto | flota, envios, puntos, terceros, rrhh, notif, docs, ident |
+| marketplace [PROPUESTA · RL2] | terceros, catalogo, ident |
 | facturacion | pedidos, envios, terceros, catalogo, docs, ident |
 
 ## Regenerar y probar
 
 ```bash
 cd fuente
-python3 generar.py ../sql          # SQL por módulo
+python3 generar.py ../sql          # SQL por módulo (en Windows: PYTHONUTF8=1 y finales de línea LF)
 ./probar.sh                        # crea amason_test en la MariaDB local y carga el esquema
 sudo mariadb amason_test --force < prueba_datos.sql   # prueba de humo: 7 rechazos esperados
 python3 doc.py && node render.js svg && node render.js pdf ../amaSon_modelo_datos_vX.pdf X   # PDF (npm i @viz-js/viz playwright)
@@ -52,8 +53,19 @@ Cambios en `modelo.py` y `extra.py`, con el SQL regenerado. El PDF **no** se ha 
 - `reparto_prueba_entrega.firma_documento_id`: la firma se guarda en disco (ADR-0020), no en MinIO.
 - Parámetros: `reparto.alerta_desvio_km` baja a 1 (provisional, PI-36), y se añaden `reparto.factor_rodeo`, `reparto.velocidad_media_kmh`, `reparto.hora_planificacion`, `reparto.hora_salida`, `reparto.minutos_servicio` y los `simulador.*` (`activo`, `velocidad`, `minutos_preparacion`, `prob_ausente`, `desde`).
 
+## Cambios del 21 dic 2026: alineación con las migraciones
+
+El modelo se pone al día con lo que crean hoy las migraciones de `backend/modulos/*/migraciones/` (99 tablas). Se cambia `modelo.py` y `extra.py` y se regenera el SQL; el PDF **no** se regenera (sigue faltando `fuente/enunciado.py`).
+
+- **Tablas nuevas (14):** `nucleo_modulo`, `catalogo_articulo_imagen` [PROPUESTA · RF-142], `almacen_reserva` [PROVISIONAL · PI-120], `docs_privilegio` (RF-149), `envios_orden`, `envios_orden_evento`, `envios_orden_recogida`, `envios_aviso`, `envios_entrega_punto` [PROVISIONAL · PI-112], `envios_credencial_api` (RF-147), `envios_extra` y `envios_envio_extra` (RF-24), y el módulo nuevo `marketplace` con `marketplace_producto` (RF-146) y `marketplace_aviso_logistica` (PI-122), los dos [PROPUESTA · RL2].
+- **Tablas retiradas (3):** `envios_codigo_consulta`, `envios_devolucion` y `envios_incidencia`. El programa no las tiene: la devolución es una orden de `envios_orden` con `tipo = 'devolucion'` (RN-07) y el seguimiento público usa el número del pedido (RF-26). Las incidencias siguen siendo una propuesta (RF-136).
+- **Columnas:** `ident_sesion.equipo_hash` (RF-151, RF-152), `terceros_solicitud.cuenta_clave_hash` (PI-68), `correo_mensaje.carpeta_anterior`, `docs_carpeta.zona` y `cliente_id` (RF-150, con la zona `facturas`), `envios_paquete.preparado_en` (ADR-0023), `facturacion_pago.pedido_id` (PI-66, RN-12) y `almacen_movimiento.origen_tipo` admite `pedido`.
+- **FK:** `envios_envio.orden_id` apunta ya a `envios_orden`. Las columnas de `facturacion` que señalan a `envios` (`envio_id`, `devolucion_id`, `cancelacion_id`, `incidencia_id`) y `envios_cancelacion.notificacion_id` se quedan sin FK, como en el programa. El disparador de moneda de `facturacion_pago_aplicacion` solo comprueba la factura, también como en el programa.
+- **Cambios a mano pasados a la fuente:** `docs_carpeta.zona` y `docs_privilegio` (estaban solo en `03_docs.sql`) y el parámetro `reparto.paradas_ver_posicion` (#228, solo en `15_reparto.sql`). Con el módulo nuevo, `16_facturacion.sql` pasa a ser `17_facturacion.sql`.
+- Comprobado comparando el esquema generado con el de las migraciones, tabla a tabla (columnas, tipos, nulos, FK y claves únicas). No se ha cargado en MariaDB: queda por pasar `./probar.sh`.
+
 ## Puntos provisionales
 
-ident_rol_permiso (PI-67), envios_tarifa (PI-15), envios_paquete (PI-11), envios_devolucion y reparto_prueba_entrega (PI-112), reparto.alerta_desvio_km (PI-36), envios_incidencia (RF-136, propuesta), flota_mantenimiento (RF-137, propuesta). Aplazados: permisos por usuario y carpeta (PI-67) y calendario de plazos de pago.
+ident_rol_permiso (PI-67), envios_tarifa (PI-15), envios_paquete (PI-11), reparto_prueba_entrega y envios_entrega_punto (PI-112), almacen_reserva (PI-120), reparto.alerta_desvio_km (PI-36), envios_orden y el módulo marketplace (RL2, PI-09, PI-119, PI-120, PI-122), flota_mantenimiento (RF-137, propuesta). Aplazados: permisos por usuario y carpeta (PI-67) y calendario de plazos de pago.
 
-Las migraciones de cada módulo del backend son las que crean hoy la base de datos real; el [enunciado v0.7](../enunciado/amaSon_enunciado_BD_v0.7.pdf) la describe tal cual. Este modelo sigue siendo la referencia para lo que aún no está hecho (compras, facturación, reparto y envíos completos).
+Las migraciones de cada módulo del backend son las que crean hoy la base de datos real; el [enunciado v0.7](../enunciado/amaSon_enunciado_BD_v0.7.pdf) la describe tal cual. Desde el 21 dic 2026 este modelo recoge también todo lo que crean las migraciones; sigue siendo la referencia para lo que aún no está hecho.

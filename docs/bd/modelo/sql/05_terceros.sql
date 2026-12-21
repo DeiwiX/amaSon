@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS terceros_solicitud (
     tipo                         ENUM('cliente','proveedor','punto_recogida') NULL COMMENT 'Qué se concede; se fija al clasificar o resolver.',
     nombre                       VARCHAR(150) NOT NULL COMMENT 'Nombre o razón social del remitente.',
     documento_fiscal             VARCHAR(15) NULL COMMENT 'DNI, NIE o CIF.',
+    cuenta_clave_hash            VARCHAR(255) NULL COMMENT 'Hash Argon2id de la contraseña elegida al pedir el alta como cliente; se borra al resolver (PI-68).',
     email                        VARCHAR(254) NOT NULL COMMENT 'Correo del remitente.',
     telefono                     VARCHAR(20) NULL COMMENT 'Contacto.',
     destinatario_usuario_id      BIGINT UNSIGNED NULL COMMENT 'Trabajador al que escribió.',

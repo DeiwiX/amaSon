@@ -53,6 +53,7 @@ CREATE TABLE IF NOT EXISTS correo_mensaje (
     leido                        BOOLEAN NOT NULL DEFAULT FALSE,
     destacado                    BOOLEAN NOT NULL DEFAULT FALSE,
     uid_imap                     INT UNSIGNED NULL COMMENT '[PROPUESTA] UID para IMAP; cambia al moverlo de carpeta (RNF-17).',
+    carpeta_anterior             ENUM('entrada','enviados','borradores','spam','archivo') NULL COMMENT '[PROPUESTA] Carpeta que ocupaba antes de ir a la papelera, para restaurarlo (QA-51).',
     creado_en                    DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Alta del registro (UTC).',
     creado_por                   BIGINT UNSIGNED NULL COMMENT 'Usuario que lo creó (sin FK: lo audita nucleo_auditoria).',
     actualizado_en               DATETIME(3) NULL COMMENT 'Última modificación (UTC).',

@@ -57,7 +57,7 @@ CREATE TABLE IF NOT EXISTS almacen_movimiento (
     tipo                         ENUM('entrada','salida','ajuste','devolucion','inventario','merma') NOT NULL,
     cantidad                     INT NOT NULL COMMENT 'Con signo; nunca 0.',
     momento                      DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    origen_tipo                  ENUM('compra','albaran','devolucion','inventario','manual') NOT NULL COMMENT 'Documento que lo origina.',
+    origen_tipo                  ENUM('compra','albaran','devolucion','inventario','manual','pedido') NOT NULL COMMENT 'Documento que lo origina; ''pedido'' al servir un pedido con reserva.',
     origen_id                    BIGINT UNSIGNED NULL COMMENT 'Línea de compra, línea de albarán o devolución. Sin FK: almacen no depende de compras, facturación ni envíos.',
     usuario_id                   BIGINT UNSIGNED NULL COMMENT 'Quién lo registró.',
     observaciones                VARCHAR(255) NULL,
@@ -94,6 +94,25 @@ CREATE TABLE IF NOT EXISTS almacen_alerta_stock (
     CONSTRAINT fk_almacen_alerta_stock_atendida_por FOREIGN KEY (atendida_por) REFERENCES ident_usuario (id) ON DELETE RESTRICT ON UPDATE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='Avisos de existencias bajas a los departamentos correspondientes (RF-117, PI-100).';
+
+CREATE TABLE IF NOT EXISTS almacen_reserva (
+    id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',
+    articulo_id                  BIGINT UNSIGNED NOT NULL,
+    almacen_id                   BIGINT UNSIGNED NOT NULL,
+    pedido_id                    BIGINT UNSIGNED NOT NULL COMMENT 'Pedido comercial. Sin FK: almacen no depende de pedidos.',
+    cantidad                     INT UNSIGNED NOT NULL COMMENT 'Unidades reservadas; mayor que cero.',
+    estado                       ENUM('reservada','consumida','liberada','devuelta') NOT NULL DEFAULT 'reservada',
+    creado_en                    DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Alta de la reserva (UTC).',
+    creado_por                   BIGINT UNSIGNED NULL COMMENT 'Usuario que la originó.',
+    cerrado_en                   DATETIME(3) NULL COMMENT 'Cuándo se consumió o se liberó (UTC).',
+    PRIMARY KEY (id),
+    KEY ix_almacen_reserva_1 (pedido_id, estado),
+    KEY ix_almacen_reserva_2 (articulo_id, almacen_id),
+    CONSTRAINT fk_almacen_reserva_articulo_id FOREIGN KEY (articulo_id) REFERENCES catalogo_articulo (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT fk_almacen_reserva_almacen_id FOREIGN KEY (almacen_id) REFERENCES almacen_almacen (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT ck_almacen_reserva_1 CHECK (cantidad > 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='Unidades comprometidas en pedidos no servidos (PROVISIONAL, PI-120). Nunca se borran filas.';
 
 
 -- Parámetros del módulo (se siembran con el módulo, RN-14)

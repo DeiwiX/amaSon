@@ -55,10 +55,59 @@ CREATE TABLE IF NOT EXISTS envios_estado (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='Estados de envíos y paquetes, con su visibilidad para el cliente no registrado (PI-70).';
 
+CREATE TABLE IF NOT EXISTS envios_orden (
+    id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',
+    codigo                       VARCHAR(20) NOT NULL COMMENT 'ENV-2026-000123.',
+    pedido_id                    BIGINT UNSIGNED NULL COMMENT 'Pedido comercial que la origina (RN-22); vacío en un envío directo.',
+    pedido_codigo                VARCHAR(20) NOT NULL COMMENT 'Número del pedido, para el seguimiento público (RF-26, PI-71).',
+    cliente_usuario_id           BIGINT UNSIGNED NULL COMMENT 'Cuenta del cliente a la que avisar (HU-20, PI-122).',
+    origen                       ENUM('almacen_propio','vendedor','cliente') NOT NULL COMMENT 'Dónde está la mercancía (RL2 §5, PI-120); cliente en una devolución.',
+    almacen_id                   BIGINT UNSIGNED NULL COMMENT 'Almacén propio de salida, si sale de uno.',
+    unidades                     INT UNSIGNED NOT NULL COMMENT 'Unidades a transportar.',
+    destinatario                 VARCHAR(150) NOT NULL COMMENT 'Quién recibe.',
+    linea1                       VARCHAR(150) NOT NULL COMMENT 'Calle y número.',
+    linea2                       VARCHAR(150) NULL COMMENT 'Piso, puerta...',
+    codigo_postal                VARCHAR(10) NOT NULL,
+    localidad                    VARCHAR(100) NOT NULL,
+    provincia                    VARCHAR(100) NOT NULL,
+    pais                         CHAR(2) NOT NULL DEFAULT 'ES' COMMENT 'ISO 3166-1.',
+    direccion_destino_id         BIGINT UNSIGNED NULL COMMENT 'Dirección de la libreta del cliente de la que se copió.',
+    plazo_entrega                DATE NOT NULL COMMENT 'Fecha comprometida de entrega.',
+    estado                       ENUM('recibida','en_preparacion','recogida_pendiente','recogida','en_transito','en_reparto','en_punto','entregada','en_centro','devuelta','incidencia','cancelada') NOT NULL DEFAULT 'recibida',
+    tipo                         ENUM('entrega','devolucion','directo') NOT NULL DEFAULT 'entrega' COMMENT 'Entrega de una compra, devolución (RN-07) o envío directo de un cliente (RF-145).',
+    orden_origen_id              BIGINT UNSIGNED NULL COMMENT 'En una devolución, la orden de entrega que deshace.',
+    motivo                       VARCHAR(255) NULL COMMENT 'Motivo de la devolución que da el comprador.',
+    pago_vuelta                  ENUM('no_aplica','pendiente','simulado') NOT NULL DEFAULT 'no_aplica' COMMENT 'Pago del envío de vuelta (RF-57) o del envío directo (RF-145); simulado mientras no haya pasarela (PI-112).',
+    punto_destino_id             BIGINT UNSIGNED NULL COMMENT 'Punto de recogida al que va la entrega (RF-64).',
+    creado_en                    DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Alta del registro (UTC).',
+    creado_por                   BIGINT UNSIGNED NULL COMMENT 'Usuario que lo creó (sin FK: lo audita nucleo_auditoria).',
+    actualizado_en               DATETIME(3) NULL COMMENT 'Última modificación (UTC).',
+    actualizado_por              BIGINT UNSIGNED NULL COMMENT 'Usuario de la última modificación.',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_envios_orden_codigo (codigo),
+    KEY ix_envios_orden_1 (pedido_id),
+    KEY ix_envios_orden_2 (pedido_codigo),
+    KEY ix_envios_orden_3 (estado, creado_en),
+    KEY ix_envios_orden_4 (orden_origen_id),
+    KEY ix_envios_orden_5 (punto_destino_id, estado),
+    CONSTRAINT fk_envios_orden_pedido_id FOREIGN KEY (pedido_id) REFERENCES pedidos_pedido (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT fk_envios_orden_cliente_usuario_id FOREIGN KEY (cliente_usuario_id) REFERENCES ident_usuario (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT fk_envios_orden_almacen_id FOREIGN KEY (almacen_id) REFERENCES almacen_almacen (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT fk_envios_orden_direccion_destino_id FOREIGN KEY (direccion_destino_id) REFERENCES terceros_direccion (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT fk_envios_orden_orden_origen_id FOREIGN KEY (orden_origen_id) REFERENCES envios_orden (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT fk_envios_orden_punto_destino_id FOREIGN KEY (punto_destino_id) REFERENCES puntos_punto (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT ck_envios_orden_1 CHECK (unidades > 0),
+    CONSTRAINT ck_envios_orden_2 CHECK (pais <> 'ES' OR codigo_postal REGEXP '^[0-9]{5}$'),
+    CONSTRAINT ck_envios_orden_3 CHECK ((tipo = 'entrega' AND origen <> 'cliente' AND orden_origen_id IS NULL AND pedido_id IS NOT NULL AND (origen = 'almacen_propio') = (almacen_id IS NOT NULL)) OR (tipo = 'devolucion' AND origen = 'cliente' AND orden_origen_id IS NOT NULL AND almacen_id IS NOT NULL AND pedido_id IS NOT NULL) OR (tipo = 'directo' AND origen = 'cliente' AND orden_origen_id IS NULL AND almacen_id IS NULL AND pedido_id IS NULL)),
+    CONSTRAINT ck_envios_orden_4 CHECK (unidades > 0),
+    CONSTRAINT ck_envios_orden_5 CHECK (pais <> 'ES' OR codigo_postal REGEXP '^[0-9]{5}$')
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='Orden de envío del Marketplace a Logística (HU-17, RL2 §4). [PROPUESTA · RL2]';
+
 CREATE TABLE IF NOT EXISTS envios_envio (
     id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',
     codigo_seguimiento           VARCHAR(20) NOT NULL COMMENT 'Código público (RN-11).',
-    orden_id                     BIGINT UNSIGNED NULL COMMENT 'Orden de envío que lo origina (envios_orden, creada por las migraciones del backend, ADR-0015); una orden tiene un envío. La FK la pone la migración.',
+    orden_id                     BIGINT UNSIGNED NULL COMMENT 'Orden de envío que lo origina (ADR-0015); una orden tiene un envío.',
     etiqueta                     ENUM('comercial','particular','devolucion') NOT NULL COMMENT 'PI-14.',
     cliente_id                   BIGINT UNSIGNED NULL COMMENT 'Quien contrata o paga.',
     pedido_id                    BIGINT UNSIGNED NULL COMMENT 'Si transporta un pedido comercial.',
@@ -87,6 +136,7 @@ CREATE TABLE IF NOT EXISTS envios_envio (
     KEY ix_envios_envio_1 (pedido_id),
     KEY ix_envios_envio_2 (cliente_id),
     KEY ix_envios_envio_3 (estado_codigo),
+    CONSTRAINT fk_envios_envio_orden_id FOREIGN KEY (orden_id) REFERENCES envios_orden (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT fk_envios_envio_cliente_id FOREIGN KEY (cliente_id) REFERENCES terceros_cliente (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT fk_envios_envio_pedido_id FOREIGN KEY (pedido_id) REFERENCES pedidos_pedido (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT fk_envios_envio_direccion_origen_id FOREIGN KEY (direccion_origen_id) REFERENCES terceros_direccion (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
@@ -95,7 +145,7 @@ CREATE TABLE IF NOT EXISTS envios_envio (
     CONSTRAINT fk_envios_envio_punto_destino_id FOREIGN KEY (punto_destino_id) REFERENCES puntos_punto (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT fk_envios_envio_tarifa_id FOREIGN KEY (tarifa_id) REFERENCES envios_tarifa (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT fk_envios_envio_estado_codigo FOREIGN KEY (estado_codigo) REFERENCES envios_estado (codigo) ON DELETE RESTRICT ON UPDATE RESTRICT,
-    CONSTRAINT ck_envios_envio_1 CHECK ((direccion_destino_id IS NULL) <> (punto_destino_id IS NULL)),
+    CONSTRAINT ck_envios_envio_1 CHECK ((direccion_destino_id IS NULL) <> (punto_destino_id IS NULL) OR (orden_id IS NOT NULL AND direccion_destino_id IS NULL AND punto_destino_id IS NULL)),
     CONSTRAINT ck_envios_envio_2 CHECK (direccion_origen_id IS NULL OR punto_origen_id IS NULL),
     CONSTRAINT ck_envios_envio_3 CHECK (etiqueta <> 'comercial' OR pedido_id IS NOT NULL)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
@@ -116,6 +166,7 @@ CREATE TABLE IF NOT EXISTS envios_paquete (
     ubicacion_id                 BIGINT UNSIGNED NULL COMMENT 'Ubicación exacta (PI-18).',
     punto_id                     BIGINT UNSIGNED NULL COMMENT 'Si está en un punto de recogida.',
     llegada_punto_en             DATETIME(3) NULL COMMENT 'Para el plazo de custodia (PI-45).',
+    preparado_en                 DATETIME(3) NULL COMMENT 'Preparado y listo para salir (ADR-0023).',
     creado_en                    DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Alta del registro (UTC).',
     creado_por                   BIGINT UNSIGNED NULL COMMENT 'Usuario que lo creó (sin FK: lo audita nucleo_auditoria).',
     actualizado_en               DATETIME(3) NULL COMMENT 'Última modificación (UTC).',
@@ -157,53 +208,6 @@ CREATE TABLE IF NOT EXISTS envios_evento (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='Trazabilidad: cada lectura de QR o cambio de estado (RF-25). Solo inserción.';
 
-CREATE TABLE IF NOT EXISTS envios_codigo_consulta (
-    id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',
-    envio_id                     BIGINT UNSIGNED NOT NULL,
-    email                        VARCHAR(254) NOT NULL,
-    codigo_hash                  CHAR(64) NOT NULL COMMENT 'Hash del código; nunca el código en claro.',
-    expira_en                    DATETIME(3) NOT NULL,
-    usado_en                     DATETIME(3) NULL,
-    intentos                     TINYINT UNSIGNED NOT NULL DEFAULT 0,
-    PRIMARY KEY (id),
-    KEY ix_envios_codigo_consulta_1 (envio_id, expira_en),
-    CONSTRAINT fk_envios_codigo_consulta_envio_id FOREIGN KEY (envio_id) REFERENCES envios_envio (id) ON DELETE CASCADE ON UPDATE RESTRICT
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-  COMMENT='Códigos enviados al correo para que un cliente no registrado consulte, cancele o devuelva (PI-70, PI-71).';
-
-CREATE TABLE IF NOT EXISTS envios_devolucion (
-    id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',
-    codigo                       VARCHAR(20) NOT NULL,
-    envio_original_id            BIGINT UNSIGNED NOT NULL COMMENT 'Lo que se devuelve.',
-    solicitada_por               BIGINT UNSIGNED NULL COMMENT 'Usuario que la pide; el cliente es el del envío original.',
-    email_solicitante            VARCHAR(254) NULL COMMENT 'Si la pide un no registrado con su código (PI-70).',
-    motivo                       ENUM('mal_funcionamiento','equivocado','roto','mas_barato','otro') NOT NULL COMMENT 'PI-54.',
-    requiere_pago                BOOLEAN NOT NULL DEFAULT TRUE COMMENT 'Pago previo del transporte (RN-03); sin excepciones (PI-56).',
-    solicitada_en                DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-    fecha_limite                 DATE NOT NULL COMMENT 'Desde la recepción (PI-55). Ojo: 14 días para consumidores (PI-112).',
-    importe_transporte_cent      BIGINT NOT NULL DEFAULT 0,
-    importe_reembolso_cent       BIGINT NULL COMMENT 'Producto menos envío (PI-62).',
-    moneda                       CHAR(3) NOT NULL,
-    estado                       ENUM('solicitada','rechazada','pendiente_pago','autorizada','recogida','en_centro','finalizada') NOT NULL DEFAULT 'solicitada',
-    envio_devolucion_id          BIGINT UNSIGNED NULL COMMENT 'Envío de devolución (RN-07).',
-    destino                      ENUM('almacen','proveedor') NULL,
-    autorizada_por               BIGINT UNSIGNED NULL,
-    creado_en                    DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Alta del registro (UTC).',
-    creado_por                   BIGINT UNSIGNED NULL COMMENT 'Usuario que lo creó (sin FK: lo audita nucleo_auditoria).',
-    actualizado_en               DATETIME(3) NULL COMMENT 'Última modificación (UTC).',
-    actualizado_por              BIGINT UNSIGNED NULL COMMENT 'Usuario de la última modificación.',
-    PRIMARY KEY (id),
-    UNIQUE KEY uk_envios_devolucion_codigo (codigo),
-    UNIQUE KEY uk_envios_devolucion_envio_devolucion_id (envio_devolucion_id),
-    CONSTRAINT fk_envios_devolucion_envio_original_id FOREIGN KEY (envio_original_id) REFERENCES envios_envio (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-    CONSTRAINT fk_envios_devolucion_solicitada_por FOREIGN KEY (solicitada_por) REFERENCES ident_usuario (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-    CONSTRAINT fk_envios_devolucion_envio_devolucion_id FOREIGN KEY (envio_devolucion_id) REFERENCES envios_envio (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-    CONSTRAINT fk_envios_devolucion_autorizada_por FOREIGN KEY (autorizada_por) REFERENCES ident_usuario (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-    CONSTRAINT ck_envios_devolucion_1 CHECK (solicitada_por IS NOT NULL OR email_solicitante IS NOT NULL),
-    CONSTRAINT ck_envios_devolucion_2 CHECK (estado NOT IN ('recogida','en_centro','finalizada') OR envio_devolucion_id IS NOT NULL)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-  COMMENT='Devolución: envío independiente que pasa por el centro logístico (RN-07, RN-08).';
-
 CREATE TABLE IF NOT EXISTS envios_cancelacion (
     id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',
     envio_id                     BIGINT UNSIGNED NULL,
@@ -213,7 +217,7 @@ CREATE TABLE IF NOT EXISTS envios_cancelacion (
     momento                      DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     estado_al_cancelar           VARCHAR(30) NOT NULL,
     durante_reparto              BOOLEAN NOT NULL DEFAULT FALSE,
-    notificacion_id              BIGINT UNSIGNED NULL COMMENT 'Aviso al repartidor en tiempo real (RF-55).',
+    notificacion_id              BIGINT UNSIGNED NULL COMMENT 'Aviso al repartidor en tiempo real (RF-55), sin FK, como en el programa.',
     retorno_almacen_en           DATETIME(3) NULL,
     motivo                       VARCHAR(255) NULL,
     creado_en                    DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Alta del registro (UTC).',
@@ -225,35 +229,134 @@ CREATE TABLE IF NOT EXISTS envios_cancelacion (
     CONSTRAINT fk_envios_cancelacion_pedido_id FOREIGN KEY (pedido_id) REFERENCES pedidos_pedido (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT fk_envios_cancelacion_solicitada_por FOREIGN KEY (solicitada_por) REFERENCES ident_usuario (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT fk_envios_cancelacion_estado_al_cancelar FOREIGN KEY (estado_al_cancelar) REFERENCES envios_estado (codigo) ON DELETE RESTRICT ON UPDATE RESTRICT,
-    CONSTRAINT fk_envios_cancelacion_notificacion_id FOREIGN KEY (notificacion_id) REFERENCES notif_notificacion (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
     CONSTRAINT ck_envios_cancelacion_1 CHECK (envio_id IS NOT NULL OR pedido_id IS NOT NULL),
     CONSTRAINT ck_envios_cancelacion_2 CHECK (solicitada_por IS NOT NULL OR email_solicitante IS NOT NULL)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='Cancelación de pedido o envío, también en reparto: no se entrega y vuelve al almacén (RN-10).';
 
-CREATE TABLE IF NOT EXISTS envios_incidencia (
+CREATE TABLE IF NOT EXISTS envios_orden_evento (
     id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',
-    paquete_id                   BIGINT UNSIGNED NOT NULL,
-    tipo                         ENUM('perdida','dano','entrega_fallida','otra') NOT NULL,
-    detectada_en                 ENUM('reparto','almacen','punto_recogida') NOT NULL,
-    almacen_id                   BIGINT UNSIGNED NULL,
-    latitud                      DECIMAL(9,6) NULL,
-    longitud                     DECIMAL(9,6) NULL,
-    descripcion                  TEXT NOT NULL,
-    responsable_id               BIGINT UNSIGNED NULL COMMENT 'Quién la gestiona (PI-58 parcial).',
-    estado                       ENUM('abierta','en_curso','resuelta') NOT NULL DEFAULT 'abierta',
-    resolucion                   TEXT NULL,
+    orden_id                     BIGINT UNSIGNED NOT NULL,
+    estado                       ENUM('recibida','en_preparacion','recogida_pendiente','recogida','en_transito','en_reparto','en_punto','entregada','en_centro','devuelta','incidencia','cancelada') NOT NULL COMMENT 'Estado al que pasa.',
+    momento                      DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    usuario_id                   BIGINT UNSIGNED NULL COMMENT 'Quién hizo el cambio.',
+    nota                         VARCHAR(255) NULL COMMENT 'Explicación (obligatoria en una incidencia).',
+    origen                       ENUM('panel','app_repartidor','sistema','punto_recogida','cliente') NOT NULL DEFAULT 'panel' COMMENT 'Quién provoca el cambio.',
+    PRIMARY KEY (id),
+    KEY ix_envios_orden_evento_1 (orden_id, momento),
+    CONSTRAINT fk_envios_orden_evento_orden_id FOREIGN KEY (orden_id) REFERENCES envios_orden (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT fk_envios_orden_evento_usuario_id FOREIGN KEY (usuario_id) REFERENCES ident_usuario (id) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='Historial de estados de una orden de envío (RF-25). Solo inserción.';
+
+CREATE TABLE IF NOT EXISTS envios_orden_recogida (
+    id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',
+    orden_id                     BIGINT UNSIGNED NOT NULL COMMENT 'Orden de envío.',
+    proveedor_id                 BIGINT UNSIGNED NULL COMMENT 'Vendedor al que se recoge (provisional: el proveedor preferente del artículo, PI-119).',
+    nombre                       VARCHAR(150) NOT NULL COMMENT 'Quién entrega la mercancía.',
+    telefono                     VARCHAR(20) NULL COMMENT 'Teléfono de contacto para la recogida.',
+    linea1                       VARCHAR(150) NOT NULL COMMENT 'Calle y número.',
+    linea2                       VARCHAR(150) NULL COMMENT 'Piso, puerta...',
+    codigo_postal                VARCHAR(10) NOT NULL,
+    localidad                    VARCHAR(100) NOT NULL,
+    provincia                    VARCHAR(100) NOT NULL,
+    pais                         CHAR(2) NOT NULL DEFAULT 'ES' COMMENT 'ISO 3166-1.',
+    unidades                     INT UNSIGNED NOT NULL COMMENT 'Unidades que se recogen allí.',
+    PRIMARY KEY (id),
+    KEY ix_envios_orden_recogida_1 (orden_id),
+    CONSTRAINT fk_envios_orden_recogida_orden_id FOREIGN KEY (orden_id) REFERENCES envios_orden (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT fk_envios_orden_recogida_proveedor_id FOREIGN KEY (proveedor_id) REFERENCES terceros_proveedor (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT ck_envios_orden_recogida_1 CHECK (unidades > 0),
+    CONSTRAINT ck_envios_orden_recogida_2 CHECK (pais <> 'ES' OR codigo_postal REGEXP '^[0-9]{5}$')
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='Dónde recoge Logística la mercancía que custodia el vendedor (RL2 §6.2). [PROPUESTA · RL2]';
+
+CREATE TABLE IF NOT EXISTS envios_aviso (
+    id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',
+    tipo                         VARCHAR(40) NOT NULL COMMENT 'orden.admitida, orden.estado_cambiado...',
+    orden_id                     BIGINT UNSIGNED NOT NULL COMMENT 'Orden de envío a la que se refiere.',
+    contenido                    LONGTEXT NOT NULL COMMENT 'Datos del aviso (JSON).' CHECK (JSON_VALID(contenido)),
+    creado_en                    DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Cuándo pasó (UTC).',
+    entregado_en                 DATETIME(3) NULL COMMENT 'Cuándo lo aceptó el Marketplace; vacío si está pendiente.',
+    intentos                     INT UNSIGNED NOT NULL DEFAULT 0 COMMENT 'Envíos fallidos.',
+    siguiente_intento            DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'No se reintenta antes de esta hora (UTC).',
+    ultimo_error                 VARCHAR(255) NULL COMMENT 'Por qué falló el último envío.',
+    PRIMARY KEY (id),
+    KEY ix_envios_aviso_1 (entregado_en, id),
+    KEY ix_envios_aviso_2 (orden_id),
+    CONSTRAINT fk_envios_aviso_orden_id FOREIGN KEY (orden_id) REFERENCES envios_orden (id) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='Avisos de Logística al Marketplace pendientes y entregados (PI-122). [PROPUESTA · RL2]';
+
+CREATE TABLE IF NOT EXISTS envios_entrega_punto (
+    id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',
+    orden_id                     BIGINT UNSIGNED NOT NULL COMMENT 'Orden entregada.',
+    punto_id                     BIGINT UNSIGNED NOT NULL COMMENT 'Punto donde se recogió.',
+    nombre                       VARCHAR(150) NOT NULL COMMENT 'Quién recoge (PI-48).',
+    documento                    VARCHAR(20) NOT NULL COMMENT 'DNI o NIE de quien recoge (PI-48). [PROVISIONAL · PI-112]',
+    firma                        MEDIUMTEXT NOT NULL COMMENT 'Firma como imagen PNG en data URL (PI-48). [PROVISIONAL · PI-112]',
+    momento                      DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Cuándo se entregó (UTC).',
+    usuario_id                   BIGINT UNSIGNED NULL COMMENT 'Cuenta del comercio que la registró.',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_envios_entrega_punto_orden_id (orden_id),
+    KEY ix_envios_entrega_punto_1 (punto_id, momento),
+    CONSTRAINT fk_envios_entrega_punto_orden_id FOREIGN KEY (orden_id) REFERENCES envios_orden (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT fk_envios_entrega_punto_punto_id FOREIGN KEY (punto_id) REFERENCES puntos_punto (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT fk_envios_entrega_punto_usuario_id FOREIGN KEY (usuario_id) REFERENCES ident_usuario (id) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='Quién recogió un paquete en un punto de recogida (PI-48). Solo inserción. [PROVISIONAL · PI-112]';
+
+CREATE TABLE IF NOT EXISTS envios_credencial_api (
+    id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',
+    cliente_id                   BIGINT UNSIGNED NOT NULL COMMENT 'Empresa cliente (terceros_cliente).',
+    nombre                       VARCHAR(100) NOT NULL COMMENT 'Para qué la usa: «ERP de la tienda», «pruebas»...',
+    prefijo                      CHAR(8) NOT NULL COMMENT 'Primeros caracteres de la clave, para reconocerla.',
+    clave_hash                   CHAR(64) NOT NULL COMMENT 'SHA-256 de la clave, en hexadecimal.',
+    estado                       ENUM('activa','revocada') NOT NULL DEFAULT 'activa',
+    ultimo_uso_en                DATETIME(3) NULL COMMENT 'Último uso (UTC).',
+    creado_en                    DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Emisión (UTC).',
+    creado_por                   BIGINT UNSIGNED NULL COMMENT 'Quien la emitió (sin FK: lo audita nucleo_auditoria).',
+    revocada_en                  DATETIME(3) NULL,
+    revocada_por                 BIGINT UNSIGNED NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_envios_credencial_api_clave_hash (clave_hash),
+    KEY ix_envios_credencial_api_1 (cliente_id, estado),
+    CONSTRAINT fk_envios_credencial_api_cliente_id FOREIGN KEY (cliente_id) REFERENCES terceros_cliente (id) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='Credenciales de la API para empresas (RF-147). [PROPUESTA · RL2]';
+
+CREATE TABLE IF NOT EXISTS envios_extra (
+    id                           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'Identificador interno.',
+    codigo                       VARCHAR(20) NOT NULL,
+    nombre                       VARCHAR(60) NOT NULL,
+    precio_cent                  BIGINT NOT NULL COMMENT 'Precio sin impuestos, en céntimos.',
+    moneda                       CHAR(3) NOT NULL DEFAULT 'EUR' COMMENT 'ISO 4217 (ADR-0007).',
+    estado                       ENUM('alta','baja') NOT NULL DEFAULT 'alta' COMMENT 'Baja lógica: una baja admite alta posterior (PI-98).',
+    fecha_alta                   DATE NOT NULL DEFAULT (CURRENT_DATE) COMMENT 'Fecha de alta.',
+    fecha_baja                   DATE NULL COMMENT 'Fecha de baja.',
+    motivo_baja                  VARCHAR(255) NULL COMMENT 'Motivo de la baja.',
     creado_en                    DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Alta del registro (UTC).',
     creado_por                   BIGINT UNSIGNED NULL COMMENT 'Usuario que lo creó (sin FK: lo audita nucleo_auditoria).',
     actualizado_en               DATETIME(3) NULL COMMENT 'Última modificación (UTC).',
     actualizado_por              BIGINT UNSIGNED NULL COMMENT 'Usuario de la última modificación.',
     PRIMARY KEY (id),
-    KEY ix_envios_incidencia_1 (estado),
-    CONSTRAINT fk_envios_incidencia_paquete_id FOREIGN KEY (paquete_id) REFERENCES envios_paquete (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-    CONSTRAINT fk_envios_incidencia_almacen_id FOREIGN KEY (almacen_id) REFERENCES almacen_almacen (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
-    CONSTRAINT fk_envios_incidencia_responsable_id FOREIGN KEY (responsable_id) REFERENCES ident_usuario (id) ON DELETE RESTRICT ON UPDATE RESTRICT
+    UNIQUE KEY uk_envios_extra_codigo (codigo),
+    CONSTRAINT ck_envios_extra_baja CHECK (estado = 'alta' OR fecha_baja IS NOT NULL),
+    CONSTRAINT ck_envios_extra_1 CHECK (precio_cent >= 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-  COMMENT='Paquetes perdidos o dañados y entregas fallidas, según ubicación del repartidor o del almacén (PI-21).';
+  COMMENT='Extras de la tarifa de envío que define Logística: seguro, urgente… (RF-24, PI-15).';
+
+CREATE TABLE IF NOT EXISTS envios_envio_extra (
+    envio_id                     BIGINT UNSIGNED NOT NULL,
+    extra_id                     BIGINT UNSIGNED NOT NULL,
+    precio_cent                  BIGINT NOT NULL COMMENT 'Precio del extra cuando se contrató.',
+    moneda                       CHAR(3) NOT NULL DEFAULT 'EUR' COMMENT 'ISO 4217 (ADR-0007).',
+    PRIMARY KEY (envio_id, extra_id),
+    KEY ix_envios_envio_extra_1 (extra_id),
+    CONSTRAINT fk_envios_envio_extra_envio_id FOREIGN KEY (envio_id) REFERENCES envios_envio (id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT fk_envios_envio_extra_extra_id FOREIGN KEY (extra_id) REFERENCES envios_extra (id) ON DELETE RESTRICT ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='Extras contratados en cada envío, con el precio de ese momento (RF-24, RNF-08).';
 
 
 -- Parámetros del módulo (se siembran con el módulo, RN-14)

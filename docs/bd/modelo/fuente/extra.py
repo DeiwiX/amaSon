@@ -40,7 +40,7 @@ INSERT INTO ident_rol (codigo, nombre, descripcion, es_sistema) VALUES
  ('VENTAS', 'Empleado de ventas', 'Clientes y pedidos comerciales.', TRUE),
  ('CONTABILIDAD', 'Empleado de contabilidad', 'Facturación, albaranes y operaciones económicas.', TRUE),
  ('JEFE_DEPTO', 'Jefe de departamento', 'Acceso transversal a documentos de otros departamentos (RN-24).', TRUE);
--- El cliente no registrado no tiene cuenta: consulta con código de un solo uso (envios_codigo_consulta, PI-70/71).
+-- El cliente no registrado no tiene cuenta: consulta el seguimiento con el número del pedido (envios_orden.pedido_codigo, RF-26, PI-70/71).
 
 INSERT INTO ident_departamento (codigo, nombre) VALUES
  ('ADM', 'Administración'), ('COMP', 'Compras'), ('VENT', 'Ventas'),
@@ -137,11 +137,12 @@ END//
 -- Un pago solo se aplica a documentos de su misma moneda (no hay cambio de divisa: PI-113)
 CREATE TRIGGER facturacion_pago_aplicacion_bi BEFORE INSERT ON facturacion_pago_aplicacion FOR EACH ROW
 BEGIN
-  DECLARE v_moneda CHAR(3) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;  -- misma intercalación que las columnas (MariaDB 11)
-  SELECT moneda INTO v_moneda FROM facturacion_pago WHERE id = NEW.pago_id;
-  IF (NEW.factura_id IS NOT NULL AND v_moneda <> (SELECT moneda FROM facturacion_factura WHERE id = NEW.factura_id))
-     OR (NEW.envio_id IS NOT NULL AND v_moneda <> (SELECT moneda FROM envios_envio WHERE id = NEW.envio_id))
-     OR (NEW.devolucion_id IS NOT NULL AND v_moneda <> (SELECT moneda FROM envios_devolucion WHERE id = NEW.devolucion_id)) THEN
+  -- Como en el programa: solo se comprueba la factura; envio_id y devolucion_id no llevan FK.
+  -- Sin variables locales: en MariaDB 11 toman la intercalación por defecto del servidor y la
+  -- comparación con la columna fallaría por mezcla de intercalaciones.
+  IF NEW.factura_id IS NOT NULL
+     AND (SELECT moneda FROM facturacion_pago WHERE id = NEW.pago_id)
+         <> (SELECT moneda FROM facturacion_factura WHERE id = NEW.factura_id) THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'facturacion_pago_aplicacion: moneda distinta de la del pago';
   END IF;
 END//
@@ -197,6 +198,7 @@ EXTRA["reparto"] = """
 INSERT INTO nucleo_parametro (clave, valor, tipo, descripcion) VALUES
  ('reparto.intentos_max', '2', 'entero', 'Intentos de entrega antes de devolver al almacén (PI-49, PI-50).'),
  ('reparto.intervalo_posicion_s', '60', 'entero', 'Cada cuántos segundos se guarda la posición (PI-35).'),
+ ('reparto.paradas_ver_posicion', '0', 'entero', 'Con menos de estas paradas antes de la suya, quien tenga el número de seguimiento ve la furgoneta en el mapa; 0, durante todo el reparto (RF-135, PI-110).'),
  ('reparto.alerta_desvio_km', '1', 'decimal', 'Desvío respecto a la línea de la ruta que dispara alerta. Provisional: PI-36.'),
  ('reparto.fuera_ruta_pct', '15', 'decimal', 'Fuera de ruta si alarga más de este % (PI-108).'),
  ('reparto.fuera_ruta_km', '5', 'decimal', 'Fuera de ruta si alarga más de estos km (PI-108).'),

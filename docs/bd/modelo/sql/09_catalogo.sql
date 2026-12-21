@@ -77,6 +77,22 @@ CREATE TABLE IF NOT EXISTS catalogo_articulo_proveedor (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   COMMENT='Qué proveedores sirven cada artículo; uno es el preferente (PI-99).';
 
+CREATE TABLE IF NOT EXISTS catalogo_articulo_imagen (
+    articulo_id                  BIGINT UNSIGNED NOT NULL COMMENT 'Artículo al que pertenece la foto.',
+    datos                        MEDIUMBLOB NOT NULL COMMENT 'Contenido binario de la imagen.',
+    tipo_mime                    ENUM('image/png','image/jpeg','image/webp','image/svg+xml') NOT NULL COMMENT 'Formato, reconocido por el contenido.',
+    tamano_bytes                 INT UNSIGNED NOT NULL COMMENT 'Tamaño; máximo según el parámetro contenidos.imagen_max_bytes.',
+    ancho                        SMALLINT UNSIGNED NULL COMMENT 'Ancho en píxeles, si se conoce.',
+    alto                         SMALLINT UNSIGNED NULL COMMENT 'Alto en píxeles, si se conoce.',
+    huella                       CHAR(64) NOT NULL COMMENT 'SHA-256 de datos: la aplicación la usa para la caché (RNF-03).',
+    texto_alternativo            VARCHAR(255) NOT NULL COMMENT 'Descripción para lectores de pantalla y si la imagen no carga.',
+    actualizado_en               DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT 'Último cambio (UTC).',
+    actualizado_por              BIGINT UNSIGNED NULL COMMENT 'Usuario que la subió. Sin FK, como en la auditoría.',
+    PRIMARY KEY (articulo_id),
+    CONSTRAINT fk_catalogo_articulo_imagen_articulo_id FOREIGN KEY (articulo_id) REFERENCES catalogo_articulo (id) ON DELETE CASCADE ON UPDATE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  COMMENT='Foto de cada artículo [PROPUESTA · RF-142].';
+
 
 INSERT INTO catalogo_tipo_impuesto (codigo, nombre, porcentaje, vigente_desde) VALUES
  ('IVA21', 'IVA general', 21.00, '2012-09-01'),

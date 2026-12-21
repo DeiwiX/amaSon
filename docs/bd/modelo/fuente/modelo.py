@@ -22,6 +22,7 @@ modulo("puntos", "Puntos de recogida", ["terceros", "ident"], "Comercios colabor
 modulo("envios", "Envíos y trazabilidad", ["pedidos", "terceros", "puntos", "almacen", "ident", "notif"], "Envíos, paquetes, trazabilidad, devoluciones, cancelaciones e incidencias.")
 modulo("flota", "Flota", ["rrhh", "terceros", "docs", "ident"], "Vehículos, talleres, mantenimiento y asignación a repartidores.")
 modulo("reparto", "Rutas y reparto", ["flota", "envios", "puntos", "terceros", "rrhh", "notif", "docs", "ident"], "Rutas, paradas, intentos y pruebas de entrega, posiciones, pausas, alertas y mensajes cliente-repartidor.")
+modulo("marketplace", "Marketplace [PROPUESTA · RL2]", ["terceros", "catalogo", "ident"], "Productos propuestos por clientes y avisos recibidos de Logística (RF-142 a RF-146, ADR-0015).")
 modulo("facturacion", "Facturación y cobros", ["pedidos", "envios", "terceros", "catalogo", "docs", "ident"], "Albaranes, facturas, cobros, reembolsos y reclamaciones.")
 
 # ============================================================================ nucleo
@@ -139,7 +140,8 @@ tabla("ident", "ident_sesion", "Sesiones abiertas (ADR-0009). El token es opaco 
        "expira_en FECHAHORA // Caducidad.",
        "revocada_en FECHAHORA? // Cierre o revocación.",
        "ip VARCHAR(45)? // Dirección de origen.",
-       "agente VARCHAR(255)? // Navegador o aplicación."],
+       "agente VARCHAR(255)? // Navegador o aplicación.",
+       "equipo_hash CHAR(64)? // SHA-256 del identificador al azar del equipo; nunca en claro (RF-151, RF-152)."],
       indices=["usuario_id, revocada_en", "expira_en"], auditoria=False)
 
 tabla("ident", "ident_usuario_rol", "Roles de cada usuario, por departamento y con vigencia.", "RF-11, RF-14, RN-17",
@@ -157,9 +159,11 @@ tabla("docs", "docs_carpeta", "Árbol de carpetas por departamento (PI-91).", "R
        "carpeta_padre_id ID? fk=docs_carpeta // Nulo en la raíz.",
        "padre_clave ID gen=(COALESCE(carpeta_padre_id,0)) // Auxiliar para la unicidad.",
        "departamento_id ID? fk=ident_departamento // Departamento propietario (permisos).",
+       "zona ENUM('clientes','cliente','privada','publica','facturas')? // Carpeta de las zonas de clientes (RF-150): la raíz, la del cliente, sus partes privada y pública y la de sus facturas.",
+       "cliente_id ID? // Ficha de cliente (terceros) de la zona; sin FK porque terceros depende de docs.",
        "estado ENUM('activa','papelera') def='activa' // Papelera 1 semana (PI-93).",
        "en_papelera_desde FECHAHORA? // Para purgar al cumplir el plazo."],
-      uniques=["padre_clave, nombre"])
+      uniques=["padre_clave, nombre", "cliente_id, zona"])
 
 tabla("docs", "docs_documento", "Ficha del documento; el contenido está en MinIO/S3 (decisión D-08).", "RF-02, RF-102, RF-103",
       ["nombre VARCHAR(255) // Nombre visible.",
@@ -241,6 +245,7 @@ tabla("terceros", "terceros_solicitud", "Cola única de solicitudes de colaborac
        "tipo ENUM('cliente','proveedor','punto_recogida')? // Qué se concede; se fija al clasificar o resolver.",
        "nombre VARCHAR(150) // Nombre o razón social del remitente.",
        "documento_fiscal VARCHAR(15)? // DNI, NIE o CIF.",
+       "cuenta_clave_hash VARCHAR(255)? // Hash Argon2id de la contraseña elegida al pedir el alta como cliente; se borra al resolver (PI-68).",
        "email EMAIL // Correo del remitente.",
        "telefono TEL? // Contacto.",
        "destinatario_usuario_id ID? fk=ident_usuario // Trabajador al que escribió.",
@@ -396,7 +401,8 @@ tabla("correo", "correo_mensaje", "Copia de un correo en un buzón (simulado, PI
        "puntuacion_spam PCT? // Filtro (RF-99).",
        "leido BOOL def=FALSE",
        "destacado BOOL def=FALSE",
-       "uid_imap INT UNSIGNED? // [PROPUESTA] UID para IMAP; cambia al moverlo de carpeta (RNF-17)."],
+       "uid_imap INT UNSIGNED? // [PROPUESTA] UID para IMAP; cambia al moverlo de carpeta (RNF-17).",
+       "carpeta_anterior ENUM('entrada','enviados','borradores','spam','archivo')? // [PROPUESTA] Carpeta que ocupaba antes de ir a la papelera, para restaurarlo (QA-51)."],
       uniques=["buzon_id, message_id"], indices=["buzon_id, carpeta, momento", "hilo_id"])
 
 tabla("correo", "correo_participante", "Remitente y destinatarios de cada correo.", "RF-93",
@@ -507,7 +513,7 @@ tabla("almacen", "almacen_movimiento", "Entradas, salidas y ajustes (PI-19, PI-2
        "tipo ENUM('entrada','salida','ajuste','devolucion','inventario','merma')",
        "cantidad INT // Con signo; nunca 0.",
        "momento FECHAHORA def=CURRENT_TIMESTAMP(3)",
-       "origen_tipo ENUM('compra','albaran','devolucion','inventario','manual') // Documento que lo origina.",
+       "origen_tipo ENUM('compra','albaran','devolucion','inventario','manual','pedido') // Documento que lo origina; 'pedido' al servir un pedido con reserva.",
        "origen_id ID? // Línea de compra, línea de albarán o devolución. Sin FK: almacen no depende de compras, facturación ni envíos.",
        "usuario_id ID? fk=ident_usuario // Quién lo registró.",
        "observaciones VARCHAR(255)?"],
@@ -653,7 +659,7 @@ tabla("envios", "envios_estado", "Estados de envíos y paquetes, con su visibili
 
 tabla("envios", "envios_envio", "Envío: servicio de transporte, distinto del pedido (RF-20). Se distingue por etiqueta (PI-14). Un pedido puede tener varios envíos y paquetes (PI-13).", "RF-19, RF-20, RF-26, RF-28, PI-13, PI-14, PI-31",
       ["codigo_seguimiento CODIGO uk // Código público (RN-11).",
-       "orden_id ID? uk // Orden de envío que lo origina (envios_orden, creada por las migraciones del backend, ADR-0015); una orden tiene un envío. La FK la pone la migración.",
+       "orden_id ID? uk fk=envios_orden // Orden de envío que lo origina (ADR-0015); una orden tiene un envío.",
        "etiqueta ENUM('comercial','particular','devolucion') // PI-14.",
        "cliente_id ID? fk=terceros_cliente // Quien contrata o paga.",
        "pedido_id ID? fk=pedidos_pedido // Si transporta un pedido comercial.",
@@ -672,7 +678,7 @@ tabla("envios", "envios_envio", "Envío: servicio de transporte, distinto del pe
        "estado_codigo VARCHAR(30) fk=envios_estado // Estado actual (resumen de sus paquetes).",
        "fecha_estimada DATE? // Por distancia (RF-28, PI-31).",
        "entregado_en FECHAHORA?"],
-      checks=["(direccion_destino_id IS NULL) <> (punto_destino_id IS NULL)",
+      checks=["(direccion_destino_id IS NULL) <> (punto_destino_id IS NULL) OR (orden_id IS NOT NULL AND direccion_destino_id IS NULL AND punto_destino_id IS NULL)",
               "direccion_origen_id IS NULL OR punto_origen_id IS NULL",
               "etiqueta <> 'comercial' OR pedido_id IS NOT NULL"],
       indices=["pedido_id", "cliente_id", "estado_codigo"])
@@ -690,7 +696,8 @@ tabla("envios", "envios_paquete", "Bulto físico con QR propio.", "RF-21, RF-31,
        "almacen_id ID? fk=almacen_almacen // Dónde está, si en almacén.",
        "ubicacion_id ID? fk=almacen_ubicacion // Ubicación exacta (PI-18).",
        "punto_id ID? fk=puntos_punto // Si está en un punto de recogida.",
-       "llegada_punto_en FECHAHORA? // Para el plazo de custodia (PI-45)."],
+       "llegada_punto_en FECHAHORA? // Para el plazo de custodia (PI-45).",
+       "preparado_en FECHAHORA? // Preparado y listo para salir (ADR-0023)."],
       checks=["punto_id IS NULL OR almacen_id IS NULL", "punto_id IS NULL OR llegada_punto_en IS NOT NULL"],
       indices=["envio_id", "estado_codigo"], prov="PI-11")
 
@@ -707,35 +714,6 @@ tabla("envios", "envios_evento", "Trazabilidad: cada lectura de QR o cambio de e
        "observaciones VARCHAR(255)?"],
       indices=["paquete_id, momento"], solo_insercion=True)
 
-tabla("envios", "envios_codigo_consulta", "Códigos enviados al correo para que un cliente no registrado consulte, cancele o devuelva (PI-70, PI-71).", "RF-26, RN-11",
-      ["envio_id ID fk=envios_envio:cascade",
-       "email EMAIL",
-       "codigo_hash CHAR(64) // Hash del código; nunca el código en claro.",
-       "expira_en FECHAHORA",
-       "usado_en FECHAHORA?",
-       "intentos TINYINT UNSIGNED def=0"],
-      indices=["envio_id, expira_en"], solo_insercion=True)
-
-tabla("envios", "envios_devolucion", "Devolución: envío independiente que pasa por el centro logístico (RN-07, RN-08).", "RF-73, RF-75, RF-57, RF-78, PI-54, PI-55, PI-56, PI-62",
-      ["codigo CODIGO uk",
-       "envio_original_id ID fk=envios_envio // Lo que se devuelve.",
-       "solicitada_por ID? fk=ident_usuario // Usuario que la pide; el cliente es el del envío original.",
-       "email_solicitante EMAIL? // Si la pide un no registrado con su código (PI-70).",
-       "motivo ENUM('mal_funcionamiento','equivocado','roto','mas_barato','otro') // PI-54.",
-       "requiere_pago BOOL def=TRUE // Pago previo del transporte (RN-03); sin excepciones (PI-56).",
-       "solicitada_en FECHAHORA def=CURRENT_TIMESTAMP(3)",
-       "fecha_limite DATE // Desde la recepción (PI-55). Ojo: 14 días para consumidores (PI-112).",
-       "importe_transporte_cent CENT def=0",
-       "importe_reembolso_cent CENT? // Producto menos envío (PI-62).",
-       "moneda MONEDA",
-       "estado ENUM('solicitada','rechazada','pendiente_pago','autorizada','recogida','en_centro','finalizada') def='solicitada'",
-       "envio_devolucion_id ID? uk fk=envios_envio // Envío de devolución (RN-07).",
-       "destino ENUM('almacen','proveedor')?",
-       "autorizada_por ID? fk=ident_usuario"],
-      checks=["solicitada_por IS NOT NULL OR email_solicitante IS NOT NULL",
-              "estado NOT IN ('recogida','en_centro','finalizada') OR envio_devolucion_id IS NOT NULL"],
-      prov="PI-112")
-
 tabla("envios", "envios_cancelacion", "Cancelación de pedido o envío, también en reparto: no se entrega y vuelve al almacén (RN-10).", "RF-74, RF-55, RF-82, PI-57",
       ["envio_id ID? fk=envios_envio",
        "pedido_id ID? fk=pedidos_pedido",
@@ -744,24 +722,11 @@ tabla("envios", "envios_cancelacion", "Cancelación de pedido o envío, también
        "momento FECHAHORA def=CURRENT_TIMESTAMP(3)",
        "estado_al_cancelar VARCHAR(30) fk=envios_estado",
        "durante_reparto BOOL def=FALSE",
-       "notificacion_id ID? fk=notif_notificacion // Aviso al repartidor en tiempo real (RF-55).",
+       "notificacion_id ID? // Aviso al repartidor en tiempo real (RF-55), sin FK, como en el programa.",
        "retorno_almacen_en FECHAHORA?",
        "motivo VARCHAR(255)?"],
       checks=["envio_id IS NOT NULL OR pedido_id IS NOT NULL",
               "solicitada_por IS NOT NULL OR email_solicitante IS NOT NULL"])
-
-tabla("envios", "envios_incidencia", "Paquetes perdidos o dañados y entregas fallidas, según ubicación del repartidor o del almacén (PI-21).", "RF-136 (propuesta), PI-21, PI-58",
-      ["paquete_id ID fk=envios_paquete",
-       "tipo ENUM('perdida','dano','entrega_fallida','otra')",
-       "detectada_en ENUM('reparto','almacen','punto_recogida')",
-       "almacen_id ID? fk=almacen_almacen",
-       "latitud COORD?",
-       "longitud COORD?",
-       "descripcion TEXT",
-       "responsable_id ID? fk=ident_usuario // Quién la gestiona (PI-58 parcial).",
-       "estado ENUM('abierta','en_curso','resuelta') def='abierta'",
-       "resolucion TEXT?"],
-      indices=["estado"], prov="RF-136")
 
 # ============================================================================ flota
 tabla("flota", "flota_taller", "Talleres externos (PI-26: taller asignado).", "RF-35, PI-26",
@@ -972,7 +937,7 @@ tabla("facturacion", "facturacion_factura", "Factura emitida; agrupa albaranes n
 tabla("facturacion", "facturacion_albaran", "Albarán: se genera al salir la mercancía, uno por salida (PI-102). El cliente se obtiene por el pedido.", "RF-07, RF-122, PI-102",
       ["codigo CODIGO uk",
        "pedido_id ID fk=pedidos_pedido",
-       "envio_id ID? fk=envios_envio // Envío que lo transporta.",
+       "envio_id ID? // Envío que lo transporta. Sin FK, como en el programa.",
        "fecha DATE",
        "estado ENUM('emitido','entregado','anulado') def='emitido'",
        "factura_id ID? fk=facturacion_factura // Una sola factura por albarán (RF-122)."],
@@ -988,7 +953,7 @@ tabla("facturacion", "facturacion_factura_linea", "Líneas de factura: copia fij
       ["factura_id ID fk=facturacion_factura:cascade",
        "linea SMALLINT UNSIGNED",
        "albaran_linea_id ID? uk fk=facturacion_albaran_linea // Mercancía; cada línea de albarán se factura una vez.",
-       "envio_id ID? fk=envios_envio // Servicio de envío (RF-83).",
+       "envio_id ID? // Servicio de envío (RF-83). Sin FK, como en el programa.",
        "concepto VARCHAR(255)",
        "cantidad INT UNSIGNED",
        "precio_unitario_cent CENT",
@@ -1003,8 +968,8 @@ tabla("facturacion", "facturacion_reclamacion", "Reclamaciones, solicitudes de r
        "tipo ENUM('reclamacion','reembolso','cancelacion','pago_pendiente')",
        "pedido_id ID? fk=pedidos_pedido",
        "factura_id ID? fk=facturacion_factura",
-       "envio_id ID? fk=envios_envio",
-       "incidencia_id ID? fk=envios_incidencia",
+       "envio_id ID? // Sin FK, como en el programa.",
+       "incidencia_id ID? // Incidencia del envío. Sin FK: el programa no tiene tabla de incidencias (RF-136, propuesta).",
        "descripcion TEXT",
        "estado ENUM('abierta','en_revision','resuelta','rechazada') def='abierta'",
        "resolucion TEXT?",
@@ -1023,8 +988,9 @@ tabla("facturacion", "facturacion_pago", "Cobros y reembolsos (PI-104). Tarjeta 
        "referencia_redsys VARCHAR(64)? uk",
        "pago_original_id ID? fk=facturacion_pago // Cobro que se reembolsa.",
        "reclamacion_id ID? fk=facturacion_reclamacion",
-       "cancelacion_id ID? fk=envios_cancelacion // Dinero de un pedido cancelado, menos el envío (PI-57).",
-       "devolucion_id ID? fk=envios_devolucion // Reembolso de una devolución (PI-62).",
+       "cancelacion_id ID? // Dinero de un pedido cancelado, menos el envío (PI-57). Sin FK, como en el programa.",
+       "devolucion_id ID? // Reembolso de una devolución (PI-62): la orden de devolución de envios_orden. Sin FK.",
+       "pedido_id ID? uk // Pedido cobrado a cuenta para facturar sus albaranes al cierre (PI-66, RN-12). Sin FK, como en el programa.",
        "autorizado_por ID? fk=ident_usuario",
        "registrado_por ID? fk=ident_usuario // Cobros manuales."],
       checks=["importe_cent > 0", "tipo = 'cobro' OR autorizado_por IS NOT NULL",
@@ -1034,12 +1000,182 @@ tabla("facturacion", "facturacion_pago", "Cobros y reembolsos (PI-104). Tarjeta 
 tabla("facturacion", "facturacion_pago_aplicacion", "Reparto de un cobro entre facturas, envíos y devoluciones (pagos parciales, PI-104).", "RF-83, RF-85, RN-03",
       ["pago_id ID fk=facturacion_pago:cascade",
        "factura_id ID? fk=facturacion_factura",
-       "envio_id ID? fk=envios_envio",
-       "devolucion_id ID? fk=envios_devolucion // Transporte de devolución (RF-57, RN-03).",
+       "envio_id ID? // Sin FK, como en el programa.",
+       "devolucion_id ID? // Transporte de devolución (RF-57, RN-03). Sin FK.",
        "importe_cent CENT"],
       checks=["importe_cent > 0",
-              "(factura_id IS NOT NULL) + (envio_id IS NOT NULL) + (devolucion_id IS NOT NULL) = 1"],
+              "(factura_id IS NOT NULL) + (envio_id IS NOT NULL) + (devolucion_id IS NOT NULL) = 1"],  # [PROPUESTA] el programa solo comprueba importe_cent > 0
       indices=["factura_id", "envio_id", "devolucion_id"], auditoria=False)
+
+
+# ============================================================================ alineación con las migraciones (21 dic 2026)
+# Tablas que ya crean las migraciones del backend y faltaban en este modelo. Se copian tal cual del esquema final.
+
+tabla('nucleo', 'nucleo_modulo', "Módulos del monolito y su versión; la aplicación activa o no cada uno (ADR-0005, PR #4). La columna actualizado se pone sola al cambiar la fila (ON UPDATE).", 'ADR-0005',
+      ["codigo VARCHAR(64)",
+       "nombre VARCHAR(128)",
+       "version VARCHAR(32)",
+       "activo BOOL def=FALSE",
+       "actualizado FECHAHORA def=CURRENT_TIMESTAMP(3)"],
+      pk=['codigo'], auditoria=False)
+
+tabla('catalogo', 'catalogo_articulo_imagen', "Foto de cada artículo [PROPUESTA · RF-142].", 'RF-142',
+      ["articulo_id ID fk=catalogo_articulo:cascade // Artículo al que pertenece la foto.",
+       "datos MEDIUMBLOB // Contenido binario de la imagen.",
+       "tipo_mime ENUM('image/png','image/jpeg','image/webp','image/svg+xml') // Formato, reconocido por el contenido.",
+       "tamano_bytes INT UNSIGNED // Tamaño; máximo según el parámetro contenidos.imagen_max_bytes.",
+       "ancho SMALLINT UNSIGNED? // Ancho en píxeles, si se conoce.",
+       "alto SMALLINT UNSIGNED? // Alto en píxeles, si se conoce.",
+       "huella CHAR(64) // SHA-256 de datos: la aplicación la usa para la caché (RNF-03).",
+       "texto_alternativo VARCHAR(255) // Descripción para lectores de pantalla y si la imagen no carga.",
+       "actualizado_en FECHAHORA def=CURRENT_TIMESTAMP(3) // Último cambio (UTC).",
+       "actualizado_por ID? // Usuario que la subió. Sin FK, como en la auditoría."],
+      pk=['articulo_id'], auditoria=False)
+
+tabla('almacen', 'almacen_reserva', "Unidades comprometidas en pedidos no servidos (PROVISIONAL, PI-120). Nunca se borran filas.", 'PI-120',
+      ["articulo_id ID fk=catalogo_articulo",
+       "almacen_id ID fk=almacen_almacen",
+       "pedido_id ID // Pedido comercial. Sin FK: almacen no depende de pedidos.",
+       "cantidad INT UNSIGNED // Unidades reservadas; mayor que cero.",
+       "estado ENUM('reservada','consumida','liberada','devuelta') def='reservada'",
+       "creado_en FECHAHORA def=CURRENT_TIMESTAMP(3) // Alta de la reserva (UTC).",
+       "creado_por ID? // Usuario que la originó.",
+       "cerrado_en FECHAHORA? // Cuándo se consumió o se liberó (UTC)."],
+      checks=['cantidad > 0'], indices=['pedido_id, estado', 'articulo_id, almacen_id'], auditoria=False, prov='PI-120')
+
+tabla('docs', 'docs_privilegio', "Privilegios por carpeta a usuarios y roles (RF-149, §8.1; sustituye P-16).", 'RF-149',
+      ["carpeta_id ID fk=docs_carpeta:cascade // Rama a la que se da el privilegio; se hereda hacia abajo (RF-149).",
+       "usuario_id ID? fk=ident_usuario // Usuario al que se da (o rol_id).",
+       "rol_id ID? fk=ident_rol // Rol al que se da (o usuario_id).",
+       "departamento_id ID? fk=ident_departamento // Con rol: solo quien tiene el rol en ese departamento; nulo, en cualquiera.",
+       "nivel ENUM('oculto','leer','escribir','gestionar') // Oculto no ve la rama; gestionar concede privilegios (RF-149).",
+       "destinatario_clave VARCHAR(80) gen=(IF(usuario_id IS NOT NULL, CONCAT('u:', usuario_id), CONCAT('r:', rol_id, ':', COALESCE(departamento_id, 0)))) // Una asignación por destinatario y carpeta."],
+      uniques=['carpeta_id, destinatario_clave'], checks=['(usuario_id IS NULL) <> (rol_id IS NULL)', 'usuario_id IS NULL OR departamento_id IS NULL'], indices=['usuario_id'])
+
+tabla('envios', 'envios_orden', "Orden de envío del Marketplace a Logística (HU-17, RL2 §4). [PROPUESTA · RL2]", 'HU-17',
+      ["codigo VARCHAR(20) uk // ENV-2026-000123.",
+       "pedido_id ID? fk=pedidos_pedido // Pedido comercial que la origina (RN-22); vacío en un envío directo.",
+       "pedido_codigo VARCHAR(20) // Número del pedido, para el seguimiento público (RF-26, PI-71).",
+       "cliente_usuario_id ID? fk=ident_usuario // Cuenta del cliente a la que avisar (HU-20, PI-122).",
+       "origen ENUM('almacen_propio','vendedor','cliente') // Dónde está la mercancía (RL2 §5, PI-120); cliente en una devolución.",
+       "almacen_id ID? fk=almacen_almacen // Almacén propio de salida, si sale de uno.",
+       "unidades INT UNSIGNED // Unidades a transportar.",
+       "destinatario VARCHAR(150) // Quién recibe.",
+       "linea1 VARCHAR(150) // Calle y número.",
+       "linea2 VARCHAR(150)? // Piso, puerta...",
+       "codigo_postal VARCHAR(10)",
+       "localidad VARCHAR(100)",
+       "provincia VARCHAR(100)",
+       "pais CHAR(2) def='ES' // ISO 3166-1.",
+       "direccion_destino_id ID? fk=terceros_direccion // Dirección de la libreta del cliente de la que se copió.",
+       "plazo_entrega DATE // Fecha comprometida de entrega.",
+       "estado ENUM('recibida','en_preparacion','recogida_pendiente','recogida','en_transito','en_reparto','en_punto','entregada','en_centro','devuelta','incidencia','cancelada') def='recibida'",
+       "tipo ENUM('entrega','devolucion','directo') def='entrega' // Entrega de una compra, devolución (RN-07) o envío directo de un cliente (RF-145).",
+       "orden_origen_id ID? fk=envios_orden // En una devolución, la orden de entrega que deshace.",
+       "motivo VARCHAR(255)? // Motivo de la devolución que da el comprador.",
+       "pago_vuelta ENUM('no_aplica','pendiente','simulado') def='no_aplica' // Pago del envío de vuelta (RF-57) o del envío directo (RF-145); simulado mientras no haya pasarela (PI-112).",
+       "punto_destino_id ID? fk=puntos_punto // Punto de recogida al que va la entrega (RF-64)."],
+      checks=['unidades > 0', "pais <> 'ES' OR codigo_postal REGEXP '^[0-9]{5}$'", "(tipo = 'entrega' AND origen <> 'cliente' AND orden_origen_id IS NULL AND pedido_id IS NOT NULL AND (origen = 'almacen_propio') = (almacen_id IS NOT NULL)) OR (tipo = 'devolucion' AND origen = 'cliente' AND orden_origen_id IS NOT NULL AND almacen_id IS NOT NULL AND pedido_id IS NOT NULL) OR (tipo = 'directo' AND origen = 'cliente' AND orden_origen_id IS NULL AND almacen_id IS NULL AND pedido_id IS NULL)", 'unidades > 0', "pais <> 'ES' OR codigo_postal REGEXP '^[0-9]{5}$'"], indices=['pedido_id', 'pedido_codigo', 'estado, creado_en', 'orden_origen_id', 'punto_destino_id, estado'])
+
+tabla('envios', 'envios_orden_evento', "Historial de estados de una orden de envío (RF-25). Solo inserción.", 'RF-25',
+      ["orden_id ID fk=envios_orden",
+       "estado ENUM('recibida','en_preparacion','recogida_pendiente','recogida','en_transito','en_reparto','en_punto','entregada','en_centro','devuelta','incidencia','cancelada') // Estado al que pasa.",
+       "momento FECHAHORA def=CURRENT_TIMESTAMP(3)",
+       "usuario_id ID? fk=ident_usuario // Quién hizo el cambio.",
+       "nota VARCHAR(255)? // Explicación (obligatoria en una incidencia).",
+       "origen ENUM('panel','app_repartidor','sistema','punto_recogida','cliente') def='panel' // Quién provoca el cambio."],
+      indices=['orden_id, momento'], auditoria=False)
+
+tabla('envios', 'envios_orden_recogida', "Dónde recoge Logística la mercancía que custodia el vendedor (RL2 §6.2). [PROPUESTA · RL2]", 'ADR-0015',
+      ["orden_id ID fk=envios_orden // Orden de envío.",
+       "proveedor_id ID? fk=terceros_proveedor // Vendedor al que se recoge (provisional: el proveedor preferente del artículo, PI-119).",
+       "nombre VARCHAR(150) // Quién entrega la mercancía.",
+       "telefono VARCHAR(20)? // Teléfono de contacto para la recogida.",
+       "linea1 VARCHAR(150) // Calle y número.",
+       "linea2 VARCHAR(150)? // Piso, puerta...",
+       "codigo_postal VARCHAR(10)",
+       "localidad VARCHAR(100)",
+       "provincia VARCHAR(100)",
+       "pais CHAR(2) def='ES' // ISO 3166-1.",
+       "unidades INT UNSIGNED // Unidades que se recogen allí."],
+      checks=['unidades > 0', "pais <> 'ES' OR codigo_postal REGEXP '^[0-9]{5}$'"], indices=['orden_id'], auditoria=False)
+
+tabla('envios', 'envios_aviso', "Avisos de Logística al Marketplace pendientes y entregados (PI-122). [PROPUESTA · RL2]", 'PI-122',
+      ["tipo VARCHAR(40) // orden.admitida, orden.estado_cambiado...",
+       "orden_id ID fk=envios_orden // Orden de envío a la que se refiere.",
+       "contenido JSON // Datos del aviso (JSON).",
+       "creado_en FECHAHORA def=CURRENT_TIMESTAMP(3) // Cuándo pasó (UTC).",
+       "entregado_en FECHAHORA? // Cuándo lo aceptó el Marketplace; vacío si está pendiente.",
+       "intentos INT UNSIGNED def=0 // Envíos fallidos.",
+       "siguiente_intento FECHAHORA def=CURRENT_TIMESTAMP(3) // No se reintenta antes de esta hora (UTC).",
+       "ultimo_error VARCHAR(255)? // Por qué falló el último envío."],
+      indices=['entregado_en, id', 'orden_id'], auditoria=False, prov='PI-122')
+
+tabla('envios', 'envios_entrega_punto', "Quién recogió un paquete en un punto de recogida (PI-48). Solo inserción. [PROVISIONAL · PI-112]", 'PI-48, PI-112',
+      ["orden_id ID uk fk=envios_orden // Orden entregada.",
+       "punto_id ID fk=puntos_punto // Punto donde se recogió.",
+       "nombre VARCHAR(150) // Quién recoge (PI-48).",
+       "documento VARCHAR(20) // DNI o NIE de quien recoge (PI-48). [PROVISIONAL · PI-112]",
+       "firma MEDIUMTEXT // Firma como imagen PNG en data URL (PI-48). [PROVISIONAL · PI-112]",
+       "momento FECHAHORA def=CURRENT_TIMESTAMP(3) // Cuándo se entregó (UTC).",
+       "usuario_id ID? fk=ident_usuario // Cuenta del comercio que la registró."],
+      indices=['punto_id, momento'], auditoria=False, prov='PI-48')
+
+tabla('envios', 'envios_credencial_api', "Credenciales de la API para empresas (RF-147). [PROPUESTA · RL2]", 'RF-147',
+      ["cliente_id ID fk=terceros_cliente // Empresa cliente (terceros_cliente).",
+       "nombre VARCHAR(100) // Para qué la usa: «ERP de la tienda», «pruebas»...",
+       "prefijo CHAR(8) // Primeros caracteres de la clave, para reconocerla.",
+       "clave_hash CHAR(64) uk // SHA-256 de la clave, en hexadecimal.",
+       "estado ENUM('activa','revocada') def='activa'",
+       "ultimo_uso_en FECHAHORA? // Último uso (UTC).",
+       "creado_en FECHAHORA def=CURRENT_TIMESTAMP(3) // Emisión (UTC).",
+       "creado_por ID? // Quien la emitió (sin FK: lo audita nucleo_auditoria).",
+       "revocada_en FECHAHORA?",
+       "revocada_por ID?"],
+      indices=['cliente_id, estado'], auditoria=False)
+
+tabla('envios', 'envios_extra', "Extras de la tarifa de envío que define Logística: seguro, urgente… (RF-24, PI-15).", 'RF-24, PI-15',
+      ["codigo VARCHAR(20) uk",
+       "nombre VARCHAR(60)",
+       "precio_cent CENT // Precio sin impuestos, en céntimos.",
+       "moneda MONEDA def='EUR' // ISO 4217 (ADR-0007)."],
+      checks=['precio_cent >= 0'], baja=True)
+
+tabla('envios', 'envios_envio_extra', "Extras contratados en cada envío, con el precio de ese momento (RF-24, RNF-08).", 'RF-24, RNF-08',
+      ["envio_id ID fk=envios_envio",
+       "extra_id ID fk=envios_extra",
+       "precio_cent CENT // Precio del extra cuando se contrató.",
+       "moneda MONEDA def='EUR' // ISO 4217 (ADR-0007)."],
+      indices=['extra_id'], pk=['envio_id', 'extra_id'], auditoria=False)
+
+tabla('marketplace', 'marketplace_producto', "Producto propuesto por un cliente para el Marketplace (RF-146). [PROPUESTA]", 'RF-146',
+      ["codigo VARCHAR(20) uk // PRP-000123.",
+       "cliente_id ID fk=terceros_cliente // Cliente que lo vende.",
+       "nombre VARCHAR(150)",
+       "descripcion TEXT // Para el comprador.",
+       "fabricante VARCHAR(100)? // Marca o fabricante.",
+       "ean VARCHAR(14)? // Código de barras, si lo tiene.",
+       "precio_venta_cent CENT // Precio que propone el cliente, sin impuestos.",
+       "moneda MONEDA // ADR-0007.",
+       "peso_g INT UNSIGNED? // Para la tarifa y el vehículo (RN-01).",
+       "largo_mm INT UNSIGNED?",
+       "ancho_mm INT UNSIGNED?",
+       "alto_mm INT UNSIGNED?",
+       "estado ENUM('pendiente','publicado','rechazado','retirado') def='pendiente'",
+       "motivo VARCHAR(500)? // Motivo del rechazo o de la retirada.",
+       "articulo_id ID? uk fk=catalogo_articulo // Artículo del catálogo creado al publicarlo.",
+       "revisado_por ID? // Quién lo publicó o lo rechazó por última vez.",
+       "revisado_en FECHAHORA?"],
+      checks=['precio_venta_cent >= 0', "estado <> 'publicado' OR articulo_id IS NOT NULL"], indices=['cliente_id, estado', 'estado, creado_en'])
+
+tabla('marketplace', 'marketplace_aviso_logistica', "Avisos de Logística ya atendidos por el Marketplace (PI-122). [PROPUESTA · RL2]", 'PI-122',
+      ["aviso_id ID // Número del aviso en Logística.",
+       "tipo VARCHAR(40) // orden.admitida, orden.estado_cambiado...",
+       "orden_codigo VARCHAR(20) // ENV-2026-000123.",
+       "pedido_codigo VARCHAR(20) // PED-2026-000123.",
+       "estado VARCHAR(30) // Estado de la orden que comunica.",
+       "recibido_en FECHAHORA def=CURRENT_TIMESTAMP(3) // Cuándo llegó (UTC)."],
+      indices=['pedido_codigo'], pk=['aviso_id'], auditoria=False, prov='PI-122')
 
 
 # ============================================================================ datos derivados que se guardan a propósito
