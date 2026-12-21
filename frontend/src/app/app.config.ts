@@ -12,7 +12,7 @@ export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
     provideRouter(routes, withComponentInputBinding(), withViewTransitions()),
-    provideApi(environment),
+    provideApi(environment, { cargarContenidos: true }),
     // Fechas y números en español (p. ej. «11 de diciembre»).
     { provide: LOCALE_ID, useValue: 'es' },
   ],

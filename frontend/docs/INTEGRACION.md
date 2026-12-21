@@ -38,7 +38,7 @@
 | **Hecho en el frontend (gestión documental, 14 dic)** | Pantalla `/documentos` contra `/api/v1/docs/...` (contrato de `backend/crates/api/src/docs.rs`): carpetas, subidas con el fichero tal cual en el cuerpo, versiones, vínculos, búsqueda y papelera. Probada contra el servidor Rust con MariaDB. Avisos para el backend: en `openapi.json` el esquema `CarpetaApi` de docs queda tapado por el del correo (se llaman igual); la carpeta trae `estado` `activa` y el documento `activo`; `creado_por` y `subido_por` son el id del usuario, no su nombre, así que la pantalla aún no enseña quién subió cada versión |
 | **Hecho en el frontend (auditoría, 14 dic)** | Pantalla `/auditoria` contra `GET /api/v1/ident/auditoria` con los filtros `usuario`, `desde`, `hasta`, `accion`, `modulo` y `resultado`. Como cada consulta añade un apunte (P-05), la pantalla fija `hasta` al instante en que empieza cada búsqueda y pagina con ese corte. El desplegable de empleados sale de `GET /ident/usuarios` (si no hay `ident.usuarios_ver`, se filtra pulsando el nombre en una fila). Probada contra el servidor Rust con MariaDB (administración y jefa de Almacén). En el simulado de desarrollo hay actividad ficticia y se apunta lo que se hace en él. El servidor apunta además las lecturas denegadas de cualquier módulo (`entidad` = la ruta pedida, `valores_despues` = `{ruta, permiso}`), la consulta de fichas de clientes y proveedores (`accion` `consulta`, sin contenido) y el cierre de sesión como `acceso` con `evento: cierre_sesion`; la pantalla los nombra «Consulta de /ruta» y «Cierre de sesión». La auditoría de la actividad de los trabajadores sigue **[PROVISIONAL, PI-112]** |
 | **Hecho en el frontend (solicitudes de colaboración, 15 dic)** | Pantalla `/solicitudes` (menú «Solicitudes», permiso `terceros.solicitudes_ver`) contra `/api/v1/terceros/solicitudes`: cola con filtro de estado y buscador, ficha con el correo recibido y la conversación, y con `terceros.solicitudes_resolver` responder, aceptar (`/aprobar` como empresa cliente o proveedor; como punto de recogida, `POST /api/v1/puntos/puntos` con `solicitud_id`, si el usuario tiene `puntos.puntos_crear`) y rechazar con motivo. Desde una aceptada, «Escribirle un correo» abre `/correo?para=<dirección>` con la ventana de redactar rellena. El servidor manda además por correo al solicitante la respuesta y el resultado (desde el buzón de quien resuelve, con copia en «enviados») **[PROPUESTA]**. La ventana de redactar ya no rechaza las direcciones que no son @amason.es: a quién se puede escribir lo decide el servidor (RN-19) |
-| **Pendiente en el frontend** | Pasar las pantallas a claves y leer los textos e imágenes de `/api/v1/contenidos`, con su copia de respaldo y la pantalla «Contenidos» (RF-139, RF-140; el backend ya lo tiene, ver §7); formulario público «Escribir a amaSón» (`POST /api/v1/correo/entrada`, PI-86); adjuntos del correo (PI-90; el backend ya los tiene); recuperar contraseña (PI-69) |
+| **Pendiente en el frontend** | Leer las imágenes de interfaz de `/api/v1/contenidos` con su copia de respaldo y la pantalla «Contenidos» (RF-139, RF-140; el backend ya lo tiene, ver §7); formulario público «Escribir a amaSón» (`POST /api/v1/correo/entrada`, PI-86); adjuntos del correo (PI-90; el backend ya los tiene); recuperar contraseña (PI-69) |
 | **Nuevo en el backend y hecho en el frontend (fotos de los artículos, 18 dic 2026, [PROPUESTA · RF-142])** | `GET /api/v1/catalogo/articulos/{id}/imagen` es **pública** (como el escaparate), con `ETag`/304 y caché de un año; `PUT` (cuerpo = el fichero, `Content-Type` `image/png`, `image/jpeg`, `image/webp` o `image/svg+xml`, `?texto_alternativo=`; 415/422 si no vale) y `DELETE` con `catalogo.articulos_modificar`. El escaparate, el listado y la ficha del catálogo traen `imagen`: URL relativa a `/api/v1` con `?v=` (16 caracteres de la huella), o nada si no tiene. `shared/foto-articulo.ts` la pide al servidor configurado con `apiUrl`, así que vale igual en la web, el escritorio, Android e iOS; sin foto o si falla, el icono de caja. La foto se pone en `/catalogo/articulos`. El simulado lleva las ilustraciones de `tools/poblar_imagenes.py` (`core/mock/mock-fotos.ts`, generado). En Tauri, `tauri.conectado.conf.json` permite `img-src http: https:` para el servidor de la red local |
 
 Probado contra el servidor Rust en marcha (acceso, usuarios y correo) el 13 dic 2026, además de con el contrato, las pruebas y el simulado.
@@ -162,8 +162,8 @@ Los textos de los avisos (`titulo`, `cuerpo`) ya vienen resueltos del servidor; 
 
 Requisito del 14 dic 2026: todo texto e imagen que ve el usuario se guarda en la base de datos y se
 cambia sin tocar el código. Modelo en `docs/bd/modelo` (`nucleo_contenido_*`), decisión en
-`docs/adr/0012-contenidos-en-base-de-datos.md`. **El backend ya lo sirve** (contrato real,
-etiqueta `contenidos` de `backend/openapi/openapi.json`); falta que el frontend lo use.
+`docs/adr/0012-contenidos-en-base-de-datos.md`. El frontend carga los textos al arrancar mediante el contrato
+`contenidos` de `backend/openapi/openapi.json`.
 
 **Rutas** (todas bajo `/api/v1/contenidos`; claves `pantalla.elemento`, idioma por defecto `es`):
 
@@ -186,24 +186,25 @@ Cada cambio se publica al guardarlo, guarda la versión anterior y queda en la a
 (`GET /ident/auditoria`). Contenidos sembrados hoy: `comun.cargando`, `comun.logotipo` (el
 logotipo de `public/marca/logo.png`), los cinco de `acceso.*` y todas las claves de los
 `*.textos.ts` del frontend, con su texto en castellano
-(`backend/crates/nucleo/migraciones/20261220160000_nucleo_contenidos_frontend.sql`, QA-64). Cada
-pantalla nueva siembra sus claves en la migración de su módulo (ver `docs/guia-modulos.md`, §7);
-la prueba `qa_textos_real` falla si una clave del frontend no está en el servidor.
+(`backend/crates/nucleo/migraciones/20261220160000_nucleo_contenidos_frontend.sql`, QA-64). Para
+añadir un texto, pon su clave en el `*.textos.ts` de la pantalla con el respaldo en castellano
+y siembra la misma clave en una migración de `nucleo`. La prueba `qa_textos_real` comprueba
+que las claves del frontend están en el servidor.
 
 Cómo usarlo en el frontend:
 
-- **Claves, no textos.** Las plantillas no llevan texto escrito: piden `pantalla.elemento`
-  (`acceso.boton_entrar`) a un servicio de contenidos con señales, por ejemplo con una tubería
-  `{{ 'acceso.titulo' | t }}` e imágenes con `[src]="img('comun.logotipo')"` y su texto alternativo.
-- **Carga.** Al arrancar se piden las pantallas `comun` y la de la ruta; se guardan en caché local
-  con su `ETag` y solo se vuelven a descargar si cambian (RNF-03). Los marcadores `{nombre}` los
-  sustituye el cliente.
-- **Respaldo (RN-27).** Si el servidor no responde o falta una clave, se usa una copia de respaldo
-  incluida en la compilación, generada desde los datos iniciales de la base de datos, y se avisa
-  con `POST /contenidos/fallos`; nunca se muestra la clave ni una pantalla vacía.
-- **Simulado y ejecutables de demostración.** El simulado sirve los contenidos desde esa misma copia,
-  porque los ejecutables de demostración no se conectan al servidor. Los ejecutables conectados
-  (ADR-0014) los piden al servidor real, como la web.
+- **Claves.** Los objetos de `*.textos.ts` resuelven `pantalla.elemento` mediante una señal. Las
+  plantillas se actualizan cuando llegan los textos. Los marcadores `{nombre}` los sustituye el cliente.
+- **Carga (RNF-03).** Al arrancar se lee la última respuesta de `localStorage`
+  (`amason.contenidos`) y se hace un único `GET /api/v1/contenidos` sin filtros. La caché HTTP
+  del navegador aprovecha el `ETag`. El arranque espera hasta dos segundos por los contenidos
+  y, si llegan después, los aplica al recibirlos.
+- **Respaldo (RN-27).** Si no hay un texto vigente, se usa el respaldo en castellano. Cuando
+  el servidor ha respondido y falta una clave, se avisa una vez por sesión mediante
+  `POST /contenidos/fallos` con motivo `falta`. Los avisos se agrupan por pantalla, en lotes
+  de hasta 50 claves.
+- **Simulado.** Un 404 deja disponibles la caché local y el respaldo en castellano. Los avisos
+  solo se habilitan tras una respuesta válida del servidor.
 - **Editor (RF-140).** Pantalla «Contenidos» por pantalla y clave, con vista previa, historial y
   restaurar; permiso `ident.contenidos_gestionar`, del administrador y el superadministrador
   (PI-115). Enviar siempre la `version` que se editó y, ante un 409, recargar y avisar.

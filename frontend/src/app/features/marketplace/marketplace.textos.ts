@@ -1,9 +1,11 @@
+import { conContenidos } from '../../core/contenidos/contenidos';
+
 /**
  * Textos de las pantallas del Marketplace, con claves `pantalla.elemento` (RF-139, RN-27, ADR-0012).
- * [PROVISIONAL · RF-139] Están aquí hasta que el backend sirva /contenidos; entonces se leerán de allí
- * con las mismas claves.
+ * Copia de respaldo en castellano (RN-27). Los textos vigentes llegan de
+ * `/contenidos` y se editan desde la aplicación (RF-140).
  */
-export const TEXTOS_MARKETPLACE = {
+export const TEXTOS_MARKETPLACE = conContenidos({
   'escaparate.titulo': 'Marketplace',
   'escaparate.subtitulo': 'Artículos del catálogo de amaSón, con envío gestionado por nuestra logística.',
   'escaparate.buscar': 'Buscar artículos',
@@ -119,7 +121,7 @@ export const TEXTOS_MARKETPLACE = {
   'seguimiento.recoger_antes': 'Ya te espera. Recógelo antes del',
   'seguimiento.recoger_con': 'Lleva tu DNI o NIE: te pedirán nombre, documento y firma.',
   'devolucion.provisional': 'Plazo de 14 días provisional hasta validar la política de devoluciones (PI-112).',
-} as const;
+} as const);
 
 export type ClaveMarketplace = keyof typeof TEXTOS_MARKETPLACE;
 export const tm = (k: ClaveMarketplace): string => TEXTOS_MARKETPLACE[k];

@@ -1,12 +1,13 @@
+import { conContenidos } from '../../core/contenidos/contenidos';
 import { toApiError } from '../../core/api/api-error';
 import type { OrigenMovimiento, TipoMovimiento, TipoUbicacion } from './almacen.api';
 
 /**
  * Textos de la pantalla «Almacén», con claves `pantalla.elemento` (RF-139, RN-27, ADR-0012).
- * [PROVISIONAL · RF-139] Están aquí hasta que el frontend lea /contenidos; entonces se leerán de allí
- * con las mismas claves.
+ * Copia de respaldo en castellano (RN-27). Los textos vigentes llegan de
+ * `/contenidos` y se editan desde la aplicación (RF-140).
  */
-export const TEXTOS_ALMACEN = {
+export const TEXTOS_ALMACEN = conContenidos({
   'almacen.titulo': 'Almacén',
   'almacen.subtitulo': 'Existencias de cada artículo, lo que entra y sale, y los avisos de existencias bajas.',
   'almacen.pestana_existencias': 'Existencias',
@@ -134,7 +135,7 @@ export const TEXTOS_ALMACEN = {
   'almacenes.ubicacion_borrada': 'Ubicación {codigo} borrada.',
   'almacenes.solo_consulta': 'Solo el jefe de almacén y administración crean y cambian almacenes y ubicaciones.',
   'almacen.nota': 'Las alertas no se cierran solas al reponer: alguien tiene que marcarlas como atendidas.',
-} as const;
+} as const);
 
 export type ClaveAlmacen = keyof typeof TEXTOS_ALMACEN;
 

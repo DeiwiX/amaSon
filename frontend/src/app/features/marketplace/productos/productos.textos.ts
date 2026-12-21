@@ -1,10 +1,12 @@
+import { conContenidos } from '../../../core/contenidos/contenidos';
 import { EstadoProducto } from './productos.api';
 
 /**
  * Textos de las pantallas de productos de clientes, con claves `pantalla.elemento` (RF-139, RN-27,
- * ADR-0012). [PROVISIONAL · RF-139] Están aquí hasta que el backend sirva /contenidos.
+ * Copia de respaldo en castellano (RN-27). Los textos vigentes llegan de
+ * `/contenidos` y se editan desde la aplicación (RF-140).
  */
-export const TEXTOS_PRODUCTOS = {
+export const TEXTOS_PRODUCTOS = conContenidos({
   'mis_productos.titulo': 'Mis productos',
   'mis_productos.subtitulo': 'Rellena la ficha de lo que quieres vender en el Marketplace. amaSón la revisa y, cuando la publica, tu producto aparece en el escaparate y Logística lo recoge en tu dirección cuando alguien lo compra.',
   'mis_productos.nuevo': 'Proponer un producto',
@@ -42,7 +44,7 @@ export const TEXTOS_PRODUCTOS = {
   'revision.retirado_ok': 'Retirado del Marketplace.',
   'revision.vacio': 'No hay productos con ese filtro.',
   'revision.motivo_falta': 'Escribe el motivo: lo lee el cliente.',
-} as const;
+} as const);
 
 /** Nombre visible de cada estado. [PROVISIONAL · RF-139] */
 export const ESTADOS_PRODUCTO: Record<EstadoProducto, string> = {

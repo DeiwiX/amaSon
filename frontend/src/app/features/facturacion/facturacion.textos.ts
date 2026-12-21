@@ -1,12 +1,13 @@
+import { conContenidos } from '../../core/contenidos/contenidos';
 import { toApiError } from '../../core/api/api-error';
 import type { EstadoAlbaran, EstadoPago, OrigenFactura, TipoFactura } from './facturacion.api';
 
 /**
  * Textos de «Facturación» y «Mis facturas», con claves `pantalla.elemento` (RF-139, RN-27, ADR-0012).
- * [PROVISIONAL · RF-139] Están aquí hasta que el backend sirva /contenidos; entonces se leerán de allí
- * con las mismas claves.
+ * Copia de respaldo en castellano (RN-27). Los textos vigentes llegan de
+ * `/contenidos` y se editan desde la aplicación (RF-140).
  */
-export const TEXTOS_FACTURACION = {
+export const TEXTOS_FACTURACION = conContenidos({
   'facturacion.titulo': 'Facturación',
   'facturacion.aviso':
     'Las facturas al contado salen solas al cobrar el pedido. Los cobros de clientes con pagos acumulados o a plazos ' +
@@ -33,7 +34,7 @@ export const TEXTOS_FACTURACION = {
   'mis_facturas.vacio': 'Todavía no tienes facturas.',
   'mis_facturas.pagar': 'Pagar ahora',
   'mis_facturas.pago_ficticio': 'Pago de prueba: no se cobra nada de verdad.',
-} as const;
+} as const);
 
 export type ClaveFacturacion = keyof typeof TEXTOS_FACTURACION;
 export const tf = (k: ClaveFacturacion): string => TEXTOS_FACTURACION[k];
