@@ -634,10 +634,19 @@ impl ServicioReparto {
     pub async fn iniciar_ruta(&self, actor: &Sujeto, id: u64) -> Resultado<Ruta> {
         let mut tx = self.pool.begin().await?;
         let ctx = Contexto::leer(&mut tx).await?;
-        let ruta = repo::ruta_por_id(&mut tx, id, true)
-            .await?
-            .ok_or_else(ruta_no_encontrada)?;
-        let Some(origen) = self.quien_actua(&mut tx, &ctx, actor, &ruta).await? else {
+        // Sin ninguno de los dos permisos, 403 antes de buscar la ruta: no se revela si existe
+        // (QA-63).
+        let origen = if ctx.puede(actor, permiso::RUTAS_MODIFICAR)
+            || ctx.puede_lo_suyo(actor, permiso::MIS_ENTREGAS_REGISTRAR)
+        {
+            let ruta = repo::ruta_por_id(&mut tx, id, true)
+                .await?
+                .ok_or_else(ruta_no_encontrada)?;
+            self.quien_actua(&mut tx, &ctx, actor, &ruta).await?
+        } else {
+            None
+        };
+        let Some(origen) = origen else {
             return Err(denegar(
                 tx,
                 actor,

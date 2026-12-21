@@ -222,11 +222,13 @@ pasarse responden `429` en formato de problema (`codigo` `demasiadas_peticiones`
 `Retry-After` en segundos. **[PROVISIONAL]** Ningún requisito fija las cifras; por defecto, 10
 inicios de sesión por minuto, 5 correos por minuto y 30 por hora, 30 consultas del seguimiento
 por minuto, 60 lecturas del Marketplace por minuto (escaparate, ficha de artículo y «Mis compras»,
-con un mismo recuento) y 10 compras o devoluciones del Marketplace por minuto y 60 por hora. Se
+con un mismo recuento), 10 compras o devoluciones del Marketplace por minuto y 60 por hora, y 60
+avisos de claves que faltan (`POST /contenidos/fallos`, QA-60) por minuto. Se
 cambian con `AMASON_LIMITE_SESION_MINUTO`, `AMASON_LIMITE_CORREO_ENTRADA_MINUTO`,
 `AMASON_LIMITE_CORREO_ENTRADA_HORA`, `AMASON_LIMITE_SEGUIMIENTO_MINUTO`,
-`AMASON_LIMITE_MARKETPLACE_MINUTO`, `AMASON_LIMITE_MARKETPLACE_COMPRAS_MINUTO` y
-`AMASON_LIMITE_MARKETPLACE_COMPRAS_HORA` (`0` desactiva esa regla). El aviso firmado de Logística
+`AMASON_LIMITE_MARKETPLACE_MINUTO`, `AMASON_LIMITE_MARKETPLACE_COMPRAS_MINUTO`,
+`AMASON_LIMITE_MARKETPLACE_COMPRAS_HORA` y `AMASON_LIMITE_CONTENIDOS_FALLOS_MINUTO` (`0` desactiva
+esa regla). El aviso firmado de Logística
 (`POST /marketplace/logistica/avisos`) no tiene límite de peticiones, pero su cuerpo no pasa de
 64 KiB. Los contadores están en memoria: se reinician al reiniciar el servidor. La IP es la de la conexión (no se lee `X-Forwarded-For`), así
 que detrás de un proxy inverso todos los clientes compartirían cupo: habrá que configurarlo cuando

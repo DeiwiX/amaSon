@@ -383,9 +383,6 @@ impl ServicioFacturacion {
     async fn cambiar_estado_albaran(&self, actor: &Sujeto, id: u64, estado: &str) -> Resultado<()> {
         let mut tx = self.pool.begin().await?;
         let ctx = Contexto::leer(&mut tx).await?;
-        let fila = repo::albaran_por_id(&mut tx, id, true)
-            .await?
-            .ok_or_else(no_encontrado)?;
         if !ctx.puede(actor, permiso::ALBARANES_GESTIONAR) {
             return Err(denegar(
                 tx,
@@ -398,6 +395,10 @@ impl ServicioFacturacion {
             )
             .await);
         }
+        // El permiso no depende del albarán: se mira antes de buscarlo (QA-63).
+        let fila = repo::albaran_por_id(&mut tx, id, true)
+            .await?
+            .ok_or_else(no_encontrado)?;
         if fila.estado == "anulado" {
             return Err(ErrorNucleo::Conflicto("el albarán está anulado".into()));
         }

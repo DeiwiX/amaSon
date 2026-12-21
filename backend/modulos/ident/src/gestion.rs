@@ -58,6 +58,8 @@ pub struct FiltroUsuarios<'a> {
     /// Código de departamento: solo usuarios con un rol vigente en él.
     pub departamento: Option<&'a str>,
     pub estado: Option<EstadoUsuario>,
+    /// Código de rol: solo usuarios con ese rol vigente, en cualquier departamento.
+    pub rol: Option<&'a str>,
     /// Texto contenido en el nombre o en el correo.
     pub buscar: Option<&'a str>,
     /// Página, empezando en 1.
@@ -71,6 +73,7 @@ impl Default for FiltroUsuarios<'_> {
         Self {
             departamento: None,
             estado: None,
+            rol: None,
             buscar: None,
             pagina: 1,
             tam: 50,
@@ -292,6 +295,7 @@ impl ServicioIdent {
             &FiltroListado {
                 departamentos: departamentos.as_deref(),
                 estado: filtro.estado.map(EstadoUsuario::como_texto),
+                rol: filtro.rol.map(str::trim).filter(|r| !r.is_empty()),
                 buscar,
                 limite: filtro.tam,
                 desplazamiento: u64::from(filtro.pagina - 1) * u64::from(filtro.tam),
@@ -343,12 +347,17 @@ impl ServicioIdent {
     ) -> Resultado<()> {
         let mut tx = self.pool.begin().await?;
         let matriz = MatrizPermisos::new(repo::concesiones(&mut tx).await?);
-        let (usuario, objetivo) = objetivo_bloqueado(&mut tx, usuario_id).await?;
-        let permitido = cubre_al_usuario(
-            &matriz.alcance(actor, permiso::USUARIOS_DAR_BAJA),
-            &objetivo,
-        ) && (!objetivo.es_superadministrador() || actor.es_superadministrador());
-        if !permitido {
+        let alcance = matriz.alcance(actor, permiso::USUARIOS_DAR_BAJA);
+        // Sin el permiso, 403 antes de buscar al usuario: no se revela si existe (QA-63).
+        let encontrado = if matches!(alcance, Alcance::Ninguno) {
+            None
+        } else {
+            Some(objetivo_bloqueado(&mut tx, usuario_id).await?)
+        };
+        let Some((usuario, objetivo)) = encontrado.filter(|(_, objetivo)| {
+            cubre_al_usuario(&alcance, objetivo)
+                && (!objetivo.es_superadministrador() || actor.es_superadministrador())
+        }) else {
             return Err(denegar(
                 tx,
                 actor,
@@ -359,7 +368,7 @@ impl ServicioIdent {
                 permiso::USUARIOS_DAR_BAJA,
             )
             .await);
-        }
+        };
         if actor.usuario_id == usuario_id {
             return Err(ErrorNucleo::Conflicto(
                 "no puedes darte de baja a ti mismo".into(),
@@ -401,13 +410,18 @@ impl ServicioIdent {
     pub async fn reactivar_usuario(&self, actor: &Sujeto, usuario_id: u64) -> Resultado<()> {
         let mut tx = self.pool.begin().await?;
         let matriz = MatrizPermisos::new(repo::concesiones(&mut tx).await?);
-        let (usuario, objetivo) = objetivo_bloqueado(&mut tx, usuario_id).await?;
+        let alcance = matriz.alcance(actor, permiso::USUARIOS_DAR_BAJA);
+        // Sin el permiso, 403 antes de buscar al usuario: no se revela si existe (QA-63).
+        let encontrado = if matches!(alcance, Alcance::Ninguno) {
+            None
+        } else {
+            Some(objetivo_bloqueado(&mut tx, usuario_id).await?)
+        };
         // `sujeto_de` marca como inactivo a quien está de baja; sus roles siguen contando.
-        let permitido = cubre_al_usuario(
-            &matriz.alcance(actor, permiso::USUARIOS_DAR_BAJA),
-            &objetivo,
-        ) && (!objetivo.es_superadministrador() || actor.es_superadministrador());
-        if !permitido {
+        let Some((usuario, _)) = encontrado.filter(|(_, objetivo)| {
+            cubre_al_usuario(&alcance, objetivo)
+                && (!objetivo.es_superadministrador() || actor.es_superadministrador())
+        }) else {
             return Err(denegar(
                 tx,
                 actor,
@@ -418,7 +432,7 @@ impl ServicioIdent {
                 permiso::USUARIOS_DAR_BAJA,
             )
             .await);
-        }
+        };
         if usuario.estado != ESTADO_BAJA {
             return Err(ErrorNucleo::Conflicto(
                 "el usuario no está dado de baja".into(),
@@ -454,12 +468,17 @@ impl ServicioIdent {
     ) -> Resultado<()> {
         let mut tx = self.pool.begin().await?;
         let matriz = MatrizPermisos::new(repo::concesiones(&mut tx).await?);
-        let (usuario, objetivo) = objetivo_bloqueado(&mut tx, usuario_id).await?;
-        let permitido = cubre_al_usuario(
-            &matriz.alcance(actor, permiso::USUARIOS_MODIFICAR),
-            &objetivo,
-        ) && (!objetivo.es_superadministrador() || actor.es_superadministrador());
-        if !permitido {
+        let alcance = matriz.alcance(actor, permiso::USUARIOS_MODIFICAR);
+        // Sin el permiso, 403 antes de buscar al usuario: no se revela si existe (QA-63).
+        let encontrado = if matches!(alcance, Alcance::Ninguno) {
+            None
+        } else {
+            Some(objetivo_bloqueado(&mut tx, usuario_id).await?)
+        };
+        let Some((usuario, _)) = encontrado.filter(|(_, objetivo)| {
+            cubre_al_usuario(&alcance, objetivo)
+                && (!objetivo.es_superadministrador() || actor.es_superadministrador())
+        }) else {
             return Err(denegar(
                 tx,
                 actor,
@@ -473,7 +492,7 @@ impl ServicioIdent {
                 permiso::USUARIOS_MODIFICAR,
             )
             .await);
-        }
+        };
         if cambios.login.is_none() && cambios.nombre_visible.is_none() {
             return Err(ErrorNucleo::validacion(
                 "nombre_visible",
@@ -541,12 +560,17 @@ impl ServicioIdent {
     pub async fn eliminar_usuario(&self, actor: &Sujeto, usuario_id: u64) -> Resultado<()> {
         let mut tx = self.pool.begin().await?;
         let matriz = MatrizPermisos::new(repo::concesiones(&mut tx).await?);
-        let (usuario, objetivo) = objetivo_bloqueado(&mut tx, usuario_id).await?;
-        let permitido = cubre_al_usuario(
-            &matriz.alcance(actor, permiso::USUARIOS_ELIMINAR),
-            &objetivo,
-        ) && (!objetivo.es_superadministrador() || actor.es_superadministrador());
-        if !permitido {
+        let alcance = matriz.alcance(actor, permiso::USUARIOS_ELIMINAR);
+        // Sin el permiso, 403 antes de buscar al usuario: no se revela si existe (QA-63).
+        let encontrado = if matches!(alcance, Alcance::Ninguno) {
+            None
+        } else {
+            Some(objetivo_bloqueado(&mut tx, usuario_id).await?)
+        };
+        let Some((usuario, objetivo)) = encontrado.filter(|(_, objetivo)| {
+            cubre_al_usuario(&alcance, objetivo)
+                && (!objetivo.es_superadministrador() || actor.es_superadministrador())
+        }) else {
             return Err(denegar(
                 tx,
                 actor,
@@ -557,7 +581,7 @@ impl ServicioIdent {
                 permiso::USUARIOS_ELIMINAR,
             )
             .await);
-        }
+        };
         if actor.usuario_id == usuario_id {
             return Err(ErrorNucleo::Conflicto(
                 "no puedes eliminarte a ti mismo".into(),
@@ -692,6 +716,23 @@ impl ServicioIdent {
     ) -> Resultado<()> {
         let mut tx = self.pool.begin().await?;
         let matriz = MatrizPermisos::new(repo::concesiones(&mut tx).await?);
+        // Sin el permiso de asignar roles, 403 antes de buscar al usuario o la asignación: no se
+        // revela si existen (QA-63).
+        if matches!(
+            matriz.alcance(actor, permiso::ROLES_ASIGNAR),
+            Alcance::Ninguno
+        ) {
+            return Err(denegar(
+                tx,
+                actor,
+                Accion::Permiso,
+                "ident_usuario_rol",
+                Some(asignacion_id),
+                json!({ "usuario": usuario_id, "retirar": asignacion_id }),
+                permiso::ROLES_ASIGNAR,
+            )
+            .await);
+        }
         let (_, objetivo) = objetivo_bloqueado(&mut tx, usuario_id).await?;
         let asignacion = repo::asignacion_por_id_bloqueando(&mut tx, asignacion_id)
             .await?

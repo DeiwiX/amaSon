@@ -212,6 +212,11 @@ impl ServicioRrhh {
     ) -> Resultado<HorarioEmpleado> {
         let mut conexion = self.pool.acquire().await?;
         let matriz = interfaz::matriz_vigente(&mut conexion).await?;
+        // Sin el permiso en ningún departamento, 403 antes de buscar la ficha: no se revela si
+        // existe (QA-63).
+        if matriz.alcance(actor, permiso::HORARIOS_VER) == Alcance::Ninguno {
+            return Err(sin_permiso(permiso::HORARIOS_VER));
+        }
         let fila = repo::empleado_por_id(&mut conexion, empleado_id, false)
             .await?
             .ok_or_else(no_encontrado)?;
@@ -241,16 +246,25 @@ impl ServicioRrhh {
     ) -> Resultado<()> {
         let mut tx = self.pool.begin().await?;
         let matriz = interfaz::matriz_vigente(&mut tx).await?;
-        let fila = repo::empleado_por_id(&mut tx, empleado_id, true)
-            .await?
-            .ok_or_else(no_encontrado)?;
+        // Sin el permiso en ningún departamento, 403 antes de buscar la ficha (QA-63).
+        let fila = if matriz.alcance(actor, permiso::HORARIOS_GESTIONAR) == Alcance::Ninguno {
+            None
+        } else {
+            Some(
+                repo::empleado_por_id(&mut tx, empleado_id, true)
+                    .await?
+                    .ok_or_else(no_encontrado)?,
+            )
+        };
         let departamentos = Departamentos::leer(&mut tx).await?;
-        if !permitido(
-            &matriz,
-            actor,
-            permiso::HORARIOS_GESTIONAR,
-            departamentos.codigo(fila.departamento_id),
-        ) {
+        let Some(fila) = fila.filter(|f| {
+            permitido(
+                &matriz,
+                actor,
+                permiso::HORARIOS_GESTIONAR,
+                departamentos.codigo(f.departamento_id),
+            )
+        }) else {
             return Err(denegar(
                 tx,
                 actor,
@@ -261,7 +275,7 @@ impl ServicioRrhh {
                 permiso::HORARIOS_GESTIONAR,
             )
             .await);
-        }
+        };
         if fila.estado != EstadoEmpleado::Alta.como_texto() {
             return Err(ErrorNucleo::Conflicto(
                 "el empleado está de baja: no se le puede cambiar el horario".into(),

@@ -1280,7 +1280,7 @@ async fn resolver(
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 404, description = "La ausencia no existe", body = crate::error::Problema),
-        (status = 409, description = "La petición ya está resuelta", body = crate::error::Problema)
+        (status = 409, description = "La petición ya está resuelta, o es tuya: nadie resuelve sus propias peticiones", body = crate::error::Problema)
     )
 )]
 pub async fn aprobar_ausencia(
@@ -1304,7 +1304,7 @@ pub async fn aprobar_ausencia(
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 404, description = "La ausencia no existe", body = crate::error::Problema),
-        (status = 409, description = "La petición ya está resuelta", body = crate::error::Problema)
+        (status = 409, description = "La petición ya está resuelta, o es tuya: nadie resuelve sus propias peticiones", body = crate::error::Problema)
     )
 )]
 pub async fn rechazar_ausencia(

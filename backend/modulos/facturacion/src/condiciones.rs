@@ -61,9 +61,7 @@ impl ServicioFacturacion {
     ) -> Resultado<CondicionesCobro> {
         let mut tx = self.pool.begin().await?;
         let ctx = Contexto::leer(&mut tx).await?;
-        let actuales = terceros_if::condiciones_cobro(&mut tx, cliente_id, true)
-            .await?
-            .ok_or_else(no_encontrado)?;
+        // El permiso se mira antes de buscar al cliente: no se revela si existe (QA-63).
         if !ctx.tiene(actor, permiso::CLIENTES_CONDICIONES_MODIFICAR) {
             return Err(denegar(
                 tx,
@@ -76,6 +74,9 @@ impl ServicioFacturacion {
             )
             .await);
         }
+        let actuales = terceros_if::condiciones_cobro(&mut tx, cliente_id, true)
+            .await?
+            .ok_or_else(no_encontrado)?;
         let modalidad_actual = Modalidad::desde_texto(&actuales.modalidad_pago);
         let modalidad = match cambio.modalidad_pago {
             Some(m) => Modalidad::desde_texto(m.trim()).ok_or_else(|| {
