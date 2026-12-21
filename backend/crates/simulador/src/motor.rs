@@ -10,9 +10,13 @@
 //! 4. **Furgonetas:** avanzan hacia la parada siguiente; al llegar esperan el tiempo de servicio y
 //!    registran el intento; sin paradas pendientes vuelven al centro y cierran la ruta.
 //!
-//! Respeta lo que hacen las personas: una orden en incidencia o cancelada no se toca, una ruta
-//! iniciada desde la aplicación del repartidor no se mueve, y cualquier cambio a mano en una ruta
-//! (su versión sube) hace que el simulador vuelva a leer sus paradas.
+//! Respeta lo que hacen las personas: una orden en incidencia o cancelada no se toca, y cualquier
+//! cambio a mano en una ruta (su versión sube) hace que el simulador vuelva a leer sus paradas.
+//! Las rutas que lleva una persona (planificadas en «Rutas» o iniciadas desde la aplicación del
+//! repartidor) no las atiende el simulador: solo **simula la posición** de su furgoneta (no hay
+//! GPS real, RF-40, RF-48), que avanza hasta la parada siguiente y espera allí a que el
+//! repartidor registre la entrega. Así el cliente ve el mapa (RF-135) sin que el simulador
+//! entregue nada por su cuenta, ni toque los pedidos de antes de encenderlo (D-08).
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -181,14 +185,15 @@ impl Simulador {
         self.vistas
             .retain(|id, _| rutas.iter().any(|r| r.id == *id));
         for ruta in &rutas {
-            if ruta.creado_por.is_some() {
-                // La planificó una persona: puede llevar pedidos de la demo (D-08).
-                continue;
-            }
+            let de_una_persona = lleva_una_persona(ruta);
             let resultado = match ruta.estado.as_str() {
-                "planificada" => self.salir(&p, ahora, ruta, &mut resumen).await,
-                "en_curso" if ruta.iniciada_desde.as_deref() != Some("app_repartidor") => {
-                    self.mover(&p, ahora, dt_real, ruta, &mut resumen).await
+                // Una ruta planificada por una persona sale cuando ella la inicia.
+                "planificada" if ruta.creado_por.is_none() => {
+                    self.salir(&p, ahora, ruta, &mut resumen).await
+                }
+                "en_curso" => {
+                    self.mover(&p, ahora, dt_real, ruta, de_una_persona, &mut resumen)
+                        .await
                 }
                 _ => Ok(()),
             };
@@ -336,12 +341,17 @@ impl Simulador {
     }
 
     /// Paso 4: la furgoneta de una ruta en curso avanza, atiende su parada o vuelve y cierra.
+    ///
+    /// Con `solo_posicion` (una ruta que lleva una persona) solo se mueve la furgoneta: al llegar a
+    /// una parada espera allí a que el repartidor registre el intento, y sin paradas pendientes
+    /// vuelve al centro sin cerrar la ruta, que cierra la persona.
     async fn mover(
         &mut self,
         p: &Parametros,
         ahora: DateTime<Utc>,
         dt_real: f64,
         ruta: &RutaSimulable,
+        solo_posicion: bool,
         resumen: &mut ResumenPaso,
     ) -> Resultado<()> {
         let mut c = self.pool.acquire().await?;
@@ -401,9 +411,14 @@ impl Simulador {
             (None, Some(siguiente)) => {
                 let destino = siguiente.punto.unwrap_or(movil.posicion);
                 let metros = movimiento::metros_en_linea_recta(&p.enrutador, dt_real * p.velocidad);
+                let antes = movil.posicion;
                 let (posicion, llega) = movimiento::avanzar(movil.posicion, destino, metros);
                 movil.posicion = posicion;
-                if llega {
+                if solo_posicion {
+                    // Espera en la puerta a que el repartidor registre el intento (sube la
+                    // versión de la ruta y se vuelve a leer). Se guarda al llegar.
+                    guardar = llega && antes != posicion;
+                } else if llega {
                     let servicio = agenda::dividir(
                         Duration::seconds((p.minutos_servicio * 60.0).round() as i64),
                         p.velocidad,
@@ -415,9 +430,13 @@ impl Simulador {
             // Sin paradas pendientes: vuelta al centro y cierre.
             (None, None) => {
                 let metros = movimiento::metros_en_linea_recta(&p.enrutador, dt_real * p.velocidad);
+                let antes = movil.posicion;
                 let (posicion, llega) = movimiento::avanzar(movil.posicion, centro, metros);
                 movil.posicion = posicion;
-                if llega {
+                if solo_posicion {
+                    // La ruta la cierra la persona.
+                    guardar = llega && antes != posicion;
+                } else if llega {
                     let mut tx = self.pool.begin().await?;
                     reparto_if::registrar_posicion(&mut tx, ruta.id, centro, true).await?;
                     reparto_if::cerrar_ruta(&mut tx, ruta.id).await?;
@@ -461,6 +480,12 @@ impl Simulador {
             }),
         ));
     }
+}
+
+/// La ruta la lleva una persona: la planificó alguien en «Rutas» o el repartidor la inició
+/// desde su aplicación. El simulador no registra intentos en ella; solo mueve la furgoneta.
+pub fn lleva_una_persona(ruta: &RutaSimulable) -> bool {
+    ruta.creado_por.is_some() || ruta.iniciada_desde.as_deref() == Some("app_repartidor")
 }
 
 /// Lo que puede salir en una ruta: preparado en el almacén, recogido y ya en el centro, o por

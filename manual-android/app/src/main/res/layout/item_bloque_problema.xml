@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fila de «Qué puede salir mal»: lo que ves, qué significa y qué hacer. -->
+<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/Widget.Manual.Tarjeta">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="@dimen/margen">
+
+        <TextView
+            android:id="@+id/etiquetaVes"
+            style="@style/Widget.Manual.Etiqueta" />
+
+        <TextView
+            android:id="@+id/textoVes"
+            style="@style/Widget.Manual.Texto"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/etiquetaSignifica"
+            style="@style/Widget.Manual.Etiqueta"
+            android:layout_marginTop="@dimen/margen_medio" />
+
+        <TextView
+            android:id="@+id/textoSignifica"
+            style="@style/Widget.Manual.Texto"
+            android:textAppearance="?attr/textAppearanceBodyMedium" />
+
+        <TextView
+            android:id="@+id/etiquetaHacer"
+            style="@style/Widget.Manual.Etiqueta"
+            android:layout_marginTop="@dimen/margen_medio" />
+
+        <TextView
+            android:id="@+id/textoHacer"
+            style="@style/Widget.Manual.Texto"
+            android:textAppearance="?attr/textAppearanceBodyMedium" />
+    </LinearLayout>
+</com.google.android.material.card.MaterialCardView>

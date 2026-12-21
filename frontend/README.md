@@ -170,7 +170,7 @@ Al arrancar, la aplicación carga los textos vigentes de `/api/v1/contenidos` (R
 
 ### Barra superior común **[PROPUESTA]**
 
-`shared/barra-superior.ts` va arriba del contenido en las pantallas con sesión (escritorio; en el móvil no): atajos de la pantalla actual según los permisos y los módulos activos (`ATAJOS_POR_PANTALLA`, por prefijo de ruta), «Mi panel», el nombre y «Cerrar sesión». El respaldo de sus textos está en `shared/barra-superior.textos.ts`. Para añadir una pantalla nueva, pon `@if (!viewport.mobile()) { <app-barra-superior (salir)="logout()" /> }` al principio de su `.content` y su línea en `ATAJOS_POR_PANTALLA`. Las pantallas públicas y las del Marketplace tienen su propia barra.
+`shared/barra-superior.ts` va arriba del contenido en las pantallas con sesión (escritorio; en el móvil no): atajos de la pantalla actual según los permisos y los módulos activos (`ATAJOS_POR_PANTALLA`, por prefijo de ruta), «Mi panel», el nombre y «Cerrar sesión». El respaldo de sus textos está en `shared/barra-superior.textos.ts`. Para añadir una pantalla nueva, pon `@if (!viewport.mobile()) { <app-barra-superior (salir)="logout()" /> }` al principio de su `.content` y su línea en `ATAJOS_POR_PANTALLA`. Las pantallas públicas y las del Marketplace tienen su propia barra; las del comprador (escaparate, ficha, carrito y confirmar) van dentro de `<app-marketplace-marco>`, que con sesión y en escritorio añade el menú lateral y deja su barra como la superior (con la campana de avisos).
 
 ### Piezas de `core/` que conviene conocer
 

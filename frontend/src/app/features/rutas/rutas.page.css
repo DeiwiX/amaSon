@@ -1,0 +1,19 @@
+/* «Rutas»: se suma a controles.css, pedidos.css y logistica.css. */
+.barra { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.vacio { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+.ruta { display: flex; flex-direction: column; gap: 12px; }
+.ruta .cab { display: flex; align-items: center; gap: 12px; }
+.ruta .cab .grow { display: flex; flex-direction: column; gap: 2px; }
+.acciones { display: flex; flex-wrap: wrap; gap: 8px; }
+.ok-plan p { margin: 6px 0 0; font-size: 13px; }
+ul.decisiones { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+ul.decisiones li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
+.st.r-en_curso { background: #fff1e0; color: #9a4b00; }
+.st.r-finalizada, .st.p-completada { background: #e3f5e9; color: #1d6b3a; }
+.st.r-cancelada, .st.p-anulada { background: #eceef2; color: #5b6472; }
+.st.p-fallida { background: #fdecec; color: #8a1f1f; }
+.anadir { display: flex; flex-direction: column; gap: 8px; }
+ul.libres { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; max-height: 260px; overflow-y: auto; }
+ul.libres label { display: flex; gap: 8px; align-items: center; }
+td.mover { white-space: nowrap; }
+td.mover .mini { padding: 2px 8px; }

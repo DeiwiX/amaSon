@@ -1,11 +1,16 @@
-.rejilla { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
-.articulo { display: flex; flex-direction: column; gap: 6px; padding: 14px; }
+/* Columnas de 220 px como mínimo, nunca más anchas que la pantalla: con o sin menú lateral la tarjeta no se rompe. */
+.rejilla { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); gap: 16px; }
+.articulo { display: flex; flex-direction: column; gap: 6px; padding: 14px; min-width: 0; }
 .articulo .nombre { display: flex; flex-direction: column; gap: 10px; color: var(--navy); text-decoration: none; }
 .foto { height: 110px; border-radius: 10px; background: var(--grey-soft); color: var(--navy-2); display: flex; align-items: center; justify-content: center; }
+/* La foto guarda siempre la misma proporción y se ve entera, sea cual sea el ancho de la tarjeta. */
+.articulo .foto { height: auto; aspect-ratio: 4 / 3; }
 .articulo .primary { margin-top: auto; }
+/* Las etiquetas miden lo que su texto, no el ancho de la tarjeta. */
+.articulo .dispo { align-self: flex-start; }
 /* Todas las tarjetas de una fila iguales: el nombre ocupa siempre dos líneas y el botón va abajo. */
 .articulo .nombre strong { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
-  line-height: 1.3; min-height: 2.6em; }
+  line-height: 1.3; min-height: 2.6em; overflow-wrap: anywhere; }
 .articulo .precio { margin-top: 2px; }
 .articulo .iva { margin-bottom: 6px; }
 .ficha { display: grid; grid-template-columns: minmax(200px, 320px) 1fr; gap: 24px; }

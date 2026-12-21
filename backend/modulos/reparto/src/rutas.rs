@@ -26,7 +26,8 @@ use crate::permiso;
 use crate::planificacion::centro_logistico;
 use crate::repositorio::{self as repo, FilaParada, FilaRuta, NuevaParada};
 use crate::servicio::{
-    self, Contexto, ENTIDAD_PARADA, ENTIDAD_RUTA, ServicioReparto, denegar, sin_permiso,
+    self, Contexto, ENTIDAD_PARADA, ENTIDAD_RUTA, ServicioReparto, avisar_repartidor, denegar,
+    sin_permiso,
 };
 
 /// Parada vista desde fuera, con el destino de su orden.
@@ -586,6 +587,141 @@ impl ServicioReparto {
         Ok(rutas)
     }
 
+    /// Cambia el repartidor de una ruta **planificada** (RF-37, RF-38; permiso
+    /// `reparto.rutas_modificar`). La ruta pasa a la furgoneta que ese repartidor tiene asignada
+    /// en Flota a la hora de salida, o se queda con la suya si no tiene ninguna. 409 si la ruta ya
+    /// ha empezado, si el repartidor está ausente ese día o si ya tiene otra ruta ese día; 422 si
+    /// el empleado no es repartidor. Avisa al repartidor nuevo y al anterior (PI-107).
+    pub async fn cambiar_repartidor(
+        &self,
+        actor: &Sujeto,
+        id: u64,
+        repartidor_id: u64,
+    ) -> Resultado<Ruta> {
+        let mut tx = self.pool.begin().await?;
+        let ctx = Contexto::leer(&mut tx).await?;
+        if !ctx.puede(actor, permiso::RUTAS_MODIFICAR) {
+            return Err(denegar(
+                tx,
+                actor,
+                Accion::Modificacion,
+                ENTIDAD_RUTA,
+                Some(id),
+                json!({ "repartidor_id": repartidor_id }),
+                permiso::RUTAS_MODIFICAR,
+            )
+            .await);
+        }
+        let ruta = repo::ruta_por_id(&mut tx, id, true)
+            .await?
+            .ok_or_else(ruta_no_encontrada)?;
+        if ruta.estado != "planificada" {
+            return Err(ErrorNucleo::Conflicto(
+                "solo se cambia el repartidor de una ruta que aún no ha empezado".into(),
+            ));
+        }
+        if ruta.repartidor_id == repartidor_id {
+            return vista_ruta(&mut tx, ruta).await;
+        }
+        let empleado = rrhh::interfaz::empleado(&mut tx, repartidor_id)
+            .await?
+            .filter(|e| e.es_repartidor)
+            .ok_or_else(|| {
+                ErrorNucleo::validacion("repartidor_id", "no es un repartidor de alta")
+            })?;
+        if rrhh::interfaz::esta_ausente(&mut tx, empleado.id, ruta.fecha).await? {
+            return Err(ErrorNucleo::Conflicto(
+                "ese repartidor está ausente ese día".into(),
+            ));
+        }
+        if repo::rutas_de_repartidor(&mut tx, empleado.id, ruta.fecha)
+            .await?
+            .iter()
+            .any(|r| r.fecha == ruta.fecha && r.id != ruta.id)
+        {
+            return Err(ErrorNucleo::Conflicto(
+                "ese repartidor ya tiene otra ruta ese día".into(),
+            ));
+        }
+        let instante = ruta.fecha.and_hms_opt(12, 0, 0).unwrap_or_default();
+        let vehiculo_id = flota::interfaz::vehiculo_de_empleado(&mut tx, empleado.id, instante)
+            .await?
+            .map_or(ruta.vehiculo_id, |v| v.id);
+        let anterior = ruta.clone();
+        avisar_repartidor(
+            &mut tx,
+            &anterior,
+            crate::insercion::EVENTO_CAMBIO_RUTA,
+            "Ya no llevas una ruta",
+            &format!("La ruta del {} pasa a otro repartidor.", ruta.fecha),
+        )
+        .await?;
+        repo::cambiar_repartidor_ruta(&mut tx, id, empleado.id, vehiculo_id, actor.usuario_id)
+            .await?;
+        let nueva = repo::ruta_por_id(&mut tx, id, false)
+            .await?
+            .ok_or_else(ruta_no_encontrada)?;
+        avisar_repartidor(
+            &mut tx,
+            &nueva,
+            crate::insercion::EVENTO_CAMBIO_RUTA,
+            "Tienes una ruta nueva",
+            &format!("Te han asignado la ruta del {}.", ruta.fecha),
+        )
+        .await?;
+        auditoria::registrar(
+            &mut tx,
+            &ctx.apunte(Some(actor.usuario_id), Accion::Modificacion, ENTIDAD_RUTA, id)
+                .con_antes(json!({ "repartidor_id": anterior.repartidor_id, "vehiculo_id": anterior.vehiculo_id }))
+                .con_despues(json!({ "repartidor_id": empleado.id, "vehiculo_id": vehiculo_id })),
+        )
+        .await?;
+        let vista = vista_ruta(&mut tx, nueva).await?;
+        tx.commit().await?;
+        Ok(vista)
+    }
+
+    /// Órdenes con paquetes listos en el centro que no tienen parada pendiente en ninguna ruta:
+    /// las que se pueden añadir a mano a una ruta (RF-132). Permiso `reparto.rutas_ver`.
+    pub async fn ordenes_sin_ruta(&self, actor: &Sujeto) -> Resultado<Vec<OrdenSinRuta>> {
+        let mut conexion = self.pool.acquire().await?;
+        let ctx = Contexto::leer(&mut conexion).await?;
+        if !ctx.puede(actor, permiso::RUTAS_VER) {
+            return Err(sin_permiso(permiso::RUTAS_VER));
+        }
+        // Sin centro logístico no hay nada listo para salir: lista vacía, no un error.
+        let almacen_id = match centro_logistico(&mut conexion).await {
+            Ok((id, _)) => id,
+            Err(ErrorNucleo::Conflicto(_)) => return Ok(Vec::new()),
+            Err(e) => return Err(e),
+        };
+        let mut paquetes: std::collections::BTreeMap<u64, u32> = std::collections::BTreeMap::new();
+        for p in envios_if::paquetes_listos(&mut conexion, almacen_id).await? {
+            *paquetes.entry(p.orden_id).or_default() += 1;
+        }
+        let mut salida = Vec::new();
+        for (orden_id, n) in paquetes {
+            if !repo::paradas_pendientes_de_orden(&mut conexion, orden_id)
+                .await?
+                .is_empty()
+            {
+                continue;
+            }
+            let Some(d) = envios_if::destino_de_orden(&mut conexion, orden_id).await? else {
+                continue;
+            };
+            salida.push(OrdenSinRuta {
+                orden_id,
+                codigo: d.codigo,
+                destinatario: d.destino.destinatario,
+                codigo_postal: d.destino.codigo_postal,
+                localidad: d.destino.localidad,
+                paquetes: n,
+            });
+        }
+        Ok(salida)
+    }
+
     /// Una ruta con sus paradas: con `reparto.rutas_ver` cualquiera; con
     /// `reparto.mis_rutas_ver`, solo las del propio repartidor (404 las demás).
     pub async fn ruta(&self, actor: &Sujeto, id: u64) -> Resultado<Ruta> {
@@ -912,4 +1048,15 @@ impl ServicioReparto {
         }
         Ok(seguimiento)
     }
+}
+
+/// Orden lista en el centro y sin ruta ([`ServicioReparto::ordenes_sin_ruta`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OrdenSinRuta {
+    pub orden_id: u64,
+    pub codigo: String,
+    pub destinatario: String,
+    pub codigo_postal: String,
+    pub localidad: String,
+    pub paquetes: u32,
 }

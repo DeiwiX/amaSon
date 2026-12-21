@@ -1,0 +1,160 @@
+@if (!viewport.mobile()) { <app-side-nav (logout)="logout()" /> }
+<div class="content">
+  @if (!viewport.mobile()) { <app-barra-superior (salir)="logout()" /> }
+  <header>
+    @if (viewport.mobile()) { <a class="back" routerLink="/panel" aria-label="Volver al panel"><app-icon name="back" [size]="20" /></a> }
+    <div class="grow">
+      <h1>{{ t('rutas.titulo') }}</h1>
+      <p>{{ t('rutas.subtitulo') }}</p>
+    </div>
+    <button type="button" class="ghost" (click)="load()" [disabled]="loading()"><app-icon name="refresh" [size]="16" />{{ t('rutas.actualizar') }}</button>
+  </header>
+
+  <main>
+    <section class="card barra">
+      <label class="field">{{ t('rutas.fecha') }}
+        <input name="fecha" type="date" [value]="fecha()" (change)="cambiarFecha($any($event.target).value)">
+      </label>
+      @if (fecha() !== hoy) { <button type="button" class="ghost" (click)="cambiarFecha(hoy)">{{ t('rutas.hoy') }}</button> }
+      @if (puedeCrear) {
+        <button type="button" class="primary" [disabled]="ocupado() || loading() || (rutas()?.length ?? 0) > 0" (click)="planificar()">{{ t('rutas.planificar') }}</button>
+      }
+    </section>
+    @if (puedeCrear && !(rutas()?.length)) { <p class="note">{{ t('rutas.planificar_ayuda') }}</p> }
+
+    @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+    @if (aviso()) { <p class="note" role="status">{{ aviso() }}</p> }
+
+    @if (plan(); as p) {
+      <section class="card ok-plan" role="status">
+        <strong>{{ t('rutas.planificado') }}:</strong> {{ p.rutas.length }} {{ t('rutas.rutas_creadas') }}, {{ p.paradas }} {{ t('rutas.paradas') }}.
+        @if (p.sin_hueco.length) { <p>{{ t('rutas.sin_hueco') }} {{ p.sin_hueco.join(', ') }}</p> }
+        @if (p.sin_coordenadas.length) { <p>{{ t('rutas.sin_coordenadas') }} {{ p.sin_coordenadas.join(', ') }}</p> }
+      </section>
+    }
+
+    @if (pendientes().length) {
+      <section class="card">
+        <h2>{{ t('rutas.decisiones') }}</h2>
+        <p class="note">{{ t('rutas.decisiones_ayuda') }}</p>
+        <ul class="decisiones">
+          @for (d of pendientes(); track d.id) {
+            <li>
+              <span><strong>{{ d.orden_codigo ?? ('#' + d.orden_id) }}</strong> · {{ d.motivo }}</span>
+              @if (puedeModificar) {
+                <span class="acciones">
+                  <button type="button" class="primary" [disabled]="ocupado()" (click)="resolver(d, 'aceptar')">{{ t('rutas.aceptar') }}</button>
+                  <button type="button" class="ghost" [disabled]="ocupado()" (click)="resolver(d, 'posponer')">{{ t('rutas.posponer') }}</button>
+                </span>
+              }
+            </li>
+          }
+        </ul>
+      </section>
+    }
+
+    @if (loading() && !rutas()) {
+      <p class="note">{{ t('rutas.cargando') }}</p>
+    } @else if (rutas(); as rs) {
+      @if (!rs.length) {
+        <section class="card vacio">
+          <app-icon name="route" [size]="28" />
+          <strong>{{ t('rutas.vacio') }}</strong>
+          <span class="note">{{ puedeCrear ? t('rutas.vacio_planificar') : t('rutas.vacio_sin_permiso') }}</span>
+        </section>
+      }
+      @for (r of rs; track r.id) {
+        <section class="card ruta">
+          <div class="cab">
+            <div class="grow">
+              @if (puedeModificar && r.estado === 'planificada' && listaRepartidores().length) {
+                <label class="field">{{ t('rutas.repartidor') }}
+                  <select name="repartidor" [value]="r.repartidor_id" [disabled]="ocupado()" (change)="cambiarRepartidor(r, $any($event.target).value)">
+                    @if (!repartidores()[r.repartidor_id]) { <option [value]="r.repartidor_id">{{ repartidor(r.repartidor_id) }}</option> }
+                    @for (x of listaRepartidores(); track x.id) { <option [value]="x.id" [selected]="x.id === r.repartidor_id">{{ x.nombre }}</option> }
+                  </select>
+                </label>
+              } @else {
+                <strong>{{ t('rutas.repartidor') }}: {{ repartidor(r.repartidor_id) }}</strong>
+              }
+              <span class="note">{{ t('rutas.vehiculo') }}: {{ vehiculo(r.vehiculo_id) }}</span>
+            </div>
+            <span class="st r-{{ r.estado }}">{{ te('rutas.estado.' + r.estado) }}</span>
+          </div>
+          <dl class="datos">
+            <dt>{{ t('rutas.progreso') }}</dt>
+            <dd>{{ hechas(r) }} / {{ r.paradas.length }}</dd>
+            @if (r.distancia_estimada_m != null) {
+              <dt>{{ t('rutas.distancia') }}</dt><dd>{{ r.distancia_estimada_m / 1000 | number: '1.0-1' }} km</dd>
+            }
+            @if (r.duracion_estimada_s != null) {
+              <dt>{{ t('rutas.duracion') }}</dt><dd>{{ r.duracion_estimada_s / 3600 | number: '1.0-1' }} h</dd>
+            }
+          </dl>
+          <div class="acciones">
+            <button type="button" class="ghost" (click)="alternar(r.id)" [attr.aria-expanded]="abierta() === r.id">
+              {{ abierta() === r.id ? t('rutas.ocultar_paradas') : t('rutas.ver_paradas') }}
+            </button>
+            @if (editable(r)) {
+              <button type="button" class="ghost" [disabled]="ocupado()" (click)="abrirAnadir(r)" [attr.aria-expanded]="anadiendo() === r.id">{{ t('rutas.anadir_envios') }}</button>
+            }
+            @if (puedeModificar && r.estado === 'planificada') {
+              <button type="button" class="primary" [disabled]="ocupado()" (click)="cambiar(r, 'iniciar')">{{ t('rutas.iniciar') }}</button>
+            }
+            @if (puedeModificar && r.estado === 'en_curso') {
+              <button type="button" class="ghost" [disabled]="ocupado()" (click)="cambiar(r, 'cerrar')">{{ t('rutas.cerrar') }}</button>
+            }
+          </div>
+          @if (anadiendo() === r.id) {
+            <div class="anadir">
+              @if (!libres().length) { <p class="note">{{ t('rutas.sin_envios_libres') }}</p> }
+              @else {
+                <ul class="libres">
+                  @for (o of libres(); track o.orden_id) {
+                    <li><label>
+                      <input type="checkbox" [checked]="marcados().has(o.orden_id)" (change)="marcar(o.orden_id, $any($event.target).checked)">
+                      <strong>{{ o.codigo }}</strong> · {{ o.destinatario }} · {{ o.codigo_postal }} {{ o.localidad }} · {{ o.paquetes }} {{ t('rutas.bultos') }}
+                    </label></li>
+                  }
+                </ul>
+                <button type="button" class="primary" [disabled]="ocupado() || !marcados().size" (click)="anadirMarcados(r)">{{ t('rutas.anadir_seleccionados') }} ({{ marcados().size }})</button>
+              }
+            </div>
+          }
+          @if (abierta() === r.id) {
+            @if (!r.paradas.length) { <p class="note">{{ t('rutas.sin_paradas') }}</p> }
+            @else {
+              <div class="table-wrap">
+                <table>
+                  <thead><tr>
+                    <th>{{ t('rutas.col_orden') }}</th><th>{{ t('rutas.col_hora') }}</th><th>{{ t('rutas.col_envio') }}</th>
+                    <th>{{ t('rutas.col_destinatario') }}</th><th>{{ t('rutas.col_direccion') }}</th><th>{{ t('rutas.col_estado') }}</th>
+                    @if (editable(r)) { <th>{{ t('rutas.col_mover') }}</th> }
+                  </tr></thead>
+                  <tbody>
+                    @for (p of paradas(r); track p.id) {
+                      <tr>
+                        <td>{{ p.orden }}</td>
+                        <td>{{ (p.hora_real ?? p.hora_estimada) ? ((p.hora_real ?? p.hora_estimada) | date: 'HH:mm') : '—' }}</td>
+                        <td>{{ p.orden_codigo ?? '—' }}</td>
+                        <td>{{ p.destinatario ?? '—' }}</td>
+                        <td>{{ p.direccion ?? '—' }} {{ p.codigo_postal ?? '' }}</td>
+                        <td><span class="st p-{{ p.estado }}">{{ te('rutas.parada.' + p.estado) }}</span></td>
+                        @if (editable(r)) {
+                          <td class="mover">
+                            <button type="button" class="mini" [disabled]="ocupado() || !puedeMover(r, p, -1)" (click)="mover(r, p, -1)" [attr.aria-label]="t('rutas.subir') + ' ' + p.orden">↑</button>
+                            <button type="button" class="mini" [disabled]="ocupado() || !puedeMover(r, p, 1)" (click)="mover(r, p, 1)" [attr.aria-label]="t('rutas.bajar') + ' ' + p.orden">↓</button>
+                          </td>
+                        }
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+          }
+        </section>
+      }
+    }
+  </main>
+</div>

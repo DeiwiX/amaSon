@@ -47,8 +47,13 @@
       @switch (clase()) {
         @case ('imagen') { <div class="v-img"><img [src]="url()" [alt]="doc().nombre"></div> }
         @case ('pdf') {
-          <iframe class="v-pdf" [src]="urlSegura()" [title]="doc().nombre"></iframe>
-          <p class="v-nota">¿No se ve el PDF? Algunos móviles no lo enseñan dentro de la aplicación: pulsa «Descargar».</p>
+          @if (!pdfFallo() && pdf(); as datos) {
+            <app-visor-pdf [datos]="datos" (fallo)="pdfFallo.set($event)" />
+          } @else {
+            @if (pdfFallo()) { <p class="v-nota">{{ pdfFallo() }}</p> }
+            <iframe class="v-pdf" [src]="urlSegura()" [title]="doc().nombre"></iframe>
+            <p class="v-nota">¿No se ve el PDF? Algunos móviles no lo enseñan dentro de la aplicación: pulsa «Descargar».</p>
+          }
         }
         @case ('audio') { <audio [src]="url()" controls></audio> }
         @case ('video') { <video class="v-video" [src]="url()" controls></video> }

@@ -6,7 +6,7 @@
 //!
 //! | Cliente SFTP | Gestión documental |
 //! |---|---|
-//! | `ls /` | departamentos de las carpetas de primer nivel que se ven (RF-149) |
+//! | `ls /` | departamentos de las carpetas de primer nivel que se ven (RF-149) y, junto a ellos, las carpetas de primer nivel sin departamento, como «Clientes y empresas» (RF-150) |
 //! | `ls`, `cd` | carpetas y documentos activos |
 //! | `get` | descarga de la versión actual (auditada) |
 //! | `put` de un nombre nuevo | documento nuevo |
@@ -21,7 +21,7 @@
 use std::collections::HashMap;
 
 use chrono::{DateTime, Utc};
-use docs::carpetas::{CambiosCarpeta, NuevaCarpeta};
+use docs::carpetas::{CambiosCarpeta, Carpeta, NuevaCarpeta};
 use docs::documentos::{
     CambiosDocumento, FiltroListado, NuevaVersion, NuevoDocumento, ResumenDocumento,
 };
@@ -106,7 +106,7 @@ type Resultado<T> = Result<T, Fallo>;
 /// Lo que hay en una ruta.
 #[derive(Debug, Clone)]
 enum Nodo {
-    /// `/`: los departamentos.
+    /// `/`: los departamentos y las carpetas de primer nivel sin departamento.
     Raiz,
     /// `/<DEPTO>`: sus carpetas raíz.
     Departamento(String),
@@ -223,6 +223,21 @@ impl SesionSftp {
         SftpHandle::from(clave)
     }
 
+    /// Carpetas de primer nivel que el usuario ve y no tienen departamento, como la raíz de las
+    /// zonas de clientes, «Clientes y empresas» (RF-150). No caben bajo ningún `/<DEPTO>`, así
+    /// que se enseñan en `/`, junto a los departamentos. Si alguna se llama igual que un
+    /// departamento visible, gana el departamento y la carpeta no se enseña en `/`.
+    async fn sin_departamento(&self, actor: &Sujeto) -> Resultado<Vec<Carpeta>> {
+        let departamentos = self.docs.departamentos_visibles(actor).await?;
+        Ok(self
+            .docs
+            .listar_carpetas(actor, None)
+            .await?
+            .into_iter()
+            .filter(|c| c.departamento.is_none() && !departamentos.contains(&c.nombre))
+            .collect())
+    }
+
     /// Carpetas hijas (o raíz de un departamento) con ese nombre.
     async fn subcarpeta(
         &self,
@@ -254,16 +269,27 @@ impl SesionSftp {
         let Some((primera, resto)) = partes.split_first() else {
             return Ok(Nodo::Raiz);
         };
-        if !self
+        let mut nodo = if self
             .docs
             .departamentos_visibles(actor)
             .await?
             .iter()
             .any(|d| d == primera)
         {
-            return Err(Fallo::no_existe());
-        }
-        let mut nodo = Nodo::Departamento(primera.clone());
+            Nodo::Departamento(primera.clone())
+        } else {
+            let c = self
+                .sin_departamento(actor)
+                .await?
+                .into_iter()
+                .find(|c| &c.nombre == primera)
+                .ok_or_else(Fallo::no_existe)?;
+            Nodo::Carpeta {
+                id: c.id,
+                departamento: None,
+                creado_en: c.creado_en,
+            }
+        };
         for (i, nombre) in resto.iter().enumerate() {
             let ultima = i + 1 == resto.len();
             if let Some(c) = self.subcarpeta(actor, &nodo, nombre).await? {
@@ -300,6 +326,9 @@ impl SesionSftp {
             Nodo::Raiz => {
                 for d in self.docs.departamentos_visibles(actor).await? {
                     entradas.push(File::new(d, atributos_directorio(None)));
+                }
+                for c in self.sin_departamento(actor).await? {
+                    entradas.push(File::new(c.nombre, atributos_directorio(Some(c.creado_en))));
                 }
             }
             Nodo::Departamento(d) => {
@@ -599,7 +628,15 @@ impl russh_sftp::server::Handler for SesionSftp {
         let actor = self.actor().await?;
         // Carpeta raíz de un departamento: la decide el servicio aunque el departamento no se
         // vea, para que el intento sin permiso quede en la auditoría (RF-106).
-        if let [departamento, nombre] = partes_de(&path)?.as_slice() {
+        // Si la primera parte es una carpeta sin departamento («Clientes y empresas»), es una
+        // subcarpeta de esa carpeta y se resuelve como las demás.
+        if let [departamento, nombre] = partes_de(&path)?.as_slice()
+            && !self
+                .sin_departamento(&actor)
+                .await?
+                .iter()
+                .any(|c| &c.nombre == departamento)
+        {
             let nueva = NuevaCarpeta {
                 nombre,
                 carpeta_padre_id: None,

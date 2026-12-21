@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tarjeta de un apartado; en la búsqueda enseña también su capítulo y el texto encontrado. -->
+<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/Widget.Manual.Tarjeta"
+    android:clickable="true"
+    android:focusable="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="@dimen/margen">
+
+        <TextView
+            android:id="@+id/contexto"
+            style="@style/Widget.Manual.Etiqueta" />
+
+        <TextView
+            android:id="@+id/titulo"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textAppearance="?attr/textAppearanceTitleMedium"
+            android:textColor="@color/texto" />
+
+        <TextView
+            android:id="@+id/extracto"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/margen_pequeno"
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:textAppearance="?attr/textAppearanceBodySmall"
+            android:textColor="@color/texto_suave" />
+
+        <TextView
+            android:id="@+id/etiqueta"
+            style="@style/Widget.Manual.Etiqueta"
+            android:layout_marginTop="@dimen/margen_medio"
+            android:background="@drawable/fondo_etiqueta"
+            android:paddingHorizontal="10dp"
+            android:paddingVertical="2dp" />
+    </LinearLayout>
+</com.google.android.material.card.MaterialCardView>

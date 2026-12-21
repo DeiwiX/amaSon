@@ -601,10 +601,37 @@ pub async fn cambiar_estado_pedido(
     Cuerpo(peticion): Cuerpo<PeticionEstadoPedido>,
 ) -> Result<StatusCode, ErrorApi> {
     actual.exigir_contrasena_cambiada()?;
+    let pedido_id = id_de(&id)?;
+    let recibido = matches!(peticion.estado, EstadoPedidoApi::Recibido);
     servicio(&estado)
-        .cambiar_estado_pedido(&actual.sesion.sujeto, id_de(&id)?, peticion.estado.into())
+        .cambiar_estado_pedido(&actual.sesion.sujeto, pedido_id, peticion.estado.into())
         .await?;
+    if recibido
+        && estado.modulo_activo(::facturacion::CODIGO)
+        && estado.modulo_activo(::notif::CODIGO)
+    {
+        // El cambio ya está confirmado: si el aviso falla, se apunta y el estado se queda.
+        match avisar_recibido(&estado, pedido_id).await {
+            Ok(avisados) => notif::interfaz::anunciar(&estado.eventos, &avisados),
+            Err(error) => {
+                tracing::warn!(%error, pedido = pedido_id, "no se pudo avisar al cliente del pedido recibido")
+            }
+        }
+    }
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Aviso y correo con la factura al cliente de un pedido recibido (21 dic 2026, RN-20, PI-65).
+async fn avisar_recibido(estado: &EstadoApp, pedido_id: u64) -> nucleo::Resultado<Vec<u64>> {
+    let mut tx = estado.pool.begin().await?;
+    let avisado = ::facturacion::interfaz::avisar_pedido_recibido(
+        &mut tx,
+        &crate::docs::almacen(),
+        pedido_id,
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(avisado.into_iter().collect())
 }
 
 /// Cancela un pedido, también durante el reparto (permiso `pedidos.pedidos_dar_baja`; RF-74).

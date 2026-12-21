@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Avisos que no aplican a este proyecto. -->
+<lint>
+    <!-- El corrector ortográfico de lint es inglés: marca palabras españolas correctas («momento»). -->
+    <issue id="Typos" severity="ignore" />
+    <!-- Los códigos como ENV-AAAA-NNNNNN llevan guion, no raya. -->
+    <issue id="TypographyDashes" severity="ignore" />
+    <!-- Se distribuye como APK; los textos de cada idioma se leen de la base de datos. -->
+    <issue id="AppBundleLocaleChanges" severity="ignore" />
+</lint>

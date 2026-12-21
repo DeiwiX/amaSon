@@ -38,7 +38,8 @@ pub fn rutas() -> Router<EstadoApp> {
         .route("/zonas/{id}/reactivar", post(reactivar_zona))
         .route("/planificar", post(planificar))
         .route("/rutas", get(rutas_del_dia))
-        .route("/rutas/{id}", get(consultar_ruta))
+        .route("/rutas/{id}", get(consultar_ruta).patch(cambiar_repartidor))
+        .route("/ordenes-sin-ruta", get(ordenes_sin_ruta))
         .route("/rutas/{id}/iniciar", post(iniciar_ruta))
         .route("/rutas/{id}/cerrar", post(cerrar_ruta))
         .route("/paradas/{id}/intentos", post(registrar_intento))
@@ -489,6 +490,94 @@ pub async fn consultar_ruta(
     let id = id_de(&id, "ruta")?;
     let ruta = servicio(&estado).ruta(&actual.sesion.sujeto, id).await?;
     Ok(Json(ruta.into()))
+}
+
+/// Repartidor nuevo de una ruta planificada.
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+pub struct CambioRepartidorApi {
+    /// Ficha de empleado del repartidor (RR. HH.).
+    pub repartidor_id: String,
+}
+
+/// Cambia el repartidor de una ruta que aún no ha empezado; la ruta pasa a su furgoneta de Flota
+/// (permiso `reparto.rutas_modificar`, RF-37, RF-38).
+#[utoipa::path(
+    patch,
+    path = "/api/v1/reparto/rutas/{id}",
+    tag = "reparto",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(("id" = String, Path, description = "Identificador de la ruta")),
+    request_body = CambioRepartidorApi,
+    responses(
+        (status = 200, description = "Ruta al día", body = RutaApi),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 404, description = "No existe la ruta", body = crate::error::Problema),
+        (status = 409, description = "La ruta ya empezó, o el repartidor está ausente u ocupado ese día", body = crate::error::Problema),
+        (status = 422, description = "No es un repartidor", body = crate::error::Problema)
+    )
+)]
+pub async fn cambiar_repartidor(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Path(id): Path<String>,
+    Cuerpo(c): Cuerpo<CambioRepartidorApi>,
+) -> Result<Json<RutaApi>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let id = id_de(&id, "ruta")?;
+    let repartidor = id_campo("repartidor_id", &c.repartidor_id)?;
+    let ruta = servicio(&estado)
+        .cambiar_repartidor(&actual.sesion.sujeto, id, repartidor)
+        .await?;
+    Ok(Json(ruta.into()))
+}
+
+/// Orden lista en el centro y sin ruta.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct OrdenSinRutaApi {
+    pub orden_id: String,
+    pub codigo: String,
+    pub destinatario: String,
+    pub codigo_postal: String,
+    pub localidad: String,
+    /// Paquetes listos en el centro.
+    pub paquetes: u32,
+}
+
+/// Órdenes con paquetes listos en el centro y sin parada pendiente: las que se pueden añadir a
+/// mano a una ruta (permiso `reparto.rutas_ver`, RF-132).
+#[utoipa::path(
+    get,
+    path = "/api/v1/reparto/ordenes-sin-ruta",
+    tag = "reparto",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    responses(
+        (status = 200, description = "Órdenes sin ruta", body = Vec<OrdenSinRutaApi>),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema)
+    )
+)]
+pub async fn ordenes_sin_ruta(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+) -> Result<Json<Vec<OrdenSinRutaApi>>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let ordenes = servicio(&estado)
+        .ordenes_sin_ruta(&actual.sesion.sujeto)
+        .await?;
+    Ok(Json(
+        ordenes
+            .into_iter()
+            .map(|o| OrdenSinRutaApi {
+                orden_id: o.orden_id.to_string(),
+                codigo: o.codigo,
+                destinatario: o.destinatario,
+                codigo_postal: o.codigo_postal,
+                localidad: o.localidad,
+                paquetes: o.paquetes,
+            })
+            .collect(),
+    ))
 }
 
 /// Inicia una ruta planificada (permiso `reparto.rutas_modificar`, o su repartidor con

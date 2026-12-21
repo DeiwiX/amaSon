@@ -63,7 +63,7 @@
                       <button type="button" class="ghost" (click)="renombrando.set(null)">Cancelar</button>
                     </span>
                   } @else {
-                    <strong>{{ a.nombre }}</strong>
+                    <button type="button" class="nombre" [title]="'Ver ' + a.nombre" (click)="ver(a)">{{ a.nombre }}</button>
                   }
                   <span class="meta">{{ rutaDe(a.carpeta_id) }} · {{ tipo(a.tipo_mime) }} · {{ tamano(a.tamano_bytes) }} · subido el {{ a.creado_en | date: 'd/M/yyyy, HH:mm' }}@if (a.version_actual > 1) { · versión {{ a.version_actual }} }</span>
                   @if (minutosRestantes(a) > 0) {
@@ -73,6 +73,7 @@
                   }
                 </div>
                 <div class="botones">
+                  <button type="button" class="icon-btn" title="Ver" aria-label="Ver {{ a.nombre }}" (click)="ver(a)"><app-icon name="eye" [size]="16" /></button>
                   <button type="button" class="icon-btn" title="Descargar" aria-label="Descargar {{ a.nombre }}" (click)="descargar(a)"><app-icon name="download" [size]="16" /></button>
                   @if (minutosRestantes(a) > 0) {
                     <button type="button" class="icon-btn" title="Cambiar el nombre" aria-label="Cambiar el nombre de {{ a.nombre }}" (click)="empezarRenombrar(a)"><app-icon name="pen" [size]="16" /></button>
@@ -93,3 +94,7 @@
     }
   </main>
 </div>
+
+@if (viendo(); as a) {
+  <app-docs-visor [doc]="a" [origen]="leerDeMiZona" (cerrar)="viendo.set(null)" (descargar)="descargar(a)" />
+}

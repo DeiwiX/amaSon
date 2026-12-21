@@ -44,3 +44,16 @@ Las pestañas **Albaranes** (cada salida de mercancía y la factura a la que apu
 **IVA** (base y cuota por trimestre y tipo) solo salen a quien tiene esos permisos.
 
 > Capturas pendientes: se añadirán con datos ficticios en la próxima revisión del manual.
+
+## Archivo de facturas
+
+Cada vez que se entrega un pedido del Marketplace, su factura en PDF se guarda en «Documentos»,
+en la carpeta **Facturación › Facturas** (de Contabilidad). Solo la ven los roles que pueden
+consultar facturas (`facturacion.facturas_ver`) y la administración; quien gestiona la carpeta
+puede dar acceso a otros desde «Documentos».
+
+Lo mismo pasa con los pedidos que no son del Marketplace (teléfono, portal…) cuando alguien los
+marca como «Recibido» en **Gestión › Pedidos**: la factura se archiva y el cliente recibe un aviso
+y un correo con la factura en PDF. Solo se escribe a los clientes que tienen cuenta (RN-20); si el
+pedido aún no tiene factura emitida, el correo va sin ella.
+

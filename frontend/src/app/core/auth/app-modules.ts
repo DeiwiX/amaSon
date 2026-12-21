@@ -52,8 +52,9 @@ export interface AppModule {
 export const APP_MODULES: AppModule[] = [
   { id: 'ordenes-envio', title: 'Envíos', icon: 'truck', permission: 'envios.ordenes_ver', backendModule: 'envios', group: 'operaciones', route: '/logistica/ordenes' },
   { id: 'claves-api', title: 'Claves de la API', icon: 'shield', permission: 'envios.credenciales_api_gestionar', backendModule: 'envios', group: 'operaciones', route: '/logistica/claves-api' },
-  // «Rutas» (reparto.rutas_ver) no sale hasta que tenga pantalla (PR 7 del plan de reparto, ADR-0023):
-  // sin ella llevaba a «Mi panel». Los repartidores tienen «Mi reparto».
+  // «Rutas» (ADR-0023): rutas del día; planificarlas es lo que hace que cada repartidor vea la suya
+  // en «Mi reparto» (reparto.mis_rutas_ver).
+  { id: 'rutas', title: 'Rutas', icon: 'route', permission: 'reparto.rutas_ver', backendModule: 'reparto', group: 'operaciones', route: '/rutas' },
   // El escaneo usa /reparto/mi-ruta y /reparto/lecturas (RF-21, RF-49); DNI y firma [PROVISIONAL · PI-112].
   { id: 'escaneo', title: 'Escanear bultos', icon: 'box', permission: 'reparto.mis_entregas_registrar', backendModule: 'reparto', group: 'operaciones', route: '/reparto/escanear' },
   // «Tráfico» (PI-34, ADR-0023; QA-41): estado del simulador; lo cambia solo el superadministrador.

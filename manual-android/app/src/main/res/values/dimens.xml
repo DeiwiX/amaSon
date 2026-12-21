@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="margen">16dp</dimen>
+    <dimen name="margen_medio">8dp</dimen>
+    <dimen name="margen_pequeno">4dp</dimen>
+    <dimen name="radio">12dp</dimen>
+    <dimen name="miniatura">72dp</dimen>
+    <dimen name="marcador">28dp</dimen>
+</resources>
