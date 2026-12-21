@@ -133,7 +133,11 @@ Las filas llegan con la PR #201.
 
 #### Contrato de la API
 
-Las filas llegan con la PR #201.
+Las filas llegan con la PR #201. QA-17 se corrigió aparte (21 dic 2026):
+
+| ID | Gravedad | Defecto | Requisito | Prueba |
+|---|---|---|---|---|
+| QA-17 | Baja | **Corregido:** los 41 listados admiten `?orden=campo,-otro` con una lista blanca de campos por listado, declarada en el contrato (`nucleo::orden`). Un campo no admitido, repetido o vacío da 422 con `campo: orden` y la lista de campos admitidos; el orden de siempre queda detrás como desempate, y se ordena antes de paginar. El historial de versiones de `/contenidos` no lleva `orden` (no es una tabla). Era: ningún listado admitía el parámetro `orden` que fija ADR-0010: no estaba en el contrato y el servidor lo ignoraba. | ADR-0010, RNF-01, RF-114 | `crates/api/tests/orden_real.rs` y pruebas de `crates/nucleo/src/orden.rs` |
 
 ### 4.3 Bloque de Pablo
 
@@ -143,7 +147,7 @@ Las filas llegan con la PR #201.
 |---|---|---|---|---|
 | QA-20 | Media | **Corregido:** el listado admite `con_existencias=true|false`; la API pide a `almacen` los artículos con unidades libres (`articulos_con_existencias`) y el catálogo filtra con esa lista, sin leer tablas de otro módulo. Era: el catálogo carece de un filtro por unidades reales de almacén. Al filtrar por gestión de stock aparecen juntos dos artículos aunque solo uno tenga unidades. | RF-114 | T-CAT-B02 · `rf114_el_filtro_de_existencias_distingue_articulos_con_unidades_y_sin_ellas` |
 | QA-21 | Media-Alta | **Corregido:** el precio de compra de los proveedores solo va a quien tiene `catalogo.articulos_modificar` [PROPUESTA: la matriz no tiene un permiso propio]. Era: la ficha entrega los precios de compra a cualquier rol con permiso de consulta de catálogo, incluidos Ventas y Almacén. El caso pide reservar esos importes a quienes tienen permiso de compras. | RF-14, RF-16, RNF-05 | T-CAT-E02 · `rnf05_el_precio_de_compra_exige_permiso_de_compras` |
-| QA-22 | Media | **Corregido:** filtros de existencias y de precio mínimo y máximo, y orden por Código, Artículo y Precio sobre la página (el servidor aún no ordena, QA-17). Era: la pantalla de artículos permite buscar por texto. Faltan los filtros combinables de existencias y precio y el orden por columna. | RF-114, RNF-01 | T-CAT-H01 · `articulos.page.spec.ts` |
+| QA-22 | Media | **Corregido:** filtros de existencias y de precio mínimo y máximo, y orden por Código, Artículo y Precio sobre la página (el servidor ya admite `orden` desde QA-17; la pantalla aún ordena sobre la página). Era: la pantalla de artículos permite buscar por texto. Faltan los filtros combinables de existencias y precio y el orden por columna. | RF-114, RNF-01 | T-CAT-H01 · `articulos.page.spec.ts` |
 | QA-23 | Media | **Corregido:** «Nuevo artículo» y «Editar» con validación en castellano y coma decimal; la edición solo envía lo que cambia. Era: la pantalla de artículos permite cambiar el origen de la mercancía. Faltan los formularios de alta y edición, incluida la validación del precio de venta en castellano y la entrada con coma decimal. | RF-05, RNF-01 | T-CAT-H02 · `articulos.page.spec.ts` |
 | QA-24 | Media | **Corregido:** «Ver ficha» enseña los proveedores con el preferente marcado. Era: la pantalla de artículos carece de una ficha que muestre los proveedores y señale el preferente. | RF-113, PI-99 | T-CAT-H03 · `articulos.page.spec.ts` |
 

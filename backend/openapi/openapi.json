@@ -67,11 +67,20 @@
               "format": "int64",
               "minimum": 0
             }
+          },
+          {
+            "name": "orden",
+            "in": "query",
+            "description": "Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).\nAdmite: `momento`, `estado`, `cantidad`.\nSin él, de la alerta más reciente a la más antigua.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Página de alertas, de la más reciente a la más antigua",
+            "description": "Página de alertas, por defecto de la más reciente a la más antigua",
             "content": {
               "application/json": {
                 "schema": {
@@ -121,7 +130,7 @@
             }
           },
           "422": {
-            "description": "Página o tamaño fuera de rango",
+            "description": "Página o tamaño fuera de rango u orden no válido",
             "content": {
               "application/json": {
                 "schema": {
@@ -252,6 +261,15 @@
             "schema": {
               "$ref": "#/components/schemas/EstadoFichaApi"
             }
+          },
+          {
+            "name": "orden",
+            "in": "query",
+            "description": "Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).\nAdmite: `codigo`, `nombre`, `estado`.\nSin él, por código.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -306,7 +324,7 @@
             }
           },
           "422": {
-            "description": "Página o tamaño fuera de rango",
+            "description": "Página o tamaño fuera de rango u orden no válido",
             "content": {
               "application/json": {
                 "schema": {
@@ -1056,6 +1074,15 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "name": "orden",
+            "in": "query",
+            "description": "Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).\nAdmite: `cantidad`, `cantidad_reservada`.\nSin él, por identificador de artículo y de almacén.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -1110,7 +1137,7 @@
             }
           },
           "422": {
-            "description": "Página, tamaño o búsqueda fuera de rango",
+            "description": "Página, tamaño o búsqueda fuera de rango u orden no válido",
             "content": {
               "application/json": {
                 "schema": {
@@ -1205,6 +1232,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "orden",
+            "in": "query",
+            "description": "Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).\nAdmite: `momento`, `tipo`, `cantidad`.\nSin él, del movimiento más reciente al más antiguo.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -1259,7 +1295,7 @@
             }
           },
           "422": {
-            "description": "Página, tamaño o fechas fuera de rango",
+            "description": "Página, tamaño o fechas fuera de rango u orden no válido",
             "content": {
               "application/json": {
                 "schema": {
@@ -1633,11 +1669,20 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "name": "orden",
+            "in": "query",
+            "description": "Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).\nAdmite: `codigo`, `nombre`, `fabricante`, `precio_venta`, `estado`, `impuesto`.\nSin él, por nombre.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Página de artículos, ordenados por nombre",
+            "description": "Página de artículos, por defecto ordenados por nombre",
             "content": {
               "application/json": {
                 "schema": {
@@ -1687,7 +1732,7 @@
             }
           },
           "422": {
-            "description": "Página, tamaño o filtro fuera de rango",
+            "description": "Página, tamaño o filtro fuera de rango u orden no válido",
             "content": {
               "application/json": {
                 "schema": {
@@ -3112,6 +3157,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "orden",
+            "in": "query",
+            "description": "Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).\nAdmite: `fecha`, `vencimiento`, `numero_proveedor`, `total`.\nSin él, por fecha, de la más reciente a la más antigua.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -3146,7 +3200,7 @@
             }
           },
           "422": {
-            "description": "Página, tamaño, texto o fechas fuera de rango",
+            "description": "Página, tamaño, texto o fechas fuera de rango u orden no válido",
             "content": {
               "application/json": {
                 "schema": {
@@ -3853,11 +3907,20 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "orden",
+            "in": "query",
+            "description": "Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).\nAdmite: `codigo`, `fecha`, `estado`.\nSin él, del más reciente al más antiguo.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Página de pedidos de compra, del más reciente al más antiguo",
+            "description": "Página de pedidos de compra, por defecto del más reciente al más antiguo",
             "content": {
               "application/json": {
                 "schema": {
@@ -3907,7 +3970,7 @@
             }
           },
           "422": {
-            "description": "Página, tamaño, texto o fechas fuera de rango",
+            "description": "Página, tamaño, texto o fechas fuera de rango u orden no válido",
             "content": {
               "application/json": {
                 "schema": {
@@ -6813,6 +6876,15 @@
               "format": "int32",
               "minimum": 0
             }
+          },
+          {
+            "name": "orden",
+            "in": "query",
+            "description": "Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).\nAdmite: `momento`, `asunto`, `leido`, `destacado`.\nSin él, del más reciente al más antiguo.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -6857,7 +6929,7 @@
             }
           },
           "422": {
-            "description": "Página o tamaño fuera de rango",
+            "description": "Página o tamaño fuera de rango u orden no válido",
             "content": {
               "application/json": {
                 "schema": {
@@ -8774,11 +8846,20 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "orden",
+            "in": "query",
+            "description": "Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).\nAdmite: `nombre`, `creado_en`, `actualizado_en`, `tamano_bytes`, `tipo_mime`, `estado`.\nSin él, por nombre.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Página de documentos, por nombre",
+            "description": "Página de documentos, por defecto por nombre",
             "content": {
               "application/json": {
                 "schema": {
@@ -8828,7 +8909,7 @@
             }
           },
           "422": {
-            "description": "Algún filtro no es válido; `campo` dice cuál",
+            "description": "Filtro u orden no válidos; `campo` dice cuál",
             "content": {
               "application/json": {
                 "schema": {
@@ -10662,6 +10743,15 @@
               "format": "int32",
               "minimum": 0
             }
+          },
+          {
+            "name": "orden",
+            "in": "query",
+            "description": "Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).\nAdmite: `codigo`, `creada_en`, `estado`.\nSin él, por identificador descendente.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -10706,7 +10796,7 @@
             }
           },
           "422": {
-            "description": "Página o tamaño fuera de rango",
+            "description": "Página o tamaño fuera de rango u orden no válido",
             "content": {
               "application/json": {
                 "schema": {
@@ -11082,6 +11172,15 @@
               "format": "int32",
               "minimum": 0
             }
+          },
+          {
+            "name": "orden",
+            "in": "query",
+            "description": "Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).\nAdmite: `codigo`, `creada_en`, `estado`.\nSin él, por identificador descendente.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -11106,7 +11205,7 @@
             }
           },
           "422": {
-            "description": "Página o tamaño fuera de rango",
+            "description": "Página o tamaño fuera de rango u orden no válido",
             "content": {
               "application/json": {
                 "schema": {
@@ -12144,11 +12243,20 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "orden",
+            "in": "query",
+            "description": "Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).\nAdmite: `codigo`, `creada_en`, `actualizada_en`, `estado`, `tipo`, `plazo_entrega`.\nSin él, de la más reciente a la más antigua.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Página de órdenes, de la más reciente a la más antigua",
+            "description": "Página de órdenes, por defecto de la más reciente a la más antigua",
             "content": {
               "application/json": {
                 "schema": {
@@ -12198,7 +12306,7 @@
             }
           },
           "422": {
-            "description": "Página, tamaño o búsqueda fuera de rango",
+            "description": "Página, tamaño o búsqueda fuera de rango u orden no válido",
             "content": {
               "application/json": {
                 "schema": {
@@ -13213,6 +13321,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "orden",
+            "in": "query",
+            "description": "Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).\nAdmite: `codigo`, `fecha`, `estado`.\nSin él, por fecha, del más reciente al más antiguo.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -13247,7 +13364,7 @@
             }
           },
           "422": {
-            "description": "Algún filtro no es válido",
+            "description": "Filtro u orden no válidos",
             "content": {
               "application/json": {
                 "schema": {
@@ -13797,11 +13914,20 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "orden",
+            "in": "query",
+            "description": "Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).\nAdmite: `numero`, `fecha_emision`, `fecha_vencimiento`, `total`, `estado_pago`.\nSin él, de la más reciente a la más antigua.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Página de facturas, de la más reciente a la más antigua",
+            "description": "Página de facturas, por defecto de la más reciente a la más antigua",
             "content": {
               "application/json": {
                 "schema": {
@@ -13831,7 +13957,7 @@
             }
           },
           "422": {
-            "description": "Algún filtro no es válido",
+            "description": "Filtro u orden no válidos",
             "content": {
               "application/json": {
                 "schema": {
@@ -14429,6 +14555,15 @@
               "format": "int32",
               "minimum": 0
             }
+          },
+          {
+            "name": "orden",
+            "in": "query",
+            "description": "Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).\nAdmite: `numero`, `fecha_emision`, `fecha_vencimiento`, `total`, `estado_pago`.\nSin él, de la más reciente a la más antigua.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -14454,6 +14589,16 @@
           },
           "403": {
             "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Orden no válido",
             "content": {
               "application/json": {
                 "schema": {
@@ -14737,6 +14882,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "orden",
+            "in": "query",
+            "description": "Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).\nAdmite: `momento`, `importe`, `tipo`, `estado`.\nSin él, del más reciente al más antiguo.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -14771,7 +14925,7 @@
             }
           },
           "422": {
-            "description": "Algún filtro no es válido",
+            "description": "Filtro u orden no válidos",
             "content": {
               "application/json": {
                 "schema": {
@@ -15034,6 +15188,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "orden",
+            "in": "query",
+            "description": "Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).\nAdmite: `codigo`, `creada_en`, `estado`, `tipo`.\nSin él, de la más reciente a la más antigua.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -15068,7 +15231,7 @@
             }
           },
           "422": {
-            "description": "Algún filtro no es válido",
+            "description": "Filtro u orden no válidos",
             "content": {
               "application/json": {
                 "schema": {
@@ -15307,6 +15470,15 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "name": "orden",
+            "in": "query",
+            "description": "Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).\nAdmite: `desde`, `hasta`, `matricula`.\nSin él, por fecha de inicio descendente.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -15341,7 +15513,7 @@
             }
           },
           "422": {
-            "description": "Página o tamaño no válidos",
+            "description": "Página o tamaño no válidos u orden no válido",
             "content": {
               "application/json": {
                 "schema": {
@@ -15566,6 +15738,15 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "name": "orden",
+            "in": "query",
+            "description": "Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).\nAdmite: `entrada`, `salida`, `tipo`, `matricula`, `kilometros`.\nSin él, por entrada, de la más reciente a la más antigua.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -15600,7 +15781,7 @@
             }
           },
           "422": {
-            "description": "Página o tamaño no válidos",
+            "description": "Página o tamaño no válidos u orden no válido",
             "content": {
               "application/json": {
                 "schema": {
@@ -16601,11 +16782,20 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "orden",
+            "in": "query",
+            "description": "Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).\nAdmite: `matricula`, `marca`, `modelo`, `estado`, `situacion`, `kilometros`, `proxima_itv`, `proxima_revision`, `fecha_alta`.\nSin él, por matrícula.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Página de vehículos, por matrícula",
+            "description": "Página de vehículos, por defecto por matrícula",
             "content": {
               "application/json": {
                 "schema": {
@@ -16645,7 +16835,7 @@
             }
           },
           "422": {
-            "description": "Página, tamaño o búsqueda no válidos",
+            "description": "Página, tamaño o búsqueda no válidos u orden no válido",
             "content": {
               "application/json": {
                 "schema": {
@@ -17245,6 +17435,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "orden",
+            "in": "query",
+            "description": "Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).\nAdmite: `momento`, `modulo`, `accion`, `resultado`.\nSin él, del más reciente al más antiguo.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -17299,7 +17498,7 @@
             }
           },
           "422": {
-            "description": "Filtro, página o tamaño no válidos",
+            "description": "Filtro, página o tamaño no válidos u orden no válido",
             "content": {
               "application/json": {
                 "schema": {
@@ -17348,11 +17547,20 @@
               "format": "int32",
               "minimum": 0
             }
+          },
+          {
+            "name": "orden",
+            "in": "query",
+            "description": "Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).\nAdmite: `codigo`, `nombre`, `estado`.\nSin él, por código.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Página de departamentos, ordenados por código",
+            "description": "Página de departamentos, por defecto ordenados por código",
             "content": {
               "application/json": {
                 "schema": {
@@ -17392,7 +17600,7 @@
             }
           },
           "422": {
-            "description": "Página o tamaño fuera de rango",
+            "description": "Página o tamaño fuera de rango u orden no válido",
             "content": {
               "application/json": {
                 "schema": {
@@ -17602,11 +17810,20 @@
               "type": "string"
             },
             "example": "ident"
+          },
+          {
+            "name": "orden",
+            "in": "query",
+            "description": "Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).\nAdmite: `codigo`, `modulo`.\nSin él, por código.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Página de permisos, ordenados por código",
+            "description": "Página de permisos, por defecto ordenados por código",
             "content": {
               "application/json": {
                 "schema": {
@@ -17646,7 +17863,7 @@
             }
           },
           "422": {
-            "description": "Página o tamaño fuera de rango",
+            "description": "Página o tamaño fuera de rango u orden no válido",
             "content": {
               "application/json": {
                 "schema": {
@@ -17703,11 +17920,20 @@
             "schema": {
               "$ref": "#/components/schemas/EstadoAltaApi"
             }
+          },
+          {
+            "name": "orden",
+            "in": "query",
+            "description": "Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).\nAdmite: `codigo`, `nombre`, `estado`.\nSin él, por código.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Página de roles, ordenados por código",
+            "description": "Página de roles, por defecto ordenados por código",
             "content": {
               "application/json": {
                 "schema": {
@@ -17747,7 +17973,7 @@
             }
           },
           "422": {
-            "description": "Página o tamaño fuera de rango",
+            "description": "Página o tamaño fuera de rango u orden no válido",
             "content": {
               "application/json": {
                 "schema": {
@@ -18049,11 +18275,20 @@
               "format": "int32",
               "minimum": 0
             }
+          },
+          {
+            "name": "orden",
+            "in": "query",
+            "description": "Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).\nAdmite: `permiso`, `ambito`, `departamento`.\nSin él, por código de permiso y de departamento.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Página de permisos del rol, ordenados por código",
+            "description": "Página de permisos del rol, por defecto ordenados por código",
             "content": {
               "application/json": {
                 "schema": {
@@ -18103,7 +18338,7 @@
             }
           },
           "422": {
-            "description": "Página o tamaño fuera de rango",
+            "description": "Página o tamaño fuera de rango u orden no válido",
             "content": {
               "application/json": {
                 "schema": {
@@ -18663,11 +18898,20 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "orden",
+            "in": "query",
+            "description": "Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).\nAdmite: `nombre_visible`, `correo`, `estado`, `tipo`, `ultimo_acceso`.\nSin él, por nombre visible.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Página de usuarios, ordenados por nombre",
+            "description": "Página de usuarios, por defecto ordenados por nombre",
             "content": {
               "application/json": {
                 "schema": {
@@ -18717,7 +18961,7 @@
             }
           },
           "422": {
-            "description": "Página o tamaño fuera de rango",
+            "description": "Página o tamaño fuera de rango u orden no válido",
             "content": {
               "application/json": {
                 "schema": {
@@ -19651,6 +19895,15 @@
               "format": "int32",
               "minimum": 0
             }
+          },
+          {
+            "name": "orden",
+            "in": "query",
+            "description": "Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).\nAdmite: `nombre`, `codigo`, `precio_venta`.\nSin él, por nombre.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -19675,7 +19928,7 @@
             }
           },
           "422": {
-            "description": "Página, tamaño o búsqueda fuera de rango",
+            "description": "Página, tamaño o búsqueda fuera de rango u orden no válido",
             "content": {
               "application/json": {
                 "schema": {
@@ -19891,6 +20144,15 @@
               "format": "int32",
               "minimum": 0
             }
+          },
+          {
+            "name": "orden",
+            "in": "query",
+            "description": "Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).\nAdmite: `momento`, `pedido_codigo`.\nSin él, de la más reciente a la más antigua.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -19945,7 +20207,7 @@
             }
           },
           "422": {
-            "description": "Página o tamaño fuera de rango",
+            "description": "Página o tamaño fuera de rango u orden no válido",
             "content": {
               "application/json": {
                 "schema": {
@@ -20085,6 +20347,15 @@
               "format": "int32",
               "minimum": 0
             }
+          },
+          {
+            "name": "orden",
+            "in": "query",
+            "description": "Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).\nAdmite: `codigo`, `nombre`, `creado_en`, `estado`, `precio_venta`.\nSin él, del más reciente al más antiguo.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -20119,7 +20390,7 @@
             }
           },
           "422": {
-            "description": "Estado, página o tamaño no válidos",
+            "description": "Estado, página o tamaño no válidos u orden no válido",
             "content": {
               "application/json": {
                 "schema": {
@@ -20434,6 +20705,15 @@
               "format": "int32",
               "minimum": 0
             }
+          },
+          {
+            "name": "orden",
+            "in": "query",
+            "description": "Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).\nAdmite: `codigo`, `nombre`, `creado_en`, `estado`, `precio_venta`.\nSin él, del más reciente al más antiguo.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -20468,7 +20748,7 @@
             }
           },
           "422": {
-            "description": "Estado, página o tamaño no válidos",
+            "description": "Estado, página o tamaño no válidos u orden no válido",
             "content": {
               "application/json": {
                 "schema": {
@@ -20947,6 +21227,15 @@
               "format": "int32",
               "minimum": 0
             }
+          },
+          {
+            "name": "orden",
+            "in": "query",
+            "description": "Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).\nAdmite: `creado_en`, `prioridad`, `titulo`, `leido_en`.\nSin él, del más reciente al más antiguo.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -21001,7 +21290,7 @@
             }
           },
           "422": {
-            "description": "Página, tamaño o evento fuera de rango",
+            "description": "Página, tamaño o evento fuera de rango u orden no válido",
             "content": {
               "application/json": {
                 "schema": {
@@ -21419,11 +21708,20 @@
             "schema": {
               "$ref": "#/components/schemas/EstadoPedidoApi"
             }
+          },
+          {
+            "name": "orden",
+            "in": "query",
+            "description": "Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).\nAdmite: `codigo`, `momento`, `estado`, `canal`.\nSin él, del más reciente al más antiguo.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Página de pedidos propios, del más reciente al más antiguo",
+            "description": "Página de pedidos propios, por defecto del más reciente al más antiguo",
             "content": {
               "application/json": {
                 "schema": {
@@ -21473,7 +21771,7 @@
             }
           },
           "422": {
-            "description": "Página o tamaño fuera de rango",
+            "description": "Página o tamaño fuera de rango u orden no válido",
             "content": {
               "application/json": {
                 "schema": {
@@ -21647,11 +21945,20 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "orden",
+            "in": "query",
+            "description": "Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).\nAdmite: `codigo`, `momento`, `estado`, `canal`.\nSin él, del más reciente al más antiguo.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Página de pedidos, del más reciente al más antiguo",
+            "description": "Página de pedidos, por defecto del más reciente al más antiguo",
             "content": {
               "application/json": {
                 "schema": {
@@ -21701,7 +22008,7 @@
             }
           },
           "422": {
-            "description": "Página, tamaño o fechas fuera de rango",
+            "description": "Página, tamaño o fechas fuera de rango u orden no válido",
             "content": {
               "application/json": {
                 "schema": {
@@ -22332,11 +22639,20 @@
               "format": "int32",
               "minimum": 0
             }
+          },
+          {
+            "name": "orden",
+            "in": "query",
+            "description": "Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).\nAdmite: `nombre_comercio`, `codigo`.\nSin él, por nombre del comercio.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Página de puntos disponibles, ordenados por nombre",
+            "description": "Página de puntos disponibles, por defecto ordenados por nombre",
             "content": {
               "application/json": {
                 "schema": {
@@ -22356,7 +22672,7 @@
             }
           },
           "422": {
-            "description": "Filtro, página o tamaño fuera de rango",
+            "description": "Filtro, página o tamaño fuera de rango u orden no válido",
             "content": {
               "application/json": {
                 "schema": {
@@ -22483,11 +22799,20 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "orden",
+            "in": "query",
+            "description": "Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).\nAdmite: `codigo`, `nombre_comercio`, `estado`, `capacidad_maxima`.\nSin él, por nombre del comercio.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Página de puntos, ordenados por nombre",
+            "description": "Página de puntos, por defecto ordenados por nombre",
             "content": {
               "application/json": {
                 "schema": {
@@ -22537,7 +22862,7 @@
             }
           },
           "422": {
-            "description": "Página, tamaño o búsqueda fuera de rango",
+            "description": "Página, tamaño o búsqueda fuera de rango u orden no válido",
             "content": {
               "application/json": {
                 "schema": {
@@ -25465,11 +25790,20 @@
               "format": "int32",
               "minimum": 0
             }
+          },
+          {
+            "name": "orden",
+            "in": "query",
+            "description": "Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).\nAdmite: `desde`, `hasta`, `estado`, `tipo`, `empleado_apellidos`, `registrada_en`.\nSin él, de la más reciente a la más antigua.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Página de ausencias, de la más reciente a la más antigua",
+            "description": "Página de ausencias, por defecto de la más reciente a la más antigua",
             "content": {
               "application/json": {
                 "schema": {
@@ -25509,7 +25843,7 @@
             }
           },
           "422": {
-            "description": "Fechas, departamento, página o tamaño no válidos",
+            "description": "Fechas, departamento, página o tamaño no válidos u orden no válido",
             "content": {
               "application/json": {
                 "schema": {
@@ -25986,11 +26320,20 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "orden",
+            "in": "query",
+            "description": "Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).\nAdmite: `codigo`, `nombre`, `apellidos`, `puesto`, `estado`.\nSin él, por apellidos y nombre.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Página de fichas, por apellidos y nombre",
+            "description": "Página de fichas, por defecto por apellidos y nombre",
             "content": {
               "application/json": {
                 "schema": {
@@ -26040,7 +26383,7 @@
             }
           },
           "422": {
-            "description": "Página, tamaño, departamento o búsqueda no válidos",
+            "description": "Página, tamaño, departamento o búsqueda no válidos u orden no válido",
             "content": {
               "application/json": {
                 "schema": {
@@ -27051,11 +27394,20 @@
               "format": "int32",
               "minimum": 0
             }
+          },
+          {
+            "name": "orden",
+            "in": "query",
+            "description": "Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).\nAdmite: `apellidos`, `nombre`, `codigo`.\nSin él, por apellidos y nombre.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Página de horarios, por apellidos y nombre",
+            "description": "Página de horarios, por defecto por apellidos y nombre",
             "content": {
               "application/json": {
                 "schema": {
@@ -27085,7 +27437,7 @@
             }
           },
           "422": {
-            "description": "Fecha, departamento, página o tamaño no válidos",
+            "description": "Fecha, departamento, página o tamaño no válidos u orden no válido",
             "content": {
               "application/json": {
                 "schema": {
@@ -27422,11 +27774,20 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "orden",
+            "in": "query",
+            "description": "Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).\nAdmite: `codigo`, `nombre`, `apellidos`, `email`, `estado`, `tipo`.\nSin él, por nombre y apellidos.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Página de clientes, ordenados por nombre",
+            "description": "Página de clientes, por defecto ordenados por nombre",
             "content": {
               "application/json": {
                 "schema": {
@@ -27476,7 +27837,7 @@
             }
           },
           "422": {
-            "description": "Página o tamaño fuera de rango",
+            "description": "Página o tamaño fuera de rango u orden no válido",
             "content": {
               "application/json": {
                 "schema": {
@@ -27946,11 +28307,20 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "orden",
+            "in": "query",
+            "description": "Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).\nAdmite: `codigo`, `razon_social`, `email`, `estado`.\nSin él, por razón social.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Página de proveedores, ordenados por razón social",
+            "description": "Página de proveedores, por defecto ordenados por razón social",
             "content": {
               "application/json": {
                 "schema": {
@@ -28000,7 +28370,7 @@
             }
           },
           "422": {
-            "description": "Página o tamaño fuera de rango",
+            "description": "Página o tamaño fuera de rango u orden no válido",
             "content": {
               "application/json": {
                 "schema": {
@@ -28470,6 +28840,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "orden",
+            "in": "query",
+            "description": "Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).\nAdmite: `recibida_en`, `estado`, `tipo`, `nombre`, `email`.\nSin él, de la más reciente a la más antigua.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -28514,7 +28893,7 @@
             }
           },
           "422": {
-            "description": "Página o tamaño fuera de rango",
+            "description": "Página o tamaño fuera de rango u orden no válido",
             "content": {
               "application/json": {
                 "schema": {
