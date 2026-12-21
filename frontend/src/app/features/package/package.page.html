@@ -8,6 +8,9 @@
 </section>
 
 <main>
+  @if (auth.isAuthenticated()) {
+    <a class="volver" routerLink="/panel"><app-icon name="back" [size]="18" />{{ t('seguimiento.panel') }}</a>
+  }
   <form class="panel" (submit)="submit($event)" novalidate>
     <span class="pkg-ic"><app-icon name="box" [size]="26" [stroke]="1.9" /></span>
     <h1>Número de pedido</h1>
@@ -31,7 +34,13 @@
 
     <a class="login-link" routerLink="/marketplace">{{ t('paquete.ir_marketplace') }}</a>
     <a class="login-link" routerLink="/puntos-disponibles">{{ tp('paquete.ver_puntos') }}</a>
-    <a class="login-link" routerLink="/login">¿Trabajas en amaSón o tienes cuenta? Inicia sesión</a>
+    @if (auth.isAuthenticated()) {
+      @if (auth.hasPermission('pedidos.mis_pedidos_ver') || auth.hasPermission('marketplace.comprar')) {
+        <a class="login-link" routerLink="/pedidos">{{ t('seguimiento.mis_pedidos') }}</a>
+      }
+    } @else {
+      <a class="login-link" routerLink="/login">¿Trabajas en amaSón o tienes cuenta? Inicia sesión</a>
+    }
 
     @if (demoPackages.length) {
       <div class="demo">

@@ -21,7 +21,7 @@ main { flex-grow: 1; display: flex; align-items: center; justify-content: center
 /* «Volver» del inicio de sesión: arriba a la derecha, por debajo de la barra de estado del iPhone. */
 .volver { position: absolute; z-index: 3; top: calc(18px + env(safe-area-inset-top)); right: calc(18px + env(safe-area-inset-right)); display: inline-flex; align-items: center; gap: 4px; height: 36px;
   padding: 0 12px 0 8px; border: 1px solid var(--border); border-radius: 10px; background: #fff; color: var(--navy); font: inherit; font-size: 14px;
-  font-weight: 600; cursor: pointer; box-shadow: var(--sh-1); }
+  font-weight: 600; text-decoration: none; cursor: pointer; box-shadow: var(--sh-1); }
 .volver:hover { background: #f6f8fb; }
 .volver:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
 

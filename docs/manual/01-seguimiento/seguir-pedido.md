@@ -64,7 +64,7 @@ compras hechas en el Marketplace. Para un envío directo (RF-145), usa el númer
 ## Preguntas frecuentes
 
 **¿Tengo cuenta y quiero ver todos mis pedidos?** Pulsa «¿Trabajas en amaSón o tienes cuenta? Inicia
-sesión».
+sesión». Si ya has iniciado sesión, tu sesión sigue abierta y «Mi panel» (arriba a la derecha) te devuelve a tu panel.
 
 **¿Por qué tarda en cambiar el estado?** El estado cambia cuando Logística mueve la orden. **[PROVISIONAL
 · PI-122]** el aviso al comprador en cada cambio está pendiente de decidir; mientras, vuelve a consultar

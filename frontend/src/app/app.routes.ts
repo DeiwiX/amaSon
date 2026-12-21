@@ -1,6 +1,6 @@
 import { inject } from '@angular/core';
 import { Routes } from '@angular/router';
-import { authGuard, permissionGuard } from './core/auth/auth.guard';
+import { authGuard, loginGuard, permissionGuard } from './core/auth/auth.guard';
 import { AuthService } from './core/auth/auth.service';
 
 /**
@@ -30,6 +30,7 @@ export const routes: Routes = [
   {
     path: 'login',
     title: 'Iniciar sesión · amaSón',
+    canActivate: [loginGuard],
     loadComponent: () => import('./features/auth/login.page').then((m) => m.LoginPage),
   },
   {

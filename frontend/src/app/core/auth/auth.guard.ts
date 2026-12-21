@@ -9,6 +9,19 @@ export const authGuard: CanActivateFn = (_route, state) => {
   return inject(Router).createUrlTree(['/login'], { queryParams: { returnUrl: state.url } });
 };
 
+export const loginGuard: CanActivateFn = (route) => {
+  const auth = inject(AuthService);
+  if (!auth.isAuthenticated()) return true;
+
+  const router = inject(Router);
+  if (auth.user()?.mustChangePassword) return router.createUrlTree(['/cambiar-contrasena']);
+
+  const returnUrl = route.queryParamMap.get('returnUrl');
+  if (returnUrl?.startsWith('/') && !returnUrl.startsWith('//')) return router.parseUrl(returnUrl);
+
+  return router.parseUrl(auth.homeUrl());
+};
+
 /** Exige un permiso concreto, p. ej. `data: { permission: 'correo.consultar' }` en la ruta. */
 export const permissionGuard: CanActivateFn = (route) => {
   const auth = inject(AuthService);
