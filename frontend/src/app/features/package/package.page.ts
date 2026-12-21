@@ -19,6 +19,7 @@ import { PACKAGE_ID_PATTERN, PackageService } from './package.service';
 })
 export class PackagePage {
   private readonly packages = inject(PackageService);
+  protected readonly auth = inject(AuthService);
   protected readonly t = tm;
   protected readonly tp = tp;
   private readonly router = inject(Router);
@@ -26,7 +27,7 @@ export class PackagePage {
   /** Pedidos de prueba, solo con el seguimiento simulado (desarrollo y demo). */
   protected readonly demoPackages = environment.mockBackend?.demoPackages ?? [];
   /** El seguimiento necesita el módulo de envíos del backend, o el simulado. [PROPUESTA] */
-  protected readonly trackingAvailable = inject(AuthService).isModuleActive('envios') || this.demoPackages.length > 0;
+  protected readonly trackingAvailable = this.auth.isModuleActive('envios') || this.demoPackages.length > 0;
   protected readonly value = signal(this.packages.packageId() ?? '');
   protected readonly error = signal<string | null>(null);
   protected readonly loading = signal(false);
