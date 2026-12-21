@@ -82,7 +82,9 @@ pub mod permiso {
 }
 
 /// Módulos de los que depende, según el modelo de datos.
-pub const DEPENDENCIAS: [&str; 6] = ["ident", "docs", "terceros", "catalogo", "pedidos", "envios"];
+pub const DEPENDENCIAS: [&str; 7] = [
+    "ident", "docs", "notif", "terceros", "catalogo", "pedidos", "envios",
+];
 
 /// Módulo «Facturación y cobros».
 pub struct ModuloFacturacion;

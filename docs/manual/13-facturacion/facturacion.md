@@ -52,3 +52,8 @@ en la carpeta **Facturación › Facturas** (de Contabilidad). Solo la ven los r
 consultar facturas (`facturacion.facturas_ver`) y la administración; quien gestiona la carpeta
 puede dar acceso a otros desde «Documentos».
 
+Lo mismo pasa con los pedidos que no son del Marketplace (teléfono, portal…) cuando alguien los
+marca como «Recibido» en **Gestión › Pedidos**: la factura se archiva y el cliente recibe un aviso
+y un correo con la factura en PDF. Solo se escribe a los clientes que tienen cuenta (RN-20); si el
+pedido aún no tiene factura emitida, el correo va sin ella.
+
