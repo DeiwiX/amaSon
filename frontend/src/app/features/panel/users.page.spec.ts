@@ -108,6 +108,30 @@ describe('UsersPage (QA)', () => {
     expect(filaDe(el, 'sergio.pardo@amason.es').textContent).not.toContain('Empleado de almacén');
   });
 
+  it('la administración da y retira privilegios de documentos y FTP a una cuenta desde el panel (hoja, bloque 3)', async () => {
+    const { fixture, el } = await montar();
+    boton(el, 'Roles de Sergio Pardo Lozano').click();
+    await asentar(fixture);
+    const panel = el.querySelector<HTMLElement>('app-user-roles app-privilegios-docs')!;
+    expect(panel.textContent).toContain('Documentos y FTP');
+    expect(panel.querySelector('ul.grants')).toBeNull();
+    const [carpeta, nivel] = [...panel.querySelectorAll<HTMLSelectElement>('form select')];
+    const ventas = [...carpeta.options].find((o) => o.textContent === 'VENT / Ventas / Clientes')!;
+    carpeta.value = ventas.value;
+    carpeta.dispatchEvent(new Event('change'));
+    nivel.value = 'escribir';
+    nivel.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    panel.querySelector<HTMLButtonElement>('form button[type="submit"]')!.click();
+    await asentar(fixture);
+    const filas = panel.querySelectorAll('ul.grants li');
+    expect(filas.length).toBe(1);
+    expect(filas[0].textContent).toContain('VENT / Ventas / Clientes');
+    boton(panel, 'Retirar el privilegio en VENT / Ventas / Clientes').click();
+    await asentar(fixture);
+    expect(panel.querySelector('ul.grants')).toBeNull();
+  });
+
   it('un jefe no puede asignar el rol de administrador: se ve la explicación del servidor (P-12)', async () => {
     await entrar('lucia.moreno@amason.es');
     const { fixture, el } = await montar();

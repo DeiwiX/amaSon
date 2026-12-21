@@ -270,7 +270,7 @@
                       <td class="row-actions">
                         <button type="button" class="icon-btn" title="Ver" (click)="$event.stopPropagation(); ver(d)"><app-icon name="eye" [size]="16" /></button>
                         <button type="button" class="icon-btn" title="Descargar" (click)="$event.stopPropagation(); descargar(d)"><app-icon name="download" [size]="16" /></button>
-                        @if (puede('dar_baja', d.nivel)) {
+                        @if (puede('dar_baja', d.nivel) && tocable(d)) {
                           <button type="button" class="icon-btn" title="Enviar a la papelera" (click)="$event.stopPropagation(); docAPapelera(d)"><app-icon name="trash" [size]="16" /></button>
                         }
                       </td>
@@ -343,7 +343,7 @@
         }
       </section>
     }
-    <p class="note">También puedes subir y bajar estos documentos por SFTP con tu cuenta corporativa (RF-141). Los documentos sensibles son provisionales hasta la validación legal (PI-112).</p>
+    <p class="note">También puedes subir y bajar estos documentos por SFTP con tu cuenta corporativa (RF-141); allí valen los mismos privilegios y solo renombras o borras lo tuyo. Los documentos sensibles son provisionales hasta la validación legal (PI-112).</p>
   </main>
 </div>
 
@@ -364,6 +364,7 @@
       <dt>Departamento</dt><dd>{{ f.departamento ? (deptName[f.departamento] ?? f.departamento) : '—' }}</dd>
       <dt>Versión actual</dt><dd>v{{ f.version_actual }} · {{ tamano(f.tamano_bytes) }}</dd>
       <dt>Subido</dt><dd>{{ f.creado_en | date: 'd MMM y, HH:mm' }}@if (quien(f.creado_por); as q) { · {{ q }} }</dd>
+      @if (f.propietario_nombre) { <dt>Propietario</dt><dd>{{ f.propietario_nombre }}</dd> }
       @if (f.actualizado_en) { <dt>Último cambio</dt><dd>{{ f.actualizado_en | date: 'd MMM y, HH:mm' }}</dd> }
     </dl>
     <div class="actions start">
@@ -372,7 +373,7 @@
         <button type="button" class="ghost" (click)="ver(f, undefined, true)"><app-icon name="pen" [size]="16" />Editar</button>
       }
       <button type="button" class="ghost" (click)="descargar(f)"><app-icon name="download" [size]="16" />Descargar</button>
-      @if (puede('dar_baja', f.nivel)) {
+      @if (puede('dar_baja', f.nivel) && tocable(f)) {
         <button type="button" class="ghost" (click)="docAPapelera(f)"><app-icon name="trash" [size]="16" />Papelera</button>
       }
     </div>
@@ -380,13 +381,17 @@
     @if (puede('modificar', f.nivel)) {
       <section class="d-sec">
         <h3>Datos</h3>
-        <form class="inline" (submit)="$event.preventDefault(); guardarNombre()">
-          <label class="field grow" [class.invalid]="fieldErrors()['nombre']">Nombre
-            <input [value]="nombreEdit()" (input)="nombreEdit.set($any($event.target).value)" maxlength="255">
-            @if (fieldErrors()['nombre']?.[0]; as e) { <span class="err">{{ e }}</span> }
-          </label>
-          <button type="submit" class="ghost" [disabled]="busy() || !nombreEdit().trim() || nombreEdit().trim() === f.nombre">Guardar</button>
-        </form>
+        @if (tocable(f)) {
+          <form class="inline" (submit)="$event.preventDefault(); guardarNombre()">
+            <label class="field grow" [class.invalid]="fieldErrors()['nombre']">Nombre
+              <input [value]="nombreEdit()" (input)="nombreEdit.set($any($event.target).value)" maxlength="255">
+              @if (fieldErrors()['nombre']?.[0]; as e) { <span class="err">{{ e }}</span> }
+            </label>
+            <button type="submit" class="ghost" [disabled]="busy() || !nombreEdit().trim() || nombreEdit().trim() === f.nombre">Guardar</button>
+          </form>
+        } @else {
+          <p class="note">Es de otra persona: solo su propietario, quien gestiona la carpeta o administración lo renombra, lo mueve o lo manda a la papelera. Tú puedes subir versiones nuevas.</p>
+        }
         <label class="check"><input type="checkbox" [checked]="f.sensible" [disabled]="busy()" (change)="cambiarSensible($any($event.target).checked)">
           Documento sensible</label>
       </section>

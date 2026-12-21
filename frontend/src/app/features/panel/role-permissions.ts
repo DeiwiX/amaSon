@@ -3,7 +3,10 @@ import { Observable } from 'rxjs';
 import { toApiError } from '../../core/api/api-error';
 import { AdminRole, CatalogPermission, Department, IdentApi, RoleGrant } from '../../core/auth/app-modules';
 import { DEPARTMENT_NAMES } from '../../core/auth/auth.models';
+import { AuthService } from '../../core/auth/auth.service';
 import { Icon } from '../../shared/icon';
+import { esAdministracion } from '../docs/docs-permisos';
+import { PrivilegiosDocs } from './privilegios-docs';
 
 /**
  * Permisos de un rol: los concedidos, agrupados por módulo, con el botón para retirarlos, y el
@@ -15,13 +18,16 @@ import { Icon } from '../../shared/icon';
  */
 @Component({
   selector: 'app-role-permissions',
-  imports: [Icon],
+  imports: [Icon, PrivilegiosDocs],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './role-permissions.html',
   styleUrls: ['../../shared/controles.css', './admin-panel.css'],
 })
 export class RolePermissions {
   private readonly api = inject(IdentApi);
+  private readonly auth = inject(AuthService);
+  /** Privilegios de documentos y FTP: solo la administración (hoja del cliente, bloque 3). */
+  protected readonly verDocs = computed(() => esAdministracion(this.auth.user()));
 
   readonly role = input.required<AdminRole>();
   readonly catalog = input.required<CatalogPermission[]>();

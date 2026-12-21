@@ -120,6 +120,7 @@ impl Modify for Seguridad {
         docs::enviar_carpeta_a_papelera,
         docs::restaurar_carpeta,
         docs::eliminar_carpeta,
+        docs::privilegios_de,
         docs::listar_privilegios,
         docs::asignar_privilegio,
         docs::retirar_privilegio,

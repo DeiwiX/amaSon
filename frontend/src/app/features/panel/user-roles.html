@@ -41,4 +41,7 @@
       <button type="submit" class="primary" [disabled]="!role() || busy()">Asignar rol</button>
     </form>
   }
+  @if (verDocs()) {
+    <app-privilegios-docs [destinatario]="{ usuario_id: user().id }" [departments]="departments()" />
+  }
 </section>

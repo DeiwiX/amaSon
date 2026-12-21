@@ -83,6 +83,7 @@ pub fn rutas() -> Router<EstadoApp> {
             "/carpetas/{id}/privilegios/{privilegio_id}",
             axum::routing::delete(retirar_privilegio),
         )
+        .route("/privilegios", get(privilegios_de))
         .route(
             "/documentos",
             get(listar_documentos).post(subir_documento.layer(subidas)),
@@ -478,10 +479,19 @@ pub struct DocumentoListado {
     pub creado_en: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub creado_por: Option<String>,
+    /// Propietario: renombra, mueve y borra el documento, además de quien gestiona la carpeta y la
+    /// administración (hoja del cliente, bloque 3). Al principio, quien lo subió.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub propietario_id: Option<String>,
+    /// Nombre visible del propietario.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub propietario_nombre: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub actualizado_en: Option<String>,
     /// Nivel de privilegio de quien consulta en la carpeta del documento (RF-149).
     pub nivel: NivelApi,
+    /// Si quien consulta puede renombrar, mover y mandar a la papelera este documento.
+    pub puede_tocar: bool,
 }
 
 impl From<ResumenDocumento> for DocumentoListado {
@@ -501,8 +511,11 @@ impl From<ResumenDocumento> for DocumentoListado {
             recuperable_hasta: d.recuperable_hasta.map(fecha),
             creado_en: fecha(d.creado_en),
             creado_por: d.creado_por.map(|i| i.to_string()),
+            propietario_id: d.propietario_id.map(|i| i.to_string()),
+            propietario_nombre: d.propietario_nombre,
             actualizado_en: d.actualizado_en.map(fecha),
             nivel: d.nivel.into(),
+            puede_tocar: d.puede_tocar,
         }
     }
 }
@@ -662,6 +675,9 @@ pub struct PeticionModificarDocumento {
     #[schema(value_type = Option<Object>)]
     pub propiedades: Option<Value>,
     pub sensible: Option<bool>,
+    /// Nuevo propietario (identificador de la cuenta, como texto). Solo quien gestiona la carpeta
+    /// o la administración.
+    pub propietario_id: Option<String>,
 }
 
 /// Registro de negocio al que se vincula un documento.
@@ -929,6 +945,106 @@ pub async fn eliminar_carpeta(
         .eliminar_carpeta(&actual.sesion.sujeto, id_de(&id, "carpeta")?)
         .await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// A quién se buscan los privilegios: un usuario, o un rol (con departamento, si se quiere).
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ConsultaPrivilegiosDe {
+    /// Identificador de la cuenta.
+    pub usuario_id: Option<String>,
+    /// Código del rol.
+    pub rol: Option<String>,
+    /// Con `rol`, solo las asignaciones limitadas a este departamento.
+    pub departamento: Option<String>,
+}
+
+/// Una asignación con la ruta de su carpeta.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PrivilegioConRutaApi {
+    #[serde(flatten)]
+    pub privilegio: PrivilegioApi,
+    /// Ruta legible de la carpeta, por ejemplo «LOG / Facturas».
+    pub carpeta_ruta: String,
+}
+
+/// Carpeta con su ruta, para elegir dónde dar un privilegio.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct CarpetaConRutaApi {
+    pub id: String,
+    pub ruta: String,
+}
+
+/// Privilegios de un usuario o de un rol en todo el árbol y las carpetas donde se pueden dar.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PrivilegiosDeApi {
+    pub asignaciones: Vec<PrivilegioConRutaApi>,
+    pub carpetas: Vec<CarpetaConRutaApi>,
+}
+
+/// Privilegios de documentos y FTP de un usuario o de un rol en todo el árbol (solo la
+/// administración; hoja del cliente, bloque 3). Es lo que enseña el panel de administración; se
+/// dan y se quitan con `PUT` y `DELETE` en `/docs/carpetas/{id}/privilegios`.
+#[utoipa::path(
+    get,
+    path = "/api/v1/docs/privilegios",
+    tag = "docs",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    params(ConsultaPrivilegiosDe),
+    responses(
+        (status = 200, description = "Asignaciones y carpetas", body = PrivilegiosDeApi),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Solo la administración", body = crate::error::Problema),
+        (status = 422, description = "Falta `usuario_id` o `rol`, o vienen los dos", body = crate::error::Problema)
+    )
+)]
+pub async fn privilegios_de(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Consulta(c): Consulta<ConsultaPrivilegiosDe>,
+) -> Result<Json<PrivilegiosDeApi>, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let usuario = id_en("usuario_id", c.usuario_id.as_deref())?;
+    let rol = c.rol.as_deref().map(str::trim).filter(|r| !r.is_empty());
+    let filtro = match (usuario, rol) {
+        (Some(u), None) => docs::asignaciones::FiltroDestinatario::Usuario(u),
+        (None, Some(r)) => docs::asignaciones::FiltroDestinatario::Rol {
+            rol: r,
+            departamento: c
+                .departamento
+                .as_deref()
+                .map(str::trim)
+                .filter(|d| !d.is_empty()),
+        },
+        _ => {
+            return Err(nucleo::ErrorNucleo::validacion(
+                "usuario_id",
+                "indica una cuenta (usuario_id) o un rol (rol), no las dos",
+            )
+            .into());
+        }
+    };
+    let r = servicio(&estado)
+        .privilegios_de(&actual.sesion.sujeto, filtro)
+        .await?;
+    Ok(Json(PrivilegiosDeApi {
+        asignaciones: r
+            .asignaciones
+            .into_iter()
+            .map(|(p, ruta)| PrivilegioConRutaApi {
+                privilegio: p.into(),
+                carpeta_ruta: ruta,
+            })
+            .collect(),
+        carpetas: r
+            .carpetas
+            .into_iter()
+            .map(|c| CarpetaConRutaApi {
+                id: c.id.to_string(),
+                ruta: c.ruta,
+            })
+            .collect(),
+    }))
 }
 
 /// Privilegios de una carpeta, propios y heredados (RF-149; nivel gestionar en la carpeta).
@@ -1324,7 +1440,7 @@ pub async fn subir_version(
     responses(
         (status = 204, description = "Documento modificado"),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
-        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso; o renombrar o mover un documento de otra persona sin ser su propietario, gestionar la carpeta ni ser administración; o cambiar el propietario sin gestionar la carpeta", body = crate::error::Problema),
         (status = 404, description = "El documento no existe", body = crate::error::Problema),
         (status = 409, description = "Nombre repetido en la carpeta, o el documento o el destino están en la papelera", body = crate::error::Problema),
         (status = 422, description = "Algún dato no es válido, o no se envía ningún cambio", body = crate::error::Problema)
@@ -1339,6 +1455,7 @@ pub async fn modificar_documento(
     actual.exigir_contrasena_cambiada()?;
     let id = id_de(&id, "documento")?;
     let carpeta_id = id_en("carpeta_id", peticion.carpeta_id.as_deref())?;
+    let propietario_id = id_en("propietario_id", peticion.propietario_id.as_deref())?;
     servicio(&estado)
         .modificar_documento(
             &actual.sesion.sujeto,
@@ -1348,6 +1465,7 @@ pub async fn modificar_documento(
                 carpeta_id,
                 propiedades: peticion.propiedades.as_ref(),
                 sensible: peticion.sensible,
+                propietario_id,
             },
         )
         .await?;

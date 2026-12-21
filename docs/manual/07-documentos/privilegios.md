@@ -2,7 +2,7 @@
 id: documentos.privilegios
 titulo: Dar privilegios en una carpeta
 roles: [SUPERADMIN, ADMIN, JEFE_DEPTO]
-requisitos: [RF-149, RF-02, RF-16, RNF-05, RF-141]
+requisitos: [RF-149, RF-02, RF-16, RNF-05, RF-141, RF-14]
 pi_abiertos: []
 pantallas: [documentos.privilegios]
 estado: borrador
@@ -24,8 +24,12 @@ Hay cuatro niveles. Cada uno incluye lo del anterior:
 |---|---|
 | Oculto | Nada: la carpeta no se ve |
 | Leer | Ver y descargar los documentos |
-| Escribir | Subir documentos y versiones nuevas, cambiarlos, mandar a la papelera **los que subiste tú** y crear subcarpetas |
-| Gestionar | Mandar a la papelera documentos de otros, renombrar, mover y mandar carpetas a la papelera, y dar privilegios a otros |
+| Escribir | Crear subcarpetas y subir documentos y versiones nuevas. Renombrar, mover y mandar a la papelera **solo los tuyos** (de los que eres propietario) |
+| Gestionar | Además renombrar, mover y mandar a la papelera documentos de otros, renombrar, mover y mandar carpetas a la papelera, y dar privilegios a otros |
+
+**Propietario.** Cada documento tiene un propietario: al principio, quien lo subió. Lo ves en la ficha
+del documento («Propietario»). Si no eres su propietario y solo tienes «Escribir», no te salen los
+botones de renombrar ni de mandarlo a la papelera; puedes subir versiones nuevas.
 
 **Cómo se reparten.** Un privilegio vale para la carpeta y para todas las que tiene dentro, hasta que
 una de ellas tenga el suyo: manda siempre el más cercano. Se puede dar a **una persona** o a **un
@@ -57,6 +61,20 @@ arriba no la ve.
 6. **Esconde una rama.** Para que alguien que ve la carpeta de arriba no vea esta, dale aquí el nivel
    «Oculto».
 
+## Desde el panel de administración
+
+Administración también puede ver y cambiar los privilegios **de una persona o de un rol en todo el
+árbol**, sin ir carpeta por carpeta:
+
+1. Entra en «Usuarios y roles».
+2. Para una persona, pulsa «Roles» en su línea; para un rol, pulsa el rol en la lista de roles.
+3. Abajo, en «Documentos y FTP», ves cada carpeta en la que tiene privilegio propio, con su ruta
+   (por ejemplo «VENT / Ventas / Clientes»). Cambia el nivel con el desplegable o pulsa «Retirar».
+4. Para dar uno nuevo, elige la carpeta y el nivel (en un rol, también el departamento si quieres
+   limitarlo) y pulsa «Dar privilegio».
+
+Lo que cambies aquí vale al instante en «Documentos» y por SFTP.
+
 ## Qué puede salir mal
 
 | Lo que ves | Qué significa | Qué hacer |
@@ -65,6 +83,7 @@ arriba no la ve.
 | No sale la lista de usuarios | Tu rol no puede consultar usuarios | Escribe el número del usuario (está en «Usuarios», o pídeselo a administración) |
 | Alguien sigue viendo la carpeta tras quitarle el privilegio | Le llega otro de su rol o de una carpeta de arriba | Mira «Heredados de arriba» o dale «Oculto» aquí |
 | «No tienes permiso para esta acción» | Has perdido el nivel «Gestionar» en la carpeta | Pídeselo a administración |
+| Ves un documento pero no puedes renombrarlo ni mandarlo a la papelera | Es de otra persona y solo tienes «Escribir» | Pídeselo a su propietario, a quien gestiona la carpeta o a administración |
 
 ## Preguntas frecuentes
 

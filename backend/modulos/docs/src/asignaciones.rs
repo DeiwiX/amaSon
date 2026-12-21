@@ -55,6 +55,68 @@ pub struct PrivilegiosDeCarpeta {
     pub heredados: Vec<Privilegio>,
 }
 
+/// A quién se buscan los privilegios en el panel de administración.
+#[derive(Debug, Clone, Copy)]
+pub enum FiltroDestinatario<'a> {
+    Usuario(u64),
+    /// Un rol; con departamento, solo las asignaciones limitadas a ese departamento.
+    Rol {
+        rol: &'a str,
+        departamento: Option<&'a str>,
+    },
+}
+
+/// Una carpeta con su ruta legible («LOG / Facturas / 2026»).
+#[derive(Debug, Clone)]
+pub struct CarpetaConRuta {
+    pub id: u64,
+    pub ruta: String,
+}
+
+/// Privilegios de un usuario o de un rol en todo el árbol, para el panel de administración, con
+/// las carpetas en las que se le pueden dar (hoja del cliente, bloque 3).
+#[derive(Debug, Clone)]
+pub struct PrivilegiosDeDestinatario {
+    /// Cada asignación con la ruta de su carpeta.
+    pub asignaciones: Vec<(Privilegio, String)>,
+    /// Todas las carpetas activas, ordenadas por ruta.
+    pub carpetas: Vec<CarpetaConRuta>,
+}
+
+/// Rutas legibles de las carpetas: el departamento (si lo tiene la raíz) y los nombres.
+fn rutas(p: &Permisos, carpetas: &[repo::CarpetaConNombre]) -> Vec<CarpetaConRuta> {
+    let por_id: std::collections::HashMap<u64, &repo::CarpetaConNombre> =
+        carpetas.iter().map(|c| (c.0, c)).collect();
+    let mut salida: Vec<CarpetaConRuta> = carpetas
+        .iter()
+        .map(|c| {
+            let mut partes = vec![c.1.clone()];
+            let mut actual = c.2;
+            let mut raiz = c;
+            let mut vueltas = 0;
+            while let Some(padre) = actual.and_then(|id| por_id.get(&id)) {
+                partes.push(padre.1.clone());
+                raiz = padre;
+                actual = padre.2;
+                vueltas += 1;
+                if vueltas > 64 {
+                    break;
+                }
+            }
+            if let Some(d) = p.codigo(raiz.3) {
+                partes.push(d.to_string());
+            }
+            partes.reverse();
+            CarpetaConRuta {
+                id: c.0,
+                ruta: partes.join(" / "),
+            }
+        })
+        .collect();
+    salida.sort_by_key(|a| a.ruta.to_lowercase());
+    salida
+}
+
 fn no_encontrada() -> ErrorNucleo {
     ErrorNucleo::NoEncontrado("carpeta".into())
 }
@@ -129,6 +191,62 @@ impl ServicioDocs {
             carpeta_id,
             propios,
             heredados: heredados.into_iter().map(|(_, h)| h).collect(),
+        })
+    }
+
+    /// Privilegios de un usuario o de un rol en todo el árbol (solo la administración): lo que
+    /// enseña el panel de administración para configurar las reglas de documentos y FTP por
+    /// perfil y por usuario (hoja del cliente, bloque 3). Se dan y se quitan con
+    /// [`Self::asignar_privilegio`] y [`Self::retirar_privilegio`].
+    pub async fn privilegios_de(
+        &self,
+        actor: &Sujeto,
+        filtro: FiltroDestinatario<'_>,
+    ) -> Resultado<PrivilegiosDeDestinatario> {
+        let mut tx = self.pool.begin().await?;
+        let p = Permisos::leer(&mut tx).await?;
+        if !crate::privilegios::es_administracion(actor) {
+            return Err(denegar(
+                tx,
+                actor,
+                Accion::Consulta,
+                ENTIDAD,
+                None,
+                json!({ "panel": "privilegios" }),
+                Nivel::Gestionar.como_permiso(),
+            )
+            .await);
+        }
+        let filas = repo::privilegios(&mut tx).await?;
+        let carpetas = repo::carpetas_con_nombre(&mut tx).await?;
+        tx.commit().await?;
+        let rutas = rutas(&p, &carpetas);
+        let ruta_de = |id: u64| {
+            rutas
+                .iter()
+                .find(|c| c.id == id)
+                .map(|c| c.ruta.clone())
+                .unwrap_or_else(|| format!("carpeta {id}"))
+        };
+        let mut asignaciones: Vec<(Privilegio, String)> = filas
+            .into_iter()
+            .map(|f| privilegio(&p, f))
+            .filter(|a| match filtro {
+                FiltroDestinatario::Usuario(u) => a.usuario_id == Some(u),
+                FiltroDestinatario::Rol { rol, departamento } => {
+                    a.rol.as_deref() == Some(rol)
+                        && (departamento.is_none() || a.departamento.as_deref() == departamento)
+                }
+            })
+            .map(|a| {
+                let r = ruta_de(a.carpeta_id);
+                (a, r)
+            })
+            .collect();
+        asignaciones.sort_by_key(|a| a.1.to_lowercase());
+        Ok(PrivilegiosDeDestinatario {
+            asignaciones,
+            carpetas: rutas,
         })
     }
 

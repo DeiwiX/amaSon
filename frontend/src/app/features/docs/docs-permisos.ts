@@ -22,6 +22,14 @@ const NIVEL_DE: Record<AccionDoc, Nivel> = {
   eliminar: 'gestionar',
 };
 
+/** Qué significa cada nivel, para el panel de privilegios (RF-149). */
+export const NIVEL_TEXTO: Record<Nivel, { nombre: string; ayuda: string }> = {
+  oculto: { nombre: 'Oculto', ayuda: 'No ve la carpeta ni lo que hay dentro' },
+  leer: { nombre: 'Leer', ayuda: 'Ve y descarga los documentos' },
+  escribir: { nombre: 'Escribir', ayuda: 'Además crea subcarpetas, sube documentos y versiones nuevas; renombra, mueve y manda a la papelera solo lo suyo' },
+  gestionar: { nombre: 'Gestionar', ayuda: 'Además toca lo de otros, renombra, mueve y borra carpetas y da privilegios' },
+};
+
 /** Si `nivel` llega a `requerido`. */
 export function llega(nivel: Nivel | null | undefined, requerido: Nivel): boolean {
   return NIVELES.indexOf(nivel ?? 'oculto') >= NIVELES.indexOf(requerido);

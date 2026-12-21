@@ -157,14 +157,25 @@ fn atributos_directorio(fecha: Option<DateTime<Utc>>) -> FileAttributes {
     a
 }
 
+/// Atributos de un documento. El propietario (hoja del cliente, bloque 3) sale como dueño del
+/// fichero: `uid` es su identificador y `ls -l` (y la columna «Propietario» de WinSCP) enseña su
+/// login sin el dominio. Los permisos `rw-r--r--` dicen que solo él toca el fichero; quien gestiona
+/// la carpeta y la administración también pueden, y lo decide el servidor en cada operación.
 fn atributos_documento(d: &ResumenDocumento) -> FileAttributes {
     let t = segundos(d.actualizado_en.unwrap_or(d.creado_en));
+    let dueno = d
+        .propietario_login
+        .as_deref()
+        .map(|l| l.split('@').next().unwrap_or(l).to_string());
     FileAttributes {
         size: Some(d.tamano_bytes),
         permissions: Some(0o100644),
         atime: Some(t),
         mtime: Some(t),
-        ..Default::default()
+        uid: d.propietario_id.and_then(|u| u32::try_from(u).ok()),
+        user: dueno.clone(),
+        group: dueno.map(|_| "amason".to_string()),
+        gid: d.propietario_id.map(|_| 0),
     }
 }
 

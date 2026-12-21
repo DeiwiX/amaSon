@@ -3,7 +3,10 @@ import { Observable } from 'rxjs';
 import { toApiError } from '../../core/api/api-error';
 import { AdminRole, AdminUser, Department, IdentApi } from '../../core/auth/app-modules';
 import { roleLabel } from '../../core/auth/auth.models';
+import { AuthService } from '../../core/auth/auth.service';
 import { Icon } from '../../shared/icon';
+import { esAdministracion } from '../docs/docs-permisos';
+import { PrivilegiosDocs } from './privilegios-docs';
 
 /**
  * Roles de una cuenta: asignar uno nuevo (con departamento y fecha de fin opcionales, P-19) y
@@ -14,13 +17,16 @@ import { Icon } from '../../shared/icon';
  */
 @Component({
   selector: 'app-user-roles',
-  imports: [Icon],
+  imports: [Icon, PrivilegiosDocs],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './user-roles.html',
   styleUrls: ['../../shared/controles.css', './admin-panel.css'],
 })
 export class UserRoles {
   private readonly api = inject(IdentApi);
+  private readonly auth = inject(AuthService);
+  /** Privilegios de documentos y FTP: solo la administración (hoja del cliente, bloque 3). */
+  protected readonly verDocs = computed(() => esAdministracion(this.auth.user()));
 
   readonly user = input.required<AdminUser>();
   readonly roles = input.required<AdminRole[]>();

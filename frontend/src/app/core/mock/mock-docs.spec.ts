@@ -59,15 +59,44 @@ describe('MockDocs', () => {
   });
 
   it('papelera: enviar, recuperar y eliminar para siempre solo con permiso', () => {
-    expect(m.handle('DELETE', '/docs/documentos/5', q(), null, null, VENTAS)?.status).toBe(204);
+    // Con «escribir» solo se manda a la papelera lo propio (hoja del cliente, bloque 3).
+    expect(m.handle('DELETE', '/docs/documentos/5', q(), null, null, VENTAS)?.status).toBe(403);
+    const id = (m.handle('POST', '/docs/documentos', q('carpeta_id=5&nombre=Propio.docx'), new Blob(['mío']), null, VENTAS)?.body as { id: string }).id;
+    expect(m.handle('DELETE', `/docs/documentos/${id}`, q(), null, null, VENTAS)?.status).toBe(204);
     const pap = as(m.handle('GET', '/docs/papelera', q(), null, null, VENTAS)) as { documentos: { id: string; recuperable_hasta: string }[]; dias: number };
     expect(pap.dias).toBe(7);
-    expect(pap.documentos.map((d) => d.id)).toEqual(['5']);
+    expect(pap.documentos.map((d) => d.id)).toEqual([id]);
     expect(pap.documentos[0].recuperable_hasta).toBeTruthy();
-    expect(m.handle('POST', '/docs/documentos/5/eliminar', q(), null, null, VENTAS)?.status).toBe(403);
-    expect(m.handle('POST', '/docs/documentos/5/restaurar', q(), null, null, VENTAS)?.status).toBe(204);
+    expect(m.handle('POST', `/docs/documentos/${id}/eliminar`, q(), null, null, VENTAS)?.status).toBe(403);
+    expect(m.handle('POST', `/docs/documentos/${id}/restaurar`, q(), null, null, VENTAS)?.status).toBe(204);
     expect(m.handle('POST', '/docs/documentos/8/eliminar', q(), null, null, JEFE_ALM)?.status).toBe(204);
     expect(m.handle('GET', '/docs/documentos/8', q(), null, null, JEFE_ALM)?.status).toBe(404);
+  });
+
+  it('lo ajeno solo lo renombra o lo borra su propietario, quien gestiona la carpeta o administración', () => {
+    type Doc = { id: string; puede_tocar: boolean; propietario_id: string | null };
+    const lista = (a: ActorDocs) => (as(m.handle('GET', '/docs/documentos', q('carpeta_id=4'), null, null, a)) as { datos: Doc[] }).datos;
+    expect(lista(VENTAS).find((d) => d.id === '5')?.puede_tocar).toBe(false);
+    expect(lista(ADMIN).find((d) => d.id === '5')?.puede_tocar).toBe(true);
+    expect(m.handle('PATCH', '/docs/documentos/5', q(), { nombre: 'Otro nombre.pdf' }, null, VENTAS)?.status).toBe(403);
+    expect(m.handle('PATCH', '/docs/documentos/5', q(), { sensible: false }, null, VENTAS)?.status).toBe(204);
+    const id = (m.handle('POST', '/docs/documentos', q('carpeta_id=4&nombre=Mio.docx'), new Blob(['x']), null, VENTAS)?.body as { id: string }).id;
+    const mio = lista(VENTAS).find((d) => d.id === id)!;
+    expect(mio.propietario_id).toBe(VENTAS.id);
+    expect(mio.puede_tocar).toBe(true);
+    expect(m.handle('PATCH', `/docs/documentos/${id}`, q(), { nombre: 'Mio v2.docx' }, null, VENTAS)?.status).toBe(204);
+  });
+
+  it('el panel de administración ve los privilegios de una cuenta o de un rol en todo el árbol', () => {
+    type R = { asignaciones: { carpeta_id: string; carpeta_ruta: string; nivel: string }[]; carpetas: { id: string; ruta: string }[] };
+    expect(m.handle('GET', '/docs/privilegios', q('rol=VENTAS'), null, null, VENTAS)?.status).toBe(403);
+    expect(m.handle('GET', '/docs/privilegios', q(), null, null, ADMIN)?.status).toBe(422);
+    const rol = as(m.handle('GET', '/docs/privilegios', q('rol=VENTAS&departamento=VENT'), null, null, ADMIN)) as R;
+    expect(rol.asignaciones.map((a) => a.carpeta_ruta)).toEqual(['VENT / Ventas']);
+    expect(rol.carpetas.length).toBeGreaterThan(5);
+    m.handle('PUT', '/docs/carpetas/5/privilegios', q(), { usuario_id: '42', nivel: 'leer' }, null, ADMIN);
+    const cuenta = as(m.handle('GET', '/docs/privilegios', q('usuario_id=42'), null, null, ADMIN)) as R;
+    expect(cuenta.asignaciones.map((a) => [a.carpeta_id, a.nivel])).toEqual([['5', 'leer']]);
   });
 
   it('una carpeta solo va a la papelera vacía; la raíz la crea administración y necesita departamento', () => {

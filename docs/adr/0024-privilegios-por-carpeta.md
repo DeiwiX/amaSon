@@ -86,3 +86,23 @@ El Product Owner decidió el 17 dic 2026 que:
 - Si el nombre está ocupado en la carpeta, al archivo del cliente se le añade un número, para que
   no sepa qué hay que no puede ver.
 
+## Añadido: propietario de cada documento (hoja del cliente, 21 dic 2026)
+
+- `docs_documento.propietario_id` (FK a `ident_usuario`, `ON DELETE RESTRICT`; migración
+  `20261221190100_docs_propietario.sql`): al subirlo, quien lo sube; los documentos que ya había
+  toman a quien los creó.
+- Con `escribir` se crean subcarpetas y se suben documentos y versiones nuevas, pero **renombrar,
+  mover y mandar a la papelera un documento** solo lo hacen su propietario, quien tiene `gestionar`
+  en la carpeta y la administración. Lo comprueba `ServicioDocs` (`puede_tocar_ajeno`), así que el
+  SFTP, que llama a los mismos métodos, aplica la misma regla; cada intento denegado queda en la
+  auditoría. Subir una versión nueva sobre un documento ajeno sigue permitido: no se pierde nada
+  (RNF-08).
+- Cambiar el propietario (`PATCH /docs/documentos/{id}` con `propietario_id`) solo lo hacen quien
+  gestiona la carpeta y la administración, y solo a una cuenta activa.
+- Los listados y fichas llevan `propietario_id`, `propietario_nombre` y `puede_tocar`; por SFTP, el
+  `uid` y el nombre de usuario del fichero son los del propietario (columna «Propietario» de WinSCP).
+- `GET /docs/privilegios?usuario_id=…` o `?rol=…[&departamento=…]` (solo administración) devuelve
+  las asignaciones de una cuenta o de un rol en todo el árbol, con la ruta de cada carpeta: es lo que
+  enseña el panel de administración («Usuarios y roles» → «Documentos y FTP»), que da y quita
+  privilegios con las rutas de siempre (`PUT`/`DELETE /docs/carpetas/{id}/privilegios`).
+

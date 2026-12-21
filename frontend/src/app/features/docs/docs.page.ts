@@ -11,7 +11,7 @@ import { SideNav } from '../../shared/side-nav';
 import { BarraSuperior } from '../../shared/barra-superior';
 import { Viewport } from '../../shared/viewport';
 import { PackageService } from '../package/package.service';
-import { AccionDoc, Destinatario, NIVELES, Nivel, departamentosParaCrear, puedeDoc } from './docs-permisos';
+import { AccionDoc, Destinatario, NIVELES, NIVEL_TEXTO, Nivel, departamentosParaCrear, puedeDoc } from './docs-permisos';
 import { DocVisor, DocsVisor } from './visor/docs-visor';
 import { EDITABLES, claseDe } from './visor/clase';
 import {
@@ -34,14 +34,6 @@ const TAM = 50;
 
 type Vista = 'carpetas' | 'papelera';
 type Formulario = 'carpeta' | 'subir' | 'renombrar-carpeta' | 'privilegios' | null;
-
-/** Qué significa cada nivel, para el panel de privilegios (RF-149). */
-const NIVEL_TEXTO: Record<Nivel, { nombre: string; ayuda: string }> = {
-  oculto: { nombre: 'Oculto', ayuda: 'No ve la carpeta ni lo que hay dentro' },
-  leer: { nombre: 'Leer', ayuda: 'Ve y descarga los documentos' },
-  escribir: { nombre: 'Escribir', ayuda: 'Además sube, cambia y envía documentos a la papelera, y crea subcarpetas' },
-  gestionar: { nombre: 'Gestionar', ayuda: 'Además renombra, mueve y borra carpetas y da privilegios' },
-};
 
 /** Carpetas de las zonas de clientes (RF-150): no se renombran, ni se mueven, ni van a la papelera. */
 const ZONA_TEXTO: Record<ZonaCarpeta, { nombre: string; ayuda: string }> = {
@@ -101,6 +93,11 @@ export class DocsPage {
   protected readonly tipo = tipoCorto;
   /** El servidor da el identificador de quien subió, no su nombre: entonces no se enseña. */
   protected readonly quien = (v: string | null | undefined) => (v && !/^\d+$/.test(v) ? v : null);
+  /**
+   * Si se puede renombrar, mover o mandar a la papelera: el servidor lo dice en `puede_tocar`
+   * (propietario, quien gestiona la carpeta o administración; hoja del cliente, bloque 3).
+   */
+  protected readonly tocable = (d: { puede_tocar?: boolean }) => d.puede_tocar !== false;
   protected readonly entidadNombre = (codigo: string) => ENTIDADES.find((e) => e.codigo === codigo)?.nombre ?? codigo;
 
   protected readonly vista = signal<Vista>('carpetas');

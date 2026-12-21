@@ -10,7 +10,7 @@ cómo quedaron. El de la mañana (cinco faltas, PR 227) está en
 |---|---|---|
 | 1. Modelo de datos | PR 229 | Hecho |
 | 2. CRUD y validaciones | PR 229 | Hecho |
-| 3. FTP | PR 229 | Pendiente |
+| 3. FTP | PR 229 | Hecho |
 | 4. Logs y auditoría | PR 229 | Pendiente |
 | 5. Correo: buzones al dar de alta | PR 229 | Pendiente |
 | 6. Entrega fallida | PR 229 | Pendiente |
@@ -127,4 +127,49 @@ y al terminar), `nucleo::errores` (prueba unitaria de los mensajes) y `flota.pag
 | B2-04 | `qa_textos_real`: faltaban en la BD los textos nuevos de las pantallas | Sembrados en `20261221190000_nucleo_contenidos_hoja_crud.sql` |
 | B2-05 | En el móvil, el recorrido de la ruta fija se salía de la tarjeta y los filtros de Envíos asomaban por la derecha (este último ya pasaba antes) | Corregido en los estilos |
 | B2-06 | Se llenó el disco del contenedor (59 GB de compilaciones incrementales) | Borrada la caché; no afecta al código |
+
+## Bloque 3 · FTP: propietario y reglas por perfil y por usuario
+
+**Qué pedía la hoja:** propietario por archivo; con permiso de escritura se crean carpetas y se sube,
+pero no se renombra ni se borra lo de otro (solo el propietario o el administrador), comprobado en el
+servidor SFTP; reglas configurables por perfil y por usuario desde el panel de administración.
+
+**Qué se ha hecho** (RF-149, RF-141, RF-106, RNF-05, RNF-08; ADR-0024, apartado nuevo):
+
+| Pide | Dónde queda |
+|---|---|
+| Propietario por archivo | `docs_documento.propietario_id` (migración `20261221190100_docs_propietario.sql`); al subir, quien sube; los documentos que ya había toman a quien los creó |
+| Con escritura: crear carpeta y subir | Sin cambios: `escribir` crea subcarpetas, sube documentos y versiones nuevas |
+| No renombrar, mover ni borrar lo ajeno | `ServicioDocs::modificar_documento` y el paso a la papelera: solo propietario, quien gestiona la carpeta (`gestionar`) o administración; si no, 403 y apunte `denegado` en la auditoría |
+| Validado en el SFTP | El SFTP llama a los mismos métodos: `rename` y `rm` de lo ajeno fallan con «permiso denegado». `ls -l` y la columna «Propietario» de WinSCP enseñan al propietario (`uid` = su id) |
+| Reglas por perfil y por usuario en el panel | `GET /docs/privilegios?usuario_id=…` o `?rol=…` (solo administración) y la sección «Documentos y FTP» en los editores de una cuenta y de un rol de «Usuarios y roles»: ver, dar, cambiar y retirar privilegios por carpeta |
+| Pantalla de documentos | Ficha con «Propietario»; sin «Renombrar» ni «Papelera» si `puede_tocar` es `false` |
+
+Lectura mía, avisada en la PR: «el administrador» de la hoja se lee como **administración** (rol
+Administrador y superadministrador) y **quien gestiona la carpeta**, que ya podía borrar lo ajeno
+(RF-149). Subir una versión nueva encima de un documento ajeno sigue permitido: no se pierde nada
+(RNF-08) y es lo que hace el SFTP al sobrescribir. Cambiar el propietario (`propietario_id` en el
+`PATCH`) lo hacen administración y quien gestiona la carpeta; de momento solo por la API.
+
+### Pruebas
+
+| Caso | Qué comprueba | Resultado |
+|---|---|---|
+| T-DOCS-G07 (SFTP) | Con «escribir», otro usuario crea carpeta y sube lo suyo, pero `rename` (en la misma carpeta y a otra) y `rm` del fichero ajeno fallan y quedan 3 denegaciones en la auditoría; el `uid` del fichero es el del propietario; el propietario renombra; administración y quien gestiona la carpeta borran | Correcta |
+| T-DOCS-H01 (API) | Ficha con `propietario_id`, `propietario_nombre` y `puede_tocar`; con «escribir», subcarpeta y subida propia sí; renombrar, mover, cambiar el dueño y mandar a la papelera lo ajeno, 403 (4 denegaciones apuntadas); la propietaria renombra; administración cambia el dueño (422 si la cuenta no existe) y la antigua dueña ya no puede | Correcta |
+| T-DOCS-H02 (API) | `GET /docs/privilegios` por cuenta y por rol + departamento, con la ruta «VENT / …»; 422 sin cuenta ni rol o con los dos; 403 a quien no es administración | Correcta |
+| T-DOCS-E03 (ajustada) | Con «escribir» el jefe ya no renombra el documento del superadministrador (403); con «gestionar», sí | Correcta |
+| Frontend | Simulado: lo ajeno da 403 y `puede_tocar` `false`; panel de privilegios por cuenta y rol. Panel: dar y retirar un privilegio desde «Roles» de una cuenta | Correctas |
+
+Pasadas: `sftp` 7/7, `docs_casos_real` 20/20, `docs_real`, `docs_zonas_real`, módulo `docs`,
+`qa_contrato_real`, `qa_permisos_rutas_real`, `qa_permisos_real`, `orden_real`, `rutas`,
+`api_contrato_casos_real`; frontend de documentos, panel y simulado 50/50 + 19/19.
+
+### Errores encontrados
+
+| Id | Error | Estado |
+|---|---|---|
+| B3-01 | `rnf08_si_falla_la_version_en_bd_no_queda_el_fichero` forzaba el fallo con un autor inexistente; con la clave ajena del propietario falla antes de escribir el fichero y la prueba ya no llegaba al disco | Prueba ajustada: un disparador de la prueba hace fallar la versión después de escribir el fichero; comprueba lo mismo (RNF-08) |
+| B3-02 | `qa_contrato_real` pedía `GET /docs/privilegios` sin parámetros y recibía 422 | La prueba pide `?rol=VENTAS` |
+| B3-03 | Clippy: tipo de tupla demasiado complejo y ordenaciones mejorables | Corregido (`CarpetaConNombre`, `sort_by_key`) |
 
