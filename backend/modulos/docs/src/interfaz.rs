@@ -54,7 +54,9 @@ pub async fn guardar_documento(
     almacen: &Almacen,
     fichero: &FicheroAjeno<'_>,
 ) -> Resultado<u64> {
-    let nombre = dominio::nombre_documento(fichero.nombre)?;
+    // Lo que llega de otros módulos no se rechaza por llamarse como un dispositivo de Windows:
+    // se renombra (QA-54).
+    let nombre = dominio::nombre_documento(&dominio::nombre_sin_reservar(fichero.nombre.trim()))?;
     let tipo_mime = dominio::tipo_mime(fichero.tipo_mime)?;
     if fichero.contenido.is_empty() {
         return Err(ErrorNucleo::validacion(

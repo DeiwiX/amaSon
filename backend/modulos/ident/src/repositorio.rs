@@ -181,6 +181,17 @@ pub async fn existe_login(conexion: &mut MySqlConnection, login: &str) -> Result
     Ok(fila.is_some())
 }
 
+/// Indica si ese nombre de acceso es de una cuenta de cliente del portal que no está de baja.
+pub async fn es_cliente_del_portal(conexion: &mut MySqlConnection, login: &str) -> Resultado<bool> {
+    let fila: Option<(u64,)> = sqlx::query_as(
+        "SELECT id FROM ident_usuario WHERE login = ? AND tipo = 'cliente' AND estado <> 'baja'",
+    )
+    .bind(login)
+    .fetch_optional(conexion)
+    .await?;
+    Ok(fila.is_some())
+}
+
 /// Indica si hay algún usuario no dado de baja con ese rol vigente.
 pub async fn existe_usuario_con_rol(conexion: &mut MySqlConnection, rol: &str) -> Resultado<bool> {
     let fila: Option<(u64,)> = sqlx::query_as(
