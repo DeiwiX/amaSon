@@ -145,6 +145,9 @@ export class MockBackend {
   }
 
   constructor() {
+    // El catálogo pide las existencias a `almacen` y los proveedores de cada artículo (RF-113, RF-114).
+    this.pedidos.disponible = (id) => this.almacen.disponible(id);
+    this.pedidos.proveedoresDe = (id) => this.compras.proveedoresDe(id);
     // La zona de documentos de cada cliente (RF-150) se nombra con su ficha de `terceros`.
     this.docs.fichaDeCliente = (q) => {
       const c = this.terceros.clientes.find((x) => (q.id !== undefined ? x.id === q.id : x.usuarioId === q.usuarioId));
@@ -250,7 +253,7 @@ export class MockBackend {
     // ---- Reparto: hoja de ruta, escaneo de bultos y entregas [PROPUESTA: aún no está en el backend] ----
     const esc = this.escaneo.handle(method, route, req.body, user.id, perms);
     if (esc) return esc;
-    const rep = this.reparto.handle(method, route, req.body, perms);
+    const rep = this.reparto.handle(method, route, req.body, perms, new URLSearchParams(req.params.toString()));
     if (rep) return rep;
     const ter = this.terceros.handle(method, route, new URLSearchParams(req.params.toString()), req.body, perms);
     if (ter) return ter;

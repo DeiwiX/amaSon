@@ -100,6 +100,8 @@ async fn factura_al_cobrar_el_pedido_y_portal_del_cliente_por_http() {
                 "nombre": format!("{NOMBRE} taza"),
                 "precio_venta": { "centimos": 1250, "moneda": "EUR" },
                 "impuesto": "IVA21",
+                // Sin existencias propias: el albarán no mueve almacén (QA-25).
+                "gestiona_stock": false,
             })),
         )
         .await;

@@ -383,6 +383,19 @@ pub async fn existencias_de_articulo(
         .await?)
 }
 
+/// Artículos con unidades libres en algún almacén de alta, sin repetir y por identificador.
+pub async fn articulos_con_existencias(conexion: &mut MySqlConnection) -> Resultado<Vec<u64>> {
+    let filas: Vec<(u64,)> = sqlx::query_as(
+        "SELECT DISTINCT e.articulo_id FROM almacen_existencia e \
+         JOIN almacen_almacen a ON a.id = e.almacen_id \
+         WHERE a.estado = 'alta' AND e.cantidad > e.cantidad_reservada \
+         ORDER BY e.articulo_id",
+    )
+    .fetch_all(conexion)
+    .await?;
+    Ok(filas.into_iter().map(|(id,)| id).collect())
+}
+
 /// Guarda la cantidad que resulta de un movimiento (caché de los movimientos).
 pub async fn fijar_cantidad(
     conexion: &mut MySqlConnection,
@@ -407,8 +420,6 @@ pub struct FiltroExistencias<'a> {
     pub almacen_id: Option<u64>,
     /// Solo estos artículos (`Some(&[])` no devuelve nada).
     pub articulos: Option<&'a [u64]>,
-    /// Solo las que tienen una alerta abierta.
-    pub con_alerta: bool,
     pub limite: u32,
     pub desplazamiento: u64,
 }
@@ -430,9 +441,6 @@ fn filtrar_existencias(consulta: &mut QueryBuilder<sqlx::MySql>, f: &FiltroExist
             consulta.push(")");
         }
     }
-    if f.con_alerta {
-        consulta.push(" AND al.id IS NOT NULL");
-    }
 }
 
 /// Existencias que cumplen el filtro, por artículo y almacén, con el total.
@@ -440,10 +448,7 @@ pub async fn listar_existencias(
     conexion: &mut MySqlConnection,
     f: &FiltroExistencias<'_>,
 ) -> Resultado<(Vec<FilaExistencia>, u64)> {
-    let mut cuenta = QueryBuilder::new(
-        "SELECT COUNT(*) FROM almacen_existencia e LEFT JOIN almacen_alerta_stock al \
-         ON al.abierta_clave = e.articulo_id AND al.almacen_id = e.almacen_id",
-    );
+    let mut cuenta = QueryBuilder::new("SELECT COUNT(*) FROM almacen_existencia e");
     filtrar_existencias(&mut cuenta, f);
     let (total,): (i64,) = cuenta.build_query_as().fetch_one(&mut *conexion).await?;
     let mut consulta = QueryBuilder::new(SELECT_EXISTENCIA);
@@ -833,6 +838,71 @@ pub async fn reservas_abiertas_de_pedido(
     .bind(pedido_id)
     .fetch_all(conexion)
     .await?)
+}
+
+/// Reservas de un pedido en un estado (`reservada`, `consumida`…), bloqueadas hasta el final de
+/// la transacción: `(id, articulo_id, almacen_id, cantidad)`.
+pub async fn reservas_de_pedido(
+    conexion: &mut MySqlConnection,
+    pedido_id: u64,
+    estado: &str,
+) -> Resultado<Vec<(u64, u64, u64, u32)>> {
+    Ok(sqlx::query_as::<_, (u64, u64, u64, u32)>(
+        "SELECT id, articulo_id, almacen_id, cantidad FROM almacen_reserva \
+         WHERE pedido_id = ? AND estado = ? ORDER BY id FOR UPDATE",
+    )
+    .bind(pedido_id)
+    .bind(estado)
+    .fetch_all(conexion)
+    .await?)
+}
+
+/// Unidades de un artículo de un pedido que ya han salido del almacén alguna vez (reservas
+/// consumidas o devueltas).
+pub async fn salido_de_pedido(
+    conexion: &mut MySqlConnection,
+    pedido_id: u64,
+    articulo_id: u64,
+) -> Resultado<u32> {
+    let (total,): (i64,) = sqlx::query_as(
+        "SELECT CAST(COALESCE(SUM(cantidad), 0) AS SIGNED) FROM almacen_reserva \
+         WHERE pedido_id = ? AND articulo_id = ? AND estado IN ('consumida', 'devuelta')",
+    )
+    .bind(pedido_id)
+    .bind(articulo_id)
+    .fetch_one(conexion)
+    .await?;
+    Ok(u32::try_from(total).unwrap_or(u32::MAX))
+}
+
+/// Resta unidades a una reserva abierta (parte de ella sale con un albarán).
+pub async fn reducir_reserva(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    cantidad: u32,
+) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE almacen_reserva SET cantidad = cantidad - ? \
+         WHERE id = ? AND estado = 'reservada' AND cantidad > ?",
+    )
+    .bind(cantidad)
+    .bind(id)
+    .bind(cantidad)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+/// Marca como `devuelta` una reserva consumida: sus unidades han vuelto al almacén.
+pub async fn marcar_devuelta(conexion: &mut MySqlConnection, id: u64) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE almacen_reserva SET estado = 'devuelta', cerrado_en = CURRENT_TIMESTAMP(3) \
+         WHERE id = ? AND estado = 'consumida'",
+    )
+    .bind(id)
+    .execute(conexion)
+    .await?;
+    Ok(())
 }
 
 /// Cierra una reserva como `consumida` o `liberada`.

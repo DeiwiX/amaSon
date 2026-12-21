@@ -9,8 +9,9 @@
 //!   defecto, PI-100: «debe dejar personalizarlo»). El parámetro lo cambia el superadministrador
 //!   desde los parámetros de identidad.
 //! - Una alerta no se cierra sola al reponer: alguien la atiende, para que el aviso no se
-//!   pierda sin que nadie lo vea (aceptado por el Product Owner el 14 dic 2026). **[PROVISIONAL]** El aviso a los departamentos
-//!   (PI-100) llegará con el módulo `notif`.
+//!   pierda sin que nadie lo vea (aceptado por el Product Owner el 14 dic 2026).
+//! - Al abrirse, `notif` avisa una vez a quien puede atenderlas (`almacen.alertas_gestionar` sobre
+//!   almacén; evento `almacen.stock_bajo`). **[PROVISIONAL · PI-100]** Los destinatarios.
 
 use chrono::{DateTime, Utc};
 use ident::interfaz;

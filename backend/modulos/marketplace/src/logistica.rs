@@ -117,9 +117,14 @@ pub struct AvisoAtendido {
 
 impl ServicioMarketplace {
     /// Atiende un aviso de Logística ya autenticado por su firma (sin sesión de usuario).
+    ///
+    /// Cuando una entrega pasa a `entregada`, la factura del pedido se archiva en PDF en la
+    /// carpeta de facturas (`almacen` es el de la gestión documental) y va adjunta al correo
+    /// que avisa al comprador (decisión de Pablo del 21 dic 2026, amplía PI-65).
     pub async fn recibir_aviso_logistica(
         &self,
         aviso: &AvisoLogistica,
+        almacen: &facturacion::interfaz::Almacen,
     ) -> Resultado<AvisoAtendido> {
         let mut tx = self.pool.begin().await?;
         if !repo::apuntar_aviso_logistica(&mut tx, aviso).await? {
@@ -128,6 +133,25 @@ impl ServicioMarketplace {
                 avisados: Vec::new(),
             });
         }
+        // El pedido comercial sigue a su envío de entrega (PI-12, ADR-0023).
+        if aviso.tipo == "orden.estado_cambiado" && !aviso.es_devolucion {
+            pedidos::interfaz::seguir_envio(
+                &mut tx,
+                aviso.pedido_id,
+                &aviso.estado,
+                &aviso.orden_codigo,
+            )
+            .await?;
+        }
+        let factura = if aviso.tipo == "orden.estado_cambiado"
+            && !aviso.es_devolucion
+            && aviso.estado == "entregada"
+        {
+            facturacion::interfaz::archivar_factura_de_pedido(&mut tx, almacen, aviso.pedido_id)
+                .await?
+        } else {
+            None
+        };
         let mut avisados = Vec::new();
         if aviso.tipo == "orden.estado_cambiado"
             && let Some(cliente) = aviso.cliente_usuario_id
@@ -158,11 +182,19 @@ impl ServicioMarketplace {
                     ),
                 )
             };
+            let cuerpo = if factura.is_some() {
+                format!("{cuerpo}\n\nTe adjuntamos la factura de tu pedido en PDF.")
+            } else {
+                cuerpo
+            };
             let mut nuevo = notif::interfaz::NuevoAviso::new(EVENTO_ESTADO_ENVIO, &titulo)
                 .con_cuerpo(&cuerpo)
                 .sobre(ENTIDAD_PEDIDO, aviso.pedido_id);
             if momento_clave(aviso.es_devolucion, &aviso.estado) {
                 nuevo = nuevo.tambien_por_correo();
+            }
+            if let Some(f) = &factura {
+                nuevo = nuevo.con_adjunto(&f.nombre_pdf, "application/pdf", &f.pdf);
             }
             notif::interfaz::avisar(&mut tx, &notif::interfaz::Destino::Usuario(cliente), &nuevo)
                 .await?;
@@ -173,6 +205,41 @@ impl ServicioMarketplace {
             nuevo: true,
             avisados,
         })
+    }
+}
+
+impl ServicioMarketplace {
+    /// Pone al día el estado de los pedidos del Marketplace que siguen abiertos con el de su
+    /// orden de envío de entrega (PI-12). El servidor lo llama al arrancar: arregla los pedidos
+    /// anteriores a este cambio y los avisos que se perdieron. Devuelve cuántos ha cambiado.
+    pub async fn poner_al_dia_estados_de_pedidos(&self) -> Resultado<usize> {
+        let mut tx = self.pool.begin().await?;
+        let abiertos =
+            pedidos::interfaz::pedidos_abiertos(&mut tx, pedidos::dominio::Canal::Marketplace)
+                .await?;
+        let mut cambiados = 0;
+        for trozo in abiertos.chunks(500) {
+            for orden in envios::interfaz::estados_por_pedidos(&mut tx, trozo).await? {
+                let Some(pedido_id) = orden.pedido_id else {
+                    continue;
+                };
+                if orden.tipo != envios::interfaz::TipoOrden::Entrega {
+                    continue;
+                }
+                if pedidos::interfaz::seguir_envio(
+                    &mut tx,
+                    pedido_id,
+                    orden.estado.como_texto(),
+                    &orden.codigo,
+                )
+                .await?
+                {
+                    cambiados += 1;
+                }
+            }
+        }
+        tx.commit().await?;
+        Ok(cambiados)
     }
 }
 

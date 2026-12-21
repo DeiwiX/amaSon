@@ -29,7 +29,7 @@ use terceros::clientes::DatosDireccion;
 use terceros::dominio::{self as reglas, Direccion};
 
 use crate::dominio::{self, EstadoPunto, Turno};
-use crate::repositorio::{self as repo, DatosPunto, FilaPunto, FiltroPuntos};
+use crate::repositorio::{self as repo, DatosPunto, ErrorEscrituraPunto, FilaPunto, FiltroPuntos};
 use crate::servicio::{
     DEPARTAMENTO_PUNTOS, Pagina, ServicioPuntos, denegar, permitido, validar_paginacion,
 };
@@ -323,6 +323,13 @@ fn duplicado(campo: &str) -> ErrorNucleo {
     })
 }
 
+fn error_al_guardar(e: ErrorEscrituraPunto) -> ErrorNucleo {
+    match e {
+        ErrorEscrituraPunto::Duplicado(campo) => duplicado(campo),
+        ErrorEscrituraPunto::Otro(e) => e,
+    }
+}
+
 fn sin_permiso(permiso: &str) -> ErrorNucleo {
     ErrorNucleo::Prohibido {
         permiso: permiso.to_string(),
@@ -456,7 +463,7 @@ impl ServicioPuntos {
             .localidad
             .map(str::trim)
             .filter(|t| !t.is_empty())
-            .map(str::to_lowercase);
+            .map(dominio::plegar);
         if localidad.as_ref().is_some_and(|t| t.chars().count() > 100) {
             return Err(ErrorNucleo::validacion(
                 "localidad",
@@ -478,7 +485,7 @@ impl ServicioPuntos {
                 let cp = codigo_postal.is_none_or(|c| d.codigo_postal.starts_with(c));
                 let loc = localidad
                     .as_deref()
-                    .is_none_or(|l| d.localidad.to_lowercase().contains(l));
+                    .is_none_or(|l| dominio::plegar(&d.localidad).contains(l));
                 (cp && loc).then_some((f, d))
             })
             .collect();
@@ -619,7 +626,8 @@ impl ServicioPuntos {
             datos.usuario_id,
             actor.usuario_id,
         )
-        .await?;
+        .await
+        .map_err(error_al_guardar)?;
         repo::sustituir_horarios(&mut tx, id, &horarios).await?;
         let departamento = interfaz::id_de_departamento(&mut tx, DEPARTAMENTO_PUNTOS).await?;
         let mut despues = para_auditoria(&guardar);
@@ -756,7 +764,9 @@ impl ServicioPuntos {
             dias_custodia: dias,
             comision,
         };
-        repo::modificar_punto(&mut tx, punto_id, &despues, actor.usuario_id).await?;
+        repo::modificar_punto(&mut tx, punto_id, &despues, actor.usuario_id)
+            .await
+            .map_err(error_al_guardar)?;
         let mut valores_antes = para_auditoria(&antes);
         let mut valores_despues = para_auditoria(&despues);
         if let Some(nueva) = &direccion_nueva {
@@ -892,7 +902,9 @@ impl ServicioPuntos {
                 return Err(duplicado("usuario_id"));
             }
         }
-        repo::vincular_cuenta(&mut tx, punto_id, usuario_id, actor.usuario_id).await?;
+        repo::vincular_cuenta(&mut tx, punto_id, usuario_id, actor.usuario_id)
+            .await
+            .map_err(error_al_guardar)?;
         let departamento = interfaz::id_de_departamento(&mut tx, DEPARTAMENTO_PUNTOS).await?;
         auditoria::registrar(
             &mut tx,

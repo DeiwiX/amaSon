@@ -71,6 +71,8 @@ export class AlmacenPage {
   protected readonly puede = {
     mover: this.auth.hasPermission('almacen.movimientos_crear'),
     alertas: this.auth.hasPermission('almacen.alertas_gestionar'),
+    /** «Pedir al proveedor» desde una alerta (RF-113, RF-117; QA-30). */
+    pedirCompra: this.auth.hasPermission('compras.pedidos_crear'),
   };
 
   protected readonly pestana = signal<PestanaAlmacen>(this.pestanaInicial());

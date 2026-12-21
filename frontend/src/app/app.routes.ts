@@ -57,7 +57,8 @@ export const routes: Routes = [
     path: 'reparto',
     title: 'Mi reparto · amaSón',
     canActivate: [authGuard, permissionGuard],
-    data: { permission: 'reparto.mis_entregas_registrar' },
+    // Ver su ruta, como GET /reparto/mis-rutas (QA-40); las acciones piden registrar entregas.
+    data: { permission: 'reparto.mis_rutas_ver' },
     loadComponent: () => import('./features/reparto/reparto.page').then((m) => m.RepartoPage),
   },
   {
@@ -213,6 +214,22 @@ export const routes: Routes = [
     loadComponent: () => import('./features/facturacion/facturacion.page').then((m) => m.FacturacionPage),
   },
   {
+    // Rutas (ADR-0023, RN-25): rutas del día, planificación, inicio/cierre y envíos pendientes de ruta.
+    path: 'rutas',
+    title: 'Rutas · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'reparto.rutas_ver' },
+    loadComponent: () => import('./features/rutas/rutas.page').then((m) => m.RutasPage),
+  },
+  {
+    // Tráfico (PI-34, ADR-0023; QA-41): encender y apagar el simulador del reparto.
+    path: 'trafico',
+    title: 'Tráfico · amaSón',
+    canActivate: [authGuard, permissionGuard],
+    data: { permission: 'reparto.rutas_ver' },
+    loadComponent: () => import('./features/trafico/trafico.page').then((m) => m.TraficoPage),
+  },
+  {
     // Flota (PI-24 a PI-26, RF-36, RF-137): vehículos, talleres, mantenimiento y asignaciones a repartidores.
     path: 'flota',
     title: 'Flota · amaSón',
@@ -329,7 +346,8 @@ export const routes: Routes = [
     path: 'mis-envios',
     title: 'Mis envíos · amaSón',
     canActivate: [authGuard, permissionGuard],
-    data: { permission: 'envios.mis_envios_contratar' },
+    // Consultar, como el servidor; contratar solo para «Enviar un paquete» (QA-37).
+    data: { permission: 'envios.mis_envios_ver' },
     loadComponent: () => import('./features/envios-directos/mis-envios.page').then((m) => m.MisEnviosPage),
   },
   {
@@ -343,7 +361,7 @@ export const routes: Routes = [
     path: 'mis-envios/:id',
     title: 'Envío · amaSón',
     canActivate: [authGuard, permissionGuard],
-    data: { permission: 'envios.mis_envios_contratar' },
+    data: { permission: 'envios.mis_envios_ver' },
     loadComponent: () => import('./features/envios-directos/mi-envio.page').then((m) => m.MiEnvioPage),
   },
   {

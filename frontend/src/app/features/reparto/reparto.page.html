@@ -25,7 +25,7 @@
       <section class="card empty anim-fade-up">
         <app-icon name="route" [size]="28" />
         <strong>Hoy no tienes ruta asignada</strong>
-        <span class="muted">Cuando logística te asigne una ruta aparecerá aquí con sus paradas.</span>
+        <span class="muted">Aparecerá aquí con sus paradas en cuanto Logística planifique el día en «Rutas».</span>
       </section>
     } @else if (route()) {
       <section class="card summary anim-fade-up" aria-label="Progreso de la ruta">
@@ -35,9 +35,9 @@
         </div>
         <div class="bar" role="progressbar" [attr.aria-valuenow]="progress()" aria-valuemin="0" aria-valuemax="100"><span [style.width.%]="progress()"></span></div>
         <span class="muted">{{ delivered() }} entregadas · {{ done() - delivered() }} con incidencia · {{ stops().length - done() }} pendientes</span>
-        @if (real && route()!.status === 'planificada') {
+        @if (puedeRegistrar && real && route()!.status === 'planificada') {
           <button type="button" class="btn primary" (click)="changeRoute('iniciar')" [disabled]="changing()">Empezar la ruta</button>
-        } @else if (real && route()!.status === 'en_curso' && !next()) {
+        } @else if (puedeRegistrar && real && route()!.status === 'en_curso' && !next()) {
           <button type="button" class="btn primary" (click)="changeRoute('cerrar')" [disabled]="changing()">Terminar la ruta</button>
         }
       </section>
@@ -60,7 +60,9 @@
             @if (mapUrl(n); as url) {
               <a class="btn ghost" [href]="url" target="_blank" rel="noopener"><app-icon name="pin" [size]="18" /> Cómo llegar</a>
             }
-            <button type="button" class="btn primary" (click)="startDelivery(n)" [disabled]="real && route()!.status !== 'en_curso'"><app-icon name="check" [size]="18" /> Confirmar entrega</button>
+            @if (puedeRegistrar) {
+              <button type="button" class="btn primary" (click)="startDelivery(n)" [disabled]="real && route()!.status !== 'en_curso'"><app-icon name="check" [size]="18" /> Confirmar entrega</button>
+            }
           </div>
         </section>
       } @else {
@@ -97,7 +99,7 @@
                 }
               </div>
               <span class="chip" [attr.data-s]="s.status">{{ s.status === 'pendiente' ? time(s.eta) : s.status === 'completada' ? 'Entregada' : s.status === 'fallida' ? 'Incidencia' : 'Anulada' }}</span>
-              @if (s.status === 'pendiente' && s.id !== next()?.id) {
+              @if (puedeRegistrar && s.status === 'pendiente' && s.id !== next()?.id) {
                 <button type="button" class="mini" (click)="startDelivery(s)" [disabled]="real && route()!.status !== 'en_curso'" [attr.aria-label]="'Confirmar parada ' + s.order">Confirmar</button>
               }
             </li>

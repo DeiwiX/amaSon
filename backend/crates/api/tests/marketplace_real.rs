@@ -869,10 +869,101 @@ async fn escaparate_compra_y_mis_compras_por_http() {
             .await
         }
     };
-    for estado in ["en_preparacion", "en_transito", "en_reparto", "entregada"] {
+    // El pedido comercial sigue a su envío cuando llegan los avisos de Logística (PI-12,
+    // ADR-0023): en tránsito es «preparado» y entregada, «recibido».
+    let estado_del_pedido = || async {
+        let (estado,): (String,) =
+            sqlx::query_as("SELECT CAST(estado AS CHAR) FROM pedidos_pedido WHERE codigo = ?")
+                .bind(&pedido_codigo)
+                .fetch_one(&e.pool)
+                .await
+                .expect("pedido");
+        estado
+    };
+    let repartir_avisos = || async {
+        for _ in 0..20 {
+            let n = api::avisos_logistica::repartir_una_vez(&e.pool, &destino, secreto)
+                .await
+                .expect("reparto");
+            if n == 0 {
+                break;
+            }
+        }
+    };
+    assert_eq!(estado_del_pedido().await, "en_preparacion");
+    for (estado, del_pedido) in [
+        ("en_preparacion", "en_preparacion"),
+        ("en_transito", "preparado"),
+        ("en_reparto", "en_reparto"),
+        ("entregada", "recibido"),
+    ] {
         let r = mover(entrega_id, estado).await;
         assert_eq!(r.status, StatusCode::OK, "{estado}: {}", r.cuerpo);
+        repartir_avisos().await;
+        assert_eq!(estado_del_pedido().await, del_pedido, "{estado}");
     }
+    let r = e
+        .pedir(
+            Method::GET,
+            "/api/v1/pedidos/mis-pedidos?tam=200",
+            Some(&ana),
+            None,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    let mio = r.cuerpo["datos"]
+        .as_array()
+        .and_then(|d| d.iter().find(|p| p["codigo"] == pedido_codigo.as_str()))
+        .cloned()
+        .expect("pedido en «Mis pedidos»");
+    assert_eq!(mio["estado"], "recibido", "{mio}");
+    // Al entregarse, la factura va en PDF en el correo a Ana y queda archivada en
+    // «Facturación/Facturas», que solo ven los roles con facturacion.facturas_ver (21 dic 2026).
+    let (adjunto_entrega, pdf_entrega): (String, Vec<u8>) = sqlx::query_as(
+        "SELECT c.adjunto_nombre, c.adjunto FROM notif_notificacion n \
+         JOIN notif_correo c ON c.notificacion_id = n.id \
+         WHERE n.usuario_id = ? AND n.evento = 'envios.estado_cambiado' \
+         AND n.titulo LIKE '%entregad%' AND c.adjunto_nombre IS NOT NULL",
+    )
+    .bind(&usuario_ana)
+    .fetch_one(&e.pool)
+    .await
+    .expect("correo de la entrega con la factura");
+    assert!(adjunto_entrega.ends_with(".pdf"), "{adjunto_entrega}");
+    assert!(pdf_entrega.starts_with(b"%PDF"));
+    let (archivadas,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM docs_documento d JOIN docs_carpeta c ON c.id = d.carpeta_id \
+         JOIN docs_carpeta r ON r.id = c.carpeta_padre_id \
+         WHERE r.nombre = 'Facturación' AND c.nombre = 'Facturas' AND d.nombre = ?",
+    )
+    .bind(&adjunto_entrega)
+    .fetch_one(&e.pool)
+    .await
+    .expect("factura archivada");
+    assert_eq!(archivadas, 1);
+    let (lectores,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM docs_privilegio p JOIN docs_carpeta r ON r.id = p.carpeta_id \
+         JOIN ident_rol o ON o.id = p.rol_id \
+         WHERE r.nombre = 'Facturación' AND r.carpeta_padre_id IS NULL AND p.nivel = 'leer' \
+         AND o.codigo = 'CONTABILIDAD'",
+    )
+    .fetch_one(&e.pool)
+    .await
+    .expect("privilegio de Contabilidad");
+    assert_eq!(lectores, 1);
+    // Al arrancar, el servidor pone al día los pedidos que se quedaron atrás (los anteriores a
+    // este cambio o con avisos perdidos).
+    sqlx::query("UPDATE pedidos_pedido SET estado = 'en_preparacion' WHERE codigo = ?")
+        .bind(&pedido_codigo)
+        .execute(&e.pool)
+        .await
+        .expect("atrasar");
+    let cambiados = marketplace::servicio::ServicioMarketplace::new(e.pool.clone())
+        .poner_al_dia_estados_de_pedidos()
+        .await
+        .expect("poner al día");
+    assert!(cambiados >= 1, "{cambiados}");
+    assert_eq!(estado_del_pedido().await, "recibido");
     // Al salir del almacén, la reserva de las 2 tazas se descuenta con una salida que cita el
     // pedido [PROVISIONAL · PI-120]: quedan 3 en el almacén y ninguna reservada.
     let (cantidad, reservada): (u32, u32) = sqlx::query_as(

@@ -35,10 +35,14 @@ export interface Tracking {
     vehicle: { lat: number; lng: number; speedKmh: number; at: string | null } | null;
     /** Destino aproximado (~100 m). */
     destination: { lat: number; lng: number } | null;
-    /** Recorrido pendiente por calles [lat, lng], calculado con OSRM sobre datos de OpenStreetMap. */
+    /**
+     * Recorrido pendiente [lat, lng]. Con el servidor real, la línea recta de la furgoneta al
+     * destino (ADR-0023, RNF-18); en la demo, por calles.
+     */
     path: [number, number][];
     etaMinutes: number | null;
-    source: 'osrm' | 'tomtom' | 'linea' | null;
+    /** `servidor`: posición del módulo `reparto`, en línea recta y redondeada (PI-110). */
+    source: 'osrm' | 'tomtom' | 'linea' | 'servidor' | null;
   };
   notification: { sent: boolean; channel?: string; at?: string };
   /** Autorizar a otra persona a recibirlo (PI-51). Solo datos mínimos: iniciales y documento enmascarado. */
@@ -69,11 +73,30 @@ export interface AuthorizationRequest {
 }
 
 /**
- * Campos que de momento solo añade el simulado a GET /envios/seguimiento/{numero}: mapa en directo,
- * aviso al destinatario y autorización de entrega (PI-49, PI-51). [PROPUESTA · VALIDAR con backend]
+ * `directo` de GET /envios/seguimiento/{numero} (RF-135, PI-110, ADR-0023): lo manda el servidor
+ * cuando el envío va en una ruta del módulo `reparto`. Posición y destino redondeados a unos 100 m
+ * [PROVISIONAL · PI-112].
+ */
+export interface DirectoServidor {
+  /** La ruta está en curso y quedan menos de `umbral` paradas antes de la suya. */
+  visible: boolean;
+  /** Parámetro `reparto.paradas_ver_posicion` (7 por defecto). */
+  umbral: number;
+  paradas_antes: number;
+  hora_estimada: string | null;
+  posicion: { latitud: number; longitud: number; momento: string | null } | null;
+  destino: { latitud: number; longitud: number } | null;
+  minutos: number | null;
+}
+
+/**
+ * Lo que añade a GET /envios/seguimiento/{numero} el servidor (`directo`, RF-135) y lo que de
+ * momento solo añade el simulado: el directo por calles de la demo, el aviso al destinatario y
+ * la autorización de entrega (PI-49, PI-51). [PROPUESTA · VALIDAR con backend]
  */
 export interface SeguimientoConExtras extends SeguimientoEnvio {
-  directo?: Tracking['live'];
+  /** Del servidor, `DirectoServidor`; del simulado de la demo, ya con la forma de la pantalla. */
+  directo?: DirectoServidor | Tracking['live'] | null;
   aviso?: Tracking['notification'];
   autorizacion?: DeliveryAuthorization;
 }
@@ -99,6 +122,30 @@ const SIN_DIRECTO: Tracking['live'] = {
   enabled: false, threshold: 7, stopsRemaining: null, vehicle: null, destination: null, path: [], etaMinutes: null, source: null,
 };
 
+function esDelServidor(d: DirectoServidor | Tracking['live']): d is DirectoServidor {
+  return 'visible' in d;
+}
+
+/** Convierte el `directo` del servidor en lo que pinta el mapa: línea recta hasta el destino. */
+export function aDirecto(d: DirectoServidor | Tracking['live'] | null | undefined): Tracking['live'] {
+  if (!d) return SIN_DIRECTO;
+  if (!esDelServidor(d)) return d;
+  const vehicle = d.visible && d.posicion
+    ? { lat: d.posicion.latitud, lng: d.posicion.longitud, speedKmh: 0, at: d.posicion.momento }
+    : null;
+  const destination = d.visible && d.destino ? { lat: d.destino.latitud, lng: d.destino.longitud } : null;
+  return {
+    enabled: d.visible && !!vehicle,
+    threshold: d.umbral,
+    stopsRemaining: d.paradas_antes,
+    vehicle,
+    destination,
+    path: vehicle && destination ? [[vehicle.lat, vehicle.lng], [destination.lat, destination.lng]] : [],
+    etaMinutes: d.visible ? d.minutos : null,
+    source: d.visible ? 'servidor' : null,
+  };
+}
+
 /** Convierte la respuesta del módulo `envios` en lo que enseña la pantalla. */
 export function aTracking(s: SeguimientoConExtras): Tracking {
   const nombre = (e: EstadoOrden) => ESTADO_ORDEN_TEXTOS[e] ?? e;
@@ -120,7 +167,7 @@ export function aTracking(s: SeguimientoConExtras): Tracking {
     estimatedDelivery: s.plazo_entrega,
     deliveredAt: entrega?.momento ?? null,
     events: s.eventos.map((e) => ({ status: CODIGO_ETAPA[e.estado] ?? e.estado, name: nombre(e.estado), at: e.momento, place: null, note: e.nota ?? null })),
-    live: s.directo ?? SIN_DIRECTO,
+    live: aDirecto(s.directo),
     notification: s.aviso ?? { sent: false },
     authorization: s.autorizacion ?? { canAuthorize: false, doorNoticeAt: null, current: null },
   };

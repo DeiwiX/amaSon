@@ -314,7 +314,7 @@ pub struct ConsultaExistencias {
     pub articulo_id: Option<u64>,
     /// Texto contenido en el nombre, el código, el EAN o el fabricante del artículo.
     pub buscar: Option<String>,
-    /// Solo las que tienen una alerta abierta (existencias bajas).
+    /// Solo las que están ahora bajo su umbral (stock bajo, RF-117), con o sin alerta abierta.
     pub con_alerta: Option<bool>,
 }
 

@@ -241,6 +241,16 @@ pub async fn existe_cuenta(conexion: &mut MySqlConnection, correo: &str) -> Resu
     repo::existe_login(conexion, &normalizar_login(correo)).await
 }
 
+/// ¿Es esa dirección la de una cuenta de cliente del portal que no está de baja? La usa
+/// `correo`: los clientes del portal no intervienen en el correo (RN-21), así que lo que
+/// escriben de fuera no abre una solicitud de colaboración (QA-52).
+pub async fn es_cliente_del_portal(
+    conexion: &mut MySqlConnection,
+    correo: &str,
+) -> Resultado<bool> {
+    repo::es_cliente_del_portal(conexion, &normalizar_login(correo)).await
+}
+
 /// Crea la cuenta de un cliente del portal con el rol `CLIENTE` y la contraseña que eligió al
 /// pedir el alta (PI-68, precisión del 17 dic 2026: el cliente no se registra él mismo, lo da de
 /// alta administración al aceptar su solicitud). Devuelve el identificador de la cuenta.

@@ -96,6 +96,17 @@ export class MockCompras {
     this.recalcular(this.facturas[0]);
   }
 
+  /** Proveedores que sirven el artículo, el preferente primero (como `catalogo`, PI-99). */
+  proveedoresDe(articuloId: string): { proveedor_id: string; codigo: string; razon_social: string; estado_proveedor: string; precio_compra: Importe; preferente: boolean }[] {
+    return CONDICIONES.filter((c) => c.articulo === articuloId).map((c, i) => {
+      const p = this.terceros.listaProveedores().find((x) => x.id === c.proveedor);
+      return {
+        proveedor_id: c.proveedor, codigo: p?.codigo ?? '', razon_social: p?.razon_social ?? '', estado_proveedor: p?.estado ?? 'alta',
+        precio_compra: EUR(c.precio), preferente: i === 0,
+      };
+    });
+  }
+
   handle(method: string, route: string, q: URLSearchParams, body: unknown, perms: string[], userId: string): MockResult | null {
     if (!route.startsWith('/compras/')) return null;
     const puede = (p: string) => perms.includes(`compras.${p}`);

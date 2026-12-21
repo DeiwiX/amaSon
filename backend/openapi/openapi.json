@@ -1051,7 +1051,7 @@
           {
             "name": "con_alerta",
             "in": "query",
-            "description": "Solo las que tienen una alerta abierta (existencias bajas).",
+            "description": "Solo las que están ahora bajo su umbral (stock bajo, RF-117), con o sin alerta abierta.",
             "required": false,
             "schema": {
               "type": "boolean"
@@ -1623,6 +1623,15 @@
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "con_existencias",
+            "in": "query",
+            "description": "`true`: solo los que tienen unidades libres en algún almacén de alta; `false`: solo los\nque no tienen ninguna (RF-114). Las unidades las da el módulo `almacen`.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -4746,7 +4755,7 @@
           "contenidos"
         ],
         "summary": "Avisa de contenidos que el cliente no ha podido mostrar y ha sustituido por su copia de\nrespaldo (RN-27).",
-        "description": "Público, porque puede pasar en la pantalla de acceso. Solo se apunta en el registro del\nservidor (nivel `warn`), no en la base de datos, para que nadie pueda llenarla desde fuera.",
+        "description": "Público, porque puede pasar en la pantalla de acceso. Solo se apunta en el registro del\nservidor (nivel `warn`), no en la base de datos, para que nadie pueda llenarla desde fuera.\nTiene límite de avisos por minuto e IP (`AMASON_LIMITE_CONTENIDOS_FALLOS_MINUTO`, QA-60)\n[PROVISIONAL]: pasado el límite responde 429 con `Retry-After`.",
         "operationId": "registrar_fallos",
         "requestBody": {
           "content": {
@@ -4764,6 +4773,16 @@
           },
           "422": {
             "description": "Claves no válidas o demasiadas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiados avisos seguidos desde la misma IP",
             "content": {
               "application/json": {
                 "schema": {
@@ -11429,6 +11448,308 @@
         ]
       }
     },
+    "/api/v1/envios/extras": {
+      "get": {
+        "tags": [
+          "envios"
+        ],
+        "summary": "Extras. Es pública: se ofrecen al cotizar un envío sin sesión (RF-24, RF-145).",
+        "operationId": "listar_extras",
+        "parameters": [
+          {
+            "name": "con_bajas",
+            "in": "query",
+            "description": "Incluir también los de baja. Por defecto, `false`.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Extras",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ExtraApi"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Parámetros con formato no válido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "envios"
+        ],
+        "summary": "Da de alta un extra (permiso `envios.tarifas_gestionar`; RF-24, PI-15).",
+        "operationId": "crear_extra",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionExtra"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Extra creado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtraApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya existe ese código",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Datos no válidos; `campo` dice cuál",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/envios/extras/{codigo}/baja": {
+      "post": {
+        "tags": [
+          "envios"
+        ],
+        "summary": "Da de baja un extra con su motivo (permiso `envios.tarifas_gestionar`; PI-98).",
+        "operationId": "dar_baja_extra",
+        "parameters": [
+          {
+            "name": "codigo",
+            "in": "path",
+            "description": "Código del extra",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionBajaTipoPaquete"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Extra de baja",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtraApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya estaba de baja",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Falta el motivo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/envios/extras/{codigo}/reactivacion": {
+      "post": {
+        "tags": [
+          "envios"
+        ],
+        "summary": "Reactiva un extra dado de baja (permiso `envios.tarifas_gestionar`; PI-98).",
+        "operationId": "reactivar_extra",
+        "parameters": [
+          {
+            "name": "codigo",
+            "in": "path",
+            "description": "Código del extra",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Extra de alta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtraApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Ya estaba de alta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/envios/mi-punto/paquetes": {
       "get": {
         "tags": [
@@ -12162,7 +12483,7 @@
         "tags": [
           "envios"
         ],
-        "summary": "Seguimiento público de un pedido por su número, sin sesión (RF-26, PI-71) **[PROPUESTA ·\nRL2]**. Enseña el estado, el plazo, el código postal y la localidad de destino y los pasos\ndel historial; nunca el destinatario, la calle ni las notas internas.",
+        "summary": "Seguimiento público de un pedido por su número, sin sesión (RF-26, PI-71) **[PROPUESTA ·\nRL2]**. Enseña el estado, el plazo, el código postal y la localidad de destino y los pasos\ndel historial; nunca el destinatario, la calle ni las notas internas. Con el módulo `reparto`\nactivo y el envío en una ruta, añade `directo`: la furgoneta en el mapa cuando quedan menos\nde N paradas (RF-135, PI-110), redondeada a unos 100 m **[PROVISIONAL · PI-112]**.",
         "operationId": "seguimiento_publico",
         "parameters": [
           {
@@ -18325,6 +18646,16 @@
             }
           },
           {
+            "name": "rol",
+            "in": "query",
+            "description": "Código de rol: solo usuarios con ese rol vigente, en cualquier departamento.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "example": "VENTAS"
+          },
+          {
             "name": "buscar",
             "in": "query",
             "description": "Texto contenido en el nombre o en el correo.",
@@ -22931,7 +23262,7 @@
             }
           },
           "409": {
-            "description": "El punto no está de baja",
+            "description": "El punto no está de baja o tiene paquetes en su historial",
             "content": {
               "application/json": {
                 "schema": {
@@ -25401,7 +25732,7 @@
             }
           },
           "409": {
-            "description": "La petición ya está resuelta",
+            "description": "La petición ya está resuelta, o es tuya: nadie resuelve sus propias peticiones",
             "content": {
               "application/json": {
                 "schema": {
@@ -25474,7 +25805,7 @@
             }
           },
           "409": {
-            "description": "La petición ya está resuelta",
+            "description": "La petición ya está resuelta, o es tuya: nadie resuelve sus propias peticiones",
             "content": {
               "application/json": {
                 "schema": {
@@ -30528,6 +30859,24 @@
           }
         }
       },
+      "CoordenadasApi": {
+        "type": "object",
+        "description": "Coordenadas aproximadas.",
+        "required": [
+          "latitud",
+          "longitud"
+        ],
+        "properties": {
+          "latitud": {
+            "type": "number",
+            "format": "double"
+          },
+          "longitud": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
       "CotizacionApi": {
         "type": "object",
         "description": "Precio y fecha estimada de un envío.",
@@ -30535,6 +30884,7 @@
           "tipo_paquete",
           "peso_g",
           "precio",
+          "extras",
           "dias_laborables",
           "fecha_estimada"
         ],
@@ -30543,6 +30893,13 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          },
+          "extras": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExtraCotizadoApi"
+            },
+            "description": "Extras incluidos en el precio."
           },
           "fecha_estimada": {
             "type": "string",
@@ -30555,7 +30912,7 @@
           },
           "precio": {
             "$ref": "#/components/schemas/ImporteApi",
-            "description": "Sin impuestos."
+            "description": "Sin impuestos: el del tramo más los extras."
           },
           "tipo_paquete": {
             "type": "string"
@@ -30988,6 +31345,71 @@
           }
         ],
         "description": "Dirección nueva para recibir una compra (RF-142)."
+      },
+      "DirectoApi": {
+        "type": "object",
+        "description": "Reparto en directo de un envío, para cualquiera con su número (RF-135, RN-26; PI-109, PI-110;\nADR-0023). La posición y el destino van redondeados a unos 100 m **[PROVISIONAL · PI-112]**.",
+        "required": [
+          "visible",
+          "umbral",
+          "paradas_antes"
+        ],
+        "properties": {
+          "destino": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CoordenadasApi",
+                "description": "Solo si `visible`: destino aproximado (nunca la dirección)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hora_estimada": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Hora estimada de llegada (PI-31). ISO 8601, UTC."
+          },
+          "minutos": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Solo si `visible`: minutos que faltan, en línea recta (ADR-0023, RNF-18).",
+            "minimum": 0
+          },
+          "paradas_antes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Paradas que el repartidor hará antes de la de este envío.",
+            "minimum": 0
+          },
+          "posicion": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PosicionDirectoApi",
+                "description": "Solo si `visible`: posición aproximada de la furgoneta."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "umbral": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Parámetro `reparto.paradas_ver_posicion` (siete por defecto).",
+            "minimum": 0
+          },
+          "visible": {
+            "type": "boolean",
+            "description": "La ruta está en curso y quedan menos de `umbral` paradas antes: se ve la furgoneta."
+          }
+        }
       },
       "DocumentoEmpleadoApi": {
         "type": "object",
@@ -31662,6 +32084,62 @@
             "format": "int32",
             "description": "Umbral de existencias bajas que se aplica (el del artículo o el general; PI-100).",
             "minimum": 0
+          }
+        }
+      },
+      "ExtraApi": {
+        "type": "object",
+        "description": "Extra de la tarifa: seguro, entrega urgente… con su precio fijo (RF-24, PI-15).",
+        "required": [
+          "codigo",
+          "nombre",
+          "precio",
+          "estado"
+        ],
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "example": "SEGURO"
+          },
+          "estado": {
+            "type": "string",
+            "description": "`alta` o `baja`."
+          },
+          "motivo_baja": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nombre": {
+            "type": "string",
+            "example": "Seguro a todo riesgo"
+          },
+          "precio": {
+            "$ref": "#/components/schemas/ImporteApi",
+            "description": "Sin impuestos."
+          }
+        }
+      },
+      "ExtraCotizadoApi": {
+        "type": "object",
+        "description": "Extra incluido en el precio.",
+        "required": [
+          "codigo",
+          "nombre",
+          "precio"
+        ],
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "example": "SEGURO"
+          },
+          "nombre": {
+            "type": "string",
+            "example": "Seguro a todo riesgo"
+          },
+          "precio": {
+            "$ref": "#/components/schemas/ImporteApi"
           }
         }
       },
@@ -36365,6 +36843,16 @@
             "type": "string",
             "example": "29001"
           },
+          "extras": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Códigos de los extras que se quieren (`GET /envios/extras`); por defecto, ninguno.",
+            "example": [
+              "SEGURO"
+            ]
+          },
           "pais_destino": {
             "type": [
               "string",
@@ -36542,6 +37030,16 @@
             "$ref": "#/components/schemas/DireccionEnvioApi",
             "description": "Dónde entregarlo."
           },
+          "extras": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Códigos de los extras que se contratan (`GET /envios/extras`); por defecto, ninguno.",
+            "example": [
+              "SEGURO"
+            ]
+          },
           "peso_g": {
             "type": "integer",
             "format": "int32",
@@ -36631,6 +37129,31 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "PeticionExtra": {
+        "type": "object",
+        "description": "Extra nuevo. Su precio no cambia: para otro precio, se da de baja y se crea otro.",
+        "required": [
+          "codigo",
+          "nombre",
+          "precio_cent"
+        ],
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "example": "SEGURO"
+          },
+          "nombre": {
+            "type": "string",
+            "example": "Seguro a todo riesgo"
+          },
+          "precio_cent": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Sin impuestos, en céntimos de euro.",
+            "example": 250
           }
         }
       },
@@ -39198,6 +39721,31 @@
           }
         }
       },
+      "PosicionDirectoApi": {
+        "type": "object",
+        "description": "Posición aproximada de la furgoneta.",
+        "required": [
+          "latitud",
+          "longitud"
+        ],
+        "properties": {
+          "latitud": {
+            "type": "number",
+            "format": "double"
+          },
+          "longitud": {
+            "type": "number",
+            "format": "double"
+          },
+          "momento": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Cuándo se tomó. ISO 8601, UTC. Nulo si la ruta acaba de salir del centro y aún no ha\nmandado ninguna: entonces es la del centro logístico."
+          }
+        }
+      },
       "PosicionRegistradaApi": {
         "type": "object",
         "description": "Resultado de registrar una posición.",
@@ -39500,7 +40048,6 @@
           "codigo",
           "razon_social",
           "estado_proveedor",
-          "precio_compra",
           "preferente"
         ],
         "properties": {
@@ -39521,8 +40068,15 @@
             "minimum": 0
           },
           "precio_compra": {
-            "$ref": "#/components/schemas/ImporteApi",
-            "description": "Precio de compra sin impuestos."
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ImporteApi",
+                "description": "Precio de compra sin impuestos. Solo con `catalogo.articulos_modificar` (RNF-05); si no,\nno viene."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "preferente": {
             "type": "boolean",
@@ -40709,6 +41263,17 @@
         "properties": {
           "destino": {
             "$ref": "#/components/schemas/DestinoPublicoApi"
+          },
+          "directo": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DirectoApi",
+                "description": "Reparto en directo (RF-135, PI-110): solo si el envío va en una ruta planificada o en curso\ndel módulo `reparto` y su parada sigue pendiente. Sin él, no hay mapa."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "estado": {
             "$ref": "#/components/schemas/EstadoOrdenApi"

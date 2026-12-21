@@ -112,10 +112,18 @@ impl ServicioEnvios {
             .await);
         }
         let nombre = validar_nombre(nombre)?;
-        let cliente = terceros_if::cliente(&mut tx, cliente_id)
+        // Con la ficha bloqueada: dos emisiones a la vez no pasan las dos del máximo (QA-36).
+        let cliente = terceros_if::cliente_bloqueado(&mut tx, cliente_id)
             .await?
             .filter(|c| c.estado == "alta")
             .ok_or_else(|| ErrorNucleo::validacion("cliente_id", "no es un cliente de alta"))?;
+        // La API es para empresas (RF-147, QA-35).
+        if cliente.tipo != "empresa" {
+            return Err(ErrorNucleo::validacion(
+                "cliente_id",
+                "solo una empresa puede tener claves de la API",
+            ));
+        }
         if cliente.usuario_id.is_none() {
             return Err(ErrorNucleo::Conflicto(
                 "el cliente no tiene cuenta del portal: dale el alta antes de darle acceso a la API"

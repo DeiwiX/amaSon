@@ -252,6 +252,7 @@ CREATE TABLE IF NOT EXISTS reparto_mensaje (
 INSERT INTO nucleo_parametro (clave, valor, tipo, descripcion) VALUES
  ('reparto.intentos_max', '2', 'entero', 'Intentos de entrega antes de devolver al almacén (PI-49, PI-50).'),
  ('reparto.intervalo_posicion_s', '60', 'entero', 'Cada cuántos segundos se guarda la posición (PI-35).'),
+ ('reparto.paradas_ver_posicion', '7', 'entero', 'Con menos de estas paradas antes de la suya, quien tenga el número de seguimiento ve la furgoneta en el mapa (RF-135, PI-110).'),
  ('reparto.alerta_desvio_km', '1', 'decimal', 'Desvío respecto a la línea de la ruta que dispara alerta. Provisional: PI-36.'),
  ('reparto.fuera_ruta_pct', '15', 'decimal', 'Fuera de ruta si alarga más de este % (PI-108).'),
  ('reparto.fuera_ruta_km', '5', 'decimal', 'Fuera de ruta si alarga más de estos km (PI-108).'),

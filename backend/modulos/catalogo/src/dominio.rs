@@ -218,8 +218,9 @@ pub fn origen_stock(valor: &str) -> Resultado<&'static str> {
 mod pruebas {
     use super::*;
 
+    // T-CAT-A02
     #[test]
-    fn codigos_de_articulo() {
+    fn pi97_el_codigo_de_articulo_respeta_el_formato() {
         assert_eq!(
             codigo_articulo(" sku-12.a_b ").expect("válido"),
             "SKU-12.A_B"
@@ -251,8 +252,9 @@ mod pruebas {
         }
     }
 
+    // T-CAT-A01
     #[test]
-    fn precios_y_monedas() {
+    fn rf05_valida_precio_en_centimos_y_moneda() {
         assert_eq!(precio("precio", 0).expect("válido"), 0);
         assert!(precio("precio", -1).is_err());
         assert!(precio("precio", PRECIO_MAXIMO + 1).is_err());
@@ -260,8 +262,9 @@ mod pruebas {
         assert!(moneda("moneda", "EURO").is_err());
     }
 
+    // T-CAT-A04
     #[test]
-    fn porcentajes() {
+    fn pi104_el_porcentaje_va_de_cero_a_cien() {
         assert_eq!(porcentaje("p", 21.0).expect("válido"), 2100);
         assert_eq!(porcentaje("p", 10.5).expect("válido"), 1050);
         assert_eq!(porcentaje("p", 0.0).expect("válido"), 0);
@@ -279,8 +282,15 @@ mod pruebas {
         assert_eq!(texto_opcional("f", Some("  "), 10).expect("válido"), None);
         assert!(texto("nombre", "", 10).is_err());
         assert!(texto_largo("d", Some(&"x".repeat(11)), 10).is_err());
+    }
+
+    // T-CAT-A01
+    #[test]
+    fn rf05_el_codigo_de_impuesto_es_obligatorio() {
         assert_eq!(codigo_impuesto("iva21").expect("válido"), "IVA21");
-        assert!(codigo_impuesto("IVA 21").is_err());
+        for invalido in ["", "  ", "IVA 21"] {
+            assert!(codigo_impuesto(invalido).is_err());
+        }
     }
 
     #[test]

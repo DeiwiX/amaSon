@@ -85,6 +85,7 @@ impl ServicioReparto {
                 "ya hay una zona con el código {codigo}"
             )));
         }
+        exigir_codigos_libres(&mut tx, &codigos, None).await?;
         let lista = json!(codigos).to_string();
         let id = repo::crear_zona(&mut tx, &codigo, &nombre, &lista, actor.usuario_id).await?;
         repo::asignar_codigos_a_zona(&mut tx, id, &codigos).await?;
@@ -130,6 +131,9 @@ impl ServicioReparto {
             .ok_or_else(no_encontrada)?;
         let nombre = dominio::validar_nombre_zona(datos.nombre)?;
         let codigos = dominio::validar_codigos_postales(datos.codigos_postales)?;
+        if antes.estado == "alta" {
+            exigir_codigos_libres(&mut tx, &codigos, Some(id)).await?;
+        }
         let lista = json!(codigos).to_string();
         repo::modificar_zona(&mut tx, id, &nombre, &lista, actor.usuario_id).await?;
         repo::asignar_codigos_a_zona(&mut tx, id, &codigos).await?;
@@ -192,6 +196,11 @@ impl ServicioReparto {
                 "la zona ya está de baja".into()
             }));
         }
+        if alta {
+            let suyos: Vec<String> =
+                serde_json::from_str(&zona.codigos_postales).unwrap_or_default();
+            exigir_codigos_libres(&mut tx, &suyos, Some(id)).await?;
+        }
         let motivo = motivo.map(str::trim).filter(|m| !m.is_empty());
         if !alta && motivo.is_none() {
             return Err(ErrorNucleo::validacion(
@@ -212,4 +221,20 @@ impl ServicioReparto {
         tx.commit().await?;
         Ok(zona.into())
     }
+}
+
+/// 409 si alguno de los códigos postales ya es de otra zona de alta (QA-39): un código postal,
+/// una zona. [PROPUESTA · PI-28] (las zonas son simuladas; la regla la propone QA).
+async fn exigir_codigos_libres(
+    conexion: &mut sqlx::MySqlConnection,
+    codigos: &[String],
+    salvo: Option<u64>,
+) -> Resultado<()> {
+    if let Some((cp, zona)) = repo::zona_de_alta_con_codigo_postal(conexion, codigos, salvo).await?
+    {
+        return Err(ErrorNucleo::Conflicto(format!(
+            "el código postal {cp} ya es de la zona {zona}: quítalo de allí antes"
+        )));
+    }
+    Ok(())
 }

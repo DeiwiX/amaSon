@@ -38,6 +38,7 @@
 pub mod alertas;
 pub mod bultos;
 pub mod catalogo;
+pub mod directo;
 pub mod dominio;
 pub mod insercion;
 pub mod interfaz;

@@ -7,7 +7,9 @@
       <h1>{{ t('mis_envios.titulo') }}</h1>
       <p>{{ t('mis_envios.subtitulo') }}</p>
     </div>
-    <a class="primary" routerLink="/mis-envios/nuevo"><app-icon name="plus" [size]="16" />{{ t('mis_envios.nuevo') }}</a>
+    @if (puedeContratar) {
+      <a class="primary" routerLink="/mis-envios/nuevo"><app-icon name="plus" [size]="16" />{{ t('mis_envios.nuevo') }}</a>
+    }
   </header>
 
   <main>

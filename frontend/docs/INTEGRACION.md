@@ -2,7 +2,7 @@
 
 > El acceso (sesión, usuarios, roles, módulos), el **correo** y los **textos e imágenes de la
 > aplicación** (`/contenidos`) usan el **contrato real** del servidor: `backend/openapi/openapi.json`. Desde el 15 dic 2026 el seguimiento público
-> sale del módulo `envios` (`GET /api/v1/envios/seguimiento/{numero}`); el mapa en directo y la autorización a otra persona siguen siendo **[PROPUESTA]**.
+> sale del módulo `envios` (`GET /api/v1/envios/seguimiento/{numero}`); desde el 18 dic 2026 el mapa en directo también lo da el servidor (`directo`, RF-135, con el módulo `reparto` activo; la pantalla lo convierte en `aDirecto`); la autorización a otra persona sigue siendo **[PROPUESTA]**.
 > Actualizado el 15 dic 2026.
 
 ## 1. Qué es verificado y qué es propuesta
@@ -169,9 +169,9 @@ etiqueta `contenidos` de `backend/openapi/openapi.json`); falta que el frontend 
 
 | Ruta | Sesión | Para qué |
 |---|---|---|
-| `GET /contenidos?pantalla=comun,acceso` | No | Textos (`{clave: valor}`) e imágenes (`{clave: {url, huella, texto_alternativo, ancho, alto}}`) de esas pantallas; sin `pantalla`, todas. Responde con `ETag`; con `If-None-Match` igual, **304** sin cuerpo |
+| `GET /contenidos?pantalla=comun,acceso` | No | Textos (`{clave: valor}`) e imágenes (`{clave: {url, huella, texto_alternativo, ancho, alto}}`) de esas pantallas; sin `pantalla`, todas. Lo que no existe en el `idioma` pedido sale en castellano (QA-59, [PROVISIONAL · PI-113]). Responde con `ETag`; con `If-None-Match` igual, **304** sin cuerpo |
 | `GET /contenidos/imagenes/{clave}?idioma=es&v=…` | No | La imagen. Usar tal cual la `url` del listado: lleva la huella en `v` y se guarda en caché un año (si la imagen cambia, cambia la `url`) |
-| `POST /contenidos/fallos` | No | `{pantalla, claves: [...], motivo: "falta" \| "sin_conexion"}` cuando se usa la copia de respaldo (RN-27). Se apunta en el registro del servidor; responde 204 |
+| `POST /contenidos/fallos` | No | `{pantalla, claves: [...], motivo: "falta" \| "sin_conexion"}` cuando se usa la copia de respaldo (RN-27). Se apunta en el registro del servidor; responde 204. Límite de 60 avisos por minuto e IP: pasado, **429** con `Retry-After` (QA-60, [PROVISIONAL]); el cliente no reintenta |
 | `GET /contenidos/gestion/pantallas` | `ident.contenidos_gestionar` | Pantallas con cuántos textos e imágenes tiene cada una |
 | `GET /contenidos/gestion/textos?pantalla=&buscar=` | idem | Textos para el editor: `valor`, `longitud_max`, `marcadores`, `descripcion`, `version`, último cambio |
 | `GET /contenidos/gestion/imagenes?pantalla=&buscar=` | idem | Fichas de las imágenes (sin el fichero; `url` para verlo) |
@@ -184,8 +184,11 @@ etiqueta `contenidos` de `backend/openapi/openapi.json`); falta que el frontend 
 
 Cada cambio se publica al guardarlo, guarda la versión anterior y queda en la auditoría
 (`GET /ident/auditoria`). Contenidos sembrados hoy: `comun.cargando`, `comun.logotipo` (el
-logotipo de `public/marca/logo.png`) y los cinco de `acceso.*`. Cada pantalla nueva siembra sus
-claves en la migración de su módulo (ver `docs/guia-modulos.md`, §7).
+logotipo de `public/marca/logo.png`), los cinco de `acceso.*` y todas las claves de los
+`*.textos.ts` del frontend, con su texto en castellano
+(`backend/crates/nucleo/migraciones/20261220160000_nucleo_contenidos_frontend.sql`, QA-64). Cada
+pantalla nueva siembra sus claves en la migración de su módulo (ver `docs/guia-modulos.md`, §7);
+la prueba `qa_textos_real` falla si una clave del frontend no está en el servidor.
 
 Cómo usarlo en el frontend:
 

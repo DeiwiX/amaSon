@@ -693,6 +693,17 @@ async fn reparto_del_dia_por_http() {
         .await;
     assert_eq!(r.status, StatusCode::FORBIDDEN);
 
+    // --- Seguimiento público con el número (RF-135, PI-110): la ruta aún no ha salido, así que
+    // trae las paradas de antes pero no la furgoneta.
+    let publico = format!("/api/v1/envios/seguimiento/{pedido_codigo}");
+    let r = e.pedir(Method::GET, &publico, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    let directo = &r.cuerpo["directo"];
+    assert_eq!(directo["visible"], false, "{}", r.cuerpo);
+    assert_eq!(directo["umbral"], 7, "{}", r.cuerpo);
+    assert!(directo["paradas_antes"].is_u64(), "{}", r.cuerpo);
+    assert!(directo["posicion"].is_null(), "{}", r.cuerpo);
+
     // --- Se cancela la otra entrega antes de salir (RF-74): la parada se anula y el repartidor
     // recibe un aviso que debe confirmar (RF-55).
     let r = e
@@ -826,6 +837,42 @@ async fn reparto_del_dia_por_http() {
         .await;
     assert_eq!(r.status, StatusCode::CONFLICT);
     assert_eq!(estado_orden(&e, de_ana).await, "en_reparto");
+
+    // --- Ya en reparto, cualquiera con el número ve la furgoneta (aún en el centro, sin hora de
+    // posición) y el destino, redondeados a unos 100 m [PROVISIONAL · PI-112].
+    let r = e.pedir(Method::GET, &publico, None, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    let directo = &r.cuerpo["directo"];
+    assert_eq!(directo["visible"], true, "{}", r.cuerpo);
+    let redondeado = |v: &Value| {
+        let x = v.as_f64().expect("coordenada");
+        ((x * 1000.0).round() - x * 1000.0).abs() < 1e-6
+    };
+    for campo in ["posicion", "destino"] {
+        assert!(redondeado(&directo[campo]["latitud"]), "{}", r.cuerpo);
+        assert!(redondeado(&directo[campo]["longitud"]), "{}", r.cuerpo);
+    }
+    assert!(directo["posicion"]["momento"].is_null(), "{}", r.cuerpo);
+    assert!(directo["minutos"].is_u64(), "{}", r.cuerpo);
+    assert!(r.cuerpo.get("destinatario").is_none());
+    // Con el umbral a una parada y otras por delante, deja de verse.
+    sqlx::query(
+        "UPDATE nucleo_parametro SET valor = '1' WHERE clave = 'reparto.paradas_ver_posicion'",
+    )
+    .execute(&e.pool)
+    .await
+    .expect("umbral");
+    let r = e.pedir(Method::GET, &publico, None, None).await;
+    let antes = r.cuerpo["directo"]["paradas_antes"]
+        .as_u64()
+        .expect("paradas");
+    assert_eq!(r.cuerpo["directo"]["visible"], antes == 0, "{}", r.cuerpo);
+    sqlx::query(
+        "UPDATE nucleo_parametro SET valor = '7' WHERE clave = 'reparto.paradas_ver_posicion'",
+    )
+    .execute(&e.pool)
+    .await
+    .expect("umbral");
 
     // --- Envíos nuevos a mitad de ruta (§2.4, PI-108): uno junto al centro entra solo; otro de
     // otra zona queda pendiente de decidir y se acepta a mano, fuera de ruta (RN-25).

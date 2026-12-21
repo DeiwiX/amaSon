@@ -1507,13 +1507,15 @@ pub async fn crear_credencial(
     Ok(r.last_insert_id())
 }
 
-/// Credenciales activas de un cliente.
+/// Claves activas de un cliente, leídas con bloqueo: ve las que otra transacción acaba de
+/// confirmar, aunque esta ya hubiera leído antes (QA-36).
 pub async fn credenciales_activas(
     conexion: &mut MySqlConnection,
     cliente_id: u64,
 ) -> Resultado<i64> {
     let (n,): (i64,) = sqlx::query_as(
-        "SELECT COUNT(*) FROM envios_credencial_api WHERE cliente_id = ? AND estado = 'activa'",
+        "SELECT COUNT(*) FROM (SELECT id FROM envios_credencial_api \
+         WHERE cliente_id = ? AND estado = 'activa' FOR UPDATE) AS activas",
     )
     .bind(cliente_id)
     .fetch_one(conexion)
@@ -1588,5 +1590,115 @@ pub async fn revocar_credencial(
     .bind(id)
     .execute(conexion)
     .await?;
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Extras de la tarifa (RF-24, PI-15)
+// ---------------------------------------------------------------------------------------------
+
+/// Extra de la tarifa.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaExtra {
+    pub id: u64,
+    pub codigo: String,
+    pub nombre: String,
+    pub precio_cent: i64,
+    pub moneda: String,
+    pub estado: String,
+    pub motivo_baja: Option<String>,
+}
+
+const SELECT_EXTRA: &str = "SELECT id, codigo, nombre, precio_cent, moneda, \
+     CAST(estado AS CHAR) AS estado, motivo_baja FROM envios_extra";
+
+/// Extras; con `solo_alta`, los que se pueden contratar.
+pub async fn listar_extras(
+    conexion: &mut MySqlConnection,
+    solo_alta: bool,
+) -> Resultado<Vec<FilaExtra>> {
+    let mut q = QueryBuilder::<sqlx::MySql>::new(SELECT_EXTRA);
+    if solo_alta {
+        q.push(" WHERE estado = 'alta'");
+    }
+    q.push(" ORDER BY codigo");
+    Ok(q.build_query_as::<FilaExtra>().fetch_all(conexion).await?)
+}
+
+/// Un extra por su código, de alta o de baja.
+pub async fn extra_por_codigo(
+    conexion: &mut MySqlConnection,
+    codigo: &str,
+) -> Resultado<Option<FilaExtra>> {
+    let mut q = QueryBuilder::<sqlx::MySql>::new(SELECT_EXTRA);
+    q.push(" WHERE codigo = ").push_bind(codigo);
+    Ok(q.build_query_as::<FilaExtra>()
+        .fetch_optional(conexion)
+        .await?)
+}
+
+/// Inserta un extra y devuelve su id.
+pub async fn crear_extra(
+    conexion: &mut MySqlConnection,
+    codigo: &str,
+    nombre: &str,
+    precio_cent: i64,
+    usuario: u64,
+) -> Resultado<u64> {
+    let r = sqlx::query(
+        "INSERT INTO envios_extra (codigo, nombre, precio_cent, creado_en, creado_por) \
+         VALUES (?, ?, ?, UTC_TIMESTAMP(3), ?)",
+    )
+    .bind(codigo)
+    .bind(nombre)
+    .bind(precio_cent)
+    .bind(usuario)
+    .execute(conexion)
+    .await?;
+    Ok(r.last_insert_id())
+}
+
+/// Da de baja (con motivo) o reactiva un extra.
+pub async fn cambiar_alta_extra(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    alta: bool,
+    motivo: Option<&str>,
+    usuario: u64,
+) -> Resultado<()> {
+    let sql = if alta {
+        "UPDATE envios_extra SET estado = 'alta', fecha_baja = NULL, motivo_baja = ?, \
+         actualizado_en = UTC_TIMESTAMP(3), actualizado_por = ? WHERE id = ?"
+    } else {
+        "UPDATE envios_extra SET estado = 'baja', fecha_baja = UTC_DATE(), motivo_baja = ?, \
+         actualizado_en = UTC_TIMESTAMP(3), actualizado_por = ? WHERE id = ?"
+    };
+    sqlx::query(sql)
+        .bind(if alta { None } else { motivo })
+        .bind(usuario)
+        .bind(id)
+        .execute(conexion)
+        .await?;
+    Ok(())
+}
+
+/// Apunta los extras contratados en un envío con el precio de ese momento.
+pub async fn apuntar_extras_de_envio(
+    conexion: &mut MySqlConnection,
+    envio_id: u64,
+    extras: &[FilaExtra],
+) -> Resultado<()> {
+    for x in extras {
+        sqlx::query(
+            "INSERT INTO envios_envio_extra (envio_id, extra_id, precio_cent, moneda) \
+             VALUES (?, ?, ?, ?)",
+        )
+        .bind(envio_id)
+        .bind(x.id)
+        .bind(x.precio_cent)
+        .bind(&x.moneda)
+        .execute(&mut *conexion)
+        .await?;
+    }
     Ok(())
 }

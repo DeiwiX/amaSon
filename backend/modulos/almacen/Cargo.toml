@@ -12,6 +12,7 @@ nucleo.workspace = true
 ident.workspace = true
 terceros.workspace = true
 catalogo.workspace = true
+notif.workspace = true
 sqlx.workspace = true
 chrono.workspace = true
 serde_json.workspace = true
@@ -20,5 +21,14 @@ serde_json.workspace = true
 workspace = true
 
 [dev-dependencies]
+compras.workspace = true
 docs.workspace = true
+envios.workspace = true
+facturacion.workspace = true
+flota.workspace = true
+futures-util.workspace = true
+pedidos.workspace = true
+puntos.workspace = true
+reparto.workspace = true
+rrhh.workspace = true
 tokio.workspace = true

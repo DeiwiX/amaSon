@@ -182,6 +182,56 @@ pub async fn pedido(
         }))
 }
 
+/// Pone el pedido en el estado que corresponde al de su orden de envío de entrega (PI-12,
+/// ADR-0023): así «Mis pedidos», la gestión de pedidos y la ficha muestran por dónde va, sin
+/// que nadie lo cambie a mano. Lo llama el Marketplace al recibir el aviso firmado de Logística
+/// (`orden.estado_cambiado`, ADR-0018) y al arrancar, para poner al día lo que se quedó atrás.
+///
+/// No toca un pedido cancelado ni uno ya recibido (la cancelación comercial manda y lo recibido
+/// no vuelve atrás) ni lo deja igual si ya estaba en ese estado. Devuelve `true` si lo cambia, y
+/// deja el apunte en la auditoría como cambio del sistema, sin usuario (RF-106).
+pub async fn seguir_envio(
+    conexion: &mut MySqlConnection,
+    pedido_id: u64,
+    estado_envio: &str,
+    orden_codigo: &str,
+) -> Resultado<bool> {
+    let Some(destino) = dominio::EstadoPedido::desde_estado_envio(estado_envio) else {
+        return Ok(false);
+    };
+    let Some(actual) = repo::pedido_por_id(conexion, pedido_id, true).await? else {
+        return Ok(false);
+    };
+    let terminado = matches!(
+        dominio::EstadoPedido::desde_texto(&actual.estado),
+        Some(dominio::EstadoPedido::Recibido | dominio::EstadoPedido::Cancelado)
+    );
+    if terminado || actual.estado == destino.como_texto() {
+        return Ok(false);
+    }
+    repo::cambiar_estado(conexion, pedido_id, destino.como_texto(), None).await?;
+    let departamento = ident_if::id_de_departamento(conexion, DEPARTAMENTO_PEDIDOS).await?;
+    auditoria::registrar(
+        conexion,
+        &Apunte::new(CODIGO, Accion::Modificacion, ENTIDAD)
+            .con_entidad_id(pedido_id)
+            .con_departamento(departamento)
+            .con_antes(json!({ "estado": actual.estado }))
+            .con_despues(json!({
+                "estado": destino.como_texto(),
+                "envio": { "orden_codigo": orden_codigo, "estado": estado_envio },
+            })),
+    )
+    .await?;
+    Ok(true)
+}
+
+/// Pedidos de un canal que aún no han terminado (ni recibidos ni cancelados), con su estado.
+/// El Marketplace los repasa al arrancar para ponerlos al día con su envío ([`seguir_envio`]).
+pub async fn pedidos_abiertos(conexion: &mut MySqlConnection, canal: Canal) -> Resultado<Vec<u64>> {
+    repo::abiertos_de_canal(conexion, canal.como_texto()).await
+}
+
 /// Línea de pedido tal como la necesita `facturacion`: lo pedido y la copia del precio y del
 /// impuesto (RN-22).
 #[derive(Debug, Clone, PartialEq, Eq)]
