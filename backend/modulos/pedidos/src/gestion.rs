@@ -11,12 +11,14 @@
 //! - Las líneas, la dirección y las observaciones solo se cambian mientras el pedido está en
 //!   preparación. Los estados avanzan a mano según PI-12 (ver [`EstadoPedido::puede_pasar_a`]).
 //! - Cancelar (RF-74) es la «baja» del pedido: se puede hasta que se recibe, también en reparto;
-//!   reactivar lo devuelve a preparación. Avisar al repartidor (RF-55) y devolver la mercancía al
-//!   almacén (RN-10) les tocará a `envios` y `reparto`.
+//!   reactivar lo devuelve a preparación. La entrega asociada se cancela por `envios::interfaz`
+//!   en la misma transacción. Tras confirmarla, el aviso permite a `reparto` anular la parada,
+//!   avisar al repartidor (RF-55) y gestionar la vuelta al almacén al cerrar la ruta (RN-10).
 //! - La eliminación definitiva solo se hace con el pedido cancelado y si ningún albarán, envío ni
 //!   factura lo cita (PI-98, P-08, RNF-08).
 
 use chrono::{DateTime, NaiveDate, Utc};
+use envios::interfaz::{self as envios_if, Estado as EstadoOrden, OrigenCambio};
 use ident::interfaz;
 use ident::permisos::Sujeto;
 use nucleo::auditoria::{self, Accion, Apunte};
@@ -739,6 +741,26 @@ impl ServicioPedidos {
             Some(actor.usuario_id),
         )
         .await?;
+        let orden_cancelada = if destino == EstadoPedido::Cancelado
+            && self.envios_activo
+            && let Some(orden) = envios_if::estado_por_pedido(&mut tx, pedido_id).await?
+            && !matches!(
+                orden.estado,
+                EstadoOrden::Cancelada | EstadoOrden::Entregada
+            ) {
+            envios_if::avanzar(
+                &mut tx,
+                orden.orden_id,
+                EstadoOrden::Cancelada,
+                OrigenCambio::Panel,
+                Some(actor.usuario_id),
+                motivo.as_deref(),
+            )
+            .await?;
+            Some(orden.orden_id)
+        } else {
+            None
+        };
         let departamento = interfaz::id_de_departamento(&mut tx, DEPARTAMENTO_PEDIDOS).await?;
         auditoria::registrar(
             &mut tx,
@@ -751,6 +773,9 @@ impl ServicioPedidos {
         )
         .await?;
         tx.commit().await?;
+        if let Some(orden_id) = orden_cancelada {
+            envios_if::anunciar_cancelacion(&self.bus, orden_id);
+        }
         Ok(())
     }
 

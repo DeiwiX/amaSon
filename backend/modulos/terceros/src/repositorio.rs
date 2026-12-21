@@ -195,6 +195,7 @@ pub struct FiltroClientes<'a> {
     pub estado: Option<&'a str>,
     pub tipo: Option<&'a str>,
     pub buscar: Option<&'a str>,
+    pub poblacion: Option<&'a str>,
     pub limite: u32,
     pub desplazamiento: u64,
 }
@@ -232,6 +233,16 @@ fn condiciones_clientes(consulta: &mut QueryBuilder<sqlx::MySql>, filtro: &Filtr
                 .push_bind(patron.clone());
         }
         consulta.push(")");
+    }
+    if let Some(poblacion) = filtro.poblacion {
+        consulta
+            .push(
+                " AND EXISTS (SELECT 1 FROM terceros_cliente_direccion cd \
+                 JOIN terceros_direccion d ON d.id = cd.direccion_id \
+                 WHERE cd.cliente_id = terceros_cliente.id AND d.localidad = ",
+            )
+            .push_bind(poblacion.to_string())
+            .push(")");
     }
 }
 

@@ -422,7 +422,9 @@ incidencia (**[PROVISIONAL · PI-46]**). Incidencias y el resto llegan con sus h
 
 El módulo `marketplace` (RF-142, RF-143, RF-144; HU-18) **[PROPUESTA · RL2]** es el escaparate
 público y la compra del cliente. `GET /api/v1/marketplace/escaparate` y `/escaparate/{articulo_id}`
-no necesitan sesión y muestran los artículos de alta con precio, disponibilidad y origen;
+no necesitan sesión y muestran los artículos de alta con precio, disponibilidad y origen. Las dos
+rutas solo admiten IP de red local, según la dirección de la conexión (`ConnectInfo`), y devuelven
+403 `fuera_de_red_local` a las demás (RNF-18, ADR-0016, decisión del Product Owner del 18 dic 2026).
 `POST /api/v1/marketplace/compras` (permiso `marketplace.comprar`, pago ficticio) registra en la
 misma transacción el pedido comercial con canal `marketplace` (`pedidos::interfaz`) y la orden de
 envío de Logística (`envios::interfaz`). Si algún artículo es «del vendedor»
@@ -547,21 +549,22 @@ apaga o acelera con `PUT` (`ident.parametros_gestionar`, cada cambio en la audit
 «Tráfico» del frontend llega en la PR 7 del plan.
 
 El módulo `facturacion` (RF-07, RF-71, RF-122, RF-123, PI-66, PI-102 a PI-104) lleva albaranes,
-facturas y cobros en `/api/v1/facturacion`. Según lo decidido por el Product Owner el 16 dic 2026
-(PI-66), **la factura se emite sola al cobrar el pedido** (`POST /pedidos/{id}/cobro`, o la compra
-con tarjeta del Marketplace por `facturacion::interfaz`), ya emitida y sin validación, ligada al
-pedido; los albaranes de ese pedido apuntan a ella (PI-102). Los clientes con pagos acumulados o a
-plazos se facturan **a periodo vencido**: el servidor mira cada hora si a alguno se le ha cerrado el
-periodo (mes por defecto, bimestre o trimestre, PI-103) y emite una factura con sus albaranes sin
-facturar; también se puede lanzar a mano (`POST /facturas/cierre`). Las series son por tipo y año
+facturas y cobros en `/api/v1/facturacion`. Al cobrar un **pedido al contado** (`POST /pedidos/{id}/cobro`
+o la compra con tarjeta del Marketplace por `facturacion::interfaz`), la factura se emite
+automáticamente, ligada al pedido y a sus albaranes (PI-66, PI-102). Para los clientes con pagos
+acumulados o a plazos, el cobro se registra a cuenta (decisión del Product Owner, PI-66, RN-12,
+17 dic 2026). El servidor comprueba cada hora qué periodos han vencido (mes por defecto, bimestre o
+trimestre, PI-103), factura los albaranes pendientes y aplica los cobros de sus pedidos. También se
+puede lanzar el cierre a mano (`POST /facturas/cierre`). Las series son por tipo y año
 (`A2026` ordinarias, `R2026` rectificativas), correlativas y sin huecos (`A2026-000123`). Una factura
 emitida no se toca: se corrige con una rectificativa total (`/facturas/{id}/rectificar`, con motivo).
 Al reembolsar un cobro (`/pagos/{id}/reembolsos`), si la factura queda devuelta entera pasa a
 `reembolsada`; si no, sale sola una rectificativa parcial por lo devuelto (PI-104, 18 dic 2026).
 Además: albaranes de cada salida (`/albaranes`, líneas por número de línea del pedido; no se puede
 servir más de lo pedido), cobros de facturas y reembolsos (`/pagos`), condiciones de cobro del cliente
-(`/clientes/{id}/condiciones`; pasar a pagos acumulados pide `facturacion.pagos_aplazados_autorizar`,
-PI-63/PI-64), reclamaciones, resumen de IVA por trimestre (`/iva`), PDF de cada factura generado al
+(`/clientes/{id}/condiciones`; modificarlas exige `terceros.clientes_condiciones_modificar`, PI-103,
+y cambiar la modalidad a plazos o acumulado exige además `facturacion.pagos_aplazados_autorizar`,
+PI-64), reclamaciones, resumen de IVA por trimestre (`/iva`), PDF de cada factura generado al
 vuelo y, para el cliente, `/mis-facturas` (ver, descargar el PDF y pagar con pago ficticio). Los
 pagos y las reclamaciones son de Contabilidad: con un ámbito que no llega ahí, los listados salen
 vacíos. **[PROVISIONAL]**: el PDF no se guarda en `docs` todavía (PI-112, PI-116), no se avisa del

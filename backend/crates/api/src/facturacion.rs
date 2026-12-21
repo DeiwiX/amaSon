@@ -166,8 +166,9 @@ pub struct FacturaApi {
     pub total: ImporteApi,
     pub cobrado: ImporteApi,
     pub pendiente: ImporteApi,
-    /// Lo devuelto al cliente de los cobros de la factura.
-    pub reembolsado: ImporteApi,
+    /// Lo devuelto al cliente de los cobros. En el detalle requiere permiso de consulta de pagos.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reembolsado: Option<ImporteApi>,
     /// `pendiente`, `parcial`, `pagada`, `vencida`, `reembolsada` o `anulada`.
     pub estado_pago: String,
     /// `automatica`, `manual` o `solicitud_cliente`.
@@ -185,7 +186,7 @@ impl From<Factura> for FacturaApi {
             total: importe(f.total_cent, m),
             cobrado: importe(f.cobrado_cent, m),
             pendiente: importe(f.pendiente_cent, m),
-            reembolsado: importe(f.reembolsado_cent, m),
+            reembolsado: f.reembolsado_cent.map(|cent| importe(cent, m)),
             codigo: f.codigo,
             serie: f.serie,
             numero: f.numero,
@@ -555,10 +556,11 @@ pub struct PeticionCobro {
     pub referencia: Option<String>,
 }
 
-/// Pedido cobrado: su factura y el cobro.
+/// Pedido cobrado, con factura si se emite en el acto.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct PedidoCobradoApi {
-    pub factura: FacturaEmitidaApi,
+    #[schema(required = true)]
+    pub factura: Option<FacturaEmitidaApi>,
     pub pago_id: String,
 }
 
@@ -879,8 +881,11 @@ pub async fn cerrar_periodos(
     }))
 }
 
-/// Una factura con sus líneas, albaranes, cobros y rectificativa (permiso
-/// `facturacion.facturas_ver`).
+/// Una factura con su saldo, líneas, albaranes y rectificativa
+/// (permiso `facturacion.facturas_ver`).
+///
+/// Los cobros, los reembolsos y sus rectificativas parciales requieren `facturacion.pagos_ver`.
+/// La consulta de esos datos queda auditada.
 #[utoipa::path(
     get,
     path = "/api/v1/facturacion/facturas/{id}",
@@ -1218,7 +1223,7 @@ pub async fn anular_albaran(
 // Cobros y reembolsos
 // ---------------------------------------------------------------------------------------------
 
-/// Cobra un pedido entero y emite su factura, directa y vinculada al pedido (permiso
+/// Cobra un pedido entero, a cuenta si el cliente tiene cobro periódico (permiso
 /// `facturacion.pagos_registrar`, PI-66).
 #[utoipa::path(
     post,
@@ -1228,11 +1233,21 @@ pub async fn anular_albaran(
     params(("id" = String, Path, description = "Identificador del pedido")),
     request_body = PeticionCobro,
     responses(
-        (status = 201, description = "Pedido cobrado y facturado", body = PedidoCobradoApi),
+        (
+            status = 201,
+            description = "Pedido cobrado. Si el cobro es a cuenta, factura es null y se emite \
+                           al cierre del periodo.",
+            body = PedidoCobradoApi
+        ),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 404, description = "No existe el pedido", body = crate::error::Problema),
-        (status = 409, description = "Ya está cobrado o está cancelado", body = crate::error::Problema),
+        (
+            status = 409,
+            description = "El pedido ya está cobrado, está cancelado o carece de importe que \
+                           cobrar a cuenta",
+            body = crate::error::Problema
+        ),
         (status = 422, description = "Modalidad no válida", body = crate::error::Problema)
     )
 )]
@@ -1256,7 +1271,7 @@ pub async fn cobrar_pedido(
     Ok((
         StatusCode::CREATED,
         Json(PedidoCobradoApi {
-            factura: cobrado.factura.into(),
+            factura: cobrado.factura.map(Into::into),
             pago_id: cobrado.pago_id.to_string(),
         }),
     )
@@ -1379,9 +1394,7 @@ pub async fn condiciones(
     Ok(Json(c.into()))
 }
 
-/// Cambia las condiciones de cobro de un cliente: autorizar el pago acumulado o a plazos, el
-/// periodo de facturación y el vencimiento (permiso `facturacion.pagos_aplazados_autorizar`,
-/// PI-64).
+/// Cambia las condiciones de cobro de un cliente (permiso `terceros.clientes_condiciones_modificar`).
 #[utoipa::path(
     patch,
     path = "/api/v1/facturacion/clientes/{id}/condiciones",

@@ -96,6 +96,8 @@ pub struct FiltroListado<'a> {
     pub tipo: Option<TipoCliente>,
     /// Texto contenido en el nombre, los apellidos, el correo, el código o el documento fiscal.
     pub buscar: Option<&'a str>,
+    /// Localidad de una dirección del cliente.
+    pub poblacion: Option<&'a str>,
     /// Página, empezando en 1.
     pub pagina: u32,
     /// Elementos por página, entre 1 y [`crate::servicio::TAM_MAXIMO`].
@@ -108,6 +110,7 @@ impl Default for FiltroListado<'_> {
             estado: None,
             tipo: None,
             buscar: None,
+            poblacion: None,
             pagina: 1,
             tam: 50,
         }
@@ -260,6 +263,13 @@ impl ServicioTerceros {
                 "admite hasta 100 caracteres",
             ));
         }
+        let poblacion = filtro.poblacion.map(str::trim).filter(|t| !t.is_empty());
+        if poblacion.is_some_and(|t| t.chars().count() > 100) {
+            return Err(ErrorNucleo::validacion(
+                "poblacion",
+                "admite hasta 100 caracteres",
+            ));
+        }
         let mut conexion = self.pool.acquire().await?;
         let matriz = interfaz::matriz_vigente(&mut conexion).await?;
         if !permitido(&matriz, actor, permiso::CLIENTES_VER, DEPARTAMENTO_CLIENTES) {
@@ -273,6 +283,7 @@ impl ServicioTerceros {
                 estado: filtro.estado.map(EstadoFicha::como_texto),
                 tipo: filtro.tipo.map(TipoCliente::como_texto),
                 buscar,
+                poblacion,
                 limite: filtro.tam,
                 desplazamiento: u64::from(filtro.pagina - 1) * u64::from(filtro.tam),
             },

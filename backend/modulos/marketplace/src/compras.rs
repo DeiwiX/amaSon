@@ -10,8 +10,8 @@
 //!   2. se crea la orden de envío de Logística con el origen de la mercancía, el destino y el
 //!      plazo ([`envios::interfaz::crear_orden`], RL2 §4). El pedido y la orden son documentos
 //!      distintos (RN-22).
-//!   3. se cobra el pedido y se emite su factura, que sale directa y queda vinculada al pedido
-//!      ([`facturacion::interfaz::cobrar_pedido_con_tarjeta`], PI-66, decidido el 16 dic 2026).
+//!   3. se cobra el pedido. La factura sale al pagar si el cliente es de contado, o al cierre
+//!      si tiene cobro periódico ([`facturacion::interfaz::cobrar_pedido_con_tarjeta`], PI-66).
 //! - Si algún artículo lo custodia el vendedor, la orden sale con recorrido «desde el vendedor» y
 //!   lleva dónde recogerlo: el domicilio de su proveedor preferente, con las unidades de cada uno
 //!   **[PROVISIONAL · PI-119, PI-120]**. Una compra mixta sale en una sola orden «del vendedor».
@@ -94,8 +94,8 @@ pub struct CompraConfirmada {
     pub pedido_codigo: String,
     /// `ENV-2026-000123`.
     pub orden_codigo: String,
-    /// Factura emitida al pagar: `A2026-000123` (PI-66).
-    pub factura_codigo: String,
+    /// Factura inmediata, si el cliente es de contado (PI-66).
+    pub factura_codigo: Option<String>,
     /// Total con impuestos, en céntimos.
     pub total_cent: i64,
     pub moneda: String,
@@ -401,31 +401,36 @@ impl ServicioMarketplace {
             actor.usuario_id,
         )
         .await?;
-        // Al pagar se emite la factura, directa y vinculada al pedido (PI-66). El pago es
-        // ficticio mientras no haya pasarela [PROVISIONAL · PI-112].
+        // El cobro queda a cuenta si el cliente tiene cobro periódico (PI-66).
+        // El pago es ficticio mientras no haya pasarela [PROVISIONAL · PI-112].
         let cobro =
             facturacion::interfaz::cobrar_pedido_con_tarjeta(&mut tx, pedido.id, actor.usuario_id)
                 .await?;
 
-        // Confirmación al comprador, en la campana y por correo con la factura en PDF (PI-65;
-        // ampliación de PI-86 y RN-20 decidida el 17 dic 2026). Va en la misma transacción: si
-        // la compra se deshace, el aviso también. [PROVISIONAL · RF-139] textos en el código.
-        let (nombre_pdf, pdf) =
-            facturacion::interfaz::pdf_factura(&mut tx, cobro.factura.id).await?;
+        // La confirmación de compra va en la misma transacción (PI-65, PI-86, RN-20).
+        // [PROVISIONAL · RF-139] textos en el código.
+        let factura_codigo = cobro.factura.as_ref().map(|f| f.codigo.as_str());
+        let adjunto = match &cobro.factura {
+            Some(f) => Some(facturacion::interfaz::pdf_factura(&mut tx, f.id).await?),
+            None => None,
+        };
         let titulo = format!("Pedido {} confirmado", pedido.codigo);
         let cuerpo = texto_confirmacion(
             &cliente.nombre,
             &pedido.codigo,
             &facturacion::dominio::formatear_importe(pedido.importes.total, &pedido.moneda),
-            &cobro.factura.codigo,
+            factura_codigo,
             &orden.codigo,
             plazo_entrega,
         );
-        let aviso = notif::interfaz::NuevoAviso::new(EVENTO_COMPRA_CONFIRMADA, &titulo)
+        let mut aviso = notif::interfaz::NuevoAviso::new(EVENTO_COMPRA_CONFIRMADA, &titulo)
             .con_cuerpo(&cuerpo)
             .sobre(crate::logistica::ENTIDAD_PEDIDO, pedido.id)
-            .por(actor.usuario_id)
-            .con_adjunto(&nombre_pdf, "application/pdf", &pdf);
+            .por(actor.usuario_id);
+        if let Some((nombre, pdf)) = &adjunto {
+            aviso = aviso.con_adjunto(nombre, "application/pdf", pdf);
+        }
+        let factura_codigo = cobro.factura.map(|f| f.codigo);
         notif::interfaz::avisar(
             &mut tx,
             &notif::interfaz::Destino::Usuario(actor.usuario_id),
@@ -454,7 +459,7 @@ impl ServicioMarketplace {
                     "direccion_entrega_id": direccion_id,
                     "direccion_nueva": datos.direccion_nueva.is_some(),
                     "unidades_reservadas": por_reservar.iter().map(|(a, c, _)| json!({ "articulo_id": a, "cantidad": c })).collect::<Vec<_>>(),
-                    "factura_codigo": cobro.factura.codigo,
+                    "factura_codigo": factura_codigo,
                 })),
         )
         .await?;
@@ -463,7 +468,7 @@ impl ServicioMarketplace {
             pedido_id: pedido.id,
             pedido_codigo: pedido.codigo,
             orden_codigo: orden.codigo,
-            factura_codigo: cobro.factura.codigo,
+            factura_codigo,
             total_cent: pedido.importes.total,
             moneda: pedido.moneda,
             plazo_entrega,
@@ -581,14 +586,18 @@ fn texto_confirmacion(
     nombre: &str,
     pedido: &str,
     total: &str,
-    factura: &str,
+    factura: Option<&str>,
     seguimiento: &str,
     plazo: NaiveDate,
 ) -> String {
+    let facturacion = match factura {
+        Some(codigo) => format!("Te adjuntamos la factura {codigo}."),
+        None => "Hemos registrado el cobro a cuenta. Emitiremos la factura al cierre del periodo."
+            .into(),
+    };
     format!(
         "{nombre}, gracias por tu compra en amaSón.\n\n\
-         Hemos recibido tu pedido {pedido} y el pago de {total}. Te adjuntamos la factura \
-         {factura}.\n\n\
+         Hemos recibido tu pedido {pedido} y el pago de {total}. {facturacion}\n\n\
          Te lo entregamos como tarde el {plazo}. Puedes seguir el envío con el código {seguimiento} \
          o con el número de pedido, en «Mis compras» o en la página de seguimiento.",
         plazo = plazo.format("%d/%m/%Y"),

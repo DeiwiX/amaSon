@@ -551,7 +551,7 @@ async fn correo_entre_trabajadores_por_http() {
         None,
     )
     .await;
-    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
     let r = pedir(
         &app,
         Method::GET,

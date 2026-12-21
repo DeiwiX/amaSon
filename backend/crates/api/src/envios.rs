@@ -565,11 +565,10 @@ impl From<SeguimientoPublico> for SeguimientoApi {
     params(ConsultaOrdenes),
     responses(
         (status = 200, description = "Página de órdenes, de la más reciente a la más antigua", body = PaginaOrdenes),
-        (status = 400, description = "Parámetros con formato no válido", body = crate::error::Problema),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 409, description = "Falta cambiar la contraseña inicial", body = crate::error::Problema),
-        (status = 422, description = "Página, tamaño o búsqueda fuera de rango", body = crate::error::Problema)
+        (status = 422, description = "Formato de consulta no válido. Página, tamaño o búsqueda fuera de rango", body = crate::error::Problema)
     )
 )]
 pub async fn listar_ordenes(

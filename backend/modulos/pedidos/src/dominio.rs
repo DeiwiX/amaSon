@@ -241,31 +241,44 @@ mod pruebas {
     }
 
     #[test]
-    fn estados_y_transiciones() {
+    fn pi12_solo_admite_las_transiciones_previstas() {
+        // T-PED-A03
+        // [PROVISIONAL · PI-12] Transiciones manuales del pedido comercial.
         use EstadoPedido::*;
         for e in EstadoPedido::TODOS {
             assert_eq!(EstadoPedido::desde_texto(e.como_texto()), Some(e));
         }
-        assert!(EnPreparacion.puede_pasar_a(Preparado));
-        assert!(Preparado.puede_pasar_a(Enviado));
-        assert!(Preparado.puede_pasar_a(EnPreparacion));
-        assert!(Enviado.puede_pasar_a(EnReparto));
-        assert!(EnReparto.puede_pasar_a(Recibido));
-        assert!(EnReparto.puede_pasar_a(Problema));
-        assert!(Problema.puede_pasar_a(EnReparto));
-        assert!(!EnPreparacion.puede_pasar_a(Recibido));
-        assert!(!EnPreparacion.puede_pasar_a(EnPreparacion));
-        assert!(!Recibido.puede_pasar_a(Problema));
-        assert!(!Cancelado.puede_pasar_a(EnPreparacion));
-        assert!(!Preparado.puede_pasar_a(Cancelado));
+        let transiciones: [(EstadoPedido, &[EstadoPedido]); 7] = [
+            (EnPreparacion, &[Preparado, Problema]),
+            (Preparado, &[EnPreparacion, Enviado, Problema]),
+            (Enviado, &[EnReparto, Problema]),
+            (EnReparto, &[Recibido, Problema]),
+            (Recibido, &[]),
+            (
+                Problema,
+                &[EnPreparacion, Preparado, Enviado, EnReparto, Recibido],
+            ),
+            (Cancelado, &[]),
+        ];
+        for (origen, permitidos) in transiciones {
+            for destino in EstadoPedido::TODOS {
+                assert_eq!(
+                    origen.puede_pasar_a(destino),
+                    permitidos.contains(&destino),
+                    "{origen:?} → {destino:?}"
+                );
+            }
+        }
         assert!(EnReparto.cancelable());
         assert!(!Recibido.cancelable());
+        assert!(!Cancelado.cancelable());
         assert!(EnPreparacion.editable());
         assert!(!Preparado.editable());
     }
 
     #[test]
-    fn importes() {
+    fn rf18_suma_los_impuestos_redondeados_de_tipos_distintos() {
+        // T-PED-A02
         // 3 × 12,50 € con IVA del 21 %: 37,50 + 7,88 (7,875 redondeado) = 45,38.
         let l = importes_linea(3, 1250, 0, 2100);
         assert_eq!(
@@ -298,8 +311,38 @@ mod pruebas {
     }
 
     #[test]
+    fn rf18_redondea_cada_linea_antes_de_sumar_el_pedido() {
+        // T-PED-A01
+        // Cada línea: 3 × 5 céntimos, con 50 % de descuento → 8 céntimos de base.
+        // Su IVA al 21 % redondea a 2 céntimos. Redondear el pedido entero da otro total.
+        let linea = importes_linea(3, 5, 5000, 2100);
+        assert_eq!(
+            sumar(&[linea, linea]),
+            ImportesLinea {
+                base: 16,
+                impuesto: 4,
+                total: 20,
+            }
+        );
+    }
+
+    #[test]
+    fn rn22_valida_la_cantidad_y_el_precio_de_catalogo() {
+        // T-PED-A04. La cantidad negativa no cabe en `u32`; Pedidos copia el precio validado
+        // por Catálogo. El rechazo de una cantidad negativa en el cuerpo se cubre en HTTP.
+        assert!(matches!(
+            cantidad(0),
+            Err(ErrorNucleo::Validacion { campo, .. }) if campo == "cantidad"
+        ));
+        assert!(cantidad(MAXIMO_CANTIDAD + 1).is_err());
+        assert!(matches!(
+            ::catalogo::dominio::precio("precio_venta", -1),
+            Err(ErrorNucleo::Validacion { campo, .. }) if campo == "precio_venta"
+        ));
+    }
+
+    #[test]
     fn cantidades_descuentos_y_codigos() {
-        assert!(cantidad(0).is_err());
         assert_eq!(cantidad(3).expect("válida"), 3);
         assert_eq!(descuento(12.5).expect("válido"), 1250);
         assert!(descuento(100.5).is_err());

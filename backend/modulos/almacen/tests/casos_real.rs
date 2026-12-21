@@ -636,7 +636,7 @@ async fn pedido(pool: &MySqlPool, actor: &Sujeto, art: u64) -> (u64, String) {
         )
         .await
         .expect("cliente");
-    ServicioPedidos::new(pool.clone())
+    ServicioPedidos::new(pool.clone(), nucleo::eventos::BusEventos::new(8), false)
         .crear_pedido(
             actor,
             &NuevoPedido {

@@ -7,6 +7,8 @@
 //!
 //! Un pedido comercial **no es** un albarán, una factura, un pago ni un envío (RF-18, RN-22):
 //! esos documentos llegan con `facturacion` y `envios` y citan al pedido.
+//! Para cancelar la entrega asociada, Pedidos usa `envios::interfaz`. La dependencia de
+//! `envios` sobre `pedidos` en Cargo se limita a las pruebas.
 //!
 //! Las migraciones son copia fiel del modelo de datos de referencia
 //! (`docs/bd/modelo/sql/11_pedidos.sql`) y siembran los permisos y las concesiones de las filas

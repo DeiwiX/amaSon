@@ -386,7 +386,7 @@ async fn sesion_contrasena_y_altas_por_http() {
         None,
     )
     .await;
-    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(r.tipo, "application/problem+json");
     assert_eq!(r.cuerpo["codigo"], "consulta_no_valida");
     let r = pedir(
@@ -549,7 +549,7 @@ async fn sesion_contrasena_y_altas_por_http() {
         None,
     )
     .await;
-    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
     let r = pedir(
         &app,
         Method::GET,

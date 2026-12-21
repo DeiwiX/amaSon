@@ -1,7 +1,8 @@
 //! Cobros y reembolsos (RF-85, RF-124; PI-59, PI-62, PI-65, PI-66, PI-104).
 //!
-//! - **Cobrar un pedido** (`facturacion.pagos_registrar`): se cobra el pedido entero y en la
-//!   misma transacción se emite su factura, que sale directa (PI-66).
+//! - **Cobrar un pedido** (`facturacion.pagos_registrar`): se cobra el pedido entero. Para cobro
+//!   acumulado o a plazos se registra a cuenta. En las demás modalidades se emite la factura
+//!   (PI-66).
 //! - **Cobrar una factura** (`facturacion.pagos_registrar`): cobros totales o parciales de una
 //!   factura emitida, por ejemplo la mensual de un cliente con pagos acumulados. No se cobra más
 //!   de lo pendiente.
@@ -101,14 +102,12 @@ pub struct Reembolso {
 /// ninguna factura.
 async fn llevar_a_factura(
     conexion: &mut sqlx::MySqlConnection,
-    cobro_id: u64,
+    factura_id: u64,
     reembolso_id: u64,
     importe: i64,
     motivo: &str,
+    cobro_a_cuenta: bool,
 ) -> Resultado<(Option<(u64, String)>, bool, Option<FacturaEmitida>)> {
-    let [factura_id] = repo::facturas_de_cobro(conexion, cobro_id).await?[..] else {
-        return Ok((None, false, None));
-    };
     let Some(original) = repo::factura_por_id(conexion, factura_id, true).await? else {
         return Ok((None, false, None));
     };
@@ -116,6 +115,9 @@ async fn llevar_a_factura(
         || TipoFactura::de_serie(&original.serie) == TipoFactura::Rectificativa
     {
         return Ok((None, false, None));
+    }
+    if cobro_a_cuenta {
+        repo::aplicar_pago(conexion, reembolso_id, factura_id, importe).await?;
     }
     let codigo = dominio::codigo_factura(&original.serie, original.numero);
     let saldo = repo::factura_con_saldo(conexion, factura_id)
@@ -258,7 +260,7 @@ pub(crate) async fn cobrar_factura_en(
 }
 
 impl ServicioFacturacion {
-    /// Cobra un pedido entero y emite su factura (`facturacion.pagos_registrar`, PI-66).
+    /// Cobra un pedido entero, a cuenta si el cliente tiene cobro periódico (PI-66).
     pub async fn cobrar_pedido(
         &self,
         actor: &Sujeto,
@@ -445,6 +447,7 @@ impl ServicioFacturacion {
             &mut tx,
             &DatosPago {
                 cliente_id: cobro.cliente_id,
+                pedido_id: None,
                 tipo: "reembolso",
                 importe_cent: importe,
                 moneda: &cobro.moneda,
@@ -471,8 +474,30 @@ impl ServicioFacturacion {
                 })),
         )
         .await?;
-        let (factura, factura_reembolsada, rectificativa) =
-            llevar_a_factura(&mut tx, pago_id, id, importe, &motivo).await?;
+        let cobro_a_cuenta = cobro.pedido_id.is_some();
+        let importe_facturado = if cobro_a_cuenta {
+            // Primero se devuelve el saldo que todavía no se ha aplicado al cierre.
+            let consumido = repo::consumido_de_cobro_a_cuenta(&mut tx, pago_id).await?;
+            let sin_aplicar_antes = (cobro.importe_cent - (consumido - importe)).max(0);
+            (importe - sin_aplicar_antes).max(0)
+        } else {
+            importe
+        };
+        let facturas = repo::facturas_de_cobro(&mut tx, pago_id).await?;
+        let (factura, factura_reembolsada, rectificativa) = match facturas.as_slice() {
+            [factura_id] if importe_facturado > 0 => {
+                llevar_a_factura(
+                    &mut tx,
+                    *factura_id,
+                    id,
+                    importe_facturado,
+                    &motivo,
+                    cobro_a_cuenta,
+                )
+                .await?
+            }
+            _ => (None, false, None),
+        };
         tx.commit().await?;
         Ok(Reembolso {
             id,

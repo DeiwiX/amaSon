@@ -344,7 +344,7 @@ async fn clientes_y_proveedores_por_http() {
         None,
     )
     .await;
-    assert_eq!(r.status, StatusCode::BAD_REQUEST);
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(r.cuerpo["codigo"], "consulta_no_valida");
 
     // --- Modificar, baja con motivo y reactivación.

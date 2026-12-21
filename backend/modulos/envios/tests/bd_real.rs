@@ -50,6 +50,7 @@ async fn migra_y_siembra_permisos_y_concesiones() {
             "docs".to_string(),
             "notif".to_string(),
             "terceros".to_string(),
+            "notif".to_string(),
             "puntos".to_string(),
             catalogo::CODIGO.to_string(),
             "almacen".to_string(),

@@ -268,8 +268,9 @@ async fn limite_de_peticiones_del_marketplace() {
     };
     let mis_compras = "/api/v1/marketplace/mis-compras";
     let compras = "/api/v1/marketplace/compras";
-    let ip = "192.0.2.10:1000";
+    let ip = "192.168.50.10:1000";
 
+    // Red local: el escaparate solo responde dentro de ella (QA-16).
     // Lecturas: dos por minuto, compartidas entre «Mis compras» y el escaparate.
     for _ in 0..2 {
         let r = pedir(Method::GET, mis_compras, ip, Vec::new())
@@ -287,7 +288,7 @@ async fn limite_de_peticiones_del_marketplace() {
         assert!(r.headers().contains_key(header::RETRY_AFTER));
     }
     // Otra IP tiene su propio cupo.
-    let r = pedir(Method::GET, mis_compras, "192.0.2.11:1000", Vec::new())
+    let r = pedir(Method::GET, mis_compras, "192.168.50.11:1000", Vec::new())
         .await
         .expect("r");
     assert_eq!(r.status(), StatusCode::UNAUTHORIZED);

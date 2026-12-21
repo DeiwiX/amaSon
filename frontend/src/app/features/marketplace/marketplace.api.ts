@@ -73,6 +73,8 @@ export interface CompraConfirmada {
   /** Fecha prevista de entrega, AAAA-MM-DD. */
   plazo_entrega?: string | null;
   orden_codigo: string;
+  /** Código de la factura inmediata, si se emite al confirmar la compra. */
+  factura_codigo: string | null;
   total: Importe;
 }
 
