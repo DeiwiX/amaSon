@@ -18,6 +18,7 @@ use std::collections::BTreeSet;
 
 use chrono::{DateTime, NaiveDate, Utc};
 use nucleo::auditoria::{self, Accion, Apunte, ResultadoAccion};
+use nucleo::orden::Orden;
 use nucleo::{ErrorNucleo, Resultado};
 use serde_json::{Value, json};
 use sqlx::MySqlConnection;
@@ -55,6 +56,7 @@ impl EstadoUsuario {
 /// Filtros y página del listado de usuarios.
 #[derive(Debug, Clone)]
 pub struct FiltroUsuarios<'a> {
+    pub orden: Option<&'a str>,
     /// Código de departamento: solo usuarios con un rol vigente en él.
     pub departamento: Option<&'a str>,
     pub estado: Option<EstadoUsuario>,
@@ -71,6 +73,7 @@ pub struct FiltroUsuarios<'a> {
 impl Default for FiltroUsuarios<'_> {
     fn default() -> Self {
         Self {
+            orden: None,
             departamento: None,
             estado: None,
             rol: None,
@@ -258,6 +261,7 @@ impl ServicioIdent {
         actor: &Sujeto,
         filtro: &FiltroUsuarios<'_>,
     ) -> Resultado<PaginaUsuarios> {
+        let orden = Orden::analizar(filtro.orden, repo::ORDEN_USUARIOS)?;
         validar_paginacion(filtro.pagina, filtro.tam)?;
         let buscar = filtro.buscar.map(str::trim).filter(|t| !t.is_empty());
         if buscar.is_some_and(|t| t.chars().count() > 100) {
@@ -293,6 +297,7 @@ impl ServicioIdent {
         let (filas, total) = repo::listar_usuarios(
             &mut conexion,
             &FiltroListado {
+                orden,
                 departamentos: departamentos.as_deref(),
                 estado: filtro.estado.map(EstadoUsuario::como_texto),
                 rol: filtro.rol.map(str::trim).filter(|r| !r.is_empty()),

@@ -8,7 +8,27 @@
 
 use chrono::{DateTime, Utc};
 use nucleo::{ErrorNucleo, Resultado};
+use nucleo::orden::{CampoOrden, Orden};
 use sqlx::{MySqlConnection, QueryBuilder};
+
+pub(crate) const ORDEN_MENSAJES: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "momento",
+        columna: "momento",
+    },
+    CampoOrden {
+        nombre: "asunto",
+        columna: "asunto",
+    },
+    CampoOrden {
+        nombre: "leido",
+        columna: "leido",
+    },
+    CampoOrden {
+        nombre: "destacado",
+        columna: "destacado",
+    },
+];
 
 // ---------------------------------------------------------------------------------------------
 // Buzones
@@ -400,6 +420,7 @@ pub async fn mensaje_de_buzon(
 /// Filtros y página de una carpeta.
 #[derive(Debug, Clone)]
 pub struct FiltroMensajes<'a> {
+    pub orden: Orden,
     pub buzon_id: u64,
     pub carpeta: &'a str,
     pub solo_no_leidos: bool,
@@ -454,7 +475,9 @@ pub async fn listar_mensajes(
     let mut consulta = QueryBuilder::new(SELECT_RESUMEN);
     condiciones_mensajes(&mut consulta, filtro);
     consulta
-        .push(" ORDER BY momento DESC, id DESC LIMIT ")
+        .push(" ORDER BY ")
+        .push(filtro.orden.sql("momento DESC, id DESC"))
+        .push(" LIMIT ")
         .push_bind(filtro.limite)
         .push(" OFFSET ")
         .push_bind(filtro.desplazamiento);

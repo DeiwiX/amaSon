@@ -169,6 +169,10 @@ pub struct ConsultaAlmacenes {
     pub tam: Option<u32>,
     /// `alta` o `baja`. Sin él, todos.
     pub estado: Option<EstadoFichaApi>,
+    /// Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).
+    /// Admite: `codigo`, `nombre`, `estado`.
+    /// Sin él, por código.
+    pub orden: Option<String>,
 }
 
 /// Datos para dar de alta un almacén.
@@ -316,6 +320,10 @@ pub struct ConsultaExistencias {
     pub buscar: Option<String>,
     /// Solo las que están ahora bajo su umbral (stock bajo, RF-117), con o sin alerta abierta.
     pub con_alerta: Option<bool>,
+    /// Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).
+    /// Admite: `cantidad`, `cantidad_reservada`.
+    /// Sin él, por identificador de artículo y de almacén.
+    pub orden: Option<String>,
 }
 
 /// Existencias de un artículo en un almacén.
@@ -384,6 +392,10 @@ pub struct ConsultaMovimientos {
     /// AAAA-MM-DD, incluido (UTC).
     #[param(value_type = Option<String>)]
     pub hasta: Option<NaiveDate>,
+    /// Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).
+    /// Admite: `momento`, `tipo`, `cantidad`.
+    /// Sin él, del movimiento más reciente al más antiguo.
+    pub orden: Option<String>,
 }
 
 /// Movimiento de almacén.
@@ -500,6 +512,10 @@ pub struct ConsultaAlertas {
     pub estado: Option<EstadoAlertaApi>,
     pub almacen_id: Option<u64>,
     pub articulo_id: Option<u64>,
+    /// Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).
+    /// Admite: `momento`, `estado`, `cantidad`.
+    /// Sin él, de la alerta más reciente a la más antigua.
+    pub orden: Option<String>,
 }
 
 /// Alerta de existencias bajas.
@@ -583,7 +599,7 @@ pub struct UmbralFijado {
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 409, description = "Falta cambiar la contraseña inicial", body = crate::error::Problema),
-        (status = 422, description = "Página o tamaño fuera de rango", body = crate::error::Problema)
+        (status = 422, description = "Página o tamaño fuera de rango u orden no válido", body = crate::error::Problema)
     )
 )]
 pub async fn listar_almacenes(
@@ -598,6 +614,7 @@ pub async fn listar_almacenes(
             consulta.estado.map(estado_ficha),
             consulta.pagina.unwrap_or(1),
             consulta.tam.unwrap_or(50),
+            consulta.orden.as_deref(),
         )
         .await?;
     Ok(Json(PaginaAlmacenes {
@@ -903,7 +920,7 @@ pub async fn eliminar_ubicacion(
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 409, description = "Falta cambiar la contraseña inicial", body = crate::error::Problema),
-        (status = 422, description = "Página, tamaño o búsqueda fuera de rango", body = crate::error::Problema)
+        (status = 422, description = "Página, tamaño o búsqueda fuera de rango u orden no válido", body = crate::error::Problema)
     )
 )]
 pub async fn listar_existencias(
@@ -920,6 +937,7 @@ pub async fn listar_existencias(
                 articulo_id: consulta.articulo_id,
                 buscar: consulta.buscar.as_deref(),
                 con_alerta: consulta.con_alerta.unwrap_or(false),
+                orden: consulta.orden.as_deref(),
                 pagina: consulta.pagina.unwrap_or(1),
                 tam: consulta.tam.unwrap_or(50),
             },
@@ -946,7 +964,7 @@ pub async fn listar_existencias(
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 409, description = "Falta cambiar la contraseña inicial", body = crate::error::Problema),
-        (status = 422, description = "Página, tamaño o fechas fuera de rango", body = crate::error::Problema)
+        (status = 422, description = "Página, tamaño o fechas fuera de rango u orden no válido", body = crate::error::Problema)
     )
 )]
 pub async fn listar_movimientos(
@@ -964,6 +982,7 @@ pub async fn listar_movimientos(
                 tipo: consulta.tipo.map(Into::into),
                 desde: consulta.desde,
                 hasta: consulta.hasta,
+                orden: consulta.orden,
                 pagina: consulta.pagina.unwrap_or(1),
                 tam: consulta.tam.unwrap_or(50),
             },
@@ -1041,12 +1060,12 @@ pub async fn registrar_movimiento(
     security(("sesion_cookie" = []), ("token_bearer" = [])),
     params(ConsultaAlertas),
     responses(
-        (status = 200, description = "Página de alertas, de la más reciente a la más antigua", body = PaginaAlertas),
+        (status = 200, description = "Página de alertas, por defecto de la más reciente a la más antigua", body = PaginaAlertas),
         (status = 400, description = "Parámetros con formato no válido", body = crate::error::Problema),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 409, description = "Falta cambiar la contraseña inicial", body = crate::error::Problema),
-        (status = 422, description = "Página o tamaño fuera de rango", body = crate::error::Problema)
+        (status = 422, description = "Página o tamaño fuera de rango u orden no válido", body = crate::error::Problema)
     )
 )]
 pub async fn listar_alertas(
@@ -1062,6 +1081,7 @@ pub async fn listar_alertas(
                 estado: consulta.estado.map(Into::into),
                 almacen_id: consulta.almacen_id,
                 articulo_id: consulta.articulo_id,
+                orden: consulta.orden,
                 pagina: consulta.pagina.unwrap_or(1),
                 tam: consulta.tam.unwrap_or(50),
             },

@@ -10,6 +10,7 @@
 
 use ident::interfaz as ident_if;
 use nucleo::Resultado;
+use nucleo::orden::Orden;
 use nucleo::auditoria::{self, Accion, Apunte};
 use serde_json::json;
 use sqlx::MySqlConnection;
@@ -129,6 +130,11 @@ pub async fn crear_pedido_marketplace(
     })
 }
 
+/// Valida el orden antes de abrir la consulta paginada.
+pub fn orden_compras(texto: Option<&str>) -> Resultado<Orden> {
+    Orden::analizar(texto, repo::ORDEN_MIS_COMPRAS)
+}
+
 /// Página de pedidos de un cliente, del más reciente al más antiguo, y el total que cumple el
 /// filtro. Con `canal`, solo los de ese canal (el Marketplace pide los suyos).
 pub async fn pedidos_de_cliente(
@@ -137,11 +143,13 @@ pub async fn pedidos_de_cliente(
     canal: Option<Canal>,
     limite: u32,
     desplazamiento: u64,
+    orden: Orden,
 ) -> Resultado<(Vec<ResumenPedido>, u64)> {
     let clientes = [cliente_id];
     let (filas, total) = repo::listar_pedidos(
         conexion,
         &FiltroPedidos {
+            orden,
             canal: canal.map(Canal::como_texto),
             clientes: Some(&clientes),
             limite,

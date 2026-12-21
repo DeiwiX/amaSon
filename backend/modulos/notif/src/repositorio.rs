@@ -8,9 +8,29 @@
 
 use chrono::{DateTime, Utc};
 use nucleo::Resultado;
+use nucleo::orden::{CampoOrden, Orden};
 use sqlx::{MySqlConnection, QueryBuilder};
 
 use crate::dominio::{AdjuntoValido, AvisoValido, Canal};
+
+pub(crate) const ORDEN_AVISOS: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "creado_en",
+        columna: "creado_en",
+    },
+    CampoOrden {
+        nombre: "prioridad",
+        columna: "prioridad",
+    },
+    CampoOrden {
+        nombre: "titulo",
+        columna: "titulo",
+    },
+    CampoOrden {
+        nombre: "leido_en",
+        columna: "leido_en",
+    },
+];
 
 /// Columnas de un aviso, en el orden de [`FilaAviso`].
 const COLUMNAS: &str = "id, usuario_id, destino_externo, CAST(canal AS CHAR) AS canal, evento, \
@@ -196,6 +216,7 @@ pub async fn estado_correo(
 /// Filtros de los avisos de un usuario.
 #[derive(Debug, Clone, Default)]
 pub struct FiltroAvisos<'a> {
+    pub orden: Orden,
     pub solo_no_leidos: bool,
     pub solo_sin_confirmar: bool,
     pub prioridad: Option<&'a str>,
@@ -242,7 +263,10 @@ pub async fn avisos_de_usuario(
 
     let mut consulta = QueryBuilder::new(format!("SELECT {COLUMNAS} FROM notif_notificacion"));
     filtrar(&mut consulta, usuario_id, filtro);
-    consulta.push(" ORDER BY creado_en DESC, id DESC LIMIT ");
+    consulta
+        .push(" ORDER BY ")
+        .push(filtro.orden.sql("creado_en DESC, id DESC"))
+        .push(" LIMIT ");
     consulta.push_bind(tam);
     consulta.push(" OFFSET ");
     consulta.push_bind(u64::from(pagina - 1) * u64::from(tam));

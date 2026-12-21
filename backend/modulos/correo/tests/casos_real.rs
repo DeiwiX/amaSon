@@ -176,6 +176,7 @@ async fn entrada(e: &Entorno, actor: &Sujeto, asunto: &str) -> Vec<correo::mensa
         .listar_carpeta(
             actor,
             &FiltroCarpeta {
+                orden: None,
                 buzon: None,
                 carpeta: Carpeta::Entrada,
                 solo_no_leidos: false,

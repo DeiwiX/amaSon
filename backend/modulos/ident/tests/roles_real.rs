@@ -169,6 +169,7 @@ async fn roles_catalogos_y_concesiones() {
                 pagina: 1,
                 tam: 200,
             },
+            None,
         )
         .await
         .expect("roles");
@@ -180,27 +181,27 @@ async fn roles_catalogos_y_concesiones() {
         .expect("rol de sistema");
     assert!(superadmin.es_sistema);
     assert_eq!(superadmin.estado, "alta");
-    assert!(servicio.listar_roles(&jefe, None, pag).await.is_ok());
+    assert!(servicio.listar_roles(&jefe, None, pag, None).await.is_ok());
     assert!(prohibido(
-        &servicio.listar_roles(&vendedor, None, pag).await
+        &servicio.listar_roles(&vendedor, None, pag, None).await
     ));
     assert!(prohibido(
-        &servicio.listar_departamentos(&vendedor, pag).await
+        &servicio.listar_departamentos(&vendedor, pag, None).await
     ));
     assert!(prohibido(
-        &servicio.listar_permisos(&vendedor, None, pag).await
+        &servicio.listar_permisos(&vendedor, None, pag, None).await
     ));
     assert!(prohibido(
-        &servicio.listar_concesiones(&vendedor, "ADMIN", pag).await
+        &servicio.listar_concesiones(&vendedor, "ADMIN", pag, None).await
     ));
     let departamentos = servicio
-        .listar_departamentos(&jefe, pag)
+        .listar_departamentos(&jefe, pag, None)
         .await
         .expect("departamentos");
     assert_eq!(departamentos.total, 6);
     assert_eq!(departamentos.datos[0].codigo, "ADM");
     let permisos = servicio
-        .listar_permisos(&admin, Some("ident"), Paginacion { pagina: 2, tam: 5 })
+        .listar_permisos(&admin, Some("ident"), Paginacion { pagina: 2, tam: 5 }, None)
         .await
         .expect("permisos");
     assert_eq!((permisos.total, permisos.datos.len()), (13, 5));
@@ -213,6 +214,7 @@ async fn roles_catalogos_y_concesiones() {
                 pagina: 1,
                 tam: 200,
             },
+            None,
         )
         .await
         .expect("concesiones");
@@ -225,12 +227,12 @@ async fn roles_catalogos_y_concesiones() {
     );
     assert!(no_encontrado(
         &servicio
-            .listar_concesiones(&admin, "PRUEBA_NO_EXISTE", pag)
+            .listar_concesiones(&admin, "PRUEBA_NO_EXISTE", pag, None)
             .await
     ));
     assert!(no_valido(
         &servicio
-            .listar_roles(&admin, None, Paginacion { pagina: 0, tam: 10 })
+            .listar_roles(&admin, None, Paginacion { pagina: 0, tam: 10 }, None)
             .await,
         "pagina"
     ));
@@ -290,6 +292,7 @@ async fn roles_catalogos_y_concesiones() {
                 pagina: 1,
                 tam: 200,
             },
+            None,
         )
         .await
         .expect("roles")
@@ -402,7 +405,7 @@ async fn roles_catalogos_y_concesiones() {
         .await
         .expect("concesión por departamento");
     let del_rol = servicio
-        .listar_concesiones(&jefe, ROL, pag)
+        .listar_concesiones(&jefe, ROL, pag, None)
         .await
         .expect("concesiones del rol");
     assert_eq!(del_rol.total, 3);
@@ -489,7 +492,7 @@ async fn roles_catalogos_y_concesiones() {
         .expect("baja del rol");
     assert!(conflicto(&servicio.dar_de_baja_rol(&admin, ROL).await));
     let de_baja = servicio
-        .listar_roles(&admin, Some(EstadoAlta::Baja), pag)
+        .listar_roles(&admin, Some(EstadoAlta::Baja), pag, None)
         .await
         .expect("roles de baja");
     assert!(de_baja.datos.iter().any(|r| r.codigo == ROL));
@@ -519,7 +522,7 @@ async fn roles_catalogos_y_concesiones() {
     assert!(conflicto(&servicio.reactivar_rol(&admin, ROL).await));
     // Conserva la concesión que le quedaba.
     let del_rol = servicio
-        .listar_concesiones(&admin, ROL, pag)
+        .listar_concesiones(&admin, ROL, pag, None)
         .await
         .expect("concesiones del rol");
     assert_eq!(del_rol.total, 1);

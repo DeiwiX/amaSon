@@ -9,7 +9,35 @@
 
 use chrono::{DateTime, Utc};
 use nucleo::Resultado;
+use nucleo::orden::{CampoOrden, Orden};
 use sqlx::{MySqlConnection, QueryBuilder};
+
+pub(crate) const ORDEN_DOCUMENTOS: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "nombre",
+        columna: "d.nombre",
+    },
+    CampoOrden {
+        nombre: "creado_en",
+        columna: "d.creado_en",
+    },
+    CampoOrden {
+        nombre: "actualizado_en",
+        columna: "d.actualizado_en",
+    },
+    CampoOrden {
+        nombre: "tamano_bytes",
+        columna: "v.tamano_bytes",
+    },
+    CampoOrden {
+        nombre: "tipo_mime",
+        columna: "d.tipo_mime",
+    },
+    CampoOrden {
+        nombre: "estado",
+        columna: "estado",
+    },
+];
 
 // ---------------------------------------------------------------------------------------------
 // Carpetas
@@ -293,6 +321,7 @@ pub async fn documento_por_id(
 /// Filtro del listado y la búsqueda de documentos (RF-103).
 #[derive(Debug, Clone, Default)]
 pub struct FiltroDocumentos<'a> {
+    pub orden: Orden,
     /// Solo los de esta carpeta (sin contar subcarpetas).
     pub carpeta: Option<u64>,
     /// `activo` o `papelera`.
@@ -411,7 +440,9 @@ pub async fn listar_documentos(
     let mut consulta = QueryBuilder::new(SELECT_DOCUMENTO);
     filtrar_documentos(&mut consulta, filtro);
     consulta
-        .push(" ORDER BY d.nombre, d.id LIMIT ")
+        .push(" ORDER BY ")
+        .push(filtro.orden.sql("d.nombre, d.id"))
+        .push(" LIMIT ")
         .push_bind(filtro.limite)
         .push(" OFFSET ")
         .push_bind(filtro.desplazamiento);

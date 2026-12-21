@@ -22,6 +22,7 @@ use chrono::{Datelike, Days, NaiveDate, Utc, Weekday};
 use ident::interfaz;
 use ident::permisos::Sujeto;
 use nucleo::auditoria::{self, Accion, Apunte};
+use nucleo::orden;
 use nucleo::{ErrorNucleo, Resultado};
 use serde_json::json;
 use sqlx::MySqlConnection;
@@ -617,7 +618,9 @@ impl ServicioEnvios {
         actor: &Sujeto,
         pagina: u32,
         tam: u32,
+        orden: Option<&str>,
     ) -> Resultado<Pagina<EnvioDirecto>> {
+        let orden = orden::Orden::analizar(orden, repo::ORDEN_DIRECTOS)?;
         validar_paginacion(pagina, tam)?;
         let mut conexion = self.pool.acquire().await?;
         let matriz = interfaz::matriz_vigente(&mut conexion).await?;
@@ -637,6 +640,7 @@ impl ServicioEnvios {
             cliente.id,
             tam,
             u64::from(pagina - 1) * u64::from(tam),
+            &orden,
         )
         .await?;
         let mut datos = Vec::with_capacity(filas.len());

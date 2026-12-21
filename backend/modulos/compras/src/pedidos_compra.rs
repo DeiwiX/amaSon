@@ -22,6 +22,7 @@ use chrono::NaiveDate;
 use ident::interfaz;
 use ident::permisos::Sujeto;
 use nucleo::auditoria::{self, Accion, Apunte};
+use nucleo::orden::Orden;
 use nucleo::importe::Importe;
 use nucleo::{ErrorNucleo, Resultado};
 use serde_json::{Value, json};
@@ -75,6 +76,7 @@ pub struct CambiosPedidoCompra<'a> {
 /// Filtros combinables y página del listado de pedidos de compra (RF-114).
 #[derive(Debug, Clone)]
 pub struct FiltroListado<'a> {
+    pub orden: Option<&'a str>,
     pub estado: Option<EstadoCompra>,
     pub proveedor_id: Option<u64>,
     pub almacen_destino_id: Option<u64>,
@@ -96,6 +98,7 @@ pub struct FiltroListado<'a> {
 impl Default for FiltroListado<'_> {
     fn default() -> Self {
         Self {
+            orden: None,
             estado: None,
             proveedor_id: None,
             almacen_destino_id: None,
@@ -482,6 +485,7 @@ impl ServicioCompras {
         actor: &Sujeto,
         filtro: &FiltroListado<'_>,
     ) -> Resultado<Pagina<ResumenPedidoCompra>> {
+        let orden = Orden::analizar(filtro.orden, repo::ORDEN_PEDIDOS)?;
         validar_paginacion(filtro.pagina, filtro.tam)?;
         let buscar = texto_de_busqueda(filtro.buscar)?;
         let articulo = texto_de_busqueda(filtro.articulo)
@@ -513,6 +517,7 @@ impl ServicioCompras {
         let (filas, total) = repo::listar_pedidos(
             &mut conexion,
             &repo::FiltroPedidos {
+                orden,
                 estado: filtro.estado.map(EstadoCompra::como_texto),
                 proveedor_id: filtro.proveedor_id,
                 almacen_destino_id: filtro.almacen_destino_id,

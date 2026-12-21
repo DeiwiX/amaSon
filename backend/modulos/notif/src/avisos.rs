@@ -13,6 +13,7 @@
 use ident::interfaz;
 use ident::permisos::Sujeto;
 use nucleo::auditoria::{self, Accion, Apunte};
+use nucleo::orden::Orden;
 use nucleo::{ErrorNucleo, Resultado};
 use serde_json::json;
 
@@ -27,6 +28,7 @@ use crate::servicio::{
 /// Filtros y página de los avisos propios.
 #[derive(Debug, Clone)]
 pub struct FiltroMisAvisos<'a> {
+    pub orden: Option<&'a str>,
     pub solo_no_leidos: bool,
     /// Solo los que esperan confirmación.
     pub solo_sin_confirmar: bool,
@@ -42,6 +44,7 @@ pub struct FiltroMisAvisos<'a> {
 impl Default for FiltroMisAvisos<'_> {
     fn default() -> Self {
         Self {
+            orden: None,
             solo_no_leidos: false,
             solo_sin_confirmar: false,
             prioridad: None,
@@ -71,6 +74,7 @@ impl ServicioNotif {
         actor: &Sujeto,
         filtro: &FiltroMisAvisos<'_>,
     ) -> Resultado<Pagina<Aviso>> {
+        let orden = Orden::analizar(filtro.orden, repo::ORDEN_AVISOS)?;
         validar_paginacion(filtro.pagina, filtro.tam)?;
         let evento = match filtro.evento.map(str::trim) {
             None | Some("") => None,
@@ -91,6 +95,7 @@ impl ServicioNotif {
             &mut conexion,
             actor.usuario_id,
             &FiltroAvisos {
+                orden,
                 solo_no_leidos: filtro.solo_no_leidos,
                 solo_sin_confirmar: filtro.solo_sin_confirmar,
                 prioridad: filtro.prioridad.map(Prioridad::como_texto),

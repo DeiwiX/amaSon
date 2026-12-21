@@ -18,6 +18,7 @@ use chrono::NaiveDate;
 use ident::interfaz;
 use ident::permisos::Sujeto;
 use nucleo::auditoria::{self, Accion, Apunte};
+use nucleo::orden::Orden;
 use nucleo::{ErrorNucleo, Resultado};
 use serde_json::{Value, json};
 use terceros::clientes::DatosDireccion;
@@ -92,6 +93,7 @@ impl CambiosEmpleado<'_> {
 /// Filtros y página del listado de fichas.
 #[derive(Debug, Clone)]
 pub struct FiltroListado<'a> {
+    pub orden: Option<&'a str>,
     /// Código del departamento.
     pub departamento: Option<&'a str>,
     pub estado: Option<EstadoEmpleado>,
@@ -107,6 +109,7 @@ pub struct FiltroListado<'a> {
 impl Default for FiltroListado<'_> {
     fn default() -> Self {
         Self {
+            orden: None,
             departamento: None,
             estado: None,
             es_repartidor: None,
@@ -338,6 +341,7 @@ impl ServicioRrhh {
         actor: &Sujeto,
         filtro: &FiltroListado<'_>,
     ) -> Resultado<Pagina<ResumenEmpleado>> {
+        let orden = Orden::analizar(filtro.orden, repo::ORDEN_EMPLEADOS)?;
         validar_paginacion(filtro.pagina, filtro.tam)?;
         let buscar = filtro.buscar.map(str::trim).filter(|t| !t.is_empty());
         if buscar.is_some_and(|t| t.chars().count() > 100) {
@@ -369,6 +373,7 @@ impl ServicioRrhh {
         let (filas, total) = repo::listar_empleados(
             &mut conexion,
             &FiltroEmpleados {
+                orden,
                 departamentos: ids.as_deref(),
                 estado: filtro.estado.map(EstadoEmpleado::como_texto),
                 es_repartidor: filtro.es_repartidor,

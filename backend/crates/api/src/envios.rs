@@ -225,6 +225,10 @@ pub struct ConsultaOrdenes {
     /// Texto contenido en el código de la orden, el número de pedido, el destinatario, la
     /// localidad o el código postal.
     pub q: Option<String>,
+    /// Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).
+    /// Admite: `codigo`, `creada_en`, `actualizada_en`, `estado`, `tipo`, `plazo_entrega`.
+    /// Sin él, de la más reciente a la más antigua.
+    pub orden: Option<String>,
 }
 
 /// Dirección de entrega copiada en la orden al admitirla.
@@ -564,12 +568,12 @@ impl From<SeguimientoPublico> for SeguimientoApi {
     security(("sesion_cookie" = []), ("token_bearer" = [])),
     params(ConsultaOrdenes),
     responses(
-        (status = 200, description = "Página de órdenes, de la más reciente a la más antigua", body = PaginaOrdenes),
+        (status = 200, description = "Página de órdenes, por defecto de la más reciente a la más antigua", body = PaginaOrdenes),
         (status = 400, description = "Parámetros con formato no válido", body = crate::error::Problema),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 409, description = "Falta cambiar la contraseña inicial", body = crate::error::Problema),
-        (status = 422, description = "Página, tamaño o búsqueda fuera de rango", body = crate::error::Problema)
+        (status = 422, description = "Página, tamaño o búsqueda fuera de rango u orden no válido", body = crate::error::Problema)
     )
 )]
 pub async fn listar_ordenes(
@@ -585,6 +589,7 @@ pub async fn listar_ordenes(
                 tipo: consulta.tipo.map(Into::into),
                 estado: consulta.estado.map(Into::into),
                 q: consulta.q.as_deref(),
+                orden: consulta.orden.as_deref(),
                 pagina: consulta.pagina.unwrap_or(1),
                 tam: consulta.tam.unwrap_or(50),
             },

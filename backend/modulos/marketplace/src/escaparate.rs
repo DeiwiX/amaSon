@@ -41,6 +41,7 @@ pub struct ArticuloEscaparate {
 /// Filtro y página del escaparate.
 #[derive(Debug, Clone)]
 pub struct FiltroEscaparate<'a> {
+    pub orden: Option<&'a str>,
     /// Texto contenido en el nombre, el código, el EAN o el fabricante.
     pub q: Option<&'a str>,
     /// Página, empezando en 1.
@@ -52,6 +53,7 @@ pub struct FiltroEscaparate<'a> {
 impl Default for FiltroEscaparate<'_> {
     fn default() -> Self {
         Self {
+            orden: None,
             q: None,
             pagina: 1,
             tam: dominio::TAM_ESCAPARATE,
@@ -108,6 +110,7 @@ impl ServicioMarketplace {
         &self,
         filtro: &FiltroEscaparate<'_>,
     ) -> Resultado<Pagina<ArticuloEscaparate>> {
+        let orden = ::catalogo::interfaz::orden_escaparate(filtro.orden)?;
         validar_paginacion(filtro.pagina, filtro.tam, TAM_MAXIMO)?;
         let q = texto_de_busqueda(filtro.q)?;
         let mut conexion = self.pool.acquire().await?;
@@ -116,6 +119,7 @@ impl ServicioMarketplace {
             q,
             filtro.tam,
             desplazamiento(filtro.pagina, filtro.tam),
+            orden,
         )
         .await?;
         let mut datos = Vec::with_capacity(articulos.len());

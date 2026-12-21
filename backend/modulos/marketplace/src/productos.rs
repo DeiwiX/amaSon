@@ -26,6 +26,7 @@
 use ident::interfaz;
 use ident::permisos::Sujeto;
 use nucleo::auditoria::{self, Accion, Apunte};
+use nucleo::orden::Orden;
 use nucleo::{ErrorNucleo, Resultado};
 use serde_json::json;
 use sqlx::MySqlConnection;
@@ -154,6 +155,7 @@ pub struct Producto {
 /// Filtro de los listados.
 #[derive(Debug, Clone)]
 pub struct FiltroProductos {
+    pub orden: Option<String>,
     pub estado: Option<EstadoProducto>,
     /// Página, empezando en 1.
     pub pagina: u32,
@@ -164,6 +166,7 @@ pub struct FiltroProductos {
 impl Default for FiltroProductos {
     fn default() -> Self {
         Self {
+            orden: None,
             estado: None,
             pagina: 1,
             tam: 50,
@@ -563,6 +566,7 @@ impl ServicioMarketplace {
         actor: &Sujeto,
         filtro: &FiltroProductos,
     ) -> Resultado<Pagina<Producto>> {
+        let orden = Orden::analizar(filtro.orden.as_deref(), repo::ORDEN_PRODUCTOS)?;
         validar_paginacion(filtro.pagina, filtro.tam, TAM_MAXIMO_PRODUCTOS)?;
         let mut conexion = self.pool.acquire().await?;
         let matriz = interfaz::matriz_vigente(&mut conexion).await?;
@@ -579,7 +583,7 @@ impl ServicioMarketplace {
                 total: 0,
             });
         };
-        self.pagina(&mut conexion, Some(cliente.id), filtro).await
+        self.pagina(&mut conexion, Some(cliente.id), filtro, &orden).await
     }
 
     async fn pagina(
@@ -587,6 +591,7 @@ impl ServicioMarketplace {
         conexion: &mut MySqlConnection,
         cliente_id: Option<u64>,
         filtro: &FiltroProductos,
+        orden: &Orden,
     ) -> Resultado<Pagina<Producto>> {
         let (filas, total) = repo::listar_productos(
             conexion,
@@ -594,6 +599,7 @@ impl ServicioMarketplace {
             filtro.estado.map(EstadoProducto::como_texto),
             filtro.tam,
             desplazamiento(filtro.pagina, filtro.tam),
+            orden,
         )
         .await?;
         Ok(Pagina {
@@ -610,13 +616,14 @@ impl ServicioMarketplace {
         actor: &Sujeto,
         filtro: &FiltroProductos,
     ) -> Resultado<Pagina<Producto>> {
+        let orden = Orden::analizar(filtro.orden.as_deref(), repo::ORDEN_PRODUCTOS)?;
         validar_paginacion(filtro.pagina, filtro.tam, TAM_MAXIMO_PRODUCTOS)?;
         let mut conexion = self.pool.acquire().await?;
         let matriz = interfaz::matriz_vigente(&mut conexion).await?;
         if !matriz.puede(actor, permiso::PRODUCTOS_PUBLICAR, None) {
             return Err(prohibido(permiso::PRODUCTOS_PUBLICAR));
         }
-        self.pagina(&mut conexion, None, filtro).await
+        self.pagina(&mut conexion, None, filtro, &orden).await
     }
 
     /// Un producto: lo ve administración (`marketplace.productos_publicar`) o el cliente que lo

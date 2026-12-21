@@ -11,6 +11,7 @@ use chrono::NaiveDate;
 use ident::interfaz;
 use ident::permisos::Sujeto;
 use nucleo::auditoria::Accion;
+use nucleo::orden::Orden;
 use nucleo::{ErrorNucleo, Resultado};
 use serde_json::json;
 use terceros::clientes::DatosDireccion;
@@ -135,7 +136,9 @@ impl ServicioAlmacen {
         estado: Option<EstadoFicha>,
         pagina: u32,
         tam: u32,
+        orden: Option<&str>,
     ) -> Resultado<Pagina<ResumenAlmacen>> {
+        let orden = Orden::analizar(orden, repo::ORDEN_ALMACENES)?;
         validar_paginacion(pagina, tam)?;
         let mut conexion = self.pool.acquire().await?;
         let matriz = interfaz::matriz_vigente(&mut conexion).await?;
@@ -147,6 +150,7 @@ impl ServicioAlmacen {
             estado.map(EstadoFicha::como_texto),
             tam,
             u64::from(pagina - 1) * u64::from(tam),
+            &orden,
         )
         .await?;
         Ok(Pagina {

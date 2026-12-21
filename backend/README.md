@@ -4,6 +4,15 @@ Servidor del ERP: un monolito modular en Rust (Axum + sqlx) sobre MariaDB. Las d
 [`docs/adr/`](../docs/adr/README.md) y los requisitos en
 [`docs/requisitos/requisitos.md`](../docs/requisitos/requisitos.md).
 
+Los listados paginados admiten `orden=campo,-otro` (ADR-0010, RF-114, RNF-01). Al añadir uno,
+declara `orden: Option<String>` en la consulta OpenAPI con los campos admitidos y el orden por
+defecto. Define en el repositorio la lista blanca `ORDEN_…` con `nucleo::orden::CampoOrden` y
+valida la petición con `Orden::analizar` antes de acceder a la BD. Un valor no válido da 422 con
+`campo: orden`. Pasa el `Orden` validado a la consulta y usa `Orden::sql` con el orden habitual
+como desempate antes de `LIMIT/OFFSET`. Si el listado se pagina en memoria, aplica
+`Orden::ordenar` sobre las filas en su orden habitual antes de seleccionar la página. Los
+importes se ordenan por su columna en céntimos (ADR-0007).
+
 Estado: **fase 1 en curso**. Hay cimientos (fase 0) y el módulo `ident` (identidad y acceso) con
 sus tablas y sus casos de uso: inicio, renovación y cierre de sesión, bloqueo por intentos, alta,
 listado, modificación, baja, reactivación y eliminación definitiva de usuarios, asignación de

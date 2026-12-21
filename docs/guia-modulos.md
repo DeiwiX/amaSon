@@ -352,7 +352,12 @@ Solo si la PR incluye rutas. Las rutas son una propuesta que revisa quien lleva 
   ejecuta una acción (`POST /…/{id}/reactivar`), `PATCH` modifica, `DELETE` da de baja.
 - JSON con claves `snake_case` en español sin tildes; fechas ISO 8601 en UTC; importes como
   `{"centimos": 1349, "moneda": "EUR"}`; identificadores como texto.
-- Listados: `?pagina=1&tam=50&…filtros` → `{"datos": [...], "pagina", "tam", "total"}`.
+- Listados (RF-114, RNF-01): `?pagina=1&tam=50&orden=campo,-otro&…filtros` →
+  `{"datos": [...], "pagina", "tam", "total"}`. Declara `orden: Option<String>` en los parámetros
+  OpenAPI con los campos permitidos y el orden por defecto. En el repositorio, define la lista
+  blanca de `nucleo::orden::CampoOrden`. Valida con `Orden::analizar` antes de consultar la base
+  de datos. Pasa el orden validado a `ORDER BY` con `Orden::sql` antes de `LIMIT/OFFSET`, o usa
+  `Orden::ordenar` sobre la colección en su orden habitual antes de paginar en memoria.
 - Errores RFC 9457: 401 sin sesión, 403 sin permiso, 404 no existe, 409 conflicto, 422 dato no
   válido. Se consiguen solos devolviendo `ErrorApi` desde el `ErrorNucleo` del servicio.
 - En cada manejador con sesión: extractor `SesionActual`, `actual.exigir_contrasena_cambiada()?`

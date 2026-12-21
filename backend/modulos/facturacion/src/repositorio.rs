@@ -3,7 +3,84 @@
 
 use chrono::{DateTime, NaiveDate, Utc};
 use nucleo::Resultado;
+use nucleo::orden::{CampoOrden, Orden};
 use sqlx::{MySqlConnection, QueryBuilder};
+
+pub(crate) const ORDEN_RECLAMACIONES: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "codigo",
+        columna: "codigo",
+    },
+    CampoOrden {
+        nombre: "creada_en",
+        columna: "creado_en",
+    },
+    CampoOrden {
+        nombre: "estado",
+        columna: "estado",
+    },
+    CampoOrden {
+        nombre: "tipo",
+        columna: "tipo",
+    },
+];
+
+pub(crate) const ORDEN_PAGOS: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "momento",
+        columna: "momento",
+    },
+    CampoOrden {
+        nombre: "importe",
+        columna: "importe_cent",
+    },
+    CampoOrden {
+        nombre: "tipo",
+        columna: "tipo",
+    },
+    CampoOrden {
+        nombre: "estado",
+        columna: "estado",
+    },
+];
+
+pub(crate) const ORDEN_FACTURAS: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "numero",
+        columna: "f.numero",
+    },
+    CampoOrden {
+        nombre: "fecha_emision",
+        columna: "f.fecha_emision",
+    },
+    CampoOrden {
+        nombre: "fecha_vencimiento",
+        columna: "f.fecha_vencimiento",
+    },
+    CampoOrden {
+        nombre: "total",
+        columna: "f.total_cent",
+    },
+    CampoOrden {
+        nombre: "estado_pago",
+        columna: "estado_pago",
+    },
+];
+
+pub(crate) const ORDEN_ALBARANES: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "codigo",
+        columna: "codigo",
+    },
+    CampoOrden {
+        nombre: "fecha",
+        columna: "fecha",
+    },
+    CampoOrden {
+        nombre: "estado",
+        columna: "estado",
+    },
+];
 
 // ---------------------------------------------------------------------------------------------
 // Facturas
@@ -248,6 +325,7 @@ const SELECT_FACTURA_SALDO: &str = "SELECT f.id, f.serie, f.numero, f.cliente_id
 /// Filtro del listado de facturas.
 #[derive(Debug, Clone, Default)]
 pub struct FiltroFacturas<'a> {
+    pub orden: Orden,
     pub cliente_id: Option<u64>,
     pub pedido_id: Option<u64>,
     /// `A` ordinarias, `R` rectificativas.
@@ -299,7 +377,9 @@ pub async fn listar_facturas(
     let mut consulta = QueryBuilder::new(SELECT_FACTURA_SALDO);
     condiciones_facturas(&mut consulta, filtro);
     consulta
-        .push(" ORDER BY f.fecha_emision DESC, f.id DESC LIMIT ")
+        .push(" ORDER BY ")
+        .push(filtro.orden.sql("f.fecha_emision DESC, f.id DESC"))
+        .push(" LIMIT ")
         .push_bind(filtro.limite)
         .push(" OFFSET ")
         .push_bind(filtro.desplazamiento);
@@ -464,6 +544,7 @@ pub async fn albaran_por_id(
 /// Filtro del listado de albaranes.
 #[derive(Debug, Clone, Default)]
 pub struct FiltroAlbaranes {
+    pub orden: Orden,
     pub pedido_id: Option<u64>,
     pub factura_id: Option<u64>,
     /// `Some(true)`: solo los ya facturados; `Some(false)`: solo los pendientes.
@@ -506,7 +587,9 @@ pub async fn listar_albaranes(
     let mut consulta = QueryBuilder::new(SELECT_ALBARAN);
     condiciones_albaranes(&mut consulta, filtro);
     consulta
-        .push(" ORDER BY fecha DESC, id DESC LIMIT ")
+        .push(" ORDER BY ")
+        .push(filtro.orden.sql("fecha DESC, id DESC"))
+        .push(" LIMIT ")
         .push_bind(filtro.limite)
         .push(" OFFSET ")
         .push_bind(filtro.desplazamiento);
@@ -816,6 +899,7 @@ pub async fn pagos_de_factura(
 /// Filtro del listado de pagos.
 #[derive(Debug, Clone, Default)]
 pub struct FiltroPagos {
+    pub orden: Orden,
     pub cliente_id: Option<u64>,
     pub tipo: Option<String>,
     pub limite: u32,
@@ -843,7 +927,9 @@ pub async fn listar_pagos(
     let mut consulta = QueryBuilder::new(SELECT_PAGO);
     condiciones_pagos(&mut consulta, filtro);
     consulta
-        .push(" ORDER BY momento DESC, id DESC LIMIT ")
+        .push(" ORDER BY ")
+        .push(filtro.orden.sql("momento DESC, id DESC"))
+        .push(" LIMIT ")
         .push_bind(filtro.limite)
         .push(" OFFSET ")
         .push_bind(filtro.desplazamiento);
@@ -940,6 +1026,7 @@ pub async fn reclamacion_por_id(
 /// Filtro del listado de reclamaciones.
 #[derive(Debug, Clone, Default)]
 pub struct FiltroReclamaciones {
+    pub orden: Orden,
     pub cliente_id: Option<u64>,
     pub estado: Option<String>,
     pub limite: u32,
@@ -967,7 +1054,9 @@ pub async fn listar_reclamaciones(
     let mut consulta = QueryBuilder::new(SELECT_RECLAMACION);
     condiciones_reclamaciones(&mut consulta, filtro);
     consulta
-        .push(" ORDER BY creado_en DESC, id DESC LIMIT ")
+        .push(" ORDER BY ")
+        .push(filtro.orden.sql("creado_en DESC, id DESC"))
+        .push(" LIMIT ")
         .push_bind(filtro.limite)
         .push(" OFFSET ")
         .push_bind(filtro.desplazamiento);

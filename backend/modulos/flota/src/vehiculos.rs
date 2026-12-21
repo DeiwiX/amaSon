@@ -15,6 +15,7 @@ use std::collections::HashMap;
 use chrono::NaiveDate;
 use ident::permisos::Sujeto;
 use nucleo::auditoria::{self, Accion};
+use nucleo::orden::Orden;
 use nucleo::{ErrorNucleo, Resultado};
 use serde_json::{Value, json};
 use sqlx::MySqlConnection;
@@ -81,6 +82,7 @@ impl CambiosVehiculo<'_> {
 /// Filtros y página del listado.
 #[derive(Debug, Clone)]
 pub struct FiltroListado<'a> {
+    pub orden: Option<&'a str>,
     pub estado: Option<Estado>,
     pub situacion: Option<Situacion>,
     /// Texto contenido en la matrícula, la marca o el modelo.
@@ -92,6 +94,7 @@ pub struct FiltroListado<'a> {
 impl Default for FiltroListado<'_> {
     fn default() -> Self {
         Self {
+            orden: None,
             estado: None,
             situacion: None,
             buscar: None,
@@ -243,6 +246,7 @@ impl ServicioFlota {
         actor: &Sujeto,
         filtro: &FiltroListado<'_>,
     ) -> Resultado<Pagina<Vehiculo>> {
+        let orden = Orden::analizar(filtro.orden, repo::ORDEN_VEHICULOS)?;
         validar_paginacion(filtro.pagina, filtro.tam)?;
         let buscar = filtro.buscar.map(str::trim).filter(|t| !t.is_empty());
         if buscar.is_some_and(|t| t.chars().count() > 100) {
@@ -264,6 +268,7 @@ impl ServicioFlota {
         let (filas, total) = repo::listar_vehiculos(
             &mut conexion,
             &FiltroVehiculos {
+                orden,
                 estado: filtro.estado.map(Estado::como_texto),
                 situacion: filtro.situacion.map(Situacion::como_texto),
                 buscar,

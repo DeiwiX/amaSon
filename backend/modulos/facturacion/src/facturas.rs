@@ -18,6 +18,7 @@ use std::collections::BTreeMap;
 use chrono::{DateTime, NaiveDate, Utc};
 use ident::permisos::Sujeto;
 use nucleo::auditoria::{self, Accion};
+use nucleo::orden::Orden;
 use nucleo::{ErrorNucleo, Resultado};
 use serde_json::json;
 use sqlx::MySqlConnection;
@@ -109,6 +110,7 @@ pub struct FacturaDetalle {
 /// Filtro del listado de facturas.
 #[derive(Debug, Clone, Default)]
 pub struct FiltroListado<'a> {
+    pub orden: Option<&'a str>,
     pub cliente_id: Option<u64>,
     pub pedido_id: Option<u64>,
     /// `ordinaria` o `rectificativa`.
@@ -214,6 +216,7 @@ pub(crate) async fn pagina_de_facturas(
     filtro: &FiltroListado<'_>,
     pagina: u32,
     tam: u32,
+    orden: Orden,
 ) -> Resultado<Pagina<Factura>> {
     validar_paginacion(pagina, tam)?;
     let letra = filtro.tipo.map(tipo_a_letra).transpose()?;
@@ -221,6 +224,7 @@ pub(crate) async fn pagina_de_facturas(
     let (filas, total) = repo::listar_facturas(
         conexion,
         &FiltroFacturas {
+            orden,
             cliente_id: filtro.cliente_id,
             pedido_id: filtro.pedido_id,
             letra,
@@ -339,12 +343,13 @@ impl ServicioFacturacion {
         pagina: u32,
         tam: u32,
     ) -> Resultado<Pagina<Factura>> {
+        let orden = Orden::analizar(filtro.orden, repo::ORDEN_FACTURAS)?;
         let mut conexion = self.pool.acquire().await?;
         let ctx = Contexto::leer(&mut conexion).await?;
         if !ctx.puede(actor, permiso::FACTURAS_VER) {
             return Err(sin_permiso(permiso::FACTURAS_VER));
         }
-        pagina_de_facturas(&mut conexion, filtro, pagina, tam).await
+        pagina_de_facturas(&mut conexion, filtro, pagina, tam, orden).await
     }
 
     /// Una factura con sus líneas, albaranes, cobros y rectificativa (`facturacion.facturas_ver`).

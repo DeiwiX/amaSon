@@ -17,6 +17,7 @@ use chrono::{DateTime, NaiveDate, Utc};
 use ident::interfaz;
 use ident::permisos::Sujeto;
 use nucleo::auditoria::Accion;
+use nucleo::orden::Orden;
 use nucleo::{ErrorNucleo, Resultado};
 use serde_json::json;
 use sqlx::MySqlConnection;
@@ -58,6 +59,7 @@ pub struct Existencia {
 /// Filtros y página del listado de existencias.
 #[derive(Debug, Clone)]
 pub struct FiltroListadoExistencias<'a> {
+    pub orden: Option<&'a str>,
     pub almacen_id: Option<u64>,
     pub articulo_id: Option<u64>,
     /// Texto contenido en el nombre, el código, el EAN o el fabricante del artículo.
@@ -71,6 +73,7 @@ pub struct FiltroListadoExistencias<'a> {
 impl Default for FiltroListadoExistencias<'_> {
     fn default() -> Self {
         Self {
+            orden: None,
             almacen_id: None,
             articulo_id: None,
             buscar: None,
@@ -105,6 +108,7 @@ pub struct Movimiento {
 /// Filtros y página del listado de movimientos.
 #[derive(Debug, Clone)]
 pub struct FiltroListadoMovimientos {
+    pub orden: Option<String>,
     pub articulo_id: Option<u64>,
     pub almacen_id: Option<u64>,
     pub tipo: Option<TipoMovimiento>,
@@ -119,6 +123,7 @@ pub struct FiltroListadoMovimientos {
 impl Default for FiltroListadoMovimientos {
     fn default() -> Self {
         Self {
+            orden: None,
             articulo_id: None,
             almacen_id: None,
             tipo: None,
@@ -347,6 +352,7 @@ impl ServicioAlmacen {
         actor: &Sujeto,
         filtro: &FiltroListadoExistencias<'_>,
     ) -> Resultado<Pagina<Existencia>> {
+        let orden = Orden::analizar(filtro.orden, repo::ORDEN_EXISTENCIAS)?;
         validar_paginacion(filtro.pagina, filtro.tam)?;
         let buscar = texto_de_busqueda(filtro.buscar)?;
         let mut conexion = self.pool.acquire().await?;
@@ -377,6 +383,7 @@ impl ServicioAlmacen {
             let (todas, _) = repo::listar_existencias(
                 &mut conexion,
                 &FiltroExistencias {
+                    orden: Orden::default(),
                     almacen_id: filtro.almacen_id,
                     articulos: articulos.as_deref(),
                     limite: u32::MAX,
@@ -386,7 +393,7 @@ impl ServicioAlmacen {
             .await?;
             let citados =
                 articulos_citados(&mut conexion, todas.iter().map(|f| f.articulo_id)).await?;
-            let bajas: Vec<FilaExistencia> = todas
+            let mut bajas: Vec<FilaExistencia> = todas
                 .into_iter()
                 .filter(|f| {
                     let minimo = citados
@@ -396,6 +403,11 @@ impl ServicioAlmacen {
                     dominio::bajo_minimo(f.cantidad, dominio::umbral(minimo, general))
                 })
                 .collect();
+            orden.ordenar(&mut bajas, |campo, a, b| match campo {
+                "cantidad" => a.cantidad.cmp(&b.cantidad),
+                "cantidad_reservada" => a.cantidad_reservada.cmp(&b.cantidad_reservada),
+                _ => unreachable!("campo de orden validado"),
+            });
             let total = u64::try_from(bajas.len()).unwrap_or(u64::MAX);
             let pagina = bajas
                 .into_iter()
@@ -407,6 +419,7 @@ impl ServicioAlmacen {
             repo::listar_existencias(
                 &mut conexion,
                 &FiltroExistencias {
+                    orden,
                     almacen_id: filtro.almacen_id,
                     articulos: articulos.as_deref(),
                     limite: filtro.tam,
@@ -457,6 +470,7 @@ impl ServicioAlmacen {
         actor: &Sujeto,
         filtro: &FiltroListadoMovimientos,
     ) -> Resultado<Pagina<Movimiento>> {
+        let orden = Orden::analizar(filtro.orden.as_deref(), repo::ORDEN_MOVIMIENTOS)?;
         validar_paginacion(filtro.pagina, filtro.tam)?;
         if let (Some(d), Some(h)) = (filtro.desde, filtro.hasta)
             && d > h
@@ -479,6 +493,7 @@ impl ServicioAlmacen {
         let (filas, total) = repo::listar_movimientos(
             &mut conexion,
             &FiltroMovimientos {
+                orden,
                 articulo_id: filtro.articulo_id,
                 almacen_id: filtro.almacen_id,
                 tipo: filtro.tipo.map(TipoMovimiento::como_texto),

@@ -19,6 +19,7 @@
 use chrono::{DateTime, Utc};
 use ident::permisos::Sujeto;
 use nucleo::auditoria::{self, Accion};
+use nucleo::orden::Orden;
 use nucleo::{ErrorNucleo, Resultado};
 use serde_json::json;
 
@@ -190,6 +191,7 @@ async fn llevar_a_factura(
 /// Filtro del listado de pagos.
 #[derive(Debug, Clone, Default)]
 pub struct FiltroListado<'a> {
+    pub orden: Option<&'a str>,
     pub cliente_id: Option<u64>,
     pub tipo: Option<&'a str>,
 }
@@ -337,6 +339,7 @@ impl ServicioFacturacion {
         pagina: u32,
         tam: u32,
     ) -> Resultado<Pagina<Pago>> {
+        let orden = Orden::analizar(filtro.orden, repo::ORDEN_PAGOS)?;
         validar_paginacion(pagina, tam)?;
         let tipo = match filtro.tipo.map(str::trim) {
             None => None,
@@ -359,6 +362,7 @@ impl ServicioFacturacion {
         let (filas, total) = repo::listar_pagos(
             &mut tx,
             &FiltroPagos {
+                orden,
                 cliente_id: filtro.cliente_id,
                 tipo,
                 limite: tam,

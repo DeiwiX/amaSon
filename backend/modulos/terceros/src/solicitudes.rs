@@ -18,6 +18,7 @@ use chrono::{DateTime, Utc};
 use ident::interfaz;
 use ident::permisos::Sujeto;
 use nucleo::auditoria::{self, Accion, Apunte};
+use nucleo::orden::Orden;
 use nucleo::{ErrorNucleo, Resultado};
 use serde_json::json;
 
@@ -109,6 +110,7 @@ impl TipoSolicitud {
 /// Filtros y página de la cola.
 #[derive(Debug, Clone)]
 pub struct FiltroListado<'a> {
+    pub orden: Option<&'a str>,
     pub estado: Option<EstadoSolicitud>,
     /// Texto contenido en el nombre, el correo o el asunto.
     pub buscar: Option<&'a str>,
@@ -119,6 +121,7 @@ pub struct FiltroListado<'a> {
 impl Default for FiltroListado<'_> {
     fn default() -> Self {
         Self {
+            orden: None,
             estado: None,
             buscar: None,
             pagina: 1,
@@ -321,6 +324,7 @@ impl ServicioTerceros {
         actor: &Sujeto,
         filtro: &FiltroListado<'_>,
     ) -> Resultado<Pagina<Solicitud>> {
+        let orden = Orden::analizar(filtro.orden, repo::ORDEN_SOLICITUDES)?;
         validar_paginacion(filtro.pagina, filtro.tam)?;
         let buscar = filtro.buscar.map(str::trim).filter(|t| !t.is_empty());
         if buscar.is_some_and(|t| t.chars().count() > 100) {
@@ -337,6 +341,7 @@ impl ServicioTerceros {
         let (filas, total) = repo::listar_solicitudes(
             &mut conexion,
             &FiltroSolicitudes {
+                orden,
                 estado: filtro.estado.map(EstadoSolicitud::como_texto),
                 buscar,
                 limite: filtro.tam,

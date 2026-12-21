@@ -9,9 +9,79 @@
 
 use chrono::{DateTime, NaiveDate, Utc};
 use nucleo::Resultado;
+use nucleo::orden::{CampoOrden, Orden};
 use sqlx::{MySqlConnection, QueryBuilder};
 
 use crate::dominio::Direccion;
+
+pub(crate) const ORDEN_SOLICITUDES: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "recibida_en",
+        columna: "creado_en",
+    },
+    CampoOrden {
+        nombre: "estado",
+        columna: "estado",
+    },
+    CampoOrden {
+        nombre: "tipo",
+        columna: "tipo",
+    },
+    CampoOrden {
+        nombre: "nombre",
+        columna: "nombre",
+    },
+    CampoOrden {
+        nombre: "email",
+        columna: "email",
+    },
+];
+
+pub(crate) const ORDEN_PROVEEDORES: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "codigo",
+        columna: "codigo",
+    },
+    CampoOrden {
+        nombre: "razon_social",
+        columna: "razon_social",
+    },
+    CampoOrden {
+        nombre: "email",
+        columna: "email",
+    },
+    CampoOrden {
+        nombre: "estado",
+        columna: "estado",
+    },
+];
+
+pub(crate) const ORDEN_CLIENTES: &[CampoOrden] = &[
+    CampoOrden {
+        nombre: "codigo",
+        columna: "codigo",
+    },
+    CampoOrden {
+        nombre: "nombre",
+        columna: "nombre",
+    },
+    CampoOrden {
+        nombre: "apellidos",
+        columna: "apellidos",
+    },
+    CampoOrden {
+        nombre: "email",
+        columna: "email",
+    },
+    CampoOrden {
+        nombre: "estado",
+        columna: "estado",
+    },
+    CampoOrden {
+        nombre: "tipo",
+        columna: "tipo",
+    },
+];
 
 /// Ficha de cliente tal como está guardada, con su dirección de facturación predeterminada.
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -192,6 +262,7 @@ pub async fn cambiar_estado_cliente(
 /// Filtros del listado de clientes.
 #[derive(Debug, Clone)]
 pub struct FiltroClientes<'a> {
+    pub orden: Orden,
     pub estado: Option<&'a str>,
     pub tipo: Option<&'a str>,
     pub buscar: Option<&'a str>,
@@ -247,7 +318,9 @@ pub async fn listar_clientes(
     let mut consulta = QueryBuilder::new(SELECT_CLIENTE);
     condiciones_clientes(&mut consulta, filtro);
     consulta
-        .push(" ORDER BY nombre, apellidos, id LIMIT ")
+        .push(" ORDER BY ")
+        .push(filtro.orden.sql("nombre, apellidos, id"))
+        .push(" LIMIT ")
         .push_bind(filtro.limite)
         .push(" OFFSET ")
         .push_bind(filtro.desplazamiento);
@@ -548,6 +621,7 @@ pub async fn cambiar_estado_proveedor(
 /// Filtros del listado de proveedores.
 #[derive(Debug, Clone)]
 pub struct FiltroProveedores<'a> {
+    pub orden: Orden,
     pub estado: Option<&'a str>,
     pub buscar: Option<&'a str>,
     pub limite: u32,
@@ -602,7 +676,9 @@ pub async fn listar_proveedores(
     let mut consulta = QueryBuilder::new(SELECT_PROVEEDOR);
     condiciones_proveedores(&mut consulta, filtro);
     consulta
-        .push(" ORDER BY razon_social, id LIMIT ")
+        .push(" ORDER BY ")
+        .push(filtro.orden.sql("razon_social, id"))
+        .push(" LIMIT ")
         .push_bind(filtro.limite)
         .push(" OFFSET ")
         .push_bind(filtro.desplazamiento);
@@ -871,6 +947,7 @@ pub async fn mensajes_de_solicitud(
 /// Filtros y página del listado de solicitudes.
 #[derive(Debug, Clone)]
 pub struct FiltroSolicitudes<'a> {
+    pub orden: Orden,
     pub estado: Option<&'a str>,
     pub buscar: Option<&'a str>,
     pub limite: u32,
@@ -922,7 +999,9 @@ pub async fn listar_solicitudes(
     let mut consulta = QueryBuilder::new(SELECT_SOLICITUD);
     condiciones_solicitudes(&mut consulta, filtro);
     consulta
-        .push(" ORDER BY creado_en DESC, id DESC LIMIT ")
+        .push(" ORDER BY ")
+        .push(filtro.orden.sql("creado_en DESC, id DESC"))
+        .push(" LIMIT ")
         .push_bind(filtro.limite)
         .push(" OFFSET ")
         .push_bind(filtro.desplazamiento);

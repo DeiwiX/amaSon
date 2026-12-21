@@ -5,6 +5,7 @@
 //! que ya ha comprobado los suyos, y se ejecutan dentro de su transacción.
 
 use nucleo::Resultado;
+use nucleo::orden::Orden;
 use sqlx::MySqlConnection;
 
 use crate::repositorio::{self as repo, FilaArticulo, FiltroArticulos};
@@ -157,6 +158,11 @@ pub async fn fijar_stock_minimo(
     repo::fijar_stock_minimo(conexion, articulo_id, stock_minimo, actualizado_por).await
 }
 
+/// Valida el orden antes de abrir la consulta paginada.
+pub fn orden_escaparate(texto: Option<&str>) -> Resultado<Orden> {
+    Orden::analizar(texto, repo::ORDEN_ESCAPARATE)
+}
+
 /// Página de artículos de alta para el escaparate del Marketplace (RF-142), por nombre, y el
 /// total que cumple el filtro. `buscar` es un texto contenido en el nombre, el código, el EAN o el
 /// fabricante. Los artículos dados de baja no se muestran nunca (PI-98).
@@ -165,10 +171,12 @@ pub async fn escaparate(
     buscar: Option<&str>,
     limite: u32,
     desplazamiento: u64,
+    orden: Orden,
 ) -> Resultado<(Vec<ArticuloBreve>, u64)> {
     let (filas, total) = repo::listar_articulos(
         conexion,
         &FiltroArticulos {
+            orden,
             estado: Some(ESTADO_ALTA),
             buscar,
             limite,

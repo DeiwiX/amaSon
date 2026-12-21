@@ -371,6 +371,10 @@ pub struct ConsultaFacturas {
     pub desde: Option<String>,
     /// Emitidas hasta esta fecha (AAAA-MM-DD).
     pub hasta: Option<String>,
+    /// Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).
+    /// Admite: `numero`, `fecha_emision`, `fecha_vencimiento`, `total`, `estado_pago`.
+    /// Sin él, de la más reciente a la más antigua.
+    pub orden: Option<String>,
 }
 
 /// Albaranes que se facturan a mano.
@@ -517,6 +521,10 @@ pub struct ConsultaAlbaranes {
     pub facturado: Option<bool>,
     /// `emitido`, `entregado` o `anulado`.
     pub estado: Option<String>,
+    /// Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).
+    /// Admite: `codigo`, `fecha`, `estado`.
+    /// Sin él, por fecha, del más reciente al más antiguo.
+    pub orden: Option<String>,
 }
 
 /// Línea que sale en un albarán.
@@ -620,6 +628,10 @@ pub struct ConsultaPagos {
     pub cliente_id: Option<String>,
     /// `cobro` o `reembolso`.
     pub tipo: Option<String>,
+    /// Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).
+    /// Admite: `momento`, `importe`, `tipo`, `estado`.
+    /// Sin él, del más reciente al más antiguo.
+    pub orden: Option<String>,
 }
 
 /// Reembolso de un cobro. Sin importe, todo lo que queda por reembolsar.
@@ -734,6 +746,10 @@ pub struct ConsultaReclamaciones {
     pub tam: Option<u32>,
     pub cliente_id: Option<String>,
     pub estado: Option<String>,
+    /// Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).
+    /// Admite: `codigo`, `creada_en`, `estado`, `tipo`.
+    /// Sin él, de la más reciente a la más antigua.
+    pub orden: Option<String>,
 }
 
 /// Reclamación nueva.
@@ -759,6 +775,10 @@ pub struct PeticionEstadoReclamacion {
 pub struct ConsultaPagina {
     pub pagina: Option<u32>,
     pub tam: Option<u32>,
+    /// Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).
+    /// Admite: `numero`, `fecha_emision`, `fecha_vencimiento`, `total`, `estado_pago`.
+    /// Sin él, de la más reciente a la más antigua.
+    pub orden: Option<String>,
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -773,10 +793,10 @@ pub struct ConsultaPagina {
     security(("sesion_cookie" = []), ("token_bearer" = [])),
     params(ConsultaFacturas),
     responses(
-        (status = 200, description = "Página de facturas, de la más reciente a la más antigua", body = PaginaFacturas),
+        (status = 200, description = "Página de facturas, por defecto de la más reciente a la más antigua", body = PaginaFacturas),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
-        (status = 422, description = "Algún filtro no es válido", body = crate::error::Problema)
+        (status = 422, description = "Filtro u orden no válidos", body = crate::error::Problema)
     )
 )]
 pub async fn listar_facturas(
@@ -786,6 +806,7 @@ pub async fn listar_facturas(
 ) -> Result<Json<PaginaFacturas>, ErrorApi> {
     actual.exigir_contrasena_cambiada()?;
     let filtro = FiltroFacturas {
+        orden: c.orden.as_deref(),
         cliente_id: id_opcional("cliente_id", c.cliente_id.as_deref())?,
         pedido_id: id_opcional("pedido_id", c.pedido_id.as_deref())?,
         tipo: c.tipo.as_deref(),
@@ -1052,7 +1073,7 @@ pub async fn resumen_iva(
         (status = 200, description = "Página de albaranes", body = PaginaAlbaranes),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
-        (status = 422, description = "Algún filtro no es válido", body = crate::error::Problema)
+        (status = 422, description = "Filtro u orden no válidos", body = crate::error::Problema)
     )
 )]
 pub async fn listar_albaranes(
@@ -1062,6 +1083,7 @@ pub async fn listar_albaranes(
 ) -> Result<Json<PaginaAlbaranes>, ErrorApi> {
     actual.exigir_contrasena_cambiada()?;
     let filtro = FiltroAlbaranes {
+        orden: c.orden.as_deref(),
         pedido_id: id_opcional("pedido_id", c.pedido_id.as_deref())?,
         factura_id: id_opcional("factura_id", c.factura_id.as_deref())?,
         facturado: c.facturado,
@@ -1275,7 +1297,7 @@ pub async fn cobrar_pedido(
         (status = 200, description = "Página de pagos", body = PaginaPagos),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
-        (status = 422, description = "Algún filtro no es válido", body = crate::error::Problema)
+        (status = 422, description = "Filtro u orden no válidos", body = crate::error::Problema)
     )
 )]
 pub async fn listar_pagos(
@@ -1288,6 +1310,7 @@ pub async fn listar_pagos(
         .listar_pagos(
             &actual.sesion.sujeto,
             &FiltroPagos {
+                orden: c.orden.as_deref(),
                 cliente_id: id_opcional("cliente_id", c.cliente_id.as_deref())?,
                 tipo: c.tipo.as_deref(),
             },
@@ -1434,7 +1457,7 @@ pub async fn cambiar_condiciones(
         (status = 200, description = "Página de reclamaciones", body = PaginaReclamaciones),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
-        (status = 422, description = "Algún filtro no es válido", body = crate::error::Problema)
+        (status = 422, description = "Filtro u orden no válidos", body = crate::error::Problema)
     )
 )]
 pub async fn listar_reclamaciones(
@@ -1447,6 +1470,7 @@ pub async fn listar_reclamaciones(
         .listar_reclamaciones(
             &actual.sesion.sujeto,
             &FiltroReclamaciones {
+                orden: c.orden.as_deref(),
                 cliente_id: id_opcional("cliente_id", c.cliente_id.as_deref())?,
                 estado: c.estado.as_deref(),
             },
@@ -1547,7 +1571,8 @@ pub async fn estado_reclamacion(
     responses(
         (status = 200, description = "Página de sus facturas", body = PaginaFacturas),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
-        (status = 403, description = "Sin permiso", body = crate::error::Problema)
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 422, description = "Orden no válido", body = crate::error::Problema)
     )
 )]
 pub async fn mis_facturas(
@@ -1561,6 +1586,7 @@ pub async fn mis_facturas(
             &actual.sesion.sujeto,
             c.pagina.unwrap_or(1),
             c.tam.unwrap_or(50),
+            c.orden.as_deref(),
         )
         .await?;
     Ok(Json(p.into()))

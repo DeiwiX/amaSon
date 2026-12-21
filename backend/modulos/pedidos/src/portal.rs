@@ -11,6 +11,7 @@
 use ident::interfaz;
 use ident::permisos::Sujeto;
 use nucleo::{ErrorNucleo, Resultado};
+use nucleo::orden::Orden;
 use terceros::interfaz as terceros_if;
 
 use crate::dominio::EstadoPedido;
@@ -22,6 +23,7 @@ use crate::servicio::{Pagina, ServicioPedidos, prohibido, validar_paginacion};
 /// Filtros y página del listado de pedidos propios.
 #[derive(Debug, Clone)]
 pub struct FiltroMisPedidos {
+    pub orden: Option<String>,
     pub estado: Option<EstadoPedido>,
     /// Página, empezando en 1.
     pub pagina: u32,
@@ -32,6 +34,7 @@ pub struct FiltroMisPedidos {
 impl Default for FiltroMisPedidos {
     fn default() -> Self {
         Self {
+            orden: None,
             estado: None,
             pagina: 1,
             tam: 50,
@@ -47,6 +50,7 @@ impl ServicioPedidos {
         actor: &Sujeto,
         filtro: &FiltroMisPedidos,
     ) -> Resultado<Pagina<ResumenPedido>> {
+        let orden = Orden::analizar(filtro.orden.as_deref(), repo::ORDEN_PEDIDOS)?;
         validar_paginacion(filtro.pagina, filtro.tam)?;
         let mut conexion = self.pool.acquire().await?;
         let matriz = interfaz::matriz_vigente(&mut conexion).await?;
@@ -67,6 +71,7 @@ impl ServicioPedidos {
         let (filas, total) = repo::listar_pedidos(
             &mut conexion,
             &FiltroPedidos {
+                orden,
                 estado: filtro.estado.map(EstadoPedido::como_texto),
                 clientes: Some(&clientes),
                 limite: filtro.tam,

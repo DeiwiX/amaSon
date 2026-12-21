@@ -167,6 +167,10 @@ pub struct ConsultaPuntos {
     pub activo: Option<bool>,
     /// Texto contenido en el código, el nombre, el correo o el documento fiscal.
     pub buscar: Option<String>,
+    /// Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).
+    /// Admite: `codigo`, `nombre_comercio`, `estado`, `capacidad_maxima`.
+    /// Sin él, por nombre del comercio.
+    pub orden: Option<String>,
 }
 
 /// Filtros y página de los puntos disponibles.
@@ -181,6 +185,10 @@ pub struct ConsultaDisponibles {
     pub pagina: Option<u32>,
     /// Elementos por página, entre 1 y 200. Por defecto, 50.
     pub tam: Option<u32>,
+    /// Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).
+    /// Admite: `nombre_comercio`, `codigo`.
+    /// Sin él, por nombre del comercio.
+    pub orden: Option<String>,
 }
 
 /// Datos para aceptar la solicitud de un comercio y darlo de alta como punto de recogida.
@@ -405,12 +413,12 @@ pub struct PaginaPuntosDisponibles {
     security(("sesion_cookie" = []), ("token_bearer" = [])),
     params(ConsultaPuntos),
     responses(
-        (status = 200, description = "Página de puntos, ordenados por nombre", body = PaginaPuntos),
+        (status = 200, description = "Página de puntos, por defecto ordenados por nombre", body = PaginaPuntos),
         (status = 400, description = "Parámetros con formato no válido", body = crate::error::Problema),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
         (status = 409, description = "Falta cambiar la contraseña inicial", body = crate::error::Problema),
-        (status = 422, description = "Página, tamaño o búsqueda fuera de rango", body = crate::error::Problema)
+        (status = 422, description = "Página, tamaño o búsqueda fuera de rango u orden no válido", body = crate::error::Problema)
     )
 )]
 pub async fn listar_puntos(
@@ -426,6 +434,7 @@ pub async fn listar_puntos(
                 estado: consulta.estado.map(Into::into),
                 activo: consulta.activo,
                 buscar: consulta.buscar.as_deref(),
+                orden: consulta.orden.as_deref(),
                 pagina: consulta.pagina.unwrap_or(1),
                 tam: consulta.tam.unwrap_or(50),
             },
@@ -826,9 +835,9 @@ pub async fn mi_punto(
     tag = "puntos",
     params(ConsultaDisponibles),
     responses(
-        (status = 200, description = "Página de puntos disponibles, ordenados por nombre", body = PaginaPuntosDisponibles),
+        (status = 200, description = "Página de puntos disponibles, por defecto ordenados por nombre", body = PaginaPuntosDisponibles),
         (status = 400, description = "Parámetros con formato no válido", body = crate::error::Problema),
-        (status = 422, description = "Filtro, página o tamaño fuera de rango", body = crate::error::Problema)
+        (status = 422, description = "Filtro, página o tamaño fuera de rango u orden no válido", body = crate::error::Problema)
     )
 )]
 pub async fn puntos_disponibles(
@@ -839,6 +848,7 @@ pub async fn puntos_disponibles(
         .puntos_disponibles(&FiltroDisponibles {
             codigo_postal: consulta.codigo_postal.as_deref(),
             localidad: consulta.localidad.as_deref(),
+            orden: consulta.orden.as_deref(),
             pagina: consulta.pagina.unwrap_or(1),
             tam: consulta.tam.unwrap_or(50),
         })

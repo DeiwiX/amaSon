@@ -208,6 +208,10 @@ pub struct ConsultaMensajes {
     pub pagina: Option<u32>,
     /// Elementos por página, entre 1 y 200. Por defecto, 50.
     pub tam: Option<u32>,
+    /// Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).
+    /// Admite: `momento`, `asunto`, `leido`, `destacado`.
+    /// Sin él, del más reciente al más antiguo.
+    pub orden: Option<String>,
 }
 
 /// Correo que se quiere enviar.
@@ -457,7 +461,7 @@ pub async fn buscar_destinatarios(
         (status = 400, description = "Parámetros con formato no válido", body = crate::error::Problema),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin correo corporativo", body = crate::error::Problema),
-        (status = 422, description = "Página o tamaño fuera de rango", body = crate::error::Problema)
+        (status = 422, description = "Página o tamaño fuera de rango u orden no válido", body = crate::error::Problema)
     )
 )]
 pub async fn listar_mensajes(
@@ -474,6 +478,7 @@ pub async fn listar_mensajes(
                 carpeta: consulta.carpeta.map_or(Carpeta::Entrada, Into::into),
                 solo_no_leidos: consulta.no_leidos.unwrap_or(false),
                 buscar: consulta.buscar.as_deref(),
+                orden: consulta.orden.as_deref(),
                 pagina: consulta.pagina.unwrap_or(1),
                 tam: consulta.tam.unwrap_or(50),
             },

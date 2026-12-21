@@ -132,6 +132,7 @@ pub struct Compra {
 /// Página y filtro de «Mis compras».
 #[derive(Debug, Clone)]
 pub struct FiltroMisCompras {
+    pub orden: Option<String>,
     /// Página, empezando en 1.
     pub pagina: u32,
     /// Elementos por página, entre 1 y [`TAM_MAXIMO_COMPRAS`].
@@ -140,7 +141,11 @@ pub struct FiltroMisCompras {
 
 impl Default for FiltroMisCompras {
     fn default() -> Self {
-        Self { pagina: 1, tam: 50 }
+        Self {
+            orden: None,
+            pagina: 1,
+            tam: 50,
+        }
     }
 }
 
@@ -506,6 +511,7 @@ impl ServicioMarketplace {
         actor: &Sujeto,
         filtro: &FiltroMisCompras,
     ) -> Resultado<Pagina<Compra>> {
+        let orden = pedidos::interfaz::orden_compras(filtro.orden.as_deref())?;
         validar_paginacion(filtro.pagina, filtro.tam, TAM_MAXIMO_COMPRAS)?;
         let mut conexion = self.pool.acquire().await?;
         let matriz = interfaz::matriz_vigente(&mut conexion).await?;
@@ -529,6 +535,7 @@ impl ServicioMarketplace {
             Some(Canal::Marketplace),
             filtro.tam,
             desplazamiento(filtro.pagina, filtro.tam),
+            orden,
         )
         .await?;
         let ids: Vec<u64> = pedidos.iter().map(|p| p.id).collect();

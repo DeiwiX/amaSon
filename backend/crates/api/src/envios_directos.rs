@@ -262,6 +262,10 @@ pub struct ConsultaMisEnvios {
     pub pagina: Option<u32>,
     /// Elementos por página, entre 1 y 200. Por defecto, 50.
     pub tam: Option<u32>,
+    /// Orden: campos separados por comas, con `-` delante para descendente (ADR-0010).
+    /// Admite: `codigo`, `creada_en`, `estado`.
+    /// Sin él, por identificador descendente.
+    pub orden: Option<String>,
 }
 
 /// Cancelación de un envío propio.
@@ -346,7 +350,7 @@ pub async fn contratar_envio(
         (status = 400, description = "Parámetros con formato no válido", body = crate::error::Problema),
         (status = 401, description = "Sin sesión", body = crate::error::Problema),
         (status = 403, description = "Sin permiso", body = crate::error::Problema),
-        (status = 422, description = "Página o tamaño fuera de rango", body = crate::error::Problema)
+        (status = 422, description = "Página o tamaño fuera de rango u orden no válido", body = crate::error::Problema)
     )
 )]
 pub async fn listar_mis_envios(
@@ -360,6 +364,7 @@ pub async fn listar_mis_envios(
             &actual.sesion.sujeto,
             c.pagina.unwrap_or(1),
             c.tam.unwrap_or(50),
+            c.orden.as_deref(),
         )
         .await?;
     Ok(Json(PaginaEnviosDirectos {
