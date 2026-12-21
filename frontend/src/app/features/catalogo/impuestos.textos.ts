@@ -1,8 +1,11 @@
+import { conContenidos } from '../../core/contenidos/contenidos';
+
 /**
  * Textos de la pantalla de tipos de impuesto, con claves `pantalla.elemento` (RF-139, RN-27, ADR-0012).
- * [PROVISIONAL · RF-139] Están aquí hasta que el frontend lea /contenidos.
+ * Copia de respaldo en castellano (RN-27). Los textos vigentes llegan de
+ * `/contenidos` y se editan desde la aplicación (RF-140).
  */
-export const TEXTOS_IMPUESTOS = {
+export const TEXTOS_IMPUESTOS = conContenidos({
   'impuestos.titulo': 'Tipos de impuesto',
   'impuestos.subtitulo': 'Los porcentajes que se pueden poner en los artículos. Un porcentaje no se cambia: se da de alta otro tipo y se cierra el anterior.',
   'impuestos.nuevo': 'Nuevo tipo',
@@ -31,6 +34,6 @@ export const TEXTOS_IMPUESTOS = {
   'impuestos.guardado': 'Guardado.',
   'impuestos.duplicado': 'Ya existe un tipo con ese código.',
   'impuestos.solo_lectura': 'Solo Administración y Contabilidad pueden dar de alta o cambiar tipos de impuesto.',
-} as const;
+} as const);
 
 export type ClaveImpuestos = keyof typeof TEXTOS_IMPUESTOS;

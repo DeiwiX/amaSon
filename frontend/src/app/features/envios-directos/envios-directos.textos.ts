@@ -1,9 +1,12 @@
+import { conContenidos } from '../../core/contenidos/contenidos';
+
 /**
  * Textos de «Mis envíos» y «Enviar un paquete» (RF-145), con claves `pantalla.elemento` (RF-139,
- * RN-27, ADR-0012). [PROVISIONAL · RF-139] Están aquí hasta que el backend sirva /contenidos;
- * entonces se leerán de allí con las mismas claves.
+ * RN-27, ADR-0012).
+ * Copia de respaldo en castellano (RN-27). Los textos vigentes llegan de
+ * `/contenidos` y se editan desde la aplicación (RF-140).
  */
-export const TEXTOS_ENVIOS_DIRECTOS = {
+export const TEXTOS_ENVIOS_DIRECTOS = conContenidos({
   'mis_envios.titulo': 'Mis envíos',
   'mis_envios.subtitulo': 'Paquetes que mandas tú, sin comprar en el Marketplace.',
   'mis_envios.nuevo': 'Enviar un paquete',
@@ -95,6 +98,6 @@ export const TEXTOS_ENVIOS_DIRECTOS = {
   'claves.revocada_ok': 'Clave revocada: deja de valer al momento.',
   'claves.nunca': 'Nunca',
   'claves.nota': 'Operaciones y alta de claves provisionales hasta cerrar PI-121 y PI-123.',
-} as const;
+} as const);
 
 export type ClaveEnviosDirectos = keyof typeof TEXTOS_ENVIOS_DIRECTOS;

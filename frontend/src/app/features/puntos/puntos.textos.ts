@@ -1,13 +1,14 @@
+import { conContenidos } from '../../core/contenidos/contenidos';
 import { toApiError } from '../../core/api/api-error';
 import type { Turno } from './puntos.api';
 
 /**
  * Textos de «Puntos de recogida», «Mi punto» y «Puntos de recogida cerca de ti», con claves
  * `pantalla.elemento` (RF-139, RN-27, ADR-0012).
- * [PROVISIONAL · RF-139] Están aquí hasta que el frontend lea /contenidos; entonces se leerán de allí
- * con las mismas claves.
+ * Copia de respaldo en castellano (RN-27). Los textos vigentes llegan de
+ * `/contenidos` y se editan desde la aplicación (RF-140).
  */
-export const TEXTOS_PUNTOS = {
+export const TEXTOS_PUNTOS = conContenidos({
   'puntos.titulo': 'Puntos de recogida',
   'puntos.aviso':
     'Comercios colaboradores donde los clientes recogen y dejan paquetes. Un punto desactivado sigue de alta, ' +
@@ -91,7 +92,7 @@ export const TEXTOS_PUNTOS = {
   'puntos_disponibles.entrar': 'Iniciar sesión',
   'puntos_disponibles.panel': 'Mi panel',
   'paquete.ver_puntos': '¿Dónde puedo recoger? Ver los puntos de recogida',
-} as const;
+} as const);
 
 export type ClavePuntos = keyof typeof TEXTOS_PUNTOS;
 export const tp = (k: ClavePuntos, valores: Record<string, string> = {}): string =>

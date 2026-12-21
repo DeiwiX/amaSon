@@ -1,10 +1,12 @@
+import { conContenidos } from '../../core/contenidos/contenidos';
 import { OrigenStock } from './catalogo.api';
 
 /**
  * Textos de la pantalla de artículos, con claves `pantalla.elemento` (RF-139, RN-27, ADR-0012).
- * [PROVISIONAL · RF-139] Están aquí hasta que el backend sirva /contenidos.
+ * Copia de respaldo en castellano (RN-27). Los textos vigentes llegan de
+ * `/contenidos` y se editan desde la aplicación (RF-140).
  */
-export const TEXTOS_CATALOGO = {
+export const TEXTOS_CATALOGO = conContenidos({
   'articulos.titulo': 'Artículos',
   'articulos.subtitulo': 'Catálogo de amaSón y dónde está la mercancía de cada artículo.',
   'articulos.buscar': 'Buscar',
@@ -63,7 +65,7 @@ export const TEXTOS_CATALOGO = {
   'articulos.col_precio_compra': 'Precio de compra',
   'articulos.preferente': 'Preferente',
   'articulos.nota_proveedores': 'Se compra al proveedor preferente (PI-99). El precio de compra solo lo ve quien mantiene los artículos.',
-} as const;
+} as const);
 
 export type ClaveCatalogo = keyof typeof TEXTOS_CATALOGO;
 

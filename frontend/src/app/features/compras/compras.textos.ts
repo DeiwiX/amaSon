@@ -1,9 +1,11 @@
+import { conContenidos } from '../../core/contenidos/contenidos';
+
 /**
  * Textos de las pantallas de compras, con claves `pantalla.elemento` (RF-139, RN-27, ADR-0012).
- * [PROVISIONAL · RF-139] Están aquí hasta que el backend sirva /contenidos; entonces se leerán de allí
- * con las mismas claves.
+ * Copia de respaldo en castellano (RN-27). Los textos vigentes llegan de
+ * `/contenidos` y se editan desde la aplicación (RF-140).
  */
-export const TEXTOS_COMPRAS = {
+export const TEXTOS_COMPRAS = conContenidos({
   'compras.titulo': 'Compras',
   'compras.subtitulo': 'Pedidos de compra a proveedores, para tener existencias o servir un pedido de venta.',
   'compras.nuevo': 'Nuevo pedido de compra',
@@ -162,7 +164,7 @@ export const TEXTOS_COMPRAS = {
   'factura.referencia': 'Referencia (opcional)',
   'factura.importe_mal': 'Mayor que 0 y no más de lo que queda',
   'factura.sensible': 'Los pagos son datos sensibles: cada consulta queda registrada.',
-} as const;
+} as const);
 
 export type ClaveCompras = keyof typeof TEXTOS_COMPRAS;
 export const tc = (k: ClaveCompras): string => TEXTOS_COMPRAS[k];

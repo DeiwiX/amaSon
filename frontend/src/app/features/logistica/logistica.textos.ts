@@ -1,11 +1,13 @@
+import { conContenidos } from '../../core/contenidos/contenidos';
 import { EstadoOrden, OrigenMercancia, TipoOrden } from './envios.api';
 
 /**
  * Textos de las pantallas de Logística, con claves `pantalla.elemento` (RF-139, RN-27, ADR-0012).
- * [PROVISIONAL · RF-139] Están aquí hasta que el backend sirva /contenidos; entonces se leerán de allí
- * con las mismas claves. Lenguaje de Logística: admisión, transporte, ruteo y entrega (RL2 §6.3).
+ * Copia de respaldo en castellano (RN-27). Los textos vigentes llegan de
+ * `/contenidos` y se editan desde la aplicación (RF-140).
+ * Lenguaje de Logística: admisión, transporte, ruteo y entrega (RL2 §6.3).
  */
-export const TEXTOS_LOGISTICA = {
+export const TEXTOS_LOGISTICA = conContenidos({
   'ordenes.titulo': 'Envíos',
   'ordenes.subtitulo': 'Órdenes del Marketplace y envíos directos: admisión, transporte, ruteo y entrega.',
   'ordenes.buscar': 'Buscar',
@@ -68,7 +70,7 @@ export const TEXTOS_LOGISTICA = {
   'orden.preparada': 'Paquetes preparados el',
   'orden.preparada_ok': 'Paquetes preparados. Entrarán en la próxima ruta de reparto.',
   'orden.recorrido': 'Recorrido',
-} as const;
+} as const);
 
 export type ClaveLogistica = keyof typeof TEXTOS_LOGISTICA;
 

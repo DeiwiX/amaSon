@@ -162,9 +162,13 @@ frontend/
 - **`components/`** (si los hay): piezas internas de esa pantalla, que reciben datos por `input()` y avisan con `output()`.
 - **`data/`** (en correo): estado compartido de la bandeja (`mail.store.ts`) y el contador global de no leídos (`unread.service.ts`).
 
+### Textos de pantalla
+
+Al arrancar, la aplicación carga los textos vigentes de `/api/v1/contenidos` (RF-139, RN-27, ADR-0012). Los `*.textos.ts` contienen el respaldo en castellano. Para añadir un texto, declara su clave `pantalla.elemento` en el `*.textos.ts` de la pantalla y siembra la misma clave en una migración de `nucleo`. Los textos vigentes se editan desde la aplicación (RF-140).
+
 ### Barra superior común **[PROPUESTA]**
 
-`shared/barra-superior.ts` va arriba del contenido en las pantallas con sesión (escritorio; en el móvil no): atajos de la pantalla actual según los permisos y los módulos activos (`ATAJOS_POR_PANTALLA`, por prefijo de ruta), «Mi panel», el nombre y «Cerrar sesión». Textos en `shared/barra-superior.textos.ts` **[PROVISIONAL · RF-139]**. Para añadir una pantalla nueva, pon `@if (!viewport.mobile()) { <app-barra-superior (salir)="logout()" /> }` al principio de su `.content` y su línea en `ATAJOS_POR_PANTALLA`. Las pantallas públicas y las del Marketplace tienen su propia barra.
+`shared/barra-superior.ts` va arriba del contenido en las pantallas con sesión (escritorio; en el móvil no): atajos de la pantalla actual según los permisos y los módulos activos (`ATAJOS_POR_PANTALLA`, por prefijo de ruta), «Mi panel», el nombre y «Cerrar sesión». El respaldo de sus textos está en `shared/barra-superior.textos.ts`. Para añadir una pantalla nueva, pon `@if (!viewport.mobile()) { <app-barra-superior (salir)="logout()" /> }` al principio de su `.content` y su línea en `ATAJOS_POR_PANTALLA`. Las pantallas públicas y las del Marketplace tienen su propia barra.
 
 ### Piezas de `core/` que conviene conocer
 
