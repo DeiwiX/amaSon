@@ -22,6 +22,7 @@ use crate::facturacion;
 use crate::flota;
 use crate::ident;
 use crate::marketplace;
+use crate::marketplace_pagos;
 use crate::notif;
 use crate::pedidos;
 use crate::puntos;
@@ -269,6 +270,11 @@ impl Modify for Seguridad {
         marketplace::listar_escaparate,
         marketplace::consultar_articulo,
         marketplace::comprar,
+        marketplace_pagos::consultar_pasarela,
+        marketplace_pagos::iniciar_pago,
+        marketplace_pagos::consultar_pago,
+        marketplace_pagos::abrir_pasarela,
+        marketplace_pagos::vuelta_de_redsys,
         marketplace::listar_mis_compras,
         marketplace::listar_mis_direcciones,
         marketplace::solicitar_devolucion,

@@ -32,6 +32,7 @@ pub mod flota;
 pub mod ident;
 pub mod limite;
 pub mod marketplace;
+pub mod marketplace_pagos;
 pub mod notif;
 pub mod openapi;
 pub mod pedidos;

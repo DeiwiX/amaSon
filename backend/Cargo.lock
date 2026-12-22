@@ -94,6 +94,7 @@ version = "0.1.0"
 dependencies = [
  "almacen",
  "axum",
+ "base64 0.23.1",
  "catalogo",
  "chrono",
  "compras",
@@ -1594,18 +1595,23 @@ dependencies = [
 name = "marketplace"
 version = "0.1.0"
 dependencies = [
+ "aes",
  "almacen",
+ "base64 0.23.1",
  "catalogo",
  "chrono",
  "docs",
  "envios",
  "facturacion",
+ "getrandom 0.4.4",
+ "hmac",
  "ident",
  "notif",
  "nucleo",
  "pedidos",
  "puntos",
  "serde_json",
+ "sha2",
  "sqlx",
  "terceros",
  "tokio",

@@ -57,6 +57,10 @@ sha2 = { version = "0.11", default-features = false }
 # Firma HMAC-SHA256 de los avisos de Logística al Marketplace (PI-122). Ya estaba en el árbol
 # (lo usa russh): no añade descargas nuevas (RNF-03).
 hmac = "0.13"
+# Firma de los pagos en el entorno de pruebas de Redsys (PI-59). Ya estaban en el árbol (russh,
+# lettre): no añaden descargas nuevas (RNF-03).
+aes = "0.9"
+base64 = "0.23"
 getrandom = "0.4"
 # Servidor SSH/SFTP para los documentos (RF-141, PI-117). Sin aws-lc (necesita compilar C):
 # criptografía con `ring`, que ya usaba rustls.

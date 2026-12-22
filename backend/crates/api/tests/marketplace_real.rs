@@ -19,6 +19,15 @@ const VENDEDOR_CALLE: &str = "Polígono de la Prueba Marketplace, nave 7";
 
 async fn limpiar(e: &Entorno) {
     e.limpiar_facturacion().await;
+    redsys(e, false).await;
+    sqlx::query(
+        "DELETE p FROM marketplace_pago p JOIN ident_usuario u ON u.id = p.usuario_id \
+         WHERE u.login LIKE ?",
+    )
+    .bind(format!("{}%", e.prefijo))
+    .execute(&e.pool)
+    .await
+    .expect("pagos");
     let externo = format!("{}%@externo.example", e.prefijo);
     let codigo = format!("{CODIGO}%");
     let calle = format!("{CALLE}%");
@@ -152,6 +161,33 @@ async fn limpiar(e: &Entorno) {
             .expect("limpieza");
     }
     e.limpiar().await;
+}
+
+/// Enciende o apaga el pago con las pruebas de Redsys (PI-59).
+async fn redsys(e: &Entorno, activo: bool) {
+    sqlx::query("UPDATE nucleo_parametro SET valor = ? WHERE clave = 'marketplace.redsys_pruebas'")
+        .bind(activo.to_string())
+        .execute(&e.pool)
+        .await
+        .expect("parámetro");
+}
+
+/// Dirección de vuelta como la que manda Redsys, firmada con la clave pública de pruebas.
+fn vuelta(referencia: &str, centimos: i64, respuesta: &str) -> String {
+    use base64::Engine;
+    let parametros = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(
+        json!({
+            "Ds_Order": referencia, "Ds_Amount": centimos.to_string(), "Ds_Currency": "978",
+            "Ds_MerchantCode": "999008881", "Ds_TransactionType": "0",
+            "Ds_Response": respuesta, "Ds_AuthorisationCode": "123456",
+        })
+        .to_string(),
+    );
+    let firma = marketplace::redsys::firmar(referencia, &parametros).expect("firma");
+    format!(
+        "/api/v1/marketplace/pagos/vuelta?Ds_SignatureVersion=HMAC_SHA512_V2\
+         &Ds_MerchantParameters={parametros}&Ds_Signature={firma}"
+    )
 }
 
 /// Codifica un texto para la consulta de una URL (solo espacios y tildes de los nombres de prueba).
@@ -1256,6 +1292,138 @@ async fn escaparate_compra_y_mis_compras_por_http() {
         .pedir(Method::GET, &format!("{escaparate}/{taza}"), None, None)
         .await;
     assert_eq!(r.cuerpo["existencias"], libres);
+
+    // --- Pago con las pruebas de Redsys (RF-124, PI-59) [PROVISIONAL · PI-112].
+    let pagos = "/api/v1/marketplace/pagos";
+    let una_taza = json!({ "lineas": [{ "articulo_id": taza, "cantidad": 1 }] });
+    // Apagado por defecto.
+    let r = e
+        .pedir(Method::POST, pagos, Some(&ana), Some(una_taza.clone()))
+        .await;
+    assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.cuerpo);
+    redsys(&e, true).await;
+    let r = e
+        .pedir(
+            Method::GET,
+            "/api/v1/marketplace/pasarela",
+            Some(&ana),
+            None,
+        )
+        .await;
+    assert_eq!(r.cuerpo["redsys"], true, "{}", r.cuerpo);
+    for (token, esperado) in [
+        (None, StatusCode::UNAUTHORIZED),
+        (Some(&ventas), StatusCode::FORBIDDEN),
+    ] {
+        let r = e
+            .pedir(
+                Method::POST,
+                pagos,
+                token.map(String::as_str),
+                Some(una_taza.clone()),
+            )
+            .await;
+        assert_eq!(r.status, esperado, "{}", r.cuerpo);
+    }
+    let iniciar = async || {
+        let r = e
+            .pedir(Method::POST, pagos, Some(&ana), Some(una_taza.clone()))
+            .await;
+        assert_eq!(r.status, StatusCode::CREATED, "{}", r.cuerpo);
+        r.cuerpo["referencia"]
+            .as_str()
+            .expect("referencia")
+            .to_string()
+    };
+    let pedidos_de_ana = async || {
+        let r = e.pedir(Method::GET, mis_compras, Some(&ana), None).await;
+        r.cuerpo["total"].as_u64().expect("total")
+    };
+    let abrir = async |ruta: String| e.pedir(Method::GET, &ruta, None, None).await;
+    let consultar = async |referencia: &str| {
+        let r = e
+            .pedir(
+                Method::GET,
+                &format!("{pagos}/{referencia}"),
+                Some(&ana),
+                None,
+            )
+            .await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+        r.cuerpo
+    };
+    let compras_antes = pedidos_de_ana().await;
+
+    // Preparar el pago no crea el pedido ni reserva nada.
+    let referencia = iniciar().await;
+    assert_eq!(pedidos_de_ana().await, compras_antes);
+    let r = abrir(format!("{escaparate}/{taza}")).await;
+    assert_eq!(r.cuerpo["existencias"], libres);
+    assert_eq!(consultar(&referencia).await["estado"], "pendiente");
+    let r = e
+        .pedir(
+            Method::GET,
+            &format!("{pagos}/{referencia}"),
+            Some(&luis),
+            None,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND, "{}", r.cuerpo);
+    let r = abrir(format!("{pagos}/{referencia}/pasarela")).await;
+    assert_eq!(r.status, StatusCode::OK);
+    let html = r.cuerpo.as_str().expect("html");
+    assert!(html.contains("https://sis-t.redsys.es:25443/sis/realizarPago"));
+
+    // Cancelar sin datos, una firma falsa u otro importe no crean nada (taza: 12,50 € + 21 %).
+    let r = abrir(format!("{pagos}/vuelta")).await;
+    assert_eq!(r.status, StatusCode::OK);
+    let r = abrir(format!("{}x", vuelta(&referencia, 1513, "0000"))).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.cuerpo);
+    let r = abrir(vuelta(&referencia, 1, "0000")).await;
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.cuerpo);
+    assert_eq!(pedidos_de_ana().await, compras_antes);
+
+    // Aceptado: un solo pedido aunque se recargue la página, con la referencia en su cobro.
+    for _ in 0..2 {
+        let r = abrir(vuelta(&referencia, 1513, "0000")).await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    }
+    assert_eq!(pedidos_de_ana().await, compras_antes + 1);
+    let pago = consultar(&referencia).await;
+    assert_eq!(pago["estado"], "pagado", "{pago}");
+    assert_eq!(pago["compra"]["total"]["centimos"], 1513);
+    assert!(pago["compra"]["factura_codigo"].is_string(), "{pago}");
+    let (cobros,): (i64,) =
+        sqlx::query_as("SELECT COUNT(*) FROM facturacion_pago WHERE referencia_redsys = ?")
+            .bind(format!("REDSYS {referencia} 123456"))
+            .fetch_one(&e.pool)
+            .await
+            .expect("cobro");
+    assert_eq!(cobros, 1);
+
+    // Denegado: sin pedido.
+    let referencia = iniciar().await;
+    let r = abrir(vuelta(&referencia, 1513, "0190")).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert_eq!(consultar(&referencia).await["estado"], "denegado");
+    assert_eq!(pedidos_de_ana().await, compras_antes + 1);
+
+    // Aceptado, pero el artículo se ha retirado mientras pagaba: queda anotado, sin pedido.
+    let referencia = iniciar().await;
+    let retirar = |estado: &'static str| {
+        sqlx::query("UPDATE catalogo_articulo SET estado = ?, fecha_baja = NOW() WHERE id = ?")
+            .bind(estado)
+            .bind(taza.parse::<u64>().expect("id"))
+            .execute(&e.pool)
+    };
+    retirar("baja").await.expect("baja");
+    let r = abrir(vuelta(&referencia, 1513, "0000")).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    retirar("alta").await.expect("alta");
+    let pago = consultar(&referencia).await;
+    assert_eq!(pago["estado"], "sin_pedido", "{pago}");
+    assert!(pago["motivo"].is_string(), "{pago}");
+    assert_eq!(pedidos_de_ana().await, compras_antes + 1);
 
     limpiar(&e).await;
 }

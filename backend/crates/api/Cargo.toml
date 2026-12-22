@@ -40,6 +40,8 @@ sha2.workspace = true
 getrandom.workspace = true
 
 [dev-dependencies]
+# Respuestas de Redsys ficticias (marketplace_real.rs).
+base64.workspace = true
 tokio-tungstenite.workspace = true
 futures-util.workspace = true
 tower.workspace = true

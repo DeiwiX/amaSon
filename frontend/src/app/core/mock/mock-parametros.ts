@@ -19,6 +19,7 @@ const INICIALES: Parametro[] = [
   { clave: 'ident.sesion_minutos_inactividad', valor: '5', tipo: 'entero', descripcion: 'Minutos sin uso tras los que una sesión se da por abandonada y deja entrar desde otro equipo.' },
   { clave: 'ident.sesion_unica', valor: 'true', tipo: 'booleano', descripcion: 'Una cuenta solo puede estar abierta en un equipo a la vez (true/false).' },
   { clave: 'marketplace.plazo_devolucion_dias', valor: '14', tipo: 'entero', descripcion: 'Días desde la entrega para pedir una devolución en el Marketplace (RN-09, PI-55; provisional por PI-112).' },
+  { clave: 'marketplace.redsys_pruebas', valor: 'false', tipo: 'booleano', descripcion: 'Pagar con tarjeta en la pasarela de pruebas de Redsys (true/false). No cobra dinero real; necesita Internet (PI-59, PI-112).' },
   { clave: 'moneda.defecto', valor: 'EUR', tipo: 'texto', descripcion: 'Moneda por defecto (ADR-0007, RNF-16).' },
   { clave: 'puntos.dias_custodia', valor: '3', tipo: 'entero', descripcion: 'Días que un punto de recogida guarda un paquete (PI-45).' },
   { clave: 'stock.minimo_defecto', valor: '50', tipo: 'entero', descripcion: 'Umbral de stock por defecto (PI-100).' },

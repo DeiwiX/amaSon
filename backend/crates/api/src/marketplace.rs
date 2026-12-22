@@ -80,9 +80,10 @@ pub fn rutas(limites: &LimitesPeticiones) -> Router<EstadoApp> {
             post(recibir_aviso_logistica.layer(DefaultBodyLimit::max(LIMITE_AVISO))),
         )
         .merge(rutas_productos())
+        .merge(crate::marketplace_pagos::rutas(limites))
 }
 
-fn servicio(estado: &EstadoApp) -> ServicioMarketplace {
+pub(crate) fn servicio(estado: &EstadoApp) -> ServicioMarketplace {
     ServicioMarketplace::new(estado.pool.clone())
 }
 
@@ -166,7 +167,7 @@ pub struct PaginaEscaparate {
 }
 
 /// Línea del carrito.
-#[derive(Debug, Deserialize, ToSchema)]
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
 pub struct LineaCompraApi {
     /// Identificador del artículo, como texto.
     pub articulo_id: String,
@@ -176,7 +177,7 @@ pub struct LineaCompraApi {
 }
 
 /// Datos de una compra.
-#[derive(Debug, Deserialize, ToSchema)]
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
 pub struct PeticionCompra {
     /// Entre 1 y 50 artículos distintos.
     pub lineas: Vec<LineaCompraApi>,
@@ -195,7 +196,7 @@ pub struct PeticionCompra {
 }
 
 /// Dirección nueva para recibir una compra (RF-142).
-#[derive(Debug, Deserialize, ToSchema)]
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
 pub struct DireccionNuevaApi {
     #[serde(flatten)]
     pub direccion: DireccionApi,
@@ -231,7 +232,7 @@ impl From<MiDireccion> for MiDireccionApi {
 }
 
 /// Compra confirmada: pedido comercial y orden de envío de Logística.
-#[derive(Debug, Serialize, ToSchema)]
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
 pub struct CompraConfirmadaApi {
     pub pedido_id: String,
     #[schema(example = "PED-2026-000123")]
@@ -390,31 +391,10 @@ pub async fn consultar_articulo(
     Ok(Json(articulo.into()))
 }
 
-/// Confirma la compra del carrito con pago ficticio (permiso `marketplace.comprar`; RF-142,
-/// RF-143). En la misma operación registra el pedido comercial (canal `marketplace`) y la orden
-/// de envío de Logística con origen, destino y plazo (RL2 §4).
-#[utoipa::path(
-    post,
-    path = "/api/v1/marketplace/compras",
-    tag = "marketplace",
-    security(("sesion_cookie" = []), ("token_bearer" = [])),
-    request_body = PeticionCompra,
-    responses(
-        (status = 201, description = "Compra confirmada: pedido y orden de envío creados", body = CompraConfirmadaApi),
-        (status = 401, description = "Sin sesión", body = crate::error::Problema),
-        (status = 403, description = "Sin permiso", body = crate::error::Problema),
-        (status = 409, description = "La cuenta no tiene ficha de cliente o falta cambiar la contraseña inicial", body = crate::error::Problema),
-        (status = 422, description = "Carrito, existencias o dirección no válidos; `campo` dice cuál", body = crate::error::Problema),
-        (status = 429, description = "Demasiadas peticiones desde la misma IP (**[PROVISIONAL]** por defecto, 10 compras o devoluciones por minuto y 60 por hora); `Retry-After` dice cuántos segundos esperar", body = crate::error::Problema,
-            headers(("Retry-After" = u64, description = "Segundos que hay que esperar antes de reintentar")))
-    )
-)]
-pub async fn comprar(
-    State(estado): State<EstadoApp>,
-    actual: SesionActual,
-    Cuerpo(peticion): Cuerpo<PeticionCompra>,
-) -> Result<Response, ErrorApi> {
-    actual.exigir_contrasena_cambiada()?;
+/// Comprueba el formato de las líneas y de la dirección elegida.
+pub(crate) fn leer_compra(
+    peticion: &PeticionCompra,
+) -> Result<(Vec<LineaCompra>, Option<u64>), ErrorApi> {
     let lineas = peticion
         .lineas
         .iter()
@@ -443,18 +423,55 @@ pub async fn comprar(
             })
         })
         .transpose()?;
+    Ok((lineas, direccion_entrega_id))
+}
+
+pub(crate) fn nueva_compra<'a>(
+    peticion: &'a PeticionCompra,
+    lineas: &'a [LineaCompra],
+    direccion_entrega_id: Option<u64>,
+) -> NuevaCompra<'a> {
+    NuevaCompra {
+        lineas,
+        direccion_entrega_id,
+        direccion_nueva: peticion.direccion_nueva.as_ref().map(|d| DireccionNueva {
+            datos: d.direccion.datos(),
+            predeterminada: d.predeterminada,
+        }),
+        punto_recogida: peticion.punto_recogida.as_deref(),
+    }
+}
+
+/// Confirma la compra del carrito con pago ficticio (permiso `marketplace.comprar`; RF-142,
+/// RF-143). En la misma operación registra el pedido comercial (canal `marketplace`) y la orden
+/// de envío de Logística con origen, destino y plazo (RL2 §4).
+#[utoipa::path(
+    post,
+    path = "/api/v1/marketplace/compras",
+    tag = "marketplace",
+    security(("sesion_cookie" = []), ("token_bearer" = [])),
+    request_body = PeticionCompra,
+    responses(
+        (status = 201, description = "Compra confirmada: pedido y orden de envío creados", body = CompraConfirmadaApi),
+        (status = 401, description = "Sin sesión", body = crate::error::Problema),
+        (status = 403, description = "Sin permiso", body = crate::error::Problema),
+        (status = 409, description = "La cuenta no tiene ficha de cliente o falta cambiar la contraseña inicial", body = crate::error::Problema),
+        (status = 422, description = "Carrito, existencias o dirección no válidos; `campo` dice cuál", body = crate::error::Problema),
+        (status = 429, description = "Demasiadas peticiones desde la misma IP (**[PROVISIONAL]** por defecto, 10 compras o devoluciones por minuto y 60 por hora); `Retry-After` dice cuántos segundos esperar", body = crate::error::Problema,
+            headers(("Retry-After" = u64, description = "Segundos que hay que esperar antes de reintentar")))
+    )
+)]
+pub async fn comprar(
+    State(estado): State<EstadoApp>,
+    actual: SesionActual,
+    Cuerpo(peticion): Cuerpo<PeticionCompra>,
+) -> Result<Response, ErrorApi> {
+    actual.exigir_contrasena_cambiada()?;
+    let (lineas, direccion_entrega_id) = leer_compra(&peticion)?;
     let compra = servicio(&estado)
         .comprar(
             &actual.sesion.sujeto,
-            &NuevaCompra {
-                lineas: &lineas,
-                direccion_entrega_id,
-                direccion_nueva: peticion.direccion_nueva.as_ref().map(|d| DireccionNueva {
-                    datos: d.direccion.datos(),
-                    predeterminada: d.predeterminada,
-                }),
-                punto_recogida: peticion.punto_recogida.as_deref(),
-            },
+            &nueva_compra(&peticion, &lineas, direccion_entrega_id),
             &crate::docs::almacen(),
         )
         .await?;

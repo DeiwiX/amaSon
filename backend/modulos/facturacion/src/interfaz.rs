@@ -15,18 +15,19 @@ pub use crate::emision::{FacturaEmitida, PedidoCobrado};
 pub use docs::almacen::Almacen;
 
 /// Cobra con tarjeta un pedido entero. Si el cliente tiene cobro periódico, deja el cobro a
-/// cuenta (PI-66). Sin pasarela de pago, el cobro es ficticio y la referencia la pone la
-/// aplicación **[PROVISIONAL · PI-112]**. `pagado_por` es el usuario que paga.
+/// cuenta (PI-66). El cobro es ficticio **[PROVISIONAL · PI-112]**: `referencia` es la de la
+/// pasarela de pruebas (PI-59) y, sin ella, la pone la aplicación. `pagado_por` es quien paga.
 pub async fn cobrar_pedido_con_tarjeta(
     conexion: &mut MySqlConnection,
     pedido_id: u64,
     pagado_por: u64,
+    referencia: Option<&str>,
 ) -> Resultado<PedidoCobrado> {
     emision::cobrar_pedido(
         conexion,
         pedido_id,
         Modalidad::Tarjeta,
-        None,
+        referencia,
         Some(pagado_por),
     )
     .await

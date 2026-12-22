@@ -3,7 +3,7 @@
 //! Estado: **escaparate y compra para la demostración**. El Marketplace es el escaparate público
 //! de amaSón y su canal de venta (RL2 §2): cualquiera ve los artículos de alta del catálogo con su
 //! precio y su disponibilidad, y el cliente con sesión confirma la compra con pago ficticio, sin
-//! pasarela (PI-112). Al confirmar, en la **misma transacción**, se registra el pedido comercial
+//! dinero real (PI-112). Al confirmar, en la **misma transacción**, se registra el pedido comercial
 //! con canal `marketplace` ([`pedidos::interfaz`]) y la orden de envío de Logística con origen,
 //! destino y plazo ([`envios::interfaz`], RL2 §4), y se cobra el pedido emitiendo su factura
 //! ([`facturacion::interfaz`], PI-66). El comprador sigue después el estado de la orden
@@ -17,14 +17,17 @@
 //! Marketplace y Logística son módulos separados que no leen las tablas del otro (RL2 §4 y §5,
 //! ADR-0015). Al comprar, el Marketplace crea la orden por la interfaz de `envios`; de vuelta,
 //! Logística le manda avisos por HTTP firmado ([`logistica`], ADR-0018) y es el Marketplace quien
-//! avisa al comprador. Sus tablas son `marketplace_aviso_logistica` (avisos atendidos) y
-//! `marketplace_producto` (productos propuestos por los clientes).
+//! avisa al comprador. Sus tablas son `marketplace_aviso_logistica` (avisos atendidos),
+//! `marketplace_producto` (productos propuestos por los clientes) y `marketplace_pago` (pagos en
+//! las pruebas de Redsys).
 //!
 //! Estructura común de todos los módulos (ADR-0004):
 //! - [`dominio`]: reglas puras (líneas, disponibilidad, origen y plazo), sin BD ni HTTP.
 //! - [`servicio`]: servicio del módulo y utilidades comunes; los casos de uso están en
 //!   [`escaparate`] (público), [`compras`] y [`devoluciones`] (el cliente con sesión).
 //! - [`logistica`]: avisos que llegan de Logística (PI-122).
+//! - [`pagos`] y [`redsys`]: pago con tarjeta en el entorno de pruebas de Redsys (PI-59)
+//!   **[PROVISIONAL · PI-112]**.
 //! - [`productos`]: productos que proponen los clientes y que publica administración (RF-146).
 //! - [`repositorio`]: SQL de su única tabla, los avisos atendidos.
 //!
@@ -36,7 +39,9 @@ pub mod devoluciones;
 pub mod dominio;
 pub mod escaparate;
 pub mod logistica;
+pub mod pagos;
 pub mod productos;
+pub mod redsys;
 pub mod repositorio;
 pub mod servicio;
 

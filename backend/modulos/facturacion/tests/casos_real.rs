@@ -731,7 +731,7 @@ async fn rf143_marketplace_cobra_por_la_interfaz_de_facturacion() {
             .execute(&mut *tx)
             .await
             .expect("vincular al comprador con su ficha");
-        let cobrado = interfaz::cobrar_pedido_con_tarjeta(&mut tx, pedido, comprador)
+        let cobrado = interfaz::cobrar_pedido_con_tarjeta(&mut tx, pedido, comprador, None)
             .await
             .expect("cobro desde la interfaz");
         let pago = repo::pago_por_id(&mut tx, cobrado.pago_id, false)
