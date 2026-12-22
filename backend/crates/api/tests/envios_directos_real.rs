@@ -134,11 +134,33 @@ async fn un_cliente_cotiza_contrata_paga_y_logistica_lo_recoge() {
     assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(r.cuerpo["campo"], "tipo_paquete");
 
+    // --- Las medidas son opcionales, pero si se dan tienen que caber en el tipo (RF-23).
+    for (medidas, estado) in [
+        (json!([150, 400, 300]), StatusCode::OK),
+        (json!([401, 300, 150]), StatusCode::UNPROCESSABLE_ENTITY),
+        (json!([400, 300, null]), StatusCode::UNPROCESSABLE_ENTITY),
+    ] {
+        let mut p = cotizar("PAQ_PEQ", 1500);
+        p["largo_mm"] = medidas[0].clone();
+        p["ancho_mm"] = medidas[1].clone();
+        p["alto_mm"] = medidas[2].clone();
+        let r = e
+            .pedir(Method::POST, "/api/v1/envios/cotizacion", None, Some(p))
+            .await;
+        assert_eq!(r.status, estado, "{medidas}: {}", r.cuerpo);
+        if estado != StatusCode::OK {
+            assert_eq!(r.cuerpo["campo"], "medidas");
+        }
+    }
+
     // --- Contratar exige cuenta de cliente con el permiso.
     let mis = "/api/v1/envios/directos";
     let envio = json!({
         "tipo_paquete": "PAQ_MED",
         "peso_g": 6000,
+        "largo_mm": 550,
+        "ancho_mm": 350,
+        "alto_mm": 205,
         "destino": destino(),
         "destinatario_email": "luisa@ejemplo.example",
     });
@@ -178,6 +200,9 @@ async fn un_cliente_cotiza_contrata_paga_y_logistica_lo_recoge() {
     assert_eq!(r.status, StatusCode::NOT_FOUND);
     let r = e.pedir(Method::GET, &ficha, Some(&ana), None).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.cuerpo);
+    assert_eq!(r.cuerpo["largo_mm"], 550);
+    assert_eq!(r.cuerpo["ancho_mm"], 350);
+    assert_eq!(r.cuerpo["alto_mm"], 205);
 
     // --- Logística lo ve en su bandeja; sin pagar no se recoge.
     let r = e

@@ -35324,6 +35324,31 @@
               "pagado"
             ],
             "properties": {
+              "alto_mm": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32",
+                "minimum": 0
+              },
+              "ancho_mm": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32",
+                "minimum": 0
+              },
+              "largo_mm": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32",
+                "description": "Medidas en milímetros; `null` si no se indicaron.",
+                "minimum": 0
+              },
               "pagado": {
                 "type": "boolean"
               },
@@ -39850,6 +39875,24 @@
           "codigo_postal_destino"
         ],
         "properties": {
+          "alto_mm": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "example": 100,
+            "minimum": 0
+          },
+          "ancho_mm": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "example": 200,
+            "minimum": 0
+          },
           "codigo_postal_destino": {
             "type": "string",
             "example": "28001"
@@ -39867,6 +39910,16 @@
             "example": [
               "SEGURO"
             ]
+          },
+          "largo_mm": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Medidas del paquete en milímetros (RF-23): las tres o ninguna. Tiene que caber en el tipo,\naunque sea girado; si no, 422 con `campo` = `medidas`.",
+            "example": 300,
+            "minimum": 0
           },
           "pais_destino": {
             "type": [
@@ -40028,6 +40081,24 @@
           "destino"
         ],
         "properties": {
+          "alto_mm": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "example": 100,
+            "minimum": 0
+          },
+          "ancho_mm": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "example": 200,
+            "minimum": 0
+          },
           "destinatario_email": {
             "type": [
               "string",
@@ -40054,6 +40125,16 @@
             "example": [
               "SEGURO"
             ]
+          },
+          "largo_mm": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Medidas del paquete en milímetros (RF-23): las tres o ninguna. Tiene que caber en el tipo,\naunque sea girado; si no, 422 con `campo` = `medidas`.",
+            "example": 300,
+            "minimum": 0
           },
           "peso_g": {
             "type": "integer",

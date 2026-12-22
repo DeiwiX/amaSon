@@ -30,7 +30,14 @@ export interface TipoPaquete {
   motivo_baja: string | null;
 }
 
-export interface PeticionCotizacion {
+/** Medidas del paquete en milímetros (RF-23); el servidor admite las tres o ninguna. */
+export interface Medidas {
+  largo_mm?: number | null;
+  ancho_mm?: number | null;
+  alto_mm?: number | null;
+}
+
+export interface PeticionCotizacion extends Medidas {
   tipo_paquete: string;
   peso_g: number;
   codigo_postal_origen: string;
@@ -60,7 +67,7 @@ export interface DireccionEnvio {
   pais?: string | null;
 }
 
-export interface NuevoEnvioDirecto {
+export interface NuevoEnvioDirecto extends Medidas {
   tipo_paquete: string;
   peso_g: number;
   /** Sin ella, se recoge en la dirección preferida de la ficha del cliente. */
@@ -78,7 +85,7 @@ export interface EnvioDirecto extends OrdenListado {
   pagado: boolean;
 }
 
-export interface FichaEnvioDirecto extends OrdenFicha {
+export interface FichaEnvioDirecto extends OrdenFicha, Medidas {
   tipo_paquete: string | null;
   peso_g: number | null;
   precio: Importe | null;

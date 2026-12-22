@@ -1,4 +1,4 @@
-import { DatePipe } from '@angular/common';
+import { DatePipe, DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { toApiError } from '../../core/api/api-error';
@@ -18,7 +18,7 @@ import { ClaveEnviosDirectos, TEXTOS_ENVIOS_DIRECTOS } from './envios-directos.t
  */
 @Component({
   selector: 'app-mi-envio-page',
-  imports: [Icon, SideNav, BarraSuperior, RouterLink, DatePipe],
+  imports: [Icon, SideNav, BarraSuperior, RouterLink, DatePipe, DecimalPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './mi-envio.page.html',
   styleUrls: ['../../shared/controles.css', '../pedidos/pedidos.css', '../logistica/logistica.css', './envios-directos.css'],

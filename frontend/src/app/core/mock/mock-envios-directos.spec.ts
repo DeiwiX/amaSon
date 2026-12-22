@@ -27,6 +27,16 @@ describe('MockEnvios · envíos directos', () => {
     expect(diasDeTransporte('41010', '75001', 'FR')).toBe(5);
   });
 
+  it('las medidas tienen que caber en el tipo, aunque sea girado, y quedan en la ficha', () => {
+    const contratar = (largo_mm: number, ancho_mm: number, alto_mm: number | null) =>
+      env('POST', '/envios/directos', { tipo_paquete: 'PAQ_PEQ', peso_g: 800, largo_mm, ancho_mm, alto_mm, destino: DESTINO });
+    expect(contratar(401, 300, 150)?.status).toBe(422);
+    expect(contratar(400, 300, null)?.status).toBe(422);
+    const r = contratar(150, 400, 300);
+    expect(r?.status).toBe(201);
+    expect(r?.body).toMatchObject({ largo_mm: 150, ancho_mm: 400, alto_mm: 300 });
+  });
+
   it('contratar, pagar y verlo en la bandeja de Logística sin pedido', () => {
     expect(env('POST', '/envios/directos', { tipo_paquete: 'PAQ_PEQ', peso_g: 800, destino: DESTINO }, [])?.status).toBe(403);
     const r = env('POST', '/envios/directos', { tipo_paquete: 'PAQ_PEQ', peso_g: 800, destino: DESTINO });

@@ -58,6 +58,14 @@ pub struct PeticionCotizacionApi {
     pub tipo_paquete: String,
     #[schema(example = 1500)]
     pub peso_g: u32,
+    /// Medidas del paquete en milímetros (RF-23): las tres o ninguna. Tiene que caber en el tipo,
+    /// aunque sea girado; si no, 422 con `campo` = `medidas`.
+    #[schema(example = 300)]
+    pub largo_mm: Option<u32>,
+    #[schema(example = 200)]
+    pub ancho_mm: Option<u32>,
+    #[schema(example = 100)]
+    pub alto_mm: Option<u32>,
     #[schema(example = "29001")]
     pub codigo_postal_origen: String,
     #[schema(example = "28001")]
@@ -161,6 +169,14 @@ pub struct PeticionEnvioDirecto {
     pub tipo_paquete: String,
     #[schema(example = 1500)]
     pub peso_g: u32,
+    /// Medidas del paquete en milímetros (RF-23): las tres o ninguna. Tiene que caber en el tipo,
+    /// aunque sea girado; si no, 422 con `campo` = `medidas`.
+    #[schema(example = 300)]
+    pub largo_mm: Option<u32>,
+    #[schema(example = 200)]
+    pub ancho_mm: Option<u32>,
+    #[schema(example = 100)]
+    pub alto_mm: Option<u32>,
     /// Dónde recogerlo; por defecto, tu dirección de envío preferida a tu nombre.
     pub recogida: Option<DireccionEnvioApi>,
     pub recogida_telefono: Option<String>,
@@ -180,6 +196,7 @@ impl PeticionEnvioDirecto {
         NuevoEnvioDirecto {
             tipo_paquete: &self.tipo_paquete,
             peso_g: self.peso_g,
+            medidas_mm: [self.largo_mm, self.ancho_mm, self.alto_mm],
             recogida: self.recogida.as_ref().map(DireccionEnvioApi::como_dominio),
             recogida_telefono: self.recogida_telefono.as_deref(),
             destino: self.destino.como_dominio(),
@@ -223,6 +240,10 @@ impl From<EnvioDirecto> for EnvioDirectoApi {
 pub struct FichaEnvioDirectoApi {
     pub tipo_paquete: Option<String>,
     pub peso_g: Option<u32>,
+    /// Medidas en milímetros; `null` si no se indicaron.
+    pub largo_mm: Option<u32>,
+    pub ancho_mm: Option<u32>,
+    pub alto_mm: Option<u32>,
     pub precio: Option<ImporteApi>,
     pub pagado: bool,
     #[serde(flatten)]
@@ -232,9 +253,13 @@ pub struct FichaEnvioDirectoApi {
 impl From<FichaEnvioDirecto> for FichaEnvioDirectoApi {
     fn from(f: FichaEnvioDirecto) -> Self {
         let e = f.envio;
+        let [largo_mm, ancho_mm, alto_mm] = e.medidas_mm;
         Self {
             tipo_paquete: e.tipo_paquete,
             peso_g: e.peso_g,
+            largo_mm,
+            ancho_mm,
+            alto_mm,
             precio: e.precio_cent.map(|c| ImporteApi {
                 centimos: c,
                 moneda: e.moneda,
@@ -300,6 +325,7 @@ pub async fn cotizar(
         .cotizar_envio(&PeticionCotizacion {
             tipo_paquete: &p.tipo_paquete,
             peso_g: p.peso_g,
+            medidas_mm: [p.largo_mm, p.ancho_mm, p.alto_mm],
             codigo_postal_origen: &p.codigo_postal_origen,
             codigo_postal_destino: &p.codigo_postal_destino,
             pais_destino: p.pais_destino.as_deref(),
