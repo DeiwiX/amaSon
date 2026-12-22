@@ -1,6 +1,6 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, map } from 'rxjs';
 import { API_CONFIG, apiUrl } from '../../core/api/api-config';
 import { EstadoOrden, OrigenMercancia } from '../logistica/envios.api';
 import { Importe, Pagina } from '../pedidos/pedidos.api';
@@ -78,6 +78,19 @@ export interface CompraConfirmada {
   total: Importe;
 }
 
+/** Pago preparado en las pruebas de Redsys: `url` se abre en el navegador (PI-59). [PROVISIONAL · PI-112] */
+export interface PagoIniciado {
+  referencia: string;
+  url: string;
+}
+
+export interface EstadoPago {
+  /** `sin_pedido`: Redsys aceptó el pago, pero la compra ya no se pudo registrar. */
+  estado: 'pendiente' | 'pagado' | 'denegado' | 'sin_pedido';
+  motivo: string | null;
+  compra: CompraConfirmada | null;
+}
+
 export interface MiCompra {
   pedido_id: string;
   pedido_codigo: string;
@@ -129,6 +142,21 @@ export class MarketplaceApi {
   /** Con sesión de cliente (marketplace.comprar). */
   comprar(body: PeticionCompra): Observable<CompraConfirmada> {
     return this.http.post<CompraConfirmada>(apiUrl(this.config, '/marketplace/compras'), body);
+  }
+
+  /** Si la tarjeta se paga en las pruebas de Redsys (parámetro marketplace.redsys_pruebas; PI-59). */
+  pasarela(): Observable<{ redsys: boolean }> {
+    return this.http.get<{ redsys: boolean }>(apiUrl(this.config, '/marketplace/pasarela'));
+  }
+
+  /** Prepara el pago; el pedido se crea cuando Redsys lo acepta. `url` ya es la dirección completa. */
+  iniciarPago(body: PeticionCompra): Observable<PagoIniciado> {
+    return this.http.post<PagoIniciado>(apiUrl(this.config, '/marketplace/pagos'), body)
+      .pipe(map((p) => ({ ...p, url: apiUrl(this.config, p.url) })));
+  }
+
+  estadoPago(referencia: string): Observable<EstadoPago> {
+    return this.http.get<EstadoPago>(apiUrl(this.config, `/marketplace/pagos/${encodeURIComponent(referencia)}`));
   }
 
   /** Direcciones guardadas del comprador, la predeterminada primero (marketplace.comprar). */

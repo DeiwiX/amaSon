@@ -12,10 +12,10 @@
           @if (h.plazo_entrega) { <dt>{{ t('confirmar.plazo') }}</dt><dd>{{ h.plazo_entrega | date: "EEEE d 'de' MMMM" }}</dd> }
           @if (puntoConfirmado(); as p) { <dt>{{ t('confirmar.punto') }}</dt><dd>{{ p.nombre_comercio }}, {{ p.direccion.linea1 }}</dd> }
           @if (destinoConfirmado(); as d) { <dt>{{ t('confirmar.direccion_envio') }}</dt><dd>{{ linea(d) }}</dd> }
-          @if (metodoConfirmado(); as m) { <dt>{{ t('confirmar.pago') }}</dt><dd>{{ t('confirmar.pago_aceptado') }} · {{ metodoTexto(m) }}</dd> }
+          @if (metodoConfirmado(); as m) { <dt>{{ t('confirmar.pago') }}</dt><dd>{{ t(m === 'tarjeta' && redsys() ? 'confirmar.redsys_aceptado' : 'confirmar.pago_aceptado') }} · {{ metodoTexto(m) }}</dd> }
           <dt>{{ t('confirmar.total') }}</dt><dd><strong>{{ importe(h.total) }}</strong></dd>
         </dl>
-        <p class="note">{{ t('confirmar.pago_ficticio') }}</p>
+        @if (metodoConfirmado() !== 'tarjeta' || !redsys()) { <p class="note">{{ t('confirmar.pago_ficticio') }}</p> }
         <div class="acciones">
           <a class="primary" [routerLink]="['/seguimiento', h.pedido_codigo]"><app-icon name="truck" [size]="16" />{{ t('confirmar.seguir') }}</a>
           <a class="ghost" routerLink="/pedidos">{{ t('confirmar.mis_pedidos') }}</a>
@@ -94,14 +94,20 @@
             <label><input type="radio" name="metodo" [value]="m" [checked]="metodo() === m" (change)="metodo.set(m)"> {{ metodoTexto(m) }}</label>
           }
         </div>
-        <p class="note">{{ t('confirmar.pago_ficticio') }}</p>
+        <p class="note">{{ t(metodo() === 'tarjeta' && redsys() ? 'confirmar.redsys_ayuda' : 'confirmar.pago_ficticio') }}</p>
       </section>
+      @if (pagoRedsys()) { <p role="status">{{ t('confirmar.redsys_esperando') }}</p> }
       @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
       <div class="acciones">
-        <a class="ghost" routerLink="/marketplace/carrito">{{ t('carrito.titulo') }}</a>
-        <button type="button" class="primary" [disabled]="enviando()" (click)="confirmar()">
-          {{ pagando() ? t('confirmar.pagando') : enviando() ? t('confirmar.enviando') : t('confirmar.boton') + ' · ' + total() }}
-        </button>
+        @if (pagoRedsys(); as p) {
+          <button type="button" class="ghost" (click)="dejarDeEsperar()">{{ t('confirmar.redsys_dejar') }}</button>
+          <a class="primary" [href]="p.url" target="_blank">{{ t('confirmar.redsys_abrir') }}</a>
+        } @else {
+          <a class="ghost" routerLink="/marketplace/carrito">{{ t('carrito.titulo') }}</a>
+          <button type="button" class="primary" [disabled]="enviando()" (click)="confirmar()">
+            {{ pagando() ? t('confirmar.pagando') : enviando() ? t('confirmar.enviando') : t('confirmar.boton') + ' · ' + total() }}
+          </button>
+        }
       </div>
     }
   </main>

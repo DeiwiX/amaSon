@@ -3,7 +3,8 @@
 //! - Confirma compras y consulta las suyas quien tiene `marketplace.comprar` (rol CLIENTE, «lo
 //!   suyo»). El permiso no da acceso a compras ajenas: el servicio busca la ficha de cliente
 //!   vinculada al usuario y solo trabaja con ella.
-//! - El pago es ficticio y no hay pasarela (PI-112): confirmar es registrar la compra.
+//! - El pago es ficticio (PI-112): confirmar es registrar la compra. Con las pruebas de Redsys
+//!   encendidas, el pago con tarjeta pasa antes por su pasarela ([`crate::pagos`], PI-59).
 //! - Al confirmar, **en la misma transacción** (todo o nada, RNF-08):
 //!   1. se registra el pedido comercial con canal `marketplace`, copiando precio e impuesto del
 //!      catálogo ([`pedidos::interfaz::crear_pedido_marketplace`], RF-18, RN-22);
@@ -35,6 +36,7 @@ use nucleo::{ErrorNucleo, Resultado};
 use pedidos::dominio::Canal;
 use pedidos::interfaz::{LineaMarketplace, PedidoMarketplace};
 use serde_json::json;
+use sqlx::MySqlConnection;
 use terceros::interfaz as terceros_if;
 
 use crate::dominio::{self, LineaCompra};
@@ -173,324 +175,10 @@ impl ServicioMarketplace {
             )
             .await);
         }
-        let lineas = dominio::normalizar_lineas(datos.lineas)?;
-        let cliente = terceros_if::cliente_de_usuario(&mut tx, actor.usuario_id)
-            .await?
-            .ok_or_else(|| {
-                ErrorNucleo::Conflicto(
-                    "tu cuenta no tiene ficha de cliente: pide a amaSón que la complete".into(),
-                )
-            })?;
-        let direccion_id = match (datos.direccion_entrega_id, &datos.direccion_nueva) {
-            (Some(_), Some(_)) => {
-                return Err(ErrorNucleo::validacion(
-                    "direccion_nueva",
-                    "elige una dirección guardada o escribe una nueva, no las dos",
-                ));
-            }
-            (None, Some(nueva)) => {
-                terceros_if::anadir_direccion_de_envio(
-                    &mut tx,
-                    cliente.id,
-                    &nueva.datos,
-                    nueva.predeterminada,
-                    actor.usuario_id,
-                )
-                .await?
-            }
-            (Some(d), None) => d,
-            (None, None) => terceros_if::direccion_de_envio_preferida(&mut tx, cliente.id)
-                .await?
-                .ok_or_else(|| {
-                    ErrorNucleo::validacion(
-                        "direccion_entrega_id",
-                        "no tienes ninguna dirección de entrega guardada",
-                    )
-                })?,
-        };
-
-        // Artículos, disponibilidad y origen de la mercancía.
-        let ids: Vec<u64> = lineas.iter().map(|l| l.articulo_id).collect();
-        let articulos = ::catalogo::interfaz::articulos(&mut tx, &ids).await?;
-        let mut origenes = Vec::with_capacity(lineas.len());
-        let mut necesidades = Vec::new();
-        // Unidades que hay que reservar en el almacén: (artículo, cantidad, nombre).
-        let mut por_reservar: Vec<(u64, u32, String)> = Vec::new();
-        // Unidades que hay que recoger en cada proveedor (vendedor), en orden de aparición.
-        let mut por_proveedor: Vec<(u64, u32)> = Vec::new();
-        for (i, l) in lineas.iter().enumerate() {
-            let n = i + 1;
-            let articulo = articulos
-                .iter()
-                .find(|a| a.id == l.articulo_id)
-                .filter(|a| a.estado == ::catalogo::interfaz::ESTADO_ALTA)
-                .ok_or_else(|| {
-                    ErrorNucleo::validacion(
-                        "lineas",
-                        format!("línea {n}: ese artículo ya no está a la venta"),
-                    )
-                })?;
-            origenes.push(articulo.origen_stock.as_str());
-            if articulo.origen_stock == dominio::ORIGEN_VENDEDOR {
-                let proveedor = ::catalogo::interfaz::proveedor_preferente(&mut tx, articulo.id)
-                    .await?
-                    .ok_or_else(|| {
-                        ErrorNucleo::Conflicto(format!(
-                            "línea {n}: «{}» no tiene vendedor del que recogerlo; avisa a amaSón",
-                            articulo.nombre
-                        ))
-                    })?;
-                match por_proveedor.iter_mut().find(|(p, _)| *p == proveedor) {
-                    Some((_, unidades)) => *unidades += l.cantidad,
-                    None => por_proveedor.push((proveedor, l.cantidad)),
-                }
-            }
-            if dominio::cuenta_existencias(articulo.gestiona_stock, &articulo.origen_stock) {
-                let por_almacen = existencias_disponibles(&mut tx, articulo.id).await?;
-                let disponibles: u64 = por_almacen.values().sum();
-                if disponibles < u64::from(l.cantidad) {
-                    return Err(ErrorNucleo::validacion(
-                        "lineas",
-                        format!(
-                            "línea {n}: solo quedan {disponibles} unidades de «{}»",
-                            articulo.nombre
-                        ),
-                    ));
-                }
-                necesidades.push((u64::from(l.cantidad), por_almacen));
-                por_reservar.push((articulo.id, l.cantidad, articulo.nombre.clone()));
-            }
-        }
-        let origen = dominio::origen_de_la_orden(origenes);
-        let origen = Origen::desde_texto(origen).unwrap_or(Origen::AlmacenPropio);
-        let almacen_id = match origen {
-            // Una compra nunca sale del cliente: eso solo lo hacen las devoluciones.
-            Origen::Vendedor | Origen::Cliente => None,
-            Origen::AlmacenPropio => match dominio::almacen_que_cubre(&necesidades) {
-                Some(a) => Some(a),
-                // [PROVISIONAL · PI-120, HU-19] Ningún almacén tiene él solo toda la mercancía (o
-                // amaSón no lleva sus existencias): sale del primero de alta y Logística reparte.
-                None => Some(
-                    almacen::interfaz::almacenes_de_alta(&mut tx)
-                        .await?
-                        .first()
-                        .copied()
-                        .ok_or_else(|| {
-                            ErrorNucleo::Conflicto(
-                                "no hay ningún almacén de alta del que pueda salir la mercancía"
-                                    .into(),
-                            )
-                        })?,
-                ),
-            },
-        };
-        let plazo_entrega = dominio::plazo_entrega(
-            Utc::now().date_naive(),
-            dominio::dias_de_plazo(origen.como_texto()),
-        );
-        let unidades: u32 = lineas.iter().map(|l| l.cantidad).sum();
-        // Peso del envío si se conoce el de todos los artículos; si no, Envíos pone el de por
-        // defecto a cada unidad (RN-01, ADR-0023).
-        let peso_g: Option<u32> = lineas
-            .iter()
-            .map(|l| {
-                articulos
-                    .iter()
-                    .find(|a| a.id == l.articulo_id)
-                    .and_then(|a| a.peso_g)
-                    .map(|p| p.saturating_mul(l.cantidad))
-            })
-            .try_fold(0u32, |total, p| p.map(|p| total.saturating_add(p)));
-
-        // 1. Pedido comercial (RF-18, RN-22).
-        let lineas_pedido: Vec<LineaMarketplace> = lineas
-            .iter()
-            .map(|l| LineaMarketplace {
-                articulo_id: l.articulo_id,
-                cantidad: l.cantidad,
-            })
-            .collect();
-        let pedido = pedidos::interfaz::crear_pedido_marketplace(
-            &mut tx,
-            &PedidoMarketplace {
-                cliente_id: cliente.id,
-                direccion_entrega_id: direccion_id,
-                lineas: &lineas_pedido,
-            },
-            actor.usuario_id,
-        )
-        .await?;
-
-        // Reserva de las unidades en el almacén [PROVISIONAL · PI-120, HU-19].
-        for (articulo_id, cantidad, nombre) in &por_reservar {
-            almacen::interfaz::reservar_para_pedido(
-                &mut tx,
-                &almacen::interfaz::ReservaPedido {
-                    articulo_id: *articulo_id,
-                    cantidad: *cantidad,
-                    pedido_id: pedido.id,
-                    almacen_preferido: almacen_id,
-                    usuario_id: Some(actor.usuario_id),
-                },
-            )
-            .await
-            .map_err(|e| match e {
-                ErrorNucleo::Conflicto(_) => ErrorNucleo::validacion(
-                    "lineas",
-                    format!("ya no quedan unidades suficientes de «{nombre}»"),
-                ),
-                otro => otro,
-            })?;
-        }
-
-        // 2. Orden de envío de Logística (RL2 §4).
-        let direccion = terceros_if::direccion(&mut tx, direccion_id)
-            .await?
-            .ok_or_else(|| {
-                ErrorNucleo::validacion("direccion_entrega_id", "no es una de tus direcciones")
-            })?;
-        // Dónde recoger lo que custodia el vendedor ([PROVISIONAL · PI-119, PI-120]).
-        let mut vendedores = Vec::with_capacity(por_proveedor.len());
-        for (proveedor_id, unidades) in &por_proveedor {
-            let proveedor = terceros_if::proveedor(&mut tx, *proveedor_id)
-                .await?
-                .ok_or_else(|| ErrorNucleo::Interno(format!("proveedor {proveedor_id}")))?;
-            let domicilio = terceros_if::direccion(&mut tx, proveedor.direccion_id)
-                .await?
-                .ok_or_else(|| {
-                    ErrorNucleo::Interno(format!("domicilio del proveedor {proveedor_id}"))
-                })?;
-            vendedores.push((proveedor, domicilio, *unidades));
-        }
-        let recogidas: Vec<DatosRecogida<'_>> = match origen {
-            Origen::AlmacenPropio | Origen::Cliente => Vec::new(),
-            Origen::Vendedor => vendedores
-                .iter()
-                .map(|(p, d, unidades)| DatosRecogida {
-                    proveedor_id: Some(p.id),
-                    direccion: DireccionDestino {
-                        destinatario: &p.razon_social,
-                        linea1: &d.linea1,
-                        linea2: d.linea2.as_deref(),
-                        codigo_postal: &d.codigo_postal,
-                        localidad: &d.localidad,
-                        provincia: &d.provincia,
-                        pais: &d.pais,
-                    },
-                    telefono: Some(&p.telefono),
-                    unidades: *unidades,
-                })
-                .collect(),
-        };
-        let orden = envios::interfaz::crear_orden(
-            &mut tx,
-            &NuevaOrden {
-                pedido_id: pedido.id,
-                pedido_codigo: &pedido.codigo,
-                cliente_usuario_id: Some(actor.usuario_id),
-                origen,
-                almacen_id,
-                unidades,
-                destino: DireccionDestino {
-                    destinatario: &cliente.nombre,
-                    linea1: &direccion.linea1,
-                    linea2: direccion.linea2.as_deref(),
-                    codigo_postal: &direccion.codigo_postal,
-                    localidad: &direccion.localidad,
-                    provincia: &direccion.provincia,
-                    pais: &direccion.pais,
-                },
-                direccion_destino_id: Some(direccion_id),
-                punto_recogida: datos.punto_recogida,
-                plazo_entrega,
-                peso_g,
-                recogidas: &recogidas,
-            },
-            actor.usuario_id,
-        )
-        .await?;
-        // El cobro queda a cuenta si el cliente tiene cobro periódico (PI-66).
-        // El pago es ficticio mientras no haya pasarela [PROVISIONAL · PI-112].
-        let cobro =
-            facturacion::interfaz::cobrar_pedido_con_tarjeta(&mut tx, pedido.id, actor.usuario_id)
-                .await?;
-        // Carpeta «Facturas» de «Mis documentos» del cliente, con la factura si ya se ha emitido
-        // (RF-150; petición del Product Owner del 21 dic 2026).
-        facturacion::interfaz::archivar_facturas_en_zona_del_cliente(
-            &mut tx,
-            almacen,
-            cliente.id,
-            actor.usuario_id,
-            true,
-        )
-        .await?;
-
-        // La confirmación de compra va en la misma transacción (PI-65, PI-86, RN-20).
-        // [PROVISIONAL · RF-139] textos en el código.
-        let factura_codigo = cobro.factura.as_ref().map(|f| f.codigo.as_str());
-        let adjunto = match &cobro.factura {
-            Some(f) => Some(facturacion::interfaz::pdf_factura(&mut tx, f.id).await?),
-            None => None,
-        };
-        let titulo = format!("Pedido {} confirmado", pedido.codigo);
-        let cuerpo = texto_confirmacion(
-            &cliente.nombre,
-            &pedido.codigo,
-            &facturacion::dominio::formatear_importe(pedido.importes.total, &pedido.moneda),
-            factura_codigo,
-            &orden.codigo,
-            plazo_entrega,
-        );
-        let mut aviso = notif::interfaz::NuevoAviso::new(EVENTO_COMPRA_CONFIRMADA, &titulo)
-            .con_cuerpo(&cuerpo)
-            .sobre(crate::logistica::ENTIDAD_PEDIDO, pedido.id)
-            .por(actor.usuario_id);
-        if let Some((nombre, pdf)) = &adjunto {
-            aviso = aviso.con_adjunto(nombre, "application/pdf", pdf);
-        }
-        let factura_codigo = cobro.factura.map(|f| f.codigo);
-        notif::interfaz::avisar(
-            &mut tx,
-            &notif::interfaz::Destino::Usuario(actor.usuario_id),
-            &aviso,
-        )
-        .await?;
-
-        let departamento = interfaz::id_de_departamento(&mut tx, "VENT").await?;
-        auditoria::registrar(
-            &mut tx,
-            &Apunte::new(CODIGO, Accion::Alta, ENTIDAD)
-                .con_usuario(actor.usuario_id)
-                .con_entidad_id(pedido.id)
-                .con_departamento(departamento)
-                .con_despues(json!({
-                    "pedido_codigo": pedido.codigo,
-                    "orden_codigo": orden.codigo,
-                    "cliente_id": cliente.id,
-                    "origen": origen.como_texto(),
-                    "almacen_id": almacen_id,
-                    "vendedores": por_proveedor.iter().map(|(p, _)| p).collect::<Vec<_>>(),
-                    "plazo_entrega": plazo_entrega.to_string(),
-                    "total_cent": pedido.importes.total,
-                    "moneda": pedido.moneda,
-                    "pago": "ficticio",
-                    "direccion_entrega_id": direccion_id,
-                    "direccion_nueva": datos.direccion_nueva.is_some(),
-                    "unidades_reservadas": por_reservar.iter().map(|(a, c, _)| json!({ "articulo_id": a, "cantidad": c })).collect::<Vec<_>>(),
-                    "factura_codigo": factura_codigo,
-                })),
-        )
-        .await?;
+        let compra =
+            registrar_compra(&mut tx, actor.usuario_id, datos, None, Some(almacen)).await?;
         tx.commit().await?;
-        Ok(CompraConfirmada {
-            pedido_id: pedido.id,
-            pedido_codigo: pedido.codigo,
-            orden_codigo: orden.codigo,
-            factura_codigo,
-            total_cent: pedido.importes.total,
-            moneda: pedido.moneda,
-            plazo_entrega,
-        })
+        Ok(compra)
     }
 
     /// Direcciones guardadas del cliente que ha iniciado sesión, la predeterminada primero
@@ -599,6 +287,331 @@ impl ServicioMarketplace {
             total,
         })
     }
+}
+
+/// Registra una compra dentro de la transacción de quien llama, que ya ha comprobado el permiso.
+/// `referencia_pago` es la de la pasarela, si se ha pagado con ella. Sin `almacen` no se escribe
+/// ningún fichero: sirve para ensayar la compra y deshacer la transacción (PI-59).
+pub(crate) async fn registrar_compra(
+    tx: &mut MySqlConnection,
+    usuario_id: u64,
+    datos: &NuevaCompra<'_>,
+    referencia_pago: Option<&str>,
+    almacen: Option<&facturacion::interfaz::Almacen>,
+) -> Resultado<CompraConfirmada> {
+    let lineas = dominio::normalizar_lineas(datos.lineas)?;
+    let cliente = terceros_if::cliente_de_usuario(tx, usuario_id)
+        .await?
+        .ok_or_else(|| {
+            ErrorNucleo::Conflicto(
+                "tu cuenta no tiene ficha de cliente: pide a amaSón que la complete".into(),
+            )
+        })?;
+    let direccion_id = match (datos.direccion_entrega_id, &datos.direccion_nueva) {
+        (Some(_), Some(_)) => {
+            return Err(ErrorNucleo::validacion(
+                "direccion_nueva",
+                "elige una dirección guardada o escribe una nueva, no las dos",
+            ));
+        }
+        (None, Some(nueva)) => {
+            terceros_if::anadir_direccion_de_envio(
+                tx,
+                cliente.id,
+                &nueva.datos,
+                nueva.predeterminada,
+                usuario_id,
+            )
+            .await?
+        }
+        (Some(d), None) => d,
+        (None, None) => terceros_if::direccion_de_envio_preferida(tx, cliente.id)
+            .await?
+            .ok_or_else(|| {
+                ErrorNucleo::validacion(
+                    "direccion_entrega_id",
+                    "no tienes ninguna dirección de entrega guardada",
+                )
+            })?,
+    };
+
+    // Artículos, disponibilidad y origen de la mercancía.
+    let ids: Vec<u64> = lineas.iter().map(|l| l.articulo_id).collect();
+    let articulos = ::catalogo::interfaz::articulos(tx, &ids).await?;
+    let mut origenes = Vec::with_capacity(lineas.len());
+    let mut necesidades = Vec::new();
+    // Unidades que hay que reservar en el almacén: (artículo, cantidad, nombre).
+    let mut por_reservar: Vec<(u64, u32, String)> = Vec::new();
+    // Unidades que hay que recoger en cada proveedor (vendedor), en orden de aparición.
+    let mut por_proveedor: Vec<(u64, u32)> = Vec::new();
+    for (i, l) in lineas.iter().enumerate() {
+        let n = i + 1;
+        let articulo = articulos
+            .iter()
+            .find(|a| a.id == l.articulo_id)
+            .filter(|a| a.estado == ::catalogo::interfaz::ESTADO_ALTA)
+            .ok_or_else(|| {
+                ErrorNucleo::validacion(
+                    "lineas",
+                    format!("línea {n}: ese artículo ya no está a la venta"),
+                )
+            })?;
+        origenes.push(articulo.origen_stock.as_str());
+        if articulo.origen_stock == dominio::ORIGEN_VENDEDOR {
+            let proveedor = ::catalogo::interfaz::proveedor_preferente(tx, articulo.id)
+                .await?
+                .ok_or_else(|| {
+                    ErrorNucleo::Conflicto(format!(
+                        "línea {n}: «{}» no tiene vendedor del que recogerlo; avisa a amaSón",
+                        articulo.nombre
+                    ))
+                })?;
+            match por_proveedor.iter_mut().find(|(p, _)| *p == proveedor) {
+                Some((_, unidades)) => *unidades += l.cantidad,
+                None => por_proveedor.push((proveedor, l.cantidad)),
+            }
+        }
+        if dominio::cuenta_existencias(articulo.gestiona_stock, &articulo.origen_stock) {
+            let por_almacen = existencias_disponibles(tx, articulo.id).await?;
+            let disponibles: u64 = por_almacen.values().sum();
+            if disponibles < u64::from(l.cantidad) {
+                return Err(ErrorNucleo::validacion(
+                    "lineas",
+                    format!(
+                        "línea {n}: solo quedan {disponibles} unidades de «{}»",
+                        articulo.nombre
+                    ),
+                ));
+            }
+            necesidades.push((u64::from(l.cantidad), por_almacen));
+            por_reservar.push((articulo.id, l.cantidad, articulo.nombre.clone()));
+        }
+    }
+    let origen = dominio::origen_de_la_orden(origenes);
+    let origen = Origen::desde_texto(origen).unwrap_or(Origen::AlmacenPropio);
+    let almacen_id = match origen {
+        // Una compra nunca sale del cliente: eso solo lo hacen las devoluciones.
+        Origen::Vendedor | Origen::Cliente => None,
+        Origen::AlmacenPropio => match dominio::almacen_que_cubre(&necesidades) {
+            Some(a) => Some(a),
+            // [PROVISIONAL · PI-120, HU-19] Ningún almacén tiene él solo toda la mercancía (o
+            // amaSón no lleva sus existencias): sale del primero de alta y Logística reparte.
+            None => Some(
+                almacen::interfaz::almacenes_de_alta(tx)
+                    .await?
+                    .first()
+                    .copied()
+                    .ok_or_else(|| {
+                        ErrorNucleo::Conflicto(
+                            "no hay ningún almacén de alta del que pueda salir la mercancía".into(),
+                        )
+                    })?,
+            ),
+        },
+    };
+    let plazo_entrega = dominio::plazo_entrega(
+        Utc::now().date_naive(),
+        dominio::dias_de_plazo(origen.como_texto()),
+    );
+    let unidades: u32 = lineas.iter().map(|l| l.cantidad).sum();
+    // Peso del envío si se conoce el de todos los artículos; si no, Envíos pone el de por
+    // defecto a cada unidad (RN-01, ADR-0023).
+    let peso_g: Option<u32> = lineas
+        .iter()
+        .map(|l| {
+            articulos
+                .iter()
+                .find(|a| a.id == l.articulo_id)
+                .and_then(|a| a.peso_g)
+                .map(|p| p.saturating_mul(l.cantidad))
+        })
+        .try_fold(0u32, |total, p| p.map(|p| total.saturating_add(p)));
+
+    // 1. Pedido comercial (RF-18, RN-22).
+    let lineas_pedido: Vec<LineaMarketplace> = lineas
+        .iter()
+        .map(|l| LineaMarketplace {
+            articulo_id: l.articulo_id,
+            cantidad: l.cantidad,
+        })
+        .collect();
+    let pedido = pedidos::interfaz::crear_pedido_marketplace(
+        tx,
+        &PedidoMarketplace {
+            cliente_id: cliente.id,
+            direccion_entrega_id: direccion_id,
+            lineas: &lineas_pedido,
+        },
+        usuario_id,
+    )
+    .await?;
+
+    // Reserva de las unidades en el almacén [PROVISIONAL · PI-120, HU-19].
+    for (articulo_id, cantidad, nombre) in &por_reservar {
+        almacen::interfaz::reservar_para_pedido(
+            tx,
+            &almacen::interfaz::ReservaPedido {
+                articulo_id: *articulo_id,
+                cantidad: *cantidad,
+                pedido_id: pedido.id,
+                almacen_preferido: almacen_id,
+                usuario_id: Some(usuario_id),
+            },
+        )
+        .await
+        .map_err(|e| match e {
+            ErrorNucleo::Conflicto(_) => ErrorNucleo::validacion(
+                "lineas",
+                format!("ya no quedan unidades suficientes de «{nombre}»"),
+            ),
+            otro => otro,
+        })?;
+    }
+
+    // 2. Orden de envío de Logística (RL2 §4).
+    let direccion = terceros_if::direccion(tx, direccion_id)
+        .await?
+        .ok_or_else(|| {
+            ErrorNucleo::validacion("direccion_entrega_id", "no es una de tus direcciones")
+        })?;
+    // Dónde recoger lo que custodia el vendedor ([PROVISIONAL · PI-119, PI-120]).
+    let mut vendedores = Vec::with_capacity(por_proveedor.len());
+    for (proveedor_id, unidades) in &por_proveedor {
+        let proveedor = terceros_if::proveedor(tx, *proveedor_id)
+            .await?
+            .ok_or_else(|| ErrorNucleo::Interno(format!("proveedor {proveedor_id}")))?;
+        let domicilio = terceros_if::direccion(tx, proveedor.direccion_id)
+            .await?
+            .ok_or_else(|| {
+                ErrorNucleo::Interno(format!("domicilio del proveedor {proveedor_id}"))
+            })?;
+        vendedores.push((proveedor, domicilio, *unidades));
+    }
+    let recogidas: Vec<DatosRecogida<'_>> = match origen {
+        Origen::AlmacenPropio | Origen::Cliente => Vec::new(),
+        Origen::Vendedor => vendedores
+            .iter()
+            .map(|(p, d, unidades)| DatosRecogida {
+                proveedor_id: Some(p.id),
+                direccion: DireccionDestino {
+                    destinatario: &p.razon_social,
+                    linea1: &d.linea1,
+                    linea2: d.linea2.as_deref(),
+                    codigo_postal: &d.codigo_postal,
+                    localidad: &d.localidad,
+                    provincia: &d.provincia,
+                    pais: &d.pais,
+                },
+                telefono: Some(&p.telefono),
+                unidades: *unidades,
+            })
+            .collect(),
+    };
+    let orden = envios::interfaz::crear_orden(
+        tx,
+        &NuevaOrden {
+            pedido_id: pedido.id,
+            pedido_codigo: &pedido.codigo,
+            cliente_usuario_id: Some(usuario_id),
+            origen,
+            almacen_id,
+            unidades,
+            destino: DireccionDestino {
+                destinatario: &cliente.nombre,
+                linea1: &direccion.linea1,
+                linea2: direccion.linea2.as_deref(),
+                codigo_postal: &direccion.codigo_postal,
+                localidad: &direccion.localidad,
+                provincia: &direccion.provincia,
+                pais: &direccion.pais,
+            },
+            direccion_destino_id: Some(direccion_id),
+            punto_recogida: datos.punto_recogida,
+            plazo_entrega,
+            peso_g,
+            recogidas: &recogidas,
+        },
+        usuario_id,
+    )
+    .await?;
+    // El cobro queda a cuenta si el cliente tiene cobro periódico (PI-66).
+    // El pago es ficticio, también con las pruebas de Redsys [PROVISIONAL · PI-112].
+    let cobro = facturacion::interfaz::cobrar_pedido_con_tarjeta(
+        tx,
+        pedido.id,
+        usuario_id,
+        referencia_pago,
+    )
+    .await?;
+    // Carpeta «Facturas» de «Mis documentos» del cliente, con la factura si ya se ha emitido
+    // (RF-150; petición del Product Owner del 21 dic 2026).
+    if let Some(almacen) = almacen {
+        facturacion::interfaz::archivar_facturas_en_zona_del_cliente(
+            tx, almacen, cliente.id, usuario_id, true,
+        )
+        .await?;
+    }
+
+    // La confirmación de compra va en la misma transacción (PI-65, PI-86, RN-20).
+    // [PROVISIONAL · RF-139] textos en el código.
+    let factura_codigo = cobro.factura.as_ref().map(|f| f.codigo.as_str());
+    let adjunto = match &cobro.factura {
+        Some(f) => Some(facturacion::interfaz::pdf_factura(tx, f.id).await?),
+        None => None,
+    };
+    let titulo = format!("Pedido {} confirmado", pedido.codigo);
+    let cuerpo = texto_confirmacion(
+        &cliente.nombre,
+        &pedido.codigo,
+        &facturacion::dominio::formatear_importe(pedido.importes.total, &pedido.moneda),
+        factura_codigo,
+        &orden.codigo,
+        plazo_entrega,
+    );
+    let mut aviso = notif::interfaz::NuevoAviso::new(EVENTO_COMPRA_CONFIRMADA, &titulo)
+        .con_cuerpo(&cuerpo)
+        .sobre(crate::logistica::ENTIDAD_PEDIDO, pedido.id)
+        .por(usuario_id);
+    if let Some((nombre, pdf)) = &adjunto {
+        aviso = aviso.con_adjunto(nombre, "application/pdf", pdf);
+    }
+    let factura_codigo = cobro.factura.map(|f| f.codigo);
+    notif::interfaz::avisar(tx, &notif::interfaz::Destino::Usuario(usuario_id), &aviso).await?;
+
+    let departamento = interfaz::id_de_departamento(tx, "VENT").await?;
+    auditoria::registrar(
+        tx,
+        &Apunte::new(CODIGO, Accion::Alta, ENTIDAD)
+            .con_usuario(usuario_id)
+            .con_entidad_id(pedido.id)
+            .con_departamento(departamento)
+            .con_despues(json!({
+                "pedido_codigo": pedido.codigo,
+                "orden_codigo": orden.codigo,
+                "cliente_id": cliente.id,
+                "origen": origen.como_texto(),
+                "almacen_id": almacen_id,
+                "vendedores": por_proveedor.iter().map(|(p, _)| p).collect::<Vec<_>>(),
+                "plazo_entrega": plazo_entrega.to_string(),
+                "total_cent": pedido.importes.total,
+                "moneda": pedido.moneda,
+                "pago": referencia_pago.unwrap_or("ficticio"),
+                "direccion_entrega_id": direccion_id,
+                "direccion_nueva": datos.direccion_nueva.is_some(),
+                "unidades_reservadas": por_reservar.iter().map(|(a, c, _)| json!({ "articulo_id": a, "cantidad": c })).collect::<Vec<_>>(),
+                "factura_codigo": factura_codigo,
+            })),
+    )
+    .await?;
+    Ok(CompraConfirmada {
+        pedido_id: pedido.id,
+        pedido_codigo: pedido.codigo,
+        orden_codigo: orden.codigo,
+        factura_codigo,
+        total_cent: pedido.importes.total,
+        moneda: pedido.moneda,
+        plazo_entrega,
+    })
 }
 
 /// Texto del aviso de confirmación de una compra. **[PROVISIONAL · RF-139]**

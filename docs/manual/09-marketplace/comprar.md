@@ -66,6 +66,11 @@ entre las guardadas o escribir una nueva al comprar. Si no eres cliente, pide el
    Verás «Procesando el pago simulado…» un momento. Las unidades que compras quedan **reservadas**
    para ti: el escaparate ya no las ofrece a otros compradores.
 
+   Si la tarjeta pone «pruebas de Redsys» [PROVISIONAL · PI-112], se abre la página de pago de Redsys en
+   otra ventana. Usa una **tarjeta de prueba**, nunca la tuya: `4548 8100 0000 0003`, caducidad `12/49` y
+   CVV `123`. Al terminar, vuelve a amaSón: la compra se confirma sola. Lo enciende el
+   superadministrador en «Configuración» → «Marketplace» y necesita Internet.
+
    ![Resumen de la compra antes de confirmar](../capturas/marketplace/05-confirmar.jpg)
 
 6. Verás el **número de pedido** (por ejemplo, PED-2042), el número de la **orden de envío** de
@@ -94,14 +99,17 @@ entre las guardadas o escribir una nueva al comprar. Si no eres cliente, pide el
 | El botón «Añadir» está apagado y pone «Agotado» | No quedan unidades libres en el almacén | Elige otro artículo o vuelve más tarde |
 | «Revisa la compra: No hay unidades suficientes de …» | Otra persona ha comprado mientras tanto | Baja la cantidad en el carrito y vuelve a confirmar |
 | «Completa la calle, el código postal, la localidad y la provincia» | Falta un dato de la dirección nueva | Rellénalo y vuelve a pulsar «Pagar y confirmar» |
+| «Termina el pago en la ventana de Redsys» y no ves la ventana | El navegador la ha bloqueado o la has cerrado | Pulsa «Abrir la página de pago» |
+| «El pago no se ha aceptado y no se ha creado ningún pedido» | Redsys ha denegado o se ha cancelado el pago de prueba | Vuelve a pulsar «Pagar y confirmar» |
+| «El pago de prueba se aceptó, pero no hemos podido crear el pedido» | El artículo se agotó o cambió mientras pagabas | Revisa el carrito; no se ha cobrado dinero real |
 | «El código postal tiene 5 dígitos» | El código postal español no es válido | Corrígelo |
 | «Tu cuenta no tiene ficha de cliente» | La cuenta no está vinculada a una ficha de cliente | Pide a amaSón que la vincule |
 | Al pulsar «Continuar con la compra» vuelves a tu panel | Tu cuenta no es de cliente (por ejemplo, eres trabajador) | Entra con una cuenta de cliente |
 
 ## Preguntas frecuentes
 
-**¿Se cobra algo?** No. De momento el pago es simulado (PI-112): eliges el método, pero no hay
-pasarela ni se piden datos de la tarjeta. La factura se emite igualmente para la demostración.
+**¿Se cobra algo?** No. De momento el pago es simulado (PI-112), también si pasa por la página de
+pruebas de Redsys. La factura se emite igualmente para la demostración.
 
 **¿Qué pasa con las unidades que compro?** Quedan reservadas en el almacén en cuanto confirmas, así
 nadie más puede comprarlas. Se descuentan del almacén cuando el pedido sale y, si se cancela antes,

@@ -1,13 +1,13 @@
 import { MOCK_SETUP } from '../../core/mock/mock-setup';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, of } from 'rxjs';
 import { provideApi } from '../../core/api/provide-api';
 import { AuthService } from '../../core/auth/auth.service';
 import { MockBackend } from '../../core/mock/mock-backend';
 import { MOCK_PASSWORD } from '../../core/mock/mock-data';
 import { CarritoService } from './carrito.service';
-import { ConfirmarPage, PAUSA_PAGO_MS } from './confirmar.page';
+import { ConfirmarPage, ESPERA_PAGO_MS, PAUSA_PAGO_MS } from './confirmar.page';
 import { MarketplaceApi } from './marketplace.api';
 
 /** Confirmar la compra: dirección guardada o nueva y pago simulado (RF-142, PI-112). */
@@ -61,6 +61,42 @@ describe('ConfirmarPage · dirección y pago simulado', () => {
     expect(el.textContent).toContain('Bizum (simulado)');
     const lista = await firstValueFrom(TestBed.inject(MarketplaceApi).misDirecciones());
     expect(lista.map((d) => d.direccion.linea1)).toContain('Calle Nueva 5');
+  });
+
+  it('con Redsys abre su página en otra ventana y termina cuando el servidor confirma el pago (PI-59)', async () => {
+    const api = TestBed.inject(MarketplaceApi);
+    const compra = { pedido_codigo: 'PED-1', orden_codigo: 'ENV-1', factura_codigo: null, total: { centimos: 1210, moneda: 'EUR' } };
+    vi.spyOn(api, 'pasarela').mockReturnValue(of({ redsys: true }));
+    vi.spyOn(api, 'iniciarPago').mockReturnValue(of({ referencia: '1234ABCDEFGH', url: '/pasarela-de-prueba' }));
+    const estado = vi.spyOn(api, 'estadoPago')
+      .mockReturnValueOnce(of({ estado: 'denegado' as const, motivo: null, compra: null }))
+      .mockReturnValue(of({ estado: 'pagado' as const, motivo: null, compra }));
+    const comprar = vi.spyOn(api, 'comprar');
+    const ventana = { location: { href: '' }, close: vi.fn() };
+    vi.spyOn(window, 'open').mockReturnValue(ventana as unknown as Window);
+    const { fixture, el } = await montar();
+    vi.useFakeTimers();
+    try {
+      const pagar = () => {
+        el.querySelector<HTMLButtonElement>('.acciones button.primary')!.click();
+        fixture.detectChanges();
+        expect(ventana.location.href).toBe('/pasarela-de-prueba');
+        expect(el.textContent).toContain('Termina el pago en la ventana de Redsys');
+        vi.advanceTimersByTime(ESPERA_PAGO_MS);
+        fixture.detectChanges();
+      };
+      pagar();
+      expect(el.querySelector('[role="alert"]')?.textContent).toContain('no se ha aceptado');
+      expect(TestBed.inject(CarritoService).lineas().length).toBe(1);
+      pagar();
+      expect(el.textContent).toContain('PED-1');
+      expect(TestBed.inject(CarritoService).lineas().length).toBe(0);
+      expect(estado).toHaveBeenCalledTimes(2);
+      expect(comprar).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
   });
 
   it('avisa si falta un dato de la dirección nueva y no compra', async () => {

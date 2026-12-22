@@ -41,6 +41,7 @@ frontend (`carrito.service.spec.ts`, `marketplace-barra.spec.ts`, `mock-marketpl
 | T-MKT-D04 | RF-144 | «Mis compras» con el estado de la orden de envío |
 | T-MKT-D05 | RF-73 | Pedir devolución dentro de plazo; fuera de plazo o sin entregar → 409; segunda devolución en curso → 409 |
 | T-MKT-D06 | — | Límite de peticiones en el escaparate público |
+| T-MKT-D07 | RF-124, PI-59 | Pago en las pruebas de Redsys: aceptado → un solo pedido aunque se repita la vuelta; denegado, cancelado, firma falsa u otro importe → ningún pedido; artículo retirado mientras se paga → `sin_pedido` [P · PI-112] |
 
 ### E. Permisos
 

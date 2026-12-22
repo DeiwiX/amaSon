@@ -72,8 +72,8 @@ async fn migra_y_siembra_permisos_y_concesiones() {
     bd::migrar(&pool, &activos).await.expect("migra");
     bd::migrar(&pool, &activos).await.expect("migra otra vez");
 
-    // Sus tablas: los avisos de Logística ya atendidos (PI-122) y los productos que proponen
-    // los clientes (RF-146).
+    // Sus tablas: los avisos de Logística ya atendidos (PI-122), los productos que proponen
+    // los clientes (RF-146) y los pagos de prueba con Redsys (PI-59).
     let (tablas,): (i64,) = sqlx::query_as(
         "SELECT COUNT(*) FROM information_schema.tables \
          WHERE table_schema = DATABASE() AND table_name LIKE 'marketplace\\_%'",
@@ -81,7 +81,7 @@ async fn migra_y_siembra_permisos_y_concesiones() {
     .fetch_one(&pool)
     .await
     .expect("tablas");
-    assert_eq!(tablas, 2);
+    assert_eq!(tablas, 3);
 
     // Canal «marketplace» en los pedidos y origen del stock en los artículos.
     let (canal,): (String,) = sqlx::query_as(

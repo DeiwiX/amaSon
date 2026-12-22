@@ -60,6 +60,84 @@ pub async fn apuntar_aviso_logistica(
 // Productos que proponen los clientes (RF-146) [PROPUESTA]
 // ---------------------------------------------------------------------------------------------
 
+/// Pago en el entorno de pruebas de Redsys (PI-59).
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct FilaPago {
+    pub id: u64,
+    pub referencia: String,
+    pub usuario_id: u64,
+    /// `pendiente`, `pagado`, `denegado` o `sin_pedido`.
+    pub estado: String,
+    pub importe_cent: i64,
+    pub peticion: String,
+    pub motivo: Option<String>,
+    pub resultado: Option<String>,
+}
+
+/// Un pago por su referencia; con `bloquear`, hasta el final de la transacción.
+pub async fn pago(
+    conexion: &mut MySqlConnection,
+    referencia: &str,
+    bloquear: bool,
+) -> Resultado<Option<FilaPago>> {
+    let mut q = QueryBuilder::<MySql>::new(
+        "SELECT id, referencia, usuario_id, CAST(estado AS CHAR) AS estado, importe_cent, \
+         peticion, motivo, resultado FROM marketplace_pago WHERE referencia = ",
+    );
+    q.push_bind(referencia);
+    if bloquear {
+        q.push(" FOR UPDATE");
+    }
+    Ok(q.build_query_as().fetch_optional(conexion).await?)
+}
+
+/// Guarda un pago pendiente.
+pub async fn crear_pago(
+    conexion: &mut MySqlConnection,
+    referencia: &str,
+    usuario_id: u64,
+    importe_cent: i64,
+    moneda: &str,
+    peticion: &str,
+) -> Resultado<()> {
+    sqlx::query(
+        "INSERT INTO marketplace_pago (referencia, usuario_id, importe_cent, moneda, peticion) \
+         VALUES (?, ?, ?, ?, ?)",
+    )
+    .bind(referencia)
+    .bind(usuario_id)
+    .bind(importe_cent)
+    .bind(moneda)
+    .bind(peticion)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
+/// Anota cómo ha terminado un pago; `compra` es el pedido creado y su resumen en JSON.
+pub async fn cerrar_pago(
+    conexion: &mut MySqlConnection,
+    id: u64,
+    estado: &str,
+    respuesta: &str,
+    motivo: Option<&str>,
+    compra: Option<(u64, &str)>,
+) -> Resultado<()> {
+    sqlx::query(
+        "UPDATE marketplace_pago SET estado = ?, respuesta = LEFT(?, 10), motivo = ?, \
+         pedido_id = ?, resultado = ?, actualizado_en = UTC_TIMESTAMP(3) WHERE id = ?",
+    )
+    .bind(estado)
+    .bind(respuesta)
+    .bind(motivo)
+    .bind(compra.map(|c| c.0))
+    .bind(compra.map(|c| c.1))
+    .bind(id)
+    .execute(conexion)
+    .await?;
+    Ok(())
+}
+
 /// Producto propuesto tal como está guardado.
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub struct FilaProducto {

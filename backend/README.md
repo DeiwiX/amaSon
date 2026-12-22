@@ -458,6 +458,12 @@ firma mala), los apunta en `marketplace_aviso_logistica` para no repetirlos y av
 `notif`. El almacén de salida, el plazo y el recorrido son **[PROVISIONAL · PI-120]**. Se activa con
 `AMASON_MODULOS=ident,docs,notif,terceros,puntos,catalogo,almacen,pedidos,envios,marketplace`.
 
+La tarjeta se puede pagar en el entorno de **pruebas** de Redsys (PI-59, ADR-0028, **[PROVISIONAL ·
+PI-112]**) si el parámetro `marketplace.redsys_pruebas` vale `true` (por defecto, `false`).
+`POST /marketplace/pagos` comprueba la compra y da la `url` que se abre en el navegador
+(`/pagos/{referencia}/pasarela`), Redsys devuelve al cliente a `/pagos/vuelta` con el resultado firmado y
+ahí se crea el pedido; `GET /pagos/{referencia}` dice cómo va. No cobra dinero real.
+
 Los clientes venden en el Marketplace (RF-146, **[PROPUESTA]**): con `marketplace.mis_productos_proponer`
 (rol CLIENTE) el cliente propone productos en `/marketplace/mis-productos` (`GET`, `POST`, `PUT /{id}`,
 `POST /{id}/retirar`) y los sigue; con `marketplace.productos_publicar` (administración) se revisan en

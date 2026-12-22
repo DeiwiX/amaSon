@@ -22192,6 +22192,433 @@
         ]
       }
     },
+    "/api/v1/marketplace/pagos": {
+      "post": {
+        "tags": [
+          "marketplace"
+        ],
+        "summary": "Prepara el pago de una compra en el entorno de pruebas de Redsys (permiso\n`marketplace.comprar`; RF-124, PI-59) **[PROVISIONAL · PI-112]**. Comprueba la compra igual que\n`POST /marketplace/compras`, pero no crea el pedido ni reserva unidades hasta que se paga.",
+        "operationId": "iniciar_pago",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeticionCompra"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Pago preparado: hay que abrir `url` en el navegador",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagoIniciadoApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Redsys está desactivado, la cuenta no tiene ficha de cliente o falta cambiar la contraseña inicial",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Carrito, existencias o dirección no válidos; `campo` dice cuál",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas peticiones desde la misma IP; comparte cupo con las compras",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "description": "Segundos que hay que esperar antes de reintentar"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/marketplace/pagos/vuelta": {
+      "get": {
+        "tags": [
+          "marketplace"
+        ],
+        "summary": "Vuelta de la pasarela de pruebas de Redsys (PI-59). No necesita sesión: la autentica la firma de\nRedsys. Si el pago está aceptado, registra la compra; repetirla no hace nada.",
+        "operationId": "vuelta_de_redsys",
+        "parameters": [
+          {
+            "name": "Ds_SignatureVersion",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Ds_MerchantParameters",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Ds_Signature",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página con el resultado del pago",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acceso desde fuera de la red local",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe ese pago",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "La respuesta no está firmada por Redsys o no corresponde al pago",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas peticiones desde la misma IP",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "description": "Segundos que hay que esperar antes de reintentar"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplace/pagos/{referencia}": {
+      "get": {
+        "tags": [
+          "marketplace"
+        ],
+        "summary": "Estado de un pago propio (permiso `marketplace.comprar`; PI-59).",
+        "operationId": "consultar_pago",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "description": "Referencia del pago",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Estado del pago",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagoMarketplaceApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe o no es tuyo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Falta cambiar la contraseña inicial",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas peticiones desde la misma IP; comparte cupo con las lecturas del Marketplace",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "description": "Segundos que hay que esperar antes de reintentar"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/marketplace/pagos/{referencia}/pasarela": {
+      "get": {
+        "tags": [
+          "marketplace"
+        ],
+        "summary": "Página que lleva al cliente a la pasarela de pruebas de Redsys (PI-59). No necesita sesión: la\nabre el navegador con la referencia del pago, y no enseña nada de la compra.",
+        "operationId": "abrir_pasarela",
+        "parameters": [
+          {
+            "name": "referencia",
+            "in": "path",
+            "description": "Referencia del pago",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Página que envía el pago a Redsys, o el resultado si ya ha terminado",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Acceso desde fuera de la red local",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe ese pago",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas peticiones desde la misma IP",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "description": "Segundos que hay que esperar antes de reintentar"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/marketplace/pasarela": {
+      "get": {
+        "tags": [
+          "marketplace"
+        ],
+        "summary": "Dice si el pago con tarjeta pasa por el entorno de pruebas de Redsys (PI-59).",
+        "operationId": "consultar_pasarela",
+        "responses": {
+          "200": {
+            "description": "Pasarela disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasarelaApi"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Demasiadas peticiones desde la misma IP; `Retry-After` dice cuántos segundos esperar",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "description": "Segundos que hay que esperar antes de reintentar"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problema"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion_cookie": []
+          },
+          {
+            "token_bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/marketplace/productos": {
       "get": {
         "tags": [
@@ -38497,6 +38924,57 @@
           }
         }
       },
+      "PagoIniciadoApi": {
+        "type": "object",
+        "description": "Pago preparado.",
+        "required": [
+          "referencia",
+          "url"
+        ],
+        "properties": {
+          "referencia": {
+            "type": "string",
+            "example": "4821K7QPX2MD"
+          },
+          "url": {
+            "type": "string",
+            "description": "Página que hay que abrir en el navegador para pagar, relativa a `/api/v1`.",
+            "example": "/marketplace/pagos/4821K7QPX2MD/pasarela"
+          }
+        }
+      },
+      "PagoMarketplaceApi": {
+        "type": "object",
+        "description": "Cómo va un pago.",
+        "required": [
+          "estado"
+        ],
+        "properties": {
+          "compra": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CompraConfirmadaApi",
+                "description": "La compra, si está `pagado`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "estado": {
+            "type": "string",
+            "description": "`pendiente`, `pagado`, `denegado` o `sin_pedido` (Redsys aceptó el pago, pero la compra ya\nno se pudo registrar).",
+            "example": "pagado"
+          },
+          "motivo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Por qué no hay pedido, si está `sin_pedido`."
+          }
+        }
+      },
       "PantallaContenidos": {
         "type": "object",
         "description": "Pantalla con contenidos.",
@@ -38824,6 +39302,19 @@
             "type": "string",
             "description": "Valor, siempre como texto.",
             "example": "365"
+          }
+        }
+      },
+      "PasarelaApi": {
+        "type": "object",
+        "description": "Pasarela de pago disponible.",
+        "required": [
+          "redsys"
+        ],
+        "properties": {
+          "redsys": {
+            "type": "boolean",
+            "description": "Si la tarjeta se paga en el entorno de pruebas de Redsys (parámetro\n`marketplace.redsys_pruebas`). Si no, el pago es simulado con `POST /marketplace/compras`."
           }
         }
       },

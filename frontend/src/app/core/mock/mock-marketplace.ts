@@ -69,6 +69,8 @@ export class MockMarketplace {
 
   /** /marketplace/compras y /marketplace/mis-compras, con sesión. */
   handle(method: string, route: string, body: unknown, perms: string[], usuarioId: string): MockResult | null {
+    // La demo no llama a Redsys: la tarjeta sigue siendo simulada (PI-59).
+    if (route === '/marketplace/pasarela' && method === 'GET') return { status: 200, body: { redsys: false } };
     const dev = route.match(/^\/marketplace\/compras\/([^/]+)\/devolucion$/);
     if (route !== '/marketplace/compras' && route !== '/marketplace/mis-compras' && route !== '/marketplace/mis-direcciones' && !dev) return null;
     if (!perms.includes('marketplace.comprar')) return problem(403, 'No tienes permiso para esta acción', 'prohibido');
