@@ -73,14 +73,14 @@ dirección del equipo que lo compila; si el servidor cambia de IP, se escribe a 
 
 ### Android
 
-Compilado el 16 dic 2026 desde `bddcd78` (main tras la PR 107: visor de documentos, flota y
-servidor en la red local). Lleva la dirección del equipo que lo compila; si el servidor cambia de
+Compilado el 22 dic 2026 desde `b2b6827` (main tras la PR 231: seguir un pedido mantiene a la
+vista la sesión iniciada). Lleva la dirección del equipo que lo compila; si el servidor cambia de
 IP, se escribe a mano en la pantalla «Servidor». Para enseñar la compra, el servidor necesita los
 módulos `envios` y `marketplace` en `AMASON_MODULOS` y sus migraciones.
 
 | Fichero | Origen | Tamaño | SHA-256 |
 |---|---|---|---|
-| `android/amaSon-android.apk` | `bddcd78` | 35,2 MB | `ea514b6877b6d09b198d667dee87443b8f2a4bbb87522a039a34bc1f5ad6b2a2` |
+| `android/amaSon-android.apk` | `b2b6827` | 36,5 MB | `56cf99ef354ca0c464d4256cd72915f0b962d0c21f3af85a0d3cb3837fbe9eea` |
 
 ## Al actualizarlos a mano
 
