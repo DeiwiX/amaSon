@@ -1,6 +1,6 @@
 import type { DestinoOrden, EstadoOrden, OrdenFicha, OrigenMercancia, RecogidaOrden, SeguimientoEnvio, TipoOrden } from '../../features/logistica/envios.api';
 import { PASOS_RECORRIDO, recorridoDeOrigen, siguientesDe } from '../../features/logistica/envios.api';
-import type { DireccionEnvio, Importe, NuevoEnvioDirecto, TipoPaquete } from '../../features/envios-directos/envios-directos.api';
+import type { DireccionEnvio, Importe, Medidas, NuevoEnvioDirecto, TipoPaquete } from '../../features/envios-directos/envios-directos.api';
 import { MockResult, problem } from './mock-backend';
 
 /**
@@ -46,6 +46,7 @@ interface DatosDirecto {
   clienteUsuarioId: string;
   tipo_paquete: string;
   peso_g: number;
+  medidas: Medidas;
   precio: Importe;
 }
 
@@ -429,19 +430,29 @@ export class MockEnvios {
   handlePublicDirectos(method: string, route: string, body: unknown, ahora = new Date()): MockResult | null {
     if (route === '/envios/tipos-paquete' && method === 'GET') return { status: 200, body: structuredClone(TIPOS_PAQUETE_MOCK) };
     if (route === '/envios/cotizacion' && method === 'POST') {
-      const b = (body ?? {}) as { tipo_paquete?: string; peso_g?: number; codigo_postal_origen?: string; codigo_postal_destino?: string; pais_destino?: string | null };
-      const c = this.cotizar(b.tipo_paquete ?? '', Number(b.peso_g), b.codigo_postal_origen ?? '', b.codigo_postal_destino ?? '', b.pais_destino ?? 'ES', ahora);
+      const b = (body ?? {}) as Medidas & { tipo_paquete?: string; peso_g?: number; codigo_postal_origen?: string; codigo_postal_destino?: string; pais_destino?: string | null };
+      const c = this.cotizar(b.tipo_paquete ?? '', Number(b.peso_g), b.codigo_postal_origen ?? '', b.codigo_postal_destino ?? '', b.pais_destino ?? 'ES', ahora, b);
       return 'status' in c ? c : { status: 200, body: c };
     }
     return null;
   }
 
-  private cotizar(tipo: string, peso: number, cpOrigen: string, cpDestino: string, pais: string, ahora: Date) {
+  private cotizar(tipo: string, peso: number, cpOrigen: string, cpDestino: string, pais: string, ahora: Date, m: Medidas) {
     const campo = (c: string, d: string) => problem(422, 'Revisa los datos del formulario', 'validacion', { [c]: [`dato no válido en «${c}»: ${d}`] }, c, `dato no válido en «${c}»: ${d}`);
     const t = TIPOS_PAQUETE_MOCK.find((x) => x.codigo === tipo && x.estado === 'alta');
     if (!t) return campo('tipo_paquete', 'no es un tipo de paquete de alta');
     if (!Number.isInteger(peso) || peso <= 0) return campo('peso_g', 'debe ser mayor que 0');
     if (t.peso_max_g !== null && peso > t.peso_max_g) return campo('peso_g', `este tipo admite hasta ${t.peso_max_g} g`);
+    const lados = [m.largo_mm, m.ancho_mm, m.alto_mm];
+    if (lados.some((x) => x != null)) {
+      if (!lados.every((x) => Number(x) > 0)) return campo('medidas', 'indica el largo, el ancho y el alto, los tres mayores que 0');
+      // Se puede girar: el lado mayor contra el máximo mayor, como el servidor.
+      const orden = (l: (number | null | undefined)[]) => l.map((x) => x ?? Infinity).sort((a, b) => a - b);
+      const maximos = [t.largo_max_mm, t.ancho_max_mm, t.alto_max_mm];
+      if (orden(lados).some((x, i) => x > orden(maximos)[i])) {
+        return campo('medidas', `este tipo admite hasta ${maximos.map((x) => (x === null ? 'sin límite' : String(x / 10).replace('.', ','))).join(' × ')} cm: elige un tipo de paquete mayor`);
+      }
+    }
     if (!/^\d{5}$/.test(cpOrigen.trim())) return campo('codigo_postal_origen', 'debe tener 5 cifras');
     if (!cpDestino.trim()) return campo('codigo_postal_destino', 'es obligatorio');
     const tramo = TRAMOS_MOCK.filter(([tp, desde, hasta]) => tp === tipo && (desde < peso || desde === 0) && hasta >= peso).at(-1);
@@ -498,7 +509,7 @@ export class MockEnvios {
     const recogida = b.recogida ? dir(b.recogida, 'recogida')
       : { destinatario: usuario, linea1: 'Calle Ejemplo 12, 3º B', linea2: null, codigo_postal: '41010', localidad: 'Sevilla', provincia: 'Sevilla', pais: 'ES' };
     if ('status' in recogida) return recogida;
-    const c = this.cotizar(b.tipo_paquete ?? '', Number(b.peso_g), recogida.codigo_postal, destino.codigo_postal, destino.pais ?? 'ES', ahora);
+    const c = this.cotizar(b.tipo_paquete ?? '', Number(b.peso_g), recogida.codigo_postal, destino.codigo_postal, destino.pais ?? 'ES', ahora, b);
     if ('status' in c) return c;
     const id = this.siguienteId();
     const momento = ahora.toISOString();
@@ -511,13 +522,13 @@ export class MockEnvios {
       creada_en: momento, actualizada_en: momento, eventos: [{ estado: 'recibida', momento, nota: null, usuario_nombre: usuario }],
     };
     this.ordenes.push(o);
-    this.directos.set(o.id, { clienteUsuarioId: usuarioId, tipo_paquete: c.tipo_paquete, peso_g: c.peso_g, precio: c.precio });
+    this.directos.set(o.id, { clienteUsuarioId: usuarioId, tipo_paquete: c.tipo_paquete, peso_g: c.peso_g, medidas: { largo_mm: b.largo_mm ?? null, ancho_mm: b.ancho_mm ?? null, alto_mm: b.alto_mm ?? null }, precio: c.precio });
     return { status: 201, body: this.fichaDirecto(o) };
   }
 
   private fichaDirecto(o: OrdenFicha) {
     const d = this.directos.get(o.id);
-    return { ...vista(o), tipo_paquete: d?.tipo_paquete ?? null, peso_g: d?.peso_g ?? null, precio: d?.precio ?? null, pagado: o.pago_vuelta === 'simulado' };
+    return { ...vista(o), tipo_paquete: d?.tipo_paquete ?? null, peso_g: d?.peso_g ?? null, ...d?.medidas, precio: d?.precio ?? null, pagado: o.pago_vuelta === 'simulado' };
   }
 
   /**

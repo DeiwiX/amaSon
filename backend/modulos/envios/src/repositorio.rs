@@ -1399,6 +1399,8 @@ pub struct DatosEnvioDirecto<'a> {
     pub moneda: &'a str,
     pub destinatario_telefono: Option<&'a str>,
     pub destinatario_email: Option<&'a str>,
+    /// Largo, ancho y alto de su único paquete.
+    pub medidas_mm: [Option<u32>; 3],
 }
 
 /// Completa el envío de una orden directa con su cliente, su tarifa y su precio.
@@ -1419,6 +1421,15 @@ pub async fn completar_envio_directo(
     .bind(d.destinatario_telefono)
     .bind(d.destinatario_email)
     .bind(envio_id)
+    .execute(&mut *conexion)
+    .await?;
+    sqlx::query(
+        "UPDATE envios_paquete SET largo_mm = ?, ancho_mm = ?, alto_mm = ? WHERE envio_id = ?",
+    )
+    .bind(d.medidas_mm[0])
+    .bind(d.medidas_mm[1])
+    .bind(d.medidas_mm[2])
+    .bind(envio_id)
     .execute(conexion)
     .await?;
     Ok(())
@@ -1432,6 +1443,9 @@ pub struct FilaEnvioDirecto {
     pub cliente_id: Option<u64>,
     pub tipo_paquete: Option<String>,
     pub peso_g: Option<u32>,
+    pub largo_mm: Option<u32>,
+    pub ancho_mm: Option<u32>,
+    pub alto_mm: Option<u32>,
     pub precio_cent: Option<i64>,
     pub moneda: String,
     pub pagado: bool,
@@ -1441,6 +1455,9 @@ const SELECT_ENVIO_DIRECTO: &str = "SELECT e.orden_id, e.id AS envio_id, e.clien
      (SELECT t.codigo FROM envios_paquete q JOIN envios_tipo_paquete t ON t.id = q.tipo_paquete_id \
       WHERE q.envio_id = e.id ORDER BY q.id LIMIT 1) AS tipo_paquete, \
      (SELECT CAST(SUM(q.peso_g) AS UNSIGNED) FROM envios_paquete q WHERE q.envio_id = e.id) AS peso_g, \
+     (SELECT q.largo_mm FROM envios_paquete q WHERE q.envio_id = e.id ORDER BY q.id LIMIT 1) AS largo_mm, \
+     (SELECT q.ancho_mm FROM envios_paquete q WHERE q.envio_id = e.id ORDER BY q.id LIMIT 1) AS ancho_mm, \
+     (SELECT q.alto_mm FROM envios_paquete q WHERE q.envio_id = e.id ORDER BY q.id LIMIT 1) AS alto_mm, \
      e.precio_cent, e.moneda, e.pagado \
      FROM envios_envio e JOIN envios_orden o ON o.id = e.orden_id WHERE o.tipo = 'directo'";
 

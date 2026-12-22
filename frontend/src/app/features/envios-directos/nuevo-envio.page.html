@@ -27,6 +27,23 @@
         </div>
       </section>
 
+      <section class="card anim-fade-up" aria-labelledby="med-h">
+        <h2 id="med-h">{{ t('nuevo.medidas') }}</h2>
+        <p class="note">{{ t('nuevo.medidas_ayuda') }}</p>
+        <div class="dir">
+          <label class="field" [class.invalid]="err('medidas')">{{ t('nuevo.largo') }}
+            <input name="largo" type="number" min="0.1" step="0.1" inputmode="decimal" required [value]="largo()" (input)="largo.set($any($event.target).value); cambio()">
+          </label>
+          <label class="field" [class.invalid]="err('medidas')">{{ t('nuevo.ancho') }}
+            <input name="ancho" type="number" min="0.1" step="0.1" inputmode="decimal" required [value]="ancho()" (input)="ancho.set($any($event.target).value); cambio()">
+          </label>
+          <label class="field" [class.invalid]="err('medidas')">{{ t('nuevo.alto') }}
+            <input name="alto" type="number" min="0.1" step="0.1" inputmode="decimal" required [value]="alto()" (input)="alto.set($any($event.target).value); cambio()">
+          </label>
+        </div>
+        @if (err('medidas'); as e) { <p class="error">{{ e }}</p> }
+      </section>
+
       <section class="card anim-fade-up" aria-labelledby="rec-h">
         <h2 id="rec-h">{{ t('nuevo.recogida') }}</h2>
         <div class="opciones" role="radiogroup">

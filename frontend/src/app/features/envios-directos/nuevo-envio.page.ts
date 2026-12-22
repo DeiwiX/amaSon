@@ -18,7 +18,7 @@ function direccionVacia(): DireccionEnvio {
 }
 
 /**
- * «Enviar un paquete» (RF-145, PI-124): el cliente elige el tipo de paquete y el peso, dice dónde
+ * «Enviar un paquete» (RF-145, PI-124): el cliente elige el tipo de paquete, el peso y las dimensiones, dice dónde
  * recogerlo y a quién va, ve el precio del tramo vigente y la fecha estimada y lo contrata. El envío
  * queda pendiente de pago y no se recoge hasta pagarlo (pago ficticio, PI-112). [PROPUESTA · RL2]
  */
@@ -42,6 +42,10 @@ export class NuevoEnvioPage {
   protected readonly tipos = signal<TipoPaquete[]>([]);
   protected readonly tipo = signal('');
   protected readonly peso = signal('');
+  /** En centímetros, como se escriben; al servidor van en milímetros. */
+  protected readonly largo = signal('');
+  protected readonly ancho = signal('');
+  protected readonly alto = signal('');
   /** Sin otra dirección, se recoge en la preferida de la ficha del cliente. */
   protected readonly otraRecogida = signal(false);
   protected readonly recogida = signal<DireccionEnvio>(direccionVacia());
@@ -59,7 +63,11 @@ export class NuevoEnvioPage {
 
   protected readonly cpOrigen = computed(() => (this.otraRecogida() ? this.recogida().codigo_postal : this.cpFicha()).trim());
   protected readonly pesoG = computed(() => Number(this.peso()));
-  protected readonly listoParaCotizar = computed(() => !!this.tipo() && this.pesoG() > 0 && !!this.cpOrigen() && !!this.destino().codigo_postal.trim());
+  protected readonly medidas = computed(() => {
+    const mm = (cm: string) => Math.round(Number(cm) * 10);
+    return { largo_mm: mm(this.largo()), ancho_mm: mm(this.ancho()), alto_mm: mm(this.alto()) };
+  });
+  protected readonly listoParaCotizar = computed(() => !!this.tipo() && this.pesoG() > 0 && Object.values(this.medidas()).every((m) => m > 0) && !!this.cpOrigen() && !!this.destino().codigo_postal.trim());
 
   constructor() {
     this.api.tiposPaquete().subscribe({
@@ -94,7 +102,7 @@ export class NuevoEnvioPage {
       return;
     }
     this.api.cotizar({
-      tipo_paquete: this.tipo(), peso_g: this.pesoG(), codigo_postal_origen: this.cpOrigen(),
+      tipo_paquete: this.tipo(), peso_g: this.pesoG(), ...this.medidas(), codigo_postal_origen: this.cpOrigen(),
       codigo_postal_destino: this.destino().codigo_postal.trim(), pais_destino: this.destino().pais || 'ES',
     }).subscribe({
       next: (c) => this.cotizacion.set(c),
@@ -109,7 +117,7 @@ export class NuevoEnvioPage {
     this.erroresCampo.set({});
     const limpia = (d: DireccionEnvio): DireccionEnvio => ({ ...d, linea2: d.linea2?.trim() || null, pais: d.pais?.trim() || 'ES' });
     this.api.contratar({
-      tipo_paquete: this.tipo(), peso_g: this.pesoG(),
+      tipo_paquete: this.tipo(), peso_g: this.pesoG(), ...this.medidas(),
       recogida: this.otraRecogida() ? limpia(this.recogida()) : null,
       recogida_telefono: this.otraRecogida() ? this.recogidaTelefono().trim() || null : null,
       destino: limpia(this.destino()),

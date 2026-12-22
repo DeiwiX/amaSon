@@ -51,6 +51,8 @@ pub const EVENTO_ENVIO_DIRECTO: &str = "envios.envio_directo_cambiado";
 pub struct PeticionCotizacion<'a> {
     pub tipo_paquete: &'a str,
     pub peso_g: u32,
+    /// Largo, ancho y alto en milímetros (RF-23): los tres o ninguno.
+    pub medidas_mm: [Option<u32>; 3],
     pub codigo_postal_origen: &'a str,
     pub codigo_postal_destino: &'a str,
     /// ISO de dos letras; España si no se indica.
@@ -86,6 +88,8 @@ pub struct Cotizacion {
 pub struct NuevoEnvioDirecto<'a> {
     pub tipo_paquete: &'a str,
     pub peso_g: u32,
+    /// Largo, ancho y alto en milímetros (RF-23): los tres o ninguno.
+    pub medidas_mm: [Option<u32>; 3],
     /// Dónde recoger el paquete, con quién lo entrega en `destinatario`. Sin ella, la dirección
     /// de envío preferida del cliente, a su nombre.
     pub recogida: Option<DireccionDestino<'a>>,
@@ -104,6 +108,8 @@ pub struct EnvioDirecto {
     pub orden: Orden,
     pub tipo_paquete: Option<String>,
     pub peso_g: Option<u32>,
+    /// Largo, ancho y alto en milímetros, si el cliente las dio.
+    pub medidas_mm: [Option<u32>; 3],
     pub precio_cent: Option<i64>,
     pub moneda: String,
     pub pagado: bool,
@@ -208,6 +214,45 @@ pub fn validar_peso(peso_g: u32, maximo_del_tipo: Option<u32>) -> Resultado<u32>
     Ok(peso_g)
 }
 
+/// Comprueba el largo, el ancho y el alto frente a los máximos del tipo (RF-23). El paquete se
+/// puede girar: se compara el lado mayor con el máximo mayor, y así los tres.
+pub fn validar_medidas(
+    medidas_mm: [Option<u32>; 3],
+    maximos_del_tipo: [Option<u32>; 3],
+) -> Resultado<Option<[u32; 3]>> {
+    let medidas = match medidas_mm {
+        [None, None, None] => return Ok(None),
+        [Some(largo), Some(ancho), Some(alto)] if largo > 0 && ancho > 0 && alto > 0 => {
+            [largo, ancho, alto]
+        }
+        _ => {
+            return Err(ErrorNucleo::validacion(
+                "medidas",
+                "indica el largo, el ancho y el alto, los tres mayores que 0",
+            ));
+        }
+    };
+    let mut lados = medidas;
+    let mut maximos = maximos_del_tipo.map(|m| m.unwrap_or(u32::MAX));
+    lados.sort_unstable();
+    maximos.sort_unstable();
+    if lados.iter().zip(&maximos).any(|(lado, max)| lado > max) {
+        let cm = maximos_del_tipo.map(|m| {
+            m.map_or("sin límite".to_string(), |m| {
+                (f64::from(m) / 10.0).to_string().replace('.', ",")
+            })
+        });
+        return Err(ErrorNucleo::validacion(
+            "medidas",
+            format!(
+                "este tipo admite hasta {} cm: elige un tipo de paquete mayor",
+                cm.join(" × ")
+            ),
+        ));
+    }
+    Ok(Some(medidas))
+}
+
 fn validar_codigo_postal(campo: &str, cp: &str, pais: &str) -> Resultado<String> {
     let cp = cp.trim();
     let valido = if pais.eq_ignore_ascii_case("ES") {
@@ -267,6 +312,10 @@ async fn calcular(
             ErrorNucleo::validacion("tipo_paquete", "no es un tipo de paquete disponible")
         })?;
     let peso = validar_peso(p.peso_g, tipo.peso_max_g)?;
+    validar_medidas(
+        p.medidas_mm,
+        [tipo.largo_max_mm, tipo.ancho_max_mm, tipo.alto_max_mm],
+    )?;
     let pais = p
         .pais_destino
         .map(str::trim)
@@ -311,6 +360,7 @@ fn envio_de(orden: Orden, e: FilaEnvioDirecto) -> EnvioDirecto {
         orden,
         tipo_paquete: e.tipo_paquete,
         peso_g: e.peso_g,
+        medidas_mm: [e.largo_mm, e.ancho_mm, e.alto_mm],
         precio_cent: e.precio_cent,
         moneda: e.moneda,
         pagado: e.pagado,
@@ -497,6 +547,7 @@ impl ServicioEnvios {
             &PeticionCotizacion {
                 tipo_paquete: datos.tipo_paquete,
                 peso_g: datos.peso_g,
+                medidas_mm: datos.medidas_mm,
                 codigo_postal_origen: &recogidas[0].direccion.codigo_postal,
                 codigo_postal_destino: &destino.codigo_postal,
                 pais_destino: Some(&destino.pais),
@@ -570,6 +621,7 @@ impl ServicioEnvios {
                 moneda: &tramo.moneda,
                 destinatario_telefono: telefono.as_deref(),
                 destinatario_email: email.as_deref(),
+                medidas_mm: datos.medidas_mm,
             },
         )
         .await?;
@@ -587,6 +639,7 @@ impl ServicioEnvios {
                     "cliente_id": cliente.id,
                     "tipo_paquete": cotizacion.tipo_paquete,
                     "peso_g": cotizacion.peso_g,
+                    "medidas_mm": datos.medidas_mm,
                     "precio_cent": cotizacion.precio_cent,
                     "tarifa_id": tramo.id,
                     "extras": extras.iter().map(|x| &x.codigo).collect::<Vec<_>>(),
@@ -820,6 +873,18 @@ mod pruebas {
 
     #[test]
     fn valida_peso_codigo_postal_y_correo() {
+        let peq = [Some(400), Some(300), Some(150)];
+        let m = |l, a, h| [Some(l), Some(a), Some(h)];
+        assert_eq!(validar_medidas([None; 3], peq).ok(), Some(None));
+        assert_eq!(
+            validar_medidas(m(150, 400, 300), peq).ok(),
+            Some(Some([150, 400, 300])),
+            "girado cabe"
+        );
+        assert!(validar_medidas(m(400, 300, 151), peq).is_err());
+        assert!(validar_medidas(m(400, 0, 100), peq).is_err());
+        assert!(validar_medidas([Some(100), None, Some(100)], peq).is_err());
+        assert!(validar_medidas(m(9_000, 300, 150), [None, Some(300), Some(150)]).is_ok());
         assert!(validar_peso(0, None).is_err());
         assert!(validar_peso(2001, Some(2000)).is_err());
         assert_eq!(validar_peso(2000, Some(2000)).ok(), Some(2000));

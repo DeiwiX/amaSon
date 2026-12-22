@@ -19,7 +19,7 @@ version_erp: "2026-12-18 (datos ficticios)"
 lleve a quien tú digas, aunque no hayas comprado nada en el Marketplace.
 
 **Antes de empezar.** Necesitas tu cuenta de cliente (si no la tienes, ver «Solicitar el alta como
-cliente»). Ten a mano el peso aproximado del paquete y la dirección de destino.
+cliente»). Ten a mano el peso aproximado y las medidas del paquete, y la dirección de destino.
 
 ## Pasos
 
@@ -29,6 +29,8 @@ cliente»). Ten a mano el peso aproximado del paquete y la dirección de destino
    ![Lista de «Mis envíos»](../capturas/envios-directos/01-mis-envios.jpg)
 
 2. Pulsa **«Enviar un paquete»**. Elige el tipo de paquete y escribe el peso en gramos.
+   En **«Dimensiones del paquete»** escribe el largo, el ancho y el alto en centímetros, medidos con
+   el paquete ya cerrado. Son obligatorios; el precio depende del tipo y del peso, no de las medidas.
 3. En **«Dónde lo recogemos»** deja «En mi dirección de cliente» y escribe su código postal, o
    elige «En otra dirección» y rellénala.
 4. En **«A quién va»** escribe el nombre y la dirección del destinatario. El teléfono y el correo
@@ -56,6 +58,7 @@ envío»**. Después de la recogida ya no se puede cancelar desde aquí: habla c
 | Lo que ves | Qué significa | Qué hacer |
 |---|---|---|
 | «este tipo admite hasta … g» | El peso supera el máximo del tipo elegido | Elige un tipo de paquete mayor |
+| «este tipo admite hasta … cm» | El paquete no cabe en el tipo elegido, ni girándolo | Elige un tipo de paquete mayor |
 | «no hay tarifa vigente para ese tipo y peso» | Logística no tiene precio para ese caso | Avisa a amaSón |
 | «solo se cancela antes de la recogida» | El paquete ya está en camino | Habla con Logística |
 | No ves «Mis envíos» en el menú | Tu cuenta no es de cliente | Pide el alta como cliente |

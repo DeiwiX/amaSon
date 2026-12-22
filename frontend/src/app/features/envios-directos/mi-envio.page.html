@@ -22,6 +22,7 @@
             <dd><a class="mono" [routerLink]="['/seguimiento', e.codigo]">{{ e.codigo }}</a><br><small class="note">{{ t('envio.seguimiento_ayuda') }}</small></dd>
             <dt>{{ t('envio.paquete') }}</dt><dd>{{ nombreTipo(e.tipo_paquete) }}</dd>
             @if (e.peso_g) { <dt>{{ t('envio.peso') }}</dt><dd>{{ e.peso_g }} g</dd> }
+            @if (e.largo_mm && e.ancho_mm && e.alto_mm) { <dt>{{ t('envio.medidas') }}</dt><dd>{{ e.largo_mm / 10 | number: '1.0-1' }} × {{ e.ancho_mm / 10 | number: '1.0-1' }} × {{ e.alto_mm / 10 | number: '1.0-1' }} cm</dd> }
             <dt>{{ t('envio.precio') }}</dt><dd>{{ importe(e.precio) }}</dd>
             <dt>{{ t('envio.pago') }}</dt><dd>{{ e.pagado ? t('envio.pagado') : t('envio.sin_pagar') }}</dd>
             @for (r of e.recogidas; track $index) {
